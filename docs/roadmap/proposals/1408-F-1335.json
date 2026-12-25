@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1408",
+  "item": "F-1335",
+  "base": "a018fda6e63f2ad11378ad60760305f2980f22ca",
+  "status": "done",
+  "note": "ADR 1408, 2026-12-23, done: the pre-run pressure-lag estimate of SV301 stops as soon as a bound says that the warning is out of the question. At 1.5 million cells it takes 0.23 and 0.25 of its former time (59 and 63 s against 256 and 253 s, two pairs; limit one third). A case that warns or lies near the level of 1.3 makes all 60 iterations as before, so the text and number of SV301 keep their bits. The decision is the same on all 73 set-ups compared (32 case files and cylinders, 41 test texts), 38 of 38 check replies and 4 of 4 restart files have the bytes of the base, and baseline_hashes passes unedited."
+}

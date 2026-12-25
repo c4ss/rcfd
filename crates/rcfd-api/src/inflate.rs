@@ -107,6 +107,17 @@ impl InflateRequest {
     }
 }
 
+/// The cells of the inflated mesh before it is built (F-1365, ADR 1448 D1): one per layer and face of the patch more. None
+/// for a patch the mesh does not have.
+pub fn cells_after(mesh: &Mesh, req: &InflateRequest) -> Option<u64> {
+    let faces = mesh.patches().iter().find(|p| p.name == req.patch)?.size as u64;
+    Some(
+        faces
+            .saturating_mul(req.layers as u64)
+            .saturating_add(mesh.n_cells() as u64),
+    )
+}
+
 /// Inflate the patch; returns the new mesh and the report document (keys `patch`, `sizing`, `cells_before`,
 /// `cells_after`, `report`).
 pub fn inflate(mesh: &Mesh, req: &InflateRequest) -> Result<(Mesh, Value), InflateError> {

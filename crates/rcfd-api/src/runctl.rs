@@ -6,8 +6,7 @@
 //! See `docs/run-control.md`.
 
 use crate::case::{Case, Diagnostic};
-use crate::sim::Simulation;
-use rcfd_mesh::quality::check_mesh;
+use crate::sim::{Simulation, StepSummary};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -178,11 +177,14 @@ pub fn check_only(case: &Case) -> (u8, Value) {
         );
         return (exit::INVALID, v);
     };
-    let q = check_mesh(&mesh);
+    let q = crate::dynmesh::check_case_mesh(case, &mesh);
+    rcfd_core::cancel::point();
     // ADR 0172 D2: the one list of set-up diagnostics (static rules, then SV301, SV302)
     let facts = facts.unwrap_or(crate::rules::SimFacts {
         lag: None,
         unlimited_linear_upwind: false,
+        symmetry_sink: None,
+        steep: None,
     });
     let rules = crate::rules::setup_diagnostics(case, &facts, &mesh, &q);
     let code = if !q.is_ok() {
@@ -219,6 +221,48 @@ pub struct LagWatch {
     stable: usize,
     evaluations: usize,
     steps: usize,
+    plan: LookPlan,
+}
+
+/// When the watch looks inside a step of the run (F-1276, ADR 1455 E2). With a fixed step the flow can still develop until two
+/// pressure correctors are too few; on a turning mesh only the estimate inside the step sees that.
+#[derive(Debug, Default, Clone)]
+pub struct LookPlan {
+    /// Steps since the first look, counted from 1, and the count at the last look.
+    since: usize,
+    last: usize,
+    courant: f64,
+    looks: usize,
+}
+
+impl LookPlan {
+    /// Courant number from which two correctors can be too few: the estimate stayed below 1 up to 5.3 (ADR 1455).
+    pub const COURANT: f64 = 4.0;
+    /// Growth of the Courant number since the last look that asks for the next one.
+    pub const GROWTH: f64 = 1.2;
+    /// Power iterations of a look.
+    pub const ITERATIONS: usize = 20;
+
+    /// Whether to look in the next step, after a step with the largest Courant number `courant`: at the first one of at least
+    /// [`Self::COURANT`], then when the steps since then have tripled or the number has grown by [`Self::GROWTH`]; at most 5 looks
+    /// and one more per 500 steps.
+    pub fn due(&mut self, courant: f64) -> bool {
+        if self.looks > 0 {
+            self.since += 1;
+        }
+        // a number that is not finite is the divergence guard's
+        if !courant.is_finite() || courant < Self::COURANT {
+            return false;
+        }
+        let grown = self.looks == 0 || self.since >= 3 * self.last || courant >= Self::GROWTH * self.courant;
+        if !grown || self.looks >= 5 + self.since / 500 {
+            return false;
+        }
+        self.since = self.since.max(1);
+        (self.last, self.courant) = (self.since, courant);
+        self.looks += 1;
+        true
+    }
 }
 
 /// Steps of a stable step before the watch looks at a changed step (ADR 0172 D1).
@@ -236,12 +280,35 @@ impl LagWatch {
             stable: 0,
             evaluations: 0,
             steps: 0,
+            plan: LookPlan::default(),
         }
     }
 
     /// Estimates made so far.
     pub fn evaluations(&self) -> usize {
         self.evaluations
+    }
+
+    /// Take the next step of the run, with a look inside it when one is due ([`LookPlan`]); the event body as from
+    /// [`observe`](Self::observe).
+    pub fn step(&mut self, sim: &mut Simulation) -> (StepSummary, Option<Value>) {
+        let courant = (self.active && !self.fired).then(|| sim.lag_look_courant()).flatten();
+        if !courant.is_some_and(|c| self.plan.due(c)) {
+            return (sim.step(), None);
+        }
+        let (summary, look) = sim.step_with_lag_look(LookPlan::ITERATIONS);
+        let dt = sim.last_step_dt().unwrap_or(f64::NAN);
+        (summary, look.and_then(|p| self.warn(sim, &p, self.steps + 1, dt)))
+    }
+
+    fn warn(&mut self, sim: &Simulation, p: &crate::sim::LagPreflight, step: usize, dt: f64) -> Option<Value> {
+        let d = crate::rules::lag_watch_rule(p, step, dt)?;
+        let d = crate::rules::sv301_remedy(d, &sim.case, p.n_correctors);
+        self.fired = true;
+        let mut w = crate::rules::warnings_json(std::slice::from_ref(&d));
+        let mut body = w.as_array_mut().and_then(|a| a.pop())?;
+        body["fix"] = d.fix.unwrap_or(Value::Null);
+        Some(body)
     }
 
     /// Call after each step. Returns the `warning` event body (`message`, `rule`, `path`, `category`, `fix`) the first time the
@@ -269,12 +336,7 @@ impl LagWatch {
         self.stable = 0;
         self.evaluations += 1;
         let p = sim.lag_estimate_next_step(crate::sim::LAG_PREFLIGHT_ITERATIONS)?;
-        let d = crate::rules::lag_watch_rule(&p, self.steps, dt)?;
-        self.fired = true;
-        let mut w = crate::rules::warnings_json(std::slice::from_ref(&d));
-        let mut body = w.as_array_mut().and_then(|a| a.pop())?;
-        body["fix"] = d.fix.unwrap_or(Value::Null);
-        Some(body)
+        self.warn(sim, &p, self.steps, dt)
     }
 }
 
@@ -338,6 +400,9 @@ pub fn drive(
             .is_some_and(|ws| ws.iter().any(|w| w["rule"] == "SV301"));
         LagWatch::new(&lock_sim(sim), pre_run)
     };
+    // ADR 1385 D5: SV305 once more on the state at the end, if the state at the start did not give it
+    let sink_rule = |g: &Simulation| g.symmetry_sink().as_ref().and_then(crate::rules::symmetry_sink_rule);
+    let slowed_at_start = sink_rule(&lock_sim(sim)).is_some();
     let finish = |state: &'static str, code: u8, reason: String| {
         let g = lock_sim(sim);
         RunOutcome {
@@ -353,14 +418,21 @@ pub fn drive(
         let Some(path) = &opts.checkpoint else { return };
         let g = lock_sim(sim);
         if !g.supports_restart() {
-            if !matches!(why, "interrupted" | "time_limit" | "periodic") {
+            // ADR 1395 D4: a run that had a file until then says so once, at its end, also when it ends by itself
+            let refusal = g.restart_refusal();
+            let at_end = refusal.as_ref().is_some_and(|r| r.1);
+            if (at_end && why == "periodic") || !(at_end || matches!(why, "interrupted" | "time_limit" | "periodic")) {
                 return;
             }
+            let message = match refusal {
+                Some((r, _)) => format!("this run cannot be restarted, no restart file is written: {r}"),
+                None => "this run cannot be restarted (supported: steady SIMPLE/SIMPLEC, and transient PISO/PIMPLE without energy, scalars or statistics, each laminar or with k_epsilon or k_omega_sst)".into(),
+            };
             sink(&event(
                 "warning",
                 seq,
                 t0.elapsed().as_secs_f64(),
-                json!({"message": "this run cannot be restarted (supported: steady SIMPLE/SIMPLEC without turbulence, and transient laminar PISO/PIMPLE without energy, scalars or statistics)"}),
+                json!({ "message": message }),
             ));
             return;
         }
@@ -388,7 +460,11 @@ pub fn drive(
                     seq,
                     t0.elapsed().as_secs_f64(),
                     json!({"path": target.display().to_string(), "iteration": g.iteration(), "why": why}),
-                ))
+                ));
+                // ADR 1395 D4: said once, with the file of the end
+                if let Some(w) = g.restart_not_held_warning().filter(|_| why != "periodic") {
+                    sink(&event("warning", seq, t0.elapsed().as_secs_f64(), w));
+                }
             }
             Err(e) => sink(&event(
                 "warning",
@@ -405,7 +481,7 @@ pub fn drive(
     };
     let mut steps = 0usize;
     let mut pending: Option<Value> = None;
-    let outcome = loop {
+    let mut outcome = loop {
         if should_stop() {
             break finish("interrupted", exit::INTERRUPTED, "stop requested".into());
         }
@@ -428,7 +504,7 @@ pub fn drive(
         if opts.max_steps.is_some_and(|m| steps >= m) {
             break finish("step_limit", exit::OK, format!("{steps} steps taken"));
         }
-        let step = {
+        let (step, looked) = {
             let mut g = lock_sim(sim);
             if g.is_done() {
                 let (steady, conv) = (g.is_steady(), g.is_converged());
@@ -449,7 +525,7 @@ pub fn drive(
                     finish("not_converged", exit::NOT_CONVERGED, reason)
                 };
             }
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| g.step())) {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lag_watch.step(&mut g))) {
                 Ok(s) => s,
                 Err(_) => {
                     drop(g);
@@ -462,7 +538,7 @@ pub fn drive(
         for w in lock_sim(sim).take_runtime_warnings() {
             sink(&event("warning", &mut seq, t0.elapsed().as_secs_f64(), w));
         }
-        let lag_warning = lag_watch.observe(&lock_sim(sim));
+        let lag_warning = looked.or_else(|| lag_watch.observe(&lock_sim(sim)));
         if let Some(w) = lag_warning {
             sink(&event("warning", &mut seq, t0.elapsed().as_secs_f64(), w));
         }
@@ -542,6 +618,11 @@ pub fn drive(
             body["correctors"] = json!(n);
             body["corrector_cap"] = json!(capped);
         }
+        if let Some((n, capped)) = lock_sim(sim).outer_status() {
+            // ADR 1388 D5: only with solver.outer_tolerance
+            body["outer_iterations"] = json!(n);
+            body["outer_cap"] = json!(capped);
+        }
         if opts.status_monitors {
             // opt-in (ADR 0130 D5): the report values this step appended to the monitor store
             let m: serde_json::Map<String, Value> = lock_sim(sim)
@@ -559,6 +640,11 @@ pub fn drive(
         }
         if let Some(why) = steady_div {
             // the steady divergence guard (ADR 0077, amendment 1: the driver ends the run)
+            break finish("diverged", exit::DIVERGED, why);
+        }
+        let ran_away = lock_sim(sim).turbulence_stop().map(|r| r.message());
+        if let Some(why) = ran_away {
+            // turbulence.stop_on_runaway (F-1349, ADR 1425 D2)
             break finish("diverged", exit::DIVERGED, why);
         }
         if !step.res_u.is_finite() || !step.res_p.is_finite() {
@@ -589,6 +675,26 @@ pub fn drive(
         // ADR 0373 D2: no step was taken; the store of the base lattice, as before F-476
         store = open_deferred_store(&lock_sim(sim), opts, &mut seq, outcome.elapsed_s, sink);
     }
+    // F-1315, ADR 1387: a run that ends with grown residuals says so in its reason, which every reader of the outcome shows
+    let growth = lock_sim(sim).residual_growth().cloned();
+    let growth = growth.filter(|_| !matches!(outcome.state, "diverged" | "failed"));
+    if let Some(g) = &growth {
+        outcome.reason = format!("{}; {}", outcome.reason, g.message(true));
+    }
+    // F-1340, ADR 1415 D3: likewise a run whose turbulence quantities ran away; one that ends with its own message keeps it
+    let runaway = lock_sim(sim).turbulence_runaway().cloned();
+    if let Some(r) = runaway
+        .as_ref()
+        .filter(|_| !matches!(outcome.state, "diverged" | "failed"))
+    {
+        outcome.reason = format!("{}; {}", outcome.reason, r.message());
+    }
+    // F-1350, ADR 1426: a run that has not settled names one outlet pressure behind a rotor as a possible cause
+    let outlet = lock_sim(sim).rotor_outlet();
+    let outlet = outlet.filter(|_| !matches!(outcome.state, "diverged" | "failed"));
+    if let Some(f) = &outlet {
+        outcome.reason = format!("{}; {}", outcome.reason, f.message());
+    }
     if let Some(h) = store {
         if let Err(m) = h.finish(&lock_sim(sim)) {
             sink(&event(
@@ -599,11 +705,32 @@ pub fn drive(
             ));
         }
     }
+    if !slowed_at_start && !matches!(outcome.state, "diverged" | "failed") {
+        if let Some(d) = sink_rule(&lock_sim(sim)) {
+            let mut w = crate::rules::warnings_json(std::slice::from_ref(&d))[0].clone();
+            w["message"] = json!(format!("found on the state at the end of the run: {}", d.message));
+            w["fix"] = d.fix.unwrap_or(Value::Null);
+            sink(&event("warning", &mut seq, outcome.elapsed_s, w));
+        }
+    }
     let mut body = outcome.to_json();
     body["ok"] = json!(outcome.exit_code == exit::OK);
     if let Some(c) = lock_sim(sim).corrector_summary() {
         // ADR 0156 D4: only with solver.corrector_control = "adaptive"
         body["correctors"] = c;
+    }
+    if let Some(g) = growth {
+        body["residual_growth"] = g.to_json(true);
+    }
+    if let Some(r) = runaway {
+        body["turbulence_runaway"] = r.to_json();
+    }
+    if let Some(f) = outlet {
+        body["rotor_outlet"] = f.to_json();
+    }
+    if let Some(c) = lock_sim(sim).outer_summary() {
+        // ADR 1388 D5: only with solver.outer_tolerance
+        body["outer_iterations"] = c;
     }
     if outcome.state == "diverged" {
         // machine-readable record of the guard trip (ADR 0077)

@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1458",
+  "item": "F-325",
+  "base": "28609cfafd59409a917ccf361920371efccd59f7",
+  "status": "partial",
+  "note": "ADR 1458, 2026-12-24, partial: 117 of the 118 fold-free F-306 inputs have x86_64 Linux fingerprints by the rule of ADR 0137, equal at fb62d0c31 and 28609cfaf and equal for glibc 2.35 and 2.39; new tests compare them (hosted run 51501238532 passed). Options as the F-306 checks use them today, limit_face_angle off. The 105 inputs without sine and cosine have the Windows values. The STL input (0.15, 0.03, 0.3) has no Linux value, because the library of 9f95fb12 makes a folded mesh of it on Linux, which F-306 repaired. The STL input (0.25, 0.05, 0.5) gives no mesh on Linux, on Windows 3499 cells.",
+  "gap": "N1 and N1s themselves do not compare the Linux record: the edit is written and tried (docs/investigations/f325-linux-records) and needs the maintainer's word (ADR 1458 question 1). One of the 118 inputs has no Linux value (question 2). The new tests have not run on a hosted Windows machine.",
+  "follow_ups": [
+    {
+      "title": "The tet mesher gives no mesh on Linux for an STL surface that it meshes on Windows",
+      "deps": [
+        "F-325"
+      ],
+      "acceptance": "the STL surface (0.25, 0.05, 0.5) of the F-306 check N1s, which ends on x86_64 Linux in \"Steiner point budget exhausted\" with limit_face_angle on and off, gives with default options a mesh that passes V of ADR 0228 and has no face above 85 degrees, on Windows and Linux; or the cause is shown to lie in the surface and the error names the place. A registered sweep of rotated and scaled copies of the seven surfaces reports how many give no mesh on each system. The recorded fingerprints of inputs that give a mesh today do not change. Every limit not stated here is registered in the ADR before the run.",
+      "phase": 9,
+      "key": "tet-no-mesh-on-linux"
+    }
+  ]
+}

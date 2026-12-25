@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1386",
+  "item": "F-738",
+  "base": "7ae05728cab1758df7ecfad24cd24208b16a99ef",
+  "status": "done",
+  "note": "ADR 1386, 2026-12-24, done: solver.component_diagonal is corrected by default, by the maintainer's answers of 2026-12-23 (item 32) and 2026-12-24 (items 40 and 80). The transient split acts only in cells whose component diagonals differ, so cases without a symmetry-type condition keep every bit. The key also works on overset and adapted meshes and with the consistent correctors on periodic patches and moving meshes. packed_bed, the hash tables and the goldens are re-registered, and the 11 tests of ADR 0650 B3 and the transient_sources t3d test were rerun with their limits. Sizes: packed_bed 1.3e-5 in velocity and 16 iterations instead of 1700; the sliding annulus of bench C11 29 percent in velocity. Two registered checks are missed and kept as ignored records: an overset plug whose set-up is not exact with either value (O1), and the distance of the flip with the consistent correctors from the one without them (K4).",
+  "follow_ups": []
+}

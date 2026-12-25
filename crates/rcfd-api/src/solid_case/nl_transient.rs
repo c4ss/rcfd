@@ -4,8 +4,8 @@
 //! undeformed body or the steady spin of ADR 0479 D5. A case without the keys reads none of this.
 
 use super::{
-    diag, f64_at, floats, match_tolerance, out_path, point_arrays_vtu, sorted_names, str_at, write_report_any,
-    SolidCase, SolidSetup, REPORT_FORMAT,
+    diag, f64_at, floats, match_tolerance, point_arrays_vtu, sorted_names, str_at, write_report_any, Output, SolidCase,
+    SolidSetup, REPORT_FORMAT,
 };
 use crate::case::Diagnostic;
 use rcfd_core::settings::Schema;
@@ -19,7 +19,7 @@ use rcfd_fem::transient::{LoadHistory, LoadTable};
 use rcfd_fem::{FemError, SolidModel};
 use rcfd_linalg::CsrMatrix;
 use serde_json::{json, Map, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The keys of D1 that apply only with `study = "transient"`.
 const TRANSIENT_KEYS: [&str; 6] = [
@@ -453,19 +453,19 @@ pub fn nl_transient_vtu_string(model: &SolidModel, integrator: &Integrator) -> r
     )
 }
 
-/// Writes the `.vtu` and the report of a nonlinear transient run into `dir`.
-pub(super) fn write_nl_transient(mut run: NlTransientRun, dir: &Path) -> Result<NlTransientRun, Vec<Diagnostic>> {
+/// Writes the `.vtu` and the report of a nonlinear transient run into the folder of `out`.
+pub(super) fn write_nl_transient(mut run: NlTransientRun, out: &mut Output) -> Result<NlTransientRun, Vec<Diagnostic>> {
     let t = run.setup.text.clone();
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
-        let p = out_path(dir, &run.setup.vtu);
+        let p = out.path(&run.setup.vtu);
         let text = nl_transient_vtu_string(&run.setup.model, &run.integrator)
             .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
-        std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
+        out.write(&p, &text, &t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     let name = run.setup.report.clone();
-    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    write_report_any(&mut run.report, outputs, &name, out, &t, &mut run.written)?;
     Ok(run)
 }

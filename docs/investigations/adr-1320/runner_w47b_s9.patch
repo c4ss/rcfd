@@ -1,0 +1,50 @@
+diff --git a/crates/rcfd-runner/tests/runner_w47b.rs b/crates/rcfd-runner/tests/runner_w47b.rs
+index 1058ed0fc..d1c19eb3b 100644
+--- a/crates/rcfd-runner/tests/runner_w47b.rs
++++ b/crates/rcfd-runner/tests/runner_w47b.rs
+@@ -227,6 +227,30 @@ fn running(s: &RunStatus) -> bool {
+     matches!(s.state, RunState::Running | RunState::Paused)
+ }
+ 
++/// The most runs of `ids` that were launched and not ended at one time, from the event log of their runner (ADR 1320): it
++/// writes the terminal event of a run before it launches the next in its place, whether or not anybody looks.
++fn max_launched_together(p: &Project, ids: &[&String]) -> usize {
++    let spans: Vec<(String, String)> = ids
++        .iter()
++        .map(|id| {
++            let events = p.events(id);
++            let time = |hit: &dyn Fn(&Value) -> bool| {
++                let e = events.iter().find(|e| hit(e));
++                e.unwrap_or_else(|| panic!("{id}: {events:?}"))["t"]
++                    .as_str()
++                    .unwrap()
++                    .to_string()
++            };
++            (
++                time(&|e| e["event"] == "launched"),
++                time(&|e| e["event"] == "state" && ["finished", "failed", "cancelled"].iter().any(|s| e["to"] == *s)),
++            )
++        })
++        .collect();
++    let at = |t: &String| spans.iter().filter(|(from, to)| from <= t && t < to).count();
++    spans.iter().map(|(from, _)| at(from)).max().unwrap_or(0)
++}
++
+ /// Sample a project until every run is terminal: (max runs in running/paused by status.json every ~20 ms,
+ /// max live solver processes launched by this project by the OS every ~200 ms, samples).
+ fn sample_concurrency(p: &Project, timeout: Duration) -> (usize, usize, usize) {
+@@ -763,7 +787,13 @@ fn s9_memory_and_thread_budget_refusals_are_located() {
+     for id in &pair {
+         assert_eq!(p.status(id).state, RunState::Finished);
+     }
+-    assert_eq!(max_status, 1, "two 60 MB runs ran together under a 100 MB budget");
++    // ADR 1320: the sampler can miss short runs, the event log cannot
++    let together = max_launched_together(&p, &[&fits, &pair[0], &pair[1]]);
++    assert_eq!(together, 1, "two 60 MB runs ran together under a 100 MB budget");
++    assert!(
++        max_status <= 1,
++        "the sampler saw {max_status} runs together under a 100 MB budget"
++    );
+     let mut seen = BTreeSet::new();
+     for id in [&declared, &estimated, &threads, &invalid] {
+         assert!(p.launches(id).is_empty(), "{id} was launched");

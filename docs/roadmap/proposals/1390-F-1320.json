@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1390",
+  "item": "F-1320",
+  "base": "8d897164342cc5e1ea4d907f78c6bba52ce35764",
+  "status": "partial",
+  "gap": "Only the registered merge check H1 missed: it asked for no code conflict with held-stack-1223, and there is one in validate_case.rs, which lies between F-1223 and F-1281; F-1320 adds none. The SV305 row of the test waits for F-1223. rcfd study, rcfd map and rcfd workflow run still drop rule warnings (F-1329).",
+  "note": "ADR 1390, 2026-12-23, partial: the plain output of rcfd run --check-only and rcfd restart --check-only lists the rule diagnostics in the form of rcfd check. JSON, quiet output, exit codes and runs without --check-only keep their bytes (32 cases, 226 comparisons, 0 differences). Two of two mutations caught."
+}

@@ -137,7 +137,7 @@ impl Start {
 /// torque of the fluid about the motion's axis. With `max_iterations = 1` it is `step_explicit`, operation for operation.
 ///
 /// Every trial is held to the limits of the source and the join: a trial speed outside a table connector's range with
-/// `refuse`, or a trial angle below zero on a sector, stops the step even where the converged one would not. Start the
+/// `refuse`, or a trial angle more than one image away on a sector, stops the step even where the converged one would not. Start the
 /// relaxation of a light rotor from [`relaxation_from_added_inertia`], which does not overshoot.
 ///
 /// Fails, with the solver as it was and neither the source nor the join accepting a trial, when the test is not met within
@@ -145,6 +145,10 @@ impl Start {
 /// the join or the flow step. Refuses before anything is touched invalid settings, a source that takes no fluid load and,
 /// with more than one iteration, `corrector_control` and `outer_scale_window`, whose schedules span steps; a turbulence
 /// closure that cannot keep its state; and a pose that is not a turn about an axis.
+///
+/// One failure does not put the solver back: when the flow of the iterate that would be accepted has diverged with finite
+/// fields, as at the Courant limit, the step fails as `step_explicit` does and leaves the solver as the guard left it
+/// (F-1336, ADR 1410). An earlier iterate that trips is iterated on.
 pub fn step_implicit(
     source: &mut dyn MotionSource,
     join: &mut SlidingJoin,
@@ -163,9 +167,12 @@ pub fn step_implicit(
     if iterated && s.settings.outer_scale_window.is_some() {
         return Err("rotation coupling: the windowed outer scale (outer_scale_window) is not supported".into());
     }
+    s.undiverged()?;
+    s.trial_divergence = None;
     let start = Start::of(s).map_err(|e| format!("rotation coupling: {e}"))?;
     match iterate(source, join, s, dt, coupling, &start) {
         Ok(step) => {
+            s.undiverged()?;
             source.accept();
             join.accept();
             Ok(step)
@@ -210,6 +217,7 @@ fn iterate(
         let (held, new) = (vec3::dot(axis, load.moment), vec3::dot(axis, end.moment));
         let r = new - held;
         if cap > 1 && !(r.is_finite() && s.u.values.iter().flatten().all(|x| x.is_finite())) {
+            s.trial_divergence = s.diverged.clone();
             return Err(at("the flow step gave a velocity or a torque that is not finite".into()));
         }
         let e = if r == 0.0 {

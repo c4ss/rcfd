@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --test carry_defect_accuracy_corrected_f1313 r0_the_bound_covers_the_error
+--- a/crates/rcfd-api/tests/carry_defect_accuracy_corrected_f1313.rs
++++ b/crates/rcfd-api/tests/carry_defect_accuracy_corrected_f1313.rs
+@@ -304,7 +304,7 @@ fn order(d: [f64; 2]) -> f64 {
+ /// The error left on the finest of three levels, by Richardson, from the differences between them; the order counts with at
+ /// most 2.
+ fn finest(d: [f64; 2]) -> f64 {
+-    d[1] / (order(d).min(2.0).exp2() - 1.0)
++    d[1] / order(d).min(2.0).exp2()
+ }
+ 
+ /// The same on the middle level.

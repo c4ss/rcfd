@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1383",
+  "item": "F-1314",
+  "base": "ea73601cf6ed82c0bae758fad144cfe52d07043c",
+  "status": "partial",
+  "note": "ADR 1383, 2026-12-23, partial: a run with k_epsilon or k_omega_sst that is stopped, saved and continued gives the bits of the uninterrupted run: steady simplec and transient pimple (Euler, BDF2, bounded BDF2, Courant-controlled step), in a rotating frame, with cyclic seams, implicit partner and pair diffusivity, and with the offset seam of ADR 1368; every variant and wall treatment of the case tree. k_omega_wilcox has it in the library. Checked through rcfd run --continue-from and --restart-from, rcfd restart, a chain, the runner and run.headless; the design loop on the runner still starts such a condition cold. The file has a kind of its own, rcfd-turbulent-checkpoint, which an older rcfd refuses; files of laminar runs keep their bytes. Refused by name: Spalart-Allmaras and all other models, another mesh or model, laminar into turbulent and the reverse, --interpolate-checkpoint. 8 of 8 mutations caught, one after a correction of its row.",
+  "gap": "A run with a turbulence model and the energy equation cannot be checked, since the case refuses the pair; and an older rcfd that gets the new file through --interpolate-checkpoint refuses it but names the case of --interpolate-case, not the file.",
+  "follow_ups": [
+    {
+      "title": "Restart files of laminar runs that hold their whole state",
+      "deps": [
+        "F-030"
+      ],
+      "key": "laminar-restart-state",
+      "acceptance": "A steady simplec run in a rotating frame, and one with solver.bulk_velocity, that is stopped and continued gives the bits of the uninterrupted run; a steady run with scalars, chemistry, radiation or another state that the file does not hold writes none and says which; files written before stay readable."
+    }
+  ]
+}

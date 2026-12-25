@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1452",
+  "item": "F-1368",
+  "base": "b2fdd0961dd7e81b16145dfa03058ec008e9ab05",
+  "status": "partial",
+  "note": "ADR 1452, 2026-12-24, partial by its registered rule: every row on the wall and the warning met at its first run, and one existing test fails on the base (steep_faces_f1316 s1, since F-1267). A mass-spring-damper wall with wall_frame = mesh on a face that turns takes the centrifugal force m W^2 xi and slides along the normal it has at the jump of the face velocity (ADR 1432 took the normal after the step, first order in the step). Against closed forms: a heavy plate on a turning rod 2.8e-8, on an oscillating face 9.8e-6 with observed order 2.01, a turning vessel at its equilibrium 3.7e-4 (limits 1e-3). An oblique wave at 30 degrees from a case file: reflection on a mesh moving with the gas equal to that at rest within 6.6e-7 and 3.7e-7 rad (limits 1e-3). New set-up rule SV312, a warning with a fix, for a matched sponge layer that turns with the mesh. No new key. Sound at a turning wall has no reference yet. Four mutations caught.",
+  "gap": "Row X of ADR 1452 (existing tests, 0 failed) missed by a failure of the base: s1_every_shipped_case_is_silent of steep_faces_f1316.rs counts 6 cases with steep faces where it wants 7, since F-1267 changed axial_fan_cgrid. Done when the maintainer has approved the count 6 (open question 1) and the test passes.",
+  "follow_ups": [
+    {
+      "title": "Sound of a spring wall on a turning face against a reference",
+      "deps": [
+        "F-1368"
+      ],
+      "acceptance": "the unsteady gas load of a mass-spring-damper wall on a face that turns is checked: the sound that the wall radiates or reflects while its mesh turns, with the displacement of the plate, is compared with a closed form or with a run of the same problem on a mesh at rest or on a finer mesh; every limit is registered in the ADR before the run.",
+      "phase": 1,
+      "key": "spring-wall-turning-sound"
+    }
+  ]
+}

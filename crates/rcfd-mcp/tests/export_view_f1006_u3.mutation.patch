@@ -8,7 +8,7 @@ index 60ca3a756..110c5137e 100644
      ) -> Result<PanelOutput, RpcError> {
          let kase = p["case"].as_str().unwrap_or_default().replace('\\', "/");
 -        match followed_run(runs, &kase) {
-+        let oldest = runs.iter().filter(|r| r["case"].as_str().map(|c| c.replace('\', "/")).as_deref() == Some(kase.as_str())).min_by(|a, b| a["created"].as_str().cmp(&b["created"].as_str()).then(a["id"].as_str().cmp(&b["id"].as_str()))).and_then(|r| r["id"].as_str().map(String::from)); // MUTATION M3
++        let oldest = runs.iter().filter(|r| r["case"].as_str().map(|c| c.replace('\\', "/")).as_deref() == Some(kase.as_str())).min_by(|a, b| a["created"].as_str().cmp(&b["created"].as_str()).then(a["id"].as_str().cmp(&b["id"].as_str()))).and_then(|r| r["id"].as_str().map(String::from)); // MUTATION M3
 +        match oldest {
              Some(run) => {
                  let inner =

@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1418",
+  "item": "F-1343",
+  "base": "76a1c0d0cc50d5d8627d988d169b0b871920a368",
+  "status": "done",
+  "note": "ADR 1418, 2026-12-23, done: a full gate on Linux runs on Sundays at 10:00 UTC and before each release (gate-linux.yml, release.yml), and gate_test.py --linux-skip skips the 129 approved tests by name; a row that names no test ends the gate. The hosted run 51401412178 at 76098cc06 took 103 minutes and 323 machine minutes: 8178 passed, 5 failed, 129 skipped, each failure with its cause. All 129 listed tests still fail on Linux. The gate stays red until four newer tests are settled (one recorded hash, two that read a restart file written on Windows, one mesh of offset_seam).",
+  "follow_ups": [
+    {
+      "title": "A restart file goes from one system to the other",
+      "deps": [
+        "F-1343",
+        "F-1317"
+      ],
+      "key": "restart-across-systems",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A restart file written on Windows continues on Linux, and the other way round, where the two meshes have the same topology and their points differ by no more than a registered bound on rounding; the program says so in one message that names the largest difference. A mesh that differs by more is refused as today. On one system every restart keeps its bits. The two tests o2 of laminar_restart_f1317 pass on Linux unedited. At least two mutations."
+    }
+  ]
+}

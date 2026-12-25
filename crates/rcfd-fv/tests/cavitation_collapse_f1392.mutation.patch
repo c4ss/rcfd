@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test cavitation_collapse_f1392 k1_each_corrector_of_twenty_steps_ends
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index ec8bd8569..d2b4335df 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -1000,7 +1000,7 @@ impl CavIter {
+                     (Side::Bound, Side::Evaporating) | (Side::Evaporating, Side::Bound)
+                 );
+                 side[c] = if jumped { Side::Other } else { now };
+-                if jumped {
++                if jumped && d == 0.0 {
+                     k[c] = self.bounds(c).0 / d_lo;
+                     s0[c] = 0.0;
+                     pa[c] = self.cv.p_sat - self.off[c];

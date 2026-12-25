@@ -1,0 +1,28 @@
+{
+  "form": 1,
+  "steps": [
+    {
+      "family": "cavity_2d",
+      "kind": "build",
+      "params": {
+        "lx": {
+          "default": false,
+          "value": 2.0
+        },
+        "ly": {
+          "default": true,
+          "value": 1.0
+        },
+        "nx": {
+          "default": false,
+          "value": 8
+        },
+        "ny": {
+          "default": false,
+          "value": 5
+        }
+      },
+      "rcfd_version": "0.1.0"
+    }
+  ]
+}

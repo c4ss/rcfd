@@ -13,6 +13,7 @@
 
 use crate::error::{FemError, Result};
 use crate::model::{Constraint, DofMap, SolidModel};
+use rcfd_core::cancel::step;
 use rcfd_linalg::eigen::symmetric_eigen;
 use rcfd_linalg::CsrMatrix;
 
@@ -162,6 +163,7 @@ pub fn parts(model: &SolidModel) -> Vec<Option<usize>> {
         a
     }
     for e in 0..mesh.n_elements() {
+        step(e);
         let nodes = mesh.element_nodes(e);
         for &a in nodes {
             used[a] = true;
@@ -394,7 +396,8 @@ pub fn reduce(k: &CsrMatrix, f: &[f64], prescribed: &[(usize, f64)]) -> Result<R
     row_ptr.push(0usize);
     let (mut col, mut val) = (Vec::new(), Vec::new());
     let mut rhs = Vec::with_capacity(free.len());
-    for &i in &free {
+    for (r, &i) in free.iter().enumerate() {
+        step(r);
         let mut b = f[i];
         for p in k.row_ptr[i]..k.row_ptr[i + 1] {
             let j = k.col[p];

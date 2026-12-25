@@ -549,12 +549,12 @@ fn ti_existing_set_ups_are_bit_identical_through_the_value() {
                 sbc_solver_a(s, 10.0)
             }
         };
-        // (i) the older fields
+        // (i) field by field
         let mut old = fb_settings();
-        old.consistent_correctors = true;
-        old.consistent_periodic = periodic;
-        old.consistent_body_force = !periodic;
-        // (ii) the value alone
+        old.consistent.enabled = true;
+        old.consistent.periodic = periodic;
+        old.consistent.body_force = !periodic;
+        // (ii) the value
         let value = ConsistentCorrectors {
             enabled: true,
             periodic,
@@ -563,7 +563,6 @@ fn ti_existing_set_ups_are_bit_identical_through_the_value() {
         };
         let mut by_value = fb_settings();
         by_value.consistent = value;
-        assert!(!by_value.consistent_correctors);
         // (iii) the value with the new flags
         let mut with_new = fb_settings();
         with_new.consistent = ConsistentCorrectors {

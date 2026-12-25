@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1469",
+  "item": "F-1378",
+  "base": "188543a5ad7b6dfcc8303dad0486ccb472a8fbf9",
+  "status": "done",
+  "note": "ADR 1469, 2026-12-24, done: a mass-spring-damper wall of a case with wall_frame = \"mesh\" starts with the velocity its face has at the start time, taken from the motion of the case within the first step by a difference of second order; the library takes it with set_msd_start_velocity, and without that call it is unchanged. The turning vessel of row S of ADR 1452 from a case file on 80 x 40 cells: mean displacement of its plates 3.3e-6 of the centrifugal displacement (limit 1e-4), 7.1e-4 without the start velocity; every plate within 7.3e-8 of the library with the exact start. A bead on a turning rod is then of second order (1.2e-6) instead of first (2.2e-3). Cases with the key on a mesh that accelerates at the start get other results; no result without the key moved. Three mutations caught.",
+  "follow_ups": []
+}

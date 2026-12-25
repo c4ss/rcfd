@@ -52,7 +52,7 @@ fn settings(n_outer: usize, tol: Option<f64>, consistent: bool) -> PimpleSetting
     let mut s = PimpleSettings::piso(NU);
     s.n_outer = n_outer;
     s.outer_pressure_tolerance = tol;
-    s.consistent_correctors = consistent;
+    s.consistent.enabled = consistent;
     s
 }
 

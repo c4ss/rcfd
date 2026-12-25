@@ -36,6 +36,7 @@
 
 use crate::eddy::{effective_viscosity, pair_periodic_faces, patch_faces, SeamDiffusivity};
 use crate::kepsilon::velocity_gradient;
+use crate::restart::{self, Levels, Reader, RestartState};
 use crate::wall::{wall_distance, Roughness, SpaldingLaw};
 use rcfd_core::vec3;
 use rcfd_core::Result;
@@ -43,7 +44,9 @@ use rcfd_fv::convection::{convection, ConvScheme};
 use rcfd_fv::ddt::{add_ddt, History, TimeScheme};
 use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
 use rcfd_fv::gradient::{green_gauss, least_squares};
+use rcfd_fv::pressure::CoupledNonOrth;
 use rcfd_fv::{FvGeometry, PeriodicPair, ScalarField, VectorField};
+use rcfd_linalg::vecops::{map_costly, map_indexed};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
@@ -205,6 +208,8 @@ pub struct KOmegaSst {
     /// The periodic pairs when k and omega take the partner's value at the new level (F-1252, ADR 1302); `None`: the value of
     /// the last sweep.
     implicit_pairs: Option<Vec<PeriodicPair>>,
+    /// Whether k and omega treat the periodic faces as internal ones in a scheme with a gradient (F-1322, ADR 1394).
+    coupled_scheme: bool,
     /// The sliding step in progress (F-1046, ADR 1273); `None` on every mesh at rest.
     moving: Option<moving::SstMoving>,
 }
@@ -276,6 +281,7 @@ impl KOmegaSst {
             time: None,
             seam_pairs: None,
             implicit_pairs: None,
+            coupled_scheme: false,
             moving: None,
         })
     }
@@ -332,6 +338,50 @@ impl KOmegaSst {
             pair_periodic_faces(pairs, self.geom.mesh.owner(), self.nu, a, &mut v);
         }
         v
+    }
+
+    /// The state for a restart file (F-1314, ADR 1383 D1).
+    pub fn restart_state(&self) -> RestartState {
+        let mut out = vec![
+            ("k".to_string(), self.k.values.clone()),
+            ("omega".to_string(), self.omega.values.clone()),
+            ("nut".to_string(), self.nut.clone()),
+            ("started".to_string(), vec![f64::from(u8::from(self.started))]),
+        ];
+        restart::put(&mut out, "wall_nut", self.wall_nut.iter().map(|w| w.1).collect());
+        restart::put(&mut out, "f1", self.f1.clone());
+        restart::put(&mut out, "y_plus", self.y_plus.clone());
+        if let Some(t) = &self.time {
+            restart::put_levels(&mut out, t.dt, ["k", "omega"], [&t.k, &t.w]);
+        }
+        out
+    }
+
+    /// Take the state of [`KOmegaSst::restart_state`]; an error changes nothing.
+    pub fn restore_state(&mut self, state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        let (r, n) = (Reader(state), self.nut.len());
+        let (k, second, nut) = (r.array("k", n)?, r.array("omega", n)?, r.array("nut", n)?);
+        let started = r.flag("started")?;
+        let wall_nut = r.wall("wall_nut", &self.wall_faces)?;
+        let (f1, y_plus) = (r.array("f1", n)?, r.array("y_plus", self.y_plus.len())?);
+        let time = r.levels(["k", "omega"], n)?;
+        self.k.values = k;
+        self.omega.values = second;
+        self.nut = nut;
+        self.started = started;
+        self.wall_nut = wall_nut;
+        self.f1 = f1;
+        self.y_plus = y_plus;
+        self.time = time.map(|l| {
+            let [k, w] = l.fields;
+            SstTime {
+                scheme: Levels::SCHEME,
+                dt: l.dt,
+                k,
+                w,
+            }
+        });
+        Ok(())
     }
 
     /// Has a transient step been started ([`KOmegaSst::begin_step`])?
@@ -404,6 +454,23 @@ impl KOmegaSst {
         let cells = fld.values.clone();
         let bc = fld.boundary_coeffs(g);
         let bvals = fld.boundary_values(g);
+        if self.coupled_scheme && self.convection.needs_gradient() {
+            // F-1322 (ADR 1394 D2): the periodic faces as internal ones, in the gradient, the convection and the diffusion
+            let cn = CoupledNonOrth::build(g, |pi| fld.bc(pi).is_coupled());
+            let grad = cn.scalar_gradient(g, &cells, &bvals);
+            let mut m = cn.scalar_convection(g, phi, &cells, &bc, self.convection, &grad);
+            m.add(&laplacian_opt(
+                g,
+                gamma_f,
+                &bc,
+                Some(&grad),
+                &cells,
+                &bvals,
+                self.gradient,
+            ));
+            cn.add_scalar_rhs(&mut m.b, gamma_f, &grad);
+            return m;
+        }
         let grad = if self.convection.needs_gradient() {
             Some(least_squares(g, &cells, &bvals))
         } else {
@@ -446,10 +513,8 @@ impl KOmegaSst {
         let wall_cells: Vec<usize> = (0..n).filter(|&c| self.cell_wall_face[c] != usize::MAX).collect();
         let low_re = self.wall_mode == SstWallMode::LowRe;
         let rough = self.roughness.is_rough();
-        for &c in &wall_cells {
-            if low_re {
-                break;
-            }
+        // strain, production and omega of one wall cell; each inverts the law of the wall, so that a few hundred occupy a thread
+        let law_of = |&c: &usize| -> Option<(f64, f64, Option<f64>)> {
             let f = self.cell_wall_face[c];
             let y = g.dn[f - g.n_internal];
             let uu = self.tangential_speed(u, &ub, f);
@@ -459,7 +524,7 @@ impl KOmegaSst {
                 self.law.u_tau(nu, uu, y)
             };
             if ut <= 0.0 {
-                continue;
+                return None;
             }
             // u+ at the cell centre from the law (invert y+ = y+(u+) by u+ = U/u_tau)
             let up = uu / ut;
@@ -470,12 +535,19 @@ impl KOmegaSst {
             };
             let dudy = ut * ut / nu / dy_du;
             let f_t = 1.0 - 1.0 / dy_du;
-            s_mag[c] = dudy;
-            wall_g[c] = Some(ut * ut * f_t * dudy);
-            if ut * y / nu > self.omega_fix_y_plus {
+            let w = (ut * y / nu > self.omega_fix_y_plus).then(|| {
                 let w_vis = 6.0 * nu / (BETA[0] * y * y);
                 let w_log = ut / (BETA_STAR.sqrt() * self.law.kappa * y);
-                wall_w[c] = Some((w_vis * w_vis + w_log * w_log).sqrt());
+                (w_vis * w_vis + w_log * w_log).sqrt()
+            });
+            Some((dudy, ut * ut * f_t * dudy, w))
+        };
+        if !low_re {
+            let laws = map_costly(wall_cells.len(), |i| law_of(&wall_cells[i]));
+            for (&c, (dudy, gw, w)) in wall_cells.iter().zip(laws).filter_map(|(c, l)| Some((c, l?))) {
+                s_mag[c] = dudy;
+                wall_g[c] = Some(gw);
+                wall_w[c] = w;
             }
         }
 
@@ -484,21 +556,23 @@ impl KOmegaSst {
         let wb = self.omega.boundary_values(&g);
         let gk = green_gauss(&g, &kv, &kb, 0);
         let gw = green_gauss(&g, &wv, &wb, 0);
-        let mut cd = vec![0.0; n]; // 2 sigma_w2 / omega grad k . grad omega
-        let mut f1 = vec![0.0; n];
-        let mut f2 = vec![0.0; n];
-        for c in 0..n {
-            let (kc, wc, d) = (kv[c].max(1e-30), wv[c].max(1e-30), self.wall_dist[c]);
-            cd[c] = cross_diffusion(gk[c], gw[c], wc);
-            f1[c] = blend_f1(kc, wc, d, nu, cd[c]);
-            f2[c] = blend_f2(kc, wc, d, nu);
-        }
+        let state = |c: usize| (kv[c].max(1e-30), wv[c].max(1e-30), self.wall_dist[c]);
+        // 2 sigma_w2 / omega grad k . grad omega
+        let cd: Vec<f64> = map_indexed(n, |c| cross_diffusion(gk[c], gw[c], state(c).1));
+        let f1: Vec<f64> = map_indexed(n, |c| {
+            let (kc, wc, d) = state(c);
+            blend_f1(kc, wc, d, nu, cd[c])
+        });
+        let f2: Vec<f64> = map_indexed(n, |c| {
+            let (kc, wc, d) = state(c);
+            blend_f2(kc, wc, d, nu)
+        });
         self.f1 = f1.clone();
         let mix = blend_constant;
         let (c_sigma_k, c_sigma_w, c_beta, c_gamma) = self.coeffs();
 
         // eddy viscosity used in the transport equations (consistent with the strain used here)
-        let nut_now: Vec<f64> = (0..n).map(|c| self.nut_of(kv[c], wv[c], s_mag[c], f2[c])).collect();
+        let nut_now: Vec<f64> = map_indexed(n, |c| self.nut_of(kv[c], wv[c], s_mag[c], f2[c]));
         let gam_k: Vec<f64> = (0..n).map(|c| mix(f1[c], c_sigma_k) * nut_now[c]).collect();
         let gam_w: Vec<f64> = (0..n).map(|c| mix(f1[c], c_sigma_w) * nut_now[c]).collect();
         // ADR 0205 D2: one value per periodic pair when it is set
@@ -590,36 +664,32 @@ impl KOmegaSst {
         self.started = true;
         let old = std::mem::take(&mut self.wall_nut);
         let law = self.law;
-        let mut yp = vec![0.0; self.wall_faces.len()];
-        self.wall_nut = self
-            .wall_faces
-            .iter()
-            .enumerate()
-            .map(|(i, &f)| {
-                let y = g.dn[f - g.n_internal];
-                let uu = self.tangential_speed(u, &ub, f);
-                let ut = if uu <= 0.0 {
-                    0.0
-                } else if low_re {
-                    (nu * uu / y).sqrt()
-                } else if rough {
-                    law.u_tau_rough(nu, uu, y, &self.roughness)
-                } else {
-                    law.u_tau(nu, uu, y)
-                };
-                yp[i] = ut * y / nu;
-                let new = if uu > 0.0 && !low_re {
-                    (ut * ut * y / uu - nu).max(0.0)
-                } else {
-                    0.0
-                };
-                let v = match old.get(i) {
-                    Some(&(_, o)) => alpha * new + (1.0 - alpha) * o,
-                    None => new,
-                };
-                (f, v)
-            })
-            .collect();
+        let new = map_costly(self.wall_faces.len(), |i| {
+            let f = self.wall_faces[i];
+            let y = g.dn[f - g.n_internal];
+            let uu = self.tangential_speed(u, &ub, f);
+            let ut = if uu <= 0.0 {
+                0.0
+            } else if low_re {
+                (nu * uu / y).sqrt()
+            } else if rough {
+                law.u_tau_rough(nu, uu, y, &self.roughness)
+            } else {
+                law.u_tau(nu, uu, y)
+            };
+            let new = if uu > 0.0 && !low_re {
+                (ut * ut * y / uu - nu).max(0.0)
+            } else {
+                0.0
+            };
+            let v = match old.get(i) {
+                Some(&(_, o)) => alpha * new + (1.0 - alpha) * o,
+                None => new,
+            };
+            ((f, v), ut * y / nu)
+        });
+        let yp;
+        (self.wall_nut, yp) = new.into_iter().unzip();
         self.y_plus = yp;
         change
     }

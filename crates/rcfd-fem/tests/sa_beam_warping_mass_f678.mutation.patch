@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_beam_warping_mass_f678 m0_unloaded
+diff --git a/crates/rcfd-fem/src/beam_warping.rs b/crates/rcfd-fem/src/beam_warping.rs
+index 8da2407..f700f23 100644
+--- a/crates/rcfd-fem/src/beam_warping.rs
++++ b/crates/rcfd-fem/src/beam_warping.rs
+@@ -1384,7 +1384,7 @@ pub fn section_local_mass(
+     material: &Material,
+     ws: &WarpingSection,
+ ) -> ElementMatrix {
+-    if !ws.has_offset() {
++    if true {
+         return local_mass(length, section, material);
+     }
+     let [y_0, z_0] = ws.shear_centre;

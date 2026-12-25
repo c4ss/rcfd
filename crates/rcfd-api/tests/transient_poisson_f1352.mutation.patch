@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test transient_poisson_f1352 every_step_keeps_the_mean_of_the_start
+diff --git a/crates/rcfd-api/src/scalars.rs b/crates/rcfd-api/src/scalars.rs
+index 58f6faa98..258fbc61a 100644
+--- a/crates/rcfd-api/src/scalars.rs
++++ b/crates/rcfd-api/src/scalars.rs
+@@ -851,7 +851,6 @@ impl ScalarState {
+                     }
+                     e.res = t.iterate(&zeros);
+                     t.fixed = None;
+-                    h.after(&geom, &mut t.field.values);
+                     worst = worst.max(e.res);
+                     continue;
+                 }

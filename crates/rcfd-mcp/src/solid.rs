@@ -1,5 +1,5 @@
 //! The solid case tools `solid_check` and `solid_run` (F-405, ADR 0873 D4): a solid case file (docs/solid-case-file.md)
-//! loaded and built, or run through the library entry `run_solid_case_any`, inside the service's sandbox. They are not
+//! loaded and built, or run through the library entry `run_solid_case_late`, inside the service's sandbox. They are not
 //! service methods; the server calls the library, as `design_uq` does (ADR 0784).
 
 use crate::policy::Access;
@@ -7,7 +7,7 @@ use crate::{obj, Tool};
 use rcfd_api::case::Diagnostic;
 use rcfd_api::service::{code, RpcError, Service};
 use rcfd_api::solid_case::{
-    run_solid_case_any, CaseRun, IntermediateAnalysis, Part2Analysis, SolidAnalysis, SolidCase, SolidSetup,
+    run_solid_case_late, CaseRun, IntermediateAnalysis, Part2Analysis, SolidAnalysis, SolidCase, SolidSetup,
 };
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
@@ -43,7 +43,7 @@ pub(crate) fn tools() -> [Tool; 2] {
     ]
 }
 
-/// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
+/// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_late` takes them.
 fn analysis_name(setup: &SolidSetup) -> &'static str {
     if setup.reduction.is_some() {
         return "reduction";
@@ -224,9 +224,20 @@ pub(crate) fn run(svc: &Service, args: &Value) -> Result<Value, RpcError> {
     }
     let analysis = analysis_name(&setup);
     drop(setup);
-    std::fs::create_dir_all(&out).map_err(|e| err(code::INTERNAL, format!("out_dir {}: {e}", out.display())))?;
-    let run = run_solid_case_any(&path, Some(&out))
-        .map_err(|d| diagnostics_error(code::INTERNAL, "the solid run failed", d))?;
+    // ADR 1416 D1: the first change; until then a cancel ends the call and nothing is changed
+    let mut no_folder = None;
+    let mut before = || {
+        rcfd_api::cancel::begin_write();
+        std::fs::create_dir_all(&out).map_err(|e| {
+            no_folder = Some(err(code::INTERNAL, format!("out_dir {}: {e}", out.display())));
+            Vec::new()
+        })
+    };
+    let run = run_solid_case_late(&path, &out, &mut before);
+    if let Some(e) = no_folder {
+        return Err(e);
+    }
+    let run = run.map_err(|d| diagnostics_error(code::INTERNAL, "the solid run failed", d))?;
     let (report, written) = report_of(&run);
     let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
     Ok(json!({"ok": true, "analysis": analysis, "report": report, "written": written}))

@@ -1,0 +1,12 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/provenance-defaults-f738.spec.ts --project=unit
+--- a/apps/studio-web/src/shared/provenance.ts
++++ b/apps/studio-web/src/shared/provenance.ts
+@@ -226,7 +226,7 @@
+ /** The gap of a run recorded under other numerical defaults than the engine's now (ADR 1386), or none. */
+ function defaultsGaps(record: RunRecordFacts): string[] {
+   const n = record.settings['numeric_defaults'];
+-  if (n === undefined || n === null || n === NUMERIC_DEFAULTS) return [];
++  if (n === undefined || n === null) return [];
+   return [`The run was made under other numerical defaults (run.json settings.numeric_defaults is ${json(n)}, now ${NUMERIC_DEFAULTS}): a setting the case does not write may have another value.`];
+ }
+ 

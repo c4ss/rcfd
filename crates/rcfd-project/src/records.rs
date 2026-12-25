@@ -65,6 +65,26 @@ pub const TIME_UNIT: &str = "s";
 /// Value of `solver_version` when `run.json` has none (null or missing).
 pub const UNKNOWN_SOLVER_VERSION: &str = "unknown";
 
+/// How many times the numerical defaults of a case have changed since `run.json` exists (ADR 1386 D4). A case file that does
+/// not write such a key gives another result after each change, with the same text and possibly the same `rcfd <version>`.
+/// 1: `solver.component_diagonal` from `averaged` to `corrected` (ADR 1386).
+pub const NUMERIC_DEFAULTS: u64 = 1;
+
+/// Key of `settings` in `run.json` with the [`NUMERIC_DEFAULTS`] the run was made under; absent = 0.
+const NUMERIC_DEFAULTS_KEY: &str = "numeric_defaults";
+
+/// The [`NUMERIC_DEFAULTS`] a run with `settings` was made under.
+pub fn numeric_defaults_of(settings: &serde_json::Value) -> u64 {
+    settings[NUMERIC_DEFAULTS_KEY].as_u64().unwrap_or(0)
+}
+
+/// Record `n` in the `settings` of a new run; nothing is written for 0.
+pub fn stamp_numeric_defaults(settings: &mut serde_json::Value, n: u64) {
+    if let (Some(o), true) = (settings.as_object_mut(), n > 0) {
+        o.insert(NUMERIC_DEFAULTS_KEY.into(), n.into());
+    }
+}
+
 /// `runs/<id>/run.json`: written once at creation, never replaced.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "RunRecordWire")]

@@ -152,6 +152,29 @@ Limits: the Coriolis term is neglected; the damping (a ratio of 0.01 for every m
 material is nominal; the pressure harmonic is a unit pattern, not a computed wake.
 The results are not validated against a measured blade; they are consistency checks of the solver on a fan-like geometry.
 
+## Bladed hub at speed (F-972, ADR 1504)
+
+The test `crates/rcfd-api/tests/si_fan_rotor_speed_f972.rs`
+([ADR 1504](adr/1504-f972-registration-bladed-hub-campbell-table-sector-against-full-rotor.md)) takes the bladed hub of the
+section above from rest to 4000 rpm. It solves one sector for the nodal diameters 0 to 3 and compares every frequency with
+the full rotor of seven blades.
+
+* Table A: stress stiffening and spin softening (`RotatingSector::campbell`).
+* Table B: the same with the Coriolis term (`RotatingSector::whirl_campbell` with `RotatingOptions::coriolis` and
+  `WhirlSolver::Sparse`; the default dense solver refuses a model of this size). The two waves of a nodal diameter then have
+  their own frequencies.
+* Crossings: each crossing with engine orders 1 to 7 is listed with its nodal diameter and with whether the order excites it.
+  On seven blades the orders 1 to 7 excite the diameters 1, 2, 3, 3, 2, 1 and 0.
+
+Results at 9 speeds: sector and full rotor (53193 equations) agree within 6.6e-10 in both tables. The first blade mode rises
+from 185.80 Hz at rest to 205.04 Hz at 4000 rpm; the Coriolis term changes it by 6.7e-5 of its value. Orders 4 to 7 cross it
+at about 2948, 2310, 1904 and 1621 rpm. Because the hub is stiff, the four diameters lie within 1.6e-5 of each other. The
+flag "excited" names the diameter, not which of its two waves is driven.
+
+Limits: the comparison checks one solver route against another on the same coarse mesh. It is not validated against a
+measured rotor, and mesh convergence is not studied. The bore is held, so there is no shaft or bearing flexibility; there is
+no damping and no difference between the blades.
+
 ## What the solver does today
 
 A hand-written summary of the 307 roadmap items of the line "Structural solver" as of 2026-11-18: 152 done, 129
@@ -192,6 +215,14 @@ above (the fan-blade demonstration is F-387) are not repeated.
   moment: 5.9e-4 at 16 elements, against -19.2 percent without warping (F-598). It is on the static solve, the modes
   and the pre-stressed modes (F-626), takes monosymmetric sections (F-627), load height of point and line loads
   (F-643, F-663, F-670) and a pre-stress on its harmonic and transient paths (F-661, F-667, F-668).
+  Since F-678 (ADR 1389) the mass of a section whose shear centre is not its centroid is consistent with the stiffness:
+  the coupled frequency of a fork-supported monosymmetric I is within 4.2e-6 of the closed form at 16 elements, before
+  5.2e-4. **Results that change:** frequencies, modes, harmonic and transient responses of sections with a shear-centre
+  offset (`monosymmetric_i`, `with_shear_centre`). The frequencies of this beam moved by about 5e-4 with 16 elements per
+  half-wave of the mode, 2e-3 to 3e-3 with 8 and 1.3e-4 with 32, up or down; near a resonance the response moves more (0.5
+  percent at 0.9 of the first frequency, 16 elements). Static and buckling results, and all sections without an offset,
+  keep their bits. A `TransientState` saved from a
+  `WarpingTransient` holds no mark of its mass: do not continue one of such a section that was saved before, start it again.
 * Shell4: flat facet, MITC4 shear, drilling penalty. Simply supported plate 16 x 16: 7.5e-4 of Navier at t/a = 0.01,
   1.26e-3 at 0.001 (F-392). Rotating plane-stress disc against the closed form (F-524). An opt-in ANDES membrane lets
   Shell4 share edges with ANDES Shell3: mixed patch 2.1e-14, against 2.1e-1 with the default Shell4 (F-549).
@@ -264,6 +295,10 @@ above (the fan-blade demonstration is F-387) are not repeated.
   6.2e-4, and modes about a nonlinear equilibrium (F-424); a follower-only reference load and an opt-in unsymmetric
   envelope LU (F-572); a hyperelastic sphere through its pressure maximum (F-649). Hinged cylindrical roof, Shell4 16
   x 16: limit load 2222.4 N against the published 2226.3 N of Sze, Liu and Lo (2004), 1.8e-3 below (F-610).
+  The roof of half that thickness through both limit loads and its snap-back, 24 x 24: limit loads within 3.4e-3 of the
+  published ones, deflections within 6.5e-3 (Shell4, Shell3; F-798, partial).
+  The lower limit load still moves by 5e-4 to 7e-4 per halving of the mesh at 96 x 96, in both elements; cause not found.
+  The model is a quarter, so an unsymmetric bifurcation is not seen.
 * Flutter and buckling about a nonlinear state with the full unsymmetric contribution tangents (F-676, F-677); a
   follower tip force on Beam2 (F-665); the pencil eigensolver reports normwise backward errors (F-664).
 * Linear transient on the transformation path and with prescribed motion histories (F-490, F-545). Nonlinear
@@ -310,7 +345,7 @@ Not built (todo):
   public coupled benchmark (the elastic flag, F-434).
 * Shells on the linear dynamic paths by default (F-982); they run on request (F-630). The existing smoothed-aggregation
   CG still refuses structures (F-640).
-* Held or waiting: F-462, F-678, F-658, F-694 (default or schema changes), F-798 (6.35 roof), F-655 (heavy record).
+* Held or waiting: F-462, F-658, F-694 (default or schema changes), F-655 (heavy record).
 
 Built, but the item is partial (a registered check missed, or the maintainer has not closed it):
 
@@ -361,7 +396,7 @@ Built, but the item is partial (a registered check missed, or the maintainer has
 ## What was built
 
 <!-- process-report:built begin (generated by scripts/process_report.py --write; do not edit) -->
-The 263 items of the line "Structural solver" that are done, from `docs/roadmap.json`:
+The 267 items of the line "Structural solver" that are done, from `docs/roadmap.json`:
 
 - F-370: Crate rcfd-fem: the data model of a solid model and the structured builders
 - F-371: Solid mesh from the existing meshes: polyhedral mesh, tetrahedral mesher output, patches as surface sets, curved edges
@@ -568,6 +603,7 @@ The 263 items of the line "Structural solver" that are done, from `docs/roadmap.
 - F-675: Rotating paths on a cyclic sector of beams
 - F-676: Flutter about a nonlinear state with the full contribution tangent
 - F-677: State dependence of contribution tangents about a nonlinear state, a blind 3-D check
+- F-678: Consistent mass of warping sections with a shear-centre offset
 - F-679: An independent whirl reference for spinning beams
 - F-680: The centrifugal pre-stress of a free cyclic sector
 - F-681: The inertia-term residual reference on the energy-momentum step
@@ -623,7 +659,10 @@ The 263 items of the line "Structural solver" that are done, from `docs/roadmap.
 - F-1144: Solid case runs of the nonlinear transient study in rcfd solid and the MCP tool solid_run
 - F-1159: Opt-in CalculiX C3D6 and C3D15 reading into Wedge6 and Wedge15
 - F-1160: Solid case key that reads prism meshes through the opt-in wedge entries
+- F-1210: Fan rotor demonstration: the response below resonance against the modal amplification
 - F-1211: Solid transient speed history: the centrifugal pre-stress and the Euler stiffness term
+- F-1213: The random stress of shells by their resultants
 - F-1246: Wall stress of a curved wall moving along itself: the transposed-gradient term from the wall velocity (opt-in)
+- F-1255: [transient] of the solid case with rigid sets: the start vector of the right length
 - F-1256: A plain static solid case whose materials meet: the nodal stress per material
 <!-- process-report:built end -->

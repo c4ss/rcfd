@@ -1,0 +1,26 @@
+{
+  "form": 1,
+  "adr": "1498",
+  "item": "F-1392",
+  "base": "9f405c31f37454b7dcf9ace9036c3c37a4b5c08c",
+  "status": "partial",
+  "note": "ADR 1498, 2026-12-24, partial: an opt-in, cavitation_collapse_chord, ends the cycle of a collapsing cell between its lower bound and evaporation by the line from saturation to the pressure where the bound begins. With cavitation_band_law every corrector of the first 20 steps of the wedge venturi ends at or below 1e-9 in 10 to 42 re-linearisations, steps 5 and 15 included; the defaults keep their bits. N5 of ADR 0056, run again, stays missed: 4.888e-6 with the defaults against 1e-6, and with both switches the run is lost at step 1508 of 6000. The loss is not the coupling, which is closed at that point: the speed runs away in the last cells before the outlet when the cavity reaches it. The band law alone is lost too when the inlet speed changes by a relative 1e-9; at half the time step both switches finish, with 5 of 12000 steps above 1e-9 in place of 2987. Three of four runs with the switch were lost against one of four without, too few to clear the switch.",
+  "follow_ups": [
+    {
+      "title": "The speed runs away when a cavity reaches the outlet of a VOF case",
+      "deps": [
+        "F-1392"
+      ],
+      "key": "cavity-at-the-outlet",
+      "acceptance": "On the venturi of ADR 0056 at its time step of 5e-5 s, the cause of the run-away of the speed in the last column of cells before the outlet (ADR 1498, G2) is shown by switching one thing at a time; with the repair, an opt-in whose default keeps its bits, the runs with the inlet speed as registered and larger by a relative 1e-9, 1e-7 and 1e-5 all finish, with and without cavitation_collapse_chord; one recommendation on the defaults of cavitation_band_law and cavitation_collapse_chord follows; every limit not stated here is registered in the ADR before the run."
+    },
+    {
+      "title": "The volume balance of a cavitating VOF run when its coupling is closed",
+      "deps": [
+        "F-1392"
+      ],
+      "key": "cavitation-volume-balance",
+      "acceptance": "On the venturi of ADR 0056 with both switches of ADRs 1493 and 1498 and half the time step, the step with the worst global volume balance (8.9e-4 of the inflow while the coupling differs by 3e-19) is explained by switching one thing at a time, and check N5 of ADR 0056 is met at its limit of 1e-6 or the reason why it cannot be is shown; the defaults keep their bits; every limit not stated here is registered in the ADR before the run."
+    }
+  ]
+}

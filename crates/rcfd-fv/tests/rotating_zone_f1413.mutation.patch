@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test rotating_zone_f1413 b_rothalpy_is_constant_in_a_turning_duct
+diff --git a/crates/rcfd-fv/src/compressible.rs b/crates/rcfd-fv/src/compressible.rs
+index 902f11c02..ee4a72bff 100644
+--- a/crates/rcfd-fv/src/compressible.rs
++++ b/crates/rcfd-fv/src/compressible.rs
+@@ -950,7 +950,7 @@ impl CompressibleSolver {
+         for &(c, spin) in zones.map_or(&[][..], |z| &z.spin) {
+             let turn = vec3::cross(spin, [u[c][1], u[c][2], u[c][3]]);
+             for k in 0..3 {
+-                res[c][1 + k] -= turn[k];
++                res[c][1 + k] -= 0.0 * turn[k];
+             }
+         }
+         Ok(res)

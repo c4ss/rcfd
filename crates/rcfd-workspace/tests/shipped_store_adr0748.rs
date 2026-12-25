@@ -3,7 +3,7 @@
 //! approved the move on 2026-11-20. The retired test is an ignored record in `shipped_store_f834.rs`, its table untouched.
 //! Here: the ten cases under the default against the table with that one value changed (S2), and `axial_fan_cgrid` under
 //! the old order, asked for with `LinearOptions::amg_coarse_lu_interleaved` on the steady solver, against the two
-//! registered values of ADR 0373 (S3). `planned` and the body of the run are copies of the retired test.
+//! registered values (S3; of ADR 0373 until the case took the smoothed construction, ADR 1367). `planned` and the body of the run are copies of the retired test.
 
 mod f834;
 
@@ -16,8 +16,9 @@ use std::path::Path;
 use std::sync::Mutex;
 
 const FAN: &str = "cases/axial_fan_cgrid/axial_fan_cgrid.toml";
-/// The two hashes of `axial_fan_cgrid` of ADR 0373 D1 (store.rts, index.json), before ADR 0743.
-const FAN_OLD: (u64, u64) = (0xe4539468a88f2746, 0x5234e433bd8358f4);
+/// The two hashes of `axial_fan_cgrid` (store.rts, index.json) under the order before ADR 0743, measured again when the case
+/// file took the smoothed construction (ADR 1367); with the default construction they were those of ADR 0373 D1.
+const FAN_OLD: (u64, u64) = (0xfb482e411a499123, 0xb5c71727cf892fad);
 
 /// (case, FNV-1a 64 of store.rts, of index.json): the table of ADR 0373 D1 with the first hash of `axial_fan_cgrid` as
 /// measured under the default of ADR 0743 (gate run 44599067147; S0 of ADR 0748 addendum 1). The nineteen other values
@@ -25,8 +26,9 @@ const FAN_OLD: (u64, u64) = (0xe4539468a88f2746, 0x5234e433bd8358f4);
 const NEW: [(&str, u64, u64); 10] = [
     (
         "cases/axial_fan_cgrid/axial_fan_cgrid.toml",
-        0x03d18f072e9caca5,
-        0x5234e433bd8358f4,
+        // Both measured again with the smoothed construction (ADR 1367).
+        0x48413edbfde650b8,
+        0xb5c71727cf892fad,
     ),
     (
         "cases/axial_fan_sector/axial_fan_sector.toml",
@@ -51,7 +53,7 @@ const NEW: [(&str, u64, u64); 10] = [
     ("cases/channel/sst_channel.toml", 0xf5aaa2a8677a7f08, 0x2d45ac9c983ecf6b),
     (
         "cases/packed_bed/packed_bed.toml",
-        0x4106958b724ca8d9,
+        0x18b9b7b6bbc18640,
         0x20c63fec68d21438,
     ),
     (
@@ -115,7 +117,7 @@ fn d1_restated_under_the_default() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// ADR 0748 S3: `axial_fan_cgrid` under the old order gives the two values of ADR 0373 D1.
+/// ADR 0748 S3: `axial_fan_cgrid` under the old order gives its two registered values.
 #[test]
 fn d1_axial_fan_cgrid_under_the_old_order() {
     let tmp = f834::temp("adr0748-s3");

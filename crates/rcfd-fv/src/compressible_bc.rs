@@ -183,6 +183,17 @@ pub fn piston_face(gas: Gas, interior: &Prim, n: Vec3, v: f64) -> Prim {
 /// Safety factor of [`MsdWall::dt_limit`] against the edge of the stability disc (ADR 0243 DR5).
 const MSD_DT_SAFETY: f64 = 0.8;
 
+/// The frame of the mass-spring-damper walls when the mesh moves (F-1354, ADR 1432).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MsdWallFrame {
+    /// The wall is for a mesh that does not move: `CompressibleSolver::step_ale` refuses it (ADR 0243 D6). The default.
+    #[default]
+    StaticMesh,
+    /// Spring and damper are fixed to the face, which moves with the mesh. Displacement and velocity of the plate are
+    /// relative to the face, and the plate feels its acceleration: `m (dv/dt + n . dw/dt) + r v + k xi = p_face - p`.
+    AttachedToMesh,
+}
+
 /// Locally reacting mass-spring-damper wall (F-332, ADR 0243): per unit area a plate of mass `m` on a spring `k` and a
 /// damper `r`, driven by the face pressure: `m dv/dt + r v + k xi = p_face - p`, `d xi/dt = v`, with `xi` the
 /// displacement along the outward normal and the fluid's normal velocity at the face equal to `v`. For a tone

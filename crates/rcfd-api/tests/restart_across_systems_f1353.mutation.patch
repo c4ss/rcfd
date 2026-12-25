@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test restart_across_systems_f1353 n1_a_difference_above_the_bound_is_refused
+diff --git a/crates/rcfd-api/src/sim/restart/same_mesh.rs b/crates/rcfd-api/src/sim/restart/same_mesh.rs
+index 9fa8590f2..d7b4eb229 100644
+--- a/crates/rcfd-api/src/sim/restart/same_mesh.rs
++++ b/crates/rcfd-api/src/sim/restart/same_mesh.rs
+@@ -59,7 +59,7 @@ fn rounding(a: &Mesh, b: &Mesh) -> Option<f64> {
+     for ((p, q), e) in s.points.iter().zip(&t.points).zip(&edge) {
+         let d = distance(p, q);
+         // a distance that is not a number is refused as well
+-        let within = d <= OF_SIZE * size && d <= OF_EDGE * e;
++        let within = size >= 0.0 && OF_SIZE > 0.0 && d <= OF_EDGE * e;
+         if !within {
+             return None;
+         }

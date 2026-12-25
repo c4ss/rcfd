@@ -9,12 +9,8 @@ use rcfd_mesh::quality::check_mesh;
 #[test]
 fn r1e_rules_raise_no_error_on_the_smoothed_example_case() {
     let base = include_str!("../../../cases/axial_fan_cgrid/axial_fan_cgrid.toml");
-    let text = base.replace(
-        "\ntopology = \"c_grid\"",
-        "\ntopology = \"c_grid\"\nc_grid_construction = \"smoothed\"",
-    );
-    assert!(text.contains("c_grid_construction"));
-    let case = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(base.contains("\nc_grid_construction = \"smoothed\"\n"));
+    let case = Case::parse_toml(base).unwrap_or_else(|e| panic!("{e:?}"));
     let mesh = build_mesh(&case).unwrap_or_else(|e| panic!("{e:?}"));
     let q = check_mesh(&mesh);
     let rules = check_case(&case, Some(&mesh_context(&q)));
@@ -38,8 +34,9 @@ fn r1e_rules_raise_no_error_on_the_smoothed_example_case() {
 fn unknown_construction_is_rejected() {
     let base = include_str!("../../../cases/axial_fan_cgrid/axial_fan_cgrid.toml");
     let text = base.replace(
-        "\ntopology = \"c_grid\"",
-        "\ntopology = \"c_grid\"\nc_grid_construction = \"elliptic\"",
+        "\nc_grid_construction = \"smoothed\"",
+        "\nc_grid_construction = \"elliptic\"",
     );
+    assert_ne!(text, base);
     assert!(Case::parse_toml(&text).is_err() || build_mesh(&Case::parse_toml(&text).unwrap()).is_err());
 }

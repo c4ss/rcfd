@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1357",
+  "item": "F-1293",
+  "base": "d895a6f803e41955f81919baa04e4853d2da493f",
+  "status": "done",
+  "note": "ADR 1357, 2026-12-23, done: [mesh.sliding] sector_as_annulus (a boolean, absent by default) switches on the two opt-ins of ADR 1350, coupled_non_orth and sliding_seam_ddt, for a sector pair with solver.periodic_partner = \"implicit\". With it the sector is the full annulus to 3.4e-13 of the rotor speed on the order case of ADR 1341 and to 6.1e-13 on a second mesh and Reynolds number, laminar and with k-omega SST (limit 1e-8); without it 2.8e-4 and 1.7e-3. A rotor that stops and starts agrees too. This holds with the convection schemes upwind, central and blended. With the others, the default linear_upwind among them (2.8e-3), the full viscous stress, the consistent correctors or the seam's default diffusivity it does not; the key is allowed there and the new warning SV304 names the setting, the value that keeps the promise and the size of the difference. keep_interface_flux and carry_interface_defect are measured (2.7e-4 to 2.9e-4) and refused beside it. A case without the key keeps its bits, its hash and its schema apart from the new key. Seven of seven mutations caught.",
+  "follow_ups": [
+    {
+      "title": "The convection schemes with a gradient on the coupled faces of a sector as on internal faces",
+      "deps": [
+        "F-1293"
+      ],
+      "key": "sector-coupled-faces-gradient-schemes",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in gives the periodic faces of a sector (side seams and wrap pairs) the convection scheme's own deferred correction, with the gradient and the far cell turned from the partner's side, in place of the central correction that convection.rs gives them now. With it and [mesh.sliding] sector_as_annulus = true, the sector equals the full annulus within 1e-8 of the rotor speed on the second set-up of ADR 1357 with linear_upwind and at least three of the other schemes that SV304 names, laminar, and with linear_upwind for k and omega too; SV304 is then silent for those schemes. The full viscous stress and the consistent correctors are diagnosed: the cause of their difference is named, or removed in the same way. Without the opt-in every bit stays."
+    },
+    {
+      "title": "The kept flux and the carried defect on the wrap pairs of a sliding sector",
+      "deps": [
+        "F-1293",
+        "F-1289"
+      ],
+      "key": "sector-wrap-pairs-old-defect",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The wrap pairs of a sliding sector get the old Rhie-Chow defect that the interface faces in the same place have on the full annulus, with keep_interface_flux and with carry_interface_defect, each switched on by its own key. With sector_as_annulus = true beside either key the sector equals the full annulus with the same key within 1e-8 of the rotor speed on the set-ups KC and KK of ADR 1357, laminar and with k_omega_sst, and the two refusals of ADR 1357 D4 are lifted; if it does not, the refusals stay and the measured difference and its cause are recorded. Without sector_as_annulus every bit stays."
+    }
+  ]
+}

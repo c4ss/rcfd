@@ -30,6 +30,7 @@ use crate::element::{Element, ElementMatrix, Pending};
 use crate::error::{FemError, Result};
 use crate::mesh::{BeamSection, BlockProperty, ElementKind, SolidMesh};
 use crate::model::{Load, Material, SolidModel};
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, norm, Vec3};
 
 /// The work package that adds Beam2; `None` once it has landed (ADR 0417).
@@ -755,7 +756,7 @@ pub fn axial_force(
 /// The rows over the twelve local unknowns of the fields `(u_1, u_2, u_3, theta_1, theta_2, theta_3)` at `xi` (ADR 0473 D3): the
 /// axial and torsion fields linear, the lateral fields and the bending rotations the functions of each plane with the signs of
 /// [`local_stiffness`].
-fn field_rows(length: f64, section: &BeamSection, material: &Material, xi: f64) -> [[f64; 12]; 6] {
+pub(crate) fn field_rows(length: f64, section: &BeamSection, material: &Material, xi: f64) -> [[f64; 12]; 6] {
     let (e, g) = moduli(material);
     let a = section.area();
     let l = length;
@@ -1080,6 +1081,7 @@ pub fn check_beam_model(model: &SolidModel) -> Result<()> {
     }
     let mut solid_of: Vec<Option<usize>> = vec![None; mesh.nodes().len()];
     for e in 0..mesh.n_elements() {
+        step(e);
         if mesh.element_kind(e).is_solid() {
             for &n in mesh.element_nodes(e) {
                 if solid_of[n].is_none() {
@@ -1089,6 +1091,7 @@ pub fn check_beam_model(model: &SolidModel) -> Result<()> {
         }
     }
     for e in 0..mesh.n_elements() {
+        step(e);
         if mesh.element_kind(e) != ElementKind::Beam2 {
             continue;
         }
@@ -1159,6 +1162,7 @@ pub fn section_forces(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(u
     let materials = model.material_indices()?;
     let mut out = Vec::new();
     for e in 0..mesh.n_elements() {
+        step(e);
         if mesh.element_kind(e) != ElementKind::Beam2 {
             continue;
         }

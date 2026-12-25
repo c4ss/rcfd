@@ -95,6 +95,16 @@ impl PressureUpdater {
         }
     }
 
+    /// The pressure and mass flow of the last update, which the secant reads (ADR 1395).
+    pub fn previous(&self) -> Option<(f64, f64)> {
+        self.prev
+    }
+
+    /// Restore the pair of [`previous`](Self::previous).
+    pub fn set_previous(&mut self, prev: Option<(f64, f64)>) {
+        self.prev = prev;
+    }
+
     /// Next kinematic pressure from the present pressure `p`, the outward mass flow `m`, the target, density and the
     /// patch area (ADR 0022 D6).
     pub fn step(&mut self, p: f64, m: f64, target: f64, rho: f64, area: f64) -> f64 {

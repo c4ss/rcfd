@@ -1,0 +1,8 @@
+## F-1210 The modal amplification below resonance (ADR 1510)
+
+Recorded 2026-12-24 for ADR 1510. Derived there from the equations of motion; no outside source.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Amplitude over static amplitude at `w^2 = q lambda_1` | derived, ADR 1510 | `sum_r s_r/(1 - q lambda_1/lambda_r) + s_res`; for one mode 1.010101 at `q` = 1/100 and 1.002506 at 1/400; used by `si_fan_below_resonance_f1210` |
+| Effect of a damping ratio of 0.01 on it | derived, ADR 1510 | -2.04e-6 at `q` = 1/100, -5.0e-7 at 1/400 |

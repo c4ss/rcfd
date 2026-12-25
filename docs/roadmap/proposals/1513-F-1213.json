@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1513",
+  "item": "F-1213",
+  "base": "9f405c31f37454b7dcf9ace9036c3c37a4b5c08c",
+  "status": "done",
+  "note": "ADR 1513, 2026-12-24, done: opt-in RandomSolver::shell_stress gives the 14 x 14 covariances and the spectral moments of the membrane forces, moments, shear forces and surface stresses of each Shell4 and Shell3 element; the root moment of the S(32) strip meets one mode in closed form within 1.2e-7 and Euler-Bernoulli within 1.5e-4 (limit 1e-3), the densities meet the harmonic resultants within 3e-11 (limit 1e-8); existing random and shell tests and baseline_hashes pass unedited.",
+  "follow_ups": []
+}

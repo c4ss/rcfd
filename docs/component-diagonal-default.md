@@ -1,8 +1,8 @@
 # `solver.component_diagonal = "corrected"` as the default: what would change
 
 This page is the analysis record of what would change if the corrected component diagonal became the default for the
-segregated kernels. It is for the user, who decides, and for anyone who wants to know what that change would move. Nothing
-here changes the default: `averaged` stays the default and no baseline hash was re-recorded. For the key itself and its
+segregated kernels. It is for the user, who decides, and for anyone who wants to know what that change would move. The
+default changed to `corrected` with ADR 1386; the text up to that update describes the time before, when `averaged` was the default. For the key itself and its
 values see the solver keys in [case-schema.md](case-schema.md).
 
 ## Summary
@@ -34,7 +34,8 @@ extra sink `(a_P - a_t) u_t` (with under-relaxation, of the relaxed diagonals) t
 | kernel | with `corrected` | default today |
 |--------|------------------|---------------|
 | steady SIMPLE/SIMPLEC (`simple`, `simplec`) | correction in every cell whose component diagonals are not bit-equal; bit-identical elsewhere | averaged |
-| transient PISO/PIMPLE constant density (`piso`, `pimple`) | the key reaches this kernel since ADR 0074 W1 (before: silently ignored although documented); the split is applied in every cell, without the bit-equality guard of the steady kernel | averaged |
+| transient PISO/PIMPLE constant density (`piso`, `pimple`) | the key reaches this kernel since ADR 0074 W1 (before: silently ignored although documented); correction in every cell whose component diagonals are not bit-equal, bit-identical elsewhere (ADR 1386; before, the split was applied in every cell) | averaged |
+| overset meshes (`[mesh.overset]`) | as the transient kernel, also in its pressure-lag estimate (ADR 1386; before, refused) | averaged |
 | variable density (`vd.rs`) | `VdSettings.component_diag_correction` | averaged |
 | MRF zones | always corrected, whatever the key | corrected |
 | VOF (`multiphase.enabled`) | not affected by this key; its own key `multiphase.component_diagonal` (library `VofSettings::component_diagonal`, ADR 0103) is `corrected` by default since ADR 0114 | corrected |
@@ -58,6 +59,26 @@ top at high Reynolds number.
 | SST Re_tau 1e6 half channel (ADR 0070 P3, Karman measure against NASA TMR) | KM 1.07 to 1.91 against 0.37 to 0.41 (ADR 0070) | KM within 0.01 of TMR, identical to the full channel |
 | SST flat plate with a `Symmetry` run-up upstream of the leading edge (wall-resolved cells on the symmetry plane) | not converged in 14000 iterations, Cf at x = 0.97 12 to 13 percent low | converges in 594 / 1863 iterations |
 | SST flat plate, `Symmetry` top only (ADR 0070 meshes) | reference | Cf(x = 0.97) changes by -1e-6 (coarse) and < 1e-6 (medium) relative |
+
+## Steady channels and ramps under a symmetry plane (F-1331, ADR 1403, 2026-12-23)
+
+Laminar, viscosity 0.1, inlet speed 1, `simplec` with `face_flux`, both tolerances 1e-10. With `averaged` every run stood still
+(pressure residual at most 2e-10, velocity residual 2e-3 to 1e-1) and ended with exit code 5. With `corrected` every run
+converged.
+
+| Half channel, against the exact profile | 40 x 20 | 80 x 40 | 160 x 80 |
+| --- | --- | --- | --- |
+| `averaged`, error of the profile | 19.3 % | 23.3 % | 30.0 % |
+| `corrected` | 0.15 % | 0.093 % | 0.075 % |
+| `averaged`, speed beside the plane (exact 1.50) | 0.73 | 0.56 | 0.39 |
+
+| `averaged` against `corrected` on the same mesh, velocity | 80 x 40 | 160 x 80 | 320 x 160 |
+| --- | --- | --- | --- |
+| ramp of 30 degrees | 9.3 % | 12.3 % | 16.4 % |
+| ramp of 60 degrees | 4.1 % | 5.1 % | 7.0 % |
+
+The pressure drop of the ramps was 3 to 19 percent too high. The difference grows as the mesh is refined, while `corrected`
+converges.
 
 ## Baseline hashes (`crates/rcfd-api/tests/baseline_hashes.rs`), measured with the key injected (C1)
 
@@ -127,15 +148,17 @@ the duct, MRF, rotating-frame, slip-wall and packed-bed tests included).
 
 ## Options
 
-1. Keep `averaged` as the default (today). No hash moves. Users must know to set `corrected` with symmetry-type boundaries, and
-   the failure is silent.
+1. Keep `averaged` as the default (today). No hash moves. Users must know to set `corrected` with symmetry-type boundaries;
+   since option 3 is in place the failure is no longer silent.
 2. Make `corrected` the default. One registered baseline (`packed_bed`) moves and must be re-registered by an explicit decision.
    Every shipped case other than `packed_bed` is bit-identical. Three tests that assert today's default or its defect need
    rewording. The lumped heat-exchanger channel stops converging and would need a diagnosis (or the key set to `averaged` in
    that case) first. The update below withdraws the diagnosis part of this option; the two tests would still need an absolute
    stationarity criterion.
-3. Keep `averaged` but warn (a run-time diagnostic) when a segregated kernel meets a symmetry-type boundary with the averaged
-   diagonal (not implemented).
+3. Keep `averaged` but warn when a segregated kernel meets a symmetry-type boundary with the averaged diagonal. Implemented as
+   `SV305` ([ADR 1385](adr/1385-f1223-registration-a-warning-for-the-averaged-diagonal-at-symmetry-planes.md), F-1223), from an
+   estimate of the size, so that a coarse free-stream top stays silent. See
+   [the rule](case-schema.md#sv305-the-averaged-diagonal-beside-symmetry-planes-f-1223-adr-1385).
 
 ## Update 2026-10-19 (wave 35B, ADR 0077 part D): the heat-exchanger channel is not a convergence regression
 
@@ -216,3 +239,31 @@ ADR 0650 re-measured the flipped default on the tree of 2026-11-16:
   `corrected`), `cosim_case_f444` k2 and k3 (the case-built solver against a hand-built one with the library default), and
   `film_gas_f292` d3 and d3b (recorded settings hashes).
 - One heavy test was not run. The list is in ADR 0650 addendum 1.
+
+## Update 2026-12-23 (F-738, ADR 1386): the guard is in, the flip measured on the whole gate
+
+The transient kernel now applies the split only in cells whose component diagonals differ, so a case without a symmetry-type
+condition gives the same bits with either value. The split also works on overset meshes, and the library accepts it in the
+adaptive loop and with the consistent correctors on a moving mesh. On that day the default was still `averaged`.
+
+The full Windows gate with the default flipped changes the outcome of 41 tests: 39 at a018fda6e and two that batch 19 added. All
+pass again after edits, which are listed in ADR 1386 addenda 1 and 2; none shows a fault of `corrected`. What moves:
+
+| what | size, `averaged` against `corrected` |
+|------|--------------------------------------|
+| `cases/packed_bed/packed_bed.toml` | 1700 iterations (stalled) against 16 (converged); velocity 1.3e-5 of the largest, pressure 6.8e-6 |
+| `bench/speed/c11_sliding_annulus.toml`, 184 steps | in-plane velocity 29 percent, pressure 80 percent (root mean square) |
+| sliding runs of the tests between `symmetry` planes one cell apart | 0.58 to 1.5 m/s in the velocity |
+| every other file under `cases/` | the same bits (wave 34C; the first three steps again now); only the settings hash changes |
+
+Correction to "Options" above: option 2 no longer moves one baseline and three tests, but the 41 tests of ADR 1386.
+
+## Update 2026-12-24 (F-738, ADR 1386): the default is `corrected`
+
+Option 2 is in place. `solver.component_diagonal` is `corrected` when a case does not write it, and `averaged` repeats a result
+from before the change. The key now also works with `[mesh.adapt]`, and with the consistent correctors on periodic patches and
+moving meshes. `SV305` stays for cases that write `averaged`.
+
+Two registered checks are missed and stay on record: a steady flow with `averaged` depends on the consistent correctors, so the
+change moves it by a different amount with and without them (up to 7.8e-4 of the largest velocity), and one overset plug whose
+set-up is not exact with either value.

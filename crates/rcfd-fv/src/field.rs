@@ -4,6 +4,7 @@ use crate::bc::{Bc, BcCtx, Empty, FaceCoeffs, Periodic, ZeroGradient};
 use crate::geometry::FvGeometry;
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
+use rcfd_linalg::vecops::map_indexed;
 use rcfd_mesh::PatchKind;
 
 fn default_bcs(geom: &FvGeometry) -> Vec<Box<dyn Bc>> {
@@ -42,15 +43,12 @@ fn eval_coeffs(
     comp: usize,
 ) -> Vec<FaceCoeffs> {
     let mesh = &geom.mesh;
-    let mut out = vec![
-        FaceCoeffs {
-            a: 1.0,
-            b: 0.0,
-            c: 0.0,
-            d: 0.0
-        };
-        mesh.n_boundary_faces()
-    ];
+    let mut out = map_indexed(mesh.n_boundary_faces(), |_| FaceCoeffs {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 0.0,
+    });
     for (pi, p) in mesh.patches().iter().enumerate() {
         if bcs[pi].is_empty() {
             // ADR 0943 D2b: an empty patch's coefficients are `ZeroGradient`'s (1, 0, 0, 0), the value `out` starts with
@@ -130,11 +128,8 @@ impl ScalarField {
     /// Face values on boundary faces (index `f - n_internal`).
     pub fn boundary_values(&self, geom: &FvGeometry) -> Vec<f64> {
         let own = geom.mesh.owner();
-        self.boundary_coeffs(geom)
-            .iter()
-            .enumerate()
-            .map(|(i, c)| c.value(self.values[own[geom.n_internal + i]]))
-            .collect()
+        let c = self.boundary_coeffs(geom);
+        map_indexed(c.len(), |i| c[i].value(self.values[own[geom.n_internal + i]]))
     }
 }
 
@@ -186,12 +181,10 @@ impl VectorField {
     pub fn boundary_values(&self, geom: &FvGeometry) -> Vec<Vec3> {
         let own = geom.mesh.owner();
         let per: Vec<Vec<FaceCoeffs>> = (0..3).map(|k| self.boundary_coeffs(geom, k)).collect();
-        (0..geom.mesh.n_boundary_faces())
-            .map(|i| {
-                let u = self.values[own[geom.n_internal + i]];
-                [per[0][i].value(u[0]), per[1][i].value(u[1]), per[2][i].value(u[2])]
-            })
-            .collect()
+        map_indexed(geom.mesh.n_boundary_faces(), |i| {
+            let u = self.values[own[geom.n_internal + i]];
+            [per[0][i].value(u[0]), per[1][i].value(u[1]), per[2][i].value(u[2])]
+        })
     }
 
     /// Copy of component `k` as a scalar field carrying the same conditions.

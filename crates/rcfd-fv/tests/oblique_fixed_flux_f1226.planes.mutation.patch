@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test oblique_fixed_flux_f1226 p2_p3_no_flux_through_the_planes_only_with_the_setting
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index 01b06313f..14f7d2968 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -1912,7 +1912,7 @@ impl VofSolver {
+         for outer in 0..s.n_outer {
+             let last = outer + 1 == s.n_outer;
+             let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { (s.alpha_u, s.alpha_p) };
+-            let pbc = pressure_bc_with(&g, &self.u, &self.p_rgh, s.oblique_symmetry_flux);
++            let pbc = pressure_bc_with(&g, &self.u, &self.p_rgh, false);
+             let ub = self.u.boundary_values(&g);
+ 
+             // net face acceleration flux of the previous iterate (force minus p_rgh gradient) -> predictor source

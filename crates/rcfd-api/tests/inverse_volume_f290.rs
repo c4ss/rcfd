@@ -30,11 +30,11 @@ const METHOD_TEETH: f64 = 1e-6;
 const GAMMA: f64 = 1.4;
 /// D0: the content hashes printed before the change (ADR 0203 table).
 const D0: [&str; 5] = [
-    "536d14dc8993d75b",
-    "bd8183148b7a2d8c",
-    "2812b71792835d54",
-    "836d0833059d0d2b",
-    "27a988665a8f9dae",
+    "2f7f2dc8d5a1a60b",
+    "8579f3b84bca962e",
+    "4bb2653b46c4f116",
+    "5bda2294cf799027",
+    "f3be5bdc58103f20",
 ];
 
 /// ADR 0033's piston of `crates/rcfd-api/tests/dynamic_mesh.rs` (`piston("", "")`), unchanged.

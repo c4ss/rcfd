@@ -39,7 +39,9 @@ use crate::pressure::pressure_bc;
 use crate::simple::{normalised_residual_csr, BodyForce, Coupling, IterationInfo, RunSummary};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
+use rcfd_linalg::vecops::{axpy, dot, norm2};
 use rcfd_linalg::{gmres, Amg, AmgSettings, CsrMatrix, Ilu0, LinearOperator, Preconditioner, SolveControl};
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 /// Settings of the coupled solver.
@@ -177,20 +179,231 @@ impl LinearOperator for Blocks {
     }
 }
 
-/// Block-triangular preconditioner.
-struct BlockPrecond<'a> {
-    blocks: &'a Blocks,
+/// The CSR pattern of a list of triplets whose (row, column) sequence repeats (F-1192, ADR 1528 D1): `assemble` gives
+/// the bits of `CsrMatrix::from_triplets` without sorting, by the same additions in the same order.
+struct TripletPattern {
+    /// CSR slot of each position of the list.
+    slot: Vec<usize>,
+    /// Whether the position is the first of its (row, column) group in the stable sorted order.
+    first: Vec<bool>,
+    row_ptr: Vec<usize>,
+    col: Vec<usize>,
+}
+
+impl TripletPattern {
+    fn new(n: usize, t: &[(usize, usize, f64)]) -> Self {
+        let mut idx: Vec<usize> = (0..t.len()).collect();
+        idx.sort_by_key(|&i| (t[i].0, t[i].1)); // stable, as `from_triplets`
+        let (mut slot, mut first) = (vec![0; t.len()], vec![false; t.len()]);
+        let (mut row_ptr, mut col) = (vec![0usize; n + 1], Vec::new());
+        let mut last = None;
+        for i in idx {
+            let (r, c, _) = t[i];
+            if last != Some((r, c)) {
+                col.push(c);
+                row_ptr[r + 1] += 1;
+                last = Some((r, c));
+                first[i] = true;
+            }
+            slot[i] = col.len() - 1;
+        }
+        for i in 0..n {
+            row_ptr[i + 1] += row_ptr[i];
+        }
+        TripletPattern {
+            slot,
+            first,
+            row_ptr,
+            col,
+        }
+    }
+
+    /// The matrix of `t`, or `None` if `t` does not have the (row, column) sequence of the pattern.
+    fn assemble(&self, t: &[(usize, usize, f64)]) -> Option<CsrMatrix> {
+        if t.len() != self.slot.len() {
+            return None;
+        }
+        let mut val = vec![0.0; self.col.len()];
+        for (i, &(r, c, v)) in t.iter().enumerate() {
+            let s = self.slot[i];
+            if r + 1 >= self.row_ptr.len() || self.col[s] != c || s < self.row_ptr[r] || s >= self.row_ptr[r + 1] {
+                return None;
+            }
+            if self.first[i] {
+                val[s] = v;
+            } else {
+                val[s] += v;
+            }
+        }
+        let n = self.row_ptr.len() - 1;
+        Some(CsrMatrix::rect(n, n, self.row_ptr.clone(), self.col.clone(), val))
+    }
+}
+
+/// The parts of the block-triangular preconditioner that are built from the blocks of one outer iteration.
+struct PrecondParts {
     ilu: Vec<Ilu0>,
     schur: Option<Amg>,
     schur_diag_inv: Vec<f64>,
+    /// The Schur matrix, for U2 of ADR 1528.
+    #[cfg(test)]
+    s_mat: CsrMatrix,
+}
+
+impl PrecondParts {
+    /// ILU(0) of each `M_k`, and the Schur complement approximation `S = C - sum_k D_k diag(M_k)^-1 G_k` with its AMG.
+    fn new(blocks: &Blocks, amg: bool) -> Self {
+        let n = blocks.n;
+        let mut s_t: Vec<(usize, usize, f64)> = Vec::new();
+        for r in 0..n {
+            for j in blocks.c.row_ptr[r]..blocks.c.row_ptr[r + 1] {
+                s_t.push((r, blocks.c.col[j], blocks.c.val[j]));
+            }
+        }
+        for k in 0..blocks.nk {
+            let diag = blocks.m[k].diag();
+            let mut gs = blocks.g[k].clone();
+            for r in 0..n {
+                for j in gs.row_ptr[r]..gs.row_ptr[r + 1] {
+                    gs.val[j] /= diag[r];
+                }
+            }
+            let prod = blocks.d[k].matmul(&gs);
+            for r in 0..n {
+                for j in prod.row_ptr[r]..prod.row_ptr[r + 1] {
+                    s_t.push((r, prod.col[j], -prod.val[j]));
+                }
+            }
+        }
+        Self::of(blocks, amg, CsrMatrix::from_triplets(n, s_t))
+    }
+
+    /// ILU(0) of each `M_k` and the AMG of the given Schur matrix.
+    fn of(blocks: &Blocks, amg: bool, s_mat: CsrMatrix) -> Self {
+        let schur = amg.then(|| Amg::new(&s_mat, AmgSettings::default()));
+        let schur_diag_inv: Vec<f64> = s_mat
+            .diag()
+            .iter()
+            .map(|&d| if d.abs() > 1e-300 { 1.0 / d } else { 1.0 })
+            .collect();
+        PrecondParts {
+            ilu: blocks.m.iter().map(Ilu0::new).collect(),
+            schur,
+            schur_diag_inv,
+            #[cfg(test)]
+            s_mat,
+        }
+    }
+}
+
+/// The compact pressure operator `A_c` (ADR 1528 D5) with the coefficient `r = V / a_P` interpolated to the faces and `r_open` on
+/// open faces; the row of the reference cell is `p = p_ref`. The Schur matrix is `S = alpha A_c + (1 - alpha) A_w` with the wide
+/// operator `A_w <= A_c`, so `alpha A_c <= S <= A_c`.
+fn compact_schur(
+    g: &FvGeometry,
+    class: &[FaceClass],
+    r: &[f64],
+    r_open: &[f64],
+    reference: Option<usize>,
+) -> CsrMatrix {
+    let mesh = &g.mesh;
+    let (own, nei, sf) = (mesh.owner(), mesh.neighbour(), mesh.face_area_vectors());
+    let mut t: Vec<(usize, usize, f64)> = Vec::new();
+    for f in 0..g.n_internal {
+        if class[f] == FaceClass::Fluid {
+            let (o, nb, w) = (own[f], nei[f], g.weights[f]);
+            let a = (w * r[o] + (1.0 - w) * r[nb]) * g.lap_coeff[f];
+            for (i, j) in [(o, nb), (nb, o)] {
+                if reference != Some(i) {
+                    t.extend([(i, i, a), (i, j, -a)]);
+                }
+            }
+        }
+    }
+    for f in g.n_internal..mesh.n_faces() {
+        if class[f] == FaceClass::Open {
+            let c = own[f];
+            t.push((c, c, r_open[c] * vec3::norm(sf[f]) / g.dn[f - g.n_internal]));
+        }
+    }
+    if let Some(c) = reference {
+        t.push((c, c, 1.0));
+    }
+    CsrMatrix::from_triplets(r.len(), t)
+}
+
+/// A preconditioner kept across outer iterations (ADR 1528 D2) with the GMRES iterations of the first solve after its
+/// build and of the last solve.
+struct KeptPrecond {
+    parts: PrecondParts,
+    first: usize,
+    last: usize,
+    /// Whether the last solve converged (amendment 1).
+    converged: bool,
+}
+
+/// Anderson acceleration of the outer iteration (Pollock, Rebholz, Xiao 2018, arXiv:1810.08494, Algorithm 2.2; F-1192,
+/// ADR 1528 D4). With `f = G(x) - x` the next state is `G(x_k) - sum_j c_j (G(x_j+1) - G(x_j))`, the `c_j` minimising
+/// `|f_k - sum_j c_j (f_j+1 - f_j)|`: the combination of Algorithm 2.2 written in differences.
+#[derive(Default)]
+struct Anderson {
+    /// The residual and the value of `G` of the last step.
+    last: Option<(Vec<f64>, Vec<f64>)>,
+    /// Differences of successive residuals and of successive values of `G`, the newest first.
+    diffs: VecDeque<(Vec<f64>, Vec<f64>)>,
+}
+
+impl Anderson {
+    /// The next state from the value `gx` of `G` and its residual `f` (weighted, so that its norm is the one minimised).
+    fn next(&mut self, depth: usize, f: Vec<f64>, gx: Vec<f64>) -> Vec<f64> {
+        let sub = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x - y).collect::<Vec<f64>>();
+        if let Some((f0, g0)) = self.last.take() {
+            if norm2(&f) <= 2.0 * norm2(&f0) {
+                self.diffs.push_front((sub(&f, &f0), sub(&gx, &g0)));
+                self.diffs.truncate(depth);
+            } else {
+                self.diffs.clear(); // also for a residual that is not finite
+            }
+        }
+        // modified Gram-Schmidt of the residual differences; the same operations on those of G, so no back substitution
+        let mut basis: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
+        let (mut rest, mut x) = (f.clone(), gx.clone());
+        for (df, dg) in &self.diffs {
+            let (mut q, mut w) = (df.clone(), dg.clone());
+            for (qi, wi) in &basis {
+                let c = dot(qi, &q);
+                axpy(-c, qi, &mut q);
+                axpy(-c, wi, &mut w);
+            }
+            let left = norm2(&q);
+            if left.is_nan() || left <= 1e-6 * norm2(df) {
+                continue;
+            }
+            q.iter_mut().for_each(|v| *v /= left);
+            w.iter_mut().for_each(|v| *v /= left);
+            let c = dot(&q, &rest);
+            axpy(-c, &q, &mut rest);
+            axpy(-c, &w, &mut x);
+            basis.push((q, w));
+        }
+        self.last = Some((f, gx));
+        x
+    }
+}
+
+/// Block-triangular preconditioner.
+struct BlockPrecond<'a> {
+    blocks: &'a Blocks,
+    parts: &'a PrecondParts,
 }
 
 impl Preconditioner for BlockPrecond<'_> {
     fn apply(&self, r: &[f64], z: &mut [f64]) {
         let (n, nk) = (self.blocks.n, self.blocks.nk);
+        let p = self.parts;
         let mut y = vec![vec![0.0; n]; nk];
         for k in 0..nk {
-            self.ilu[k].apply(&r[k * n..(k + 1) * n], &mut y[k]);
+            p.ilu[k].apply(&r[k * n..(k + 1) * n], &mut y[k]);
         }
         let mut s = r[nk * n..].to_vec();
         let mut tmp = vec![0.0; n];
@@ -201,18 +414,18 @@ impl Preconditioner for BlockPrecond<'_> {
             }
         }
         let mut dp = vec![0.0; n];
-        match &self.schur {
+        match &p.schur {
             Some(amg) => amg.vcycle(&s, &mut dp),
             None => {
                 for i in 0..n {
-                    dp[i] = s[i] * self.schur_diag_inv[i];
+                    dp[i] = s[i] * p.schur_diag_inv[i];
                 }
             }
         }
         for k in 0..nk {
             self.blocks.g[k].matvec(&dp, &mut tmp);
             let mut corr = vec![0.0; n];
-            self.ilu[k].apply(&tmp, &mut corr);
+            p.ilu[k].apply(&tmp, &mut corr);
             for i in 0..n {
                 z[k * n + i] = y[k][i] - corr[i];
             }
@@ -246,6 +459,22 @@ pub struct CoupledSolver {
     pub conv_flux_offset: Option<Vec<f64>>,
     /// Converge to the fixed point of the segregated solver (F-1130, ADR 1097); `None` (default) leaves the solver unchanged.
     pub segregated: Option<SegregatedFixedPoint>,
+    /// With `segregated` set (F-1192, ADR 1528 D2): the preconditioner of the coupled linear solve is kept from an
+    /// earlier outer iteration until a GMRES solve needs more than this factor times the iterations of the first solve
+    /// after its build, or does not converge; `None` builds it every outer iteration, as ADR 1097 did. Default `Some(2.0)`.
+    pub preconditioner_growth: Option<f64>,
+    /// With `segregated` set (F-1192, ADR 1528 D4): depth of the Anderson acceleration of the outer iteration; 0 is the plain
+    /// Picard iteration. Default 4.
+    pub acceleration_depth: usize,
+    /// With `segregated` set (F-1192, ADR 1528 D5): precondition the pressure with the compact operator in place of the Schur
+    /// matrix with its wide stencil. Default `true`.
+    pub compact_schur: bool,
+    /// Preconditioner builds so far.
+    pub preconditioner_builds: usize,
+    /// With `segregated` set: the pattern of the continuity block (ADR 1528 D1) and the kept preconditioner (D2).
+    c_pattern: Option<TripletPattern>,
+    kept: Option<KeptPrecond>,
+    anderson: Anderson,
     iteration: usize,
     /// Solid cell mask (ADR 0029 D3); `None` = no solids.
     solid: Option<Vec<bool>>,
@@ -473,6 +702,13 @@ impl CoupledSolver {
             body_force: None,
             conv_flux_offset: None,
             segregated: None,
+            preconditioner_growth: Some(2.0),
+            acceleration_depth: 4,
+            compact_schur: true,
+            preconditioner_builds: 0,
+            c_pattern: None,
+            kept: None,
+            anderson: Anderson::default(),
             iteration: 0,
             solid,
             class,
@@ -733,7 +969,20 @@ impl CoupledSolver {
         if use_ref {
             c_t.push((s.p_ref.0, s.p_ref.0, 1.0));
         }
-        let c_mat = CsrMatrix::from_triplets(n, c_t);
+        let c_mat = if seg.is_some() {
+            // ADR 1528 D1: the bits of `from_triplets` by the pattern; a list that does not fit makes the pattern anew
+            match self.c_pattern.as_ref().and_then(|pat| pat.assemble(&c_t)) {
+                Some(m) => m,
+                None => {
+                    let pat = TripletPattern::new(n, &c_t);
+                    let m = pat.assemble(&c_t).expect("a pattern fits its own list");
+                    self.c_pattern = Some(pat);
+                    m
+                }
+            }
+        } else {
+            CsrMatrix::from_triplets(n, c_t)
+        };
         for f in g.n_internal..mesh.n_faces() {
             if class[f] == FaceClass::Fixed {
                 b_p[own[f]] -= vec3::dot(ub[f - g.n_internal], sf[f]);
@@ -770,43 +1019,47 @@ impl CoupledSolver {
             let den: f64 = 0.5 * self.phi.iter().map(|v| v.abs()).sum::<f64>();
             num / (den + 1e-300)
         };
-        // Schur complement approximation S = C - sum_k D_k diag(M_k)^-1 G_k
-        let mut s_t: Vec<(usize, usize, f64)> = Vec::new();
-        for r in 0..n {
-            for j in blocks.c.row_ptr[r]..blocks.c.row_ptr[r + 1] {
-                s_t.push((r, blocks.c.col[j], blocks.c.val[j]));
+        // ADR 1528 D2: with `segregated` set, keep the preconditioner while a solve needs at most `growth` times the
+        // iterations of the first solve after its build (it changes the GMRES path only, not the system solved)
+        let keep = seg.is_some()
+            && match (self.preconditioner_growth, &self.kept) {
+                (Some(growth), Some(k)) => k.converged && k.last as f64 <= growth * k.first as f64,
+                _ => false,
+            };
+        let fresh = (!keep).then(|| {
+            self.preconditioner_builds += 1;
+            if seg.is_some() && self.compact_schur {
+                let r: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
+                let a_c = compact_schur(&g, &class, &r, r_open, use_ref.then_some(s.p_ref.0));
+                PrecondParts::of(&blocks, s.amg, a_c)
+            } else {
+                PrecondParts::new(&blocks, s.amg)
             }
-        }
-        for k in 0..nk {
-            let diag = blocks.m[k].diag();
-            let mut gs = blocks.g[k].clone();
-            for r in 0..n {
-                for j in gs.row_ptr[r]..gs.row_ptr[r + 1] {
-                    gs.val[j] /= diag[r];
-                }
-            }
-            let prod = blocks.d[k].matmul(&gs);
-            for r in 0..n {
-                for j in prod.row_ptr[r]..prod.row_ptr[r + 1] {
-                    s_t.push((r, prod.col[j], -prod.val[j]));
-                }
-            }
-        }
-        let s_mat = CsrMatrix::from_triplets(n, s_t);
-        let schur = s.amg.then(|| Amg::new(&s_mat, AmgSettings::default()));
-        let schur_diag_inv: Vec<f64> = s_mat
-            .diag()
-            .iter()
-            .map(|&d| if d.abs() > 1e-300 { 1.0 / d } else { 1.0 })
-            .collect();
-        let pre = BlockPrecond {
-            ilu: blocks.m.iter().map(Ilu0::new).collect(),
-            blocks: &blocks,
-            schur,
-            schur_diag_inv,
+        });
+        let parts = match (&fresh, &self.kept) {
+            (Some(p), _) | (None, Some(KeptPrecond { parts: p, .. })) => p,
+            (None, None) => unreachable!("a preconditioner is kept only when one exists"),
         };
+        let pre = BlockPrecond { blocks: &blocks, parts };
         let stats = gmres(&blocks, &rhs, &mut x, &pre, s.restart, &s.linear);
         self.linear_iterations += stats.iterations;
+        match (seg, fresh) {
+            (Some(_), Some(parts)) => {
+                self.kept = Some(KeptPrecond {
+                    parts,
+                    first: stats.iterations,
+                    last: stats.iterations,
+                    converged: stats.converged,
+                })
+            }
+            (Some(_), None) => {
+                if let Some(k) = &mut self.kept {
+                    k.last = stats.iterations;
+                    k.converged = stats.converged;
+                }
+            }
+            _ => {}
+        }
 
         // ---- update ----------------------------------------------------------------
         let mut max_du: f64 = 0.0;
@@ -903,7 +1156,36 @@ impl CoupledSolver {
             res_p,
         };
         self.history.push(info);
+        if seg.is_some() && self.acceleration_depth > 0 {
+            self.accelerate(&u_old);
+        }
         info
+    }
+
+    /// ADR 1528 D4: replace the state (velocity, pressure, flux) by the Anderson combination. The residual is that of the
+    /// velocity in the volume-weighted L2 norm; the state is stored as the solved components, `p` and `phi` in one vector.
+    fn accelerate(&mut self, u_old: &[Vec3]) {
+        let n = u_old.len();
+        let vol = self.geom.mesh.cell_volumes();
+        let mut f = Vec::with_capacity(self.comps.len() * n);
+        let mut x = Vec::with_capacity((self.comps.len() + 1) * n + self.phi.len());
+        for &k in &self.comps {
+            for c in 0..n {
+                f.push(vol[c].sqrt() * (self.u.values[c][k] - u_old[c][k]));
+                x.push(self.u.values[c][k]);
+            }
+        }
+        x.extend_from_slice(&self.p.values);
+        x.extend_from_slice(&self.phi);
+        let x = self.anderson.next(self.acceleration_depth, f, x);
+        for (ci, &k) in self.comps.iter().enumerate() {
+            for c in 0..n {
+                self.u.values[c][k] = x[ci * n + c];
+            }
+        }
+        let at = self.comps.len() * n;
+        self.p.values.copy_from_slice(&x[at..at + n]);
+        self.phi.copy_from_slice(&x[at + n..]);
     }
 
     /// Iterate until the largest velocity change falls below `tol` or `max_iter` is reached.
@@ -939,6 +1221,95 @@ mod tests {
     use super::*;
     use crate::simple::{SimpleSettings, SimpleSolver};
     use crate::FixedValue;
+
+    /// U2 of ADR 1528 (F-1192): `alpha A_c <= S <= A_c` for the compact and the full Schur matrix of the first outer iteration.
+    #[test]
+    fn the_compact_schur_matrix_bounds_the_full_one() {
+        let alpha = 0.7;
+        let matrix = |compact: bool| {
+            let geom = Arc::new(FvGeometry::new(Arc::new(rcfd_mesh::gen::cavity_2d(8, 1.0).unwrap())).unwrap());
+            let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
+            u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
+                .unwrap();
+            u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
+                .unwrap();
+            let p = ScalarField::uniform("p", &geom, 0.0);
+            let mut settings = CoupledSettings::new(0.01);
+            settings.alpha_u = 1.0;
+            let mut sol = CoupledSolver::new(geom, u, p, settings).unwrap();
+            sol.segregated = Some(SegregatedFixedPoint {
+                alpha_u: alpha,
+                coupling: Coupling::Simple,
+            });
+            sol.compact_schur = compact;
+            sol.iterate();
+            (
+                sol.kept.unwrap().parts.s_mat,
+                sol.settings.p_ref.0,
+                sol.geom.mesh.cell_centres().to_vec(),
+            )
+        };
+        let (a_c, reference, x) = matrix(true);
+        let (full, _, _) = matrix(false);
+        assert!(a_c.col.len() < full.col.len());
+        let form = |m: &CsrMatrix, p: &[f64]| {
+            let mut y = vec![0.0; p.len()];
+            m.matvec(p, &mut y);
+            dot(p, &y)
+        };
+        for k in 0..5 {
+            let mut p: Vec<f64> = (0..x.len())
+                .map(|c| match k {
+                    0 => (3.0 * x[c][0]).cos() + x[c][1],
+                    1 => [1.0, -1.0][((8.0 * x[c][0]) as usize + (8.0 * x[c][1]) as usize) % 2],
+                    _ => ((c * c * (k + 3) + 7 * c) % 23) as f64 - 11.0,
+                })
+                .collect();
+            p[reference] = 0.0;
+            let ratio = form(&full, &p) / form(&a_c, &p);
+            eprintln!("U2 pressure {k}: x.Sx / x.A_c x = {ratio}");
+            assert!(
+                (alpha - 1e-12..=1.0 + 1e-12).contains(&ratio),
+                "pressure {k}: {ratio} outside [{alpha}, 1]"
+            );
+        }
+    }
+
+    /// U1 of ADR 1528 (F-1192): the pattern gives the bits of `CsrMatrix::from_triplets`, and a list of another length or
+    /// with a changed column does not fit.
+    #[test]
+    fn triplet_pattern_gives_the_bits_of_from_triplets() {
+        let keys = [
+            (2, 1),
+            (0, 0),
+            (2, 1),
+            (0, 3),
+            (3, 3),
+            (0, 0),
+            (2, 0),
+            (3, 3),
+            (0, 0),
+            (3, 2),
+            (0, 3),
+        ];
+        let first: Vec<f64> = (0..keys.len()).map(|i| 0.1 * i as f64 + 0.3).collect();
+        // a -0.0 first in a group (0, 3), alone in its group (3, 2), and values whose sums round
+        let other = [1e16, -0.0, 1.0, -0.0, 0.7, 1.0 / 3.0, 2.5, 0.2, -1e16, -0.0, 0.1];
+        let list =
+            |v: &[f64]| -> Vec<(usize, usize, f64)> { keys.iter().zip(v).map(|(&(r, c), &x)| (r, c, x)).collect() };
+        let pat = TripletPattern::new(4, &list(&first));
+        for v in [&first[..], &other[..]] {
+            let a = pat.assemble(&list(v)).expect("the same keys fit");
+            let b = CsrMatrix::from_triplets(4, list(v));
+            assert_eq!((a.n, a.ncols, &a.row_ptr, &a.col), (b.n, b.ncols, &b.row_ptr, &b.col));
+            let bits = |m: &CsrMatrix| m.val.iter().map(|x| x.to_bits()).collect::<Vec<u64>>();
+            assert_eq!(bits(&a), bits(&b), "values {v:?}");
+        }
+        assert!(pat.assemble(&list(&first)[1..]).is_none(), "a shorter list fits");
+        let mut moved = list(&first);
+        moved[4].1 = 2;
+        assert!(pat.assemble(&moved).is_none(), "a changed column fits");
+    }
 
     /// Development check of ADR 1097 D1 (the registered checks are in `tests/coupled_segregated_f1130.rs`): on an 8 x 8
     /// cavity the coupled solve with `segregated` set reaches the fixed point of SIMPLE.

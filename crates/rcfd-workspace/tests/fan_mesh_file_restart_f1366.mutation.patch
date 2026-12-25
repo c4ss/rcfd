@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test fan_mesh_file_restart_f1366 r1_r2_the_mesh_file_continues_the_run_bit_for_bit
+diff --git a/crates/rcfd-io/src/native_mesh.rs b/crates/rcfd-io/src/native_mesh.rs
+index 3e37d78b0..a254b37aa 100644
+--- a/crates/rcfd-io/src/native_mesh.rs
++++ b/crates/rcfd-io/src/native_mesh.rs
+@@ -651,7 +651,10 @@ pub fn from_bytes_keeping(b: &[u8], origin: &str, failed: &mut Option<MeshTopolo
+     }
+     let mut nm = NativeMesh::default();
+     if let Some(m) = c.get("fv/mesh") {
+-        nm.mesh = Some(mesh_from_bytes_keeping(m, failed).map_err(|e| at("fv/mesh", e.to_string()))?);
++        let read = mesh_from_bytes_keeping(m, failed).map_err(|e| at("fv/mesh", e.to_string()))?;
++        let mut topo = read.topology().clone();
++        topo.patches.iter_mut().for_each(|p| p.rotation = None);
++        nm.mesh = Some(Mesh::from_topology(topo)?);
+     }
+     if let Some(s) = c.get("fv/node_sets") {
+         let sec = "fv/node_sets";

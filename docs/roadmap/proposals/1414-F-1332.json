@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1414",
+  "item": "F-1332",
+  "base": "5de2d407ec4afaee8b0df6c1311fb50ad1cf1f62",
+  "status": "partial",
+  "note": "ADR 1414, 2026-12-23, partial: stage 1 measured, without product code, the growth factor of the period-two pressure mode with Arnoldi's method on the solver with its flux held fixed (29 iterations). Held-out set: 1 of 23 verdicts wrong, against 6 for today's SV306; every shipped case silent, every fan passage of ADR 1377 on the right side. The registered limit on the design set is missed (3 of 19 silent, 2 allowed), so no rule was built.",
+  "gap": "SV306 is still the rule of angle and Reynolds number. Silent under the estimate: symmetry ramps of 58 and 60 degrees at viscosity 0.1, whose mode turns unstable only in the run (a third label, the sheared channel at 0.001, was wrong: it converges). Open: the lead's word on stage 2, and a cheap form: the full estimate takes about 100 s for 138192 cells and needs tight solves."
+}

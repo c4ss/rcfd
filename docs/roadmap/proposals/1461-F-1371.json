@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1461",
+  "item": "F-1371",
+  "base": "b7c73e82961ecad0d07d403cfdd82b6c3818544d",
+  "status": "done",
+  "note": "ADR 1461, 2026-12-24, done: the gate's fmt step checks each package with `scripts/fmt_check.py`, in batches of 40 files, since `cargo fmt -p rcfd-api` alone is above the Windows command-line limit (os error 206) and stopped every Windows gate. A crate of 1000 test files passes, one badly formatted file in any kind of target or module is red, the files are cargo's own targets for all 19 packages, and a new test runs the step's loop, which no test did before.",
+  "follow_ups": []
+}

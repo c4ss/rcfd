@@ -187,6 +187,11 @@ fn pre_solve(case: &Case, mut out: Case) -> Result<Case, Vec<Diagnostic>> {
             return Err(vec![d(k, e.to_string())]);
         }
     }
+    // F-1349, ADR 1425 D6: the start must not depend on a key that only ends runs
+    let k = "turbulence.stop_on_runaway";
+    if crate::sim::get_b(&out, k) {
+        out.set(k, json!(false)).map_err(|e| vec![d(k, e.to_string())])?;
+    }
     Ok(out)
 }
 

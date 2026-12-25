@@ -1,0 +1,16 @@
+{
+  "form": 1,
+  "adr": "1389",
+  "item": "F-678",
+  "base": "e9a48524f7325df729a1f384db562cb9e6adf59f",
+  "status": "done",
+  "note": "ADR 1389, 2026-12-23, done: the mass of a warping element with a shear-centre offset is built on the fields of its stiffness (v_c = v_s + z_0 phi, w_c = w_s - y_0 phi inside the element), by default, on the maintainer's approval of 2026-11-18. The lowest unloaded frequency of the fork-supported monosymmetric I of ADR 0553 is 4.2e-6 above the coupled closed form at 16 elements (before 5.2e-4, limit 1e-4); the pre-stressed frequencies of ADR 0597 are 1.85e-3 to 1.86e-3 below their references (limit 1e-2). Modes, pre-stressed modes, harmonic and transient responses of offset sections change, by about 5e-4 in frequency with 16 elements per half-wave; static and buckling results and sections without an offset keep their bits. No record in an existing test had to be re-recorded. 6 of 6 mutations caught. A TransientState saved with the old mass carries no mark of it.",
+  "follow_ups": [
+    {
+      "title": "Axial-force geometric stiffness of warping sections with a shear-centre offset on the element's own fields",
+      "deps": ["F-678"],
+      "key": "offset-axial-geometric-stiffness",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The axial-force part of the geometric stiffness of a warping element with a shear-centre offset takes the slope of the centroid line from v_c = v_s + z_0 phi inside the element (ADR 0553 D2 takes it from the centroid's nodal values and the section rotations); the lowest flexural-torsional buckling load of the fork-supported ADR 0553 monosymmetric I under axial force equals the coupled closed form with shear flexibility, derived in the ADR, within 1e-4 at 16 elements; sections without an offset bit-identical. It changes buckling results of offset columns, so it needs the maintainer's approval first."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+# expect-fail: cargo test --release -p rcfd-runner --test runner_w47b s9_memory_and_thread_budget_refusals_are_located
+diff --git a/crates/rcfd-runner/src/runner.rs b/crates/rcfd-runner/src/runner.rs
+index 455b7dae2..7b4f26dce 100644
+--- a/crates/rcfd-runner/src/runner.rs
++++ b/crates/rcfd-runner/src/runner.rs
+@@ -777,13 +777,10 @@ impl<S: RunStore> Runner<S> {
+         let mut launched = Vec::new();
+         for i in order {
+             let p = &self.pending[i];
+-            let mem = p.mem_mb.unwrap_or(0);
+             let threads = p.settings.threads;
+             let used_t: usize = self.active.iter().map(|a| a.threads).sum();
+-            let used_m: u64 = self.active.iter().map(|a| a.mem_mb).sum();
+             if self.active.len() >= self.cfg.max_runs
+                 || used_t + threads > self.cfg.cpu_threads
+-                || used_m + mem > self.cfg.mem_budget_mb
+             {
+                 break;
+             }

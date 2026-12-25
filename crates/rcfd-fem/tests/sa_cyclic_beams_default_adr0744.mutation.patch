@@ -8,7 +8,7 @@ index 3e0abbc..5634de0 100644
      crate::cyclic::check_cyclic_beam_boundaries(model)?;
      let shells = crate::cyclic::shells_opted_in(model);
 -    let refusal = if has(crate::mesh::ElementKind::Beam2) && !shells {
-+    let refusal = if has(crate::mesh::ElementKind::Beam2) && !crate::cyclic::beams_opted_in(model) {
++    let refusal = if has(crate::mesh::ElementKind::Beam2) && !model.constraints().iter().any(|c| matches!(c, Constraint::Cyclic { options: crate::model::CyclicOptions { shells: true, beams: true, .. }, .. })) {
          Some(("Beam2", crate::beam::FOLLOW_UP))
      } else if shells {
          None

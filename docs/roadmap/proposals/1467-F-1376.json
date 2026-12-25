@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1467",
+  "item": "F-1376",
+  "base": "c1a7d72ca8a3df37de97f4dd0d19c27acd3ff6b9",
+  "status": "done",
+  "note": "ADR 1467, 2026-12-24, done: a steady iteration of a fan sector with rotational periodic faces, k-omega SST and SIMPLEC costs less and keeps every bit. On a sector of 121 572 cells it takes 0.69 of the time of before (median of 6 hosted jobs with 4 threads, 0.66 to 0.73; limit 0.85), on the shipped sector of 4920 cells 0.77. Half of the iteration was the AMG hierarchy: its sparse products no longer test every term for a new column nor sort filled rows, and the prolongator is summed in place. Wall-force reports compute gradients only in the wall cells, where they built them in every cell nine times. The momentum matrix is factorised once for components that share it. The hierarchy is still 44 percent of the iteration, the cycles 26.",
+  "follow_ups": []
+}

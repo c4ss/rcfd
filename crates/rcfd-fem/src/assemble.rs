@@ -9,6 +9,7 @@ use crate::element::{element_for, ElementMatrix};
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{DofMap, Material, SolidModel};
+use rcfd_core::cancel::{point, step};
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::CsrMatrix;
 
@@ -46,12 +47,14 @@ pub fn pattern(mesh: &SolidMesh, dofs: &DofMap) -> CsrMatrix {
     let n_nodes = mesh.nodes().len();
     let mut adjacent: Vec<Vec<usize>> = vec![Vec::new(); n_nodes];
     for e in 0..mesh.n_elements() {
+        step(e);
         let nodes = mesh.element_nodes(e);
         for &a in nodes {
             adjacent[a].extend_from_slice(nodes);
         }
     }
-    for adj in adjacent.iter_mut() {
+    for (a, adj) in adjacent.iter_mut().enumerate() {
+        step(a);
         adj.sort_unstable();
         adj.dedup();
     }
@@ -60,6 +63,7 @@ pub fn pattern(mesh: &SolidMesh, dofs: &DofMap) -> CsrMatrix {
     row_ptr.push(0usize);
     let mut col = Vec::new();
     for (a, adj) in adjacent.iter().enumerate() {
+        step(a);
         for _ in 0..dofs.components(a) {
             for &b in adj {
                 for j in 0..dofs.components(b) {
@@ -109,6 +113,7 @@ where
     let mut start = 0;
     while start < ne {
         let end = (start + BATCH).min(ne);
+        point();
         let len = end - start;
         let workers = worker_count(threads, len);
         let mut results: Vec<Result<ElementMatrix>> = Vec::with_capacity(len);

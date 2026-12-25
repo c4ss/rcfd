@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1442",
+ "item": "F-1318",
+ "base": "dd20a0ecb967de4080b9ac99d015bd155f4d04b5",
+ "status": "done",
+ "note": "ADR 1442, 2026-12-23, done: scripts/select_tests.py selects rcfd-gpu's policy, the scan for unsafe code, and the seven other tests that hold the literal \"rs\" for every changed .rs file of a crate, under src/ or not. For one changed source it adds at most 5 of 1671 binaries and 5.8 s. Over the 2023 first-parent commits since 2026-11-12 no binary is dropped, 12 commits gain 1 to 5, and ADR 1133's fourteen tests are still selected; the share stays at median 0.632 % and mean 18.50 % (ADR 1322: 0.631 % and 17.83 % over 1981 commits). Four of four mutations caught.",
+ "follow_ups": []
+}

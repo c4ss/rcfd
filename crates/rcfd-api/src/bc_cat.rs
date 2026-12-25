@@ -656,6 +656,54 @@ impl Catalogue {
         self.entries.iter().map(|e| e.data.name.clone()).collect()
     }
 
+    /// What the next refresh reads from the last one, per patch (ADR 1395), each with its length: the relaxed pressures (`.p`;
+    /// `NaN` for a value that is not set yet) and, where the pressure takes the dynamic head of the inflow, the boundary velocity
+    /// under the condition of the last in- and outflow faces (`.u`, three values per face). The other conditions give the
+    /// velocity of the last refresh again from the cell values.
+    pub fn restart_state(&self, geom: &FvGeometry, u: &VectorField) -> Vec<(String, Vec<f64>, usize)> {
+        let mut out = Vec::new();
+        for e in &self.entries {
+            let (name, faces) = (&e.data.name, &e.data.faces);
+            match &e.spec {
+                Spec::Vent { p_old, .. } | Spec::TotalIn { p_old, .. } | Spec::Radial { p_old, .. } => {
+                    out.push((format!("{name}.p"), p_old.clone().unwrap_or_default(), faces.len()))
+                }
+                Spec::Target { p_t, updater, .. } => {
+                    let (p0, m0) = updater.previous().unwrap_or((f64::NAN, f64::NAN));
+                    out.push((format!("{name}.p"), vec![*p_t, p0, m0], 3))
+                }
+                Spec::Pressure { total: true, .. } => {
+                    let uf = u.boundary_values(geom);
+                    let velocity = faces.iter().flat_map(|&f| uf[f - geom.n_internal]).collect();
+                    out.push((format!("{name}.u"), velocity, 3 * faces.len()))
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Restore one array of [`restart_state`](Self::restart_state) (of the right length).
+    pub fn restore_state(&mut self, geom: &FvGeometry, u: &mut VectorField, name: &str, v: &[f64]) {
+        for e in &mut self.entries {
+            let part = name.strip_prefix(e.data.name.as_str());
+            match (&mut e.spec, part) {
+                (Spec::Vent { p_old, .. } | Spec::TotalIn { p_old, .. } | Spec::Radial { p_old, .. }, Some(".p")) => {
+                    *p_old = Some(v.to_vec())
+                }
+                (Spec::Target { p_t, updater, .. }, Some(".p")) => {
+                    *p_t = v[0];
+                    updater.set_previous((!v[1].is_nan()).then_some((v[1], v[2])));
+                }
+                (Spec::Pressure { .. }, Some(".u")) => {
+                    let faces = v.chunks_exact(3).map(|x| [x[0], x[1], x[2]]).collect();
+                    let _ = u.set_bc(geom, &e.data.name, Box::new(FixedValue(Profile::PerFace(faces))));
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Rebuild the flow-dependent conditions from the lagged face flux `phi`, the velocity and the pressure; sets the
     /// boundary conditions of every catalogue patch on `u` and `p`.
     pub fn refresh(&mut self, geom: &FvGeometry, u: &mut VectorField, p: &mut ScalarField, phi: &[f64]) {

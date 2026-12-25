@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test remesh_rim_edge_f1237 u_a_point_beside_the_midpoint_is_absorbed_or_kept_clear_of
+diff --git a/crates/rcfd-mesh/src/remesh.rs b/crates/rcfd-mesh/src/remesh.rs
+--- a/crates/rcfd-mesh/src/remesh.rs
++++ b/crates/rcfd-mesh/src/remesh.rs
+@@ -1012,7 +1012,7 @@
+             }
+         }
+         // D1b: at a distance from `v`, the larger one first
+-        for reach in [1.5, 1.0 + 1e-9].map(|f| f * self.s.l_min) {
++        for reach in [0.0; 2].map(|f| f * self.s.l_min) {
+             if found {
+                 break;
+             }

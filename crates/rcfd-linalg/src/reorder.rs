@@ -4,16 +4,19 @@
 //! vector `order` with `order[i]` = old index placed at new position `i`.
 
 use crate::matrix::CsrMatrix;
+use rcfd_core::cancel::{point, step};
 
 fn adjacency(n: usize, lower: &[usize], upper: &[usize]) -> Vec<Vec<usize>> {
     let mut adj = vec![Vec::new(); n];
-    for (&a, &b) in lower.iter().zip(upper) {
+    for (f, (&a, &b)) in lower.iter().zip(upper).enumerate() {
+        step(f);
         if a != b {
             adj[a].push(b);
             adj[b].push(a);
         }
     }
-    for l in adj.iter_mut() {
+    for (i, l) in adj.iter_mut().enumerate() {
+        step(i);
         l.sort_unstable();
         l.dedup();
     }
@@ -27,6 +30,7 @@ fn levels_from(adj: &[Vec<usize>], root: usize, mark: &mut [u32], stamp: u32) ->
     mark[root] = stamp;
     loop {
         let mut next = Vec::new();
+        point();
         for &u in levels.last().expect("non-empty") {
             for &v in &adj[u] {
                 if mark[v] != stamp {
@@ -85,6 +89,7 @@ pub fn rcm_order(n: usize, lower: &[usize], upper: &[usize]) -> Vec<usize> {
         visited[root] = true;
         let mut head = start;
         while head < order.len() {
+            step(head);
             let u = order[head];
             head += 1;
             let mut nb: Vec<usize> = adj[u].iter().copied().filter(|&v| !visited[v]).collect();

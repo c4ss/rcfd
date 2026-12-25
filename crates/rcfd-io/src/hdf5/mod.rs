@@ -608,14 +608,19 @@ impl File {
             }
             v => return err(format!("data layout message version {v}"), "IV.A.2.i"),
         };
+        // the fill value message, the old one only where there is no new one (ADR 1239 F3)
+        let fill = find(msgs, 0x05)
+            .map(|m| (0x05, m))
+            .or_else(|| find(msgs, 0x04).map(|m| (0x04, m)));
         let raw = match (class, compact, contiguous) {
             (0, Some(d), _) => d,
             (1, _, Some((addr, size))) => {
                 if addr == UNDEF {
-                    return err(
-                        "contiguous storage not allocated (the fill value message is not read, IV.A.2.f)",
-                        "IV.A.2.i",
-                    );
+                    if version == 1 {
+                        return err("an undefined address in a data layout message version 1", "IV.A.2.i");
+                    }
+                    // storage not allocated: its size says nothing about the data set (ADR 1345 G2)
+                    return chunk::unallocated(self, n, dtype.size(), fill);
                 }
                 if size < n {
                     return err(
@@ -635,9 +640,7 @@ impl File {
                         shape: &shape,
                         element_size: dtype.size(),
                         filters,
-                        fill: find(msgs, 0x05)
-                            .map(|m| (0x05, m))
-                            .or_else(|| find(msgs, 0x04).map(|m| (0x04, m))),
+                        fill,
                     },
                 )?;
                 if out.len() as u64 != n {

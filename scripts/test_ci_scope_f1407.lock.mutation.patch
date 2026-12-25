@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_ci_scope_f1407.py
+diff --git a/scripts/select_tests.py b/scripts/select_tests.py
+index c3574b0..ac7e212 100644
+--- a/scripts/select_tests.py
++++ b/scripts/select_tests.py
+@@ -296,7 +296,7 @@ def lock_touched(old, new, crates):
+         for u in users.get(todo.pop(), ()):
+             if u not in seen:
+                 seen.add(u)
+-                todo.append(u)
++                pass
+     return {k[0] for k in seen} & set(crates)
+ 
+ 

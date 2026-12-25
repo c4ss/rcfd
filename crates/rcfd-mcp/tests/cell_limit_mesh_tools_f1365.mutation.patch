@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test cell_limit_mesh_tools_f1365 p1_
+diff --git a/crates/rcfd-workspace/src/meshes.rs b/crates/rcfd-workspace/src/meshes.rs
+index 7dfdd63a2..7b1be5246 100644
+--- a/crates/rcfd-workspace/src/meshes.rs
++++ b/crates/rcfd-workspace/src/meshes.rs
+@@ -292,7 +292,7 @@ impl Workspace {
+     /// mesh file, so it is asked for once the file is confined).
+     pub(crate) fn build_limited_mesh(&self, rel: &str, case: &Case) -> Result<(Mesh, Value), RpcError> {
+         self.build_case_mesh_if(rel, case, || {
+-            self.within_limit(rel, rcfd_api::mesh_preview::mesh_cells(case))
++            Ok(())
+         })
+     }
+ 

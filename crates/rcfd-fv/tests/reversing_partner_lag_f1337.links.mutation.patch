@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test reversing_partner_lag_f1337 e1_with_two_correctors_the_sector_is_the_annulus_over_the_path
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2776,9 +2776,6 @@
+                     if let Some(m) = &mats[k] {
+                         let cells: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
+                         let mut h = links[k].h_operator(m, &cells);
+-                        if !rot.is_empty() {
+-                            rot.fix_h(&mut h, k, &self.u.values);
+-                        }
+                         for c in 0..n {
+                             hby_a[c][k] = if split[c] {
+                                 (h[c] + (a_p[c] - diag_k[k][c]) * self.u.values[c][k]) / a_p[c]

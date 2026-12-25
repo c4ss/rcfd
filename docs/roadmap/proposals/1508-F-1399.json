@@ -1,0 +1,18 @@
+{
+ "form": 1,
+ "adr": "1508",
+ "item": "F-1399",
+ "base": "9f405c31f37454b7dcf9ace9036c3c37a4b5c08c",
+ "status": "done",
+ "note": "ADR 1508, 2026-12-24, done: the own-frame fringe start (opt-in of ADR 1500) does no harm on the Taylor-Green vortex across a turning component: error on over off 0.988 to 1.005, order in space 1.60 against 1.62, in time first order as before, BDF2 unchanged. With 18 of 19 option settings it is met; FringeFlux::Prescribed diverges by itself and is refused with it. With the geometry corrections on warped meshes the error falls to 0.4 times. The rest of F-369's error (1.04e-4) comes from the fringe pressure acting on the cells next to it: with PrescribedOwnGradient E falls to 2.8e-5, and the rest halves with the time step. Not slower. Recommended as the default, which would move 23 tests in 5 files; the maintainer decides. Defaults unchanged.",
+ "follow_ups": [
+  {
+   "title": "Overset: the own-frame start of the fringe cells as the default",
+   "deps": [
+    "F-1399"
+   ],
+   "key": "own-frame-start-default",
+   "acceptance": "Only after the maintainer's yes to question 1 of ADR 1508. OversetSolver starts the fringe cells from their own old time and place unless it is told otherwise, FringeFlux::Prescribed keeps the old start, the way back gives every recorded value of today bit for bit, and each test that moves is one that ADR 1508 lists or is named with its old and new value; the ratio limit of overset_f487.rs is not moved without the maintainer's word."
+  }
+ ]
+}

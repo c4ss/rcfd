@@ -202,13 +202,19 @@ impl OversetSolver {
                 used[k] = Some(m);
             }
             let mut r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
+            let diag_k = diagonals(&used);
+            let split = crate::pimple::split_cells(s.component_diagonal, &diag_k, n);
             let mut hby_a = vec![[0.0; 3]; n];
             for (k, m) in used.iter().enumerate() {
                 let Some(m) = m else { continue };
                 let cells: Vec<f64> = u.iter().map(|v| v[k]).collect();
                 let h = m.a.h_operator(&cells, &m.b);
                 for c in 0..n {
-                    hby_a[c][k] = h[c] / a_p[c];
+                    hby_a[c][k] = if split[c] {
+                        (h[c] + (a_p[c] - diag_k[k][c]) * cells[c]) / a_p[c]
+                    } else {
+                        h[c] / a_p[c]
+                    };
                 }
             }
             let calc = r_au.clone();

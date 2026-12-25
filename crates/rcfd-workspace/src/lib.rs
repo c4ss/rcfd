@@ -54,6 +54,7 @@ pub mod runner_config;
 pub mod runs;
 pub mod save;
 pub mod series;
+pub mod set_feature;
 pub mod solid_run;
 pub mod templates;
 pub mod trash;
@@ -191,6 +192,8 @@ pub struct Workspace {
     watcher: Mutex<Option<Watcher>>,
     feed: Mutex<Option<feed::Feed>>,
     actor: Option<journal::Actor>,
+    /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); `usize::MAX` = no limit.
+    max_cells: usize,
 }
 
 impl std::fmt::Debug for Workspace {
@@ -212,6 +215,7 @@ impl Workspace {
             watcher: Mutex::new(None),
             feed: Mutex::new(None),
             actor: None,
+            max_cells: usize::MAX,
         })
     }
 
@@ -226,6 +230,21 @@ impl Workspace {
         self.actor = Some(actor);
         self.runs = self.runs.with_actor(self.actor.clone());
         self
+    }
+
+    /// Refuse a mesh of more than `max_cells` cells before it is built, where its cells can be counted first (F-1365, ADR
+    /// 1448 D3): `check_case_mesh`, `preview_mesh`, `edit_case`, `refine_case_mesh` and `build_mesh`. None by default.
+    pub fn with_max_cells(mut self, max_cells: usize) -> Self {
+        self.max_cells = max_cells;
+        self
+    }
+
+    /// 1004 for a mesh of `cells` cells over the limit, `what` in front; a mesh without a count passes.
+    pub(crate) fn within_limit(&self, what: &str, cells: Option<u64>) -> Result<(), RpcError> {
+        match cells.and_then(|n| rcfd_api::mesh_preview::over_limit(n, self.max_cells)) {
+            Some(m) => Err(err(REFUSED, format!("{what}: {m}"))),
+            None => Ok(()),
+        }
     }
 
     /// The actor of this workspace's journal lines.
