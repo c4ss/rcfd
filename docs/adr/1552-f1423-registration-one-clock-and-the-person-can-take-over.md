@@ -71,3 +71,38 @@ C1 to C7 are Rust tests, C8 to C14 one e2e test that drives the packaged Studio 
 ## Not covered
 
 Several clients at once; pointing back to Claude (`read_stage`, step 4 of the plan); pictures between stored moments; undo of a scene.
+
+## Addendum 1: results (2026-12-25)
+
+Hosted runs: 51780182962 (ubuntu-24.04) and 51780183289 (windows-latest) on the final code, whose numbers the table gives; before them 51772848848, 51774234101, 51774247816, 51778387525 and 51778387641, and 51771705076 (selected test binaries, ubuntu-24.04). Each Studio run holds the unit tests, `clock_f1423` and the engine's older tests of windows and probes, and the e2e tests of F-1421, F-1422 and of this item, on the packaged Studio with its own engine, driven from the packaged `rcfd-mcp`.
+
+| Check | Limit | Ubuntu | Windows | Result |
+|---|---|---|---|---|
+| C1 to C7 | as registered | `clock_f1423` and the unit test of the clock pass | the same | met |
+| C5 calls against a held control, in Rust | 0 moves | 12 calls, 0 moves | 12 calls, 0 moves | met |
+| C8 a replay in two windows | same sequence, at least 20 changes, 100 ms apart | 23 changes, at most 10 ms | 23 changes, at most 6 ms | met |
+| C9 the slider during a replay | next frame; 100 ms in the other window | in the frame of the hand; no snapshot of the replay after the hand in the other window (32 ms in run 51778387525) | in the frame of the hand; none after the hand in the other window | met |
+| C9, C10 calls in the e2e test | 10 of 10 refused, 0 moves | 14 of 14, 0 moves | 16 of 16, 0 moves (two more for the frame of the window) | met |
+| C11 a glide touched on its way | that frame | stands where it was touched, two frames and 800 ms later too; only the camera is held | the same | met |
+| C12 Stop by hand | 10 s | 20 ms | 130 ms | met |
+| C13 no client | each does what it says | passes | passes | met |
+| C14 values at a stop | equal to `sample_field` | equal | equal | met |
+| C15 | none edited | 685 unit tests, 19 e2e tests | 684 unit tests, 19 e2e tests | met; goldens and inventory gained rows only |
+| C16 | pass | | | clippy, fmt, type checks and `process_report.py --check` pass; the pull request's check is reported there |
+
+No limit was changed. The five planted faults are verified by the pull request's own job, which must see each caught by its test.
+
+**Found by the runs and mended.** (1) The clock bar's height was not a whole number of pixels, which moved a pan of the camera in F-1421's test by 5e-5; the bar has whole pixels now. (2) A click selected a place but not whose it is, so the value could be of another object than the one under the pointer; the click now names its object. (3) A glide moved the eye on a straight line and turned apart from that, so half way it looked past the object (seen in a picture of a run); the eye now goes round what is looked at. (4) Two calls of `clock_f1423` expected a refusal by the engine where the tool's schema already refuses; they are gone from the test. Runs 51772848848 and 51771705076 failed on (1), (2) and (4), and the two runs after (3) on a comparison of the new unit test that allowed no rounding; no registered limit was missed in any run.
+
+**As built, where the design left it open.** Follow Claude stands over the picture, and only while something is held; it gives back all that is held. A request may give a control back once: the same words a second time are refused.
+
+**Not proven.** The two open rows. A window moved by its frame is noticed on Windows and macOS only: Linux sends no such event. The test on Windows sends the event itself; a real drag of the frame was not tried, and on Linux this control is tested in Rust only. A replay keeps its speed when the system asks for less motion (glides do not run then). A camera turned by hand is not kept over a reload of the page. "The right window opened first time" was tried by scripted calls only, not by a model with a person. macOS.
+
+## Open questions for the maintainer
+
+The trial of the proof and whether the plan goes on (acceptance).
+
+## For the lead: roadmap entries
+
+> Proposed status: done
+> ADR 1552, 2026-12-25, done: seek, play and take_control (rcfd project window-seek, window-play, window-control) lead one clock for all windows of a project to a time, a step, a snapshot, the last step, the largest or smallest value of a monitor, or a place, and play, pause, loop, set the speed and follow live; clock, selection, and each window's camera and frame are held by the person from their first touch until Follow Claude or a new request of theirs. In the packaged Studio, driven from rcfd-mcp, two windows went through the same 23 changes of a replay at most 10 ms (Ubuntu) and 6 ms (Windows) apart (limit 100 ms), and all calls against a control the person held (14 and 16) were refused with 0 moves. Not measured: two drawn frames on a quiet machine with a graphics card, and the maintainer's own trial of the proof.
