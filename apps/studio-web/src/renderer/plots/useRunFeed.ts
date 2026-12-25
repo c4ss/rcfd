@@ -17,6 +17,8 @@ export interface RunStatus {
   readonly error?: string;
   /** F-1367: true for a failed run that diverged (ADR 1436); absent otherwise. */
   readonly diverged?: boolean;
+  /** ADR 1534: the record of a turbulence quantity that ran away; absent for every other run. */
+  readonly turbulence_runaway?: { readonly message?: string };
   readonly simulation?: { readonly iteration?: number; readonly time?: number };
 }
 

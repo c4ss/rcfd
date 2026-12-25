@@ -199,8 +199,10 @@ pub enum RunState {
     Paused,
     /// Run completed (`converged` tells whether the targets were met).
     Finished {
-        /// Residual targets met (steady) or end time reached (transient).
+        /// Residual targets met (steady) or end time reached (transient), and no turbulence quantity ran away.
         converged: bool,
+        /// The record of the turbulence quantity that ran away (ADR 1534).
+        runaway: Option<Value>,
     },
     /// Run stopped by the client.
     Stopped,
@@ -315,6 +317,17 @@ impl Session {
         events.emit(&self.id, kind, data);
         drop(g);
         self.ctl.cv.notify_all();
+    }
+
+    /// Ends the run as finished. One whose turbulence quantities ran away has not converged and has the record (ADR 1534).
+    fn finish(&self, events: &EventLog, converged: bool, runaway: Option<&crate::turbulence_range::Runaway>) {
+        let converged = converged && runaway.is_none();
+        let runaway = runaway.map(crate::turbulence_range::Runaway::to_json);
+        let mut data = json!({"converged": converged});
+        if let Some(r) = &runaway {
+            data["turbulence_runaway"] = r.clone();
+        }
+        self.change(events, RunState::Finished { converged, runaway }, "finished", data);
     }
 
     /// Ends the run with the error `m`.
@@ -604,6 +617,9 @@ impl Service {
                     // F-1369 (ADR 1456): as run.status has it, absent for every other run
                     if let RunState::Diverged(_) = state {
                         v["diverged"] = json!(true);
+                    }
+                    if let RunState::Finished { runaway: Some(r), .. } = state {
+                        v["turbulence_runaway"] = r;
                     }
                     v
                 };
@@ -1443,12 +1459,10 @@ impl Service {
         }
         match outcome.state {
             "converged" | "finished" => {
-                let state = RunState::Finished { converged: true };
-                s.change(&self.events, state, "finished", json!({"converged": true}));
+                s.finish(&self.events, true, outcome.turbulence_runaway.as_ref());
             }
             "not_converged" => {
-                let state = RunState::Finished { converged: false };
-                s.change(&self.events, state, "finished", json!({"converged": false}));
+                s.finish(&self.events, false, outcome.turbulence_runaway.as_ref());
             }
             "step_limit" => {
                 let data = json!({"steps": outcome.iterations});
@@ -1778,8 +1792,11 @@ impl Service {
         if let RunState::Diverged(_) = &state {
             v["diverged"] = json!(true);
         }
-        if let RunState::Finished { converged } = &state {
+        if let RunState::Finished { converged, runaway } = &state {
             v["converged"] = json!(converged);
+            if let Some(r) = runaway {
+                v["turbulence_runaway"] = r.clone();
+            }
         }
         if let Some(sim) = &lock(&s.inner).sim {
             v["simulation"] = lock(sim).status_json();
@@ -1882,6 +1899,7 @@ impl Service {
                 if g.is_done() {
                     let converged = g.is_converged() || !g.is_steady();
                     let outlet = g.rotor_outlet();
+                    let runaway = g.turbulence_runaway().cloned();
                     drop(g);
                     if let Some(f) = outlet {
                         // F-1350, ADR 1426: said at the end, as `runctl::drive` does
@@ -1890,8 +1908,7 @@ impl Service {
                         self.events
                             .emit(&s.id, "warning", json!({"kind": "rotor_outlet", "message": m}));
                     }
-                    let state = RunState::Finished { converged };
-                    s.change(&self.events, state, "finished", json!({"converged": converged}));
+                    s.finish(&self.events, converged, runaway.as_ref());
                     return;
                 }
                 match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| g.step())) {
@@ -1994,16 +2011,19 @@ impl Service {
             };
             self.record(&s, &step);
         }
-        let (done, ended, converged) = {
+        let (done, ended, converged, runaway) = {
             let g = lock(&sim);
-            (g.is_done(), bad_end(&g, None), g.is_converged() || !g.is_steady())
+            let converged = g.is_converged() || !g.is_steady();
+            (
+                g.is_done(),
+                bad_end(&g, None),
+                converged,
+                g.turbulence_runaway().cloned(),
+            )
         };
         match ended {
             Some((m, diverged)) if done => s.fail(&self.events, m, diverged),
-            _ if done => {
-                let state = RunState::Finished { converged };
-                s.change(&self.events, state, "finished", json!({"converged": converged}));
-            }
+            _ if done => s.finish(&self.events, converged, runaway.as_ref()),
             _ => {}
         }
         Ok(self.status(&s))

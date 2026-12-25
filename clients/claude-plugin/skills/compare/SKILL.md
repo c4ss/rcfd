@@ -16,5 +16,8 @@ Arguments: $ARGUMENTS (run ids; when none are given, use the two newest finished
    of `compare_runs` give the history lengths.
 3. If a metric the user asks about is missing from `compare_runs`, call `read_metrics`: it shows the raw `metrics.json`.
 
+If a run has `turbulence_runaway` in its row of `compare_runs`, its numbers are not a solution: say so and draw no conclusion
+from the differences.
+
 Report the metrics as a table with the differences, then one or two sentences on convergence. If runs used different
 cases (the `case` column), say so: their metrics are then not like for like.

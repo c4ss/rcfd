@@ -21,7 +21,9 @@ import {
   filterRows,
   result,
   runRows,
+  badEndMark,
   divergedWhy,
+  ranAwayWhy,
   shownState,
   sortRows,
   stateCounts,
@@ -210,7 +212,7 @@ function StateCell({ store, run, faded }: { store: RowStore; run: string; faded:
   const s = shownState(row);
   return (
     <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>
-      {s ? <StateMark state={s} faded={faded} quiet /> : <span className="ui-state rv-state-word">{unknownWord(row.state)}</span>}
+      {s ? <StateMark state={s} label={badEndMark(row)} faded={faded} quiet /> : <span className="ui-state rv-state-word">{unknownWord(row.state)}</span>}
     </span>
   );
 }
@@ -363,7 +365,7 @@ function SelectedRun({
         <h2 id="rv-run-title" className="rv-run-title" data-words="data">
           {caseName(row.case) || 'case not recorded'}
         </h2>
-        <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
+        <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} label={badEndMark(row)} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
         <span className="rv-id" data-words="data">
           <Provenance runOpener subject={{ kind: 'run', run: row.id }}>
             {row.id}
@@ -485,6 +487,10 @@ function SelectedRun({
         {row.state === 'failed' ? (
           <p className="rv-why rv-why--failed" data-words="exception">
             {divergedWhy(row) ?? d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…')}
+          </p>
+        ) : ranAwayWhy(row) !== null ? (
+          <p className="rv-why" data-words="exception">
+            {ranAwayWhy(row)}
           </p>
         ) : d?.reason ? (
           // F-1152 (G22 Layer 1): the reason of a normal state is audit data: Log and events shows it with its state change

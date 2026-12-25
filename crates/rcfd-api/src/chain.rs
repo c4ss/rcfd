@@ -197,6 +197,16 @@ pub struct ChainOutcome {
     pub stages: Vec<(String, Option<RunOutcome>)>,
 }
 
+impl ChainOutcome {
+    /// The first stage whose turbulence quantities ran away (ADR 1534). A later stage starts from that state, takes it for its
+    /// own start and finds nothing.
+    pub fn turbulence_runaway(&self) -> Option<(&str, &crate::turbulence_range::Runaway)> {
+        self.stages
+            .iter()
+            .find_map(|(n, o)| Some((n.as_str(), o.as_ref()?.turbulence_runaway.as_ref()?)))
+    }
+}
+
 /// Run `case` as its chain. `base` supplies the run-control options shared by all stages (stop file,
 /// wall-clock limit, status decimation, checkpoint interval); `out_dir` and the restart file are set
 /// per stage. Events carry a `stage` field; `stage_start`, `stage_finish` and `chain_finish` are
@@ -261,14 +271,15 @@ pub fn run_chain(
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
         }
-        emit(
-            "stage_finish",
-            json!({
-                "stage": name, "exit_code": stage_code,
-                "state": outcome.as_ref().map_or("failed", |o| o.state),
-                "accepted": accepted,
-            }),
-        );
+        let mut body = json!({
+            "stage": name, "exit_code": stage_code,
+            "state": outcome.as_ref().map_or("failed", |o| o.state),
+            "accepted": accepted,
+        });
+        if let Some(r) = outcome.as_ref().and_then(|o| o.turbulence_runaway.as_ref()) {
+            body["turbulence_runaway"] = r.to_json();
+        }
+        emit("stage_finish", body);
         done.push((name.clone(), outcome));
         prev_restart = Some(dir.join("restart.rcfd"));
         if !accepted {
@@ -281,18 +292,21 @@ pub fn run_chain(
             break;
         }
     }
-    emit(
-        "chain_finish",
-        json!({
-            "ok": code == exit::OK, "exit_code": code, "state": state,
-            "stages_run": done.len(), "stages": total,
-        }),
-    );
-    ChainOutcome {
+    let mut body = json!({
+        "ok": code == exit::OK, "exit_code": code, "state": state,
+        "stages_run": done.len(), "stages": total,
+    });
+    let out = ChainOutcome {
         exit_code: code,
         state,
         stages: done,
+    };
+    if let Some((name, r)) = out.turbulence_runaway() {
+        body["turbulence_runaway"] = r.to_json();
+        body["turbulence_runaway"]["stage"] = json!(name);
     }
+    emit("chain_finish", body);
+    out
 }
 
 /// Run one stage. Returns the driver outcome (when the driver ran) and the stage's exit code.

@@ -1004,6 +1004,10 @@ impl<S: RunStore> Runner<S> {
             if v["event"] == "finish" {
                 a.finish = Some(v.clone());
             }
+            if let (Some(r), Some(f)) = (v.get("turbulence_runaway"), a.finish.as_mut()) {
+                // ADR 1534: `chain_finish` names an earlier stage that ran away, which the last stage's own event does not
+                f["turbulence_runaway"] = r.clone();
+            }
             let seq = v["seq"].as_u64().unwrap_or(0);
             if seq > a.max_seq && failed.is_none() {
                 match self

@@ -47,17 +47,38 @@ fn feed_page(v: &Value, entries: impl Iterator<Item = Value>, limit: usize) -> V
 
 /// `s` with its metrics taken from the `reports` object of `metrics.json` (final report values, written by the run
 /// service, ADR 0135 amendment 3) when it has one; otherwise the numeric top-level entries as `rcfd-project` reads them.
-/// And whether the run diverged (F-1369, ADR 1456): it failed and the solver's finish event in the file says so.
-fn with_reports(root: &Path, mut s: RunSummary) -> (RunSummary, bool) {
-    let mut diverged = false;
+/// And what the solver's finish event in the file says of its end, for a row: `diverged: true` for a failed run that
+/// diverged (F-1369, ADR 1456), `turbulence_runaway` for one that ran away (ADR 1534); empty for every other run.
+fn with_reports(root: &Path, mut s: RunSummary) -> (RunSummary, Map<String, Value>) {
+    let mut end = Map::new();
     let p = root.join("runs").join(&s.id).join("metrics.json");
     if let Ok(v) = atomic::read_json::<Value>(&p) {
         if let Some(r) = v.get("reports").filter(|r| r.is_object()) {
             s.metrics = rcfd_project::records::metrics_from_json(r);
         }
-        diverged = s.state == RunState::Failed && v["solver_finish"]["state"] == "diverged";
+        if s.state == RunState::Failed && v["solver_finish"]["state"] == "diverged" {
+            end.insert("diverged".into(), json!(true));
+        }
+        if let Some(r) = runaway_of(&v) {
+            end.insert(RUNAWAY.into(), r);
+        }
     }
-    (s, diverged)
+    (s, end)
+}
+
+/// The member of a reply about a run whose turbulence quantities ran away (ADR 1534), as the solver's finish event has it.
+const RUNAWAY: &str = "turbulence_runaway";
+
+fn runaway_of(metrics: &Value) -> Option<Value> {
+    metrics["solver_finish"].get(RUNAWAY).cloned()
+}
+
+/// Adds [`RUNAWAY`] to a reply `v` about the run in `dir`, only when it ran away.
+pub(crate) fn add_runaway(v: &mut Value, dir: &Path) {
+    let metrics = atomic::read_json::<Value>(&dir.join("metrics.json")).ok();
+    if let Some(r) = metrics.as_ref().and_then(runaway_of) {
+        v[RUNAWAY] = r;
+    }
 }
 
 fn summary_json(s: &RunSummary) -> Value {
@@ -180,11 +201,9 @@ impl Workspace {
         let mut size = text_len(&v);
         let mut out = Vec::new();
         for r in rows.iter().skip(offset).take(limit) {
-            let (summary, diverged) = with_reports(self.project.root(), (*r).clone());
+            let (summary, end) = with_reports(self.project.root(), (*r).clone());
             let mut row = summary_json(&summary);
-            if diverged {
-                row["diverged"] = json!(true);
-            }
+            row.as_object_mut().expect("an object").extend(end);
             let n = text_len(&row) + 1;
             if size + n > TEXT_BUDGET {
                 break;
@@ -219,6 +238,7 @@ impl Workspace {
             "settings": rec.settings, "status": serde_json::to_value(&st).unwrap_or(Value::Null),
             "last_residual": last, "events": events, "launch": launch,
             "time_unit": rcfd_project::records::TIME_UNIT});
+        add_runaway(&mut v, &dir);
         while text_len(&v) > TEXT_BUDGET && !events.is_empty() {
             events.remove(0);
             v["events"] = json!(events);
@@ -496,11 +516,14 @@ impl Workspace {
             let lines = std::fs::read(dir.join("residuals.jsonl"))
                 .map(|b| b.iter().filter(|&&c| c == b'\n').count())
                 .unwrap_or(0);
-            rows.push(
-                json!({"id": id, "case": s.case, "state": state_name(s.state), "step": s.step, "time": s.time,
-                "residual_lines": lines}),
-            );
-            sums.push(with_reports(self.project.root(), s).0);
+            let mut row = json!({"id": id, "case": s.case, "state": state_name(s.state), "step": s.step, "time": s.time,
+                "residual_lines": lines});
+            let (sum, mut end) = with_reports(self.project.root(), s);
+            if let Some(r) = end.remove(RUNAWAY) {
+                row[RUNAWAY] = r;
+            }
+            rows.push(row);
+            sums.push(sum);
         }
         let names: BTreeSet<&String> = sums.iter().flat_map(|s| s.metrics.keys()).collect();
         let base = &sums[0];

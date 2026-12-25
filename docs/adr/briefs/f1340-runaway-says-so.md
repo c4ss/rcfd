@@ -15,3 +15,14 @@ healthy run and one that only did not converge as controls, and planted faults, 
 
 **Rules.** `docs/process/agent-rules.md`. Tests run hosted, in the pull request or by `gate.yml`. Edits of existing tests,
 goldens and mutation patches need the maintainer.
+
+## Reading list
+
+- docs/process/agent-rules.md 14341
+- docs/adr/1415-f1340-registration-a-runaway-of-the-turbulence-quantities-is-reported.md 21368
+- docs/adr/1425-f1349-registration-a-runaway-of-the-turbulence-quantities-can-end-the-run.md 13619
+- docs/adr/1436-f1357-registration-the-service-reports-a-diverged-run-as-diverged.md 11898
+- docs/adr/1456-f1369-registration-the-lists-of-sessions-and-runs-say-diverged.md 10886
+- crates/rcfd-api/src/turbulence_range.rs 7922
+- crates/rcfd-api/tests/turbulence_range_f1340.rs 15233
+- crates/rcfd-workspace/src/queries.rs 31105
