@@ -183,3 +183,27 @@ Then:
 - (b) Otherwise the chain is left out and L5 is missed. The passage is brought to rest against **one** answer, the mean of `t05/more`, by the same relaxation and E1 (`exit/f1`, ..., a few minutes each, from `exit/6`). E3 then only says that the passage holds that mean; it is no exchange at rest, and it is said so.
 
 `s05/low`, `exit/scheme`, `exit/step` and `exit/steady` take `t05/more` where amendments 2 and 3 have `t05/on`. Expected in all: 15.8 + 3.3 + 0 to 13 + 4 + 1, that is 24 to 37 hours.
+
+## Amendment 5 (2026-12-25): no more rooms in time; passages against the pressures that were found
+
+Known when this was written: `t05/more`, and with it every room in time of this record. 18 machine hours were used. No limit is changed, and no passage was run.
+
+`t05/more` is **not still** at 4 s. It stood at -3.58 Pa for 1.4 s, then rose to +0.8 Pa (last second +0.64 Pa, range 1.0 Pa). So by amendment 4 the chain in time is left out and **L5 is missed**.
+
+It and `t025/on` started from one state, one with 0.5 and one with 0.25 ms. Both left the low level at the same moment on the same path: over 2.0 s the pressure of the jet differs by at most 0.06 Pa between them (from 0.05 s on), over 2.2 s by 0.11 Pa, and only then do they part.
+
+- **`s05/low` is left out.** The pressure wanders by 4 Pa within seconds with `upwind` alone. One run of 5 s with `linear_upwind` can then exclude neither the scheme nor the start. L3 and L4 stay not met.
+- **`t025/outer`** is not asked for by the rule of amendment 3.
+- **`exit/step`, `exit/scheme`, `exit/steady`** are left out: a difference of two moments of a wandering pressure is not an effect of step or scheme.
+
+In place of (b) of amendment 4, the passage is brought to rest against each of five answers of the room, all at the profile of `exit/6`, each from `exit/6` with relaxation 1/3, E1, and E3 in the sense of (b), at most eight rounds:
+
+| Chain | The answer it holds | Why |
+|---|---|---|
+| `exit/quiet` | `rest/body` of ADR 1465, -2.28 Pa | ended by the rule |
+| `exit/mean` | `t025`, -2.52 Pa | ended by the rule |
+| `exit/low` | last second of `t05/on`, -3.01 Pa | the lowest second that was kept; not still |
+| `exit/high` | last second of `t05/more`, +0.64 Pa | the highest at 0.5 ms or less; not still |
+| `exit/steady` | the steady room `body/0`, -2.74 Pa | the part from runs in time |
+
+**The number for the designer** is the mean of the rises of `quiet` and `mean`, the only rooms in time without a disturbance that ended by the rule. **How far it can be off** is its largest distance from the rises of the four rooms in time, plus the largest last change of a chain, plus 0.19 Pa for a finer room. **The part from runs in time** is that number less the rise of `steady`; what is left to 18.72 Pa is the part of the missing plate. All this is without the room's answer to the changed passage, and it is said so. About 3 machine hours, 21 in all.
