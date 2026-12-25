@@ -127,3 +127,76 @@ Hosted run 51792162770, 17 job minutes.
 | R | 77316 | 54.24 | 1.520 | 4 |
 
 All cells are those of the formula. P1, P4 and P5 passed, the case of F1 is that of ADR 1535, MU1 to MU3 were caught.
+
+## Addendum 3 (2026-12-25): the default fan is independent of the mesh within the limits, and `n_side` 40 is enough
+
+Hosted run 51794281817, with the binary of run 51792162770. All five runs settled at 3000 iterations, each in its first part. F1 is Y56 of ADR 1535.
+
+| Run | Cells | Total rise [Pa] | Static rise [Pa] | Torque [N m] | Efficiency | False torque | Largest y+ | Flow radius behind the blade, before the outlet [mm] | Job time |
+|---|---|---|---|---|---|---|---|---|---|
+| F0 | 87545 | 52.971 | 12.845 | 0.0134370 | 0.8160 | 1.59 % | 6.62 | 43.40, 43.67 | 32 min |
+| F1 | 253716 | 54.474 | 13.786 | 0.0136137 | 0.8282 | 1.11 % | 5.39 | 43.44, 43.76 | 95 min |
+| **F2** | 704916 | **54.824** | **13.972** | **0.0136333** | 0.8323 | 0.84 % | 4.46 | 43.42, 43.74 | 306 min |
+| X | 366060 | 54.445 | 13.834 | 0.0135629 | 0.8309 | 0.85 % | 5.51 | 43.39, 43.71 | 134 min |
+| Z | 356419 | 54.516 | 13.694 | 0.0136318 | 0.8277 | 1.08 % | 5.06 | 43.49, 43.81 | 155 min |
+| R | 77316 | 50.702 | 11.341 | 0.0130109 | 0.8066 | 1.45 % | 5.37 | 43.38, 43.72 | 24 min |
+
+| Id | Result | Limit | Verdict |
+|---|---|---|---|
+| M1 | addendum 2 | 70 degrees; 4 | met |
+| R0 | torque 6e-8, total rise 8e-7 relative; static rise 1e-6 Pa; the last two are the rounding of the recorded numbers | 1e-4; 0.01 Pa | met |
+| S1 | all settled at 3000 | by 6000 | met |
+| D1 | F1 to X: total rise -0.03 Pa, torque -0.37 %, static rise +0.05 Pa; F1 to Z: +0.04 Pa, +0.13 %, -0.09 Pa | stated | stated |
+| G1 | index on F2: **total rise 0.80 %, torque 0.18 %** | 3 % each | **met** |
+| G2 | index of the static rise on F2: **0.23 Pa** | 2.08 Pa | **met** |
+| E1 | **Y40, 186516 cells, 76 min** | stated | stated |
+| A1 | mass balance at most 4.5e-12; efficiency 0.807 to 0.832; its index on F2 0.6 % | 1e-3; 0 to 1 | met |
+| P1, P4, P5 | run 51792162770; MU1 to MU3 caught | as registered | met |
+
+**What is enough.** Distance to F2 plus the index on F2:
+
+| Mesh | Cells | Total rise | Torque | Static rise | Enough | Total rise if the order were 1 |
+|---|---|---|---|---|---|---|
+| R | 77316 | 8.32 % | 4.74 % | 2.86 Pa | no | |
+| F0 | 87545 | 4.18 % | 1.62 % | 1.36 Pa | no | 5.31 % |
+| Y20 | 102516 | 5.71 % | 3.21 % | 1.87 Pa | no | 6.84 % |
+| Y28 | 136116 | 3.45 % | 1.67 % | 1.06 Pa | no | 4.58 % |
+| **Y40** | 186516 | **1.97 %** | 0.65 % | 0.59 Pa | **yes, the smallest** | **3.10 %** |
+| F1 | 253716 | 1.44 % | 0.32 % | 0.42 Pa | yes | 2.57 % |
+| Z | 356419 | 1.36 % | 0.19 % | 0.51 Pa | yes | 2.49 % |
+| X | 366060 | 1.49 % | 0.70 % | 0.37 Pa | yes | 2.62 % |
+
+- **How far to trust the index.** The observed orders are 4.2 for the total rise, 6.3 for the torque and 4.7 for the static rise. The scheme has 2, so the meshes are not in the range where the index is a sharp bound; it was cut to 2 as registered. The last column was not registered and was made after the runs: with an order of 1, as `upwind` for k and omega could give, the index on F2 is 1.93 %, 0.43 % and 0.56 Pa. G1 and G2 would still be met and F1 would still be enough, but Y40 would miss by 0.1 points. So Y40 is the registered answer, and F1 the one with room.
+- **Along the flow and along the span** nothing is left to gain at `n_side` 56: X and Z move the total rise by less than 0.05 Pa. The step to F2, +0.35 Pa, is not the sum of the two. The remainder comes from what F2 changes besides: more cells across, thinner wall layers, `n_core`, or both directions together. It was not divided further.
+- **ADR 1423 gave +0.54 Pa for cells along the flow** at `n_side` 14. At 56 it is -0.03 Pa: that share belonged to the coarse passage.
+- **Time of Y40**: 76 min with mesh and start on a hosted runner with four threads. Torque and static rise stay within 0.5 % of their end from iteration 40 of the second scheme on, about 18 min after the start; the rest is the criterion. F2 needs 214 iterations of the second scheme.
+
+**Expectations**: G1 met at 55 %, G2 at 85 %: both met, by far more than thought. Along the flow +0.6 Pa: wrong. E1 "Y40 or F1": right.
+
+Job hours: 10.9 for the runs, 0.6 for the two stages 0; the estimate was 14 to 25, the leave 40.
+
+**The default recipe: which tests a larger `n_side` would move.** Found by reading, no test was run with a changed default. The key `mesh.fan.n_side` has the default 20, for every topology. Fan studies on `ComputerFan::default()` write their own counts, so a new recipe in the documents moves no test. A new default of the key moves:
+
+| Test | Why |
+|---|---|
+| `crates/rcfd-api/tests/case_hashes_w48u.rs`, `h1_case_files_are_unchanged_against_the_base_record` | records the written text of every case file, and that lists keys at their default |
+| `crates/rcfd-api/tests/steep_faces_f1316.rs`, `s2_the_default_passage_is_warned_plain_and_capped` | pins 328 and 260 steep faces and two angles on the default passage |
+| `crates/rcfd-api/tests/default_passage_runaway_f1310.rs`, P1 | bounds two numbers of the default passage; may or may not hold |
+
+`cell_limit_mesh_tools_f1365.rs` and `fan_tip_gap_check_f1325.rs` also use the default counts, but should hold: the first computes its number, the second looks at a refusal of `n_gap`.
+
+Size (agent), actual: done; 0; 1; 0; about 90000. The last value is an estimate.
+
+**Decision by the rule: done.** Every registered run was made and settled, and all checks are met.
+
+### For the lead: roadmap entries
+
+`docs/roadmap/proposals/1546-F-1429.json`, no follow-up; the text for F-1344 stands here only.
+
+> ADR 1546, 2026-12-25, done: the default 120 mm fan is independent of the mesh within the limits. F0, F1, F2 with 87545, 253716, 704916 cells and n_side 40, 56, 79: total rise 52.97, 54.47, 54.82 Pa, static rise 12.85, 13.79, 13.97 Pa, torque 0.013437, 0.013614, 0.013633 N m. Index on the finest 0.80 percent, 0.23 Pa and 0.18 percent against 3 percent, 2.08 Pa and 3 percent. At n_side 56 finer cells along the flow or the span alone move the total rise by less than 0.05 Pa. The smallest mesh that is enough is n_up 14, n_chord 30, n_down 20, n_side 40, n_nose 4, n_core 2, n_span 30, n_gap 12, n_bl 4 with 186516 cells, 76 minutes hosted; with an order of 1 instead of 2 it would miss by 0.1 points, and n_side 56 (95 minutes) would not. No validation.
+
+**F-1344**: by my reading its acceptance is now met by F0, F1 and F2: one family with one ratio, at most 59.2 degrees, total rise, torque and efficiency run one way, index 0.80, 0.18 and 0.6 %, and the false torque of the coarsest is 1.59 % against 2 %. I propose status done with this ADR as the source. The lead decides.
+
+### Open questions for the maintainer
+
+1. **Should the default of `mesh.fan.n_side` go from 20 to 40?** Recommended: no. The key also serves `h_slit` and the other constructions, on which nothing was tested here, and the table above would have to be recorded anew. The recipe stands in `docs/fan-flow.md` instead.
