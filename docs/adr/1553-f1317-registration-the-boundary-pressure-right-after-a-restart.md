@@ -117,3 +117,7 @@ Q1. May a continued run change its bits where it now differs from the uninterrup
 ## For the lead: roadmap entries
 
 > Note and one follow-up: `docs/roadmap/proposals/1553-F-1317.json`.
+
+## Amendment 2 (2026-12-25, after the results; a record only)
+
+The task came as a message. It is filed as `docs/adr/briefs/f1317-restart-boundary-pressure.md`, which the registration should have named. Nothing else changes.
