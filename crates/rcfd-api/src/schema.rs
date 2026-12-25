@@ -976,6 +976,13 @@ pub fn case_schema() -> Schema {
             Schema::boolean(false).doc("Steady simplec: add the SIMPLEC flux compensation (rAtU - rAU) snGrad(p_old) |S| on the boundary faces whose flux the pressure sets (fixed-pressure and lagged-pressure conditions such as vent, and periodic seams) as internal faces get it (ADR 0102). Without it a converged boundary flux carries rAtU where internal faces carry rAU (default simplec differs from simple with the same alpha_u by about 5e-3 on a duct with a pressure outlet), and a change of a boundary pressure kicks the cell velocity next to the boundary by (rAtU - rAU) grad(p_old); with a velocity inlet and a vent outlet (K > 0) the vent law feeds that kick back and the run diverges unless 0.5 (rAtU - rAU) (A/V) K |u| < 1. With true the fixed point equals that of simple with the same alpha_u. Default false keeps every earlier result bit-identical; no effect with simple; any non-steady algorithm is an error"),
         )
         .field(
+            "simplec_wall_compensation",
+            Schema::boolean(false)
+                .doc("Steady simplec with a body force (F-1419, ADR 1539): the pressure at walls, inlets and other faces of prescribed velocity balances the whole force, as with simple. false (default) keeps every earlier result bit for bit: the cells beside a face that the force pushes against then keep a false flow of about 0.5 f h^2 / (4 nu), and a fluid at rest never comes to rest (warning SV313). With true the converged flow is that of simple with the same alpha_u. No effect without a body force, with simple, or with rotating_frame, acceleration, actuator_disk and lorentz sources, whose wall pressure the solver sets itself; any non-steady algorithm is an error")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "max_iterations",
             Schema::int(2000).range(1.0, 1e7).doc("Iteration cap for steady runs"),
         )
