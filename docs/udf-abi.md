@@ -72,8 +72,11 @@ cell momentum balance together with `physics.body_force` and buoyancy. Results m
 * Fuel per call is `fuel_per_call` and is renewed before every call; running out traps. The interpreter is wasmi 2.0.6 since
   ADR 1536. An operator of the module costs 1 and `nop`, `drop`, `block`, `else`, `end` and `return` cost 0; `br`, `br_if`, `if`,
   `call` and `call_indirect` cost 4 and `br_table` 5, each plus an eighth of the largest number of parameters or results of a
-  function type of the module; filling or copying memory costs 1 more for every 64 bytes. The table in ADR 1536 has what this
-  makes of some loops: @@
+  function type of the module; filling or copying memory costs 1 more for every 64 bytes. The three usual loops
+  measured cost 2.7 to 3.8 times what they cost under wasmi 1.1.0 (the sum of products of two arrays 27 units a turn
+  against 10, a loop of 100 turns that only counts 1522 against 407), functions without a loop up to 1.7 times, a loop of
+  nothing but branches up to 5.9 times. A module that used more than about a quarter of its `fuel_per_call` may now run
+  out: raise the key for it.
 * Linear memory is capped at 16 MiB (growth beyond it traps), at most one memory, one table of 10 000 entries,
   module size at most 4 MiB.
 * A trap, exhausted fuel, a non-finite result or a non-positive viscosity stops the run with the reason in
@@ -148,7 +151,7 @@ F-122 tests in `crates/rcfd-api/tests/udf.rs` (modules written in WAT):
 * `crates/rcfd-api/tests/udf_limits_adr1536.rs` (ADR 1536): every WebAssembly proposal outside the accepted set is refused at
   load (also custom page sizes, wide arithmetic, SIMD, shared memory, exceptions, typed references and garbage collection);
   tables, start functions and recursion are held; the results of ten modules have the bits of the same expression in Rust; and
-  no measured loop costs less fuel than under wasmi 1.1.0.
+  no measured loop costs less fuel than under wasmi 1.1.0 (filling a table: half, for half the bytes).
 * The sandbox keeps module files inside the root.
 
 ## Where to go next
