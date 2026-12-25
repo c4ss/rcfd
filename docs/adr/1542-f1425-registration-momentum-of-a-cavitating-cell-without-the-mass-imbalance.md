@@ -79,3 +79,14 @@ The thermal phase change (`mass_transfer`) and a prescribed `volume_source`, who
 The rules in force are **version 8** of `docs/process/agent-rules.md`, not version 7 as the head and the brief say; I read it before any code. Nothing in the design or the checks changes by it. The acceptance's reference to H2 and A4 (ADR 1525, section "What was read, and what it suggests" for H2, table of arms for A4) and the four values of D2b (ADR 1525, addendum 2, table of results) have these places.
 
 Named again in the form the report reads: the momentum imbalance (ADR 1525, table D1, arm A4).
+
+## Record of E1 and E2 (2026-12-25, hosted run 51732344928, before D1 is written)
+
+| Start | Sub-steps | E1: `rhobar D`, limit 1e-9 | E2: `rho_0 D` | D2b of ADR 1525 |
+| --- | --- | --- | --- | --- |
+| R1 | 2 | 2.3e-15 | 1.5673e-2 | 1.567e-2 |
+| R2 | 2 | 4.6e-15 | 6.0858e-2 | 6.086e-2 |
+| R3 | 2 | 2.5e-15 | 1.7646e-2 | 1.765e-2 |
+| R4 | 2 | 3.9e-15 | 1.7560e-2 | 1.756e-2 |
+
+**E1 and E2 are met. The miss of ADR 1525 is explained:** its formula took the density at the start of the step, and each of the four steps had two sub-steps. With the mean over the starts of the sub-steps the imbalance is exact to rounding.
