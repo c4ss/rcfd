@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1561",
+  "item": "F-1435",
+  "base": "fde8eceacc86ee33ba61ba3531d189d537c2c364",
+  "status": "done",
+  "note": "ADR 1561, 2026-12-25, done: a run writes the units its engine knows of the stored fields into field-units.json of its output folder, and legend, probe, curve, sample_field and field_summary show them: the pressure in m^2/s^2 (steady, coupled, transient) or Pa (compressible, variable density, free surface), turbulence quantities, density, Mach number. Checked by solving 9 small cases in two systems of units (47 fields, largest difference 1.0e-9, limit 1e-6) and in the packaged Studio on Ubuntu and Windows. The store keeps its bytes; an older store and a passive scalar say unknown. The old field page and the comparison page still say unknown.",
+  "follow_ups": []
+}

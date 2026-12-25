@@ -106,3 +106,51 @@ No limit is changed. The first run did not reach every case, and one case missed
 No limit is changed. With the tighter solver the coupled engine is within 3.8e-13, so the cause named in amendment 3 was right. The turbulence
 models refuse a moving wall too; the lid stays an inlet and gets a turbulence length. The test now names every case that is refused
 instead of stopping at the first.
+
+## Addendum 1: results (2026-12-25)
+
+Hosted runs 51841240265 (Ubuntu) and 51841240631 (Windows), of one commit on top of main; the first three pairs are in the amendments.
+No limit was changed.
+
+| Check | Limit | Ubuntu | Windows | Result |
+|---|---|---|---|---|
+| U1 rescaled cases | 1e-6 | 9 cases, 47 fields; largest 1.0e-9 (velocity, variable density), else at most 8.7e-10 | the same | met, with the coupled engine's solver set tighter (amendment 3); with its default the difference was 1.1e-4 |
+| U2 the pressure | exact | `m^2/s^2` for simplec, coupled, piso and pimple; `Pa` for the other three | the same | met |
+| U3 what only the user knows | none | none for the scalars `G` and `dye`; `-` for the species | the same | met |
+| U4 the four pinning tests, unedited | pass | `fieldstore_w47c`, `fieldstore_w48d`, `run_flags_w48a`, `shipped_store_f834` pass; `shipped_store_adr0748` gives the values of the base, see below | all pass | met |
+| U5 missing, of another store, damaged | `unknown`, no error | as wanted | as wanted | met |
+| U6 a continued store | exact | as wanted | as wanted | met |
+| U7 a reader during the run | 0 without the unit | 0 of 20 looks | 0 of 26 | met |
+| U8 the packaged Studio | exact | legend, probe, curve and tool: `m^2/s^2` for `p` and `k`; without the file `unknown` | the same | met |
+| U9 existing | pass, none edited | 692 unit tests, 27 e2e tests of the windows, clippy, fmt, types; one failure of the Rust tests, see below | 691 unit tests, all Rust tests; one failure of the e2e tests, see below | met but for the two |
+
+**Not of this item.**
+
+- On Ubuntu `f286_default_bits`, `shipped_store_adr0748` (two tests) and `solid_nl_transient_f1144` (D1) do not give their recorded hashes. Run
+  51837483621 ran the three on the base 0b626cc1d on Ubuntu too: every hash they print is the same as with this item (run 51831770908).
+  They pass on Windows. The last Ubuntu run leaves them out.
+- `cancel_f1281` M1 failed on Ubuntu: it wants reading the residuals to take at least 1.5 s before it cancels, and the machine took 1.27 s. The cancel itself
+  was in time (2.7 ms, limit 1000).
+- Step 6 of the trial (`trial-f1423.spec.ts`) failed on Windows: the camera did not follow a call after Claude had taken it back. It passed in the
+  other runs. Reading the page gives a likely cause, not proven: `mine` in `ScenePage.tsx` is cleared only when the page sees the person's hold. If the hold begins
+  and is taken back between two looks at the state (400 ms), the page never sees it and keeps the camera until Follow Claude is pressed. The code came with
+  ADR 1552 and 1556 and is not changed here.
+
+**Planted faults.** All three are caught, each at its own check: `Pa` everywhere (U2), the mark not compared (U5), the first step not looked
+at (U6).
+
+**Not proven.** Units that U1 did not try, given from the engine's own documents only: `G`, the electric and magnetic fields, the Reynolds stresses,
+`liquid_fraction` and the statistics. A run on a remote site. macOS.
+
+**Known limits.** The old field page and the comparison page go on saying `unknown`. A run computed before, also in the project of the trial, has no units:
+step 3 of the trial shows them for a project that the command makes afresh, or for a new run.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> F-1435: done. ADR 1561, 2026-12-25: a run writes the units its engine knows of the stored fields into `field-units.json` of its output folder, and legend, probe, curve,
+> `sample_field` and `field_summary` show them: the pressure in m^2/s^2 (steady, coupled, transient) or Pa (compressible, variable density, free
+> surface), turbulence quantities, density, Mach number. The store keeps its bytes; an older store says `unknown`, as a passive scalar does.
