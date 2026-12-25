@@ -509,7 +509,7 @@ impl Workspace {
                 .unwrap_or(0);
             let mut row = json!({"id": id, "case": s.case, "state": state_name(s.state), "step": s.step, "time": s.time,
                 "residual_lines": lines});
-            add_runaway(&mut row, &dir);
+            add_runaway(&mut row, dir);
             rows.push(row);
             sums.push(with_reports(self.project.root(), s).0);
         }

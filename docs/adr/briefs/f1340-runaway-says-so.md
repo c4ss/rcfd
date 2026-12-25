@@ -26,3 +26,6 @@ goldens and mutation patches need the maintainer.
 - crates/rcfd-api/src/turbulence_range.rs 7922
 - crates/rcfd-api/tests/turbulence_range_f1340.rs 15233
 - crates/rcfd-workspace/src/queries.rs 31105
+
+The lead gave no size: the line below is the agent's own of ADR 1534, except its last value, the sum of the reading list.
+Size (lead): partial; 0; 0; 1; 126372
