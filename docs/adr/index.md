@@ -346,7 +346,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1505](1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md) | F-1397 registration: a case key for the old-difference term of periodic faces | REGISTERED | 2026-12-24 | 2 | F-1397 | done |
 | [1508](1508-f1399-registration-the-own-frame-fringe-start-on-a-non-linear-flow.md) | F-1399 registration: the own-frame fringe start on a non-linear flow, with the other options, and the rest of F-369's error | REGISTERED | 2026-12-24 | 1 | F-1399 | done |
 | [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | done |
-| [1535](1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md) | F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent | REGISTERED | 2026-12-24 | 2 | F-1412 | todo |
+| [1535](1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md) | F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent | REGISTERED | 2026-12-24 | 2 | F-1412 | partial |
 | [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | done |
 | [1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) | F-1411 registration: a case key for the convection scheme at periodic faces on a mesh at rest | REGISTERED | 2026-12-25 | 2 | F-1411 | todo |
 
@@ -1121,7 +1121,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1495](1495-f1389-registration-field-device-let-go.md) | F-1389 registration: a field view that has been left lets its graphics device go | REGISTERED | 2026-12-24 | 1 | F-1389 | done |
 | [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 2 | F-1402 | done |
 | [1515](1515-f1403-registration-stop-run-shown.md) | F-1403 registration: why a stop takes twice as long to be shown | REGISTERED | 2026-12-24 | 2 | F-1403 | partial |
-| [1533](1533-f1421-registration-named-windows-each-with-one-scene.md) | F-1421 registration: named windows, each with one scene | REGISTERED | 2026-12-25 | 1 | F-1421 | todo |
+| [1533](1533-f1421-registration-named-windows-each-with-one-scene.md) | F-1421 registration: named windows, each with one scene | REGISTERED | 2026-12-25 | 1 | F-1421 | done |
 | [1543](1543-f1422-registration-probes-that-live-in-the-scene.md) | F-1422 registration: probes that live in the scene | REGISTERED | 2026-12-25 | 1 | F-1422 | todo |
 
 ## Retired: the hand-navigated Studio (1)
