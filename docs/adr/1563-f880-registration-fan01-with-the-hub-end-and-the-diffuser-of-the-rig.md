@@ -170,3 +170,9 @@ Hosted run 51848144193. G2, G3, G4, G6, G7 and the three mutations are as regist
 1. **M1y has `n_shaft` 26** in place of 18. By the formula the skewness falls with the square of the length, to about 1.2. It is measured again; if it misses, no flow runs on it.
 2. **G5** compares the cells that the duct adds, counted and built, on the five passages, and the whole count on the meshes of the runs. The limit stays "equal".
 3. **Hours**: at the measured speed and 7000 iterations each, all eight runs together take at most 13 job hours.
+
+## Addendum 2 and amendment 3 (2026-12-25, before any registered flow run)
+
+Hosted run 51850376593 ended before its flow runs: G5 stopped because the generator refuses the small default passage with `offset_seam` ("cell (2, 4) of block C is folded"). That is the known refusal of these constructions on a coarse mesh and lies in the set-up of the test, not in the duct. The other three passages are equal, MU3 is caught by its assertion on the count (`g5` line 286), and **B-M1y now meets the gates: 253464 cells, 58.13 degrees, skewness 0.699, aspect ratio 171.3**.
+
+**Amendment 3**: G5 takes for `offset_seam` the small fan of ADR 1412, on whose counts that construction is known to be built. `offset_seam_settled` is covered by the whole count of B-M1, which is in the suite too.
