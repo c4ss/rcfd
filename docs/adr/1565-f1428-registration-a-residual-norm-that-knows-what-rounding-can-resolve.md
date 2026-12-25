@@ -92,3 +92,18 @@ Runs: hosted only, one job at a time, at most 6 job hours together.
 ## Decision rule
 
 **done** (this ADR's part, and with C4 the row that kept F-1428 partial) if C1 to C7, F1 to F5, B1 and W are met and the mutation is caught on Windows and Linux. **partial** otherwise. The default of the key and of the norm are not decided here.
+
+## Amendment 1 (2026-12-25): row F3 missed for the packed bed, written before the second run
+
+Hosted run 51847576108. All rows it reached are met except F3: `cases/packed_bed/packed_bed.toml` stops after 14 iterations with `balance` and after 16 with `reference`. The two cavities and the three fan cases stop where they stopped. The test ended at the packed bed, so the rotating channel and the two turbulent channels are still open.
+
+**The cause, by reading; row F6 tests it.** The bed is plug flow between symmetry planes and starts from its own solution, 0.15 m/s everywhere. The velocity has no variation, so the denominator of `reference` is noise, as in A6. `reference` met its target after 16 iterations by the luck of that noise; `balance` sees an imbalance below rounding at 14. This is the one way in which the section "The danger, bounded" lets a run stop earlier. The row claimed more than the design: it should have excepted such cases. The limit stays, the packed bed becomes an ignored known miss, and F3 counts as **missed**.
+
+Added, with the same source rules:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| F6 | the packed bed where `balance` stops: velocity against 0.15 m/s everywhere, relative | `<= 1e-9` | tolerances.md, closed form exact for the discrete problem | 1e-14 | 1e5 | code verification |
+| F7 | the same state: pressure against that after 3000 iterations, over its range | `<= 1e-6` | as F6 | 1e-8 | 100 | code verification |
+
+F3 runs on without the packed bed. F1 now measures both drives before it judges, so that the mutation run gives the number of F2; in the first run it stopped at 1e-4 (2.5e-2 off, caught).
