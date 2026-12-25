@@ -31,7 +31,9 @@ use crate::case::{Case, Diagnostic};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::{FvGeometry, PeriodicPair};
 use std::collections::BTreeMap;
-use wasmi::{CompilationMode, Config, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc};
+use wasmi::{
+    CompilationMode, Config, Engine, Linker, Module, OperatorCost, Store, StoreLimits, StoreLimitsBuilder, TypedFunc,
+};
 
 /// The ABI version this build speaks.
 pub const ABI_VERSION: i32 = 1;
@@ -78,6 +80,62 @@ fn finite(name: &str, what: &str, v: f64) -> Result<f64, String> {
     }
 }
 
+/// The largest number of parameters or of results of a function type of `wasm`, a module that has passed validation with the
+/// proposals of `Udf::load` (so a type is 0x60 and two vectors of one-byte value types). `None` if it does not read so.
+fn largest_arity(wasm: &[u8]) -> Option<usize> {
+    fn leb(b: &mut &[u8]) -> Option<usize> {
+        let mut v = 0u64;
+        for shift in (0..35).step_by(7) {
+            let (&x, rest) = b.split_first()?;
+            *b = rest;
+            v |= u64::from(x & 0x7f) << shift;
+            if x < 0x80 {
+                return usize::try_from(v).ok();
+            }
+        }
+        None
+    }
+    let mut b = wasm.get(8..)?;
+    while let Some((&id, rest)) = b.split_first() {
+        b = rest;
+        let len = leb(&mut b)?;
+        let mut section = b.get(..len)?;
+        b = b.get(len..)?;
+        if id != 1 {
+            continue;
+        }
+        let mut largest = 0;
+        for _ in 0..leb(&mut section)? {
+            section = section.strip_prefix(&[0x60])?;
+            for _ in 0..2 {
+                let n = leb(&mut section)?;
+                section = section.get(n..)?;
+                largest = largest.max(n);
+            }
+        }
+        return Some(largest);
+    }
+    Some(0)
+}
+
+/// The fuel of an operator (ADR 1536 D4). wasmi 2 charges the operators of the module, 1 each, and nothing for a block entered,
+/// a return or the values a branch moves, which wasmi 1 charged. The operators that cause those carry them here, at the most
+/// wasmi 1 charged for them, so that no loop runs longer on the same fuel than before.
+fn operator_cost(largest_arity: usize) -> OperatorCost {
+    // at most 1000 parameters or results in a valid module, so at most 130
+    let moved = u8::try_from(largest_arity / 8).unwrap_or(u8::MAX - 5);
+    OperatorCost {
+        loop_: 1,
+        br: 4 + moved,
+        br_if: 4 + moved,
+        if_: 4 + moved,
+        call: 4 + moved,
+        call_indirect: 4 + moved,
+        br_table: 5 + moved,
+        ..OperatorCost::default()
+    }
+}
+
 impl Udf {
     /// Compile, validate and instantiate a module.
     pub fn load(name: &str, bytes: &[u8], fuel_per_call: u64) -> Result<Udf, String> {
@@ -88,18 +146,26 @@ impl Udf {
         if fuel_per_call == 0 {
             return Err(err("fuel_per_call must be positive".into()));
         }
-        // ADR 0782 (F-856), wasmi 1.x. D2: the proposals that wasmi 0.31 did not accept stay off, so the set of accepted
-        // modules is the one of ABI 1 before. D3: the whole module is translated at load, so no call pays for translation.
+        // ADR 0782 (F-856) D2: the proposals that wasmi 0.31 did not accept stay off, so the set of accepted modules is the
+        // one of ABI 1 before. D3: the whole module is translated at load, so no call pays for translation. ADR 1536 D2: the
+        // proposals that wasmi 2 has off by default are named too; 64-bit memories and SIMD are not compiled in.
         let mut config = Config::default();
         config
             .consume_fuel(true)
             .compilation_mode(CompilationMode::Eager)
             .wasm_multi_memory(false)
-            .wasm_memory64(false)
             .wasm_tail_call(false)
-            .wasm_extended_const(false);
+            .wasm_extended_const(false)
+            .wasm_custom_page_sizes(false)
+            .wasm_wide_arithmetic(false);
+        // Validated before it is translated (ADR 1536 D3): the translator of wasmi 2.0.6 panics in a build with debug
+        // assertions on an operator behind the end of a function. The arity is read from the validated bytes only.
+        let invalid = |e: String| err(format!("not a valid WebAssembly module: {e}"));
+        Module::validate(&Engine::new(&config), bytes).map_err(|e| invalid(e.to_string()))?;
+        let arity = largest_arity(bytes).ok_or_else(|| invalid("unreadable type section".into()))?;
+        config.operator_cost(operator_cost(arity));
         let engine = Engine::new(&config);
-        let module = Module::new(&engine, bytes).map_err(|e| err(format!("not a valid WebAssembly module: {e}")))?;
+        let module = Module::new(&engine, bytes).map_err(|e| invalid(e.to_string()))?;
         if let Some(i) = module.imports().next() {
             return Err(err(format!(
                 "imports '{}.{}', but ABI {ABI_VERSION} allows no imports (no file system, network or host access)",
