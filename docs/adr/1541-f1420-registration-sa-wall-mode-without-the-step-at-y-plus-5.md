@@ -148,3 +148,78 @@ The hypothesis holds: the iteration is at fault, not the equations, and no cell 
 **Estimate.** The cycle of cell 147 ends. Whether another cell then cycles with `lagged` is not known: ADR 1484 saw such cycles away from the wall. If one does, A1 stays missed and the advice is `newton`.
 
 The test that printed D1 to D3 is removed, because the code it measured is replaced; it is in the commit before this one.
+
+### Result, and the design that stays
+
+The hosted run 51745486748 on the code of amendment 4 met every fast row and caught V1, V2 (in its new form: C4 5.3e-2) and V3. A2 printed the same digits as before. **A1 missed again**: the nuTilde residual now stays at 1.72e-3, from iteration 1000 to 8000, with the same lift. Since the band cells no longer use the lagged term, the cycle must sit in another cell; which one was not looked at.
+
+**Amendment 4 is withdrawn.** It was added to bring A1 home and does not. The code is again that of amendments 1 and 2, which run 51736967213 measured in full; `sa.rs` is that file unchanged. V2 is again the form of amendment 1, which that run caught.
+
+## Addendum 1 (2026-12-25): results
+
+All values are from the hosted run 51736967213 (`windows-latest`, commit 51675d358 with a workflow file) unless another run is named. The gate branch is deleted. The mesh has the sha256 `58edaa75...`, as in ADR 1530, addendum 1, and not that of ADR 0760.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 1e-4 | 1.87e-5, at y+ 29.16 | yes; the registered design missed (4.85e-4) |
+| C2 | 0.02 | 1.84e-2, above y+ 29.16 | yes, by the measure of amendment 2, **with little margin**; the first measure gave 1.33 (registered design) and 0.129 (amendment 1) |
+| N1 | 0.1 or more in both | 0.803; 1.62 | yes |
+| C3 | equal bit for bit | equal | yes |
+| C4 | 1e-8 | 3.7e-9 | yes |
+| C5 | 1e-9 | 0.512074737091 on both sides | yes |
+| **A1** | residuals of 1e-6 in 8000 iterations; lift within 1e-3 | **not converged, `res_nut` 3.0e-3**; cl_eff 1.493223902, 2.4e-5 off | **no** (lift: yes) |
+| A2 | as A1 | converged in **1163** iterations; cl_eff 1.493224226, 2.4e-5 off | yes |
+| P1 | reported | the table below; all 26 runs converged | reported |
+| K1 | as said | as said | yes |
+| D1 | pass; empty but for added rows | no existing test, golden or patch is edited; one schema key and one inventory row are added, with their counts. `baseline_hashes` runs in the pull request | by the pull request |
+| Q1 | pass | fmt, clippy `-D warnings` of `rcfd-turb` and `rcfd-api`, every patch applies; `process_report.py --check` names only the index, which the lead writes. The rest runs in the pull request | by the pull request |
+
+**Mutations.** All three caught: V1 (committed) by C1, 0.803; V2 by C4, 3.5e-2; V3 by K1.
+
+**Why A1 misses.** The default `destruction = "lagged"` ends in a cycle of two iterations in one wall cell, at y+ 8.90, far from both ends of the band (amendment 3). It is the iteration and not the equations: half the relaxation (`turbulence.relax` 0.35) converges in 2064 iterations and `newton` in 1163, with lifts that agree to 4e-7. ADR 1476 and ADR 1484 describe this cycle. The step at y+ 5 has no part in it. With the step neither `newton` nor `lagged` converged (ADR 1530, addendum 1, table 2, rows C0 and R2); with `blend` one of the two does.
+
+### The plate
+
+Cf at x = 0.97 against 2.70565e-3 (CFL3D), in percent; the reading is the one fixed in the registration (0.5 points).
+
+| y+ | `step` | `blend` | reading | iterations, `step` / `blend` |
+|---|---|---|---|---|
+| 1 | +1.98 | +1.98 | equal | 973 / 973 |
+| 2 | +3.97 | +3.97 | equal | 765 / 766 |
+| 3 | +6.20 | +6.21 | equal | 651 / 649 |
+| 4 | +12.14 | +12.16 | equal | 529 / 537 |
+| 5 | +18.45 | +18.26 | equal | 513 / 471 |
+| 6 | +19.80 | +19.51 | equal | 504 / 518 |
+| 8 | +17.68 | +17.24 | equal | 452 / 471 |
+| 10 | +14.74 | +14.26 | equal | 409 / 423 |
+| 12 | +12.32 | +12.19 | equal | 384 / 400 |
+| 15 | +9.69 | +10.07 | equal | 348 / 348 |
+| 20 | +6.98 | +7.32 | equal | 315 / 306 |
+| 25 | +5.37 | +5.51 | equal | 298 / 287 |
+| 30 | +4.27 | +4.27 | equal | 281 / 269 |
+
+`blend` is up to 0.48 points better from y+ 5 to 12 and up to 0.38 points worse from 15 to 25. The registration expected it to be worse in the lower buffer layer; it is not. **The error itself stays**, up to 20 % at y+ 6 with either setting. Against the 13056-cell value (2.733625e-3) every error is about 1 point smaller and the order is the same.
+
+**Deviations.** Four amendments. 1 changed the design after C1 and C2 had missed; 2 changed how C2 is measured, not its limit; 3 added three diagnostic runs; 4 was tried and withdrawn. No limit moved. Two heavy jobs of the first design were stopped when that design was replaced.
+
+**Not proven.** That `blend` with `newton` converges at other angles, meshes or in three dimensions. That C1 holds in a flow other than this channel: the steepest place is just below y+ 30, where nuTilde falls to the law's value with a slope of about -19 per unit of ln y+. Which cell cycles in A1 after the band cells were cured. DES and transient runs. Any system but Windows, until the pull request's checks have run.
+
+**Decision by the rule: partial**, because A1 is missed. The miss stands as the ignored test `a1_aerofoil_at_15_degrees_known_miss` with its limit.
+
+Size (agent), actual: partial; 0; 3; 3; 163169 (three heavy hosted jobs that ran to their end, none on the shared machine; the bytes were not counted)
+
+## Open questions for the maintainer
+
+1. **Does A2 satisfy the acceptance, which names SA-a15 without saying which linearisation?** (a) No: the case of ADR 0760 has none, so it runs with `lagged`; F-1420 stays partial and the next step is question 2. (b) Yes: the item exists because of the stall that ADR 1530 found with `newton`, and that stall is gone. Recommendation: (b), with the restriction written in the note; the documentation of the key already says to use `newton`.
+2. **Should `newton` become the default of `sa.destruction`?** It is the cause of what is left of A1, but a changed default moves results' bits. (a) A study first, as an item of its own. (b) Leave it. Recommendation: (a).
+3. **Should `blend` become the default?** Recommendation: no. The friction is equal, and one aerofoil at one angle is little evidence.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1541, 2026-12-25, partial: turbulence.sa.wall_switch = "blend" (default step, same bits) ties the wall cell to the value of Spalding's law over y+ 5 to 30, weighed by the turbulent share of the stress that the law gives. The channel has no step from y+ 1 to 30 (1.87e-5 over a pair, limit 1e-4). SA-a15 with sa.destruction = "newton" converges in 1163 iterations where it stalled before, lift 1.493224. With the default lagged it does not converge. The flat plate at 13 y+ from 1 to 30: the wall friction with both settings is equal within 0.5 points. Hosted run 51736967213.
+
+> Gap: SA-a15 with the default sa.destruction = "lagged" stays at a nuTilde residual of 3.0e-3 after 8000 iterations (limit 1e-6), its lift within 2.4e-5: a cycle of two iterations of the lagged destruction in a wall cell at y+ 8.9, not the step. relax 0.35 or newton ends it. The error of the wall friction with the first cell in the buffer layer, up to 20 % at y+ 6, is the same with both settings. One angle and one mesh.
+
+> Follow-up: SA: newton as the default linearisation of the destruction. Deps: F-1420. Acceptance: The committed steady Spalart-Allmaras cases and SA-a15 of ADR 0760 with turbulence.sa.wall_switch = "blend" are run with sa.destruction = "lagged" and "newton"; iterations to the residual targets, runs that do not converge and the change of every reported force are tabled. Where both converge the forces agree within a limit registered before the run. The table ends in a recommendation to the maintainer on the default; the default itself is not changed by this item.

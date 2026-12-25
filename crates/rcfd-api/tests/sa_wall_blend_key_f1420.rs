@@ -107,8 +107,8 @@ fn k1_a_case_that_does_not_read_it_is_refused() {
     assert!(!errors("spalart_allmaras", "blend", "").contains(KEY));
 }
 
-/// The text of SA-a15 with `blend`, with or without `newton`; the mesh from `F1420_MESH_DIR`.
-fn aerofoil_case(newton: bool) -> Case {
+/// A1 and A2: the aerofoil at 15 degrees with `blend`, at most 8000 iterations.
+fn aerofoil(label: &str, newton: bool) {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/investigations/f1384-sa-destruction/cases/D-NW-a15.toml"
@@ -122,12 +122,8 @@ fn aerofoil_case(newton: bool) -> Case {
     let own = if newton { key } else { "" };
     let text = text
         .replace("../meshes/M1w-far500", &format!("{dir}/M1w-far500"))
-        .replace(key, &format!("{own}\nsa.wall_switch = \"blend\"\n"));
-    Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"))
-}
-
-/// Runs at most 8000 iterations, a line every 1000; the effective lift coefficient at the end.
-fn run(label: &str, s: &mut Simulation) -> f64 {
+        .replace(key, &format!("{own}\nsa.wall_switch = \"blend\""));
+    let mut s = Simulation::new(&Case::parse_toml(&text).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
     for _ in 0..8 {
         s.run(1000);
         let last = |n: &str| s.monitors.get(n).and_then(|m| m.y.last().copied()).unwrap_or(f64::NAN);
@@ -150,23 +146,16 @@ fn run(label: &str, s: &mut Simulation) -> f64 {
         cl - 1.4932,
         of("cd_eff")
     );
-    cl
-}
-
-/// A1 and A2: the aerofoil at 15 degrees with `blend`, at most 8000 iterations.
-fn aerofoil(label: &str, newton: bool) {
-    let mut s = Simulation::new(&aerofoil_case(newton)).unwrap_or_else(|e| panic!("{e:?}"));
-    let cl = run(label, &mut s);
     let y_plus = s.turbulence_model_mut().unwrap().y_plus_faces();
     let band = y_plus.iter().filter(|y| (5.0..30.0).contains(*y)).count();
     println!("[{label}] wall faces {}, with y+ in the band {band}", y_plus.len());
-    assert!((cl - 1.4932).abs() <= 1e-3, "{label}: cl_eff {cl}");
     assert!(s.is_converged() && s.iteration() <= 8000, "{label}: not converged");
+    assert!((cl - 1.4932).abs() <= 1e-3, "{label}: cl_eff {cl}");
 }
 
 #[test]
-#[ignore = "heavy: 32768 cells, needs F1420_MESH_DIR (ADR 1541, A1)"]
-fn a1_aerofoil_at_15_degrees() {
+#[ignore = "ADR 1541 A1 known miss: with the default destruction = lagged res_nut stays at 3.0e-3; newton converges (A2)"]
+fn a1_aerofoil_at_15_degrees_known_miss() {
     aerofoil("A1", false);
 }
 
