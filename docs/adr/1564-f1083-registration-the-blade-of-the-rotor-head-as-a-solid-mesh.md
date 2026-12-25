@@ -105,3 +105,50 @@ Row X did not run in full: the job named the test of F-1097 in the wrong crate, 
 The corrected run repeats W1 to W3 and NW, X, S, K1 and MU1 to MU3. The other rows are not run for the record again; no limit changes.
 
 **K0.** The lead pointed to the maintainer's standing approval of 2026-12-24 (item 86 of the lead's record: the row of each future mesh family in `inspect_mesh_families_f1158.rs` and its counts plus one). The edit of question 1 is committed by itself on that approval, so K0 and K1 are now one row: the committed file, 0 failed.
+
+## Addendum 1 (2026-12-25): results
+
+Run 1 is 51844738885 (code 5a1fbf568 with 843d945b2), run 2 is 51848631268 (code 86dc26f95), each on hosted Windows and Linux. The two systems agree but for rounding; the Windows numbers are given.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | as stated | two files, one line, the sets of D3; 576 elements, 816 outer faces, all in `root` or `wetted` | yes |
+| A2 | equal | equal, equal | yes |
+| W1 D, T, TP | `<= 1e-12` m | 0; 801, 801 and 267 nodes on both sides | yes |
+| W2 | all | 768, 768 and 256 faces, all common | yes |
+| W3 as registered (run 1) | 0 | D 2.0 %, T 0, TP 0 | **no**, amendment 1 |
+| W3 of amendment 1 (run 2) | 0 | 0 by both maps, largest distance 0 | yes |
+| NW | `>= 1e-4` m | 2.8e-3 | yes |
+| V1 D, T | 9.4e-4, 1.26e-2 | 8.9e-5, 1.3e-4 | yes |
+| V2 D, T | 1.9e-3, 2.5e-2 | -4.7e-5, -2.3e-4, the same by both ways | yes |
+| V3 | `<= 0.5` | 0.43 | yes |
+| E1 | `<= 1e-12` | 0 in 46 and 41 numbers | yes |
+| E2 | sets equal; `<= 1e-8` | equal; largest 2.1e-11 (displacement), frequencies 4.0e-12 | yes |
+| NE | `>= 1e-3` | 0.93 and 0.20 | yes |
+| F1 | 2 % | 38.203 Hz against 38.221: -0.05 % | yes |
+| F2 | 4 % | 235.95 Hz against 239.53: -1.5 % | yes |
+| R | 6 of 6 | 6 of 6, nothing written | yes |
+| S | unchanged | unchanged | yes |
+| X | 0 failed | F-1097 5, F-1082 9, `rotor_head` 3 passed | yes |
+| K0 and K1, the committed file | 0 failed | 9 passed, 1 ignored record | yes |
+
+What the numbers do not say:
+
+- The volume falls by a factor of 0.43 at doubled counts, not by the 0.25 of second order: the wall layers keep their first height, so not every cell is halved. The limits of V1 and V2 were loose, 10 to 100 times the error.
+- NE takes the largest relative difference over every number of the reports, sums near zero, residuals and iteration counts included. Its 0.93 and 0.20 show that the comparison sees another blade, not how much the results change; which number gave them was not looked at.
+- E1 compares two files with the same order of nodes. The renumbered mesh of E2 agrees to 2e-11 and not to 1e-12. The acceptance's 1e-12 is therefore met by the native copy alone.
+- "CP005 raises nothing" is shown by the share CP005 is to compute; the diagnostic itself does not exist yet (F-1078).
+- The solid runs were made by `solid_run` on case files in a project.
+
+Mutations, on both systems: MU1 caught by A1, W1, W2 and W3; MU2 by W2 alone, since blades 2 and 3 change places and the full head looks the same but for the last bits, so it is nearly no fault; MU3 by A1 and by E2, whose static run has no solution without a root. The committed patch is MU1; it applies, and every other tracked patch still does.
+
+Decision by the rule: **done**. Every row is met in its run after amendment 1, the mutations are caught, and question 1 is answered by the standing approval.
+
+Existing tests, goldens and mutation patches edited: `crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs` alone (commit 88c63056b: one build, 21 to 22, 24 to 25), on item 86, the maintainer's standing approval of 2026-12-24. No golden is touched. New F ids: none. A development dependency of `rcfd-mcp` on the workspace crate `rcfd-fem` is new.
+
+Size (actual): done; 0; 0; 1; 480000
+
+## For the lead: roadmap entries
+
+> F-1083: done, ADR 1564. `build_mesh` has the solid family `bladed_rotor_blade` with the parameters of `bladed_rotor_head`; its set `wetted` lies on the flow patch `blade` node for node.
+> Follow-up proposed (key `bilinear-map-foot-lost-to-rounding`): the bilinear interface map of F-504 throws away a foot it has found when rounding keeps the last Newton step above 1e-14, and maps the point to an edge half a cell off. Wall points at corners of matching faces are not affected.
