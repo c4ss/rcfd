@@ -94,7 +94,7 @@ fn check_compressible_mrf(case: &Case) -> Vec<Diagnostic> {
         if gs(case, &p("type")) == "mrf" && gb(case, &p("cyclic_seams")) {
             bad(
                 p("cyclic_seams"),
-                "the compressible solver has no periodic boundaries: an MRF zone there has no cyclic seams",
+                "not a key of the compressible solver: the rotationally periodic patches of an MRF zone always turn with it there; leave cyclic_seams out",
             );
         }
     }
@@ -476,7 +476,8 @@ pub(crate) fn mrf_zone(case: &Case, n: &str) -> MrfZone {
         origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
         axis: vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
         omega: gf(case, &p("angular_velocity")),
-        cyclic_seams: gb(case, &p("cyclic_seams")),
+        // F-1424 (ADR 1540 D4): on the compressible solver the seams of a zone always turn with it
+        cyclic_seams: compressible_mrf(case) || gb(case, &p("cyclic_seams")),
     }
 }
 
@@ -545,7 +546,7 @@ pub(crate) fn compressible_zones(
                 worst,
                 at,
                 "open patches",
-                "slip walls turn with the zone and may have any shape",
+                "slip walls turn with the zone and may have any shape; a periodic pair must turn about its axis, with both sides in the zone",
             ));
         }
         for (m, other) in &zones {

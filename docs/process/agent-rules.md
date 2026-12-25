@@ -1,6 +1,6 @@
 # House rules for implementation agents
 
-Version 7 (2026-12-16). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
+Version 8 (2026-12-24). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
 stream and in the Studio stream alike. It replaces `w49i-work/AGENT_RULES.md` (2026-11-12) and `w49i-work/briefs/common.md`
 (2026-11-08) from the moment the lead's briefs point here; ADRs that cite "house rule N" of the earlier file mean the rule
 of the same number below. A change to a rule needs the maintainer's word, raises the version, and is dated in the list at
@@ -50,11 +50,12 @@ number, the branch, the worktree and your scratch folder.
    maintainer made in person. If a question would change a default result, a golden or a hash table, changes the scope or
    priority of the item, or needs a paper, standard or data set that cannot be obtained, do not take it: list it as open
    (rule 8).
-7. After the code, run your checks in the release profile and say which: your registered tests, the unit tests of the crates
+7. After the code, let your checks run on GitHub, not on the maintainer's machine: your pull request starts them (rule 11), and
+   `gate.yml` runs single test binaries of a branch (its input `only`). Say which ran: your registered tests, the unit tests of the crates
    you touched (`--lib`), the named existing test files that exercise the code you changed, `baseline_hashes` if you touched a
    shared solver file, `docs_site` if you touched `docs/`, and `npm test` in `apps/studio-web` if you touched it. Then
-   `cargo fmt -p <crate> --check` for each crate touched and `cargo clippy -p <crates> --all-targets -- -D warnings`. Do not
-   run the whole workspace suite or a whole crate's integration tests: the lead's push script and the full run do that. Never
+   `cargo fmt -p <crate> --check` for each crate touched and `cargo clippy -p <crates> --all-targets -- -D warnings`. `cargo check`, `fmt`
+   and `clippy` may run on the machine. Do not start a full gate of your own: the daily one does that. Never
    kill a cargo process that is not yours, and do not stop your own runs to save time. The machine is shared: prefer small
    checks. A new test that takes more than about two minutes in release is `#[ignore]`d as a heavy record, run once by you,
    with a fast test on the same code path. Last, before your report, run `python scripts/process_report.py --check` in your
@@ -80,7 +81,9 @@ number, the branch, the worktree and your scratch folder.
    subject, except its generated sections.
 10. Scratch files (mutation scripts, logs, copies) go in your scratch folder named in the brief and nowhere else.
 11. Commits: plain messages in the repository's style, unsigned, with no Co-Authored-By or other trailers. Commit on your
-    branch only. Do not push, do not merge into main, do not touch other branches or worktrees or the main checkout.
+    branch only. The route to main is a pull request ([pull-requests.md](pull-requests.md)): when registration, code and tests stand,
+    push your branch and open one draft against the branch you started from. Do not remove the draft mark, set automatic
+    merging, change the base or merge: the lead does. Do not touch other branches or worktrees or the main checkout.
 12. Test headers. Every test root file under `crates/*/tests` names its registering record in its leading comment as
     `ADR NNNN`, and its item as `F-NNN` where it has one. A Studio spec file names its item or its ADR in the comment at the
     head of the file. A failing test is linked to its record through this line.
@@ -97,7 +100,7 @@ number, the branch, the worktree and your scratch folder.
     lead does not issue the item's code until it has a source.
 16. One committed mutation. Run the planned mutations on a scratch copy and record what caught each, as before. In addition
     commit one of them as a patch file beside the test it must fail (`<test file stem>.mutation.patch`, made with `git diff`; its first line is `# expect-fail: <the command that must fail>`).
-    The lead's push script applies it, runs that test, expects a failure and removes the patch.
+    The pull request's check applies it, runs that test, expects a failure and removes the patch.
 17. Size. The registration states five values on one line that starts `Size (agent):`, fixed before any code: the expected outcome of this registration (done or
     partial), further registrations expected, heavy runs on the shared machine, questions for the maintainer, and bytes to
     read. The addendum states the actual five. Your size is scored for calibration; nothing is charged against it.
@@ -122,6 +125,9 @@ plainly anything that failed or was skipped.
 
 ## Changes
 
+- Version 8, 2026-12-24: the route to main is a pull request and tests run on GitHub: rules 7, 11 and 16 (the maintainer's word of
+  that day: "use MRs for tests from now on, don't do any tests locally and swarm the roadmap into chained MRs that merge in
+  automatically when passing"; F-1197, ADR 1512).
 - Version 7, 2026-12-16: rule 5 names one exception to "no new third-party crate": `python/rcfd-py/` may use pyo3
   0.30 and numpy 0.30 (the maintainer's answer of that day to ADR 1170 question 1: "`rcfd-py` 1(a)", F-083).
 - Version 6, 2026-11-29: rule 5 names its two exceptions to "no unsafe code": `rcfd-gpu`'s kernel launches (ADR 0038

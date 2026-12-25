@@ -1114,6 +1114,9 @@ advanced = "A SIMPLEC flux correction for skewed or sheared meshes; off suits mo
 [keys."solver.simplec_non_orthogonal_compensation"]
 advanced = "A SIMPLEC flux correction for skewed or sheared meshes; off suits most meshes."
 
+[keys."solver.simplec_wall_compensation"]
+see = "case-schema.md#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539"
+
 [keys."solver.steady_divergence_guard"]
 see = "case-schema.md#divergence-guard-of-the-steady-solvers-solversteady_divergence_guard"
 advanced = "A safety check of the solver; its default already watches for trouble."

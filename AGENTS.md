@@ -8,7 +8,9 @@ This file points to the rules; it does not restate them. If a line here and a pa
   Vendor documentation is never a source. See rule 4 and [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Registration before code:** the ADR that registers your checks and limits is your first commit, alone. ADRs are
   append-only.
-- **You do not merge, push or write the roadmap.** The lead does, by
+- **Your work reaches main by a pull request**, a draft that you open and the lead releases:
+  [docs/process/pull-requests.md](docs/process/pull-requests.md).
+- **You do not merge or write the roadmap.** The lead does, by
   [docs/process/lead-process.md](docs/process/lead-process.md). Hand back the report your brief asks for.
 - **Checks:** the ones your registration names and rule 7 lists, then `python scripts/process_report.py --check`. What is
   checked per merge and in the full run is in [docs/test-process.md](docs/test-process.md), section 7.4.

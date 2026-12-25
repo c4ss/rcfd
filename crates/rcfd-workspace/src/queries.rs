@@ -60,6 +60,15 @@ fn with_reports(root: &Path, mut s: RunSummary) -> (RunSummary, bool) {
     (s, diverged)
 }
 
+/// Adds `turbulence_runaway` to a reply `v` about the run in `dir`, as the solver's finish event has it and only when the
+/// turbulence quantities of the run ran away (ADR 1534).
+pub(crate) fn add_runaway(v: &mut Value, dir: &Path) {
+    let metrics = atomic::read_json::<Value>(&dir.join("metrics.json")).unwrap_or(Value::Null);
+    if let Some(r) = metrics["solver_finish"].get("turbulence_runaway") {
+        v["turbulence_runaway"] = r.clone();
+    }
+}
+
 fn summary_json(s: &RunSummary) -> Value {
     json!({"id": s.id, "case": s.case, "created": s.created, "state": state_name(s.state), "step": s.step,
         "time": s.time, "metrics": s.metrics})
@@ -185,6 +194,7 @@ impl Workspace {
             if diverged {
                 row["diverged"] = json!(true);
             }
+            add_runaway(&mut row, &self.project.root().join("runs").join(&r.id));
             let n = text_len(&row) + 1;
             if size + n > TEXT_BUDGET {
                 break;
@@ -219,6 +229,7 @@ impl Workspace {
             "settings": rec.settings, "status": serde_json::to_value(&st).unwrap_or(Value::Null),
             "last_residual": last, "events": events, "launch": launch,
             "time_unit": rcfd_project::records::TIME_UNIT});
+        add_runaway(&mut v, &dir);
         while text_len(&v) > TEXT_BUDGET && !events.is_empty() {
             events.remove(0);
             v["events"] = json!(events);
@@ -496,10 +507,10 @@ impl Workspace {
             let lines = std::fs::read(dir.join("residuals.jsonl"))
                 .map(|b| b.iter().filter(|&&c| c == b'\n').count())
                 .unwrap_or(0);
-            rows.push(
-                json!({"id": id, "case": s.case, "state": state_name(s.state), "step": s.step, "time": s.time,
-                "residual_lines": lines}),
-            );
+            let mut row = json!({"id": id, "case": s.case, "state": state_name(s.state), "step": s.step, "time": s.time,
+                "residual_lines": lines});
+            add_runaway(&mut row, dir);
+            rows.push(row);
             sums.push(with_reports(self.project.root(), s).0);
         }
         let names: BTreeSet<&String> = sums.iter().flat_map(|s| s.metrics.keys()).collect();
