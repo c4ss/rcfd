@@ -222,6 +222,9 @@ COMMANDS:
     project window-control <dir> <control> [--window <window>] (--take | --give | --request <text>) [--reason <text>]
                                camera, clock, selection or window: the person takes it or gives it back (all: all of
                                it), or it comes back to a client for a new request of the person (JSON)
+    project window-answer <dir> <id> (--seen | --back) [--reason <text>]
+                               the person's answer to an entry of window-list that a request gave a control back: read,
+                               or the control is theirs again, as they had it (JSON)
     version [--json]           the version; --json: {name, version, git_rev, profile, target}
 
 OPTIONS:

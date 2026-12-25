@@ -8,7 +8,7 @@ import '../plots/plots.css';
 import { Swatch, xCaptionOf } from '../plots/parts.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
 import { SlotException, SlotUnit } from '../ui/slots.js';
-import { ClockBar, FollowClaude, useShown } from './Clock.js';
+import { ClockBar, FollowClaude, TakenBack, useShown } from './Clock.js';
 import { Curves, type CurveGroup } from './curves.js';
 import { ProbeValue, usePin } from './Probe.js';
 import './scene.css';
@@ -79,6 +79,7 @@ export function CurvePage({ win: latest, project }: { readonly win: SceneWindow;
           <Plot key={g.key} group={g} version={version} height={height} clock={shown.stage?.clock} />
         ))}
       </div>
+      <TakenBack stage={project?.stage} send={send} />
       <ClockBar shown={shown.stage} stage={project?.stage} project={project} hand={clock} />
       <div className="sc-tools">
         <FollowClaude name={win.name} stage={project?.stage} send={send} />

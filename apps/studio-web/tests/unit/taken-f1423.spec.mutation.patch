@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/taken-f1423.spec.ts --project=unit --grep V1
+diff --git a/apps/studio-web/src/renderer/scene/camera.ts b/apps/studio-web/src/renderer/scene/camera.ts
+index 164735fa3..c5ac182be 100644
+--- a/apps/studio-web/src/renderer/scene/camera.ts
++++ b/apps/studio-web/src/renderer/scene/camera.ts
+@@ -59,7 +59,6 @@ export class SceneCamera {
+    * the first one, and with 0, at once. A hand on the camera ends the way where it is.
+    */
+   go(view: SceneView, ms: number, frame: (step: (t: number) => void) => unknown = requestAnimationFrame): void {
+-    this.keep();
+     if (!this.engine || ms <= 0) {
+       if (!this.follow(view) && this.moved) this.reset();
+       return;

@@ -455,7 +455,7 @@ export class ProjectHome {
       s.together.ready(name, c.n);
       return { ok: true };
     }
-    return s.byHand(c.what === 'seek' || c.what === 'play' || c.what === 'live', async () => {
+    return s.byHand(c.what === 'seek' || c.what === 'play' || c.what === 'live' || c.what === 'back', async () => {
       const r = await projectCli(rcfdBeside(engine.path), ['project', ...stageArgv(s.folder, name, c)]);
       return r.ok ? { ok: true } : { ok: false, message: r.message };
     });

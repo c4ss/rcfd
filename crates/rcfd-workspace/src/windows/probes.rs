@@ -135,10 +135,13 @@ impl Workspace {
     }
 
     /// The snapshot that is shown of `run` now, by the clock of the windows (F-1423, [`Workspace::shown_at`]); while it
-    /// follows live, the one of [`Workspace::shown_snapshot`].
-    fn shown_now(&self, run: &str) -> Option<usize> {
+    /// follows live (the second value), the one of [`Workspace::shown_snapshot`].
+    fn shown_now(&self, run: &str) -> (Option<usize>, bool) {
         let m = self.window_files().and_then(|f| self.moment(&f));
-        m.map_or_else(|_| self.shown_snapshot(run), |m| self.shown_at(&m, run))
+        m.map_or_else(
+            |_| (self.shown_snapshot(run), true),
+            |m| (self.shown_at(&m, run), m.at.is_none()),
+        )
     }
 
     /// The snapshot that is shown of `run`: its newest (F-1422). A window's clock (F-1423) is asked here.
@@ -220,13 +223,13 @@ impl Workspace {
     }
 
     /// What a probe says at snapshot `i` of its run: `{run, unit, snapshot, snapshots, step, time, state, value}` and with
-    /// `history` its values so far, at most that many; or `error`.
+    /// `history` (at most how many, and whether the clock follows live) its values so far; or `error`.
     pub(super) fn probe_now(
         &self,
         scene_run: &Value,
         p: &Value,
         i: Option<usize>,
-        history: Option<usize>,
+        history: Option<(usize, bool)>,
     ) -> Map<String, Value> {
         let run = p.get("run").unwrap_or(scene_run);
         let read = || -> Result<Value, String> {
@@ -242,9 +245,11 @@ impl Workspace {
             let s = r.snapshots()[i];
             let mut v = json!({"run": id, "unit": unit, "snapshot": i, "snapshots": n, "step": s.step, "time": s.time,
                 "state": self.state_of(id), "value": value});
-            if let Some(most) = history {
-                // of all there is, wherever the clock stands
-                v["history"] = self.history(id, &mut r, n - 1, field, cell, most)?;
+            if let Some((most, live)) = history {
+                // of all there is, wherever the clock stands; live it ends where the clock is, also when the run has stored
+                // one more since the clock was read
+                let last = if live { i } else { n - 1 };
+                v["history"] = self.history(id, &mut r, last, field, cell, most)?;
             }
             Ok(v)
         };
@@ -363,7 +368,7 @@ impl Workspace {
             };
             let mut probes = o.get("probes").and_then(Value::as_object).cloned().unwrap_or_default();
             let most = most(probes.len())?;
-            let mut shown: BTreeMap<String, Option<usize>> = BTreeMap::new();
+            let mut shown: BTreeMap<String, (Option<usize>, bool)> = BTreeMap::new();
             for p in probes.values_mut() {
                 let run = p
                     .get("run")
@@ -371,8 +376,8 @@ impl Workspace {
                     .as_str()
                     .unwrap_or_default()
                     .to_string();
-                let i = *shown.entry(run.clone()).or_insert_with(|| self.shown_now(&run));
-                let now = self.probe_now(&o["scene"]["run"], p, i, most);
+                let (i, live) = *shown.entry(run.clone()).or_insert_with(|| self.shown_now(&run));
+                let now = self.probe_now(&o["scene"]["run"], p, i, most.map(|m| (m, live)));
                 if let Some(p) = p.as_object_mut() {
                     p.extend(now);
                 }
@@ -787,7 +792,7 @@ impl Workspace {
                     Some(o) if *o == p => "unchanged",
                     _ => "changed",
                 });
-                let i = run.as_str().and_then(|r| self.shown_now(r));
+                let i = run.as_str().and_then(|r| self.shown_now(r).0);
                 let mut p = Value::Object(p);
                 probes.insert(name.clone(), p.clone());
                 let now = self.probe_now(&run, &p, i, None);

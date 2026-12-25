@@ -22,7 +22,7 @@ import { IconButton } from '../ui/index.js';
 import { prefersReducedMotion } from '../ui/motion.js';
 import { SlotException } from '../ui/slots.js';
 import { GLIDE_MS } from './camera.js';
-import { ClockBar, FollowClaude, useShown } from './Clock.js';
+import { ClockBar, FollowClaude, TakenBack, useShown } from './Clock.js';
 import { CurvePage } from './CurvePage.js';
 import { loadPart, partKey, type Part } from './load.js';
 import { spread } from './marks.js';
@@ -232,7 +232,8 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
   }, [probes, spot, mark]);
 
   // the camera is the person's from the first touch: `mine` until the engine says so too
-  const cameraHeld = !!stage?.held.camera?.[name];
+  const hold = stage?.held.camera?.[name];
+  const cameraHeld = !!hold;
   const mine = useRef(false);
   const sending = useRef(0);
   const [cameraRefused, setCameraRefused] = useState<string | null>(null);
@@ -257,6 +258,11 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
   };
   const view = win?.view;
   const viewText = JSON.stringify(view ?? null);
+  // taken back from a request (ADR 1556 D5): the camera as the person had it
+  const backSince = hold?.back ? hold.since : null;
+  useLayoutEffect(() => {
+    if (backSince !== null) picture.again();
+  }, [picture, backSince]);
   useLayoutEffect(() => {
     if (cameraHeld && sending.current === 0) mine.current = false;
     if (viewText === 'null') return;
@@ -379,6 +385,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
           {toggle}
         </div>
       </div>
+      <TakenBack stage={stage} send={send} />
       <ClockBar shown={shown.stage} stage={stage} project={project} hand={clock} />
       {coloured.length > 0 && (
         <div className="sc-legends">
