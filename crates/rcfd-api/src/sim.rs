@@ -2414,6 +2414,8 @@ impl Simulation {
             if get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
                 s.linear_upwind_limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
             }
+            // ADR 1544 D1: the scheme on periodic faces (checked in `periodic_scheme_opt::check`)
+            crate::periodic_scheme_opt::apply(case, &geom, &mut s)?;
             Engine::Transient(Box::new(PimpleSolver::new(geom.clone(), u, p, s)))
         };
         let limiter_engine = matches!(engine, Engine::Steady(_))

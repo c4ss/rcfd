@@ -73,3 +73,7 @@ k, omega and the other turbulence quantities, the temperature and scalars at the
 ## Open questions for the maintainer
 
 None before the work.
+
+## Amendment 1 (2026-12-25): the brief as a file; before any run
+
+The brief is now in the repository: [the brief](briefs/f1411-periodic-scheme-key.md) (`docs/adr/briefs/f1411-periodic-scheme-key.md`). Nothing else changes.

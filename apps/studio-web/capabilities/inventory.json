@@ -20,9 +20,9 @@
     "mcp_tool": 83,
     "cli_command": 55,
     "cli_option": 225,
-    "case_key": 1089,
+    "case_key": 1090,
     "monitor_format_key": 6,
-    "total": 1527
+    "total": 1528
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1348,6 +1348,7 @@
     {"id":"case:solver.periodic_ddt_correction","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.periodic_gradient","kind":"case_key","source":"settings.schema","type":"string","enum":["face_value","partner_cell"]},
     {"id":"case:solver.periodic_partner","kind":"case_key","source":"settings.schema","type":"string","enum":["lagged","implicit"]},
+    {"id":"case:solver.periodic_scheme","kind":"case_key","source":"settings.schema","type":"string","enum":["central","internal"]},
     {"id":"case:solver.pressure_abs_tol","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.pressure_interpolation","kind":"case_key","source":"settings.schema","type":"string","enum":["linear","skew_corrected","body_force_weighted"]},
     {"id":"case:solver.pressure_lag_check","kind":"case_key","source":"settings.schema","type":"string","enum":["warn","raise","off"]},
