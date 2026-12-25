@@ -99,6 +99,9 @@
   gap: var(--space-sm) var(--space-md);
   padding: var(--space-sm) var(--space-lg);
   border-top: var(--line-rule);
+  /* whole pixels, so that the picture above has them too: the controls count in them */
+  height: calc-size(auto, round(up, size, 1px));
+  box-sizing: border-box;
 }
 .sc-slider {
   flex: 1 1 140px;

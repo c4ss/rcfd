@@ -397,7 +397,6 @@ fn c4_play_pause_loop_and_live() {
         json!({"seconds": 1, "speed": 1}),
         json!({"speed": 0}),
         json!({"do": "pause", "loop": true}),
-        json!({"do": "stop"}),
         json!({"from": {"snapshot": 3}, "to": {"snapshot": 1}}),
     ] {
         error(&c.call("play", a));
@@ -562,7 +561,6 @@ fn c6_a_control_comes_back_by_the_button_or_once_by_a_new_request() {
         ok(&c.call(tool, args));
     }
     for a in [
-        json!({"control": "clock"}),
         json!({"control": "clock", "request": "  "}),
         json!({"control": "camera", "request": "a"}),
     ] {

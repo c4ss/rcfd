@@ -9,7 +9,7 @@ import { runAction, runActionAvailability, runActionConfirmation, sendStage } fr
 import { Confirm } from '../runs/RunControls.js';
 import { Button, IconButton, Select, Slider, Toggle } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
-import { SlotGlance } from '../ui/slots.js';
+import { SlotException, SlotGlance } from '../ui/slots.js';
 import { Hand } from './hand.js';
 
 /** Where the person has put the clock. */
@@ -68,7 +68,21 @@ export function useShown(name: string, win: SceneWindow | undefined, stage: Stag
 
 const SPEEDS = [1, 2, 5, 10, 20];
 
-export function ClockBar({ name, shown, stage, project, hand, send }: { readonly name: string; readonly shown: Stage | undefined; readonly stage: Stage | undefined; readonly project: ProjectView | null; readonly hand: Hand<ClockAt>; readonly send: (c: StageCommand) => Promise<WindowOutcome> }) {
+/** What the person holds goes back to Claude; only there while they hold something. */
+export function FollowClaude({ name, stage, send }: { readonly name: string; readonly stage: Stage | undefined; readonly send: (c: StageCommand) => Promise<WindowOutcome> }) {
+  const [refused, setRefused] = useState<string | null>(null);
+  if (!holds(stage, name)) return null;
+  return (
+    <>
+      <Button variant="primary" onPress={() => void send({ what: 'give', control: 'all' }).then((r) => setRefused(r.ok ? null : r.message))}>
+        Follow Claude
+      </Button>
+      {refused !== null && <SlotException text={refused} />}
+    </>
+  );
+}
+
+export function ClockBar({ shown, stage, project, hand }: { readonly shown: Stage | undefined; readonly stage: Stage | undefined; readonly project: ProjectView | null; readonly hand: Hand<ClockAt> }) {
   const [rate, setRate] = useState<number | null>(null);
   const [loop, setLoop] = useState<boolean | null>(null);
   const [asking, setAsking] = useState(false);
@@ -132,20 +146,7 @@ export function ClockBar({ name, shown, stage, project, hand, send }: { readonly
           Stop…
         </Button>
       )}
-      {holds(stage, name) && (
-        <Button
-          variant="primary"
-          onPress={() => {
-            // what the person chose here for the replay goes too
-            setRate(null);
-            setLoop(null);
-            void send({ what: 'give', control: 'all' }).then((r) => setRefused(r.ok ? null : r.message));
-          }}
-        >
-          Follow Claude
-        </Button>
-      )}
-      {(refused ?? hand.refused) !== null && <span role="alert">{refused ?? hand.refused}</span>}
+      {(refused ?? hand.refused) !== null && <SlotException text={(refused ?? hand.refused)!} />}
       {words && (
         <Confirm
           words={words}

@@ -72,7 +72,8 @@ export type StageCommand =
   | { readonly what: 'seek'; readonly run: string; readonly snapshot: number }
   | { readonly what: 'play'; readonly run: string; readonly rate: number; readonly loop: boolean }
   | { readonly what: 'live'; readonly run: string }
-  | { readonly what: 'select'; readonly at: readonly [number, number, number] }
+  /** The place under the pointer, on that object of the scene. */
+  | { readonly what: 'select'; readonly object: string; readonly at: readonly [number, number, number] }
   | { readonly what: 'take'; readonly control: 'camera' | 'window' }
   | { readonly what: 'give'; readonly control: 'camera' | 'all' };
 
@@ -84,7 +85,7 @@ const SHAPES: Readonly<Record<StageCommand['what'], Readonly<Record<string, (v: 
   seek: { run: isRun, snapshot: whole },
   play: { run: isRun, rate: (v) => typeof v === 'number' && v > 0 && v <= 1000, loop: (v) => typeof v === 'boolean' },
   live: { run: isRun },
-  select: { at: (v) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) },
+  select: { object: (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(v), at: (v) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) },
   take: { control: (v) => v === 'camera' || v === 'window' },
   give: { control: (v) => v === 'camera' || v === 'all' },
 };
@@ -105,7 +106,7 @@ export function stageArgv(folder: string, name: string, c: Exclude<StageCommand,
     case 'seek':
       return ['window-seek', folder, '--by-hand', '--run', c.run, '--to', JSON.stringify({ snapshot: c.snapshot })];
     case 'select':
-      return ['window-seek', folder, '--by-hand', '--window', name, '--to', JSON.stringify({ at: c.at })];
+      return ['window-seek', folder, '--by-hand', '--window', name, '--to', JSON.stringify({ object: c.object, at: c.at })];
     case 'play':
       return play('--run', c.run, '--speed', String(c.rate), '--loop', c.loop ? 'on' : 'off');
     case 'live':

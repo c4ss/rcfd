@@ -143,7 +143,7 @@ test('U4: the project port takes the commands of the clock and nothing else', ()
     [{ what: 'seek', run, snapshot: 0 }, ['window-seek', '/f', '--by-hand', '--run', run, '--to', '{"snapshot":0}']],
     [{ what: 'play', run, rate: 2.5, loop: true }, ['window-play', '/f', '--by-hand', '--run', run, '--speed', '2.5', '--loop', 'on']],
     [{ what: 'live', run }, ['window-play', '/f', '--by-hand', '--run', run, '--do', 'live']],
-    [{ what: 'select', at: [0, -1.5, 2] }, ['window-seek', '/f', '--by-hand', '--window', 'wing', '--to', '{"at":[0,-1.5,2]}']],
+    [{ what: 'select', object: 'wing', at: [0, -1.5, 2] }, ['window-seek', '/f', '--by-hand', '--window', 'wing', '--to', '{"object":"wing","at":[0,-1.5,2]}']],
     [{ what: 'take', control: 'camera' }, ['window-control', '/f', 'camera', '--window', 'wing', '--take']],
     [{ what: 'give', control: 'all' }, ['window-control', '/f', 'all', '--window', 'wing', '--give']],
   ];
@@ -151,7 +151,7 @@ test('U4: the project port takes the commands of the clock and nothing else', ()
     expect(parseProjectRequest({ op: 'stage', id: 1, name: 'wing', command })).toEqual({ ok: true, request: { op: 'stage', id: 1, name: 'wing', command } });
     if (command.what !== 'ready') expect(stageArgv('/f', 'wing', command)).toEqual(argv);
   }
-  for (const command of [null, 'live', { what: 'close' }, { what: 'toString' }, { what: 'seek', run, snapshot: -1 }, { what: 'seek', run: '../a', snapshot: 1 }, { what: 'seek', run, snapshot: 1, more: 1 }, { what: 'play', run, rate: 0, loop: true }, { what: 'select', at: [0, 1] }, { what: 'take', control: 'all' }, { what: 'give', control: 'clock' }])
+  for (const command of [null, 'live', { what: 'close' }, { what: 'toString' }, { what: 'seek', run, snapshot: -1 }, { what: 'seek', run: '../a', snapshot: 1 }, { what: 'seek', run, snapshot: 1, more: 1 }, { what: 'play', run, rate: 0, loop: true }, { what: 'select', object: 'wing', at: [0, 1] }, { what: 'select', object: '../a', at: [0, 1, 2] }, { what: 'take', control: 'all' }, { what: 'give', control: 'clock' }])
     expect(parseProjectRequest({ op: 'stage', id: 1, name: 'wing', command }).ok, JSON.stringify(command)).toBe(false);
   expect(parseProjectRequest({ op: 'stage', id: 1, name: '--take', command: { what: 'ready', n: 1 } }).ok).toBe(false);
 });

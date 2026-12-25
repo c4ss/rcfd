@@ -22,7 +22,7 @@ import { IconButton } from '../ui/index.js';
 import { prefersReducedMotion } from '../ui/motion.js';
 import { SlotException } from '../ui/slots.js';
 import { GLIDE_MS } from './camera.js';
-import { ClockBar, useShown } from './Clock.js';
+import { ClockBar, FollowClaude, useShown } from './Clock.js';
 import { CurvePage } from './CurvePage.js';
 import { loadPart, partKey, type Part } from './load.js';
 import { spread } from './marks.js';
@@ -331,8 +331,8 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
           press.current = null;
           if (!p || Math.hypot(e.clientX - p[0], e.clientY - p[1]) > CLICK_PX) return;
           const r = e.currentTarget.getBoundingClientRect();
-          const at = picture.hit(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
-          if (at) place.touch({ what: 'select', at }, at);
+          const on = picture.hitOn(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+          if (on) place.touch({ what: 'select', ...on }, on.at);
         }}
       >
         <Drawing>
@@ -351,7 +351,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
             </div>
           ))}
           {spot && (
-            <div data-place="" data-cell={place.at ? undefined : chosen?.cell} data-snapshot={place.at ? undefined : chosen?.snapshot}>
+            <div data-place="" data-field={place.at ? undefined : chosen?.field} data-cell={place.at ? undefined : chosen?.cell} data-snapshot={place.at ? undefined : chosen?.snapshot}>
               <i className="sc-dot sc-dot--place" />
               <span className="sc-label">
                 {!place.at && chosen && (
@@ -375,10 +375,11 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
               }}
             />
           )}
+          <FollowClaude name={name} stage={stage} send={send} />
           {toggle}
         </div>
       </div>
-      <ClockBar name={name} shown={shown.stage} stage={stage} project={project} hand={clock} send={send} />
+      <ClockBar shown={shown.stage} stage={stage} project={project} hand={clock} />
       {coloured.length > 0 && (
         <div className="sc-legends">
           {coloured.map(({ n, o, range, field, at }) => (

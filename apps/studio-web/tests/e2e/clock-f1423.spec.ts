@@ -94,6 +94,7 @@ class McpClient {
     return r.answer;
   }
   async close(): Promise<void> {
+    if (this.child.exitCode !== null || this.child.signalCode !== null) return;
     const ended = new Promise<void>((done) => this.child.once('exit', () => done()));
     this.child.stdin.end();
     if (this.child.pid) killPid(this.child.pid);
@@ -420,7 +421,14 @@ test('C13: everything by hand, with no client', async () => {
   await expect(mark.locator('[data-value]')).toHaveCount(1, { timeout: 15_000 });
   await expect(mark).toHaveAttribute('data-snapshot', '2');
   const cell = Number(await mark.getAttribute('data-cell'));
-  await expect(mark.locator('[data-value]')).toHaveAttribute('data-value', String(decodeField64(fields(run), 2, 'p')[cell]));
+  // the value is of what the object under the pointer shows
+  const field = await mark.getAttribute('data-field');
+  const at2 = (name: string) => decodeField64(fields(run), 2, name)[cell]!;
+  const [ux, uy, uz] = [at2('ux'), at2('uy'), at2('uz')];
+  const want = field === 'speed' ? Math.sqrt(ux * ux + uy * uy + uz * uz) : at2('p');
+  expect(['p', 'speed']).toContain(field);
+  console.log(`C13: the place in the middle shows ${field} of cell ${cell}`);
+  await expect(mark.locator('[data-value]')).toHaveAttribute('data-value', String(want));
   // speed, loop and play, from the other window
   const loop = history.getByRole('button', { name: 'Loop' });
   if ((await loop.getAttribute('aria-pressed')) !== 'true') await loop.click();
