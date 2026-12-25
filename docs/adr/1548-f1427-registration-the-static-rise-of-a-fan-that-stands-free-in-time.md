@@ -161,3 +161,25 @@ Asked for by the lead: one job at a time where the order allows it, first what s
 `exit/scheme` then takes `s05/low` less `t05/on` in place of `s025` less `t025/on`. `exit/step` stays: `t025` less `t05/on`. A run that did not end by the rule is given only with "not still" and its drift, also in these differences.
 
 If the forecast goes above 50 hours, the item stops with what there is.
+
+## Amendment 4 (2026-12-25): the pressure wanders over seconds; the chain needs a calm start
+
+Known when this was written: all runs with 0.25 ms. 15.8 machine hours were used. No limit is changed.
+
+- `t025`, from still air: **repeats in the mean** at 5.0 s, -2.52 Pa over the last 2 s. On its way it was at -3.2 Pa (1.0 s), -1.4 Pa (3.0 s) and -2.9 Pa (4.2 s).
+- `t025/on`, from the end of `t05/on`: **not still** at 2.5 s, L1 is missed. It stood at -3.57 Pa for 1.4 s and then rose to -1.75 Pa within 1 s. Its last second (-2.87 Pa, range 2.25 Pa) is no level.
+
+So a pressure that stands for more than a second can still leave its level. The table of causes cannot be read as registered, since `t05/on` and `t025/on` did not end by the rule.
+
+At 0.5 ms the only quiet end so far is that of `rest/body` and `rest/body/disturbed` (-2.28 Pa, ADR 1465), whose states were not kept. `t05/on` ended in the middle of a movement. The chain in time would start from there, with rooms of 2 to 3 s, and movements of 1 to 2 Pa within seconds are larger than the 0.326 Pa of E3. As registered it would spend about ten hours on a miss that can be foreseen. In its place:
+
+| Run | What its result can exclude | Longest |
+|---|---|---|
+| `t05/more`: 0.5 ms, `upwind`, goes on from the end of `t05/on` | ends at -2.28 Pa within 0.326 Pa: that at 0.5 ms the start sets the level, for it comes from the 1 ms run and not from still air. Ends elsewhere by the rule: that there is one level. Does not end: that this flow is quiet at 0.5 ms from every start | 4 s, 3.3 hours |
+
+Then:
+
+- (a) If `t05/more` ends *still* or *repeats*, the chain in time is made as registered from its end, with 0.5 ms. A room of the chain that ends neither way ends the chain, and (b) follows.
+- (b) Otherwise the chain is left out and L5 is missed. The passage is brought to rest against **one** answer, the mean of `t05/more`, by the same relaxation and E1 (`exit/f1`, ..., a few minutes each, from `exit/6`). E3 then only says that the passage holds that mean; it is no exchange at rest, and it is said so.
+
+`s05/low`, `exit/scheme`, `exit/step` and `exit/steady` take `t05/more` where amendments 2 and 3 have `t05/on`. Expected in all: 15.8 + 3.3 + 0 to 13 + 4 + 1, that is 24 to 37 hours.
