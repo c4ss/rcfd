@@ -77,3 +77,18 @@ None before the work.
 ## Amendment 1 (2026-12-25): the brief as a file; before any run
 
 The brief is now in the repository: [the brief](briefs/f1411-periodic-scheme-key.md) (`docs/adr/briefs/f1411-periodic-scheme-key.md`). Nothing else changes.
+
+## Amendment 2 (2026-12-25, after the first run, committed before the corrected ones)
+
+The first run, 51745315982 (Windows, commit a7db7cc63): K1, K2, K4, B1, B2, B3, R1 and R2 met their limits. Two tests failed.
+
+**K3, the case without a periodic pair**, stopped earlier: without the pair the patches `xmin` and `xmax` need a boundary condition, and the case had none. Everything before it in the test gave its error at the key. The case gets the two conditions; the check is the same.
+
+**R3 missed**: 1.52e-6 against 1e-10 with both keys, and 6.5e-3 with the time term alone. What the code says: in that mesh the cell at the axis has one face on each side of the pair, and the two are partners of each other. `RotationalLinks` leaves such a cell out (`row == col`), so with `periodic_partner = "implicit"` it keeps the rotated velocity of the last iterate, and with it one outer iteration of lag. Neither key concerns that. This is a reading, not yet a measurement. R3 stays with its limit as `r3_quarter_box_known_miss`, ignored. New:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| D1 | A3 | R3 with both keys and `pimple` with 1, 2, 4 and 8 outer iterations (`alpha_u = alpha_p = 1`, two correctors): the difference, and after one step with one iteration the cell where it is largest. If the reading holds, the cell is the one at the axis and the difference falls with the iterations | the cell at the axis; at 8 iterations `<= 1e-2` of that at 1 | the reading above | falls by 5 or more an iteration | 1e2 | code verification (diagnosis) |
+| R3b | A3 | A box with a square hole, so that no cell touches the axis: a quarter of 16 x 8 cells between a 90 degree pair, against the whole of 64 x 8, sides 2 and 1. The pair is cut three cells beside the middle of a side, where the cells are oblique; two non-orthogonal correctors; the start flow of R3, 50 steps, BDF2, `linear_upwind`. Both keys; the control with the time term alone | `<= 1e-10`; `>= 1e-6` | as R3 | 1e-13; 1e-3 | 1e3; 1e3 | code verification |
+
+R3b also reads the gradient correction's own term on a rotational pair, which R1 to R3 do not. It takes the place of R3 in the decision; R3's number is reported as a miss.
