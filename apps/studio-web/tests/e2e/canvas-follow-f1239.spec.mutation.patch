@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/canvas-follow-f1239.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/canvas/Canvas.tsx b/apps/studio-web/src/renderer/canvas/Canvas.tsx
+index f2a727681..df8085595 100644
+--- a/apps/studio-web/src/renderer/canvas/Canvas.tsx
++++ b/apps/studio-web/src/renderer/canvas/Canvas.tsx
+@@ -359,7 +359,7 @@ function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnT
+     if (run === null || store === null) return;
+     let alive = true;
+     let again: ReturnType<typeof setTimeout> | undefined;
+-    const tag = `canvas-follow-${++follows}`;
++    const tag = `canvas-follow-${++follows > 0 ? run : ''}-${live}-${tick}`;
+     void openStore(store, { tag }).then((r) => {
+       if (!alive) return;
+       if (r.ok) {
