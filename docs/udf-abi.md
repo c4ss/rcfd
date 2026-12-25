@@ -14,7 +14,7 @@ property hooks work in a narrow set of runs only. For the other keys of the case
 ```toml
 [udf.heating]
 file = "heating.wasm"        # relative to the case file; inside the root under the service sandbox
-fuel_per_call = 1000000      # instruction budget of one call (default 1e6)
+fuel_per_call = 1000000      # fuel of one call (default 1e6), see the limits below
 momentum_source = true       # use the module's momentum_source export (steady SIMPLE/SIMPLEC)
 viscosity = false            # use kinematic_viscosity (steady, no turbulence model)
 monitor = true               # record the monitor export as udf_heating
@@ -69,10 +69,11 @@ cell momentum balance together with `physics.body_force` and buoyancy. Results m
 ## Limits and failure behaviour
 
 * The module must import nothing; a module with any import is refused at load time (message names the import).
-* Fuel (instructions) per call is `fuel_per_call` and is renewed before every call; running out traps.
-  The unit of fuel is the interpreter's own count of executed instructions. The interpreter is wasmi 1.1.0 since
-  ADR 0782 (F-856); a loop of 100 turns that cost 915 units under wasmi 0.31 costs 407 now, so the same budget
-  buys about 2.2 times as many turns of that loop. Other code was not measured.
+* Fuel per call is `fuel_per_call` and is renewed before every call; running out traps. The interpreter is wasmi 2.0.6 since
+  ADR 1536. An operator of the module costs 1 and `nop`, `drop`, `block`, `else`, `end` and `return` cost 0; `br`, `br_if`, `if`,
+  `call` and `call_indirect` cost 4 and `br_table` 5, each plus an eighth of the largest number of parameters or results of a
+  function type of the module; filling or copying memory costs 1 more for every 64 bytes. The table in ADR 1536 has what this
+  makes of some loops: @@
 * Linear memory is capped at 16 MiB (growth beyond it traps), at most one memory, one table of 10 000 entries,
   module size at most 4 MiB.
 * A trap, exhausted fuel, a non-finite result or a non-positive viscosity stops the run with the reason in
@@ -144,6 +145,10 @@ F-122 tests in `crates/rcfd-api/tests/udf.rs` (modules written in WAT):
   page more fails the call; a declared memory of 257 pages, a start function that never ends, an import of a
   function, a memory, a global or a table, a second memory, a 64-bit memory, a tail call, an extended constant
   expression and a module in the text format are refused at load.
+* `crates/rcfd-api/tests/udf_limits_adr1536.rs` (ADR 1536): every WebAssembly proposal outside the accepted set is refused at
+  load (also custom page sizes, wide arithmetic, SIMD, shared memory, exceptions, typed references and garbage collection);
+  tables, start functions and recursion are held; the results of ten modules have the bits of the same expression in Rust; and
+  no measured loop costs less fuel than under wasmi 1.1.0.
 * The sandbox keeps module files inside the root.
 
 ## Where to go next
