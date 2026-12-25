@@ -1,11 +1,11 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_free_standing_f1427 k2_a_run_goes_on_from_its_own_file
 diff --git a/crates/rcfd-api/tests/fan_free_standing_f1427.rs b/crates/rcfd-api/tests/fan_free_standing_f1427.rs
-index 6ea1d3d5e..730d127e5 100644
+index 94c6151b9..26fd2c584 100644
 --- a/crates/rcfd-api/tests/fan_free_standing_f1427.rs
 +++ b/crates/rcfd-api/tests/fan_free_standing_f1427.rs
-@@ -537,7 +537,7 @@ fn load_state(sim: &mut Simulation, path: &Path) -> Value {
-         .map(|n| (n.clone(), of(&format!("turb.{n}"))))
+@@ -545,7 +545,7 @@ fn load_state(sim: &mut Simulation, path: &Path) -> Value {
          .collect();
+     let geom = sim.geom.clone();
      let model = sim.turbulence_model_mut().unwrap();
 -    model.restore_state(&turbulence).unwrap();
 +    let _ = (model, &turbulence);
