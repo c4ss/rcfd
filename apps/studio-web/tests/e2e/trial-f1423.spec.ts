@@ -4,7 +4,7 @@
 // control back, in every open window, until the person answers.
 //
 // Skipped only when out/packaged has no engine. The project lies in test-results, which Playwright empties before a run.
-import { expect, test, type Page } from '@playwright/test';
+import { _electron as electron, expect, test, type Page } from '@playwright/test';
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import readline from 'node:readline';
@@ -17,7 +17,8 @@ import { mcpPids } from '../support/project.js';
 import { appRoot, killIfRcfd, killPid } from '../support/rcfd.js';
 import { decodeField64, snapshotDirs } from '../support/rts-decode.js';
 import { endProjectRunner } from '../support/runner.js';
-import { launchStudio, packagedBin, type Studio } from '../support/studio.js';
+import { launchArgs } from '../support/launch.js';
+import { packagedBin, type Studio } from '../support/studio.js';
 
 const bin = packagedBin();
 const mcp = path.join(bin, engineFile('rcfd-mcp'));
@@ -156,7 +157,11 @@ test('T1, T2: one command makes the project and computes both runs, and a second
 
 test('T4, steps 1 to 4: the wing, its stress and back, two probes and their curves', async () => {
   // as the command starts it: the program and the folder
-  studio = await launchStudio({}, [`--user-data-dir=${userData}`, project]);
+  // (launchStudio waits for the page without a project, which this start does not have, or only for a moment)
+  const { executable } = JSON.parse(readFileSync(path.join(appRoot, 'out', 'packaged.json'), 'utf8')) as { executable: string };
+  const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && !e[0].startsWith('RCFD_STUDIO_')));
+  const app = await electron.launch({ executablePath: executable, ...launchArgs([`--user-data-dir=${userData}`, project]), env: { ...env, RCFD_STUDIO_CLAUDE: path.join(at, 'no-claude', 'claude.exe') } });
+  studio = { app, page: await app.firstWindow() };
   await expect(studio.page.getByRole('heading', { level: 1, name: /Wing trial/ })).toBeVisible({ timeout: 30_000 });
   client = await McpClient.start();
   await client.ok('open_window', { window: 'wing', scene: { version: 1, run: flow, objects: { wing: { show: 'surface', patch: 'wing', field: 'p' } } } });
