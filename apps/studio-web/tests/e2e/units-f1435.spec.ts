@@ -176,5 +176,6 @@ test('U8: without what the engine said, the store has the word it always had', a
   await rm(path.join(project, 'runs', run, 'output', 'field-units.json'));
   expect(await sampled('p')).toBe('unknown');
   expect(await sampled('ux')).toBe('m/s');
-  await say('p', 'older', 'unknown');
+  // the same windows, opened again (there is room for four)
+  await say('p', 'pressure', 'unknown');
 });
