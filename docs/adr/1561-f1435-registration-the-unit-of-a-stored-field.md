@@ -77,3 +77,9 @@ Done if U1 to U9 are met and every planted fault is caught; else each miss is na
 The old field page and the comparison page read `store.rts` by themselves and go on saying `unknown`: they are frozen, and existing
 tests hold their text to the store's own record. Runs computed before this item: nobody recorded what they knew. A run copied without its
 output folder. Units of monitors and residuals.
+
+## Amendment 1 (2026-12-25, before any run)
+
+U3 names a scalar that cannot exist: `vorticity_z` is one of the names that `scalars.rs` refuses for a user's scalar. The names it
+does not refuse and that hide a built-in field are, among others, `G` (the incident radiation) and `joule_heat`. U3 is tried with a passive
+scalar named `G`, a species, and a scalar of any other name; a species is a mass fraction and has `-`. No limit is changed.
