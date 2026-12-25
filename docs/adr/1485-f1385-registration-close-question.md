@@ -116,3 +116,7 @@ None that holds the item. For information: decision D16 of 2026-11-17 let a page
 > Proposed status: done
 > ADR 1485, 2026-12-24, status: done. No window closes over a case with changes not saved without a question: when its page is busy, stopped, crashed or cannot tell, the main process asks by the system's dialog.
 > Follow-up: a renderer that crashes while the system writes its core dump (F-1402).
+
+## Addendum 2 (2026-12-25): where Q9 runs
+
+Q9 (`e2e/close-question-f1385.spec.ts:437`) runs in neither Studio job of CI, because it opens a dialog on the screen; it runs only with `RCFD_TEST_SYSTEM_DIALOG=1`. Hosted run 51576259709 ran it on both systems.
