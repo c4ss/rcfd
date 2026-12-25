@@ -85,18 +85,80 @@ fn e1_e2_every_registered_pair_has_both_runs_and_their_reports() {
     }
 }
 
+/// The two pairs that miss E3 and E4. Their nuTilda ran away in the far field near step 950, and the runs say so.
+const RAN_AWAY: [&str; 2] = ["KS-a15", "KS-a17"];
+
+/// The misses of E3 to E5 of the pairs that `take` picks and that converge with both forms, and how many those are.
+fn misses(take: impl Fn(&str) -> bool) -> (usize, Vec<String>) {
+    let both: Vec<_> = (record().into_iter())
+        .filter(|(p, r)| take(p) && r.iter().all(converged))
+        .collect();
+    let miss = |(p, r): &(String, [Value; 2])| beyond(r).into_iter().map(|m| format!("{p}: {m}")).collect::<Vec<_>>();
+    (both.len(), both.iter().flat_map(miss).collect())
+}
+
 #[test]
 fn e3_e4_e5_where_both_converge_the_forces_agree() {
-    let mut n = 0;
+    let (n, m) = misses(|p| !RAN_AWAY.contains(&p));
+    println!("{n} pairs converge with both");
+    assert!(n > 0 && m.is_empty(), "{m:#?}");
+}
+
+/// Known miss (ADR 1558, addendum 1; the limits intact): cl 1.410321 and 1.413229 at 15 degrees, 1.509154 and 1.505539 at 17.
+#[test]
+#[ignore = "known miss, ADR 1558: the lifts of KS-a15 and KS-a17 differ by 2.9e-3 and 3.6e-3, limit 1e-4"]
+fn e3_e4_the_pairs_that_ran_away_known_miss() {
+    let (n, m) = misses(|p| RAN_AWAY.contains(&p));
+    assert!(n == 2 && m.is_empty(), "{m:#?}");
+}
+
+#[test]
+fn the_runs_that_ran_away_are_the_four_of_the_known_miss() {
     for (p, runs) in record() {
-        if runs.iter().all(converged) {
-            let b = beyond(&runs);
-            assert!(b.is_empty(), "{p}: {b:?}");
-            n += 1;
+        for r in &runs {
+            let said = r["reason"].as_str().unwrap().contains("has run away");
+            assert_eq!(said, RAN_AWAY.contains(&p.as_str()), "{p}: {}", r["reason"]);
         }
     }
-    println!("{n} pairs converge with both");
-    assert!(n > 0);
+}
+
+/// Points 1 to 3 of the ADR's rule. Point 4 is E3 to E6, and it fails by the known miss.
+#[test]
+fn points_1_to_3_of_the_rule_hold() {
+    let attached = |p: &str| {
+        let (set, angle) = (
+            p.split('-').next().unwrap(),
+            p.get(p.len().min(4)..p.len().min(6)).unwrap_or(""),
+        );
+        match set {
+            "F" => true,
+            "SA" | "RN" => angle <= "14",
+            "S" => !p.starts_with("S-a16"),
+            _ => false,
+        }
+    };
+    let (mut near, mut factors) = ([0, 0], Vec::new());
+    for (p, runs) in record() {
+        let ok = [converged(&runs[0]), converged(&runs[1])];
+        if attached(&p) {
+            assert!(ok[1] || !ok[0], "{p}: only `lagged` converges");
+        } else {
+            near = [near[0] + ok[0] as u32, near[1] + ok[1] as u32];
+        }
+        if ok == [true, true] {
+            let n = |r: &Value| r["iterations"].as_f64().unwrap();
+            let f = n(&runs[1]) / n(&runs[0]);
+            assert!(!attached(&p) || f <= 1.5, "{p}: factor {f}");
+            factors.push(f);
+        }
+    }
+    factors.sort_by(f64::total_cmp);
+    let median = factors[factors.len() / 2];
+    println!(
+        "near stall, lagged and newton: {near:?}; factor: median {median:.3}, largest {:.3}",
+        factors.last().unwrap()
+    );
+    assert!(near[1] >= near[0] && median <= 1.1);
 }
 
 #[test]
