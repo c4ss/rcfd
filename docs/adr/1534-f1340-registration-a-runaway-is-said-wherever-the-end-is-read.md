@@ -90,3 +90,7 @@ MA the outcome has no record: O1. MB the summary drops it: O1. MC a session that
 ## Not covered
 
 A run continued or restarted from the file of a run that ran away takes the large values for its start and says nothing; only a chain is covered. A person who opens only `solution.vtu` or `monitors.csv` is not told. `linear_upwind` for the turbulence keeps having no limiter.
+
+## Amendment 1 (2026-12-25): the brief as a file; before any code
+
+The brief is now in the repository: [the brief](briefs/f1340-runaway-says-so.md) (`docs/adr/briefs/f1340-runaway-says-so.md`). Nothing else changes.
