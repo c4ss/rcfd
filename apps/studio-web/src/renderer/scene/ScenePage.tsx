@@ -8,7 +8,7 @@
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three/webgpu';
-import { Grip } from '../../shared/grip.js';
+import { Grip, gripState } from '../../shared/grip.js';
 import type { ProjectState } from '../../shared/project.js';
 import type { StagePlace } from '../../shared/stage.js';
 import type { DrawnObject, SceneProbe } from '../../shared/windows.js';
@@ -234,9 +234,8 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
 
   // the camera is the person's from the first touch
   const hold = stage?.held.camera?.[name];
-  const cameraHeld = !!hold;
-  const camera = useMemo(() => new Grip((what) => send({ what, control: 'camera' }), bump), [send]);
-  const back = () => camera.give();
+  const camera = useMemo(() => new Grip(() => send({ what: 'take', control: 'camera' }), bump), [send]);
+  const back = () => void camera.give(() => send({ what: 'give', control: 'camera' }));
   const view = win?.view;
   const viewText = JSON.stringify(view ?? null);
   // taken back from a request (ADR 1556 D5): the camera as the person had it
@@ -245,8 +244,9 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
     if (backSince !== null) picture.again();
   }, [picture, backSince]);
   useLayoutEffect(() => {
+    const follows = camera.follows(gripState(stage, 'camera', name));
     if (viewText === 'null') return;
-    if (camera.follows(stage?.n ?? 0, cameraHeld) || !picture.placed) picture.go(JSON.parse(viewText) as NonNullable<typeof view>, prefersReducedMotion() ? 0 : GLIDE_MS);
+    if (follows || !picture.placed) picture.go(JSON.parse(viewText) as NonNullable<typeof view>, prefersReducedMotion() ? 0 : GLIDE_MS);
   });
 
   // the camera's state on the frame, for readers and tests, whether or not the window can draw
@@ -360,7 +360,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
               }}
             />
           )}
-          <FollowClaude name={name} stage={stage} send={send} />
+          <FollowClaude name={name} stage={stage} send={(c) => camera.give(() => send(c))} />
           {toggle}
         </div>
       </div>

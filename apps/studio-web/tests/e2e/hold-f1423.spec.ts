@@ -3,6 +3,7 @@
 // (`list_windows`, on the pipe to its engine) while the person's touch and Claude's calls go through.
 //
 // - H1: without a press the picture comes to Claude's camera.
+// - H1, a second touch: made before the request, while the first is on its way, it is no new hold.
 // - H2: the person touches the camera again after the request and before the page has seen it: no camera but theirs is drawn.
 //
 // Skipped only when out/packaged has no engine.
@@ -168,12 +169,14 @@ const turn = async () => {
 };
 
 /** The person turns the camera, a request takes it back, and Claude moves it: all of it before the Studio looks again. */
-async function short(request: string, from: string): Promise<View> {
+async function short(request: string, from: string, touches = 1): Promise<View> {
   await looks(false);
   await turn();
   await until(async () => ((await held()) ? true : null), 30_000, 'the hold in the engine');
   // the main process has asked for the state after the touch, and gets no answer yet
   await until(async () => ((await waits()) > 0 ? true : null), 30_000, 'a look that waits');
+  // so these are made while the answer to the first is on its way
+  for (let i = 1; i < touches; i++) await turn();
   await client.ok('take_control', { control: 'camera', window: 'box', request });
   const r = (await client.ok('change_scene', { window: 'box', camera: { from } })) as unknown as { view: View };
   expect(await held()).toBe(false);
@@ -228,4 +231,16 @@ test('H2: a touch after the request, before the page has seen it, keeps the came
   // given back by the button: Claude's
   await box.getByRole('button', { name: 'Follow Claude' }).click();
   await expect.poll(() => view(box), { timeout: 15_000 }).toEqual({ eye: claudes.eye, target: claudes.target });
+});
+
+test('H1: a second touch made before the request, and not sent yet, does not take the camera again', async () => {
+  const claudes = await short('from behind', 'y', 2);
+  await looks(true);
+  await expect.poll(() => view(box), { timeout: 15_000 }).toEqual({ eye: claudes.eye, target: claudes.target });
+  expect(await held()).toBe(false);
+  // Claude's next call goes through, and the picture follows it
+  const next = (await client.ok('change_scene', { window: 'box', camera: { from: '-y' } })) as unknown as { view: View };
+  await expect.poll(() => view(box), { timeout: 15_000 }).toEqual({ eye: next.view.eye, target: next.view.target });
+  expect(await held()).toBe(false);
+  console.log('H1: two touches before the request make no new hold');
 });

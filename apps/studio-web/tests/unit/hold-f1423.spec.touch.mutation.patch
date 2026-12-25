@@ -1,13 +1,14 @@
 # expect-fail: cd apps/studio-web && npx playwright test tests/unit/hold-f1423.spec.ts --project=unit --grep "H3: in every order"
 diff --git a/apps/studio-web/src/shared/grip.ts b/apps/studio-web/src/shared/grip.ts
-index 386e2565e..faf8d3179 100644
+index 2f7aca608..81f561607 100644
 --- a/apps/studio-web/src/shared/grip.ts
 +++ b/apps/studio-web/src/shared/grip.ts
-@@ -27,7 +27,6 @@ export class Grip {
- 
-   private async go(what: 'take' | 'give'): Promise<void> {
-     if (this.sending) {
--      this.next = what;
-       return;
+@@ -72,7 +72,7 @@ export class Grip {
+       return false;
      }
-     this.sending = true;
+     // without a request of its own the hold was ended by the person; the same ms counts as later, so that Claude waits
+-    const later = s.gave !== null && s.gave !== this.old ? (this.touched ?? 0) >= Math.floor(s.gave) : !this.known;
++    const later = s.gave !== null && s.gave !== this.old ? false : !this.known;
+     if (this.touched !== null && later) {
+       this.go(this.take);
+       return false;

@@ -17,7 +17,7 @@ import { cliRunnerEngine, RunnerWatch, type RunnerEngine } from './runner-lifeti
 import { NO_PLAN, type KeepRunner, type RunnerChoice, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { testDelay } from '../work/delay.js';
 import { RunSites, SiteChoices, Sites } from './sites.js';
-import { Grip } from '../../shared/grip.js';
+import { Grip, gripState } from '../../shared/grip.js';
 import { stageArgv, type StageCommand } from '../../shared/stage.js';
 import type { WindowOutcome } from '../../shared/windows.js';
 import { LOCAL, SITE_RUN_CASE, type SiteCheckResult, type SiteOp, type SitesState } from '../../shared/sites.js';
@@ -470,16 +470,18 @@ export class ProjectHome {
     const s = this.session;
     if (!s) return;
     let grip = s.frames.get(name);
-    if (!grip) s.frames.set(name, (grip = new Grip(() => this.stage(name, { what: 'take', control: 'window' }), () => this.emit())));
+    if (!grip) {
+      s.frames.set(name, (grip = new Grip(() => this.stage(name, { what: 'take', control: 'window' }), () => this.emit())));
+      grip.follows(gripState(s.view.stage, 'window', name));
+    }
     grip.touch();
   }
 
   /** ADR 1566 D4: whether Claude leads the frame of window `name`. */
   windowFollows(name: string): boolean {
     const s = this.session;
-    const stage = s?.view.stage;
-    const held = !!stage?.held.window?.[name];
-    return s?.frames.get(name)?.follows(stage?.n ?? 0, held) ?? !held;
+    const now = gripState(s?.view.stage, 'window', name);
+    return s?.frames.get(name)?.follows(now) ?? !now.held;
   }
 
   /** F-807: a run-control action on the open project. */
