@@ -3804,9 +3804,21 @@ periodic_scheme = "internal"
 periodic_ddt_correction = true
 ```
 
+* **How large it is.** The largest velocity difference between a run and the same run with the seam elsewhere, over the largest velocity,
+  with `"linear_upwind"` and `bdf2`:
+
+  | Flow | `periodic_ddt_correction` alone | both keys |
+  | --- | --- | --- |
+  | box 32 x 32, also sheared | 0.020, 0.030 | below 1e-13 |
+  | 60 degree sector 24 x 12 against the full annulus | 0.0008 | below 1e-13 |
+  | quarter of a box with a square hole, against the whole box | 0.008 | below 1e-13 |
+
+  With `periodic_scheme = "internal"` alone the box keeps 0.0036.
 * **When to use it.** For a time-dependent run with periodic faces and `"linear_upwind"` or `"quick"`, together with
   [`periodic_ddt_correction = true`](#time-term-on-periodic-faces-solverperiodic_ddt_correction-f-1397-adr-1505): each removes another part
   of the seam's error, and one alone leaves the other. On a sector set `periodic_partner = "implicit"` too.
+* **A sector that reaches its axis** has a cell there that is its own partner. It keeps the velocity of the last iterate also with
+  `periodic_partner = "implicit"`: 1.5e-6 on a quarter of a box with one outer iteration, less with more.
 * **Limited schemes** (`tvd_*`, `high_resolution` and the like, and `linear_upwind_limiter`) limit each velocity component by itself. On a
   rotational pair the seam then stays visible unless the pitch is 90 or 180 degrees about a coordinate axis; the full annulus is not
   periodic with them either (ADR 1394).
