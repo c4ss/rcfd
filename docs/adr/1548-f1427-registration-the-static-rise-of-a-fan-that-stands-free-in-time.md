@@ -135,3 +135,12 @@ None.
 ## Amendment 1 (2026-12-25), written before any code and before any run
 
 *Repeats in the mean* asks for 4 s, and four kinds of run are registered with less (`t05/on` 3 s, `t025/on` 2.5 s, `t05/back` and the rooms of the chain 3 s), so at their longest time they could not be judged by it. For a run shorter than 4 s the two windows are the last half of the run and the half before. The limits stay. Nothing else changes.
+
+## Amendment 2 (2026-12-25): the steady chain ended by divergence
+
+Known when this was written: the steady chain, hosted run 51766858131, and nothing of any run in time. `body/0` ended after 6000 iterations with a pressure of the jet of -2.74 Pa that ranges over 0.26 Pa. `exit/s1` settled. `body/s1`, which goes on from `body/0` with a profile that is hardly different, **diverged** at iteration 4531. So the steady free-standing room did not hold (risk 4). The registration says what follows when the steady chain is not at rest, but not from which round when a room diverged. Decided now, with no limit changed and no steady run repeated or tuned:
+
+- The steady chain ends there, with "a room diverged" as its result. The rise of a steady exchange at rest is not known.
+- The chain in time starts from `exit/s1` and the pressure it holds, the last passage that settled.
+- The part from runs in time is measured as registered for this case, by one full step of the passage (`exit/steady`), with the last steady room that ended, `body/0`, and the room in time **at the same profile**, that of `exit/6`: this is `t05/on`, not `time/0`.
+- With the rise of a steady exchange at rest unknown, the rest of the difference from 18.72 Pa is called plate and exchange together.
