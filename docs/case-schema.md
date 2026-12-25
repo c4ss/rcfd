@@ -3791,8 +3791,9 @@ periodic_ddt_correction = true
   in all with 64 steps, 0.0019 with 512); the key removes both.
 * **When to use it.** For a time-dependent run with periodic faces and `convection` `"upwind"`, `"central"` or `"blended"`. On a sector set
   `periodic_partner = "implicit"` too.
-* **With `"linear_upwind"` (the default scheme) and `"quick"` it gains little.** A seam face takes the central value there, which is a
-  larger difference (0.036 on the 32 x 32 box with and without the key). There is no key for that on a mesh at rest.
+* **With `"linear_upwind"` (the default scheme) and `"quick"` it gains little alone.** A seam face takes the central value there, which is a
+  larger difference (0.036 on the 32 x 32 box with and without the key). Set
+  [`periodic_scheme = "internal"`](#scheme-on-periodic-faces-solverperiodic_scheme-f-1411-adr-1544) too.
 * **What it sets.** The library's `coupled_ddt_correction`, `coupled_body_pair_mean` and `periodic_partner_extrapolated`. The first alone
   makes the seam worse when a body force acts across it.
 * With `[solver.rhie_chow] step_consistent = true` the seam still shows, about forty times less than without the key.
@@ -3800,6 +3801,52 @@ periodic_ddt_correction = true
   `[mesh.overset]`, and **every moving mesh**: `[dynamic_mesh]` and `[mesh.sliding]` do not read it. For the side seams of a sliding sector
   use `mesh.sliding.sector_as_annulus`.
 * Without a periodic pair it changes nothing. At its default it does not enter the case hash.
+
+## Scheme on periodic faces (`solver.periodic_scheme`, F-1411, ADR 1544)
+
+With a convection scheme that uses a gradient, such as `"linear_upwind"` (the default), a face inside the mesh takes the scheme's own
+value. A face of a periodic pair takes the central value by default, and has no non-orthogonal correction, so the place of the seam
+shows in the flow ([ADR 1544](adr/1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md)).
+
+| Value | Meaning |
+| --- | --- |
+| `"central"` (default) | as described above |
+| `"internal"` | the momentum convection, its gradients and the non-orthogonal correction of momentum and pressure are those of a face inside the mesh |
+
+```toml
+[solver]
+algorithm = "piso"
+convection = "linear_upwind"
+time_scheme = "bdf2"
+periodic_scheme = "internal"
+periodic_ddt_correction = true
+```
+
+* **How large it is.** The largest velocity difference between a run and the same run with the seam elsewhere, over the largest velocity,
+  with `"linear_upwind"` and `bdf2`:
+
+  | Flow | `periodic_ddt_correction` alone | both keys |
+  | --- | --- | --- |
+  | box 32 x 32, also sheared | 0.020, 0.030 | below 1e-13 |
+  | 60 degree sector 24 x 12 against the full annulus | 0.0008 | below 1e-13 |
+  | quarter of a box with a square hole, against the whole box | 0.008 | below 1e-13 |
+
+  With `periodic_scheme = "internal"` alone the box keeps 0.0036.
+* **When to use it.** For a time-dependent run with periodic faces and `"linear_upwind"` or `"quick"`, together with
+  [`periodic_ddt_correction = true`](#time-term-on-periodic-faces-solverperiodic_ddt_correction-f-1397-adr-1505): each removes another part
+  of the seam's error, and one alone leaves the other. On a sector set `periodic_partner = "implicit"` too.
+* **A sector that reaches its axis** has a cell there that is its own partner. It keeps the velocity of the last iterate also with
+  `periodic_partner = "implicit"`: 1.5e-6 on a quarter of a box with one outer iteration, less with more.
+* **Limited schemes** (`tvd_*`, `high_resolution` and the like, and `linear_upwind_limiter`) limit each velocity component by itself. On a
+  rotational pair the seam then stays visible unless the pitch is 90 or 180 degrees about a coordinate axis; the full annulus is not
+  periodic with them either (ADR 1394).
+* **What it does not change.** Turbulence quantities, temperature and scalars at the seam.
+* **What it sets.** The library's `coupled_non_orth` and `coupled_convection`.
+* **Refused, at the key,** where nothing reads it: steady algorithms, `time_advance = "fractional_step"`, `frozen_flow`, variable density,
+  VOF, `[mesh.overset]`, `gradient_equations.momentum` or `.pressure`, `"upwind"`, `"central"` or `"blended"` with
+  `non_orthogonal_correctors = 0`, **a mesh without a periodic pair**, and every moving mesh: `[dynamic_mesh]`, and `[mesh.sliding]`, where
+  `mesh.sliding.sector_as_annulus` gives the same.
+* At its default it does not enter the case hash.
 
 ## Consistent pressure correctors (`[solver.consistent_correctors]`, ADR 0214, ADR 0223)
 
