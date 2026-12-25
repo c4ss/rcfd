@@ -21,12 +21,18 @@ const SST: [&str; 3] = ["k", "omega", "dye"];
 /// The solver table and the models: laminar with temperature, a scalar and a species, or k-omega SST with a scalar.
 fn physics(sst: bool, scheme: &str, faces: &str) -> String {
     let models = if sst {
-        format!("[turbulence]\nmodel = \"k_omega_sst\"\nconvection = \"{scheme}\"\n[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n")
+        format!("[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 10.0\nconvection = \"{scheme}\"\n[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n")
     } else {
         "[energy]\nenabled = true\n[species.a]\ndiffusivity = 0.01\ninitial = 0.2\n[species.b]\ninitial = 0.8\nremainder = true\n".into()
     };
+    // k-omega SST runs with pimple only
+    let algorithm = if sst {
+        "algorithm = \"pimple\"\nn_outer = 1\nalpha_u = 1.0\nalpha_p = 1.0"
+    } else {
+        "algorithm = \"piso\""
+    };
     format!(
-        "[solver]\nalgorithm = \"piso\"\nconvection = \"{scheme}\"\ntime_scheme = \"bdf2\"\nend_time = 10.0\n\
+        "[solver]\n{algorithm}\nconvection = \"{scheme}\"\ntime_scheme = \"bdf2\"\nend_time = 10.0\n\
          periodic_ddt_correction = true\nperiodic_partner = \"implicit\"\nperiodic_scheme = \"{faces}\"\n\
          momentum_rel_tol = 1e-13\nmomentum_max_iter = 5000\npressure_rel_tol = 1e-13\npressure_abs_tol = 1e-16\npressure_max_iter = 5000\n\
          dt = @DT@\n{models}"
@@ -177,7 +183,8 @@ fn sector_check(id: &str, sst: bool, names: [&str; 3]) {
                 faces,
                 "generator = \"annulus_3d_sector\"\nnx = 24\nsector_angle = 60.0",
             );
-            let b = swirl(sst, scheme, faces, "generator = \"annulus_3d\"\nnx = 144");
+            // the annulus has no periodic pair, and the key refuses that
+            let b = swirl(sst, scheme, "central", "generator = \"annulus_3d\"\nnx = 144");
             let c = b.geom.mesh.cell_centres();
             let of = |x: &Vec3| (0..c.len()).find(|&i| vec3::norm(vec3::sub(c[i], *x)) < 1e-9).unwrap();
             let to = a.geom.mesh.cell_centres().iter().map(of).collect();

@@ -64,3 +64,12 @@ The models of D3. The key's effect on the accuracy of a developed flow. Seams wi
 ## Open questions for the maintainer
 
 None before the work.
+
+## Amendment 1 (2026-12-25, after the first run, committed before the second)
+
+The first run, 51831524758 (Windows): B1, G1, C1 and P1 met their limits. B2, R1 and R2 did not start, by faults of their cases:
+
+- `k_omega_sst` runs with `pimple` only and wants the start values of k and omega when no patch gives a speed: B2 and R2 take `pimple` with one outer iteration and no relaxation, `k_initial = 0.01` and `omega_initial = 10`.
+- The annulus has no periodic pair and the key refuses such a mesh (ADR 1544 D3): in R1 and R2 the annulus runs without the key, in the control too.
+
+Limits, meshes, flows and steps are the same.
