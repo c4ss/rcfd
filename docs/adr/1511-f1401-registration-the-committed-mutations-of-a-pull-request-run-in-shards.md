@@ -206,3 +206,8 @@ Actual size: partial; 0; 1; 0; 16039. Decision by the rule: **partial**, by H1, 
 `PATCH_SECONDS` and the seconds of a Studio and of a script patch take the means of the patches caught in run 51606583816, rounded up; the 180-minute limit of
 H1 stays. rcfd-cli keeps 84, because its 8 patches did not compile there. Low by what is not measured: rcfd-mcp and rcfd-runner, whose programs are
 now built before each patch ([ADR 1518](1518-f1406-registration-a-planted-fault-counts-only-when-its-own-test-failed.md), section Amendment 4).
+
+## Note of the lead (2026-12-25): F-1401 is done
+
+After the repair and with the limits unchanged, run 51676807331 caught 664 of 664 planted faults in 9 shards, the longest 167.5 minutes
+(H1: 180), and the required check was green. Not run: X3 and X4.
