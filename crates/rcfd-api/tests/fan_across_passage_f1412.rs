@@ -924,6 +924,18 @@ fn p6_the_flow_through_a_plane_behind_the_blade() {
 
 #[test]
 fn p7_the_rings_over_the_span() {
+    let share = rings_against_the_whole(&|x| 900.0 * x[1].atan2(x[0]));
+    assert!(share >= 1e-3, "P7: the made-up pressure has a moment, {share:e}");
+}
+
+#[test]
+#[ignore = "the defective set-up of P7 (ADR 1535, amendment 3): a pressure along the axis has no moment about it"]
+fn p7_with_a_pressure_along_the_axis_known_miss() {
+    rings_against_the_whole(&|x| 40.0 + 900.0 * x[2]);
+}
+
+/// P7 with a made-up wall pressure; gives its moment as a share of the sum of the amounts over the faces.
+fn rings_against_the_whole(pressure: &dyn Fn([f64; 3]) -> f64) -> f64 {
     let sim = Simulation::new(&Run::parse("P0-28/T").case()).unwrap();
     let (g, m) = (&sim.geom, &sim.geom.mesh);
     let z = planes(m)[0];
@@ -944,11 +956,13 @@ fn p7_the_rings_over_the_span() {
     }
     // a made-up wall pressure and viscosity
     let (cf, sf) = (m.face_centres(), m.face_area_vectors());
-    let p: Vec<f64> = (g.n_internal..m.n_faces()).map(|f| 40.0 + 900.0 * cf[f][2]).collect();
-    let mut by_hand = [0.0; RINGS];
+    let p: Vec<f64> = (g.n_internal..m.n_faces()).map(|f| pressure(cf[f])).collect();
+    let (mut by_hand, mut amounts) = ([0.0; RINGS], 0.0);
     for f in m.patch("blade").unwrap().faces() {
         let (x, s) = (cf[f], sf[f]);
-        by_hand[ring(x[0].hypot(x[1]))] += RHO * p[f - g.n_internal] * (x[0] * s[1] - x[1] * s[0]);
+        let part = RHO * p[f - g.n_internal] * (x[0] * s[1] - x[1] * s[0]);
+        by_hand[ring(x[0].hypot(x[1]))] += part;
+        amounts += part.abs();
     }
     let still = vec![0.0; m.n_faces()];
     let got = rings_of_the_torque(g, sim.velocity(), &p, &still);
@@ -973,6 +987,7 @@ fn p7_the_rings_over_the_span() {
         (got.iter().sum::<f64>() - all).abs() <= 1e-10 * scale,
         "P7: {got:?} {all}"
     );
+    scale / amounts
 }
 
 /// The result of a run as the flow test writes it.
