@@ -96,6 +96,8 @@ export const ICON_NAMES = [
   // ADR 0801 Addendum 23
   'claude-register',
   'claude-here',
+  // F-1421
+  'pin',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 
@@ -153,4 +155,6 @@ export const ICON_PATHS: Record<IconName, { readonly path: string; readonly fill
   // Code), Open Claude Code here (a terminal window with its prompt)
   'claude-register': { path: 'M1 4H5V10H1ZM9 4H13V10H9ZM5 7H9' },
   'claude-here': { path: 'M1 2H13V12H1ZM1 4H13M3 6L5 8L3 10M6 10H9' },
+  // F-1421: keep this window open (a pin: its head, its collar, its point)
+  pin: { path: 'M5 1H9V6L11 8H3L5 6ZM7 8V13' },
 };

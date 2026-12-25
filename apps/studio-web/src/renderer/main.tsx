@@ -7,6 +7,7 @@
 //   #/settings[/<id>]  the case settings of a service session (F-825), loaded on demand
 //   #/dev/plots        the residual and monitor plots of a service session (F-811), loaded on demand
 //   #/dev/field?...    the field viewport on a store (F-808, dev/FieldDev.tsx; npm run field), loaded on demand
+//   #/window/<name>    the window of a scene (F-1421, ADR 1533), opened by the main process; loaded on demand
 //   #/case[/...]       the case editor (F-812): open, edit, check and save a case file of the project; loaded on demand
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -25,6 +26,7 @@ import { CloseGuardHost } from './case/closeGuard';
 import { initTheme } from './theme/theme';
 // F-890 (G21): the GPU context of 2D canvases, created when the page is first idle and not when the legend first draws
 import { createCanvasContextWhenIdle } from './ui/canvasContext';
+import { WINDOW_HASH } from '../shared/windows';
 
 initTheme();
 
@@ -43,6 +45,7 @@ const CASE_HASH = '#/case';
 // F-818: the Studio's settings (the theme), loaded on demand
 const STUDIO_SETTINGS_HASH = '#/studio-settings';
 const StudioSettingsPage = lazy(() => import('./studio-settings/StudioSettingsPage'));
+const ScenePage = lazy(() => import('./scene/ScenePage'));
 const CaseEditorPage = lazy(() => import('./case/CaseEditorPage'));
 
 // React Aria's usePress adds a one-rule <style> element unless an element with this id exists; the Content Security
@@ -108,18 +111,27 @@ function Root() {
   return <ProjectHome />;
 }
 
+// F-1421: the window of a scene is that scene alone: no palette, no plots, and nothing to save before a close
+const scene = location.hash.startsWith(WINDOW_HASH) ? location.hash.slice(WINDOW_HASH.length) : null;
+
 // F-1364 (G21): the shaders of the plots' lines, made while the page is idle and not when the workspace opens. Asked for
 // in a task of its own, so that it comes after the canvas context below, which must find the graphics process idle.
-setTimeout(() => requestIdleCallback(() => void import('./plots/ahead').then((m) => m.makePlotShadersAhead()), { timeout: 2000 }));
+if (scene === null) setTimeout(() => requestIdleCallback(() => void import('./plots/ahead').then((m) => m.makePlotShadersAhead()), { timeout: 2000 }));
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no #root element');
 
 createRoot(root).render(
   <StrictMode>
-    <Root />
-    <PaletteHost />
-    <CloseGuardHost />
+    {scene === null ? (
+      <Root />
+    ) : (
+      <Suspense fallback={null}>
+        <ScenePage name={scene} />
+      </Suspense>
+    )}
+    {scene === null && <PaletteHost />}
+    {scene === null && <CloseGuardHost />}
   </StrictMode>,
 );
 

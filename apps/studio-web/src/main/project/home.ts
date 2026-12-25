@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { FIRST_WATCH_MS, type CreateWhere, type EngineStatus, type OpenFailure, type PickResult, type ProjectState, type ProjectTool, type ProjectView, type RunActionResult, type TrashOutcome, type TrashWhat } from '../../shared/project.js';
-import { initProjectCli, rcfdBeside, type InitResult } from './create.js';
+import { initProjectCli, projectCli, rcfdBeside, type InitResult } from './create.js';
 import { ensureRunnerCli, type ControlDeps } from './control.js';
 import { filesUnder, type Names } from './listing.js';
 import { sameFolder, withExistence, withOpened, without, type StoredRecent } from './recent.js';
@@ -17,6 +17,7 @@ import { cliRunnerEngine, RunnerWatch, type RunnerEngine } from './runner-lifeti
 import { NO_PLAN, type KeepRunner, type RunnerChoice, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { testDelay } from '../work/delay.js';
 import { RunSites, SiteChoices, Sites } from './sites.js';
+import type { WindowOutcome } from '../../shared/windows.js';
 import { LOCAL, SITE_RUN_CASE, type SiteCheckResult, type SiteOp, type SitesState } from '../../shared/sites.js';
 
 export interface RecentLike {
@@ -423,6 +424,23 @@ export class ProjectHome {
     const s = this.session;
     if (!s) return { ok: false, code: 'no_project', message: 'No project is open: open a project folder first.', data: null };
     return s.trash(what, params);
+  }
+
+  /**
+   * F-1421 (ADR 1533 D5): what the person does to a named window by hand, by the engine's commands: the pin put on or
+   * taken off, and the close (a pinned window's pin is taken off first). The windows are read again after it.
+   */
+  async window(what: 'pin' | 'unpin' | 'close', name: string): Promise<WindowOutcome> {
+    const s = this.session;
+    const engine = this.deps.engine;
+    if (!s || !engine.configured) return { ok: false, message: 'No project is open.' };
+    const run = (argv: string[]) => projectCli(rcfdBeside(engine.path), ['project', ...argv]);
+    const pinned = s.view.sceneWindows?.windows.find((w) => w.name === name)?.pinned === true;
+    let r: InitResult | null = null;
+    if (what !== 'close' || pinned) r = await run(['window-pin', s.folder, name, ...(what === 'pin' ? [] : ['--off'])]);
+    if (what === 'close' && (r === null || r.ok)) r = await run(['window-close', s.folder, name]);
+    await s.readWindows();
+    return r!.ok ? { ok: true } : { ok: false, message: r!.message };
   }
 
   /** F-807: a run-control action on the open project. */

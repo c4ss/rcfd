@@ -1217,7 +1217,8 @@ impl Workspace {
         let unit = field.as_ref().map(|f| st.unit(f));
         Some(
             json!({"run": run, "snapshot": st.last, "show": "surface", "box": {"min": lo, "max": hi},
-            "field": field, "unit": unit, "range": range, "triangles": triangles, "patch": patch}),
+            "field": field, "unit": unit, "range": range, "triangles": triangles, "patch": patch,
+            "patch_index": patch.and_then(|p| st.mesh.patches().iter().position(|q| q.name == p))}),
         )
     }
 
