@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/clock-f1423.spec.ts --project=unit --grep U2
+diff --git a/apps/studio-web/src/renderer/scene/camera.ts b/apps/studio-web/src/renderer/scene/camera.ts
+index b7278ac1d..cbc79a575 100644
+--- a/apps/studio-web/src/renderer/scene/camera.ts
++++ b/apps/studio-web/src/renderer/scene/camera.ts
+@@ -146,7 +146,6 @@ export class SceneCamera {
+   }
+ 
+   byHand(): void {
+-    this.halt();
+     this.moved = true;
+     this.onChange();
+   }

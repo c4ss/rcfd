@@ -125,11 +125,16 @@ export class ScenePicture extends SceneCamera {
 
   /** The point of the picture under a point of the view, or null. */
   hit(x: number, y: number): Vec3 | null {
+    return this.hitOn(x, y)?.at ?? null;
+  }
+
+  /** That point with the object it is on. */
+  hitOn(x: number, y: number): { readonly object: string; readonly at: Vec3 } | null {
     this.onto(this.ray);
     const rc = new THREE.Raycaster();
     rc.setFromCamera(new THREE.Vector2(x, y), this.ray);
     this.group.updateMatrixWorld();
     const h = rc.intersectObjects(this.group.children.filter((o) => o instanceof THREE.Mesh), false)[0];
-    return h ? [h.point.x, h.point.y, h.point.z] : null;
+    return h ? { object: h.object.name, at: [h.point.x, h.point.y, h.point.z] } : null;
   }
 }

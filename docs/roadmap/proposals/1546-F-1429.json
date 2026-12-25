@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1546",
+  "item": "F-1429",
+  "base": "6c7df3f99cb248c8e35a6ea23f3832dba81188f4",
+  "status": "done",
+  "note": "ADR 1546, 2026-12-25, done: the default 120 mm fan is independent of the mesh within the limits. F0, F1, F2 with 87545, 253716, 704916 cells and n_side 40, 56, 79: total rise 52.97, 54.47, 54.82 Pa, static rise 12.85, 13.79, 13.97 Pa, torque 0.013437, 0.013614, 0.013633 N m. Index on the finest 0.80 percent, 0.23 Pa and 0.18 percent against 3 percent, 2.08 Pa and 3 percent. At n_side 56 finer cells along the flow or the span alone move the total rise by less than 0.05 Pa. The smallest mesh that is enough is n_up 14, n_chord 30, n_down 20, n_side 40, n_nose 4, n_core 2, n_span 30, n_gap 12, n_bl 4 with 186516 cells, 76 minutes hosted; with an order of 1 instead of 2 it would miss by 0.1 points, and n_side 56 (95 minutes) would not. No validation.",
+  "follow_ups": []
+}

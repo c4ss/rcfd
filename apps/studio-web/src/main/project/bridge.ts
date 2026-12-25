@@ -23,6 +23,7 @@ import {
 import { NO_PLAN, type RunnerChoice, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { HomeRefusal } from './home.js';
 import { isSiteName, LOCAL, SITE_OPS, type SiteOp } from '../../shared/sites.js';
+import { stageCommand, type StageCommand } from '../../shared/stage.js';
 import { isWindowName, WINDOW_OPS, type WindowOp, type WindowOutcome } from '../../shared/windows.js';
 
 export const MAX_PATH_CHARS = 4096;
@@ -59,6 +60,8 @@ export interface BridgeHome {
   sites?(what: SiteOp, name?: string): Promise<unknown>;
   /** F-1421: the person's pin of a named window (optional so that a home without it refuses it). */
   window?(what: WindowOp, name: string): Promise<WindowOutcome>;
+  /** F-1423: the person's hand on the clock and the controls of the windows. */
+  stage?(name: string, command: StageCommand): Promise<WindowOutcome>;
 }
 
 /** ADR 0801 Addendum 23: Claude Code's registration and launch (src/main/claudecode/register.ts). */
@@ -192,6 +195,13 @@ export function parseProjectRequest(raw: unknown): ParsedProject {
       if (!isWindowName(name)) return bad('window: the name is 1 to 32 lower-case letters, digits, _ and -');
       return { ok: true, request: { op, id, what: what as WindowOp, name } };
     }
+    case 'stage': {
+      if (keys !== 'command,id,name,op') return bad('stage: takes exactly a command and the name of a window');
+      const name = raw['name'];
+      if (!isWindowName(name)) return bad('stage: the name is 1 to 32 lower-case letters, digits, _ and -');
+      const command = stageCommand(raw['command']);
+      return command ? { ok: true, request: { op, id, name, command } } : bad('stage: no command of the clock or a control');
+    }
     default:
       return bad(`unknown op '${String(op).slice(0, 40)}'`);
   }
@@ -301,6 +311,9 @@ export class ProjectPortBridge {
           result = this.home.trash
             ? await this.home.trash(r.what, r.params)
             : ({ ok: false, code: 'unavailable', message: 'This Studio has no project trash.', data: null } satisfies TrashOutcome);
+          break;
+        case 'stage':
+          result = this.home.stage ? await this.home.stage(r.name, r.command) : ({ ok: false, message: 'This Studio has no named windows.' } satisfies WindowOutcome);
           break;
         case 'window':
           result = this.home.window ? await this.home.window(r.what, r.name) : ({ ok: false, message: 'This Studio has no named windows.' } satisfies WindowOutcome);

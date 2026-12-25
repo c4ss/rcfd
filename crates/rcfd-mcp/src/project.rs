@@ -46,6 +46,11 @@ fn place_schema() -> Value {
     json!({"type": "string", "enum": rcfd_workspace::windows::PLACES, "description": "where the window stands on the screen; default the first free corner"})
 }
 
+/// What the person has just asked for (F-1423, ADR 1552).
+fn request_schema() -> Value {
+    json!({"type": "string", "maxLength": 500, "description": "what the person has just asked for, in their own words; it gives back a control they hold"})
+}
+
 /// A place in the mesh.
 fn point_schema(what: &str) -> Value {
     json!({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": what})
@@ -660,6 +665,62 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "max_points": {"type": "integer", "minimum": 4, "maximum": rcfd_workspace::windows::probes::MAX_HISTORY}
                     }),
                     &[],
+                )
+            },
+        },
+        // ADR 1552 (F-1423): the clock of the windows, and who holds which control
+        Tool {
+            name: "seek",
+            description: "Move all open Studio windows to one stored moment, or one window to a place. A moment (to): time (s), step, snapshot (index), event first or last, or monitor with extreme max or min (the snapshot nearest to the largest or smallest recorded value; the answer has that value). Only stored snapshots are shown: between two of them the nearest is, and the answer names both (stored: false, asked, between). A place (to, with window): object, probe, at [x, y, z], or field with extreme, maybe on one surface object: it is marked with its value and the camera turns to it. The person always comes first: while they hold the clock, the selection or the camera, that control is not moved (1004, data.held_by) and nothing is written; give request, their own new words, only when they have just asked for this.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "to": {"type": "object", "description": "{time | step | snapshot | event | monitor and extreme} or {object | probe | at | field and extreme}"},
+                        "window": window_schema(),
+                        "run": run_schema(),
+                        "request": request_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &["to"],
+                )
+            },
+        },
+        Tool {
+            name: "play",
+            description: "The clock of all open Studio windows: do play (default) replays the stored snapshots, all windows at the same one; pause stops where it stands; live follows the newest snapshot of a run that computes. from and to are moments as in seek (default: from where it stands, to the end), seconds the time the whole range takes or speed the snapshots a second (default 10 s), loop goes round. A replay that is faster than the windows can read leaves snapshots out. Refused (1004, data.held_by) while the person holds the clock, unless request has their own new words.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "do": {"type": "string", "enum": ["play", "pause", "live"]},
+                        "from": {"type": "object", "description": "the first moment, as to of seek"},
+                        "to": {"type": "object", "description": "the last moment, as to of seek"},
+                        "seconds": {"type": "number", "exclusiveMinimum": 0, "description": "how long the whole range takes"},
+                        "speed": {"type": "number", "exclusiveMinimum": 0, "description": "snapshots a second"},
+                        "loop": {"type": "boolean"},
+                        "window": window_schema(),
+                        "run": run_schema(),
+                        "request": request_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &[],
+                )
+            },
+        },
+        Tool {
+            name: "take_control",
+            description: "Take back a control the person holds (camera or window of one window, clock, selection), because they have just asked for something that needs it: request is what they said, in their words, and the same words count once. Without such a request leave it with them and say that they hold it; Follow Claude in the window gives it back too. list_windows says under stage.held what is held.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "control": {"type": "string", "enum": rcfd_workspace::windows::stage::CONTROLS},
+                        "window": window_schema(),
+                        "request": request_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &["control", "request"],
                 )
             },
         },
