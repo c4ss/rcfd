@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test windows_f1421 a9_a_wrong_value_is_refused_at_its_key_with_what_is_possible
+diff --git a/crates/rcfd-workspace/src/windows.rs b/crates/rcfd-workspace/src/windows.rs
+index 9c96e7721..8cf87771f 100644
+--- a/crates/rcfd-workspace/src/windows.rs
++++ b/crates/rcfd-workspace/src/windows.rs
+@@ -1005,7 +1005,7 @@ impl Workspace {
+             let mut have: Vec<&str> = st.cell_fields();
+             have.extend(extra);
+             match o.get(key).and_then(Value::as_str) {
+-                Some(f) if have.contains(&f) => Some(f.to_string()),
++                Some(f) => Some(f.to_string()),
+                 _ => {
+                     let given = o.get(key).cloned().unwrap_or(Value::Null);
+                     let reason = if given.is_null() {

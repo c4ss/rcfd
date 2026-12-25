@@ -235,9 +235,9 @@ Every file the case names goes through the sandbox before anything is read or wr
 
 ## Project tools (`--project`)
 
-`rcfd-mcp --project <dir>` adds 45 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
+`rcfd-mcp --project <dir>` adds 49 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
 folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leaves out 16 session tools (below) and
-`create_project`, so it lists 66. These numbers are those of the project golden
+`create_project`, so it lists 70. These numbers are those of the project golden
 `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` and of `SESSION_ONLY` in `crates/rcfd-mcp/src/lib.rs`; the test
 `crates/rcfd-mcp/tests/doc_counts_f1021.rs` fails when they differ
 ([ADR 0934](adr/0934-f1021-registration-mcp-tool-counts-and-the-hdf5-claim-of-f118.md)).
@@ -326,6 +326,18 @@ cfd\sites.toml` or `~/.config/rcfd/sites.toml`): `file`, `sites` [{`name`, `kind
 | `show_view` | write_files | [ADR 0805](adr/0805-f976-registration-a-view-specification-and-show-view.md): shows a view in the Studio that has the project open (Claude's canvas, guardrail G23): `shown`, `id` (the hash of the written file), `path` (`.rcfd/views/current.json`), `hash`, `studios` (how many Studios have the project open), `panels`; arguments `view` (the specification below) and `reason`. The view is checked against the project first: an invalid one is error 1003 with `data.errors` [{`key`, `reason`}] (every error, at most 20; `errors_total`) and nothing changes; with no Studio open, error 1002 says so and nothing is written. Otherwise the file is written and one journal line `view_shown` (`path`, `hash`, `panels` the kinds, `studios`) tells every open Studio, through its change feed, to show it |
 | `read_view` | read | the view shown last: `exists`, `path`, `id`, `hash`, `shown`, `actor`, `reason`, `view`; `exists` false and `view` null when none was shown |
 | `export_view` | write_files | [ADR 0823](adr/0823-f980-registration-a-view-exported-as-one-self-contained-html-page.md): writes a view as one self-contained HTML page: `exported`, `id`, `path`, `hash`, `bytes`, `panels`; arguments `view` (as `show_view` takes it; a view of a run is written as its category's layout; default the view shown last, 1202 when none was shown), `out` (`exports/<name>.html`, default `exports/view-<id>.html`; 1003 at `out` otherwise) and `reason`. The page has no script and fetches nothing (a Content-Security-Policy of `default-src 'none'`); it carries the Studio's stylesheets (`tokens.css`, `base.css`, `canvas.css`, `export.css`) inline, draws fields and a case's mesh as inline SVG of the store's surface in the Studio's colour table, plots as inline SVG lines, and names in each panel the files it read with their hashes and the engine version. An invalid view or `out` writes nothing; no Studio need be open. One journal line `view_exported` (`path`, `hash`, `bytes`, `panels`) |
+| `open_window` | write_files | [ADR 1533](adr/1533-f1421-registration-named-windows-each-with-one-scene.md): opens a named window of the Studio with one scene, brings a closed one back or reuses an open one: `did` (`opened`, `reopened`, `reused`), `window`, `path`, `hash`, `place`, `objects`, `view` (the camera worked out), `open` (the open windows), `studios`; arguments `window`, `scene` (below), `place`, `reason`. At most four are open: a fifth is 1004 with their names in `data.possible`. With no Studio open, 1002 |
+| `change_scene` | write_files | changes one named part of a window: `object` with `set` (merged; null takes a key away) or `remove`, or `camera`, or `place`: `changed` (the keys), `view`, `shown`. Nothing else changes; the camera stays unless it is given |
+| `close_window` | write_files | closes a window and keeps its scene: `closed`, `was_open`; 1004 for a window that the person has pinned |
+| `list_windows` | read | every window, open and closed: `name`, `open`, `pinned`, `place`, `scene`, `view`, `draw`, `changed`, `hash`; `limit`, `studios`. The same four from the command line: `rcfd project window-open`, `window-change`, `window-close`, `window-list`; the pin is the person's (`rcfd project window-pin`, no tool) |
+
+A window's scene (version 1; checked by `crates/rcfd-workspace/src/windows.rs`, kept in `.rcfd/windows/<name>.json`) is
+`{version: 1, run, objects: {<name>: {show, ...}}, camera?}`. An object has `show`, and `run`?, `field`?, `range`? [low,
+high] and `opacity`? (above 0 to 1), with by `show`: `surface` {`patch`?}, `cut` {`axis`, `at`}, `iso` {`of`, `level`},
+`streamlines` {`seeds`?}. An object with its own `run` shows that run, so one picture goes from flow to stress by
+`change_scene` {`window`, `object`, `set`: {`run`, `field`}}. `camera` is `{frame?, from?}` or `{eye, target, up?}`. An
+error is 1003 with `data.errors` [{`key`, `reason`, `possible`?}]: `possible` is the list, or the interval {`above`,
+`below`}, of what would be taken.
 
 The view specification of `show_view` (`rcfd-view`, version 1; checked by `crates/rcfd-workspace/src/view.rs`) is
 `{version: 1, title?, layout?: {columns}, panels}`: `title` 1 to 200 characters, `columns` 1 to 4 (default the smaller of

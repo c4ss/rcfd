@@ -1587,6 +1587,16 @@ Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
 non-finite at iteration 2767); use pseudo-time there. `false` keeps every earlier result bit for bit.
 
+### simplec with a body force against a wall (`solver.simplec_wall_compensation`, F-1419, ADR 1539)
+
+`solver.simplec_wall_compensation` (bool, default `false`; an error with a non-steady algorithm). Where a body force pushes against a wall, an inlet or another face of prescribed velocity (gravity on a floor, buoyancy under a ceiling, a momentum user
+function, the frame force of an `mrf` zone at a turning wall), `simplec` without the key gives the cells beside it only a part of the pressure that holds the force. They keep a false flow of about `(1 - r) f h^2 / (4 nu)`, `f` the force along the
+normal, `h` the cell size, `1 - r` about 0.5. A fluid at rest then never comes to rest, however long the run. On coarse cells (`f h^3 / nu^2` of 20) the false flow was several times larger.
+
+With `true` the wall pressure balances the whole force and the converged flow is that of `simple` with the same `alpha_u`. The key does nothing without a body force, with a force along the walls, with `simple`, or with a `rotating_frame`, `acceleration`,
+`actuator_disk` or `lorentz` source, whose wall pressure the solver sets itself. Where the force varies across the wall cells, `simple` and this key keep a smaller error of their own; `solver.pressure_interpolation = "body_force_weighted"` beside the key
+removes it. Alone, that setting is no substitute. The key can take more iterations, and with a residual target far below the default it may not converge: in one rotating sector the momentum residual stood at 3e-7 (ADR 1539).
+
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
 
 Without a boundary value (`fixed`; for the temperature also `convection`), a zone source of `kind = "fixed_value"` or a positive `linear_coefficient`, the
@@ -2926,6 +2936,10 @@ it warns on some that settle and can miss one that does not. If the steady diver
 correction on a mesh with any face of 55 degrees or more, its message names `face_flux` in place of lower relaxation factors, which
 made this growth faster (ADR 1377).
 
+**SV313** (warning, `solver`, path and fix `solver.simplec_wall_compensation = true`; ADR 1539) needs a built simulation, like SV306. It concerns steady `simplec` whose body force pushes against a face of prescribed velocity, and estimates
+[the false flow beside it](#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539); it warns from 1 % of the largest speed. Before the run it knows `physics.body_force` and the buoyancy of the start temperature; a run looks once
+more at its end, with every force and the flow it has then.
+
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
@@ -3637,6 +3651,10 @@ ADR 0056 at 2.5e-5 s was 1e-11. The default is unchanged.
 A cavity that reaches an open outlet takes in its own vapour when the flow turns back there, because the phase fraction of
 the inflow is that of the cell behind the face. The light cells are then accelerated without limit. In the library
 `VofSettings::open_inflow_alpha = Some(1.0)` lets liquid (phase 1) in instead (ADR 1525). The default is unchanged.
+
+The phase fraction is transported in advective form, momentum in conservative form. So a condensing cell is sped up and an
+evaporating one braked, by about `div(phi) dt` a step, without any force. In the library
+`VofSettings::cavitation_momentum_balance = true` takes this off (ADR 1542). The default is unchanged.
 
 Run time. For a cavitating venturi set `multiphase.pressure_amg = "off"` (`VofSettings::amg_pressure = false` in the library). The slope of the source makes the multigrid
 hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s

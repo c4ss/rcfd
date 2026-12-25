@@ -204,6 +204,11 @@ pub struct SimpleSettings {
     /// that is thin between two symmetry planes. It takes the place of [`SimpleSolver::component_diag_correction`]; not with a face jump
     /// or an immersed solid. Off by default (bit-identical).
     pub per_component_rau: bool,
+    /// `simplec` with a body force (F-1419, ADR 1539): the pressure gradient on faces of prescribed normal velocity is the force
+    /// itself, and their flux gets the compensation `(rAtU - rAU) f_n |S|` that internal faces have, so that the wall cells feel the
+    /// whole wall pressure and the fixed point is that of `simple`. `false` (default) takes `rAU/rAtU` of the force, lagged, and keeps
+    /// a false flow beside the walls. No effect with `simple` or with `wall_pressure_trapezoid`.
+    pub simplec_wall_compensation: bool,
 }
 
 impl SimpleSettings {
@@ -237,6 +242,7 @@ impl SimpleSettings {
             rounded_symmetry: false,
             component_diagonal: false,
             per_component_rau: false,
+            simplec_wall_compensation: false,
         }
     }
 }
@@ -893,6 +899,8 @@ impl SimpleSolver {
                 Some(tot)
             }
         };
+        let wall_compensation =
+            s.simplec_wall_compensation && s.coupling == Coupling::Simplec && !self.wall_pressure_trapezoid;
         let mut pbc = pressure_bc(&g, &self.u, &self.p);
         let mut wall_prev = self.wall_grad.clone();
         if let Some(bf) = &body {
@@ -903,7 +911,9 @@ impl SimpleSolver {
             for i in 0..pbc.coeffs.len() {
                 if pbc.fixed_u[i] && pbc.coupled[i].is_none() {
                     let f = n_int + i;
-                    let ratio = if s.per_component_rau {
+                    let ratio = if wall_compensation {
+                        1.0
+                    } else if s.per_component_rau {
                         self.own_ratio.get(i).copied().unwrap_or(1.0)
                     } else {
                         self.body_ratio.get(mesh.owner()[f]).copied().unwrap_or(1.0)
@@ -1328,6 +1338,16 @@ impl SimpleSolver {
                     let c = mesh.owner()[f];
                     let dr = own_dr.map_or(r_au[c] - r_atu[c], |d| -d[f]);
                     phi_hby_a[f] -= dr * wall_prev[i] * vec3::norm(sf[f]);
+                }
+            }
+        }
+        if let Some(bf) = body.as_ref().filter(|_| wall_compensation) {
+            // ADR 1539: the wall gradient is f_n, so the wall flux needs rAtU f_n |S| to stay zero
+            for i in 0..pbc.coeffs.len() {
+                let f = n_int + i;
+                if pbc.fixed_u[i] && pbc.coupled[i].is_none() && !g.empty[f] {
+                    let c = mesh.owner()[f];
+                    phi_hby_a[f] += own_dr.map_or(r_atu[c] - r_au[c], |d| d[f]) * bf.face[f];
                 }
             }
         }

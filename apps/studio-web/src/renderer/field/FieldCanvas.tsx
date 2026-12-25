@@ -18,7 +18,7 @@
 // ADR 0801 Addendum 22: the camera is ./camera.ts's controller (Unity's scene view: right button to look and fly, middle
 // to pan, Alt and left to orbit about the point under the cursor, the wheel toward the cursor), in place of three's
 // OrbitControls; a 2D case (`thin`) is drawn by an orthographic camera straight along its thin axis, pan and zoom only.
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three/webgpu';
 import { attribute, dot, float, floor, positionWorld, texture, uniform, varying, vec2, vec3 } from 'three/tsl';
@@ -31,7 +31,8 @@ import type { EngineCut, EngineIso } from './glb.js';
 import { bounds, cornerPositions, cornerScalars, cornerScalarsOf, gridEdges } from './surface.js';
 import { drawOnDemand } from '../ui/onDemand.js';
 import { keepQueue } from '../ui/keepQueue.js';
-import { FLY_KEYS, ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, cameraAttributes, flyMove, type Axis, type Vec3 } from './camera.js';
+import { ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, cameraAttributes, type Axis, type Vec3 } from './camera.js';
+import { attachControls } from './controls.js';
 import type { PreparedSurface } from './prepare.js';
 import type { SharedCamera } from './sharedCamera.js';
 
@@ -134,10 +135,12 @@ export interface FieldCanvasProps {
    * resets to it, and follows the others' (absent: the view keeps its own camera, as before).
    */
   readonly shared?: SharedCamera | null | undefined;
+  /** F-1421 (ADR 1533): what is drawn on this canvas in place of the field view (the window of a scene). */
+  readonly children?: ReactNode;
 }
 
 /** A colour of tokens.ts written to the canvas unchanged (the output does no colour space conversion). */
-function raw(hex: string): THREE.Color {
+export function raw(hex: string): THREE.Color {
   const n = Number.parseInt(hex.slice(1), 16);
   return new THREE.Color().setRGB(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, THREE.LinearSRGBColorSpace);
 }
@@ -151,7 +154,7 @@ function gpuQueue(r: THREE.WebGPURenderer): { onSubmittedWorkDone(): Promise<voi
 }
 
 /** Resolves when the GPU has finished the work submitted so far: the queue on WebGPU, a fence polled per frame on WebGL 2. */
-async function finished(r: THREE.WebGPURenderer): Promise<void> {
+export async function finished(r: THREE.WebGPURenderer): Promise<void> {
   const q = gpuQueue(r);
   if (q) return q.onSubmittedWorkDone();
   const gl = (r.backend as unknown as { gl?: WebGL2RenderingContext }).gl;
@@ -171,7 +174,7 @@ async function finished(r: THREE.WebGPURenderer): Promise<void> {
 }
 
 /** The table as a 256 x 1 texture: raw bytes, nearest sampling, no colour space, no mipmaps. */
-function lutTexture(): THREE.DataTexture {
+export function lutTexture(): THREE.DataTexture {
   const tex = new THREE.DataTexture(lutBytes(), LUT_SIZE, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.colorSpace = THREE.NoColorSpace;
   tex.magFilter = THREE.NearestFilter;
@@ -182,7 +185,7 @@ function lutTexture(): THREE.DataTexture {
   return tex;
 }
 
-interface Material {
+export interface Material {
   readonly material: THREE.MeshBasicNodeMaterial;
   readonly lo: { value: number };
   readonly inv: { value: number };
@@ -215,7 +218,7 @@ function clipUniforms(): Clip {
  * The TSL material: in the vertex stage k = floor(clamp((scalar - lo) * inv, 0, 1) * 255 + 0.5), passed flat (every
  * corner of a triangle has its cell's value), then the texel at k. `lutIndex` of ./colormap.ts is the same arithmetic.
  */
-function fieldMaterial(lut: THREE.DataTexture): Material {
+export function fieldMaterial(lut: THREE.DataTexture): Material {
   const lo = uniform(0);
   const inv = uniform(1);
   const k = floor(attribute('scalar', 'float').sub(lo).mul(inv).clamp(0, 1).mul(LUT_SIZE - 1).add(0.5));
@@ -230,7 +233,7 @@ function fieldMaterial(lut: THREE.DataTexture): Material {
   return { material, lo: lo as unknown as { value: number }, inv: inv as unknown as { value: number } };
 }
 
-interface SceneProps extends Omit<FieldCanvasProps, 'forceWebGL' | 'onBackend'> {
+interface SceneProps extends Omit<FieldCanvasProps, 'forceWebGL' | 'onBackend' | 'children'> {
   readonly apiRef: Ref<FieldCanvasApi>;
 }
 
@@ -432,157 +435,23 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
   // (Shift faster); the middle button pans; Alt and the left button orbit about the point under the cursor (else the
   // pivot); the wheel dollies toward the point under the cursor; a double-click puts the pivot there. A 2D case pans with
   // the middle or right button and zooms with the wheel. The plain left button is the readout's (FieldViewport).
-  useEffect(() => {
-    const el = renderer.domElement;
-    let drag: { mode: 'look' | 'pan' | 'orbit'; id: number; x: number; y: number } | null = null;
-    const held = new Set<string>();
-    let fast = false;
-    let raf = 0;
-    let last = 0;
-    const ndc = (e: { clientX: number; clientY: number }): [number, number] => {
-      const r = el.getBoundingClientRect();
-      return [((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1, -(((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1)];
-    };
-    const changed = () => {
-      if (!userMoved.current) moved.current(true);
-      apply.current();
-      share.current();
-    };
-    const loop = (t: number) => {
-      raf = 0;
-      if (!drag || drag.mode !== 'look' || held.size === 0) return;
-      const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
-      last = t;
-      if (view.fly(flyMove(held), dt, fast)) changed();
-      raf = requestAnimationFrame(loop);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      fast = e.shiftKey;
-      if (!FLY_KEYS.has(e.code)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!held.has(e.code)) {
-        held.add(e.code);
-        if (!raf) {
-          last = performance.now();
-          raf = requestAnimationFrame(loop);
-        }
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      fast = e.shiftKey;
-      if (!FLY_KEYS.has(e.code)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      held.delete(e.code);
-    };
-    // Q-A22-2 (the maintainer, 2026-11-17): Alt used for an orbit drag does not also move the focus to the window's menu
-    // bar when it is let go. Electron toggles the menu bar on an Alt key-up the page did not handle, so the page handles
-    // (prevents) that one key-up; a plain Alt press and release still reaches the menu.
-    let altDragged = false;
-    const onAlt = (e: KeyboardEvent) => {
-      if (e.key !== 'Alt') return;
-      if (e.type === 'keydown') {
-        if (!e.repeat) altDragged = false;
-      } else if (altDragged) {
-        altDragged = false;
-        e.preventDefault();
-        el.dataset['cameraAltSwallowed'] = String(Number(el.dataset['cameraAltSwallowed'] ?? '0') + 1);
-      }
-    };
-    const endFly = () => {
-      held.clear();
-      cancelAnimationFrame(raf);
-      raf = 0;
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('keyup', onKeyUp, true);
-    };
-    const onDown = (e: PointerEvent) => {
-      if (benching.current || drag) return;
-      let mode: 'look' | 'pan' | 'orbit' | null = null;
-      if (view.ortho) mode = e.button === 1 || e.button === 2 ? 'pan' : null;
-      else if (e.button === 2) mode = 'look';
-      else if (e.button === 1) mode = 'pan';
-      else if (e.button === 0 && e.altKey) mode = 'orbit';
-      if (!mode) return;
-      e.preventDefault();
-      if (mode === 'orbit') {
-        altDragged = true;
-        const p = hitAt.current(...ndc(e));
-        if (p) view.setPivot(p);
-      }
-      drag = { mode, id: e.pointerId, x: e.clientX, y: e.clientY };
-      el.setPointerCapture(e.pointerId);
-      el.dataset['cameraDrag'] = mode;
-      if (mode === 'look') {
-        window.addEventListener('keydown', onKeyDown, true);
-        window.addEventListener('keyup', onKeyUp, true);
-      }
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const dx = e.clientX - drag.x;
-      const dy = e.clientY - drag.y;
-      drag.x = e.clientX;
-      drag.y = e.clientY;
-      if (dx === 0 && dy === 0) return;
-      if (drag.mode === 'look') view.look(dx, dy);
-      else if (drag.mode === 'orbit') view.orbit(dx, dy);
-      else view.pan(dx, dy, el.clientHeight);
-      changed();
-    };
-    const onUp = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-      if (drag.mode === 'look') endFly();
-      drag = null;
-      delete el.dataset['cameraDrag'];
-    };
-    const onWheel = (e: WheelEvent) => {
-      if (benching.current) return;
-      e.preventDefault();
-      const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
-      const [x, y] = ndc(e);
-      view.wheel(px, x, y, hitAt.current(x, y));
-      changed();
-    };
-    const onDouble = (e: MouseEvent) => {
-      if (benching.current || e.button !== 0) return;
-      const p = hitAt.current(...ndc(e));
-      if (!p) return;
-      view.setPivot(p);
-      apply.current();
-      share.current();
-    };
-    const noMenu = (e: Event) => e.preventDefault();
-    // the middle button's autoscroll is the browser's default of its mousedown
-    const noAutoscroll = (e: MouseEvent) => {
-      if (e.button === 1) e.preventDefault();
-    };
-    el.addEventListener('pointerdown', onDown);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
-    el.addEventListener('wheel', onWheel, { passive: false });
-    el.addEventListener('dblclick', onDouble);
-    el.addEventListener('contextmenu', noMenu);
-    el.addEventListener('mousedown', noAutoscroll);
-    window.addEventListener('keydown', onAlt, true);
-    window.addEventListener('keyup', onAlt, true);
-    return () => {
-      endFly();
-      window.removeEventListener('keydown', onAlt, true);
-      window.removeEventListener('keyup', onAlt, true);
-      el.removeEventListener('pointerdown', onDown);
-      el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerup', onUp);
-      el.removeEventListener('pointercancel', onUp);
-      el.removeEventListener('wheel', onWheel);
-      el.removeEventListener('dblclick', onDouble);
-      el.removeEventListener('contextmenu', noMenu);
-      el.removeEventListener('mousedown', noAutoscroll);
-    };
-  }, [renderer, view]);
+  useEffect(
+    () =>
+      attachControls(renderer.domElement, view, {
+        hit: (x, y) => hitAt.current(x, y),
+        changed: () => {
+          if (!userMoved.current) moved.current(true);
+          apply.current();
+          share.current();
+        },
+        pivoted: () => {
+          apply.current();
+          share.current();
+        },
+        busy: () => benching.current,
+      }),
+    [renderer, view],
+  );
 
   // the surface: new geometry, fitted view
   useEffect(() => {
@@ -940,7 +809,7 @@ function Scene({ surface, values, valuesPer = 'cell', range, grid, onMoved, onVi
 }
 
 /** The canvas: WebGPURenderer, initialised before the first frame; WebGL 2 when WebGPU is missing or forced. */
-export const FieldCanvas = forwardRef(function FieldCanvas({ forceWebGL, onBackend, ...rest }: FieldCanvasProps, ref: Ref<FieldCanvasApi>) {
+export const FieldCanvas = forwardRef(function FieldCanvas({ forceWebGL, onBackend, children, ...rest }: FieldCanvasProps, ref: Ref<FieldCanvasApi>) {
   const backend = useRef(onBackend);
   backend.current = onBackend;
   return (
@@ -969,7 +838,7 @@ export const FieldCanvas = forwardRef(function FieldCanvas({ forceWebGL, onBacke
         return renderer;
       }}
     >
-      <Scene {...rest} apiRef={ref} />
+      {children ?? <Scene {...rest} apiRef={ref} />}
     </Canvas>
   );
 });
