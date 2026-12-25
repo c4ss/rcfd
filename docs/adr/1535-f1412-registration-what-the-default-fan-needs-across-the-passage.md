@@ -131,3 +131,15 @@ Validation; another flow, fan or outlet; a changed default mesh recipe, which wo
 ## Open questions
 
 None now. The one question in the size line is the recipe, if (c) finds a mesh.
+
+## Amendment 1 (2026-12-24, before any code was committed and before any run): the lead's order, parts of a run, one check more
+
+1. **The lead's word.** Stages 0 and 1 start when batch 20 has landed and the lead says so. **After stage 1 I stop and report**, before stages 2 and 3, because the item may then end with another question than the registered one. The decision rule stays: if stages 2 and 3 are not made, (a) and (b) are open and the item is partial, unless the lead changes the item.
+2. **Every run saves its state**, its table and restart file, every 500 iterations and at its end. A later part reads both and goes on; the criterion sees one table. A settled run can also be made longer that way, instead of being made again.
+3. One check more, since the reader of the flow behind the blade is written out again here:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| P6 | the cut with a plane on the mesh P0 for n\* 28, 5 mm behind the blade and 5 mm before the outlet: its area against the annulus; the mean radius of a uniform flow against `2/3 (b^3 - a^3)/(b^2 - a^2)`; a flow that falls with the radius has a smaller one | `<= 2 %`; `<= 1 %`; smaller by more than 1 mm | ADR 1501, W4; closed form; as said | 0.05 %; 0.2 %; 4 mm | 40; 5; 4 | code verification |
+
+P6 stays in the suite. The hosted job also reads the answers to (a), (b) and (c) from the result files with the rules that P4 tests, so that no answer is worked out by hand.
