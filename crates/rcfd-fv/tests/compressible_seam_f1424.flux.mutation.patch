@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test compressible_seam_f1424 c1_one_passage_is_the_full_circle
+diff --git a/crates/rcfd-fv/src/compressible.rs b/crates/rcfd-fv/src/compressible.rs
+index 89bd2c54c..1c1efe009 100644
+--- a/crates/rcfd-fv/src/compressible.rs
++++ b/crates/rcfd-fv/src/compressible.rs
+@@ -1264,7 +1264,7 @@ impl CompressibleSolver {
+                 (pl, pr) = reconstruct(lim, [&pl, &pr], [slope(&gr[o], self.geom.delta[s.f]), there]);
+             }
+             let flux = self.face_flux(&pl, &pr, n, wn.map_or(0.0, |w| w[s.f]));
+-            let across = turned_components(&s.to_g, flux);
++            let across = flux;
+             for k in 0..5 {
+                 res[o][k] -= flux[k] * a;
+                 res[q][k] += across[k] * a;

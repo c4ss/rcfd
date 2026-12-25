@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test compressible_seam_f1424 c1_one_passage_is_the_full_circle
+diff --git a/crates/rcfd-fv/src/compressible.rs b/crates/rcfd-fv/src/compressible.rs
+index 89bd2c54c..40a79cd4e 100644
+--- a/crates/rcfd-fv/src/compressible.rs
++++ b/crates/rcfd-fv/src/compressible.rs
+@@ -1143,7 +1143,8 @@ impl CompressibleSolver {
+         for s in &self.seam {
+             // F-1424 (ADR 1540 DR3): beside a seam face stands the partner cell, turned into the frame of the face
+             for (f, g, r) in [(s.f, s.g, &s.to_f), (s.g, s.f, &s.to_g)] {
+-                bface[f - n_int] = turned(r, &prim[own[g]]);
++                let _ = (r, turned);
++                bface[f - n_int] = prim[own[g]];
+             }
+         }
+         for f in n_int..mesh.n_faces() {

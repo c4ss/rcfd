@@ -1923,10 +1923,24 @@ incompressible zone:
   turns or stands still with the same result. No setting gives the walls a speed.
 * Open patches, the patches of a mixing plane and the interface to other cells must be surfaces of revolution.
 * Refused: `compressible.mode = "transient"` (at `compressible.mrf`), `cyclic_seams = true`, a `sponge_form` and
-  `compressible_bc = "mass_spring_damper"` on any patch, a `field` register as the zone. The solver has no periodic patches, so
-  a blade row is meshed over the full circle.
+  `compressible_bc = "mass_spring_damper"` on any patch, a `field` register as the zone.
+* A pair of rotationally periodic patches in the zone turns with it, without a key (F-1424, ADR 1540): the pair must turn about
+  the axis of the zone, with both sides in it. One blade passage then stands for the row; see below.
 * Along a streamline of the zone the rothalpy `H - omega r u_theta` is constant (Wu 1952, eq. (9)). With
   `compressible.mixing_plane` the zone can end at a mixing plane, and the swirl of the row passes to the next one.
+
+Rotationally periodic patches on the compressible solver (F-1424, ADR 1540): a rotational pair of the mesh (generator
+`annulus_3d_sector`, or `mesh.periodic_pairs` with `type = "rotational"`) is coupled as an inner face, in steady and transient
+runs, with and without an `mrf` zone or a mixing plane. Its patches keep `compressible_bc = "auto"`.
+
+* With `reconstruction = "first_order"` one passage gives the full circle cell by cell. A limited reconstruction acts on the
+  Cartesian velocity components, so there this holds for passages of 90 and 180 degrees only; at another angle the two
+  differ, as the passages of the circle differ among themselves; the size of that in a real row is not measured.
+* The two sides of a mixing plane must cover the same angle, as their band areas are compared.
+* Values at open patches (`velocity_value`, `flow_direction`, a far field) are taken as given: one that is not along the axis does
+  not repeat from passage to passage. This is not checked.
+* Refused: a translational pair (at `mesh`), a condition or a sponge on a periodic patch, a sponge or a `mass_spring_damper`
+  wall anywhere beside a pair, `dynamic_mesh`, a periodic patch as a side of the mixing plane.
 
 Not validated: any pump or turbine benchmark, turbulence models or the energy equation with an MRF zone. The checks are in
 ADR 0008 and `crates/rcfd-api/tests/mrf.rs`.
