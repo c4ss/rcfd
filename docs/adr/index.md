@@ -51,7 +51,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1414](1414-f1332-registration-sv306-from-the-growth-of-the-pressure-mode.md) | F-1332 registration: SV306 from the growth of the pressure mode itself |  |  | 3 | F-1332 | partial |
 | [1419](1419-f1345-registration-a-set-up-warning-for-one-uniform-outlet-pressure-behind-a-rotor.md) | F-1345 registration: a set-up warning for one uniform pressure across the outlet of a rotor with swirl | REGISTERED | 2026-12-23 | 1 | F-1345 | done |
 | [1421](1421-f1346-registration-the-pressure-mode-near-the-steep-faces-and-a-notice-during-the-run.md) | F-1346 registration: the pressure mode near the steep faces, and a notice during the run |  |  | 3 | F-1346 | done |
-| [1423](1423-f1344-registration-a-pressure-rise-of-the-computer-fan-independent-of-the-mesh.md) | F-1344 registration: a pressure rise of the 120 mm fan that does not depend on the mesh | REGISTERED | 2026-12-23 | 3 | F-1344 | partial |
+| [1423](1423-f1344-registration-a-pressure-rise-of-the-computer-fan-independent-of-the-mesh.md) | F-1344 registration: a pressure rise of the 120 mm fan that does not depend on the mesh | REGISTERED | 2026-12-23 | 4 | F-1344 | partial |
 | [1426](1426-f1350-registration-an-unsettled-run-names-one-outlet-pressure-behind-a-rotor.md) | F-1350 registration: a steady run with a rotor that does not settle names one outlet pressure as a possible cause | REGISTERED | 2026-12-23 | 2 | F-1350 | done |
 | [1427](1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md) | F-1351 registration: does the pressure rise of the small 120 mm fan converge on a family of similar meshes? | REGISTERED | 2026-12-24 | 1 | F-1351 | done |
 | [1430](1430-f1352-registration-a-transient-poisson-scalar-without-a-fixed-value-keeps-its-mean.md) | F-1352 registration: a transient Poisson scalar without a fixed value keeps its mean | REGISTERED | 2026-12-23 | 1 | F-1352 | partial |
@@ -167,7 +167,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 | [1542](1542-f1425-registration-momentum-of-a-cavitating-cell-without-the-mass-imbalance.md) | F-1425 registration: the momentum of a cavitating cell without the mass imbalance of the advective transport | REGISTERED | 2026-12-25 | 1 | F-1425 | done |
 
-## Moving meshes, rotors and coupling (175)
+## Moving meshes, rotors and coupling (176)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -345,6 +345,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1505](1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md) | F-1397 registration: a case key for the old-difference term of periodic faces | REGISTERED | 2026-12-24 | 2 | F-1397 | done |
 | [1508](1508-f1399-registration-the-own-frame-fringe-start-on-a-non-linear-flow.md) | F-1399 registration: the own-frame fringe start on a non-linear flow, with the other options, and the rest of F-369's error | REGISTERED | 2026-12-24 | 1 | F-1399 | done |
 | [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | done |
+| [1535](1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md) | F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent | REGISTERED | 2026-12-24 | 2 | F-1412 | partial |
 | [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | done |
 
 ## Structural solver (423)
@@ -1114,11 +1115,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1463](1463-f1372-registration-an-escape-right-after-a-number-was-pressed.md) | F-1372 registration: an Escape right after a number was pressed | REGISTERED | 2026-12-24 | 1 | F-1372 | done |
 | [1472](1472-f1381-registration-overlay-first-key.md) | F-1381 registration: no overlay of the Studio loses a key pressed right after it opens | REGISTERED | 2026-12-24 | 2 | F-1381 | done |
 | [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 3 | F-1382 | partial |
-| [1485](1485-f1385-registration-close-question.md) | F-1385 registration: no window closes over unsaved work without a question | REGISTERED | 2026-12-24 | 1 | F-1385 | done |
+| [1485](1485-f1385-registration-close-question.md) | F-1385 registration: no window closes over unsaved work without a question | REGISTERED | 2026-12-24 | 2 | F-1385 | done |
 | [1495](1495-f1389-registration-field-device-let-go.md) | F-1389 registration: a field view that has been left lets its graphics device go | REGISTERED | 2026-12-24 | 1 | F-1389 | done |
-| [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 2 | F-1402 | done |
+| [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 3 | F-1402 | done |
 | [1515](1515-f1403-registration-stop-run-shown.md) | F-1403 registration: why a stop takes twice as long to be shown | REGISTERED | 2026-12-24 | 2 | F-1403 | partial |
-| [1533](1533-f1421-registration-named-windows-each-with-one-scene.md) | F-1421 registration: named windows, each with one scene | REGISTERED | 2026-12-25 | 1 | F-1421 | todo |
+| [1533](1533-f1421-registration-named-windows-each-with-one-scene.md) | F-1421 registration: named windows, each with one scene | REGISTERED | 2026-12-25 | 1 | F-1421 | done |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -1126,7 +1127,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (140)
+## Quality, docs and validation (141)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1233,7 +1234,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1236](1236-f1219-registration-a-data-file-under-a-crate-selects-its-readers-and-a-pin-only-workflow-change-selects-no-rust-test.md) | F-1219 registration: a file under a crate that is no Rust source selects the binaries that read it, and a workflow change that only moves an action's pin selects no Rust test | REGISTERED | 2026-12-18 | 1 | F-1219 | done |
 | [1240](1240-f1196-registration-the-job-that-applies-merged-proposals.md) | F-1196 registration: the job that applies merged roadmap proposals on main | REGISTERED | 2026-12-18 | 1 | F-1196 | partial |
 | [1244](1244-f1239-registration-studio-flaky-tests.md) | F-1239 registration: the intermittently failing Studio Playwright tests | REGISTERED | 2026-12-20 | 10 | F-1239 | partial |
-| [1245](1245-f1240-registration-skip-check-on-real-reports.md) | F-1240 registration: the step "no test skipped but the registered ones" on real Playwright reports | REGISTERED | 2026-12-20 | 2 | F-1240 | partial |
+| [1245](1245-f1240-registration-skip-check-on-real-reports.md) | F-1240 registration: the step "no test skipped but the registered ones" on real Playwright reports | REGISTERED | 2026-12-20 | 4 | F-1240 | partial |
 | [1246](1246-f1241-registration-studio-linux-docker-failing-tests.md) | F-1241 registration: the tests that fail in the workflow "Studio Linux test (Docker)" | REGISTERED | 2026-12-20 | 1 | F-1241 | partial |
 | [1247](1247-f1242-registration-the-two-stale-mutation-patches-and-the-check-that-every-patch-applies.md) | F-1242 registration: the two stale mutation patches and the check that every patch applies | REGISTERED | 2026-12-20 | 1 | F-1242 | done |
 | [1248](1248-f1243-registration-intermittent-d1b-and-t3.md) | F-1243 registration: the intermittent failures of test_gate_selection_f1186 d1b and analysis_setup_f1123 t3 | REGISTERED | 2026-12-20 | 2 | F-1243 | partial |
@@ -1270,6 +1271,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1518](1518-f1406-registration-a-planted-fault-counts-only-when-its-own-test-failed.md) | F-1406 registration: a planted fault counts only when its own test failed | REGISTERED | 2026-12-24 | 2 | F-1406 | done |
 | [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 3 | F-1407 | done |
 | [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 | F-1418 | done |
+| [1545](1545-f1239-registration-a-following-panels-store-read-is-its-own.md) | F-1239 registration: a following panel's read of its store is its own | REGISTERED | 2026-12-25 | 1 | F-1239 | partial |
 
 ## Records with no item in the file name (284)
 
