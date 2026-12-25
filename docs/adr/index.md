@@ -90,7 +90,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1486](1486-f1218-registration-causes-of-the-decaying-turbulence-miss.md) | F-1218 registration: causes of the ADR 1182 miss of decaying isotropic turbulence | REGISTERED | 2026-12-24 | 1 | F-1218 | partial |
 | [1502](1502-f1395-registration-why-the-les-of-decaying-turbulence-loses-energy-too-fast.md) | F-1395 registration: why the LES of decaying isotropic turbulence loses energy too fast | REGISTERED | 2026-12-24 | 1 | F-1395 | partial |
 | [1530](1530-f1396-registration-the-nutilde-residual-that-stalls-at-15-degrees.md) | F-1396 registration: the nuTilde residual that stalls at 15 degrees with the exact destruction derivative | REGISTERED | 2026-12-24 | 1 | F-1396 | done |
-| [1534](1534-f1340-registration-a-runaway-is-said-wherever-the-end-is-read.md) | F-1340 registration: a runaway is said wherever the end of a run is read | REGISTERED | 2026-12-25 | 0 | F-1340 | partial |
+| [1534](1534-f1340-registration-a-runaway-is-said-wherever-the-end-is-read.md) | F-1340 registration: a runaway is said wherever the end of a run is read | REGISTERED | 2026-12-25 | 1 | F-1340 | partial |
 
 ## Heat, materials and chemistry (9)
 

@@ -44,6 +44,7 @@ test('W1 a run of a project', () => {
     const row = ended('finished', finish, { turbulence_runaway: record });
     expect(runs.shownState(row)).toBe('finished');
     expect(runs.badEndMark(row)).toBe('Finished, ran away');
+    expect(runs.ranAwayMark(row)).toBe('Finished, ran away');
     expect(runs.badEndWhy(row)).toBe(`Ran away: ${MESSAGE}`);
     expect(runs.result(row).note).toBe(`Ran away: ${MESSAGE}`);
     const band = bands.bandOf(row, 30, 400, false);
@@ -61,7 +62,8 @@ test('W1 every other run reads as before', () => {
     expect(runs.result(row).note).not.toContain('Ran away');
     expect('why' in bands.bandOf(row, 30, 400, false)).toBe(false);
   }
-  // a failed run keeps its own end
+  // a failed run keeps its own end, and in the Runs view, whose note says why, its own word
+  expect(runs.ranAwayMark(ended('failed', 'diverged', { turbulence_runaway: record }))).toBeUndefined();
   expect(runs.badEndWhy(ended('failed', 'diverged', { turbulence_runaway: record }))).toBe('Diverged: end time reached');
   expect(runs.badEndMark(ended('failed', 'failed', { turbulence_runaway: record }))).toBeUndefined();
 });

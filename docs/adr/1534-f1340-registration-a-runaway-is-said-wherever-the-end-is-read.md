@@ -102,3 +102,53 @@ The second half of row R1 failed in the hosted runs 51701121652 and 51702456813:
 **D3 now**: `U` in the reference of a stress is the largest speed seen **before** the step just taken; at the first step, where there is none, that of the step. The limit can only become lower by this. The other quantities keep the reference of ADR 1415: they act on the flow through the viscosity.
 
 **R2 is run again** with a stricter reference, the speed at the first update of each model and never raised, which no form of D3 can be below. Limit and estimate stay: 1, and below 1e-3. One planted fault more: **MI**, the stresses take the speed of the step itself: R1.
+
+## Addendum 1 (2026-12-25): results
+
+Pull request 446. Hosted runs, by number: Ubuntu 51701121652, 51702456813, 51704701516 (numbers printed); Windows 51703931195; R2 51701885734 and, after amendment 2, 51703930673.
+
+| Id | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| O1 | the record in outcome, event, summary; 0 and 5 | the same record in all three: omega 2.553e10 at step 23 (limit 1.819e6), 1.542e12 at iteration 3 (limit 1.311e6); `finished` 0, `not_converged` 5 | met |
+| O2 | nothing said; 0 and 5 | nothing; 0 and 5 | met |
+| S1 | the record at each of three ways to run; controls without | as stated; `converged` false, false, true, false | met |
+| T1 | the message at the point that ran away only; `ok` and 0 | as stated | met |
+| C1 | the first `stage_finish` and `chain_finish` with `stage`; code 0 | as stated; none in the control | met |
+| P1 | a warning names the point; codes as today | `warning: point 0: omega has run away ...` once in each; 0 and 0 | met |
+| M1 | the record for the first run only | as stated in all four tools | met |
+| Y1 | the record; `None` without | as stated | met |
+| R1 | found above the limit, not below; named at the next step | 48 cases as stated. In the run: missed at first (amendment 2), then `Rxx` 3.499e19 at step 4 against 2.0e3 | met after amendment 2 |
+| R2 | no value above 1 | 6.0e-4 the largest of nine tests, all finite; the same with the stricter reference | met |
+| L | recorded | 60 steps, 24 of 3480 cells at the floor, largest omega 167.1; nothing said | recorded |
+| W1, B, mutations | 0 failed; each caught | run by the checks of pull request 446 (deviation 7) | open when this was written; the result stands in the pull request |
+| Q | clean | rustfmt, clippy and `process_report.py --check` clean; all 712 tracked patches apply | met |
+
+**What each reader says now of a transient run that ran away** (before: the table of clause (a)). Unchanged by D2: exit code 0, `finished`, `ok`. New: the record in `RunOutcome`, `run.headless`, `summarize_stream`, `read_status_stream`, `run.status`, `run.wait`, the `finished` event, `session.list`, `run_status`, `wait_run`, `list_runs`, `compare_runs`, `stage_finish`, `chain_finish`, `RunResult`; the sentence in the tables of studies, maps and design studies; "ran away" in the Studio. `converged` of a session is `false`.
+
+**Deviations.** (1) Amendment 2. (2) R1's run plants `Rxy`; the model makes `Rxx` of it within the step, and the watch names the first stress outside, so the test accepts any of the six. (3) The first draft of two tests gave the words of a study under `values` in place of `strings` and failed before any run. (4) The first form of the code moved the context of four committed mutation patches (F-1340, F-1357, two of F-1369); the code was arranged anew, no patch was edited. (5) In the measuring copy, on Ubuntu, `f286_default_bits` fails in three rows without the stress model; on Windows, where its values were recorded, it passes on this branch (51703931195). (6) The warning a chain prints on the command line and the message of a candidate of a design study run by the tools have no test of their own. (7) The first run of the pull request's checks (51705481305) failed in one existing test, `apps/studio-web/tests/e2e/diverged-f1367.spec.ts` P2, on both systems: the Runs view called a diverged run "Failed, diverged", where main says "Failed" with the reason beside it. This was a slip of this branch: the new word was meant for a finished run that ran away. The code is corrected, the test is not touched; compared with main, the project's home, the run list and bands of the workspace, the settings page and the lists of sessions and runs say of a diverged run what they said.
+
+**R2 is no proof for flows with strong shear**: the nine tests are small, and in eight the largest value is the start itself.
+
+Size (actual): partial; 0; 2 amendments; 1; not measured
+
+Decision by the rule: this part is done, the item stays **partial** for the exit code.
+
+## Open questions for the maintainer
+
+**1. Should a run that ran away end with exit code 6 by default?** Today it ends with 0, or with 5 when it is steady and at its cap.
+
+- **(a) Yes: make `turbulence.stop_on_runaway = true` the default (recommended).** The run stops at that step with state `diverged`, code 6, `ok: false`. For scripts: one that stops on a code other than 0 stops here, where today it goes on with wrong numbers; one that accepts 5 must decide about 6. A project run is `failed` in place of `finished`; a study point is `failed` and the study ends with 6; a map ends with 5; a design study rejects the candidate; a chain stops at that stage. Runs in range do not change. Existing tests to change: `r1`, `r5` and `r6` of `crates/rcfd-api/tests/turbulence_range_f1340.rs`, which pin `finished` with 0, a finished session and `not_converged` with 5, and the rows of ADR 1534 that pin the same; `docs/run-control.md`. Whoever wants the old behaviour sets the key to `false`.
+- (b) Only the code at the end changes to 6, and the run goes on to its end. The same tests change, and the time after the runaway is spent for numbers that are no solution.
+- (c) As it is: the record says it, and a script must look for `turbulence_runaway` or set the key.
+
+Why (a): the limit is 1000 times what the case explains, and the largest value in the tests with a turbulence model was 0.0019 of it (ADR 1415), so a false stop is unlikely, and code 0 for numbers that are not a solution is the more costly error.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-1340: partial.
+
+> ADR 1534, 2026-12-25, partial: a run whose turbulence quantities ran away says so wherever its end is read. The record turbulence_runaway is in the run outcome, the summary of a stream, sessions (converged is false then), the lists of sessions and runs, run_status, wait_run, compare_runs, the closing events of a chain and Python's RunResult; the tables of a study, a map and a design study have its sentence, and the Studio says ran away. A run in range has no such member. The Reynolds stresses have a limit, 1000 times 2 max(k of the start, U^2) with U before the step; the largest value in the nine committed tests that sweep the model is 6.0e-4 of it. State and exit code stay; the question whether a runaway should end with code 6 by default is with the maintainer.
+
+> Gap: A run that ran away still ends with exit code 0 (state finished; 5 for a steady run at its cap) and ok = true unless turbulence.stop_on_runaway is set; its record says it, the code does not, and studies and design searches still use its numbers. Low values have no limit. A run restarted by hand from the file of a run that ran away says nothing. linear_upwind for the turbulence has no limiter of its own; its accuracy against tvd_van_leer on the finest mesh of row A is not known.
+
+> No follow-ups.

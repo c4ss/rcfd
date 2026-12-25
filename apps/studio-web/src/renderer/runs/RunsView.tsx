@@ -21,8 +21,8 @@ import {
   filterRows,
   result,
   runRows,
-  badEndMark,
   divergedWhy,
+  ranAwayMark,
   ranAwayWhy,
   shownState,
   sortRows,
@@ -212,7 +212,7 @@ function StateCell({ store, run, faded }: { store: RowStore; run: string; faded:
   const s = shownState(row);
   return (
     <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>
-      {s ? <StateMark state={s} label={badEndMark(row)} faded={faded} quiet /> : <span className="ui-state rv-state-word">{unknownWord(row.state)}</span>}
+      {s ? <StateMark state={s} label={ranAwayMark(row)} faded={faded} quiet /> : <span className="ui-state rv-state-word">{unknownWord(row.state)}</span>}
     </span>
   );
 }
@@ -365,7 +365,7 @@ function SelectedRun({
         <h2 id="rv-run-title" className="rv-run-title" data-words="data">
           {caseName(row.case) || 'case not recorded'}
         </h2>
-        <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} label={badEndMark(row)} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
+        <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} label={ranAwayMark(row)} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
         <span className="rv-id" data-words="data">
           <Provenance runOpener subject={{ kind: 'run', run: row.id }}>
             {row.id}
