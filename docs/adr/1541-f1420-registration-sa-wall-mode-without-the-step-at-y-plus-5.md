@@ -128,3 +128,23 @@ The two runs have the same discrete equations (row C4), and A2 ends in a solutio
 | D3 | A2 to its end, then `lagged` from that state, 2000 iterations | does `lagged` leave the solution? |
 
 The hypothesis holds if D2 converges or D3 leaves the solution, and the cell of D1 is not a cell that goes in and out of the band. D3 uses the live change of the turbulence settings, which starts the new model from the eddy viscosity of the old one.
+
+### Result of the three runs (hosted run 51741863301), and the hypothesis
+
+| Id | Result |
+|---|---|
+| D1 | cell 147, a wall cell, has the largest change in 400 of 400 iterations; the changes alternate between 3.0509e-3 and 3.0417e-3 without decay; its y+ stays between 8.899934 and 8.900015, weight 0.383. No wall cell crosses y+ 5 or 30 |
+| D2 | converged in 2064 iterations, cl_eff 1.493224060 |
+| D3 | `lagged` leaves the converged state and ends in the cycle of D1, in the same cell |
+
+The hypothesis holds: the iteration is at fault, not the equations, and no cell goes in or out of the band. But the wall switch has a share in it that the hypothesis left out. With `step` cell 147 is fixed and has no equation that could cycle. `blend` gives every wall cell of the band its own equation back, and with it the two-step cycle of the lagged destruction.
+
+## Amendment 4 (2026-12-25, before the runs that judge it): the linearisation in the band
+
+**D3, extended.** A wall cell with a tie always takes the addition of `destruction = "newton"` (ADR 1484), whatever the key `sa.destruction` says. The addition stands on the diagonal and, times the present value, on the right side, so it cancels at convergence: the settled answer is the same and only the way to it changes. K keeps the diagonal without it (amendment 1). Cells without a tie, and so every case with `step`, are not touched.
+
+**What this makes of the rows.** No limit moves. A1 is run again and judged as registered; its miss with the code of amendments 1 and 2 stands in the record. A2 and P1 use `newton` everywhere, where this changes no operation; A2 is run again and has to print the same digits, and P1 is then not run again. The fast rows are run again. In C4 the tied cell now has the same linearisation in all four runs, so C4 tests the relaxation there and the linearisation only in the other cells. **V2** therefore becomes: the tie is divided by the relaxation factor; C4 must fail.
+
+**Estimate.** The cycle of cell 147 ends. Whether another cell then cycles with `lagged` is not known: ADR 1484 saw such cycles away from the wall. If one does, A1 stays missed and the advice is `newton`.
+
+The test that printed D1 to D3 is removed, because the code it measured is replaced; it is in the commit before this one.
