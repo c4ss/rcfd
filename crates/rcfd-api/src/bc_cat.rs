@@ -704,6 +704,24 @@ impl Catalogue {
         }
     }
 
+    /// Set the conditions of `p` that go with a restored state (ADR 1553 D1): the pressures of the last refresh where the state holds
+    /// them, else those of the rule of [`refresh`](Self::refresh) from the restored fields. The state and `u` stay as they are.
+    pub fn show_restored(&self, geom: &FvGeometry, u: &VectorField, p: &mut ScalarField, phi: &[f64]) {
+        self.clone().refresh(geom, &mut u.clone(), p, phi);
+        for e in &self.entries {
+            let held: Box<dyn Bc> = match &e.spec {
+                Spec::Vent { p_old: Some(v), .. }
+                | Spec::TotalIn { p_old: Some(v), .. }
+                | Spec::Radial { p_old: Some(v), .. } => {
+                    Box::new(FixedValue(Profile::PerFace(v.iter().map(|&x| [x, 0.0, 0.0]).collect())))
+                }
+                Spec::Target { p_t, .. } => Box::new(FixedValue::scalar(*p_t)),
+                _ => continue,
+            };
+            let _ = p.set_bc(geom, &e.data.name, held);
+        }
+    }
+
     /// Rebuild the flow-dependent conditions from the lagged face flux `phi`, the velocity and the pressure; sets the
     /// boundary conditions of every catalogue patch on `u` and `p`.
     pub fn refresh(&mut self, geom: &FvGeometry, u: &mut VectorField, p: &mut ScalarField, phi: &[f64]) {
