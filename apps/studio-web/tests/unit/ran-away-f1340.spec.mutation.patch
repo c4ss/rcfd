@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/ran-away-f1340.spec.ts --project=unit --grep "a run of a project"
+diff --git a/apps/studio-web/src/renderer/runs/model.ts b/apps/studio-web/src/renderer/runs/model.ts
+index e1699b534..2df415060 100644
+--- a/apps/studio-web/src/renderer/runs/model.ts
++++ b/apps/studio-web/src/renderer/runs/model.ts
+@@ -55,7 +55,7 @@ export function shownState(row: Pick<RunRow, 'state' | 'detail'>): MarkState | n
+     case 'cancelled':
+       return row.state;
+     case 'finished':
+-      return row.detail?.finish?.state === 'converged' && row.detail.ranAway === undefined ? 'converged' : 'finished';
++      return row.detail?.finish?.state === 'converged' ? 'converged' : 'finished';
+     default:
+       return null;
+   }

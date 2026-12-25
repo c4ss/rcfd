@@ -82,15 +82,22 @@ pub struct RunOutcome {
     pub reason: String,
     /// Wall-clock seconds of this launch.
     pub elapsed_s: f64,
+    /// The first turbulence quantity that left its range (ADR 1534): the numbers are then not a solution, whatever the state
+    /// and the exit code say. `None` for a run in range.
+    pub turbulence_runaway: Option<crate::turbulence_range::Runaway>,
 }
 
 impl RunOutcome {
     /// The outcome as the body of the `finish` event.
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut v = json!({
             "state": self.state, "exit_code": self.exit_code, "iterations": self.iterations,
             "time": self.time, "reason": self.reason, "elapsed_s": self.elapsed_s,
-        })
+        });
+        if let Some(r) = &self.turbulence_runaway {
+            v["turbulence_runaway"] = r.to_json();
+        }
+        v
     }
 }
 
@@ -412,6 +419,7 @@ pub fn drive(
             time: g.time(),
             reason,
             elapsed_s: t0.elapsed().as_secs_f64(),
+            turbulence_runaway: g.turbulence_runaway().cloned(),
         }
     };
     let save = |seq: &mut u64, sink: &mut dyn FnMut(&Value), why: &str| {
@@ -682,11 +690,10 @@ pub fn drive(
         outcome.reason = format!("{}; {}", outcome.reason, g.message(true));
     }
     // F-1340, ADR 1415 D3: likewise a run whose turbulence quantities ran away; one that ends with its own message keeps it
-    let runaway = lock_sim(sim).turbulence_runaway().cloned();
-    if let Some(r) = runaway
-        .as_ref()
-        .filter(|_| !matches!(outcome.state, "diverged" | "failed"))
-    {
+    if let (Some(r), false) = (
+        &outcome.turbulence_runaway,
+        matches!(outcome.state, "diverged" | "failed"),
+    ) {
         outcome.reason = format!("{}; {}", outcome.reason, r.message());
     }
     // F-1350, ADR 1426: a run that has not settled names one outlet pressure behind a rotor as a possible cause
@@ -721,9 +728,6 @@ pub fn drive(
     }
     if let Some(g) = growth {
         body["residual_growth"] = g.to_json(true);
-    }
-    if let Some(r) = runaway {
-        body["turbulence_runaway"] = r.to_json();
     }
     if let Some(f) = outlet {
         body["rotor_outlet"] = f.to_json();
@@ -877,7 +881,7 @@ pub fn summarize_stream(text: &str) -> Result<Value, String> {
     let last = |k: &str| events.iter().rev().find(|e| e["event"] == k).cloned();
     let finish = last("finish");
     let iter = last("iteration");
-    Ok(json!({
+    let mut v = json!({
         "events": events.len(),
         "complete": finish.is_some(),
         "state": finish.as_ref().map_or(json!("running"), |f| f["state"].clone()),
@@ -888,5 +892,12 @@ pub fn summarize_stream(text: &str) -> Result<Value, String> {
         "last_iteration": iter,
         "checkpoints": events.iter().filter(|e| e["event"] == "checkpoint").count(),
         "warnings": events.iter().filter(|e| e["event"] == "warning").map(|e| e["message"].clone()).collect::<Vec<_>>(),
-    }))
+    });
+    // ADR 1534: only for a run that ran away
+    // of a chain the closing event, which names an earlier stage too
+    let end = last("chain_finish").or_else(|| finish.clone());
+    if let Some(r) = end.as_ref().and_then(|f| f.get("turbulence_runaway")) {
+        v["turbulence_runaway"] = r.clone();
+    }
+    Ok(v)
 }

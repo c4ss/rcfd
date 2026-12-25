@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_said_f1340 r1_a_run_with_the_stress_model_names_the_stress
+diff --git a/crates/rcfd-api/src/turbulence_range.rs b/crates/rcfd-api/src/turbulence_range.rs
+index d64cba326..f7b8f008c 100644
+--- a/crates/rcfd-api/src/turbulence_range.rs
++++ b/crates/rcfd-api/src/turbulence_range.rs
+@@ -186,7 +186,7 @@ impl RangeWatch {
+         self.speed = self
+             .speed
+             .max(largest(u.values.iter().chain(&walls).map(|v| vec3::norm(*v))));
+-        let before = self.before.replace(self.speed).unwrap_or(self.speed);
++        let before = self.before.replace(self.speed).map_or(self.speed, |_| self.speed);
+         for (start, (_, field)) in self.start.iter_mut().zip(fields) {
+             // the prescribed values only: a zero-gradient or a periodic face repeats what the cells have
+             let fixed = field.boundary_coeffs(geom).into_iter().filter(|c| c.a == 0.0);
