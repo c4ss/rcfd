@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1553",
+  "item": "F-1317",
+  "base": "20f136a3b50f7c897d24498170ed9a2a4832e511",
+  "status": "done",
+  "note": "ADR 1553, 2026-12-25: after a restart and before the first iteration a patch whose pressure follows the flow (radial equilibrium, vent, total pressure, target mass flow, opening, pressure outlet with total backflow or area average, network outlet, fan boundary) showed the pressure of the initial field: a restart that takes no step reported 0 in place of 0.1137 at a radial outlet. Now it shows what the run had that wrote the file, bit for bit; no bit of a continued run and no file changes. Found beside it and not repaired: with wall_function non_equilibrium, or an outflow with a turbulence model or a rheology, the continued run differs from the uninterrupted one.",
+  "follow_ups": [
+    {
+      "title": "a continued run with a non-equilibrium wall function or an outflow has the bits of the uninterrupted one",
+      "deps": [
+        "F-1317"
+      ],
+      "key": "restart-first-sweep-boundary",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1553 on a channel of 160 cells, continued against uninterrupted after 1 step: k_epsilon with wall_function non_equilibrium 1.7e-4 (vent) and 1.96 (total-pressure inlet), outflow with k_omega_sst 0.36, outflow with a power law 0.12, each over the largest value of the field. After the maintainer's word on ADR 1553 question 1 these four cases, and mass_flow with a source patch and pressure_outlet with normal backflow and with prevent_reverse_flow, each with a turbulence model, continue with the bits of the uninterrupted run. An older file is continued as before, with a warning that names what it lacks. Uninterrupted runs keep their bits."
+    }
+  ]
+}
