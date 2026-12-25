@@ -1293,7 +1293,15 @@ impl Setup {
                 100.0 * (now[1] / before[1] - 1.0)
             );
             let next_room = format!("{}{round}", names[1]);
-            reply = answer(&next_room, &plane_of(&run), &room_tag)?;
+            let Some(new) = answer(&next_room, &plane_of(&run), &room_tag) else {
+                if Instant::now() > self.end {
+                    return None;
+                }
+                (held, before) = (next, now);
+                how = "a room diverged";
+                break;
+            };
+            reply = new;
             room_tag = next_room;
             let p = plane_of(&reply);
             let difference = over_jet(&p.edge, |i| (p.p[i] - at(&r, &next, p.r[i])).abs());
@@ -1449,7 +1457,15 @@ fn last_track(s: &Setup) -> Option<()> {
         ("exit-scheme", "s025".into(), "t025-on".into()),
     ];
     if steady["how"] != "at rest" {
-        shifts.push(("exit-steady", format!("body-s{}", steady["round"]), "time-0".into()));
+        // ADR 1548, amendment 2: the last steady room that ended, and the room in time at its profile
+        let round = steady["round"].as_u64().unwrap();
+        let pair = if steady["how"] == "a room diverged" {
+            assert_eq!(round, 1, "no room in time has the profile of a later round");
+            ("body-s0".to_string(), "t05-on".to_string())
+        } else {
+            (format!("body-s{round}"), "time-0".to_string())
+        };
+        shifts.push(("exit-steady", pair.0, pair.1));
     }
     for (tag, a, b) in shifts {
         let (pa, pb) = (plane_of(&get(&a)), plane_of(&get(&b)));
