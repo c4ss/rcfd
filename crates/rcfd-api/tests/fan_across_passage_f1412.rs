@@ -65,8 +65,8 @@ struct Run<'a> {
     arm: &'a str,
 }
 
-/// Every mesh of ADR 1535 with the cells that the generator's formula gives.
-const MESHES: [(&str, usize); 14] = [
+/// Every mesh of ADR 1535 with the cells that the generator's formula gives, but for P2-40, which is refused (amendments 4, 5).
+const MESHES: [(&str, usize); 13] = [
     ("R", 77316),
     ("G", 77316),
     ("C3", 77664),
@@ -80,7 +80,6 @@ const MESHES: [(&str, usize); 14] = [
     ("Y40", 186516),
     ("Y56", 253716),
     ("P2-28", 382776),
-    ("P2-40", 523196),
 ];
 /// The first of [`MESHES`] that stay in the suite.
 const SMALL: usize = 9;
@@ -717,7 +716,7 @@ fn p2_the_smaller_meshes() {
 }
 
 #[test]
-#[ignore = "builds 1.5 million cells in all, some minutes"]
+#[ignore = "builds 1.0 million cells in all, some minutes"]
 fn p2_the_larger_meshes() {
     MESHES[SMALL..].iter().for_each(|(m, n)| measured(m, *n));
 }

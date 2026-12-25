@@ -211,3 +211,5 @@ Without that mesh the second half of (c) could not be answered if n\* is 40, whi
 3. `n_side` 57 with `n_nose` 5. The generator's message names `n_nose`; the ratio asks for 5.66, so 7 and 5 stand beside the registered 6.
 
 If all three are refused, P2 for n\* 40 stays out. If n\* is then 40, C2 cannot be made, the second half of (c) is open and the item is partial.
+
+**Addition, 2026-12-25, still before any flow run** (run 51705150257): all three are refused, with folded layers at r = 0.02417, 0.03062 and 0.02417 m. P2 for n\* 40 stays out. So of the registered plan only a family around 28 can answer the second half of (c); if n\* is 40, that half stays open. Stage 1 takes the binary of this run (sha256 6583824760087da34befd5152ed21677582d88b5ceb783085aea5a2ec750913b).
