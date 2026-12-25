@@ -85,3 +85,5 @@ Cavitation half against full (its source reads the cell's own pressure only); wa
 ## Amendment 1 (2026-12-25, before any run): two places and a sum
 
 Nothing above is changed. The limits of F1 and N2 are in ADR 1529, table of its Addendum 1, rows P2 (`<= 1e-14`) and P3 (`>= 1e-6`). The bytes of the reading list are 122808; the size line above has a wrong sum. The fourth mutation, MD, is committed as a patch as well.
+
+The thin wedge that runs away with closed planes (ADR 1529): table 4 of that file, in its Amendment 1, row B.
