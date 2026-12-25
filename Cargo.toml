@@ -36,8 +36,9 @@ thiserror = "1"
 toml = { version = "1", default-features = false, features = ["parse", "display", "serde"] }
 png = "0.18"
 rayon = "1"
-# ADR 0782 (F-856): without the default feature `wat`, so a module in the text format is refused as before.
-wasmi = { version = "1.1", default-features = false, features = ["std"] }
+# ADR 0782, ADR 1536: without the default features `wat` (a module in the text format is refused) and `memory64`; `validate` checks
+# every module; `portable-dispatch` is a loop, so the native stack does not rest on an optimisation of the compiler.
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "portable-dispatch"] }
 rcfd-core = { path = "crates/rcfd-core" }
 rcfd-mesh = { path = "crates/rcfd-mesh" }
 rcfd-linalg = { path = "crates/rcfd-linalg" }
