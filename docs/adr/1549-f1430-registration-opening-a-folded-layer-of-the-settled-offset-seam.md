@@ -88,3 +88,21 @@ Flow on these meshes; other blades than the two of the library; the refusals of 
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-25, after step 1 and before any mesh of B1 was tried): the cause is the minimiser
+
+Hosted run 51765364143, the unit test `c1_why_a_layer_stays_folded`; job time 8 minutes. Corners are in units of the square of the pitch.
+
+| Mesh | First refused layer | Held cells folded, smallest corner | Folded corners at the start, at the end | Rounds that used all 150 steps | From about round 30 on | Open layers with fewer free rows, cut |
+|---|---|---|---|---|---|---|
+| F2 | the first, 0.05800 m, 73 free rows | **0**, 1.4e-5 | 666, 1358 | at least the first 21 | a step below the tolerance or no lower energy: 0 to 3 steps a round | from 55, 37, 28, 19 rows: **0 folded**, smallest 4e-7 to 1.3e-6 |
+| A56 | the ninth, 0.02417 m, 50 | **0**, 4.7e-5 | 173, 1360 | the same | the same | from 38, 25, 19, 13: **0 folded** |
+| A59 | the eighth, 0.03062 m, 53 | **0**, 3.4e-5 | 171, 1570 | fewer than 21 | the same | from 40, 27, 20, 14: **0 folded** |
+| X | the ninth, 0.02417 m, 52 | **0**, 4.4e-5 | 172, 390 | at least the first 21 | the same | from 39, 26, 20, 13: **0 folded** |
+| A40 | none, all ten open | | | | | |
+
+**By the table of step 1 the cause is the minimiser, and C1 is met.** It takes its 150 steps while the smoothing shrinks, leaves more corners folded than it began with, and then stands still: with a small `eps` a folded corner has so high an energy that the last digit decides, and no step lowers it. All folded corners at the end lie in the C block on column lines 49 to 62. The held cells are sound, and a valid layer was found for every refused one, in all four ways, with the held nodes at the same place to the last bit.
+
+**One correction to the reasoning.** The lengths of the wake cells hang on the number of free rows, and through the normal at the trailing edge so does one held node. The layer with fewer rows therefore takes the wake lengths of the full one. Otherwise the held nodes of the two would differ.
+
+**Step 2 is made as registered**, D1 to D3 unchanged. The hosted runs also look for a smaller mesh that is refused today, for the suite and MU1, and for the first cell at which H3 folds; both are choices of a test case, not of a limit.
