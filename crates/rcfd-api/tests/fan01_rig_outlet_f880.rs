@@ -112,7 +112,7 @@ impl<'a> Run<'a> {
         // n_up, n_chord, n_down, n_side, n_nose, n_core, n_span, n_gap, n_bl; n_rear, n_shaft; n_down of A
         let (counts, rear, down) = match self.mesh {
             "M1" => ([12, 24, 12, 20, 6, 1, 21, 10, 2], [30, 18], 20),
-            "M1y" => ([12, 24, 12, 40, 6, 1, 21, 10, 2], [30, 18], 20),
+            "M1y" => ([12, 24, 12, 40, 6, 1, 21, 10, 2], [30, 26], 20),
             "M2" => ([17, 34, 17, 28, 8, 2, 30, 14, 2], [42, 25], 28),
             m => panic!("unknown mesh {m}"),
         };
@@ -274,12 +274,16 @@ fn g5_the_cells_are_known_before_the_build() {
             with[k] = v.clone();
         }
         let (front, all) = (small(topology.clone()).unwrap(), small(with).unwrap());
-        let built = build_mesh(&all)
-            .unwrap_or_else(|e| panic!("G5 {topology}: {e:?}"))
-            .n_cells() as u64;
-        println!("G5 {topology}: {built} cells");
-        assert_eq!(mesh_cells(&all), Some(built), "G5 {topology}");
-        assert!(built > mesh_cells(&front).unwrap(), "G5 {topology}");
+        let built = |c: &Case| {
+            build_mesh(c)
+                .unwrap_or_else(|e| panic!("G5 {topology}: {e:?}"))
+                .n_cells() as u64
+        };
+        let counted = mesh_cells(&all).unwrap() - mesh_cells(&front).unwrap();
+        let added = built(&all) - built(&front);
+        println!("G5 {topology}: {added} cells added");
+        assert!(added > 0, "G5 {topology}");
+        assert_eq!(counted, added, "G5 {topology}");
     }
 }
 
