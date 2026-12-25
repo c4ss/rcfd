@@ -346,6 +346,46 @@ fn c2_a_quarter_is_the_full_circle_with_a_limiter() {
     same("C2 no zone, rk 3", 4, settings(HLLC, VAN_LEER, RkScheme::Rk3), 0.0);
 }
 
+/// Amendment 1: after 200 steps the waves of C1 and C2 have left; here every one of the first 40 steps is compared.
+#[test]
+fn c4_c5_the_passage_is_the_circle_while_the_waves_are_there() {
+    use RiemannSolver::{AusmPlus, Roe, Rusanov};
+    let first = [HLLC, Roe, Rusanov, AusmPlus].map(|f| (18, settings(f, None, RkScheme::Rk2), 300.0));
+    let limited = [(RkScheme::Rk2, 300.0), (RkScheme::Rk3, 0.0)].map(|(rk, w)| (4, settings(HLLC, VAN_LEER, rk), w));
+    for (copies, set, omega) in first.into_iter().chain(limited) {
+        let c = Passage {
+            angle: TAU / copies as f64,
+            ..U
+        };
+        let [mut one, mut circle] = [0, copies].map(|m| solver(c.geom(m), set, true, omega, waves(c.angle)));
+        let (mut e, mut off) = (0.0f64, f64::MAX);
+        for n in 1..=40 {
+            steps(&mut one, 1);
+            steps(&mut circle, 1);
+            let q = one.primitives();
+            for (i, s) in circle.primitives().iter().enumerate() {
+                let (m, cell) = (i / c.cells(), i % c.cells());
+                let back = Prim {
+                    u: turn_z(-(m as f64) * c.angle, s.u),
+                    ..*s
+                };
+                e = e.max(apart(&back, &q[cell], STREAM.u[2]));
+            }
+            if n <= 10 {
+                off = off.min(q.iter().fold(0.0, |e, q| e.max(apart(q, &STREAM, STREAM.u[2]))));
+            }
+        }
+        let what = format!(
+            "{:?} {:?} {:?}, {omega} rad/s, {copies} passages",
+            set.solver, set.limiter, set.rk
+        );
+        println!("C4 {what}: largest difference in 40 steps {e:.3e} (limit 1e-12)");
+        println!("C5 {what}: off the stream by {off:.3e} in the first 10 steps (limit at least 1e-2)");
+        assert!(e <= 1e-12, "C4 {what}");
+        assert!(off >= 1e-2, "C5 {what}");
+    }
+}
+
 #[test]
 fn c3_with_a_limiter_the_circle_does_not_repeat_itself() {
     let (one, circle) = both(18, settings(HLLC, VAN_LEER, RkScheme::Rk2), 300.0);
