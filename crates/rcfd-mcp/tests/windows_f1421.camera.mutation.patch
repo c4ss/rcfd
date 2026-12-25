@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test windows_f1421 a8_a_change_of_one_object_leaves_the_others_and_the_camera
+diff --git a/crates/rcfd-workspace/src/windows.rs b/crates/rcfd-workspace/src/windows.rs
+index 9c96e7721..0dfa7eda6 100644
+--- a/crates/rcfd-workspace/src/windows.rs
++++ b/crates/rcfd-workspace/src/windows.rs
+@@ -629,7 +629,10 @@ impl Workspace {
+                 file.insert("view".into(), view);
+                 Vec::from_iter((old != file).then(|| "camera".to_string()))
+             } else {
+-                self.change_object(&mut file, object.as_deref().unwrap_or_default(), set.as_ref())?
++                let changed = self.change_object(&mut file, object.as_deref().unwrap_or_default(), set.as_ref())?;
++                let framed = self.camera(file["scene"].get("camera"), &file["scene"], &file["draw"], &mut Issues::new());
++                file.insert("view".into(), json!(framed));
++                changed
+             };
+             let answer =
+                 json!({"changed": changed, "place": file["place"], "view": file["view"], "shown": is(&file, "open")});

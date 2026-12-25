@@ -78,7 +78,7 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   if (!(DERIVE_KINDS as readonly unknown[]).includes(kind)) return `args.kind must be one of ${DERIVE_KINDS.join(', ')}`;
   const allowed: Record<DeriveKind, readonly string[]> = {
     cut_surface: ['axis', 'at', 'keep', 'vectors'],
-    iso: ['field', 'level'],
+    iso: ['field', 'level', 'colourBy'],
     streamlines: ['rake', 'direction', 'maxSteps'],
     // ADR 0854 D2 (F-984): a slice names its field and its plane, all three required
     slice: ['field', 'axis', 'at'],
@@ -87,6 +87,8 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   if (k) return `args: ${k}`;
   const field = v['field'];
   if (field !== undefined && (typeof field !== 'string' || field.length === 0 || field.length > MAX_FIELD_NAME || field.startsWith('-'))) return `args.field must be a field name of 1 to ${MAX_FIELD_NAME} characters`;
+  const by = v['colourBy'];
+  if (by !== undefined && (typeof by !== 'string' || by.length === 0 || by.length > MAX_FIELD_NAME || by.startsWith('-'))) return `args.colourBy must be a field name of 1 to ${MAX_FIELD_NAME} characters`;
   if (kind === 'iso' && (field === undefined || !isNum(v['level']))) return 'args: an iso-surface needs field and a finite level';
   if (kind === 'slice' && (field === undefined || v['axis'] === undefined || v['at'] === undefined)) return 'args: a slice needs field, axis and at';
   const axis = v['axis'];

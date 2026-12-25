@@ -269,6 +269,8 @@ export interface DeriveArgs {
   readonly kind: DeriveKind;
   readonly field?: string;
   readonly level?: number;
+  /** F-1421: `iso` only, the field whose values colour it (the field of the level when absent). */
+  readonly colourBy?: string;
   readonly axis?: 0 | 1 | 2;
   readonly at?: number;
   readonly keep?: 'below' | 'above';
