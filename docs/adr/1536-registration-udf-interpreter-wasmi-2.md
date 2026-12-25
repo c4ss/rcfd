@@ -104,3 +104,79 @@ stated. A wasmi 1.1.0 that fails C1 is a reason for the update; it does not chan
 
 Speed. A proof that wasmi 2.0.6 is free of faults: its interpreter is new. The `python/rcfd-py` lock file is changed with
 the same versions and checked by its own workflow only.
+
+## Addendum 1: results (2026-12-25)
+
+The brief is [docs/adr/briefs/adr1536-wasmi-2.md](briefs/adr1536-wasmi-2.md), written down after the registration (the lead gave it
+as a message). Hosted runs, Rust 1.99.0, release unless stated: the control with wasmi 1.1.0 (51703439570, Ubuntu), the port and
+the planted faults (51703945978, Ubuntu), the port on Windows (51705215650: ten test binaries,
+65 passed, 0 failed, `f302_default_bits` and `f302_seam_diffusivity` among them). A dispatch before the last one,
+51704433270, ran no test: it named a test binary that does not exist.
+
+| Id | Measured with wasmi 2.0.6 | wasmi 1.1.0 | Met |
+| --- | --- | --- | --- |
+| S1 | 24 modules refused | 24 refused | yes |
+| S2 | 6 modules, the values of the standard | the same | yes |
+| S3 | refused, also with debug assertions on | refused | yes |
+| S4 | first call 9 | 3 | yes |
+| S5 | as registered; growth past the module's own maximum fails the call; recursion "call stack exhausted" | the same, but that growth gives the module -1 | yes |
+| S6 | the global is set | the same | yes |
+| R1 | the bits of Rust in 10 modules at 1000 points each | the same, so the two versions agree bit for bit | yes |
+| C1 | the standard's values | the same: 1.1.0 does not have these three faults | yes |
+| F1 | the table below | | yes |
+| F2 | 2 to 39 a call, of 1 000 000 | 2 to 26 | yes |
+| E1, B1 | `udf` 8, `udf_hooks_w38a` 9, `udf_limits_adr0782` 8, `check_inputs_adr0739` 3, `baseline_hashes` 3 passed, unedited | | yes |
+| Q1 | clippy on rcfd-api and its new test file, format: nothing; the rest is run by the pull request | | open |
+
+`f302_default_bits` fails on Ubuntu, in two cases without a user function; it is on the list of tests whose bits were recorded on
+Windows (`docs/investigations/f1311-linux-gate/skip-list.tsv`). Its two cases with a user function have the recorded bits there.
+
+F1, fuel a turn:
+
+| Loop | 1.1.0 | 2.0.6 | Ratio |
+| --- | --- | --- | --- |
+| count down | 4 | 15 | 3.8 |
+| polynomial | 6 | 21 | 3.5 |
+| sum of products in memory | 10 | 27 | 2.7 |
+| `br` that moves 1000 values | 129 | 266 | 2.1 |
+| `br_if` that moves 1000 values | 130 | 137 | 1.05 |
+| call that passes 1000 values | 7 | 2395 | 342 |
+| 64 empty calls | 196 | 335 | 1.7 |
+| 64 empty ifs | 68 | 335 | 4.9 |
+| 64 branches out of a block | 68 | 271 | 4.0 |
+| 64 branch tables | 68 | 399 | 5.9 |
+| 64 empty loops | 68 | 143 | 2.1 |
+| `table.fill` of 10 000 (4 bytes an element, before 8) | 1257 | 644 | 0.51 |
+
+So the fuel limit is as strict or stricter in every loop measured, but filling a table, which costs the same by the byte. The price: a
+loop costs 2.7 to 3.8 times what it did, and a module that used more than about a quarter of its budget can run out. Its run then
+stops with a message, and a larger `fuel_per_call` in the case lets it run. The loop of ADR 0782 with 100 turns costs 1522 (407
+under 1.1.0, 915 under 0.31).
+
+Planted faults, each caught:
+
+| Fault | Failing tests |
+| --- | --- |
+| several memories; tail calls; extended constants; the feature `memory64` | S1 and A1 of ADR 0782 |
+| custom page sizes (the committed one); wide arithmetic; the feature `simd` | S1 |
+| lazy translation | S4, F1 and L1 of ADR 0782 |
+| the default operator costs | F1: the two loops that move 1000 values and the empty calls cost less than today |
+| no validation first, debug build | S3: the translator panics |
+| no `portable-dispatch`, debug build | the test process aborts with a stack overflow |
+
+Deviations: none in the limits. `max_fuel_per_call` is in the new unit.
+
+### Decision
+
+By the registered rule the port can be merged once the checks of the pull request pass. That is a statement on the limits, not
+on the need for it. For waiting: 2.0.6 is two weeks old; the six releases since 2.0.0 correct wrong translations and memory
+faults of the new interpreter, and three of them are yanked; 1.1.0 has no published advisory and does not have the three translation
+faults tried here; the next release asks for Rust 1.95, above the 1.90 of this workspace, so later corrections may not be
+usable; and loops cost more fuel. For merging: 1.1.0 is the last release of its line, and corrections now go to 2.x.
+
+### Open questions for the maintainer
+
+1. When: (a) keep wasmi 1.1.0 and leave this pull request a draft until 2.x has been quiet for some months or 1.1.0 gets an
+   advisory; (b) merge now. Recommendation: (a).
+2. If merged, the fuel: (a) as here, no loop runs longer than before; (b) a larger default budget, so that modules near their
+   budget still fit and short loops run longer. Recommendation: (a).

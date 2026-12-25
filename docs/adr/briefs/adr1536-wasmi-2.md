@@ -21,3 +21,10 @@ request against main, or it is stated with reasons that the update should wait. 
 - Licence, minimum Rust version and new packages (cargo deny).
 - A short ADR with the limits fixed before the first run; at least one setting switched on again as a planted fault, caught by its
   own test. No edit of existing tests, goldens or mutation patches; `baseline_hashes` as they are.
+
+## Reading list
+
+- docs/process/agent-rules.md 14341
+- docs/adr/0782-f856-registration-udf-interpreter-wasmi-1x.md 20975
+- crates/rcfd-api/tests/udf_limits_adr0782.rs 5956
+- crates/rcfd-api/src/udf.rs 23269
