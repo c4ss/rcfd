@@ -99,3 +99,13 @@ The repository has no pair of a flow and a stress run on one body, so the test m
 ## Not covered
 
 Probes, curves and the live feed of values (F-1422); clocks and who holds the control (F-1423); pictures of a window for a client; moving meshes; more than the last snapshot.
+
+## Amendment 1 (2026-12-25, after the first hosted runs, 51701303993 and 51703144118)
+
+No limit is changed. Three defects of mine:
+
+- **A10 missed in the first run.** `canvas_view_f976` on main fixes `empty_trash`, `show_view`, `read_view`, `export_view` as the end of the tool list, and I had put the four new tools after them. They now stand before `list_trash`, in the list and in the golden; no test is edited.
+- **A9's test compared an interval bit for bit** with a number worked out by hand: 188.37500000000006 against 188.375, the roundoff of the solver that stored the field. It now compares to 1e-12.
+- **A13 read the wrong number.** It measured 1.18e-6 against the limit of 1e-6, on the page's camera attributes. Those print six digits, so they alone are up to 5e-6 off for a coordinate between 1 and 10, more than the limit times the eye's distance. The page now also gives its eye and target with all digits (`data-view`), and A13 reads those. A12 still compares the attributes as text, as registered.
+
+Also corrected: windows-latest does draw, by WebGL 2, so the checks of drawn objects run there too and none is skipped.

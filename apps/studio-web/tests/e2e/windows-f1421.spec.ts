@@ -215,8 +215,10 @@ test('task 1: the wing coloured by pressure, in a window of its own', async () =
   const c = await camera(wing);
   const view = w.view!;
   const away = Math.hypot(...view.eye.map((x, k) => x - view.target[k]!));
-  const worst = (text: string, v: readonly number[]) => Math.max(...text.split(' ').map((x, k) => Math.abs(Number(x) - v[k]!)));
-  const off = Math.max(worst(c['cameraEye']!, view.eye), worst(c['cameraPivot']!, view.target)) / away;
+  const worst = (a: readonly number[], b: readonly number[]) => Math.max(...a.map((x, k) => Math.abs(x - b[k]!)));
+  // the numbers of the page, not the six digits of its camera attributes (ADR 1533, amendment 1)
+  const at = JSON.parse((await wing.locator('.sc-frame').getAttribute('data-view'))!) as { eye: number[]; target: number[] };
+  const off = Math.max(worst(at.eye, view.eye), worst(at.target, view.target)) / away;
   console.log(`A13: the page's camera is ${off.toExponential(2)} of the eye's distance off the engine's (limit ${CAMERA_REL})`);
   expect(off).toBeLessThanOrEqual(CAMERA_REL);
   expect(c['cameraMoved']).toBe('false');

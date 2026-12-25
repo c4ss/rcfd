@@ -95,6 +95,8 @@ export default function ScenePage({ name }: { readonly name: string }) {
     const el = frame.current!;
     const show = () => {
       Object.assign(el.dataset, cameraAttributes(picture.camera, picture.moved));
+      // the attributes above have six digits; these have all
+      el.dataset['view'] = JSON.stringify({ eye: picture.camera.eye, target: picture.camera.pivot });
       setMoved(picture.moved);
       picture.onDraw();
     };
