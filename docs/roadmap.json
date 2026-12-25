@@ -14182,7 +14182,7 @@
     ],
     "status": "partial",
     "acceptance": "ComputerFan::default() at the design point of ADR 1397 with tvd_minmod, three meshes of one family in which layers, growth and y+ change with one constant ratio and every angle stays at or below 70 degrees: total rise, wall torque and efficiency run one way, and their grid convergence index is at most 3 % on the finest; or the cause that prevents it is named by runs with one change each (wall cells, angle, tip gap).",
-    "gap": "The pressure rise, torque and efficiency still climb at 618552 cells: index 35 percent for the total rise, no bound for the torque, 5.6 percent for the efficiency, 3.6 Pa for the static rise (limits 3 percent and 2.08 Pa). The direction across the passage is named as the main cause; it has not been shown that refining it removes the dependence. The false part of the torque misses 2 percent on the coarsest mesh.",
+    "gap": "No mesh is shown to keep the limits (3 percent, 2.08 Pa) in all directions. ADR 1535 confirms the cause: the number of cells across the passage. With n_side 56 on the second mesh that direction alone is down to an index of 0.7 percent in total rise and 0.4 percent in torque; along the flow and the span the counts have not been refined there. The false part of the torque misses 2 percent on the coarsest mesh.",
     "note": "ADR 1423, 2026-12-24, partial: the pressure rise of the default 120 mm fan (0.065025 m^3/s, 3000 rpm, tvd_minmod, radial_equilibrium_outlet) is not independent of the mesh to 3 percent. Four meshes of offset_seam_refinable, ratio 1.414, also at the wall, 26645, 77316, 217576 and 618552 cells, all settled: total rise 49.78, 50.70, 52.37, 53.89 Pa; static rise 10.40, 11.34, 12.52, 13.41 Pa; torque 0.013049, 0.013011, 0.013229, 0.013446 N m; efficiency 0.790, 0.807, 0.819, 0.830. Index on the finest: total rise 35 percent, torque without bound because its steps do not fall, efficiency 5.6 percent, static rise 3.6 Pa (limit 2.08). The cause is named by runs with one change each: the cells across the passage (n_side, n_core) give 80 percent of the step from the second to the third mesh in total rise, along the flow 33, along the span 9. The false part of the torque is 2.07 percent on the coarsest mesh (limit 2) and 0.71 on the finest. Stated beside it: three meshes of offset_seam, a second scheme (linear_upwind, total rise +2.0 percent) and the new outlet (static rise +3.6 Pa on one mesh). docs/fan-flow.md has the table. No validation."
   },
   {
@@ -14903,8 +14903,10 @@
       "F-1344",
       "F-1379"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The default fan at 0.065025 m^3/s and 3000 rpm with tvd_minmod and radial_equilibrium_outlet, as in ADR 1423, on mesh N2 with offset_seam_settled: n_side is raised alone in at least three steps of one ratio up to four times its count, n_core alone in two steps, and the first cell with n_bl and growth alone in two steps. For each it is stated whether the run settles, with total and static rise, torque, efficiency, largest angle and skewness. It is said at which n_side the total rise and the torque change by less than 1 percent per step, or that they do not; which of the three carries the rest; and where in the passage the flow changes, from the radial distribution of axial and tangential velocity behind the blade and the torque per span. A set of counts for a family that is refined to the need of each direction is recommended, or it is said why none can be. No validation: no measured data of this fan exist."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The default fan at 0.065025 m^3/s and 3000 rpm with tvd_minmod and radial_equilibrium_outlet, as in ADR 1423, on mesh N2 with offset_seam_settled: n_side is raised alone in at least three steps of one ratio up to four times its count, n_core alone in two steps, and the first cell with n_bl and growth alone in two steps. For each it is stated whether the run settles, with total and static rise, torque, efficiency, largest angle and skewness. It is said at which n_side the total rise and the torque change by less than 1 percent per step, or that they do not; which of the three carries the rest; and where in the passage the flow changes, from the radial distribution of axial and tangential velocity behind the blade and the torque per span. A set of counts for a family that is refined to the need of each direction is recommended, or it is said why none can be. No validation: no measured data of this fan exist.",
+    "gap": "What the convection scheme of k and omega contributes is open: with tvd_van_leer both runs diverge within 17 iterations. No family of meshes was run around a sufficient n_side: the generator refuses the finest one around 40, and 56 with the other directions refined was beyond the registered cap of 700000 cells.",
+    "note": "ADR 1535, 2026-12-25, partial: the default 120 mm fan depends on the number of cells across its passage and not on their grading, the wall distance or n_core. n_side 14, 20, 28, 40, 56 alone: total rise 50.70, 52.13, 53.37, 54.18, 54.47 Pa, torque 0.01301, 0.01322, 0.01343, 0.01357, 0.01361 N m. No n_side up to 40 keeps the limits (3.52 against 3 percent in total rise), so none of the registered meshes up to 700000 cells is enough; at 56 the steps fall below 1 percent. linear_upwind makes the step larger, not smaller. 29 to 95 minutes per run hosted."
   },
   {
     "id": "F-1414",
@@ -14977,8 +14979,9 @@
       "F-976",
       "F-980"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. MCP tools, each with the same command on the command line (G16), open a named window with a scene, reuse it, close it and list the open ones; at most four at a time, a closed window comes back with its scene, and a window that the person pinned is never closed by a tool. A scene is a versioned file checked by the engine: objects addressed by name (body or patch, cut, streamlines, iso-surface) in one 3D picture, field, colour range and opacity of each, and a camera said by intent (frame these objects, from this side) or by coordinates, worked out by the engine. A tool changes one named part and nothing else: flow to stress on the same picture leaves camera and other objects as they are. An invalid scene is refused with its key and what is possible. The person's camera controls work as today; show_view, read_view and export_view keep their answers. Tasks 1 (without the probe) and 3 of docs/studio-scenes-plan.md are shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. MCP tools, each with the same command on the command line (G16), open a named window with a scene, reuse it, close it and list the open ones; at most four at a time, a closed window comes back with its scene, and a window that the person pinned is never closed by a tool. A scene is a versioned file checked by the engine: objects addressed by name (body or patch, cut, streamlines, iso-surface) in one 3D picture, field, colour range and opacity of each, and a camera said by intent (frame these objects, from this side) or by coordinates, worked out by the engine. A tool changes one named part and nothing else: flow to stress on the same picture leaves camera and other objects as they are. An invalid scene is refused with its key and what is possible. The person's camera controls work as today; show_view, read_view and export_view keep their answers. Tasks 1 (without the probe) and 3 of docs/studio-scenes-plan.md are shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary.",
+    "note": "ADR 1533, 2026-12-25, done: open_window, change_scene, close_window and list_windows (and rcfd project window-open, window-change, window-close, window-list) open, reuse, close and list at most four named Studio windows, each with one scene of named objects (body or patch, cut, iso-surface, streamlines) that the engine checks and whose camera it works out; a pinned window is closed by no tool and a closed one comes back with its scene. In the packaged Studio, driven from rcfd-mcp, a wing coloured by pressure had its window 30 to 366 ms after the answer (limit 1.6 s) and went from flow to stress in 159 to 418 ms with the camera equal as text, also after a move by hand. Not measured: one million triangles, four windows on a real graphics card."
   },
   {
     "id": "F-1422",
@@ -15053,5 +15056,25 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1539: in the sector of ADR 0117 with solid-body rotation in an mrf zone (test g5 of revolved_sector_w45b.rs) the momentum residual with solver.simplec_wall_compensation stands at 3e-7 to 6e-7 from iteration 500 to 6000, where the default reaches 1e-10 after 349 iterations; simple stalls in the full annulus at 1e-8. The cause is found and named. Then the sector reaches 1e-10 with the key, or it is shown why it cannot. After that the default of the key is put to the maintainer again with the list of ADR 1539. Defaults keep their bits."
+  },
+  {
+    "id": "F-1429",
+    "title": "Whether the default 120 mm fan is independent of the mesh with 56 cells across the passage",
+    "phase": 1,
+    "deps": [
+      "F-1412"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit and the largest cell count are registered in the ADR before the run. The default fan as in ADR 1535, with n_side 56 and the other counts of its run R as the middle mesh (253716 cells). The cells along the flow and those along the span are each refined alone by 1.414, then a finest mesh with every count refined by 1.414 (about 0.7 million cells) is built and run, and a coarsest one. The index of ADR 1423 for total rise, torque and static rise is given on the finest mesh against 3 percent, 3 percent and 2.08 Pa; if the generator refuses the finest mesh, the steps of the single directions are given and it is said that the index is missing. If the limits are met, the smallest mesh that is enough is named with its time, and the change of the default recipe goes to the maintainer with the list of tests it moves. No validation: no measured data of this fan exist."
+  },
+  {
+    "id": "F-1430",
+    "title": "The settled offset seam stays folded on fine meshes with many cells across the passage",
+    "phase": 1,
+    "deps": [
+      "F-1412"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The default fan with n_up 20, n_chord 42, n_down 28, n_nose 6, n_core 3, n_span 42, n_gap 17, n_bl 6, first cell 3.54e-5 m, growth 1.1376 and n_side 56, 57, 58 and 59 is refused by offset_seam_settled with folded layers at r = 0.024 and 0.031 m, while n_side 40 is built. The cause of the fold is named, and either these four meshes are built with every angle at or below 70 degrees and a skewness of at most 4, behind an opt-in, or the message says which counts would be built. Every mesh that is built today keeps its bits."
   }
 ]
