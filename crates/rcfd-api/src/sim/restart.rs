@@ -493,7 +493,7 @@ impl Simulation {
         let p = match &mut self.engine {
             Engine::Steady(s) => {
                 if let Some(cat) = &self.catalogue {
-                    cat.show_restored(&self.geom, &s.u, &mut s.p, &s.phi);
+                    cat.show_restored(&self.geom, &mut s.u, &mut s.p, &s.phi);
                 }
                 &mut s.p
             }

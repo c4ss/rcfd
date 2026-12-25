@@ -704,10 +704,13 @@ impl Catalogue {
         }
     }
 
-    /// Set the conditions of `p` that go with a restored state (ADR 1553 D1): the pressures of the last refresh where the state holds
-    /// them, else those of the rule of [`refresh`](Self::refresh) from the restored fields. The state and `u` stay as they are.
-    pub fn show_restored(&self, geom: &FvGeometry, u: &VectorField, p: &mut ScalarField, phi: &[f64]) {
-        self.clone().refresh(geom, &mut u.clone(), p, phi);
+    /// Set the conditions of `p` that go with a restored state (ADR 1553): the pressures of the last refresh where the state holds
+    /// them (D1), else those of the rule of [`refresh`](Self::refresh) from the restored fields. The state and the boundary values
+    /// of `u` stay as they are.
+    pub fn show_restored(&self, geom: &FvGeometry, u: &mut VectorField, p: &mut ScalarField, phi: &[f64]) {
+        let mut now = u.clone();
+        self.clone().refresh(geom, &mut now, p, phi);
+        let (was, is) = (u.boundary_values(geom), now.boundary_values(geom));
         for e in &self.entries {
             let held: Box<dyn Bc> = match &e.spec {
                 Spec::Vent { p_old: Some(v), .. }
@@ -716,6 +719,18 @@ impl Catalogue {
                     Box::new(FixedValue(Profile::PerFace(v.iter().map(|&x| [x, 0.0, 0.0]).collect())))
                 }
                 Spec::Target { p_t, .. } => Box::new(FixedValue::scalar(*p_t)),
+                // D3: its velocity was restored as a fixed one, beside which no condition of `p` counts
+                Spec::Pressure { total: true, .. } => {
+                    let same = |&f: &usize| {
+                        let i = f - geom.n_internal;
+                        was[i].map(f64::to_bits) == is[i].map(f64::to_bits)
+                    };
+                    let patch = geom.mesh.patches().iter().position(|x| x.name == e.data.name);
+                    if let (Some(i), true) = (patch, e.data.faces.iter().all(same)) {
+                        let _ = u.set_bc(geom, &e.data.name, now.bc(i).clone_box());
+                    }
+                    continue;
+                }
                 _ => continue,
             };
             let _ = p.set_bc(geom, &e.data.name, held);
