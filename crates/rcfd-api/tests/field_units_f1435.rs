@@ -76,15 +76,16 @@ fn turbulent(s: Scale, algorithm: &str, model: &str) -> String {
         ),
         _ => String::new(),
     };
-    // the lid is a wall that moves, not an inlet
-    let lid = "[boundaries.ymax]\nvelocity = ";
+    // the lid brings turbulence of its own: 5 % (the default) at this length
+    let lid = "[boundaries.ymax]\n";
+    let length = format!("{lid}turbulence_length = {:e}\n", s.of(0.07, 1, 0, 0));
     cavity(
         s,
         algorithm,
         1e-4,
         &format!("[turbulence]\nmodel = \"{model}\"\n{start}"),
     )
-    .replace(&format!("{lid}\"fixed\""), &format!("{lid}\"moving_wall\""))
+    .replace(lid, &length)
 }
 
 fn duct(s: Scale) -> String {
@@ -143,9 +144,13 @@ fn dam(s: Scale) -> String {
     )
 }
 
+fn try_simulation(text: &str) -> Result<Simulation, String> {
+    let case = Case::parse_toml(text).map_err(|e| format!("{e:?}\n{text}"))?;
+    Simulation::new(&case).map_err(|e| format!("{e:?}\n{text}"))
+}
+
 fn simulation(text: &str) -> Simulation {
-    let case = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
-    Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}\n{text}"))
+    try_simulation(text).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// ADR 1561 U1, U2.
@@ -211,17 +216,28 @@ fn u1_a_field_changes_with_the_units_as_its_own_unit_says() {
     ];
     let mut bad = Vec::new();
     for (name, text, fields, pressure) in all {
-        let (mut a, mut b) = (simulation(&text(SI)), simulation(&text(SMALL)));
+        let (mut a, mut b) = match (try_simulation(&text(SI)), try_simulation(&text(SMALL))) {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(e), _) | (_, Err(e)) => {
+                bad.push(format!("{name}: refused: {e}"));
+                continue;
+            }
+        };
         for _ in 0..STEPS {
             a.step();
             b.step();
         }
         assert_eq!(a.field_unit("p"), Some(pressure), "U2 {name}");
         for f in fields {
-            let unit = a.field_unit(f).unwrap_or_else(|| panic!("{name}: {f} has no unit"));
-            let (x, y) = (a.field(f).unwrap(), b.field(f).unwrap());
+            let (Some(unit), Ok(x), Ok(y)) = (a.field_unit(f), a.field(f), b.field(f)) else {
+                bad.push(format!("{name}: {f} has no unit or no values"));
+                continue;
+            };
             let most = x.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-            assert!(most > 0.0 && most.is_finite(), "{name}: {f} is zero throughout");
+            if !(most > 0.0 && most.is_finite()) {
+                bad.push(format!("{name}: {f} is {most} throughout"));
+                continue;
+            }
             let r = factor(unit);
             let off = x.iter().zip(&y).fold(0.0f64, |m, (x, y)| m.max((y / r - x).abs())) / most;
             println!("U1 {name}: {f} [{unit}] factor {r}: off by {off:.2e} (limit {LIMIT:.0e})");
@@ -230,7 +246,7 @@ fn u1_a_field_changes_with_the_units_as_its_own_unit_says() {
             }
         }
     }
-    assert!(bad.is_empty(), "{bad:#?}");
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// ADR 1561 U3.

@@ -100,3 +100,9 @@ No limit is changed. The first run did not reach every case, and one case missed
   difference falls below the limit; if not, U1 stays missed for this engine.
 - Three cases of the tests were refused by the case check, before any solve: a turbulent flow with a lid that counted as an inlet (it is a
   moving wall now), k-epsilon with `piso` (now `pimple`, as SST in U1), and species whose fractions did not add up to 1.
+
+## Amendment 4 (2026-12-25, after the second run, 51837483621 on Ubuntu and 51837483329 on Windows)
+
+No limit is changed. With the tighter solver the coupled engine is within 3.8e-13, so the cause named in amendment 3 was right. The turbulence
+models refuse a moving wall too; the lid stays an inlet and gets a turbulence length. The test now names every case that is refused
+instead of stopping at the first.

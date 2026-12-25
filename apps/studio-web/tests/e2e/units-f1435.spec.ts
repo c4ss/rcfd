@@ -45,7 +45,8 @@ velocity = "fixed"
 [boundaries.ymin]
 velocity = "fixed"
 [boundaries.ymax]
-velocity = "moving_wall"
+velocity = "fixed"
+turbulence_length = 0.07
 velocity_value = [1.0, 0.0, 0.0]
 [solver]
 algorithm = "pimple"
