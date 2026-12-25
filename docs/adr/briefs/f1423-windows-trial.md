@@ -1,6 +1,9 @@
 # Brief: the trial of the windows (F-1423, ADR 1556)
 
-From the lead, 2026-12-25; it belongs to F-1423 and is no new item.
+From the lead, 2026-12-25; it belongs to F-1423 and is no new item. The lead gave no size: the Size (lead) line is the agent's, from
+its registration, and its last value is the sum of the reading list.
+
+Size (lead): done; 1; 4; 1; 54300
 
 **Goal.** A person with a fresh checkout starts the trial with one documented command and the guide, and every time Claude takes a
 control back the window shows the words it gave as the reason; both in a draft pull request with green hosted checks.
@@ -15,3 +18,10 @@ control back the window shows the words it gave as the reason; both in a draft p
    `docs/studio-consequences.md` in full, marked as proposed until the maintainer agrees. It and ADR 1552 say what the guard cannot do.
 4. Branch `f1423-windows-trial` from `origin/f1423-one-clock`; the pull request after 1357 has merged. No existing test, golden entry
    or planted fault edited; additive rows are fine; `docs/adr/index.md` left alone; at most 2 hosted jobs.
+
+## Reading list
+
+- docs/process/agent-rules.md 15042
+- docs/studio-consequences.md 17043
+- docs/adr/1552-f1423-registration-one-clock-and-the-person-can-take-over.md 14902
+- docs/adr/1556-f1423-registration-the-trial-of-the-windows-and-the-words-that-take-a-control-back.md 7313
