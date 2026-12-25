@@ -52,3 +52,47 @@ Decision: `done` if M1 to M9 are met. Hosted: one job at a time, limit 3 job hou
 
 - Project runs of `[time_stepping]`, `[transient]` and the other analyses that the solid driver refuses.
 - A solid case without any material table (load-only and superelement cases, if the reader accepts them): not recognised before and not now.
+
+## Addendum 1 (2026-12-25): results
+
+Hosted run 51802821837 (Windows, release): the new tests first with the sources of 4f6b25086, then with the repair, then the existing tests and the mutation. Run 51807603166 repeats M5 with the comparison of the report, which the first form of the test had left out. No limit was changed.
+
+**M0, what a user got before**, for each of the four files, through the tools:
+
+| Tool | Before | Now |
+|---|---|---|
+| `validate_case` | a wrong verdict: `kind: "flow"`, not ok, 6 to 8 errors such as "unknown setting 'constraints' (known: title, mesh, physics, ...)" | `solid`, ok |
+| the kept revision | the bytes were kept, nothing was lost, but the check stored with them said `flow`, not ok | `solid`, ok |
+| `start_run` | refused with 1003 by that wrong check; nothing was queued, so no wrong run | queued with the solid driver; see M5 |
+| `inspect_mesh` | refused with 1003, the same flow errors | the sets of the mesh |
+| `set_feature` | refused with 1003: "'loads' is a feature of a solid case; ... is a flow case" | written |
+
+None of the five was right, so all five are repaired. They were wrong for one reason, and only the shared function changed. The runner's choice of the program is behind the same function; it was not reached.
+
+| Check | Result | Verdict |
+|---|---|---|
+| M1 | 4 material tables in the solid schemas, all known (3 of them not known on the base); 0 of 47 flow keys taken | met |
+| M2 | 4 of 4 (base 0) | met |
+| M3 | 4 of 4 (base 0) | met |
+| M4 | 4 of 4 (base 0) | met |
+| M5 | 4 of 4 as registered (base 0): `ortho_off_axis_30` finishes, its report equals the library's own run; the three with `[time_stepping]` are queued and end as failed with "this case is run by run_solid_case_any" | met |
+| M6 | 65 files, 4 classified anew, the four | met |
+| M7 | 48 files, 2 replies each: 44 files equal by hash of the reply, the four differ | met |
+| M8 | pass, unedited | met |
+| M9 | caught, on Windows | met |
+
+**What stays open for a user:** a viscoelastic or creep case now validates, but its project run fails after it is queued, because the solid driver solves only static and modal cases. The message is in the run's status. A case with `materials` and `[transient]` meets the same refusal in the code; this was read, not run. `rcfd_api::solid_case::run_solid_case_any` solves these cases, and the project driver does not call it.
+
+Existing tests, goldens and mutation patches edited: none. New F ids: none. Hosted: 2 jobs, one after the other, 0.4 job hours of 3.
+
+Size (actual): done; 0; 0; 0; about 150000
+
+Decision by the registered rule: **done**, once the checks of the pull request are green.
+
+## Open questions for the maintainer
+
+1. Should `start_run` run the other analyses of a solid case? Options: (a) an item of its own for the solid driver (which stores, monitors and reports each analysis gives); (b) refuse such a case before it is queued; (c) leave it. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> A follow-up of F-1102 with the key `solid-case-recognised-by-all-material-tables`, in `docs/roadmap/proposals/1559-F-1102.json`; it is done by this ADR.
