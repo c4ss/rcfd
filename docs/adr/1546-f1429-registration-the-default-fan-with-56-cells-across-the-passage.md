@@ -104,3 +104,12 @@ Hosted run 51763509203.
 | R | 77316 | 54.24 | 1.520 | built |
 
 P1, P4 and P5 passed, the case of F1 is byte for byte the one that ADR 1535 ran, MU1 to MU3 were caught, and a run in two parts works. **M1 is missed by F2.** By the registration no flow run starts, no other mesh takes its place, and the item waits for F-1430. F1 with its 56 cells across is built, so the fold comes with the finer counts along the flow and not with `n_side` alone.
+
+## Amendment 1 (2026-12-25, before any flow run): F2 and X can be built, stage 0 is made again
+
+F-1430 ([ADR 1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md)) builds both: F2 with 704916 cells, 59.21 degrees and a skewness of 2.841, X with 366060 cells, 57.87 degrees and 1.387. The meshes of F0, F1, Z and R have the same bits as before. This branch now stands on that of F-1430.
+
+- **Stage 0 runs again** on this state, with a new binary, and has to meet M1 for every mesh. Only then do the flow runs start.
+- **Meshes, limits, cap, definitions and decision rule stay as registered**, and so do the hours: 14 to 25 job hours, at most 40, at most two jobs at a time.
+- **Order**: F2 in up to three parts of 325 minutes in one row of jobs; X, Z, F0 and R after one another in a second row, each in up to two parts.
+- F1 comes from the binary of ADR 1535 and the others from the new one. R0 compares R between the two.
