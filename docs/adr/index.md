@@ -1128,7 +1128,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (141)
+## Quality, docs and validation (142)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1273,6 +1273,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 3 | F-1407 | done |
 | [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 | F-1418 | done |
 | [1545](1545-f1239-registration-a-following-panels-store-read-is-its-own.md) | F-1239 registration: a following panel's read of its store is its own | REGISTERED | 2026-12-25 | 1 | F-1239 | partial |
+| [1551](1551-f1239-registration-a-run-folder-that-is-still-being-copied-is-read-again.md) | F-1239 registration: a run folder that is still being copied is read again | REGISTERED | 2026-12-25 | 1 | F-1239 | partial |
 
 ## Records with no item in the file name (283)
 
