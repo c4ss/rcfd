@@ -104,3 +104,27 @@ Hosted run 51707997120, `windows-latest`, commit 1c3dcd2b2 of this branch. Nothi
 | GR | the planes, `reference_point` on the interface |
 
 Reading: if GW has a speed of the same size, the planes are not its cause, and G1 is a property of the solver on a turned mesh. If GT or GR removes it, that names it as the pressure solve's tolerance or the size of the head. Whatever they show, G1 stays missed at its limit and set-up.
+
+## Amendment 3 (2026-12-25): the speed of G1 comes from the planes in the first step
+
+Hosted run 51711229305, commit of amendment 2. H2a (9.5e-12) and H2b (1.4e-13) are met. Largest speed over `sqrt(g L)`, mesh turned by 30 degrees:
+
+| Row | after step 1 | after step 50 |
+| --- | --- | --- |
+| G1 planes | 2.81e-5 | 2.70e-5 |
+| GW walls instead | 3.2e-14 | 2.6e-14 |
+| GO planes, both switches set back | 3.11e-5 | 3.12e-5 |
+| GT tighter solvers | 2.81e-5 | 2.70e-5 |
+| GR reference point on the interface | 2.8e-15 | 9.1e-15 |
+
+Upright all are below 2e-13. So **the planes are the cause**, not the turned mesh, the tolerances or the two switches of this item. It arises in the first step and stays, as nothing between frictionless planes slows it.
+
+**Hypothesis.** `p_rgh` starts at zero, although the head needs a jump of 4.9 kPa at the interface. The predictor of step 1 therefore throws the air beside the interface at metres per second, and the correctors take that back. On an oblique plane a part of the viscous coupling of the components is held at the value before the step and is not corrected, a fraction of about `nu dt / h^2` = 7e-6 of the predicted speed. With the reference point on the interface the start is already balanced and nothing is thrown. **If this holds, outer iterations remove it**, as in H4. The same pool, turned:
+
+| Id | Check | Limit | Source | Kind |
+| --- | --- | --- | --- | --- |
+| G1a | G1 upright, a test of its own | `<= 1e-8` | as G1 | code verification |
+| G1b | turned, `pimple` with 10 outer iterations, `alpha_u = alpha_p = 1` | `<= 1e-8` | as G1 | code verification |
+| G1c | turned, `reference_point` on the interface (seen already as GR) | `<= 1e-8` | as G1 | code verification |
+
+Printed only: 2 and 3 outer iterations; `plane_tensor_rau` (ADR 1529) with one. G1 at its registered set-up becomes an ignored `*_known_miss`; the decision rule stands, so the item is at most partial by it.
