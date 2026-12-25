@@ -161,24 +161,28 @@ fn e1_e2_the_imbalance_is_the_mean_density_times_the_divergence() {
     assert!(missed.is_empty(), "{missed:?}");
 }
 
-/// K1: a duct of 20 x 4 cells, periodic in y, whose column of cavity cells the outlet pressure closes; the velocity has a uniform
-/// part of 1 m/s in y on which nothing acts. Returns the largest change of that part and the share of vapour left after 20 steps.
+/// K1: a duct of 20 cells whose one cavity cell the outlet pressure closes, with a uniform cross flow of 1 m/s in z on which nothing
+/// acts (ADR 1542, amendment 2). Returns the largest change of that part and the share of vapour left after 20 steps.
 fn uniform_across_a_closing_cavity(balance: bool, sub_steps: bool) -> (f64, f64) {
-    use rcfd_fv::{FixedValue, FvGeometry, ScalarField, VectorField, ZeroGradient};
-    let mesh = rcfd_mesh::gen::box_2d(20, 4, 1.0, 0.2, false, true).unwrap();
+    use rcfd_fv::{FixedValue, FvGeometry, ScalarField, Symmetry, VectorField, ZeroGradient};
+    use rcfd_mesh::gen::{box_mesh, Grading};
+    let mesh = box_mesh([20, 1, 1], [1.0, 0.05, 0.05], [Grading::Uniform; 3]).unwrap();
     let geom = std::sync::Arc::new(FvGeometry::new(std::sync::Arc::new(mesh)).unwrap());
-    let mut u = VectorField::uniform("U", &geom, [1.0, 1.0, 0.0]);
-    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 1.0, 0.0])))
-        .unwrap();
+    let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 1.0]);
+    for patch in ["xmin", "zmin", "zmax"] {
+        u.set_bc(&geom, patch, Box::new(FixedValue::vector([1.0, 0.0, 1.0])))
+            .unwrap();
+    }
     u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    for patch in ["ymin", "ymax"] {
+        u.set_bc(&geom, patch, Box::new(Symmetry)).unwrap();
+    }
     let mut p = ScalarField::uniform("p_rgh", &geom, plane::P_SAT + 1e4);
     p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(plane::P_SAT + 2e4)))
         .unwrap();
     let mut alpha = ScalarField::uniform("alpha", &geom, 1.0);
-    for c in (0..geom.n_cells()).filter(|c| c % 20 == 18) {
-        p.values[c] = plane::P_SAT;
-        alpha.values[c] = 0.9;
-    }
+    p.values[18] = plane::P_SAT;
+    alpha.values[18] = 0.9;
     let mut set = rcfd_fv::vof::VofSettings::new([1000.0, 0.02], [1e-3, 1e-5]);
     set.cavitation = Some(cavitation());
     set.cavitation_band_law = true;
@@ -195,7 +199,7 @@ fn uniform_across_a_closing_cavity(balance: bool, sub_steps: bool) -> (f64, f64)
     for _ in 0..20 {
         let n_sub = s.step(1e-3).unwrap().n_sub;
         assert_eq!(n_sub > 1, sub_steps, "{n_sub} sub-steps");
-        change = s.u.values.iter().fold(change, |m, v| m.max((v[1] - 1.0).abs()));
+        change = s.u.values.iter().fold(change, |m, v| m.max((v[2] - 1.0).abs()));
     }
     (change, vapour(&s) / before)
 }
@@ -205,7 +209,7 @@ fn k1_a_phase_change_without_a_force_keeps_the_velocity() {
     for sub_steps in [false, true] {
         let (without, left) = uniform_across_a_closing_cavity(false, sub_steps);
         let (with, left_with) = uniform_across_a_closing_cavity(true, sub_steps);
-        println!("K1, sub-steps {sub_steps}: change of u_y without {without:.3e}, with {with:.3e}; vapour left {left:.3} and {left_with:.3}");
+        println!("K1, sub-steps {sub_steps}: change of u_z without {without:.3e}, with {with:.3e}; vapour left {left:.3} and {left_with:.3}");
         assert!(
             left <= 0.5 && left_with <= 0.5,
             "the cavity does not close: {left}, {left_with}"
