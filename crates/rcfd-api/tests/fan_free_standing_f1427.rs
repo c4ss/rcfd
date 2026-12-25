@@ -991,8 +991,12 @@ impl Setup {
             return Some(done);
         }
         let mut sim = build(&case);
-        // a run that the time cut goes on from its own file
+        // a run that the time cut goes on from its own file; one that diverged left its series only and is not made again
         let own = self.file(tag, "rcfd");
+        if self.file(tag, "csv").exists() && !own.exists() {
+            println!("RUN {tag} has diverged before");
+            return None;
+        }
         if let Some(p) = own.exists().then_some(own.as_path()).or(from) {
             println!("START {tag} from {}", p.display());
             sim.restart_from(p, RemapMethod::Gradient, None).unwrap();
