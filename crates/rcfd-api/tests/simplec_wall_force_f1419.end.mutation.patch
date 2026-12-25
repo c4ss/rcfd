@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test simplec_wall_force_f1419 c3_w2_w5_a_user_function_in_a_closed_box
+diff --git a/crates/rcfd-api/src/runctl.rs b/crates/rcfd-api/src/runctl.rs
+index 4286ae0e1..da2189329 100644
+--- a/crates/rcfd-api/src/runctl.rs
++++ b/crates/rcfd-api/src/runctl.rs
+@@ -713,7 +713,7 @@ pub fn drive(
+             let g = lock_sim(sim);
+             (
+                 sink_rule(&g).filter(|_| !slowed_at_start),
+-                push_rule(&g).filter(|_| !pushed_at_start),
++                push_rule(&g).filter(|_| !pushed_at_start && false),
+             )
+         };
+         for d in slowed.into_iter().chain(pushed) {

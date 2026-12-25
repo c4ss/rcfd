@@ -16,12 +16,15 @@ The lead gave this work as a message, not as a file; the agent filed it here. Th
 
 ## Reading list
 
-- docs/process/agent-rules.md
-- docs/process/tolerances.md
-- docs/adr/1506-f1234-registration-per-component-pressure-coupling.md
-- docs/adr/0193-f246-registration-pressure-interpolation-variants.md
-- docs/adr/0071-wave33d-rotating-frame-foundation.md, docs/adr/0008-mrf.md and docs/adr/0085-wave37b-rotor-passage-robustness.md, the parts on the wall pressure
-- crates/rcfd-fv/src/simple.rs, crates/rcfd-fv/src/pressure_interp.rs, crates/rcfd-api/src/sim.rs, crates/rcfd-api/src/sources.rs
+- docs/process/agent-rules.md 14341
+- docs/process/tolerances.md 2978
+- docs/adr/1506-f1234-registration-per-component-pressure-coupling.md 18722
+- docs/adr/0193-f246-registration-pressure-interpolation-variants.md 43509
+- docs/adr/0008-mrf.md 17104
+- crates/rcfd-fv/src/pressure_interp.rs 7682
+- crates/rcfd-api/src/sources.rs 39512
+
+The agent also read parts of `crates/rcfd-fv/src/simple.rs`, `crates/rcfd-fv/src/varden.rs`, `crates/rcfd-api/src/sim.rs`, ADR 0071 and ADR 0085.
 
 ## Task
 
