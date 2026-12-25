@@ -60,6 +60,7 @@ mod sliding;
 pub(crate) mod sliding_deforming;
 pub(crate) mod sliding_turb;
 mod symmetry_sink;
+mod units;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};

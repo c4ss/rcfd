@@ -1004,7 +1004,7 @@ impl Workspace {
             Err(e) => return no(format!("the mesh of {id} does not read: {e}")),
         };
         let cells = mesh.n_cells();
-        match reader.fields(last) {
+        match reader.known_fields(last) {
             Ok(f) => {
                 let fields = f
                     .into_iter()

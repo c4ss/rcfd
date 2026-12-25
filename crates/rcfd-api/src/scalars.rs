@@ -977,6 +977,16 @@ impl ScalarState {
         None
     }
 
+    /// The unit of [`ScalarState::field`] (ADR 1561): a mass fraction of a species has no dimension; what a passive scalar
+    /// stands for only the user knows. The outer `None`: no such field.
+    pub(crate) fn field_unit(&self, name: &str) -> Option<Option<&'static str>> {
+        if self.passive.iter().any(|e| e.name == name) {
+            return Some(None);
+        }
+        let species = self.species.iter().any(|e| e.name == name);
+        (species || (!self.balance.is_empty() && name == self.balance)).then_some(Some("-"))
+    }
+
     /// Names of every available field (scalars, transported species and the balance species).
     pub fn field_names(&self) -> Vec<String> {
         let mut v: Vec<String> = self

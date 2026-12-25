@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test field_units_f1435 u6_a_continued_store_keeps_what_both_parts_say
+diff --git a/crates/rcfd-tsstore/src/lib.rs b/crates/rcfd-tsstore/src/lib.rs
+index 854a2a8df..5c5506720 100644
+--- a/crates/rcfd-tsstore/src/lib.rs
++++ b/crates/rcfd-tsstore/src/lib.rs
+@@ -1030,7 +1030,7 @@ impl Reader {
+         let known = [above.join(UNITS_FILE), above.join("output").join(UNITS_FILE)]
+             .iter()
+             .find_map(|p| KnownUnits::of(p, mark));
+-        if let Some(k) = known.filter(|k| self.snaps[i].step >= k.from_step) {
++        if let Some(k) = known.filter(|k| self.snaps[i].step >= k.from_step.min(1)) {
+             for f in all.iter_mut().filter(|f| f.unit == UNKNOWN_UNIT) {
+                 if let Some(u) = k.units.get(&f.name) {
+                     f.unit.clone_from(u);
