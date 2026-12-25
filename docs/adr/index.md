@@ -1014,8 +1014,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1439](1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md) | F-1359 registration: the cell limit is judged before the mesh is built | REGISTERED | 2026-12-23 | 2 | F-1359 | done |
 | [1443](1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md) | F-1362 registration: the cell limit in the other calls that build a mesh | REGISTERED | 2026-12-23 | 1 | F-1362 | done |
 | [1448](1448-f1365-registration-the-cell-limit-in-the-mesh-tools-and-run-check.md) | F-1365 registration: the cell limit in the mesh tools and run.check | REGISTERED | 2026-12-24 | 1 | F-1365 | done |
-| [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | partial |
-| [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | partial |
+| [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | done |
+| [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | done |
 
 ## Studio desktop app (90)
 
