@@ -6,7 +6,7 @@ ADR: 1538
 Rules version: 8
 Model: Claude Opus 5.6
 Issued: 2026-12-25
-Size (lead): done; 0; 0; 0; 122816
+Size (lead): done; 0; 0; 0; 122808
 
 The lead gave this work in a message; the agent filed it here, because no brief file was issued. The Size (lead) line is the agent's, its last value the sum of the reading list.
 

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test vof_symmetry_f1414 h1_the_other_curvature_stress_and_convection
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index 0f8a5d3bb..382920c78 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -2369,7 +2369,7 @@ fn add_plane_transposed_stress(geom: &FvGeometry, u: &VectorField, mu_f: &[f64],
+     for f in planes {
+         let (c, n) = (mesh.owner()[f], geom.normal(f));
+         let dn_un: f64 = (0..3).map(|j| n[j] * vec3::dot(grads[j][c], n)).sum();
+-        let share = mu_f[f] * mesh.face_area(f) * dn_un / mesh.cell_volumes()[c];
++        let share = 0.0 * mu_f[f] * mesh.face_area(f) * dn_un / mesh.cell_volumes()[c];
+         vec3::axpy(&mut out[c], share, n);
+     }
+ }

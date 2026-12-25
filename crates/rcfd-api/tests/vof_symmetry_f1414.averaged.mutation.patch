@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test vof_symmetry_f1414 l_what_stays_refused_beside_a_symmetry_patch
+diff --git a/crates/rcfd-api/src/vof.rs b/crates/rcfd-api/src/vof.rs
+index 937078a70..eb77391fb 100644
+--- a/crates/rcfd-api/src/vof.rs
++++ b/crates/rcfd-api/src/vof.rs
+@@ -460,7 +460,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
+             ));
+         }
+     }
+-    if symmetry && get_s(case, "multiphase.component_diagonal") == "averaged" {
++    if false && symmetry && get_s(case, "multiphase.component_diagonal") == "averaged" {
+         out.push(d(
+             "multiphase.component_diagonal",
+             "with \"averaged\" a velocity = \"symmetry\" patch slows the flow along it like a wall (ADR 0103); use \"corrected\"",
