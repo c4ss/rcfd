@@ -46,6 +46,12 @@ results one by one: an item is done when its registered decision rule says so an
 
 ## Merging and pushing
 
+Since 2026-12-24 main takes no direct push: every change reaches it by a pull request, as
+[pull-requests.md](pull-requests.md) says. The lead reads the agent's report, compares each changed existing test or golden with the
+maintainer's approval, removes the draft mark and sets automatic merging, only on a pull request whose base is main. Nothing is
+tested on the maintainer's machine. What follows describes the route before that day, by `scripts/push_main.py`; the
+script stays until one week of merges has gone through pull requests and the maintainer says it can go.
+
 Merge the branch into main locally, then run `python scripts/push_main.py`. The script is the one list of per-merge checks
 ([test-process.md](../test-process.md) section 7.4). It first regenerates the generated files, so that the checks see the
 pages the push will carry. It then runs the script tests when `scripts/` is touched, fmt and clippy of the touched
@@ -94,7 +100,7 @@ generated files with the ledger line, pushes, and starts the selected tests that
 | `docs/adr/briefs/*.md` | the lead | main only |
 | "Answers of the maintainer" in an ADR | the lead | main only |
 | An ADR above its answers | the agent it was issued to | its branch |
-| `docs/process/agent-rules.md`, this file, `tolerances.md` | the lead, on the maintainer's word | main only |
+| `docs/process/agent-rules.md`, this file, `pull-requests.md`, `tolerances.md` | the lead, on the maintainer's word | main only |
 | `docs/reference-data.md` | nobody: generated from `docs/reference-data.d/*.part`, one fragment per item, written by that item's agent | each branch adds its own fragment |
 | A topic page under `docs/` | the agent whose subject it is | its branch |
 
