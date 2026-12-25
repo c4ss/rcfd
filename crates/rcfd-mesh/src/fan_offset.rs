@@ -1779,7 +1779,7 @@ mod tests {
     #[test]
     fn q1_the_cut_layer_ends_at_the_same_minimum() {
         let far = both_ways(&counted([10, 21, 14, 10, 3, 1, 21, 8, 3], 7.07e-5, 1.2));
-        println!("Q1 S1: {far:.1e} of the pitch at tip and hub");
+        println!("Q1 S1: {far:?} of the pitch at tip and hub");
         assert!(far.iter().all(|d| *d <= 1e-9), "Q1: {far:?}");
     }
 
@@ -1787,7 +1787,7 @@ mod tests {
     #[ignore = "ten layers of a fine mesh, about two minutes"]
     fn q1_on_the_finest_mesh_that_was_built() {
         let far = both_ways(&counted([20, 42, 28, 40, 6, 3, 42, 17, 6], 3.54e-5, 1.1376));
-        println!("Q1 A40: {far:.1e} of the pitch at tip and hub");
+        println!("Q1 A40: {far:?} of the pitch at tip and hub");
         assert!(far.iter().all(|d| *d <= 1e-9), "Q1: {far:?}");
     }
 

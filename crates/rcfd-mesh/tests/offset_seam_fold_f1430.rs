@@ -135,7 +135,7 @@ fn h2_the_refinable_construction_still_refuses() {
 #[test]
 #[ignore = "a search for a test case"]
 fn h3_from_which_wall_stack_on() {
-    for first in [2e-4, 3e-4, 4e-4, 5e-4, 6e-4, 8e-4, 1e-3] {
+    for first in [6e-4, 1e-3, 1.5e-3, 2e-3, 2.5e-3, 3e-3, 4e-3] {
         let mut s = spec("S1");
         s.first_cell = FirstCell::Height(first);
         let t0 = Instant::now();
