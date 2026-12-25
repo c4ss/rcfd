@@ -262,10 +262,10 @@ fn c1_built_meshes_report_the_recipe_and_counts_of_the_file() {
             && n("boundary_faces") == Some(m.n_boundary_faces() as u64)
             && n("points") == Some(m.n_points() as u64);
         let pv = &r["provided"];
-        let v = pv["lattice"].is_null()
+        let v = !pv["lattice"].is_null()
             && pv["layer_stack"].is_null()
             && pv["interface_blocks"].is_null()
-            && nm.provided.lattice.is_none()
+            && nm.provided.lattice.is_some()
             && nm.provided.layer_stack.is_none()
             && nm.provided.interface_blocks.is_none()
             && pv["periodic_pairs"] == json!([])

@@ -71,6 +71,13 @@ pub fn is_kept(root: &Path, bytes: &[u8]) -> bool {
     path.is_file() && atomic::read(&path).is_ok_and(|b| b == bytes)
 }
 
+/// The text of the kept revision `hash`; `None` when it is not kept, not whole or not UTF-8.
+pub fn text(root: &Path, hash: &str) -> Option<String> {
+    file_name(hash)?;
+    let bytes = atomic::read(&path_of(root, hash)).ok()?;
+    (hash_bytes(&bytes) == hash).then(|| String::from_utf8(bytes).ok())?
+}
+
 /// The number of diagnostics of `report` with `severity`.
 fn count(report: &Report, severity: &str) -> usize {
     report.diagnostics.iter().filter(|d| d["severity"] == severity).count()

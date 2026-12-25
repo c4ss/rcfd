@@ -457,6 +457,7 @@ fn library_on([a, b]: [Mesh; 2], omega: f64, at_rest: bool, shape: Shape, steps:
     settings.non_orth_correctors = 6;
     settings.momentum_solver = control(1e-14, 1e-13);
     settings.pressure_solver = control(1e-16, 1e-13);
+    settings.component_diagonal = true; // the default of a case (ADR 1386)
     let mut s = PimpleSolver::new(g, u, p, settings);
     let mut source = Prescribed::constant_speed(vec3::ZERO, axis, omega);
     let state = |s: &PimpleSolver| State {
@@ -1049,9 +1050,9 @@ fn base_sliding() -> String {
 
 /// Recorded at the fixed commit 970458bf0: the text, JSON and hash of three cases.
 const BASE_CASES: [[u64; 3]; 3] = [
-    [825311032944906886, 17468503490129263664, 1506168638373374173],
-    [7807349951520384347, 14853694065585813800, 8419970939699856856],
-    [11056430547339859644, 88935961247864986, 10103052055354039493],
+    [10312921950929665750, 3231804764098761798, 15315422240638238949],
+    [10159198898582884729, 5956770438981137470, 17342260087747598702],
+    [3969725682626588216, 10069392447063699684, 3953339071350011405],
 ];
 
 #[test]

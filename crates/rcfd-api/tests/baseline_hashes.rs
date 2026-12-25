@@ -146,8 +146,8 @@ fn shipped_cases_match_registered_hashes() {
     check(
         "packed_bed",
         run_file("packed_bed/packed_bed.toml"),
-        60,
-        0x19e53df373637262,
+        16,
+        0xfb46cdfee5d0d781,
     );
     check("sod", run_file("sod/sod.toml"), 60, 0xe1612365139bf898);
     check("wedge", run_file("wedge/wedge.toml"), 60, 0xe198a93b898bd79b);

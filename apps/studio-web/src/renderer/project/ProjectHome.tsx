@@ -19,7 +19,7 @@ import type {
   RunActionResult,
 } from '../../shared/project.js';
 import { Button, Dash, EmptyMark, IconButton, Quiet, SegmentedToggle, StateMark, StatePictogram, Tabs, TextField, Unavailable } from '../ui/index.js';
-import { SlotValue } from '../ui/slots.js';
+import { SlotSteps, SlotValue } from '../ui/slots.js';
 import { RunId } from '../ui/RunId.js';
 import { baseName, clock, dateTime, inFolder, sourceWord } from './format.js';
 import { RunsView } from '../runs/RunsView.js';
@@ -943,7 +943,7 @@ export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; 
                 {picto ? <StateMark state={picto} label={divergedMark(r)} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>}
               </td>
               <td className="ph-num">
-                <SlotValue value={r.step} />
+                <SlotSteps value={r.step} />
               </td>
               {/* F-806: a steady run's solver reports time 0, which is no simulated time; words where the engine has no number (G3) */}
               <td className="ph-num" data-words={timeNote(r) === null ? 'data' : timeIsQuiet(timeNote(r)) ? 'chrome' : 'exception'}>

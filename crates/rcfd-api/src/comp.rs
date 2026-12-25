@@ -289,6 +289,29 @@ fn check_characteristic(case: &Case, b: &str, out: &mut Vec<Diagnostic>) {
     }
 }
 
+/// Per patch, whether it turns with an MRF zone behind it (ADR 1531 D2): the slip walls, also those that `auto` or no section
+/// leaves to the kind of the patch ([`CompressibleSolver::new`]), but not the two patches of a mixing plane.
+pub(crate) fn turning_patches(case: &Case, geom: &FvGeometry) -> Vec<bool> {
+    let plane = crate::mixing_run::enabled(case);
+    let on_plane = |n: &str| {
+        plane
+            && ["upstream_patch", "downstream_patch"]
+                .iter()
+                .any(|k| get_s(case, &format!("mixing_plane.{k}")) == n)
+    };
+    let named = case.tree.names("boundaries").unwrap_or_default();
+    let slip = |p: &rcfd_mesh::Patch| {
+        let bc = if named.contains(&p.name) {
+            get_s(case, &format!("boundaries.{}.compressible_bc", p.name))
+        } else {
+            "auto".into()
+        };
+        bc == "slip" || bc == "auto" && p.kind != PatchKind::Outlet
+    };
+    let patches = geom.mesh.patches().iter();
+    patches.map(|p| slip(p) && !on_plane(&p.name)).collect()
+}
+
 /// The wall of `compressible_bc = "mass_spring_damper"` on the boundary `b` (ADR 0243, ADR 1429 D2).
 fn msd_wall(case: &Case, b: &str) -> MsdWall {
     let f = |key: &str| get_f(case, &format!("{b}.{key}"));
@@ -524,6 +547,12 @@ impl CompState {
                 &case.tree.names("boundaries").unwrap_or_default(),
             ));
         }
+        // F-1413 (ADR 1531 D2): the MRF zones, after the conditions of the patches, which say what turns
+        let turning = turning_patches(case, geom);
+        let zones = crate::sources::compressible_zones(case, geom, &turning)?;
+        solver
+            .set_rotating_zones(&zones, &turning)
+            .map_err(|e| vec![diag("sources", e.to_string())])?;
         let n = geom.n_cells();
         let mut st = CompState {
             r_gas: get_f(case, "compressible.gas_constant"),

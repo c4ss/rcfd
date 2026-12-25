@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/field-devices-f1389.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/field/FieldCanvas.tsx b/apps/studio-web/src/renderer/field/FieldCanvas.tsx
+index 8d8cb5632..5198172ca 100644
+--- a/apps/studio-web/src/renderer/field/FieldCanvas.tsx
++++ b/apps/studio-web/src/renderer/field/FieldCanvas.tsx
+@@ -952,6 +952,7 @@ export const FieldCanvas = forwardRef(function FieldCanvas({ forceWebGL, onBacke
+       gl={async (defaults) => {
+         const renderer = new THREE.WebGPURenderer({ canvas: defaults.canvas as HTMLCanvasElement, antialias: false, alpha: false, forceWebGL });
+         await renderer.init();
++        ((globalThis as unknown as { views?: unknown[] }).views ??= []).push(renderer);
+         keepQueue(renderer); // F-1382
+         drawOnDemand(renderer); // F-817b: no frames asked for at rest (frameloop="demand" draws; three's own loop stops)
+         renderer.outputColorSpace = THREE.LinearSRGBColorSpace;

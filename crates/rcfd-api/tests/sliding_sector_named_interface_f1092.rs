@@ -51,7 +51,7 @@ fn folder(tag: &str) -> PathBuf {
 /// The physics, initial field, walls and solver of F-1031's SE (initial velocity zero, walls fixed, symmetry planes).
 fn se_rest() -> String {
     format!(
-        "\n[physics]\nnu = 0.01\n\n[initial]\nvelocity = [0.0, 0.0, 0.0]\n\n[boundaries.inner]\nvelocity = \"fixed\"\n\n[boundaries.outer]\nvelocity = \"fixed\"\n\n[boundaries.zmin]\nvelocity = \"symmetry\"\n\n[boundaries.zmax]\nvelocity = \"symmetry\"\n\n[solver]\nalgorithm = \"piso\"\nconvection = \"central\"\nnon_orthogonal_correctors = 6\nmomentum_rel_tol = 1e-13\npressure_rel_tol = 1e-13\npressure_abs_tol = 1e-16\nmomentum_max_iter = 5000\npressure_max_iter = 5000\ndt = {}\nend_time = 10.0\n",
+        "\n[physics]\nnu = 0.01\n\n[initial]\nvelocity = [0.0, 0.0, 0.0]\n\n[boundaries.inner]\nvelocity = \"fixed\"\n\n[boundaries.outer]\nvelocity = \"fixed\"\n\n[boundaries.zmin]\nvelocity = \"symmetry\"\n\n[boundaries.zmax]\nvelocity = \"symmetry\"\n\n[solver]\ncomponent_diagonal = \"averaged\"\nalgorithm = \"piso\"\nconvection = \"central\"\nnon_orthogonal_correctors = 6\nmomentum_rel_tol = 1e-13\npressure_rel_tol = 1e-13\npressure_abs_tol = 1e-16\nmomentum_max_iter = 5000\npressure_max_iter = 5000\ndt = {}\nend_time = 10.0\n",
         "0.005"
     )
 }
@@ -118,7 +118,7 @@ fn np(walls: &str) -> String {
 /// NF(w) of F-1031 at `omega` (its NA file, the full annulus), with `extra` lines in `[mesh.sliding]`.
 fn nf(omega: &str, walls: &str, extra: &str) -> String {
     format!(
-        "[mesh]\nsource = \"file\"\nfile = \"{}\"\n{}{}\n[physics]\nnu = 0.01\n\n[initial]\nvelocity_expression_x = \"0.5 [1/s] * x\"\nvelocity_expression_y = \"-0.5 [1/s] * y\"\n\n[boundaries.inner]\nvelocity = \"fixed\"\n\n[boundaries.outer]\nvelocity = \"fixed\"\n\n[boundaries.zmin]\nvelocity = \"symmetry\"\n\n[boundaries.zmax]\nvelocity = \"symmetry\"\n\n[solver]\nalgorithm = \"piso\"\nconvection = \"central\"\nnon_orthogonal_correctors = 6\nmomentum_rel_tol = 1e-13\npressure_rel_tol = 1e-13\npressure_abs_tol = 1e-16\nmomentum_max_iter = 5000\npressure_max_iter = 5000\ndt = 0.00545415391248228\nend_time = 1.0\n",
+        "[mesh]\nsource = \"file\"\nfile = \"{}\"\n{}{}\n[physics]\nnu = 0.01\n\n[initial]\nvelocity_expression_x = \"0.5 [1/s] * x\"\nvelocity_expression_y = \"-0.5 [1/s] * y\"\n\n[boundaries.inner]\nvelocity = \"fixed\"\n\n[boundaries.outer]\nvelocity = \"fixed\"\n\n[boundaries.zmin]\nvelocity = \"symmetry\"\n\n[boundaries.zmax]\nvelocity = \"symmetry\"\n\n[solver]\ncomponent_diagonal = \"averaged\"\nalgorithm = \"piso\"\nconvection = \"central\"\nnon_orthogonal_correctors = 6\nmomentum_rel_tol = 1e-13\npressure_rel_tol = 1e-13\npressure_abs_tol = 1e-16\nmomentum_max_iter = 5000\npressure_max_iter = 5000\ndt = 0.00545415391248228\nend_time = 1.0\n",
         "nf.rcfdmesh",
         sliding(omega, walls, &format!("interface = \"stage\"\n{extra}")),
         entry()

@@ -21,7 +21,8 @@ plan prints `key=value` lines for $GITHUB_OUTPUT:
            patches a changed file, or lies under a crate the diff touches and has its test binary among the names (ADR
            1517; mode all, and a command that names no binary: whatever the names). A fault of this step selects every patch.
   studio   true when a selected patch lies under apps/studio-web/
-  mutation_shards  the matrix of the job `mutations` (ADR 1511, F-1401): shard, of, and studio (a Studio patch in it)
+  mutation_shards  the matrix of the job `mutations` (ADR 1511, F-1401): shard, of, studio (a Studio patch in it) and
+           os, the runner: UBUNTU_PATCHES have a shard of their own on Ubuntu (ADR 1527, F-1418)
   patch_digest     of the selected list, empty when no patch is selected; the job compares its own selection with it
   summary  one line
 `only` and `patches` stay out of the job's outputs: several hundred names fit in no Windows environment variable.
@@ -57,13 +58,24 @@ BASELINE = "rcfd-api/baseline_hashes"
 HOOKS = "rcfd-project/edit_lock_f755"
 SHARDS_ALL = 4  # the scheduled gate's shards (ADR 0653 Amendment 4)
 LIST_SHARD = 500  # names of a list in one shard of the tests; a shard of everything has about 350 (ADR 1511 amendment 1)
-# Seconds counted per patch, by the crate its command tests: measured, ADR 1511. The new times stand in the result lines.
-PATCH_SECONDS = {"rcfd-cli": 84, "rcfd-api": 82, "rcfd-mcp": 76, "rcfd-io": 72, "rcfd-workspace": 63, "rcfd-post": 56,
-                 "rcfd-fem": 41, "rcfd-turb": 32, "rcfd-runner": 30, "rcfd-fv": 28}
-OTHER_CRATE_SECONDS, STUDIO_SECONDS, SCRIPT_SECONDS = 82, 60, 10
+# Seconds counted per patch, by the crate its command tests: measured, ADR 1511 amendment 2. The new times stand in the result lines.
+PATCH_SECONDS = {"rcfd-api": 152, "rcfd-workspace": 146, "rcfd-mcp": 92, "rcfd-cli": 84, "rcfd-fem": 70, "rcfd-post": 68,
+                 "rcfd-fv": 67, "rcfd-mesh": 48, "rcfd-turb": 47, "rcfd-io": 39, "rcfd-particles": 35, "rcfd-runner": 32,
+                 "rcfd-project": 18, "rcfd-linalg": 17, "rcfd-core": 11}
+OTHER_CRATE_SECONDS, STUDIO_SECONDS, SCRIPT_SECONDS = 82, 28, 11
 SHARD_SECONDS = 6000  # of counted time in one shard of the mutations
 MUTATION_SHARDS_MAX = 8  # of the 20 hosted jobs at once, 8 are ci.yml's and 4 the tests'
 STUDIO = "apps/studio-web/"
+WINDOWS, UBUNTU = "windows-latest", "ubuntu-24.04"
+# Patches that a Windows runner cannot judge, each with the reason; verified in a shard of their own on UBUNTU (ADR 1527, F-1418).
+UBUNTU_PATCHES = {
+    "apps/studio-web/tests/e2e/workspace-first-open.spec.mutation.patch":
+        "its test needs a WebGPU adapter and skips on windows-latest, which has none (ADR 0818, amendment 3)",
+    "apps/studio-web/tests/e2e/crash-notice-f1402.ended.spec.mutation.patch":
+        "its test needs a core dump by Linux and skips elsewhere (ADR 1514)",
+    "apps/studio-web/tests/e2e/crash-notice-f1402.spec.mutation.patch":
+        "its test needs a core dump by Linux and skips elsewhere (ADR 1514)",
+}
 PATCHED = re.compile(r"^diff --git a/(\S+) b/(\S+)", re.M)
 
 
@@ -113,9 +125,11 @@ def test_shards(mode, names):
 
 def split(root, patches):
     """The parts of `patches`, one list per shard: each patch in exactly one, those of one crate and test binary together,
-    neighbours in path order in the same shard, about equal counted seconds."""
+    neighbours in path order in the same shard, about equal counted seconds. Those of UBUNTU_PATCHES are the last part."""
     groups = {}  # (crate, test binary) -> [seconds, paths], in the order of the first path
     for p in patches:
+        if p in UBUNTU_PATCHES:
+            continue
         with open(os.path.join(root, p), encoding="utf-8", errors="replace") as f:
             cmd = pm.expect_fail(f.read()) or p
         crate, test = (re.search(rf"\s{o}\s+(\S+)", cmd) for o in ("-p", "--test"))
@@ -130,13 +144,20 @@ def split(root, patches):
     for sec, paths in groups.values():
         parts[int((done + sec / 2) * n / total)] += paths
         done += sec
-    return [part for part in parts if part]
+    return [part for part in [*parts, [p for p in patches if p in UBUNTU_PATCHES]] if part]
 
 
 def shard_matrix(root, patches):
     """The matrix of a job that verifies `patches`: one entry for each part of split."""
     parts = split(root, patches)
-    return [{"shard": k, "of": len(parts), "studio": any(p.startswith(STUDIO) for p in part)} for k, part in enumerate(parts, 1)]
+    return [{"shard": k, "of": len(parts), "studio": any(p.startswith(STUDIO) for p in part),
+             "os": UBUNTU if part[0] in UBUNTU_PATCHES else WINDOWS} for k, part in enumerate(parts, 1)]
+
+
+def on_ubuntu(patches):
+    """The end of a plan's summary: the patches of `patches` verified on UBUNTU, by name."""
+    own = [p for p in patches if p in UBUNTU_PATCHES]
+    return f"; on {UBUNTU}: {' '.join(own)}" if own else ""
 
 
 def tracked_patches(root):
@@ -179,7 +200,8 @@ def plan(root, base, head, selector, meta_path=None):
             ("hooks", "true" if mode == "all" or HOOKS in names else "false"), ("patches", " ".join(patches)),
             ("studio", "true" if any(p.startswith(STUDIO) for p in patches) else "false"),
             ("mutation_shards", json.dumps(matrix)), ("patch_digest", digest(patches)),
-            ("summary", f"mode {mode}: {why}; {len(names)} names; {len(patches)} mutation patches in {len(matrix)} shards")]
+            ("summary", f"mode {mode}: {why}; {len(names)} names; {len(patches)} mutation patches in {len(matrix)} shards"
+             + on_ubuntu(patches))]
 
 
 VALUE_FLAGS = {"-p", "--package", "--test", "--bin", "--example", "--bench", "--features", "-F", "--target-dir", "--target",
@@ -222,7 +244,36 @@ def caught_by(text, cmd, out, again):
     return "the test program ended without naming a failed test"
 
 
-def mutations(root, patches, run=lambda cmd, cwd: pm.sh(cmd, cwd, capture=True)):
+# Cargo could not replace a program that still runs: a run that an earlier patch's failed test left behind (ADR 1518, amendment 5).
+HELD = re.compile(r"^error: failed to (?:remove|link or copy) [^\n]*\n(?:[^\n]*\n){0,6}?[^\n]*\(os error (?:5|32)\)", re.M)
+HELD_WAITS = (15, 30, 60, 120, 120)  # seconds; such a run ends by itself
+
+
+def unheld(cmd, cwd, sleep=None):
+    """The command's result; run again after each of HELD_WAITS while its build cannot replace a program that still runs."""
+    got = pm.sh(cmd, cwd, capture=True)
+    for wait in HELD_WAITS:
+        if not got[0] or not HELD.search(got[2].replace("\r\n", "\n")):
+            break
+        print(f"pr_check: a program of an earlier test still runs and holds its file; again in {wait} s", flush=True)
+        (sleep or time.sleep)(wait)
+        got = pm.sh(cmd, cwd, capture=True)
+    return got
+
+
+def run_command(cmd, cwd):
+    """A patch's command, its output kept. The tests of rcfd-mcp and rcfd-runner start the programs beside their own, which
+    `cargo test -p` does not build: they are built first, from the patched tree; without them the tests fail whatever
+    the patch does (ADR 1518, amendment 4)."""
+    if re.search(r"\bcargo test\b.*\s-p\s+rcfd-(?:mcp|runner)\s", cmd):
+        where = re.search(r"\s--target-dir\s+\S+", cmd)
+        built = unheld("cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp" + (where[0] if where else ""), cwd)
+        if built[0]:
+            return built
+    return unheld(cmd, cwd)
+
+
+def mutations(root, patches, run=run_command):
     """Verify each patch; 0 when every one is caught, 1 otherwise. A patch that cannot be removed stops at once."""
     bad = []
     for p in patches:
@@ -303,7 +354,7 @@ def main(argv=None):
         patches = sorted(tracked_patches(root))
         matrix = shard_matrix(root, patches)
         print(f"mutation_shards={json.dumps(matrix)}\npatch_digest={digest(patches)}\n"
-              f"summary=every tracked mutation patch: {len(patches)} in {len(matrix)} shards")
+              f"summary=every tracked mutation patch: {len(patches)} in {len(matrix)} shards{on_ubuntu(patches)}")
         return 0
     if a.cmd == "names":
         root = os.path.abspath(a.root)

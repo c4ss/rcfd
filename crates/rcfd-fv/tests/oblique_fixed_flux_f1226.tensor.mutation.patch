@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test oblique_fixed_flux_f1226 q_r_the_turned_quarter_wedge_is_the_aligned_one
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index 01b06313f..900847518 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -2244,7 +2244,7 @@ fn plane_cross(geom: &FvGeometry, u: &VectorField, mu_f: &[f64]) -> Vec<[[f64; 3
+             let c = mu_f[f] * geom.lap_coeff[f] * kappa;
+             for p in 0..3 {
+                 for q in 0..3 {
+-                    if p != q && geom.active[p] && geom.active[q] {
++                    if p != q && p == 3 && geom.active[p] && geom.active[q] {
+                         out[mesh.owner()[f]][p][q] += c * nrm[p] * nrm[q];
+                     }
+                 }

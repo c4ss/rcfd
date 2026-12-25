@@ -1,8 +1,8 @@
 # `solver.component_diagonal = "corrected"` as the default: what would change
 
 This page is the analysis record of what would change if the corrected component diagonal became the default for the
-segregated kernels. It is for the user, who decides, and for anyone who wants to know what that change would move. Nothing
-here changes the default: `averaged` stays the default and no baseline hash was re-recorded. For the key itself and its
+segregated kernels. It is for the user, who decides, and for anyone who wants to know what that change would move. The
+default changed to `corrected` with ADR 1386; the text up to that update describes the time before, when `averaged` was the default. For the key itself and its
 values see the solver keys in [case-schema.md](case-schema.md).
 
 ## Summary
@@ -244,7 +244,7 @@ ADR 0650 re-measured the flipped default on the tree of 2026-11-16:
 
 The transient kernel now applies the split only in cells whose component diagonals differ, so a case without a symmetry-type
 condition gives the same bits with either value. The split also works on overset meshes, and the library accepts it in the
-adaptive loop and with the consistent correctors on a moving mesh. The default is still `averaged`.
+adaptive loop and with the consistent correctors on a moving mesh. On that day the default was still `averaged`.
 
 The full Windows gate with the default flipped changes the outcome of 41 tests: 39 at a018fda6e and two that batch 19 added. All
 pass again after edits, which are listed in ADR 1386 addenda 1 and 2; none shows a fault of `corrected`. What moves:
@@ -257,3 +257,13 @@ pass again after edits, which are listed in ADR 1386 addenda 1 and 2; none shows
 | every other file under `cases/` | the same bits (wave 34C; the first three steps again now); only the settings hash changes |
 
 Correction to "Options" above: option 2 no longer moves one baseline and three tests, but the 41 tests of ADR 1386.
+
+## Update 2026-12-24 (F-738, ADR 1386): the default is `corrected`
+
+Option 2 is in place. `solver.component_diagonal` is `corrected` when a case does not write it, and `averaged` repeats a result
+from before the change. The key now also works with `[mesh.adapt]`, and with the consistent correctors on periodic patches and
+moving meshes. `SV305` stays for cases that write `averaged`.
+
+Two registered checks are missed and stay on record: a steady flow with `averaged` depends on the consistent correctors, so the
+change moves it by a different amount with and without them (up to 7.8e-4 of the largest velocity), and one overset plug whose
+set-up is not exact with either value.

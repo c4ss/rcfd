@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test per_component_f1234 t_the_sliding_annulus_has_the_couette_torque
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index df2acbff2..92227506a 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -2337,7 +2337,7 @@ impl Simulation {
+             } else {
+                 PimpleSettings::piso(nu)
+             };
+-            s.per_component_rau = crate::component_opt::per_component(case);
++            s.per_component_rau = false;
+             s.convection = conv;
+             s.n_correctors = get_i(case, "solver.n_correctors") as usize;
+             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;

@@ -69,6 +69,11 @@ pub struct PimpleSettings {
     /// `HbyA_k = (H_k + (a_P - a_k) u_k) / a_P` (ADR 0069 F3). Default `false`: `HbyA_k = H_k / a_P`. Only cells whose
     /// diagonals differ take the split (ADR 1386 D1): a case without such cells gives the bits of `false`.
     pub component_diagonal: bool,
+    /// Pressure coupling with each velocity component's own diagonal, `rAU_k = V / a_kk`, in place of the mean of the three
+    /// (F-1234, ADR 1506), as [`crate::varden::VdSettings::per_component_rau`]. Needed where the diagonals differ much: a layer
+    /// that is thin between two symmetry planes. It takes the place of `component_diagonal`; not with the consistent correctors,
+    /// `rhie_chow_step_consistent`, the fractional step, a face jump or an immersed solid. Default `false` (bit-identical).
+    pub per_component_rau: bool,
     /// Reference cell and value for a pressure level that is otherwise undetermined.
     pub p_ref: (usize, f64),
     /// Use AMG-preconditioned CG for the pressure equation.
@@ -1278,6 +1283,7 @@ impl PimpleSettings {
             alpha_p: 1.0,
             ddt_correction: true,
             component_diagonal: false,
+            per_component_rau: false,
             p_ref: (0, 0.0),
             amg_pressure: false,
             momentum_solver: SolveControl {
@@ -2791,6 +2797,18 @@ impl PimpleSolver {
             } else {
                 face_interpolate(&g, &r_au)
             };
+            // ADR 1506 (opt-in): each component's own rAU
+            let own = s.per_component_rau.then(|| crate::own_rau::in_cells(&vol, &diag_k));
+            let gamma_p = match &own {
+                Some(o) => {
+                    assert!(
+                        !rc && !cf.enabled && self.immersed.is_none() && self.face_jump.is_none(),
+                        "per_component_rau: not supported with rhie_chow_step_consistent, the consistent correctors, an                          immersed solid or a face jump (ADR 1506)"
+                    );
+                    crate::own_rau::on_faces(&g, o)
+                }
+                None => gamma_p,
+            };
             let gamma_bf = (s.coupled_body_pair_mean && body.is_some()).then(|| coupled_gamma(&g, &pbc, &gamma_p));
             // F-754 (ADR 0675): the coupled faces' transient Rhie-Chow term (`None` unless asked for)
             let ddt_cp = (s.ddt_correction && s.coupled_ddt_correction && self.ale.is_none())
@@ -2838,6 +2856,11 @@ impl PimpleSolver {
                             } else {
                                 h[c] / a_p[c]
                             };
+                        }
+                        if let Some(o) = &own {
+                            for c in 0..n {
+                                hby_a[c][k] = h[c] * o[c][k] / vol[c];
+                            }
                         }
                     }
                 }
@@ -3141,7 +3164,8 @@ impl PimpleSolver {
                     let r_c = r_t.as_ref().map_or(r_au[c], |r| r[c]);
                     for k in 0..3 {
                         if g.active[k] {
-                            let bforce = body.map_or(0.0, |bf| r_au[c] * bf.cell[c][k]);
+                            let (r_au, r_c) = own.as_ref().map_or((r_au[c], r_c), |o| (o[c][k], o[c][k]));
+                            let bforce = body.map_or(0.0, |bf| r_au * bf.cell[c][k]);
                             u[k] = hby_a[c][k] + bforce - r_c * grad_new[c][k];
                         }
                     }
@@ -3423,6 +3447,9 @@ impl PimpleSolver {
             // ADR 0214 F0: the consistent correctors' rAtU (`None` = the default correctors)
             let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(vol, &a_p, &h1));
             let r_c: &[f64] = r_t.as_deref().unwrap_or(&r_au);
+            // ADR 1506: the coefficients of the step with `per_component_rau`
+            let own = s.per_component_rau.then(|| crate::own_rau::in_cells(vol, &diag_k));
+            let own_f = own.as_ref().map(|o| crate::own_rau::on_faces(g, o));
             let gamma = face_interpolate(g, r_c);
             let split = split_cells(s.component_diagonal, &diag_k, n);
             for corr in 0..n_corr {
@@ -3439,6 +3466,11 @@ impl PimpleSolver {
                                 h[c] / a_p[c]
                             };
                         }
+                        if let Some(o) = &own {
+                            for c in 0..n {
+                                hby_a[c][k] = h[c] * o[c][k] / vol[c];
+                            }
+                        }
                     }
                 }
                 let hb = boundary_hby_a(g, pbc_h, &zero_ub, &hby_a);
@@ -3454,6 +3486,7 @@ impl PimpleSolver {
                         }
                     }
                 }
+                let gamma = std::borrow::Cow::Borrowed(own_f.as_deref().unwrap_or(&gamma));
                 let p_old = p.clone();
                 // ADR 0388 D1 (`lag_fluid`): the solve started from zero instead of from the error
                 let mut p_new = if zero_start { vec![0.0; n] } else { p_old.clone() };
@@ -3471,7 +3504,8 @@ impl PimpleSolver {
                 for c in 0..n {
                     for k in 0..3 {
                         if g.active[k] {
-                            u[c][k] = hby_a[c][k] - r_c[c] * gn[c][k];
+                            let r_c = own.as_ref().map_or(r_c[c], |o| o[c][k]);
+                            u[c][k] = hby_a[c][k] - r_c * gn[c][k];
                         }
                     }
                 }

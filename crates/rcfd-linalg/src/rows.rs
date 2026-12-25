@@ -134,6 +134,11 @@ type KeptFaces = (Weak<LduAddressing>, usize, Arc<FaceRows>);
 
 /// The addressings used last: their faces by cell do not change while they live.
 static FACES: Mutex<Vec<KeptFaces>> = Mutex::new(Vec::new());
+/// Faces from which loops by cell and the sweeps of [`crate::Ic0`] pay on several threads (ADR 1473, amendment 4): waking the
+/// pool takes some 30 microseconds, the product of a smaller matrix less than 200.
+const LEAST_FACES: usize = 99_000;
+/// Entries from which the sweeps of a CSR matrix pay.
+const LEAST_ENTRIES: usize = 220_000;
 /// Addressings kept, and patterns.
 const KEPT: usize = 4;
 
@@ -159,6 +164,15 @@ impl FaceRows {
         }
         kept.push((Arc::downgrade(addr), threads, rows.clone()));
         Some(rows)
+    }
+
+    /// [`FaceRows::of`] for a loop that takes a few nanoseconds a face: `None` also where waking the threads would cost more
+    /// than they save.
+    pub fn for_short_loops(addr: &Arc<LduAddressing>) -> Option<Arc<FaceRows>> {
+        if addr.lower.len() < LEAST_FACES {
+            return None;
+        }
+        FaceRows::of(addr)
     }
 
     fn new(addr: &LduAddressing) -> Option<FaceRows> {
@@ -280,9 +294,9 @@ pub struct LduRows<'a> {
 }
 
 impl<'a> LduRows<'a> {
-    /// `None` where [`FaceRows::of`] gives none.
+    /// `None` where [`FaceRows::for_short_loops`] gives none.
     pub fn new(m: &'a LduMatrix) -> Option<Self> {
-        let faces = FaceRows::of(&m.addr)?;
+        let faces = FaceRows::for_short_loops(&m.addr)?;
         let val = faces.lists.values(|k| m.entry(k));
         Some(LduRows {
             faces,
@@ -338,7 +352,7 @@ impl CsrSweeps {
     /// thread, where a row is not sorted, and where the sweeps do not pay.
     pub(crate) fn of(a: &CsrMatrix, diag: &[usize], keep: bool) -> Option<Arc<CsrSweeps>> {
         let threads = rayon::current_num_threads();
-        if threads < 2 || a.n < CHUNK || a.nnz() >= 1 << 32 {
+        if threads < 2 || a.n < CHUNK || !(LEAST_ENTRIES..1 << 32).contains(&a.nnz()) {
             return None;
         }
         let new = |row_ptr, col| {

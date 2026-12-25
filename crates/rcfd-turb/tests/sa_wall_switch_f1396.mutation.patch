@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --test sa_wall_switch_f1396 f1_the_wall_cell_steps_at_y_plus_5
+diff --git a/crates/rcfd-turb/src/sa.rs b/crates/rcfd-turb/src/sa.rs
+index b06d14383..87c086463 100644
+--- a/crates/rcfd-turb/src/sa.rs
++++ b/crates/rcfd-turb/src/sa.rs
+@@ -829,7 +829,7 @@ impl SpalartAllmaras {
+                     continue;
+                 }
+                 let dy_du = self.law.dy_du(uu / ut);
+-                if ut * y / nu > self.fix_y_plus {
++                if ut * y / nu > 2.0 * self.fix_y_plus {
+                     vort[c] = ut * ut / nu / dy_du;
+                     fixed[c] = Some(nutilde_from_nut(nu * (dy_du - 1.0).max(0.0), nu, cf.cv1));
+                 }

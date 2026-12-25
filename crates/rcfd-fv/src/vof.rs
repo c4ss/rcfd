@@ -551,6 +551,13 @@ pub struct VofSettings {
     /// `sum_k n_k^2 interp(V/a_kk)`, `HbyA_k = H_k/a_kk` and the cell correction with `rAU_k`; it subsumes
     /// `component_diagonal`. `false` (the default) keeps the component-averaged diagonal.
     pub per_component_rau: bool,
+    /// As `per_component_rau`, which it subsumes, with the whole 3 x 3 momentum block of a cell beside a symmetry or slip face in
+    /// place of its Cartesian diagonal (ADR 1529, F-1226): the coupling then does not depend on the direction of the plane.
+    /// `false` by default.
+    pub plane_tensor_rau: bool,
+    /// Leave a face whose given velocity lets flow through (an inlet) out of the reconstruction of the cell acceleration, where
+    /// it otherwise counts as zero and halves the pressure gradient of the first cells (ADR 1529, F-1226). `false` by default.
+    pub inlet_force_one_sided: bool,
     /// Print where the wall time of every pressure re-linearisation of the cavitation coupling went, one line each on standard
     /// error, and keep it in [`VofSolver::cav_costs`] (ADR 1482, F-1227). The results are the same bits. `false` (the default)
     /// reads no clock.
@@ -562,6 +569,10 @@ pub struct VofSettings {
     /// straight line inside [`VofSettings::cavitation_band`] (ADR 1493, F-1387). `false` (the default) compares with the
     /// square-root law there as well, which a cell that comes to rest inside the band cannot meet.
     pub cavitation_band_law: bool,
+    /// Treat a collapsing cell, whose source ends at its lower bound a little above saturation, by the line from saturation to
+    /// that point when it changes between the bound and evaporation, and end the band's straight line there (ADR 1498, F-1392).
+    /// `false` (the default): such a cell can alternate between the two until the coupling stops at its cap.
+    pub cavitation_collapse_chord: bool,
 }
 
 impl VofSettings {
@@ -608,9 +619,12 @@ impl VofSettings {
             height_function_csf_fallback: true,
             oblique_symmetry_flux: false,
             per_component_rau: false,
+            plane_tensor_rau: false,
+            inlet_force_one_sided: false,
             cavitation_cost: false,
             cavitation_band: CAV_D_REG,
             cavitation_band_law: false,
+            cavitation_collapse_chord: false,
         }
     }
 }
@@ -885,8 +899,21 @@ struct CavIter {
     band: f64,
     /// `VofSettings::cavitation_band_law`.
     band_law: bool,
+    /// `d_lo` of every cell (Pa above saturation), infinite for a cell with today's lines; `None` without
+    /// `VofSettings::cavitation_collapse_chord` (ADR 1498).
+    collapse: Option<Vec<f64>>,
     /// The records of ADR 1482, `None` without `VofSettings::cavitation_cost`.
     costs: Option<Vec<CavCost>>,
+}
+
+/// Where a cell was in the last linearisation of the cavitation source (ADR 1498 D1).
+#[derive(Clone, Copy)]
+enum Side {
+    /// At its lower bound, above saturation.
+    Bound,
+    /// Free, below saturation.
+    Evaporating,
+    Other,
 }
 
 impl CavIter {
@@ -910,6 +937,11 @@ impl CavIter {
         s <= lo + 1e-12 * lo.abs() || s >= hi - 1e-12 * hi.abs()
     }
 
+    /// The end `d_eff` of the band's straight line, but above saturation not beyond the collapse of the cell (ADR 1498 D2).
+    fn band_edge(&self, c: usize, d_eff: f64) -> f64 {
+        self.collapse.as_ref().map_or(d_eff, |e| d_eff.min(e[c]))
+    }
+
     /// The source (m^3/s) that the linearised one is compared with at the physical pressure `p`: the exact one, and with
     /// `band_law` inside the band the straight line that [`CavIter::linearise`] puts there (ADR 1493 D3).
     fn s_target(&self, c: usize, p: f64) -> f64 {
@@ -919,6 +951,7 @@ impl CavIter {
             return s;
         }
         let d_eff = if d > 0.0 { self.band } else { -self.band };
+        let d_eff = self.band_edge(c, d_eff);
         self.s_true(c, self.cv.p_sat + d_eff) * (d / d_eff)
     }
 
@@ -949,11 +982,13 @@ impl CavIter {
     /// Normally `S_0 = S(p_k)`, `p_a = p_k` and the slope is the chord to the saturation point. Within `band` of saturation, where
     /// the square-root law has an unbounded slope, the chord is taken from the source at `p_sat -+ band` (the model passes through
     /// `(p_sat, 0)`), which keeps the slope finite and the iteration from alternating between an unconstrained and a pinned cell.
-    fn linearise(&self, p_k: &[f64]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    /// `side` holds what each cell was in the last linearisation and is empty before the first (ADR 1498 D1).
+    fn linearise(&self, p_k: &[f64], side: &mut Vec<Side>) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
         let n = p_k.len();
         let mut s0 = vec![0.0; n];
         let mut k = vec![0.0; n];
         let mut pa = p_k.to_vec();
+        side.resize(n, Side::Other);
         for c in 0..n {
             let p = p_k[c] + self.off[c];
             let s = self.s_true(c, p);
@@ -962,7 +997,26 @@ impl CavIter {
             // a source held at its bound (all vapour condensed to the nuclei, or no liquid left) is flat in the pressure: a chord
             // through the saturation point would extend it beyond the bound, so it is held constant (slope 0) until the pressure
             // leaves the range where the bound is active
-            if self.held(c, s) {
+            let held = self.held(c, s);
+            if let Some(d_lo) = self.collapse.as_ref().map(|e| e[c]).filter(|e| e.is_finite()) {
+                let now = match (held, d < 0.0) {
+                    (true, false) => Side::Bound,
+                    (false, true) => Side::Evaporating,
+                    _ => Side::Other,
+                };
+                let jumped = matches!(
+                    (side[c], now),
+                    (Side::Bound, Side::Evaporating) | (Side::Evaporating, Side::Bound)
+                );
+                side[c] = if jumped { Side::Other } else { now };
+                if jumped {
+                    k[c] = self.bounds(c).0 / d_lo;
+                    s0[c] = 0.0;
+                    pa[c] = self.cv.p_sat - self.off[c];
+                    continue;
+                }
+            }
+            if held {
                 continue;
             }
             if d.abs() >= self.band {
@@ -971,6 +1025,7 @@ impl CavIter {
                 }
             } else {
                 let d_eff = if d > 0.0 { self.band } else { -self.band };
+                let d_eff = self.band_edge(c, d_eff);
                 let s_a = self.s_true(c, self.cv.p_sat + d_eff);
                 k[c] = s_a / d_eff;
                 s0[c] = 0.0;
@@ -996,6 +1051,7 @@ impl CavIter {
         let n = p_old.len();
         let mut est = p_old.to_vec();
         let (mut res0, mut lin_iters) = (0.0, 0);
+        let mut side = Vec::new();
         let corrector = self
             .costs
             .as_ref()
@@ -1003,7 +1059,7 @@ impl CavIter {
         for it in 0..CAV_MAX_ITERS {
             let start = self.costs.is_some().then(Instant::now);
             let mut cost = start.map(|_| PressureCost::default());
-            let (sk, k, pa) = self.linearise(&est);
+            let (sk, k, pa) = self.linearise(&est, &mut side);
             // S_lin(p) = S_0 + K (p - p_a) = (S_0 - K p_a) + K p
             let src: Vec<f64> = (0..n).map(|c| sk[c] - k[c] * pa[c]).collect();
             p_new.copy_from_slice(&est);
@@ -1779,7 +1835,7 @@ impl VofSolver {
 
     /// Cell vector from a face flux `q` (`sum_f (S/|S|) q_f` times the inverse tensor): the least-squares-exact
     /// reconstruction of a gradient-like quantity whose face flux is `q`.
-    fn reconstruct(&self, q: &[f64]) -> Vec<Vec3> {
+    fn reconstruct(&self, q: &[f64], recon: &[[[f64; 3]; 3]]) -> Vec<Vec3> {
         let g = &self.geom;
         let mesh = &g.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
@@ -1797,7 +1853,7 @@ impl VofSolver {
             }
         }
         sum.iter()
-            .zip(&self.recon)
+            .zip(recon)
             .map(|(s, t)| [0, 1, 2].map(|i| t[i][0] * s[0] + t[i][1] * s[1] + t[i][2] * s[2]))
             .collect()
     }
@@ -1811,7 +1867,8 @@ impl VofSolver {
         let nf = mesh.n_faces();
         let vol = mesh.cell_volumes().to_vec();
         let sf = mesh.face_area_vectors();
-        let s = self.settings.clone();
+        let mut s = self.settings.clone();
+        s.per_component_rau |= s.plane_tensor_rau; // ADR 1529: the diagonals of the cells away from oblique planes
         self.step_no += 1;
         let [r1, r2] = s.rho;
 
@@ -1841,6 +1898,20 @@ impl VofSolver {
                 .iter()
                 .map(|&a| if cv.liquid_phase == 1 { 1.0 - a } else { a })
                 .collect();
+            let collapse = self.settings.cavitation_collapse_chord.then(|| {
+                let floor = cv.alpha_floor();
+                (av.iter())
+                    .map(|&x| {
+                        // the largest source of a collapse, as `CAV_TOL` a vapour-fraction change per step
+                        let lo = (rl - rv) / (x * rv + (1.0 - x) * rl) * (x - floor);
+                        if x < 1.0 && lo > CAV_TOL {
+                            cv.collapse_pressure(x, rl, dt)
+                        } else {
+                            f64::INFINITY
+                        }
+                    })
+                    .collect()
+            });
             CavIter {
                 cv,
                 rl,
@@ -1855,6 +1926,7 @@ impl VofSolver {
                 iters: 0,
                 band: self.settings.cavitation_band,
                 band_law: self.settings.cavitation_band_law,
+                collapse,
                 costs: self.settings.cavitation_cost.then(Vec::new),
             }
         });
@@ -1919,7 +1991,11 @@ impl VofSolver {
                     q_pred[f] = -vec3::norm(sf[f]) * pbc.coeffs[i].gradient(self.p_rgh.values[own[f]]);
                 }
             }
-            let src = self.reconstruct(&q_pred);
+            let one_sided = s
+                .inlet_force_one_sided
+                .then(|| one_sided_tensors(&g, &self.u, &pbc, &ub, &self.recon));
+            let recon = one_sided.as_deref().unwrap_or(&self.recon);
+            let src = self.reconstruct(&q_pred, recon);
             let transposed = s
                 .full_viscous_stress
                 .then(|| crate::pimple::transposed_stress_source(&g, &self.u, &mu_f));
@@ -1927,12 +2003,18 @@ impl VofSolver {
             let mut mats: Vec<Option<FvMatrix>> = vec![None, None, None];
             let mut a_p = vec![0.0; n];
             let u_iter: Vec<Vec3> = self.u.values.clone();
+            // ADR 1529: the off-diagonal momentum of the symmetry and slip faces, and what the matrices take of it explicitly
+            let cross = s.plane_tensor_rau.then(|| plane_cross(&g, &self.u, &mu_f));
+            let mut lagged = vec![[0.0; 3]; if cross.is_some() { n } else { 0 }];
             for k in 0..3 {
                 if !g.active[k] {
                     continue;
                 }
                 let cells: Vec<f64> = u_iter.iter().map(|v| v[k]).collect();
                 let bc = self.u.boundary_coeffs(&g, k);
+                for (l, (x, u)) in lagged.iter_mut().zip(cross.iter().flatten().zip(&self.u.values)) {
+                    l[k] = vec3::dot(x[k], *u);
+                }
                 let bvk: Vec<f64> = ub.iter().map(|v| v[k]).collect();
                 let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
                     Some(least_squares(&g, &cells, &bvk))
@@ -1986,6 +2068,29 @@ impl VofSolver {
                     })
                     .collect()
             });
+            // ADR 1529: B = V A^-1 of the cells whose block has an off-diagonal part
+            let (mut r_au_k, mut block) = (r_au_k, Vec::<Option<[[f64; 3]; 3]>>::new());
+            if let (Some(cross), Some(rk)) = (&cross, &mut r_au_k) {
+                block = (0..n)
+                    .map(|c| {
+                        let mut a = cross[c];
+                        if a.iter().flatten().all(|x| *x == 0.0) {
+                            return None;
+                        }
+                        for k in 0..3 {
+                            a[k][k] = mats[k].as_ref().map_or(1.0, |m| m.a.diag[c]);
+                        }
+                        Some(invert3(a).map(|row| row.map(|x| vol[c] * x)))
+                    })
+                    .collect();
+                for (c, b) in block.iter().enumerate() {
+                    for k in (0..3).filter(|&k| g.active[k]) {
+                        if let Some(b) = b {
+                            rk[k][c] = b[k][k];
+                        }
+                    }
+                }
+            }
             if let Some(rk) = &r_au_k {
                 let parts: Vec<(usize, Vec<f64>, Vec<f64>)> = (0..3)
                     .filter(|&k| !rk[k].is_empty())
@@ -2005,6 +2110,24 @@ impl VofSolver {
                     gamma_p[f] = gp;
                     ddt_coeff[f] = dd;
                 }
+                for f in (0..nf).filter(|&f| !block.is_empty() && !g.empty[f]) {
+                    let s2 = vec3::dot(sf[f], sf[f]);
+                    let mut add = |c: usize, w: f64| {
+                        let Some(b) = &block[c] else { return };
+                        let nbn = 2.0
+                            * (b[0][1] * sf[f][0] * sf[f][1]
+                                + b[0][2] * sf[f][0] * sf[f][2]
+                                + b[1][2] * sf[f][1] * sf[f][2]);
+                        gamma_p[f] += w * nbn / s2;
+                        ddt_coeff[f] += w * rho[c] * nbn / s2;
+                    };
+                    if f < n_int {
+                        add(own[f], g.weights[f]);
+                        add(mesh.neighbour()[f], 1.0 - g.weights[f]);
+                    } else {
+                        add(own[f], 1.0);
+                    }
+                }
             }
 
             for corr in 0..s.n_correctors {
@@ -2014,7 +2137,9 @@ impl VofSolver {
                         let cells: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
                         let h = m.a.h_operator(&cells, &m.b);
                         for c in 0..n {
-                            hby_a[c][k] = if r_au_k.is_some() {
+                            hby_a[c][k] = if block.get(c).is_some_and(|b| b.is_some()) {
+                                h[c] + lagged[c][k]
+                            } else if r_au_k.is_some() {
                                 h[c] / m.a.diag[c]
                             } else if s.component_diagonal {
                                 (h[c] + (a_p[c] - m.a.diag[c]) * cells[c]) / a_p[c]
@@ -2022,6 +2147,11 @@ impl VofSolver {
                                 h[c] / a_p[c]
                             };
                         }
+                    }
+                }
+                for (c, b) in block.iter().enumerate() {
+                    if let Some(b) = b {
+                        hby_a[c] = b.map(|row| vec3::dot(row, hby_a[c]) / vol[c]);
                     }
                 }
                 let hb = boundary_hby_a(&g, &pbc, &ub, &hby_a);
@@ -2069,8 +2199,12 @@ impl VofSolver {
                     }
                     q[f] = (self.phi[f] - phi_hby_a0[f]) / gamma_p[f];
                 }
-                let rec = self.reconstruct(&q);
+                let rec = self.reconstruct(&q, recon);
                 for c in 0..n {
+                    if let Some(Some(b)) = block.get(c) {
+                        self.u.values[c] = [0, 1, 2].map(|k| hby_a[c][k] + vec3::dot(b[k], rec[c]));
+                        continue;
+                    }
                     for k in 0..3 {
                         if g.active[k] {
                             let r = r_au_k.as_ref().map_or(r_au[c], |rk| rk[k][c]);
@@ -2155,14 +2289,85 @@ impl VofSolver {
     }
 }
 
+/// The off-diagonal part of the momentum block of every cell from its symmetry and slip faces, `sum_f mu |S| / d_n kappa n n^T`
+/// (ADR 1529). `kappa`, the factor of the tangential velocity, is half the trace of the value coefficients `kappa (I - n n^T)`.
+fn plane_cross(geom: &FvGeometry, u: &VectorField, mu_f: &[f64]) -> Vec<[[f64; 3]; 3]> {
+    let mesh = &geom.mesh;
+    let coeffs = [0, 1, 2].map(|k| u.boundary_coeffs(geom, k));
+    let mut out = vec![[[0.0; 3]; 3]; geom.n_cells()];
+    for (pi, patch) in mesh.patches().iter().enumerate() {
+        if !is_closed_plane(u, pi) {
+            continue;
+        }
+        for f in patch.faces() {
+            let i = f - geom.n_internal;
+            let nrm = geom.normal(f);
+            let kappa = 0.5 * (coeffs[0][i].a + coeffs[1][i].a + coeffs[2][i].a);
+            let c = mu_f[f] * geom.lap_coeff[f] * kappa;
+            for p in 0..3 {
+                for q in 0..3 {
+                    if p != q && geom.active[p] && geom.active[q] {
+                        out[mesh.owner()[f]][p][q] += c * nrm[p] * nrm[q];
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Patch `pi` is a symmetry or slip plane (the types of `pressure_bc_with`).
+fn is_closed_plane(u: &VectorField, pi: usize) -> bool {
+    matches!(u.bc(pi).type_name(), "symmetry" | "shear" | "partialSlip")
+}
+
+/// [`reconstruction_tensors`] without the faces whose given velocity lets flow through, in the cells beside them (ADR 1529). A cell
+/// that would lose a direction with them keeps `full`.
+fn one_sided_tensors(
+    geom: &FvGeometry,
+    u: &VectorField,
+    pbc: &PressureBc,
+    ub: &[Vec3],
+    full: &[[[f64; 3]; 3]],
+) -> Vec<[[f64; 3]; 3]> {
+    let (own, sf) = (geom.mesh.owner(), geom.mesh.face_area_vectors());
+    let mut inlet = vec![false; geom.mesh.n_faces()];
+    for (pi, patch) in geom.mesh.patches().iter().enumerate() {
+        for f in patch.faces().filter(|_| !is_closed_plane(u, pi)) {
+            let v = ub[f - geom.n_internal];
+            inlet[f] = pbc.fixed_u[f - geom.n_internal]
+                && vec3::dot(v, sf[f]).abs() > 1e-12 * vec3::norm(v) * vec3::norm(sf[f]);
+        }
+    }
+    let mut out = full.to_vec();
+    if inlet.contains(&true) {
+        let det = |m: &[[f64; 3]; 3]| vec3::dot(m[0], vec3::cross(m[1], m[2]));
+        let without = reconstruction_tensors_without(geom, &inlet);
+        for f in (geom.n_internal..inlet.len()).filter(|&f| inlet[f]) {
+            // both are inverses, so this asks for det(T without) >= 1e-3 det(T)
+            let c = own[f];
+            let d = det(&without[c]);
+            if d > 0.0 && d <= 1e3 * det(&full[c]) {
+                out[c] = without[c];
+            }
+        }
+    }
+    out
+}
+
 /// Inverse of `T = sum_f S S / |S|` per cell over the non-empty faces; inactive directions get the identity entry.
 fn reconstruction_tensors(geom: &FvGeometry) -> Vec<[[f64; 3]; 3]> {
+    reconstruction_tensors_without(geom, &[])
+}
+
+/// [`reconstruction_tensors`] without the faces marked in `skip` (empty: none).
+fn reconstruction_tensors_without(geom: &FvGeometry, skip: &[bool]) -> Vec<[[f64; 3]; 3]> {
     let mesh = &geom.mesh;
     let sf = mesh.face_area_vectors();
     let (own, nei) = (mesh.owner(), mesh.neighbour());
     let mut t = vec![[[0.0; 3]; 3]; geom.n_cells()];
     for f in 0..mesh.n_faces() {
-        if geom.empty[f] {
+        if geom.empty[f] || skip.get(f) == Some(&true) {
             continue;
         }
         let a = vec3::norm(sf[f]);

@@ -80,6 +80,7 @@ velocity = "symmetry"
 velocity = "symmetry"
 
 [solver]
+component_diagonal = "averaged"
 algorithm = "piso"
 convection = "central"
 non_orthogonal_correctors = 6

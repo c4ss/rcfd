@@ -42,6 +42,14 @@ impl Cavitation {
         x / (1.0 + x)
     }
 
+    /// Distance above saturation (Pa) at which the bubbles of the vapour fraction `alpha_v` shrink to nuclei within `dt`, so
+    /// that [`Cavitation::advance`] is flat in the pressure beyond it (ADR 1498 D3). 0 at or below the nuclei's fraction,
+    /// infinite without condensation.
+    pub fn collapse_pressure(&self, alpha_v: f64, rho_l: f64, dt: f64) -> f64 {
+        let shrink = (self.radius(alpha_v) - self.r_nucleus).max(0.0);
+        1.5 * rho_l * (shrink / (self.f_cond * dt)).powi(2)
+    }
+
     /// Radius rate `R'` (m/s, signed) at pressure `p`, including the evaporation / condensation factors.
     pub fn radius_rate(&self, rho_l: f64, p: f64) -> f64 {
         let dp = self.p_sat - p;

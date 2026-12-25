@@ -192,6 +192,20 @@ pub fn setting_changes(old: &Case, new: &Case) -> Vec<Value> {
         .collect()
 }
 
+/// Every setting whose value differs between the file documents `old` and `new`, `null` where one does not hold it (ADR
+/// 1360 D6). In path order.
+pub(crate) fn document_changes(old: &Value, new: &Value) -> Vec<Value> {
+    let (mut a, mut b) = (BTreeMap::new(), BTreeMap::new());
+    leaves(old, "", &mut a);
+    leaves(new, "", &mut b);
+    let paths: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+    paths
+        .into_iter()
+        .filter(|p| a.get(*p) != b.get(*p))
+        .map(|p| change(p, a.get(p).cloned(), b.get(p).cloned()))
+        .collect()
+}
+
 /// Append a line of `kind` for `origin` to the journal of the project at `root`: `{t, kind, who, ...fields, actor?,
 /// reason?}`, numbered (`seq`). Best effort, as the journal is: the `seq` written, or `None`.
 pub fn append(root: &Path, kind: &str, origin: &Origin, fields: Map<String, Value>) -> Option<u64> {

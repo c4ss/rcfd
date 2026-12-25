@@ -14,6 +14,8 @@
 //!   under force patterns or a base acceleration ([`Excitation`]): moments and densities at chosen equations, and per
 //!   integration point the stress covariance ([`RandomStress`]) with the root-mean-square von Mises stress
 //!   ([`von_mises_mean_square`], D5).
+//!   [`RandomSolver::shell_stress`] gives the same of the resultants and surface stresses of shell elements ([`RandomShellStress`],
+//!   ADR 1513).
 //!
 //! Spectral moments [`Moments`] `m_k = int f^k S df` (Hz); the zero up-crossing rate `sqrt(m_2/m_0)` by
 //! [`crate::fatigue::spectral_rate`], which with the root-mean-square feeds [`crate::fatigue::narrow_band_damage_rate`].
@@ -27,6 +29,7 @@ use crate::mass::{consistent_with, rigid_motions};
 use crate::mesh::ElementKind;
 use crate::model::SolidModel;
 use crate::recover::IntegrationPointField;
+use crate::shell::ShellStresses;
 use rcfd_core::vec3::Vec3;
 use std::f64::consts::PI;
 
@@ -917,6 +920,66 @@ fn to_6x6(v: &[f64]) -> [[f64; 6]; 6] {
     std::array::from_fn(|i| std::array::from_fn(|j| v[i * 6 + j]))
 }
 
+/// The number of components of a shell element in [`RandomShellStress`].
+pub const SHELL_COMPONENTS: usize = 14;
+
+/// A covariance of the components of one shell element, in the order of [`RandomShellStress`].
+pub type ShellCovariance = [[f64; SHELL_COMPONENTS]; SHELL_COMPONENTS];
+
+fn shell_components(s: &ShellStresses) -> [f64; SHELL_COMPONENTS] {
+    let (n, m, q, t, b) = (s.membrane, s.bending, s.shear, s.top, s.bottom);
+    [
+        n[0], n[1], n[2], m[0], m[1], m[2], q[0], q[1], t[0], t[1], t[2], b[0], b[1], b[2],
+    ]
+}
+
+/// The random stress of the shell elements (ADR 1513). The components of an element are, in its local axes, `N_xx, N_yy,
+/// N_xy` (0 to 2), `M_xx, M_yy, M_xy` (3 to 5), `Q_x, Q_y` (6, 7), and `sigma_xx, sigma_yy, sigma_xy` at the top (8 to 10) and
+/// at the bottom (11 to 13), as [`crate::shell::ShellStresses`].
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct RandomShellStress {
+    /// The quadrature nodes, Hz.
+    pub frequencies: Vec<f64>,
+    /// The quadrature weights, Hz.
+    pub weights: Vec<f64>,
+    /// The mesh element of each entry, in element order.
+    pub elements: Vec<usize>,
+    /// The local axes `[e_1, e_2, e_3]` of each entry.
+    pub axes: Vec<[Vec3; 3]>,
+    /// The covariance `C_0` of each entry.
+    pub covariance: Vec<ShellCovariance>,
+    /// The covariance `C_1` weighted by `f`.
+    pub first_covariance: Vec<ShellCovariance>,
+    /// The covariance `C_2` weighted by `f^2`.
+    pub rate_covariance: Vec<ShellCovariance>,
+    /// The covariance `C_4` weighted by `f^4`.
+    pub fourth_covariance: Vec<ShellCovariance>,
+    /// The densities at the nodes, `[entry * SHELL_COMPONENTS + component][node]` (empty unless asked for).
+    pub psd: Vec<Vec<f64>>,
+}
+
+impl RandomShellStress {
+    /// The spectral moments of a component of entry `k` (not the mesh element number). An index out of range is refused.
+    pub fn moments(&self, k: usize, component: usize) -> Result<Moments> {
+        if k >= self.elements.len() || component >= SHELL_COMPONENTS {
+            return Err(invalid(
+                STRESS,
+                format!(
+                    "entry {k}, component {component} (there are {} shell elements of {SHELL_COMPONENTS} components)",
+                    self.elements.len()
+                ),
+            ));
+        }
+        Ok(Moments {
+            m0: self.covariance[k][component][component],
+            m1: self.first_covariance[k][component][component],
+            m2: self.rate_covariance[k][component][component],
+            m4: self.fourth_covariance[k][component][component],
+        })
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------- the solid model
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1091,6 +1154,17 @@ impl Input {
     }
 }
 
+/// What [`RandomSolver::response`] and [`RandomSolver::shell_stress`] share (ADR 1513 D4).
+struct Prepared {
+    n: usize,
+    input: Input,
+    absolute: Option<Vec<f64>>,
+    /// The modal forces of each pattern.
+    modal: Vec<Vec<f64>>,
+    /// The static residual of each pattern, with the static correction.
+    residual: Vec<Option<Vec<f64>>>,
+}
+
 /// Random response of a solid model by mode superposition on the F-399 solver (ADR 0477 D6).
 #[derive(Debug, Clone)]
 pub struct RandomSolver {
@@ -1123,7 +1197,7 @@ impl RandomSolver {
 
     /// [`RandomSolver::new`] with Shell4 and Shell3 blocks taken (ADR 1150 D1): the harmonic solver with
     /// `options.shells(true)`, so the static correction takes them too. A stress request of a model with shells stays
-    /// refused by the integration-point field.
+    /// refused by the integration-point field; [`RandomSolver::shell_stress`] gives it by the resultants.
     pub fn with_shells(model: &SolidModel, basis: ModalBasis, options: &HarmonicOptions) -> Result<RandomSolver> {
         Ok(RandomSolver {
             harmonic: HarmonicSolver::new(model, basis, &options.clone().shells(true))?,
@@ -1143,57 +1217,14 @@ impl RandomSolver {
         excitation: &Excitation,
         request: &RandomRequest,
     ) -> Result<RandomResponse> {
+        let Prepared {
+            n,
+            input,
+            absolute,
+            modal,
+            residual,
+        } = self.prepare(model, excitation, &request.equations)?;
         let basis = self.harmonic.basis();
-        let dofs = model.dof_map();
-        if &dofs != basis.dofs() {
-            return Err(invalid(
-                RANDOM,
-                "the model numbers its unknowns differently from the solver's basis".to_string(),
-            ));
-        }
-        let n = dofs.n_equations();
-        if let Some(&e) = request.equations.iter().find(|&&e| e >= n) {
-            return Err(invalid(RANDOM, format!("output equation {e} (the model has {n})")));
-        }
-        let check_len = |patterns: &[Vec<f64>]| -> Result<()> {
-            match patterns.iter().find(|p| p.len() != n) {
-                Some(p) => Err(FemError::FieldLength {
-                    key: "random load",
-                    expected: n,
-                    found: p.len(),
-                }),
-                None => Ok(()),
-            }
-        };
-        let (patterns, input, absolute) = match &excitation.kind {
-            Kind::Forces {
-                patterns,
-                spectra,
-                correlation,
-            } => {
-                check_len(patterns)?;
-                (
-                    patterns.clone(),
-                    Input::Real(spectra.clone(), correlation.clone()),
-                    None,
-                )
-            }
-            Kind::Base { direction, spectrum } => {
-                let (load, r) = self.base_load(model, *direction)?;
-                (vec![load], Input::Real(vec![spectrum.clone()], None), Some(r))
-            }
-            Kind::Cross { patterns, cross } => {
-                check_len(patterns)?;
-                (patterns.clone(), Input::Cross(cross.clone()), None)
-            }
-        };
-        let mut modal = Vec::with_capacity(patterns.len());
-        let mut residual = Vec::with_capacity(patterns.len());
-        for p in &patterns {
-            let (q, x) = self.harmonic.modal_decomposition(p)?;
-            modal.push(q);
-            residual.push(x);
-        }
         let modes = basis.modes();
         let eigenvalues = basis.eigenvalues().to_vec();
         let damping = self.harmonic.damping_coefficients().to_vec();
@@ -1280,6 +1311,147 @@ impl RandomSolver {
             psd: out.psd,
             moments: out.moments,
             stress,
+        })
+    }
+
+    /// The random stress of the Shell4 and Shell3 elements by their resultants (ADR 1513): the covariances and spectral
+    /// moments of the membrane forces, moments, shear forces and surface stresses of [`crate::shell::stresses`], of the
+    /// displacement (relative to the base under a base acceleration) and less a thermal part of the model. `refinement` is
+    /// that of [`RandomRequest`]; `densities` keeps the densities at the nodes. A model without shells is refused; solid
+    /// elements of a mixed model are left out.
+    pub fn shell_stress(
+        &self,
+        model: &SolidModel,
+        excitation: &Excitation,
+        refinement: usize,
+        densities: bool,
+    ) -> Result<RandomShellStress> {
+        let p = self.prepare(model, excitation, &[])?;
+        let zero = crate::shell::stresses(model, &vec![0.0; p.n])?;
+        if zero.is_empty() {
+            return Err(invalid(STRESS, "the model has no Shell4 or Shell3 element".to_string()));
+        }
+        let resultants = |x: &[f64]| -> Result<Vec<f64>> {
+            let s = crate::shell::stresses(model, x)?;
+            Ok(s.iter()
+                .zip(&zero)
+                .flat_map(|((_, a), (_, z))| {
+                    let (a, z) = (shell_components(a), shell_components(z));
+                    (0..SHELL_COMPONENTS).map(move |c| a[c] - z[c])
+                })
+                .collect())
+        };
+        let basis = self.harmonic.basis();
+        let no = SHELL_COMPONENTS * zero.len();
+        let per_mode: Vec<Vec<f64>> = basis.modes().iter().map(|phi| resultants(phi)).collect::<Result<_>>()?;
+        let gains: Vec<Vec<Vec<f64>>> = p
+            .modal
+            .iter()
+            .map(|q| {
+                (0..no)
+                    .map(|k| per_mode.iter().zip(q).map(|(s, qr)| s[k] * qr).collect())
+                    .collect()
+            })
+            .collect();
+        let residuals: Vec<Vec<f64>> = p
+            .residual
+            .iter()
+            .map(|x| match x {
+                Some(x) => resultants(x),
+                None => Ok(vec![0.0; no]),
+            })
+            .collect::<Result<_>>()?;
+        let channels = ModalChannels::new(
+            basis.eigenvalues().to_vec(),
+            self.harmonic.damping_coefficients().to_vec(),
+            gains,
+            residuals,
+        )?;
+        let s = p.input.integrate(
+            &channels,
+            &SpectralOptions::default()
+                .group(SHELL_COMPONENTS)
+                .refinement(refinement)
+                .keep_psd(densities),
+        )?;
+        let matrices = |v: &[Vec<f64>]| -> Vec<ShellCovariance> {
+            v.iter()
+                .map(|c| std::array::from_fn(|i| std::array::from_fn(|j| c[i * SHELL_COMPONENTS + j])))
+                .collect()
+        };
+        Ok(RandomShellStress {
+            frequencies: s.frequencies,
+            weights: s.weights,
+            elements: zero.iter().map(|(e, _)| *e).collect(),
+            axes: zero.iter().map(|(_, z)| z.axes).collect(),
+            covariance: matrices(&s.covariance),
+            first_covariance: matrices(&s.first_covariance),
+            rate_covariance: matrices(&s.rate_covariance),
+            fourth_covariance: matrices(&s.fourth_covariance),
+            psd: s.psd,
+        })
+    }
+
+    /// What a response computes before its first integration (ADR 1513 D4): the checks, the input, and per pattern the modal
+    /// forces and the static residual.
+    fn prepare(&self, model: &SolidModel, excitation: &Excitation, equations: &[usize]) -> Result<Prepared> {
+        let basis = self.harmonic.basis();
+        let dofs = model.dof_map();
+        if &dofs != basis.dofs() {
+            return Err(invalid(
+                RANDOM,
+                "the model numbers its unknowns differently from the solver's basis".to_string(),
+            ));
+        }
+        let n = dofs.n_equations();
+        if let Some(&e) = equations.iter().find(|&&e| e >= n) {
+            return Err(invalid(RANDOM, format!("output equation {e} (the model has {n})")));
+        }
+        let check_len = |patterns: &[Vec<f64>]| -> Result<()> {
+            match patterns.iter().find(|p| p.len() != n) {
+                Some(p) => Err(FemError::FieldLength {
+                    key: "random load",
+                    expected: n,
+                    found: p.len(),
+                }),
+                None => Ok(()),
+            }
+        };
+        let (patterns, input, absolute) = match &excitation.kind {
+            Kind::Forces {
+                patterns,
+                spectra,
+                correlation,
+            } => {
+                check_len(patterns)?;
+                (
+                    patterns.clone(),
+                    Input::Real(spectra.clone(), correlation.clone()),
+                    None,
+                )
+            }
+            Kind::Base { direction, spectrum } => {
+                let (load, r) = self.base_load(model, *direction)?;
+                (vec![load], Input::Real(vec![spectrum.clone()], None), Some(r))
+            }
+            Kind::Cross { patterns, cross } => {
+                check_len(patterns)?;
+                (patterns.clone(), Input::Cross(cross.clone()), None)
+            }
+        };
+        let mut modal = Vec::with_capacity(patterns.len());
+        let mut residual = Vec::with_capacity(patterns.len());
+        for p in &patterns {
+            let (q, x) = self.harmonic.modal_decomposition(p)?;
+            modal.push(q);
+            residual.push(x);
+        }
+        Ok(Prepared {
+            n,
+            input,
+            absolute,
+            modal,
+            residual,
         })
     }
 

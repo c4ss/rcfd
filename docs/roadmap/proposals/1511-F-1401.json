@@ -1,0 +1,10 @@
+{
+ "form": 1,
+ "adr": "1511",
+ "item": "F-1401",
+ "base": "1b4a04d2bb661cdd2d976ac1c9c4c19c8d9e1d7c",
+ "status": "partial",
+ "note": "ADR 1511, 2026-12-24, partial: the committed mutation patches of a pull request run in up to 8 shards of a matrix, each selecting its own part again from the repository and stopping when it differs from the plan; long lists of test names are sharded the same way, and chained pull requests are checked too. Pull request 60 ran 604 patches in 7 shards, each once, in 60 to 185 minutes.",
+ "gap": "The longest shard took 185 minutes against the registered 180: patches of rcfd-api take 150 s, not the 82 counted. 17 of 604 patches were refused in that run, 11 of them only because the reverse of an earlier patch left a changed file; that is repaired, the run with all patches caught is still to come.",
+ "follow_ups": []
+}

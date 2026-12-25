@@ -36,6 +36,12 @@ export const RUNNER_START_OPTIONS = {
   max_steps: '--max-steps',
 } as const;
 
+/**
+ * How often the numerical defaults of a case have changed (crates/rcfd-project, NUMERIC_DEFAULTS; ADR 1386). The runner writes
+ * the number into `settings.numeric_defaults` of run.json. It is no option of a command: the engine always runs under its own.
+ */
+export const NUMERIC_DEFAULTS = 1;
+
 /** Labels of a run record that name a design study's run; they do not change what the solver computes. */
 export const RECORD_LABELS = ['study', 'variant', 'condition'] as const;
 
@@ -217,6 +223,13 @@ function engineGaps(record: RunRecordFacts, engineNow: { readonly name: string; 
   return [];
 }
 
+/** The gap of a run recorded under other numerical defaults than the engine's now (ADR 1386), or none. */
+function defaultsGaps(record: RunRecordFacts): string[] {
+  const n = record.settings['numeric_defaults'];
+  if (n === undefined || n === null || n === NUMERIC_DEFAULTS) return [];
+  return [`The run was made under other numerical defaults (run.json settings.numeric_defaults is ${json(n)}, now ${NUMERIC_DEFAULTS}): a setting the case does not write may have another value.`];
+}
+
 /**
  * `rcfd-runner rerun <id> --project <folder>` (ADR 0734 P3): a new run of the run's own case.snapshot with its recorded
  * settings and case folder, so a case file changed since does not matter. The gaps say what still would.
@@ -230,7 +243,7 @@ export function rerunCommand(input: { readonly run: string; readonly folder: str
   } else if (snapshotCheck && snapshotCheck.matches === null) {
     gaps.push(`${snapshotCheck.path} cannot be read now (${snapshotCheck.error ?? 'no reason given'}); the rerun needs it.`);
   }
-  gaps.push(...meshGaps(record, meshCheck), ...engineGaps(record, engineNow));
+  gaps.push(...meshGaps(record, meshCheck), ...defaultsGaps(record), ...engineGaps(record, engineNow));
   return { argv, text: shellLine(argv), gaps, leftOut: [] };
 }
 
@@ -273,7 +286,7 @@ export function reproduceCommand(input: ReproduceInput): Reproduce {
     else gaps.push(`run.json settings.max_steps is ${json(cap)}, not a step count rcfd-runner start takes.`);
   }
   for (const [k, v] of Object.entries(s)) {
-    if (k in RUNNER_START_OPTIONS || v === null || v === undefined) continue;
+    if (k in RUNNER_START_OPTIONS || k === 'numeric_defaults' || v === null || v === undefined) continue;
     gaps.push(`run.json settings.${k} is ${json(v)}; rcfd-runner start has no option for it, so the command runs without it.`);
   }
   gaps.push(...meshGaps(record, input.meshCheck));
@@ -287,7 +300,7 @@ export function reproduceCommand(input: ReproduceInput): Reproduce {
   } else if (caseCheck.matches === null) {
     gaps.push(`${caseCheck.path} cannot be read now (${caseCheck.error ?? 'no reason given'}); the command needs it.`);
   }
-  gaps.push(...engineGaps(record, engineNow));
+  gaps.push(...defaultsGaps(record), ...engineGaps(record, engineNow));
   for (const k of RECORD_LABELS) if (record.labels[k] !== undefined) leftOut.push(`${k} ${record.labels[k]}`);
   return { argv, text: shellLine(argv), gaps, leftOut };
 }

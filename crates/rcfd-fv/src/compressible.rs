@@ -12,6 +12,7 @@ use crate::convection::TvdLimiter;
 use crate::geometry::FvGeometry;
 use crate::mixing_plane::{GasPassedState, MixingPlane};
 pub use crate::riemann::{to_prim, Cons, Gas, Prim, RiemannSolver};
+use crate::rotating_zone::{FrameSpeeds, RotatingZone};
 use crate::sponge::{self, MatchedOptions, Sponge, SpongeForm, SpongeFrame, SpongeMemories};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
@@ -154,6 +155,8 @@ pub struct CompressibleSolver {
     msd: Option<MsdState>,
     /// The opt-in faces of a mixing plane (F-1206, ADR 1483); `None` by default.
     plane: Option<PlaneFaces>,
+    /// The rotating zones and, per patch, whether it turns with them (F-1413, ADR 1531).
+    zones: Option<(FrameSpeeds, Vec<bool>)>,
 }
 
 /// The mass-spring-damper walls of a solver (F-332, ADR 0243 D1, D2).
@@ -214,6 +217,7 @@ impl CompressibleSolver {
             msd_frame: MsdWallFrame::StaticMesh,
             msd: None,
             plane: None,
+            zones: None,
         })
     }
 
@@ -235,6 +239,12 @@ impl CompressibleSolver {
                     ),
                 });
             }
+        }
+        if bc != CompBc::Slip && self.zones.as_ref().is_some_and(|(_, turning)| turning[i]) {
+            return Err(Error::InvalidValue {
+                path: format!("patch {patch}"),
+                reason: "the patch turns with a rotating zone and must stay a slip wall (ADR 1531 D1)".into(),
+            });
         }
         self.bcs[i] = bc;
         Ok(())
@@ -265,6 +275,7 @@ impl CompressibleSolver {
 
     fn put_sponge(&mut self, sponge: Option<Sponge>) -> Result<()> {
         if let Some(s) = &sponge {
+            self.no_zones("set_sponge")?;
             s.validate(self.u.len())?;
         }
         // F-340 (ADR 0248): the shifted matched form carries two more memories and the rates of its second layer
@@ -397,6 +408,42 @@ impl CompressibleSolver {
             .collect()
     }
 
+    /// Set the rotating zones (F-1413, ADR 1531 D1), or clear them with an empty list. `turning` says of every patch
+    /// whether it turns with the zone behind it: such a patch must be a slip wall, of any shape. Every other patch and the
+    /// interface to other cells must be a surface of revolution about the axis where it bounds a zone. The unknowns stay
+    /// absolute, and so do all boundary states. The steady state is that of a frozen rotor; no run is accurate in time.
+    /// While zones are set a sponge, a mass-spring-damper wall, [`Self::step_ale`] and [`Self::replace_mesh`] are errors.
+    pub fn set_rotating_zones(&mut self, zones: &[RotatingZone], turning: &[bool]) -> Result<()> {
+        if zones.is_empty() {
+            self.zones = None;
+            return Ok(());
+        }
+        if self.sponge.is_some() || self.msd.is_some() {
+            return Err(Error::Numerical(
+                "set_rotating_zones: a sponge or a mass-spring-damper wall is not built for a rotating zone (ADR 1531 D1)"
+                    .into(),
+            ));
+        }
+        if let Some(i) = (0..self.bcs.len()).find(|&i| turning.get(i) == Some(&true) && self.bcs[i] != CompBc::Slip) {
+            return Err(Error::InvalidValue {
+                path: format!("patch {}", self.geom.mesh.patches()[i].name),
+                reason: "only a slip wall can turn with a rotating zone (ADR 1531 D1)".into(),
+            });
+        }
+        self.zones = Some((FrameSpeeds::new(&self.geom, zones, turning)?, turning.to_vec()));
+        Ok(())
+    }
+
+    /// The error of a call that is not built for rotating zones, while they are set.
+    fn no_zones(&self, call: &str) -> Result<()> {
+        match self.zones {
+            None => Ok(()),
+            Some(_) => Err(Error::Numerical(format!(
+                "{call}: not built for a solver with a rotating zone (ADR 1531 D1)"
+            ))),
+        }
+    }
+
     /// The error of a call that moves or replaces the mesh while a mixing plane is set.
     fn no_plane(&self, call: &str) -> Result<()> {
         match self.plane {
@@ -446,6 +493,7 @@ impl CompressibleSolver {
     pub fn set_msd_wall(&mut self, patch: &str, wall: Option<MsdWall>) -> Result<()> {
         let i = self.patch_index(patch)?;
         if let Some(w) = &wall {
+            self.no_zones("set_msd_wall")?;
             w.validate().map_err(|e| match e {
                 Error::InvalidValue { reason, .. } => Error::InvalidValue {
                     path: format!("patch {patch}"),
@@ -720,6 +768,14 @@ impl CompressibleSolver {
     /// cell-wise limit `V / (sum_f (|u.n| + a)|S| / 2)`); while a mass-spring-damper wall or a sponge is set,
     /// not above [`Self::msd_dt_limit`] and [`Self::sponge_dt_limit`].
     pub fn max_dt(&self) -> f64 {
+        // F-1413 (ADR 1531 D1): in a rotating zone the signals run relative to the faces that turn
+        if let Some(dt) = self
+            .zones
+            .as_ref()
+            .and_then(|(z, _)| self.max_dt_moving(&z.normal).ok())
+        {
+            return dt;
+        }
         let mesh = &self.geom.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
         let sf = mesh.face_area_vectors();
@@ -882,11 +938,19 @@ impl CompressibleSolver {
 
     /// [`Self::residual`] with the face states of the mass-spring-damper walls (`None`: no wall).
     fn residual_walled(&self, u: &[Cons], wall: Option<&[Option<Prim>]>) -> Result<Vec<Cons>> {
-        let mut res = self.flux_sum(u, None, wall)?;
+        let zones = self.zones.as_ref().map(|(z, _)| z);
+        let mut res = self.flux_sum(u, zones.map(|z| z.normal.as_slice()), wall)?;
         let vol = self.geom.mesh.cell_volumes();
         for (r, v) in res.iter_mut().zip(vol) {
             for x in r.iter_mut() {
                 *x /= v;
+            }
+        }
+        // F-1413 (ADR 1531 DR1): the momentum source -Omega x (rho u) of a rotating zone
+        for &(c, spin) in zones.map_or(&[][..], |z| &z.spin) {
+            let turn = vec3::cross(spin, [u[c][1], u[c][2], u[c][3]]);
+            for k in 0..3 {
+                res[c][1 + k] -= turn[k];
             }
         }
         Ok(res)
@@ -906,7 +970,7 @@ impl CompressibleSolver {
         lab_flux(self.settings.solver.flux(self.gas, &rel(l), &rel(r), n), v)
     }
 
-    /// Undivided residual `-sum_f F_f |S_f|`; `wn` (per face, ALE only) is the normal mesh speed; `wall` (per boundary
+    /// Undivided residual `-sum_f F_f |S_f|`; `wn` (per face, ALE and rotating zones) is the normal mesh speed; `wall` (per boundary
     /// face, F-332 only) is the face state of a mass-spring-damper wall, which replaces the patch's condition.
     fn flux_sum(&self, u: &[Cons], wn: Option<&[f64]>, wall: Option<&[Option<Prim>]>) -> Result<Vec<Cons>> {
         let mesh = &self.geom.mesh;
@@ -1079,6 +1143,7 @@ impl CompressibleSolver {
     /// keeps its `w_n` for [`Self::mesh_speeds`] and [`Self::max_dt_ale`].
     pub fn step_ale(&mut self, new_geom: FvGeometry, dt: f64) -> Result<()> {
         self.no_plane("step_ale")?;
+        self.no_zones("step_ale")?;
         if self.msd.is_some() && self.msd_frame == MsdWallFrame::StaticMesh {
             return Err(Error::Numerical(
                 "step_ale: the mass-spring-damper wall is refused on moving meshes in its default frame (ADR 0243 D6); \
@@ -1327,6 +1392,7 @@ impl CompressibleSolver {
     /// the last ALE step are dropped ([`Self::mesh_speeds`]).
     pub fn replace_mesh(&mut self, geom: FvGeometry, u: Vec<Cons>) -> Result<()> {
         self.no_plane("replace_mesh")?;
+        self.no_zones("replace_mesh")?;
         if self.msd.is_some() {
             return Err(Error::Numerical(
                 "replace_mesh: the mass-spring-damper wall holds its state per face of the old mesh (ADR 0243 D6); clear it first"

@@ -135,11 +135,11 @@ fn a5_symmetry_walls_default_diagonal_known_miss() {
     check_plug("symmetry default simplec", &sym_duct(SYM, "simplec", 300, ""));
 }
 
-/// Diagnostic (asserts the measured mechanism, not a quality limit): with the default diagonal the plug-flow error is of the
+/// Diagnostic (asserts the measured mechanism, not a quality limit): with the averaged diagonal, the default before ADR 1386, the plug-flow error is of the
 /// size recorded in ADR 0022/0033 and sits in the wall cells (first row of cells next to a symmetry plane).
 #[test]
 fn a6_default_deviation_is_located_in_the_wall_cells() {
-    let sim = sym_duct(SYM, "simplec", 50, "");
+    let sim = sym_duct(SYM, "simplec", 50, "component_diagonal = \"averaged\"");
     let c = sim.geom.mesh.cell_centres();
     let ux = sim.field("ux").unwrap();
     let (mut wall, mut inner) = (0.0_f64, 0.0_f64);

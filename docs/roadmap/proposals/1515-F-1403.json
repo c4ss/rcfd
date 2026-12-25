@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1515",
+  "item": "F-1403",
+  "base": "5ef233255843e934fcf5e0147302b4d064c04611",
+  "status": "partial",
+  "note": "ADR 1515, 2026-12-24, status: partial. A stop is shown after 10 ms instead of 20 (largest 16.3 of 60), and with 155 runs a request after 32 ms instead of 296, because neither a request nor a step of a run draws the whole run list again.",
+  "gap": "The stop still takes 1.54 times as long as pause and resume (limit 1.3), and by the registered rule no cause is named: the list explains 51 % of the stop's excess, not 60 %. What the other 3.5 ms are is not known.",
+  "follow_ups": []
+}

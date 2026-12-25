@@ -21,7 +21,7 @@ import { armGpuHold, gpuHold } from '../support/gpu-hold.js';
 import { benchProject, benchRunId } from '../support/longtasks.js';
 import { findMcp, mcpPids, NO_MCP, stubDialog } from '../support/project.js';
 import { killPid } from '../support/rcfd.js';
-import { launchStudio } from '../support/studio.js';
+import { launchStudio, type Studio } from '../support/studio.js';
 
 const ROUNDS = 3;
 const HOLD_MS = 1500;
@@ -33,10 +33,15 @@ const END_MS = 10_000;
 const answers = (page: Page, ms: number): Promise<boolean> =>
   Promise.race([page.evaluate(() => true).catch(() => false), new Promise<boolean>((done) => setTimeout(() => done(false), ms))]);
 
-/** Resolves with the time until the process of the application is gone; ends it and gives null after `ms`. */
+/**
+ * Resolves with the time until the process of the application is gone; ends it and gives null after `ms`. Playwright
+ * learns of the end a little later: a test that is over before that fails in Playwright's own trace, which still asks
+ * the application's window (CI run 51570549130).
+ */
 function ended(app: ElectronApplication, ms: number): Promise<number | null> {
   const p = app.process();
   const t0 = Date.now();
+  const closed = new Promise<void>((known) => app.once('close', () => known()));
   if (p.exitCode !== null) return Promise.resolve(0);
   return new Promise((done) => {
     const late = setTimeout(() => {
@@ -45,9 +50,24 @@ function ended(app: ElectronApplication, ms: number): Promise<number | null> {
     }, ms);
     p.once('exit', () => {
       clearTimeout(late);
-      done(Date.now() - t0);
+      const took = Date.now() - t0;
+      void Promise.race([closed, new Promise((next) => setTimeout(next, 5000))]).then(() => done(took));
     });
   });
+}
+
+/**
+ * A Studio whose window has a WebGPU adapter. A machine without a graphics card gives one only with these switches of
+ * Chromium, and then it is its software adapter (hosted Windows; hosted Linux has them from ci.yml). With none even so
+ * the test fails: it is not skipped.
+ */
+async function launchWithAdapter(env: Record<string, string>): Promise<Studio> {
+  const studio = await launchStudio(env);
+  const adapter = await studio.page.evaluate(async () => (await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()) != null);
+  if (adapter) return studio;
+  console.log('no WebGPU adapter: started again with Chromium’s software adapter');
+  await studio.app.close();
+  return launchStudio(env, ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist']);
 }
 
 interface Device {
@@ -97,7 +117,7 @@ async function collectedUnderHold(page: Page): Promise<boolean> {
 
 test('R5d: a view that goes before its last submit is answered does not stop the page', async () => {
   test.setTimeout(400_000);
-  const { app, page } = await launchStudio({});
+  const { app, page } = await launchWithAdapter({});
   try {
     await armGpuHold(page, 'no-such-element', HOLD_MS);
     // the module as the Studio has it, without its types
@@ -217,7 +237,7 @@ test('R5e: every view of the Studio keeps its queue until nothing can be submitt
   await generate(bench!, root, ['tiny'], 240_000);
   benchProject(root, ['tiny']);
   const server = await startBenchServer(bench!, root);
-  const { app, page } = await launchStudio({
+  const { app, page } = await launchWithAdapter({
     RCFD_STUDIO_MCP: mcp!,
     RCFD_STUDIO_SERVICE: `127.0.0.1:${server.rpc}`,
     RCFD_STUDIO_DATA_ROOTS: root,
