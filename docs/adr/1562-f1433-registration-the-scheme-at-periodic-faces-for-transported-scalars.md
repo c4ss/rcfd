@@ -16,7 +16,7 @@ Size (agent): done; 0; 0; 1; 150000
 
 ## What was read, and what is known (not blind)
 
-[ADR 1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) (the key), [ADR 1394](1394-f1322-registration-gradient-schemes-on-the-coupled-faces-of-a-sliding-sector.md) (`CoupledNonOrth`, and the option `periodic_scheme` of the SST model, used by sliding sectors only), [ADR 1302](1302-f1252-registration-k-and-omega-with-the-true-seams-at-the-new-level.md) (k and omega of the partner at the new level). [ADR 1557](1557-f1432-registration-a-cell-that-is-its-own-rotational-partner.md) is on an unmerged branch; **it is not needed**: no mesh here has a cell that is its own partner.
+[ADR 1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) (the key), [ADR 1394](1394-f1322-registration-gradient-schemes-on-the-coupled-faces-of-a-sliding-sector.md) (`CoupledNonOrth`, and the option `periodic_scheme` of the SST model, used by sliding sectors only), [ADR 1302](1302-f1252-registration-k-and-omega-with-the-true-seams-at-the-new-level.md) (k and omega of the partner at the new level). ADR 1557 is on an unmerged branch; **it is not needed**: no mesh here has a cell that is its own partner.
 
 - k and omega: everything is in the library, and ADR 1394 has them within 1e-8 on a sliding sector. Only the key does not hand the option over.
 - Temperature, passive scalars and species share one sweep, `scalar::sweep_ext`. At a periodic face it has the central value, no non-orthogonal part, and **the partner's value of the last sweep**. A transient step makes one sweep, so nothing removes that lag. The scheme alone can therefore not reach 1e-8.
