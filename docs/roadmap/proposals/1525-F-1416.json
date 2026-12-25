@@ -21,7 +21,7 @@
         "F-1417"
       ],
       "key": "cavitation-defaults",
-      "acceptance": "Only after the maintainer's yes. A second cavitation number and a second mesh of the venturi of ADR 0056 and the wedge venturi of ADR 1482 finish with cavitation_band_law, cavitation_collapse_chord and open_inflow_alpha = 1, with no step above N5's limit of 1e-6; then the three are on for a case with cavitation unless it says otherwise, cases without cavitation keep their bits and hashes, and each test or recorded value that moves is named with its old and new value before it is changed; every limit not stated here is registered in the ADR before the run."
+      "acceptance": "Only after the maintainer's yes. A second cavitation number and a second mesh of the venturi of ADR 0056 and the wedge venturi of ADR 1482 finish with cavitation_band_law, cavitation_collapse_chord, cavitation_flux_law and open_inflow_alpha = 1, with no step above N5's limit of 1e-6, each also with the switch of F-1425 beside the other four and never alone; then the four are on for a case with cavitation unless it says otherwise, cases without cavitation keep their bits and hashes, and each test or recorded value that moves is named with its old and new value before it is changed; every limit not stated here is registered in the ADR before the run."
     }
   ]
 }
