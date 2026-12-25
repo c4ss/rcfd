@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --lib b1_a_layer_with_many_rows_opens_from_one_with_fewer
+--- a/crates/rcfd-mesh/src/fan_offset.rs
++++ b/crates/rcfd-mesh/src/fan_offset.rs
+@@ -964,7 +964,7 @@
+         let bad = |m: String| FanError::new("c_grid_construction", m);
+         let mut l = self.layer(b, r, from)?;
+         let mut open = l.open(self.refinable);
+-        if !open && self.settled {
++        if false {
+             // the minimiser stands still in folds that it made itself; a layer with fewer rows opens (F-1430, ADR 1549)
+             if let Some(x) = self.open_from_fewer_rows(b, r) {
+                 l.x = x;

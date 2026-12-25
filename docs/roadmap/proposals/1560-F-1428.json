@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1560",
+  "item": "F-1428",
+  "base": "c3d8a1cb7e15a3dae5af68b2422be7988791e261",
+  "status": "partial",
+  "note": "ADR 1560, 2026-12-25, partial: the stall is the norm, not the flow. The reference norm divides each velocity component by its own size, and the axial one is almost zero in this sector (1.4e-6 beside 38 m/s): rounding noise stands at 2e-7, while x and y are below 1e-13. With the existing solver.residual_norm = scaled, which changes no bit of the flow, the sector with the key reaches 1e-10 after 232 iterations. The default reaches 1e-10 only because its false axial flow, 2000 times larger, is in the denominator. No solver code changes. The default of the key is put to the maintainer again.",
+  "gap": "The acceptance is met: cause named, 1e-10 reached with the key. Partial only by the registered rule: check T3 (velocity where the run stops against simple, limit 1e-8) measured 1.16e-8, since the scaled norm stops earlier at the same target; the converged flows agree to 1.7e-13. Open: the maintainer's word on the default of solver.simplec_wall_compensation.",
+  "follow_ups": []
+}

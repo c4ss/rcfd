@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1549",
+  "item": "F-1430",
+  "base": "26c6b22b58f7fc8dc00ed7aa2a953ab1e86d417c",
+  "status": "done",
+  "note": "ADR 1549, 2026-12-25, done: the fold came from the minimiser, not from the counts: the held cells at the blade are sound and a valid layer exists for every refused one. offset_seam_settled now starts such a layer again from one with fewer rows, whose rows are cut. The default 120 mm fan is built with n_side 56 to 59 at 514936 to 539716 cells, at most 57.5 degrees and skewness 2.08, and with every count refined at 704916 cells, 59.2 degrees and 2.84, in 128 to 219 s. No new key; eleven meshes that were built before keep their bits. The other two offset seams still refuse such counts. No flow was run.",
+  "follow_ups": []
+}

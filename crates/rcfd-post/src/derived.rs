@@ -14,6 +14,7 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_fv::gradient::least_squares;
 use rcfd_fv::FvGeometry;
+use rcfd_mesh::Mesh;
 
 /// Velocity gradient of every cell: `g[c][k]` is the gradient of component `k`, so
 /// `d u_k / d x_j = g[c][k][j]`. Least-squares reconstruction, exact for linear fields when the boundary
@@ -132,20 +133,13 @@ pub fn total_pressure_isentropic(p: f64, mach: f64, gamma: f64) -> f64 {
 /// Cell containing `point` (convex cells: the point lies on the inner side of every face plane).
 /// The cell with the nearest centre is tried first, then all cells.
 pub fn locate_cell(geom: &FvGeometry, point: Vec3) -> Option<usize> {
-    let mesh = &geom.mesh;
-    let (own, cf, sf, cc) = (
-        mesh.owner(),
-        mesh.face_centres(),
-        mesh.face_area_vectors(),
-        mesh.cell_centres(),
-    );
-    let contains = |c: usize| -> bool {
-        mesh.cell_faces(c).iter().all(|&f| {
-            let s = if own[f] == c { sf[f] } else { vec3::scale(sf[f], -1.0) };
-            let len = vec3::norm(vec3::sub(cf[f], cc[c]));
-            vec3::dot(vec3::sub(point, cf[f]), s) <= 1e-12 * vec3::norm(s) * len
-        })
-    };
+    cell_at(&geom.mesh, point)
+}
+
+/// [`locate_cell`] on a mesh without its finite-volume geometry (F-1422, ADR 1543).
+pub fn cell_at(mesh: &Mesh, point: Vec3) -> Option<usize> {
+    let contains = |c: usize| in_cell(mesh, c, point);
+    let cc = mesh.cell_centres();
     let d2 = |c: usize| {
         let r = vec3::sub(cc[c], point);
         vec3::dot(r, r)
@@ -155,6 +149,75 @@ pub fn locate_cell(geom: &FvGeometry, point: Vec3) -> Option<usize> {
         return Some(nearest);
     }
     (0..mesh.n_cells()).find(|&c| contains(c))
+}
+
+/// Whether `point` lies on the inner side of every face plane of cell `c`.
+fn in_cell(mesh: &Mesh, c: usize, point: Vec3) -> bool {
+    let (own, cf, sf, cc) = (
+        mesh.owner(),
+        mesh.face_centres(),
+        mesh.face_area_vectors(),
+        mesh.cell_centres(),
+    );
+    mesh.cell_faces(c).iter().all(|&f| {
+        let s = if own[f] == c { sf[f] } else { vec3::scale(sf[f], -1.0) };
+        let len = vec3::norm(vec3::sub(cf[f], cc[c]));
+        vec3::dot(vec3::sub(point, cf[f]), s) <= 1e-12 * vec3::norm(s) * len
+    })
+}
+
+/// The place inside the mesh nearest to a `point` outside it, and its cell (F-1422, ADR 1543 D3): the nearest point of the
+/// boundary faces, moved towards the centre of the cell behind by 1e-6 of the way, or further where the cell is not
+/// convex. `None` for a mesh without boundary faces.
+pub fn nearest_inside(mesh: &Mesh, point: Vec3) -> Option<(Vec3, usize)> {
+    let pts = mesh.points();
+    let mut best: Option<(f64, Vec3, usize)> = None;
+    for f in mesh.n_internal_faces()..mesh.n_faces() {
+        let ids = mesh.face_points(f);
+        for i in 1..ids.len().saturating_sub(1) {
+            let q = nearest_on_triangle(point, pts[ids[0]], pts[ids[i]], pts[ids[i + 1]]);
+            let r = vec3::sub(q, point);
+            let d = vec3::dot(r, r);
+            if best.map_or(true, |b| d < b.0) {
+                best = Some((d, q, f));
+            }
+        }
+    }
+    let (_, q, f) = best?;
+    let c = mesh.owner()[f];
+    let to = vec3::sub(mesh.cell_centres()[c], q);
+    [1e-6, 1e-4, 1e-2, 0.1, 0.5, 1.0].iter().find_map(|&t| {
+        let p = vec3::add(q, vec3::scale(to, t));
+        // the cell a reader of the place finds
+        in_cell(mesh, c, p).then(|| cell_at(mesh, p)).flatten().map(|c| (p, c))
+    })
+}
+
+/// The point of the triangle `a b c` nearest to `p`.
+fn nearest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
+    let on = |a: Vec3, b: Vec3| {
+        let ab = vec3::sub(b, a);
+        let l = vec3::dot(ab, ab);
+        let t = if l > 0.0 {
+            vec3::dot(vec3::sub(p, a), ab) / l
+        } else {
+            0.0
+        };
+        vec3::add(a, vec3::scale(ab, t.clamp(0.0, 1.0)))
+    };
+    let n = vec3::cross(vec3::sub(b, a), vec3::sub(c, a));
+    let nn = vec3::dot(n, n);
+    if nn > 0.0 {
+        let q = vec3::sub(p, vec3::scale(n, vec3::dot(vec3::sub(p, a), n) / nn));
+        let inner = |a: Vec3, b: Vec3| vec3::dot(vec3::cross(vec3::sub(b, a), vec3::sub(q, a)), n) >= 0.0;
+        if inner(a, b) && inner(b, c) && inner(c, a) {
+            return q;
+        }
+    }
+    let d2 = |q: Vec3| vec3::dot(vec3::sub(q, p), vec3::sub(q, p));
+    [on(b, c), on(c, a)]
+        .into_iter()
+        .fold(on(a, b), |m, q| if d2(q) < d2(m) { q } else { m })
 }
 
 /// Sample points with their cells and, per added field, the sampled values (`NaN` outside the mesh).
@@ -265,6 +328,12 @@ pub fn sample_line(geom: &FvGeometry, p0: Vec3, p1: Vec3, n: usize) -> Result<Sa
     if n < 2 {
         return Err(Error::Other("sample_line: at least two points are required".into()));
     }
+    let (s, pts) = line_points(p0, p1, n);
+    Ok(SampleSet::new(geom, s, pts, 0.0))
+}
+
+/// The points of [`sample_line`] and their distances from `p0` (`n >= 2`).
+pub fn line_points(p0: Vec3, p1: Vec3, n: usize) -> (Vec<f64>, Vec<Vec3>) {
     let len = vec3::norm(vec3::sub(p1, p0));
     let mut s = Vec::with_capacity(n);
     let mut pts = Vec::with_capacity(n);
@@ -273,7 +342,7 @@ pub fn sample_line(geom: &FvGeometry, p0: Vec3, p1: Vec3, n: usize) -> Result<Sa
         s.push(t * len);
         pts.push(vec3::add(p0, vec3::scale(vec3::sub(p1, p0), t)));
     }
-    Ok(SampleSet::new(geom, s, pts, 0.0))
+    (s, pts)
 }
 
 /// `n1 x n2` cell-midpoint samples of the rectangle `origin + a e1 + b e2`, `a in [0, extent1]`,

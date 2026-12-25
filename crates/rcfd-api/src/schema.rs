@@ -2646,6 +2646,8 @@ pub fn case_schema() -> Schema {
         .field("study", crate::study::schema())
         // F-444, ADR 0380 D1: an optional table, absent from every case that does not write it
         .field("cosim", crate::cosim_case::schema())
+        // F-404, ADR 0307 D1: an optional table too
+        .field("solid", crate::solid_coupled::schema())
 }
 
 /// Settings of one passive scalar or species.
