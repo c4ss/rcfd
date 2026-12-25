@@ -298,35 +298,62 @@ fn w_the_wetted_set_lies_on_the_flow_patch() {
                 fa.intersection(&fc).count()
             ),
         );
-        // the wall points of the map: the corners of each face and its centre
-        let (mut points, mut of_face) = (Vec::new(), Vec::new());
-        for f in &patch {
-            let first = points.len();
-            points.extend(f.iter().map(|&i| flow.points()[i]));
-            points.push(std::array::from_fn(|k| {
-                f.iter().map(|&i| flow.points()[i][k]).sum::<f64>() / f.len() as f64
-            }));
-            of_face.push((first..points.len()).collect::<Vec<_>>());
+        // the wall points of a coupling are the points of the patch (amendment 1)
+        let areas: Vec<f64> = flow
+            .patches()
+            .iter()
+            .find(|p| p.name == "blade")
+            .unwrap()
+            .faces()
+            .map(|f| flow.face_area(f))
+            .collect();
+        for (map, settings) in [
+            ("projection", MapSettings::projection(1e-9)),
+            ("bilinear", MapSettings::bilinear_projection(1e-9)),
+        ] {
+            let settings = MapSettings {
+                unmapped: Unmapped::Nearest,
+                ..settings
+            };
+            let points: Vec<P> = patch.iter().flatten().map(|&i| flow.points()[i]).collect();
+            let mut next = 0;
+            let of_face: Vec<Vec<usize>> = patch
+                .iter()
+                .map(|f| {
+                    next += f.len();
+                    (next - f.len()..next).collect()
+                })
+                .collect();
+            let (_, report) = InterfaceMap::build(solid.nodes(), &wet, &points, of_face.clone(), &settings).unwrap();
+            let outside: BTreeSet<usize> = report.outside.iter().copied().collect();
+            let off: Vec<f64> = (0..patch.len())
+                .filter(|&f| of_face[f].iter().any(|p| outside.contains(p)))
+                .map(|f| areas[f])
+                .collect();
+            let share = off.iter().fold(0.0, |a, x| a + x) / areas.iter().sum::<f64>();
+            let max = report.distances.iter().copied().fold(0.0, f64::max);
+            rows.row(
+                "W3",
+                share == 0.0 && report.distances.len() == points.len(),
+                format!("{name}, {map}: {share} of the area unmapped, largest distance {max:e}"),
+            );
         }
-        let settings = MapSettings {
-            unmapped: Unmapped::Nearest,
-            ..MapSettings::bilinear_projection(1e-9)
-        };
-        let (_, report) = InterfaceMap::build(solid.nodes(), &wet, &points, of_face.clone(), &settings).unwrap();
-        let outside: BTreeSet<usize> = report.outside.iter().copied().collect();
-        let size = flow.patches().iter().find(|p| p.name == "blade").unwrap().faces();
-        let areas: Vec<f64> = size.map(|f| flow.face_area(f)).collect();
-        let off: f64 = (0..patch.len())
-            .filter(|&f| of_face[f].iter().any(|p| outside.contains(p)))
-            .map(|f| areas[f])
-            .sum();
-        let share = off / areas.iter().sum::<f64>();
-        let max = report.distances.iter().copied().fold(0.0, f64::max);
-        rows.row(
-            "W3",
-            share == 0.0,
-            format!("{name}: {share} of the area unmapped, largest distance {max:e}"),
-        );
+        if name == "d" {
+            let centres: Vec<P> = patch
+                .iter()
+                .map(|f| std::array::from_fn(|k| f.iter().map(|&i| flow.points()[i][k]).sum::<f64>() / f.len() as f64))
+                .collect();
+            let settings = MapSettings {
+                unmapped: Unmapped::Nearest,
+                ..MapSettings::projection(1e-9)
+            };
+            let (_, report) = InterfaceMap::build(solid.nodes(), &wet, &centres, Vec::new(), &settings).unwrap();
+            println!(
+                "W3: d, the centres of the faces by projection: {} of {} outside (no limit)",
+                report.outside.len(),
+                centres.len()
+            );
+        }
     }
     let turned = b.flow("turned", &with(t(), json!({"twist": [41.0, 31.0, 21.0]})));
     let solid = b.file("ts").solid.unwrap();
