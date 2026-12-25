@@ -3615,6 +3615,11 @@ evaporation until the 60 repetitions are used. In the library `VofSettings::cavi
 1498). It does not make a run stable whose cavity reaches the outlet at a time step that is too large: the venturi of ADR 0056
 was lost with it at 5e-5 s and finished at 2.5e-5 s.
 
+A collapsing cell can also land beyond the pressure where that lower bound begins. The loop then ends, but the flux carries
+more than the bound, and the volume balance of the step was off by up to 1.5e-3 of the inflow. In the library
+`VofSettings::cavitation_flux_law = true` solves once more (ADR 1526); with it and the two switches above the worst step of the venturi of
+ADR 0056 at 2.5e-5 s was 1e-11. The default is unchanged.
+
 A cavity that reaches an open outlet takes in its own vapour when the flow turns back there, because the phase fraction of
 the inflow is that of the cell behind the face. The light cells are then accelerated without limit. In the library
 `VofSettings::open_inflow_alpha = Some(1.0)` lets liquid (phase 1) in instead (ADR 1525). The default is unchanged.

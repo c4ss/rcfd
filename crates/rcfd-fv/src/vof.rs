@@ -583,6 +583,10 @@ pub struct VofSettings {
     /// that point when it changes between the bound and evaporation, and end the band's straight line there (ADR 1498, F-1392).
     /// `false` (the default): such a cell can alternate between the two until the coupling stops at its cap.
     pub cavitation_collapse_chord: bool,
+    /// The coupling of the cavitation source ends when the line that the flux of the pressure solve carries agrees with the
+    /// source it is compared with (ADR 1526, F-1417). `false` (the default) compares that line clipped to the bounds of the
+    /// source, so the loop can end with a flux that carries more than the bound.
+    pub cavitation_flux_law: bool,
     /// Fraction of phase 1 in what flows in through an open boundary face, one whose velocity is not fixed and whose condition on
     /// the phase fraction follows the cell (ADR 1525, F-1416). `None` (the default): the fraction of the cell behind the face, so
     /// a cavity at an outlet takes in its own vapour and the speed there can run away. A cavitating case takes the liquid.
@@ -639,6 +643,7 @@ impl VofSettings {
             cavitation_band: CAV_D_REG,
             cavitation_band_law: false,
             cavitation_collapse_chord: false,
+            cavitation_flux_law: false,
             open_inflow_alpha: None,
         }
     }
@@ -917,6 +922,10 @@ struct CavIter {
     /// `d_lo` of every cell (Pa above saturation), infinite for a cell with today's lines; `None` without
     /// `VofSettings::cavitation_collapse_chord` (ADR 1498).
     collapse: Option<Vec<f64>>,
+    /// `VofSettings::cavitation_flux_law`.
+    flux_law: bool,
+    /// Sum over the cells of the source in the flux of the last solve less the delivered one, m^3/s.
+    excess: f64,
     /// The records of ADR 1482, `None` without `VofSettings::cavitation_cost`.
     costs: Option<Vec<CavCost>>,
 }
@@ -1097,12 +1106,16 @@ impl CavIter {
             lin_iters += li;
             self.iters += 1;
             let mut disc = 0.0f64;
+            self.excess = 0.0;
             for c in 0..n {
                 let (lo, hi) = self.bounds(c);
-                let lin = (sk[c] + k[c] * (p_new[c] - pa[c])).clamp(lo, hi);
+                let in_flux = sk[c] + k[c] * (p_new[c] - pa[c]);
+                let lin = in_flux.clamp(lo, hi);
                 self.s_used[c] = lin;
+                self.excess += in_flux - lin;
                 let exact = self.s_target(c, p_new[c] + self.off[c]);
-                disc = disc.max((lin - exact).abs() * self.dt / self.vol[c]);
+                let compared = if self.flux_law { in_flux } else { lin };
+                disc = disc.max((compared - exact).abs() * self.dt / self.vol[c]);
             }
             self.disc = disc;
             est.copy_from_slice(p_new);
@@ -1162,6 +1175,9 @@ pub struct VofSolver {
     pub cav_disc: f64,
     /// Implicit cavitation coupling, last step: total pressure re-linearisations (0 without cavitation).
     pub cav_iters: usize,
+    /// Implicit cavitation coupling, last step: the source that the flux of the last pressure solve carries less the delivered
+    /// one, summed over the cells, m^3/s (0 without cavitation; ADR 1526).
+    pub cav_excess: f64,
     /// Where the time of every re-linearisation of the last step went (empty without `VofSettings::cavitation_cost`; ADR 1482).
     pub cav_costs: Vec<CavCost>,
     /// Velocity before the last relaxation blend (reference of the Rhie-Chow defect of the next step).
@@ -1221,6 +1237,7 @@ impl VofSolver {
             mdot: Vec::new(),
             cav_disc: 0.0,
             cav_iters: 0,
+            cav_excess: 0.0,
             cav_costs: Vec::new(),
             u_rc: None,
             cell_y: Vec::new(),
@@ -1959,6 +1976,8 @@ impl VofSolver {
                 band: self.settings.cavitation_band,
                 band_law: self.settings.cavitation_band_law,
                 collapse,
+                flux_law: self.settings.cavitation_flux_law,
+                excess: 0.0,
                 costs: self.settings.cavitation_cost.then(Vec::new),
             }
         });
@@ -2257,6 +2276,7 @@ impl VofSolver {
             transfer = Some(self.finish_cavitation(ci, dt));
             self.cav_disc = ci.disc;
             self.cav_iters = ci.iters;
+            self.cav_excess = ci.excess;
         }
         let relax_volume = self.apply_relaxation(t_new);
         self.time += dt;
