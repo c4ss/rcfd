@@ -73,3 +73,7 @@ MA the imbalance is put on the diagonal in place of taken off: K1. MB the imbala
 ## Not covered
 
 The thermal phase change (`mass_transfer`) and a prescribed `volume_source`, whose transport is another; energy; the conservation of momentum over the whole domain, which the advective form does not give cell by cell; other cavitation numbers, meshes and 3-D cases; the change of a default (F-1426).
+
+## Amendment 1: the rules and a place (2026-12-25, before any code and any run)
+
+The rules in force are **version 8** of `docs/process/agent-rules.md`, not version 7 as the head and the brief say; I read it before any code. Nothing in the design or the checks changes by it. The acceptance's reference to H2 and A4 (ADR 1525, section "What was read, and what it suggests" for H2, table of arms for A4) and the four values of D2b (ADR 1525, addendum 2, table of results) have these places.
