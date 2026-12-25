@@ -98,3 +98,58 @@ K1 made no step in hosted run 51734069465: the VOF solver does not support perio
 **K1 now:** a duct of 20 x 1 x 1 cells of 0.05 m, flow 1 m/s in x, symmetry planes in y, and a uniform velocity of 1 m/s in **z** that enters through `zmin` and leaves through `zmax`, both with the fixed velocity (1, 0, 1). The 19th cell holds 10 % vapour at `p_sat`, the other cells are liquid at `p_sat + 1e4 Pa`, the outlet lies at `p_sat + 2e4 Pa`. In z the two faces of a cell balance: the same volume, the fraction of the cell itself on both, no pressure difference, no shear. So `u_z` must stay 1. 20 steps of 1e-3 s; once with the solver's own limit on the sub-steps, which gives one, once with a limit of 0.005 on their Courant number, which gives several. As before: with D1 `<= 1e-9`, without it `>= 1e-3`, at most half of the vapour left. MA and MB are run again on it.
 
 The first set-up is in commit 8b0492c3f and is not kept as an ignored test: it cannot make a step.
+
+## Addendum 1: results (2026-12-25)
+
+Hosted runs: 51732344928 (E1, E2), 51734069465 (G, K2, K3, R1, `docs_site`), 51738519674 (K1, mutations). Run 51734034132 was cancelled by me before it gave a result, because its workflow named `docs_site` in the wrong crate.
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| E1 | 2.3e-15 to 4.6e-15 | 1e-9 | yes |
+| E2 | the four values of D2b to three digits, two sub-steps in each | 1 % | yes |
+| K1 | change of `u_z`: without D1 9.998e-2 (one sub-step) and 1.000e-1 (several); with D1 2.2e-15 in both; 7.8 % of the vapour left | `>= 1e-3`; `<= 1e-9`; `<= 50 %` | yes |
+| K2 | eight digests equal, b9fa0f9fc and tip | equal | yes |
+| K3 | worst balance of N5 1.027e-11, step 228 | 1e-6 | yes |
+| R1 | library tests 123, the six named files, `mixture_cavitation_tree`, `baseline_hashes`: 0 failed; `docs_site` 2 passed | 0 failed | yes |
+| MA | K1: 2.1e-1 with the switch | caught | yes |
+| MB | K1: 3.1e-5 with sub-steps, 2.2e-15 without | caught, with sub-steps only | yes |
+
+**The error without the switch is as large as the vapour that goes:** a cell that loses its 10 % vapour changes a velocity on which nothing acts by 10 %.
+
+### G: better or worse
+
+| Run | Lost | Largest speed, m/s | Worst balance | Steps above 1e-9 | Wrong signs | Most vapour, m^3, at step | Re-linearisations |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1, inlet as registered, without | no | 20.46 | 1.157e-11 | 4 | 0 | 7.608e-7, 1166 | 147195 |
+| with D1 | no | 15.84 | 1.027e-11 | 3 | 0 | 6.283e-7, 1073 | 120694 |
+| G1, +1e-9, without | no | 20.29 | 1.052e-11 | 4 | 0 | 7.608e-7, 1166 | 146560 |
+| with D1 | no | 15.84 | 1.027e-11 | 3 | 0 | 6.283e-7, 1073 | 120696 |
+| G1, +1e-7, without | no | 20.49 | 9.677e-12 | 6 | 0 | 7.607e-7, 1166 | 141886 |
+| with D1 | no | 15.84 | 1.026e-11 | 3 | 0 | 6.283e-7, 1073 | 120641 |
+| G1, +1e-5, without | no | 22.93 | 9.473e-12 | 12 | 0 | 7.604e-7, 1167 | 150233 |
+| with D1 | no | 15.91 | 1.020e-11 | 2 | 0 | 6.283e-7, 1073 | 121043 |
+| G2, other switches off, without | no | 21.68 | 4.888e-6 | 1541 | 19 | 7.608e-7, 1167 | 341825 |
+| **with D1** | no | 15.87 | **1.934e-5** | 1074 | 4 | 6.283e-7, 1073 | 245320 |
+
+| G3, largest speed in 80 steps, m/s | R1 | R2 | R3 | R4 |
+| --- | --- | --- | --- | --- |
+| outlet as it was, without | 12490 | 16770 | 80220 | 96.0 |
+| with D1 | 54.7 | 59.4 | 51.8 | 23.8 |
+| liquid at the outlet, without | 20.4 | 25.2 | 22.4 | 22.7 |
+| with D1 | 20.2 | 22.0 | 20.4 | 23.3 |
+
+By the registered rule D1 is worse in no pair. **That rule was too soft in one place:** it counts a balance only when a run newly misses N5's limit. In G2, where the other switches are off, N5 is missed without D1 and is missed by four times more with it. So with the defaults otherwise, D1 makes N5's own number worse, although steps above 1e-9, wrong signs and speed all fall. The cause of that number was not looked for.
+
+**What D1 changes most is the solution:** the largest vapour volume falls by 17 % and comes 93 steps earlier, the largest speed by a quarter. A relative change of 1e-9 or 1e-7 in the inlet speed no longer shows in the largest speed. Which cavity is nearer to a measured one is not known; there is no measurement of this case. K1 says only that the equation is now consistent.
+
+**No recommendation to switch it on.** Alone it worsens N5's number. With the other four switches it is better or equal in every quantity that G compares by its rule; the item on the defaults (F-1426) should run it as an arm of its own before anybody decides.
+
+**Decision by the rule: done.** E1, E2, K1, K2, R1 and Q are met, K3 and G are made and reported, both mutations are caught. Deviation: the first set-up of K1 could not make a step (amendment 2). Size, actual: done; 0; 0; 0; as registered.
+
+Not proven: other cavitation numbers and meshes, 3-D cases, agreement with a measurement, the balance over a whole domain.
+
+### For the lead: roadmap entries
+
+Proposed status: done. The same entries are in `docs/roadmap/proposals/1542-F-1425.json`.
+
+> ADR 1542, 2026-12-25, done: with cavitation the momentum equation carried a mass imbalance, the mean density at the starts of the sub-steps times div phi; the derivation holds to 5e-15 and explains the 1.6 to 6.1 % that ADR 1525 missed, which took the density at the start of the step. A cell that lost 10 % vapour changed a velocity on which nothing acts by 10 %; with the opt-in VofSettings::cavitation_momentum_balance by 2e-15. The defaults keep their bits. With the switches of ADRs 1493, 1498, 1525 and 1526 N5 of ADR 0056 stays at 1.0e-11, the largest speed falls from 20.5 to 15.8 m/s and the largest vapour volume by 17 %; no starting state of ADR 1525 gets worse. With those switches off N5's balance gets worse, 1.9e-5 against 4.9e-6, so the switch is not recommended alone.
