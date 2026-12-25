@@ -435,12 +435,11 @@ export class ProjectHome {
     const engine = this.deps.engine;
     if (!s || !engine.configured) return { ok: false, message: 'No project is open.' };
     const run = (argv: string[]) => projectCli(rcfdBeside(engine.path), ['project', ...argv]);
-    const pinned = s.view.sceneWindows?.windows.find((w) => w.name === name)?.pinned === true;
-    let r: InitResult | null = null;
-    if (what !== 'close' || pinned) r = await run(['window-pin', s.folder, name, ...(what === 'pin' ? [] : ['--off'])]);
-    if (what === 'close' && (r === null || r.ok)) r = await run(['window-close', s.folder, name]);
+    // a close takes the pin off first, always: the state read here may be older than a pin set a moment ago
+    let r = await run(['window-pin', s.folder, name, ...(what === 'pin' ? [] : ['--off'])]);
+    if (what === 'close' && r.ok) r = await run(['window-close', s.folder, name]);
     await s.readWindows();
-    return r!.ok ? { ok: true } : { ok: false, message: r!.message };
+    return r.ok ? { ok: true } : { ok: false, message: r.message };
   }
 
   /** F-807: a run-control action on the open project. */
