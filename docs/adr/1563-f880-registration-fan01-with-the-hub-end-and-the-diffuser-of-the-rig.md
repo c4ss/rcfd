@@ -1,0 +1,134 @@
+# ADR 1563: F-880 registration: FAN-01 with the hub end and the diffuser of the rig
+
+Status: **REGISTERED 2026-12-25, written before any code of F-880 and before any flow run.** Meshes of the existing generator were probed without a flow and the published CAD was read; both are disclosed below. Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f880-fan01-rig-outlet.md` ([the brief](briefs/f880-fan01-rig-outlet.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 8. Branch `f880-fan01-rig-outlet` from `origin/main` fde8eceac.
+
+Size (agent): done; 5; 8; 0; 172177
+
+## What is known
+
+[ADR 0762](0762-f870-registration-fan01-design-point-state-band-and-ranked-gap.md): the passage of the rotor alone, with a cylindrical hub through the outlet, gives 73.99 Pa against the measured 126.46 Pa. The measurement is taken from the chamber to the room, behind a hub that ends and a diffuser. [ADR 0769](0769-f883-registration-fan01-wall-pressure-behind-the-rotor.md) could not tell whether the larger part of the miss is the rotor's or the installation's. The mesh of ADR 0762 has 83.37 degrees and a skewness of 3.765 against the gates of 70 and 2.0.
+
+## The rig, from the open record
+
+Zenodo doi:10.5281/zenodo.23943494 (version 6, CC BY 4.0), read on 2026-12-25: the description `LA_Case4_AxialFan_measurements.pdf` (MD5 056fc203852d6186a583f3ade8f2603b) and `cad_model.zip` (MD5 74c76ea064f9b26505ad3ee955078be1), both equal to the record's checksums. x counts from the upstream hub face, as in the description. The surfaces of the CAD file were evaluated in assembly coordinates by a reader written for this (`E:/projects/cfd/w49i-work/f880-fan01-rig-outlet-scratch/py`); it finds the hub radius 124, the duct radius 250 and the hub end 104.5 mm of the description again.
+
+| Item | Value [mm] | Source |
+|---|---|---|
+| Hub radius, duct radius, tip gap | 124, 250, 2.5 | description, Table 1, p. 3 |
+| Leading edge at the root | x = 21.6 | description, Table 3, p. 4, and Figure 4, p. 6 |
+| **Rear hub face** | **x = 104.5** | description, Table 3, p. 4, and Figure 4 |
+| Duct and diffuser joint | x = 145.0 | description, Table 3 |
+| **Diffuser**, inner surface | **a cone from r = 250 at x = 146.5 to r = 275 at x = 274.5** (11.05 degrees against the axis) | CAD, conical surface with the trim ends 146.5 and 274.5 |
+| Bore of the outlet flange | r = 277, x = 274.5 to 286.3 | CAD |
+| **Diffuser outlet** | **x = 286.3** | description, Table 3 |
+| Shaft behind the hub | r = 20 to x = 86.5, then r = 19 to x = 203.5 | CAD |
+| Rear of the hub | open: a ring from r = 118 to 124, inside it a hollow of 100 mm depth | CAD, face at x = 104.5 with two edges |
+| Bearing housing; plate at the outlet | r = 55, x = 222.5 to 267.5, flange r = 79; r = 85, x = 267.5 to 286.5 | CAD |
+
+**Assumptions of the model, each with its estimated effect on the pressure rise**
+
+| Assumption | Effect |
+|---|---|
+| The rear face is closed, the hollow is left out | None to first order: the air in it turns with the hub. Friction in it is below 0.002 N m or 0.1 % of the torque (rotating disc, moment coefficient 0.005) |
+| The shaft goes on with r = 19 to the outlet; housing, plates and struts are left out | Run **H** puts r = 55 in place of 19 along the whole length, which blocks 4 % of the outlet: by the axial dynamic pressure alone -1.7 Pa |
+| The step of 2 mm at x = 274.5 is left out, r = 275 to the outlet | 1.5 % of the area, 0.6 Pa |
+| The edge of the hub (radius about 1.5) is sharp | not estimated, small: the flow leaves there in either case |
+| No inlet nozzle, and the hub reaches forward to the inlet, as in ADR 0762 | The loss of a nozzle is 1 to 3 % of 31 Pa: below 1 Pa. The nose of the hub: not estimated |
+| Air at rest in the room stands at the edge of the jet as it leaves (station below) | Run **L** lets the pipe go on for 0.3 m |
+| Density 1.2 kg/m^3 | as in ADR 0762; F-877 is open |
+
+## Probed before this registration, without a flow
+
+Hosted run 51843295900, meshes only, `offset_seam_settled` on the 16 sections of ADR 0075, which had never been tried. A passage that **ends at the rear hub face** (`axial_extent` 0.1829 m, leading edge at the root at 0.1) is built with every set of counts: 43764, 83822, 137124 and 273408 cells with 58.9, 60.8, 59.2 and 59.9 degrees, skewness 0.31 to 0.48, aspect ratio 132 to 180. With the length of ADR 0762 (0.4 m) the angles are 51 to 54 degrees; the skewness is 2.009 and the aspect ratio 368 on the first of them. So the gates of ADR 0762 can be met, and the counts below follow from this.
+
+## D1. The rear duct
+
+`crates/rcfd-mesh/src/rear_duct.rs`: a passage mesh goes in, a longer one comes out. The outlet of every passage is a plane z = const.
+
+1. **Behind the annulus**: every face of the outlet is drawn on in the axial direction through `n_rear` layers. Its angle stays; its radius goes from `r` to `r_hub + (r - r_hub) (R(z) - r_hub) / (R(0) - r_hub)` with the casing `R(z)`, a line through the given points.
+2. **Behind the hub**: the edges of the outlet on the hub are drawn inwards through `n_shaft` layers of cells down to the shaft, and on through the same axial layers. The rear hub face is the wall in front of them.
+3. **Cell heights**: the first cell of the passage at the rear face, at the shaft and on the inner side of the line r = `r_hub`, then growing with `growth` up to an even size. The points of the casing are planes of the grid.
+4. **Patches**: the new outlet takes the name `outlet`, the casing goes on as `shroud`, the periodic pair goes on; new are the walls `hub_end` and `shaft`. All cells are in the zone `rotor`.
+
+The nodes and cells of the passage are not touched. Both sides of the periodic pair are exact images, because only angles of nodes that are images already are used.
+
+## D2. The keys
+
+Five additive keys of `mesh.fan`, off by default and then neither written nor part of the settings hash: `rear_z` [m] (list, positions behind the outlet plane), `rear_radius` [m] (list, casing radius there), `shaft_radius` [m], `n_rear`, `n_shaft`. An empty `rear_z` means no rear duct. Refused with the key: lists of different length, positions that do not grow, a casing not above the hub, a shaft not between zero and the hub, a wall steeper than 45 degrees, other rear keys without `rear_z`. The same names are parameters of `build_mesh`, and the cell count before the build includes the rear duct.
+
+## The meshes
+
+`offset_seam_settled`, first cell 0.565 mm (y+ about 30, as in ADR 0762), growth 1.2, two cells in the stack. The wall distance stays the same on all, so that the wall treatment does.
+
+| Mesh | `n_up, n_chord, n_down, n_side, n_nose, n_core, n_span, n_gap, n_bl` | `n_rear`, `n_shaft` |
+|---|---|---|
+| **M1** | 12, 24, 12, 20, 6, 1, 21, 10, 2 | 30, 18 |
+| **M1y**, more cells across | the same with `n_side` 40 | 30, 18 |
+| **M2**, every count 1.41 times | 17, 34, 17, 28, 8, 2, 30, 14, 2 | 42, 25 |
+
+Cell cap 700 000. If a mesh is refused or misses a gate, no flow runs on it, and an amendment before the run names another.
+
+## The case and the runs
+
+The operating point, fluid and walls of ADR 0762: 1.4032 m^3/s, 1486 rpm, k-omega SST, rotating frame. The scheme is `tvd_minmod` in place of the limited `linear_upwind`, which ends in a cycle on this fan (ADR 0110); it has settled on another fan (ADR 1546). `upwind` for at most 1000 iterations, then `tvd_minmod`; a run stops at 3000 if settled, else at 6000; means over the last 1000. Settled as in ADR 1546: torque and pressure rise stand still.
+
+| Run | Geometry | Outlet | Meshes |
+|---|---|---|---|
+| **A** | rotor only, hub through the outlet, `axial_extent` 0.4 as ADR 0762 | fixed pressure, as there | M1, M1y, M2 |
+| **B** | the rig: hub ends at 104.5, duct, diffuser to 286.3, shaft r = 19 | `radial_equilibrium_outlet`, frame rate set | M1, M1y, M2 |
+| **H** | B with a shaft of r = 55 | as B | M1 |
+| **L** | B with 0.3 m of pipe r = 275 behind the diffuser | as B, there | M1 |
+
+Eight runs. **Hours**: 7e-6 s per cell and iteration and 4000 iterations with about 50 000 to 330 000 cells give 11 job hours, 19 if every run needs 6000. The budget is 40, at most two jobs at a time.
+
+## Stations and quantities
+
+- **Pressure rise, as measured**: from the air at rest in the chamber to the room. Chamber: the total pressure in the absolute frame at the inlet, as in ADR 0762. Room: the static pressure at the **edge** of the flow in the plane x = 286.3 mm, the mean over the outlet faces with r above 0.97 of the casing radius there, weighted with the area. The room is imprinted on the edge of a jet and not on its mean, since swirl lowers the pressure inside (ADR 1413). For A the room is the fixed pressure of the outlet, as in ADR 0762. For L the station stays at x = 286.3 mm, and the value at its own outlet is stated as well.
+- **Beside it** for B: the same with the area mean of the outlet.
+- **Shaft power**: torque on `blade`, `hub`, `hub_end` and `shaft` times the speed. For A `blade` and `hub`.
+- **Casing pressure** at x = 90 mm against the chamber, the mean over the circumference; measured 113.90 Pa (ADR 0769).
+- **Bands**, unchanged: 29.75 Pa and 32.98 W (ADR 0762), 22.34 Pa (ADR 0831). They come from another mesh family and are not narrowed here; the uncertainty of the measurement is still missing in them (F-877).
+
+## Checks
+
+`crates/rcfd-mesh/tests/rear_duct_f880.rs`, `crates/rcfd-api/tests/fan01_rig_outlet_f880.rs`.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| G1 | every mesh of B: angle, skewness, aspect ratio | `<= 70` degrees, `<= 2.0`, `<= 300` | acceptance; the gates of ADR 0762 | 60; 1; 200 | 10; 1; 100 | code verification |
+| G2 | the hub ends at x = 104.5 mm and the casing follows the contour: largest distance of a node of `hub_end` from its plane, of `shroud` from `R(z)`, of `shaft` from its radius | `<= 1e-12` m | the table of the rig | 1e-16 | 1e4 | code verification |
+| G3 | volume of the added cells against that of the bodies of revolution, their arcs replaced by the chords of the grid | `<= 1e-12` relative for a cylinder; `<= 1e-3` with the cone | cells between planes; the cone is a line per layer | 1e-15; 1e-4 | 1e3; 10 | code verification |
+| G4 | points and cell volumes of the passage inside the longer mesh | equal bit for bit | D1 | equal | exact | unchanged default output |
+| G5 | cells of the built mesh against the count before the build | equal | the cell cap | equal | exact | code verification |
+| G6 | every refusal of D2 names its key | as said | negative control | met | exact | code verification |
+| G7 | a case without the keys: text, hash and mesh | as before | defaults; the existing tests that pin them, not edited | equal | exact | unchanged default output |
+| A1 | mass balance of every run | `<= 1e-3` | ADR 1381 | 1e-10 | 1e7 | solution verification |
+| S1 | every run settles by 6000 | as said | ADR 1546 | A yes; B at 60 % | none | solution verification |
+| **P1** | **pressure rise of B on M2 against 126.46 Pa** | **`<= 29.75` Pa** | acceptance; ADR 0762 | 105 Pa, distance 21 | 1.4 | validation |
+| P2 | shaft power of B on M2 against 333.30 W | `<= 32.98` W | ADR 0762 | 325 | 4 | validation |
+| P3 | casing pressure of B on M2 against 113.90 Pa | `<= 22.34` Pa | ADR 0831 | 70 to 90 | 0.5 to 1: a miss is likely | validation |
+| P4 | the change of the pressure rise, B less A, on M2; and B less the 73.99 Pa of ADR 0762 | stated | acceptance | +30 Pa | none | validation |
+| E1 | that change is no mesh error: three times its difference between M1 and M2, and between M1 and M1y | each below the change | the factor 3 for two meshes (Roache 1994, J. Fluids Eng. 116, 405) | 3 x 4 Pa | 2.5 | solution verification |
+| E2 | pressure rise of H and of L less that of B on M1 | stated | the assumptions above | -2; +5 Pa | none | solution verification |
+
+In the suite: G2 to G6 on small meshes and G1 for M1. The other meshes and the flow runs are ignored tests, run hosted.
+
+**Mutations** (hosted): MU1 the casing behind the passage stays a cylinder, G2 must fail (committed); MU2 the core block starts one layer late, so that the rear face has a gap, G3 must fail; MU3 the count before the build leaves out the core, G5 must fail.
+
+## What I expect
+
+The meshes meet the gates: 85 %. B settles on M1: 60 %, since the air behind a blunt hub can swing. P1 is met: 45 %. P2 is met: 90 %. P3 is missed: 65 %; it lies in front of the hub end and belongs to the rotor for the most part.
+
+## Decision rule
+
+**Done** if the passage is built by D1 and D2, G1 to G7, A1 and E1 are met, S1 is met by A and B on M1 and M2, and P1 to P4 are stated with their numbers; the acceptance says that a miss is recorded as a miss, so a missed P1, P2 or P3 is an answer. **Partial** if a run of B does not settle or E1 is missed: then the numbers are samples with their range. F-870 is not changed here; what this means for it is a proposal to the lead.
+
+## Not covered
+
+Housing, plates and struts as bodies; the hollow of the hub; the nozzle; the room behind the diffuser; the uncertainty and density of the measurement; other operating points; a run in time; the velocity profiles of ADR 0765.
+
+## Open questions
+
+None.
