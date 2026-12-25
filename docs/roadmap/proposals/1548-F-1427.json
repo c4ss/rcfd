@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1548",
   "item": "F-1427",
-  "base": "3bc2ff5879bd8a9e59b58f313bced86223038f17",
+  "base": "a35193dc339bf741104ef135d950baf39e222336",
   "status": "partial",
   "note": "ADR 1548, 2026-12-26, partial: static rise of the small 120 mm fan that stands free: about 21 Pa, up to about 4 Pa lower and hardly higher; four pressures of the room in time give 17.4 to 21.8 Pa. The pressure behind the fan wanders by up to 4 Pa within seconds. Two runs from one state with 0.5 and 0.25 ms go the same way for 2 s within 0.06 Pa, so the step does not make that movement. Of the 2.4 Pa above the 18.7 Pa of ADR 1435, 2.5 come from runs in time and -0.1 from the missing plate. Missed: three of four runs did not end by the rule, second-order convection was not run, the exchange with a room in time was not made, the steady free-standing room diverged. No validation, no measured data, no default changed.",
   "gap": "The pressure behind the free-standing fan wanders over seconds, so three of four runs in time did not end by the registered rule and no exchange was brought to rest. Second-order convection was not run. The passage's profile at rest (no backflow) is not the one that the rooms were given (11.7 percent), and the room's answer to it is not known.",
