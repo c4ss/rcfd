@@ -114,3 +114,17 @@ The run of amendment 1 (hosted run 51735099909, job "quick") met C1 (1.87e-5), N
 The measure is at fault here. Its limit rests on a change of slope of 3 at a kink. At y+ 30 the slope of ln nuTilde goes from about -19 to +0.6, and h/4 times 20 gives 0.14, which is what was found. The trapezoid takes the slope of a pair that straddles the kink, so it is wrong by an amount that shrinks with h. A step would not shrink.
 
 **C2, corrected; the limit stays 0.02.** An interval in which more is left unexplained is halved, and its halves are judged in the same way, at most 10 times (a width of 3e-5). A step between two points stays in one of the halves at its full size and fails. **N1** gets the same for the default at y+ 5: 0.1 or more has to be left after the 10 halvings. The first measure stays as the ignored test `c2_first_measure_known_miss`.
+
+## Amendment 3 (2026-12-25, before the runs it names): the cause of the miss of A1
+
+The hosted run 51736967213 met A2 (`newton`: converged in 1163 iterations) and **missed A1**: SA-a15 with the default `destruction = "lagged"` and `blend` ends after 8000 iterations with momentum and pressure residuals near 1e-12 and a constant nuTilde residual of 3.0e-3. The lift is met in both. The limit stays and A1 becomes a known miss.
+
+The two runs have the same discrete equations (row C4), and A2 ends in a solution of them. So a solution exists that `lagged` does not reach. **The hypothesis:** it is the cycle of the lagged destruction term, which ADR 1476 found on the flat plate and ADR 1484 ended with `newton`, not the wall switch. Three runs, reported, no limit:
+
+| Id | Run | It tells |
+|---|---|---|
+| D1 | A1 again, 2000 iterations and 400 more | the cell with the largest change, its share, whether it is a wall cell, its y+ and weight, the last eight changes |
+| D2 | A1 with `turbulence.relax` 0.35 in place of 0.7, at most 8000 iterations | the cure K9 of ADR 1476 changes the iteration and not the equations: if it converges, the iteration is at fault |
+| D3 | A2 to its end, then `lagged` from that state, 2000 iterations | does `lagged` leave the solution? |
+
+The hypothesis holds if D2 converges or D3 leaves the solution, and the cell of D1 is not a cell that goes in and out of the band. D3 uses the live change of the turbulence settings, which starts the new model from the eddy viscosity of the old one.
