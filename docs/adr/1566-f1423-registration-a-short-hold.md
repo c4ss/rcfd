@@ -66,3 +66,29 @@ the maintainer has tried the windows. If H1 passes on the base, the cause is ano
 
 Two touches of the person and a request within the time of one command are ordered by the engine, in the order they reach it. Other clients
 that take a control by the command line. The frame of a window on Linux, where the system sends no word of it.
+
+## Amendment 1 (2026-12-26, after the first runs, 51862773375 on Ubuntu and 51862773647 on Windows)
+
+**The cause is proven.** On the base H1 fails on both systems for the reason named: the picture keeps the person's camera, the engine
+has no hold, and Follow Claude is not offered. With the design above H1 to H5 were met on both, and the planted faults were caught.
+
+**But D2 was wrong.** `trial-f1423.spec.ts` failed on Windows, at a call of Claude's after the request: two key presses followed each other, the
+second waited for the answer to the first, a request took the camera back in between, and then the engine got the second touch and
+made it a new hold, although the person had touched before the request. H3 did not see it, since its model took the order in which the engine
+is told for the order in which things happened.
+
+**D2 as it is now.** Only the first touch is sent. Later ones are kept with their time, while the command is on its way and while the
+hold stands. When a state comes that has no hold any more, the last touch is compared with the time of the request that ended it (`at`, which the
+engine gives with each entry of `taken`; engine and Studio run on one machine, by one clock). An earlier touch belongs to the hold that has
+ended, and Claude leads. A later one is a new hold: it is sent, and the camera does not move meanwhile. A hold that ended without a request was
+ended by the person, by the button of the window or by a command; then a touch counts as later only if no state with the hold has come after it.
+
+**H3 as it is now.** The model gives each event a time. Whose the camera is follows from the last touch and the last request alone. Limit: in every order of
+up to 7 events Claude moves the camera 0 times while it is the person's, and when all has arrived the camera follows, and the engine has
+no hold, if and only if it is not. H5: 100 touches during one command make at most 2 commands, as before. No limit is loosened; H3 is stricter. A touch in the same millisecond as the request counts as later, so that in
+doubt Claude waits.
+
+**One case more for H1**, in the packaged Studio: the person touches twice before the request, the second time while the answer to the first is held back by
+the test. Limit: as H1, and the engine has no hold afterwards, also after Claude's next call.
+
+**One planted fault more**: an earlier touch is taken for a later one (H3). The fault "a touch is dropped" is now planted as "a later touch is taken for an earlier one".
