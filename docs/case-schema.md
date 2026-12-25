@@ -1603,7 +1603,7 @@ is almost zero, and the default norm divides its rounding noise by its own size;
 **When the flow is right but the run is never called converged: `solver.residual_norm = "balance"` (F-1428, ADR 1565).** The default norm `reference` divides the imbalance of each velocity component, and of the pressure equation, by the variation of
 that component. Where a component, or the whole fluid, is at rest under a force, that is noise divided by noise, and the run goes on to `max_iterations`: a fluid heated from above, a closed box under gravity, gravity across a channel. `balance` is `reference`
 with one difference: an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, because rounding cannot resolve it. A slow component is still judged by its own size, so a slow flow beside a large
-force is not called converged too early, unless the force that drives it is itself less than about 1e-10 of the other one; then put the large force into the pressure instead. A layer that is heated from below and does not move satisfies the equations; no residual
+force is not called converged too early, unless the force that drives it is itself less than about 1e-9 of the other one (at 1e-10 the velocity was 3 % off); then put the large force into the pressure instead. A layer heated from below that does not move satisfies the equations; no residual
 norm tells that it is unstable. The norm changes the reported residuals and the end of the run, not the flow.
 
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
