@@ -6063,8 +6063,6 @@ pub enum Part2Outcome {
         frequencies: Vec<f64>,
         /// The response.
         response: RandomResponse,
-        /// The damage rate and life per integration point of `[fatigue]` with `method` (F-605, ADR 1537).
-        fatigue: Option<Vec<SpectralPoint>>,
     },
 }
 
@@ -6079,6 +6077,8 @@ pub struct Part2Run {
     pub report: Value,
     /// The files written.
     pub written: Vec<PathBuf>,
+    /// The damage rate and life per integration point of `[fatigue]` with `method` (F-605, ADR 1537).
+    pub spectral_fatigue: Option<Vec<SpectralPoint>>,
 }
 
 /// The tables taken out without `activation` of every `[creep_materials.<name>]` and without
@@ -6809,30 +6809,34 @@ pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             harmonic,
             excitation,
             request,
-            fatigue,
             ..
         } => {
             let modes = modal_analysis(model, modal).map_err(err)?;
             let basis = ModalBasis::from_result(&modes).map_err(err)?;
             let solver = RandomSolver::new(model, basis, harmonic).map_err(err)?;
-            let response = solver.response(model, excitation, request).map_err(err)?;
-            let fatigue = match (fatigue, &response.stress) {
-                (Some(f), Some(s)) => Some(f.evaluate(s).map_err(|m| vec![diag(t, "fatigue.method", m)])?),
-                _ => None,
-            };
             Part2Outcome::Random {
                 frequencies: modes.frequencies.clone(),
-                response,
-                fatigue,
+                response: solver.response(model, excitation, request).map_err(err)?,
             }
         }
     };
-    let report = part2_report(&setup, &analysis, &outcome);
+    let mut report = part2_report(&setup, &analysis, &outcome);
+    let mut spectral_fatigue = None;
+    if let (Part2Outcome::Random { response, .. }, Part2Analysis::Random { fatigue: Some(f), .. }) =
+        (&outcome, &analysis)
+    {
+        if let Some(s) = &response.stress {
+            let points = f.evaluate(s).map_err(|m| vec![diag(t, "fatigue.method", m)])?;
+            report["fatigue"] = f.report(&points);
+            spectral_fatigue = Some(points);
+        }
+    }
     Ok(Part2Run {
         setup,
         outcome,
         report,
         written: Vec::new(),
+        spectral_fatigue,
     })
 }
 
@@ -6947,11 +6951,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                 .collect();
             r.insert("families".into(), json!(families));
         }
-        Part2Outcome::Random {
-            frequencies,
-            response,
-            fatigue,
-        } => {
+        Part2Outcome::Random { frequencies, response } => {
             r.insert("analysis".into(), json!("random_vibration"));
             r.insert("frequencies".into(), json!(frequencies));
             if let Part2Analysis::Random { outputs, .. } = analysis {
@@ -6978,9 +6978,6 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                     "stress".into(),
                     json!({"rms_von_mises": best, "point": point, "position": s.positions.get(point)}),
                 );
-            }
-            if let (Some(points), Part2Analysis::Random { fatigue: Some(f), .. }) = (fatigue, analysis) {
-                r.insert("fatigue".into(), f.report(points));
             }
         }
     }
@@ -7057,12 +7054,8 @@ fn write_part2(mut run: Part2Run, out: &mut Output) -> Result<Part2Run, Vec<Diag
         outputs.insert(key.into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
-    if let (
-        Part2Outcome::Random {
-            fatigue: Some(points), ..
-        },
-        Some(Part2Analysis::Random { fatigue: Some(f), .. }),
-    ) = (&run.outcome, &run.setup.time_random)
+    if let (Some(points), Some(Part2Analysis::Random { fatigue: Some(f), .. })) =
+        (&run.spectral_fatigue, &run.setup.time_random)
     {
         let p = out.path(&f.table);
         out.write(&p, &random_fatigue::csv(points), &t, "fatigue.table")?;
