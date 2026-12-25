@@ -76,12 +76,15 @@ fn turbulent(s: Scale, algorithm: &str, model: &str) -> String {
         ),
         _ => String::new(),
     };
+    // the lid is a wall that moves, not an inlet
+    let lid = "[boundaries.ymax]\nvelocity = ";
     cavity(
         s,
         algorithm,
         1e-4,
         &format!("[turbulence]\nmodel = \"{model}\"\n{start}"),
     )
+    .replace(&format!("{lid}\"fixed\""), &format!("{lid}\"moving_wall\""))
 }
 
 fn duct(s: Scale) -> String {
@@ -159,7 +162,7 @@ fn u1_a_field_changes_with_the_units_as_its_own_unit_says() {
         ),
         (
             "coupled",
-            Box::new(|s| cavity(s, "coupled", 0.01, "")),
+            Box::new(|s| cavity(s, "coupled", 0.01, "pressure_rel_tol = 1e-12\n")),
             flow.to_vec(),
             "m^2/s^2",
         ),
@@ -176,8 +179,8 @@ fn u1_a_field_changes_with_the_units_as_its_own_unit_says() {
             "m^2/s^2",
         ),
         (
-            "piso, SST",
-            Box::new(|s| turbulent(s, "piso", "k_omega_sst")),
+            "pimple, SST",
+            Box::new(|s| turbulent(s, "pimple", "k_omega_sst")),
             vec!["ux", "p", "k", "omega", "nut", "y_plus", "wall_distance"],
             "m^2/s^2",
         ),
@@ -238,7 +241,7 @@ fn u3_what_only_the_user_knows_has_no_unit() {
         "simplec",
         0.01,
         "[scalars.G]\ndiffusivity = 0.1\ninitial = 0.5\n[scalars.dye]\ndiffusivity = 0.1\ninitial = 0.5\n\
-         [species.salt]\ndiffusivity = 0.1\ninitial = 0.25\n[species.water]\nremainder = true\n",
+         [species.salt]\ndiffusivity = 0.1\ninitial = 0.25\n[species.water]\nremainder = true\ninitial = 0.75\n",
     ));
     for (name, unit) in [
         ("G", None),

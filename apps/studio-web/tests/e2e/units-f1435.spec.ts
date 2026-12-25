@@ -45,10 +45,10 @@ velocity = "fixed"
 [boundaries.ymin]
 velocity = "fixed"
 [boundaries.ymax]
-velocity = "fixed"
+velocity = "moving_wall"
 velocity_value = [1.0, 0.0, 0.0]
 [solver]
-algorithm = "piso"
+algorithm = "pimple"
 dt = 0.01
 end_time = 0.2
 [output]

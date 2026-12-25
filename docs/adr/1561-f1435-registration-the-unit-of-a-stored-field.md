@@ -89,3 +89,14 @@ scalar named `G`, a species, and a scalar of any other name; a species is a mass
 **The spelling.** `rcfd_core::units` reads powers with a caret, so the units are written `m^2/s^2`, `m^2/s^3`, `m^2/s`, `kg/m^3` and so
 on, not `m2/s2` as above; U2 and U8 expect `m^2/s^2`. D1 says that this table reads `-`; it lists the sign, but its parser does not
 accept it alone. `-` stays as the word for a number without a dimension, and U1 takes it as the factor 1. No limit is changed.
+
+## Amendment 3 (2026-12-25, after the first run, 51831770908 on Ubuntu and 51831770927 on Windows)
+
+No limit is changed. The first run did not reach every case, and one case missed U1:
+
+- The coupled engine missed the limit of 1e-6: up to 1.1e-4 for `p` and 7.2e-5 for the velocity, on both systems. The factors are right
+  to four digits, so the units are not in doubt; the supposed cause is that its linear solver stops at a relative residual that adds momentum
+  and mass, which weighs them otherwise in other units. The case now asks for `pressure_rel_tol = 1e-12`. If that is the cause, the
+  difference falls below the limit; if not, U1 stays missed for this engine.
+- Three cases of the tests were refused by the case check, before any solve: a turbulent flow with a lid that counted as an inlet (it is a
+  moving wall now), k-epsilon with `piso` (now `pimple`, as SST in U1), and species whose fractions did not add up to 1.
