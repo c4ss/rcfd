@@ -28,6 +28,8 @@ export interface SceneWindowsDeps {
   make(name: string, place: string, closed: () => void): SceneNative;
   /** Tells the engine that the person closed it. */
   close(name: string): Promise<WindowOutcome>;
+  /** Whether Claude leads its frame; while the person does it is not moved, and its new place waits (F-1423, ADR 1566). */
+  follows?(name: string): boolean;
 }
 
 /** The rectangle of a place in the work area (ADR 1533 D6): half its width, and never higher than wide. */
@@ -77,7 +79,7 @@ export class SceneWindowSet {
       if (this.closing.has(name)) continue;
       const s = this.shown.get(name);
       if (!s) this.shown.set(name, { native: this.deps.make(name, place, () => void this.byHand(name)), place });
-      else if (s.place !== place) {
+      else if (s.place !== place && (this.deps.follows?.(name) ?? true)) {
         s.place = place;
         s.native.move(place);
       }

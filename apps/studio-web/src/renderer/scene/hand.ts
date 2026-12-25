@@ -12,6 +12,8 @@ export class Hand<At> {
   /** Why the engine refused the last command. */
   refused: string | null = null;
   private sending = false;
+  /** The first state that was read after the last command (ADR 1566). */
+  private from = 0;
   private next: StageCommand | null = null;
 
   constructor(
@@ -33,6 +35,7 @@ export class Hand<At> {
       const r = await this.send(c);
       this.ahead = false;
       this.refused = r.ok ? null : r.message;
+      this.from = (r.ok && r.n) || 0;
       c = this.next;
       this.next = null;
       if (c) this.changed();
@@ -41,9 +44,9 @@ export class Hand<At> {
     this.changed();
   }
 
-  /** The window shows the engine's last state: the engine's word counts again. True when that changes what is seen. */
-  settled(): boolean {
-    if (this.sending || this.at === null) return false;
+  /** The window shows the engine's last state, number `n`: the engine's word counts again. True when that changes what is seen. */
+  settled(n = Infinity): boolean {
+    if (this.sending || this.at === null || n < this.from) return false;
     this.at = null;
     return true;
   }

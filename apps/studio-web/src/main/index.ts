@@ -670,7 +670,7 @@ function openScene(name: string, place: string, closed: () => void): SceneNative
     },
   };
 }
-const scenes = new SceneWindowSet({ make: openScene, close: (name) => projects.window('close', name) });
+const scenes = new SceneWindowSet({ make: openScene, close: (name) => projects.window('close', name), follows: (name) => projects.windowFollows(name) });
 projects.onState((s) => scenes.update(s.project));
 
 void app.whenReady().then(() => {

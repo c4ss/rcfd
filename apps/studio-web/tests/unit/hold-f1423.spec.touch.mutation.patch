@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/hold-f1423.spec.ts --project=unit --grep "H3: in every order"
+diff --git a/apps/studio-web/src/shared/grip.ts b/apps/studio-web/src/shared/grip.ts
+index 386e2565e..faf8d3179 100644
+--- a/apps/studio-web/src/shared/grip.ts
++++ b/apps/studio-web/src/shared/grip.ts
+@@ -27,7 +27,6 @@ export class Grip {
+ 
+   private async go(what: 'take' | 'give'): Promise<void> {
+     if (this.sending) {
+-      this.next = what;
+       return;
+     }
+     this.sending = true;

@@ -17,6 +17,7 @@ import { cliRunnerEngine, RunnerWatch, type RunnerEngine } from './runner-lifeti
 import { NO_PLAN, type KeepRunner, type RunnerChoice, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { testDelay } from '../work/delay.js';
 import { RunSites, SiteChoices, Sites } from './sites.js';
+import { Grip } from '../../shared/grip.js';
 import { stageArgv, type StageCommand } from '../../shared/stage.js';
 import type { WindowOutcome } from '../../shared/windows.js';
 import { LOCAL, SITE_RUN_CASE, type SiteCheckResult, type SiteOp, type SitesState } from '../../shared/sites.js';
@@ -457,13 +458,28 @@ export class ProjectHome {
     }
     return s.byHand(c.what === 'seek' || c.what === 'play' || c.what === 'live' || c.what === 'back', async () => {
       const r = await projectCli(rcfdBeside(engine.path), ['project', ...stageArgv(s.folder, name, c)]);
-      return r.ok ? { ok: true } : { ok: false, message: r.message };
+      if (!r.ok) return { ok: false, message: r.message };
+      // one more touch of what the person holds, as the state read last has it already
+      const changed = r.result['changed'];
+      return { ok: true, same: c.what === 'take' && Array.isArray(changed) && changed.length === 0 && !!s.view.stage?.held[c.control]?.[name] };
     });
   }
 
   /** F-1423: the person has moved or sized window `name` by its frame: its place is theirs. */
   windowTouched(name: string): void {
-    if (this.session && !this.session.view.stage?.held.window?.[name]) void this.stage(name, { what: 'take', control: 'window' });
+    const s = this.session;
+    if (!s) return;
+    let grip = s.frames.get(name);
+    if (!grip) s.frames.set(name, (grip = new Grip(() => this.stage(name, { what: 'take', control: 'window' }), () => this.emit())));
+    grip.touch();
+  }
+
+  /** ADR 1566 D4: whether Claude leads the frame of window `name`. */
+  windowFollows(name: string): boolean {
+    const s = this.session;
+    const stage = s?.view.stage;
+    const held = !!stage?.held.window?.[name];
+    return s?.frames.get(name)?.follows(stage?.n ?? 0, held) ?? !held;
   }
 
   /** F-807: a run-control action on the open project. */

@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/hold-f1423.spec.ts --project=unit --grep "H3: in every order"
+diff --git a/apps/studio-web/src/shared/grip.ts b/apps/studio-web/src/shared/grip.ts
+index 386e2565e..fc9b346f3 100644
+--- a/apps/studio-web/src/shared/grip.ts
++++ b/apps/studio-web/src/shared/grip.ts
+@@ -45,6 +45,6 @@ export class Grip {
+ 
+   /** Whether the control follows Claude, by state `n` of the engine, in which the person holds it or not. */
+   follows(n: number, held: boolean): boolean {
+-    return !this.sending && n >= this.from && !held;
++    return !this.sending && !held;
+   }
+ }
