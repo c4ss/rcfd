@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1552",
   "item": "F-1423",
-  "base": "7fb274e7ee5d81340dfcb23f41e68c4087e3310d",
+  "base": "8c3c60630d70d4c00934af2ae0a8449740900617",
   "status": "done",
   "note": "ADR 1552, 2026-12-25, done: seek, play and take_control (rcfd project window-seek, window-play, window-control) lead one clock for all windows of a project to a time, a step, a snapshot, the last step, the largest or smallest value of a monitor, or a place, and play, pause, loop, set the speed and follow live; clock, selection, and each window's camera and frame are held by the person from their first touch until Follow Claude or a new request of theirs. In the packaged Studio, driven from rcfd-mcp, two windows went through the same 23 changes of a replay at most 10 ms (Ubuntu) and 6 ms (Windows) apart (limit 100 ms), and all calls against a control the person held (14 and 16) were refused with 0 moves. Not measured: two drawn frames on a quiet machine with a graphics card, and the maintainer's own trial of the proof.",
   "follow_ups": []
