@@ -270,3 +270,77 @@ The lead: stages 2 and 3 as registered, with amendment 2. "No n\* up to 40" stan
 
 1. **If a step of total rise or torque from 40 to 56 is still 1 % or more, or the index on Y56 misses a full limit**, an estimate for infinitely many cells across the passage, all other counts as in R: for each quantity `f56 + (f56 - f40) / (1.414^p - 1)` with the observed order `p` of Y28, Y40, Y56, not above 2. Its uncertainty is the larger of the index on Y56 and the distance to the same estimate from Y20, Y28, Y40. If the steps do not fall, there is no estimate. The `n_side` at which the index would be 3 % (2.08 Pa), and half of it, follows from `index ~ n_side^-p`.
 2. **Would more cells near the tip alone do?** The rings are read for R to the finest of the row. For every ring: the change of the blade torque, and of the angular momentum that leaves in the plane 5 mm behind the blade, `rho omega r c_theta w A` summed over the ring from its means. The part of the inner seven rings in the change of the torque, relative to the whole torque of the finest mesh, is what stays wrong if only the outer three rings (r above 48 mm) are refined: at most 1.5 %, half of the limit: the tip alone would do; at most 3 %: only with nothing left for the other directions; more: no. The part is scaled up to the estimate of point 1 if there is one. This takes the rings as independent, which they are not: the flow can move between them. So the answer is an estimate; the proof would be a mesh with cells near the tip alone, which the generator cannot make, since `n_side` holds for the whole span.
+
+## Addendum 2 (2026-12-25): stages 2 and 3
+
+Hosted run 51731973356, with the binary of stage 1. Eight of the ten runs settled at 3000 iterations; the two with `tvd_van_leer` for k and omega diverged.
+
+| Run | Changed against R | Total rise [Pa] | Static rise [Pa] | Torque [N m] | Efficiency | False torque | Largest y+ | Flow radius behind the blade, before the outlet [mm] |
+|---|---|---|---|---|---|---|---|---|
+| R | | 50.702 | 11.341 | 0.0130109 | 0.8066 | 1.45 % | 5.37 | 43.38, 43.72 |
+| Y56 | `n_side` 56 | 54.474 | 13.786 | 0.0136137 | 0.8282 | 1.11 % | 5.39 | 43.44, 43.76 |
+| G | `growth` 1.4 | 50.669 | 11.311 | 0.0130060 | 0.8064 | 1.43 % | 5.01 | 43.40, 43.76 |
+| W | wall, first step | 50.658 | 11.332 | 0.0130010 | 0.8065 | 1.49 % | 4.32 | 43.39, 43.72 |
+| W2 | wall, second step | 50.575 | 11.282 | 0.0129828 | 0.8063 | 1.49 % | 3.26 | 43.40, 43.73 |
+| C3 | `n_core` 3 | 50.561 | 11.220 | 0.0129946 | 0.8053 | 1.46 % | 5.35 | 43.36, 43.71 |
+| C4 | `n_core` 4 | 50.537 | 11.210 | 0.0129908 | 0.8052 | 1.45 % | 5.37 | 43.37, 43.71 |
+| RL | `linear_upwind`, limited | 50.916 | 11.284 | 0.0129211 | 0.8156 | 0.78 % | 5.25 | 43.33, 43.70 |
+| YL | the same on Y20 | 52.634 | 12.308 | 0.0132216 | 0.8240 | 0.80 % | 5.26 | 43.39, 43.73 |
+| RK | `tvd_van_leer` for k and omega | diverged at 17 | | | | | | |
+| YK | the same on Y20 | diverged at 15 | | | | | | |
+
+| Id | Result | Verdict |
+|---|---|---|
+| N1, (a) | share of the step from R to Y20 in total rise: G -0.02, C3 -0.10, C4 -0.12; share of the step from R to N3: W -0.03, W2 -0.08 | stated: **the number of cells across the passage carries the step**; the grading, the wall distance and `n_core` are no causes |
+| B1, (b), `tvd_minmod` | part of the step that goes with `linear_upwind`: -0.20 in total rise, -0.43 in torque, -0.03 in static rise | stated: **not the scheme**; with `linear_upwind` the step is larger |
+| B1, (b), k and omega | no part, both runs diverged | **open** |
+| C1, C2, (c) | no n\*; stage 4 not made | **none of the registered meshes with up to 700 000 cells is enough** |
+| A1 | settled runs: mass balance at most 2.5e-12; efficiency 0.80 to 0.83 | met |
+| P8 | at most 3e-15 in every run | met |
+| D1, (d) | job time with mesh and start: R 29, Y20 43, Y28 57, Y40 76, Y56 95 min; the others 30 to 51 min; all 14 runs 9.7 job hours | stated |
+
+- **The climb ends across the passage.** The step from 40 to 56 is 0.54 % in total rise and 0.32 % in torque; 56 is the first count from which both stay below 1 %. The index across the passage on Y56 is 0.68 % in total rise, 0.40 % in torque and 0.21 Pa in static rise. By amendment 2 Y56 does not enter n\*, so (c) stands. By amendment 6 no estimate for infinitely many cells is made, since neither of its conditions holds. The observed order, 2.9 to 3.3, is above that of the scheme and was cut to 2 as registered; the index is therefore no sharp bound.
+- **What this does not say**: that a fan with `n_side` 56 is independent of the mesh. The other directions stay at the counts of N2, where cells along the flow alone gave +0.54 Pa (ADR 1423).
+- From R to Y56 the total rise climbs by 3.77 Pa or 7.4 %, the torque by 4.6 %, the static rise by 2.44 Pa. Y28 has 71 % of the climb in total rise with 1.8 times the cells of R, Y40 has 92 % with 2.4 times.
+- W and W2 have larger angles than R (61 and 66 against 54 degrees). Both effects together are below 0.13 Pa, unless they cancel.
+
+**Would more cells near the tip alone do?** From the change R to Y56:
+
+| Ring from the hub | Mean radius [mm] | Axial velocity [m/s] | Tangential velocity [m/s] | Torque of the blades [1e-4 N m] | Share |
+|---|---|---|---|---|---|
+| 1 | 23.3 | -0.19 | +0.14 | +0.03 | 1 % |
+| 2 | 27.4 | -0.29 | +0.15 | +0.11 | 2 % |
+| 3 | 30.9 | -0.03 | +0.04 | +0.12 | 2 % |
+| 4 | 34.8 | -0.09 | +0.09 | +0.38 | 6 % |
+| 5 | 38.4 | +0.09 | +0.04 | +0.26 | 4 % |
+| 6 | 42.2 | +0.02 | +0.21 | +0.73 | 12 % |
+| 7 | 45.9 | +0.12 | +0.16 | +0.47 | 8 % |
+| 8 | 49.5 | +0.23 | +0.24 | +1.33 | 22 % |
+| 9 | 53.3 | +0.26 | +0.52 | +1.06 | 17 % |
+| 10 | 56.8 | -0.39 | -0.19 | +1.57 | 26 % |
+
+The outer three rings carry 65 % of the change. The inner seven carry 2.10e-4 N m, 1.54 % of the torque: just above the 1.5 % of amendment 6, so the answer is **only with nothing left for the other directions**, an estimate. If the total rise is divided like the torque, about 1.3 Pa or 2.4 % of it would stay wrong. The reading of the angular momentum by ring is of no use: the cut cells are given to rings by their centres, and the areas of the rings differ by up to 23 % between the meshes. The torque rings have the same weakness to a smaller degree; it was not measured.
+
+**The divergence with `tvd_van_leer`** starts within ten iterations of the settled `upwind` field, on both meshes, and ends at speeds beyond ten times that of the tip. The cause was not looked for. F-1340 found a runaway of omega with `linear_upwind` for k and omega on another case; whether this is the same is not known. Each registered run is made once, so nothing was repeated.
+
+**Expectations**: G 0.4, W 0.15, C3 0.05 as shares: wrong, all are zero or slightly negative. The scheme's part 0.3: wrong. All runs settle: wrong for two.
+
+Size (agent), actual: partial; 0; 0; 1; about 120000. The last value is an estimate.
+
+**Decision by the rule: partial.** (a), (c) and (d) are answered, R0, A1 and P1 to P8 are met but for the refused mesh of amendments 4 and 5. (b) is open for the scheme of k and omega. F-1344 stays partial: no mesh was shown to meet G1 and G2 in all directions.
+
+### For the lead: roadmap entries
+
+`docs/roadmap/proposals/1535-F-1412.json` with two follow-ups; the text for F-1344 stands here only.
+
+> ADR 1535, 2026-12-25, partial: the default 120 mm fan depends on the number of cells across its passage and not on their grading, the wall distance or n_core. n_side 14, 20, 28, 40, 56 alone: total rise 50.70, 52.13, 53.37, 54.18, 54.47 Pa, torque 0.01301, 0.01322, 0.01343, 0.01357, 0.01361 N m. No n_side up to 40 keeps the limits (3.52 against 3 percent in total rise), so none of the registered meshes up to 700000 cells is enough; at 56 the steps fall below 1 percent. linear_upwind makes the step larger, not smaller. 29 to 95 minutes per run hosted.
+
+> Gap: What the convection scheme of k and omega contributes is open: with tvd_van_leer both runs diverge within 17 iterations. No family of meshes was run around a sufficient n_side: the generator refuses the finest one around 40, and 56 with the other directions refined was beyond the registered cap of 700000 cells.
+
+For F-1344, status partial, in place of its gap:
+
+> Gap: No mesh is shown to keep the limits (3 percent, 2.08 Pa) in all directions. ADR 1535 confirms the cause: the number of cells across the passage. With n_side 56 on the second mesh that direction alone is down to an index of 0.7 percent in total rise and 0.4 percent in torque; along the flow and the span the counts have not been refined there. The false part of the torque misses 2 percent on the coarsest mesh.
+
+## Open questions for the maintainer
+
+None now. Whether the recipe of the default fan gets a larger `n_side` is a question for the time when one of the follow-ups has a mesh; no default is changed here.
