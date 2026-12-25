@@ -45,3 +45,90 @@ reached through the files.
 I did not read how a moving wall and its mesh smoothing are described in a flow case (`dynmesh.rs`): if `FlowWall` cannot be built
 from existing keys, the table needs more keys than listed or the package is partial. The refusal in the ordinary path touches a
 shared file (decision N3). If the gate fails the table is removed and the library entry takes the two files as arguments.
+
+# Registration (2026-12-25)
+
+Status: **REGISTERED 2026-12-25, written before any code of F-404 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: `docs/process/agent-rules.md`, version 8. Branch `f404-solid-table` from 20f136a3b.
+
+Size (agent): done; 0; 0; 0; 600000
+
+## What is there already
+
+| Item | What it brings | Used here |
+|---|---|---|
+| F-444, [ADR 0380](0380-f444-registration-cosim-participants-from-the-case.md) | the optional table `[cosim]` of the flow case and `cosim_case::fluid_from_case`: the moving wall patch, the smoothing, the flow solver and `FlowWall`; `Simulation::new` refuses the case | the whole fluid side |
+| F-400, F-401 (ADR 0410, 0434) | `DynamicSolid`; the piston on an elastic bar as library calls; `ChannelMotion` | the solid side, the reference |
+| F-403 (ADR 0866) | `[transient]` in the solid case file: Newmark or generalised-alpha, start at rest or from a mode, constant loads | the solid file |
+| F-1123 (ADR 1079) | a set-up file that names a flow case, a solid case and pairs of patch and surface set; it runs nothing | nothing; F-1124 will hand its pairs to the entry of this item |
+| F-1050 (ADR 1313 and before) | prescribed modes of a solid case on a wall, one way | the reader of a linked solid case with its sandbox check |
+
+No case file runs a coupled case today. Three things are missing: the table that names the solid, the entry that builds both sides and runs the steps, and two ways to say in files what the piston of ADR 0434 does: its mesh motion and its release.
+
+## Design
+
+- **D1. `[solid]` stands beside `[cosim]`.** The stub lists the fluid patch among the keys of `[solid]`. `[cosim]` has it since F-444, with the smoothing and all checks of the fluid side. A second key for it would be a second way, so `[solid]` needs `[cosim]` and does not repeat it. Keys of the optional table `[solid]`:
+
+| Key | Kind, default | Meaning |
+|---|---|---|
+| `case` | string, required | the solid case file, relative to the flow case |
+| `surface_set` | string, required | the surface set of the solid that is the interface |
+| `start` | `file` / `release`, `file` | `file`: as `[transient]` of the solid case says. `release`: at rest in the static solution of the solid case's loads, which fall linearly to zero over the first step |
+| `mapping` | `projection` / `bilinear_projection` / `radial_basis`, `projection` | the weights of ADR 0263 and ADR 0414 |
+| `support_radius` | float, 0 | radius of `radial_basis` in m; required for it, refused without it |
+| `max_distance` | float, 1e-6 | largest distance in m of a wall point from the surface set |
+| `update` | `aitken` / `least_squares`, `aitken` | the update of the interface force |
+| `relaxation` | float, 0.5 | the first factor |
+| `tolerance` | float, 1e-6 | the coupling tolerance |
+| `max_iterations` | integer, 20 | the cap; a step that reaches it stops the run |
+| `force_scale` | float, 0 | floor of the force in the convergence test, N |
+
+- **D2. `cosim.smoothing_method = "channel"`**, one more value: `ChannelMotion` of ADR 0434 D5 as the mesh motion. The axis is the coordinate axis of the patch's normal, the length the largest distance of a mesh point from the wall along it, the tolerance 1e-9 of that length. The other smoothings do not give a graded channel this motion exactly. `fixed_patches` does not apply and is refused with it. The three present values keep their code.
+- **D3. The entry.** `rcfd_api::solid_coupled::run_coupled_file(path)` reads a flow case and runs it; `run_coupled(&Case)` takes a case that is read. Order: checks without a mesh; the solid case (built, `[transient]` required); the time steps compared; the fluid without displacement (for the map); the map; the start of the solid and its displacement on the wall; the fluid on the moved mesh; then `coupled_step`, `transient.steps` times. `solver.end_time` is not used, as with `[cosim]`. The result holds the interface displacement of every step and a report: both files, the interface, the time step, and for every step its time, iterations, residuals and whether it converged. A step that fails stops the run with the participant, the time and the iteration at `solid`. A cancel is looked for in every step. The output files the solid case names are not written.
+- **D4. One start for both ways.** The time step, loads and initial displacement of `run_transient` in `solid_case.rs` become a function that the solid run and the coupled run both call. No arithmetic changes. The solid schema is not touched, so this item does not meet F-605 (PR 738) in any digest; both edit `solid_case.rs`, in different functions.
+- **D5. Refusals**, each with its key and, for a file, its line; a key left at its default takes the line of its table:
+
+| Case | Key |
+|---|---|
+| the ordinary run path (`Simulation::new`, decision N3), before the refusal of `[cosim]` | `solid` |
+| `rcfd serve --cosim` of such a case, whose solid would be left out without a word | `solid` |
+| no `[cosim]` | `solid` |
+| a patch the mesh does not have, or none | `cosim.patch` |
+| a surface set the solid does not have, or none | `solid.surface_set` |
+| no `[transient]`; the file is missing or has errors (they are quoted with their lines); a `[transient.speed_history]` | `solid.case` |
+| `solver.dt` and the step of the solid differ by more than 1e-9 of it (the slack of `coupled_step`) | `solver.dt`; the message names `transient.time_step` and its line |
+| `cosim.initial_displacement` given, which the solid gives here | `cosim.initial_displacement` |
+| `support_radius` missing or not used | `solid.support_radius` |
+
+- **D6. Gate.** The table is optional like `[cosim]`, so it is in no case text, hash or data of a case without it. Additive only: rows of the Studio inventory, one feature of the feature registry, the schema pages.
+
+## Set-up
+
+The piston of ADR 0434 D4: bar 4 x 1 x 1 m, Hex8 20 x 4 x 4, `E = 2e11`, `nu = 0`, `rho_s = 7850`; channel 32 x 1 x 1 m, 24 x 4 x 4 cells with expansion 15 from x = 4 m; `nu = 1e-4`; `dt = T/100`; tolerance 1e-6; `force_scale` the norm of the release forces. The channel has a graded, shifted mesh that no generator of the case makes, so it is a native mesh file. *Release*: the traction `E U/L_s`, `U = 1e-3 m`, and `start = "release"`.
+
+The library set-up is that of `si_fsi_piston.rs` (copied, the file is not edited) with two differences, both taken from what a case fixes: `component_diagonal = true`, the default of a case since ADR 1386, and the absolute tolerance 1e-14 of the momentum solver, for which a case has no key. Its start is the static solution by `solve_static`.
+
+## Checks
+
+Test `crates/rcfd-api/tests/si_solid_coupled.rs`, all in the suite.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K0 | the ten test binaries the acceptance names | pass, no file edited | acceptance | pass | exact | unchanged default output |
+| A1 | files against library, 1001 steps, ratio 4 with `aitken` and ratio 0.5 with `least_squares`: largest difference of any interface displacement component, over `U` | `<= 1e-12` | acceptance | 0 | exact | code verification |
+| A1b | the same files against the library with the exact start `U x/L_s` of ADR 0434 | `<= 1e-8` | [tolerances.md](../process/tolerances.md), same discrete problem by two routes | 1e-12 | 1e4 | code verification |
+| A2 | frequency of the history from files against the root of `k L tan(k L) = rho_s L_s/(rho_f L_f)` | `<= 0.02` | acceptance of F-401 | 1.6e-4 and 1.1e-3 | 18 | code verification |
+| A3 | the report: 1001 steps, each with its iterations and as many residuals, equal to those of the library run | exact | acceptance | equal | exact | code verification |
+| A4 | the refusals of D5, from files: key and line | exact | acceptance | equal | exact | code verification |
+| A5 | 3:2 wall with `bilinear_projection`, and `start = "file"` from the first mode of the bar, 50 steps each: files against library | `<= 1e-12` | as A1 | 0 | exact | code verification |
+| A6 | a flow case without the table: `baseline_hashes`, `case_hashes_w48u`; its data has no `solid` | exact | acceptance | equal | exact | unchanged default output |
+| A7 | unedited: `cosim_case_f444`, `cosim_case_f481`, `cosim_serve_f444`, the solid case tests that cover `[transient]` | pass | rule 3 | pass | exact | unchanged default output |
+| NC1 | `E` of the solid file larger by 1e-6: difference as in A1 over 50 steps | `>= 1e-10` | tolerances.md, negative control of A1 | 1e-6 | 1e4 | code verification (negative control) |
+| Q1 | fmt, clippy `-D warnings`, the pull request's checks | pass | rule 7 | pass | exact | code verification |
+
+**Mutations**, all committed and run by the pull request: MU1, the loads of `release` do not fall (A1 fails); MU2, the time steps are not compared (A4 fails); MU3, the ordinary path does not name `solid` (A4 fails).
+
+**Decision rule.** Done if K0, A1 to A7, NC1 and Q1 hold and all mutations are caught. A miss of A1b alone, with its cause named, does not decide: it is no clause of the acceptance.
+
+**Not covered.** The command line, MCP and the Studio (F-405, F-1124); more than one interface; output files; turbulent flows; a rotating solid; a wall that bends.
