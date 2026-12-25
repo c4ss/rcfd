@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1539",
+  "item": "F-1419",
+  "base": "34ac1badb9b9cd9a57e050bdd041b4785840285a",
+  "status": "done",
+  "note": "ADR 1539, 2026-12-25, done. simplec with a force towards a wall ends in a false steady flow: its wall pressure gradient is scaled for the flux and is wrong in the gradient of the wall cell. More iterations do not remove it; it falls with h^2. New key solver.simplec_wall_compensation (default false, bits kept): every box rests (at most 5e-12) and simplec equals simple to 1e-12. SV313 names the key from 1 % of the speed, at the start or at the end of a run. Error of the default: closed lid cavity with physics.body_force 7.6 % of the speed, shipped heated cavities 0.47 % and 0.89 % (Nusselt number off by at most 8e-5), a closed box with a momentum UDF 4.4e-2 m/s where rest is exact, an mrf annulus 0.06 %. The first design, a warning naming body_force_weighted, missed and is recorded. The estimate of SV313 is 4.5 times too low in the box of 8 cells (known miss). The default is a question to the maintainer.",
+  "follow_ups": [
+    {
+      "title": "simplec with the compensated wall converges as far as without it",
+      "deps": [
+        "F-1419"
+      ],
+      "key": "simplec-wall-compensation-stall",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1539: in the sector of ADR 0117 with solid-body rotation in an mrf zone (test g5 of revolved_sector_w45b.rs) the momentum residual with solver.simplec_wall_compensation stands at 3e-7 to 6e-7 from iteration 500 to 6000, where the default reaches 1e-10 after 349 iterations; simple stalls in the full annulus at 1e-8. The cause is found and named. Then the sector reaches 1e-10 with the key, or it is shown why it cannot. After that the default of the key is put to the maintainer again with the list of ADR 1539. Defaults keep their bits."
+    }
+  ]
+}

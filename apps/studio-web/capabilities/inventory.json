@@ -1364,6 +1364,7 @@
     {"id":"case:solver.rhie_chow.step_consistent","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_boundary_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_non_orthogonal_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.simplec_wall_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.steady_divergence_guard","kind":"case_key","source":"settings.schema","type":"string","enum":["on","off","residual_growth"]},
     {"id":"case:solver.steps_per_period","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:solver.stop_when","kind":"case_key","source":"settings.schema","type":"string","enum":["any","all"]},
