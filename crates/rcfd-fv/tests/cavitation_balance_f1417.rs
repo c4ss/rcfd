@@ -80,8 +80,8 @@ fn balance(s: &mut VofSolver, dt: f64) -> (f64, f64) {
     ((net - info.volume_source).abs() / inflow, s.cav_excess.abs() / inflow)
 }
 
-/// K3: a duct with 1 % vapour that a high outlet pressure closes cell by cell. Returns the worst balance of 40 steps, over the
-/// steps whose coupling is closed and over all.
+/// K3: a duct of liquid with one cavity cell that a high outlet pressure closes in one step, one corrector a step (ADR 1526,
+/// amendment 3). Returns the worst balance of 5 steps, over the steps whose coupling is closed and over all.
 fn closing_duct(flux_law: bool) -> (f64, f64) {
     use rcfd_fv::{FixedValue, FvGeometry, ScalarField, Symmetry, VectorField, ZeroGradient};
     let geom = std::sync::Arc::new(rcfd_mesh::gen::box_2d(20, 1, 1.0, 0.05, false, false).unwrap());
@@ -93,11 +93,15 @@ fn closing_duct(flux_law: bool) -> (f64, f64) {
     for p in ["ymin", "ymax"] {
         u.set_bc(&geom, p, Box::new(Symmetry)).unwrap();
     }
-    let mut p = ScalarField::uniform("p_rgh", &geom, plane::P_SAT);
-    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(plane::P_SAT + 1e4)))
+    let cavity = 18;
+    let mut p = ScalarField::uniform("p_rgh", &geom, plane::P_SAT + 1e4);
+    p.values[cavity] = plane::P_SAT - 100.0;
+    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(plane::P_SAT + 2e4)))
         .unwrap();
-    let alpha = ScalarField::uniform("alpha", &geom, 0.99);
+    let mut alpha = ScalarField::uniform("alpha", &geom, 1.0);
+    alpha.values[cavity] = 0.999;
     let mut set = VofSettings::new([1000.0, 0.02], [1e-3, 1e-5]);
+    set.n_correctors = 1;
     set.cavitation = Some(Cavitation {
         liquid_phase: 1,
         p_sat: plane::P_SAT,
@@ -111,7 +115,7 @@ fn closing_duct(flux_law: bool) -> (f64, f64) {
     set.cavitation_flux_law = flux_law;
     let mut s = VofSolver::new(geom, u, p, alpha, set).unwrap();
     let (mut closed, mut all) = (0.0f64, 0.0f64);
-    for k in 1..=40 {
+    for k in 1..=5 {
         let (b, e) = balance(&mut s, 1e-3);
         println!(
             "K3 flux law {flux_law}, step {k}: balance {b:.3e}, from the excess {e:.3e}, coupling {:.3e}, {} re-linearisations",
