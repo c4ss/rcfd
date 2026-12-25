@@ -616,6 +616,10 @@ fn a9_a_wrong_value_is_refused_at_its_key_with_what_is_possible() {
         let got = first.get("possible").cloned().unwrap_or(Value::Null);
         if let Some(n) = possible.get("runs").or(possible.get("sides")) {
             assert_eq!(json!(got.as_array().unwrap().len()), *n, "{key}: {got}");
+        } else if let Some(lo) = possible["above"].as_f64() {
+            // an interval of stored values: to the roundoff of the solver that stored them
+            let near = |k: &str| (got[k].as_f64().unwrap() / possible[k].as_f64().unwrap_or(lo) - 1.0).abs() < 1e-12;
+            assert!(got == possible || (near("above") && near("below")), "{key}: {got}");
         } else {
             assert_eq!(got, possible, "{key}");
         }
