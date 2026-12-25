@@ -88,3 +88,21 @@ The obvious choice, to weigh the matrix row by its own diagonal, is wrong: the d
 **The default** is not changed. Whether a user should take `blend` is answered from P1.
 
 **Not covered.** The error of the friction in the buffer layer itself. DES, transient runs, three dimensions, other angles. The wall mode `auto_sa_law`, which also stalls (ADR 1530, X2).
+
+## Amendment 1 (2026-12-25, before the corrected runs): the strength of the tie
+
+The first run of the fast tests (hosted run 51733371909, job "fast", on the code of the registered design) met N1, C3, C4, C5 and K1 and **missed C1 and C2**, both at the upper end of the band: the pair at y+ 30 changes by 4.85e-4 (limit 1e-4), and 1.33 of ln nuTilde is left unexplained in the last interval (limit 0.02). These misses stand as the record of the design as registered. When this was written, the runs of the aerofoil and the plate with that design were going and none of their results had been seen.
+
+**The cause is the design.** K of D3 is the conductance at the law's value, about 11 nu here. In this channel the cells above have nuTilde of the order of 200 nu, so the transport equation holds the wall cell about ten times more strongly than K. The weight then says little: at w = 0.99 the cell is still far from the law's value, and it falls to it in the last bit of the band. The passage is continuous, but so steep that it is a step for the purpose of this item.
+
+**D3, corrected.** The tie has to be as strong as the equation it competes with. Let D be the diagonal of the cell's steady equation in its plain form: convection, diffusion and the destruction divided by nuTilde. K = D. With N for everything else, the row D x = N becomes
+
+    x = (1 - w) N/D + w v,
+
+that is, the mean of the value the cell's own equation gives and the value of the law, weighed by w. The slope of the passage is then w' times the difference of the two, and cannot pile up at an end.
+
+D is taken before the relaxation, the time term and the addition of `destruction = "newton"` go into the matrix. So the objection of the registration to "the matrix diagonal" does not apply, and row C4 still guards it: the converged answer depends on none of the three.
+
+**What stays.** The band, the weight, the vorticity, the key, every set-up and every limit. **V2** becomes: the tie takes the diagonal after the addition of `newton`; C4 must fail. V1 and V3 are run again on the new code. All rows are judged on the corrected design; the values of the first design are reported beside them where they were run.
+
+**Estimate.** At y+ 30 the slope of w against ln y+ is about 0.2 and N/D at most about 15 times v, so a pair changes by at most 6e-6 (limit 1e-4).
