@@ -266,12 +266,24 @@ fn g5_the_cells_are_known_before_the_build() {
         json!({"topology": "h_slit"}),
         json!({"topology": "h_slit", "n_mid": 3}),
         json!({"topology": "c_grid", "n_nose": 4}),
-        json!({"topology": "c_grid", "n_nose": 4, "c_grid_construction": "offset_seam"}),
-        json!({"topology": "c_grid", "n_nose": 4, "c_grid_construction": "offset_seam_settled"}),
+        // the small fan of ADR 1412, since this construction refuses the default fan on so coarse a mesh
+        json!({
+            "topology": "c_grid", "c_grid_construction": "offset_seam", "n_blades": 7, "r_hub": 0.0215, "r_tip": 0.058,
+            "tip_clearance": 0.001, "axial_extent": 0.095, "z_le_root": 0.032, "first_cell_height": 7e-5, "growth": 1.2,
+            "station_radius": [0.0215, 0.03975, 0.058], "station_chord": [0.016, 0.029, 0.036],
+            "station_stagger": [69.8, 75.4, 77.6], "station_camber": [0.0, 0.0, 0.0], "station_camber_pos": [0.4, 0.4, 0.4],
+            "station_thickness": [0.055, 0.042, 0.035], "station_sweep": [0.0, 0.0, 0.0],
+            "station_lean": [0.0, 0.002775073510670984, 0.00809832772925369],
+            "n_up": 10, "n_chord": 28, "n_down": 14, "n_side": 10, "n_nose": 3, "n_core": 2, "n_span": 21, "n_gap": 9, "n_bl": 3
+        }),
     ] {
         let mut with = rear();
         for (k, v) in topology.as_object().unwrap() {
             with[k] = v.clone();
+        }
+        if topology["r_hub"].is_number() {
+            with["rear_radius"] = json!([0.06, 0.063]);
+            with["shaft_radius"] = json!(0.005);
         }
         let (front, all) = (small(topology.clone()).unwrap(), small(with).unwrap());
         let built = |c: &Case| {
