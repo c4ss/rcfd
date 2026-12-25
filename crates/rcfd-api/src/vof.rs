@@ -427,16 +427,26 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "ignored with multiphase.enabled (the phase viscosities are multiphase.viscosity_1/2); remove it",
         ));
     }
+    let mut symmetry = false;
     for n in case.tree.names("boundaries").unwrap_or_default() {
         let b = format!("boundaries.{n}");
         let v = get_s(case, &format!("{b}.velocity"));
-        if !matches!(v.as_str(), "fixed" | "zero_gradient") {
+        if !matches!(v.as_str(), "fixed" | "zero_gradient" | "symmetry") {
             out.push(d(
                 format!("{b}.velocity"),
-                format!("velocity \"{v}\" (symmetry, partial_slip, marangoni, freestream, moving_wall, shear) is not supported with multiphase.enabled; use fixed (no-slip walls: value 0) or zero_gradient"),
+                format!("velocity \"{v}\" (partial_slip, marangoni, freestream, moving_wall, shear) is not supported with multiphase.enabled; use fixed (no-slip walls: value 0), zero_gradient or symmetry"),
             ));
         }
         let p = get_s(case, &format!("{b}.pressure"));
+        if v == "symmetry" {
+            symmetry = true;
+            if p == "fixed" {
+                out.push(d(
+                    format!("{b}.pressure"),
+                    "a symmetry plane is closed with multiphase.enabled, so a fixed pressure has no effect on it; use zero_gradient",
+                ));
+            }
+        }
         if !matches!(p.as_str(), "fixed" | "zero_gradient") {
             out.push(d(
                 format!("{b}.pressure"),
@@ -449,6 +459,12 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "catalogue boundary conditions are not supported with multiphase.enabled",
             ));
         }
+    }
+    if symmetry && get_s(case, "multiphase.component_diagonal") == "averaged" {
+        out.push(d(
+            "multiphase.component_diagonal",
+            "with \"averaged\" a velocity = \"symmetry\" patch slows the flow along it like a wall (ADR 0103); use \"corrected\"",
+        ));
     }
     out
 }
@@ -862,6 +878,10 @@ impl VofState {
         // ADR 0114: the library defaults are the option-on values; the keys only opt out
         s.component_diagonal = get_s(case, "multiphase.component_diagonal") == "corrected";
         s.full_viscous_stress = get_s(case, "multiphase.viscous_stress") == "full";
+        // ADR 1538: planes closed at any angle, and mirrored where the solver would stop at them
+        let symmetry = (0..geom.mesh.patches().len()).any(|i| u.bc(i).type_name() == "symmetry");
+        s.oblique_symmetry_flux = symmetry;
+        s.symmetry_mirror = symmetry;
         s.height_function = get_s(case, "multiphase.curvature") == "height_function";
         s.height_function_csf_fallback = s.height_function;
         s.convection = crate::sim::solver_conv_scheme(case);
