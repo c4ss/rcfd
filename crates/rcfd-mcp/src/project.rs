@@ -36,6 +36,16 @@ fn reason_schema() -> Value {
     json!({"type": "string", "maxLength": rcfd_workspace::journal::MAX_REASON, "description": "why this change is made, in a short sentence (at most 500 characters): kept with it in the project journal (.rcfd/edits.jsonl), shown in the Studio and by read_feed"})
 }
 
+/// The name of a Studio window (F-1421, ADR 1533).
+fn window_schema() -> Value {
+    json!({"type": "string", "maxLength": rcfd_workspace::windows::MAX_NAME, "description": "the window's name: lower-case letters, digits, '_' and '-'"})
+}
+
+/// The place of a Studio window (F-1421, ADR 1533).
+fn place_schema() -> Value {
+    json!({"type": "string", "enum": rcfd_workspace::windows::PLACES, "description": "where the window stands on the screen; default the first free corner"})
+}
+
 /// The run-time settings of `start_run` and `case_facts` (ADR 0737 P2): the engine's time-step rule of ADR 0153 and 0158.
 fn run_time_schema() -> Value {
     json!({"type": "object", "description": "set the run's time step: solver.end_time = simulate_s (default the case's), a first step for the courant target (default 0.5) through the thinnest cell, then the solver's Courant controller up to max_dt (default simulate_s/100) (mode adaptive, the default), equal steps (fixed) or the case's own (case); adaptive_correctors (default true) adds solver.corrector_control=adaptive where the solver accepts it. Entries go before the store plan's and set's.",
@@ -670,6 +680,54 @@ pub(crate) fn tools() -> Vec<Tool> {
                 )
             },
         },
+        // ADR 1533 (F-1421): named windows, each with one scene, last
+        Tool {
+            name: "open_window",
+            description: "Open a named window of the Studio with a scene: named objects in one 3D picture. A new window needs scene; a closed one comes back with its scene and camera without it; an open one is reused, and a scene given takes the place of its scene. At most four windows are open at a time (1004 names them). scene is {version: 1, run: a run that stores fields, objects: {<name>: object, 1 to 16}, camera?}. An object is {show, run?: its own run in place of the scene's, field?: what colours it, range?: [low, high], opacity?: above 0 to 1} with, by show: surface {patch?: one patch, default the whole outer surface; without field a plain body}, cut {field, axis: x, y or z, at: the plane's coordinate (m)}, iso {of: the field, level: its value, field?: another field for the colour}, streamlines {seeds?: 1 to 1000, default 10; coloured by speed}. camera is {frame?: [object names], default all, from?: the side the eye is on: three-quarter (default), x, -x, y, -y, z, -z, above, below, upstream, downstream, upstream-above, downstream-above} or {eye: [x, y, z], target: [x, y, z], up?}; the engine works it out and returns it as view. The last stored snapshot is shown. A wrong scene is refused (1003) with every key, the reason and what is possible in data.errors, and nothing changes. With no Studio open, error 1002 says so.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "window": window_schema(),
+                        "scene": {"type": "object", "description": "the scene (version 1)"},
+                        "place": place_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &["window"],
+                )
+            },
+        },
+        Tool {
+            name: "change_scene",
+            description: "Change one named part of a window's scene and nothing else: object with set (the keys to change, merged into the object; null takes a key away; a new name with all its keys adds an object) or remove: true, or camera (as open_window takes it), or place. The other objects stay as they are, and the camera stays where it is unless camera is given, so set {run, field} on one object goes from flow to stress on the same picture (patch: null when the other run has no such patch). A new field without a range drops the old range. Works on a closed window too. Returns the keys that changed. A wrong value is refused (1003) with its key and what is possible, and nothing changes.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "window": window_schema(),
+                        "object": {"type": "string", "description": "the object's name"},
+                        "set": {"type": "object", "description": "the object's keys to change; null takes one away"},
+                        "remove": {"type": "boolean", "description": "take the object out of the scene"},
+                        "camera": {"type": "object", "description": "{frame?, from?} or {eye, target, up?}"},
+                        "place": place_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &["window"],
+                )
+            },
+        },
+        Tool {
+            name: "close_window",
+            description: "Close a named window of the Studio. Its scene and camera are kept: open_window with the name alone brings it back. Refused (1004) for a window that the person has pinned; only the person takes the pin off.",
+            access: Access::WriteFiles,
+            schema: || obj(json!({"window": window_schema(), "reason": reason_schema()}), &["window"]),
+        },
+        Tool {
+            name: "list_windows",
+            description: "The named windows of the project, open and closed: each one's place, whether it is pinned, its scene as asked, the camera the engine worked out (view) and what is drawn of each object (draw: run, snapshot, field, unit, range, box); how many are open, the limit, and how many Studios have the project open.",
+            access: Access::Read,
+            schema: || obj(json!({}), &[]),
+        },
     ]
 }
 
@@ -809,6 +867,10 @@ impl ProjectTools {
         // ADR 0823 (F-980) D1: answered by the workspace's method, not one of its COMMANDS
         if name == "export_view" {
             return Some(self.ws.export_view(args).map(ok_result));
+        }
+        // ADR 1533 (F-1421) D5: answered by the workspace's window methods, not its COMMANDS
+        if let Some(r) = self.ws.window_tool(name, args) {
+            return Some(r.map(ok_result));
         }
         // ADR 0938 (F-1023) D7: read-only, answered by the workspace's inventory, not one of its COMMANDS
         if name == "inspect_mesh" {
