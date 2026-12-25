@@ -159,8 +159,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1499](1499-f1393-registration-case-key-for-the-amg-of-the-vof-pressure-solve.md) | F-1393 registration: a case key for the AMG of the VOF pressure solve | REGISTERED | 2026-12-24 | 2 | F-1393 | done |
 | [1506](1506-f1234-registration-per-component-pressure-coupling.md) | F-1234 registration: per-component pressure coupling in the three single-phase kernels |  |  | 1 | F-1234 | done |
 | [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 | F-1400 | done |
-| [1525](1525-f1416-registration-the-speed-runs-away-when-a-cavity-reaches-the-outlet.md) | F-1416 registration: the speed runs away when a cavity reaches the outlet | REGISTERED | 2026-12-24 | 2 | F-1416 | todo |
-| [1526](1526-f1417-registration-the-volume-balance-of-a-closed-cavitation-coupling.md) | F-1417 registration: the volume balance of a closed cavitation coupling | REGISTERED | 2026-12-24 | 3 | F-1417 | todo |
+| [1525](1525-f1416-registration-the-speed-runs-away-when-a-cavity-reaches-the-outlet.md) | F-1416 registration: the speed runs away when a cavity reaches the outlet | REGISTERED | 2026-12-24 | 2 | F-1416 | done |
+| [1526](1526-f1417-registration-the-volume-balance-of-a-closed-cavitation-coupling.md) | F-1417 registration: the volume balance of a closed cavitation coupling | REGISTERED | 2026-12-24 | 3 | F-1417 | done |
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 
 ## Moving meshes, rotors and coupling (174)
@@ -1324,7 +1324,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0053](0053-wave28b-chemistry-acceleration-combustion.md) | Wave 28B, stiff-chemistry acceleration (F-223) and combustion extensions (F-129) | ACCEPTED |  | 0 | F-129, F-223 |
 | [0054](0054-wave28c-adaptation-turbo-post.md) | Wave 28C, mesh adaptation and turbomachinery post-processing (F-102, F-123) | ACCEPTED |  | 3 | F-102, F-123, F-132, F-348 |
 | [0055](0055-wave29a-rotor-interfaces-bcs.md) | Wave 29A, frozen-rotor interface library and checks, mixing-plane library, guarded secant outlet update (F-126, F-200) | ACCEPTED |  | 4 | F-126, F-200 |
-| [0056](0056-wave29b-mixture-cavitation.md) | Wave 29B, mixture model with algebraic slip (drift flux) and Schnerr-Sauer cavitation on the VOF host (F-127, partial) | ACCEPTED |  | 2 | F-127, F-1387, F-1392 |
+| [0056](0056-wave29b-mixture-cavitation.md) | Wave 29B, mixture model with algebraic slip (drift flux) and Schnerr-Sauer cavitation on the VOF host (F-127, partial) | ACCEPTED |  | 2 | F-127, F-1387, F-1392, F-1416, F-1417 |
 | [0057](0057-wave29c-lagrangian-extensions.md) | Wave 29C, Lagrangian extensions: two-way exchange, discrete random walk dispersion, injection distributions (F-128, F-056) | ACCEPTED |  | 1 | F-056, F-128, F-255, F-323 |
 | [0058](0058-wave29d-distributed-parallel.md) | Wave 29D, transport-agnostic distributed-memory layer (F-100, F-016) | ACCEPTED |  | 1 | F-100, F-848 |
 | [0059](0059-wave30a-wiring-particles-mixing-plane.md) | Wave 30A, wiring of the two-way particle coupling (F-128) and of the mixing plane (F-126) into the solver loops | ACCEPTED |  | 2 | F-126, F-128 |
