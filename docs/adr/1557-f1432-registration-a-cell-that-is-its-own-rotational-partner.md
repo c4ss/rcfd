@@ -1,0 +1,79 @@
+# ADR 1557: F-1432 registration: a cell that is its own rotational partner takes its turned velocity at the new level
+
+Status: **REGISTERED 2026-12-25, written before any code of F-1432 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1432-self-partner-cell.md` ([the brief](briefs/f1432-self-partner-cell.md)) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 8. Branch `f1432-self-partner-cell` from f61180a0a. Tests run hosted only.
+
+Size (agent): done; 0; 0; 1; 60000
+
+## Acceptance, by clause (numbered here)
+
+- **A0** With `solver.periodic_partner = "implicit"` a cell whose two periodic faces are partners of each other has its turned velocity in the matrix, not from the last iterate.
+- **A1** The quarter box of [ADR 1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) R3 equals the whole box to 1e-10 with one outer iteration (1.52e-6 there).
+- **A2** Meshes without such a cell keep their bits.
+
+## What the solver does with such a cell today (read in the code, not measured)
+
+Two kinds of mesh have one: a sector that reaches its axis (the cell in the corner), and a sector of one cell around (every cell).
+
+| Path | Today | This change |
+| --- | --- | --- |
+| Momentum, `piso` / `pimple`, `"implicit"` | `RotationalLinks::build_with` leaves the pair out (`row == col`), so the predictor and the `H` operator of the correctors take `R u` from the last iterate or, with BDF2 in the first outer iteration, from the extrapolated field. ADR 0664 chose this ("not self-partnered") without a reason | **reached** |
+| The same with `central_implicit` | `linked_faces` calls the face not linked, so its central part stays deferred | **reached** |
+| Momentum, `"lagged"` (default), and the fractional step | every rotational partner is lagged, this one too | no |
+| Momentum of a translational pair one cell wide | `PeriodicLinks` leaves the pair out too. There `R` is the identity, so the convective part of the two faces is `F u - F u` and the diffusive one zero up to the lag | no, not in the acceptance |
+| Pressure equation | implicit: the two entries of the pair go to the diagonal and cancel `gamma |S| / span` there, as they must, since both sides are one cell | no |
+| Flux after the pressure solve, time term of ADR 1505 | formed from the new `HbyA` and pressure of the cell, turned; the flux of the pair is one value with two signs | no line; it takes the new `H` |
+| Gradients, deferred corrections, non-orthogonal parts | explicit for every face, inner ones too; the turned value of the iterate, as the whole mesh has | no |
+| k and omega at the new level (`sst/moving.rs`) | `pair_links` has no such exception; the entry goes to the diagonal | no |
+| Moving meshes and sliding sectors | the moving step takes the same `RotationalLinks`, for the side seams and the wrap pairs | **reached**, with `"implicit"` only, which `mesh.sliding` with BDF2 or `sector_as_annulus` asks for |
+| Steady, coupled, compressible, VOF, variable density | do not read the key | no |
+
+## Design
+
+**D1.** `RotationalLinks::build_with` keeps the pair. Its entry `coef R_kj` then goes from component `j` to component `k` of the same cell. All users of the links stay right:
+
+- the block system sums entries of one place (`CsrMatrix::from_triplets`), so `coef R_kk` adds to the diagonal of the solve;
+- the stored diagonal `a_P`, and with it `rAU`, stays without it, and `H` has `- coef R u`. That is what the whole mesh has, where the turned cell is another cell and its entry is off the diagonal;
+- the relaxation and the consistent correctors count its magnitude as that of any other link.
+
+The solve stays solvable: with `coef <= 0` and `|sum_j R_kj x_j|` bounded by the length of the vector, the entry takes at most what the same faces put on the diagonal.
+
+**D2.** `linked_faces` calls such a face of a rotational pair linked, so that `central_implicit` puts its central part in the matrix as well. For a translational pair it says no, as before.
+
+**D3.** The comment of `gradient_scheme_value` in `convection.rs` names both users since ADR 1544.
+
+**A2 by construction:** the only changed conditions are `row == col` of a rotational pair and its twin in `linked_faces`. Without `"implicit"` neither is read.
+
+## Checks
+
+The difference is the largest velocity difference over the largest speed at the start. Settings come from a case text, BDF2, one outer iteration (`piso`), tight solvers.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| R3 | A0, A1 | the test R3 of ADR 1544 as it stands, its ignore mark removed | `<= 1e-10` | acceptance | 1e-13 | 1e3 | code verification |
+| W1 | A0 | a sector of one cell around (15 degrees, 12 cells across, radius 1 to 1.5) against the annulus of 24 x 12: the swirl `8 (r - 1)(1.5 - r)` between walls at rest, `nu` 1e-3, `linear_upwind`, `periodic_scheme = "internal"`, `periodic_ddt_correction`, 100 steps at a Courant number of 0.6; and the control with `periodic_partner = "lagged"` | `<= 1e-10`; `>= 1e-6` | A1; its control | 1e-13; 1e-4 | 1e3; 1e2 | code verification |
+| W2 | A0 | W1 with `convection = "central"` and `central_implicit = true` | as W1 | A1 | the same | the same | code verification |
+| L1 | A2 | On a gate branch the solver panics where it builds a link of a cell with itself; every test binary that sets the implicit partner runs once: the tests that panic, so the meshes of the suite that have such a cell and read the change | reported; none by default, else the work stops | the brief | R3 and D1 of ADR 1544 only | - | unchanged default output |
+| L2 | A2 | the checks of the pull request, `baseline_hashes` and all recorded bits unedited | pass | A2 | pass | exact | unchanged default output |
+| Q | - | clippy of `rcfd-fv` and `rcfd-api` with all targets, format, every tracked mutation patch still applies, `process_report.py --check`, the proposal check | pass | rules 7, 9, 16 | pass | exact | code verification |
+
+## Mutation
+
+The pair of a cell with itself is left out again. Must be caught by W1. Committed as a patch.
+
+## An existing test that must break
+
+D1 of ADR 1544 (`d1_the_miss_of_the_quarter_box_is_the_lag_of_the_cell_at_the_axis`, on main) asserts the defect: that the largest difference after one step is in the axis cell, and that eight outer iterations leave at most a hundredth of what one leaves. With the defect gone both sides are rounding, so it cannot hold. It is not edited without approval; the question went to the lead with this registration.
+
+## Decision
+
+**Done** when R3, W1, W2, L1 and L2 are met and the mutation is caught; else partial. When R3 is met, F-1411 has no missed row left and is proposed as done.
+
+## Not covered
+
+Translational pairs one cell wide; the fractional step; a sliding sector with such a cell, which no check here runs.
+
+## Open questions for the maintainer
+
+None but the test above.
