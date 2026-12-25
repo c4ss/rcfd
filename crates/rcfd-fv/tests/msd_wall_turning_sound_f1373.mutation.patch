@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test msd_wall_turning_sound_f1373 n0_ring_pulse_against_a_mesh_at_rest
+diff --git a/crates/rcfd-fv/src/compressible.rs b/crates/rcfd-fv/src/compressible.rs
+index f8723a17f..621058dff 100644
+--- a/crates/rcfd-fv/src/compressible.rs
++++ b/crates/rcfd-fv/src/compressible.rs
+@@ -569,7 +569,7 @@ impl CompressibleSolver {
+                 xd[b] = r.xi_dot;
+                 vd[b] = r.v_dot;
+                 if let Some((_, turn)) = moving.filter(|_| wall.m > 0.0) {
+-                    vd[b] += turn[b] * xi[b];
++                    let _ = turn[b] * xi[b];
+                 }
+             }
+         }

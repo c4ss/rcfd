@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test fan01_hub_mesh_w49r w49r_default_meshes_are_bit_identical
+diff --git a/crates/rcfd-mesh/src/fan_cgrid.rs b/crates/rcfd-mesh/src/fan_cgrid.rs
+index dde17ced6..aa23c0b6e 100644
+--- a/crates/rcfd-mesh/src/fan_cgrid.rs
++++ b/crates/rcfd-mesh/src/fan_cgrid.rs
+@@ -286,7 +286,7 @@ fn capped_cells(len: f64, n: usize, first: f64, from_high_end: bool) -> Result<V
+         }
+         let h = sizes(0.5 * (a + b));
+         let sc = len / h.iter().sum::<f64>();
+-        h.iter().map(|v| v * sc).collect()
++        h.iter().map(|v| v * sc * 0.999).collect()
+     };
+     let mut x = vec![0.0; n + 1];
+     for m in 0..n {

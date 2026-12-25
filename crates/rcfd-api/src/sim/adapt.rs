@@ -16,6 +16,7 @@ use rcfd_fv::adaptive::{
 };
 use rcfd_fv::simple::{SimpleSettings, SimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
+use rcfd_io::native_mesh::Lattice;
 use rcfd_mesh::adapt::{AmrMesh, RefineTransfer};
 use rcfd_mesh::gen::{axis_coords, Grading};
 use rcfd_mesh::PatchKind;
@@ -31,7 +32,7 @@ const GENERATORS: [&str; 3] = ["cavity_2d", "box_2d", "box_3d"];
 pub fn schema() -> Schema {
     Schema::object()
         .optional()
-        .doc("Solution-adaptive steady run (ADR 0262): the steady simple / simplec solve is repeated on a lattice refined where the indicator of the last solution is largest (rcfd_fv::adaptive, ADR 0242; criteria of ADR 0247), with the velocity and pressure transferred to each new mesh. For mesh.generator = cavity_2d, box_2d or box_3d (uniform, mesh.source = generator); laminar, constant properties, no sources or models. The defaults are ADR 0242's adapted cavity. Absent = no adaptation")
+        .doc("Solution-adaptive steady run (ADR 0262): the steady simple / simplec solve is repeated on a lattice refined where the indicator of the last solution is largest (rcfd_fv::adaptive, ADR 0242; criteria of ADR 0247), with the velocity and pressure transferred to each new mesh. For mesh.generator = cavity_2d, box_2d or box_3d (uniform), or a mesh file that build_mesh wrote for one of them and that records its lattice (ADR 1364); laminar, constant properties, no sources or models. The defaults are ADR 0242's adapted cavity. Absent = no adaptation")
         .field(
             "cycles",
             Schema::int(2).range(0.0, 20.0).doc("Adaptation steps; the run makes cycles + 1 solves (0 = one solve on the base lattice)"),
@@ -107,15 +108,15 @@ fn refused(path: &str, what: &str) -> Diagnostic {
     )
 }
 
-/// Static checks of the table (D5 V3 to V8); empty without it.
-pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
-    if !present(case) {
-        return Vec::new();
-    }
+/// What of the mesh keys the lattice does not reproduce (D5 V3): empty for a uniform `cavity_2d`, `box_2d` or `box_3d`.
+fn shape(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let generator = get_s(case, "mesh.generator");
     if get_s(case, "mesh.source") == "file" {
-        out.push(refused("mesh.source", "a mesh file"));
+        // what a named file holds is `check`'s matter (ADR 1364 D4)
+        if get_s(case, "mesh.file").is_empty() {
+            out.push(refused("mesh.source", "a mesh file"));
+        }
     } else if !GENERATORS.contains(&generator.as_str()) {
         out.push(refused(
             "mesh.generator",
@@ -139,6 +140,22 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if generator == "box_3d" && !section.is_empty() && section != "box" {
         out.push(refused("mesh.box_3d.section", &format!("section = \"{section}\"")));
     }
+    out
+}
+
+/// Static checks of the table (D5 V3 to V8); empty without it.
+pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
+    if !present(case) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    // F-1095, ADR 1364 D3: a mesh file is taken by the lattice it records
+    if get_s(case, "mesh.source") == "file" && !get_s(case, "mesh.file").is_empty() {
+        if let Err(why) = crate::lattice_record::of_file(case) {
+            out.push(crate::lattice_record::refused(&why));
+        }
+    }
+    out.extend(shape(case));
     if crate::mesh_transform::rotation(case).is_some() {
         out.push(refused("mesh.transform.rotate_z_deg", "a mesh rotation"));
     }
@@ -230,7 +247,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if !case.tree.names("udf").unwrap_or_default().is_empty() {
         out.push(refused("udf", "a user function"));
     }
-    let options: [(bool, &str, &str); 11] = [
+    let options: [(bool, &str, &str); 10] = [
         (
             vec3::norm(get_v(case, "physics.body_force", [0.0; 3])) > 0.0,
             "physics.body_force",
@@ -281,11 +298,6 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             "solver.residual_norm",
             "a residual norm other than reference",
         ),
-        (
-            get_s(case, "solver.component_diagonal") == "corrected",
-            "solver.component_diagonal",
-            "the corrected component diagonal",
-        ),
     ];
     for (on, path, what) in options {
         if on {
@@ -322,12 +334,33 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     out
 }
 
-/// The base lattice of the case (D2): the generator's coordinates and patches, `mesh.adapt.max_level`.
+/// The base lattice of the case (D2): the generator's coordinates and patches, `mesh.adapt.max_level`. For a mesh file the
+/// generator case is its recipe, whose mesh must be the case's (F-1095, ADR 1364 D3).
 pub(crate) fn base_lattice(case: &Case) -> std::result::Result<AmrMesh, Vec<Diagnostic>> {
+    let max_level = get_i(case, "mesh.adapt.max_level").clamp(0, 10) as u8;
+    let l = if get_s(case, "mesh.source") == "file" {
+        let recipe = crate::lattice_record::of_file(case).map_err(|why| vec![crate::lattice_record::refused(&why)])?;
+        crate::lattice_record::mesh_fits(case, &recipe)?;
+        uniform_box(&recipe)?
+    } else {
+        uniform_box(case)?
+    };
+    AmrMesh::new(l.coords, l.axes, max_level, l.patches).map_err(|e| diag(TABLE, e.to_string()))
+}
+
+/// The lattice a build records for a generator case (ADR 1364 D1); `None` for a mesh the table does not adapt.
+pub(crate) fn generator_lattice(case: &Case) -> Option<Lattice> {
+    if get_s(case, "mesh.source") == "file" || !shape(case).is_empty() {
+        return None;
+    }
+    uniform_box(case).ok()
+}
+
+/// The unrefined lattice (level 0) of a generator case: its coordinates, refined axes and side patches.
+fn uniform_box(case: &Case) -> std::result::Result<Lattice, Vec<Diagnostic>> {
     let me = |e: Error| diag(TABLE, e.to_string());
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly) = (get_f(case, "mesh.lx"), get_f(case, "mesh.ly"));
-    let max_level = get_i(case, "mesh.adapt.max_level").clamp(0, 10) as u8;
     let generator = get_s(case, "mesh.generator");
     let named = |n: &str, k: PatchKind| (n.to_string(), k);
     let wall = |n: &str| (n.to_string(), PatchKind::Wall);
@@ -385,7 +418,12 @@ pub(crate) fn base_lattice(case: &Case) -> std::result::Result<AmrMesh, Vec<Diag
             ))
         }
     };
-    AmrMesh::new(coords, axes, max_level, patches).map_err(me)
+    Ok(Lattice {
+        coords,
+        axes,
+        max_level: 0,
+        patches,
+    })
 }
 
 /// The library settings of the table (D1).

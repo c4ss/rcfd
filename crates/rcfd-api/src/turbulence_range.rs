@@ -23,6 +23,16 @@ pub fn unlimited_scheme(case: &Case) -> Option<String> {
         .then_some(scheme)
 }
 
+/// The six stresses of the Reynolds stress model, the normal ones first.
+const STRESSES: [&str; 6] = ["Rxx", "Ryy", "Rzz", "Rxy", "Rxz", "Ryz"];
+
+/// Whether a `message` of a table is that of a run that ran away ([`Runaway::message`]).
+pub fn said(message: &str) -> bool {
+    message.contains(RAN_AWAY)
+}
+
+const RAN_AWAY: &str = " has run away: ";
+
 /// The first value outside the range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Runaway {
@@ -60,7 +70,7 @@ impl Runaway {
             )
         });
         format!(
-            "{} has run away: {:.3e} at step {}, in cell {} at ({:.4e}, {:.4e}, {:.4e}){above}; the numbers of this run from \
+            "{}{RAN_AWAY}{:.3e} at step {}, in cell {} at ({:.4e}, {:.4e}, {:.4e}){above}; the numbers of this run from \
              there on are not a solution{advice}",
             self.quantity, self.value, self.step, self.cell, x[0], x[1], x[2]
         )
@@ -83,6 +93,9 @@ pub struct RangeWatch {
     start: Vec<(&'static str, f64)>,
     /// Largest speed so far.
     speed: f64,
+    /// `speed` before the step just taken, for the stresses: they drive the flow, so one that runs away raises the speed in the
+    /// same step and would raise its own limit (ADR 1534, amendment 2). `None` before the first step.
+    before: Option<f64>,
     /// Smallest distance of a wall cell from its wall; of the mesh the smallest cell size where there is no wall.
     wall: f64,
     /// Diagonal of the mesh.
@@ -132,6 +145,7 @@ impl RangeWatch {
         }
         self.size = vec3::norm(vec3::sub(hi, lo));
         self.speed = 0.0;
+        self.before = None;
         self.start = fields
             .iter()
             .map(|(n, f)| (*n, largest(f.values.iter().copied())))
@@ -140,13 +154,18 @@ impl RangeWatch {
     }
 
     /// The upper limit of a quantity.
-    fn limit(&self, name: &str, start: f64) -> f64 {
+    fn limit(&self, name: &str, start: f64, before: f64) -> f64 {
         let u = self.speed;
         let flow = match name {
             "k" => u * u,
             "omega" => u / self.wall,
             "epsilon" => u * u * u / self.wall,
             "nuTilda" => u * self.size,
+            // a covariance: |R_ij| <= 2 k (ADR 1534 D3), with the k of the start of all three normal stresses
+            n if STRESSES.contains(&n) => {
+                let normal = self.start.iter().filter(|s| STRESSES[..3].contains(&s.0));
+                return FACTOR * 2.0 * (0.5 * normal.map(|s| s.1).sum::<f64>()).max(before * before);
+            }
             _ => return f64::INFINITY,
         };
         FACTOR * start.max(flow)
@@ -167,13 +186,16 @@ impl RangeWatch {
         self.speed = self
             .speed
             .max(largest(u.values.iter().chain(&walls).map(|v| vec3::norm(*v))));
-        for i in 0..self.start.len().min(fields.len()) {
-            let (name, field) = fields[i];
+        let before = self.before.replace(self.speed).unwrap_or(self.speed);
+        for (start, (_, field)) in self.start.iter_mut().zip(fields) {
             // the prescribed values only: a zero-gradient or a periodic face repeats what the cells have
             let fixed = field.boundary_coeffs(geom).into_iter().filter(|c| c.a == 0.0);
-            let start = self.start[i].1.max(largest(fixed.map(|c| c.b)));
-            self.start[i].1 = start;
-            let limit = self.limit(name, start);
+            start.1 = start.1.max(largest(fixed.map(|c| c.b)));
+        }
+        for (&(_, start), &(name, field)) in self.start.iter().zip(fields) {
+            let limit = self.limit(name, start, before);
+            // a stress can run away to either side
+            let size = |x: f64| if STRESSES.contains(&name) { x.abs() } else { x };
             // the first one that is not finite, else the largest
             let mut worst = (0, 0.0f64);
             for (c, x) in field.values.iter().enumerate() {
@@ -181,11 +203,11 @@ impl RangeWatch {
                     worst = (c, *x);
                     break;
                 }
-                if *x > worst.1 {
+                if size(*x) > size(worst.1) {
                     worst = (c, *x);
                 }
             }
-            if worst.1 <= limit && worst.1.is_finite() {
+            if size(worst.1) <= limit && worst.1.is_finite() {
                 continue;
             }
             self.found = Some(Runaway {

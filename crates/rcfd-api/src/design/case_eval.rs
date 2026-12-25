@@ -229,6 +229,9 @@ fn run_case_inner(
     let ok = outcome.exit_code == exit::OK;
     if !ok {
         notes.insert(0, outcome.reason.clone());
+    } else if let Some(r) = &outcome.turbulence_runaway {
+        // ADR 1534: usable by its exit code, its numbers are not a solution
+        notes.insert(0, r.message());
     }
     let fields = if ok && sim.is_steady() {
         Some(Fields {

@@ -1,0 +1,23 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/overlay-first-key-f1381.spec.ts --project=electron -g "Close project"
+diff --git a/apps/studio-web/src/renderer/ui/overlayFocus.ts b/apps/studio-web/src/renderer/ui/overlayFocus.ts
+index a3430973f..e293ed14d 100644
+--- a/apps/studio-web/src/renderer/ui/overlayFocus.ts
++++ b/apps/studio-web/src/renderer/ui/overlayFocus.ts
+@@ -2,7 +2,7 @@
+ // that draws the part, so no key comes between: an effect alone runs in a later task when the part opens on an answer of
+ // the engine and not on a key or a press. When the part closes with the focus in it, the focus goes back to where it was;
+ // a person who has gone elsewhere meanwhile is left there.
+-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
++import { useEffect, useRef, type RefObject } from 'react';
+ 
+ /** Where the focus of a part that is being taken out goes back to: a part that takes its place gives it back there. */
+ let leaving: HTMLElement | null = null;
+@@ -11,7 +11,7 @@ const nowhere = () => document.activeElement === null || document.activeElement
+ export function useOverlayFocus(root: RefObject<HTMLElement | null>, target: (root: HTMLElement) => HTMLElement | null | undefined): void {
+   const before = useRef<HTMLElement | null>(null);
+   const had = useRef(false);
+-  useLayoutEffect(() => {
++  useEffect(() => {
+     const part = root.current!;
+     before.current = nowhere() ? leaving : (document.activeElement as HTMLElement);
+     target(part)?.focus();

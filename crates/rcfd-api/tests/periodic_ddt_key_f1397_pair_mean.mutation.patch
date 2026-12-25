@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test periodic_ddt_key_f1397 k1_
+diff --git a/crates/rcfd-api/src/periodic_ddt_opt.rs b/crates/rcfd-api/src/periodic_ddt_opt.rs
+index eef95ba3d..1de5762a2 100644
+--- a/crates/rcfd-api/src/periodic_ddt_opt.rs
++++ b/crates/rcfd-api/src/periodic_ddt_opt.rs
+@@ -11,7 +11,6 @@ pub(crate) const KEY: &str = "solver.periodic_ddt_correction";
+ pub(crate) fn apply(case: &Case, s: &mut PimpleSettings) {
+     if get_b(case, KEY) {
+         s.coupled_ddt_correction = true;
+-        s.coupled_body_pair_mean = true;
+         s.periodic_partner_extrapolated = true;
+     }
+ }

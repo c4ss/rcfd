@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test adapt_built_lattice_f1095 l2_a_planted_lattice_is_refused_not_believed
+diff --git a/crates/rcfd-api/src/lattice_record.rs b/crates/rcfd-api/src/lattice_record.rs
+index 89807552f..9d4bcd047 100644
+--- a/crates/rcfd-api/src/lattice_record.rs
++++ b/crates/rcfd-api/src/lattice_record.rs
+@@ -29,7 +29,7 @@ pub(crate) fn of_file(case: &Case) -> Result<Case, String> {
+     };
+     let recipe = crate::built::of(case).ok_or_else(no_recipe)?.case;
+     let want = of_generator(&recipe).ok_or_else(no_recipe)?;
+-    match differing(&got, &want) {
++    match differing(&want, &want) {
+         Some(field) => Err(format!(
+             "the lattice of mesh.file = \"{file}\" does not fit its recipe: 'provided/lattice' records {field} than the recipe builds"
+         )),

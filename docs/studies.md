@@ -37,7 +37,8 @@ rcfd study <case> [--out dir] [--parallel n] [--resume] [--max-new-points n] [--
   `points/pNNNN/` with the usual result files. The table contains no wall-clock times or thread numbers: it is byte-identical for
   any `--parallel` (tested, 1 against 3).
 * Columns: `point`, the parameters, `status` (`ok` only for exit code 0), `exit_code`, `state`, `iterations`, the chosen reports,
-  `message`. JSON rows also carry the point `fingerprint` (FNV-1a of the resolved settings without the `study` section).
+  `message`. An `ok` row whose `message` says that a quantity "has run away" holds no solution ([run control](run-control.md), ADR 1534);
+  `turbulence.stop_on_runaway = true` in the base case makes it a failed row. JSON rows also carry the point `fingerprint` (FNV-1a of the resolved settings without the `study` section).
 * Failure isolation: a point that cannot be built, fails the mesh check or a setup rule, diverges, stops at its iteration cap or
   panics gives a failed row (reports of a run that did execute are still recorded) and the other points run. The study exits
   with the code of the lowest-index failed point (1, 3, 4, 5, 6 of `docs/run-control.md`), 0 when all points are ok, 3 for static

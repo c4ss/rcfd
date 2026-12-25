@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ServiceState } from '../../shared/service.js';
 import { dispatch, history, watchEvents, watchServiceState } from '../actions/index.js';
 import { NO_INVERSE, statusFacts } from '../../shared/actions/loss.js';
-import { endWord } from '../../shared/ends.js';
+import { endWord, ranAwayOf } from '../../shared/ends.js';
 import { DecisionPanel } from '../history/DecisionPanel.js';
 import { UndoControls } from '../history/UndoControls.js';
 import { Button, IconButton, Quiet, Select } from '../ui/index.js';
@@ -36,6 +36,8 @@ interface SessionRow {
   readonly state: string;
   /** The run diverged (F-1369, ADR 1456). */
   readonly diverged: boolean;
+  /** Why its numbers are no solution, when its turbulence ran away (ADR 1534). */
+  readonly ranAway?: string;
 }
 
 export default function SettingsPage() {
@@ -64,7 +66,7 @@ export default function SettingsPage() {
     const r = await dispatch('session.list', {});
     if (r.ok) {
       const rows = (r.result as { sessions?: unknown }).sessions;
-      setSessions(Array.isArray(rows) ? rows.map((x) => ({ session: String(x?.session ?? ''), state: String(x?.state ?? ''), diverged: x?.diverged === true })) : []);
+      setSessions(Array.isArray(rows) ? rows.map((x) => ({ session: String(x?.session ?? ''), state: String(x?.state ?? ''), diverged: x?.diverged === true, ...ranAwayOf(x) })) : []);
     }
   }, []);
 

@@ -322,7 +322,7 @@ fn k1_k2_a_third_step_that_is_not_finite() {
         match name {
             "overset" => {}
             "implicit" | "strong body" | "strong region" => {
-                assert_eq!((out.state, out.exit_code), ("failed", 1), "{name}: {}", out.reason);
+                assert_eq!((out.state, out.exit_code), ("diverged", 6), "{name}: {}", out.reason);
                 assert!(
                     out.reason.contains("step 3") && out.reason.contains("finite"),
                     "{name}: {}",

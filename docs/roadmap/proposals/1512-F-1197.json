@@ -1,0 +1,10 @@
+{
+ "form": 1,
+ "adr": "1512",
+ "item": "F-1197",
+ "base": "cc720a8b0f8c57c24c0ac1907a4402f9d7c6b8bf",
+ "status": "partial",
+ "note": "ADR 1512, 2026-12-24, partial: .github/CODEOWNERS names the maintainer for baseline_hashes, the hash tables, the MCP goldens and the exception lists; docs/process/pull-requests.md states the route to main, the chain, the settings and the seven required checks, and script tests hold both lists to the repository; agent rules version 8 names the pull request as the route. The code-owner review has no force while agents and the maintainer share one account.",
+ "gap": "Not shown on the repository: a pull request that edits baseline_hashes.rs waits for the maintainer's review (needs an account of the agents' own and that rule switched on), and one with only a source file merges on green checks. push_main.py stays until a week of merges by pull requests and the maintainer's word.",
+ "follow_ups": []
+}

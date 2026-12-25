@@ -59,3 +59,10 @@ export function fmtGlanceTick(v: number, step: number): string {
 
 /** The significant figures `fmtGlance` rounds `v` to: 4 in [1, 1e4), else 3. */
 export const glanceFigures = (v: number): 3 | 4 => (Math.abs(v) >= 1 && Math.abs(v) < 1e4 ? 4 : 3);
+
+/**
+ * A whole count of steps or iterations, in full (12107, not 1.21e4): the one exception to the four significant digits
+ * (ADR 1057 addendum 3). A person compares it with the solver's log and the case's iteration limit, digit by digit. A
+ * number that is not whole is the glance formatter's.
+ */
+export const fmtCount = (n: number): string => (Number.isSafeInteger(n) ? String(n) : fmtGlance(n));

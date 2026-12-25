@@ -17,6 +17,7 @@ use crate::wall_opts::WallOptionsFromCase as _;
 use rcfd_core::vec3;
 use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::FvGeometry;
+use rcfd_turb::komega_wilcox::WilcoxModel;
 use rcfd_turb::model::ModelContext;
 use rcfd_turb::{KEpsilonVariant, SLimiter, SaWallMode, TurbulenceModel, WallTreatment};
 use std::sync::Arc;
@@ -69,7 +70,15 @@ pub fn variant_of(case: &Case) -> KEpsilonVariant {
 pub fn enabled(case: &Case) -> bool {
     matches!(
         get_s(case, "turbulence.model").as_str(),
-        "k_epsilon" | "k_omega_sst" | "spalart_allmaras" | "smagorinsky" | "wale" | "mixing_length" | "rsm" | "plugin"
+        "k_epsilon"
+            | "k_omega_sst"
+            | "k_omega_wilcox"
+            | "spalart_allmaras"
+            | "smagorinsky"
+            | "wale"
+            | "mixing_length"
+            | "rsm"
+            | "plugin"
     )
 }
 
@@ -103,6 +112,16 @@ pub fn is_sst(case: &Case) -> bool {
     get_s(case, "turbulence.model") == "k_omega_sst"
 }
 
+/// Is the Wilcox (2006) k-omega model selected (F-1217, ADR 1478)?
+pub fn is_wilcox(case: &Case) -> bool {
+    get_s(case, "turbulence.model") == "k_omega_wilcox"
+}
+
+/// Does the model transport k and omega? Start, inlet and free-stream values are the same for both (beta* = 0.09).
+fn is_k_omega(case: &Case) -> bool {
+    is_sst(case) || is_wilcox(case)
+}
+
 /// Is Spalart-Allmaras selected?
 pub fn is_sa(case: &Case) -> bool {
     get_s(case, "turbulence.model") == "spalart_allmaras"
@@ -120,6 +139,14 @@ pub fn model_key(case: &Case) -> String {
 pub fn model_label(case: &Case) -> String {
     match get_s(case, "turbulence.model").as_str() {
         "k_omega_sst" => "k-omega SST".to_string(),
+        "k_omega_wilcox" => format!(
+            "Wilcox k-omega ({})",
+            if get_b(case, "turbulence.low_re") {
+                "low-Re"
+            } else {
+                "standard"
+            }
+        ),
         "k_epsilon" => format!("k-epsilon ({})", get_s(case, "turbulence.variant")),
         "spalart_allmaras" => "Spalart-Allmaras".to_string(),
         "smagorinsky" => "Smagorinsky (LES)".to_string(),
@@ -163,7 +190,7 @@ pub fn freestream_role(case: &Case, patch: &str) -> bool {
     match get_s(case, &format!("{b}.turbulence")).as_str() {
         "freestream" => true,
         "auto" => {
-            (is_sa(case) || is_sst(case) || is_k_epsilon(case))
+            (is_sa(case) || is_k_omega(case) || is_k_epsilon(case))
                 && get_s(case, &format!("{b}.velocity")) == "freestream"
                 && crate::bc_cat::role(case, patch).is_none()
                 && !crate::wall_motion::is_wall_motion(case, patch)
@@ -181,7 +208,7 @@ pub fn freestream_role(case: &Case, patch: &str) -> bool {
 /// is used as given.
 pub fn freestream_fallback(case: &Case, patch: &str) -> bool {
     let b = format!("boundaries.{patch}");
-    (is_sst(case) || is_k_epsilon(case))
+    (is_k_omega(case) || is_k_epsilon(case))
         && freestream_role(case, patch)
         && get_s(case, &format!("{b}.turbulence_spec")) == "intensity_length"
         && get_f(case, &format!("{b}.turbulence_length")) <= 0.0
@@ -263,6 +290,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let names = case.tree.names("boundaries").unwrap_or_default();
     check_algebraic_options(case, &mut out);
+    if get_b(case, "turbulence.low_re") && !is_wilcox(case) {
+        out.push(diag(
+            "turbulence.low_re",
+            format!(
+                "turbulence.low_re applies to turbulence.model = \"k_omega_wilcox\" only, not to \"{}\"",
+                get_s(case, "turbulence.model")
+            ),
+        ));
+    }
     check_viscous_stress(case, &mut out);
     check_periodic_seam(case, &mut out);
     check_periodic_partner(case, &mut out);
@@ -287,6 +323,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         return out;
     }
     let sst = is_sst(case);
+    let wilcox = is_wilcox(case);
     let sa = is_sa(case);
     let sgs = is_sgs(case);
     let alg = is_algebraic(case);
@@ -294,6 +331,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let plugin = get_s(case, "turbulence.model") == "plugin";
     let mname = match get_s(case, "turbulence.model").as_str() {
         "k_omega_sst" => "k-omega SST".to_string(),
+        "k_omega_wilcox" => "Wilcox k-omega".to_string(),
         "spalart_allmaras" => "Spalart-Allmaras".to_string(),
         "smagorinsky" => "Smagorinsky".to_string(),
         "wale" => "WALE".to_string(),
@@ -303,7 +341,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         _ => "k-epsilon".to_string(),
     };
     let mname = mname.as_str();
-    let ke = !sst && !sa && !plugin && !alg && !rsm;
+    let ke = !sst && !wilcox && !sa && !plugin && !alg && !rsm;
     if plugin && !rcfd_turb::is_registered(&get_s(case, "turbulence.plugin")) {
         out.push(diag(
             "turbulence.plugin",
@@ -351,16 +389,16 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ));
         }
     }
-    if (sst || sa || plugin || alg) && !rsm && get_f(case, "turbulence.epsilon_initial") > 0.0 {
+    if (sst || wilcox || sa || plugin || alg) && !rsm && get_f(case, "turbulence.epsilon_initial") > 0.0 {
         out.push(diag(
             "turbulence.epsilon_initial",
             format!("turbulence.epsilon_initial applies to k_epsilon only, not to {mname}"),
         ));
     }
-    if !sst && get_f(case, "turbulence.omega_initial") > 0.0 {
+    if !(sst || wilcox) && get_f(case, "turbulence.omega_initial") > 0.0 {
         out.push(diag(
             "turbulence.omega_initial",
-            "turbulence.omega_initial needs turbulence.model = \"k_omega_sst\"",
+            "turbulence.omega_initial needs turbulence.model = \"k_omega_sst\" or \"k_omega_wilcox\"",
         ));
     }
     if sa && get_f(case, "turbulence.k_initial") > 0.0 {
@@ -376,7 +414,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     if !sa {
-        for (k, v) in [("sa.wall_mode", "auto"), ("sa.limiter", "allmaras")] {
+        for (k, v) in [
+            ("sa.wall_mode", "auto"),
+            ("sa.limiter", "allmaras"),
+            ("sa.destruction", "lagged"),
+        ] {
             if get_s(case, &format!("turbulence.{k}")) != v {
                 out.push(diag(
                     &format!("turbulence.{k}"),
@@ -486,12 +528,16 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "the RANS wall treatment needs a positive laminar viscosity physics.nu",
         ));
     }
-    let second = if sst { "omega_initial" } else { "epsilon_initial" };
+    let second = if sst || wilcox {
+        "omega_initial"
+    } else {
+        "epsilon_initial"
+    };
     let (k0, e0) = (
         get_f(case, "turbulence.k_initial"),
         get_f(case, &format!("turbulence.{second}")),
     );
-    if !(ke || sst || rsm) {
+    if !(ke || sst || wilcox || rsm) {
         // SA and plugins: nothing to pair
     } else if (k0 > 0.0) != (e0 > 0.0) {
         out.push(diag(
@@ -564,7 +610,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     .any(|c| !get_s(case, &format!("{b}.velocity_expression_{c}")).trim().is_empty());
                 match spec.as_str() {
                     "values" => {
-                        for f in ["k_value", if sst { "omega_value" } else { "epsilon_value" }] {
+                        for f in ["k_value", if sst || wilcox { "omega_value" } else { "epsilon_value" }] {
                             if get_f(case, &format!("{b}.{f}")) <= 0.0 {
                                 out.push(diag(
                                     &format!("{b}.{f}"),
@@ -657,6 +703,7 @@ fn check_periodic_seam(case: &Case, out: &mut Vec<Diagnostic>) {
         "laminar" => {
             "a laminar run without a viscosity law (rheology.model or rheology.shift), a property viscosity law (properties.viscosity.law) or a user-function viscosity (udf.<name>.viscosity) has no diffusivity to pair"
         }
+        "k_omega_wilcox" => "the Wilcox k-omega model has no such option",
         _ => "a plugin model owns its diffusivities",
     };
     out.push(diag(
@@ -859,10 +906,10 @@ impl TurbState {
         inlet_speeds: &[(String, Vec<f64>)],
     ) -> Result<Self, Vec<Diagnostic>> {
         let nu = get_f(case, "physics.nu");
-        let sst = is_sst(case);
+        let k_omega = is_k_omega(case);
         let sa = is_sa(case);
         let variant = variant_of(case);
-        let cmu = if sst {
+        let cmu = if k_omega {
             rcfd_turb::sst::BETA_STAR
         } else {
             variant_cmu(variant)
@@ -884,7 +931,7 @@ impl TurbState {
             get_f(case, "turbulence.k_initial"),
             get_f(
                 case,
-                if sst {
+                if k_omega {
                     "turbulence.omega_initial"
                 } else {
                     "turbulence.epsilon_initial"
@@ -897,7 +944,7 @@ impl TurbState {
                 reference_speed(case, Some(&**geom)),
             );
             e0 = epsilon_from_viscosity_ratio(cmu, k0, nu, get_f(case, "turbulence.initial_viscosity_ratio"));
-            if sst {
+            if k_omega {
                 e0 /= cmu * k0; // omega = epsilon / (beta* k)
             }
         }
@@ -906,8 +953,8 @@ impl TurbState {
             nu,
             walls: walls.clone(),
             k0,
-            eps0: if sst { 0.0 } else { e0 },
-            omega0: if sst { e0 } else { 0.0 },
+            eps0: if k_omega { 0.0 } else { e0 },
+            omega0: if k_omega { e0 } else { 0.0 },
             nutilde0: get_f(case, "turbulence.nutilde_ratio") * nu,
             variant,
             wall_treatment: match get_s(case, "turbulence.wall_treatment").as_str() {
@@ -941,7 +988,16 @@ impl TurbState {
             time_accurate: is_transient(case),
         };
         let key = model_key(case);
-        let mut model = rcfd_turb::create_model(&key, &ctx).map_err(|e| {
+        // F-1217, ADR 1478 D3: the Wilcox model is not in the built-in registry (ADR 1126, registration 2)
+        let built = if is_wilcox(case) {
+            WilcoxModel::new(&ctx).map(|mut w| {
+                w.m.low_re = get_b(case, "turbulence.low_re");
+                Box::new(w) as Box<dyn TurbulenceModel>
+            })
+        } else {
+            rcfd_turb::create_model(&key, &ctx)
+        };
+        let mut model = built.map_err(|e| {
             vec![diag(
                 if get_s(case, "turbulence.model") == "plugin" {
                     "turbulence.plugin"
@@ -958,6 +1014,13 @@ impl TurbState {
             model
                 .apply_wall_options(&crate::wall_opts::WallOptions::from_case(case))
                 .map_err(|e| vec![diag("turbulence", e)])?;
+        }
+
+        // F-1280, ADR 1481 D1
+        if get_s(case, "turbulence.wall_epsilon_rows") == "exact" {
+            model
+                .set_option("wall_epsilon_rows", "exact")
+                .map_err(|e| vec![diag("turbulence.wall_epsilon_rows", e)])?;
         }
 
         // ADR 0205 D3: one diffusivity per periodic pair (k_omega_sst only, R1); an error of the pairing is located at the key (R3)
@@ -1059,6 +1122,13 @@ impl TurbState {
             }
         }
 
+        // F-1384, ADR 1484: the linearisation of the SA destruction term
+        if sa && get_s(case, "turbulence.sa.destruction") == "newton" {
+            model
+                .set_option("destruction", "newton")
+                .map_err(|e| vec![diag("turbulence.sa.destruction", e)])?;
+        }
+
         // ADR 0204 K4: the gradient options of the transport equations (`None` without solver.gradient_equations.turbulence);
         // a model without a transport that takes them refuses them (R6-T)
         model
@@ -1079,7 +1149,7 @@ impl TurbState {
                 let v = get_f(case, &format!("{b}.nutilde_value"));
                 let v = if v > 0.0 { v } else { ctx.nutilde0 };
                 vec![("nuTilda", vec![v; speeds.len()])]
-            } else if sst {
+            } else if k_omega {
                 let (mut kf, mut wf) = (Vec::new(), Vec::new());
                 for &u in speeds {
                     let (k, w) = if fallback {
@@ -1253,7 +1323,7 @@ pub fn inlet_values(case: &Case, b: &str, cmu: f64, nu: f64, u: f64) -> (f64, f6
     }
 }
 
-/// `(k, omega)` of an inlet face with speed `u` for k-omega SST: `omega = epsilon / (beta* k)`.
+/// `(k, omega)` of an inlet face with speed `u` for the k-omega models: `omega = epsilon / (beta* k)`.
 pub fn inlet_values_sst(case: &Case, b: &str, nu: f64, u: f64) -> (f64, f64) {
     if get_s(case, &format!("{b}.turbulence_spec")) == "values" {
         return (

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ClaudeCodeOutcome, ClaudeCodeStatus, ProjectView } from '../../shared/project.js';
 import { Button, IconButton } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
+import { useOverlayFocus } from '../ui/overlayFocus.js';
 import { caseHash } from '../case/hash.js';
 import { commandHandler } from '../commands/host.js';
 import { clock } from './format.js';
@@ -124,7 +125,7 @@ export function ClaudeCodePanel({ folder, onClose }: { folder: string; onClose: 
       live = false;
     };
   }, [folder]);
-  useEffect(() => ref.current?.focus(), []);
+  useOverlayFocus(ref, (r) => r);
   const act = (what: 'register' | 'copy') => {
     setBusy(what);
     void claudeCodeActions[what]().then((r) => {

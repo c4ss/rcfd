@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1528",
+ "item": "F-1192",
+ "base": "ab19e345de05635b53fc9c6b2780529fa165fd05",
+ "status": "done",
+ "note": "ADR 1528, 2026-12-24, done (lead; MU5 passed its registered check and is caught by U2): C4 by the coupled route of ADR 1097 takes 0.376 of that route's 1-thread CPU time (median of 3 hosted jobs, 0.368 to 0.381, limit 0.5; old and new code in the same job, on the lead's word), 94 steps in place of 118, fields 8.1e-7 from the default's (limit 1e-6), defaults bit-identical. It keeps its preconditioner across steps, accelerates the outer iteration (Anderson, depth 4) and preconditions the pressure with the compact operator. One of five mutations was not caught by its registered check; a test added afterwards catches it.",
+ "follow_ups": []
+}

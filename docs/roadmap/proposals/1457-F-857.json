@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1457",
+  "item": "F-857",
+  "base": "28609cfafd59409a917ccf361920371efccd59f7",
+  "status": "partial",
+  "note": "ADR 1457, 2026-12-24, partial: w49r_default_meshes_are_bit_identical holds x86_64 Linux values beside the unchanged Windows values (B3 b2563dff49086f53, B2 b9ff46541fae1983), each made twice by the rule of ADR 0137 in one ubuntu-24.04 container (at f556d86bd and at 28609cfaf) and confirmed by hosted run 51501238532. The Windows and Linux meshes are the same mesh, within 2.7e-12 of the radius. The values hold for glibc 2.39: glibc 2.35 and processors without FMA give others. Expected hashes of other tests were not moved into table files (question 1). The test's row has left the skip list of the Linux gate.",
+  "gap": "The test has not passed in a full gate on windows-latest and ubuntu-24.04 with this change; the only hosted Windows run (51502469623) ended in the fmt step before any test (repaired by F-1371). The next full gates on both systems decide it.",
+  "follow_ups": []
+}

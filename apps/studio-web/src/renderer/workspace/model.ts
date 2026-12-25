@@ -3,10 +3,11 @@
 // fields), the shared axis, the run bands of DESIGN.md (segments by phase, the end's pictogram and word) and the value of
 // a series at a step. Every number is the engine's; nothing is interpolated or smoothed (G3).
 import type { StoreInfo } from '../../shared/data.js';
+import { fmtCount } from '../../shared/glance.js';
 import type { RunSeries, RunSeriesEntry } from '../../shared/run.js';
 import { linearAxis, type Axis } from '../plots/range.js';
 import { markWord, type MarkState } from '../ui/pictogramPaths.js';
-import { divergedMark, divergedWhy, plain, shownState, unknownWord, type RunRow } from '../runs/model.js';
+import { badEndMark, badEndWhy, plain, shownState, unknownWord, type RunRow } from '../runs/model.js';
 
 /** One place the scrubber stops: a snapshot of the store, or (a run without fields) a residual sample. */
 export interface Position {
@@ -149,14 +150,14 @@ const word = (state: MarkState | null, raw: string): string => (state ? markWord
 /** Where on the run's own axis its end lies, in words: a simulated time for a transient run, else the iteration. */
 function at(row: Pick<RunRow, 'step' | 'time' | 'detail'>): string {
   const t = row.time === null ? null : simulatedTime(row.time, row.detail?.steady ?? null);
-  return t !== null ? `${plain(t)} s` : `it ${plain(row.step)}`;
+  return t !== null ? `${plain(t)} s` : `it ${fmtCount(row.step)}`;
 }
 
 /** One run's band on an axis that ends at `axisHi` (DESIGN.md Run bands). `live`: this run's segment is the live one. */
 export function bandOf(row: RunRow, end: number, axisHi: number, live: boolean): Band {
   const state = shownState(row);
-  const w = divergedMark(row)?.toLowerCase() ?? word(state, row.state);
-  const why = divergedWhy(row);
+  const w = badEndMark(row)?.toLowerCase() ?? word(state, row.state);
+  const why = badEndWhy(row);
   switch (row.state) {
     case 'queued':
       return { id: row.id, state, label: `${w} · not started`, end: 0, segments: [{ kind: 'queued', from: 0, to: axisHi }] };
@@ -185,7 +186,7 @@ export const labelAfter = (end: number, axis: Pick<Axis, 'lo' | 'hi'>): boolean 
 
 /** The flag's text: the iteration, and the simulated time when the run has one ("it 145 · t = 1.25 s"). */
 export function flagText(p: Position): string {
-  return p.time !== null ? `t = ${plain(p.time)} s · it ${plain(p.step)}` : `it ${plain(p.step)}`;
+  return p.time !== null ? `t = ${plain(p.time)} s · it ${fmtCount(p.step)}` : `it ${fmtCount(p.step)}`;
 }
 
 /** The snapshot counter: "snapshot 3 of 20", or for a run without fields "sample 3 of 158 · no field saved". */

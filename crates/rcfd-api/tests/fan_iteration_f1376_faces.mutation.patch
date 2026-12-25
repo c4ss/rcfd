@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_iteration_f1376 g1_
+diff --git a/crates/rcfd-fv/src/gradient.rs b/crates/rcfd-fv/src/gradient.rs
+index 027d66b64..27ee5085e 100644
+--- a/crates/rcfd-fv/src/gradient.rs
++++ b/crates/rcfd-fv/src/gradient.rs
+@@ -182,7 +182,6 @@ pub fn least_squares_at(geom: &FvGeometry, cells: &[f64], bvals: &[f64], at: &[u
+             // the faces in ascending order, in which the loop over the whole mesh adds them
+             faces.clear();
+             faces.extend_from_slice(mesh.cell_faces(c));
+-            faces.sort_unstable();
+             for &f in &faces {
+                 let (dr, dphi) = if f >= geom.n_internal {
+                     if geom.empty[f] {

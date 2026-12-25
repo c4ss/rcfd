@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1481",
+  "item": "F-1280",
+  "base": "9d6fb50ff8182624c395a3ace9058463d7e6ce2e",
+  "status": "done",
+  "note": "ADR 1481, 2026-12-24, done: on the smooth plate every k-epsilon wall treatment is within 5 % of Prandtl-Schlichting: at y+ 30 standard -4.0 %, scalable -3.8 % and the new non-equilibrium function -4.2 %, at y+ 1 scalable -4.6 % and enhanced -1.1 %; the rough plate is within 6.4 %. The y+ 30 values hold for a free stream that starts the wall cells in the log layer; on the older set-up of ADR 0015 standard and non-equilibrium stay 6.2 % low, because the first 3 cm run laminar. Enhanced converges with the new opt-in `turbulence.wall_epsilon_rows = \"exact\"`: the old penalty rows let the linear solver stop too early. `wall_function = \"non_equilibrium\"` (steady, smooth walls) equals standard within 0.2 % in attached flow; its effect in a pressure gradient is verified against its derivation, not against a measured flow. Defaults keep their bits.",
+  "follow_ups": []
+}

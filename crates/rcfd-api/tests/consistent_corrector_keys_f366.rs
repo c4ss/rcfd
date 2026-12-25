@@ -180,12 +180,12 @@ fn build(case: &Case) -> Simulation {
     Simulation::new(case).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
-/// The five keys of ADR 1404 with their defaults.
+/// The five keys of ADR 1404 with their defaults; ADR 1386: `component_diagonal` accepts by default.
 const KEYS: [(&str, bool); 5] = [
     ("periodic", true),
     ("body_force", true),
     ("non_orthogonal", false),
-    ("component_diagonal", false),
+    ("component_diagonal", true),
     ("face_jump", false),
 ];
 const ENABLED: &str = "solver.consistent_correctors.enabled";
@@ -197,8 +197,9 @@ fn fnv(bytes: impl IntoIterator<Item = u8>) -> u64 {
     })
 }
 
-/// Content hash, text, fields: a build of the registration commit 684f1e909.
-const BASE: [u64; 3] = [0x2f289c1f9f0fa3ea, 0x6ef0b0e667079dd6, 0xdb244a6c0c48ecca];
+/// Content hash, text, fields: a build of the registration commit 684f1e909; hash and text again with ADR 1386, whose default they
+/// hold.
+const BASE: [u64; 3] = [0x24752be2b57f2086, 0x9528a01836261b1c, 0xdb244a6c0c48ecca];
 
 /// B0: what the base gives for a case with `enabled = true` alone: content hash, FNV of the written TOML and of the bits of the
 /// fields after 16 steps. Printed by this function in a build of the registration commit.
@@ -247,6 +248,7 @@ fn m1_the_flags_arrive() {
         enabled: true,
         periodic: true,
         body_force: true,
+        component_diagonal: true,
         ..Default::default()
     };
     assert_eq!(flags(&[]), ConsistentCorrectors::default(), "M1: no table");
@@ -260,7 +262,12 @@ fn m1_the_flags_arrive() {
             "component_diagonal" => want.component_diagonal = !d,
             _ => want.face_jump = !d,
         }
-        let got = flags(&[(ENABLED, json!(true)), (&format!("{TABLE}.{k}"), json!(!d))]);
+        let got = flags(&[
+            (ENABLED, json!(true)),
+            (&format!("{TABLE}.{k}"), json!(!d)),
+            // without its key the corrected diagonal is refused
+            ("solver.component_diagonal", json!("averaged")),
+        ]);
         assert_eq!(got, want, "M1: {k}");
     }
 }
@@ -307,11 +314,12 @@ fn m2_the_keys_are_the_library_flags() {
             enabled: true,
             periodic: true,
             body_force: true,
+            component_diagonal: true,
             ..Default::default()
         };
         match k {
             "non_orthogonal" => flags.non_orthogonal = true,
-            "component_diagonal" => flags.component_diagonal = true,
+            "component_diagonal" => {}
             _ => flags.face_jump = true,
         }
         lib.pimple_solver_mut().unwrap().settings.set_consistent(flags);
@@ -392,26 +400,10 @@ fn r_each_refusal_is_at_its_flag() {
         (
             "ComponentDiagonal",
             String::new(),
-            vec![(diagonal, corrected.clone())],
-            vec![],
+            vec![(diagonal, corrected)],
+            vec![("component_diagonal", false)],
             "component_diagonal",
             vec![diagonal],
-        ),
-        (
-            "ComponentDiagonalPeriodic",
-            PERIODIC.into(),
-            vec![(diagonal, corrected.clone())],
-            vec![("component_diagonal", true)],
-            "component_diagonal",
-            vec![diagonal, "periodic"],
-        ),
-        (
-            "ComponentDiagonalMovingMesh",
-            PISTON.into(),
-            vec![(diagonal, corrected)],
-            vec![("component_diagonal", true)],
-            "component_diagonal",
-            vec![diagonal, "dynamic_mesh"],
         ),
         (
             "BodyForce",
@@ -439,8 +431,9 @@ fn r_each_refusal_is_at_its_flag() {
             vec!["periodic patches"],
         ),
     ];
-    // the 13th, face jumps on a moving mesh, is refused at `components` first; the unit test of `consistent_opts` has it
-    assert_eq!(arms.len(), 12);
+    // face jumps on a moving mesh are refused at `components` first; the unit test of `consistent_opts` has them; ADR 1386 lifted
+    // the two of the component diagonal
+    assert_eq!(arms.len(), 10);
     let mut missed = Vec::new();
     for (name, text, settings, keys, flag, words) in arms {
         let make = |o: &[(&str, Value)]| if text.is_empty() { cylinder(o) } else { with(&text, o) };
@@ -466,6 +459,7 @@ fn r_each_refusal_is_at_its_flag() {
         (ENABLED, json!(true)),
         (non_orth, json!(1)),
         (diagonal, json!("corrected")),
+        ("solver.consistent_correctors.component_diagonal", json!(false)),
     ]);
     let found: Vec<String> = Simulation::new(&two)
         .err()

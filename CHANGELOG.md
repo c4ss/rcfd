@@ -12,14 +12,31 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+
+* **Results change for flows beside a symmetry plane.** `solver.component_diagonal` is now `"corrected"` when a case does not
+  write it; it was `"averaged"`. This concerns the segregated solvers (`simple`, `simplec`, `piso`, `pimple`, also with variable
+  density, sliding, moving, adapted or overset meshes) in cases with a boundary of `velocity = "symmetry"`, `"partial_slip"`,
+  `"shear"` or `"marangoni"`. The old default slowed the flow along such a boundary as if it were partly a wall. How much a result
+  moves depends on how fine the cells beside the boundary are: about 1e-5 in a packed bed between symmetry planes, 1e-6 on the
+  outer edge of a plate at high speed, but 20 percent of the velocity in a one-cell-deep sliding annulus and 73 percent of the
+  bulk velocity in a turbulent half channel. Cases without such a boundary keep every bit.
+  * To repeat an old result, write `component_diagonal = "averaged"` under `[solver]`. The run then has the old settings hash too.
+  * Every settings hash of a case that does not write the key changes, also where the result does not.
+  * `rcfd study` refuses to go on with a study begun before this change, unless its base case writes the old value. A design study
+    in a project runs its variants anew and does not take over runs made before the change, also where the old value is written.
+  * A run continued from an older restart file goes on with the new setting; the restart report then names the new value and says
+    that the file does not name one.
+  * `[mesh.adapt]`, `[mesh.overset]` and the consistent pressure correctors now work with `"corrected"`, the last also on periodic
+    patches and moving meshes. Their key `solver.consistent_correctors.component_diagonal` is `true` when it is not written; a
+    written `false` beside `"corrected"` is an error.
 
 ## 0.1.0 - not yet released
 
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 1140 roadmap items, 692 are done, 296 partly done and 152 not started; a partly done item works for some
+comes with no warranty. Of the 1226 roadmap items, 802 are done, 307 partly done and 117 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
 ### Added

@@ -19,7 +19,7 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   the sliding mesh" below); `replace_mesh` stays Euler-only.
 * No turbulence, energy, scalars, particles, sources, rheology, statistics or restart; k-omega SST runs on the sliding
   annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and
-  on a mesh that moves or deforms by a prescribed motion (F-1048, ADR 1295; F-1259, ADR 1309; see "k-omega SST on a deforming mesh" below).
+  on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`) on
@@ -84,7 +84,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   default it acts on internal faces only; the opt-in `PimpleSettings::coupled_ddt_correction` (F-754, ADR 0675; default
   `false`) gives the coupled pairs the same term with the partner cell (its old velocity rotated by `R`) and the pair mean of
   `rAU`. With `ddt_correction` on, the channel stays within `5.6e-15 U_ref` of its twin and the sector within `7.1e-15` of
-  its annulus over 200 steps; without the opt-in they miss by up to `1.4e-5` and `9.4e-5`. The default is unchanged. Since
+  its annulus over 200 steps; without the opt-in they miss by up to `1.4e-5` and `9.4e-5`. The default is unchanged.
+  On a periodic box of vortices the opt-in also restores the second order in time of BDF2 (F-1391, ADR 1497). Since
   F-757 (ADR 0687) the same opt-in acts in the fractional step with `fractional_step_consistent` (the pair-harmonic `Gamma`
   of ADR 0356's carried-defect flux), checked on the channel's meshes together with the opt-in
   `fractional_periodic_implicit` (the implicit periodic partner of the fractional predictor), and the PISO term is checked
@@ -116,7 +117,9 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   background, `piso` with implicit Euler. No second component, no moving background.
 * Layering in the case tree on a `box_3d` stack with one piston (`xmax`), for the compressible solver and, with
   `[mesh.box_3d] section = "rectangles"` or `"triangles"`, for PISO/PIMPLE and for prism layers (ADR 0257). The library
-  stacks prisms over any planar cross-section (F-257, ADR 0213); the tree offers the two rectangular ones.
+  stacks prisms over any planar cross-section (F-257, ADR 0213); the tree offers the two rectangular ones. The mesh is the
+  generator's or a file that `build_mesh` wrote for the family `box_3d`, which records its layer stack (F-1094, ADR 1361).
+  The record describes the mesh in the file; a run that adds or removes layers changes neither (ADR 1364 D7).
 * Compressible runs in the case tree: the time step leaves out the mesh speed unless
   `[dynamic_mesh.compressible] time_step = "mesh_speed"` asks for it (ADR 0257; the default is ADR 0207 Q2, open). No
   six-DOF body (F-244).
@@ -269,29 +272,54 @@ is the pressure lag of ADR 0073; it is the same on a fixed mesh. On the test ann
 0.0025 with BDF2, and at 0.0075 the error grows 20 to 80 times per step. The default of two correctors keeps a uniform flow uniform there.
 A run with one corrector on any moving mesh (`[dynamic_mesh]`, `[mesh.sliding]`, `[mesh.overset]`) makes the check `solver.pressure_lag_check` at its
 first step (`warn` by default) and again when the eddy viscosity, the flow or the mesh has made the lag larger (F-1273, ADR 1316). It warns once. A library
-caller sets `pressure_lag_check`, `moving_mesh_lag` and `lag_follow` of `PimpleSettings`. Runs with two or more correctors have the estimate SV301 before the run only.
+caller sets `pressure_lag_check`, `moving_mesh_lag` and `lag_follow` of `PimpleSettings`. Runs with two or more correctors have SV301 instead, before the run and during it (next section).
 
 A fast flow past narrow cells does the same without any eddy viscosity: one corrector without relaxation grows once the Courant number of a cell, taken relative to
 the moving mesh, is somewhat above 1 (F-1337, ADR 1446). A rotor that reverses meets this when it then turns against the flow. With 24 cells in 60 degrees and a step
 of 0.01 s it grew at 4 rad/s and not at 2, with `solver.periodic_partner` `implicit` or `lagged`, on the sector, on the full annulus and on a ring at rest. The default of
 two correctors, a smaller step or relaxation stops it; the sector with the settings of `sector_as_annulus` then stays equal to the annulus over many reversals.
 
-## k-omega SST on a deforming mesh (F-1048, ADR 1295; F-1259, ADR 1309)
+### Two pressure correctors at the Courant numbers of a fan (F-1276, ADR 1455)
+
+Two correctors, the default, have a limit too. On the rotor of ADR 1286 with `nu = 1e-5`, central convection and implicit Euler
+a run stays bounded up to a Courant number of 7 with `piso` and grows at 7.5; with 3 outer iterations it is 9.2 and 9.6. On the
+same mesh at rest both are bounded to 21. The number is the largest of the first step, in the frame at rest. What counts is the
+flux relative to the mesh, which grows as the fluid falls behind the wall. Treat 5 as the limit for a rotor and look at the
+warning.
+
+What raises it: `solver.n_correctors = 3` (bounded to 21 with `piso`, to 14 with 3 outer iterations), 4 (to 21 with both), a smaller
+`solver.dt`, or `solver.alpha_u` and `solver.alpha_p` of 0.8 with 3 outer iterations. A relaxation of 0.5 made it worse. The adaptive corrector count is not
+available with `[mesh.sliding]`.
+
+**SV301** warns before the run and, once, during it. The estimate before the run looks at the mesh at rest and misses a turning rotor just above its limit. From a
+Courant number of 4 relative to the mesh the run therefore repeats the estimate inside its own steps 1, 3, 9, 27, 81, ... after that
+number is reached, and when the number has grown by 1.2 (at most 5 times and once more per 500 steps). With several outer
+iterations it warns early, from about two thirds of the limit. The estimate changes no result; `solver.pressure_lag_check = "off"` switches it off.
+
+BDF2 with central convection at such a small viscosity is another matter: it grew at Courant numbers between 0.3 and 2.2, with eight
+correctors as with two, on the mesh at rest too. That is the part of the convection taken from known velocities, extrapolated in time,
+not the pressure (F-1380, ADR 1471), and **no warning sees it**. `solver.central_implicit = true` stops it; the limits and the other ways
+out are under "BDF2 with central convection" in the [case schema](case-schema.md).
+
+## k-omega SST on a deforming mesh (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354)
 
 `step_ale_with_walls` takes a lent turbulence closure as the sliding step does, with the same equations. Here the cell volumes change,
 so the volume of the sources matters: over `V0` a uniform k and omega stay those of the mesh at rest. The wall distance is
 exact and renewed every step.
 
-- A case file with `turbulence.model = "k_omega_sst"` and `[dynamic_mesh]` runs with `motion = "prescribed"`, or a `region_motion` in a case
-  without a solved motion, `deformation` `rigid` or `smoothing`, and `piso` or `pimple`.
+- A case file with `turbulence.model = "k_omega_sst"` and `[dynamic_mesh]` runs with `deformation` `rigid` or `smoothing` and `piso` or
+  `pimple`. The displacement expressions, a six-degree-of-freedom body or a `region_motion`, prescribed or solved, may move the patches.
 - `Simulation::set_dynamic_mesh_of(&moving)` moves the mesh of an SST run (`pimple`) as the laminar case `moving` does. The two cases
   may differ only in `[dynamic_mesh]` and the turbulence settings; for `piso` in `moving` the SST case has `n_outer = 1`, the same step. The
   case file with both tables gives the same bits.
 - `DeformingRotorJoin::set_turbulence_closure(true)` lets the turning rotor with deforming walls run with a lent closure. Without it the
   join refuses one, and it always refuses a face viscosity without a closure.
 
-Refused by name: BDF2, a six-degree-of-freedom body and a solved motion (their fluid load would leave out the turbulent wall shear),
-layering, remeshing and the other turbulence models.
+Refused by name: BDF2, layering, remeshing and the other turbulence models.
+
+The load of a six-degree-of-freedom body and of a solved motion takes the face viscosity of the solver when one is set (F-1260, ADR 1351), as the
+sliding rotor's load and the reports do. The strong coupling puts a lent turbulence state back to the start of the step in every
+iteration. Before the first step no face viscosity is set, so an explicit first step holds the molecular load.
 
 ## BDF2 on the sliding mesh (F-1047, ADR 1286, ADR 1308)
 
@@ -502,7 +530,7 @@ fields of the step before. Use `non_orthogonal_correctors = 6`, or two with
 `[mesh.sliding.pressure] conservative_non_orth_flux = true`. Force reports on a deforming wall do not contain the wall's own
 acceleration.
 
-With thin layers between `symmetry` planes set `solver.component_diagonal = "corrected"`: on one layer of thickness 0.1 the default
+With thin layers between `symmetry` planes keep the default `solver.component_diagonal = "corrected"`: on one layer of thickness 0.1 `averaged`
 is off by 4 percent of the wall speed for the breathing cylinder, the corrected form by 0.9 percent. A generator mesh and the same mesh imported from
 a file agree to `1e-12`, whatever the displacement (ADR 1297).
 
@@ -555,6 +583,15 @@ a file agree to `1e-12`, whatever the displacement (ADR 1297).
   exact Taylor-Green solution is 1.6 to 1.8 times that of the default coupling; with the quadratic donor interpolation
   1.04 to 1.14 times. The variant that keeps the interpolated fringe pressure in that gradient
   (`FringeFlux::Prescribed`) is unstable and is kept for its record tests only.
+- **Start value of the fringe cells (F-1214, ADR 1500).** A fringe cell starts a step from its new donors' old values. The
+  explicit part of the central convection takes the difference to its neighbour, which still holds a value of its own old
+  place, so a moving component makes an error of about the velocity gradient times the motion of one step.
+  `OversetSolver::set_own_frame_fringe_start(true)` (off by default) starts each fringe cell from its own old time and
+  place: a linear flow with a translating component then keeps its error at 8e-15 instead of 3.1e-4. On the Taylor-Green
+  vortex across a turning component it changes the error by at most 0.5 percent for the worse and does not change the order
+  (F-1399, ADR 1508), so it is no gain there. It works with the other options of this list, BDF2 too. A step with it and
+  `FringeFlux::Prescribed` is refused. `OversetSolver::own_frame_undetermined_donors()` counts donors whose neighbours do not
+  determine a velocity gradient; they were 0 in every run.
 - **Second-order ring gradient under the prescribed fringe flux (F-479, ADR 0409).** Under
   `FringeFlux::PrescribedOwnGradient`, `OversetSolver::set_second_order_ring_gradient(true)` takes the pressure gradient
   of the calculated cells next to a fringe cell from a weighted least-squares fit of a quadratic polynomial to the

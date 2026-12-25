@@ -1,0 +1,40 @@
+{
+  "form": 1,
+  "steps": [
+    {
+      "family": "box_3d",
+      "kind": "build",
+      "params": {
+        "lx": {
+          "default": false,
+          "value": 1.0
+        },
+        "ly": {
+          "default": false,
+          "value": 0.75
+        },
+        "lz": {
+          "default": false,
+          "value": 1.25
+        },
+        "nx": {
+          "default": false,
+          "value": 4
+        },
+        "ny": {
+          "default": false,
+          "value": 3
+        },
+        "nz": {
+          "default": false,
+          "value": 5
+        },
+        "section": {
+          "default": true,
+          "value": "box"
+        }
+      },
+      "rcfd_version": "0.1.0"
+    }
+  ]
+}

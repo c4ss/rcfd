@@ -210,6 +210,11 @@ pub struct VdSettings {
     /// Dirichlet term on the normal component only) the H operator of component `k` gets `(a_P - a_k) u_k`, with `a_P`
     /// the mean of the component diagonals. Off by default (earlier results stay bit-identical).
     pub component_diag_correction: bool,
+    /// Pressure coupling with each velocity component's own diagonal, `rAU_k = V / a_kk`, in place of the mean of the three
+    /// (F-1228, ADR 1479; ADR 1196 for VOF). Needed where the diagonals differ much: a layer that is thin between two symmetry
+    /// planes, such as a wedge, runs away without it. [`Self::component_diag_correction`] has no effect with it. Not available
+    /// with gravity. Off by default (earlier results stay bit-identical).
+    pub per_component_rau: bool,
     /// Stagnation inlets.
     pub inlets: Vec<StagnationInlet>,
     /// Linear solver controls for momentum.
@@ -253,6 +258,7 @@ impl VdSettings {
             p_ref: (0, 0.0),
             h_from_solution: true,
             component_diag_correction: false,
+            per_component_rau: false,
             inlets: Vec::new(),
             momentum_solver: SolveControl {
                 tol_abs: 1e-12,
@@ -371,6 +377,12 @@ impl VarDensitySolver {
         let s = &settings;
         if !(s.gas.r > 0.0 && s.gas.cp > s.gas.r) {
             return Err(mismatch("gas", "needs R > 0 and cp > R"));
+        }
+        if s.per_component_rau && vec3::norm(s.gravity) > 0.0 {
+            return Err(mismatch(
+                "per_component_rau",
+                "is not available with gravity (ADR 1479)",
+            ));
         }
         if let Some(rg) = &s.real {
             if s.mode != DensityMode::Compressible {
@@ -1263,6 +1275,8 @@ impl VarDensitySolver {
         let mut res_u: f64 = 0.0;
         let mut comp_diag: Vec<Vec<f64>> = vec![Vec::new(); 3];
         let mut comp_x: Vec<Vec<f64>> = vec![Vec::new(); 3];
+        // ADR 1479: rAU_k and rAtU_k of each component, zero for an inactive one
+        let mut own_rau = s.per_component_rau.then(|| [vec![[0.0; 3]; n], vec![[0.0; 3]; n]]);
         let ub = self.u.boundary_values(&g);
         for k in 0..3 {
             if !g.active[k] {
@@ -1300,6 +1314,16 @@ impl VarDensitySolver {
             }
             let mut hk = m.a.h_operator(&cells, &m.b);
             let off = m.a.off_diag_abs_sum();
+            if let Some([au, atu]) = &mut own_rau {
+                for c in 0..n {
+                    let a = m.a.diag[c];
+                    au[c][k] = vol[c] / a;
+                    atu[c][k] = match s.coupling {
+                        Coupling::Simple => au[c][k],
+                        Coupling::Simplec => vol[c] / (a - off[c]).max(1e-3 * a),
+                    };
+                }
+            }
             for c in 0..n {
                 a_p[c] += m.a.diag[c];
                 h1[c] += off[c];
@@ -1333,7 +1357,7 @@ impl VarDensitySolver {
             a_p[c] /= n_active;
             h1[c] /= n_active;
         }
-        if s.component_diag_correction {
+        if s.component_diag_correction && own_rau.is_none() {
             // ADR 0010: make H consistent with the component-averaged diagonal a_P
             let ks: Vec<usize> = (0..3).filter(|&k| g.active[k]).collect();
             for c in 0..n {
@@ -1360,7 +1384,10 @@ impl VarDensitySolver {
                 let mut v = [0.0; 3];
                 for k in 0..3 {
                     if g.active[k] {
-                        v[k] = h[c][k] / a_p[c];
+                        v[k] = match &own_rau {
+                            Some([au, _]) => h[c][k] * au[c][k] / vol[c],
+                            None => h[c][k] / a_p[c],
+                        };
                     }
                 }
                 v
@@ -1379,10 +1406,17 @@ impl VarDensitySolver {
         if s.coupling == Coupling::Simplec {
             for c in 0..n {
                 for k in 0..3 {
-                    hby_a[c][k] -= (r_au[c] - r_atu[c]) * grad_p[c][k];
+                    let dr = own_rau
+                        .as_ref()
+                        .map_or(r_au[c] - r_atu[c], |[au, atu]| au[c][k] - atu[c][k]);
+                    hby_a[c][k] -= dr * grad_p[c][k];
                 }
             }
         }
+        // ADR 1479: their face coefficients `sum_k n_k^2 interp(rAU_k)`, the momentum equations projected on the face normal
+        let own_faces = own_rau
+            .as_ref()
+            .map(|r| [&r[0], &r[1]].map(|r| crate::own_rau::on_faces(&g, r)));
         // volumetric flux of HbyA (prescribed-velocity boundary faces carry their own flux)
         let hb = boundary_hby_a(&g, &pbc, &ub, &hby_a0);
         let mut q = face_flux(&g, &hby_a0, &hb);
@@ -1398,13 +1432,19 @@ impl VarDensitySolver {
             for f in 0..n_int {
                 let w = g.weights[f];
                 let (o, nb) = (mesh.owner()[f], mesh.neighbour()[f]);
-                let dr = w * (r_atu[o] - r_au[o]) + (1.0 - w) * (r_atu[nb] - r_au[nb]);
+                let dr = match &own_faces {
+                    Some([au, atu]) => atu[f] - au[f],
+                    None => w * (r_atu[o] - r_au[o]) + (1.0 - w) * (r_atu[nb] - r_au[nb]),
+                };
                 q[f] += dr * g.lap_coeff[f] * (p_old[nb] - p_old[o]);
             }
         }
         if let Some((_c0, c1, c2)) = coef {
             // transient Rhie-Chow: the old-level mass flux replaces the interpolated old momentum (rAU_f times the defects)
-            let r_au_f = face_interpolate(&g, &r_au);
+            let r_au_f = match &own_faces {
+                Some([au, _]) => au.clone(),
+                None => face_interpolate(&g, &r_au),
+            };
             let zero_b = vec![[0.0; 3]; mesh.n_boundary_faces()];
             let defect = |lv: &Level| -> Vec<f64> {
                 let fo = face_flux(&g, &lv.u, &zero_b);
@@ -1464,7 +1504,10 @@ impl VarDensitySolver {
             }
         }
         let gamma_p: Vec<f64> = {
-            let r_atu_f = face_interpolate(&g, &r_atu);
+            let r_atu_f = match &own_faces {
+                Some([_, atu]) => atu.clone(),
+                None => face_interpolate(&g, &r_atu),
+            };
             (0..mesh.n_faces()).map(|f| rho_lin[f] * r_atu_f[f]).collect()
         };
         let div_exp = divergence(&g, &m_exp);
@@ -1601,7 +1644,10 @@ impl VarDensitySolver {
                 if g.active[k] {
                     let un = match &face_corr {
                         Some(fc) => hby_a0[c][k] + fc[c][k],
-                        None => hby_a[c][k] - r_atu[c] * grad_corr[c][k],
+                        None => {
+                            let atu = own_rau.as_ref().map_or(r_atu[c], |r| r[1][c][k]);
+                            hby_a[c][k] - atu * grad_corr[c][k]
+                        }
                     };
                     self.u.values[c][k] = un;
                     max_du = max_du.max((un - u_old[c][k]).abs());

@@ -1,5 +1,5 @@
 //! Near-wall options of the turbulence models in the settings tree (F-203, F-043, ADR 0015):
-//! `turbulence.wall_function` (`standard`, `scalable`, `enhanced`), `turbulence.roughness_height`,
+//! `turbulence.wall_function` (`standard`, `scalable`, `enhanced`, `non_equilibrium`), `turbulence.wall_epsilon_rows`, `turbulence.roughness_height`,
 //! `turbulence.roughness_constant`, `turbulence.wall_omega` (`automatic`, `low_re`) and `turbulence.sst_variant`
 //! (`sst`, `bsl`).
 //!
@@ -59,6 +59,7 @@ impl WallOptionsFromCase for WallOptions {
             wall_function: match get_s(case, "turbulence.wall_function").as_str() {
                 "scalable" => WallFunction::Scalable,
                 "enhanced" => WallFunction::Enhanced,
+                "non_equilibrium" => WallFunction::NonEquilibrium,
                 _ => WallFunction::Standard,
             },
             roughness_height: get_f(case, "turbulence.roughness_height"),
@@ -101,6 +102,20 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     };
     non_default("wall_function", "wall function", "standard", &mut out, ke, "k_epsilon");
     non_default(
+        "wall_epsilon_rows",
+        "wall epsilon rows",
+        "penalty",
+        &mut out,
+        ke,
+        "k_epsilon",
+    );
+    if ke && o.wall_function == WallFunction::NonEquilibrium && crate::turb::is_transient(case) {
+        out.push(diag(
+            "turbulence.wall_function",
+            "turbulence.wall_function = \"non_equilibrium\" is available with the steady algorithms (simple, simplec) only (ADR 1481)",
+        ));
+    }
+    non_default(
         "wall_omega",
         "SST wall omega",
         "automatic",
@@ -134,6 +149,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             out.push(diag(
                 "turbulence.roughness_height",
                 "wall roughness is not available with turbulence.wall_function = \"enhanced\" (the blended law has no rough form here); use \"standard\" or \"scalable\"",
+            ));
+        } else if ke && o.wall_function == WallFunction::NonEquilibrium {
+            out.push(diag(
+                "turbulence.roughness_height",
+                "wall roughness is not available with turbulence.wall_function = \"non_equilibrium\" (its law has no rough form here); use \"standard\" or \"scalable\"",
             ));
         } else if sst && o.wall_omega == SstWallMode::LowRe {
             out.push(diag(

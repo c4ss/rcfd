@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1507",
+  "item": "F-1398",
+  "base": "b2fdd0961dd7e81b16145dfa03058ec008e9ab05",
+  "status": "partial",
+  "note": "ADR 1507, 2026-12-24, partial by the letter of its rule: a Ritz solution of the rotating shear plate, written without the solver's code, gives the Southwell coefficients of the solid solver within 3e-4 (1B 2.2185, 1T 3.174, 2B 12.199, 2T 15.074), so the two misses of ADR 1490 against NASA TP-2304 are not the solver's.",
+  "gap": "One published frequency of 12 is missed: 1T at rest 20.775 against 20.875 to 21.25 (TM-89906 Table XVIII, whose thickness is not stated; ignored known-miss record). The miss of 2T against TP-2304 (15.07 against 13.9 +- 0.1) lies outside the solver, but clamp, dimensions and measurement are not separated. No published value of 2T at speed was found.",
+  "follow_ups": []
+}

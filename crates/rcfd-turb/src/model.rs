@@ -8,10 +8,10 @@
 //! `turbulence.model = "plugin"`, `turbulence.plugin = "<key>"`.
 
 use crate::eddy::{patch_faces, SeamDiffusivity};
-use crate::kepsilon::{KEpsilon, KEpsilonVariant, WallFunction, WallTreatment};
+use crate::kepsilon::{KEpsilon, KEpsilonVariant, WallEpsilonRows, WallFunction, WallTreatment};
 use crate::les::{sgs_infos, AlgebraicSgs, SgsKind, A_PLUS_SGS, CS_DEFAULT, CW_DEFAULT};
 use crate::restart::RestartState;
-use crate::sa::{DesDelta, DesMode, SLimiter, SaWallMode, SpalartAllmaras};
+use crate::sa::{DesDelta, DesMode, SLimiter, SaDestruction, SaWallMode, SpalartAllmaras};
 use crate::sst::{KOmegaSst, SstVariant, SstWallMode};
 use crate::wall::Roughness;
 use crate::zeroeq::{mixing_length_infos, MixingLengthModel, MixingProfile, A_PLUS_ML};
@@ -139,6 +139,12 @@ pub trait TurbulenceModel: Send {
     fn key(&self) -> &str;
     /// One sweep on the velocity `u` and flux `phi`; returns the largest relative change of the eddy viscosity.
     fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64;
+    /// Whether the model wants [`TurbulenceModel::set_wall_driving`] before every sweep (F-1280, ADR 1481).
+    fn needs_wall_driving(&self) -> bool {
+        false
+    }
+    /// The kinematic pressure and the body acceleration of the cells, for a wall treatment that takes the pressure gradient.
+    fn set_wall_driving(&mut self, _p: &ScalarField, _body: Option<&[rcfd_core::vec3::Vec3]>) {}
     /// Effective face viscosity `nu + nu_t` for the momentum equation.
     fn nu_face(&self) -> Vec<f64>;
     /// Eddy viscosity of the cells.
@@ -299,6 +305,18 @@ impl TurbulenceModel for KEpsilonModel {
                 let mode = crate::eddy::seam_mode(value)?;
                 self.m.set_periodic_diffusivity(mode).map_err(|e| e.to_string())
             }
+            "wall_epsilon_rows" => {
+                self.m.wall_epsilon_rows = match value {
+                    "penalty" => WallEpsilonRows::Penalty,
+                    "exact" => WallEpsilonRows::Exact,
+                    v => {
+                        return Err(format!(
+                            "'{v}' is not a valid value of the option 'wall_epsilon_rows' (penalty or exact)"
+                        ))
+                    }
+                };
+                Ok(())
+            }
             "wall_nut_law" => {
                 let law = match value {
                     "standard" => crate::kepsilon::WallNutLaw::Standard,
@@ -325,6 +343,12 @@ impl TurbulenceModel for KEpsilonModel {
     }
     fn key(&self) -> &str {
         "k_epsilon"
+    }
+    fn needs_wall_driving(&self) -> bool {
+        self.m.wall_function == WallFunction::NonEquilibrium
+    }
+    fn set_wall_driving(&mut self, p: &ScalarField, body: Option<&[rcfd_core::vec3::Vec3]>) {
+        self.m.set_wall_driving(p, body)
     }
     fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
         self.m.update(u, phi)
@@ -839,6 +863,8 @@ impl TurbulenceModel for SpalartAllmaras {
             return self.set_periodic_diffusivity(mode).map_err(|e| e.to_string());
         }
         match (name, value) {
+            ("destruction", "lagged") => self.destruction = SaDestruction::Lagged,
+            ("destruction", "newton") => self.destruction = SaDestruction::Newton,
             ("des", "off") => self.des = DesMode::Off,
             ("des", "des") => self.des = DesMode::Des,
             ("des", "ddes") => self.des = DesMode::Ddes,
@@ -851,7 +877,9 @@ impl TurbulenceModel for SpalartAllmaras {
                 }
                 self.c_des = x;
             }
-            ("des" | "des_delta", v) => return Err(format!("'{v}' is not a valid value of the option '{name}'")),
+            ("des" | "des_delta" | "destruction", v) => {
+                return Err(format!("'{v}' is not a valid value of the option '{name}'"))
+            }
             _ => return Err(format!("the model 'spalart_allmaras' has no option '{name}'")),
         }
         self.delta_cache = None;

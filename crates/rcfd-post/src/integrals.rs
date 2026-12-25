@@ -22,6 +22,7 @@
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
+use rcfd_fv::bc::FaceCoeffs;
 use rcfd_fv::field::{ScalarField, VectorField};
 use rcfd_fv::FvGeometry;
 
@@ -174,6 +175,20 @@ fn tilt(geom: &FvGeometry, patch: &str, u: &VectorField) -> Result<Vec<Vec3>> {
     rcfd_fv::sixdof::wall_tilt(geom, patch, &u.boundary_values(geom)).map_err(Error::Other)
 }
 
+/// The gradient of each velocity component in the cells `at` (F-1376, ADR 1467 D3: the wall cells of the patch).
+fn wall_gradients(geom: &FvGeometry, u: &VectorField, coeffs: &[Vec<FaceCoeffs>], at: Vec<usize>) -> Vec<Vec<Vec3>> {
+    let own = geom.mesh.owner();
+    (0..3)
+        .map(|k| {
+            let cells: Vec<f64> = u.values.iter().map(|v| v[k]).collect();
+            let bvals: Vec<f64> = (0..geom.mesh.n_boundary_faces())
+                .map(|i| coeffs[k][i].value(u.values[own[geom.n_internal + i]][k]))
+                .collect();
+            rcfd_fv::gradient::least_squares_at(geom, &cells, &bvals, &at)
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn force_and_moment(
     geom: &FvGeometry,
@@ -196,15 +211,7 @@ fn force_and_moment(
     let grads: Vec<Vec<Vec3>> = if !viscous || tilt.is_some() {
         vec![]
     } else {
-        (0..3)
-            .map(|k| {
-                let cells: Vec<f64> = u.values.iter().map(|v| v[k]).collect();
-                let bvals: Vec<f64> = (0..mesh.n_boundary_faces())
-                    .map(|i| coeffs[k][i].value(u.values[own[geom.n_internal + i]][k]))
-                    .collect();
-                rcfd_fv::gradient::least_squares(geom, &cells, &bvals)
-            })
-            .collect()
+        wall_gradients(geom, u, &coeffs, patch_faces(geom, patch)?.map(|f| own[f]).collect())
     };
     for (k, f) in patch_faces(geom, patch)?.enumerate() {
         let i = f - geom.n_internal;
@@ -220,7 +227,7 @@ fn force_and_moment(
         } else if !grads.is_empty() {
             let n = vec3::unit(sf[f]);
             for (j, nj) in n.iter().enumerate() {
-                let gj = grads[j][c];
+                let gj = grads[j][k];
                 // d_i u_j on the face: cell gradient with its normal part replaced by the wall derivative
                 let corr = dn[j] - vec3::dot(gj, n);
                 for (i2, t) in tr.iter_mut().enumerate() {
@@ -393,27 +400,18 @@ fn second_order(
 ) -> Result<(PatchForce, Vec3)> {
     let terms = second_order_wall_terms(geom, patch, u, p)?;
     let mesh = &geom.mesh;
-    let (sf, cf, own) = (mesh.face_area_vectors(), mesh.face_centres(), mesh.owner());
+    let (sf, cf) = (mesh.face_area_vectors(), mesh.face_centres());
     let coeffs: Vec<Vec<_>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
     let grads: Vec<Vec<Vec3>> = if nu == 0.0 || tilt.is_some() {
         vec![]
     } else {
-        (0..3)
-            .map(|k| {
-                let cells: Vec<f64> = u.values.iter().map(|v| v[k]).collect();
-                let bvals: Vec<f64> = (0..mesh.n_boundary_faces())
-                    .map(|i| coeffs[k][i].value(u.values[own[geom.n_internal + i]][k]))
-                    .collect();
-                rcfd_fv::gradient::least_squares(geom, &cells, &bvals)
-            })
-            .collect()
+        wall_gradients(geom, u, &coeffs, terms.iter().map(|t| t.cell_p).collect())
     };
     let (mut pf, mut vf, mut moment) = (vec3::ZERO, vec3::ZERO, vec3::ZERO);
     for (k, t) in terms.iter().enumerate() {
         let f = t.face;
         let fp = vec3::scale(sf[f], rho * t.p_wall);
         let area = vec3::norm(sf[f]);
-        let c = t.cell_p;
         let dn = t.dn;
         let mut tr = dn;
         if let Some(tilt) = tilt {
@@ -421,7 +419,7 @@ fn second_order(
         } else if !grads.is_empty() {
             let n = vec3::unit(sf[f]);
             for (j, nj) in n.iter().enumerate() {
-                let gj = grads[j][c];
+                let gj = grads[j][k];
                 let corr = dn[j] - vec3::dot(gj, n);
                 for (i2, x) in tr.iter_mut().enumerate() {
                     *x += nj * (gj[i2] + corr * n[i2]);

@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test overset_f1214 the_own_frame_start_keeps_the_linear_field
+diff --git a/crates/rcfd-fv/src/overset.rs b/crates/rcfd-fv/src/overset.rs
+index 9645b0a01..aa43988e2 100644
+--- a/crates/rcfd-fv/src/overset.rs
++++ b/crates/rcfd-fv/src/overset.rs
+@@ -945,6 +945,9 @@ fn own_frame_start(
+     st: &rcfd_mesh::overset::Stencil,
+     interpolant: Vec3,
+ ) -> Vec3 {
++    if c >= conn_old.n_background_cells {
++        return interpolant;
++    }
+     if conn_old.kind[c] != CellKind::Hole {
+         return u_old[c];
+     }

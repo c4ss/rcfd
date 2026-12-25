@@ -63,7 +63,9 @@ struct Runner(PathBuf);
 
 impl Drop for Runner {
     fn drop(&mut self) {
-        let exe = binaries().with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
+        // not `binaries()`: its assertion here, while a failed test unwinds, would end the program without a result
+        let mcp = PathBuf::from(env!("CARGO_BIN_EXE_rcfd-mcp"));
+        let exe = mcp.with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
         let _ = rcfd_runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
     }
 }

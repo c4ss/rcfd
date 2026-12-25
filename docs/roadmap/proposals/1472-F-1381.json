@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1472",
+  "item": "F-1381",
+  "base": "dfe116891f41c24bc22b581d800a558a8675ab03",
+  "status": "done",
+  "note": "ADR 1472, 2026-12-24, status: done. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), five other overlays give the focus back, and \"Remove entry\" asks with the focus on Keep, so Enter pressed twice removes nothing.",
+  "follow_ups": []
+}

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test small_fan_mesh_study_f1351 p1_every_run_differs_from_that_of_adr_1412_in_its_mesh_only
+diff --git a/crates/rcfd-api/tests/small_fan_mesh_study_f1351.rs b/crates/rcfd-api/tests/small_fan_mesh_study_f1351.rs
+index 494b5cc13..5d9139c1b 100644
+--- a/crates/rcfd-api/tests/small_fan_mesh_study_f1351.rs
++++ b/crates/rcfd-api/tests/small_fan_mesh_study_f1351.rs
+@@ -133,7 +133,7 @@ impl<'a> Run<'a> {
+                 },
+                 "outlet": {
+                     "bc_kind": "radial_equilibrium_outlet", "radial_reference": "area_average", "bc_pressure": 0.0,
+-                    "radial_frame_rate": w
++                    "radial_frame_rate": 0.0 * w
+                 },
+                 "hub": {"velocity": "fixed"},
+                 "blade": {"velocity": "fixed"},

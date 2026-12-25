@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test vof_pressure_amg_f1393 k4_on_and_off_are_the_library_setting
+diff --git a/crates/rcfd-api/src/vof.rs b/crates/rcfd-api/src/vof.rs
+index 2b1a4424f..d9ac72fed 100644
+--- a/crates/rcfd-api/src/vof.rs
++++ b/crates/rcfd-api/src/vof.rs
+@@ -859,7 +859,7 @@ impl VofState {
+         // zero filtered diagonal in the AMG setup, fixed in rcfd-linalg; the 120 x 40 dam break passes with AMG)
+         s.amg_pressure = match get_s(case, PRESSURE_AMG).as_str() {
+             "on" => true,
+-            "off" => false,
++            "off" => geom.n_cells() > 2000,
+             _ => geom.n_cells() > 2000,
+         };
+         let (mt, mi) = (

@@ -353,6 +353,21 @@ rotation_angle_expression = "0.4 * sin(t / 1 [s])"
             .map(|p| [cos * p[0] - sin * p[1], sin * p[0] + cos * p[1], p[2]])
             .collect();
         let g = FvGeometry::new(Arc::new(moved_mesh(&mesh0, points).unwrap())).unwrap();
+        if h.msd_start_open() {
+            // the start of a case since F-1378 (ADR 1469 DR2)
+            let (sin, cos) = (0.4 * (0.5 * dt).sin()).sin_cos();
+            let points = mesh0
+                .points()
+                .iter()
+                .map(|p| [cos * p[0] - sin * p[1], sin * p[0] + cos * p[1], p[2]])
+                .collect();
+            let mid = moved_mesh(&mesh0, points).unwrap();
+            let (a, m, b) = (mesh0.face_centres(), mid.face_centres(), g.mesh.face_centres());
+            let w: Vec<[f64; 3]> = (g.n_internal..b.len())
+                .map(|f| std::array::from_fn(|k| (4.0 * m[f][k] - 3.0 * a[f][k] - b[f][k]) / dt))
+                .collect();
+            h.set_msd_start_velocity(&w).unwrap();
+        }
         h.step_ale(g, dt).unwrap();
     }
     let rho = s.field("rho").unwrap();

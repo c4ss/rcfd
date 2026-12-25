@@ -580,7 +580,10 @@ Then, in this order:
 8. Mutation patches. A registration commits one of its planned mutations as `crates/<crate>/tests/<test>.mutation.patch` beside
    `<test>.rs` (a Studio spec likewise beside the spec file). Its first line is `# expect-fail: <command>`, the command that runs
    the test that must catch the mutation; the rest is a patch `git apply` accepts from the workspace root. The script applies it,
-   requires the command to fail, and removes it again.
+   requires the command to fail, and removes it again. A pull request and the weekly run (`pr_check.py mutations`) also require
+   that the patch's own test failed ([ADR 1518](adr/1518-f1406-registration-a-planted-fault-counts-only-when-its-own-test-failed.md)):
+   for `cargo test` the output must name it; any other command must name a failed test or pass without the patch. A patch meant to
+   stop the build has the second line `# stops-the-build: <text>`, and the output must hold that text.
 9. `npm test` in `apps/studio-web`, when the merge touches it.
 
 Before the checks the script regenerates the generated pages (`process_report.py --write`, `roadmap_progress.py`), and when the

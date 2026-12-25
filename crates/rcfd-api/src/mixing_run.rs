@@ -17,13 +17,16 @@
 //! band by band. The monitor `res_mixing` is the relative change of the exchange, `max(sum |u_passed - u| |S| / sum |u_passed|
 //! |S|, sum |p_passed - p| |S| / (1/2 sum |u_passed|^2 |S|))`; the run converges only if at least two exchanges were made and the
 //! change is below `mixing_plane.tolerance`. A band whose flux cancels is a failure with the message prefix `mixing_plane:`.
+//!
+//! With `compressible.mixing_plane` the plane also runs in the steady compressible solver, by [`GasPlane`] (F-1206, ADR 1483).
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Profile};
-use rcfd_fv::mixing_plane::{DonorFace, MixingPlane, ReceiverFace};
+use rcfd_fv::compressible::{CompressibleSolver, PlaneFace};
+use rcfd_fv::mixing_plane::{DonorFace, GasFace, GasPassedState, MixingPlane, ReceiverFace};
 use rcfd_fv::pressure::{boundary_values, pressure_bc};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 
@@ -46,6 +49,11 @@ pub fn enabled(case: &Case) -> bool {
 /// Does the plane ask for the transient and coupled paths (`mixing_plane.transient_coupled`, F-126, ADR 1109)?
 pub fn transient_coupled(case: &Case) -> bool {
     get_b(case, "mixing_plane.transient_coupled")
+}
+
+/// Does the plane ask for the compressible solver (`compressible.mixing_plane`, F-1206, ADR 1483)?
+pub fn compressible(case: &Case) -> bool {
+    get_b(case, "compressible.mixing_plane")
 }
 
 /// Schema of the `mixing_plane` section.
@@ -87,8 +95,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     let alg = get_s(case, "solver.algorithm");
-    let opt_in = transient_coupled(case) && matches!(alg.as_str(), "piso" | "pimple" | "coupled");
-    if opt_in && get_s(case, "solver.time_advance") == "fractional_step" && alg != "coupled" {
+    let gas = compressible(case) && alg == "compressible";
+    let opt_in = gas || transient_coupled(case) && matches!(alg.as_str(), "piso" | "pimple" | "coupled");
+    if gas && get_s(case, "compressible.mode") != "steady" {
+        out.push(d(
+            "compressible.mixing_plane",
+            "the mixing plane on the compressible solver needs compressible.mode = \"steady\"",
+        ));
+    }
+    if opt_in && get_s(case, "solver.time_advance") == "fractional_step" && matches!(alg.as_str(), "piso" | "pimple") {
         out.push(d(
             "mixing_plane.transient_coupled",
             "the mixing plane on piso / pimple needs solver.time_advance = \"iterative\", not \"fractional_step\"",
@@ -168,6 +183,19 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 ));
             }
         }
+        if gas {
+            for (key, off) in [("compressible_bc", "auto"), ("sponge_form", "none")] {
+                let v = get_s(case, &format!("{b}.{key}"));
+                if v != off {
+                    out.push(d(
+                        format!("{b}.{key}"),
+                        format!("the {role} mixing-plane patch '{name}' must have {key} = \"{off}\", got \"{v}\"; the plane sets its conditions"),
+                    ));
+                }
+            }
+            // the compressible solver reads no velocity or pressure kind
+            continue;
+        }
         let vel = get_s(case, &format!("{b}.velocity"));
         if role == "upstream" {
             if vel != "zero_gradient" {
@@ -211,6 +239,20 @@ pub struct MixingRun {
     exchanges: usize,
     /// Iterations or steps before the solver's own record began, modulo `every` (a continued run, ADR 1395).
     offset: usize,
+    /// The plane of the compressible solver, with `compressible.mixing_plane` (ADR 1483).
+    gas: Option<GasPlane>,
+}
+
+/// The two sides of the plane on the compressible solver differ in band area by more than this: refused (ADR 1483 D4).
+const AREA_STEP: f64 = 0.05;
+
+/// What the plane holds between two exchanges on the compressible solver (F-1206, ADR 1483 D3).
+#[derive(Default)]
+struct GasPlane {
+    /// The state of the entering waves, per downstream face; empty before the first exchange.
+    q: Vec<GasPassedState>,
+    /// The outlet pressure, per upstream face.
+    p: Vec<f64>,
 }
 
 fn radius(origin: Vec3, axis: Vec3, x: Vec3) -> f64 {
@@ -272,7 +314,7 @@ impl MixingRun {
         let bands = get_i(case, "mixing_plane.bands") as usize;
         let plane = MixingPlane::uniform(origin, axis, r0, r1, bands)
             .map_err(|e| vec![d("mixing_plane.bands", format!("mixing_plane: {e}"))])?;
-        Ok(MixingRun {
+        MixingRun {
             plane,
             up_patch: get_s(case, "mixing_plane.upstream_patch"),
             dn_patch: get_s(case, "mixing_plane.downstream_patch"),
@@ -286,7 +328,161 @@ impl MixingRun {
             change: 1.0,
             exchanges: 0,
             offset: 0,
-        })
+            gas: None,
+        }
+        .for_gas(case, geom)
+    }
+
+    /// The run with the plane of the compressible solver, if the case has that solver.
+    fn for_gas(mut self, case: &Case, geom: &FvGeometry) -> Result<MixingRun, Vec<Diagnostic>> {
+        if !crate::comp::enabled(case) {
+            return Ok(self);
+        }
+        let area = |faces: &[ReceiverFace]| {
+            let mut a = vec![0.0; self.plane.n_bands()];
+            for f in faces {
+                if let Some(b) = self.plane.band_of(f.x) {
+                    a[b] += vec3::norm(f.s);
+                }
+            }
+            a
+        };
+        let (up, dn) = self.sides(geom);
+        let errs: Vec<Diagnostic> = area(&up)
+            .iter()
+            .zip(area(&dn))
+            .enumerate()
+            .filter(|(_, (a, b))| !((b - *a).abs() <= AREA_STEP * *a))
+            .map(|(k, (a, b))| {
+                d(
+                    "mixing_plane.bands",
+                    format!("band {k} has the area {a:.4e} m^2 upstream and {b:.4e} m^2 downstream; on the compressible solver the two may differ by {} % at most", 100.0 * AREA_STEP),
+                )
+            })
+            .collect();
+        if !errs.is_empty() {
+            return Err(errs);
+        }
+        self.gas = Some(GasPlane::default());
+        Ok(self)
+    }
+
+    /// The faces of the upstream and the downstream patch, both with their area along the flow.
+    fn sides(&self, geom: &FvGeometry) -> (Vec<ReceiverFace>, Vec<ReceiverFace>) {
+        let (sf, fc) = (geom.mesh.face_area_vectors(), geom.mesh.face_centres());
+        let side = |faces: &[usize], sign: f64| {
+            faces
+                .iter()
+                .map(|&f| ReceiverFace {
+                    s: vec3::scale(sf[f], sign),
+                    x: fc[f],
+                })
+                .collect()
+        };
+        (side(&self.up_faces, 1.0), side(&self.dn_faces, -1.0))
+    }
+
+    /// One exchange on the compressible solver (ADR 1483 DR2 to DR4): the state of the entering waves and the outlet pressure
+    /// take up the difference of the mixed-out states of the two sides, both on the downstream area, so that the fluxes of
+    /// every band agree when nothing changes any more. Errors carry the prefix `mixing_plane:`.
+    pub(crate) fn exchange_gas(&mut self, solver: &mut CompressibleSolver) -> Result<(), String> {
+        let wrap = |e: rcfd_core::Error| format!("mixing_plane: {e}");
+        let (up, dn) = self.sides(&solver.geom);
+        let Some(gas) = &mut self.gas else { return Ok(()) };
+        let (plane, gamma, ni) = (&self.plane, solver.gas.gamma, solver.geom.n_internal);
+        let first = gas.q.is_empty();
+        // the solver's own face states; before the first exchange the upstream cells
+        let states = if first {
+            Vec::new()
+        } else {
+            solver.plane_face_states().map_err(wrap)?
+        };
+        let cells = if first { solver.primitives() } else { Vec::new() };
+        let own = solver.geom.mesh.owner();
+        let donors = |faces: &[usize], side: &[ReceiverFace]| -> Vec<GasFace> {
+            faces
+                .iter()
+                .zip(side)
+                .map(|(&f, r)| {
+                    let q = states.get(f - ni).copied().flatten().unwrap_or_else(|| cells[own[f]]);
+                    GasFace {
+                        s: r.s,
+                        x: r.x,
+                        u: q.u,
+                        rho: q.rho,
+                        p: q.p,
+                    }
+                })
+                .collect()
+        };
+        let from_up = donors(&self.up_faces, &up);
+        for (g, &f) in from_up.iter().zip(&self.up_faces) {
+            let (un, c) = (vec3::dot(g.u, vec3::unit(g.s)), (gamma * g.p / g.rho).sqrt());
+            if !(un < c) {
+                return Err(format!(
+                    "mixing_plane: the normal velocity {un:.4e} m/s of the upstream face {f} is not below the speed of sound {c:.4e} m/s; the plane is for axially subsonic flow"
+                ));
+            }
+        }
+        let bands = plane.average_gas(&from_up, gamma).map_err(wrap)?;
+        let normal: Vec<Vec3> = bands.iter().map(|b| b.normal).collect();
+        let bands = plane.step_force(&bands, &up, &dn, gamma).map_err(wrap)?;
+        let q_u = plane.pass_gas(&bands, &dn, gamma).map_err(wrap)?;
+        // per band, the pressure of a side: `pass_gas` gives one value to all faces of a band
+        let by_band = |q: &[GasPassedState]| {
+            let mut p = vec![0.0; normal.len()];
+            for x in q {
+                p[x.band] = x.p;
+            }
+            p
+        };
+        let (p_u, mut change) = (by_band(&q_u), 1.0);
+        let band_of_up: Vec<usize> = up.iter().map(|f| plane.band_of(f.x).unwrap_or(0)).collect();
+        if first {
+            gas.p = band_of_up.iter().map(|&b| p_u[b]).collect();
+            gas.q = q_u;
+        } else {
+            let bands = plane.average_gas(&donors(&self.dn_faces, &dn), gamma).map_err(wrap)?;
+            let q_d = plane.pass_gas(&bands, &dn, gamma).map_err(wrap)?;
+            let p_d = by_band(&q_d);
+            let (mut num, mut den) = ([0.0; 3], [0.0; 3]);
+            for (k, f) in dn.iter().enumerate() {
+                let (a, b, s) = (&q_u[k], &q_d[k], vec3::norm(f.s));
+                let du = vec3::sub(a.u, b.u);
+                num[0] += vec3::norm(du) * s;
+                den[0] += vec3::norm(a.u) * s;
+                num[1] += (a.p - b.p).abs() * s;
+                den[1] += 0.5 * a.rho * vec3::dot(a.u, a.u) * s;
+                num[2] += (a.rho - b.rho).abs() * s;
+                den[2] += a.rho * s;
+                let q = &mut gas.q[k];
+                q.u = vec3::add(q.u, vec3::scale(du, self.relax));
+                q.p += self.relax * (a.p - b.p);
+                q.rho += self.relax * (a.rho - b.rho);
+                // DR3: the leaving wave is that of the downstream side
+                *q = plane
+                    .inlet_characteristic(q, normal[q.band], (b.rho, b.u, b.p), gamma)
+                    .map_err(wrap)?;
+            }
+            for (p, &b) in gas.p.iter_mut().zip(&band_of_up) {
+                *p += self.relax * (p_d[b] - p_u[b]);
+            }
+            change = (0..3).map(|i| num[i] / den[i].max(1e-300)).fold(0.0, f64::max);
+        }
+        let mut faces = vec![None; solver.geom.mesh.n_faces() - ni];
+        for (&f, &p) in self.up_faces.iter().zip(&gas.p) {
+            faces[f - ni] = Some(PlaneFace::Pressure(p));
+        }
+        for (&f, q) in self.dn_faces.iter().zip(&gas.q) {
+            faces[f - ni] = Some(PlaneFace::Inlet {
+                average: *q,
+                normal: normal[q.band],
+            });
+        }
+        solver.set_plane_faces(plane, faces).map_err(wrap)?;
+        self.change = change;
+        self.exchanges += 1;
+        Ok(())
     }
 
     /// Is an exchange due before the iteration after `completed` finished iterations?

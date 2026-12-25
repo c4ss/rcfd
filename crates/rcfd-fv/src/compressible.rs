@@ -9,8 +9,12 @@
 
 use crate::compressible_bc::{self, MsdWall, MsdWallFrame, TotalInlet};
 use crate::convection::TvdLimiter;
+use crate::field::{rotate, VectorField};
 use crate::geometry::FvGeometry;
+use crate::gradient::periodic_partner_points;
+use crate::mixing_plane::{GasPassedState, MixingPlane};
 pub use crate::riemann::{to_prim, Cons, Gas, Prim, RiemannSolver};
+use crate::rotating_zone::{FrameSpeeds, RotatingZone};
 use crate::sponge::{self, MatchedOptions, Sponge, SpongeForm, SpongeFrame, SpongeMemories};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
@@ -53,6 +57,42 @@ pub enum CompBc {
         /// Specific acoustic impedance [Pa s/m], finite and `>= 0`.
         z: f64,
     },
+}
+
+/// The condition of one face of a mixing plane (F-1206, ADR 1483 D2). It replaces the condition of the patch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlaneFace {
+    /// Outlet of the upstream row: [`CompBc::PressureOutlet`] with the pressure of the face's band.
+    Pressure(f64),
+    /// Inlet of the downstream row: [`MixingPlane::inlet_characteristic`] about `average` with the state of the cell.
+    Inlet {
+        /// The state that the four entering waves carry.
+        average: GasPassedState,
+        /// Unit normal of the band, along the flow.
+        normal: Vec3,
+    },
+}
+
+/// Largest distance between the area vector of a periodic face and that of its partner turned onto it, over its size.
+const SEAM_TOLERANCE: f64 = 1e-6;
+
+/// The faces of a mixing plane on this solver (F-1206, ADR 1483 D2).
+#[derive(Debug, Clone)]
+struct PlaneFaces {
+    plane: MixingPlane,
+    /// The condition of every boundary face (index `face - n_internal`), if it has one.
+    faces: Vec<Option<PlaneFace>>,
+}
+
+/// One pair of rotationally periodic faces (F-1424, ADR 1540): an inner face cut in two.
+#[derive(Debug, Clone, Copy)]
+struct SeamFace {
+    /// The face that is computed, and its partner.
+    f: usize,
+    g: usize,
+    /// Turns a vector at `g` into the frame of `f`, and back.
+    to_f: [[f64; 3]; 3],
+    to_g: [[f64; 3]; 3],
 }
 
 /// Time integration scheme.
@@ -129,6 +169,12 @@ pub struct CompressibleSolver {
     msd_frame: MsdWallFrame,
     /// The opt-in mass-spring-damper walls and their state (F-332, ADR 0243); `None` by default.
     msd: Option<MsdState>,
+    /// The opt-in faces of a mixing plane (F-1206, ADR 1483); `None` by default.
+    plane: Option<PlaneFaces>,
+    /// The rotating zones and, per patch, whether it turns with them (F-1413, ADR 1531).
+    zones: Option<(FrameSpeeds, Vec<bool>)>,
+    /// The coupled rotationally periodic faces (F-1424, ADR 1540); empty by default, else every periodic face of the mesh.
+    seam: Vec<SeamFace>,
 }
 
 /// The mass-spring-damper walls of a solver (F-332, ADR 0243 D1, D2).
@@ -140,8 +186,8 @@ struct MsdState {
     xi: Vec<f64>,
     /// Velocity of the wall relative to its face, per boundary face; not used by a wall without mass.
     v: Vec<f64>,
-    /// Velocity of every boundary face in the last [`CompressibleSolver::step_ale`] (F-1354, ADR 1432 DR3); `None` before
-    /// the first one.
+    /// Velocity of every boundary face in the last [`CompressibleSolver::step_ale`] (F-1354, ADR 1432 DR3), or at the start
+    /// ([`CompressibleSolver::set_msd_start_velocity`]); `None` before the first one without a start velocity.
     w: Option<Vec<Vec3>>,
 }
 
@@ -188,7 +234,99 @@ impl CompressibleSolver {
             sponge_frame: SpongeFrame::StaticMesh,
             msd_frame: MsdWallFrame::StaticMesh,
             msd: None,
+            plane: None,
+            zones: None,
+            seam: Vec::new(),
         })
+    }
+
+    /// Couple every periodic pair of the mesh, which must all be rotations (F-1424, ADR 1540): the cells on the two sides
+    /// become neighbours, the state of the partner turned into the frame of the face, so that one passage stands for a full
+    /// circle that repeats it. To be called before a sponge, a mass-spring-damper wall, a mixing plane or a rotating zone is
+    /// set; the first two, [`Self::step_ale`] and [`Self::replace_mesh`] are errors afterwards. A rotating zone at the seam
+    /// needs `cyclic_seams`. Without this call periodic patches are treated like any other patch.
+    ///
+    /// With `first_order` fluxes one passage is the same discrete problem as the circle. A limiter acts on the Cartesian
+    /// velocity components, which do not turn with the frame, so there this holds for multiples of 90 degrees only.
+    pub fn couple_rotational_pairs(&mut self) -> Result<()> {
+        if self.sponge.is_some() || self.msd.is_some() || self.plane.is_some() || self.zones.is_some() {
+            return Err(Error::Numerical(
+                "couple_rotational_pairs: couple the periodic patches before a sponge, a mass-spring-damper wall, a mixing plane or a rotating zone is set (ADR 1540 D2)"
+                    .into(),
+            ));
+        }
+        let geom = &self.geom;
+        let (mesh, n_int) = (&geom.mesh, geom.n_internal);
+        let sf = mesh.face_area_vectors();
+        let mut rot = vec![None; mesh.n_faces() - n_int];
+        for ((p, map), r) in mesh
+            .patches()
+            .iter()
+            .zip(&geom.periodic_partner)
+            .zip(&geom.periodic_rot)
+        {
+            if map.is_none() {
+                continue;
+            }
+            let Some(r) = r else {
+                return Err(Error::InvalidValue {
+                    path: format!("patch {}", p.name),
+                    reason: "the compressible solver couples rotationally periodic patches only, not a translation (ADR 1540 D2)"
+                        .into(),
+                });
+            };
+            for f in p.faces() {
+                rot[f - n_int] = Some(*r);
+            }
+        }
+        let mut seam = Vec::new();
+        for pair in geom.periodic_pairs()? {
+            let (f, g) = (pair.f, pair.g);
+            let (Some(to_f), Some(to_g)) = (rot[f - n_int], rot[g - n_int]) else {
+                return Err(Error::Mesh(format!("the periodic faces {f} and {g} have no rotation")));
+            };
+            let gap = vec3::norm(vec3::add(sf[f], rotate(&to_f, sf[g])));
+            if gap > SEAM_TOLERANCE * vec3::norm(sf[f]) {
+                return Err(Error::Mesh(format!(
+                    "the periodic faces {f} and {g} do not turn onto each other: their area vectors are {:.2e} apart (limit {SEAM_TOLERANCE:e})",
+                    gap / vec3::norm(sf[f])
+                )));
+            }
+            seam.push(SeamFace { f, g, to_f, to_g });
+        }
+        if seam.is_empty() {
+            return Err(Error::Mesh(
+                "couple_rotational_pairs: the mesh has no periodic faces".into(),
+            ));
+        }
+        // the neighbour of a seam face is the image of the partner cell: its displacement stands where an inner face has it
+        let zero = VectorField::uniform("U", geom, [0.0; 3]);
+        for (b, d, _) in periodic_partner_points(geom, &zero, &zero.values) {
+            self.geom.delta[n_int + b] = d;
+        }
+        self.ls_inv = ls_inverse(&self.geom);
+        self.seam = seam;
+        Ok(())
+    }
+
+    /// Whether `f` is a face of a coupled seam.
+    fn on_seam(&self, f: usize) -> bool {
+        !self.seam.is_empty() && f >= self.geom.n_internal && self.geom.coupled_face[f - self.geom.n_internal]
+    }
+
+    /// Whether patch `i` is a side of a coupled seam.
+    fn seam_patch(&self, i: usize) -> bool {
+        !self.seam.is_empty() && self.geom.periodic_partner[i].is_some()
+    }
+
+    /// The error of a call that is not built for coupled periodic patches, while there are any.
+    fn no_seam(&self, call: &str) -> Result<()> {
+        if self.seam.is_empty() {
+            return Ok(());
+        }
+        Err(Error::Numerical(format!(
+            "{call}: not built for a solver with rotationally periodic patches (ADR 1540 D2)"
+        )))
     }
 
     /// Set the boundary treatment of a named patch.
@@ -209,6 +347,19 @@ impl CompressibleSolver {
                     ),
                 });
             }
+        }
+        if self.seam_patch(i) {
+            return Err(Error::InvalidValue {
+                path: format!("patch {patch}"),
+                reason: "the patch is a side of a rotationally periodic pair and takes no condition (ADR 1540 D2)"
+                    .into(),
+            });
+        }
+        if bc != CompBc::Slip && self.zones.as_ref().is_some_and(|(_, turning)| turning[i]) {
+            return Err(Error::InvalidValue {
+                path: format!("patch {patch}"),
+                reason: "the patch turns with a rotating zone and must stay a slip wall (ADR 1531 D1)".into(),
+            });
         }
         self.bcs[i] = bc;
         Ok(())
@@ -239,6 +390,8 @@ impl CompressibleSolver {
 
     fn put_sponge(&mut self, sponge: Option<Sponge>) -> Result<()> {
         if let Some(s) = &sponge {
+            self.no_zones("set_sponge")?;
+            self.no_seam("set_sponge")?;
             s.validate(self.u.len())?;
         }
         // F-340 (ADR 0248): the shifted matched form carries two more memories and the rates of its second layer
@@ -341,6 +494,125 @@ impl CompressibleSolver {
     }
 
     /// Index of the patch `patch`.
+    /// Set the conditions of the faces of a mixing plane (F-1206, ADR 1483 D2), one entry per boundary face (index
+    /// `face - n_internal`); `None` leaves a face to its patch. They hold until the next call. While they are set
+    /// [`Self::step_ale`] is an error.
+    pub fn set_plane_faces(&mut self, plane: &MixingPlane, faces: Vec<Option<PlaneFace>>) -> Result<()> {
+        let n = self.geom.mesh.n_faces() - self.geom.n_internal;
+        if faces.len() != n {
+            return Err(Error::InvalidValue {
+                path: "mixing_plane".into(),
+                reason: format!("{} face conditions for {n} boundary faces", faces.len()),
+            });
+        }
+        if let Some(b) = (0..n).find(|&b| faces[b].is_some() && self.on_seam(self.geom.n_internal + b)) {
+            return Err(Error::InvalidValue {
+                path: "mixing_plane".into(),
+                reason: format!(
+                    "face {} is a side of a rotationally periodic pair (ADR 1540 D2)",
+                    self.geom.n_internal + b
+                ),
+            });
+        }
+        self.plane = Some(PlaneFaces {
+            plane: plane.clone(),
+            faces,
+        });
+        Ok(())
+    }
+
+    /// The states of the faces set by [`Self::set_plane_faces`], by boundary face, for the present state of the cells. The
+    /// flux of the solver through such a face is the physical flux of its state.
+    pub fn plane_face_states(&self) -> Result<Vec<Option<Prim>>> {
+        let mesh = &self.geom.mesh;
+        (self.geom.n_internal..mesh.n_faces())
+            .map(|f| {
+                let cell = to_prim(self.gas, &self.u[mesh.owner()[f]]);
+                self.plane_face_state(f, &cell, vec3::unit(mesh.face_area_vectors()[f]))
+            })
+            .collect()
+    }
+
+    /// Set the rotating zones (F-1413, ADR 1531 D1), or clear them with an empty list. `turning` says of every patch
+    /// whether it turns with the zone behind it: such a patch must be a slip wall, of any shape. Every other patch and the
+    /// interface to other cells must be a surface of revolution about the axis where it bounds a zone. The unknowns stay
+    /// absolute, and so do all boundary states. The steady state is that of a frozen rotor; no run is accurate in time.
+    /// While zones are set a sponge, a mass-spring-damper wall, [`Self::step_ale`] and [`Self::replace_mesh`] are errors.
+    pub fn set_rotating_zones(&mut self, zones: &[RotatingZone], turning: &[bool]) -> Result<()> {
+        if zones.is_empty() {
+            self.zones = None;
+            return Ok(());
+        }
+        if self.sponge.is_some() || self.msd.is_some() {
+            return Err(Error::Numerical(
+                "set_rotating_zones: a sponge or a mass-spring-damper wall is not built for a rotating zone (ADR 1531 D1)"
+                    .into(),
+            ));
+        }
+        if let Some(i) = (0..self.bcs.len()).find(|&i| turning.get(i) == Some(&true) && self.bcs[i] != CompBc::Slip) {
+            return Err(Error::InvalidValue {
+                path: format!("patch {}", self.geom.mesh.patches()[i].name),
+                reason: "only a slip wall can turn with a rotating zone (ADR 1531 D1)".into(),
+            });
+        }
+        if let Some(i) = (0..self.bcs.len()).find(|&i| turning.get(i) == Some(&true) && self.seam_patch(i)) {
+            return Err(Error::InvalidValue {
+                path: format!("patch {}", self.geom.mesh.patches()[i].name),
+                reason: "a side of a rotationally periodic pair is no wall that turns with a zone (ADR 1540 D2)".into(),
+            });
+        }
+        if self.seam.is_empty()
+            && zones.iter().any(|z| z.frame.cyclic_seams)
+            && self.geom.periodic_partner.iter().any(Option::is_some)
+        {
+            return Err(Error::Numerical(
+                "set_rotating_zones: a zone with cyclic_seams needs couple_rotational_pairs first (ADR 1540 D2)".into(),
+            ));
+        }
+        self.zones = Some((FrameSpeeds::new(&self.geom, zones, turning)?, turning.to_vec()));
+        Ok(())
+    }
+
+    /// The error of a call that is not built for rotating zones, while they are set.
+    fn no_zones(&self, call: &str) -> Result<()> {
+        match self.zones {
+            None => Ok(()),
+            Some(_) => Err(Error::Numerical(format!(
+                "{call}: not built for a solver with a rotating zone (ADR 1531 D1)"
+            ))),
+        }
+    }
+
+    /// The error of a call that moves or replaces the mesh while a mixing plane is set.
+    fn no_plane(&self, call: &str) -> Result<()> {
+        match self.plane {
+            None => Ok(()),
+            Some(_) => Err(Error::Numerical(format!(
+                "{call}: the mixing plane is not built for moving meshes (ADR 1483 D2)"
+            ))),
+        }
+    }
+
+    /// The state of the boundary face `f` if it belongs to a mixing plane.
+    fn plane_face_state(&self, f: usize, interior: &Prim, n: Vec3) -> Result<Option<Prim>> {
+        let Some(pf) = &self.plane else { return Ok(None) };
+        Ok(match &pf.faces[f - self.geom.n_internal] {
+            None => None,
+            Some(PlaneFace::Pressure(p)) => Some(compressible_bc::pressure_outlet(self.gas, *p, 1.0, interior, n)),
+            Some(PlaneFace::Inlet { average, normal }) => {
+                let interior = (interior.rho, interior.u, interior.p);
+                let q = pf
+                    .plane
+                    .inlet_characteristic(average, *normal, interior, self.gas.gamma)?;
+                Some(Prim {
+                    rho: q.rho,
+                    u: q.u,
+                    p: q.p,
+                })
+            }
+        })
+    }
+
     fn patch_index(&self, patch: &str) -> Result<usize> {
         self.geom
             .mesh
@@ -360,6 +632,8 @@ impl CompressibleSolver {
     pub fn set_msd_wall(&mut self, patch: &str, wall: Option<MsdWall>) -> Result<()> {
         let i = self.patch_index(patch)?;
         if let Some(w) = &wall {
+            self.no_zones("set_msd_wall")?;
+            self.no_seam("set_msd_wall")?;
             w.validate().map_err(|e| match e {
                 Error::InvalidValue { reason, .. } => Error::InvalidValue {
                     path: format!("patch {patch}"),
@@ -473,7 +747,7 @@ impl CompressibleSolver {
 
     /// The inertia of the frame (F-1354, ADR 1432 DR3): the mesh moves with one velocity per step, `w` per boundary face at
     /// the face centre. Where it differs from that of the last step the plate does not follow the jump, so its velocity
-    /// relative to the face changes by `-n . (w - w_old)`. In the first moving step the plate starts with its face. Called on
+    /// relative to the face changes by `-n . (w - w_old)`. In the first moving step without a start velocity the plate starts with its face. Called on
     /// the geometry before the step: the plate slides along the normal it has at the jump (F-1368, ADR 1452 DR2).
     fn msd_frame_jump(&mut self, w: Vec<Vec3>) {
         let n_int = self.geom.n_internal;
@@ -496,6 +770,30 @@ impl CompressibleSolver {
     /// [`Self::replace_mesh`] refuses a wall in both frames.
     pub fn set_msd_wall_frame(&mut self, frame: MsdWallFrame) {
         self.msd_frame = frame;
+    }
+
+    /// Whether a start velocity of the wall faces can be given ([`Self::set_msd_start_velocity`]): there is a wall, and neither a
+    /// moving step nor a start velocity yet.
+    pub fn msd_start_open(&self) -> bool {
+        self.msd.as_ref().is_some_and(|st| st.w.is_none())
+    }
+
+    /// Give the velocity `w` of every boundary face (at its centre, in the order of the faces after the internal ones) at the
+    /// start time (F-1378, ADR 1469 D1). The plates of the mass-spring-damper walls start with it; without this call they
+    /// start with the mean velocity of their face over the first [`Self::step_ale`], which on a mesh that accelerates is
+    /// off by a term of first order in the step. An error without a wall, after the first moving step or a start velocity,
+    /// with another number of faces, or with a value that is not finite.
+    pub fn set_msd_start_velocity(&mut self, w: &[Vec3]) -> Result<()> {
+        let n_bnd = self.geom.mesh.n_faces() - self.geom.n_internal;
+        if !self.msd_start_open() || w.len() != n_bnd || w.iter().flatten().any(|x| !x.is_finite()) {
+            return Err(Error::Numerical(format!(
+                "set_msd_start_velocity: it needs a mass-spring-damper wall before its first moving step and one finite velocity for each of the {n_bnd} boundary faces"
+            )));
+        }
+        if let Some(st) = self.msd.as_mut() {
+            st.w = Some(w.to_vec());
+        }
+        Ok(())
     }
 
     /// The frame of the mass-spring-damper walls on a moving mesh.
@@ -610,6 +908,14 @@ impl CompressibleSolver {
     /// cell-wise limit `V / (sum_f (|u.n| + a)|S| / 2)`); while a mass-spring-damper wall or a sponge is set,
     /// not above [`Self::msd_dt_limit`] and [`Self::sponge_dt_limit`].
     pub fn max_dt(&self) -> f64 {
+        // F-1413 (ADR 1531 D1): in a rotating zone the signals run relative to the faces that turn
+        if let Some(dt) = self
+            .zones
+            .as_ref()
+            .and_then(|(z, _)| self.max_dt_moving(&z.normal).ok())
+        {
+            return dt;
+        }
         let mesh = &self.geom.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
         let sf = mesh.face_area_vectors();
@@ -772,11 +1078,19 @@ impl CompressibleSolver {
 
     /// [`Self::residual`] with the face states of the mass-spring-damper walls (`None`: no wall).
     fn residual_walled(&self, u: &[Cons], wall: Option<&[Option<Prim>]>) -> Result<Vec<Cons>> {
-        let mut res = self.flux_sum(u, None, wall)?;
+        let zones = self.zones.as_ref().map(|(z, _)| z);
+        let mut res = self.flux_sum(u, zones.map(|z| z.normal.as_slice()), wall)?;
         let vol = self.geom.mesh.cell_volumes();
         for (r, v) in res.iter_mut().zip(vol) {
             for x in r.iter_mut() {
                 *x /= v;
+            }
+        }
+        // F-1413 (ADR 1531 DR1): the momentum source -Omega x (rho u) of a rotating zone
+        for &(c, spin) in zones.map_or(&[][..], |z| &z.spin) {
+            let turn = vec3::cross(spin, [u[c][1], u[c][2], u[c][3]]);
+            for k in 0..3 {
+                res[c][1 + k] -= turn[k];
             }
         }
         Ok(res)
@@ -796,7 +1110,7 @@ impl CompressibleSolver {
         lab_flux(self.settings.solver.flux(self.gas, &rel(l), &rel(r), n), v)
     }
 
-    /// Undivided residual `-sum_f F_f |S_f|`; `wn` (per face, ALE only) is the normal mesh speed; `wall` (per boundary
+    /// Undivided residual `-sum_f F_f |S_f|`; `wn` (per face, ALE and rotating zones) is the normal mesh speed; `wall` (per boundary
     /// face, F-332 only) is the face state of a mass-spring-damper wall, which replaces the patch's condition.
     fn flux_sum(&self, u: &[Cons], wn: Option<&[f64]>, wall: Option<&[Option<Prim>]>) -> Result<Vec<Cons>> {
         let mesh = &self.geom.mesh;
@@ -826,8 +1140,14 @@ impl CompressibleSolver {
         let mut ghost = vec![prim[0]; mesh.n_faces() - n_int];
         let mut bface = vec![prim[0]; mesh.n_faces() - n_int];
         let mut direct = vec![false; mesh.n_faces() - n_int];
+        for s in &self.seam {
+            // F-1424 (ADR 1540 DR3): beside a seam face stands the partner cell, turned into the frame of the face
+            for (f, g, r) in [(s.f, s.g, &s.to_f), (s.g, s.f, &s.to_g)] {
+                bface[f - n_int] = turned(r, &prim[own[g]]);
+            }
+        }
         for f in n_int..mesh.n_faces() {
-            if self.geom.empty[f] {
+            if self.geom.empty[f] || self.on_seam(f) {
                 continue;
             }
             let n = vec3::unit(sf[f]);
@@ -851,6 +1171,9 @@ impl CompressibleSolver {
             // F-258 (ADR 0207 M3): a characteristic condition on a moving face is evaluated in the frame of the face
             let fs = if let Some(q) = wall.and_then(|w| w[f - n_int]) {
                 // F-332 (ADR 0243 D3): the face of a mass-spring-damper wall
+                Some(q)
+            } else if let Some(q) = self.plane_face_state(f, pr, n)? {
+                // F-1206 (ADR 1483 D2): a face of a mixing plane
                 Some(q)
             } else if vn != 0.0 {
                 characteristic_face_state(gas, &self.bcs[pi], pr, n, vn)
@@ -878,19 +1201,10 @@ impl CompressibleSolver {
             }
         }
         // reconstruction gradients of the 5 primitive variables
-        let var = |p: &Prim, k: usize| -> f64 {
-            match k {
-                0 => p.rho,
-                1 => p.u[0],
-                2 => p.u[1],
-                3 => p.u[2],
-                _ => p.p,
-            }
-        };
         let grads: Option<Vec<[Vec3; 5]>> = self.settings.limiter.map(|_| self.gradients(&prim, &bface, &var));
         let mut res = vec![[0.0; 5]; n_cells];
         for f in 0..mesh.n_faces() {
-            if self.geom.empty[f] {
+            if self.geom.empty[f] || self.on_seam(f) {
                 continue;
             }
             let a = vec3::norm(sf[f]);
@@ -903,30 +1217,11 @@ impl CompressibleSolver {
                 if let (Some(lim), Some(gr)) = (self.settings.limiter, grads.as_ref()) {
                     let d = self.geom.delta[f];
                     let _ = (cf, cc);
-                    let mut left = [0.0; 5];
-                    let mut right = [0.0; 5];
-                    for k in 0..5 {
-                        let (vp, vn) = (var(&prim[o], k), var(&prim[nb], k));
-                        let dv = vn - vp;
-                        let rp = 2.0 * vec3::dot(gr[o][k], d) / safe(dv) - 1.0;
-                        let rn = 2.0 * vec3::dot(gr[nb][k], vec3::scale(d, -1.0)) / safe(-dv) - 1.0;
-                        left[k] = vp + 0.5 * lim.psi(rp) * dv;
-                        right[k] = vn - 0.5 * lim.psi(rn) * dv;
-                    }
-                    let l = Prim {
-                        rho: left[0],
-                        u: [left[1], left[2], left[3]],
-                        p: left[4],
-                    };
-                    let r = Prim {
-                        rho: right[0],
-                        u: [right[1], right[2], right[3]],
-                        p: right[4],
-                    };
-                    if l.rho > 0.0 && l.p > 0.0 && r.rho > 0.0 && r.p > 0.0 {
-                        pl = l;
-                        pr = r;
-                    }
+                    (pl, pr) = reconstruct(
+                        lim,
+                        [&prim[o], &prim[nb]],
+                        [slope(&gr[o], d), slope(&gr[nb], vec3::scale(d, -1.0))],
+                    );
                 }
                 self.face_flux(&pl, &pr, n, vn)
             } else if direct[f - n_int] {
@@ -956,6 +1251,25 @@ impl CompressibleSolver {
                 }
             }
         }
+        // F-1424 (ADR 1540 DR1): the two faces of a pair are one inner face; its flux is computed once, at the first of them
+        for s in &self.seam {
+            let (o, q) = (own[s.f], own[s.g]);
+            let a = vec3::norm(sf[s.f]);
+            let n = vec3::scale(sf[s.f], 1.0 / a);
+            let (mut pl, mut pr) = (prim[o], bface[s.f - n_int]);
+            if let (Some(lim), Some(gr)) = (self.settings.limiter, grads.as_ref()) {
+                // the derivative of the partner's variables towards the cell, its velocity part turned (DR3)
+                let there = slope(&gr[q], self.geom.delta[s.g]);
+                let there = turned_components(&s.to_f, there);
+                (pl, pr) = reconstruct(lim, [&pl, &pr], [slope(&gr[o], self.geom.delta[s.f]), there]);
+            }
+            let flux = self.face_flux(&pl, &pr, n, wn.map_or(0.0, |w| w[s.f]));
+            let across = turned_components(&s.to_g, flux);
+            for k in 0..5 {
+                res[o][k] -= flux[k] * a;
+                res[q][k] += across[k] * a;
+            }
+        }
         Ok(res)
     }
 
@@ -965,6 +1279,9 @@ impl CompressibleSolver {
     /// a moving face is evaluated in the frame of the face ([`characteristic_face_state`], F-258, ADR 0207 M3). The step
     /// keeps its `w_n` for [`Self::mesh_speeds`] and [`Self::max_dt_ale`].
     pub fn step_ale(&mut self, new_geom: FvGeometry, dt: f64) -> Result<()> {
+        self.no_plane("step_ale")?;
+        self.no_zones("step_ale")?;
+        self.no_seam("step_ale")?;
         if self.msd.is_some() && self.msd_frame == MsdWallFrame::StaticMesh {
             return Err(Error::Numerical(
                 "step_ale: the mass-spring-damper wall is refused on moving meshes in its default frame (ADR 0243 D6); \
@@ -1212,6 +1529,9 @@ impl CompressibleSolver {
     /// Replace the mesh (any topology) and the conserved state, e.g. after a layer change (ADR 0090 D3). The mesh speeds of
     /// the last ALE step are dropped ([`Self::mesh_speeds`]).
     pub fn replace_mesh(&mut self, geom: FvGeometry, u: Vec<Cons>) -> Result<()> {
+        self.no_plane("replace_mesh")?;
+        self.no_zones("replace_mesh")?;
+        self.no_seam("replace_mesh")?;
         if self.msd.is_some() {
             return Err(Error::Numerical(
                 "replace_mesh: the mass-spring-damper wall holds its state per face of the old mesh (ADR 0243 D6); clear it first"
@@ -1628,6 +1948,61 @@ impl CompressibleSolver {
         }
         t
     }
+}
+
+/// Variable `k` of a state: density, the velocity components, pressure.
+fn var(p: &Prim, k: usize) -> f64 {
+    match k {
+        0 => p.rho,
+        1 => p.u[0],
+        2 => p.u[1],
+        3 => p.u[2],
+        _ => p.p,
+    }
+}
+
+/// The derivatives of the five variables along `d` from their gradients.
+fn slope(grad: &[Vec3; 5], d: Vec3) -> [f64; 5] {
+    std::array::from_fn(|k| vec3::dot(grad[k], d))
+}
+
+/// The limited states on the two sides of the face between the cells `p`; `s` holds the derivatives of the variables in each
+/// cell along the vector to the other one. The cell states where a limited density or pressure is not positive.
+fn reconstruct(lim: TvdLimiter, p: [&Prim; 2], s: [[f64; 5]; 2]) -> (Prim, Prim) {
+    let mut left = [0.0; 5];
+    let mut right = [0.0; 5];
+    for k in 0..5 {
+        let (vp, vn) = (var(p[0], k), var(p[1], k));
+        let dv = vn - vp;
+        let rp = 2.0 * s[0][k] / safe(dv) - 1.0;
+        let rn = 2.0 * s[1][k] / safe(-dv) - 1.0;
+        left[k] = vp + 0.5 * lim.psi(rp) * dv;
+        right[k] = vn - 0.5 * lim.psi(rn) * dv;
+    }
+    let [l, r] = [left, right].map(|q| Prim {
+        rho: q[0],
+        u: [q[1], q[2], q[3]],
+        p: q[4],
+    });
+    if l.rho > 0.0 && l.p > 0.0 && r.rho > 0.0 && r.p > 0.0 {
+        (l, r)
+    } else {
+        (*p[0], *p[1])
+    }
+}
+
+/// A state seen in the frame turned by `r`.
+fn turned(r: &[[f64; 3]; 3], p: &Prim) -> Prim {
+    Prim {
+        u: rotate(r, p.u),
+        ..*p
+    }
+}
+
+/// Five values of which the middle three are the components of a vector, turned by `r`.
+fn turned_components(r: &[[f64; 3]; 3], x: [f64; 5]) -> [f64; 5] {
+    let v = rotate(r, [x[1], x[2], x[3]]);
+    [x[0], v[0], v[1], v[2], x[4]]
 }
 
 /// The lab-frame flux of a flux `f` computed in the frame moving with the velocity `v` (ADR 0090 D2): `F_rho = F'_rho`,

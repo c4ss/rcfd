@@ -15,31 +15,31 @@ const AXIS_TOL: f64 = 1e-6;
 /// The round-off within which a spring is at its rest value (ADR 1319, MO102).
 const REST_TOL: f64 = 1e-12;
 
-fn text<'v>(v: &'v Value, path: &str) -> &'v str {
+pub(super) fn text<'v>(v: &'v Value, path: &str) -> &'v str {
     walk(v, path).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn number(v: &Value, path: &str) -> f64 {
+pub(super) fn number(v: &Value, path: &str) -> f64 {
     walk(v, path).and_then(Value::as_f64).unwrap_or_default()
 }
 
-fn vector(v: &Value, path: &str) -> Vec3 {
+pub(super) fn vector(v: &Value, path: &str) -> Vec3 {
     let a = walk(v, path).and_then(Value::as_array);
     let a: Vec<f64> = a.into_iter().flatten().filter_map(Value::as_f64).collect();
     a.try_into().unwrap_or_default()
 }
 
-fn list(v: &Value, path: &str) -> Vec<String> {
+pub(super) fn list(v: &Value, path: &str) -> Vec<String> {
     walk(v, path).map(strings).unwrap_or_default()
 }
 
 /// The entries of the named table at `path`, in name order.
-fn entries<'v>(v: &'v Value, path: &str) -> BTreeMap<&'v str, &'v Value> {
+pub(super) fn entries<'v>(v: &'v Value, path: &str) -> BTreeMap<&'v str, &'v Value> {
     let table = walk(v, path).and_then(Value::as_object);
     table.into_iter().flatten().map(|(n, e)| (n.as_str(), e)).collect()
 }
 
-fn dof_of(motion: &Value) -> String {
+pub(super) fn dof_of(motion: &Value) -> String {
     let dofs = motion.get("dofs").map(strings).unwrap_or_default();
     dofs.into_iter().next().unwrap_or_else(|| "rotation".into())
 }

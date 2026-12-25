@@ -159,22 +159,31 @@ k, omega, epsilon or nuTilda can grow without bound while velocity and pressure 
 happened. Every steady iteration and every time step looks at them, for every model that solves for them. The upper limit is
 1000 times the largest of the quantity's start, its prescribed boundary values and what the speed of the flow explains:
 `U^2` for k, `U / y` for omega, `U^3 / y` for epsilon, `U L` for nuTilda (`U` the largest speed, `y` the smallest distance of a
-wall cell from its wall, `L` the diagonal of the mesh, each the largest limit seen so far in the run). For the stresses of the
-Reynolds stress model and the quantities of a plugin only a value that is not finite counts.
+wall cell from its wall, `L` the diagonal of the mesh, each the largest limit seen so far in the run). A stress of the Reynolds
+stress model is a covariance and cannot be larger than `2 k`, so its size may be 1000 times twice the reference of k, with the speed before the step (ADR 1534). For
+the quantities of a plugin only a value that is not finite counts.
 
 * During the run: one `warning` event, `kind = "turbulence_range"`, at the first step outside.
 * At the end: `reason` of the `finish` event ends with the same sentence, unless the run ended `diverged` or `failed`, whose
   own message stays as it is. The event has `turbulence_runaway`: `quantity`, `value`, `limit`, `cell`, `position`, `step` and
   `message`. The report page, `rcfd run` and `status_json` have it too.
 
+**`turbulence_runaway` is the one member to look for** (ADR 1534). It is there if and only if a quantity left its range, and the
+numbers of the run are then not a solution, whatever state and exit code say. It is also in the `outcome` of `run_headless`, the
+answer of `read_status_stream`, `stage_finish` and `chain_finish`, a session that finished (`converged` is `false` then), the rows of
+`session.list`, `run_status`, `wait_run`, `list_runs` and `compare_runs`, and `RunResult.turbulence_runaway` in Python. The tables of
+`rcfd study`, `rcfd map` and a design study have its sentence in `message`.
+
 The run is not stopped, and its state and exit code are what they were: **a script that looks only at the exit code does not
-see it**. With `turbulence.stop_on_runaway = true` (off by default; F-1349, ADR 1425) the run ends at that step instead, with state
+see it**. The same holds for `ok`, for the status words of a study and a map, and for a design study, which uses the numbers of
+such a candidate. Set the key below wherever a program decides by them. With `turbulence.stop_on_runaway = true` (off by default; F-1349, ADR 1425) the run ends at that step instead, with state
 `diverged`, exit code 6 and the sentence as its `reason`; there is no `warning` event then, and `divergence` has
 `kind = "turbulence_range"` with `quantity`, `iteration` or `step`, `cell`, `position`, `value`, `limit` and `last_good`. If the
 same step ends with a message of its own, such as that of a divergence guard, that message stays. A session of the service ends as
 `failed` with the sentence. The coarse pre-solve of `initial.method` ignores the key. A run in range gives the same results with
 and without it. The message names `turbulence.convection` when the case uses a scheme without a limiter there
 (rule [SV309](case-schema.md)). Low values are not reported: a cell at the model's floor is no runaway.
+A run that is continued or restarted from the file of a run that ran away takes the large values for its start and says nothing.
 
 ### A steady run whose pressure swings (ADR 1421)
 
@@ -205,7 +214,8 @@ A checkpoint is available for:
 - steady SIMPLE/SIMPLEC laminar runs, with or without the energy equation;
 - transient laminar constant-density PISO/PIMPLE runs without energy equation, scalars, statistics, frozen flow, solids, rheology
   or user functions;
-- those runs without the energy equation and with `turbulence.model = "k_epsilon"` or `"k_omega_sst"` (F-1314, ADR 1383).
+- those runs without the energy equation and with `turbulence.model = "k_epsilon"`, `"k_omega_sst"` or, steady only,
+  `"k_omega_wilcox"` (F-1314, ADR 1383; F-1217, ADR 1478).
 
 Other runs (compressible, other turbulence models, energy or scalars in transient runs) report a `warning` event instead of
 writing one, and `--continue-from` fails with exit 1.
@@ -234,7 +244,8 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
   by more is another mesh, as before.
 - The 120 mm fan with the c-grid constructions `offset_seam` and `offset_seam_refinable` cannot go from one system to the other with
   its generator: the points then differ by 6e-5 to 3e-2 of its size, because the mesher takes decisions that hang on a last digit.
-  It can with a mesh file, see [the next section](#taking-a-fan-to-another-system).
+  It can with a mesh file, see [the next section](#taking-a-fan-to-another-system). The meshes of
+  `offset_seam_settled` differ by rounding only, within the bound above.
 - A reaction with several steady states may reach another one, because the species start from their initial values. In the tested case
   with two states (ADR 1395, row C2b) all ten starts reached the state of the uninterrupted run.
 - A user function (`udf`) must not keep values from one call to the next: the file cannot hold them, and rcfd cannot see it.
@@ -323,11 +334,13 @@ matched by the periodic transform".
 
 - `stage_start`: `stage`, `index`, `of`
 - `restart`: `stage`, `report`
-- `stage_finish`: `stage`, `exit_code`, `state`, `accepted`
-- `chain_finish` (closing): `ok`, `exit_code`, `state`, `stages_run`, `stages`
+- `stage_finish`: `stage`, `exit_code`, `state`, `accepted`, and `turbulence_runaway` if the stage ran away (above)
+- `chain_finish` (closing): `ok`, `exit_code`, `state`, `stages_run`, `stages`, and `turbulence_runaway` of the first stage that
+  ran away, with its `stage`: a later stage starts from that state and does not see it
 
 The exit code is that of the first stage that did not end with 0 (a steady stage at its iteration cap, exit 5, is accepted with
-`allow_unconverged`). `summarize_stream` is unchanged and reports the last `finish` event, which is that of the last stage run.
+`allow_unconverged`). `summarize_stream` reports the last `finish` event, which is that of the last stage run, and the
+`turbulence_runaway` of `chain_finish`.
 
 ## Setup check
 

@@ -255,6 +255,16 @@ acceleration: `m (dv/dt + n . dw/dt) + r v + k xi = p_face - p`. The mesh moves 
   `2.8e-8` of the closed form, on an oscillating face within `9.8e-6` with order 2.01, and a turning vessel at its
   equilibrium within `3.8e-4`. An oblique wave at 30 degrees is reflected on a mesh that moves with the gas as at rest,
   within `6.7e-7`.
+* Sound at a wall that turns (F-1373, [ADR 1464](adr/1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md)): in a
+  ring of gas whose outer plates turn at Mach 0.5, a ring pulse moves the plates as on a mesh at rest with the stiffness
+  `k - m W^2` (within `3.0e-3` on 64 cells around, `2.5e-4` on 256), and modes that run with and against the wall follow
+  linear theory. The gas needs the cells: 64 around the ring gave the mode against the wall 5 percent and 0.07 rad off, with
+  rigid walls nearly as much; 256 gave 0.4 percent and 0.005 rad.
+* The start: a plate of a case starts with the velocity that its face has at the start time, taken from the motion of the
+  mesh within the first step (ADR 1469). A displacement that is not zero at the start takes the plates with it. In the
+  library give that velocity with `set_msd_start_velocity`. Without it the plates start with the mean velocity of the first
+  step; on a mesh that turns at the rate `W` that is `a W^2 dt/2` too slow (`a` the distance of the face from the axis along
+  its normal), and the plates swing from it.
 * Limits: the force of the guide along the face is not given; the displacement is small against the cell; not with layering
   or remeshing.
 

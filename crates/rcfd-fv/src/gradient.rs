@@ -9,6 +9,34 @@
 use crate::geometry::FvGeometry;
 use crate::ScalarField;
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_linalg::vecops::{each_entry, map_indexed, run_serial};
+use rcfd_mesh::Mesh;
+
+/// The faces of cell `c` in ascending face index, the order in which a loop over all faces adds into `c` (ADR 1131 D1).
+/// `Mesh::cell_faces` lists the faces `c` owns, then those of which it is the neighbour, each run ascending; this merges
+/// the two runs.
+pub(crate) fn faces_ascending(mesh: &Mesh, c: usize) -> impl Iterator<Item = usize> + '_ {
+    let cf = mesh.cell_faces(c);
+    let split = cf.iter().position(|&f| mesh.owner()[f] != c).unwrap_or(cf.len());
+    let (a, b) = cf.split_at(split);
+    let (mut i, mut j) = (0, 0);
+    std::iter::from_fn(move || {
+        let next = match (a.get(i), b.get(j)) {
+            (Some(&x), Some(&y)) if x < y => Some((x, true)),
+            (Some(&x), None) => Some((x, true)),
+            (_, Some(&y)) => Some((y, false)),
+            (None, None) => None,
+        };
+        next.map(|(f, first)| {
+            if first {
+                i += 1;
+            } else {
+                j += 1;
+            }
+            f
+        })
+    })
+}
 
 /// Cell-based Green-Gauss gradient with linear face interpolation.
 ///
@@ -23,14 +51,12 @@ pub fn green_gauss(geom: &FvGeometry, cells: &[f64], bvals: &[f64], skew_correct
     for _ in 0..skew_corrections {
         let cc = mesh.cell_centres();
         let cf = mesh.face_centres();
-        let corr: Vec<f64> = (0..geom.n_internal)
-            .map(|f| {
-                let w = geom.weights[f];
-                let gf = [0, 1, 2].map(|k| w * grad[own[f]][k] + (1.0 - w) * grad[nei[f]][k]);
-                let interp_pt = vec3::add(vec3::scale(cc[own[f]], w), vec3::scale(cc[nei[f]], 1.0 - w));
-                vec3::dot(gf, vec3::sub(cf[f], interp_pt))
-            })
-            .collect();
+        let corr: Vec<f64> = map_indexed(geom.n_internal, |f| {
+            let w = geom.weights[f];
+            let gf = [0, 1, 2].map(|k| w * grad[own[f]][k] + (1.0 - w) * grad[nei[f]][k]);
+            let interp_pt = vec3::add(vec3::scale(cc[own[f]], w), vec3::scale(cc[nei[f]], 1.0 - w));
+            vec3::dot(gf, vec3::sub(cf[f], interp_pt))
+        });
         grad = gg_pass(geom, cells, bvals, Some(&corr));
     }
     grad
@@ -40,6 +66,30 @@ fn gg_pass(geom: &FvGeometry, cells: &[f64], bvals: &[f64], corr: Option<&[f64]>
     let mesh = &geom.mesh;
     let (own, nei) = (mesh.owner(), mesh.neighbour());
     let sf = mesh.face_area_vectors();
+    let face_phi = |f: usize| {
+        let w = geom.weights[f];
+        let mut phi = w * cells[own[f]] + (1.0 - w) * cells[nei[f]];
+        if let Some(c) = corr {
+            phi += c[f];
+        }
+        phi
+    };
+    if !run_serial(mesh.n_cells()) {
+        // ADR 1131 D1: per cell, the terms of its faces in ascending face index, as the face loop below adds them
+        let vol = mesh.cell_volumes();
+        return map_indexed(mesh.n_cells(), |c| {
+            let mut g = [0.0; 3];
+            for f in faces_ascending(mesh, c) {
+                if f < geom.n_internal {
+                    let phi = face_phi(f);
+                    vec3::axpy(&mut g, if own[f] == c { phi } else { -phi }, sf[f]);
+                } else if !geom.empty[f] {
+                    vec3::axpy(&mut g, bvals[f - geom.n_internal], sf[f]);
+                }
+            }
+            vec3::scale(g, 1.0 / vol[c])
+        });
+    }
     let mut g = vec![[0.0; 3]; mesh.n_cells()];
     for f in 0..geom.n_internal {
         let w = geom.weights[f];
@@ -142,6 +192,50 @@ pub fn least_squares_partner(
     let mesh = &geom.mesh;
     let (own, nei) = (mesh.owner(), mesh.neighbour());
     let n = mesh.n_cells();
+    if !run_serial(n) {
+        // ADR 1131 D2: per cell, the terms of its faces in ascending face index, as the face loops below add them
+        let mut entry = vec![
+            usize::MAX;
+            if partner.is_empty() {
+                0
+            } else {
+                mesh.n_faces() - geom.n_internal
+            }
+        ];
+        for (k, p) in partner.iter().enumerate() {
+            if entry[p.0] == usize::MAX {
+                entry[p.0] = k;
+            }
+        }
+        return map_indexed(n, |c| {
+            let (mut mat, mut rhs) = ([[0.0; 3]; 3], [0.0; 3]);
+            let mut add = |dr: Vec3, dphi: f64| {
+                let w = 1.0 / vec3::dot(dr, dr);
+                for i in 0..3 {
+                    for j in 0..3 {
+                        mat[i][j] += w * dr[i] * dr[j];
+                    }
+                    rhs[i] += w * dr[i] * dphi;
+                }
+            };
+            for f in faces_ascending(mesh, c) {
+                if f < geom.n_internal {
+                    let (o, nb) = (own[f], nei[f]);
+                    let d = geom.delta[f];
+                    if o == c {
+                        add(d, cells[nb] - cells[o]);
+                    } else {
+                        add(vec3::scale(d, -1.0), cells[o] - cells[nb]);
+                    }
+                } else if let Some(&(_, d, v)) = entry.get(f - geom.n_internal).and_then(|&k| partner.get(k)) {
+                    add(d, v - cells[c]);
+                } else if !geom.empty[f] {
+                    add(geom.delta[f], bvals[f - geom.n_internal] - cells[c]);
+                }
+            }
+            solve_masked(mat, rhs, geom.active)
+        });
+    }
     let mut mat = vec![[[0.0; 3]; 3]; n];
     let mut rhs = vec![[0.0; 3]; n];
     let mut add = |c: usize, dr: Vec3, dphi: f64| {
@@ -169,6 +263,42 @@ pub fn least_squares_partner(
         }
     }
     (0..n).map(|c| solve_masked(mat[c], rhs[c], geom.active)).collect()
+}
+
+/// [`least_squares`] in the cells `at` only, one gradient for each of them in their order, with its bits (F-1376, ADR 1467 D3).
+pub fn least_squares_at(geom: &FvGeometry, cells: &[f64], bvals: &[f64], at: &[usize]) -> Vec<Vec3> {
+    let mesh = &geom.mesh;
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    let mut faces = Vec::new();
+    at.iter()
+        .map(|&c| {
+            let (mut mat, mut rhs) = ([[0.0; 3]; 3], [0.0; 3]);
+            // the faces in ascending order, in which the loop over the whole mesh adds them
+            faces.clear();
+            faces.extend_from_slice(mesh.cell_faces(c));
+            faces.sort_unstable();
+            for &f in &faces {
+                let (dr, dphi) = if f >= geom.n_internal {
+                    if geom.empty[f] {
+                        continue;
+                    }
+                    (geom.delta[f], bvals[f - geom.n_internal] - cells[c])
+                } else if own[f] == c {
+                    (geom.delta[f], cells[nei[f]] - cells[c])
+                } else {
+                    (vec3::scale(geom.delta[f], -1.0), cells[own[f]] - cells[c])
+                };
+                let w = 1.0 / vec3::dot(dr, dr);
+                for i in 0..3 {
+                    for j in 0..3 {
+                        mat[i][j] += w * dr[i] * dr[j];
+                    }
+                    rhs[i] += w * dr[i] * dphi;
+                }
+            }
+            solve_masked(mat, rhs, geom.active)
+        })
+        .collect()
 }
 
 /// The weighted least-squares fit of [`least_squares`] applied to given increments instead of the differences of a cell field
@@ -345,16 +475,30 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
     let mesh = &geom.mesh;
     let (own, nei) = (mesh.owner(), mesh.neighbour());
     let n = mesh.n_cells();
+    let serial = run_serial(n);
     let mut lo = cells.to_vec();
     let mut hi = cells.to_vec();
-    for f in 0..geom.n_internal {
+    if !serial {
+        // F-1185 (ADR 1473 D2): by cell, its faces in the order in which the loops below meet them
+        let far = |c: usize| {
+            let internal = move |f: usize| if own[f] == c { nei[f] } else { own[f] };
+            let faces = faces_ascending(mesh, c).filter(|&f| !geom.empty[f]);
+            faces.map(move |f| match f.checked_sub(geom.n_internal) {
+                Some(b) => bvals[b],
+                None => cells[internal(f)],
+            })
+        };
+        each_entry(&mut lo, |c, lo| *lo = far(c).fold(*lo, f64::min));
+        each_entry(&mut hi, |c, hi| *hi = far(c).fold(*hi, f64::max));
+    }
+    for f in if serial { 0..geom.n_internal } else { 0..0 } {
         let (o, nb) = (own[f], nei[f]);
         lo[o] = lo[o].min(cells[nb]);
         hi[o] = hi[o].max(cells[nb]);
         lo[nb] = lo[nb].min(cells[o]);
         hi[nb] = hi[nb].max(cells[o]);
     }
-    for f in geom.n_internal..mesh.n_faces() {
+    for f in if serial { geom.n_internal..mesh.n_faces() } else { 0..0 } {
         if !geom.empty[f] {
             let (o, v) = (own[f], bvals[f - geom.n_internal]);
             lo[o] = lo[o].min(v);
@@ -363,7 +507,6 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
     }
     let cc = mesh.cell_centres();
     let cf = mesh.face_centres();
-    let mut psi = vec![1.0f64; n];
     let eps2_range = match kind {
         Limiter::VenkatakrishnanRange(k) => {
             let range = cells.iter().fold(f64::NEG_INFINITY, |a, &v| a.max(v))
@@ -372,7 +515,8 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
         }
         _ => 0.0,
     };
-    let mut update = |c: usize, f: usize| {
+    // the bound of face `f` on the factor of cell `c`
+    let bound = |c: usize, f: usize| {
         let d = vec3::dot(grad[c], vec3::sub(cf[f], cc[c]));
         let (dmax, dmin) = (hi[c] - cells[c], lo[c] - cells[c]);
         let r = match kind {
@@ -401,8 +545,16 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
                 }
             }
         };
-        psi[c] = psi[c].min(r.max(0.0));
+        r.max(0.0)
     };
+    if !serial {
+        return map_indexed(n, |c| {
+            let faces = faces_ascending(mesh, c).filter(|&f| !geom.empty[f]);
+            faces.fold(1.0f64, |psi, f| psi.min(bound(c, f)))
+        });
+    }
+    let mut psi = vec![1.0f64; n];
+    let mut update = |c: usize, f: usize| psi[c] = psi[c].min(bound(c, f));
     for f in 0..geom.n_internal {
         update(own[f], f);
         update(nei[f], f);

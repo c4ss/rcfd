@@ -169,7 +169,7 @@ impl StrongCoupling {
 pub struct BodyCoupling {
     /// Fluid density (the flow solver's pressure is kinematic).
     pub rho: f64,
-    /// Kinematic viscosity of the force evaluation.
+    /// Kinematic viscosity of the force evaluation, where the flow has no face viscosity (F-1260).
     pub nu: f64,
     /// Wall patches whose force and moment act on the body.
     pub force_patches: Vec<String>,
@@ -301,6 +301,9 @@ pub fn strong_step_with(
 /// `t_n`. The integrator of `coupling` is not used here. On success the motion's last trial is the step's; on failure the
 /// flow is as it was and the caller drops the trial. One failure leaves the flow as the divergence guard left it, `diverged`
 /// set: the iterate that would be kept has diverged with finite fields, as at the Courant limit (F-1336, ADR 1410).
+///
+/// With a face viscosity on the flow the load takes it in place of `coupling.nu`, and a lent turbulence closure goes back to
+/// `t_n` with the flow; a closure that cannot keep its state is refused (F-1260, ADR 1351).
 #[allow(clippy::too_many_arguments)]
 pub fn strong_step_motion(
     flow: &mut PimpleSolver,
@@ -321,10 +324,16 @@ pub fn strong_step_motion(
         ));
     }
     flow.undiverged()?;
+    flow.trial_divergence = None;
     let prescribed = wall_pressure == WallPressure::PrescribedGradient;
     if flow.settings.corrector_control.is_some() {
         return Err("strong coupling: the adaptive corrector count (corrector_control) is not supported".into());
     }
+    // F-1260, ADR 1351 D2: a lent turbulence state goes back to t_n with the flow
+    flow.closure
+        .with(|c| c.save())
+        .map_err(|e| format!("strong coupling: {e}"))?;
+    let nu_face0 = flow.nu_face.clone();
     let geom0 = flow.geom.clone();
     let u0 = flow.u.clone();
     let snap = flow.snapshot();
@@ -334,7 +343,8 @@ pub fn strong_step_motion(
         let load = WallLoad {
             rho: coupling.rho,
             nu: coupling.nu,
-            nu_face: None,
+            // F-1260, ADR 1351: the face viscosity of the momentum equation when one is set
+            nu_face: flow.nu_face.as_deref(),
             wall_dpdn: dpdn,
             wall_stress: flow.settings.wall_stress,
         };
@@ -373,6 +383,8 @@ pub fn strong_step_motion(
             // back to t_n
             flow.geom = geom0.clone();
             flow.u = u0.clone();
+            flow.nu_face.clone_from(&nu_face0);
+            flow.closure.with(|c| c.rewind())?;
             flow.restore(&snap).map_err(|e| e.to_string())?;
             flow.history = history0.clone();
             flow.lag_estimates.truncate(lag0.0);
@@ -388,10 +400,12 @@ pub fn strong_step_motion(
             last_walls.clone_from(&walls);
             out.flow = flow.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
             if !flow.u.values.iter().flatten().all(|x| x.is_finite()) {
+                flow.trial_divergence = flow.diverged.clone();
                 return Err("strong coupling: non-finite velocity".into());
             }
             let (ft, mt) = load(flow, about, prescribed.then_some(last_walls.as_slice()))?;
             if !ft.iter().chain(&mt).all(|x| x.is_finite()) {
+                flow.trial_divergence = flow.diverged.clone();
                 return Err("strong coupling: non-finite force or moment".into());
             }
             Ok((ft, mt))
@@ -426,6 +440,8 @@ pub fn strong_step_motion(
     if let Some(e) = failure {
         flow.geom = geom0;
         flow.u = u0;
+        flow.nu_face = nu_face0;
+        flow.closure.with(|c| c.rewind())?;
         flow.restore(&snap).map_err(|e| e.to_string())?;
         flow.history = history0;
         flow.lag_estimates.truncate(lag0.0);
