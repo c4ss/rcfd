@@ -4,9 +4,9 @@
   "comment": "Setup validation rules of ADR 0031 D6. Data, not code: ids, severities, conditions and thresholds are registered in the ADR.",
   "rules": [
     {"id": "SV001", "name": "solids need frozen flow", "severity": "error", "category": "models",
-     "when": {"all": [{"count": "solids", "op": "ge", "value": 1}, {"path": "solver.frozen_flow", "op": "eq", "value": false}]},
+     "when": {"all": [{"count": "solids", "op": "ge", "value": 1}, {"path": "solver.frozen_flow", "op": "eq", "value": false}, {"path": "solver.algorithm", "op": "ne", "value": "coupled"}]},
      "path": "solver.frozen_flow",
-     "message": "solid zones are defined (solids) but the flow is not frozen: solids are solved on a prescribed flow field",
+     "message": "solid zones are defined (solids) but the flow is not frozen: solids need a prescribed flow field, or solver.algorithm = coupled, which solves the flow around them",
      "fix": {"path": "solver.frozen_flow", "value": true}},
     {"id": "SV002", "name": "solids need the energy equation", "severity": "error", "category": "models",
      "when": {"all": [{"count": "solids", "op": "ge", "value": 1}, {"path": "energy.enabled", "op": "eq", "value": false}]},

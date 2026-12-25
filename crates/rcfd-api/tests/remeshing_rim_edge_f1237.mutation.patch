@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test remeshing_rim_edge_f1237 a_p_f_with_made_edges
+diff --git a/crates/rcfd-mesh/src/remesh.rs b/crates/rcfd-mesh/src/remesh.rs
+--- a/crates/rcfd-mesh/src/remesh.rs
++++ b/crates/rcfd-mesh/src/remesh.rs
+@@ -1496,7 +1496,7 @@
+                         }
+                     }
+                 }
+-                if self.s.absorbing_split && applied == before {
++                if false && applied == before {
+                     if let Some(c) = self.cand_split_line(a, b) {
+                         self.apply(c)?;
+                         applied += 1;

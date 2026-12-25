@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test per_component_f1234 s1_s2_steady_kernels_converge_in_the_thin_annulus
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 454e5d9dd..4ee347858 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1263,7 +1263,7 @@ impl SimpleSolver {
+             });
+         }
+         let mut gamma_p = match &own_faces {
+-            Some([_, atu]) => atu.clone(),
++            Some(_) => face_interpolate(&g, &r_atu),
+             None => face_interpolate(&g, &r_atu),
+         };
+         // velocity that carries the boundary mass flux: the prescribed one, or its tangential part on impermeable faces

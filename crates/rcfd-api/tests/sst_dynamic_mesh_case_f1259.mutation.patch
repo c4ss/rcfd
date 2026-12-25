@@ -1,14 +1,12 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sst_dynamic_mesh_case_f1259 p3_p4_everything_else_stays_refused
-diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
-index c022347..b2a2738 100644
 --- a/crates/rcfd-api/src/dynmesh.rs
 +++ b/crates/rcfd-api/src/dynmesh.rs
-@@ -555,7 +555,7 @@ pub(crate) fn takes_sst(case: &Case) -> bool {
-         && !(region_motion(case).is_some()
-             && names(case, MOTIONS)
-                 .iter()
--                .any(|n| get_s(case, &format!("{MOTIONS}.{n}.kind")) == "solved"))
-+                .any(|n| get_s(case, &format!("{MOTIONS}.{n}.kind")) == "none"))
+@@ -548,7 +548,7 @@ pub(crate) fn takes_sst(case: &Case) -> bool {
+     enabled(case)
+         && crate::turb::is_sst(case)
+         && matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple")
+-        && matches!(get_s(case, "dynamic_mesh.deformation").as_str(), "rigid" | "smoothing")
++        && matches!(get_s(case, "dynamic_mesh.deformation").as_str(), "rigid" | "smoothing" | "layering")
  }
  
  pub(crate) fn strings(case: &Case, path: &str) -> Vec<String> {

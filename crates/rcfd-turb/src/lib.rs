@@ -6,6 +6,7 @@ pub mod kepsilon;
 pub mod komega_wilcox;
 pub mod les;
 pub mod model;
+pub mod restart;
 pub mod rsm;
 pub mod sa;
 pub mod sst;
@@ -27,10 +28,11 @@ pub use model::{
     register_model, sa_infos, smagorinsky_coefficient_table, sst_coefficient_table, supports_transient,
     wale_coefficient_table, CoefficientInfo, ModelContext, TurbulenceModel,
 };
+pub use restart::RestartState;
 pub use rsm::{rsm_coefficient_table, PressureStrain, ReynoldsStress, RsmCoefficients};
 pub use sa::{
-    cell_delta, ddes_fd, ddes_length, ddes_rd, des_length, sa_local_source, sa_s_fw, DesDelta, DesMode, SLimiter,
-    SaCoefficients, SaInnerLaw, SaWallMode, SpalartAllmaras,
+    cell_delta, ddes_fd, ddes_length, ddes_rd, des_length, sa_destruction_newton, sa_local_source, sa_s_fw, DesDelta,
+    DesMode, SLimiter, SaCoefficients, SaDestruction, SaInnerLaw, SaWallMode, SpalartAllmaras,
 };
 pub use sst::KOmegaSst;
 pub use wall::{wall_distance, wall_distance_periodic, wall_y_plus, SpaldingLaw, WallConstants};

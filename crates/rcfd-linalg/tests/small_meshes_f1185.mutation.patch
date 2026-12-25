@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test small_meshes_f1185
+diff --git a/crates/rcfd-linalg/src/rows.rs b/crates/rcfd-linalg/src/rows.rs
+index fe2ba6bca..7acbfef0f 100644
+--- a/crates/rcfd-linalg/src/rows.rs
++++ b/crates/rcfd-linalg/src/rows.rs
+@@ -136,7 +136,7 @@ type KeptFaces = (Weak<LduAddressing>, usize, Arc<FaceRows>);
+ static FACES: Mutex<Vec<KeptFaces>> = Mutex::new(Vec::new());
+ /// Faces from which loops by cell and the sweeps of [`crate::Ic0`] pay on several threads (ADR 1473, amendment 4): waking the
+ /// pool takes some 30 microseconds, the product of a smaller matrix less than 200.
+-const LEAST_FACES: usize = 99_000;
++const LEAST_FACES: usize = 8192;
+ /// Entries from which the sweeps of a CSR matrix pay.
+ const LEAST_ENTRIES: usize = 220_000;
+ /// Addressings kept, and patterns.

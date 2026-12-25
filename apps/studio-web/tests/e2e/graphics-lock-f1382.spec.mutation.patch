@@ -1,0 +1,27 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/graphics-lock-f1382.spec.ts --project=electron
+diff --git a/apps/studio-web/src/main/index.ts b/apps/studio-web/src/main/index.ts
+index e1b1b0648..cc4e5ba0e 100644
+--- a/apps/studio-web/src/main/index.ts
++++ b/apps/studio-web/src/main/index.ts
+@@ -713,7 +713,7 @@ function destroyIfHeld(windows: readonly BrowserWindow[], unasked = false): void
+   setTimeout(() => {
+     for (const w of windows) {
+       if (w.isDestroyed()) continue;
+-      if (unasked || closeAgreed.has(w) || caseEditor.state().bindings.length === 0) w.destroy();
++      if (unasked || closeAgreed.has(w) || caseEditor.state().bindings.length === 0) continue;
+     }
+   }, CLOSE_ACK_MS);
+ }
+diff --git a/apps/studio-web/src/renderer/ui/keepQueue.ts b/apps/studio-web/src/renderer/ui/keepQueue.ts
+index 7bee7377f..d001dd38b 100644
+--- a/apps/studio-web/src/renderer/ui/keepQueue.ts
++++ b/apps/studio-web/src/renderer/ui/keepQueue.ts
+@@ -31,7 +31,7 @@ const kept = new Set<{ readonly device: Device; readonly queue: Device['queue']
+ /** To be called once, right after `init()` of a WebGPURenderer; does nothing on its WebGL 2 back end. */
+ export function keepQueue(renderer: Renderer): void {
+   const { isWebGPUBackend, device } = renderer.backend as { isWebGPUBackend?: boolean; device?: Device };
+-  if (!isWebGPUBackend || !device) return;
++  if (!isWebGPUBackend || !device || kept.size >= 0) return;
+   const canvas = renderer.domElement as { getContext(kind: 'webgpu'): Context | null };
+   const entry = { device, queue: device.queue };
+   kept.add(entry);

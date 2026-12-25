@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1450",
+  "item": "F-1366",
+  "base": "e6202de4106c7a257aa4ebf263d5ca7aa9f21c90",
+  "status": "done",
+  "note": "ADR 1450, 2026-12-24, done without a key: a 120 mm fan passage with offset_seam and k-omega SST that is stopped on one system goes on on the other with the mesh file that build_mesh writes from the case's mesh.fan. On one system it has the bits of the uninterrupted run; between Windows and Linux (WSL) it differs by at most 9.1e-12 after 12 iterations (limit 1e-8). The recipe is in docs/run-control.md. It needs the system that made the run to write the mesh file; a key that takes the mesh out of the restart file is the open question of the ADR. case.facts does not name the source of a mesh, inspect_mesh does.",
+  "follow_ups": []
+}

@@ -28,6 +28,7 @@ use crate::cskyline::{ComplexCsr, ComplexSkylineError};
 use crate::matrix::CsrMatrix;
 use crate::reorder::inverse_permutation;
 use crate::skyline::{check_permutation, validate, PivotRule, SkylineError};
+use rcfd_core::cancel::point;
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, Sub, SubAssign};
 
 /// The work package that fills this module; `None` once it has landed.
@@ -175,6 +176,7 @@ pub fn minimum_degree_order(a: &CsrMatrix) -> Vec<usize> {
     let mut mindeg = 0usize;
     let mut stack = Vec::new();
     while eliminated < n {
+        point();
         // 1. the pivot of least approximate degree
         while buckets.head[mindeg] == NONE {
             mindeg += 1;
@@ -514,6 +516,7 @@ impl SparseLdlt {
         let mut flag = vec![NONE; n];
         let mut pattern = vec![0usize; n];
         for k in 0..n {
+            point();
             // the row subtree of k in topological order: pattern[top..n]
             let mut top = n;
             flag[k] = k;
@@ -640,6 +643,7 @@ impl SparseLdlt {
         assert_eq!(b.len(), self.n, "right-hand side length");
         assert_eq!(x.len(), self.n, "solution length");
         let mut z: Vec<f64> = self.order.iter().map(|&o| b[o]).collect();
+        point();
         for j in 0..self.n {
             let zj = z[j];
             for p in self.col_ptr[j]..self.col_ptr[j + 1] {
@@ -852,6 +856,7 @@ impl Dissection<'_> {
         let n = self.pos.len();
         let mut tasks: Vec<(Vec<usize>, usize)> = vec![((0..n).collect(), n)];
         while let Some((set, end)) = tasks.pop() {
+            point();
             let start = end - set.len();
             if set.is_empty() {
                 continue;
@@ -1082,6 +1087,7 @@ fn partial_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     let mut wtmp = vec![T::ZERO; m];
     let mut p0 = 0;
     while p0 < ns {
+        point();
         let p1 = (p0 + NB).min(ns);
         let nb = p1 - p0;
         let tail = m - p1;
@@ -1285,6 +1291,7 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     let mut local: Vec<usize> = Vec::new();
     for s in 0..nsn {
         let (f, l) = (sn_ptr[s], sn_ptr[s + 1]);
+        point();
         let ns = l - f;
         let r = &rows[s];
         let m = r.len();
@@ -1375,6 +1382,7 @@ impl<T: FrontScalar> Supernodal<T> {
         assert_eq!(b.len(), n, "right-hand side length");
         assert_eq!(x.len(), n, "solution length");
         let mut z: Vec<T> = order.iter().map(|&o| b[o]).collect();
+        point();
         let nsn = self.supernodes();
         for s in 0..nsn {
             let (rows, vals) = (&self.rows[s], &self.values[s]);

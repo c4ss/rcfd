@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test six_dof_start_velocity_f1307
+diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
+index 4171b1857..d84a67e14 100644
+--- a/crates/rcfd-api/src/dynmesh.rs
++++ b/crates/rcfd-api/src/dynmesh.rs
+@@ -930,7 +930,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
+         check_remeshing(case, compressible, &mut out);
+     }
+     // F-1307, ADR 1396: last, and only for a body whose other keys are in order
+-    if out.is_empty() && motion == "six_dof" {
++    if false && out.is_empty() && motion == "six_dof" {
+         let v = floats(case, "dynamic_mesh.six_dof.velocity");
+         match (six_dof_body(case), &v[..]) {
+             (Ok(body), &[x, y, z]) => {

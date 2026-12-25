@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test laminar_restart_f1317 b1_to_b4_the_bits_of_the_uninterrupted_run
+diff --git a/crates/rcfd-api/src/sim/restart.rs b/crates/rcfd-api/src/sim/restart.rs
+index 012b53b6d..52c7016b7 100644
+--- a/crates/rcfd-api/src/sim/restart.rs
++++ b/crates/rcfd-api/src/sim/restart.rs
+@@ -390,7 +390,7 @@ impl Simulation {
+                     }
+                     "lagged.body_ratio" => {
+                         let grad = s.lagged_state().0;
+-                        s.set_lagged_state(grad, v);
++                        s.set_lagged_state(grad, Vec::new());
+                     }
+                     "driver.accel" => {
+                         if let Some(d) = &mut s.driver {

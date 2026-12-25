@@ -86,7 +86,9 @@ fn run(text: &str, n: usize) -> Simulation {
     assert!(sim.failure().is_none(), "{:?}", sim.failure());
     for (f, old) in ["ux", "p"].iter().zip(&before) {
         let new = sim.field(f).unwrap();
-        let scale = new.iter().map(|v| v.abs()).fold(1e-12, f64::max);
+        // the exact p of a plug flow is 0 (ADR 0077 part D): its floor is an absolute size, 1e-12 m2/s2 of change in the end
+        let floor = if *f == "p" { 1e-4 } else { 1e-12 };
+        let scale = new.iter().map(|v| v.abs()).fold(floor, f64::max);
         let change = new.iter().zip(old).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max) / scale;
         assert!(
             change < 1e-8,

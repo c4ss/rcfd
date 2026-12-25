@@ -2841,3 +2841,112 @@ The last two sources were read after the runs, to judge the result; no limit res
 | v, Re 400 and 1000 | Ghia, Ghia and Shin (1982), Table II, `validation-data/reference/w31c_ghia1982_v_centerline_read.csv` (three secondary copies, ADR 0064) | compared at 14 and 15 interior points, limit 0.02 of the lid speed. Not used: Re 400, x = 0.9063 (-0.23827), a misprint; rcfd gives -0.3847 (n = 80) and -0.3885 (n = 160) there |
 | v, Re 1000, next to spectral values | University of Bonn, NaSt3DGP applications page, https://www.ins.uni-bonn.de/media/public/u/griebel/NaSt3DGP/applications.html, second table (read): columns Ghia et al. and Botella and Peyret, Computers and Fluids 27 (1998) 421-433, origin of x at the other wall (secondary copy; the paper was not read) | Ghia against the spectral values: 0.0185 at x = 0.9453, 0.0182 at 0.9531, 0.0170 at 0.9609, 0.0140 at 0.9688, 0.0109 at 0.9063. This copy also has Ghia's value at x = 0.9063 as -0.5155 |
 | v, Re 1000, on 601 x 601 points | Erturk, Corke and Gokcol, Int. J. Numer. Meth. Fluids 48 (2005) 747-774, arXiv:cs/0411047v3, Table 7 (read) | v(0.955) = -0.3400, v(0.940) = -0.4417, v(0.910) = -0.5263; agrees with the spectral column within 0.0012 where interpolated to Ghia's points from 0.8594 to 0.9688 |
+
+## F-969 laminar step of expansion ratio 2 at Re_D 800: two primary sources and their inlets (ADR 1379)
+
+Recorded 2026-12-23 for [ADR 1379](adr/1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md). Erturk's paper and the MFIX-Exa tutorial were read that day
+from open copies; the rows above that say Erturk's original was not read describe the time before. Lengths are in step heights h; Re_D = U_mean 2 h_i / nu. All are computed values, none is measured.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Reattachment x_r/h at Re_D 800 with an inlet channel of 20 h, outlet at 300 h, 101 points across the channel | E. Erturk, Comput. Fluids 37 (2008) 633, Table 5 p. 646 and Table 8 p. 649; set-up section 3, p. 636 (read) | 11.834; upper wall: separation 9.476, reattachment 20.553; `crates/rcfd-api/tests/bfs_step_re800_f969.rs` (M1) |
+| Reattachment without an inlet channel (Gartling's problem: the parabola on the upper half of the plane of the step, outlet at 60 h) | MFIX-Exa documentation, NETL, tutorial "Steady flow over a backward-facing step", commit 8cacffdb, table "Lower-wall eddy vs. mesh resolution" (read; its own runs) | L_1 = 4.9546, 5.8432, 6.0420, 6.0869, 6.0951 channel heights on 16, 32, 64, 128, 256 cells across the channel; Richardson 6.097, that is 12.194 h (M2) |
+| The values of other authors at Re_D 800: Gartling 12.20, Gresho et al. 12.20, Keskar and Lyn 12.19, Grigoriev and Dargush 12.18, Guj and Stella 12.05, Kim and Moin 11.90, Barton 11.51, Rogers and Kwak 11.48 | quoted in Erturk's Table 8, p. 649 (read there; the originals not read) | the same as in arXiv:2507.16509, Table 2, for these eight |
+| Why the published values spread by 6 % | Erturk, section 4: Gartling used no inlet channel; Cruchaga's runs without a channel agree with Gartling, those with one with Erturk | the two groups are compared apart, each with its inlet |
+
+## F-678 consistent mass of warping sections with a shear-centre offset (ADR 1389)
+
+Recorded 2026-12-23 for [ADR 1389](adr/1389-f678-registration-consistent-mass-of-warping-sections-with-a-shear-centre-offset.md). It replaces the *measured* values of
+F-673 above, which belong to the old mass; the references of F-673 stay. Section of ADR 0553, `L = 3`, forks, steel, `kappa = 5/6`.
+
+| Quantity | Value | Source |
+|---|---|---|
+| Kinetic energy with both offsets: centroid at `v_s + z_0 phi`, `w_s - y_0 phi`; polar inertia about the shear centre `rho (I_y + I_z + A (y_0^2 + z_0^2))` | derived; the coupling for one offset agrees with Hashemi and Richard (2000), doi 10.1016/S0045-7949(00)00012-2, eqs. (1), (2) (read, first author's copy) | ADR 1389 |
+| Two offsets, `y_0 = 0.03`, `z_0` of the section: lowest two `omega^2` of the first sine | 2.28723722481e4, 6.40375122619e4, from the closed 5 x 5 frequency equation | ADR 1389, numpy |
+| Measured, 8 / 16 / 32 / 64 elements: `omega_0` above `omega_T = 152.755814868645` | 2.6e-5 / 4.2e-6 / 9.2e-7 / 2.2e-7 (old mass 2.1e-3 / 5.2e-4 / 1.3e-4 / 3.2e-5) | ADR 1389 |
+| Measured, 16 elements, half the buckling load at the shear centre / centroid / flange 1 | `omega` 166.490009 / 161.053479 / 168.571223, 1.85e-3 / 1.86e-3 / 1.85e-3 below the references of ADR 0597 | ADR 1389 |
+
+## F-798 the hinged cylindrical roof of thickness 6.35 through its snap-back (ADR 1391)
+
+Recorded 2026-12-23 for [ADR 1391](adr/1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md). The paper was read as page images: K. Y. Sze, X. H. Liu and S. H. Lo, "Popular benchmark problems for geometric
+nonlinear analysis of shells", Finite Elem. Anal. Des. 40 (2004) 1551-1569. Its values are a finite-element solution (24 x 24 S4R on the quarter, Riks), not a measurement. Transcribed twice, 36 of 36 pairs equal.
+
+| Item | Status | Source |
+|---|---|---|
+| Roof: `R = 2540`, `theta = 0.1` rad from crown to hinge, `L = 254` on each side of the load (straight edges `508`; seen in the drawing, which confirms the reading of F-610), `h = 6.35`, `E = 3102.75`, `nu = 0.3`, `Pmax = 3000`, central point load, straight edges hinged, curved edges free | cited | Figure 9a |
+| Path of the loaded point, `(P/Pmax, -W_C)` in order: `(0.0517, 1.846)`, `(0.1182, 5.271)`, `(0.1583, 8.257)`, `(0.1837, 10.799)`, `(0.1914, 11.904)`, `(0.1953, 12.892)`, `(0.1950, 13.752)`, `(0.1901, 14.472)`, `(0.1806, 15.050)`, `(0.1671, 15.501)`, `(0.1323, 16.145)`, `(0.0923, 16.602)`, `(0.0504, 16.915)`, `(0.0083, 17.008)`, `(-0.0312, 16.697)`, `(-0.0622, 15.780)`, `(-0.0739, 15.206)`, `(-0.0861, 14.767)`, `(-0.1001, 14.520)`, `(-0.1142, 14.451)`, `(-0.1247, 14.862)`, `(-0.1288, 15.778)`, `(-0.1271, 16.961)`, `(-0.1196, 18.320)`, `(-0.1055, 19.817)`, `(-0.0825, 21.420)`, `(-0.0484, 23.100)`, `(-0.0006, 24.824)`, `(0.0626, 26.565)`, `(0.1427, 28.302)`, `(0.2403, 30.023)`, `(0.3559, 31.720)`, `(0.4898, 33.388)`, `(0.6417, 35.024)`, `(0.8114, 36.626)`, `(1.0313, 38.450)` | cited | Table 9d |
+| Upper limit load `0.1953 x 3000 = 585.9`; lower limit load `-0.1288 x 3000 = -386.4`; largest deflection before the snap-back `17.008`, smallest after it `14.451` (the extreme tabulated values) | cited | Table 9d |
+| Peaks of the parabolas through three tabulated points: `586.8` at `13.247`, `-387.4` at `16.114` (records) | computed | ADR 1391 |
+| Measured, quarter `24 x 24`: Shell4 `585.75`, `-385.07`, `17.012`, `14.433`; Shell3 `584.84`, `-385.29`, `17.017`, `14.465` | computed | ADR 1391 |
+| Measured, quarter `48 x 48`: Shell4 `584.74`, `-384.87`; Shell3 `584.54`, `-385.04` | computed | ADR 1391 |
+| Measured, Shell3 `96 x 96`: `584.42`, `-384.76`; the lower value still moves by `0.28` per halving of the mesh (`0.25` before), a known miss of the convergence row | computed | ADR 1391 |
+| Measured, Shell4 `96 x 96`: `584.46`, `-384.67`. First-order extrapolation of the lower limit load from meshes 24, 48, 96: `-384.40` (Shell4), `-384.37` (Shell3), an observation | computed | ADR 1391 addendum 3 |
+
+
+## F-1280 near-wall treatments of the k-epsilon family (ADR 1481)
+
+Recorded 2026-12-24 for [ADR 1481](adr/1481-f1280-registration-near-wall-treatments-of-the-k-epsilon-family.md). Smooth plate: average friction over Re 5e6 / 1e7 against Prandtl-Schlichting. Set-up T is a free stream that starts the first wall cell in the log layer.
+
+| Item | Status | Source |
+|---|---|---|
+| Total shear stress of the wall layer, `tau = tau_w + y dP/dx` per unit density | cited | Shih, Povinelli, Liu, Potapczuk, Lumley, "A Generalized Wall Function", NASA/TM-1999-209398, Eq. (14) |
+| Wall shear and production of the non-equilibrium function | computed | derived in ADR 1481, D2 |
+| y+ 30, set-up T: standard -4.01 / -3.19 %, scalable -3.84 / -3.01 %, non-equilibrium -4.18 / -3.29 % | computed | `keps_plate_f1280.rs` |
+| y+ 30, set-up of ADR 0015: standard -6.15 / -4.42 %, scalable -4.01 / -3.10 %, non-equilibrium -6.16 / -4.43 % | computed | `keps_plate_f1280.rs` |
+| y+ 1: scalable -4.56 / -3.13 %, enhanced with exact epsilon rows -0.38 / -1.13 % | computed | `near_wall_catalogue.rs`, `keps_plate_f1280.rs` |
+
+## F-1205 A measured rotating flat plate: NASA TP-2304 (ADR 1490)
+
+Recorded 2026-12-24 for ADR 1490. Source: G. V. Brown, R. E. Kielb, E. H. Meyn, R. E. Morris, S. J. Posta, "Lewis Research
+Center Spin Rig and Its Use in Vibration Analysis of Rotating Systems", NASA TP-2304 (May 1984), NTRS 19840016510 (public
+use permitted), read; page numbers are those printed. A measurement. All values used are in
+`validation-data/reference/f1205_nasa_tp2304_tables.csv` (manifest dataset `f1205-nasa-tp2304-rotating-plate`, which also
+fetches the report: 5 515 206 bytes, SHA-256 `34d671eb...82cffde9`).
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Geometry | p. 12, figs. 25 and 26, Table III p. 15 (read) | flat steel plate 6 x 2 x 0.1 in (15 x 5 x 0.25 cm), root 4 in (10 cm) from the axis, in the plane of rotation, clamped at the root; vacuum below 1 torr (p. 1) |
+| Rest frequencies, Hz | Table I p. 13, Table III p. 15 (read) | 1B 93.0 to 94.5; 1T 572 to 573; 2B 586 to 587; 3B 1628 to 1655; 2T 1793 to 1796 (holography, bench, rig) |
+| Southwell coefficient `S`, `(w/w0)^2 = 1 + S (Omega/w0)^2` | eq. 1 p. 14, Table III p. 15 (read) | 1B 2.16 +- 0.03; 1T 3.15 +- 0.1; 2B 12.3 +- 0.1; 2T 13.9 +- 0.1; 3B a double peak, 30 and 42, no uncertainty, not compared |
+| Resonances at speed | Table II p. 14 (read) | 14 pairs of engine order and speed, 16 to 122 Hz |
+| Not stated | - | alloy, modulus, density, Poisson ratio, tolerances, clamp stiffness, meaning of the +-. ADR 1490 D2 sets `E/rho` from 1B at rest |
+| Poisson ratio of a steel, 0.31 to 0.32 | J. A. Salem, A. Singh, NASA/TM-2005-213843, Table 3 p. 9, NTRS 20050215125 (read) | maraging steel 250, by resonance; 0.31 used |
+
+
+## F-1238 HDF5 files written by the HDF5 library (ADR 1491)
+
+Recorded 2026-12-24 for [ADR 1491](adr/1491-f1238-registration-hdf5-fill-value-lands-and-is-checked-against-files-of-the-library.md). Written on this project's machine by `crates/rcfd-io/tests/data/gen_hdf5_fill_samples.py` with h5py 3.16.0 and HDF5 2.0.0 (the package `h5py` of the Python Package Index), by public functions only. The content is this project's own.
+
+| Item | Status | Source |
+|---|---|---|
+| `hdf5_fill_oldest.h5`, 8,496 bytes, superblock 0, SHA-256 `f53d3cd6000640a1f9b8519dea3b0f8470120962b0a63f2f025b5385f16b7537` | computed | h5py, `libver="earliest"` |
+| `hdf5_fill_newest.h5`, 6,398 bytes, superblock 3, SHA-256 `c77a60841f97c1c5374a251f948bdfdb4960003e78b1b7d2c26932998704ea2b` | computed | h5py, `libver="latest"` |
+| A data set without storage whose fill value is marked undefined: the library gives an error, no values | computed | the same library, ADR 1491 addendum 1 |
+
+## F-1398 Computed frequencies of a rotating flat plate: NASA TM-89906, Table XVIII (ADR 1507)
+
+Recorded 2026-12-24 for ADR 1507. Source: O. G. McGee, "Finite Element Analysis of Flexible, Rotating Blades", NASA TM-89906 (July 1987), NTRS
+19870016952, https://ntrs.nasa.gov/citations/19870016952, read (pp. 14, 15, 31). Computed values of five investigators A to E, not measurements. No copy is kept.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Geometry | p. 14 (read) | flat cantilever plate, length over chord 3, setting angle 90 degrees (in the plane of rotation). p. 14 puts the axis at the root; the numbers fit a root radius of 2/3 of the length instead (ADR 1507, an inference). Thickness and Poisson ratio are not stated with the table; 1/20 of the chord and 0.3 assumed |
+| Frequency ranges, `w L^2 sqrt(rho h/D)`, at speeds 0, 2, 6 | Table XVIII p. 31 (read) | 1B 3.35 to 3.42, 4.04 to 4.54, 9.32 to 9.53; 1T 20.88 to 21.2, 19.76 to 21.5, 21.94 to 23.7; 2B 20.96 to 21.7, 22.1 to 23.12, 29.25 to 30.4; 3B 59 to 60.1, 60.1 to 62.15, 66.17 to 69.5; used by `si_rotating_plate_ritz_f1398` |
+
+## F-1210 The modal amplification below resonance (ADR 1510)
+
+Recorded 2026-12-24 for ADR 1510. Derived there from the equations of motion; no outside source.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Amplitude over static amplitude at `w^2 = q lambda_1` | derived, ADR 1510 | `sum_r s_r/(1 - q lambda_1/lambda_r) + s_res`; for one mode 1.010101 at `q` = 1/100 and 1.002506 at 1/400; used by `si_fan_below_resonance_f1210` |
+| Effect of a damping ratio of 0.01 on it | derived, ADR 1510 | -2.04e-6 at `q` = 1/100, -5.0e-7 at 1/400 |
+
+## F-1213 The random root moment of a cantilever strip (ADR 1513)
+
+Recorded 2026-12-24 for ADR 1513. Derived there; the integrals `I_k` are those of ADR 0477.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Spectral moments of a result with the modal value `s` under a flat force spectrum on `[0, 10 f_1]` | derived, ADR 1513 K1 | `m_k = G f_1^(k+1) (s phi^T F)^2 I_k(10)/lambda^2`; used by `sa_shells_random_stress_f1213` |
+| Root mean square moment per width at `x = 1/64` m of the Euler-Bernoulli strip (`L = 1`, `b = 0.125`, `t = 0.01` m, `E = 2e11`, `nu = 0`, `rho = 7850`), tip force 1 N, `G = 1`, `zeta = 0.02` | derived, ADR 1513 K2 | 159.3546925 N m/m |

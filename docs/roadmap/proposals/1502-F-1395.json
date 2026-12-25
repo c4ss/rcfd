@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1502",
+  "item": "F-1395",
+  "base": "54cbbfdbe9322eff10abedcc51cc3bf34b6cbfa3",
+  "status": "partial",
+  "gap": "No single switch brings the developed-start 64^3 LES within 20 percent per point and 13 percent on the energy (values recommended by ADR 1182, not set). E at k 0.3, tU0/M 171, stays at least 31 percent too low (ADR 1502). Left untested: the dispersion of the central scheme (the library has no other non-dissipative one), the Smagorinsky form, the state of the experiment's flow at 42, the box on 64^3 resolution, switches in combination.",
+  "note": "ADR 1502, 2026-12-24, partial: 80 decays, eight seeds, one switch at a time. The large scales lose their energy by resolved transfer (93 percent of the loss at k 0.3), not to the subgrid model; the sourced viscosity law of Meyers and Sagaut (2006, Eq. (2.29), p. 298), no model, and implicit central convection make all five misses worse. The scheme takes 21 percent of the lost energy, two thirds of it through the transient Rhie-Chow term. That term and the box take part, neither is enough.",
+  "follow_ups": []
+}

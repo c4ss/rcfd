@@ -216,10 +216,34 @@ pub struct OversetSolver {
     fixed_fringe_pressure: Option<f64>,
     /// Set by [`OversetSolver::set_exact_changed_face_velocity`] (F-369, ADR 1164).
     changed_face_velocity: Option<ExactVelocity>,
+    /// Set by [`OversetSolver::set_exact_coupling_parts`] (F-1214, ADR 1500).
+    exact_parts: Option<ExactParts>,
+    /// Set by [`OversetSolver::set_own_frame_fringe_start`] (F-1214, ADR 1500).
+    own_frame_start: bool,
+    /// The donors of the last step whose velocity gradient was not determined (ADR 1508).
+    own_frame_undetermined: usize,
 }
 
 /// A velocity field given in closed form (the measuring switch of ADR 1164).
 pub type ExactVelocity = Arc<dyn Fn(Vec3) -> Vec3 + Send + Sync>;
+
+/// Which parts of the coupling take their exact value (the measuring switch of ADR 1500), for a steady velocity `field`
+/// with a constant pressure. Every flag off changes nothing.
+#[derive(Clone)]
+pub struct ExactParts {
+    /// The exact velocity.
+    pub field: ExactVelocity,
+    /// The value a background fringe cell starts the step from (M9): `field` at its centre of the old time.
+    pub start_background: bool,
+    /// The same for a component fringe cell.
+    pub start_component: bool,
+    /// The fringe velocity: the fringe rows of the momentum predictor (M5) and the values after a corrector (M8).
+    pub velocity: bool,
+    /// `HbyA` of the fringe cells (M6).
+    pub hby_a: bool,
+    /// `rAU` of the fringe cells (M6): `V / a_P` of the cell's own momentum row instead of the interpolant.
+    pub own_r_au: bool,
+}
 
 /// "No region": the cell is not calculated.
 const NO_REGION: usize = usize::MAX;
@@ -860,6 +884,11 @@ fn factor_ok(a: f64) -> bool {
     a > 0.0 && a <= 1.0
 }
 
+/// The diagonal of each component's momentum matrix (empty for an inactive one), when a component split needs it.
+fn diagonals(mats: &[Option<FvMatrix>]) -> [Vec<f64>; 3] {
+    std::array::from_fn(|k| mats[k].as_ref().map_or_else(Vec::new, |m| m.a.diag.clone()))
+}
+
 fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_in: bool) -> Option<&'static str> {
     match s.time_scheme {
         TimeScheme::ImplicitEuler => {}
@@ -888,8 +917,7 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
     ) {
         return Some("overset: upwind, central or blended convection only");
     }
-    if s.component_diagonal
-        || s.amg_pressure
+    if s.amg_pressure
         || s.linear.device != LinearDevice::Cpu
         || s.fractional.is_some()
         || s.full_viscous_stress
@@ -897,7 +925,7 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
         || s.linear_upwind_limiter.is_some()
         || s.gradient_momentum.is_some()
         || s.gradient_pressure.is_some()
-        || s.consistent_correctors
+        || s.consistent_flags().enabled
         || s.coupled_body_pair_mean
     {
         return Some("overset: a setting outside the overset path (ADR 0219 S2)");
@@ -906,6 +934,77 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
         return Some("overset: periodic patches are not supported");
     }
     None
+}
+
+/// ADR 1500 (opt-in): the start value of the fringe cell `c` at its own old time and place. A cell that was not a hole has
+/// it in `u_old`; for one that was, `interpolant` (the new donors' old values) is the value at `sum_k w_k x_k` of the old
+/// centres, and the donors' velocity gradients move it to the old centre of `c`. Raises `undetermined` by the donors whose
+/// gradient is not determined, which do not move it (ADR 1508).
+fn own_frame_start(
+    old: &FvGeometry,
+    conn_old: &Connectivity,
+    u_old: &[Vec3],
+    c: usize,
+    undetermined: &mut usize,
+    st: &rcfd_mesh::overset::Stencil,
+    interpolant: Vec3,
+) -> Vec3 {
+    if conn_old.kind[c] != CellKind::Hole {
+        return u_old[c];
+    }
+    let cc = old.mesh.cell_centres();
+    let mut shift = cc[c];
+    for (&k, &w) in st.cells.iter().zip(&st.weights) {
+        vec3::axpy(&mut shift, -w, cc[k]);
+    }
+    let mut v = interpolant;
+    for (&k, &w) in st.cells.iter().zip(&st.weights) {
+        match donor_shift(old, conn_old, u_old, k, shift) {
+            Some(d) => vec3::axpy(&mut v, w, d),
+            None => *undetermined += 1,
+        }
+    }
+    v
+}
+
+/// `G . shift`, `G` the inverse-distance weighted least-squares velocity gradient of the cell `k` over its neighbours that
+/// were not holes; `None` where these do not determine it.
+fn donor_shift(old: &FvGeometry, conn_old: &Connectivity, u_old: &[Vec3], k: usize, shift: Vec3) -> Option<Vec3> {
+    let mesh = &old.mesh;
+    let (own, nei, cc) = (mesh.owner(), mesh.neighbour(), mesh.cell_centres());
+    let mut m = [[0.0; 3]; 3];
+    let mut rhs = [[0.0; 3]; 3]; // [velocity component][direction]
+    for &f in mesh.cell_faces(k) {
+        if f >= old.n_internal {
+            continue;
+        }
+        let q = if own[f] == k { nei[f] } else { own[f] };
+        if conn_old.kind[q] == CellKind::Hole {
+            continue;
+        }
+        let d = vec3::sub(cc[q], cc[k]);
+        let w = 1.0 / vec3::dot(d, d);
+        let du = vec3::sub(u_old[q], u_old[k]);
+        for i in 0..3 {
+            for j in 0..3 {
+                m[i][j] += w * d[i] * d[j];
+                rhs[i][j] += w * du[i] * d[j];
+            }
+        }
+    }
+    for d in 0..3 {
+        if !old.active[d] {
+            for j in 0..3 {
+                m[d][j] = 0.0;
+                m[j][d] = 0.0;
+            }
+            m[d][d] = 1.0;
+        }
+    }
+    let inv = inverse3(m)?;
+    // the gradient of component i is inv . rhs[i]; inv is symmetric
+    let y = [0, 1, 2].map(|j| if old.active[j] { vec3::dot(inv[j], shift) } else { 0.0 });
+    Some([0, 1, 2].map(|i| vec3::dot(rhs[i], y)))
 }
 
 fn first_nonfinite(v: &[f64]) -> Option<(usize, f64)> {
@@ -983,7 +1082,7 @@ impl OversetSolver {
     /// `PimpleSolver::new`. Refused (`Err`): a time scheme other than implicit Euler (BDF2 is switched on afterwards, by
     /// [`set_time_scheme`](Self::set_time_scheme)), `n_outer != 1` (outer iterations are
     /// switched on afterwards, by [`set_outer_iterations`](Self::set_outer_iterations)), no corrector,
-    /// non-orthogonal correctors, a convection scheme other than upwind, central or blended, the component diagonal, AMG
+    /// non-orthogonal correctors, a convection scheme other than upwind, central or blended, AMG
     /// pressure, a linear device other than the CPU, the fractional step, the full viscous stress, the
     /// adaptive correctors, the limiter, the gradient options, the consistent correctors, the pair mean, periodic patches,
     /// and a geometry that is not the coupling's composite.
@@ -1059,6 +1158,9 @@ impl OversetSolver {
             follow: FollowHistory::new(),
             fixed_fringe_pressure: None,
             changed_face_velocity: None,
+            exact_parts: None,
+            own_frame_start: false,
+            own_frame_undetermined: 0,
         })
     }
 
@@ -1077,6 +1179,35 @@ impl OversetSolver {
     /// bit for bit.
     pub fn set_exact_changed_face_velocity(&mut self, field: Option<ExactVelocity>) {
         self.changed_face_velocity = field;
+    }
+
+    /// A measuring switch (F-1214, ADR 1500), from the next step on: the parts of the coupling flagged in `parts` take
+    /// their exact value. `None` (the default) is the solver that did not opt in, bit for bit.
+    pub fn set_exact_coupling_parts(&mut self, parts: Option<ExactParts>) {
+        self.exact_parts = parts;
+    }
+
+    /// Start every fringe cell from the velocity of its own old time and place, as the calculated cells do (F-1214, ADR
+    /// 1500), from the next step on. The explicit part of the convection takes differences of these start values; by
+    /// default a fringe cell starts from its new donors' old values, which is a value of another place when a part moves.
+    /// With this on a cell that was not a hole keeps its last value, and a cell that was one takes the interpolant moved
+    /// to its old centre by the donors' velocity gradient. Exact for a linear field. A step with it and
+    /// [`FringeFlux::Prescribed`] is refused (ADR 1508). Off (the default) is the solver that
+    /// did not opt in, bit for bit.
+    pub fn set_own_frame_fringe_start(&mut self, on: bool) {
+        self.own_frame_start = on;
+    }
+
+    /// Whether [`set_own_frame_fringe_start`](Self::set_own_frame_fringe_start) is on.
+    pub fn own_frame_fringe_start(&self) -> bool {
+        self.own_frame_start
+    }
+
+    /// With [`set_own_frame_fringe_start`](Self::set_own_frame_fringe_start) on, the donors of the last step whose
+    /// velocity gradient their neighbours do not determine, such as in a mesh one cell thick (F-1399, ADR 1508). They do
+    /// not move the interpolant of a cell that was a hole, so its start value is that of another place, as by default.
+    pub fn own_frame_undetermined_donors(&self) -> usize {
+        self.own_frame_undetermined
     }
 
     /// Switch the skewness and non-orthogonal corrections of the step on or off (F-368, ADR 0367), from the next step on.
@@ -1323,6 +1454,17 @@ impl OversetSolver {
                 "overset: the second-order ring gradient (ADR 0409) needs FringeFlux::PrescribedOwnGradient".into(),
             );
         }
+        if self.own_frame_start
+            && self
+                .exact_parts
+                .as_ref()
+                .is_some_and(|e| e.start_background || e.start_component)
+        {
+            return Err("overset: the own-frame fringe start (ADR 1500) with ExactParts::start_background or start_component, which set the same values, is not supported".into());
+        }
+        if self.own_frame_start && self.fringe_flux == FringeFlux::Prescribed {
+            return Err("overset: the own-frame fringe start (ADR 1500) with FringeFlux::Prescribed (ADR 0347, unstable by itself) is not supported; use FringeFlux::PrescribedOwnGradient".into());
+        }
         let old = self.geom.clone();
         let n = old.n_cells();
         if st.geom.n_cells() != n
@@ -1473,6 +1615,7 @@ impl OversetSolver {
             } else {
                 0.0
             };
+            self.own_frame_undetermined = 0;
             for (c, stn) in &conn.stencils {
                 let mut v = [0.0; 3];
                 let mut q = 0.0;
@@ -1481,6 +1624,14 @@ impl OversetSolver {
                         v[d] += w * u_old[k][d];
                     }
                     q += w * self.p.values[k];
+                }
+                if self.own_frame_start {
+                    v = own_frame_start(&old, &conn_old, &u_old, *c, &mut self.own_frame_undetermined, stn, v);
+                }
+                if let Some(e) = &self.exact_parts {
+                    if (*c < nb && e.start_background) || (*c >= nb && e.start_component) {
+                        v = (e.field)(old.mesh.cell_centres()[*c]);
+                    }
                 }
                 for d in 0..3 {
                     if active[d] {
@@ -1722,6 +1873,18 @@ impl OversetSolver {
             }
         };
         let scale_u: Vec<f64> = vol.iter().map(|v| v / dt).collect();
+        // ADR 1500 (opt-in): the parts that take their exact value, and the fringe rows `u = field`, built as hole rows
+        let exact = if trivial { None } else { self.exact_parts.clone() };
+        let exact_rows = exact.as_ref().filter(|e| e.velocity).map(|e| {
+            let mut rows = conn.clone();
+            let mut values = hole_velocity.to_vec();
+            for (c, _) in &conn.stencils {
+                rows.kind[*c] = CellKind::Hole;
+                values[*c] = (e.field)(mesh.cell_centres()[*c]);
+            }
+            rows.stencils.clear();
+            (rows, values)
+        });
         let gamma_b = (!trivial).then(|| self.hole_boundary(conn));
         let mut delta = 0.0;
         let mut hole_flux = 0.0;
@@ -1806,7 +1969,13 @@ impl OversetSolver {
                 if trivial {
                     unconverged += usize::from(!sys.solve(&mut x, &s.momentum_solver).converged);
                 } else {
-                    let (a, b) = overset_system(&sys, conn, &scale_u, &hole_rows(k));
+                    let (a, b) = match &exact_rows {
+                        None => overset_system(&sys, conn, &scale_u, &hole_rows(k)),
+                        Some((rows, values)) => {
+                            let vk: Vec<f64> = values.iter().map(|v| v[k]).collect();
+                            overset_system(&sys, rows, &scale_u, &vk)
+                        }
+                    };
                     unconverged += usize::from(!solve_csr(&a, &b, &mut x, &s.momentum_solver).converged);
                 }
                 for c in 0..n {
@@ -1839,6 +2008,9 @@ impl OversetSolver {
                 let calc = r_au.clone();
                 for (c, stn) in &conn.stencils {
                     r_au[*c] = stn.cells.iter().zip(&stn.weights).map(|(&k, &w)| w * calc[k]).sum();
+                    if exact.as_ref().is_some_and(|e| e.own_r_au) {
+                        r_au[*c] = calc[*c];
+                    }
                 }
                 for c in 0..n {
                     if conn.kind[c] == CellKind::Hole {
@@ -1865,6 +2037,10 @@ impl OversetSolver {
             };
             let mut psys: Option<PressureSystem> = None;
 
+            // ADR 1386 D3: the component-consistent split of ADR 0010, in the cells of `split`
+            let diag_k = diagonals(&mats);
+            let split = crate::pimple::split_cells(s.component_diagonal, &diag_k, n);
+
             // ---- pressure correctors (M6 to M8) ------------------------------------------------------------------
             for corr in 0..s.n_correctors {
                 let mut hby_a = vec![[0.0; 3]; n];
@@ -1873,7 +2049,11 @@ impl OversetSolver {
                         let cells: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
                         let h = m.a.h_operator(&cells, &m.b);
                         for c in 0..n {
-                            hby_a[c][k] = h[c] / a_p[c];
+                            hby_a[c][k] = if split[c] {
+                                (h[c] + (a_p[c] - diag_k[k][c]) * cells[c]) / a_p[c]
+                            } else {
+                                h[c] / a_p[c]
+                            };
                         }
                     }
                 }
@@ -1885,6 +2065,9 @@ impl OversetSolver {
                             for d in 0..3 {
                                 v[d] += w * calc[k][d];
                             }
+                        }
+                        if let Some(e) = exact.as_ref().filter(|e| e.hby_a) {
+                            v = (e.field)(mesh.cell_centres()[*c]);
                         }
                         for d in 0..3 {
                             if g.active[d] {
@@ -2012,6 +2195,9 @@ impl OversetSolver {
                             for d in 0..3 {
                                 v[d] += w * self.u.values[k][d];
                             }
+                        }
+                        if let Some((_, values)) = &exact_rows {
+                            v = values[*c];
                         }
                         for d in 0..3 {
                             if g.active[d] {
@@ -2497,5 +2683,31 @@ mod tests {
         assert!(e <= 1e-12, "Q1: {e:e}");
         let line: Vec<Vec3> = (1..=5).map(|k| [k as f64 * h, 0.5 * k as f64 * h, 0.0]).collect();
         assert!(quadratic_fit(&line, active).is_none(), "Q1: collinear stencil refused");
+    }
+
+    /// ADR 1508 B6d: the own-frame start of a cell that was a hole. A donor whose neighbours determine its gradient moves
+    /// the interpolant exactly for a linear field; in a mesh one cell thick it does not, and the donor is counted.
+    #[test]
+    fn b6d_a_donor_without_a_determined_gradient_is_counted() {
+        use rcfd_mesh::gen::{box_mesh, Grading};
+        let f = |x: Vec3| [1.0 + x[0] - 2.0 * x[1] + 0.5 * x[2], 3.0 * x[2] - x[0], 0.25 * x[1]];
+        for (layers, donor, count) in [(1, 4, 1), (3, 13, 0)] {
+            let mesh = box_mesh([3, 3, layers], [0.3, 0.3, 0.1 * layers as f64], [Grading::Uniform; 3]).unwrap();
+            let g = FvGeometry::new(Arc::new(mesh)).unwrap();
+            let u: Vec<Vec3> = g.mesh.cell_centres().iter().map(|&x| f(x)).collect();
+            let mut conn = Connectivity::all_calculated(u.len());
+            conn.kind[0] = CellKind::Hole;
+            let st = rcfd_mesh::overset::Stencil {
+                cells: vec![donor],
+                weights: vec![1.0],
+            };
+            let mut n = 0;
+            let v = own_frame_start(&g, &conn, &u, 0, &mut n, &st, u[donor]);
+            assert_eq!(n, count, "{layers} layers");
+            let want = if count == 1 { u[donor] } else { u[0] };
+            let e = vec3::norm(vec3::sub(v, want));
+            println!("B6d: {layers} layers, {n} undetermined, error {e:.3e}");
+            assert!(e <= 1e-12, "B6d: {e:e}");
+        }
     }
 }

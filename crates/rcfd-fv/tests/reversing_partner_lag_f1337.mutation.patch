@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test reversing_partner_lag_f1337 b_one_corrector_makes_the_path_grow_and_two_do_not
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2707,7 +2707,7 @@
+             let n_corr = if cc.is_some() {
+                 self.correctors.current
+             } else {
+-                s.n_correctors
++                s.n_correctors.min(1)
+             };
+             if last {
+                 n_corr_final = n_corr;

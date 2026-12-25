@@ -350,8 +350,8 @@ fn turning_body() -> String {
     more.replace(speed, "torsion_stiffness = 40000.0\ntorsion_rest_angle = 0.1\n")
 }
 
-/// The body of K1 hardly moves, since a hinge drops the initial angular velocity; here a torsion spring turns it (ADR 1353,
-/// amendment 5).
+/// The body of K1 hardly moved before F-1278 (ADR 1330), since a hinge dropped the initial angular velocity; here a torsion
+/// spring turns it (ADR 1353, amendment 5).
 #[test]
 fn k6_a_hinged_body_that_turns() {
     with_files("k6", |first, other| {

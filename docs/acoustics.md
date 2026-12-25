@@ -30,7 +30,7 @@ For every check with its limit and measured value read [ADR 0066](adr/0066-wave3
 * A steady RANS run gives no tonal pressure history.
 
 An acoustic impedance boundary, quiet boundary and acoustic wave solver are not part of this wave. The impedance and
-quiet boundaries were added later as library code (section "Impedance and quiet boundaries of the compressible solver");
+quiet boundaries were added later (section "Impedance and quiet boundaries of the compressible solver");
 a linear acoustic wave solver with sponge layers and the modal analysis of duct fields were added as library code in
 ADR 0351 (section "Acoustic wave solver and duct modes"). None of them runs inside a CFD run; the wave solver can be driven
 from a section sampled into an `rcfd-surface-series` file (ADR 0372, section "Driving the wave solver from a sampled
@@ -132,11 +132,13 @@ comparison on a held-out second data set, with a reported error band. Until then
   intensity p^2/(rho0 c0) assumption needs the far field for dipoles (dipole check in the far field only).
 * Output: `Report::to_json` (`rcfd-spectrum` v1), `bands_csv`, `narrowband_csv`.
 
-## Impedance and quiet boundaries of the compressible solver (F-243, ADR 0233; library only)
+## Impedance and quiet boundaries of the compressible solver (F-243, ADR 0233)
 
 The density-based compressible solver (`rcfd-fv` `compressible.rs`) has an acoustic wall with a real specific impedance and
-two quiet (non-reflecting) boundaries. They are reachable from Rust (`CompressibleSolver::set_bc`), not yet from a case file,
-the CLI or the MCP tools. Every check with its limit and measured value is in
+two quiet (non-reflecting) boundaries. In a case file they are `compressible_bc = "impedance"` with `impedance_value` and
+`compressible_bc = "nonreflecting"` with `reflection_value = 0` ([case-schema.md](case-schema.md), F-330, ADR 1429: the tube
+from a case file is within `5.5e-4` of the closed form for `z/(rho c)` = 1/3, 1 and 3); in Rust
+`CompressibleSolver::set_bc`. Every check with its limit and measured value is in
 [ADR 0233](adr/0233-f243-registration-impedance-and-quiet-boundary.md).
 
 | Boundary | What it imposes | Reflection of a plane wave at the angle theta from the normal |
@@ -173,7 +175,7 @@ Limits:
   changes the match.
 * No wave-equation solver and no modal export exist.
 
-## Frequency-dependent wall: the mass-spring-damper wall (F-332, ADR 0243; library only)
+## Frequency-dependent wall: the mass-spring-damper wall (F-332, ADR 0243)
 
 A wall whose impedance depends on frequency needs memory in the time domain. `MsdWall { p, r, m, k }` (`rcfd-fv`
 `compressible_bc.rs`) is the simplest such wall: per unit area a plate of mass `m` [kg/m^2] on a spring `k` [Pa/m] and a
@@ -185,7 +187,8 @@ impedance is
 and a plane wave at normal incidence is reflected with `(Z - rho c)/(Z + rho c)`, a complex number: below the resonance
 `omega0 = sqrt(k/m)` the wall is a spring, above it a mass, at the resonance it is the damper alone. It is opt-in
 (`CompressibleSolver::set_msd_wall(patch, Some(wall))`, which replaces the patch's `CompBc` while it is set); without it
-the solver produces the same bits as before. It is reachable from Rust, not yet from a case file. Every check with its
+the solver produces the same bits as before. In a case file it is `compressible_bc = "mass_spring_damper"` with `wall_mass`,
+`wall_stiffness` and `wall_damping` ([case-schema.md](case-schema.md), F-330, ADR 1429). Every check with its
 limit and measured value is in [ADR 0243](adr/0243-f332-registration-mass-spring-damper-wall.md).
 
 How it works: every face of the patch carries the displacement `xi` and the velocity `v` of the wall
@@ -226,16 +229,51 @@ Limits:
 * The mesh face does not move: the wall velocity is a transpiration velocity (displacements small against the cell size
   and the wavelength). Mass crosses the face and returns when the wall returns, so the totals of the solver are not
   conserved to round-off with a wall.
-* Checked at normal incidence only; gas at rest; Cartesian grids.
-* Not together with a sponge layer, and not on moving meshes (`step_ale`, `replace_mesh` and `set_sponge` return an
-  error while a wall is set).
+* Checked at normal incidence and at 30 degrees (ADR 1429: magnitude within 0.26 percent, phase within 1.0e-3 rad); gas at rest; Cartesian
+  grids.
+* Together with a sponge layer only through `CompressibleSolver::set_sponge_with_walls`, after the walls (F-330, ADR 1429;
+  a case file does this by itself): the step then advances the gas, the memories of the sponge and the wall with the same
+  stage weights. `set_sponge` still returns an error while a wall is set.
+* On moving meshes only when attached to the mesh (next section); `replace_mesh` returns an error while a wall is set.
 
-## Sponge layer of the compressible solver (F-331, ADR 0237; library only)
+### The wall on a moving mesh (F-1354, ADR 1432)
+
+By default `step_ale` refuses a wall. `CompressibleSolver::set_msd_wall_frame(MsdWallFrame::AttachedToMesh)`, in a case file
+`wall_frame = "mesh"` ([case-schema.md](case-schema.md)), fixes spring and damper to the moving face. The displacement `xi` and
+the velocity `v` of the plate are then relative to the face, which has the velocity `w`, and the plate feels its
+acceleration: `m (dv/dt + n . dw/dt) + r v + k xi = p_face - p`. The mesh moves with one velocity per step; between two steps
+`v` takes the jump `-n . (w_new - w_old)`. Every check is in
+[ADR 1432](adr/1432-f1354-registration-sponge-layer-and-spring-wall-of-a-case-on-a-moving-mesh.md).
+
+* Checked: a wall on a mesh that moves uniformly with the gas gives the fixed-mesh result within `2.2e-13`, also with a
+  plain sponge; free heavy plates stay in the lab within `5.2e-14` while their faces shake; the sound of a wall whose
+  support is shaken at the resonance is within 0.08 percent and `1.3e-3` rad of linear theory; without mass and spring the
+  wall is the impedance boundary, bit for bit.
+* A face that turns at the rate `W` (F-1368, [ADR 1452](adr/1452-f1368-registration-spring-wall-on-a-turning-face-and-under-oblique-waves-on-a-moving-mesh.md)):
+  the plate slides along the turning normal and takes the centrifugal force `m W^2 xi`, so the spring acts with `k - m W^2`; with
+  `W^2 > k/m` the plate runs away. Checked: a heavy plate on a turning rod within
+  `2.8e-8` of the closed form, on an oscillating face within `9.8e-6` with order 2.01, and a turning vessel at its
+  equilibrium within `3.8e-4`. An oblique wave at 30 degrees is reflected on a mesh that moves with the gas as at rest,
+  within `6.7e-7`.
+* Sound at a wall that turns (F-1373, [ADR 1464](adr/1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md)): in a
+  ring of gas whose outer plates turn at Mach 0.5, a ring pulse moves the plates as on a mesh at rest with the stiffness
+  `k - m W^2` (within `3.0e-3` on 64 cells around, `2.5e-4` on 256), and modes that run with and against the wall follow
+  linear theory. The gas needs the cells: 64 around the ring gave the mode against the wall 5 percent and 0.07 rad off, with
+  rigid walls nearly as much; 256 gave 0.4 percent and 0.005 rad.
+* The start: a plate of a case starts with the velocity that its face has at the start time, taken from the motion of the
+  mesh within the first step (ADR 1469). A displacement that is not zero at the start takes the plates with it. In the
+  library give that velocity with `set_msd_start_velocity`. Without it the plates start with the mean velocity of the first
+  step; on a mesh that turns at the rate `W` that is `a W^2 dt/2` too slow (`a` the distance of the face from the axis along
+  its normal), and the plates swing from it.
+* Limits: the force of the guide along the face is not given; the displacement is small against the cell; not with layering
+  or remeshing.
+
+## Sponge layer of the compressible solver (F-331, ADR 0237)
 
 A sponge layer is a band of cells in front of a boundary in which the solution is driven back to a reference state, so
 that waves are absorbed before they reach the boundary. It is opt-in (`CompressibleSolver::set_sponge`, `rcfd-fv`
-`sponge.rs`); without it the solver produces the same bits as before. It is reachable from Rust, not yet from a case
-file. Every check with its limit and measured value is in
+`sponge.rs`); without it the solver produces the same bits as before. In a case file it is `sponge_form`, `sponge_thickness`
+and `sponge_reflection` of the boundary behind it ([case-schema.md](case-schema.md), F-330, ADR 1429). Every check with its limit and measured value is in
 [ADR 0237](adr/0237-f331-registration-sponge-layer-of-the-compressible-solver.md).
 
 | Form | What it does | Reflection of a plane wave at the angle theta |
@@ -247,8 +285,9 @@ How to size a layer: choose the thickness `L` (40 cells in the checks; the layer
 wavelength), the exponent 2 and the two-way attenuation `R0` at normal incidence, and take the peak rate from
 `rate_max_for_reflection(L, c, R0, 2.0)` = `3 c ln(1/R0)/(2 L)`. `SpongeLayer` holds the plane, the thickness and the
 profile `rate_max (d/L)^2`; `Sponge::planar(geom, reference, &layer, matched)` builds the rates. With `R0 = 1e-6` the
-matched form leaves `1e-3` of a wave at 60 degrees even in front of a rigid wall. Keep `rate_max dt` well below 2.5 (the
-source is explicit and `max_dt` does not know it; the checks run at 0.10).
+matched form leaves `1e-3` of a wave at 60 degrees even in front of a rigid wall. The
+source is explicit; `max_dt` keeps the step at `1/rate` of the fastest cell or below (`sponge_dt_limit`, ADR 1429; the checks
+run at `rate_max dt` = 0.10, where that does not bind).
 
 Which form: the plain form for a flow that leaves through the layer (it damps vortices as well, and its reference may
 have a velocity) and for waves near normal incidence; the matched form for sound arriving obliquely on a medium at rest.
@@ -319,12 +358,12 @@ What it does not do:
   enough to remove it within one or two periods reflects far more than 1 percent at 45 and 60 degrees. Start with a
   quiet layer or set the memories.
 * Three layers meeting in a corner of a three-dimensional box are not built.
-* As before: reference at rest, explicit source, not together with a mass-spring-damper wall, Cartesian grids only
-  checked; on moving meshes only attached to the mesh (next section).
+* As before: reference at rest, explicit source, Cartesian grids only checked; not reachable from a case file; on moving meshes only attached to the mesh (next section).
 
-### The sponge on a moving mesh (F-341, ADR 0265; library only)
+### The sponge on a moving mesh (F-341, ADR 0265)
 
 By default `step_ale` refuses a sponge, as before. `CompressibleSolver::set_sponge_frame(SpongeFrame::AttachedToMesh)`
+(in a case file `sponge_frame = "mesh"`, F-1354, ADR 1432: the tube of ADR 0265 reflects `9.4e-7` there)
 attaches it to the mesh: the rates (of both layers of a corner) and the memories belong to the cells and move with them,
 and `step_ale` adds the source at the volume of each Runge-Kutta stage, so the damping is consistent with the geometric
 conservation law of the ALE step. The setting is kept across `set_sponge`. Every check with its limit and measured value
@@ -348,14 +387,14 @@ is in [ADR 0265](adr/0265-f341-registration-sponge-layer-on-moving-meshes.md).
   along a matched layer can make it unstable); their `normal` does not rotate with a rotating mesh; one-dimensional and
   two-dimensional checks only.
 
-### A mesh moving along a matched layer, and a rotating mesh (F-407, ADR 0344; library only)
+### A mesh moving along a matched layer, and a rotating mesh (F-407, ADR 0344)
 
 With `AttachedToMesh` the memory of a matched layer is the integral of `p - p_ref` along the path of each cell. When the
 mesh moves along the layer, that memory makes the layer unstable for waves grazing along it. Linear theory gives the
 growth rate `rate M / (2 (1 - M))` when the rate is small against the wave number (ADR 0344 DR2). The one-dimensional
 check grew a grazing pulse to 6 times its amplitude by `t = 1.5`, where the same column at rest stays at 0.30.
 
-`SpongeFrame::AttachedWithLabMemory` keeps the rates attached to the cells but gives the matched forms the memories of the
+`SpongeFrame::AttachedWithLabMemory`, in a case file `sponge_frame = "mesh_lab_memory"`, keeps the rates attached to the cells but gives the matched forms the memories of the
 lab frame: each cell's memory gains `w_c . grad Q` (and likewise `r` and `m` of the shifted form), `w_c` being the
 velocity of the cell centre over the step. On a mesh translating along a planar layer this is exactly the matched layer at
 rest. The plain form has no memory, so both attached frames give it the same bits, and so does a cell that does not move.

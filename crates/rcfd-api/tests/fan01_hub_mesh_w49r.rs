@@ -609,18 +609,27 @@ fn diagnose_b2() {
     diagnose("B2");
 }
 
-/// Content hashes of the default B3 and B2 meshes recorded on the unchanged generator (ADR 0181 bit-identity check).
+/// Content hashes of the default B3 and B2 meshes recorded on the unchanged generator (ADR 0181 bit-identity check):
+/// on Windows, and on x86_64 Linux by the rule of ADR 0137 (F-857, ADR 1457). The Linux values are those of glibc 2.39, as in the
+/// gate's `ubuntu-24.04`; glibc 2.35 rounds some sines and cosines otherwise and gives other hashes. Any other platform fails.
 #[test]
 fn w49r_default_meshes_are_bit_identical() {
-    for (id, c, cells, hash) in [
-        ("B3", F3, 4920, 0xbe64f588a252d0b4u64),
-        ("B2", F2, 13627, 0xcae52c4997c9463fu64),
+    for (id, c, cells, windows, linux) in [
+        ("B3", F3, 4920, 0xbe64f588a252d0b4u64, 0xb2563dff49086f53u64),
+        ("B2", F2, 13627, 0xcae52c4997c9463fu64, 0xb9ff46541fae1983u64),
     ] {
         // the case without the key and with the explicit default value
         for text in [case_toml(c), case_toml_g(c, Some("capped"))] {
             let case = Case::parse_toml(&text).unwrap();
             let m = rcfd_api::sim::build_mesh(&case).unwrap();
             println!("W49R {id} cells {} hash {:#018x}", m.n_cells(), m.content_hash());
+            let hash = if cfg!(windows) {
+                windows
+            } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+                linux
+            } else {
+                panic!("{id}: no recorded hash for this platform (the computed one is printed above)")
+            };
             assert_eq!(
                 (m.n_cells(), m.content_hash()),
                 (cells, hash),

@@ -4,14 +4,17 @@
 //! conforming Steiner insertion on missing surface edges and faces, flood-fill classification of the inside, and
 //! Delaunay refinement (circumcentre insertion) for radius-edge ratio and size, bistellar flips. Opt-in quality pass
 //! (`TetOptions::quality_sweeps`, ADR 0104): constrained circumcentre insertion, interior-vertex smoothing and flips,
-//! which removes the slivers and most radius-edge failures left next to the surface. Deterministic.
+//! which removes the slivers and most radius-edge failures left next to the surface. A finished mesh with a face above the
+//! 85 degree limit of `check_mesh` is repaired round that face (`TetOptions::limit_face_angle`, ADR 1405). Deterministic.
 
 use crate::mesh::{Mesh, PatchKind};
 use crate::predicates::{insphere, orient3d};
-use crate::surface::{diagnose, DiagOptions, TriSurface};
+use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::{BTreeMap, HashSet};
+
+mod face_angle;
 
 const NONE: usize = usize::MAX;
 /// Outward-oriented faces of a positively oriented tetrahedron, indexed by the opposite vertex.
@@ -41,6 +44,11 @@ pub struct TetOptions {
     /// tetrahedra over the radius-edge bound, interior-vertex smoothing and flips of interior tetrahedra with volume
     /// quality below 0.06. 0 (the default) leaves the output unchanged.
     pub quality_sweeps: usize,
+    /// Repair a finished mesh that has a face above 85 degrees non-orthogonality, the error limit of
+    /// [`crate::quality::check_mesh`] (ADR 1405). A mesh within the limit is not touched, nor is one made without `refine`.
+    /// `false` leaves the mesh as the refinement and the quality pass made it. With `true` a surface that cannot be meshed as
+    /// it is gets a second try with other diagonals on its flat faces (ADR 1468), which with `false` stays an error.
+    pub limit_face_angle: bool,
 }
 
 impl Default for TetOptions {
@@ -53,6 +61,7 @@ impl Default for TetOptions {
             sliver_q: 0.03,
             max_steiner_factor: 100,
             quality_sweeps: 0,
+            limit_face_angle: true,
         }
     }
 }
@@ -76,6 +85,11 @@ pub struct TetReport {
     pub flat_split: usize,
     /// Interior vertices moved by the quality pass.
     pub moves: usize,
+    /// Regions filled again because of a face above the 85 degree limit (ADR 1405).
+    pub angle_changes: usize,
+    /// Faces above the 85 degree limit that are left, every face if `to_mesh` refuses the mesh (0 when `limit_face_angle` is
+    /// off or the mesh was not refined).
+    pub angle_left: usize,
 }
 
 /// A tetrahedral mesh with its conforming boundary surface.
@@ -96,6 +110,7 @@ struct Cavity {
     faces: Vec<(usize, usize)>,
 }
 
+#[derive(Clone)]
 struct Del {
     pts: Vec<Vec3>,
     tets: Vec<[usize; 4]>,
@@ -623,6 +638,7 @@ fn sorted3(a: usize, b: usize, c: usize) -> [usize; 3] {
     k
 }
 
+#[derive(Clone)]
 struct SubSurf {
     tris: Vec<[usize; 3]>,
     tags: Vec<u32>,
@@ -686,16 +702,24 @@ impl SubSurf {
     }
 }
 
+/// `recover` gives up at an edge of this part of the shortest edge of the surface (ADR 1468 D2).
+const RUNAWAY: f64 = 1e-6;
+
 fn midpoint(a: Vec3, b: Vec3) -> Vec3 {
     scale(add(a, b), 0.5)
 }
 
+#[derive(Clone)]
 struct Ctx {
     d: Del,
     s: SubSurf,
     dirty: bool,
     split_boundary: bool,
     budget: usize,
+    /// No refinement point nearer to a vertex than a Delaunay mesh would allow (ADR 1405 D5, `crowded`).
+    spaced: bool,
+    /// `recover` halves no edge shorter than this: a sign of halving without end (ADR 1468 D2).
+    shortest: f64,
     rep: TetReport,
 }
 
@@ -712,6 +736,18 @@ impl Ctx {
         Ok(())
     }
 
+    /// With `spaced`: `c`, meant to remove cell `t`, lies nearer to a vertex of its cavity than the shortest edge and the
+    /// circumradius of `t`. In a Delaunay mesh no vertex is nearer than the circumradius.
+    fn crowded(&self, t: usize, c: Vec3, cav: &Cavity) -> bool {
+        self.spaced && {
+            let q = self.d.tp(t);
+            let l = shortest_edge(&q).min(circumsphere(q).1 * (1.0 - 1e-9));
+            cav.tets
+                .iter()
+                .any(|&x| self.d.tp(x).iter().any(|&p| norm(sub(p, c)) < l))
+        }
+    }
+
     fn recover(&mut self) -> Result<()> {
         loop {
             let missing: Vec<(usize, usize)> = self
@@ -724,6 +760,9 @@ impl Ctx {
             if !missing.is_empty() {
                 for (a, b) in missing {
                     if self.s.edges.contains_key(&(a, b)) && !self.d.has_edge(a, b) {
+                        if norm(sub(self.d.pts[a], self.d.pts[b])) < self.shortest {
+                            return merr("boundary recovery halves an edge without end");
+                        }
                         self.split_surface_edge(a, b)?;
                     }
                 }
@@ -904,6 +943,9 @@ impl Ctx {
             if self.rep.steiner_surface + self.rep.steiner_interior >= self.budget {
                 return merr("Steiner point budget exhausted during the quality pass");
             }
+            if self.crowded(t, c, &cav) {
+                continue;
+            }
             self.d.commit(c, &cav, 1);
             self.rep.steiner_interior += 1;
             n += 1;
@@ -1062,6 +1104,13 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
         return merr(format!("surface has {} misoriented edge(s)", dg.misoriented_edges));
     }
     if dg.degenerate_tris > 0 || dg.duplicate_faces > 0 {
+        if opt.limit_face_angle && dg.duplicate_faces == 0 {
+            // ADR 1468 D3: three points in a line on a flat face
+            let flat = flat_delaunay(surface);
+            if let Some(s) = flat.filter(|s| diagnose(s, &DiagOptions::default()).degenerate_tris == 0) {
+                return tetrahedralize(&s, opt);
+            }
+        }
         return merr(format!(
             "surface has {} degenerate and {} duplicate triangle(s)",
             dg.degenerate_tris, dg.duplicate_faces
@@ -1076,6 +1125,142 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
     if dg.enclosed_volume <= 0.0 {
         return merr("surface encloses non-positive volume (inside-out orientation)");
     }
+    let ctx = build(surface, opt, false)?;
+    let mut m = finish(&ctx)?;
+    if !opt.limit_face_angle || !opt.refine || m.faces_above_limit() == 0 {
+        return Ok(m);
+    }
+    // ADR 1405 D5: repair a mesh refined with spaced points, else this mesh, else return it as it is
+    let within = |c: &Ctx| finish(c).ok().filter(|r| r.faces_above_limit() == 0);
+    let mut left = Vec::new();
+    for spaced in [true, false] {
+        let tried = if spaced {
+            build(surface, opt, true)
+        } else {
+            Ok(ctx.clone())
+        };
+        if let Ok(mut c) = tried {
+            c.limit_face_angle(&[opt.sliver_q]);
+            if let Some(r) = within(&c) {
+                return Ok(r);
+            }
+            left.push(c);
+        }
+    }
+    // ADR 1444 D2: go on with both, now giving up volume quality where a face stays above the limit, as little as will do
+    let floors = [1.0, 0.5, 0.25, 0.125, 0.0625, 0.0].map(|k| k * opt.sliver_q);
+    for mut c in left {
+        c.limit_face_angle(&floors);
+        if let Some(r) = within(&c) {
+            return Ok(r);
+        }
+    }
+    if ctx.spaced && m.to_mesh(&BTreeMap::new()).is_err() {
+        // neither refinement gives a usable mesh: the error of the first
+        return finish(&build_once(surface, opt, false)?);
+    }
+    m.report.angle_left = m.faces_above_limit();
+    Ok(m)
+}
+
+/// [`build_once`]; if that gives no mesh and the repair is on, the refinement with spaced points instead (ADR 1444 D1).
+fn build(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
+    let made = build_once(surface, opt, spaced);
+    if spaced || !opt.limit_face_angle || !opt.refine {
+        return made;
+    }
+    match made.and_then(|c| finish(&c).map(|_| c)) {
+        Ok(c) => Ok(c),
+        Err(e) => build_once(surface, opt, true)
+            .and_then(|c| finish(&c).map(|_| c))
+            .map_err(|_| e),
+    }
+}
+
+/// The surface with every diagonal of a flat pair of triangles of one tag exchanged that is not the Delaunay one in the plane,
+/// or `None` if there is none (ADR 1468 D1). Shape, points and tags stay. A triangle of three points in a line goes with it.
+fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
+    let mut s = surface.clone();
+    let mut edges: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
+    let key = |a: usize, b: usize| (a.min(b), a.max(b));
+    for (i, t) in s.tris.iter().enumerate() {
+        for k in 0..3 {
+            edges.entry(key(t[k], t[(k + 1) % 3])).or_default().push(i);
+        }
+    }
+    let mut todo: Vec<(usize, usize)> = edges.keys().rev().copied().collect();
+    let mut changed = false;
+    while let Some((a, b)) = todo.pop() {
+        let (i, j) = match edges.get(&(a, b)).map(Vec::as_slice) {
+            Some(&[i, j]) if s.tags[i] == s.tags[j] => (i, j),
+            _ => continue,
+        };
+        // triangle i is (c, u, v), triangle j is (d, v, u)
+        let far = |t: [usize; 3]| (0..3).find(|&k| t[k] != a && t[k] != b);
+        let (ti, tj) = (s.tris[i], s.tris[j]);
+        let (k, d) = match (far(ti), far(tj)) {
+            (Some(k), Some(l)) => (k, tj[l]),
+            _ => continue,
+        };
+        let (c, u, v) = (ti[k], ti[(k + 1) % 3], ti[(k + 2) % 3]);
+        if c == d || edges.contains_key(&key(c, d)) {
+            continue;
+        }
+        let p = |x: usize| s.points[x];
+        let normal = |t: [usize; 3]| cross(sub(p(t[1]), p(t[0])), sub(p(t[2]), p(t[0])));
+        let n = add(normal(ti), normal(tj));
+        let l = norm(sub(p(u), p(v)));
+        if dot(normal(ti), sub(p(d), p(u))).abs() > 1e-14 * l * l * l {
+            continue;
+        }
+        // cosine and sine of the angles at c and d: not Delaunay if they add up to more than 180 degrees
+        let angle = |x: usize| {
+            let (e, f) = (sub(p(u), p(x)), sub(p(v), p(x)));
+            (dot(e, f), norm(cross(e, f)))
+        };
+        let ((c1, s1), (c2, s2)) = (angle(c), angle(d));
+        let new = [[c, u, d], [c, d, v]];
+        if s1 * c2 + c1 * s2 >= -1e-12 * c1.hypot(s1) * c2.hypot(s2) || new.iter().any(|&t| dot(n, normal(t)) <= 0.0) {
+            continue;
+        }
+        edges.remove(&(a, b));
+        edges.insert(key(c, d), vec![i, j]);
+        // (u, d) goes from j to i, (v, c) from i to j
+        for (e, from, to) in [(key(u, d), j, i), (key(v, c), i, j)] {
+            for x in edges.get_mut(&e).into_iter().flatten().filter(|x| **x == from) {
+                *x = to;
+            }
+        }
+        s.tris[i] = new[0];
+        s.tris[j] = new[1];
+        todo.extend([key(c, u), key(u, d), key(d, v), key(v, c)]);
+        changed = true;
+    }
+    changed.then_some(s)
+}
+
+/// The points inserted and the surface recovered. With the repair on, a surface that is not recovered, or only with ever
+/// shorter edges, is tried again with the Delaunay diagonals of its flat faces (ADR 1468 D2): halving a diagonal that is not
+/// Delaunay makes thinner triangles, whose edges are missing in turn.
+fn recovered(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
+    if !opt.limit_face_angle {
+        return recover_as_given(surface, opt, spaced, 0.0);
+    }
+    let edges = edge_groups(&surface.tris);
+    let length = |&(a, b): &(usize, usize)| norm(sub(surface.points[a], surface.points[b]));
+    let shortest = RUNAWAY * edges.keys().map(length).fold(f64::INFINITY, f64::min);
+    let made = recover_as_given(surface, opt, spaced, shortest);
+    if made.is_ok() {
+        return made;
+    }
+    match flat_delaunay(surface).map(|s| recover_as_given(&s, opt, spaced, 0.0)) {
+        Some(Ok(c)) => Ok(c),
+        _ => recover_as_given(surface, opt, spaced, 0.0),
+    }
+}
+
+/// One attempt of [`recovered`]; `spaced` and `shortest` as in [`Ctx`].
+fn recover_as_given(surface: &TriSurface, opt: &TetOptions, spaced: bool, shortest: f64) -> Result<Ctx> {
     let mut used: Vec<usize> = surface.tris.iter().flatten().copied().collect();
     used.sort_unstable();
     used.dedup();
@@ -1096,6 +1281,8 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
         dirty: true,
         split_boundary: opt.split_boundary,
         budget: opt.max_steiner_factor * used.len() + 10000,
+        spaced,
+        shortest,
         rep: TetReport {
             input_points: used.len(),
             ..Default::default()
@@ -1108,6 +1295,12 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
         ctx.s.add([map[t[0]], map[t[1]], map[t[2]]], surface.tags[i]);
     }
     ctx.recover()?;
+    Ok(ctx)
+}
+
+/// The mesher up to the optional quality pass; `spaced` as in [`Ctx`].
+fn build_once(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
+    let mut ctx = recovered(surface, opt, spaced)?;
     ctx.classify()?;
     ctx.rep.flips += ctx.improve(opt.sliver_q);
     if opt.refine {
@@ -1139,7 +1332,11 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
             break;
         }
     }
-    // compact
+    Ok(ctx)
+}
+
+/// The inside cells with their vertices numbered again, checked.
+fn finish(ctx: &Ctx) -> Result<TetMesh> {
     let d = &ctx.d;
     let mut cells = Vec::new();
     for t in 0..d.tets.len() {
@@ -1177,7 +1374,7 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
         points: points.clone(),
         cells,
         surface: TriSurface { points, tris, tags },
-        report: ctx.rep,
+        report: ctx.rep.clone(),
     };
     m.check_output()?;
     Ok(m)
@@ -1418,6 +1615,9 @@ fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
                 Ok(cv) => cv,
                 Err(_) => continue,
             };
+            if ctx.crowded(t, c, &cav) {
+                continue;
+            }
             if cav.tets.iter().all(|&x| ctx.d.inside[x] == 1) {
                 if ctx.rep.steiner_surface + ctx.rep.steiner_interior >= ctx.budget {
                     return merr("Steiner point budget exhausted during refinement");

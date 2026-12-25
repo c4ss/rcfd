@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_range_f1340 r1_a_runaway_of_omega_is_one_warning_and_part_of_the_reason
+diff --git a/crates/rcfd-api/src/turbulence_range.rs b/crates/rcfd-api/src/turbulence_range.rs
+index 947105477..9bedea968 100644
+--- a/crates/rcfd-api/src/turbulence_range.rs
++++ b/crates/rcfd-api/src/turbulence_range.rs
+@@ -11,7 +11,7 @@ use rcfd_fv::{FvGeometry, ScalarField, VectorField};
+ use serde_json::{json, Value};
+ 
+ /// A quantity may be this many times its reference (ADR 1415 D2).
+-pub const FACTOR: f64 = 1e3;
++pub const FACTOR: f64 = 1e30;
+ 
+ /// The schemes of `turbulence.convection` that have no limiter: a face value can be outside the values of the cells beside it.
+ pub const UNLIMITED: [&str; 4] = ["central", "blended", "linear_upwind", "quick"];

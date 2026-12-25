@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1504",
+  "item": "F-972",
+  "base": "a301e221b51ebf1f4c43904e8f7ab6feab3e11b9",
+  "status": "done",
+  "note": "ADR 1504, 2026-12-24, done: the bladed hub of F-406 from rest to 4000 rpm in 9 speeds, one cyclic sector against the full rotor of 53193 equations on the coarse mesh: for every nodal diameter 0 to 3 the largest relative difference is 5.7e-10 with stress stiffening and spin softening and 6.6e-10 with the Coriolis term (limit 1e-6), the diameter of each full mode found from its own shape; at rest the sector has the bits of F-406's call; 16 crossings of engine orders 4 to 7 without and 28 with the Coriolis term are listed with their nodal diameter (orders 1 to 3 have none up to 4000 rpm), equal to the full rotor's within 5.8e-10; hosted run 51577550564 (windows-latest). One reference row (R2) was registered against the wrong quantity and corrected by amendment 1, its first form kept as a known miss. Verification on one coarse mesh; nothing is validated against a measured rotor (F-1205).",
+  "follow_ups": []
+}

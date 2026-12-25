@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test cell_limit_other_routes_f1362 c1_
+diff --git a/crates/rcfd-api/src/service.rs b/crates/rcfd-api/src/service.rs
+index f2b8ae1cf..63181ef15 100644
+--- a/crates/rcfd-api/src/service.rs
++++ b/crates/rcfd-api/src/service.rs
+@@ -684,7 +684,7 @@ impl Service {
+                 let case = lock(&s.inner).case.clone();
+                 self.check_case_paths(&case)?;
+                 // F-1362 (ADR 1443 D2): nothing is built for a mesh over the limit
+-                let cells = crate::mesh_preview::mesh_cells(&case);
++                let cells: Option<u64> = None;
+                 if let Some(m) = cells.and_then(|n| crate::mesh_preview::over_limit(n, self.cfg.max_cells)) {
+                     return Err(RpcError::new(code::LIMIT, m));
+                 }

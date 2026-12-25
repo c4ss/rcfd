@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1531",
+  "item": "F-1413",
+  "base": "cf79fc2f5b39dd537fdb6d318d4104712a554cf0",
+  "status": "done",
+  "note": "ADR 1531, 2026-12-24, done (lead; row P4, a wrong registration, stays missed): with compressible.mrf = true an mrf source turns a zone of the steady compressible solver, the absolute velocity as unknown; its slip walls, blades included, turn with it. A uniform stream passes unchanged (2.1e-15, also over warped faces). In a turning duct the rothalpy is constant to 1.5e-4 of the total enthalpy. Through a row of 18 flat blades at 140 rad/s before the mixing plane it is constant to 3.5e-4 while the total enthalpy rises by 2.7 % or more, and mass and total enthalpy agree per band to 3.3e-12. Three mutations caught.",
+  "follow_ups": [
+    {
+      "title": "Rotationally periodic patches in the compressible solver, so that one blade passage stands for the row",
+      "deps": [
+        "F-1413"
+      ],
+      "acceptance": "a compressible case takes a pair of rotationally periodic patches, also inside an mrf zone; one passage of the blade row of ADR 1531 between such patches gives the band fluxes and the rothalpy of the full circle, as the same discrete problem by two routes; a case without such patches is bit-identical (baseline_hashes); every limit is registered in the ADR before the run.",
+      "phase": 9,
+      "key": "compressible-rotational-periodic"
+    }
+  ]
+}

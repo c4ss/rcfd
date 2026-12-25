@@ -16,6 +16,7 @@
 
 use crate::measures::{compute_measures, REPORT_INF};
 use crate::mesh::Mesh;
+use rcfd_core::cancel;
 use rcfd_core::vec3;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -181,6 +182,7 @@ pub fn compute_metrics(mesh: &Mesh) -> Metrics {
     let mut skew = Vec::with_capacity(nf);
     let mut vr = Vec::with_capacity(ni);
     for f in 0..nf {
+        cancel::step(f);
         let o = mesh.owner()[f];
         let n_hat = vec3::unit(sfs[f]);
         let (d, base) = if f < ni {
@@ -223,6 +225,7 @@ pub fn compute_metrics(mesh: &Mesh) -> Metrics {
     let mut ar = Vec::with_capacity(mesh.n_cells());
     let pts = mesh.points();
     for c in 0..mesh.n_cells() {
+        cancel::step(c);
         let mut lo = f64::INFINITY;
         let mut hi = 0.0f64;
         for &f in mesh.cell_faces(c) {
@@ -279,8 +282,10 @@ pub fn check_mesh_with(mesh: &Mesh, th: &Thresholds) -> QualityReport {
     }
     if r.max_non_orthogonality > th.non_orthogonality_error {
         r.errors.push(format!(
-            "max non-orthogonality {:.1} deg exceeds {:.1}",
-            r.max_non_orthogonality, th.non_orthogonality_error
+            "max non-orthogonality {:.1} deg exceeds {:.1}: {}",
+            r.max_non_orthogonality,
+            th.non_orthogonality_error,
+            worst_face(mesh, &m.non_orthogonality)
         ));
     } else if r.max_non_orthogonality > th.non_orthogonality_warn {
         let n = m
@@ -312,6 +317,23 @@ pub fn check_mesh_with(mesh: &Mesh, th: &Thresholds) -> QualityReport {
         ));
     }
     r
+}
+
+/// The face with the largest of `values` (the first of equals): its number, its cells or patch, its centre (ADR 1405).
+fn worst_face(mesh: &Mesh, values: &[f64]) -> String {
+    let f = (0..values.len()).fold(0, |w, f| if values[f] > values[w] { f } else { w });
+    let o = mesh.owner()[f];
+    let place = if f < mesh.n_internal_faces() {
+        format!("between cells {o} and {}", mesh.neighbour()[f])
+    } else {
+        let patch = mesh.patches().iter().find(|p| p.faces().contains(&f));
+        format!("of cell {o} on patch {}", patch.map_or("none", |p| p.name.as_str()))
+    };
+    let c = mesh.face_centres()[f];
+    format!(
+        "the worst is face {f} {place}, centre ({:.6e}, {:.6e}, {:.6e})",
+        c[0], c[1], c[2]
+    )
 }
 
 fn cap(v: f64) -> f64 {
@@ -375,6 +397,7 @@ fn poor_mesh_report(mesh: &Mesh, th: &Thresholds, r: &mut QualityReport) {
         ),
     ];
     for (name, element, values, limit, upper) in specs {
+        cancel::point();
         let mut bad: Vec<(f64, usize)> = values
             .iter()
             .enumerate()

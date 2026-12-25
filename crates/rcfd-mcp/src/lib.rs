@@ -16,6 +16,7 @@ pub mod project;
 mod solid;
 
 use policy::{Access, Policy, ToolCall};
+use rcfd_api::requests::{self, Requests};
 use rcfd_api::service::{RpcError, Service};
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Write};
@@ -78,6 +79,30 @@ fn sess() -> Value {
 
 pub(crate) fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
+}
+
+/// The argument `design_ledger` of `design_run_study`, `design_evaluate` and `design_record` (F-1302, ADR 1376 D1).
+fn study_ledger_arg() -> Value {
+    let mut v = obj(
+        json!({
+            "file": {"type": "string", "description": "ledger file inside the sandbox, created on first use, e.g. fan/ledger.jsonl"},
+            "param_units": {"type": "object", "description": "{parameter: unit} for every parameter; unit \"1\" for dimensionless"},
+            "metric_units": {"type": "object", "description": "{metric: unit} for every report of the base case and every recorded metric"},
+            "recorded": obj(
+                json!({
+                    "evaluator": {"type": "string"},
+                    "evaluator_version": {"type": "string"},
+                    "fidelity": {"type": "string", "enum": ["analytic", "reduced_order", "cfd"]}
+                }),
+                &["evaluator", "evaluator_version", "fidelity"],
+            )
+        }),
+        &["file", "param_units", "metric_units"],
+    );
+    v["properties"]["recorded"]["description"] =
+        json!("what computed the metrics given to design_record; needed when the study has such records");
+    v["description"] = json!("also log every evaluation of the study, earlier ones included, in this design ledger");
+    v
 }
 
 fn tools() -> Vec<Tool> {
@@ -255,7 +280,7 @@ fn tools() -> Vec<Tool> {
                         "max_steps": {"type": "integer", "minimum": 1},
                         "max_elapsed_s": {"type": "number", "minimum": 0.0},
                         "stop_file": {"type": "string"},
-                        "continue_from": {"type": "string", "description": "checkpoint file (steady SIMPLE/SIMPLEC without turbulence)"},
+                        "continue_from": {"type": "string", "description": "checkpoint file (steady or transient, laminar, k_epsilon or k_omega_sst)"},
                         "interpolate_case": {"type": "string", "description": "case file of the source mesh; with interpolate_checkpoint, initialise from that solution (F-115)"},
                         "interpolate_checkpoint": {"type": "string", "description": "checkpoint written for the source case"},
                         "interpolate_mode": {"type": "string", "enum": ["nonconservative", "conservative"]},
@@ -351,7 +376,7 @@ fn tools() -> Vec<Tool> {
             access: Access::WriteFiles,
             schema: || {
                 obj(
-                    json!({"dir": {"type": "string"}, "max_evaluations": {"type": "integer", "minimum": 1}}),
+                    json!({"dir": {"type": "string"}, "max_evaluations": {"type": "integer", "minimum": 1}, "design_ledger": study_ledger_arg()}),
                     &["dir"],
                 )
             },
@@ -360,7 +385,7 @@ fn tools() -> Vec<Tool> {
             name: "design_evaluate",
             description: "Evaluate one candidate of a study (all its operating conditions) with the case solver and store the result; a candidate already in the store is returned without running.",
             access: Access::WriteFiles,
-            schema: || obj(json!({"dir": {"type": "string"}, "params": {"type": "object", "description": "{parameter name: value}"}}), &["dir", "params"]),
+            schema: || obj(json!({"dir": {"type": "string"}, "params": {"type": "object", "description": "{parameter name: value}"}, "design_ledger": study_ledger_arg()}), &["dir", "params"]),
         },
         Tool {
             name: "design_record",
@@ -374,7 +399,8 @@ fn tools() -> Vec<Tool> {
                         "metrics": {"type": "object"},
                         "conditions": {"type": "array", "items": {"type": "object"}},
                         "ok": {"type": "boolean"},
-                        "note": {"type": "string"}
+                        "note": {"type": "string"},
+                        "design_ledger": study_ledger_arg()
                     }),
                     &["dir", "params"],
                 )
@@ -695,7 +721,8 @@ impl McpServer {
     /// [`SESSION_ONLY`] are then neither listed nor callable (ADR 0195 P1), and those of [`PROJECT_EXECUTE`] have the class
     /// `execute` (ADR 0196 B). Without this call the tool list and every answer are those of a server without a project.
     pub fn with_project(mut self, project: project::ProjectTools) -> Self {
-        self.project = Some(project);
+        // ADR 1448 D3: the project tools have the server's cell limit
+        self.project = Some(project.with_max_cells(self.svc.config().max_cells));
         self
     }
 
@@ -803,6 +830,15 @@ impl McpServer {
         };
         if let Err(denied) = self.policy.authorize(&call) {
             return Ok(error_result(&denied));
+        }
+        // ADR 1370 D5: a tool outside the project's changes the session or files as it goes, so its write counts as begun;
+        // a project tool is cancellable until its first write, and so is `solid_run` (ADR 1416 D4); a cancelled
+        // `run_headless` ends at its next step (ADR 1434 D2)
+        let of_project = || self.project.is_some() && project::tools().iter().any(|t| t.name == name);
+        if name == "run_headless" {
+            rcfd_api::cancel::by_steps();
+        } else if tool.access != Access::Read && name != "solid_run" && !of_project() {
+            rcfd_api::cancel::begin_write();
         }
         Ok(match self.dispatch(tool.name, args) {
             Ok(v) => v,
@@ -1113,6 +1149,32 @@ impl McpServer {
             other => return Some(fail(-32601, format!("unknown method '{other}'"))),
         };
         Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+    }
+
+    /// [`McpServer::serve`] for a client that can cancel a request with `notifications/cancelled` (F-1281, ADR 1370): a
+    /// cancelled request gets no answer, unless its write has already begun. The answers and their order are those of
+    /// `serve`.
+    pub fn serve_cancellable(
+        &self,
+        reader: impl std::io::Read + Send + 'static,
+        mut writer: impl Write,
+    ) -> std::io::Result<()> {
+        let requests = Requests::read(reader, requests::MCP);
+        while let Some(request) = requests.take() {
+            let request = request?;
+            let resp = match &request.message {
+                Ok(req) => requests.work(&request, || self.handle(req)).flatten(),
+                Err(e) => Some(
+                    json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": format!("parse error: {e}")}}),
+                ),
+            };
+            if let Some(r) = resp {
+                writeln!(writer, "{r}")?;
+                writer.flush()?;
+            }
+        }
+        self.svc.shutdown();
+        Ok(())
     }
 
     /// Serve newline-delimited JSON-RPC until the reader closes.

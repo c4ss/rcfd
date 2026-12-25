@@ -8,9 +8,10 @@
 //! `turbulence.model = "plugin"`, `turbulence.plugin = "<key>"`.
 
 use crate::eddy::{patch_faces, SeamDiffusivity};
-use crate::kepsilon::{KEpsilon, KEpsilonVariant, WallFunction, WallTreatment};
+use crate::kepsilon::{KEpsilon, KEpsilonVariant, WallEpsilonRows, WallFunction, WallTreatment};
 use crate::les::{sgs_infos, AlgebraicSgs, SgsKind, A_PLUS_SGS, CS_DEFAULT, CW_DEFAULT};
-use crate::sa::{DesDelta, DesMode, SLimiter, SaWallMode, SpalartAllmaras};
+use crate::restart::RestartState;
+use crate::sa::{DesDelta, DesMode, SLimiter, SaDestruction, SaWallMode, SpalartAllmaras};
 use crate::sst::{KOmegaSst, SstVariant, SstWallMode};
 use crate::wall::Roughness;
 use crate::zeroeq::{mixing_length_infos, MixingLengthModel, MixingProfile, A_PLUS_ML};
@@ -138,6 +139,12 @@ pub trait TurbulenceModel: Send {
     fn key(&self) -> &str;
     /// One sweep on the velocity `u` and flux `phi`; returns the largest relative change of the eddy viscosity.
     fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64;
+    /// Whether the model wants [`TurbulenceModel::set_wall_driving`] before every sweep (F-1280, ADR 1481).
+    fn needs_wall_driving(&self) -> bool {
+        false
+    }
+    /// The kinematic pressure and the body acceleration of the cells, for a wall treatment that takes the pressure gradient.
+    fn set_wall_driving(&mut self, _p: &ScalarField, _body: Option<&[rcfd_core::vec3::Vec3]>) {}
     /// Effective face viscosity `nu + nu_t` for the momentum equation.
     fn nu_face(&self) -> Vec<f64>;
     /// Eddy viscosity of the cells.
@@ -198,6 +205,15 @@ pub trait TurbulenceModel: Send {
     /// default): the model has none.
     fn duplicate(&self) -> Option<Box<dyn TurbulenceModel>> {
         None
+    }
+    /// The state that a run continued from a restart file needs for the bits of the uninterrupted run (F-1314, ADR 1383 D1).
+    /// `None` (the default): the model hands over none, and its runs write no restart file.
+    fn restart_state(&self) -> Option<RestartState> {
+        None
+    }
+    /// Take the state of [`TurbulenceModel::restart_state`]. Everything is checked before anything is changed.
+    fn restore_state(&mut self, _state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        Err(format!("the turbulence model '{}' takes no restart state", self.key()))
     }
     /// Explicit momentum source (acceleration per cell, ADR 0032) that a closure adds beyond the eddy viscosity, for
     /// example the divergence of the Reynolds stress of a stress-transport model; `None` for eddy-viscosity models.
@@ -265,6 +281,12 @@ impl KEpsilonModel {
 }
 
 impl TurbulenceModel for KEpsilonModel {
+    fn restart_state(&self) -> Option<RestartState> {
+        Some(self.m.restart_state())
+    }
+    fn restore_state(&mut self, state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        self.m.restore_state(state)
+    }
     fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
         self.m.gradient = opts;
         Ok(())
@@ -282,6 +304,18 @@ impl TurbulenceModel for KEpsilonModel {
             "periodic_diffusivity" => {
                 let mode = crate::eddy::seam_mode(value)?;
                 self.m.set_periodic_diffusivity(mode).map_err(|e| e.to_string())
+            }
+            "wall_epsilon_rows" => {
+                self.m.wall_epsilon_rows = match value {
+                    "penalty" => WallEpsilonRows::Penalty,
+                    "exact" => WallEpsilonRows::Exact,
+                    v => {
+                        return Err(format!(
+                            "'{v}' is not a valid value of the option 'wall_epsilon_rows' (penalty or exact)"
+                        ))
+                    }
+                };
+                Ok(())
             }
             "wall_nut_law" => {
                 let law = match value {
@@ -309,6 +343,12 @@ impl TurbulenceModel for KEpsilonModel {
     }
     fn key(&self) -> &str {
         "k_epsilon"
+    }
+    fn needs_wall_driving(&self) -> bool {
+        self.m.wall_function == WallFunction::NonEquilibrium
+    }
+    fn set_wall_driving(&mut self, p: &ScalarField, body: Option<&[rcfd_core::vec3::Vec3]>) {
+        self.m.set_wall_driving(p, body)
     }
     fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
         self.m.update(u, phi)
@@ -493,6 +533,12 @@ impl SstModel {
 }
 
 impl TurbulenceModel for SstModel {
+    fn restart_state(&self) -> Option<RestartState> {
+        Some(self.m.restart_state())
+    }
+    fn restore_state(&mut self, state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        self.m.restore_state(state)
+    }
     fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
         self.m.gradient = opts;
         Ok(())
@@ -584,13 +630,17 @@ impl TurbulenceModel for SstModel {
     }
     /// `periodic_diffusivity` = `owner` | `pair` (F-295, ADR 0205 D3) and `linear_tolerance`, the relative tolerance of the k
     /// and omega solves (ADR 1273 D9), and `periodic_partner` = `lagged` | `new_level`, the value k and omega take across the
-    /// periodic seams (F-1252, ADR 1302); any other option is refused as by every model.
+    /// periodic seams (F-1252, ADR 1302), and `periodic_scheme` = `central` | `internal` (F-1322, ADR 1394); any other option is
+    /// refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         if name == "linear_tolerance" {
             return self.m.set_linear_tolerance(value);
         }
         if name == "periodic_partner" {
             return self.m.set_periodic_partner(value);
+        }
+        if name == "periodic_scheme" {
+            return self.m.set_periodic_scheme(value);
         }
         if name != "periodic_diffusivity" {
             return Err(format!("the model '{}' has no option '{name}'", self.key()));
@@ -813,6 +863,8 @@ impl TurbulenceModel for SpalartAllmaras {
             return self.set_periodic_diffusivity(mode).map_err(|e| e.to_string());
         }
         match (name, value) {
+            ("destruction", "lagged") => self.destruction = SaDestruction::Lagged,
+            ("destruction", "newton") => self.destruction = SaDestruction::Newton,
             ("des", "off") => self.des = DesMode::Off,
             ("des", "des") => self.des = DesMode::Des,
             ("des", "ddes") => self.des = DesMode::Ddes,
@@ -825,7 +877,9 @@ impl TurbulenceModel for SpalartAllmaras {
                 }
                 self.c_des = x;
             }
-            ("des" | "des_delta", v) => return Err(format!("'{v}' is not a valid value of the option '{name}'")),
+            ("des" | "des_delta" | "destruction", v) => {
+                return Err(format!("'{v}' is not a valid value of the option '{name}'"))
+            }
             _ => return Err(format!("the model 'spalart_allmaras' has no option '{name}'")),
         }
         self.delta_cache = None;

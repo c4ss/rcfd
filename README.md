@@ -43,7 +43,7 @@ Each milestone tracks the roadmap items needed to set up, run and trust a named 
 | Vortex shedding behind a cylinder (Re 100, St & C<sub>D</sub>) | 92% | **Met** |
 | Aerofoil lift (NACA 0012, Re 6×10⁶) | 92% | Not met *(lift curve met; SST/wall-treatment clauses open)* |
 | Turbulent backward-facing step (Driver & Seegmiller) | 88% | Not met |
-| Structure & vibration of a fan rotor | 86% | Not met *(not yet validated against measured blades)* |
+| Structure & vibration of a fan rotor | 85% | Not met *(not yet validated against measured blades)* |
 | Turbulent flat plate skin friction (NASA TMR) | 83% | Not met |
 | Assistant-driven fan design (FAN-01) | 74% | Not met *(steady MRF stalls / under-predicts pressure rise)* |
 

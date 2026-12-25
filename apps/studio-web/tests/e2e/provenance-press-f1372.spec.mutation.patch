@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/provenance-press-f1372.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/provenance/Provenance.tsx b/apps/studio-web/src/renderer/provenance/Provenance.tsx
+index 51bdc2d19..7396a6f09 100644
+--- a/apps/studio-web/src/renderer/provenance/Provenance.tsx
++++ b/apps/studio-web/src/renderer/provenance/Provenance.tsx
+@@ -235,7 +235,7 @@ export function Provenance({ children, tabStop = true, className, ...rest }: Pro
+           aria-haspopup="dialog"
+           aria-expanded={open}
+           data-provenance-trigger=""
+-          onClick={() => openPressed(entry)}
++          onClick={() => (tabStop ? entry.open() : openPressed(entry))}
+           onPointerEnter={() => setHovered(entry)}
+           onPointerLeave={() => setHovered(null, entry)}
+         >

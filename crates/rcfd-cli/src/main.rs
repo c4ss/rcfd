@@ -56,7 +56,7 @@ COMMANDS:
                                  human text goes to stderr (format: docs/run-control.md)
         --status-file <file>     also write the status stream to a file
         --status-every <n>       iteration events every n steps (default 10; first 5 and last always)
-        --continue-from <file>   restart from a checkpoint (steady SIMPLE/SIMPLEC without turbulence)
+        --continue-from <file>   restart from a checkpoint (steady or transient, laminar, k_epsilon or k_omega_sst)
         --interpolate-case <case> --interpolate-checkpoint <file> [--interpolate-mode conservative|nonconservative]
                                  initialise from a solution of another mesh (the source case and a checkpoint
                                  written for it); not combinable with --continue-from
@@ -610,6 +610,9 @@ fn cmd_run(args: &[String]) -> u8 {
                 );
             }
         }
+        if !status_json && !flag(args, "--json") && !flag(args, "--quiet") {
+            cmd_w19c::print_rule_lines(&label, &ev["rules"]);
+        }
         say(&match code {
             runctl::exit::OK => format!("{label}: ok, {} cells", ev["cells"]),
             runctl::exit::BAD_MESH => format!("{label}: mesh failed its quality check"),
@@ -634,7 +637,7 @@ fn cmd_run(args: &[String]) -> u8 {
             return INVALID;
         }
     };
-    let q = check_mesh(&sim.geom.mesh);
+    let q = rcfd_api::dynmesh::check_case_mesh(&case, &sim.geom.mesh);
     if !q.is_ok() {
         for e in &q.errors {
             eprintln!("{label}: mesh error: {e}");
@@ -814,6 +817,18 @@ fn cmd_run(args: &[String]) -> u8 {
         ),
         _ => eprintln!("{}: {} (exit {})", outcome.state, outcome.reason, outcome.exit_code),
     }
+    // F-1315, ADR 1387: the last line of a run whose residuals have grown
+    if let Some(g) = sim.residual_growth().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", g.message(true));
+    }
+    // F-1340, ADR 1415: and of a run whose turbulence quantities ran away
+    if let Some(r) = sim.turbulence_runaway().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", r.message());
+    }
+    // F-1350, ADR 1426: and of a run that has not settled, with one outlet pressure behind its rotor
+    if let Some(f) = sim.rotor_outlet().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", f.message());
+    }
     outcome.exit_code
 }
 
@@ -907,7 +922,12 @@ fn cmd_check_mesh(args: &[String]) -> u8 {
             return FAIL;
         }
     };
-    let q = check_mesh(&mesh);
+    // a case that `read_mesh` could build a mesh of loads again; its error may name a key (ADR 1405 D10)
+    let is_case = Path::new(path).extension().is_some_and(|e| e == "toml" || e == "json");
+    let q = match Case::load(path) {
+        Ok(case) if is_case => rcfd_api::dynmesh::check_case_mesh(&case, &mesh),
+        _ => check_mesh(&mesh),
+    };
     if flag(args, "--json") {
         println!("{}", serde_json::to_string_pretty(&q).unwrap_or_default());
     } else {
@@ -1082,7 +1102,7 @@ fn cmd_serve(args: &[String]) -> u8 {
         }
     }
     if flag(args, "--stdio") {
-        let r = svc.serve_stream(std::io::stdin(), std::io::stdout());
+        let r = svc.serve_stream_cancellable(std::io::stdin(), std::io::stdout());
         svc.shutdown();
         return if r.is_ok() { OK } else { FAIL };
     }
@@ -1289,6 +1309,7 @@ fn cmd_workflow(args: &[String]) -> u8 {
             if flag(rest, "--json") {
                 println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
             } else {
+                cmd_w19c::eprint_point_rules(path, &r["rules"], "tasks");
                 for t in r["ran"].as_array().into_iter().flatten() {
                     println!(
                         "{:<16} {:<7} {}",

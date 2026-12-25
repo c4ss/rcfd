@@ -79,6 +79,7 @@ pub struct Appender {
 impl Appender {
     /// Open (creating) for append. Returns the handle and the number of torn-tail bytes removed.
     pub fn open(path: &Path) -> Result<(Self, u64)> {
+        rcfd_core::cancel::begin_write();
         let mut file = OpenOptions::new()
             .read(true)
             .append(true)

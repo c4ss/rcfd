@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1394",
+  "item": "F-1322",
+  "base": "11a70ef553623f834f90bf63c0f3945f1fa3538c",
+  "status": "partial",
+  "note": "ADR 1394, 2026-12-23, partial by its registered rule (one row missed because of its set-up; the function is complete): with [mesh.sliding] sector_as_annulus = true a periodic face of a sliding sector takes the convection scheme as an internal face does. With linear_upwind, the default, and quick the sector is the full annulus to 7.2e-13 of the rotor speed (limit 1e-8; 3.3e-3 without the key), on the order case and the second mesh of ADR 1357, laminar and with k-omega SST, and with all 11 gradient schemes for k and omega. The nine limited schemes and linear_upwind_limiter hold for the velocity only where the pitch is a multiple of 90 degrees about a coordinate axis (6.9e-13): they limit each Cartesian component by itself, so at 60 degrees the full annulus differs from itself turned by the pitch by 1.7e-3 to 6.8e-3; SV304 says so there and is silent elsewhere. The cause was the value at the periodic face (77 to 84 %), the gradient beside it and, for k and omega, the non-orthogonal part of the diffusion. Against the exact swirl the sector now has the errors of the annulus; with linear_upwind its largest error is 4 to 6 % smaller than before. Without the key the output files are equal byte for byte. In plain words about k and omega: with turbulence.convection = linear_upwind omega can run away on the full annulus too, without any message; in one run it jumped at step 23. Use upwind, the default, or tvd_van_leer. Ten of ten mutations caught.",
+  "gap": "One part of row G2 is a known miss: over 60 steps with linear_upwind for k and omega, omega runs away on the full annulus itself at step 23, so there is no solution for the sector to equal (5.0e-1 of the rotor speed). The corrected set-up with tvd_van_leer is met. The limited schemes at pitches other than multiples of 90 degrees, the full viscous stress and the consistent correctors do not hold; SV304 names them.",
+  "follow_ups": [
+    {
+      "title": "Omega runs away with linear_upwind for k and omega, without a message",
+      "deps": [
+        "F-1322"
+      ],
+      "key": "omega-linear-upwind-runaway",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. On the full annulus of ADR 1394 amendment 2 (row G2, no sector, no periodic face) the cause of the runaway of omega at step 23 with turbulence.convection = linear_upwind is found by one-change runs, among them the undershoot to the floor by step 4, the explicit part of the convection, the wall value of omega and the time step. Then either the cause is removed behind an opt-in and omega stays bounded over the 60 steps, or a warning of the case check names the scheme and what to use instead. In either case a run whose omega or k leaves a registered range stops, or says so, instead of finishing without a message. Defaults keep every bit."
+    },
+    {
+      "title": "The full viscous stress and the consistent correctors on the periodic faces of a sector",
+      "deps": [
+        "F-1322"
+      ],
+      "key": "sector-coupled-faces-viscous-stress",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. With sector_as_annulus = true and solver.viscous_stress = \"full\" the sector equals the full annulus within 1e-8 of the rotor speed on the second set-up of ADR 1357, laminar and with k-omega SST; today it is 1.0e-2 away, by reading because transposed_stress_source skips rotational pairs, which a one-change run confirms first. For the consistent correctors (3.7e-5) the cause is found by one-change runs and removed in the same way, or named. SV304 is then silent for what holds. Without the key every bit stays."
+    }
+  ]
+}

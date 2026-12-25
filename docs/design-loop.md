@@ -47,7 +47,10 @@ Options:
 * `--warm-start extended` restarts each point from the previous one with the extended warm start (ADR 0209 D4: velocity,
   pressure, the temperature and the k-epsilon or k-omega SST fields, steady SIMPLE and SIMPLEC only; ADR 0235 B). The default,
   `--warm-start flow`, carries velocity and pressure only and runs a case with energy or turbulence cold.
-* `--json` prints the table.
+* `--json` prints the table and the field `rules`.
+
+The setup rules that `rcfd check` shows for the points are listed once each, on standard error (not with `--quiet`) or in `rules`, with
+the points when a diagnostic does not apply to every point, in the form of [a study](studies.md). `map.json` and `map.csv` do not hold them.
 
 The exit code is 0 when all points converged, 5 otherwise, 2 for usage errors and 3 for an invalid axis path or value.
 
@@ -170,7 +173,7 @@ For a base case on a mesh that `build_mesh` wrote, a target may be a build param
   for them (`factorial`), or expect failed candidates.
 * A bad mesh name or parameter, or a target or condition that sets `mesh.file` as well, is refused when the study is created.
 * The record of a candidate has the key `mesh`: `file`, `recipe` (`family`, and `params` with `value` and `default` for each), `content_hash`,
-  `cells` and `bytes`. With the ledger sink (library), each entry has the content hash as `geometry_hash` and the rest as `settings.mesh`.
+  `cells` and `bytes`. In a [ledger](#design-ledger-adr-0121) each entry has the content hash as `geometry_hash` and the rest as `settings.mesh`.
 * To build a design again from its record or entry: call `build_mesh` with the `family` and the parameters whose `default` is false, under a
   name of your choice, and compare the `content_hash` of the reply. If a default of the program has changed since, the hashes differ; then give all
   the parameters.
@@ -301,6 +304,29 @@ dot. Errors are located, for example `parameter 'angle': value 14 is outside [0,
 Limits: `max_design_evaluations` (service configuration; `rcfd-mcp --max-design-evaluations`) bounds the number of case runs one call
 may start (map points, study evaluations); `max_cells` and `max_steps_per_call` apply to every run in the server process.
 
+A case over `max_cells` is refused before its mesh is built when its cells can be counted from the settings or from the mesh file
+(ADR 1439): the condition or point fails with `mesh has N cells, limit is L`, and so does a candidate whose mesh a `recipe:` target
+would build, of which no file is written. Without such a count (excluded zones, a recipe, CGNS, Exodus or CalculiX file) the mesh is
+built and then counted. `rcfd-mcp --runner-max-cells N` sets the same limit for the runs that a design call queues on the project's
+runner, before they are queued and only by the count; there is none by default.
+`design_create_variant` refuses (1004) a variant whose mesh a `recipe:` target would build over `max_cells`; a variant that builds
+no mesh is written at any size (ADR 1443).
+
+### Rule diagnostics in the replies (ADR 1407)
+
+`design_run_study`, `design_evaluate` and `design_run_operating_map` return what `rcfd check` says about the cases they ran, in the
+field `rules`: errors, warnings and information, each once, as `{id, severity, category, path, message, fix?}`.
+
+* `points` names the cases an entry applies to: `{index, condition}` for a study (the index of the stored evaluation and the label of
+  the condition), the point index for a map. Without `points` it applies to every case the call ran. When the texts differ from
+  case to case, the message is that of `message_of`.
+* A reply without `rules` means that no rule fired in the cases this call ran. Stored evaluations and tables are not evaluated again,
+  so a call answered from the store (`cached: true`, `evaluations_run: 0`) has no `rules`; `rcfd check` shows them for any setting.
+* A case that is refused before its rules, for example for a wrong setting, has none; its record says why.
+* In a project the list is that of the run's pre-launch check (`runs/<id>/check.json`). For a run without it, for example an adopted run
+  of an older rcfd, `rules_incomplete` names the case with `source` and `reason`: with `run_start` its warnings are those the run
+  gave at its start and information is missing; with `none` nothing is known, and a missing entry in `rules` says nothing about it.
+
 ### In a project: evaluations on the runner (ADR 0189)
 
 With `rcfd-mcp --project`, `design_run_study` and `design_evaluate` evaluate each candidate at each operating condition as one run of
@@ -318,14 +344,16 @@ the server process. Their arguments, the study folder and the store are the same
   Studio's run list (ADR 0123, ADR 0133; not checked again by F-274's tests).
 * The result adds `evaluator` (`runner`), `runs` (at most 50 objects {`run`, `variant`, `condition`, `state`} of the runs this
   call made or adopted, with `continue_from` for a continued run and `adopted: true` for an adopted one), `runs_total` (the runs
-  it submitted) and `runs_adopted`.
+  it submitted) and `runs_adopted`. A continued run whose start file lacks a state between iterations that its case reads (a file
+  of an rcfd from before F-1317, or scalars) has the names in `start_lacks`, and its condition says it in its message; the
+  `solver_version` that identifies a run does not tell such runs apart, so an adopted one says it too (ADR 1395).
 
 Chained conditions and step caps ([ADR 0200](adr/0200-f287-registration-runner-runs-that-continue-from-a-previous-run-with-a-step-cap.md)):
 
 * With `chain` (true by default) and two or more conditions, the conditions of a candidate run one after another. A condition
   continues from the run of the condition before (`run.json` `settings.continue_from`, which the runner passes as `rcfd run
   --continue-from runs/<id>/output/restart.rcfd`) when that condition was usable and its restart file is of the steady engine,
-  without a temperature field, written for the same mesh; otherwise it runs cold and its message says why (`cold start: ...`).
+  without a temperature field or the state of a turbulence model, written for the same mesh; otherwise it runs cold and its message says why (`cold start: ...`).
   A continued run keeps the face flux and the iteration counter of the run before, where the in-process chain rebuilds the flux
   and counts from 0, so the two agree to the solver tolerance, not bit for bit: measured on the 16 x 16 cavity, 5.6e-10
   relative on `lid_drag` (ADR 0200 C-CH, limit 1e-4). Its `iterations` count the steps of that run; because `--continue-from`
@@ -345,8 +373,8 @@ for a candidate that has one, and its records equal those of a study that was no
 identical map call returns its stored table).
 
 A study or map whose base case is outside the project is evaluated in the server process, as before, with `evaluator: process`
-and the reason in `evaluator_note`. The server's `max_cells` and `max_steps_per_call` do not bound runs on the runner, as they do
-not bound `start_run`, except that a study's own step cap is bounded by `max_steps_per_call` as in process.
+and the reason in `evaluator_note`. The server's `max_cells` and `max_steps_per_call` do not bound runs on the runner
+(`--runner-max-cells` does, when given), as they do not bound `start_run`, except that a study's own step cap is bounded by `max_steps_per_call` as in process.
 
 Measured (ADR 0189 C4, the 32 x 32 lid-driven cavity at three viscosities): the runner's records equal the in-process ones bit for
 bit (largest relative difference of a metric 0, the same iteration counts). One evaluation took 0.64 s on the runner and 0.23 s in
@@ -412,6 +440,29 @@ evaluator and fidelity tier in one JSON-lines file, so the design history surviv
   `ok` evaluation entries of one evaluator and tier only, and refuse a metric recorded in two units.
 * Re-run: an evaluator implements `ledger::Model` (id, version, tier, evaluate over named parameters); `ledger::rerun_check` refuses
   another id or version, re-evaluates from the stored parameters and compares metrics, units, verdict and geometry hash.
+
+The design tools write a study to a ledger (F-1302, ADR 1376): `design_run_study`, `design_evaluate` and `design_record` take one
+optional argument, `design_ledger`:
+
+```json
+"design_ledger": {
+  "file": "fan/ledger.jsonl",
+  "param_units": {"hub_stagger": "deg", "tip_chord": "m"},
+  "metric_units": {"p_in": "Pa", "torque": "N m", "m_in": "kg/s", "m_out": "kg/s"},
+  "recorded": {"evaluator": "bench.lookup", "evaluator_version": "3", "fidelity": "analytic"}
+}
+```
+
+* Every (candidate, condition) pair of the study's store then has exactly one entry: earlier candidates are added first, and a repeated
+  call adds nothing. So the argument may also come after the study was run. The reply has `design_ledger`: `{file, entries_appended}`.
+* Units are needed for every parameter, objective and constraint, every report of the base case and every metric already in the store.
+  A missing one is refused by name before anything is evaluated.
+* Candidates that rcfd evaluated are entries of `rcfd.case`, tier `cfd`, with the study's signature as evaluator version: another base case or
+  definition is another version. Candidates given to `design_record` were computed elsewhere, so `recorded` says by what. It is needed
+  by `design_record`, and by the other two while the ledger lacks such a candidate.
+* One file may hold many studies, but each name only once: a ledger with entries of another study of the same name is refused.
+* With a build parameter, `geometry_hash` and `settings.mesh` are in the entry, and [the mesh can be built again](#build-parameters-f-1292-adr-1371) from it.
+* The ledger gets no line in the project's journal.
 
 Records for objectives, surrogates and multi-fidelity or measured data (ADR 0632, library only; no MCP tool until F-702):
 
@@ -664,7 +715,9 @@ The code is `crates/rcfd-api/src/design/`:
 | `nsga2` | NSGA-II, the multi-objective optimiser (ADR 0209) |
 | `pareto` | fast non-dominated sorting with constrained domination, crowding distance |
 | `meshes` | the mesh of each candidate of a study with a build parameter (ADR 1371) |
+| `tool_ledger` | the argument `design_ledger` of the design tools: units, checks, the sink (ADR 1376) |
 | `store` | JSON-lines evaluation store, exact bit-pattern keys, resume |
+| `case_rules` | the rule diagnostics of the cases a design call runs (ADR 1407) |
 | `study` | study definition, robust scalarisation, concurrent evaluation, propose/record, best, Pareto front |
 | `opmap` | operating-map driver (generic over a point evaluator), CSV/JSON tables |
 | `case_eval` | running rcfd cases: the candidate evaluator, the map point evaluators, warm start (flow, or extended) |

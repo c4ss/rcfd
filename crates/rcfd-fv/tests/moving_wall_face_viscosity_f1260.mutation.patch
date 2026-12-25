@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test moving_wall_face_viscosity_f1260 a1_the_load_of_the_explicit_step
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1204,7 +1204,7 @@ impl MeshTechnique for MovingMesh {
+             rho: self.rho,
+             nu: self.nu,
+             // F-1260, ADR 1351: the face viscosity of the momentum equation when one is set, as the sliding join
+-            nu_face: s.nu_face.as_deref(),
++            nu_face: None,
+             wall_dpdn: corrected.then_some(self.wall_dpdn.as_slice()),
+             wall_stress: s.settings.wall_stress,
+         };

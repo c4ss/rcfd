@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test periodic_ddt_f1397 r1_
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index 2ea91a832..4b85566fb 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -4167,7 +4167,7 @@ fn coupled_ddt_defect(
+         }
+         let mut d = c1 * (phi_hist.old[f] - vec3::dot(bo[i], sf[f]));
+         if let Some(b) = &bol {
+-            d -= c2 * (phi_older[f] - vec3::dot(b[i], sf[f]));
++            d -= 0.0 * c2 * (phi_older[f] - vec3::dot(b[i], sf[f]));
+         }
+         out.push((f, d));
+     }

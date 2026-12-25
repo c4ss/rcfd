@@ -489,3 +489,8 @@ The 18 non-ignored tests of `piso_thin_gap_f299.rs` passed (`a1c` 29 s, `f2` 41 
 ignored; the suites named under N3 (`sixdof_flow_f244` with its ignored known miss, `sixdof_coupled`, `ale_flows`, `ale_gcl`,
 `w34b_lag`, the `pimple` unit tests, `rcfd-api` `w48t_cylinder_spokes`, `w48v_adaptive_correctors`, `baseline_hashes`, H1 of
 `case_hashes_w48u`) passed unedited, so N3 is met. This gate section is a document only and was not gated again.
+
+## Amendment (2026-12-23): the field is now `PimpleSettings::consistent.enabled`
+
+`PimpleSettings::consistent_correctors` of F0 no longer exists (F-366, ADR 1404 addendum 2; the maintainer's answer of 2026-12-23, item 37). The same flag is `PimpleSettings::consistent.enabled` (ADR 0258 V1). Wherever this record names the older field, read
+the new one. What the flag does, its default `false` and every result stay as recorded.

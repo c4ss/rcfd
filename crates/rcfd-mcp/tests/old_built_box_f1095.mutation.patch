@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test old_built_box_f1095 o1_an_old_file_verifies_inspects_and_runs_as_before
+diff --git a/crates/rcfd-workspace/src/build.rs b/crates/rcfd-workspace/src/build.rs
+index 33ec61886..4c6d10960 100644
+--- a/crates/rcfd-workspace/src/build.rs
++++ b/crates/rcfd-workspace/src/build.rs
+@@ -683,7 +683,7 @@ impl Workspace {
+             .collect();
+         let mut rebuilt = native_bytes(&built.mesh, counts, &recipe).map_err(|l| refused("verify", l))?;
+         // ADR 1364 D6: a file built before the lattice was recorded is compared as it was built
+-        if native_mesh::read_lattice(mesh_path) == Some(None) {
++        if false && native_mesh::read_lattice(mesh_path) == Some(None) {
+             rebuilt = without_lattice(&rebuilt).map_err(|l| refused("verify", l))?;
+         }
+         let first = file

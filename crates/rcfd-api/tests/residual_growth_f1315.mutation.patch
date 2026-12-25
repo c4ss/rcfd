@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --lib residual_growth
+diff --git a/crates/rcfd-api/src/residual_growth.rs b/crates/rcfd-api/src/residual_growth.rs
+index 504f30281..af5b58de4 100644
+--- a/crates/rcfd-api/src/residual_growth.rs
++++ b/crates/rcfd-api/src/residual_growth.rs
+@@ -120,7 +120,7 @@ impl Series {
+             return false;
+         }
+         self.level = self.level.min(self.held());
+-        self.last.iter().copied().fold(f64::INFINITY, f64::min) > FACTOR * self.level
++        x > FACTOR * self.level
+     }
+ 
+     fn held(&self) -> f64 {

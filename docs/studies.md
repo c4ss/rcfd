@@ -46,7 +46,11 @@ rcfd study <case> [--out dir] [--parallel n] [--resume] [--max-new-points n] [--
   runs the rest (failed points are retried). `--max-new-points n` stops after n new points (state `partial`, exit 0) for chunked
   runs. A resumed study ends with a table byte-identical to a fresh one (tested).
 * `--list` prints the design points without running; `--json` ends with one summary object (`points`, `run`, `skipped`,
-  `failed`, `state`, `exit_code`, `table`).
+  `failed`, `state`, `exit_code`, `table`, `rules`).
+* Setup rules: the diagnostics that `rcfd check` shows for the points run in this launch, each once. The plain output lists them on
+  standard error before the summary (not with `--quiet`), with `(points 1, 2)` when a diagnostic does not apply to every point. In
+  the field `rules` of `--json` such an entry has the key `points`, and `message_of` names the point its text is taken from when the
+  texts of the points differ. The tables do not hold them, and points that `--resume` takes from the table are not evaluated again.
 
 ## Build parameters (F-1101, ADR 1355)
 

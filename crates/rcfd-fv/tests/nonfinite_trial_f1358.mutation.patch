@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test nonfinite_trial_f1358 l1_the_implicit_step
+diff --git a/crates/rcfd-fv/src/motion_coupling.rs b/crates/rcfd-fv/src/motion_coupling.rs
+index d28f52e48..3655b9488 100644
+--- a/crates/rcfd-fv/src/motion_coupling.rs
++++ b/crates/rcfd-fv/src/motion_coupling.rs
+@@ -217,7 +217,6 @@ fn iterate(
+         let (held, new) = (vec3::dot(axis, load.moment), vec3::dot(axis, end.moment));
+         let r = new - held;
+         if cap > 1 && !(r.is_finite() && s.u.values.iter().flatten().all(|x| x.is_finite())) {
+-            s.trial_divergence = s.diverged.clone();
+             return Err(at("the flow step gave a velocity or a torque that is not finite".into()));
+         }
+         let e = if r == 0.0 {

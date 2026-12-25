@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --test pressure_mode_f1332 v1_v2
+diff --git a/crates/rcfd-api/tests/pressure_mode_f1332.rs b/crates/rcfd-api/tests/pressure_mode_f1332.rs
+index aed071fd1..22b9d33bc 100644
+--- a/crates/rcfd-api/tests/pressure_mode_f1332.rs
++++ b/crates/rcfd-api/tests/pressure_mode_f1332.rs
+@@ -47,7 +47,6 @@ impl<'a> Frozen<'a> {
+             *u = [x[3 * c], x[3 * c + 1], x[3 * c + 2]];
+         }
+         self.s.p.values.copy_from_slice(&x[3 * n..]);
+-        self.s.phi.copy_from_slice(&self.phi);
+         self.s.set_lagged_state(self.lagged.0.clone(), self.lagged.1.clone());
+         self.s.iterate();
+         self.s.history.clear();

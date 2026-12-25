@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1432",
+  "item": "F-1354",
+  "base": "b2fdd0961dd7e81b16145dfa03058ec008e9ab05",
+  "status": "done",
+  "note": "ADR 1432, 2026-12-24, done: every row met at its first run. Built: boundaries.*.sponge_frame (static, mesh, mesh_lab_memory) and boundaries.*.wall_frame (static, mesh), both outside hash and text at their default static, where the errors of ADR 1429 stay; the mass-spring-damper wall in step_ale (MsdWallFrame), relative to its face and with the acceleration of the face. From case files: the moving tube of ADR 0265 reflects 9.4e-7 (limit 1e-2) in four set-ups; the sound of a wall shaken at its resonance is within 8.0e-4 and 1.2e-3 rad of linear theory; the resonance on a mesh moving with the gas is within 1e-7 of the run at rest. Wall under a uniform motion against the fixed mesh 2.2e-13, three schemes, with and without a sponge. Not with layering or remeshing; a wall on a turning face and oblique waves on a moving wall are not checked. Seven mutations caught. Studio inventory: 2 rows of this item.",
+  "follow_ups": [
+    {
+      "title": "Spring wall on a turning face and under oblique waves on a moving mesh",
+      "deps": [
+        "F-1354"
+      ],
+      "acceptance": "a mass-spring-damper wall with wall_frame = \"mesh\" on a mesh that turns is checked against a closed form or a stated reference, with the term m W^2 xi either built or its size bounded in the ADR; the reflection of an oblique plane wave from the wall on a mesh that moves with the gas is compared with the run at rest; a case without the keys keeps hash, text and results; every limit is registered in the ADR before the run.",
+      "phase": 1,
+      "key": "spring-wall-turning-face"
+    }
+  ]
+}

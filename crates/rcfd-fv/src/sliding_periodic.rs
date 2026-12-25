@@ -518,7 +518,8 @@ fn step_impl(
         ));
     }
     let images = new.image - old.image;
-    if images != 0 && images != 1 {
+    // F-1327, ADR 1398 D2: backwards on meshes that turn either way; what follows holds for both signs
+    if !(images == 0 || images == 1 || (images == -1 && new.turns_either_way())) {
         return Err(format!(
             "periodic_sliding_step: the image changes by {images} (old image {}, new image {}); a step re-images the rotor              by at most one period, forwards",
             old.image, new.image

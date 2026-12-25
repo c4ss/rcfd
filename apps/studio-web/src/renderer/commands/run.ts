@@ -10,6 +10,7 @@ import type { JsonObject } from '../../shared/actions/params.js';
 import { DEFAULT_CLI_ADDRESS, equivalents, getAction, type ActionId } from '../../shared/actions/registry.js';
 import { commandLine, getRunAction, runEquivalents, type Confirmation, type RunActionId } from '../../shared/actions/runs.js';
 import { CHOICE_KINDS, type PaletteEntry, type PaletteParam } from '../../shared/commands/index.js';
+import { endWord, runChoice } from '../../shared/ends.js';
 import { availability, dispatch } from '../actions/index.js';
 import { projectActions, runAction, runActionAvailability, runActionConfirmation } from '../project/door.js';
 import { claudeCodeActions, registrationWords } from '../project/claudeCode.js';
@@ -150,11 +151,11 @@ export async function choicesFor(e: PaletteEntry, p: PaletteParam, values: Value
     case 'session': {
       const r = await dispatch('session.list', {});
       if (!r.ok) return { choices: [], empty: `The service did not list its sessions: ${r.error.message}` };
-      const list = (r.result as { sessions?: { session: string; state: string }[] }).sessions ?? [];
+      const list = (r.result as { sessions?: { session: string; state: string; diverged?: boolean }[] }).sessions ?? [];
       return {
         choices: list.map((s) => {
           const a = availability(e.id as ActionId, { ...values, [p.name]: s.session }, { session: { id: s.session, state: s.state } });
-          return { value: s.session, label: s.session, detail: s.state, reason: a.available ? null : a.reason, mark: null };
+          return { value: s.session, label: s.session, detail: endWord(s), reason: a.available ? null : a.reason, mark: null };
         }),
         empty: 'The service holds no session: make one first (New session, or open a case file in the case editor).',
       };
@@ -177,7 +178,7 @@ export async function choicesFor(e: PaletteEntry, p: PaletteParam, values: Value
         choices: runs.map((r) => ({
           value: r.id,
           label: r.id,
-          detail: `${r.case} · ${r.state}${r.step > 0 ? ` · step ${r.step}` : ''}`,
+          detail: runChoice(r),
           // a Studio command on a run applies to every run (F-828's Copy reproduce command), except that Compare runs
           // refuses the selected run (F-815)
           reason: e.source === 'run' ? runReason(e.id, { ...values, [p.name]: r.id }, v) : compareReason(e.id, r.id, selected),

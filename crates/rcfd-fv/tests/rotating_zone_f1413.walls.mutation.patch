@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test rotating_zone_f1413 b_rothalpy_is_constant_in_a_turning_duct
+diff --git a/crates/rcfd-fv/src/rotating_zone.rs b/crates/rcfd-fv/src/rotating_zone.rs
+index 80c7c6f9a..d5de942ff 100644
+--- a/crates/rcfd-fv/src/rotating_zone.rs
++++ b/crates/rcfd-fv/src/rotating_zone.rs
+@@ -142,7 +142,7 @@ impl FrameSpeeds {
+                 out.spin.push((c, spin));
+             }
+             for f in 0..mesh.n_faces() {
+-                if z.turns(geom, &turning, f) == Some(true) {
++                if z.turns(geom, &turning, f) == Some(true) && f < geom.n_internal {
+                     out.normal[f] = z.frame_flux(geom, f) / vec3::norm(mesh.face_area_vectors()[f]);
+                 }
+             }

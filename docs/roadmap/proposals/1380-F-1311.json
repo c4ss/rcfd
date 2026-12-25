@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1380",
+  "item": "F-1311",
+  "base": "410e474513cf3041379f265952833bca32efa740",
+  "status": "done",
+  "note": "ADR 1380, 2026-12-23, done: the full gate ran on ubuntu-24.04 at 410e47451 (run 51252952823, 1573 integration test binaries, 8051 tests, 100 minutes, 358 machine minutes); 130 failed: 122 records of bits made on Windows, 7 defects of tests (F-1202, F-1207, F-1208), 1 real defect (a rotor sector that a motion turns backwards by any amount passes the check and stops at its first step, on Windows too), 0 time limits. All 122 failures of F-1191 are among them. The procedure is in docs/test-process.md 7.6; a list of 129 tests that a Linux gate would leave out is proposed and not in force.",
+  "follow_ups": [
+    {
+      "key": "rotor-sector-turned-backwards",
+      "title": "A rotor sector that its motion turns backwards, or leaves at rest with a rounding error below zero",
+      "deps": [
+        "F-1069"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. (1) A solved rotor sector at rest runs on Linux and on Windows: sliding_keep_flux_f1251 s_a_solved_rotor_at_rest passes hosted on both, unedited. (2) For the sector cases of ADR 1380 addendum 1 (solved from -1e-6 rad/s, prescribed -1e-6 t) either the run finishes and equals the mirrored forward run within 1e-12 relative, or the case is refused with the key of the motion named: by the check where the motion is known then, else by the run at the step at which it turns back. (3) A sector that turns forwards keeps its bits. (4) A negative control: a constant angular_velocity below zero gives the reply it gives today, unless (2) is met by running it."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1527",
+ "item": "F-1418",
+ "base": "9f59e6603f0e01a41f30a9621e96ab3e94304870",
+ "status": "done",
+ "note": "ADR 1527, 2026-12-24, done: a committed mutation patch that Windows runners cannot judge is verified in a shard of its own on Ubuntu, in pull requests and in the weekly run; one list in scripts/pr_check.py names such patches with the reason. First entry: workspace-first-open, whose test needs a WebGPU adapter. Hosted: caught by a task of 4100 ms against the limit of 100 ms; without the patch the test passes.",
+ "follow_ups": []
+}

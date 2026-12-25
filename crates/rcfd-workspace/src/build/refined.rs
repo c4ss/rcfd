@@ -2,7 +2,7 @@
 //! every count doubled, written beside the others as `meshes/<stem>_x2.rcfdmesh` with its recipe, and named by the case
 //! through `edit_case`'s rule. A refusal leaves no file.
 
-use super::{build_family, built_line, case_key, recipe_text, refused, Built};
+use super::{build_family, built_line, case_key, cells_of, recipe_text, refused, Built};
 use crate::journal::append;
 use crate::meshes::check_mesh_name;
 use crate::{err, project_error as perr, RpcError, Workspace, REFUSED};
@@ -57,6 +57,7 @@ impl Workspace {
         base: &str,
         reason: Option<String>,
     ) -> Result<Value, RpcError> {
+        self.within_limit(rel, rcfd_api::mesh_preview::mesh_cells(&b.case))?;
         let r = refine::built_refinement(case, b, factor).map_err(|e| crate::facts::refine_error(rel, e))?;
         let old = case
             .get("mesh.file")
@@ -79,8 +80,9 @@ impl Workspace {
         if !rcfd_project::records::hash_matches(base, &atomic::read(path).map_err(perr)?) {
             return self.edit_case(&edit);
         }
-        let built = build_family(&b.family, &refined_params(&b.params, &r))
-            .map_err(|l| refused(&format!("{rel}: the refined mesh"), l))?;
+        let params = refined_params(&b.params, &r);
+        self.within_limit(&format!("{rel}: the refined mesh"), cells_of(&b.family, &params))?;
+        let built = build_family(&b.family, &params).map_err(|l| refused(&format!("{rel}: the refined mesh"), l))?;
         let mesh_path = self.project.resolve(&mesh_rel).map_err(perr)?;
         let recipe_path = self.project.resolve(&recipe_rel).map_err(perr)?;
         let reused = self.holds(&built, &mesh_path, &recipe_path)?;

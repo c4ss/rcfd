@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1454",
+  "item": "F-793",
+  "base": "171f589b5121a19c245d086c3807910828347ffa",
+  "status": "partial",
+  "note": "ADR 1454, 2026-12-24, partial: ADRs 0706 to 0710 say that the tests they describe predate them, and the maintainer's answer to question 1 of ADR 0704 says that a record written afterwards does not become the primary, so the rule this item asks for was not built; a test fixes that such a record is no primary and stays in the test's list of ADRs. In a scratch copy the rule would give the 20 tests that are left of the 35 their group ADR and change no other test.",
+  "gap": "The acceptance wants ADRs 0706 to 0710 as the primary of the files they describe, and the maintainer's answer to question 1 of ADR 0704 rules that out; the maintainer must say whether the answer holds and the item is closed (recommended), or whether records with a limits table are an exception. 15 of the 35 tests no longer exist.",
+  "follow_ups": []
+}

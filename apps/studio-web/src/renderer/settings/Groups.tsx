@@ -1,7 +1,8 @@
 // The parts of a section (F-825): a group's own keys split by learner-first disclosure (disclosure.ts), the disclosures
 // that keep the rest one step away, nested objects, and named collections with their entries.
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
+import { containTab } from '../ui/containFocus.js';
 import { Button, Icon, StatePictogram, TextField } from '../ui/index.js';
 import { useSettings } from './context.js';
 import { keyCount, ownKeys, setCount } from './disclosure.js';
@@ -159,15 +160,21 @@ function Entry({ node, path, name }: { node: SettingNode; path: string; name: st
   );
 }
 
-/** Removing an entry is confirmed in words that name what is lost (G18). */
+/** Removing an entry is confirmed in words that name what is lost, with the focus on the choice that keeps (G18). */
 function RemoveEntry({ path, keys }: { path: string; keys: number }) {
   const c = useSettings();
   const [asking, setAsking] = useState(false);
+  // F-1381 (ADR 1472): kept by Escape or by Keep, the focus goes back to the button (it is a new one)
+  const kept = useRef(false);
+  const keep = () => {
+    kept.current = true;
+    setAsking(false);
+  };
   const error = c.errors.get(path);
   if (!asking) {
     return (
       <div className="st-entry-bar">
-        <Button isDisabled={!c.editable} onPress={() => setAsking(true)} aria-label={`Remove entry ${path}`}>
+        <Button autoFocus={kept.current} isDisabled={!c.editable} onPress={() => setAsking(true)} aria-label={`Remove entry ${path}`}>
           Remove entry
         </Button>
         {error && (
@@ -181,21 +188,32 @@ function RemoveEntry({ path, keys }: { path: string; keys: number }) {
     );
   }
   return (
-    <div className="st-confirm" role="group" aria-label={`Remove ${path}?`}>
+    <div
+      className="st-confirm"
+      role="group"
+      aria-label={`Remove ${path}?`}
+      onKeyDown={(e) => {
+        // Keep has the focus and stands last: Tab goes on to Remove, not out of the question
+        containTab(e);
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        keep();
+      }}
+    >
       <span>
         Remove {path} and its {plural(keys, 'key', 'keys')} from the session?
       </span>
       <Button
         variant="primary"
-        autoFocus
         onPress={() => {
+          kept.current = false;
           setAsking(false);
           void c.removeEntry(path);
         }}
       >
         Remove
       </Button>
-      <Button onPress={() => setAsking(false)}>Keep</Button>
+      <Button autoFocus onPress={keep}>Keep</Button>
     </div>
   );
 }

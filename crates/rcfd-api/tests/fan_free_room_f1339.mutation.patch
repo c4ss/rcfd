@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_free_room_f1339 x1_x2_a_free_vortex_crosses_the_plane
+diff --git a/crates/rcfd-api/tests/fan_free_room_f1339.rs b/crates/rcfd-api/tests/fan_free_room_f1339.rs
+--- a/crates/rcfd-api/tests/fan_free_room_f1339.rs
++++ b/crates/rcfd-api/tests/fan_free_room_f1339.rs
+@@ -120,7 +120,7 @@ fn plane(sim: &Simulation, rings: &Rings, rate: f64, sectors: f64, rho: f64) ->
+             let w = ub[b];
+             let c = [
+                 (x[0] * w[0] + x[1] * w[1]) / r,
+-                (x[0] * w[1] - x[1] * w[0]) / r + rate * r,
++                (x[0] * w[1] - x[1] * w[0]) / r + 0.0 * rate * r,
+                 w[2],
+             ];
+             (0..3).for_each(|i| u[i] += a / area * c[i]);

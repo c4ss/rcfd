@@ -1,0 +1,76 @@
+{
+  "form": 1,
+  "steps": [
+    {
+      "family": "box_2d",
+      "kind": "build",
+      "params": {
+        "first_layer_height": {
+          "default": true,
+          "value": 0.0
+        },
+        "grading": {
+          "default": true,
+          "value": 1.0
+        },
+        "layer_growth": {
+          "default": true,
+          "value": 1.2
+        },
+        "layer_reference_length": {
+          "default": true,
+          "value": 0.0
+        },
+        "layer_reference_velocity": {
+          "default": true,
+          "value": 0.0
+        },
+        "layer_u_tau": {
+          "default": true,
+          "value": 0.0
+        },
+        "layer_walls": {
+          "default": true,
+          "value": "both"
+        },
+        "lx": {
+          "default": false,
+          "value": 2.0
+        },
+        "ly": {
+          "default": false,
+          "value": 0.5
+        },
+        "nu": {
+          "default": true,
+          "value": 0.01
+        },
+        "nx": {
+          "default": false,
+          "value": 16
+        },
+        "ny": {
+          "default": false,
+          "value": 4
+        },
+        "periodic_x": {
+          "default": true,
+          "value": false
+        },
+        "periodic_y": {
+          "default": true,
+          "value": false
+        },
+        "target_y_plus": {
+          "default": true,
+          "value": 0.0
+        },
+        "wall_layers": {
+          "default": true,
+          "value": 0
+        }
+      },
+      "rcfd_version": "0.1.0"
+    }
+  ]
+}

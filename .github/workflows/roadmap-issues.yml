@@ -1,0 +1,36 @@
+# The roadmap as GitHub issues: every day docs/roadmap.json on main is mirrored into one issue per item, labelled by status and
+# area; done items are closed issues. The logic and its limits are in scripts/roadmap_issues.py. The first run writes some
+# 1 800 changes and takes about four hours, because GitHub limits how many issues an hour may be written; later runs take minutes.
+name: Roadmap issues
+
+on:
+  schedule:
+    - cron: "30 6 * * *" # daily 06:30 UTC; a schedule runs on main only
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: roadmap-issues
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # a run started by hand on another branch mirrors main too
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -o pipefail
+          python scripts/roadmap_issues.py --write | tee -a "$GITHUB_STEP_SUMMARY"
