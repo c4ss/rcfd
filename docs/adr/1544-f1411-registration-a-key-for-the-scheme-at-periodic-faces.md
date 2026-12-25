@@ -1,0 +1,75 @@
+# ADR 1544: F-1411 registration: a case key for the convection scheme at periodic faces on a mesh at rest
+
+Status: **REGISTERED 2026-12-25, written before any code of F-1411 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the lead's brief of 2026-12-25 (given as text) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 8. Branch `f1411-periodic-scheme-key` from 45b3373c4. Tests run hosted only.
+
+Size (agent): done; 0; 0; 0; 400000
+
+## Acceptance, by clause (numbered here)
+
+- **A0** An optional key gives the periodic faces the scheme and the gradient correction of an internal face (`coupled_non_orth`, `coupled_convection`) in transient `piso` and `pimple` runs on a mesh at rest.
+- **A1** Absent, bits and hashes stay.
+- **A2** With it and `solver.periodic_ddt_correction` a box flow with `linear_upwind` cannot show where the seam is, on a translational pair, to a limit registered here.
+- **A3** The same on a rotational pair.
+- **A4** A case that does not read the key gives a located error.
+
+## What was read, and what is known (not blind)
+
+[ADR 1505](1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md) with its code and tests; [ADR 1394](1394-f1322-registration-gradient-schemes-on-the-coupled-faces-of-a-sliding-sector.md) and [ADR 0667](0667-f744-registration-non-orthogonal-correction-on-coupled-faces.md), which derive the two settings; `CoupledNonOrth` in `pressure.rs`, `convection.rs`, the momentum and pressure parts of the step in `pimple.rs`; `sector_as_annulus` in `sim/sliding.rs`.
+
+- ADR 1505, S3, by the library on the 32 x 32 box, BDF2, `linear_upwind`: 3.6e-2 with the time term alone, 9.8e-15 with the two settings as well, and 6.6e-3 with the two settings and without the time term. So the row for that combination confirms.
+- ADR 1394, point L: with a limited scheme the full annulus is not periodic by itself unless the pitch takes the axes to the axes, because each component is limited by itself. At a pitch of 60 degrees no key can hide the seam of those schemes.
+- **Blind**: `quick`, implicit Euler, the sheared box, every rotational row on a mesh at rest with a gradient scheme, and every row through a case file.
+
+## Design
+
+**Why two settings.** An internal face takes the scheme's value `u_up + g_up . (x_f - x_up)` (`linear_upwind`) with the least-squares gradient of the upwind cell, in which the other cell across the face is a point. By default a periodic face takes the central value, and the gradients on both sides take the interpolated value at the face centre as their point. `coupled_non_orth` takes the partner cell's image as the point of the gradients and adds the remainder `k = S - d |S|^2 / (S . d)` to the diffusion and, with non-orthogonal correctors, to the pressure equation. `coupled_convection` takes the scheme's own value with those gradients, and is read only together with the first. The library has both; no line of `rcfd-fv` changes.
+
+**D1. The key.** `solver.periodic_scheme`, `"central"` (default) or `"internal"`, left out of the hash and of the written case at its default. The two words are those of the option `periodic_scheme` of the k-omega SST model (ADR 1394 D2). `"internal"` sets `coupled_non_orth` and `coupled_convection`. It does not set the time term or the implicit partner: each has its key.
+
+**D2. Refusals, located at the key.** Not the algorithm `piso` or `pimple`; variable density; VOF; `solver.time_advance = "fractional_step"`; `solver.frozen_flow`; `[mesh.sliding]` (the message names `mesh.sliding.sector_as_annulus`, which sets the same two); `dynamic_mesh.enabled`; `[mesh.overset]`; `solver.gradient_equations.momentum` or `.pressure` (the library stops there); and **where neither setting is read**: `convection` `"upwind"`, `"central"` or `"blended"` with `non_orthogonal_correctors = 0`.
+
+**D3. A mesh without a periodic pair is refused too,** when the simulation is built. `solver.periodic_ddt_correction` accepts it silently (ADR 1505 D3); the acceptance here says that a case that does not read the key gives a located error, and such a case does not read it.
+
+## Checks
+
+"Both keys" are `periodic_scheme = "internal"` and `periodic_ddt_correction = true`. Settings always come from a case file. `seam` is the largest velocity difference between a flow and the same flow with the seam elsewhere, over the largest speed at the start.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | A0 | A periodic channel (`box_2d`, `piso`, BDF2, `linear_upwind`, 20 steps) with the key against the library's two settings; and against the case without the key. With and without `periodic_ddt_correction` | equal bits; not equal | A0 | equal | exact | code verification |
+| K2 | A1 | Hash and written text of a case with the key at its default or absent; `baseline_hashes` unedited | equal; pass | A1 | equal | exact | unchanged default output |
+| K3 | A4 | Each refusal of D2 but the motions, and D3, gives an error at the key; `linear_upwind`, and `central` with one non-orthogonal corrector, give none | present; absent | A4 | present | exact | code verification |
+| K4 | A4 | `[mesh.sliding]` (annulus and sector), `dynamic_mesh.enabled` and `set_dynamic_mesh_of` with the key: an error at the key; the sliding ones name `sector_as_annulus` | present | A4 | present | exact | code verification |
+| B1 | A2 | Case files: a box of 32 x 32 cells periodic both ways, `nu` 1e-3, 32 steps to t = 0.25, started half a box further; `linear_upwind` and `quick`, Euler and BDF2. Both keys; and the control with the time term alone | `<= 1e-10`; `>= 1e-3`, each | tolerances row 2 (tighter); ADR 1505 S1 | 1e-14; 2e-2 | 1e4; 20 | code verification |
+| B2 | A2 | B1 with `linear_upwind` and BDF2, the new key alone | `>= 1e-3` | ADR 1505 S3 | 4e-3 | 4 | code verification (negative control) |
+| B3 | A0, A2 | B1 on the box sheared by `x + 0.3 y`, two non-orthogonal correctors, `linear_upwind`, BDF2: both keys; the control with the time term alone | `<= 1e-10`; `>= 1e-3` | as B1 | 1e-13; 2e-2 | 1e3; 20 | code verification |
+| R1 | A3 | The 60 degree sector of ADR 1505 R1 (24 x 12 cells, 100 steps, Courant number 0.6, BDF2, `periodic_partner = "implicit"`) against the full annulus; `linear_upwind` and `quick`. Both keys; the control with the time term alone | `<= 1e-10`; `>= 1e-6`, each | as B1; ADR 1505 R1 | 1e-13; 1e-3 | 1e3; 1e3 | code verification |
+| R2 | A3 | The same sector cut 30 degrees further | as R1 | the same | the same | the same | code verification |
+| R3 | A3 | A quarter of a square box as a 90 degree pair about the box's middle (16 x 16 cells, walls outside) against the whole box of 32 x 32: a swirl with four-fold symmetry through the seam, BDF2, 50 steps, Courant number 0.6, `linear_upwind`. Both keys; the control | `<= 1e-10`; `>= 1e-6` | as R1 | 1e-13; 1e-3 | 1e3; 1e3 | code verification |
+| Q | - | clippy of `rcfd-api` with all targets, format, `docs_site`, the schema tests, `studio_counts.py`, every tracked mutation patch still applies, `process_report.py --check`, the proposal check, the pull request's checks | pass | rules 7, 9, 16 | pass | exact | code verification |
+
+B3 is there because on a box and a sector with square cells the remainder `k` is zero: only a sheared mesh reads the gradient correction's own term. R3 is there because the acceptance says "box flow".
+
+## Mutations
+
+| Id | Change (each committed as a patch) | Must be caught by |
+| --- | --- | --- |
+| 1 | the key does not set `coupled_convection` | B1 |
+| 2 | the refusal beside `dynamic_mesh` left out | K4 |
+| 3 | the partner cell's gradient is not turned on a rotational pair | R1 |
+
+## Decision
+
+**Done** when every row with a limit is met in its registered run and every mutation is caught; otherwise partial, with each miss as an ignored `*_known_miss` and its number.
+
+Choices of name and form (D1, D3) are taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation).
+
+## Not covered
+
+k, omega and the other turbulence quantities, the temperature and scalars at the seam: they keep the central value. The limited schemes at pitches other than 90 and 180 degrees (ADR 1394, point L). Seams with different meshes on the two sides. What the key does to the accuracy of a developed flow. The default, which stays.
+
+## Open questions for the maintainer
+
+None before the work.
