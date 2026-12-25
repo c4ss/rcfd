@@ -850,7 +850,7 @@ impl SpalartAllmaras {
 
         // ---- wall cells (wall mode Auto): Spalding law, strain and fixed nuT
         let mut fixed: Vec<Option<f64>> = vec![None; n];
-        // wall switch Blend (ADR 1541): (cell, conductance of the tie, value of the law)
+        // wall switch Blend (ADR 1541): (cell, weight, value of the law)
         let mut ties: Vec<(usize, f64, f64)> = Vec::new();
         let wall_cells: Vec<usize> = (0..n).filter(|&c| self.cell_wall_face[c] != usize::MAX).collect();
         if self.wall_mode == SaWallMode::Auto {
@@ -873,8 +873,7 @@ impl SpalartAllmaras {
                     if w < 1.0 {
                         vort[c] = (1.0 - w) * own + w * vort[c];
                         fixed[c] = None;
-                        let conductance = (nu + v) / cf.sigma * vec3::norm(g.mesh.face_area_vectors()[f]) / y;
-                        ties.push((c, w / (1.0 - w) * conductance, v));
+                        ties.push((c, w, v));
                     }
                 }
             }
@@ -936,6 +935,8 @@ impl SpalartAllmaras {
             &nb,
             self.gradient,
         ));
+        // the diagonal of the steady equation without the addition of SaDestruction::Newton (ADR 1541, amendment 1)
+        let mut plain = m.a.diag.clone();
         for c in 0..n {
             let d = len[c];
             let x = nt[c];
@@ -950,6 +951,7 @@ impl SpalartAllmaras {
                 let fwv = fw(r, cf.cw2, cf.cw3);
                 m.b[c] += cf.cb1 * st.max(0.0) * x * vol[c];
                 m.a.diag[c] += cw1 * fwv * x / (d * d) * vol[c];
+                plain[c] = m.a.diag[c];
                 if self.destruction == SaDestruction::Newton {
                     let e = sa_destruction_newton(x, vort[c], d, nu, &cf, self.limiter) * vol[c];
                     m.a.diag[c] += e;
@@ -959,7 +961,9 @@ impl SpalartAllmaras {
                 m.b[c] += (cf.cb1 * vort[c] * x + cw1 * x * x / (d * d)) * vol[c];
             }
         }
-        for &(c, k, v) in &ties {
+        // the settled value is (1 - w) times the one the cell's own equation gives plus w times the law's
+        for &(c, w, v) in &ties {
+            let k = w / (1.0 - w) * plain[c];
             m.a.diag[c] += k;
             m.b[c] += k * v;
         }
