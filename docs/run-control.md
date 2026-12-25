@@ -160,7 +160,7 @@ happened. Every steady iteration and every time step looks at them, for every mo
 1000 times the largest of the quantity's start, its prescribed boundary values and what the speed of the flow explains:
 `U^2` for k, `U / y` for omega, `U^3 / y` for epsilon, `U L` for nuTilda (`U` the largest speed, `y` the smallest distance of a
 wall cell from its wall, `L` the diagonal of the mesh, each the largest limit seen so far in the run). A stress of the Reynolds
-stress model is a covariance and cannot be larger than `2 k`, so its size may be 1000 times twice the reference of k (ADR 1534). For
+stress model is a covariance and cannot be larger than `2 k`, so its size may be 1000 times twice the reference of k, with the speed before the step (ADR 1534). For
 the quantities of a plugin only a value that is not finite counts.
 
 * During the run: one `warning` event, `kind = "turbulence_range"`, at the first step outside.

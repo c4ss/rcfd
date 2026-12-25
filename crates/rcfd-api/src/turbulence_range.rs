@@ -93,6 +93,9 @@ pub struct RangeWatch {
     start: Vec<(&'static str, f64)>,
     /// Largest speed so far.
     speed: f64,
+    /// `speed` before the step just taken, for the stresses: they drive the flow, so one that runs away raises the speed in the
+    /// same step and would raise its own limit (ADR 1534, amendment 2). `None` before the first step.
+    before: Option<f64>,
     /// Smallest distance of a wall cell from its wall; of the mesh the smallest cell size where there is no wall.
     wall: f64,
     /// Diagonal of the mesh.
@@ -142,6 +145,7 @@ impl RangeWatch {
         }
         self.size = vec3::norm(vec3::sub(hi, lo));
         self.speed = 0.0;
+        self.before = None;
         self.start = fields
             .iter()
             .map(|(n, f)| (*n, largest(f.values.iter().copied())))
@@ -150,7 +154,7 @@ impl RangeWatch {
     }
 
     /// The upper limit of a quantity.
-    fn limit(&self, name: &str, start: f64) -> f64 {
+    fn limit(&self, name: &str, start: f64, before: f64) -> f64 {
         let u = self.speed;
         let flow = match name {
             "k" => u * u,
@@ -160,7 +164,7 @@ impl RangeWatch {
             // a covariance: |R_ij| <= 2 k (ADR 1534 D3), with the k of the start of all three normal stresses
             n if STRESSES.contains(&n) => {
                 let normal = self.start.iter().filter(|s| STRESSES[..3].contains(&s.0));
-                return FACTOR * 2.0 * (0.5 * normal.map(|s| s.1).sum::<f64>()).max(u * u);
+                return FACTOR * 2.0 * (0.5 * normal.map(|s| s.1).sum::<f64>()).max(before * before);
             }
             _ => return f64::INFINITY,
         };
@@ -182,13 +186,14 @@ impl RangeWatch {
         self.speed = self
             .speed
             .max(largest(u.values.iter().chain(&walls).map(|v| vec3::norm(*v))));
+        let before = self.before.replace(self.speed).unwrap_or(self.speed);
         for (start, (_, field)) in self.start.iter_mut().zip(fields) {
             // the prescribed values only: a zero-gradient or a periodic face repeats what the cells have
             let fixed = field.boundary_coeffs(geom).into_iter().filter(|c| c.a == 0.0);
             start.1 = start.1.max(largest(fixed.map(|c| c.b)));
         }
         for (&(_, start), &(name, field)) in self.start.iter().zip(fields) {
-            let limit = self.limit(name, start);
+            let limit = self.limit(name, start, before);
             // a stress can run away to either side
             let size = |x: f64| if STRESSES.contains(&name) { x.abs() } else { x };
             // the first one that is not finite, else the largest

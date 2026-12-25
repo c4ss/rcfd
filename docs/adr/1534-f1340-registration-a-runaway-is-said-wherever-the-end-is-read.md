@@ -94,3 +94,11 @@ A run continued or restarted from the file of a run that ran away takes the larg
 ## Amendment 1 (2026-12-25): the brief as a file; before any code
 
 The brief is now in the repository: [the brief](briefs/f1340-runaway-says-so.md) (`docs/adr/briefs/f1340-runaway-says-so.md`). Nothing else changes.
+
+## Amendment 2 (2026-12-25): the speed of D3 is the one before the step; after the first run of R1 and R2
+
+The second half of row R1 failed in the hosted runs 51701121652 and 51702456813: with `Rxy` set to -1e12 in a flow at rest nothing was said. The printed state after the step: `Rxx` 3.5e19 and a speed of 6.1e13. The stresses drive the momentum equation directly, so a stress that runs away raises `U` in the same step, and with it its own limit, `2000 U^2 = 7.5e30`. D3 as registered was blind to the very case it is for. The check is not changed; the code is.
+
+**D3 now**: `U` in the reference of a stress is the largest speed seen **before** the step just taken; at the first step, where there is none, that of the step. The limit can only become lower by this. The other quantities keep the reference of ADR 1415: they act on the flow through the viscosity.
+
+**R2 is run again** with a stricter reference, the speed at the first update of each model and never raised, which no form of D3 can be below. Limit and estimate stay: 1, and below 1e-3. One planted fault more: **MI**, the stresses take the speed of the step itself: R1.

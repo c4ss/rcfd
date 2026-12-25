@@ -263,7 +263,7 @@ fn stress_box() -> String {
 fn r1_the_stresses_have_the_limit_of_a_covariance() {
     let s = sim(&stress_box());
     let g = &s.geom;
-    // k = 1 at the start, so every stress may be 1000 times 2 with the flow at rest, and 1000 times 2 * 3^2 at speed 3
+    // the speed is that of the step before: k = 1 at the start, so every stress may be 1000 times 2 with the flow at rest, and 1000 times 2 * 3^2 at speed 3
     for (speed, limit) in [(0.0, 2e3), (3.0, 1.8e4)] {
         let u = VectorField::uniform("U", g, [speed, 0.0, 0.0]);
         for (i, name) in STRESSES.iter().enumerate() {
