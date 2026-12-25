@@ -93,3 +93,15 @@ MB is seen by the part without the switch: with the unclipped line delivered, it
 ## Amendment 2: N5 at its own time step (2026-12-25, before its run)
 
 The branch has merged `f1416-cavity-at-the-outlet` and with it origin/main at 34ac1badb. With `open_inflow_alpha` of ADR 1525 a run at N5's own time step of 5e-5 s is no longer lost, so N5 can be judged there. **K1b:** ADR 0056's venturi at 5e-5 s to 0.30 s, band law, chord, flux law and liquid at the outlet: worst global balance after step 10 `<= 1e-6` (estimate 1e-11, margin 1e5; code verification). K2 is run again on the merged state against origin/main.
+
+## Addendum 2: the checks on the merged state (2026-12-25, hosted run 51707251035)
+
+**K1b is met: worst balance 1.157e-11** at step 1564, 4 of 6000 steps above 1e-9, no wrong signs. **N5 of ADR 0056 so meets its limit of 1e-6 at its own time step.** K2 is met on the merged state: eight digests equal, tip and 34ac1badb. R1 is met: the library tests (123), the four named files, `mixture_cavitation_tree` and `baseline_hashes`, 0 failed.
+
+**K3 is missed with the case of amendment 1:** without the switch 2.5e-10 against `> 1e-5`. No step ends beyond a bound. Both mutations fail in that test, but so does the unchanged code, so they prove nothing yet.
+
+The reason is in the loop. A cell beyond its bound leaves an excess only if the loop ends in that same solve. With twenty cells closing at once another cell keeps it going, and the next solve gives the first one its bound. And the second and third corrector of a step start from the collapsed state, where the line is flat.
+
+## Amendment 3: another case for K3 (2026-12-25, before its code and its run)
+
+The duct of amendment 1, but one cavity cell and one corrector a step: 1 % vapour is replaced by 0.1 % in the 19th cell alone, which starts at `p_sat - 100 Pa`; the other cells are liquid at `p_sat + 1e4 Pa`; outlet at `p_sat + 2e4 Pa`; 5 steps of 1e-3 s. The flow towards the cavity can fill 0.5 % of the cell in the first step, five times its vapour. The first line runs from the evaporating state through saturation, so its solve lands beyond the bound, and nothing else keeps the loop going. Limits as registered: without the switch `> 1e-5` among the steps with a coupling at or below 1e-9, with it `<= 1e-6` in all steps. Estimate 0.2 and 1e-10. The mutations are run again on it.
