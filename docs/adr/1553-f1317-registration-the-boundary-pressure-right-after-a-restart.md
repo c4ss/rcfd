@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-25, written before any code and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the lead's task of 2026-12-25 (given as text). Rules: `docs/process/agent-rules.md`, version 8. It follows up a remark in [ADR 1501](1501-f1394-registration-which-flow-the-small-fan-keeps-on-a-finer-mesh.md) (F-1394): right after a restart `boundary_field("p")` gave -41.5 Pa at a `radial_equilibrium_outlet` whose file holds -8.8 Pa. The restart file is that of [ADR 1395](1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md) (F-1317), hence the parent.
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the lead's task of 2026-12-25 (given as text). Rules: `docs/process/agent-rules.md`, version 8. It follows up a remark in [ADR 1501](1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md) (F-1394): right after a restart `boundary_field("p")` gave -41.5 Pa at a `radial_equilibrium_outlet` whose file holds -8.8 Pa. The restart file is that of [ADR 1395](1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md) (F-1317), hence the parent.
 
 Size (agent): done; 0; 0; 1; 200000
 
@@ -121,3 +121,5 @@ Q1. May a continued run change its bits where it now differs from the uninterrup
 ## Amendment 2 (2026-12-25, after the results; a record only)
 
 The task came as a message. It is filed as `docs/adr/briefs/f1317-restart-boundary-pressure.md`, which the registration should have named. Nothing else changes.
+
+Also corrected in place: the link to ADR 1501 in the head of this record named a file that does not exist. The required check found it (`docs_site`, run 51781242618).
