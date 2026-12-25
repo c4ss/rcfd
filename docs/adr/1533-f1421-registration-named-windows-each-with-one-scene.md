@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-25, written before any code of F-1421 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (claude-opus-5-6), a background agent of the lead. It answers the item F-1421 of docs/roadmap.json and [the plan](../studio-scenes-plan.md), whose decisions are recorded in [ADR 1532](1532-the-studio-as-windows-claude-opens-record.md). It follows [the rules](../process/agent-rules.md), version 7, and [the pull request rules](../process/pull-request-rules.md). Branch f1421-windows-and-scenes from main, 34ac1badb.
+Written by Claude Opus 5.6 (claude-opus-5-6), a background agent of the lead. It answers the item F-1421 of docs/roadmap.json and [the plan](../studio-scenes-plan.md), whose decisions are recorded in [ADR 1532](1532-the-studio-as-windows-claude-opens-record.md). It follows [the rules](../process/agent-rules.md), version 7, and the pull request rules (`docs/process/pull-request-rules.md`). Branch f1421-windows-and-scenes from main, 34ac1badb.
 
 Size (agent): done; 2; 6; 0; 900000
 
