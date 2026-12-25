@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1490",
+  "item": "F-1205",
+  "base": "8a02ab7360280b8a9ead89a4eb446498c570fe9c",
+  "status": "partial",
+  "note": "ADR 1490, 2026-12-24, partial: the measured rotating steel plate of NASA TP-2304 is recorded and compared with the solid solver; 20 of 22 comparisons with the measurement are met, and the Southwell coefficients of 1B (2.219 against 2.16 +- 0.03) and 2T (15.08 against 13.9 +- 0.1) are missed.",
+  "gap": "Southwell coefficient of 1B 2.219 against 2.16 +- 0.03 and of 2T 15.08 against 13.9 +- 0.1 (ignored known-miss records); cause not separated between clamp, the source's fit and the solver in plate torsion. Mesh row M2 missed for 1T, 3B, 2T; a mesh graded to the free edges converges, without a registered limit. The steel's data are not in the source: E/rho is set from 1B at rest.",
+  "follow_ups": [
+    {
+      "title": "Southwell coefficients of plate torsion verified against an independent solution",
+      "deps": [
+        "F-1205"
+      ],
+      "acceptance": "The coefficients of the first two torsion modes of a rotating cantilever plate from the solid solver agree with an independent solution (a published one that is read, or a Ritz solution written for the test) within a limit registered in the ADR before the run, so that the miss of 2T in ADR 1490 is assigned to the solver or to the measurement.",
+      "phase": 9,
+      "key": "plate-torsion-southwell"
+    }
+  ]
+}

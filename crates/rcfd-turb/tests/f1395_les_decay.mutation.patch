@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test f1395_les_decay v1_the
+diff --git a/crates/rcfd-turb/tests/f1395_les_decay.rs b/crates/rcfd-turb/tests/f1395_les_decay.rs
+index d70bb646b..98cdccebf 100644
+--- a/crates/rcfd-turb/tests/f1395_les_decay.rs
++++ b/crates/rcfd-turb/tests/f1395_les_decay.rs
+@@ -448,7 +448,7 @@ fn viscous_work(g: &Grid, u: &VectorField, nu_face: &[f64]) -> (f64, f64) {
+             work += flux * (if both { u.values[q][i] } else { 0.0 } - u.values[o][i]);
+         }
+         mol += NU * work;
+-        model += (nu_face[f] - NU) * work;
++        model += 0.0 * (nu_face[f] - NU) * work;
+     });
+     let v = g.geom.mesh.total_volume();
+     (mol / v, model / v)

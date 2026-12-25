@@ -1,0 +1,425 @@
+diff --git a/crates/rcfd-api/tests/sa_stall_probe_f1396.rs b/crates/rcfd-api/tests/sa_stall_probe_f1396.rs
+new file mode 100644
+index 000000000..53c3a2c6a
+--- /dev/null
++++ b/crates/rcfd-api/tests/sa_stall_probe_f1396.rs
+@@ -0,0 +1,223 @@
++//! ADR 1530 (F-1396): the runs that hold one term at a time. Part of docs/investigations/f1396-sa-stall/probe.patch, for a gate
++//! branch only. `F1396_MESH_DIR`: the folder of M1w-far500. `F1396_RUNS`: the runs, separated by commas.
++
++use rcfd_api::case::Case;
++use rcfd_api::sim::Simulation;
++use rcfd_turb::sa::{Probe, PROBE};
++use std::collections::BTreeMap;
++
++const NU: f64 = 1.0 / 6e6;
++const TARGET: f64 = 1e-6;
++const BASE: usize = 2000;
++
++struct State {
++    u: Vec<[f64; 3]>,
++    p: Vec<f64>,
++    phi: Vec<f64>,
++    nutilde: Vec<f64>,
++    probe: Probe,
++}
++
++fn save(s: &mut Simulation) -> State {
++    let nutilde = s
++        .turbulence_model_mut()
++        .unwrap()
++        .scalar_mut("nuTilda")
++        .unwrap()
++        .values
++        .clone();
++    let f = s.simple_solver().unwrap();
++    State {
++        u: f.u.values.clone(),
++        p: f.p.values.clone(),
++        phi: f.phi.clone(),
++        nutilde,
++        probe: PROBE.with(|p| p.borrow().clone()),
++    }
++}
++
++/// Puts S back and sets what is held.
++fn restore(s: &mut Simulation, st: &State, hold: impl FnOnce(&mut Probe)) {
++    let m = s.turbulence_model_mut().unwrap();
++    m.set_option("destruction", "newton").unwrap();
++    m.scalar_mut("nuTilda").unwrap().values = st.nutilde.clone();
++    let f = s.simple_solver_mut().unwrap();
++    f.u.values = st.u.clone();
++    f.p.values = st.p.clone();
++    f.phi = st.phi.clone();
++    let mut p = st.probe.clone();
++    p.restore = Some((p.nut.clone(), p.wall_nut.clone()));
++    hold(&mut p);
++    PROBE.with(|q| *q.borrow_mut() = p);
++}
++
++struct Sweep {
++    res_u: f64,
++    res_p: f64,
++    nut: f64,
++    cell: usize,
++    on: Vec<bool>,
++    yp: Vec<f64>,
++}
++
++fn sweep(s: &mut Simulation, model_only: bool) -> Sweep {
++    let (res_u, res_p) = if model_only {
++        let f = s.simple_solver().unwrap();
++        let (u, phi) = (f.u.clone(), f.phi.clone());
++        s.turbulence_model_mut().unwrap().update(&u, &phi);
++        (0.0, 0.0)
++    } else {
++        let i = s.step();
++        (i.res_u, i.res_p)
++    };
++    PROBE.with(|p| {
++        let p = p.borrow();
++        Sweep {
++            res_u,
++            res_p,
++            nut: p.change,
++            cell: p.cell,
++            on: p.on.clone(),
++            yp: p.yp.clone(),
++        }
++    })
++}
++
++struct Outcome {
++    converged: bool,
++    cell: usize,
++    share: f64,
++    largest: f64,
++}
++
++/// At most `max` iterations; ends after 200 consecutive ones that meet the targets.
++fn go(s: &mut Simulation, id: &str, max: usize, model_only: bool, watch: Option<usize>) -> Outcome {
++    let (mut met, mut n) = (0, 0);
++    let mut last: Vec<Sweep> = Vec::new();
++    while n < max && met < 200 {
++        let w = sweep(s, model_only);
++        n += 1;
++        met = if w.res_u < TARGET && w.res_p < TARGET && w.nut < TARGET {
++            met + 1
++        } else {
++            0
++        };
++        if last.len() == 400 {
++            last.remove(0);
++        }
++        last.push(w);
++    }
++    let mut count: BTreeMap<usize, usize> = BTreeMap::new();
++    last.iter().for_each(|w| *count.entry(w.cell).or_default() += 1);
++    let (&cell, &k) = count.iter().max_by_key(|(_, k)| **k).unwrap();
++    let share = k as f64 / last.len() as f64;
++    let largest = last.iter().map(|w| w.nut).fold(0.0, f64::max);
++    let mut flips: BTreeMap<usize, usize> = BTreeMap::new();
++    for w in last.windows(2) {
++        for c in (0..w[0].on.len()).filter(|&c| w[0].on[c] != w[1].on[c]) {
++            *flips.entry(c).or_default() += 1;
++        }
++    }
++    let end = last.last().unwrap();
++    println!(
++        "[{id}] {} after {n} iterations; res_u {:.2e} res_p {:.2e} res_nut {:.3e}; last {}: largest {largest:.3e}, cell {cell} share {share:.3}; switches by cell {flips:?}",
++        if met >= 200 { "CONVERGED" } else { "not converged" },
++        end.res_u,
++        end.res_p,
++        end.nut,
++        last.len(),
++    );
++    let tail: Vec<String> = last
++        .iter()
++        .rev()
++        .take(8)
++        .rev()
++        .map(|w| format!("{:.4e}", w.nut))
++        .collect();
++    println!("[{id}] last changes {}", tail.join(" "));
++    let c = watch.unwrap_or(cell);
++    let (lo, hi) = (last.iter()).fold((f64::MAX, f64::MIN), |r, w| (r.0.min(w.yp[c]), r.1.max(w.yp[c])));
++    let on = last.iter().filter(|w| w.on[c]).count();
++    let nt = s.turbulence_model_mut().unwrap().scalar_mut("nuTilda").unwrap().values[c];
++    let cl = s.step_report_values().into_iter().find(|v| v.0 == "cl_eff").unwrap().1;
++    println!(
++        "[{id}] cell {c}: y+ {lo:.6} to {hi:.6}, at the end {:.6}, fixed in {on} of {}, nuTilde/nu {:.5}; cl_eff {cl:.9}",
++        end.yp[c],
++        last.len(),
++        nt / NU
++    );
++    Outcome {
++        converged: met >= 200,
++        cell,
++        share,
++        largest,
++    }
++}
++
++#[test]
++fn hold_one_term_at_a_time() {
++    let path = concat!(
++        env!("CARGO_MANIFEST_DIR"),
++        "/../../docs/investigations/f1384-sa-destruction/cases/D-NW-a15.toml"
++    );
++    let dir = std::env::var("F1396_MESH_DIR").unwrap().replace('\\', "/");
++    let text = std::fs::read_to_string(path)
++        .unwrap()
++        .replace("../meshes/M1w-far500", &format!("{dir}/M1w-far500"))
++        .replace(
++            "max_iterations = 8000",
++            "max_iterations = 100000\ntolerance_u = 1e-14\ntolerance_p = 1e-14",
++        );
++    assert!(text.contains("tolerance_p"));
++    let mut s = Simulation::new(&Case::parse_toml(&text).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
++    for _ in 0..BASE {
++        s.step();
++    }
++    let st = save(&mut s);
++    // G4: going on, and going on from the stored state
++    let on: Vec<f64> = (0..8).map(|_| sweep(&mut s, false).nut).collect();
++    restore(&mut s, &st, |_| ());
++    let again: Vec<f64> = (0..8).map(|_| sweep(&mut s, false).nut).collect();
++    println!("[G4] {on:?} {again:?} equal {}", on == again);
++    assert_eq!(on, again, "G4");
++    restore(&mut s, &st, |_| ());
++    let c0 = go(&mut s, "C0", 1000, false, None);
++    let c = c0.cell;
++    println!("[C0] cell c = {c}, centre {:?}", s.geom.mesh.cell_centres()[c]);
++    assert!(!c0.converged && c0.largest > TARGET, "G0");
++    assert!(c0.share >= 0.5, "G1");
++    let n = s.geom.n_cells();
++    let on_at_s = st.probe.on.clone();
++    let one = |b: bool| -> Vec<Option<bool>> { (0..n).map(|k| (k == c).then_some(b)).collect() };
++    for id in std::env::var("F1396_RUNS").unwrap().split(',') {
++        let mut model_only = false;
++        restore(&mut s, &st, |p| match id {
++            "K1" => p.mask = 256,
++            "K2" => model_only = true,
++            "S" => p.force = on_at_s.iter().map(|&b| Some(b)).collect(),
++            "S1" => p.force = one(false),
++            "S2" => p.force = one(true),
++            "N1" => p.force = (0..n).map(|k| (k != c).then_some(on_at_s[k])).collect(),
++            "T1" => p.mask = 1,
++            "T2" => p.mask = 2,
++            "T3" => p.mask = 4,
++            "T4" => p.mask = 8,
++            "T5" => p.mask = 16,
++            "T6" => p.mask = 32,
++            "T7" => p.mask = 64,
++            "T8" => p.mask = 31,
++            "R1" => p.relax_nut = Some(0.2),
++            "R2" => (),
++            "E1" => p.free_below = 4.5,
++            _ => panic!("unknown run {id}"),
++        });
++        if id == "R2" {
++            s.turbulence_model_mut()
++                .unwrap()
++                .set_option("destruction", "lagged")
++                .unwrap();
++        }
++        let r = go(&mut s, id, 2000, model_only, Some(c));
++        println!("[RESULT] {id} converged {}", r.converged);
++    }
++}
+diff --git a/crates/rcfd-turb/src/sa.rs b/crates/rcfd-turb/src/sa.rs
+index b06d14383..e02d7edad 100644
+--- a/crates/rcfd-turb/src/sa.rs
++++ b/crates/rcfd-turb/src/sa.rs
+@@ -88,6 +88,39 @@ impl SaCoefficients {
+     }
+ }
+ 
++/// PROBE of ADR 1530: holds one term of the sweep, drives the wall switch and hands the state out. Never in the product.
++#[derive(Default, Clone)]
++#[allow(missing_docs, clippy::type_complexity)]
++pub struct Probe {
++    /// 1 S~ of the production, 2 fw, 4 cb2, 8 diffusivity, 16 vorticity, 32 production, 64 destruction, 256 no sweep.
++    pub mask: u32,
++    /// Held state of the wall switch, by cell.
++    pub force: Vec<Option<bool>>,
++    /// Above 0: a fixed cell is freed only below this y+.
++    pub free_below: f64,
++    pub relax_nut: Option<f64>,
++    /// Taken at the start of the next sweep: nut and the wall values.
++    pub restore: Option<(Vec<f64>, Vec<(usize, f64)>)>,
++    pub on: Vec<bool>,
++    pub yp: Vec<f64>,
++    pub nut: Vec<f64>,
++    pub wall_nut: Vec<(usize, f64)>,
++    pub cell: usize,
++    pub change: f64,
++    pub st: Vec<f64>,
++    pub fw: Vec<f64>,
++    pub g2: Vec<f64>,
++    pub gam: Vec<f64>,
++    pub vort: Vec<f64>,
++    pub prod: Vec<f64>,
++    pub dest: Vec<f64>,
++    pub add: Vec<f64>,
++}
++thread_local! {
++    /// PROBE
++    pub static PROBE: std::cell::RefCell<Probe> = Default::default();
++}
++
+ /// Limiter of `S~` (TMR options a, b, c).
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum SLimiter {
+@@ -775,6 +808,30 @@ impl SpalartAllmaras {
+     pub fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
+         let g = self.geom.clone();
+         let n = g.n_cells();
++        let mut pr = PROBE.with(|p| std::mem::take(&mut *p.borrow_mut()));
++        if let Some((a, b)) = pr.restore.take() {
++            self.nut = a;
++            self.wall_nut = b;
++        }
++        if pr.mask & 256 != 0 {
++            pr.change = 0.0;
++            PROBE.with(|p| *p.borrow_mut() = pr);
++            return 0.0;
++        }
++        if pr.on.len() != n {
++            pr.on = vec![false; n];
++            for v in [
++                &mut pr.yp,
++                &mut pr.st,
++                &mut pr.fw,
++                &mut pr.g2,
++                &mut pr.prod,
++                &mut pr.dest,
++                &mut pr.add,
++            ] {
++                *v = vec![0.0; n];
++            }
++        }
+         let (nu, cf) = (self.nu, self.coef);
+         let cw1 = cf.cw1();
+         let vol = g.mesh.cell_volumes().to_vec();
+@@ -829,7 +886,15 @@ impl SpalartAllmaras {
+                     continue;
+                 }
+                 let dy_du = self.law.dy_du(uu / ut);
+-                if ut * y / nu > self.fix_y_plus {
++                let yp = ut * y / nu;
++                let on = match pr.force.get(c) {
++                    Some(Some(b)) => *b,
++                    _ if pr.free_below > 0.0 && pr.on[c] => yp > pr.free_below,
++                    _ => yp > self.fix_y_plus,
++                };
++                pr.on[c] = on;
++                pr.yp[c] = yp;
++                if on {
+                     vort[c] = ut * ut / nu / dy_du;
+                     fixed[c] = Some(nutilde_from_nut(nu * (dy_du - 1.0).max(0.0), nu, cf.cv1));
+                 }
+@@ -850,6 +915,11 @@ impl SpalartAllmaras {
+             }
+         }
+ 
++        if pr.mask & 16 != 0 {
++            vort = pr.vort.clone();
++        } else {
++            pr.vort = vort.clone();
++        }
+         // ---- gradient of nuT, diffusivity
+         let nb = self.nutilde.boundary_values(&g);
+         let gnt = green_gauss(&g, &nt, &nb, 0);
+@@ -874,6 +944,11 @@ impl SpalartAllmaras {
+         self.seam.apply(&g, nu, &eff, &mut gam);
+         gam.iter_mut().for_each(|x| *x /= cf.sigma);
+ 
++        if pr.mask & 8 != 0 {
++            gam = pr.gam.clone();
++        } else {
++            pr.gam = gam.clone();
++        }
+         // ---- matrix
+         let cells = self.nutilde.values.clone();
+         let bc = self.nutilde.boundary_coeffs(&g);
+@@ -895,7 +970,10 @@ impl SpalartAllmaras {
+         for c in 0..n {
+             let d = len[c];
+             let x = nt[c];
+-            let g2 = vec3::dot(gnt[c], gnt[c]);
++            if pr.mask & 4 == 0 {
++                pr.g2[c] = vec3::dot(gnt[c], gnt[c]);
++            }
++            let g2 = pr.g2[c];
+             m.b[c] += cf.cb2 / cf.sigma * g2 * vol[c];
+             if x >= 0.0 || !self.negative_nutilde {
+                 let x = x.max(0.0);
+@@ -903,13 +981,29 @@ impl SpalartAllmaras {
+                 let sb = x * fv2(chi, cf.cv1) / (cf.kappa * cf.kappa * d * d);
+                 let st = s_tilde(vort[c], sb, self.limiter, cf.c2, cf.c3);
+                 let r = r_function(x, st, cf.kappa, d);
+-                let fwv = fw(r, cf.cw2, cf.cw3);
+-                m.b[c] += cf.cb1 * st.max(0.0) * x * vol[c];
+-                m.a.diag[c] += cw1 * fwv * x / (d * d) * vol[c];
++                if pr.mask & 2 == 0 {
++                    pr.fw[c] = fw(r, cf.cw2, cf.cw3);
++                }
++                if pr.mask & 1 == 0 {
++                    pr.st[c] = st;
++                }
++                let (fwv, st) = (pr.fw[c], pr.st[c]);
++                if pr.mask & 32 == 0 {
++                    pr.prod[c] = cf.cb1 * st.max(0.0) * x * vol[c];
++                }
++                m.b[c] += pr.prod[c];
++                if pr.mask & 64 == 0 {
++                    pr.dest[c] = cw1 * fwv * x / (d * d) * vol[c];
++                    pr.add[c] = if self.destruction == SaDestruction::Newton {
++                        sa_destruction_newton(x, vort[c], d, nu, &cf, self.limiter) * vol[c]
++                    } else {
++                        0.0
++                    };
++                }
++                m.a.diag[c] += pr.dest[c];
+                 if self.destruction == SaDestruction::Newton {
+-                    let e = sa_destruction_newton(x, vort[c], d, nu, &cf, self.limiter) * vol[c];
+-                    m.a.diag[c] += e;
+-                    m.b[c] += e * x;
++                    m.a.diag[c] += pr.add[c];
++                    m.b[c] += pr.add[c] * x;
+                 }
+             } else {
+                 m.b[c] += (cf.cb1 * vort[c] * x + cw1 * x * x / (d * d)) * vol[c];
+@@ -945,14 +1039,18 @@ impl SpalartAllmaras {
+         let cap = 1e5 * nu;
+         let mut change: f64 = 0.0;
+         let alpha = if self.started && self.step_dt.is_none() && self.time.is_none() {
+-            self.relax_nut
++            pr.relax_nut.unwrap_or(self.relax_nut)
+         } else {
+             1.0
+         };
+         for c in 0..n {
+             let target = nut_from_nutilde(self.nutilde.values[c], nu, cf.cv1).min(cap);
+             let upd = alpha * target + (1.0 - alpha) * self.nut[c];
+-            change = change.max((upd - self.nut[c]).abs() / (self.nut[c] + nu));
++            let rel = (upd - self.nut[c]).abs() / (self.nut[c] + nu);
++            if rel > change {
++                pr.cell = c;
++            }
++            change = change.max(rel);
+             self.nut[c] = upd;
+         }
+         self.started = true;
+@@ -1021,6 +1119,10 @@ impl SpalartAllmaras {
+         }
+         self.y_plus = yp;
+         self.step_dt = None;
++        pr.change = change;
++        pr.nut = self.nut.clone();
++        pr.wall_nut = self.wall_nut.clone();
++        PROBE.with(|p| *p.borrow_mut() = pr);
+         change
+     }
+ }

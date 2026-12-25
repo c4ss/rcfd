@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1489",
+  "item": "F-1082",
+  "base": "9f405c31f37454b7dcf9ace9036c3c37a4b5c08c",
+  "status": "done",
+  "note": "ADR 1489, 2026-12-24, done (k0 passed in pull request 94, run 51658853685): build_mesh has the family bladed_rotor_head. It writes a rotor with flat plate blades (chord, twist and thickness tables, 1 blade or more) and a stationary ring, unjoined in one file, full annulus or one passage, with zones, patches, the F-1024 sidecar and the case entries of its pairs. The blade passage is meshed by the axial fan mesher of ADR 0065. Prescribed and solved sliding runs on the file and on its re-imported copy are equal bit for bit, full and passage. Four mutations caught.",
+  "follow_ups": []
+}

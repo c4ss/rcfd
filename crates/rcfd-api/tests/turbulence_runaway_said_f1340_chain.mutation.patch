@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_said_f1340 c1_a_chain_names_the_stage_that_ran_away
+diff --git a/crates/rcfd-api/src/chain.rs b/crates/rcfd-api/src/chain.rs
+index be8896096..2d46059ad 100644
+--- a/crates/rcfd-api/src/chain.rs
++++ b/crates/rcfd-api/src/chain.rs
+@@ -301,7 +301,7 @@ pub fn run_chain(
+         state,
+         stages: done,
+     };
+-    if let Some((name, r)) = out.turbulence_runaway() {
++    if let Some((name, r)) = out.turbulence_runaway().filter(|_| false) {
+         body["turbulence_runaway"] = r.to_json();
+         body["turbulence_runaway"]["stage"] = json!(name);
+     }

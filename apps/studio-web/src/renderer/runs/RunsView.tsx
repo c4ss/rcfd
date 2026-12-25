@@ -6,12 +6,12 @@
 // Everything shown is the engine's answer as the main process pushes it on the project port (list_runs and run_status
 // through the engine's project server; ../project/door.ts): the runner owns the runs (G7) and the page keeps nothing of
 // them but the selection, the sort and the filter (G12).
-import { useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SortDescriptor } from 'react-aria-components';
 import type { ProjectView } from '../../shared/project.js';
 import { Button, Cell, Column, Dash, EmptyMark, IconButton, Quiet, Row, Select, StateMark, StatePictogram, Table, TableBody, TableHeader, TextField, markWord } from '../ui/index.js';
-import { fmtGlance } from '../../shared/glance.js';
-import { SlotGlance, SlotValue } from '../ui/slots.js';
+import { fmtCount, fmtGlance } from '../../shared/glance.js';
+import { SlotGlance, SlotSteps, SlotValue } from '../ui/slots.js';
 import type { MarkState } from '../ui/index.js';
 import { dateTime } from '../project/format.js';
 import { projectActions } from '../project/door.js';
@@ -22,6 +22,8 @@ import {
   result,
   runRows,
   divergedWhy,
+  ranAwayMark,
+  ranAwayWhy,
   shownState,
   sortRows,
   stateCounts,
@@ -36,6 +38,8 @@ import {
 import { pendingByRun, requestWords, withStartedRuns } from './control-model.js';
 import { RunBar, SelectedRunControls } from './RunControls.js';
 import type { RunRequest } from '../../shared/project.js';
+import { type RowStore, useRow, useRowStore } from './rowStore.js';
+import { useSameData, useSameRows } from './same.js';
 import { Provenance, reportValue, statusValue } from '../provenance/index.js';
 import { BUDGETS_FILE, BudgetsButton, BudgetsPanel, ResidualValue, residualColumns } from './RunExtras.js';
 import { HowItRanTools } from './HowItRan.js';
@@ -61,9 +65,14 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
   const [sort, setSort] = useState<Sort>({ column: 'case', direction: 'ascending' });
   // F-807: a run this window started shows at once, from start_run's answer, until the list holds its record
   const items = useMemo(() => withStartedRuns(view.runs.items, view.runRequests), [view.runs.items, view.runRequests]);
-  const all = useMemo(() => runRows(items, view.runDetails, view.runDetailErrors), [items, view.runDetails, view.runDetailErrors]);
+  // F-1403 (ADR 1515): the same rows while the view says the same of them, so that a request does not draw the list again
+  const all = useSameRows(useMemo(() => runRows(items, view.runDetails, view.runDetailErrors), [items, view.runDetails, view.runDetailErrors]));
+  const sites = useSameData(view.runSites);
   const pending = useMemo(() => pendingByRun(view.runRequests), [view.runRequests]);
   const rows = useMemo(() => sortRows(filterRows(all, filter, stateFilter), sort), [all, filter, stateFilter, sort]);
+  // what the table orders and names its rows by; the cells read the rest from the store
+  const lines = useSameRows(useMemo(() => rows.map(({ id, case: file, state }) => ({ id, case: file, state })), [rows]));
+  const store = useRowStore(all);
   const counts = useMemo(() => stateCounts(all), [all]);
   const picked = selected === null ? null : (all.find((r) => r.id === selected) ?? null);
   const name = view.info?.name ?? view.folder;
@@ -74,10 +83,73 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
   ];
   const filtered = filter.trim() !== '' || stateFilter !== 'all';
   // F-837: the latest residuals of the engine's equations u and p, when some run has them
-  const resCols = useMemo(() => residualColumns(all), [all]);
+  // F-1403: the same list while the columns are the same: each step of a running run would draw every row again
+  const resCols = useSameData(useMemo(() => residualColumns(all), [all]));
   const [budgetsOpen, setBudgetsOpen] = useState(false);
   // ADR 0801 Addendum 23: the feed's latest change of the budgets file (by Claude Code, the CLI or another window)
   const budgetsChange = view.changes.find((c) => c.path === BUDGETS_FILE)?.n ?? 0;
+  const select = useRef(onSelect);
+  select.current = onSelect;
+  // F-1403: made again only when a line, the selection, the sort or a column changes. Not for a request's note (PendingNote
+  // takes it from the context) nor for a step of a run (its cells take it from the store): the table would read every row
+  const table = useMemo(
+    () => (
+      <Table
+        aria-label={`Runs of ${name}`}
+        className="rv-table"
+        selectionMode="single"
+        selectionBehavior="replace"
+        disallowEmptySelection
+        selectedKeys={selected === null ? [] : [selected]}
+        onSelectionChange={(keys) => {
+          if (keys === 'all') return;
+          const k = [...keys][0];
+          select.current(k === undefined ? null : String(k));
+        }}
+        sortDescriptor={sort as SortDescriptor}
+        onSortChange={(d) => setSort({ column: d.column as Sort['column'], direction: d.direction })}
+      >
+        <TableHeader>
+          <Column id="case" isRowHeader allowsSorting className="rv-col-case">
+            Case and run
+          </Column>
+          <Column id="state" allowsSorting className="rv-col-state">
+            State
+          </Column>
+          <Column id="result" allowsSorting className="rv-col-result">
+            Result
+          </Column>
+          {resCols.map((k) => (
+            <Column key={k} id={`res-${k}`} className="rv-col-res" textValue={`Last residual of ${k}`}>
+              <span className="sr-only">Last residual of </span>
+              <span data-words="data">{k}</span>
+            </Column>
+          ))}
+        </TableHeader>
+        <TableBody
+          items={lines}
+          dependencies={[selected, resCols, sites]}
+          renderEmptyState={() => (
+            <div className="rv-nomatch" data-words="exception">
+              <p>No run matches this filter.</p>
+              <Button
+                variant="ghost"
+                onPress={() => {
+                  setFilter('');
+                  setStateFilter('all');
+                }}
+              >
+                Clear the filter
+              </Button>
+            </div>
+          )}
+        >
+          {(r) => <RunTableRow line={r} store={store} faded={selected !== null && r.id !== selected} resCols={resCols} site={sites?.[r.id]} />}
+        </TableBody>
+      </Table>
+    ),
+    [name, selected, sort, resCols, lines, sites, store],
+  );
   return (
     <div className="rv">
       <section className="rv-list" aria-labelledby="rv-title">
@@ -115,59 +187,7 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
               if (e.key === 'Escape' && selected !== null) onSelect(null);
             }}
           >
-            <Table
-              aria-label={`Runs of ${name}`}
-              className="rv-table"
-              selectionMode="single"
-              selectionBehavior="replace"
-              disallowEmptySelection
-              selectedKeys={selected === null ? [] : [selected]}
-              onSelectionChange={(keys) => {
-                if (keys === 'all') return;
-                const k = [...keys][0];
-                onSelect(k === undefined ? null : String(k));
-              }}
-              sortDescriptor={sort as SortDescriptor}
-              onSortChange={(d) => setSort({ column: d.column as Sort['column'], direction: d.direction })}
-            >
-              <TableHeader>
-                <Column id="case" isRowHeader allowsSorting className="rv-col-case">
-                  Case and run
-                </Column>
-                <Column id="state" allowsSorting className="rv-col-state">
-                  State
-                </Column>
-                <Column id="result" allowsSorting className="rv-col-result">
-                  Result
-                </Column>
-                {resCols.map((k) => (
-                  <Column key={k} id={`res-${k}`} className="rv-col-res" textValue={`Last residual of ${k}`}>
-                    <span className="sr-only">Last residual of </span>
-                    <span data-words="data">{k}</span>
-                  </Column>
-                ))}
-              </TableHeader>
-              <TableBody
-                items={rows}
-                dependencies={[selected, view.runDetails, view.runRequests, resCols, view.runSites]}
-                renderEmptyState={() => (
-                  <div className="rv-nomatch" data-words="exception">
-                    <p>No run matches this filter.</p>
-                    <Button
-                      variant="ghost"
-                      onPress={() => {
-                        setFilter('');
-                        setStateFilter('all');
-                      }}
-                    >
-                      Clear the filter
-                    </Button>
-                  </div>
-                )}
-              >
-                {(r) => <RunTableRow row={r} faded={selected !== null && r.id !== selected} pending={pending.get(r.id) ?? null} resCols={resCols} site={view.runSites?.[r.id]} />}
-              </TableBody>
-            </Table>
+            <PendingRuns value={pending}>{table}</PendingRuns>
           </div>
         )}
         {view.skippedRuns.length > 0 && (
@@ -187,20 +207,72 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
   );
 }
 
-function StateCell({ row, faded }: { row: RunRow; faded: boolean }) {
+function StateCell({ store, run, faded }: { store: RowStore; run: string; faded: boolean }) {
+  const row = useRow(store, run);
   const s = shownState(row);
   return (
     <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>
-      {s ? <StateMark state={s} faded={faded} quiet /> : <span className="ui-state rv-state-word">{unknownWord(row.state)}</span>}
+      {s ? <StateMark state={s} label={ranAwayMark(row)} faded={faded} quiet /> : <span className="ui-state rv-state-word">{unknownWord(row.state)}</span>}
     </span>
   );
 }
 
-function RunTableRow({ row, faded, pending, resCols, site }: { row: RunRow; faded: boolean; pending: RunRequest | null; resCols: readonly string[]; site?: RunSite | undefined }) {
+/** The latest request of each run that the runner has not acted on yet. */
+const PendingContext = createContext<ReadonlyMap<string, RunRequest>>(new Map());
+const PendingRuns = PendingContext.Provider;
+
+/** F-807: what this window asked of the runner and has not seen it do yet (the state cell stays the runner's). */
+function PendingNote({ run }: { run: string }) {
+  const pending = useContext(PendingContext).get(run);
+  if (!pending) return null;
+  return (
+    <span className="rc-pending" data-request-seq={pending.seq} data-answered-at={pending.answeredAt} data-slow={pending.slow ? 'true' : 'false'}>
+      {requestWords(pending)}
+    </span>
+  );
+}
+
+/** What orders and names a row of the list. */
+type Line = Pick<RunRow, 'id' | 'case' | 'state'>;
+
+function ResultCell({ store, run }: { store: RowStore; run: string }) {
+  const row = useRow(store, run);
   const r = result(row);
   const failed = row.state === 'failed';
   return (
-    <Row id={row.id} textValue={`${caseName(row.case)} ${row.id}`} failed={failed} faded={faded} className="rv-row">
+    <>
+      <span className="rv-head" data-step={row.step} data-words="data">
+        {row.state === 'queued' || row.step === 0 ? (
+          r.head
+        ) : (
+          // F-828: not a tab stop (the rows take the arrow keys); a click, or Ctrl+I on the focused row, opens it
+          <Provenance
+            tabStop={false}
+            subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: r.head, value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}
+          >
+            <SlotGlance>{r.head}</SlotGlance>
+          </Provenance>
+        )}
+      </span>
+      {/* G22: a failure's or a stop's note is shown; a normal state's note is said to readers and in the tooltip */}
+      {failed || row.state === 'cancelled' ? (
+        <span className={failed ? 'rv-note rv-note--failed' : 'rv-note'} data-words="exception">
+          {r.note}
+        </span>
+      ) : (
+        <Quiet>{` ${r.note}`}</Quiet>
+      )}
+    </>
+  );
+}
+
+function ResidualCell({ store, run, equation }: { store: RowStore; run: string; equation: string }) {
+  return <ResidualValue row={useRow(store, run)} equation={equation} />;
+}
+
+function RunTableRow({ line: row, store, faded, resCols, site }: { line: Line; store: RowStore; faded: boolean; resCols: readonly string[]; site?: RunSite | undefined }) {
+  return (
+    <Row id={row.id} textValue={`${caseName(row.case)} ${row.id}`} failed={row.state === 'failed'} faded={faded} className="rv-row">
       <Cell className="rv-cell-case">
         <span className="rv-case" data-run={row.id} data-state={row.state} data-words="data">
           {caseName(row.case) || 'case not recorded'}
@@ -212,42 +284,17 @@ function RunTableRow({ row, faded, pending, resCols, site }: { row: RunRow; fade
         </span>
       </Cell>
       <Cell className="rv-cell-state">
-        <StateCell row={row} faded={faded} />
+        <StateCell store={store} run={row.id} faded={faded} />
       </Cell>
       <Cell className="rv-cell-result">
-        <span className="rv-head" data-step={row.step} data-words="data">
-          {row.state === 'queued' || row.step === 0 ? (
-            r.head
-          ) : (
-            // F-828: not a tab stop (the rows take the arrow keys); a click, or Ctrl+I on the focused row, opens it
-            <Provenance
-              tabStop={false}
-              subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: r.head, value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}
-            >
-              <SlotGlance>{r.head}</SlotGlance>
-            </Provenance>
-          )}
-        </span>
-        {/* G22: a failure's or a stop's note is shown; a normal state's note is said to readers and in the tooltip */}
-        {failed || row.state === 'cancelled' ? (
-          <span className={failed ? 'rv-note rv-note--failed' : 'rv-note'} data-words="exception">
-            {r.note}
-          </span>
-        ) : (
-          <Quiet>{` ${r.note}`}</Quiet>
-        )}
-        {pending && (
-          // F-807: what this window asked of the runner and has not seen it do yet (the state cell stays the runner's)
-          <span className="rc-pending" data-request-seq={pending.seq} data-answered-at={pending.answeredAt} data-slow={pending.slow ? 'true' : 'false'}>
-            {requestWords(pending)}
-          </span>
-        )}
+        <ResultCell store={store} run={row.id} />
+        <PendingNote run={row.id} />
       </Cell>
       {resCols.map((k) => (
         <Cell key={k} className="rv-cell-res">
           {/* the exact value in ResidualValue's data-value */}
           <SlotGlance>
-            <ResidualValue row={row} equation={k} />
+            <ResidualCell store={store} run={row.id} equation={k} />
           </SlotGlance>
         </Cell>
       ))}
@@ -318,7 +365,7 @@ function SelectedRun({
         <h2 id="rv-run-title" className="rv-run-title" data-words="data">
           {caseName(row.case) || 'case not recorded'}
         </h2>
-        <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
+        <span data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} label={ranAwayMark(row)} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
         <span className="rv-id" data-words="data">
           <Provenance runOpener subject={{ kind: 'run', run: row.id }}>
             {row.id}
@@ -344,8 +391,8 @@ function SelectedRun({
       <HowItRanTools row={row} />
       <dl className="rv-grid" aria-label={`Numbers of ${row.id}`}>
         <Num caption={steady === true ? 'Iterations' : 'Steps'}>
-          <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: steady === true ? 'iterations' : 'steps', shown: fmtGlance(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}>
-            <SlotValue value={row.step} />
+          <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: steady === true ? 'iterations' : 'steps', shown: fmtCount(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}>
+            <SlotSteps value={row.step} />
           </Provenance>
         </Num>
         {/* ADR 0734 P2: the unit run_status names; the caption kept its s before the engine named one */}
@@ -440,6 +487,10 @@ function SelectedRun({
         {row.state === 'failed' ? (
           <p className="rv-why rv-why--failed" data-words="exception">
             {divergedWhy(row) ?? d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…')}
+          </p>
+        ) : ranAwayWhy(row) !== null ? (
+          <p className="rv-why" data-words="exception">
+            {ranAwayWhy(row)}
           </p>
         ) : d?.reason ? (
           // F-1152 (G22 Layer 1): the reason of a normal state is audit data: Log and events shows it with its state change

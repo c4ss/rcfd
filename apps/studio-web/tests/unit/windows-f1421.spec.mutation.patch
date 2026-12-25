@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/windows-f1421.spec.ts --project=unit --grep U5
+diff --git a/apps/studio-web/src/renderer/scene/camera.ts b/apps/studio-web/src/renderer/scene/camera.ts
+index 46a3bc3a5..0b28f455d 100644
+--- a/apps/studio-web/src/renderer/scene/camera.ts
++++ b/apps/studio-web/src/renderer/scene/camera.ts
+@@ -25,7 +25,6 @@ export class SceneCamera {
+ 
+   /** The engine's camera, taken when it is another than the one taken last; whether it was. */
+   follow(view: SceneView): boolean {
+-    if (this.engine && JSON.stringify(this.engine) === JSON.stringify(view)) return false;
+     this.engine = view;
+     this.reset();
+     return true;

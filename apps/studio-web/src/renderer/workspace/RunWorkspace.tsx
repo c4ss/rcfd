@@ -15,7 +15,7 @@ import type { ProjectView } from '../../shared/project.js';
 import type { RunSeries } from '../../shared/run.js';
 import { openStore, cancelLoads } from '../data/door.js';
 import { FieldViewport } from '../field/FieldViewport.js';
-import { caseName, divergedMark, divergedWhy, runRows, shownState, unknownWord, type RunRow } from '../runs/model.js';
+import { badEndMark, badEndWhy, caseName, runRows, shownState, unknownWord, type RunRow } from '../runs/model.js';
 import { SiteBadge } from '../runs/Sites.js';
 import type { RunSite } from '../../shared/sites.js';
 import { EmptyMark, Quiet, Select, StateMark, StatePictogram } from '../ui/index.js';
@@ -26,8 +26,8 @@ import { CompareControls, CompareFields, CompareMetrics, useComparison, type Com
 import { Provenance, countValue, counterValue, statusValue } from '../provenance/index.js';
 import { READ_RESIDUALS, STORE_READER } from '../provenance/sources.js';
 import { useWorkWhile, WorkProgress } from '../work/WorkProgress.js';
-import { fmtGlance } from '../../shared/glance.js';
-import { SlotValue } from '../ui/slots.js';
+import { fmtCount, fmtGlance } from '../../shared/glance.js';
+import { SlotSteps, SlotValue } from '../ui/slots.js';
 import { RunId } from '../ui/RunId.js';
 import { REDUCED_PLAY_MS, usePrefersReducedMotion } from '../ui/motion.js';
 import './workspace.css';
@@ -61,6 +61,9 @@ const playSpeeds = new Map<string, PlaySpeed>();
 /** How soon a running run's store is opened again after the last open answered (Follow live sees new snapshots). */
 export const LIVE_STORE_MS = 250;
 
+/** ADR 1545: numbers the reads below: the canvas can hold two workspaces of one run, and each cancels only its own. */
+let storeReads = 0;
+
 /**
  * The store of a run: opened again whenever the runner reports a new step of an active run (a live store grows), and
  * while the run is running every LIVE_STORE_MS after the last open answered (the run list is read once a second).
@@ -75,7 +78,7 @@ function useStore(folder: string, row: RunRow | null): { ref: StoreRef | null; i
     if (!row || !ref || row.state === 'queued') return;
     let alive = true;
     let again: ReturnType<typeof setTimeout> | undefined;
-    const tag = `ws-store-${row.id}-${live}-${tick}`;
+    const tag = `ws-store-${++storeReads}`;
     void openStore(ref, { tag }).then((r) => {
       if (!alive) return;
       setGot((g) => {
@@ -470,7 +473,7 @@ function RunItem({ row, faded, site }: { row: RunRow; faded: boolean; site?: Run
           <RunId id={row.id} />
         </Provenance>
       </span>
-      <span className="ws-item-state" data-words={row.state === 'failed' ? 'exception' : 'chrome'} title={divergedWhy(row) ?? undefined}>{s ? <StateMark state={s} label={divergedMark(row)} faded={faded} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
+      <span className="ws-item-state" data-words={row.state === 'failed' || badEndWhy(row) !== null ? 'exception' : 'chrome'} title={badEndWhy(row) ?? undefined}>{s ? <StateMark state={s} label={badEndMark(row)} faded={faded} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
       {/* F-848: a remote run's site and link state */}
       <SiteBadge site={site} />
     </ListBoxItem>
@@ -504,10 +507,10 @@ function RunNumbers({
             <Provenance
               subject={{
                 kind: 'number',
-                source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: fmtGlance(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }),
+                source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: fmtCount(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }),
               }}
             >
-              <SlotValue value={row.step} />
+              <SlotSteps value={row.step} />
             </Provenance>
           </dd>
         </div>
@@ -553,8 +556,8 @@ function RunNumbers({
           <dt data-words="chrome">At the line, step</dt>
           <dd>
             {position ? (
-              <Provenance subject={{ kind: 'number', source: { ...counterValue({ run: row.id, shown: fmtGlance(position.step), stop: { ...position, of: positionsCount } }), quantity: 'step' } }}>
-                <SlotValue value={position.step} />
+              <Provenance subject={{ kind: 'number', source: { ...counterValue({ run: row.id, shown: fmtCount(position.step), stop: { ...position, of: positionsCount } }), quantity: 'step' } }}>
+                <SlotSteps value={position.step} />
               </Provenance>
             ) : (
               'none'

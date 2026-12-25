@@ -235,13 +235,7 @@ fn refused() -> Vec<(&'static str, &'static str, String, &'static str, &'static 
     let plain = channel(0.0, PIMPLE_2);
     let run = sst(&plain, "automatic");
     let table = |more: &str| format!("{run}[dynamic_mesh]\nenabled = true\nmoving_patches = [\"ymin\"]\n{more}");
-    let six = table("motion = \"six_dof\"\n[dynamic_mesh.six_dof]\nmass = 1.0\ninertia = [1.0, 1.0, 1.0]\n");
-    let solved = table("region_motion = \"flap\"\n[motions.flap]\nkind = \"solved\"\naxis = [0.0, 0.0, 1.0]\norigin = [0.5, 0.1, 0.0]\ninertia = 0.5\n");
-    let mut out = vec![
-        ("P3", "a six-DOF body", six, ENABLED, words),
-        ("P3", "a solved region motion", solved, ENABLED, words),
-        ("P3", "layering", table("deformation = \"layering\"\n"), ENABLED, words),
-    ];
+    let mut out = vec![("P3", "layering", table("deformation = \"layering\"\n"), ENABLED, words)];
     for (name, model) in [
         ("k-epsilon", "k_epsilon"),
         ("Spalart-Allmaras", "spalart_allmaras"),

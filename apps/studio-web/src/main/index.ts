@@ -40,6 +40,7 @@ import {
   MessageChannelMain,
   nativeTheme,
   protocol,
+  screen,
   session,
   shell,
   type IpcMainInvokeEvent,
@@ -58,6 +59,8 @@ import { CASE_PORT_CHANNEL } from '../shared/case.js';
 import { RUN_PORT_CHANNEL } from '../shared/run.js';
 import { RunPortBridge, type RunPortLike } from './run/bridge.js';
 import { RunnerBudgetsEngine } from './run/extras.js';
+import { CloseRequest, type Choice, type Question } from './closeQuestion.js';
+import { endDumping, isDumpingCore } from './coreDump.js';
 import { engineSwitches, projectArgument } from './project/argv.js';
 import { PROVENANCE_PORT_CHANNEL } from '../shared/provenance.js';
 import { ProvenancePortBridge, type ProvenancePortLike } from './provenance/bridge.js';
@@ -77,6 +80,8 @@ import { serviceConfig } from './service/config.js';
 import type { KeepRunner, RunnerChoice } from '../shared/runner-lifetime.js';
 import { deriveEngine } from './data/derive.js';
 import { DataPorts } from './data/port.js';
+import { placeRect, SceneWindowSet, type SceneNative } from './windows.js';
+import { WINDOW_HASH } from '../shared/windows.js';
 import { DataRoots } from './data/roots.js';
 import { StudioData } from './data/studio-data.js';
 import {
@@ -162,6 +167,10 @@ const themeTargets: ThemeTargets = {
  */
 const keepRunner = (): KeepRunner => (switches.keepRunner ? 'switch' : theme.keepRunner ? 'setting' : null);
 
+/** F-1421: the windows that show a scene of the project (src/main/windows.ts); every other one is a main window. */
+const sceneNatives = new Set<BrowserWindow>();
+const mainWindows = (): BrowserWindow[] => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !sceneNatives.has(w));
+
 /** The project home (F-805): the engine's project server (src/main/project/config.ts). */
 const projects = new ProjectHome({
   engine,
@@ -171,14 +180,14 @@ const projects = new ProjectHome({
   siteChoicesFile: path.join(path.dirname(recentFile(process.env, app.getPath('userData'))), 'site-choices.json'),
   openPath: (file) => shell.openPath(file),
   pickFolder: async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindows()[0];
     const options = { title: 'Open project folder', properties: ['openDirectory' as const] };
     const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return r.canceled ? null : (r.filePaths[0] ?? null);
   },
   // F-835: the folder of a new project; the dialog can make a new folder (the engine then makes the project in it)
   pickNewFolder: async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindows()[0];
     const options = {
       title: 'New project: choose or make its folder',
       buttonLabel: 'Make the project here',
@@ -200,7 +209,7 @@ const caseEditor = new CaseEditor({
   startServer: (exe, folder) => ProjectServer.start(exe, folder, undefined, { readOnly: false }),
   // ADR 0737: Open a case file outside a project
   pickFile: async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindows()[0];
     const options = { title: 'Open a case file', properties: ['openFile' as const], filters: [{ name: 'Case files', extensions: ['toml', 'json'] }] };
     const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return r.canceled ? null : (r.filePaths[0] ?? null);
@@ -545,10 +554,12 @@ function themeBackground(): string {
   return backgroundOf(theme.setting, nativeTheme.shouldUseDarkColors);
 }
 
-function openWindow(): void {
+/** `scene`: the window of a scene (F-1421), with the same settings, preload and ports as the main window. */
+function openWindow(scene: { readonly name: string; readonly place: string } | null = null): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
+    ...(scene ? { ...placeRect(scene.place, screen.getPrimaryDisplay().workArea), autoHideMenuBar: true } : {}),
     show: false,
     // F-818: the theme's ground, so the window is never white before a dark page paints
     backgroundColor: themeBackground(),
@@ -595,23 +606,24 @@ function openWindow(): void {
     provenancePorts.get(id)?.dispose();
     provenancePorts.delete(id);
   });
+  if (scene) sceneNatives.add(win);
   // F-837: a close of the window (its close button, Alt+F4, the system's Close) asks the page first, which asks the user
   // when a case has unsaved changes; the quit below asks the same way before anything is stopped
   win.on('close', (e) => {
-    if (closeAllowed.has(win)) return;
+    if (scene || closeAllowed.has(win)) return;
     e.preventDefault();
-    void askToClose(win).then(async (ok) => {
-      if (!ok || win.isDestroyed()) return;
-      // G7 as amended 2026-11-17: the last window's close ends the open project's runner as the page's answer says,
-      // while the window is still there (Stop runs and close waits for the runs to end)
-      if (BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length === 1) await endRunner();
-      if (win.isDestroyed()) return;
-      closeAllowed.add(win);
-      win.close();
-    });
+    void askToClose(win).then((ok) => closeAnsweredWindow(win, ok));
   });
+  if (!scene) {
+    watchForCrash(win);
+    // F-1421: the last main window takes the scenes' windows with it, and the Studio quits as it did before them
+    win.once('closed', () => {
+      if (mainWindows().length === 0) scenes.end();
+    });
+  }
   win.once('ready-to-show', () => {
-    if (!HEADLESS) return win.show();
+    // F-1421: the window of a scene never takes the focus
+    if (!HEADLESS) return scene ? win.showInactive() : win.show();
     win.setIgnoreMouseEvents(true);
     win.showInactive();
     // a window that never has the system focus fires no focus events; the page is told it has the focus, as headless
@@ -623,8 +635,40 @@ function openWindow(): void {
       // another debugger client is attached already: the page runs without focus emulation
     }
   });
-  void win.loadURL(APP_ENTRY);
+  void win.loadURL(scene ? `${APP_ENTRY}${WINDOW_HASH}${scene.name}` : APP_ENTRY);
+  return win;
 }
+
+/** F-1421 (ADR 1533 D8): one window of a scene. A page that crashed is loaded again, at most once in SCENE_RELOAD_MS. */
+const SCENE_RELOAD_MS = 10_000;
+function openScene(name: string, place: string, closed: () => void): SceneNative {
+  const win = openWindow({ name, place });
+  let ended = false;
+  let reloaded = -Infinity;
+  win.once('closed', () => {
+    sceneNatives.delete(win);
+    if (!ended && !closeAllowed.has(win)) closed();
+  });
+  win.webContents.on('render-process-gone', (_e, details) => {
+    if (details.reason === 'clean-exit' || win.isDestroyed() || performance.now() - reloaded < SCENE_RELOAD_MS) return;
+    reloaded = performance.now();
+    win.webContents.reload();
+  });
+  return {
+    move: (to) => win.setBounds(placeRect(to, screen.getDisplayMatching(win.getBounds()).workArea)),
+    raise: () => {
+      if (win.isMinimized()) win.showInactive();
+      win.moveTop();
+    },
+    // it holds nothing to lose, so it does not wait for its page
+    end: () => {
+      ended = true;
+      if (!win.isDestroyed()) win.destroy();
+    },
+  };
+}
+const scenes = new SceneWindowSet({ make: openScene, close: (name) => projects.window('close', name) });
+projects.onState((s) => scenes.update(s.project));
 
 void app.whenReady().then(() => {
   hardenSession();
@@ -648,8 +692,9 @@ app.on('window-all-closed', () => app.quit());
 //
 // A request goes to the page on CLOSE_REQUEST_CHANNEL; the page answers `asking` at once, then `close` or `cancel` once
 // the user has chosen (with no unsaved change, `close` straight after). A page that does not say `asking` within
-// CLOSE_ACK_MS (hung, crashed, not loaded) cannot hold the window: it closes. A page that crashes or goes away while
-// asking lets the window close; a page that loads again ends the question as a cancel, so a second close asks again.
+// CLOSE_ACK_MS (slow, hung, not loaded), that crashes, or that answers `unknown` cannot hold the window: with no case
+// open it closes, else the main process asks by the system's dialog (F-1385, ./closeQuestion.ts). A page that loads
+// again ends the question as a cancel, so a second close asks again.
 //
 // Test mode (RCFD_TEST_HEADLESS=1) quits without asking: Playwright's close() is app.quit(), and a test that leaves a
 // change unsaved must not hang its teardown. A close of the window itself (BrowserWindow.close(), what the close button
@@ -660,51 +705,177 @@ const closeAllowed = new WeakSet<BrowserWindow>();
 /** A quit that does not ask the windows (test mode, the P10 measurement); a window's own close still asks. */
 let quitWithoutAskingSet = HEADLESS;
 let closeSeq = 0;
-/** Requests waiting for the page's answer, by number: the page that was asked, and how to settle the request. */
-const closeRequests = new Map<number, { contents: WebContents; ack: () => void; done: (ok: boolean) => void }>();
+/** The time for the engine's word on changes not saved, when the page does not say (F-1385). */
+const CLOSE_READ_MS = 2000;
+/** Requests waiting for an answer, by number: the page that was asked, and the request. */
+const closeRequests = new Map<number, { contents: WebContents; request: CloseRequest }>();
 /** The request in flight per window, shared by its close event and the quit. */
-const closeAsks = new Map<BrowserWindow, Promise<boolean>>();
+const closeAsks = new Map<BrowserWindow, CloseRequest>();
 
-function askToClose(win: BrowserWindow): Promise<boolean> {
-  const asked = closeAsks.get(win);
-  if (asked) return asked;
-  const contents = win.webContents;
-  if (win.isDestroyed() || contents.isDestroyed() || contents.isCrashed()) return Promise.resolve(true);
-  const n = ++closeSeq;
-  const p = new Promise<boolean>((resolve) => {
-    let settled = false;
-    const gone = (): void => done(true);
-    const reloaded = (): void => done(false);
-    const timer = setTimeout(() => done(true), CLOSE_ACK_MS);
-    function done(ok: boolean): void {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      closeRequests.delete(n);
-      closeAsks.delete(win);
-      if (!contents.isDestroyed()) {
-        contents.off('render-process-gone', gone);
-        contents.off('did-navigate', reloaded);
-        contents.off('destroyed', gone);
-      }
-      resolve(ok);
-    }
-    contents.once('render-process-gone', gone);
-    contents.once('did-navigate', reloaded);
-    contents.once('destroyed', gone);
-    closeRequests.set(n, { contents, ack: () => clearTimeout(timer), done });
-    contents.send(CLOSE_REQUEST_CHANNEL, n);
+const systemMessageBox = dialog.showMessageBox;
+/** F-1385: the question of the main process, on the window. */
+async function showCloseQuestion(win: BrowserWindow, q: Question, signal: AbortSignal): Promise<Choice> {
+  // test mode: no dialog of the system on the screen of the person who runs the tests, unless the test has its own
+  if (HEADLESS && dialog.showMessageBox === systemMessageBox) return q.buttons.some((b) => b.choice === 'wait') ? 'wait' : 'stay';
+  const escape = Math.max(0, q.buttons.findIndex((b) => b.choice === 'wait'));
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning',
+    title: 'rcfd Studio',
+    message: q.message,
+    detail: q.detail,
+    buttons: q.buttons.map((b) => b.label),
+    defaultId: 0,
+    cancelId: escape,
+    noLink: true,
+    signal,
   });
-  closeAsks.set(win, p);
-  return p;
+  return q.buttons[r.response]?.choice ?? q.buttons[escape]!.choice;
+}
+
+/** Why a save of the main process did not write, in the words of the page's own question; null when it did. */
+async function saveForClose(session: string): Promise<string | null> {
+  const file = caseEditor.state().bindings.find((b) => b.session === session)?.path ?? session;
+  const o = await caseEditor.save(session, 'opened');
+  if (o.kind === 'saved' || o.kind === 'nothing') return null;
+  return o.kind === 'conflict' ? `Not saved: ${file} changed outside the Studio.` : `Not saved: ${file}: ${o.message}`;
+}
+
+/** The close of a window after its question: `ok` when it may close. */
+async function closeAnsweredWindow(win: BrowserWindow, ok: boolean): Promise<void> {
+  if (!ok || win.isDestroyed()) return;
+  // G7 as amended 2026-11-17: the last window's close ends the open project's runner as the page's answer says,
+  // while the window is still there (Stop runs and close waits for the runs to end)
+  if (mainWindows().length === 1) await endRunner();
+  if (win.isDestroyed()) return;
+  closeAllowed.add(win);
+  win.close();
+  destroyIfHeld([win]);
+}
+
+// ---- F-1402 (ADR 1514): a window whose page has crashed says so
+/** How often Linux is asked whether a renderer is dumping core. */
+const DUMP_WATCH_MS = 1000;
+/** Windows whose renderer has crashed and is dumping core, with the renderer's process. */
+const dumping = new Map<BrowserWindow, number>();
+/** Windows whose crashed page is being loaded again: the end of its old renderer is no new crash. */
+const loadingAgain = new WeakSet<BrowserWindow>();
+
+function watchForCrash(win: BrowserWindow): void {
+  const contents = win.webContents;
+  contents.on('render-process-gone', (_e, details) => {
+    dumping.delete(win);
+    if (details.reason !== 'clean-exit') noticeCrash(win);
+  });
+  if (process.platform !== 'linux') return;
+  const watch = setInterval(() => {
+    if (contents.isDestroyed()) return clearInterval(watch);
+    const pid = contents.getOSProcessId();
+    if (dumping.get(win) === pid || !isDumpingCore(pid)) return;
+    dumping.set(win, pid);
+    noticeCrash(win);
+  }, DUMP_WATCH_MS);
+  contents.once('destroyed', () => {
+    clearInterval(watch);
+    dumping.delete(win);
+  });
+}
+
+/** Asks at once, with F-1385's question for a crash. */
+function noticeCrash(win: BrowserWindow): void {
+  if (win.isDestroyed() || closeAllowed.has(win) || loadingAgain.has(win) || serviceStopped) return;
+  const open = closeAsks.get(win);
+  if (open) {
+    // a question is open: it hears of the renderer's end by itself (askToClose), but not of a core dump
+    if (dumping.has(win)) open.pageCrashed(true);
+    return;
+  }
+  void askToClose(win, true).then((ok) => closeAnsweredWindow(win, ok));
+}
+
+/** Loads a crashed page again. A renderer still dumping core is ended first: the person has chosen it (ADR 1514 LC3). */
+async function loadAgain(win: BrowserWindow): Promise<void> {
+  const contents = win.webContents;
+  loadingAgain.add(win);
+  try {
+    const pid = dumping.get(win);
+    if (pid !== undefined) {
+      const gone = new Promise<void>((done) => contents.once('render-process-gone', () => done()));
+      if (endDumping(pid)) await Promise.race([gone, new Promise((late) => setTimeout(late, CLOSE_ACK_MS))]);
+    }
+  } finally {
+    loadingAgain.delete(win);
+  }
+  if (!contents.isDestroyed()) contents.reload();
+}
+
+/** `notice`: not a close; the main process says that the page has crashed (F-1402). */
+function askToClose(win: BrowserWindow, notice = false): Promise<boolean> {
+  const open = closeAsks.get(win);
+  if (open) {
+    open.again();
+    return open.answer;
+  }
+  const contents = win.webContents;
+  if (win.isDestroyed() || contents.isDestroyed()) return Promise.resolve(true);
+  const n = ++closeSeq;
+  const request = new CloseRequest(
+    {
+      cases: () => caseEditor.state().bindings,
+      changes: async (session) => (await caseEditor.status(session)).pending,
+      save: saveForClose,
+      show: (q, signal) => showCloseQuestion(win, q, signal),
+      ping: () => contents.executeJavaScript('0'),
+      reload: () => void loadAgain(win),
+    },
+    { ackMs: CLOSE_ACK_MS, readMs: CLOSE_READ_MS },
+    notice,
+  );
+  const crashed = (): void => request.pageCrashed();
+  const reloaded = (): void => request.end(false);
+  const gone = (): void => request.end(true);
+  contents.once('render-process-gone', crashed);
+  contents.once('did-navigate', reloaded);
+  contents.once('destroyed', gone);
+  closeRequests.set(n, { contents, request });
+  closeAsks.set(win, request);
+  void request.answer.then((ok) => {
+    closeRequests.delete(n);
+    closeAsks.delete(win);
+    if (ok) closeAgreed.add(win);
+    if (contents.isDestroyed()) return;
+    contents.off('render-process-gone', crashed);
+    contents.off('did-navigate', reloaded);
+    contents.off('destroyed', gone);
+  });
+  if (dumping.has(win)) request.pageCrashed(true);
+  else if (notice || contents.isCrashed()) request.pageCrashed();
+  else contents.send(CLOSE_REQUEST_CHANNEL, n);
+  return request.answer;
+}
+
+/** Windows whose close was agreed: by the page, by the person's answer to the question above, or with no case open. */
+const closeAgreed = new WeakSet<BrowserWindow>();
+
+/**
+ * F-1382 (ADR 1475): close() waits for the page once more, and a page that has stopped never answers. A window that may
+ * close and is still there CLOSE_ACK_MS later is destroyed, if nothing can be lost by it: its close was agreed, or no
+ * case is open in the editor, or the quit asks nobody (`unasked`).
+ */
+function destroyIfHeld(windows: readonly BrowserWindow[], unasked = false): void {
+  setTimeout(() => {
+    for (const w of windows) {
+      if (w.isDestroyed()) continue;
+      if (unasked || closeAgreed.has(w) || caseEditor.state().bindings.length === 0) w.destroy();
+    }
+  }, CLOSE_ACK_MS);
 }
 
 function closeAnswered(sender: WebContents, n: number, answer: CloseAnswer): void {
   const r = closeRequests.get(n);
   if (!r || r.contents !== sender) return;
-  if (answer === 'asking') return r.ack();
+  if (answer === 'asking') return r.request.pageAsks();
   if (answer === 'stop-runs' || answer === 'keep-runs') runnerAnswer = answer === 'stop-runs' ? 'stop' : 'keep';
-  r.done(answer !== 'cancel');
+  r.request.pageAnswers(answer === 'unknown' ? null : answer !== 'cancel');
 }
 
 // G7 as amended 2026-11-17 (src/shared/runner-lifetime.ts): the page's answer for the active runs of the runner the
@@ -732,10 +903,15 @@ let quitAsking = false;
 app.on('before-quit', (e) => {
   if (serviceStopped) return;
   e.preventDefault();
-  if (quitAsking) return;
+  if (quitAsking) {
+    // F-1385: a further quit while the windows are asked
+    for (const request of closeAsks.values()) request.again();
+    return;
+  }
   quitAsking = true;
   const windows = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
-  const asks = quitWithoutAskingSet ? [] : windows.filter((w) => !closeAllowed.has(w)).map((w) => askToClose(w));
+  // F-1421: the window of a scene has nothing to save, so it is not asked
+  const asks = quitWithoutAskingSet ? [] : windows.filter((w) => !closeAllowed.has(w) && !sceneNatives.has(w)).map((w) => askToClose(w));
   void Promise.all(asks).then((answers) => {
     quitAsking = false;
     if (!answers.every(Boolean)) return;
@@ -751,6 +927,9 @@ app.on('before-quit', (e) => {
         ]);
       })
       .catch(() => undefined)
-      .finally(() => app.quit());
+      .finally(() => {
+        app.quit();
+        destroyIfHeld(windows, quitWithoutAskingSet);
+      });
   });
 });

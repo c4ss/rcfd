@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test vof_dominant_rows_key_f1400 k4_k6_t1_the_venturi_with_its_multigrid_on
+diff --git a/crates/rcfd-api/src/vof.rs b/crates/rcfd-api/src/vof.rs
+index 94b76f06d..415fe3c84 100644
+--- a/crates/rcfd-api/src/vof.rs
++++ b/crates/rcfd-api/src/vof.rs
+@@ -911,7 +911,7 @@ impl VofState {
+             s.pressure_solver.max_iter = pi as usize;
+         }
+         s.linear = crate::linsolver::options(case);
+-        s.linear.amg_dominant_rows_out = get_b(case, DOMINANT_ROWS_OUT);
++        s.linear.amg_dominant_rows_out = false && get_b(case, DOMINANT_ROWS_OUT);
+         let wp = |k: &str| format!("multiphase.waves.{k}");
+         let mp = |k: &str| format!("multiphase.mass_transfer.{k}");
+         let model = get_s(case, &mp("model"));

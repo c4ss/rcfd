@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_codeowners_f1197.py
+diff --git a/.github/CODEOWNERS b/.github/CODEOWNERS
+index 370f4a6..41e9070 100644
+--- a/.github/CODEOWNERS
++++ b/.github/CODEOWNERS
+@@ -11,7 +11,7 @@
+ /crates/rcfd-fv/tests/overset_fingerprints_adr0748.rs @c4ss
+ 
+ # goldens of the MCP server
+-/crates/rcfd-mcp/tests/golden/ @c4ss
++/crates/rcfd-mcp/tests/goldens/ @c4ss
+ /crates/rcfd-mcp/tests/project_golden/ @c4ss
+ /crates/rcfd-mcp/tests/golden_every_tool_f1001.rs @c4ss
+ /crates/rcfd-mcp/tests/start_run_golden_f1002.rs @c4ss

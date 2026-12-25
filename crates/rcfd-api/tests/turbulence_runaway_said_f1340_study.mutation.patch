@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_said_f1340 t1_a_study_and_a_design_point_name_the_run_that_ran_away
+diff --git a/crates/rcfd-api/src/study.rs b/crates/rcfd-api/src/study.rs
+index 7887acd19..716ddf723 100644
+--- a/crates/rcfd-api/src/study.rs
++++ b/crates/rcfd-api/src/study.rs
+@@ -856,7 +856,7 @@ fn run_point_inner(
+         msg.push(outcome.reason.clone());
+     } else if let Some(r) = &outcome.turbulence_runaway {
+         // ADR 1534: the point is `ok` by its exit code, its numbers are not a solution
+-        msg.push(r.message());
++        let _ = r;
+     }
+     msg.extend(notes);
+     if !row.message.is_empty() {

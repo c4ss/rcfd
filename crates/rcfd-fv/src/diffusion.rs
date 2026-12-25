@@ -14,7 +14,7 @@ use crate::geometry::FvGeometry;
 use crate::gradient::{limiter, Limiter};
 use rayon::prelude::*;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::vecops::{map_indexed, run_serial};
+use rcfd_linalg::vecops::{each_entry, map_indexed, run_serial};
 
 /// Assemble the matrix of `-div(gamma grad phi)` (positive diagonal).
 ///
@@ -270,16 +270,14 @@ fn laplacian_impl(
         }
         (diag, rhs)
     });
-    for (c, (d, r)) in rows.into_iter().enumerate() {
-        m.a.diag[c] = d;
-        m.b[c] = r;
-    }
+    each_entry(&mut m.a.diag, |c, d| *d = rows[c].0);
+    each_entry(&mut m.b, |c, b| *b = rows[c].1);
     m
 }
 
 /// Uniform diffusivity on all faces.
 pub fn uniform_gamma(geom: &FvGeometry, value: f64) -> Vec<f64> {
-    vec![value; geom.mesh.n_faces()]
+    rcfd_linalg::vecops::map_indexed(geom.mesh.n_faces(), |_| value)
 }
 
 #[cfg(test)]

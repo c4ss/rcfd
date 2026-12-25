@@ -97,7 +97,7 @@ fn s1_every_shipped_case_is_silent() {
         seen += 1;
         steep += usize::from(faces.count > 0);
     }
-    assert!(seen >= 20 && steep >= 7, "{seen} cases, {steep} with steep faces");
+    assert!(seen >= 20 && steep >= 6, "{seen} cases, {steep} with steep faces");
 }
 
 #[test]

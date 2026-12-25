@@ -1,0 +1,146 @@
+{
+ "D-LG-a16-r60": {
+  "iterations": 3298,
+  "state": "converged",
+  "cl_eff": 1.5435766186852644,
+  "cd_eff": 0.0329082932834166,
+  "res_u": 4.1505758232179e-10,
+  "res_p": 5.3066237982635796e-11,
+  "registered": false
+ },
+ "D-LG-a16-r65": {
+  "iterations": 8000,
+  "state": "not_converged",
+  "cl_eff": 1.2695515834657622,
+  "cd_eff": 0.07753227943370335,
+  "res_u": 0.0038115509374217547,
+  "res_p": 0.0003063096776084917,
+  "registered": false
+ },
+ "D-LG-a16-r75": {
+  "iterations": 8000,
+  "state": "not_converged",
+  "cl_eff": 1.5435755657756418,
+  "cd_eff": 0.032908178173690565,
+  "res_u": 5.837933380873145e-09,
+  "res_p": 1.4248110012632167e-09,
+  "registered": false
+ },
+ "D-LG-a16-r80": {
+  "iterations": 8000,
+  "state": "not_converged",
+  "cl_eff": 1.5435445231741547,
+  "cd_eff": 0.03291367056486624,
+  "res_u": 1.119626196066308e-07,
+  "res_p": 1.5085600937358183e-08,
+  "registered": false
+ },
+ "D-NW-a14": {
+  "iterations": 993,
+  "state": "converged",
+  "cl_eff": 1.4234698181726653,
+  "cd_eff": 0.02252752592290332,
+  "res_u": 4.03969700768777e-10,
+  "res_p": 5.2186598061769496e-11,
+  "registered": false
+ },
+ "D-NW-a15": {
+  "iterations": 8000,
+  "state": "not_converged",
+  "cl_eff": 1.4932035510023247,
+  "cd_eff": 0.026761889771628633,
+  "res_u": 1.8421347504755609e-10,
+  "res_p": 1.0284593620873408e-10,
+  "registered": false
+ },
+ "D-NW-a16-r60": {
+  "iterations": 5936,
+  "state": "converged",
+  "cl_eff": 1.543575826147373,
+  "cd_eff": 0.032908244272212575,
+  "res_u": 4.2558989071095957e-10,
+  "res_p": 4.899320261319937e-11,
+  "registered": false
+ },
+ "D-NW-a16-r65": {
+  "iterations": 2632,
+  "state": "converged",
+  "cl_eff": 1.5435756821593183,
+  "cd_eff": 0.03290824255795184,
+  "res_u": 5.334485149117566e-10,
+  "res_p": 7.382170456172942e-11,
+  "registered": false
+ },
+ "D-NW-a16-r75": {
+  "iterations": 1489,
+  "state": "converged",
+  "cl_eff": 1.5435763576966601,
+  "cd_eff": 0.032908343822547134,
+  "res_u": 8.847448042536119e-10,
+  "res_p": 8.186120314920081e-11,
+  "registered": false
+ },
+ "D-NW-a16-r80": {
+  "iterations": 1126,
+  "state": "converged",
+  "cl_eff": 1.5435727502849512,
+  "cd_eff": 0.032908621145070885,
+  "res_u": 2.0713504227761915e-09,
+  "res_p": 2.0328092207185353e-10,
+  "registered": false
+ },
+ "LG-SA-a13": {
+  "iterations": 777,
+  "state": "converged",
+  "cl_eff": 1.3428858638968781,
+  "cd_eff": 0.01937900839329204,
+  "res_u": 7.293610883776345e-10,
+  "res_p": 1.692610124752605e-10,
+  "registered": true
+ },
+ "LG-SA-a16": {
+  "iterations": 2011,
+  "state": "converged",
+  "cl_eff": 1.5435766697457012,
+  "cd_eff": 0.032908311277296584,
+  "res_u": 6.480839180919893e-10,
+  "res_p": 7.314932954835831e-11,
+  "registered": true
+ },
+ "NW-RN-a13": {
+  "iterations": 797,
+  "state": "converged",
+  "cl_eff": 1.3428857823740172,
+  "cd_eff": 0.01937899150061917,
+  "res_u": 5.82503600790816e-10,
+  "res_p": 7.526478986442468e-11,
+  "registered": true
+ },
+ "NW-RN-a16": {
+  "iterations": 1627,
+  "state": "converged",
+  "cl_eff": 1.543576446242372,
+  "cd_eff": 0.0329083115178213,
+  "res_u": 6.375237075534249e-10,
+  "res_p": 5.357961132175277e-11,
+  "registered": true
+ },
+ "NW-SA-a13": {
+  "iterations": 795,
+  "state": "converged",
+  "cl_eff": 1.3428856710332826,
+  "cd_eff": 0.019378997269963467,
+  "res_u": 6.202216637182364e-10,
+  "res_p": 7.981424144876838e-11,
+  "registered": true
+ },
+ "NW-SA-a16": {
+  "iterations": 8000,
+  "state": "not_converged",
+  "cl_eff": 1.4829459103835498,
+  "cd_eff": 0.11869181718123255,
+  "res_u": 0.0026948432645761407,
+  "res_p": 0.0001426262676030643,
+  "registered": true
+ }
+}

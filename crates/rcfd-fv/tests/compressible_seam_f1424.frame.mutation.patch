@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test compressible_seam_f1424 u1_a_uniform_stream_stays_across_the_seam
+diff --git a/crates/rcfd-fv/src/rotating_zone.rs b/crates/rcfd-fv/src/rotating_zone.rs
+index 2b0313fb0..603bc9f87 100644
+--- a/crates/rcfd-fv/src/rotating_zone.rs
++++ b/crates/rcfd-fv/src/rotating_zone.rs
+@@ -159,7 +159,9 @@ impl FrameSpeeds {
+             }
+             for f in 0..mesh.n_faces() {
+                 if z.turns(geom, &turning, f) == Some(true) {
+-                    out.normal[f] = z.frame_flux(geom, f) / vec3::norm(mesh.face_area_vectors()[f]);
++                    let seam = f >= geom.n_internal && geom.coupled_face[f - geom.n_internal];
++                    let on = if seam { 0.0 } else { 1.0 };
++                    out.normal[f] = on * z.frame_flux(geom, f) / vec3::norm(mesh.face_area_vectors()[f]);
+                 }
+             }
+         }

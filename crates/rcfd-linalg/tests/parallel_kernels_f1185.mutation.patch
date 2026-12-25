@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test parallel_kernels_f1185 l1_
+diff --git a/crates/rcfd-linalg/src/wave.rs b/crates/rcfd-linalg/src/wave.rs
+index 8deccb0d4..899199372 100644
+--- a/crates/rcfd-linalg/src/wave.rs
++++ b/crates/rcfd-linalg/src/wave.rs
+@@ -199,7 +199,7 @@ impl Wave {
+                         if forward {
+                             places.for_each(|p| row(p, self.order[p] as usize, &x));
+                         } else {
+-                            places.rev().for_each(|p| row(p, self.order[p] as usize, &x));
++                            places.for_each(|p| row(p, self.order[p] as usize, &x));
+                         }
+                         d += 1;
+                         done[s].0.store(d, Ordering::Release);

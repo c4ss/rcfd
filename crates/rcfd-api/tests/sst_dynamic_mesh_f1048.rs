@@ -202,34 +202,7 @@ fn e_refusals_of_the_call() {
         let hit = d.iter().any(|x| x.path == path && x.message.contains(part));
         ok &= met("E", hit, format!("{what}: {d:?}"));
     };
-    let body = "motion = \"six_dof\"\n[dynamic_mesh.six_dof]\nmass = 1.0\ninertia = [1.0, 1.0, 1.0]\n";
     let still = laminar(&plain);
-    let rigid = |more: &str| format!("{still}[dynamic_mesh]\nenabled = true\nmoving_patches = [\"ymin\"]\n{more}");
-    let six = case(&rigid(body));
-    refused(
-        "six-DOF",
-        run().set_dynamic_mesh_of(&six),
-        "dynamic_mesh.enabled",
-        "six-degree",
-    );
-    let solved = "region_motion = \"flap\"\n[motions.flap]\nkind = \"solved\"\naxis = [0.0, 0.0, 1.0]\norigin = [0.5, 0.1, 0.0]\ninertia = 0.5\n";
-    let flap = case(&rigid(solved));
-    // the settings outside the dynamic mesh must be equal, so both cases name the motion
-    let named = format!(
-        "{}{}",
-        sst(&plain, "automatic"),
-        &solved[solved.find("[motions").unwrap()..]
-    );
-    let mut with_motion = match Case::parse_toml(&named).map(|c| Simulation::new(&c)) {
-        Ok(Ok(s)) => s,
-        other => panic!("the SST case with a motion: {:?}", other.err()),
-    };
-    refused(
-        "a solved motion",
-        with_motion.set_dynamic_mesh_of(&flap),
-        "dynamic_mesh.enabled",
-        "solved motion",
-    );
     // layering needs the extruded box_3d stack
     let stack = |t: &str| {
         t.replace(

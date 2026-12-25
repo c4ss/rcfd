@@ -36,6 +36,16 @@ fn reason_schema() -> Value {
     json!({"type": "string", "maxLength": rcfd_workspace::journal::MAX_REASON, "description": "why this change is made, in a short sentence (at most 500 characters): kept with it in the project journal (.rcfd/edits.jsonl), shown in the Studio and by read_feed"})
 }
 
+/// The name of a Studio window (F-1421, ADR 1533).
+fn window_schema() -> Value {
+    json!({"type": "string", "maxLength": rcfd_workspace::windows::MAX_NAME, "description": "the window's name: lower-case letters, digits, '_' and '-'"})
+}
+
+/// The place of a Studio window (F-1421, ADR 1533).
+fn place_schema() -> Value {
+    json!({"type": "string", "enum": rcfd_workspace::windows::PLACES, "description": "where the window stands on the screen; default the first free corner"})
+}
+
 /// The run-time settings of `start_run` and `case_facts` (ADR 0737 P2): the engine's time-step rule of ADR 0153 and 0158.
 fn run_time_schema() -> Value {
     json!({"type": "object", "description": "set the run's time step: solver.end_time = simulate_s (default the case's), a first step for the courant target (default 0.5) through the thinnest cell, then the solver's Courant controller up to max_dt (default simulate_s/100) (mode adaptive, the default), equal steps (fixed) or the case's own (case); adaptive_correctors (default true) adds solver.corrector_control=adaptive where the solver accepts it. Entries go before the store plan's and set's.",
@@ -441,7 +451,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         // ADR 1007 (F-1032) D10: read-only, right after case_facts
         Tool {
             name: "validate_case",
-            description: "Validate a project case (flow or solid: a file with materials is a solid case) without running it or changing it (the result is kept with the case's revision). Returns kind, ok (no error-level diagnostic), counts {error, warning, info}, diagnostics [{code, severity, check, path, region, message, suggestion, line?}] and the resolved spec [{path, value, source}] with source file (written in the file), default (the schema's default) or derived (computed, such as a unit string converted to SI), paged (offset, limit; next_offset when more). Codes: VC100 the case schema, VC101 the case's semantic checks, VC110 the mesh build, VC120 the simulation set-up (as rcfd validate), the F-240 rule ids (SVnnn, MT101, with fix), VS100 and VS110 the solid case read and build (as solid_check); and the regions against the mesh: VC200 a name the mesh does not have and VC220 a region of another kind (each with valid, valid_total and nearest: the three nearest valid names by edit distance), VC210 a region no feature names (info), VC230 a cyclic (periodic or interface) pair that does not overlap; and the topology of the mesh: MG002 a named region or patch with no members, MG003 a face-connected cell component that no pair joins to the rest and that has no pressure reference of its own (cells, bbox), MG004 an element set of shell_sections whose shell normals disagree (misoriented_edges, the first five edges), MG005 an element set whose skin is not a closed manifold (free_edges, nonmanifold_edges, open_loops), MG006 duplicated nodes (warning; count, pairs), MG007 a mesh read that fails Mesh::validate (count of the faulty cells, cells_total, first_cells); and VC260 a region with two roles in one physics (roles, paths). Every region of the mesh has its roles per physics on its node of setup_graph. On regions that are excluded, load-only or rigid: VC261 a pair or coupling with an excluded side, VC262 a cyclic pair on a part that an exclusion cuts off, VC263 a rigid region with no deformable neighbour that nothing holds, VC264 a motion's inertia from elements that are excluded or load-only (a warning where others are left), VC265 a boundary condition or source on an excluded region; and CP007 a solid case whose axis or origin differs from that of the flow run's motion it takes its speed history from. The region references are the attachment paths of list_features. setup_graph gives the set-up as a graph: nodes (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces, linked solid cases) and edges (moves, drives, loads, joins, couples).",
+            description: "Validate a project case (flow or solid: a file with materials is a solid case) without running it or changing it (the result is kept with the case's revision). Returns kind, ok (no error-level diagnostic), counts {error, warning, info}, diagnostics [{code, severity, check, path, region, message, suggestion, line?}] and the resolved spec [{path, value, source}] with source file (written in the file), default (the schema's default) or derived (computed, such as a unit string converted to SI), paged (offset, limit; next_offset when more). Codes: VC100 the case schema, VC101 the case's semantic checks, VC110 the mesh build, VC120 the simulation set-up (as rcfd validate), the F-240 rule ids (SVnnn, MT101, with fix), VS100 and VS110 the solid case read and build (as solid_check); and the regions against the mesh: VC200 a name the mesh does not have and VC220 a region of another kind (each with valid, valid_total and nearest: the three nearest valid names by edit distance), VC210 a region no feature names (info), VC230 a cyclic (periodic or interface) pair that does not overlap; and the topology of the mesh: MG002 a named region or patch with no members, MG003 a face-connected cell component that no pair joins to the rest and that has no pressure reference of its own (cells, bbox), MG004 an element set of shell_sections whose shell normals disagree (misoriented_edges, the first five edges), MG005 an element set whose skin is not a closed manifold (free_edges, nonmanifold_edges, open_loops), MG006 duplicated nodes (warning; count, pairs), MG007 a mesh read that fails Mesh::validate (count of the faulty cells, cells_total, first_cells); and VC260 a region with two roles in one physics (roles, paths). Every region of the mesh has its roles per physics on its node of setup_graph. On regions that are excluded, load-only or rigid: VC261 a pair or coupling with an excluded side, VC262 a cyclic pair on a part that an exclusion cuts off, VC263 a rigid region with no deformable neighbour that nothing holds, VC264 a motion's inertia from elements that are excluded or load-only (a warning where others are left), VC265 a boundary condition or source on an excluded region; and CP007 a solid case whose axis or origin differs from that of the flow run's motion it takes its speed history from. On motions: MO004 a region that is not in the mesh, MO005 an axis that misses its region, MO101 a solved motion without a wet wall, MO102 a motion that nothing moves, MO104 a driven rotation that nothing resists (warnings), MO201 a loop of springs without a damper (info). On the time step (warnings, with dt_limit): TS101 a mesh that turns more than 5 degrees a step, TS102 a spring and TS103 a coupled or solid mode with fewer than 20 steps per period, TS104 an explicit coupling below the inertia that the fluid needs at this step, TS105 a sliding pair too fast for two pressure correctors. The region references are the attachment paths of list_features. setup_graph gives the set-up as a graph: nodes (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces, linked solid cases) and edges (moves, drives, loads, joins, couples).",
             access: Access::Read,
             schema: || {
                 obj(
@@ -456,7 +466,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "refine_case_mesh",
-            description: "Refine x2 (ADR 0737): double every cell count of the case's generator mesh (mesh.nx, mesh.ny, mesh.nz and the second block's _right counts), written through edit_case's rule (only if the file still has base_hash, else error 1200; comments kept). Refused with the reason, nothing written: 1009 for a mesh file; 1004 for a generator counted by other settings (axial_fan_sector) and a count over its maximum. Returns the edits, cells before and after, the runner's memory estimate after, and edit_case's result.",
+            description: "Refine x2 (ADR 0737): double every cell count of the case's generator mesh (mesh.nx, mesh.ny, mesh.nz and the second block's _right counts), written through edit_case's rule (only if the file still has base_hash, else error 1200; comments kept). For a case on a mesh build_mesh wrote (ADR 1343), build the mesh again from its recipe with every count doubled, as meshes/<name>_x2.rcfdmesh with its recipe, and set mesh.file to it. Refused with the reason, nothing written: 1009 for any other mesh file; 1004 for a generator counted by other settings (axial_fan_sector) and a count over its maximum. Returns the edits (for a built mesh also counts and mesh), cells before and after, the runner's memory estimate after, and edit_case's result.",
             access: Access::WriteFiles,
             schema: || {
                 obj(
@@ -467,6 +477,27 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "reason": reason_schema()
                     }),
                     &["case", "factor", "base_hash"],
+                )
+            },
+        },
+        // ADR 1360 (F-1115) D1, amendment 5: a registry feature switched on or off, right after refine_case_mesh
+        Tool {
+            name: "set_feature",
+            description: "Switch a feature of the registry on or off in a project case (.toml or .json; flow, or a solid .toml) and attach it to named regions. list_features gives the features, their switch, attachment paths with region kinds, and settings. On writes the switch, the attachment keys and params; a feature that is one of several models or a table needs its value or settings in params. regions is a list of region names, or {attachment path: name or list} for a feature with several attachments; {name} in a path stands for the entry, one per region, named after it (write a name in its place to choose it). Off gives back the file as it was before the feature was switched on when nothing else changed since (restored: true), else writes the registry's off value or removes the feature's tables. A region the mesh lacks or has as another kind is refused (error 1003) with the valid names and the nearest three, and so is a case that is not valid after the edit: nothing is written. Written by edit_case's rule: the file's own lines, one journal line, one revision, error 1200 when base_hash is given and the file changed. Returns the feature's resolved state (on, switch, regions, settings) and the validate_case diagnostics of its requirements, conflicts and regions; counts is of the whole case.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "case": {"type": "string", "description": "project-relative case file"},
+                        "feature": {"type": "string", "description": "a feature name of list_features"},
+                        "enabled": {"type": "boolean", "description": "true switches it on, false off"},
+                        "regions": {"type": ["array", "object"], "description": "region names, or {attachment path: name or list of names} (only with enabled: true)"},
+                        "params": {"type": "object", "description": "{dotted setting path: value} of the feature's own settings; {name} in a path stands for each entry made from regions (only with enabled: true)"},
+                        "base_hash": {"type": "string", "description": "hash from read_project_file; without it the file as this call reads it"},
+                        "dry_run": {"type": "boolean", "description": "check and reply without writing"},
+                        "reason": reason_schema()
+                    }),
+                    &["case", "feature", "enabled"],
                 )
             },
         },
@@ -531,6 +562,54 @@ pub(crate) fn tools() -> Vec<Tool> {
                     &["run"],
                 )
             },
+        },
+        // ADR 1533 (F-1421): named windows, each with one scene; before the trash, since tests on main fix the end of the list
+        Tool {
+            name: "open_window",
+            description: "Open a named window of the Studio with a scene: named objects in one 3D picture. A new window needs scene; a closed one comes back with its scene and camera without it; an open one is reused, and a scene given takes the place of its scene. At most four windows are open at a time (1004 names them). scene is {version: 1, run: a run that stores fields, objects: {<name>: object, 1 to 16}, camera?}. An object is {show, run?: its own run in place of the scene's, field?: what colours it, range?: [low, high], opacity?: above 0 to 1} with, by show: surface {patch?: one patch, default the whole outer surface; without field a plain body}, cut {field, axis: x, y or z, at: the plane's coordinate (m)}, iso {of: the field, level: its value, field?: another field for the colour}, streamlines {seeds?: 1 to 1000, default 10; coloured by speed}. camera is {frame?: [object names], default all, from?: the side the eye is on: three-quarter (default), x, -x, y, -y, z, -z, above, below, upstream, downstream, upstream-above, downstream-above} or {eye: [x, y, z], target: [x, y, z], up?}; the engine works it out and returns it as view. The last stored snapshot is shown. A wrong scene is refused (1003) with every key, the reason and what is possible in data.errors, and nothing changes. With no Studio open, error 1002 says so.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "window": window_schema(),
+                        "scene": {"type": "object", "description": "the scene (version 1)"},
+                        "place": place_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &["window"],
+                )
+            },
+        },
+        Tool {
+            name: "change_scene",
+            description: "Change one named part of a window's scene and nothing else: object with set (the keys to change, merged into the object; null takes a key away; a new name with all its keys adds an object) or remove: true, or camera (as open_window takes it), or place. The other objects stay as they are, and the camera stays where it is unless camera is given, so set {run, field} on one object goes from flow to stress on the same picture (patch: null when the other run has no such patch). A new field without a range drops the old range. Works on a closed window too. Returns the keys that changed. A wrong value is refused (1003) with its key and what is possible, and nothing changes.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "window": window_schema(),
+                        "object": {"type": "string", "description": "the object's name"},
+                        "set": {"type": "object", "description": "the object's keys to change; null takes one away"},
+                        "remove": {"type": "boolean", "description": "take the object out of the scene"},
+                        "camera": {"type": "object", "description": "{frame?, from?} or {eye, target, up?}"},
+                        "place": place_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &["window"],
+                )
+            },
+        },
+        Tool {
+            name: "close_window",
+            description: "Close a named window of the Studio. Its scene and camera are kept: open_window with the name alone brings it back. Refused (1004) for a window that the person has pinned; only the person takes the pin off.",
+            access: Access::WriteFiles,
+            schema: || obj(json!({"window": window_schema(), "reason": reason_schema()}), &["window"]),
+        },
+        Tool {
+            name: "list_windows",
+            description: "The named windows of the project, open and closed: each one's place, whether it is pinned, its scene as asked, the camera the engine worked out (view) and what is drawn of each object (draw: run, snapshot, field, unit, range, box); how many are open, the limit, and how many Studios have the project open.",
+            access: Access::Read,
+            schema: || obj(json!({}), &[]),
         },
         // ADR 0736 P1 (F-829 E-829a): the project trash, after the F-275 list
         Tool {
@@ -789,6 +868,10 @@ impl ProjectTools {
         if name == "export_view" {
             return Some(self.ws.export_view(args).map(ok_result));
         }
+        // ADR 1533 (F-1421) D5: answered by the workspace's window methods, not its COMMANDS
+        if let Some(r) = self.ws.window_tool(name, args) {
+            return Some(r.map(ok_result));
+        }
         // ADR 0938 (F-1023) D7: read-only, answered by the workspace's inventory, not one of its COMMANDS
         if name == "inspect_mesh" {
             return Some(self.ws.inspect_mesh(args).map(ok_result));
@@ -796,6 +879,10 @@ impl ProjectTools {
         // ADR 0946 (F-1027) D7: answered by the workspace's recipe method, not one of its COMMANDS
         if name == "define_region" {
             return Some(self.ws.define_region(args).map(ok_result));
+        }
+        // ADR 1360 (F-1115) D1: answered by the workspace's method, not one of its COMMANDS
+        if name == "set_feature" {
+            return Some(self.ws.set_feature(args).map(ok_result));
         }
         // ADR 0989 (F-1026) D6: read-only, answered by the feature catalogue of rcfd-api
         if name == "list_features" {

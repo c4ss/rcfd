@@ -32,6 +32,7 @@ use crate::pressure::{
 use crate::simple::{normalised_residual, BodyForce};
 use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_linalg::vecops::{copied, each_entry, map_indexed, max_of};
 use rcfd_linalg::{LinearOptions, SolveControl};
 use rcfd_mesh::motion::EdgeCut;
 use std::sync::Arc;
@@ -68,6 +69,11 @@ pub struct PimpleSettings {
     /// `HbyA_k = (H_k + (a_P - a_k) u_k) / a_P` (ADR 0069 F3). Default `false`: `HbyA_k = H_k / a_P`. Only cells whose
     /// diagonals differ take the split (ADR 1386 D1): a case without such cells gives the bits of `false`.
     pub component_diagonal: bool,
+    /// Pressure coupling with each velocity component's own diagonal, `rAU_k = V / a_kk`, in place of the mean of the three
+    /// (F-1234, ADR 1506), as [`crate::varden::VdSettings::per_component_rau`]. Needed where the diagonals differ much: a layer
+    /// that is thin between two symmetry planes. It takes the place of `component_diagonal`; not with the consistent correctors,
+    /// `rhie_chow_step_consistent`, the fractional step, a face jump or an immersed solid. Default `false` (bit-identical).
+    pub per_component_rau: bool,
     /// Reference cell and value for a pressure level that is otherwise undetermined.
     pub p_ref: (usize, f64),
     /// Use AMG-preconditioned CG for the pressure equation.
@@ -1277,6 +1283,7 @@ impl PimpleSettings {
             alpha_p: 1.0,
             ddt_correction: true,
             component_diagonal: false,
+            per_component_rau: false,
             p_ref: (0, 0.0),
             amg_pressure: false,
             momentum_solver: SolveControl {
@@ -2109,18 +2116,16 @@ impl PimpleSolver {
             a.defect.clone()
         } else if s.ddt_correction {
             let zero_b = vec![[0.0; 3]; mesh.n_boundary_faces()];
-            let uold: Vec<Vec3> = (0..n).map(|c| [0, 1, 2].map(|k| self.hist_u[k].old[c])).collect();
+            let uold: Vec<Vec3> = map_indexed(n, |c| [0, 1, 2].map(|k| self.hist_u[k].old[c]));
             let fo = face_flux(&g, &uold, &zero_b);
-            let mut d: Vec<f64> = (0..n_int).map(|f| c1 * (self.phi_hist.old[f] - fo[f])).collect();
+            let mut d: Vec<f64> = map_indexed(n_int, |f| c1 * (self.phi_hist.old[f] - fo[f]));
             if c2 != 0.0 {
-                let older: Vec<Vec3> = (0..n)
-                    .map(|c| [0, 1, 2].map(|k| self.hist_u[k].older.as_ref().map_or(self.hist_u[k].old[c], |o| o[c])))
-                    .collect();
+                let older: Vec<Vec3> = map_indexed(n, |c| {
+                    [0, 1, 2].map(|k| self.hist_u[k].older.as_ref().map_or(self.hist_u[k].old[c], |o| o[c]))
+                });
                 let fol = face_flux(&g, &older, &zero_b);
                 let phi_older = self.phi_hist.older.as_ref().unwrap_or(&self.phi_hist.old);
-                for f in 0..n_int {
-                    d[f] -= c2 * (phi_older[f] - fol[f]);
-                }
+                each_entry(&mut d, |f, d| *d -= c2 * (phi_older[f] - fol[f]));
             }
             d
         } else {
@@ -2294,15 +2299,15 @@ impl PimpleSolver {
             // ADR 0214 F0: the off-diagonal magnitudes of the consistent correctors (empty when the option is off)
             let mut h1 = if cf.enabled { vec![0.0; n] } else { Vec::new() };
             let mut diag_k: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
-            let u_iter: Vec<Vec3> = self.u.values.clone();
+            let u_iter: Vec<Vec3> = copied(&self.u.values);
             // second-order linearisation: on the first outer iteration of a BDF2 step the
             // convecting flux and the deferred-correction state are extrapolated in time
             let extrap = if outer == 0 && c2 != 0.0 { Some(c1 - 1.0) } else { None };
             let phi_conv: Vec<f64> = match (extrap, &self.phi_hist.older) {
-                (Some(r), Some(older)) => (0..self.phi.len())
-                    .map(|f| (1.0 + r) * self.phi_hist.old[f] - r * older[f])
-                    .collect(),
-                _ => self.phi.clone(),
+                (Some(r), Some(older)) => {
+                    map_indexed(self.phi.len(), |f| (1.0 + r) * self.phi_hist.old[f] - r * older[f])
+                }
+                _ => copied(&self.phi),
             };
             let phi_conv = match &self.ale {
                 Some(a) => a.relative_flux(&phi_conv),
@@ -2468,7 +2473,7 @@ impl PimpleSolver {
                     continue;
                 }
                 point();
-                let cells: Vec<f64> = u_iter.iter().map(|v| v[k]).collect();
+                let cells: Vec<f64> = map_indexed(n, |c| u_iter[c][k]);
                 let mut bc = self.u.boundary_coeffs(&g, k);
                 if s.rounded_symmetry {
                     for c in bc.iter_mut().filter(|c| c.a.abs() < 1e-12) {
@@ -2496,9 +2501,7 @@ impl PimpleSolver {
                 }
                 let bv: Vec<f64> = ub.iter().map(|v| v[k]).collect();
                 let conv_cells: Vec<f64> = match (extrap, &self.hist_u[k].older) {
-                    (Some(r), Some(older)) => (0..n)
-                        .map(|c| (1.0 + r) * self.hist_u[k].old[c] - r * older[c])
-                        .collect(),
+                    (Some(r), Some(older)) => map_indexed(n, |c| (1.0 + r) * self.hist_u[k].old[c] - r * older[c]),
                     _ => cells.clone(),
                 };
                 let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
@@ -2654,34 +2657,33 @@ impl PimpleSolver {
                     }
                 }
                 point();
-                let mut sys = m.clone();
-                for c in 0..n {
-                    sys.b[c] -= vol[c] * grad_p[c][k];
+                // the system is `m` with this right-hand side for the time of the solve
+                let mut b = m.b.clone();
+                each_entry(&mut b, |c, b| {
+                    *b -= vol[c] * grad_p[c][k];
                     if let Some(bf) = body {
-                        sys.b[c] += vol[c] * bf.cell[c][k];
+                        *b += vol[c] * bf.cell[c][k];
                     }
-                }
+                });
+                std::mem::swap(&mut m.b, &mut b);
                 if rot.is_empty() {
                     let mut x = cells;
-                    if let Some(r) = lk.solve(&sys, &mut x, &s.momentum_solver, outer == 0) {
+                    if let Some(r) = lk.solve(&m, &mut x, &s.momentum_solver, outer == 0) {
                         res_u = res_u.max(r);
                     }
-                    for c in 0..n {
-                        self.u.values[c][k] = x[c];
-                    }
+                    each_entry(&mut self.u.values, |c, u| u[k] = x[c]);
                 } else {
-                    deferred[k] = Some(sys);
+                    deferred[k] = Some(m.clone());
                 }
-                for c in 0..n {
-                    a_p[c] += m.a.diag[c];
-                }
+                m.b = b;
+                each_entry(&mut a_p, |c, a| *a += m.a.diag[c]);
                 if cf.enabled {
                     add_consistent_h1(&mut h1, &m, &lk, cf.periodic);
                     if cf.periodic && !rot.is_empty() {
                         rot.add_magnitudes(&mut h1, k);
                     }
                 }
-                diag_k[k] = m.a.diag.clone();
+                diag_k[k] = copied(&m.a.diag);
                 mats[k] = Some(m);
                 links[k] = lk;
             }
@@ -2795,12 +2797,24 @@ impl PimpleSolver {
             } else {
                 face_interpolate(&g, &r_au)
             };
+            // ADR 1506 (opt-in): each component's own rAU
+            let own = s.per_component_rau.then(|| crate::own_rau::in_cells(&vol, &diag_k));
+            let gamma_p = match &own {
+                Some(o) => {
+                    assert!(
+                        !rc && !cf.enabled && self.immersed.is_none() && self.face_jump.is_none(),
+                        "per_component_rau: not supported with rhie_chow_step_consistent, the consistent correctors, an                          immersed solid or a face jump (ADR 1506)"
+                    );
+                    crate::own_rau::on_faces(&g, o)
+                }
+                None => gamma_p,
+            };
             let gamma_bf = (s.coupled_body_pair_mean && body.is_some()).then(|| coupled_gamma(&g, &pbc, &gamma_p));
             // F-754 (ADR 0675): the coupled faces' transient Rhie-Chow term (`None` unless asked for)
             let ddt_cp = (s.ddt_correction && s.coupled_ddt_correction && self.ale.is_none())
                 .then(|| coupled_ddt_term(&g, &pbc, &self.hist_u, &self.phi_hist, &gamma_p, c1, c2));
             // F-1284 (ADR 1350): the same term of a sliding step's side seams (`None` unless asked for)
-            let ddt_cp = ddt_cp.or_else(|| self.seam_ddt.term(|| coupled_gamma(&g, &pbc, &gamma_p)));
+            let ddt_cp = ddt_cp.or_else(|| self.seam_ddt.term(|| coupled_gamma(&g, &pbc, &gamma_p).into_owned()));
             // ADR 0214 F0: rAtU of the consistent correctors and its face values (`None` = the default correctors)
             let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(&vol, &a_p, &h1));
             let gamma_t: Option<Vec<f64>> = r_t.as_ref().map(|r| face_interpolate(&g, r));
@@ -2843,14 +2857,19 @@ impl PimpleSolver {
                                 h[c] / a_p[c]
                             };
                         }
+                        if let Some(o) = &own {
+                            for c in 0..n {
+                                hby_a[c][k] = h[c] * o[c][k] / vol[c];
+                            }
+                        }
                     }
                 }
                 let hb = boundary_hby_a(&g, &pbc, &ub, &hby_a);
                 let mut phi_hby_a = face_flux(&g, &hby_a, &hb);
                 if s.ddt_correction {
-                    for f in 0..n_int {
-                        phi_hby_a[f] += gamma_p[f] / dt * ddt_defect[f];
-                    }
+                    each_entry(&mut phi_hby_a[..n_int], |f, phi| {
+                        *phi += gamma_p[f] / dt * ddt_defect[f]
+                    });
                 }
                 for &(f, t) in ddt_cp.iter().flatten() {
                     phi_hby_a[f] += t / dt;
@@ -2976,8 +2995,8 @@ impl PimpleSolver {
                     amg: s.amg_pressure,
                     linear: s.linear,
                 };
-                let p_old = self.p.values.clone();
-                let mut p_new = p_old.clone();
+                let p_old = copied(&self.p.values);
+                let mut p_new = copied(&p_old);
                 // ADR 0204 K3: the gradient options of the pressure equation (`None`: as before)
                 // F-744 (ADR 0667, opt-in): the coupled faces' non-orthogonal correction in the pressure equation and its flux
                 // (F-752, ADR 0672: not with `coupled_non_orth_without_pressure`)
@@ -3140,16 +3159,17 @@ impl PimpleSolver {
                         *a = vec3::add(*a, *b);
                     }
                 }
-                for c in 0..n {
+                each_entry(&mut self.u.values, |c, u| {
                     // the coefficient of the new pressure gradient (ADR 0214 F0: rAtU with the consistent correctors)
                     let r_c = r_t.as_ref().map_or(r_au[c], |r| r[c]);
                     for k in 0..3 {
                         if g.active[k] {
-                            let bforce = body.map_or(0.0, |bf| r_au[c] * bf.cell[c][k]);
-                            self.u.values[c][k] = hby_a[c][k] + bforce - r_c * grad_new[c][k];
+                            let (r_au, r_c) = own.as_ref().map_or((r_au[c], r_c), |o| (o[c][k], o[c][k]));
+                            let bforce = body.map_or(0.0, |bf| r_au * bf.cell[c][k]);
+                            u[k] = hby_a[c][k] + bforce - r_c * grad_new[c][k];
                         }
                     }
-                }
+                });
                 if let Some((c, v)) = self.bad_velocity() {
                     return self.trip(
                         dt,
@@ -3166,9 +3186,7 @@ impl PimpleSolver {
                 if cc.is_some() && last && last_corr {
                     cc_change = (0..n).fold(0.0f64, |m, c| m.max((p_new[c] - p_old[c]).abs()));
                 }
-                for c in 0..n {
-                    self.p.values[c] = p_old[c] + a * (p_new[c] - p_old[c]);
-                }
+                each_entry(&mut self.p.values, |c, p| *p = p_old[c] + a * (p_new[c] - p_old[c]));
             }
             outer_used = outer + 1;
             if let Some(u0) = &u_outer_start {
@@ -3285,10 +3303,10 @@ impl PimpleSolver {
             return info;
         }
         for k in 0..3 {
-            let new: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
+            let new: Vec<f64> = map_indexed(self.u.values.len(), |c| self.u.values[c][k]);
             self.hist_u[k].push(new, dt);
         }
-        self.phi_hist.push(self.phi.clone(), dt);
+        self.phi_hist.push(copied(&self.phi), dt);
         self.time += dt;
         if s.outer_pressure_tolerance.is_some() {
             // ADR 0458 C2: the outer iterations of the step
@@ -3332,7 +3350,7 @@ impl PimpleSolver {
             });
         }
         let cont = divergence(&g, &self.phi).iter().fold(0.0f64, |a, &b| a.max(b.abs()));
-        let area_scale = sf.iter().map(|s| vec3::norm(*s)).fold(0.0, f64::max);
+        let area_scale = max_of(sf.len(), |f| vec3::norm(sf[f]));
         let info = StepInfo {
             step: self.step_no,
             time: self.time,
@@ -3416,7 +3434,7 @@ impl PimpleSolver {
                 if cf.enabled {
                     add_consistent_h1(&mut h1, &m, &ctx.links[k], cf.periodic);
                 }
-                diag_k[k] = m.a.diag.clone();
+                diag_k[k] = copied(&m.a.diag);
                 used[k] = Some(m);
             }
             for a in a_p.iter_mut() {
@@ -3425,10 +3443,13 @@ impl PimpleSolver {
             for h in h1.iter_mut() {
                 *h /= n_active;
             }
-            let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
+            let r_au: Vec<f64> = map_indexed(n, |c| vol[c] / a_p[c]);
             // ADR 0214 F0: the consistent correctors' rAtU (`None` = the default correctors)
             let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(vol, &a_p, &h1));
             let r_c: &[f64] = r_t.as_deref().unwrap_or(&r_au);
+            // ADR 1506: the coefficients of the step with `per_component_rau`
+            let own = s.per_component_rau.then(|| crate::own_rau::in_cells(vol, &diag_k));
+            let own_f = own.as_ref().map(|o| crate::own_rau::on_faces(g, o));
             let gamma = face_interpolate(g, r_c);
             let split = split_cells(s.component_diagonal, &diag_k, n);
             for corr in 0..n_corr {
@@ -3445,6 +3466,11 @@ impl PimpleSolver {
                                 h[c] / a_p[c]
                             };
                         }
+                        if let Some(o) = &own {
+                            for c in 0..n {
+                                hby_a[c][k] = h[c] * o[c][k] / vol[c];
+                            }
+                        }
                     }
                 }
                 let hb = boundary_hby_a(g, pbc_h, &zero_ub, &hby_a);
@@ -3460,6 +3486,7 @@ impl PimpleSolver {
                         }
                     }
                 }
+                let gamma = std::borrow::Cow::Borrowed(own_f.as_deref().unwrap_or(&gamma));
                 let p_old = p.clone();
                 // ADR 0388 D1 (`lag_fluid`): the solve started from zero instead of from the error
                 let mut p_new = if zero_start { vec![0.0; n] } else { p_old.clone() };
@@ -3477,7 +3504,8 @@ impl PimpleSolver {
                 for c in 0..n {
                     for k in 0..3 {
                         if g.active[k] {
-                            u[c][k] = hby_a[c][k] - r_c[c] * gn[c][k];
+                            let r_c = own.as_ref().map_or(r_c[c], |o| o[c][k]);
+                            u[c][k] = hby_a[c][k] - r_c * gn[c][k];
                         }
                     }
                 }

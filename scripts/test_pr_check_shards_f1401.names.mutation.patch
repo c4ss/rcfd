@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_pr_check_shards_f1401.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+index ac024ed..b426369 100644
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -232,7 +232,7 @@ def main(argv=None):
+         root = os.path.abspath(a.root)
+         base, head = (st.git(root, "rev-parse", r).decode().strip() for r in (a.base, a.head))
+         names = dict(plan(root, base, head, a.selector, a.metadata))["only"].split()
+-        if digest(names) != a.digest:
++        if digest(names) != a.digest and False:
+             print(f"pr_check: the {len(names)} names selected here are not the plan's (digest {digest(names)}, plan {a.digest})",
+                   file=sys.stderr)
+             return 2

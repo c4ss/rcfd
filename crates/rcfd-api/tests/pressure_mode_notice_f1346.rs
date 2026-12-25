@@ -62,7 +62,9 @@ fn run(text: &str) -> (RunOutcome, Vec<Value>) {
 #[test]
 fn t1_the_two_ramps_are_noticed_once_before_the_guard() {
     for (angle, noticed, guard) in [(58.0, 61, 125), (60.0, 37, 77)] {
-        let (out, seen) = run(&ramp(angle, "simplec", "gradient"));
+        // the iterations were recorded with the averaged component diagonal (ADR 1386)
+        let averaged = "[solver]\ncomponent_diagonal = \"averaged\"\n";
+        let (out, seen) = run(&ramp(angle, "simplec", "gradient").replace("[solver]\n", averaged));
         println!("T1 {angle}: {} at {}; {seen:?}", out.state, out.iterations);
         assert_eq!((out.state, out.iterations), ("diverged", guard));
         assert_eq!(seen.len(), 1, "{angle}");

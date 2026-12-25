@@ -54,10 +54,12 @@ pub mod runner_config;
 pub mod runs;
 pub mod save;
 pub mod series;
+pub mod set_feature;
 pub mod solid_run;
 pub mod templates;
 pub mod trash;
 pub mod view;
+pub mod windows;
 pub mod write;
 
 use rcfd_project::{Project, ProjectError, Watcher};

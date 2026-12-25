@@ -273,6 +273,8 @@ export type LegendRange =
   | { readonly kind: 'snapshot' }
   | { readonly kind: 'run'; readonly snapshots: number }
   | { readonly kind: 'fixed' }
+  /** F-1421: an object of a scene: a range asked for in the scene, else the engine's least and greatest of its values. */
+  | { readonly kind: 'scene'; readonly asked: boolean }
   /** One range of two runs (a comparison side by side): the other run and its snapshot. */
   | { readonly kind: 'shared'; readonly other: string; readonly snapshot: number; readonly of: number }
   /** The difference of two runs: the baseline and its snapshot (the number's own run is the compared one). */
@@ -304,6 +306,10 @@ export function legendTick(o: {
         ? `the least and the greatest of the shown values over ${r.snapshots} snapshots, found by the Studio`
         : r.kind === 'fixed'
           ? 'typed in this window, not recorded by the engine'
+          : r.kind === 'scene'
+            ? r.asked
+              ? 'given in the scene'
+              : 'the least and the greatest of the object’s values, found by the engine'
           : r.kind === 'shared'
             ? 'one range of both runs: the least and the greatest of the values shown of each, found by the Studio'
             : 'the least and the greatest of the differences shown (this run less the baseline, subtracted by the Studio in f64 and drawn as f32)';

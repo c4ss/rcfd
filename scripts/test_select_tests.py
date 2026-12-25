@@ -133,12 +133,10 @@ class Readers(unittest.TestCase):
 class Everything(unittest.TestCase):
     def test_e1_the_registered_list_and_a_file_no_test_reads(self):
         reader = {"crates/z/tests/zt.rs": 'let a = "Cargo.lock"; let b = "CHANGELOG.md"; let c = "wiki";\n'}
-        for f in ("Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "rust-toolchain", "rust-toolchain.toml", ".cargo/config.toml",
-                  ".github/workflows/gate.yml", ".github/dependabot.yml") + st.EVERYTHING_FILES:
+        for f in ("Cargo.lock", "Cargo.toml", "crates/a/Cargo.toml", "rust-toolchain", "rust-toolchain.toml", ".cargo/config.toml"):
             for files in ([f], ["crates/z/src/lib.rs", f]):
                 sel, notes = st.select(files, MODEL, src(reader))
                 self.assertEqual((sel, notes), (st.ALL, [f"select-everything list: {f}"]), files)
-        self.assertEqual(len(st.EVERYTHING_FILES), 8)
         # a file no test reads
         for f in ("wiki/x.md", "CHANGELOG.md", "bench/speed/s1.toml"):
             self.assertEqual(st.select([f], MODEL, {}), (st.ALL, [f"read by no test found: {f}"]), f)

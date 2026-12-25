@@ -64,8 +64,9 @@ pub const MESH_NEEDS: &[MeshNeed] = &[
     MeshNeed {
         feature: "layering",
         need: "a layer stack along x whose last plane, the patch xmax, is the piston: the generator box_3d \
-               with at least 2 layers (mesh.nx >= 2), with piso or pimple the extruded stack \
-               (mesh.box_3d.section rectangles or triangles)",
+               with at least 2 layers (mesh.nx >= 2), or a mesh file that build_mesh wrote for the family \
+               box_3d, which records its layer stack; with piso or pimple the extruded stack \
+               (mesh.box_3d.section, or section of the build, rectangles or triangles)",
         property: Some("layer_stack"),
         limit: None,
         checked_by: "dynmesh.rs::check_layering",
@@ -115,7 +116,8 @@ pub const MESH_NEEDS: &[MeshNeed] = &[
     },
     MeshNeed {
         feature: "adaptation",
-        need: "a base lattice: the uniform box of the generator cavity_2d, box_2d or box_3d",
+        need: "a base lattice: the uniform box of the generator cavity_2d, box_2d or box_3d, or a mesh file that \
+               build_mesh wrote for one of them and that records its lattice",
         property: Some("lattice"),
         limit: None,
         checked_by: "sim/adapt.rs::check",
@@ -180,7 +182,7 @@ pub const MAX_LIMIT: usize = 100;
 pub const PAGE_BUDGET: usize = 36_000;
 
 /// The schemas of a case kind.
-fn roots(case: &str) -> Vec<Schema> {
+pub(crate) fn roots(case: &str) -> Vec<Schema> {
     match case {
         "flow" => vec![crate::schema::case_schema()],
         "solid" => vec![
@@ -200,7 +202,7 @@ fn field<'a>(s: &'a Schema, name: &str) -> Option<&'a Schema> {
 }
 
 /// The schema node at a dotted path; `{name}` (or any segment) steps into a named collection.
-fn node<'a>(roots: &'a [Schema], path: &str) -> Option<&'a Schema> {
+pub(crate) fn node<'a>(roots: &'a [Schema], path: &str) -> Option<&'a Schema> {
     let segs: Vec<&str> = path.split('.').collect();
     let root = roots.iter().find(|r| field(r, segs[0]).is_some())?;
     let mut s = root;
@@ -214,7 +216,7 @@ fn node<'a>(roots: &'a [Schema], path: &str) -> Option<&'a Schema> {
     Some(s)
 }
 
-fn allowed(s: &Schema) -> Option<&Vec<String>> {
+pub(crate) fn allowed(s: &Schema) -> Option<&Vec<String>> {
     match &s.kind {
         Kind::Enum { allowed, .. } => Some(allowed),
         _ => None,

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test amg_dominant_rows_f1386 u1_
+diff --git a/crates/rcfd-linalg/src/amg.rs b/crates/rcfd-linalg/src/amg.rs
+index feda90082..f155ad801 100644
+--- a/crates/rcfd-linalg/src/amg.rs
++++ b/crates/rcfd-linalg/src/amg.rs
+@@ -250,7 +250,7 @@ fn aggregate(a: &CsrMatrix, strong: &[bool], out: &[bool]) -> (Vec<usize>, usize
+     const OUT: usize = usize::MAX - 1;
+     let mut agg = vec![NONE; n];
+     for (g, _) in agg.iter_mut().zip(out).filter(|(_, out)| **out) {
+-        *g = OUT;
++        let _ = g;
+     }
+     let mut count = 0;
+     // pass 1: seeds whose strong neighbours are all free

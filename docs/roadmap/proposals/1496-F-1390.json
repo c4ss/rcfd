@@ -1,0 +1,19 @@
+{
+ "form": 1,
+ "adr": "1496",
+ "item": "F-1390",
+ "base": "f25b912a78f8afb99cae4a51aff4b60d3b86bb98",
+ "status": "done",
+ "note": "ADR 1496, 2026-12-24, done: the channel LES of ADR 1183 with the central convection in the matrix runs all 3000 steps (without it: diverged at step 231), largest Courant number 1.98, largest speed 25.71. The log law is missed: largest deviation 8.5 percent at y+ 111 against 5 percent. The friction velocity at the station is 3.4 percent below its target. F-207 stays partial, its channel clause not met.",
+ "follow_ups": [
+  {
+   "title": "Why the wall shear of the channel LES is too small",
+   "deps": [
+    "F-1390",
+    "F-207"
+   ],
+   "key": "channel-les-wall-shear",
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. The channel LES of ADR 1496 has a friction velocity 3.4 percent below its target at the station and misses the log law with 8.5 percent. The friction velocity is given along the whole channel, and at least three possible causes (the subgrid constant, the mesh, the inflow or the length before the station) are changed one at a time against that run, each in a run bounded over 3000 steps. The result names the change that moves the friction velocity most, or says that none does by more than the scatter of the blocks. No limit of ADR 1183 changes."
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/run-list-f1403.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/runs/same.ts b/apps/studio-web/src/renderer/runs/same.ts
+index 4acdb6a93..8eba1de3f 100644
+--- a/apps/studio-web/src/renderer/runs/same.ts
++++ b/apps/studio-web/src/renderer/runs/same.ts
+@@ -21,7 +21,7 @@ export function useSameData<T>(value: T): T {
+ 
+ /** The same for a list of things with an id: each one kept is the object given before while it says the same. */
+ export function keepSame<T extends { readonly id: string }>(before: readonly T[], now: readonly T[]): readonly T[] {
+-  const old = new Map(before.map((r) => [r.id, r]));
++  const old = new Map(before.slice(0, 0).map((r) => [r.id, r]));
+   const out = now.map((r) => {
+     const o = old.get(r.id);
+     return o !== undefined && sameData(o, r) ? o : r;

@@ -2,7 +2,7 @@
 // `run_status`, src/shared/project.ts), so the unit tests check them without a window. Display only: every number is
 // the engine's, and where the engine has no value the text says so in words (G3, G6).
 import type { RunDetail, RunEntry } from '../../shared/project.js';
-import { fmtGlance } from '../../shared/glance.js';
+import { fmtCount, fmtGlance } from '../../shared/glance.js';
 import type { MarkState } from '../ui/pictogramPaths.js';
 
 const two = (n: number): string => String(n).padStart(2, '0');
@@ -55,7 +55,7 @@ export function shownState(row: Pick<RunRow, 'state' | 'detail'>): MarkState | n
     case 'cancelled':
       return row.state;
     case 'finished':
-      return row.detail?.finish?.state === 'converged' ? 'converged' : 'finished';
+      return row.detail?.finish?.state === 'converged' && row.detail.ranAway === undefined ? 'converged' : 'finished';
     default:
       return null;
   }
@@ -72,6 +72,21 @@ export function divergedWhy(row: Pick<RunRow, 'state' | 'detail'>): string | nul
 
 /** The state mark's word for a run that diverged, where no note stands beside the mark; undefined keeps the state's. */
 export const divergedMark = (row: Pick<RunRow, 'state' | 'detail'>): string | undefined => (divergedWhy(row) === null ? undefined : 'Failed, diverged');
+
+/** ADR 1534: why the numbers of a run that ended without an error are no solution, in the engine's words; null for every other run. */
+export function ranAwayWhy(row: Pick<RunRow, 'state' | 'detail'>): string | null {
+  const m = row.detail?.ranAway;
+  return row.state === 'finished' && m !== undefined ? `Ran away: ${m}` : null;
+}
+
+/** The state mark's word for a run that ran away, also where a note stands beside the mark: "Finished" alone reads as a good end. */
+export const ranAwayMark = (row: Pick<RunRow, 'state' | 'detail'>): string | undefined => (ranAwayWhy(row) === null ? undefined : 'Finished, ran away');
+
+/** Why the numbers of an ended run are no solution: it diverged or it ran away. */
+export const badEndWhy = (row: Pick<RunRow, 'state' | 'detail'>): string | null => divergedWhy(row) ?? ranAwayWhy(row);
+
+/** The state mark's word for such a run, where no note stands beside the mark; undefined keeps the state's. */
+export const badEndMark = (row: Pick<RunRow, 'state' | 'detail'>): string | undefined => divergedMark(row) ?? ranAwayMark(row);
 
 /** The engine's word for a state it knows and the Studio does not (a newer runner): capitalised, as given. */
 export const unknownWord = (state: string): string => (state.length > 0 ? state[0]!.toUpperCase() + state.slice(1) : 'Unknown state');
@@ -108,7 +123,7 @@ export const timeText = (row: Pick<RunRow, 'state' | 'step' | 'time' | 'detail'>
 
 /** Steps of a steady run are iterations. */
 const stepsWord = (row: Pick<RunRow, 'detail'>, n: number): string =>
-  row.detail?.steady === true ? `${plain(n)} ${n === 1 ? 'iteration' : 'iterations'}` : `${plain(n)} ${n === 1 ? 'step' : 'steps'}`;
+  row.detail?.steady === true ? `${fmtCount(n)} ${n === 1 ? 'iteration' : 'iterations'}` : `${fmtCount(n)} ${n === 1 ? 'step' : 'steps'}`;
 
 /** The result cell: a headline (the numbers that say where the run is) and the runner's or solver's sentence. */
 export interface Result {
@@ -134,18 +149,18 @@ export function result(row: RunRow): Result {
     case 'queued':
       return { head: 'Not started', note: d?.reason && d.reason !== 'created' ? `Queued: ${d.reason}.` : 'Waiting for the runner to start it.' };
     case 'running':
-      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`, note: d ? `Updated by the runner at ${clock(d.updated)}.` : 'Reading the run’s status…' };
+      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`, note: d ? `Updated by the runner at ${clock(d.updated)}.` : 'Reading the run’s status…' };
     case 'paused':
-      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`, note: d?.reason ? `Paused: ${d.reason}.` : 'Paused on request; it goes on when resumed.' };
+      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`, note: d?.reason ? `Paused: ${d.reason}.` : 'Paused on request; it goes on when resumed.' };
     case 'finished':
-      return { head: `${t}${stepsWord(row, row.step)}`, note: d ? finishedNote(row) : 'Reading the run’s status…' };
+      return { head: `${t}${stepsWord(row, row.step)}`, note: ranAwayWhy(row) ?? (d ? finishedNote(row) : 'Reading the run’s status…') };
     case 'failed':
       return {
-        head: row.step === 0 ? 'Failed before its first step' : `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`,
+        head: row.step === 0 ? 'Failed before its first step' : `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`,
         note: divergedWhy(row) ?? d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…'),
       };
     case 'cancelled':
-      return { head: `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`, note: d?.reason ?? 'Cancelled on request.' };
+      return { head: `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`, note: d?.reason ?? 'Cancelled on request.' };
     default:
       return { head: `${stepsWord(row, row.step)}`, note: d?.reason ?? `The runner reports the state “${row.state}”, which this Studio does not know.` };
   }

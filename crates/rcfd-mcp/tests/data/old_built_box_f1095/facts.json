@@ -1,0 +1,1276 @@
+{
+  "old_box_2d": {
+    "inspect": {
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "boundary_faces": 168,
+      "cells": 64,
+      "faces": 276,
+      "interfaces": [],
+      "interfaces_total": 0,
+      "internal_faces": 108,
+      "mesh_origin": "built",
+      "next_offset": null,
+      "node_sets_note": "the mesh carries no node sets (rcfd_mesh::Mesh has patches, cell zones and face zones); a Gmsh boundary group used as a node set is listed as a patch",
+      "offset": 0,
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "points": 170,
+      "provided": {
+        "interface_blocks": null,
+        "lattice": null,
+        "layer_stack": null,
+        "periodic_pairs": [],
+        "recipe_counts": {
+          "nx": 16,
+          "ny": 4
+        }
+      },
+      "recipe": {
+        "form": 1,
+        "steps": [
+          {
+            "family": "box_2d",
+            "kind": "build",
+            "params": {
+              "first_layer_height": {
+                "default": true,
+                "value": 0.0
+              },
+              "grading": {
+                "default": true,
+                "value": 1.0
+              },
+              "layer_growth": {
+                "default": true,
+                "value": 1.2
+              },
+              "layer_reference_length": {
+                "default": true,
+                "value": 0.0
+              },
+              "layer_reference_velocity": {
+                "default": true,
+                "value": 0.0
+              },
+              "layer_u_tau": {
+                "default": true,
+                "value": 0.0
+              },
+              "layer_walls": {
+                "default": true,
+                "value": "both"
+              },
+              "lx": {
+                "default": false,
+                "value": 2.0
+              },
+              "ly": {
+                "default": false,
+                "value": 0.5
+              },
+              "nu": {
+                "default": true,
+                "value": 0.01
+              },
+              "nx": {
+                "default": false,
+                "value": 16
+              },
+              "ny": {
+                "default": false,
+                "value": 4
+              },
+              "periodic_x": {
+                "default": true,
+                "value": false
+              },
+              "periodic_y": {
+                "default": true,
+                "value": false
+              },
+              "target_y_plus": {
+                "default": true,
+                "value": 0.0
+              },
+              "wall_layers": {
+                "default": true,
+                "value": 0
+              }
+            },
+            "rcfd_version": "0.1.0"
+          }
+        ]
+      },
+      "regions": [
+        {
+          "area": 0.0625,
+          "axial": {
+            "max": 0.125,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              0.0,
+              0.5,
+              0.125
+            ],
+            "min": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 4,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            0.0,
+            0.25,
+            0.0625
+          ],
+          "counts": {
+            "faces": 4,
+            "nodes": 10
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "xmin",
+          "normal": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 0.5,
+            "min": 0.0
+          },
+          "revolution": 1.0,
+          "revolution_at": "patch 'xmin'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "planar": true,
+                "reason": "no other rule matched",
+                "revolution": 1.0
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P7 other boundary patch"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 0.0625,
+          "axial": {
+            "max": 0.125,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              2.0,
+              0.5,
+              0.125
+            ],
+            "min": [
+              2.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 4,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            2.0,
+            0.25,
+            0.0625
+          ],
+          "counts": {
+            "faces": 4,
+            "nodes": 10
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "xmax",
+          "normal": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 2.0615528128088303,
+            "min": 2.0
+          },
+          "revolution": 0.21369687880543226,
+          "revolution_at": "patch 'xmax'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "planar": true,
+                "reason": "no other rule matched",
+                "revolution": 0.21369687880543226
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P7 other boundary patch"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 0.25,
+          "axial": {
+            "max": 0.125,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              2.0,
+              0.0,
+              0.125
+            ],
+            "min": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 16,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            1.0,
+            0.0,
+            0.0625
+          ],
+          "counts": {
+            "faces": 16,
+            "nodes": 34
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "ymin",
+          "normal": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 2.0,
+            "min": 0.0
+          },
+          "revolution": 1.0,
+          "revolution_at": "patch 'ymin'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "planar": true,
+                "reason": "no other rule matched",
+                "revolution": 1.0
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P7 other boundary patch"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 0.25,
+          "axial": {
+            "max": 0.125,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              2.0,
+              0.5,
+              0.125
+            ],
+            "min": [
+              0.0,
+              0.5,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 16,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            1.0,
+            0.5,
+            0.0625
+          ],
+          "counts": {
+            "faces": 16,
+            "nodes": 34
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "ymax",
+          "normal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 2.0615528128088303,
+            "min": 0.5
+          },
+          "revolution": 0.9682773237093576,
+          "revolution_at": "patch 'ymax'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "planar": true,
+                "reason": "no other rule matched",
+                "revolution": 0.9682773237093576
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P7 other boundary patch"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 2.0,
+          "axial": {
+            "max": 0.125,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              2.0,
+              0.5,
+              0.125
+            ],
+            "min": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 128,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            1.0,
+            0.25,
+            0.0625
+          ],
+          "counts": {
+            "faces": 128,
+            "nodes": 170
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "empty",
+          "name": "frontAndBack",
+          "normal": null,
+          "periodic_with": null,
+          "radial": {
+            "max": 2.0615528128088303,
+            "min": 0.0
+          },
+          "revolution": 0.0,
+          "revolution_at": null,
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "matched": "rcfd_io::common::guess_kind",
+                "name": "frontAndBack"
+              },
+              "feature": "boundaries",
+              "kind": "empty",
+              "partner": null,
+              "rule": "P4 name"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        }
+      ],
+      "regions_total": 5,
+      "source": {
+        "format": "rcfdmesh",
+        "path": "meshes/old_box_2d.rcfdmesh"
+      },
+      "volume": 0.12499999999999999
+    },
+    "run": {
+      "flux": "fnv64:70400413a75684b3",
+      "iterations": 20,
+      "p": "fnv64:4c9e77ab11042b1f",
+      "u": "fnv64:dc1755c5ab598d86"
+    },
+    "verify": {
+      "bytes_file": 19734,
+      "bytes_rebuilt": 19734,
+      "equal": true,
+      "first_difference": null,
+      "hash_file": "fnv64:f62df1ee3b1a0d24",
+      "hash_rebuilt": "fnv64:f62df1ee3b1a0d24",
+      "path": "meshes/old_box_2d.rcfdmesh",
+      "rcfd_version_recorded": "0.1.0",
+      "recipe": "meshes/old_box_2d.recipe.json"
+    }
+  },
+  "old_box_3d": {
+    "inspect": {
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "boundary_faces": 94,
+      "cells": 60,
+      "faces": 227,
+      "interfaces": [],
+      "interfaces_total": 0,
+      "internal_faces": 133,
+      "mesh_origin": "built",
+      "next_offset": null,
+      "node_sets_note": "the mesh carries no node sets (rcfd_mesh::Mesh has patches, cell zones and face zones); a Gmsh boundary group used as a node set is listed as a patch",
+      "offset": 0,
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "points": 120,
+      "provided": {
+        "interface_blocks": null,
+        "lattice": null,
+        "layer_stack": {
+          "axis": "x",
+          "cells": 60,
+          "cross": [
+            3,
+            5
+          ],
+          "form": "planar",
+          "layers": 4,
+          "piston_patch": "xmax"
+        },
+        "periodic_pairs": [],
+        "recipe_counts": {
+          "nx": 4,
+          "ny": 3,
+          "nz": 5
+        }
+      },
+      "recipe": {
+        "form": 1,
+        "steps": [
+          {
+            "family": "box_3d",
+            "kind": "build",
+            "params": {
+              "lx": {
+                "default": false,
+                "value": 1.0
+              },
+              "ly": {
+                "default": false,
+                "value": 0.75
+              },
+              "lz": {
+                "default": false,
+                "value": 1.25
+              },
+              "nx": {
+                "default": false,
+                "value": 4
+              },
+              "ny": {
+                "default": false,
+                "value": 3
+              },
+              "nz": {
+                "default": false,
+                "value": 5
+              },
+              "section": {
+                "default": true,
+                "value": "box"
+              }
+            },
+            "rcfd_version": "0.1.0"
+          }
+        ]
+      },
+      "regions": [
+        {
+          "area": 0.9375,
+          "axial": {
+            "max": 1.25,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              0.0,
+              0.75,
+              1.25
+            ],
+            "min": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 15,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            0.0,
+            0.375,
+            0.625
+          ],
+          "counts": {
+            "faces": 15,
+            "nodes": 24
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "xmin",
+          "normal": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 0.75,
+            "min": 0.0
+          },
+          "revolution": 1.0,
+          "revolution_at": "patch 'xmin'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "planar": true,
+                "reason": "no other rule matched",
+                "revolution": 1.0
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P7 other boundary patch"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 0.9375,
+          "axial": {
+            "max": 1.25,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              1.0,
+              0.75,
+              1.25
+            ],
+            "min": [
+              1.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 15,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            1.0,
+            0.375,
+            0.625
+          ],
+          "counts": {
+            "faces": 15,
+            "nodes": 24
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "xmax",
+          "normal": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 1.25,
+            "min": 1.0
+          },
+          "revolution": 0.52999894000318,
+          "revolution_at": "patch 'xmax'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "planar": true,
+                "reason": "no other rule matched",
+                "revolution": 0.52999894000318
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P7 other boundary patch"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 1.25,
+          "axial": {
+            "max": 1.25,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              1.0,
+              0.0,
+              1.25
+            ],
+            "min": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 20,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            0.5,
+            0.0,
+            0.625
+          ],
+          "counts": {
+            "faces": 20,
+            "nodes": 30
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "ymin",
+          "normal": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 1.0,
+            "min": 0.0
+          },
+          "revolution": 1.0,
+          "revolution_at": "patch 'ymin'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "planar": true,
+                "reason": "no other rule matched",
+                "revolution": 1.0
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P7 other boundary patch"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 1.25,
+          "axial": {
+            "max": 1.25,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              1.0,
+              0.75,
+              1.25
+            ],
+            "min": [
+              0.0,
+              0.75,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 20,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            0.5,
+            0.75,
+            0.625
+          ],
+          "counts": {
+            "faces": 20,
+            "nodes": 30
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "ymax",
+          "normal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 1.25,
+            "min": 0.75
+          },
+          "revolution": 0.7592566023652966,
+          "revolution_at": "patch 'ymax'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "planar": true,
+                "reason": "no other rule matched",
+                "revolution": 0.7592566023652966
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P7 other boundary patch"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 0.75,
+          "axial": {
+            "max": 0.0,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              1.0,
+              0.75,
+              0.0
+            ],
+            "min": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 12,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            0.5,
+            0.375,
+            0.0
+          ],
+          "counts": {
+            "faces": 12,
+            "nodes": 20
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "zmin",
+          "normal": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 1.25,
+            "min": 0.0
+          },
+          "revolution": 0.0,
+          "revolution_at": null,
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "assumes": "the flow runs along +axis",
+                "axial": 0.0,
+                "mesh_axial": [
+                  0.0,
+                  1.25
+                ],
+                "normal": [
+                  0.0,
+                  0.0,
+                  -1.0
+                ]
+              },
+              "feature": "boundaries",
+              "kind": "inlet",
+              "partner": null,
+              "rule": "P5 opening at an axial end"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 0.75,
+          "axial": {
+            "max": 1.25,
+            "min": 1.25
+          },
+          "bbox": {
+            "max": [
+              1.0,
+              0.75,
+              1.25
+            ],
+            "min": [
+              0.0,
+              0.0,
+              1.25
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 12,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            0.5,
+            0.375,
+            1.25
+          ],
+          "counts": {
+            "faces": 12,
+            "nodes": 20
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "zmax",
+          "normal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 1.25,
+            "min": 0.0
+          },
+          "revolution": 0.0,
+          "revolution_at": null,
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "assumes": "the flow runs along +axis",
+                "axial": 1.25,
+                "mesh_axial": [
+                  0.0,
+                  1.25
+                ],
+                "normal": [
+                  0.0,
+                  0.0,
+                  1.0
+                ]
+              },
+              "feature": "boundaries",
+              "kind": "outlet",
+              "partner": null,
+              "rule": "P5 opening at an axial end"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        }
+      ],
+      "regions_total": 6,
+      "source": {
+        "format": "rcfdmesh",
+        "path": "meshes/old_box_3d.rcfdmesh"
+      },
+      "volume": 0.9374999999999999
+    },
+    "run": {
+      "flux": "fnv64:de80949d02320fb4",
+      "iterations": 20,
+      "p": "fnv64:d3041d850f02f2c5",
+      "u": "fnv64:ca08ddf8e11c836b"
+    },
+    "verify": {
+      "bytes_file": 16404,
+      "bytes_rebuilt": 16404,
+      "equal": true,
+      "first_difference": null,
+      "hash_file": "fnv64:6987844fe1bd90fe",
+      "hash_rebuilt": "fnv64:6987844fe1bd90fe",
+      "path": "meshes/old_box_3d.rcfdmesh",
+      "rcfd_version_recorded": "0.1.0",
+      "recipe": "meshes/old_box_3d.recipe.json"
+    }
+  },
+  "old_cavity": {
+    "inspect": {
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "boundary_faces": 106,
+      "cells": 40,
+      "faces": 173,
+      "interfaces": [],
+      "interfaces_total": 0,
+      "internal_faces": 67,
+      "mesh_origin": "built",
+      "next_offset": null,
+      "node_sets_note": "the mesh carries no node sets (rcfd_mesh::Mesh has patches, cell zones and face zones); a Gmsh boundary group used as a node set is listed as a patch",
+      "offset": 0,
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "points": 108,
+      "provided": {
+        "interface_blocks": null,
+        "lattice": null,
+        "layer_stack": null,
+        "periodic_pairs": [],
+        "recipe_counts": {
+          "nx": 8,
+          "ny": 5
+        }
+      },
+      "recipe": {
+        "form": 1,
+        "steps": [
+          {
+            "family": "cavity_2d",
+            "kind": "build",
+            "params": {
+              "lx": {
+                "default": false,
+                "value": 2.0
+              },
+              "ly": {
+                "default": true,
+                "value": 1.0
+              },
+              "nx": {
+                "default": false,
+                "value": 8
+              },
+              "ny": {
+                "default": false,
+                "value": 5
+              }
+            },
+            "rcfd_version": "0.1.0"
+          }
+        ]
+      },
+      "regions": [
+        {
+          "area": 0.5,
+          "axial": {
+            "max": 0.25,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              2.0,
+              1.0,
+              0.25
+            ],
+            "min": [
+              0.0,
+              1.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 8,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            1.0,
+            1.0,
+            0.125
+          ],
+          "counts": {
+            "faces": 8,
+            "nodes": 18
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "lid",
+          "normal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "periodic_with": null,
+          "radial": {
+            "max": 2.23606797749979,
+            "min": 1.0
+          },
+          "revolution": 0.8823529411764706,
+          "revolution_at": "patch 'lid'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "planar": true,
+                "reason": "no other rule matched",
+                "revolution": 0.8823529411764706
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P7 other boundary patch"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 1.0000000000000002,
+          "axial": {
+            "max": 0.25,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              2.0,
+              1.0,
+              0.25
+            ],
+            "min": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 18,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            0.9999999999999997,
+            0.24999999999999994,
+            0.125
+          ],
+          "counts": {
+            "faces": 18,
+            "nodes": 38
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "wall",
+          "name": "walls",
+          "normal": null,
+          "periodic_with": null,
+          "radial": {
+            "max": 2.23606797749979,
+            "min": 0.0
+          },
+          "revolution": 1.0,
+          "revolution_at": "patch 'walls'",
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "matched": "rcfd_io::common::guess_kind",
+                "name": "walls"
+              },
+              "feature": "boundaries",
+              "kind": "wall",
+              "partner": null,
+              "rule": "P4 name"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        },
+        {
+          "area": 3.999999999999994,
+          "axial": {
+            "max": 0.25,
+            "min": 0.0
+          },
+          "bbox": {
+            "max": [
+              2.0,
+              1.0,
+              0.25
+            ],
+            "min": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "bounds": [
+            {
+              "faces": 80,
+              "zone": "unzoned"
+            }
+          ],
+          "bounds_total": 1,
+          "centroid": [
+            1.0000000000000013,
+            0.5000000000000004,
+            0.12500000000000025
+          ],
+          "counts": {
+            "faces": 80,
+            "nodes": 108
+          },
+          "dimension": 2,
+          "entity": "patch",
+          "kind": "empty",
+          "name": "frontAndBack",
+          "normal": null,
+          "periodic_with": null,
+          "radial": {
+            "max": 2.23606797749979,
+            "min": 0.0
+          },
+          "revolution": 0.0,
+          "revolution_at": null,
+          "suggestions": [
+            {
+              "applied": false,
+              "evidence": {
+                "matched": "rcfd_io::common::guess_kind",
+                "name": "frontAndBack"
+              },
+              "feature": "boundaries",
+              "kind": "empty",
+              "partner": null,
+              "rule": "P4 name"
+            }
+          ],
+          "tag": null,
+          "tag_source": null
+        }
+      ],
+      "regions_total": 3,
+      "source": {
+        "format": "rcfdmesh",
+        "path": "meshes/old_cavity.rcfdmesh"
+      },
+      "volume": 0.5000000000000001
+    },
+    "run": {
+      "flux": "fnv64:df9d8348338f1282",
+      "iterations": 20,
+      "p": "fnv64:def211d3ca98fa75",
+      "u": "fnv64:e16b0505a09c6690"
+    },
+    "verify": {
+      "bytes_file": 12250,
+      "bytes_rebuilt": 12250,
+      "equal": true,
+      "first_difference": null,
+      "hash_file": "fnv64:cd495e5cd9513064",
+      "hash_rebuilt": "fnv64:cd495e5cd9513064",
+      "path": "meshes/old_cavity.rcfdmesh",
+      "rcfd_version_recorded": "0.1.0",
+      "recipe": "meshes/old_cavity.recipe.json"
+    }
+  }
+}

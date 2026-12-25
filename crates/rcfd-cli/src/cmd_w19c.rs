@@ -538,5 +538,8 @@ pub fn run_chain_cli(case: &Case, args: &[String], label: &str) -> u8 {
         outcome.exit_code,
         Path::new(&out_dir).display()
     ));
+    if let Some((stage, r)) = outcome.turbulence_runaway() {
+        eprintln!("warning: stage {stage}: {}", r.message());
+    }
     outcome.exit_code
 }

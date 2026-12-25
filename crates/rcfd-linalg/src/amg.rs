@@ -9,9 +9,12 @@
 
 use crate::matrix::{CsrMatrix, Rows};
 use crate::precond::Preconditioner;
+use crate::rows::{each_row, CsrSweeps};
 use crate::solvers::{SolveControl, SolveStats};
-use crate::vecops::norm2;
-use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
+use crate::vecops::{each_entry, map_indexed, norm2};
+use crate::wave::{read, Work};
+use rcfd_core::cancel::point;
+use std::sync::Arc; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 
 /// AMG setup and cycling parameters.
 #[derive(Debug, Clone, Copy)]
@@ -34,7 +37,13 @@ pub struct AmgSettings {
     /// coarsest factorisation interchanges no row at a step `k >= 1`; it is kept so that the records of ADR 0363 and ADR
     /// 0369 can be reproduced (see `LinearOptions::amg_coarse_lu_interleaved` for the flow solvers).
     pub coarse_lu_interchanges_first: bool,
+    /// Leave rows whose diagonal is at least [`DOMINANT`] times the sum of their other magnitudes out of the coarser levels:
+    /// the smoother alone reduces the error there (Notay 2010, Algorithm 2.1; F-1386, ADR 1492). Default `false`.
+    pub dominant_rows_out: bool,
 }
+
+/// See [`AmgSettings::dominant_rows_out`] (ADR 1492 D2: above about this factor a row has no strong connection).
+pub const DOMINANT: f64 = 2.0;
 
 impl Default for AmgSettings {
     fn default() -> Self {
@@ -42,6 +51,7 @@ impl Default for AmgSettings {
             theta: 0.08,
             max_coarse: 150,
             max_levels: 25,
+            dominant_rows_out: false,
             pre_sweeps: 1,
             post_sweeps: 1,
             cycle_index: 2,
@@ -57,12 +67,70 @@ struct Level {
     /// Restriction `P^T`.
     r: Option<CsrMatrix>,
     diag_pos: Vec<usize>,
+    /// The smoother in tiles on several threads, where that pays (F-1185, ADR 1473 D1).
+    tiles: Option<Tiles>,
+}
+
+struct Tiles {
+    /// Those of the finest level are kept from one hierarchy to the next.
+    pattern: Arc<CsrSweeps>,
+    /// The entries before and after the diagonal, in the order of the sweeps.
+    before: Vec<f64>,
+    after: Vec<f64>,
+    diag: Vec<f64>,
+    work: Work,
+}
+
+impl Level {
+    /// A level with its prolongator and restriction: none for the coarsest, which is mostly solved directly.
+    fn new(a: CsrMatrix, transfer: Option<(CsrMatrix, CsrMatrix)>, diag_pos: Vec<usize>, finest: bool) -> Self {
+        let pattern = transfer.as_ref().and_then(|_| CsrSweeps::of(&a, &diag_pos, finest));
+        let tiles = pattern.map(|pattern| Tiles {
+            before: pattern.sweeps.before.values(|k| a.val[k]),
+            after: pattern.sweeps.after.values(|k| a.val[k]),
+            diag: pattern.sweeps.wave.by_place(|i| a.val[diag_pos[i]]),
+            work: Work::new(a.n),
+            pattern,
+        });
+        let (p, r) = transfer.unzip();
+        Level {
+            a,
+            p,
+            r,
+            diag_pos,
+            tiles,
+        }
+    }
+
+    /// One Gauss-Seidel sweep (forward or backward).
+    fn smooth(&self, b: &[f64], x: &mut [f64], forward: bool) {
+        let Some(t) = &self.tiles else {
+            return gauss_seidel(&self.a, &self.diag_pos, b, x, forward);
+        };
+        let sweeps = &t.pattern.sweeps;
+        t.work.with(|new| {
+            let old = &*x;
+            sweeps.wave.sweep(new, forward, |p, i, new| {
+                let s = if forward {
+                    let s = sweeps.before.take(p, &t.before, b[i], new);
+                    sweeps.after.take(p, &t.after, s, old)
+                } else {
+                    let s = sweeps.before.take(p, &t.before, b[i], old);
+                    sweeps.after.take(p, &t.after, s, new)
+                };
+                new.set(i, s / t.diag[p]);
+            });
+            read(new, x);
+        });
+    }
 }
 
 /// Multigrid hierarchy.
 pub struct Amg {
     levels: Vec<Level>,
     coarse_lu: DenseLu,
+    /// The coarsest level is solved with `coarse_lu`, not by sweeps.
+    direct: bool,
     settings: AmgSettings,
 }
 
@@ -156,11 +224,34 @@ impl DenseLu {
     }
 }
 
-/// Greedy aggregation on the strength graph. Returns `(aggregate_of_node, n_aggregates)`.
-fn aggregate(a: &CsrMatrix, strong: &[bool]) -> (Vec<usize>, usize) {
+/// The rows that [`AmgSettings::dominant_rows_out`] leaves out of the levels below `a`; empty when it is off.
+fn dominant_rows(a: &CsrMatrix, s: &AmgSettings) -> Vec<bool> {
+    if !s.dominant_rows_out {
+        return Vec::new();
+    }
+    map_indexed(a.n, |i| {
+        let (mut diag, mut others) = (0.0, 0.0);
+        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
+            if a.col[k] == i {
+                diag = a.val[k];
+            } else {
+                others += a.val[k].abs();
+            }
+        }
+        diag >= DOMINANT * others
+    })
+}
+
+/// Greedy aggregation on the strength graph. Returns `(aggregate_of_node, n_aggregates)`; the rows `out` (none when empty)
+/// get the number `n_aggregates`, which is no aggregate.
+fn aggregate(a: &CsrMatrix, strong: &[bool], out: &[bool]) -> (Vec<usize>, usize) {
     let n = a.n;
     const NONE: usize = usize::MAX;
+    const OUT: usize = usize::MAX - 1;
     let mut agg = vec![NONE; n];
+    for (g, _) in agg.iter_mut().zip(out).filter(|(_, out)| **out) {
+        *g = OUT;
+    }
     let mut count = 0;
     // pass 1: seeds whose strong neighbours are all free
     for i in 0..n {
@@ -185,7 +276,7 @@ fn aggregate(a: &CsrMatrix, strong: &[bool]) -> (Vec<usize>, usize) {
         let mut best = (0.0, NONE);
         for k in a.row_ptr[i]..a.row_ptr[i + 1] {
             let j = a.col[k];
-            if j != i && snapshot[j] != NONE && a.val[k].abs() > best.0 {
+            if j != i && snapshot[j] < OUT && a.val[k].abs() > best.0 {
                 best = (a.val[k].abs(), snapshot[j]);
             }
         }
@@ -199,6 +290,9 @@ fn aggregate(a: &CsrMatrix, strong: &[bool]) -> (Vec<usize>, usize) {
             *slot = count;
             count += 1;
         }
+    }
+    for slot in agg.iter_mut() {
+        *slot = (*slot).min(count);
     }
     (agg, count)
 }
@@ -214,11 +308,9 @@ fn spectral_radius_dinv_a(a: &CsrMatrix, val: &[f64], diag: &[f64]) -> f64 {
     for _ in 0..15 {
         point();
         let nx = norm2(&x);
-        x.iter_mut().for_each(|v| *v /= nx);
+        each_entry(&mut x, |_, v| *v /= nx);
         a.matvec_with(val, &x, &mut y);
-        for i in 0..n {
-            y[i] /= diag[i];
-        }
+        each_entry(&mut y, |i, y| *y /= diag[i]);
         rho = norm2(&y);
         std::mem::swap(&mut x, &mut y);
     }
@@ -232,31 +324,37 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
     let theta = s.theta * 0.5f64.powi(level as i32);
     let n = a.n;
     let diag = a.diag();
+    let out = dominant_rows(a, s);
+    let is_out = |i: usize| !out.is_empty() && out[i];
     // strength of connection
     let mut strong = vec![false; a.nnz()];
-    for i in 0..n {
-        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-            let j = a.col[k];
-            if j == i || a.val[k].abs() >= theta * (diag[i].abs() * diag[j].abs()).sqrt() {
-                strong[k] = true;
-            }
+    let row = |i: usize| {
+        (
+            &a.col[a.row_ptr[i]..a.row_ptr[i + 1]],
+            &a.val[a.row_ptr[i]..a.row_ptr[i + 1]],
+        )
+    };
+    each_row(&a.row_ptr, &mut strong, |i, strong| {
+        let (cols, vals) = row(i);
+        for ((s, &j), v) in strong.iter_mut().zip(cols).zip(vals) {
+            *s = j == i || (v.abs() >= theta * (diag[i].abs() * diag[j].abs()).sqrt() && !is_out(i) && !is_out(j));
         }
-    }
+    });
     point();
-    let (agg, nc) = aggregate(a, &strong);
+    let (agg, nc) = aggregate(a, &strong, &out);
     point();
     if nc == 0 || nc as f64 > 0.85 * n as f64 {
         return None;
     }
-    // filtered matrix: weak connections lumped to the diagonal
+    // filtered matrix: weak connections lumped to the diagonal, but those to rows left out, which act like fixed values
     let mut fdiag = diag.clone();
-    for i in 0..n {
+    each_entry(&mut fdiag, |i, d| {
         for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-            if !strong[k] {
-                fdiag[i] += a.val[k];
+            if !strong[k] && !is_out(a.col[k]) {
+                *d += a.val[k];
             }
         }
-    }
+    });
     // A row without any strong coupling and with a zero row sum (Neumann operator) has the filtered diagonal exactly 0
     // (found on a coarse level of a 1000:1 variable-density pressure matrix, ADR 0052): the Jacobi smoothing below would
     // divide by it. Such a row keeps its unfiltered coupling; every other row is untouched.
@@ -269,23 +367,25 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
     // damped Jacobi smoothing of the tentative prolongator, on the filtered values (F-1376, ADR 1467 D2: the pattern is that
     // of `a`, and a row's terms are summed as they are met, without a sort of the terms)
     let mut fval = vec![0.0; a.nnz()];
-    for i in 0..n {
-        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-            if a.col[k] == i {
-                fval[k] = fdiag[i];
-            } else if strong[k] || keep_row[i] {
-                fval[k] = a.val[k];
+    each_row(&a.row_ptr, &mut fval, |i, fval| {
+        let (cols, vals) = row(i);
+        for (k, f) in fval.iter_mut().enumerate() {
+            if cols[k] == i {
+                *f = fdiag[i];
+            } else if strong[a.row_ptr[i] + k] || keep_row[i] {
+                *f = vals[k];
             }
         }
-    }
+    });
     point();
     let rho = spectral_radius_dinv_a(a, &fval, &fdiag);
     point();
     let omega = (4.0 / 3.0) / rho;
     // by column, its place in the row plus 1 (0 between two rows); the row's entries as they are met
     type Work = (Vec<u32>, Vec<(usize, f64)>);
-    let p = Rows::build(n, nc, |i, (place, row): &mut Work, out| {
-        place.resize(nc, 0);
+    let p = Rows::build(n, nc, a.nnz(), |i, (place, row): &mut Work, out| {
+        // the place `nc` is that of the rows left out: it is never given out
+        place.resize(nc + 1, 0);
         row.clear();
         row.push((agg[i], 1.0));
         place[agg[i]] = 1;
@@ -301,7 +401,9 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
         row.sort_unstable_by_key(|e| e.0);
         for &(c, v) in row.iter() {
             place[c] = 0;
-            out.push(c, v);
+            if c < nc && agg[i] < nc {
+                out.push(c, v);
+            }
         }
     });
     point();
@@ -323,44 +425,34 @@ impl Amg {
             point();
             let diag_pos = diag_positions(&cur);
             if cur.n <= settings.max_coarse || levels.len() + 1 >= settings.max_levels {
-                levels.push(Level {
-                    a: cur,
-                    p: None,
-                    r: None,
-                    diag_pos,
-                });
+                levels.push(Level::new(cur, None, diag_pos, false));
                 break;
             }
             match build_level(&cur, &settings, levels.len()) {
                 Some((p, r, ac)) => {
-                    levels.push(Level {
-                        a: cur,
-                        p: Some(p),
-                        r: Some(r),
-                        diag_pos,
-                    });
+                    let finest = levels.is_empty();
+                    levels.push(Level::new(cur, Some((p, r)), diag_pos, finest));
                     cur = ac;
                 }
                 None => {
-                    levels.push(Level {
-                        a: cur,
-                        p: None,
-                        r: None,
-                        diag_pos,
-                    });
+                    levels.push(Level::new(cur, None, diag_pos, false));
                     break;
                 }
             }
         }
         let last = &levels.last().expect("at least one level").a;
+        // sweeps are enough for a level of rows that would all be left out (ADR 1492 D4)
+        let sweeps = last.n > settings.max_coarse && settings.dominant_rows_out;
+        let direct = last.n <= 2000 && !(sweeps && dominant_rows(last, &settings).iter().all(|d| *d));
         let dummy = CsrMatrix::from_triplets(1, vec![(0, 0, 1.0)]);
         let coarse_lu = DenseLu::new(
-            if last.n <= 2000 { last } else { &dummy },
+            if direct { last } else { &dummy },
             settings.coarse_lu_interchanges_first,
         );
         Amg {
             levels,
             coarse_lu,
+            direct,
             settings,
         }
     }
@@ -380,19 +472,19 @@ impl Amg {
         let lev = &self.levels[l];
         let n = lev.a.n;
         let (Some(p), Some(r)) = (&lev.p, &lev.r) else {
-            if n <= 2000 {
+            if self.direct {
                 self.coarse_lu.solve(b, x);
             } else {
                 x.iter_mut().for_each(|v| *v = 0.0);
                 for _ in 0..20 {
-                    gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
-                    gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
+                    lev.smooth(b, x, true);
+                    lev.smooth(b, x, false);
                 }
             }
             return;
         };
         for _ in 0..self.settings.pre_sweeps {
-            gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
+            lev.smooth(b, x, true);
         }
         let mut res = vec![0.0; n];
         lev.a.residual(b, x, &mut res);
@@ -411,9 +503,9 @@ impl Amg {
         }
         let mut corr = vec![0.0; n];
         p.matvec(&xc, &mut corr);
-        x.iter_mut().zip(&corr).for_each(|(xi, c)| *xi += c);
+        each_entry(x, |i, x| *x += corr[i]);
         for _ in 0..self.settings.post_sweeps {
-            gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
+            lev.smooth(b, x, false);
         }
     }
 
@@ -439,8 +531,7 @@ impl Amg {
     /// pivot and the number of pivots that the `1e-300` guard replaced. `None` when the coarsest level is above 2000 unknowns
     /// (it is then smoothed, not factorised).
     pub fn coarse_pivots(&self) -> Option<(f64, f64, usize)> {
-        let last = &self.levels.last()?.a;
-        if last.n > 2000 {
+        if !self.direct {
             return None;
         }
         let lu = &self.coarse_lu;
@@ -453,7 +544,7 @@ impl Amg {
     /// The steps `k` of the coarsest dense LU at which a row was interchanged (`piv[k] != k`); empty when none was, or when
     /// the coarsest level is above 2000 unknowns (diagnostic, ADR 0369 D2).
     pub fn coarse_interchanges(&self) -> Vec<usize> {
-        if self.levels.last().map_or(true, |l| l.a.n > 2000) {
+        if !self.direct {
             return Vec::new();
         }
         let lu = &self.coarse_lu;
@@ -499,21 +590,21 @@ impl Amg {
         let lev = &self.levels[l];
         let n = lev.a.n;
         let (Some(p), Some(r)) = (&lev.p, &lev.r) else {
-            if n <= 2000 {
+            if self.direct {
                 self.coarse_lu.solve(b, x);
                 note(x, "coarse solve", first);
             } else {
                 x.iter_mut().for_each(|v| *v = 0.0);
                 for _ in 0..20 {
-                    gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
-                    gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
+                    lev.smooth(b, x, true);
+                    lev.smooth(b, x, false);
                 }
                 note(x, "coarse smoothing", first);
             }
             return;
         };
         for _ in 0..self.settings.pre_sweeps {
-            gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
+            lev.smooth(b, x, true);
         }
         note(x, "pre-smoothing", first);
         let mut res = vec![0.0; n];
@@ -533,10 +624,10 @@ impl Amg {
         }
         let mut corr = vec![0.0; n];
         p.matvec(&xc, &mut corr);
-        x.iter_mut().zip(&corr).for_each(|(xi, c)| *xi += c);
+        each_entry(x, |i, x| *x += corr[i]);
         note(x, "prolongation", first);
         for _ in 0..self.settings.post_sweeps {
-            gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
+            lev.smooth(b, x, false);
         }
         note(x, "post-smoothing", first);
     }
@@ -619,6 +710,7 @@ fn same_settings(x: &AmgSettings, y: &AmgSettings) -> bool {
         post_sweeps,
         cycle_index,
         coarse_lu_interchanges_first,
+        dominant_rows_out,
     } = *x;
     theta.to_bits() == y.theta.to_bits()
         && max_coarse == y.max_coarse
@@ -627,6 +719,7 @@ fn same_settings(x: &AmgSettings, y: &AmgSettings) -> bool {
         && post_sweeps == y.post_sweeps
         && cycle_index == y.cycle_index
         && coarse_lu_interchanges_first == y.coarse_lu_interchanges_first
+        && dominant_rows_out == y.dominant_rows_out
 }
 
 fn diag_positions(a: &CsrMatrix) -> Vec<usize> {

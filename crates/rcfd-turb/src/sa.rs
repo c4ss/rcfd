@@ -17,7 +17,7 @@
 //! Negative `nuT` (SA-neg): production `cb1 Omega nuT`, destruction `+cw1 (nuT/d)^2`, diffusion `(nu + fn nuT)`,
 //! `fn = (cn1 + chi^3)/(cn1 - chi^3)`, `nut = 0`.
 //!
-//! Numerics: the production and the cb2 term are explicit, the destruction is linearised on the diagonal, convection and
+//! Numerics: the production and the cb2 term are explicit, the destruction is linearised on the diagonal ([`SaDestruction`]), convection and
 //! diffusion go through the shared finite-volume operators. Wall treatment: see [`SaWallMode`].
 //!
 //! Time derivative: [`SpalartAllmaras::begin_step`] (SA-DES and SA-DDES, ADR 0032) adds an implicit-Euler term to the next
@@ -97,6 +97,16 @@ pub enum SLimiter {
     Min03,
     /// `S~ > 0` only.
     Positive,
+}
+
+/// Linearisation of the destruction term `D = cw1 fw (nuT/d)^2` in the matrix (F-1384, ADR 1484). Both have the same solution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SaDestruction {
+    /// `D/nuT` on the diagonal, `fw` of the sweep before.
+    #[default]
+    Lagged,
+    /// The derivative of `D`, that of `fw` included, never less than `D/nuT`: [`sa_destruction_newton`].
+    Newton,
 }
 
 /// Wall treatment of the model.
@@ -353,6 +363,42 @@ pub fn sa_s_fw(x: f64, omega: f64, d: f64, nu: f64, cf: &SaCoefficients, limiter
     (st, fw(r, cf.cw2, cf.cw3))
 }
 
+/// What [`SaDestruction::Newton`] adds to the diagonal beyond `D/x`, per volume: `max(0, dD/dx - D/x)` of the destruction
+/// `D = cw1 fw(r) (x/d)^2` for `x = nuT >= 0`, vorticity `omega` and length `d`, with the derivative of `S~` inside `r` (ADR
+/// 1484 D2). The same amount times `x` on the right side leaves the solution as it is; the maximum keeps the diagonal positive.
+pub fn sa_destruction_newton(x: f64, omega: f64, d: f64, nu: f64, cf: &SaCoefficients, limiter: SLimiter) -> f64 {
+    let kd2 = cf.kappa * cf.kappa * d * d;
+    let chi = x / nu;
+    let sb = x * fv2(chi, cf.cv1) / kd2;
+    let st = s_tilde(omega, sb, limiter, cf.c2, cf.c3);
+    let r = r_function(x, st, cf.kappa, d);
+    // d fw/d r
+    let c6 = cf.cw3.powi(6);
+    let g6 = (r + cf.cw2 * (r.powi(6) - r)).powi(6);
+    let fw_g = ((1.0 + c6) / (g6 + c6)).powf(1.0 / 6.0) * c6 / (g6 + c6);
+    let fw_r = fw_g * (1.0 + cf.cw2 * (6.0 * r.powi(5) - 1.0));
+    // d r/d x, zero where r is capped
+    let r_x = if st <= 0.0 || x / (st * kd2) >= 10.0 {
+        0.0
+    } else {
+        let cv13 = cf.cv1.powi(3);
+        let fv1_c = 3.0 * chi * chi * cv13 / (chi.powi(3) + cv13).powi(2);
+        let fv2_c = -(1.0 - chi * chi * fv1_c) / (1.0 + chi * fv1(chi, cf.cv1)).powi(2);
+        let sb_x = (fv2(chi, cf.cv1) + chi * fv2_c) / kd2;
+        let q = match limiter {
+            SLimiter::Allmaras if sb >= -cf.c2 * omega => 1.0,
+            SLimiter::Allmaras => {
+                let den = (cf.c3 - 2.0 * cf.c2) * omega - sb;
+                omega * (cf.c3 * (cf.c3 - 2.0 * cf.c2) * omega + cf.c2 * cf.c2 * omega) / (den * den)
+            }
+            SLimiter::Min03 if omega + sb < 0.3 * omega => 0.0,
+            SLimiter::Min03 | SLimiter::Positive => 1.0,
+        };
+        (st - x * q * sb_x) / (st * st * kd2)
+    };
+    (cf.cw1() * x / (d * d) * (fw(r, cf.cw2, cf.cw3) + x * fw_r * r_x)).max(0.0)
+}
+
 /// Local source `cb1 S~ nuT - cw1 fw (nuT/d)^2` of the SA equation (`nuT >= 0`).
 pub fn sa_local_source(x: f64, omega: f64, d: f64, nu: f64, cf: &SaCoefficients, limiter: SLimiter) -> f64 {
     let (st, fwv) = sa_s_fw(x, omega, d, nu, cf, limiter);
@@ -411,6 +457,8 @@ pub struct SpalartAllmaras {
     pub limiter: SLimiter,
     /// Negative-`nuT` treatment (SA-neg); off: `nuT` is clipped at zero.
     pub negative_nutilde: bool,
+    /// Linearisation of the destruction term (case key `turbulence.sa.destruction`, ADR 1484).
+    pub destruction: SaDestruction,
     /// Wall treatment.
     pub wall_mode: SaWallMode,
     /// Law of the wall (wall mode `Auto`, and the reported y+).
@@ -487,6 +535,7 @@ impl SpalartAllmaras {
             coef,
             limiter: SLimiter::Allmaras,
             negative_nutilde: true,
+            destruction: SaDestruction::Lagged,
             wall_mode: SaWallMode::Auto,
             law: SpaldingLaw::default(),
             fix_y_plus: 5.0,
@@ -857,6 +906,11 @@ impl SpalartAllmaras {
                 let fwv = fw(r, cf.cw2, cf.cw3);
                 m.b[c] += cf.cb1 * st.max(0.0) * x * vol[c];
                 m.a.diag[c] += cw1 * fwv * x / (d * d) * vol[c];
+                if self.destruction == SaDestruction::Newton {
+                    let e = sa_destruction_newton(x, vort[c], d, nu, &cf, self.limiter) * vol[c];
+                    m.a.diag[c] += e;
+                    m.b[c] += e * x;
+                }
             } else {
                 m.b[c] += (cf.cb1 * vort[c] * x + cw1 * x * x / (d * d)) * vol[c];
             }

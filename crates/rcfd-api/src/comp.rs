@@ -14,6 +14,7 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Gas, Prim, RiemannSolver, RkScheme};
 use rcfd_fv::compressible_bc::{MsdWall, MsdWallFrame, TotalInlet};
 use rcfd_fv::convection::ConvScheme;
+use rcfd_fv::field::rotate;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::PatchKind;
 use std::sync::Arc;
@@ -289,6 +290,97 @@ fn check_characteristic(case: &Case, b: &str, out: &mut Vec<Diagnostic>) {
     }
 }
 
+/// Per patch, whether it turns with an MRF zone behind it (ADR 1531 D2): the slip walls, also those that `auto` or no section
+/// leaves to the kind of the patch ([`CompressibleSolver::new`]), but not the two patches of a mixing plane or the sides of a
+/// periodic pair.
+pub(crate) fn turning_patches(case: &Case, geom: &FvGeometry) -> Vec<bool> {
+    let plane = crate::mixing_run::enabled(case);
+    let on_plane = |n: &str| {
+        plane
+            && ["upstream_patch", "downstream_patch"]
+                .iter()
+                .any(|k| get_s(case, &format!("mixing_plane.{k}")) == n)
+    };
+    let named = case.tree.names("boundaries").unwrap_or_default();
+    let slip = |p: &rcfd_mesh::Patch| {
+        let bc = if named.contains(&p.name) {
+            get_s(case, &format!("boundaries.{}.compressible_bc", p.name))
+        } else {
+            "auto".into()
+        };
+        p.kind != PatchKind::Cyclic && (bc == "slip" || bc == "auto" && p.kind != PatchKind::Outlet)
+    };
+    let patches = geom.mesh.patches().iter();
+    patches.map(|p| slip(p) && !on_plane(&p.name)).collect()
+}
+
+/// What a mesh with periodic patches cannot be combined with on the compressible solver (F-1424, ADR 1540 D5); empty on a mesh
+/// without any.
+fn check_seams(case: &Case, geom: &FvGeometry) -> Vec<Diagnostic> {
+    let sides: Vec<&rcfd_mesh::Patch> = geom
+        .mesh
+        .patches()
+        .iter()
+        .filter(|p| p.kind == PatchKind::Cyclic)
+        .collect();
+    let mut out = Vec::new();
+    if sides.is_empty() {
+        return out;
+    }
+    for p in &sides {
+        if p.rotation.is_none() || p.periodic_with.is_none() {
+            out.push(diag(
+                "mesh",
+                format!(
+                    "patch '{}' is periodic without a rotation; the compressible solver takes rotationally periodic pairs only",
+                    p.name
+                ),
+            ));
+        }
+    }
+    let seam = |n: &str| sides.iter().any(|p| p.name == n);
+    if crate::dynmesh::enabled(case) {
+        out.push(diag(
+            "dynamic_mesh.enabled",
+            "the compressible solver has no moving meshes with rotationally periodic patches",
+        ));
+    }
+    if crate::mixing_run::enabled(case) {
+        for key in ["mixing_plane.upstream_patch", "mixing_plane.downstream_patch"] {
+            let n = get_s(case, key);
+            if seam(&n) {
+                out.push(diag(
+                    key,
+                    format!("patch '{n}' is a side of a rotationally periodic pair and cannot be a side of the mixing plane"),
+                ));
+            }
+        }
+    }
+    for n in case.tree.names("boundaries").unwrap_or_default() {
+        let key = format!("boundaries.{n}.compressible_bc");
+        let bc = get_s(case, &key);
+        if seam(&n) && bc != "auto" {
+            out.push(diag(
+                &key,
+                format!("patch '{n}' is a side of a rotationally periodic pair and takes no condition: leave compressible_bc at \"auto\""),
+            ));
+        } else if bc == "mass_spring_damper" {
+            out.push(diag(
+                &key,
+                "a mass_spring_damper wall is not available on a mesh with rotationally periodic patches",
+            ));
+        }
+        let key = format!("boundaries.{n}.sponge_form");
+        if get_s(case, &key) != "none" {
+            out.push(diag(
+                &key,
+                "a sponge layer is not available on a mesh with rotationally periodic patches",
+            ));
+        }
+    }
+    out
+}
+
 /// The wall of `compressible_bc = "mass_spring_damper"` on the boundary `b` (ADR 0243, ADR 1429 D2).
 fn msd_wall(case: &Case, b: &str) -> MsdWall {
     let f = |key: &str| get_f(case, &format!("{b}.{key}"));
@@ -479,16 +571,15 @@ impl CompState {
         };
         let mut solver = CompressibleSolver::new((**geom).clone(), Gas { gamma }, settings_of(case), init)
             .map_err(|e| vec![diag("compressible.initial", e.to_string())])?;
-        for p in geom.mesh.patches() {
-            if p.kind == PatchKind::Cyclic {
-                return Err(vec![diag(
-                    "mesh",
-                    format!(
-                        "patch '{}' is periodic; the compressible solver has no periodic boundaries",
-                        p.name
-                    ),
-                )]);
-            }
+        // F-1424 (ADR 1540 D4): a rotationally periodic pair of the mesh is coupled
+        let errs = check_seams(case, geom);
+        if !errs.is_empty() {
+            return Err(errs);
+        }
+        if geom.coupled_face.contains(&true) {
+            solver
+                .couple_rotational_pairs()
+                .map_err(|e| vec![diag("mesh", e.to_string())])?;
         }
         for n in case.tree.names("boundaries").unwrap_or_default() {
             let b = format!("boundaries.{n}");
@@ -524,6 +615,12 @@ impl CompState {
                 &case.tree.names("boundaries").unwrap_or_default(),
             ));
         }
+        // F-1413 (ADR 1531 D2): the MRF zones, after the conditions of the patches, which say what turns
+        let turning = turning_patches(case, geom);
+        let zones = crate::sources::compressible_zones(case, geom, &turning)?;
+        solver
+            .set_rotating_zones(&zones, &turning)
+            .map_err(|e| vec![diag("sources", e.to_string())])?;
         let n = geom.n_cells();
         let mut st = CompState {
             r_gas: get_f(case, "compressible.gas_constant"),
@@ -561,6 +658,14 @@ impl CompState {
             } else {
                 mf(&prim[own[f]])
             };
+        }
+        // F-1424 (ADR 1540 D6): a face of a periodic pair takes the mean of its two cells, as an inner face does
+        for ((p, map), r) in mesh.patches().iter().zip(&g.periodic_partner).zip(&g.periodic_rot) {
+            let (Some(map), Some(r)) = (map, r) else { continue };
+            for (f, &partner) in p.faces().zip(map).filter(|(f, _)| !g.empty[*f]) {
+                let q = &prim[own[partner]];
+                self.phi[f] = 0.5 * (self.phi[f] + q.rho * vec3::dot(rotate(r, q.u), sf[f]));
+            }
         }
     }
 
