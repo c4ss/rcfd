@@ -77,3 +77,13 @@ Translational pairs one cell wide; the fractional step; a sliding sector with su
 ## Open questions for the maintainer
 
 None but the test above.
+
+## Amendment 1 (2026-12-25, before any run)
+
+The lead took back the leave to touch R3 of ADR 1544: that is an edit of an existing test on main too, and only the maintainer approves one. So:
+
+- `periodic_scheme_key_f1411.rs` is not edited by this record. **R3 runs as its own test here**, `r3_a_quarter_box_is_the_whole_box` in the new file `self_partner_cell_f1432.rs`: the same meshes, flow, settings, 50 steps and limit (`<= 1e-10` with one outer iteration). Its control is the same run with `periodic_partner = "lagged"`, `>= 1e-6`.
+- D1 of ADR 1544 fails with the change, as said above, and the pull request stays a held draft with that one test red until the maintainer has answered. The three edits put to the maintainer (D1 ignored as a record, R3's ignore mark removed, R3 renamed) are a patch outside the repository.
+- **L3** (new, reported): existing tests that the change moves, from the survey L1 and the checks of the pull request. Expected: D1 only.
+- F-1411 stays partial until that patch is in, and is not proposed as done here.
+- **Decision** as above, but L2 is met only with D1 answered: until then F-1432 is not proposed as done.
