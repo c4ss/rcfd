@@ -355,3 +355,59 @@ Status: partial.
 > Missing: a hosted run per system whose Playwright step passes on the first attempt so that the step runs (ubuntu-24.04: quiet-f995.spec.ts:371 fails in 13 of 13 jobs, F-1239); the script's exit 0 on a hosted ubuntu-24.04 report and on a report of a run without a failed test, which needs the report kept from a passing job (proposed commit 6ac861c7e); the maintainer's decision on proposed commit 2208a400c (the step does not refuse a list entry that names no test).
 
 No follow-up item: what is missing waits on F-1239 and on the two answers.
+
+## Addendum 3 (2026-12-25): registration of the checks on the corrected step
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the lead's task of 2026-12-25, under
+[the rules](../process/agent-rules.md), version 8. Committed before any check below is run. Base: main at 822c7a85e.
+Every limit is one of the acceptance of F-1240; none is changed.
+
+### Who decided questions 1 and 2
+
+Both are answered, and the answer is on record in another file: ADR 1235, "Answers of the maintainer", 2026-12-20, says
+that "the two changes proposed by ADR 1245 (F-1240) are taken", and names 2208a400c and 6ac861c7e. That text came with
+commit fe5aa1ac3 (2026-12-20 15:36 UTC), two minutes after the merge of the two commits into batch 12 (285208e02); the
+batch came to main with b0315c96d. This ADR did not point there, so the gap of F-1240 says that it records no answer.
+Git shows no other record. The two commits still carry the word PROPOSED in their titles.
+
+### What is known before the run
+
+CI run 51731589224 (push to main at b9fa0f9fc, 2026-12-25) is green. Its two `studio-web` jobs are at attempt 1, and in
+both the Playwright step and the step "no test skipped but the registered ones" have the conclusion success: jobs
+159922460264 (ubuntu-24.04) and 159922460137 (windows-latest). The reports' own counts were read: 1105 passed, 22
+skipped, 0 failed, 0 flaky on ubuntu-24.04; 1099, 28, 0 and 0 on windows-latest. So T1 and T4 are expected to be met.
+The names and reasons of the skips, and all of T3, were not read or run before this text.
+
+The reports are U (ubuntu-24.04) and W (windows-latest), `playwright-results.json` of the two artifacts of that run
+(kept until 2027-01-01). SHA-256: U b20487961728164691e5fd7104478102762e025e71d6f4a4b489b509a81a7ce6, W
+820f1e2ae50a1ebba3d68420f4e814dca681af800cacff23f42aca5c1b8703da.
+
+### Checks
+
+They run in one hosted job on a gate branch that is never merged: it downloads the two artifacts, cuts the script and
+the two lists out of `ci.yml`, and runs the script under Node 22.19.0. The classes are given by a script of its own, as
+in the design above; "did not run" is a class outside the three.
+
+| Row | Check | Limit (the acceptance's) | Estimate | Kind |
+|---|---|---|---|---|
+| T0 | script and both lists in `ci.yml` at b9fa0f9fc, at 2208a400c and at the base; SHA-256 of both reports | byte-equal in all three; as above | met | code verification |
+| T1 | clause 1: the script on U and on W | exit 0, 2 of 2, output quoted | met | code verification |
+| T2 | clause 2: the table of every skipped test of U and W with file, line, project, reason, class | rows equal to the report's skipped count (22 and 28); classes allowed list, premise not met and ADR record only; 0 others | met | code verification |
+| T3a | clause 3: one unlisted skip with no reason | exit 1 and a line naming it, on U and W | met | code verification |
+| T3b | the same with a reason that only resembles an ADR number: `ADR 12`, `see ADR 1234` | exit 1 and a line naming it, 4 of 4 | met | code verification |
+| T3c | S3c again, on the corrected step: the listed `e2e/canvas-f1146.spec.ts:177` taken out of the report; the list given the entry `e2e/f1240-gone.spec.ts:1` | exit 1 and a line naming the entry, 4 of 4 | met | code verification |
+| T3d | the premise entry `e2e/workspace-first-open.spec.ts:59` skipped with the reason `no WebGPU adapter` | exit 1 and a line naming it, on U and W | met | code verification |
+| T4 | clause 4: the step in run 51731589224 | conclusion success, attempt 1, on both systems | met | code verification |
+| T5 | clause 5: the 9 entries against the table S5 of Addendum 2 | the same 9 entries; the ADR named there names the spec file, 9 of 9 | met | code verification |
+| T6 | `process_report.py --check`; `roadmap_proposals.py check`; the diff of the branch | pass; pass; this ADR, the proposal and the index only | met | unchanged default output |
+
+Controls of the checks: with `|| bad.length > 0` taken out of the script T3a must give exit 0; with
+`|| stale.length > 0` taken out T3c must give exit 0 in both forms. A control that does not is a miss. No mutation patch
+is committed, for the reason registered above. Observations with no limit: a listed test that passes instead of being
+skipped; the premise entry taken out of the report; T1 on the reports of the newer green run 51749262270.
+
+Decision: **done** if T0 to T6 and the controls are met, otherwise partial with the miss named. How S3c's miss of
+2026-12-20 is read: it was measured on the step before 2208a400c; the acceptance leaves the item partial until the
+needed change is decided, and it is decided. The miss stays on record in Addendum 2.
+
+Not covered: whether a reason that begins with an ADR number is true; the later runs of main; F-1239.
