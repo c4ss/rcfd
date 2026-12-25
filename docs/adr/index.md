@@ -1117,7 +1117,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 2 | F-1402 | done |
 | [1515](1515-f1403-registration-stop-run-shown.md) | F-1403 registration: why a stop takes twice as long to be shown | REGISTERED | 2026-12-24 | 2 | F-1403 | partial |
 | [1533](1533-f1421-registration-named-windows-each-with-one-scene.md) | F-1421 registration: named windows, each with one scene | REGISTERED | 2026-12-25 | 1 | F-1421 | todo |
-| [1543](1543-f1422-registration-probes-that-live-in-the-scene.md) | F-1422 registration: probes that live in the scene | REGISTERED | 2026-12-25 | 0 | F-1422 | todo |
+| [1543](1543-f1422-registration-probes-that-live-in-the-scene.md) | F-1422 registration: probes that live in the scene | REGISTERED | 2026-12-25 | 1 | F-1422 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 

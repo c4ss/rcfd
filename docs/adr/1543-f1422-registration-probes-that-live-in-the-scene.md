@@ -78,3 +78,47 @@ No limit is changed.
 - D2: `sample_field` also takes `{window, history?}` in place of run, field and place, and gives the probes of that window by name. The Studio reads its curves so, all of one snapshot in one call, and the cell of a place on a patch need not be found a second time from its point.
 - D2: `max_points` (4 to 2000) thins a history. Without it the values of all places together are about 600, so that an answer to a client stays small; the Studio asks for 2000. A history is given for at most 16 places.
 - D3: a window of curves has a place, a pin and a name, but no object and no camera: `change_scene` with those is refused (1004).
+
+## Addendum 1: results (2026-12-25)
+
+Hosted runs: 51745190200 (tools and views, 9 test binaries, windows-latest), 51747334314 (`probes_f1422`, windows-latest), 51749245373 (the same with its numbers, ubuntu-24.04), 51746376505 (Studio, ubuntu-24.04), 51747683228 (Studio, windows-latest, with the windows shown). The Studio runs hold all unit tests and the e2e tests of F-1421 and of this item, on the packaged Studio with its own engine, driven from the packaged `rcfd-mcp`.
+
+| Check | Limit | Ubuntu (WebGPU, software) | Windows (WebGL 2) | Result |
+|---|---|---|---|---|
+| P1 to P6, P8 | as registered | `probes_f1422` passes | `probes_f1422`, 9 tests | met |
+| P7 the run's series against the stored value | 1e-6 | 0 (equal) | within the limit, number not kept | met |
+| P9 the mark in the page | 1600 ms | 228 ms | 307 ms | met |
+| P10 `data-value` and each digit shown | equal | equal, in the picture and in the curve window; also equal to the bytes of the store by a decoder of the test's own | the same | met |
+| P11 task 2 | one line for each probe, as many points as snapshots | 2 lines, 686 ms after the answer | 2 lines, 594 ms | met |
+| P12 with no client, 6 further snapshots, from the store to the page | 3000 ms | picture 63 to 406 ms, marks 54 to 393 ms, curves 56 to 399 ms | picture 119 to 428 ms, marks 101 to 410 ms, curves 102 to 411 ms | met; mark and end of curve are of one snapshot |
+| P13 16 probes at one place | no overlap | none | none | met; also 50 random sets in the unit test |
+| P14 | none edited | 680 unit tests and the e2e test of F-1421 pass | 679 and the same | met; the golden gained two rows |
+| P15 | pass | | | clippy, fmt, type checks and `process_report.py --check` pass; the pull request's check is reported there |
+
+No limit was changed. The planted faults are verified by the pull request's own job, which must see each caught by its test.
+
+**Found by the runs and mended.** One defect of a test: P7 took the first answer of `wait_run`, which comes at the start of a run, for its end (run 51745190200 failed there, before anything was measured).
+
+**Deviations.** P7 is a Rust test through `rcfd-mcp` with a cavity run twice, not a part of the e2e test. The time from the store to the page is taken by the test watching the store's file every 20 ms.
+
+**As built, where the design left it open.** When a run stores faster than the picture is read, the snapshot being read is shown first and then the newest; none is waited for. A label moves up or down, whichever is nearer. The state of the run stands beside each value as the Studio's pictogram. The curve window has at most 16 distinct lines: two inks with eight dash patterns.
+
+**Seen in the pictures of the runs.** The pressure reads "0.507 unknown": the field store writes that word as the unit of every field but velocity, speed and temperature, because the pressure is kinematic in some solvers and static in others. The probe shows what the engine says, as the legend of F-1421 does. A follow-up is proposed.
+
+**Not proven.** The two open rows: the time from a snapshot to the picture for one million cells while a run computes, on a quiet machine with a graphics card, and how the marks look, which a person must judge. The body of the test has 112 triangles. macOS.
+
+Size (actual): done; 2 sessions; 5 hosted runs; none on this machine.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done
+> ADR 1543, 2026-12-25, done: sample_field (rcfd project sample) reads a stored field at points, along a line or over all snapshots, and place_probe (rcfd project window-probe) puts a named probe into a window's scene, by coordinates or by a side of a patch, on request as a report of the case and with a second window of its curves; a place outside the mesh is refused with the nearest one inside. In the packaged Studio, driven from rcfd-mcp, a probe stood in the picture 228 and 307 ms after the answer (limit 1.6 s); with the client ended, picture, values and curves followed each of 6 further snapshots of a computing run within 428 ms (limit 3 s), each value equal to the stored one. Not measured: one million cells while a run computes, on a quiet machine with a graphics card.
+
+Follow-up, key `pressure-unit`:
+
+> The field store says the unit of the pressure (depends on F-1422)
+> acceptance: Every limit not stated here is registered in the ADR before the run. A run stores the pressure and the other fields whose unit its engine knows with that unit (kinematic or static pressure, turbulence quantities) in place of 'unknown', the values and the layout of the store stay as they are, a store written before still reads, and a legend, a probe and a sample show the unit.
