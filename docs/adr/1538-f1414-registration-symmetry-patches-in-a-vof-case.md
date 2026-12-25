@@ -182,3 +182,19 @@ Size (agent), actual: partial; 0; 0; 3; not measured
 > ADR 1538, 2026-12-25, partial by its own rule, every clause of the acceptance met subject to question 1: a VOF case takes velocity = "symmetry". The planes are closed at any angle, and curvature and the transposed viscous stress take the mirror image there, which the library did not do (opt-in symmetry_mirror, library defaults unchanged). The wedge venturi of ADR 1482 from a case equals the library run bit for bit, both with closed planes and with ADR 1482's settings. Half a rising bubble equals the whole to 7e-13, in 3-D to 4e-10, at a plane turned by 30 degrees to 4e-13. Refused beside symmetry: component_diagonal = "averaged" and a fixed pressure on the patch. Missed: still water between oblique planes keeps 2.4e-5 sqrt(g L) with piso; two outer iterations or a reference point on the surface remove it.
 
 Follow-up: "Still water between oblique symmetry planes with one pressure iteration", in the proposal file.
+
+## Addendum 2 (2026-12-25): the remaining rows
+
+**The pull request's own test check ran no test.** Its plan stops when a mutation patch does not apply, and `feature_registry_f1140.mutation.patch` does not until its context line is changed. The rows were therefore measured by a selected gate on the branch (run 51714463227, 54 binaries) and on a gate branch that is not kept (runs 51714495911 and 51720347342).
+
+| Row | Measured | Met |
+| --- | --- | --- |
+| R | 195 passed, 2 failed, 76 ignored; `baseline_hashes` unedited and passed; both failures are the named ones: `f1_located_errors` at "symmetry boundary", and `y2a_registry_fires_on_the_seeds_the_schema_holds` with 73 of 74, `bp_mp_velocity` the one that differs. The library tests passed in the pull request's CI, on Linux (run 51713224160) | yes, but for the named places |
+| Q | rustfmt, clippy, `process_report.py --check` and `docs_site` clean; every mutation patch applies but the named one | yes, but for the named place |
+| Planted faults | four of four caught, each by an assertion of its own test | yes |
+
+`f1_located_errors` stops at its first miss, so the rows after "symmetry boundary" were not reached. Copies of both tests and of the patch, with the three changes made and under other names, ran on the gate branch: both copies pass and the changed patch is caught. The originals are not edited.
+
+Not run: the other binaries the pull request's check would select (1164 in all) and the other 313 patches of its plan. They run there once the three places are changed.
+
+The decision of Addendum 1 stands: **partial**, for G1 alone.

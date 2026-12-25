@@ -160,7 +160,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1506](1506-f1234-registration-per-component-pressure-coupling.md) | F-1234 registration: per-component pressure coupling in the three single-phase kernels |  |  | 1 | F-1234 | done |
 | [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 | F-1400 | done |
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
-| [1538](1538-f1414-registration-symmetry-patches-in-a-vof-case.md) | F-1414 registration: symmetry patches in a VOF case | REGISTERED | 2026-12-25 | 1 | F-1414 | todo |
+| [1538](1538-f1414-registration-symmetry-patches-in-a-vof-case.md) | F-1414 registration: symmetry patches in a VOF case | REGISTERED | 2026-12-25 | 2 | F-1414 | todo |
 
 ## Moving meshes, rotors and coupling (174)
 
