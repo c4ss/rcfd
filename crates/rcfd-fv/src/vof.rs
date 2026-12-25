@@ -591,6 +591,10 @@ pub struct VofSettings {
     /// the phase fraction follows the cell (ADR 1525, F-1416). `None` (the default): the fraction of the cell behind the face, so
     /// a cavity at an outlet takes in its own vapour and the speed there can run away. A cavitating case takes the liquid.
     pub open_inflow_alpha: Option<f64>,
+    /// With cavitation, take the mass imbalance of the advective transport of the phase fraction off the momentum equation, so that
+    /// a phase change without a force leaves the velocity of a cell as it is (ADR 1542, F-1425). `false` (the default): a
+    /// condensing cell is sped up and an evaporating one braked by `div phi dt` a step.
+    pub cavitation_momentum_balance: bool,
 }
 
 impl VofSettings {
@@ -645,6 +649,7 @@ impl VofSettings {
             cavitation_collapse_chord: false,
             cavitation_flux_law: false,
             open_inflow_alpha: None,
+            cavitation_momentum_balance: false,
         }
     }
 }
@@ -2051,6 +2056,13 @@ impl VofSolver {
                 .full_viscous_stress
                 .then(|| crate::pimple::transposed_stress_source(&g, &self.u, &mu_f));
 
+            // ADR 1542: `(rho - rho_old) V/dt + div rho_phi = rhobar div phi`, what the momentum equation holds beyond its mass
+            let imbalance = (s.cavitation_momentum_balance && s.cavitation.is_some()).then(|| {
+                let net = divergence(&g, &rho_phi);
+                (0..n)
+                    .map(|c| (rho[c] - rho_old[c]) * vol[c] / dt + net[c])
+                    .collect::<Vec<f64>>()
+            });
             let mut mats: Vec<Option<FvMatrix>> = vec![None, None, None];
             let mut a_p = vec![0.0; n];
             let u_iter: Vec<Vec3> = self.u.values.clone();
@@ -2077,6 +2089,9 @@ impl VofSolver {
                 for c in 0..n {
                     m.a.diag[c] += rho[c] * vol[c] / dt;
                     m.b[c] += rho_old[c] * vol[c] / dt * u_old[c][k];
+                }
+                for (d, i) in m.a.diag.iter_mut().zip(imbalance.iter().flatten()) {
+                    *d -= i;
                 }
                 if let Some(ts) = &transposed {
                     for c in 0..n {

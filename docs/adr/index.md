@@ -56,11 +56,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1427](1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md) | F-1351 registration: does the pressure rise of the small 120 mm fan converge on a family of similar meshes? | REGISTERED | 2026-12-24 | 1 | F-1351 | done |
 | [1430](1430-f1352-registration-a-transient-poisson-scalar-without-a-fixed-value-keeps-its-mean.md) | F-1352 registration: a transient Poisson scalar without a fixed value keeps its mean | REGISTERED | 2026-12-23 | 1 | F-1352 | partial |
 | [1435](1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md) | F-1356 registration: the exchange between fan passage and room comes to rest | REGISTERED | 2026-12-23 | 1 | F-1356 | done |
-| [1465](1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md) | F-1374 registration: which jet leaves the fan, free or along the wall | REGISTERED | 2026-12-24 | 1 | F-1374 | todo |
+| [1465](1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md) | F-1374 registration: which jet leaves the fan, free or along the wall | REGISTERED | 2026-12-24 | 1 | F-1374 | partial |
 | [1467](1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md) | F-1376 registration: a fan sector's steady iteration costs less, with the same bits | REGISTERED | 2026-12-24 | 1 | F-1376 | done |
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 | F-1379 | done |
 | [1528](1528-f1192-registration-cost-of-an-outer-iteration-of-the-coupled-route.md) | F-1192 registration: cost of an outer iteration of the coupled route of ADR 1097 | REGISTERED | 2026-12-24 | 6 | F-1192 | done |
-| [1539](1539-f1419-registration-simplec-with-a-body-force-comes-to-rest.md) | F-1419 registration: simplec with a body force comes to rest | REGISTERED | 2026-12-25 | 1 | F-1419 | todo |
+| [1539](1539-f1419-registration-simplec-with-a-body-force-comes-to-rest.md) | F-1419 registration: simplec with a body force comes to rest | REGISTERED | 2026-12-25 | 1 | F-1419 | done |
 
 ## Turbulence (27)
 
@@ -134,7 +134,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1464](1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md) | F-1373 registration: the sound of a mass-spring-damper wall on a turning face against a closed form and a mesh at rest | REGISTERED | 2026-12-24 | 1 | F-1373 | partial |
 | [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 | F-1378 | done |
 
-## Multiphase and particles (27)
+## Multiphase and particles (28)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -165,6 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1525](1525-f1416-registration-the-speed-runs-away-when-a-cavity-reaches-the-outlet.md) | F-1416 registration: the speed runs away when a cavity reaches the outlet | REGISTERED | 2026-12-24 | 2 | F-1416 | done |
 | [1526](1526-f1417-registration-the-volume-balance-of-a-closed-cavitation-coupling.md) | F-1417 registration: the volume balance of a closed cavitation coupling | REGISTERED | 2026-12-24 | 3 | F-1417 | done |
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
+| [1542](1542-f1425-registration-momentum-of-a-cavitating-cell-without-the-mass-imbalance.md) | F-1425 registration: the momentum of a cavitating cell without the mass imbalance of the advective transport | REGISTERED | 2026-12-25 | 1 | F-1425 | done |
 
 ## Moving meshes, rotors and coupling (176)
 
@@ -345,7 +346,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1508](1508-f1399-registration-the-own-frame-fringe-start-on-a-non-linear-flow.md) | F-1399 registration: the own-frame fringe start on a non-linear flow, with the other options, and the rest of F-369's error | REGISTERED | 2026-12-24 | 1 | F-1399 | done |
 | [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | done |
 | [1535](1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md) | F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent | REGISTERED | 2026-12-24 | 2 | F-1412 | todo |
-| [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | todo |
+| [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | done |
 
 ## Structural solver (423)
 
@@ -1329,7 +1330,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0053](0053-wave28b-chemistry-acceleration-combustion.md) | Wave 28B, stiff-chemistry acceleration (F-223) and combustion extensions (F-129) | ACCEPTED |  | 0 | F-129, F-223 |
 | [0054](0054-wave28c-adaptation-turbo-post.md) | Wave 28C, mesh adaptation and turbomachinery post-processing (F-102, F-123) | ACCEPTED |  | 3 | F-102, F-123, F-132, F-348 |
 | [0055](0055-wave29a-rotor-interfaces-bcs.md) | Wave 29A, frozen-rotor interface library and checks, mixing-plane library, guarded secant outlet update (F-126, F-200) | ACCEPTED |  | 4 | F-126, F-200 |
-| [0056](0056-wave29b-mixture-cavitation.md) | Wave 29B, mixture model with algebraic slip (drift flux) and Schnerr-Sauer cavitation on the VOF host (F-127, partial) | ACCEPTED |  | 2 | F-127, F-1387, F-1392, F-1416, F-1417 |
+| [0056](0056-wave29b-mixture-cavitation.md) | Wave 29B, mixture model with algebraic slip (drift flux) and Schnerr-Sauer cavitation on the VOF host (F-127, partial) | ACCEPTED |  | 2 | F-127, F-1387, F-1392, F-1416, F-1417, F-1425 |
 | [0057](0057-wave29c-lagrangian-extensions.md) | Wave 29C, Lagrangian extensions: two-way exchange, discrete random walk dispersion, injection distributions (F-128, F-056) | ACCEPTED |  | 1 | F-056, F-128, F-255, F-323 |
 | [0058](0058-wave29d-distributed-parallel.md) | Wave 29D, transport-agnostic distributed-memory layer (F-100, F-016) | ACCEPTED |  | 1 | F-100, F-848 |
 | [0059](0059-wave30a-wiring-particles-mixing-plane.md) | Wave 30A, wiring of the two-way particle coupling (F-128) and of the mixing plane (F-126) into the solver loops | ACCEPTED |  | 2 | F-126, F-128 |
