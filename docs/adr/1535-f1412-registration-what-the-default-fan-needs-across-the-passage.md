@@ -143,3 +143,29 @@ None now. The one question in the size line is the recipe, if (c) finds a mesh.
 | P6 | the cut with a plane on the mesh P0 for n\* 28, 5 mm behind the blade and 5 mm before the outlet: its area against the annulus; the mean radius of a uniform flow against `2/3 (b^3 - a^3)/(b^2 - a^2)`; a flow that falls with the radius has a smaller one | `<= 2 %`; `<= 1 %`; smaller by more than 1 mm | ADR 1501, W4; closed form; as said | 0.05 %; 0.2 %; 4 mm | 40; 5; 4 | code verification |
 
 P6 stays in the suite. The hosted job also reads the answers to (a), (b) and (c) from the result files with the rules that P4 tests, so that no answer is worked out by hand.
+
+## Amendment 2 (2026-12-25, before any run and any test of this item was started): the number, the base, and what the roadmap asks beyond the plan
+
+1. **Number and base.** This ADR was registered on 2026-12-24 as ADR 1524 on the local branch `f1412-fan-across-passage` (9298a07a3) and never pushed. It now has the number 1535, on the branch `f1412-fan-cells-across` from `origin/main` 34ac1badb; only the number is different above. Since the old base `crates/rcfd-fv/src/simple.rs` has an option of ADR 1506 that is off here. R0 would show a change.
+2. **What the roadmap entry of F-1412 asks and the plan above does not make.** The entry on main wants `n_side` raised up to four times its count, `n_core` and the wall each in two steps, and the place in the passage where the flow changes. So these are added, all against R, with the same case, length and criterion:
+
+| Run | Changed against R | Cells | Job hours to 3000 | to 6000 |
+|---|---|---|---|---|
+| **Y56** | `n_side` 56, four times that of R; the steps 14, 20, 28, 40, 56 have the ratios 1.43, 1.40, 1.43, 1.40 | 253716 | 5.1 | 8.9 |
+| **C4** | `n_core` 4 | 78012 | 1.6 | 2.7 |
+| **W2** | the wall layers alone, a second step: first cell 2.5e-5, half that of R, 6 layers with growth 1.2310, so that the stack stays 0.2684 mm; `n_side` 16, `n_span` 34, `n_gap` 16, so that the number of free cells stays | 102144 | 2.0 | 3.6 |
+
+They belong to **stage 2**, which so costs 13.7 job hours in place of 5.0; the sum without stage 4 is 33. Stage 1 stays as it is, and so does the stop after it. Y56 needs a second part if it does not settle by 3000.
+
+3. **No limit and no definition above changes.** Y56 does not enter n\*, whose cap of 700 000 cells rules it out. Added definitions:
+   - **Steps below 1 %**: for every step of the row R, Y20, Y28, Y40, Y56 the change of total rise and torque relative to the finer mesh. Named is the first `n_side` from which both stay below 1 % in every later step, itself included, or it is said that there is none.
+   - C4 and W2 answer by the same bounds as C3 and W: at least one quarter of the step from R to Y20, and of the step from R to N3. If the two steps of one key disagree, the larger one decides and both are stated.
+   - **Where the flow changes**: in the plane 5 mm behind the blade ten rings of equal width between hub and casing, with the area mean of the axial and of the absolute tangential velocity of the cut cells, by their centroid; and the torque of the blade in the same ten rings, by the centres of its faces, with the pressures and viscosities of the reported moment. Stated as differences to R; named are the rings with the largest change of each. One plane and ten rings; no statement about the flow between the blades.
+4. **One check more**, and one in the runs:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| P7 | on the mesh P0 for n\* 28: the ring areas add up to the area of the cut; a flow that turns with the rotor and has an axial speed equal to its radius gives each ring `omega` times its own mean radius, and that radius lies inside the ring; the ring torques of a made-up wall pressure are those of a sum over the faces by hand, and with a made-up viscosity they add up to the moment of the whole blade | `1e-12`; `1e-12` relative; as said; `1e-10` relative; `1e-10` relative | identities | 1e-15; 1e-15; 1e-13; 1e-13 | 1e2 or more | code verification |
+| P8 | in every flow run the ring torques add up to the reported moment of the blade | `<= 1e-9` relative | identity | 1e-13 | 1e4 | code verification |
+
+P1 to P3 cover the three new meshes too (W2 like W; the first free row is 0.88 times as high as that of R with W and 0.84 times with W2). P7 stays in the suite.
