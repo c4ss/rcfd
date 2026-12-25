@@ -293,3 +293,81 @@ Then the patches are cut again on batch 20 and the full gate runs once with the 
 
 * **K4 is missed**: the difference is 4.2e-4 (B) and 7.8e-4 (N) of the largest velocity, limit 2e-8. The reasoning was wrong for one side. With `corrected` the steady flow does not know the correctors (K3), but with `averaged` it does. ADR 1382 found the same for the number of correctors. So the flip also removes this dependence, and its distance from today is not the same with and without the correctors. The limit stays; K4 is an ignored record, and K3 prints the distances: today's steady flow moves by 0.70 (P), 0.47 (B) and 0.57 (N) of the largest velocity on these coarse channels, by the false wall on one side.
 * **K5 for M: a defect of the set-up.** The flow was 0.12 off the uniform one beside the piston with either diagonal, with and without the correctors. The case gave the moving wall no `velocity_value`, so the momentum equation saw a wall at rest. *Corrected*: `velocity_value = [0.5, 0, 0]` at `xmin`. A probe has shown 0.5 to four digits for the flip, so the corrected check is not blind there; its control with `averaged` was not run. K1, K2, K5 and K6 run again for this arm, with their limits.
+
+## Amendment 5 (2026-12-24, on batch 20, before any test run of the flip on this tree)
+
+**The two answers.** The flip and the edits of 41 existing tests rest on the maintainer's answer of 2026-12-23, item 32. The edits of F-366's tests (`consistent_corrector_keys_f366.rs`, its `_paths` mutation patch, the unit test in `consistent_opts.rs`) and row R1 of `component_diagonal_f738.rs` rest on the maintainer's answer of 2026-12-24, item 40. Their texts are the ones that were shown.
+
+**One value has moved since.** In `case_hashes_6867e40.txt` the row of `cases/axial_fan_cgrid/axial_fan_cgrid.toml` got new hashes on batch 20 by F-1267 (ADR 1367 addendum 3). The approved row holds the old mesh with the new default, so it is right on neither tree. The row stays as batch 20 has it, and its value with both changes needs an answer of its own.
+
+**No dependence on the held stack.** The approved values were recorded on trees without `approved-stack-1223`, and the flip merges without it.
+
+**In the code** the two opt-ins of D7 are set before `set_consistent` and not after it, so that the mutation patch of F-1380 applies unchanged. `set_consistent` assigns another field, so the order has no effect.
+
+**Tests** run hosted from now on. A local run of the edited and the newer tests, started on 2026-12-24, ran no test: the list of targets had a wrong line ending. It is not repeated.
+
+## Amendment 6 (2026-12-24, after the first hosted run of the flip on batch 20, before the second)
+
+Hosted Windows run 51580814046, a selected run of 101 test binaries (the edited tests and those that batch 20 added or changed since b29d1dccf): 698 passed, 5 failed, 95 ignored. The five:
+
+| Test | Cause | Answer |
+| --- | --- | --- |
+| `case_hashes_w48u` h1 | the row of `axial_fan_cgrid` (amendment 5) | open: the maintainer |
+| `turbulence_runaway_stop_f1349` h | a hash of an older build, which had `averaged` as the default | the test writes `averaged`; the value stays |
+| `pressure_mode_notice_f1346` t1 | iteration numbers recorded with `averaged` (the ramp of 58 degrees stops at 94 instead of 125 with the flip) | the test writes `averaged`; the values stay |
+| `symmetry_sink_f1223` k4, k4b | **a defect of the flip**: SV305 (ADR 1385) kept a list of its own of what refuses `corrected`, and D7 and the flip shorten that list | code and test |
+
+**SV305.** With the flip, `[mesh.adapt]`, periodic patches and moving meshes take `corrected`. The rule went on to say that it is refused there and gave no fix. Now only `solver.consistent_correctors.component_diagonal = false`, written out, counts as a refusal, and the warning names that setting. K4 checks this row, and `[mesh.adapt]` moves to the cases with a fix; K4b expects the fix between periodic patches too. No limit changes.
+
+Mutations, hosted run 51580894605: 5 of 5 caught (both of F-366, the one of the flip, F-1380's and SV305's). The five tests they turn red pass without the mutation in the run above.
+
+## Addendum 3 (2026-12-24): results of the flip on batch 20
+
+The default is `corrected` on this branch. All runs below are hosted.
+
+**Checks of amendment 3.** K1, K2, K3, K5 and K6 are met and run in the gate. **K4 is missed** (4.2e-4 and 7.8e-4 of the largest velocity, limit 2e-8; amendment 4 has the reason) and stays an ignored record, as does **O1** (3.0e-3 against 1e-10, addendum 1: the set-up of the overset plug is not exact with either value).
+
+| Run | What | Result |
+| --- | --- | --- |
+| 51580814046, Windows, 192ea746b | 101 test binaries: the edited ones and those that batch 20 added or changed | 698 passed, 5 failed (amendment 6) |
+| 51590882089, Windows, 1826a46b1 | the binaries of the five, SV305 on the command line, the unit tests of rcfd-api, `baseline_hashes` | 213 passed, 1 failed: the row of `axial_fan_cgrid` |
+| 51590886078, Windows, 0ae6ec8e6 | the two tests that now write `averaged`, default unchanged | 11 passed |
+| 51594970525, Windows, 5752c4acf | the row of `axial_fan_cgrid`, a test on a gate branch | exactly one setting differs, and with `solver.component_diagonal` set back the settings, toml, json and mesh hashes are batch 20's |
+| 51594974554, Linux, 1826a46b1 | the edited tests | 437 passed, 8 failed |
+| 51601828708, Linux, 0ae6ec8e6 | the binaries of the eight, default unchanged | seven of the eight fail there too |
+| 51580894605, Windows | five mutation patches | 5 of 5 caught |
+
+**The row** now holds settings 7a3485270da41451, toml 2a1df49e9cf85f25, json 523d1edc6a8a87cb and mesh 301c95cd01e05077. It and rows k4 and k4b of `symmetry_sink_f1223.rs` rest on the maintainer's answer of 2026-12-24, item 80. The approved text of items 32 and 40 is unchanged in every other test file.
+
+**Linux.** Six of the seven are on the list of records that hold on Windows only (`docs/investigations/f1311-linux-gate/skip-list.tsv`). The seventh, b0 of `consistent_corrector_keys_f366.rs`, is not on it: the hash of its fields was recorded on Windows, and Linux gives another one, the same with and without the flip. The eighth was the row above; that test does not compare meshes on Linux.
+
+**Not proven.** No full gate has run with the flip on batch 20. The last one with the flip was on the tree of batch 19 (51308874689). A test that is neither edited here nor changed in batch 20 since b29d1dccf, but that another merge has changed in its result, would not have shown. The ignored tests did not run.
+
+## Amendment 7 (2026-12-24, after the first CI run of pull request 84, before the second): the Studio and `numeric_defaults`
+
+The Windows run 51603647748 (6e3a00885) of the edited tests is green: 441 passed, 0 failed. `case_hashes_w48u` h1 is green on Linux as well (51603652571). The CI of the pull request (51603654691) found **a defect of the flip**: `provenance.spec.ts` of the Studio failed on both systems. With `NUMERIC_DEFAULTS` at 1 the runner writes `settings.numeric_defaults` into `run.json` (D4). The Studio takes every setting without an option of `rcfd-runner start` for a gap, so it told the user of every new run that the shown command would not give the same result.
+
+The Studio now knows the key: no gap when the number is the engine's, one gap in words when it is another, for the reproduce and the rerun command. The number is held twice, in `records.rs` and in `provenance.ts`.
+
+| Check | Limit | Kind |
+| --- | --- | --- |
+| N1 the Studio's number is that of `records.rs` | equal | code verification |
+| N2 a run under the present defaults: gaps of both commands; the command names the number | 0; no | code verification |
+| N3 a run under another number: gaps of both commands | exactly 1, with both numbers | code verification |
+| `provenance.spec.ts`, unchanged | passes on both systems | existing test |
+
+Mutation: every written number is a gap; N2 fails.
+
+**Not covered.** A run made before the change has no number in its record. It gets no gap although its result may differ now, because existing Studio tests expect none for a record without the key. The restart report has a note for the same situation; here it stays open for the maintainer.
+
+## Amendment 8 (2026-12-24): the flip together with batch 21 and `per_component` (F-1234)
+
+F-1234, with its ADR 1506, adds a third value, `per_component`, to `solver.component_diagonal`. It stays an opt-in and the default is `corrected`. The two meet only in the entry of the schema and in `docs/case-schema.md`. `per_component` with the consistent correctors or `[mesh.adapt]` stays refused, unlike `corrected`. The advice for the order in time of `bdf2` in `docs/case-schema.md` still called `averaged` the default and is corrected.
+
+Hosted Windows run 51644750199 (bf533f2af, the flip merged into batch 21 at 7ae05728c), a selected run of 70 test binaries, the edited ones and those that batch 21 added or changed in `rcfd-api`, `rcfd-mcp`, `rcfd-fv` and `rcfd-fem`: 428 passed, 0 failed, 96 ignored. No recorded value of batch 21 moves and no further test was edited.
+
+**What the flip does to thin layers.** Between planes 0.1 apart F-1234 measured (S3 of its record) for `simplec` an error of 0.33 of the wall speed with `averaged` and 2.0e-3 with `corrected`, neither converged; at 0.01 both run away. With `simple` at 0.01 `averaged` stays finite with an error of 0.90 and `corrected` runs away. There a case without the key now stops where it gave a wrong result before; `per_component` is the remedy.
+
+**Not proven.** No full gate and no mutation run on this merge. The ignored tests did not run; among them the flow runs of F-1344 and of ADR 1505 F1, which were recorded with the old default and may move.
+
+**After the batch moved on.** Batch 21 then took in more items (61534dad7), among them F-1081, whose checks of the time step run cases between symmetry planes. Hosted Windows run 51648449500 (c72486f59), 10 test binaries: those that this added or changed in `rcfd-api` and `rcfd-mcp`, and five of the flip and of F-1234: 64 passed, 0 failed, 5 ignored.

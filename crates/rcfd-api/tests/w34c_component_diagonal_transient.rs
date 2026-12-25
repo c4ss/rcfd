@@ -35,11 +35,11 @@ fn w1_component_diagonal_key_reaches_the_transient_kernel() {
     let steps = [none.run(100), avg.run(100), cor.run(100)];
     assert_eq!(steps, [100, 100, 100], "steps {steps:?}");
     let (fn_, fa, fc) = (fields(&none), fields(&avg), fields(&cor));
-    // W1a: the default is the averaged split, bit for bit
-    for (a, b) in fn_.iter().zip(&fa) {
+    // W1a: the default is the corrected split, bit for bit
+    for (a, b) in fn_.iter().zip(&fc) {
         assert!(
             a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()),
-            "W1a: default differs from averaged"
+            "W1a: default differs from corrected"
         );
     }
     // W1b: the corrected split changes the solution

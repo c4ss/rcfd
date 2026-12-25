@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test open_inflow_f1416 k3_what_flows_in_through_an_open_boundary
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index c9ab21656..e04b91e8e 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -267,7 +267,7 @@ impl AlphaTransport {
+         if let Some((value, open)) = &self.open_inflow {
+             for (i, b) in bv.iter_mut().enumerate() {
+                 if open[i] && phi[n_int + i] < 0.0 {
+-                    *b = *value;
++                    *b = a[own[n_int + i]] + 0.0 * *value;
+                 }
+             }
+         }

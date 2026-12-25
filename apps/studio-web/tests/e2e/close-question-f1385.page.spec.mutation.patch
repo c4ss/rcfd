@@ -1,0 +1,15 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/close-question-f1385.spec.ts --workers=1 -g "Q6b"
+diff --git a/apps/studio-web/src/renderer/case/closeGuard.tsx b/apps/studio-web/src/renderer/case/closeGuard.tsx
+index ff980e6fd..71b5e3497 100644
+--- a/apps/studio-web/src/renderer/case/closeGuard.tsx
++++ b/apps/studio-web/src/renderer/case/closeGuard.tsx
+@@ -111,8 +111,7 @@ export async function unsavedCases(scope: CloseScope): Promise<{ unsaved: Unsave
+   const out: UnsavedCase[] = [];
+   for (const b of [...s.result.bindings].filter(inScope).sort((x, y) => x.openedAt.localeCompare(y.openedAt))) {
+     const st = await inTime(caseDoor.status(b.session));
+-    if (!st.ok && st.error.code !== 'not_bound') out.push({ session: b.session, path: b.path, count: 0, paths: [], unread: st.error.message });
+-    else if (st.ok && st.result.pending.count > 0) out.push({ session: b.session, path: b.path, count: st.result.pending.count, paths: st.result.pending.paths });
++    if (st.ok && st.result.pending.count > 0) out.push({ session: b.session, path: b.path, count: st.result.pending.count, paths: st.result.pending.paths });
+   }
+   return { unsaved: out, project: folder === null ? null : baseName(folder) };
+ }

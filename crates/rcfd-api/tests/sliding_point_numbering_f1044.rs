@@ -463,6 +463,7 @@ fn k_keeping_the_interface_flux_changes_nothing() {
     let rotor = RotorDeformation::new(iface.clone(), &inner, &slip, SMOOTH, c).unwrap();
     let mut frozen = solver(&iface.mesh_at(0.0).unwrap().mesh);
     frozen.settings.rounded_symmetry = true;
+    frozen.settings.component_diagonal = true; // the default of a case (ADR 1386)
     let mut w = [0.0f64; 2];
     for omega in [1.0, 0.0] {
         let (mut a, mut b) = (generated(omega), generated(omega));

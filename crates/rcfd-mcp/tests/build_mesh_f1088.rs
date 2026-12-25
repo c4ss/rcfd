@@ -175,7 +175,7 @@ fn c2_the_recipe_materialises_and_tags_defaults() {
     let counts: Vec<(String, u64)> = nm.provided.recipe_counts.clone().into_iter().collect();
     let ok_native = nm.recipe.as_ref() == Some(&rec)
         && counts == vec![("nx".to_string(), 8), ("ny".to_string(), 5)]
-        && nm.provided.lattice.is_none()
+        && nm.provided.lattice.is_some()
         && nm.provided.layer_stack.is_none()
         && nm.provided.interface_blocks.is_none();
     println!(
@@ -254,7 +254,10 @@ fn c4_the_reply_lists_regions_as_import_mesh_does() {
         && v["points"] == g.n_points()
         && v["content_hash"] == format!("{:016x}", g.content_hash());
     let ok_provided = v["provided"]
-        == json!({"recipe_counts": {"nx": 8, "ny": 5}, "lattice": null, "layer_stack": null, "interface_blocks": null});
+        == json!({"recipe_counts": {"nx": 8, "ny": 5}, "lattice": {"cells": [8, 5, 1], "axes": [true, true, false], "max_level": 0, "patches": [
+            {"name": "walls", "kind": "wall"}, {"name": "walls", "kind": "wall"}, {"name": "walls", "kind": "wall"},
+            {"name": "lid", "kind": "wall"}, {"name": "frontAndBack", "kind": "empty"}, {"name": "frontAndBack", "kind": "empty"}
+        ]}, "layer_stack": null, "interface_blocks": null});
     let ok_file = v["mesh_file"] == "../meshes/p.rcfdmesh";
     println!(
         "C4: patches {} against {}; zones {} sets {}: {}; cells {} faces {} internal {} points {} hash {} against {} {} {} {} {:016x}: {}; provided {}: {}; mesh_file {}: {}",

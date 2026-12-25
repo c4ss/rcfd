@@ -166,29 +166,11 @@ impl Simulation {
         faces.map_or_else(|| vec![self.nu; g.mesh.n_boundary_faces()], |f| f[nb..].to_vec())
     }
 
-    /// The setting of this case that refuses `solver.component_diagonal = "corrected"`.
+    /// The setting of this case that refuses `solver.component_diagonal = "corrected"`: since ADR 1386 only the written-out
+    /// `false` of the consistent correctors.
     fn corrected_refused_by(&self) -> Option<&'static str> {
-        use rcfd_fv::pimple::{ConsistentContext, ConsistentRefusal as R};
-        let correctors = crate::consistent_opts::flags(&self.case).is_some_and(|flags| {
-            let ctx = ConsistentContext {
-                component_diagonal: true,
-                periodic_faces: self.geom.mesh.patches().iter().any(|p| p.kind == PatchKind::Cyclic),
-                moving_mesh: self.dynmesh.is_some() || super::has_mesh_sliding(&self.case),
-                ..Default::default()
-            };
-            flags.conflicts(&ctx).iter().any(|r| {
-                matches!(
-                    r,
-                    R::ComponentDiagonal | R::ComponentDiagonalPeriodic | R::ComponentDiagonalMovingMesh
-                )
-            })
-        });
-        if correctors {
-            Some("solver.consistent_correctors.enabled")
-        } else if super::has_mesh_adapt(&self.case) {
-            Some("[mesh.adapt]")
-        } else {
-            None
-        }
+        crate::consistent_opts::flags(&self.case)
+            .is_some_and(|f| !f.component_diagonal)
+            .then_some("solver.consistent_correctors.component_diagonal = false")
     }
 }

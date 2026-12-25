@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-turb --release --target-dir target/mutation --test channel_les_f1390 r1_a_run_in_parts_has_the_bits_of_one_in_one_piece
+diff --git a/crates/rcfd-turb/tests/channel_les_f1390.rs b/crates/rcfd-turb/tests/channel_les_f1390.rs
+index 80912c441..15f71f826 100644
+--- a/crates/rcfd-turb/tests/channel_les_f1390.rs
++++ b/crates/rcfd-turb/tests/channel_les_f1390.rs
+@@ -277,7 +277,7 @@ fn read_state(path: &Path, c: &mut Case, s: &mut Sums) -> usize {
+     s.blocks = get().chunks_exact(width).map(|b| b.to_vec()).collect();
+     s.peak = get().try_into().unwrap();
+     c.s.restore(&st).unwrap();
+-    for _ in 0..st.step_no {
++    for _ in 0..0 {
+         c.inflow.next_bc();
+     }
+     st.step_no

@@ -571,17 +571,39 @@ def sample_memory(stop, peak):
         peak[0] = max(peak[0], sum(peak_mb(q, "WorkingSetSize") for q in procs))
 
 
+FILTER_CHARS = 24000  # Windows starts no command line above 32 767 characters; the rest is for the fixed part
+
+
+def filter_parts(filters, limit=FILTER_CHARS):
+    """The target filters in runs of at most `limit` characters; a kind and its name stay together."""
+    parts, size, i = [[]], 0, 0
+    while i < len(filters):
+        one = filters[i:i + (1 if filters[i] == "--lib" else 2)]
+        n = sum(len(x) + 1 for x in one)
+        if parts[-1] and size + n > limit:
+            parts.append([])
+            size = 0
+        parts[-1] += one
+        size, i = size + n, i + len(one)
+    return parts
+
+
 def cargo_build(select, filters=()):
-    """The build of every run (ADR 0127): (exit status, the compiler-artifact messages of test executables)."""
-    build = subprocess.run(
-        ["cargo", "test", *select, "--release", "--no-fail-fast", "--no-run", "--message-format=json-render-diagnostics", *filters],
-        stdout=subprocess.PIPE,
-    )
-    bins = []
-    for line in build.stdout.decode("utf-8", "replace").splitlines():
-        m = json.loads(line) if line.startswith("{") else {}
-        if m.get("reason") == "compiler-artifact" and m["profile"]["test"] and m.get("executable"):
-            bins.append(m)
+    """The build of every run (ADR 0127): (exit status, the compiler-artifact messages of test executables). A selection too
+    long for one command line is built by several commands into the same folder."""
+    bins, seen = [], set()
+    for part in filter_parts(list(filters)):
+        build = subprocess.run(
+            ["cargo", "test", *select, "--release", "--no-fail-fast", "--no-run", "--message-format=json-render-diagnostics", *part],
+            stdout=subprocess.PIPE,
+        )
+        for line in build.stdout.decode("utf-8", "replace").splitlines():
+            m = json.loads(line) if line.startswith("{") else {}
+            if m.get("reason") == "compiler-artifact" and m["profile"]["test"] and m.get("executable") and m["executable"] not in seen:
+                seen.add(m["executable"])
+                bins.append(m)
+        if build.returncode:
+            break
     return build.returncode, bins
 
 

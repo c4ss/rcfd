@@ -1,0 +1,15 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test oblique_fixed_flux_f1226 v_the_order_between_8_and_16_rings
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index 01b06313f..8457e7a0d 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -1929,8 +1929,7 @@ impl VofSolver {
+                     q_pred[f] = -vec3::norm(sf[f]) * pbc.coeffs[i].gradient(self.p_rgh.values[own[f]]);
+                 }
+             }
+-            let one_sided = s
+-                .inlet_force_one_sided
++            let one_sided = false
+                 .then(|| one_sided_tensors(&g, &self.u, &pbc, &ub, &self.recon));
+             let recon = one_sided.as_deref().unwrap_or(&self.recon);
+             let src = self.reconstruct(&q_pred, recon);

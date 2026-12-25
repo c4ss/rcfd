@@ -485,6 +485,7 @@ impl VdState {
         );
         s.h_from_solution = get_s(case, "solver.h_operator") != "previous_iterate";
         s.component_diag_correction = get_s(case, "solver.component_diagonal") == "corrected";
+        s.per_component_rau = crate::component_opt::per_component(case);
         let (mt, mi) = (
             get_f(case, "solver.momentum_rel_tol"),
             get_i(case, "solver.momentum_max_iter"),

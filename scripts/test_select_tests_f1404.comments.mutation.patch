@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_select_tests_f1404.py
+diff --git a/scripts/select_tests.py b/scripts/select_tests.py
+index db0f337..48bfad0 100644
+--- a/scripts/select_tests.py
++++ b/scripts/select_tests.py
+@@ -150,7 +150,7 @@ def digest(text, rust=False):
+     of its paths, those of its list names, the modules it declares, its cleaned paths (without the arguments of its
+     includes, which are relative to the source), the arguments of its includes, its joins (the modules declared in a
+     file, those written inline, the paths of path attributes) and whether it holds the literal "rs"."""
+-    paths, names = chains(rust_text(text) if rust else text)
++    paths, names = chains(text)
+     includes = [a.replace("\\\\", "/") for a in INCLUDE.findall(text)]
+     whole, cut = cleaned(paths)
+     joins = (set(MOD_FILE.findall(text)), set(MOD_INLINE.findall(text)), [a.replace("\\\\", "/") for a in MOD_PATH.findall(text)])

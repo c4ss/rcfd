@@ -134,8 +134,8 @@ is conforming. Ray-cast parity along three irrational directions (majority vote)
 
 ## Adaptation criteria, conforming refinement and polyhedral dual (F-102, ADRs 0054 and 0242)
 
-`rcfd_mesh::adapt` is used from a case file by the optional table `[mesh.adapt]`, for steady laminar runs on a uniform box mesh
-(F-342, ADR 0262; the keys and limits are in [the case schema](case-schema.md), "Solution-adaptive steady runs"). The polyhedral
+`rcfd_mesh::adapt` is used from a case file by the optional table `[mesh.adapt]`, for steady laminar runs on a uniform box mesh,
+the generator's or a file of `build_mesh` that records its lattice (F-342, ADR 0262; F-1095, ADR 1364; the keys and limits are in [the case schema](case-schema.md), "Solution-adaptive steady runs"). The polyhedral
 dual below is library only. `AmrMesh` is a forest of octrees (quadtrees along an unrefined axis)
 over a tensor box with arbitrary monotone base coordinates; children are exact halves on a finest-level integer lattice. A face
 next to finer leaves is replaced by the finer leaves' faces and every face loop includes all existing lattice vertices on its
@@ -551,6 +551,35 @@ free cells at the thin-to-thick transition. With one ratio the near-wall rows ar
 goes into the capped cells, the largest of the line. At the s4 specs: the reference 84.12 deg / 2.54 / 525.6, the second blade
 83.89 deg / 2.72 / 551.7 (both within 84.5 / 4.0 / 1000). The face that was worst is 82.80 deg. The new maximum is on the faces
 between the sixth and seventh free cells of two pressure-side lines in the tip-gap layers. The wake-stack spanwise skewness is unchanged (0.42 / 0.38). The scan builds 24 of 24.
+
+## A bladed rotor head as a mesh file (`rcfd_mesh::rotor_head`, F-1082, ADR 1489)
+
+`build_mesh` with the family `bladed_rotor_head` writes a mesh file of a rotor with flat plate blades and a hub inside a stationary ring, for a
+case with `mesh.source = "file"`. No case key names the family. The passage mesher is the one of
+[the axial fan](#axial-fan-blade-geometry-and-periodic-sector-hex-mesh-f-133-partial-adr-0065) up to the blade tip. Lengths are in m, angles in degrees.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `n_blades` | 3 | number of blades, 1 or more |
+| `r_hub`, `r_tip` | 0.2, 1.0 | the hub, a cylinder over the whole length, and the blade tip |
+| `r_interface`, `r_outer` | 1.3, 2.6 | the interface between the blocks, outside the tip, and the edge of the domain |
+| `axial_extent`, `z_blade` | 3.0, 1.2 | the length of the domain from `z = 0`, and the plane of the mid-chord lines |
+| `station_radius` | `[]` | radii of the tables from `r_hub` to `r_tip`; empty means these two |
+| `chord`, `twist`, `thickness` | 0.3, 0, 0.03 | a number, or one value per station; the thickness from 0.0084 to 0.66 of the chord. Twist is measured from the axis, between -80 and 80; positive drives the rotor about `+z` in a stream along `+z` |
+| `passage` | false | one blade passage (3 blades or more) in place of the full annulus |
+| `n_up`, `n_chord`, `n_down` | 9, 8, 10 | axial cells before, along and behind the blade |
+| `n_side`, `n_mid` | 8, 2 | cells around on each side of a blade, and across its thickness |
+| `n_span`, `n_gap`, `n_outer` | 12, 5, 6 | radial cells to the tip, to the interface and to the edge |
+| `n_theta_outer` | 0 | cells of the stationary block around one pitch; 0 means as many as the rotor block |
+| `n_bl`, `growth`, `first_cell_height` | 2, 1.2, 0.02 | the wall layers at blade and hub |
+
+The file has the cell zones `rotor` and `stator` and the patches `inflow`, `outflow`, `hub`, `blade`, `rotor_side`, `stator_side` and `outer`, for a passage also
+`theta_min` and `theta_max`. `inflow`, `outflow` and the two seams hold the faces of both blocks. Nothing is joined in the file: the reply's `case_entries` are the
+`mesh.interfaces` and `mesh.periodic_pairs` entries to give to `edit_case`. The rotor then turns by `[mesh.sliding]` with `interface = "rotor"`.
+
+Refused at the parameter, with nothing written: a blade that is not closed (`MG005`, a thickness of 0), a tip at or beyond the interface, no blade, a passage of fewer than 3
+blades, a mesh more than 85 degrees non-orthogonal. The angle grows with the twist: about 26 degrees without twist, 52 at a twist of 40 at the hub and 20 at the
+tip, 66 at 60 and 20. Above the 70 of the warning `SV101` at the interface the join of the blocks refuses the mesh. Many blades need fewer or thinner wall layers at the hub, where the passage is narrow; read `quality` in the reply. The plates have no rounded edges and end in planes `z = const`; there is no nose and no hub end.
 
 ## Where to go next
 

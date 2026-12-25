@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test f1395_les_decay v3_the
+diff --git a/crates/rcfd-turb/tests/f1395_les_decay.rs b/crates/rcfd-turb/tests/f1395_les_decay.rs
+index d70bb646b..bd4c97b61 100644
+--- a/crates/rcfd-turb/tests/f1395_les_decay.rs
++++ b/crates/rcfd-turb/tests/f1395_les_decay.rs
+@@ -378,7 +378,7 @@ fn cs_lilly() -> f64 {
+ 
+ /// The subgrid viscosity at a finite Reynolds number, from that of [`cs_lilly`]: the same paper, Eq. (2.29), p. 298.
+ fn meyers_sagaut(nu_lilly: f64, nu: f64) -> f64 {
+-    nu_lilly.hypot(nu) - nu
++    nu_lilly.hypot(nu)
+ }
+ 
+ /// The subgrid part of a condition: gives the face viscosity of a state.

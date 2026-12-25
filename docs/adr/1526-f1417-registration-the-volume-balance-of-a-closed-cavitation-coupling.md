@@ -89,3 +89,7 @@ Recorded: without the chord the worst balance is 3.95e-5, in a step whose loop e
 A duct of 20 cells, 1 m by 0.05 m, slip walls, inlet 1 m/s, outlet at `p_sat + 1e4 Pa`; at the start 1 % vapour everywhere, 1 m/s and `p_sat`. Densities, nuclei and coefficients of ADR 0056's venturi. 40 steps of 1e-3 s, band law and chord on. The outlet pressure closes the cells one after another, and the one that closes should land beyond its bound: `dt^2 dp / (rho dx^2)` is 0.4 % a step. Without the switch: the worst balance among the steps whose coupling is at or below 1e-9, limit `> 1e-5`. With it: the worst of all steps, limit `<= 1e-6`. Not known before the run is whether a cell lands there; if none does, another case is registered.
 
 MB is seen by the part without the switch: with the unclipped line delivered, its balance would close.
+
+## Amendment 2: N5 at its own time step (2026-12-25, before its run)
+
+The branch has merged `f1416-cavity-at-the-outlet` and with it origin/main at 34ac1badb. With `open_inflow_alpha` of ADR 1525 a run at N5's own time step of 5e-5 s is no longer lost, so N5 can be judged there. **K1b:** ADR 0056's venturi at 5e-5 s to 0.30 s, band law, chord, flux law and liquid at the outlet: worst global balance after step 10 `<= 1e-6` (estimate 1e-11, margin 1e5; code verification). K2 is run again on the merged state against origin/main.

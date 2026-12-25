@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1509",
+  "item": "F-1400",
+  "base": "e9f27d4516612a8b9ab17c807584f39050d99e79",
+  "status": "done",
+  "note": "ADR 1509, 2026-12-24, done: the case key multiphase.pressure_amg_dominant_rows_out, false by default, gives the multigrid of the VOF pressure solve the option of F-1386, which leaves rows whose diagonal outweighs their connections out of the coarser levels. Without it base and tip give the same bits and case hashes; with it a case has the bits of the library option. A located error with multiphase off, pressure_amg = off or linear_solver.device = cuda. A cavitating venturi of 6900 cells from a case file takes 0.98 s for two steps with the multigrid on (hosted, limit 10 s), and its pressure agrees with the run without multigrid to 6.4e-9.",
+  "follow_ups": []
+}

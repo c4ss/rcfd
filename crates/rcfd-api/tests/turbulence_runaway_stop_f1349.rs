@@ -369,7 +369,9 @@ fn h_hash_and_text_at_the_default() {
     let off = keyed(&text).replace("stop_on_runaway = true", "stop_on_runaway = false");
     let (none, off, on) = (of(&text), of(&off), of(&keyed(&text)));
     println!("H {:#018x}", none.tree.content_hash());
-    assert_eq!(none.tree.content_hash(), BASE_HASH);
+    // that build had the averaged component diagonal as the default (ADR 1386)
+    let averaged = of(&text.replace("[solver]\n", "[solver]\ncomponent_diagonal = \"averaged\"\n"));
+    assert_eq!(averaged.tree.content_hash(), BASE_HASH);
     assert_eq!(none.tree.content_hash(), off.tree.content_hash());
     assert_eq!(none.to_toml(), off.to_toml());
     assert_eq!(none.to_json_string(), off.to_json_string());

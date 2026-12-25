@@ -541,7 +541,8 @@ uniform box above; `"rectangles"` gives the same hexahedra in the face order of 
 rectangle of the y-z cross-section into two triangles, so each of the `nx` layers holds `2 ny nz` prisms. The patches are
 the same six for all three. `"rectangles"` and `"triangles"` need `nx >= 2` (`mesh.nx`), and the table belongs to
 `box_3d` only (`mesh.box_3d.section` with another generator or a mesh file). A case that does not write the table keeps
-its text, its hash and its mesh.
+its text, its hash and its mesh. `build_mesh` builds the same boxes as mesh files (family `box_3d`, `section` a parameter;
+F-1094, ADR 1361); a file with at least 2 layers records its layer stack, by which layering takes it.
 
 Options a generator does not apply are rejected with a located diagnostic instead of being ignored:
 
@@ -664,7 +665,7 @@ zone `rotor` of the run is the rotor block. The entry's own checks and its 70 de
 or `rotor`, the fixed name of the generator's own pair; another name is a located error. A mesh file without the key is
 refused as before. The sector form is in the next paragraph. The axis may point anywhere (ADR 1262); where it is not along x, y
 or z, the end planes with `velocity = "symmetry"` are oblique, and a run agrees with the same run about z only with
-`solver.component_diagonal = "corrected"` and enough outer iterations of `pimple` (`solver.n_outer`).
+the default `solver.component_diagonal = "corrected"` and enough outer iterations of `pimple` (`solver.n_outer`).
 
 Periodic sector sliding on a named pair (F-1092, ADR 1231): when `mesh.periodic_pairs` (F-1029) holds a rotational
 entry, the named pair is a sector pair and runs the periodic sliding of `annulus_3d_sector_cylindrical_interface` (F-711):
@@ -1067,13 +1068,17 @@ and its results. An empty table is ADR 0242's adapted cavity: 2 cycles, level 2,
 | `tolerance` | 1e-7 | a solve stops when the largest velocity change of an iteration is below it and the continuity error below 1e-6 |
 
 The lattice is the mesh of `mesh.generator = "cavity_2d"`, `"box_2d"` or `"box_3d"` (same points and patches, cells in
-the lattice's order; 2-D meshes are refined in x and y, `box_3d` in all three directions). The mesh must be uniform
-(`mesh.source = "generator"`, no `grading`, `wall_layers`, periodic pairs, `[mesh.box_3d] section` other than `"box"` or
+the lattice's order; 2-D meshes are refined in x and y, `box_3d` in all three directions), or a mesh file that
+`build_mesh` wrote for one of them (F-1095, ADR 1364). Such a file records its base lattice (`provided/lattice`) beside its
+recipe. The run rebuilds the lattice from the recipe; the record, and the case's mesh bit for bit, must agree with it, so a file
+without the record, with one that does not fit, or whose mesh is scaled, paired or changed is a located error at `mesh.source`.
+The run gives the bits of the generator case. It changes its mesh in memory only: the file and its records stay as they
+are, and the adapted mesh, which the results carry, records no lattice. The mesh must be uniform (no `grading`, `wall_layers`, periodic pairs, `[mesh.box_3d] section` other than `"box"` or
 mesh rotation), the flow laminar with constant properties: turbulence, energy, scalars, sources, components, rheology,
 properties, user functions, velocity expressions, catalogue conditions, moving meshes, particles, body forces and the
 steady-solver options that the loop's solver would not carry (`linear_upwind_limiter`, `periodic_gradient`,
 `velocity_correction`, `simplec_boundary_compensation`, `pressure_interpolation`, the pseudo-time keys, `residual_norm`,
-`component_diagonal`, `initial.method` other than `uniform`) are located errors, as are `[convergence.*]` conditions
+`initial.method` other than `uniform`) are located errors, as are `[convergence.*]` conditions
 (each solve of the loop stops by `tolerance`; `solver.max_iterations` is not used). Reports are evaluated on the final
 mesh. The run is one step for the run-control driver: `rcfd run` writes the final mesh's solution, one monitor row and
 the stop reason with each solve's cells and iterations; the run cannot be checkpointed.
@@ -1316,24 +1321,34 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 * `physics.body_force` (m/s^2); steady incompressible algorithms only (rejected with piso, pimple and compressible).
 * `solver.bulk_velocity` and `solver.bulk_direction`: mean-velocity driver for periodic channels (steady algorithms only).
 * `solver.h_operator` = `default` | `from_solution` | `previous_iterate`.
-* `solver.component_diagonal` = `averaged` (default) | `corrected` (ADR 0010): `corrected` makes the H operator consistent
+* `solver.component_diagonal` = `corrected` (default) | `averaged` (ADR 0010, 1386) | `per_component` (below): `corrected` makes the H operator consistent
   with the component-averaged diagonal where a symmetry plane (or any component-specific condition) gives the velocity
   components different diagonals. It applies to the segregated steady/transient constant-density kernels (the transient
   `piso`/`pimple` kernel only since ADR 0074: before, the key was silently ignored there) and to the variable-density
-  kernel; MRF zones always use it. Wall-resolved cells next to a symmetry plane (half channels, symmetry run-ups) need it:
+  kernel; MRF zones use it in place of `averaged`. Wall-resolved cells next to a symmetry plane (half channels, symmetry run-ups) need it:
   with `averaged` such a plane acts like a no-slip wall (ADR 0074 part A). `docs/component-diagonal-default.md` lists what
-  a `corrected` default would change. It changes results of cases with symmetry planes (e.g. `cases/packed_bed` converges
-  in 16 instead of stalling at 1700 iterations), so it is opt-in. Where `averaged` slows the flow noticeably the case gets
+  the change of the default moved. It changes results of cases with symmetry planes (e.g. `cases/packed_bed` converges
+  in 16 instead of stalling at 1700 iterations); write `averaged` to repeat a result from before the change. Where
+  `averaged` slows the flow noticeably the case gets
   the warning [SV305](#sv305-the-averaged-diagonal-beside-symmetry-planes-f-1223-adr-1385). `corrected` acts only in cells whose component diagonals differ: a
   case without such conditions gives the same bits with either value, transient 3-D cases included (ADR 1386), and it also
   works with `[mesh.overset]`. A run continued from a restart file that was computed with the other value goes on; the
   restart report then has a field `component_diagonal` with both values. A file that names no value was computed with
   `averaged`, or is older than the entry and does not record the value; the report says so.
-  **How to recognise it in a steady run** (ADR 1403): the pressure residual falls to round-off, the velocity residual stands
-  still at 1e-3 to 1e-1, and the run ends at `max_iterations` with exit code 5. Then the result is wrong, not only the residual:
+  **Thin layers: `per_component`** (F-1234, ADR 1506). Between two symmetry planes that are close together (a thin wedge, a
+  slice or an annulus one cell high) `averaged` and `corrected` can both run away or never converge, because the pressure acts
+  on every velocity component through the mean of the diagonals. `per_component` couples each component with its own. An
+  annulus of radii 1 and 2 and height 0.1 converges with it in `simplec`, where the other two values do not converge. Where all
+  diagonals are equal the result is that of the default to rounding. For `simple`, `simplec`, `piso`, `pimple` and variable
+  density, on fixed and sliding meshes. Located errors: `coupled`, `compressible`, `time_advance = "fractional_step"`, VOF,
+  `[mesh.overset]`, `[mesh.adapt]`, `[cosim]`, `[components]`, `consistent_correctors`, `rhie_chow.step_consistent`, and
+  variable density with gravity. A `simplec` run with a body force that is continued from a restart file goes on with other
+  bits to the same converged state.
+  **How to recognise the defect of `averaged` in a steady run** (ADR 1403): the pressure residual falls to round-off, the
+  velocity residual stands still at 1e-3 to 1e-1, and the run ends at `max_iterations` with exit code 5. Then the result is wrong, not only the residual:
   that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and
   30 percent on 20, 40 and 80 cells across, and by 0.15 percent or less with `corrected`. A finer mesh made it worse, and no
-  other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Set `corrected`.
+  other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Remove `averaged`.
 * Lay `symmetry` planes along the axes of the coordinates. The pressure equation of the steady segregated solvers treats a
   symmetry plane that is oblique to them as open (ADR 1403): a channel turned by 45 degrees lost 1.9 percent of its flow through
   the plane and still converged, and ramps turned by 5 to 45 degrees ran away. A turn by 90 degrees is safe.
@@ -1416,13 +1431,13 @@ constant-density `piso` and `pimple` runs (ADR 0822, ADR 1382); other solvers we
 | Taylor-Green vortex, 16, 32, 64 cells a side, ten outer iterations | 1.02, 1.45, 2.04 |
 | the same, 16 cells, `solver.rhie_chow.step_consistent = true` | 2.02 |
 | the same vortex, 32 cells, `piso` with the defaults | 1.79; with `step_consistent` 1.80 |
-| annulus one cell deep between `symmetry` planes, 144 x 64 cells, `piso` with the defaults | 1.47; with `step_consistent` 1.47 |
-| the same annulus, `solver.component_diagonal = "corrected"` | 2.28 |
+| annulus one cell deep between `symmetry` planes, 144 x 64 cells, `piso`, `solver.component_diagonal = "averaged"` | 1.47; with `step_consistent` 1.47 |
+| the same annulus, `solver.component_diagonal = "corrected"` (the default since ADR 1386) | 2.28 |
 | the same annulus, `pimple`, two outer iterations, no relaxation, `"corrected"`, at rest; turning as a whole | 1.96; 2.00 |
 
 What to do:
 
-* With `symmetry` planes, set `solver.component_diagonal = "corrected"` first. With the default the planes brake the flow
+* With `symmetry` planes, keep the default `solver.component_diagonal = "corrected"`. With `averaged` the planes brake the flow
   along them, and a smaller step does not cure that: in the annulus above the velocity was off by 20 percent at the
   smallest step.
 * On coarse meshes the default face flux adds an error that is first order in the step and falls with the square of the cell
@@ -1449,7 +1464,7 @@ ADR 0078 S2; give the wall `turbulence = "wall"`). Kinds:
   `moving_wall` keys; alternatively `specularity` in [0, 1) with `mean_free_path` (Maxwell, `l = lambda (1 + s)/(1 - s)`; 1 is a located error).
 * `marangoni`: `marangoni_coefficient` = d sigma/d T times the tangential temperature gradient of the boundary cell as a shear stress,
   refreshed every iteration / step; needs `energy.enabled` and one of simple, simplec, piso, pimple.
-`shear`, `partial_slip` and `marangoni` behave like a symmetry plane in the momentum matrices: use `solver.component_diagonal = "corrected"`
+`shear`, `partial_slip` and `marangoni` behave like a symmetry plane in the momentum matrices: keep the default `solver.component_diagonal = "corrected"`
 with the steady algorithms, otherwise the iteration stalls (ADR 0010; reproduced for the existing `symmetry` kind in ADR 0016).
 
 **Solution limits** `limits.temperature.{enabled, min, max}` and `limits.scalar.{enabled, min, max}` (off by default): after every
@@ -1740,6 +1755,8 @@ only the energy equation sees the solids. Located errors:
 * `solver.p_ref_cell`: reference cell inside a solid, closed domain; set a fluid cell explicitly because the default is cell 0
 * `solids.<name>.zone`: a closed fluid region split by solids, or a fluid region without an open boundary
 * `boundaries.<patch>.velocity`: non-zero prescribed flux through the boundary face of a solid cell
+* `sources.<name>.type` and `mixing_plane.enabled`: an MRF zone or a mixing plane with `transient_coupled` together with solids
+  ([ADR 1348](adr/1348-f1275-registration-solids-with-the-coupled-algorithm-start-again.md))
 
 Still diagnosed with a located error: turbulence models, rheology, user functions, momentum sources, lumped components,
 radiation, property laws, `bc_kind` conditions, zone sources, `solver.bulk_velocity`, `solver.non_orthogonal_correctors`,
@@ -1853,7 +1870,8 @@ transient algorithms use the same mechanism, evaluated at the start of every out
 Lorentz force and porous sink follow the PIMPLE outer loop; with `piso` it is evaluated once per step from the old-time
 velocity). `rotating_frame` sources run with `pimple` on a static mesh (ADR 0183 P-C, below) and are rejected with `piso`;
 `mrf` sources, `solver.time_advance = fractional_step`, the `coupled` and compressible /
-variable-density algorithms are rejected with a located diagnostic at `sources.<name>.type`.
+variable-density algorithms are rejected with a located diagnostic at `sources.<name>.type`. The exception is an `mrf` zone
+with `compressible.mrf = true`, below.
 
 `zone` is `all` (default), `box` (cells whose centres lie in `[box_min, box_max]`, metres) or `cell_zone` (a named zone of an
 imported mesh). A face belongs to the zone when both its cells do.
@@ -1895,6 +1913,20 @@ MRF validation errors (path `sources.<name>...`):
 * transient algorithms (`piso`, `pimple`, `coupled`; the transient `mrf` combinations are not built, ADR 0045 D4)
 
 Pseudo-transient time steps use the absolute flux.
+
+With `compressible.mrf = true` (default `false`) the `mrf` zones also run with `solver.algorithm = "compressible"` and
+`compressible.mode = "steady"` (F-1413, ADR 1531); with another algorithm the key changes nothing. The keys of the zone are the
+same, and so are the unknowns: the absolute velocity, with absolute states at the boundaries. Differences to the
+incompressible zone:
+
+* The slip walls of the zone turn with it, blades included, and may have any shape. A slip wall that is a surface of revolution
+  turns or stands still with the same result. No setting gives the walls a speed.
+* Open patches, the patches of a mixing plane and the interface to other cells must be surfaces of revolution.
+* Refused: `compressible.mode = "transient"` (at `compressible.mrf`), `cyclic_seams = true`, a `sponge_form` and
+  `compressible_bc = "mass_spring_damper"` on any patch, a `field` register as the zone. The solver has no periodic patches, so
+  a blade row is meshed over the full circle.
+* Along a streamline of the zone the rothalpy `H - omega r u_theta` is constant (Wu 1952, eq. (9)). With
+  `compressible.mixing_plane` the zone can end at a mixing plane, and the swirl of the row passes to the next one.
 
 Not validated: any pump or turbine benchmark, turbulence models or the energy equation with an MRF zone. The checks are in
 ADR 0008 and `crates/rcfd-api/tests/mrf.rs`.
@@ -2323,7 +2355,7 @@ Practical notes:
   fixed relaxation weight 0.5.
 * A frictionless duct driven by two pressure ends does not start from rest with plain under-relaxation (the first iterations
   diverge); use `solver.pseudo_mode = "physical"` with a small `pseudo_dt`.
-* Walls that behave as symmetry planes need `solver.component_diagonal = "corrected"`.
+* Walls that behave as symmetry planes need `solver.component_diagonal = "corrected"` (the default).
 * `pressure_update = "secant"` is a known miss (diverges on the registered case, ADR 0022 addendum); use `bernoulli` or
   `guarded_secant` (ADR 0055 D5: the secant slope is taken only when the last mass-flow change is at most half the present
   error and the slope lies within 0.1 to 10 times the dynamic-head slope, else the dynamic-head slope; the registered F1 case
@@ -2718,8 +2750,8 @@ With `compressible.mixing_plane = true` (default `false`) the plane also runs wi
 the downstream patch, and the upstream patch holds the pressure that makes the two sides agree. In a converged run mass, total
 enthalpy and the three momentum fluxes of every band agree on both sides, to about `mixing_plane.tolerance`. The two patches need a `[boundaries]` section
 with `compressible_bc` left at `auto` and no sponge; their `velocity` and `pressure` are not read. Refused: a band whose area
-differs by more than 5 % between the sides, and at run time a normal velocity at or above the speed of sound. The solver has no
-rotating frame, so both rows stand still. A `mass_flow` report on the two patches gives the flux of the adjacent cells.
+differs by more than 5 % between the sides, and at run time a normal velocity at or above the speed of sound. A row turns
+as an `mrf` source with `compressible.mrf = true` (F-1413, ADR 1531). A `mass_flow` report on the two patches gives the flux of the adjacent cells.
 
 Located errors:
 
@@ -2739,8 +2771,6 @@ At run time a band whose flux cancels fails the run with a message starting `mix
 Not delivered:
 
 * transient and coupled solvers
-* a turning row on the compressible solver
-* rothalpy
 * area-fraction splitting across band edges
 * curved or non-aligned interfaces
 * sector periodicity
@@ -2908,10 +2938,9 @@ there anyway: porous zones and the laminar friction of the no-slip walls. `Da` i
 * It reads the value in force, so a case with `corrected` never gets it.
 * It applies to `simple`, `simplec`, `piso`, `pimple` and the variable-density solver. It stays silent where the key does not
   act: MRF zones (always corrected), VOF, `coupled`, `compressible`, `time_advance = "fractional_step"`, a prescribed flow.
-* `corrected` is refused with `[mesh.adapt]`, and with `solver.consistent_correctors.enabled` unless its flag
-  `component_diagonal` is true and the case has neither periodic patches nor a moving mesh. The warning then has
-  no fix. It names the setting and the choice: give that setting up, or take the results beside these patches as no more
-  accurate than the size given.
+* `corrected` is refused only where the consistent correctors are on with `solver.consistent_correctors.component_diagonal = false`
+  written out. The warning then has no fix. It names the setting and the choice: give that setting up, or take the results
+  beside these patches as no more accurate than the size given.
 * `validate_case`, `rcfd check`, `rcfd run`, `run.check`, `run.headless` and the chain show it. `rcfd validate` builds no
   simulation and does not.
 * A run looks once more at its end and gives the warning then if the start did not. In a turbulent flow the eddy viscosity
@@ -2972,8 +3001,8 @@ Static errors are located (exit 3, nothing runs):
 
 `dynamic_mesh` moves the mesh in incompressible laminar `piso` / `pimple` runs with `solver.time_scheme = "euler"`, and
 since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic-mesh.md`. `turbulence.model = "k_omega_sst"` runs too, with
-`motion = "prescribed"` and `deformation` `rigid` or `smoothing` (F-1259, ADR 1309); with a six-degree-of-freedom body, a solved motion of
-`[motions]` or layering it is a located error at `dynamic_mesh.enabled`, as every other model is. Every key is inert while
+`deformation` `rigid` or `smoothing` (F-1259, ADR 1309) and any motion, also a six-degree-of-freedom body or a solved motion of `[motions]` (F-1291,
+ADR 1354); with layering it is a located error at `dynamic_mesh.enabled`, as every other model is. Every key is inert while
 `dynamic_mesh.enabled = false` (the default) and older cases are unchanged. Unset values: empty strings and lists, 0.
 
 | key | type, default | meaning |
@@ -3139,9 +3168,16 @@ Located errors (the path in brackets):
 * `motion = "six_dof"` (`dynamic_mesh.motion`; six-DOF coupling of the compressible solver is F-244)
 * a non-empty `follow_patches` or `rest_patches` (that key)
 * `time_step = "mesh_speed"` with a solver other than `compressible` (`dynamic_mesh.compressible.time_step`)
-* layering with a mesh file (`mesh.source`) or another
-  generator (`mesh.generator`), with `moving_patches` other than `["xmax"]`, with a y or z displacement or a rotation (that
+* layering with a mesh file that records no layer stack, or one that does not fit the recipe or the mesh of the file
+  (`mesh.source`, see below), or another generator (`mesh.generator`), with `moving_patches` other than `["xmax"]`, with a y or z displacement or a rotation (that
   key), with `mesh.nx < 2`, with `fixed_patches`, or with `mesh.transform` (`mesh.transform.rotate_z_deg`)
+
+Layering takes a mesh file that `build_mesh` wrote for the family `box_3d` with at least 2 layers (F-1094, ADR 1361). The
+file records its stack (`provided/layer_stack`) with the axis `x`, the number of layers and the piston patch `xmax`
+(`provided/layering`). The run uses the stack that the file's recipe builds, never the record alone: the record must say
+the same, and the rebuilt mesh must be the case's mesh bit for bit, so `mesh.scale`, a rotation, `mesh.periodic_pairs` or
+`mesh.exclude` that changes it is refused. The run then gives the bits of the generator case. With `piso` /
+`pimple` the `section` of the build must be `rectangles` or `triangles`; the case has no `[mesh.box_3d]` table.
 
 A piston driven through the last static plane stops the run: `dynamic_mesh: step N, t = ...: mesh error: layering: piston at
 ... is not beyond the last static plane ...`.
@@ -3149,7 +3185,7 @@ A piston driven through the last static plane stops the run: `dynamic_mesh: step
 ### Layering with `piso` / `pimple` (F-259, ADR 0257)
 
 `deformation = "layering"` also runs on the incompressible transient path (F-257, ADR 0213), on a `box_3d` mesh with
-`[mesh.box_3d] section = "rectangles"` or `"triangles"`. The piston is `xmax` (`moving_patches = ["xmax"]`, its velocity
+`[mesh.box_3d] section = "rectangles"` or `"triangles"`, or on a mesh file built with one of these sections. The piston is `xmax` (`moving_patches = ["xmax"]`, its velocity
 condition `"fixed"`, as for every following patch) at `x = lx + d_x(t)`. Each step moves the piston plane, takes the ALE
 step of ADR 0033 and then checks the piston layer against the thresholds 0.4 and 1.6 of `lx / nx`. A layer change carries
 the velocity and the pressure over by cell volume and the face flux so that the discrete continuity holds on the new mesh
@@ -3187,7 +3223,7 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `[motions.<name>.coupling]` | solved: `scheme = "explicit"` (default): the fluid torque of the start of the step (ADR 1233), or `"implicit"` (F-1067, below) |
 
 A solved motion is integrated with the fourth-order Runge-Kutta scheme from the fluid torque and the connectors, and
-the rotor walls take the speed of the end of each step. Set `solver.component_diagonal = "corrected"` where the ends
+the rotor walls take the speed of the end of each step. Keep `solver.component_diagonal = "corrected"` (the default) where the ends
 are symmetry planes, and keep `nu dt / h^2` below about 10 with non-orthogonal correctors (ADR 1233). The angle is the
 monitor `sliding_angle`. A solved motion that no technique names is checked and not advanced.
 
@@ -3243,7 +3279,22 @@ connector with the `nearest` solved DOFs) and adds, for a case that loads (F-107
 | `MO104` | warning | `motions.<n>` | a load that does not depend on the state drives a rotation, and no limit, brake, damper, spring to ground, load against the speed or fluid load holds it |
 | `MO201` | info | `connectors.<c>` | springs (`connectors`) form a closed loop between solved DOFs without a damper |
 
-None is an error, since such a case runs. A rotor that the flow alone drives to runaway gets no MO104: the case does not show
+For a transient case that loads it also compares `solver.dt` with what moves (F-1081,
+[ADR 1480](adr/1480-f1081-registration-time-step-diagnostics-in-validate-case.md)). All are warnings; `dt_limit` is the step that
+meets the limit, null where none does:
+
+| Code | Key | Given when |
+|---|---|---|
+| `TS101` | `solver.dt` | a motion turns the mesh by more than 5 degrees per step at the largest speed that the set-up states: the initial or the constant prescribed one, a bound of a `limit` against the speed, or where a table against the speed balances an estimate of the fluid's friction |
+| `TS102` | `solver.dt` | a spring has fewer than 20 steps per period of `sqrt(k/I)` |
+| `TS103` | `solver.dt` | the same for the springs of a part together with the fluid's added inertia, and for the lowest mode of the solid case of `inertia_from` |
+| `TS104` | `motions.<n>.coupling.scheme`, `dynamic_mesh.region_coupling.scheme` | the coupling is explicit and the inertia is below what the fluid at the walls needs at this step: its potential flow and the layer that a step moves; on a dynamic mesh half of that |
+| `TS105` | `solver.n_correctors` | a sliding pair with two pressure correctors and `euler` turns at a Courant number above 6.2 with one outer iteration, 8.2 with three to five and 5.0 with two or with more than five ([ADR 1455](adr/1455-f1276-registration-the-limit-of-two-pressure-correctors.md), [ADR 1480](adr/1480-f1081-registration-time-step-diagnostics-in-validate-case.md)) |
+
+The fluid's inertia is an estimate with the molecular viscosity; its pressure part is left out above 200 000 cells (`pressure_part`),
+so a warning can be missing there.
+
+None of these codes is an error, since such a case runs. A rotor that the flow alone drives to runaway gets no MO104: the case does not show
 it, the `runaway` outcome below does.
 
 A run whose sliding pair is turned by a motion writes, with its other results, `motions/<name>.csv` in the output
@@ -3396,6 +3447,8 @@ The model:
 | `multiphase.curvature_smoothing` | 2 | smoothing passes of alpha before the CSF curvature (`curvature = "csf"` and the CSF fallback) |
 | `multiphase.curvature` | "height_function" | interface curvature: `height_function` = height functions on a uniform axis-aligned Cartesian mesh with the CSF estimator on any other mesh, without surface tension and near under-resolved interfaces (ADR 0106, 0108); `csf` = the CSF estimator everywhere (before ADR 0114) |
 | `multiphase.viscous_stress` | "full" | `full` = `div(mu (grad u + grad u^T))`, the transposed part explicit, non-zero at the viscosity jump (ADR 0103); `laplacian` = `div(mu grad u)` only (before ADR 0114) |
+| `multiphase.pressure_amg` | "auto" | algebraic multigrid for the pressure solve: `auto` = on above 2000 cells, `on`, `off`; set `off` for a cavitating venturi, see [the run time there](#wave-29b-multiphasemixture-and-multiphasecavitation-f-127-adr-0056) (F-1393, ADR 1499). An error with `linear_solver.device = "cuda"`. At `auto` it enters neither the case hash nor the written case text |
+| `multiphase.pressure_amg_dominant_rows_out` | false | the multigrid leaves cells whose diagonal outweighs their connections out of its coarser levels, the other way to run a cavitating venturi, see [the run time there](#wave-29b-multiphasemixture-and-multiphasecavitation-f-127-adr-0056) (F-1400, ADR 1509). An error with `pressure_amg = "off"` or `linear_solver.device = "cuda"`; no effect with `"auto"` and at most 2000 cells. At `false` it enters neither the case hash nor the written case text |
 | `multiphase.component_diagonal` | "corrected" | `corrected` = `HbyA` consistent with the component diagonals (ADR 0103); `averaged` = mean diagonal only (before ADR 0114) |
 | `multiphase.initial.shape` | "unset" | `box` (`box_min`, `box_max`), `sphere` (`centre`, `radius`), `half_space` (`normal`, `point`: the side `n . (x - point) <= 0`); required |
 | `multiphase.initial.inside` | "phase_1" | which phase fills the shape; the other fills the rest |
@@ -3564,13 +3617,22 @@ was lost with it at 5e-5 s and finished at 2.5e-5 s.
 
 A collapsing cell can also land beyond the pressure where that lower bound begins. The loop then ends, but the flux carries
 more than the bound, and the volume balance of the step was off by up to 1.5e-3 of the inflow. In the library
-`VofSettings::cavitation_flux_law = true` solves once more (ADR 1526); with all three switches the worst step of the venturi of
+`VofSettings::cavitation_flux_law = true` solves once more (ADR 1526); with it and the two switches above the worst step of the venturi of
 ADR 0056 at 2.5e-5 s was 1e-11. The default is unchanged.
 
-Run time. For a cavitating venturi set `VofSettings::amg_pressure = false`. The slope of the source makes the multigrid
+A cavity that reaches an open outlet takes in its own vapour when the flow turns back there, because the phase fraction of
+the inflow is that of the cell behind the face. The light cells are then accelerated without limit. In the library
+`VofSettings::open_inflow_alpha = Some(1.0)` lets liquid (phase 1) in instead (ADR 1525). The default is unchanged.
+
+Run time. For a cavitating venturi set `multiphase.pressure_amg = "off"` (`VofSettings::amg_pressure = false` in the library). The slope of the source makes the multigrid
 hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s
-without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). A case file cannot set this: it
-switches AMG on above 2000 cells.
+without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). Without the key a case file
+switches AMG on above 2000 cells. A venturi case on the same mesh, read from a file, took 25 s for two steps so and
+1.1 s with `"off"` (ADR 1499).
+
+With `multiphase.pressure_amg_dominant_rows_out = true` the multigrid can stay on: it leaves the cells with the steep
+source out of its coarser levels, and on the wedge venturi the step then took 0.8 to 1.1 s on the machines where it took 88
+to 116 s, with the same pressure to 5e-11 (ADR 1492).
 
 The vapour fraction never leaves `[alpha_floor, 1]`, `alpha_floor = x_0/(1 + x_0)` (every cell starts with the nuclei).
 The phase fraction is transported in advective form (`alpha_t + div(alpha phi) - alpha div phi`) when cavitation is on.
@@ -3669,6 +3731,44 @@ nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a 
 `compressible`, variable density, VOF, `time_advance = "fractional_step"` and the models `k_epsilon`, `spalart_allmaras`,
 `rsm` and `plugin`. The key at its default does not enter the case hash.
 
+## Time term on periodic faces (`solver.periodic_ddt_correction`, F-1397, ADR 1505)
+
+A transient `piso` or `pimple` step keeps, on every internal face, the old difference between the face flux and the velocity of its two
+cells (`solver.ddt_correction`). The faces of a periodic pair do not have it by default. **So the place of the seam shows in the flow**:
+the same flow, started half a box further, comes out a little different. `periodic_ddt_correction = true` gives the term to the
+periodic faces ([ADR 1505](adr/1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md)).
+
+```toml
+[solver]
+algorithm = "piso"
+convection = "central"
+time_scheme = "bdf2"
+periodic_ddt_correction = true
+```
+
+* **How large it is.** The largest velocity difference between a run and the same run with the seam elsewhere, over the largest velocity:
+
+  | Flow | without the key | with it |
+  | --- | --- | --- |
+  | box 32 x 32, `"upwind"` or `"central"`, Euler or `bdf2` | 0.006 to 0.04 | below 2e-14 |
+  | 120 degree sector 24 x 12 against the full annulus | 1e-5 to 5e-5 | below 2e-14 |
+
+  Without the key the part from the missing term falls with about the third power of the cell size (box, `nu` 1e-3, `bdf2`, 8, 16, 32 and
+  64 cells: 0.15, 0.042, 0.0076, 0.0010) and **does not fall with the time step**. A mesh of 8 to 16 cells between the seams shows it
+  most. With `bdf2`, `"central"` and one outer iteration a second part comes on top, which does fall with the step (64 cells: 0.016
+  in all with 64 steps, 0.0019 with 512); the key removes both.
+* **When to use it.** For a time-dependent run with periodic faces and `convection` `"upwind"`, `"central"` or `"blended"`. On a sector set
+  `periodic_partner = "implicit"` too.
+* **With `"linear_upwind"` (the default scheme) and `"quick"` it gains little.** A seam face takes the central value there, which is a
+  larger difference (0.036 on the 32 x 32 box with and without the key). There is no key for that on a mesh at rest.
+* **What it sets.** The library's `coupled_ddt_correction`, `coupled_body_pair_mean` and `periodic_partner_extrapolated`. The first alone
+  makes the seam worse when a body force acts across it.
+* With `[solver.rhie_chow] step_consistent = true` the seam still shows, about forty times less than without the key.
+* **Refused, at the key:** steady algorithms, `ddt_correction = false`, `time_advance = "fractional_step"`, variable density, VOF,
+  `[mesh.overset]`, and **every moving mesh**: `[dynamic_mesh]` and `[mesh.sliding]` do not read it. For the side seams of a sliding sector
+  use `mesh.sliding.sector_as_annulus`.
+* Without a periodic pair it changes nothing. At its default it does not enter the case hash.
+
 ## Consistent pressure correctors (`[solver.consistent_correctors]`, ADR 0214, ADR 0223)
 
 The optional table `[solver.consistent_correctors]` has the key `enabled` (default `false`) and five keys that each accept one
@@ -3687,7 +3787,7 @@ variable density, VOF and `time_advance = "fractional_step"`.
 | `periodic` | `true` | periodic patches | |
 | `body_force` | `true` | buoyancy, a momentum UDF, sources other than porous, two-way particles | |
 | `non_orthogonal` | `false` | `non_orthogonal_correctors > 0` | `gradient_equations.pressure`, periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
-| `component_diagonal` | `false` | `component_diagonal = "corrected"` | periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
+| `component_diagonal` | `true` | `component_diagonal = "corrected"`, the default (ADR 1386) | |
 | `face_jump` | `false` | lumped `[components]` | periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
 
 A case with a combination whose key is `false`, or with one of the last column, is refused with an error at that key; every such
@@ -3827,8 +3927,8 @@ or use 3 outer iterations. On periodic boxes the order in time falls: on 32 cell
 between its flux and the velocity on both sides, which the Rhie-Chow flux carries on. So the seam can be seen in the flow, also
 without this key, and a smaller time step does not remove it: on that box with a largest speed of 1.5 the velocity differed by up to
 0.03 with the key and 0.01 without it from the same flow started half a box further. The library setting
-`PimpleSettings::coupled_ddt_correction` gives the pair the term. With it the order is 1.99 to 2.01 and the seam cannot be seen (2e-14). It has
-no key in a case file yet, does not act on moving or sliding meshes, and was tried here on translational pairs of a uniform mesh only.
+`PimpleSettings::coupled_ddt_correction` gives the pair the term. With it the order is 1.99 to 2.01 and the seam cannot be seen (2e-14). The case
+key is [`solver.periodic_ddt_correction`](#time-term-on-periodic-faces-solverperiodic_ddt_correction-f-1397-adr-1505).
 
 **Which runs of this repository are concerned** (2026-12-24):
 

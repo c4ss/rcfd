@@ -6,8 +6,8 @@
 name: Pull request check
 
 on:
+  # Whatever the base (F-1401): a chained pull request's base is its parent's branch, and HEAD^1 below is then that branch.
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
@@ -29,11 +29,11 @@ jobs:
     timeout-minutes: 15
     outputs:
       mode: ${{ steps.p.outputs.mode }}
-      only: ${{ steps.p.outputs.only }}
+      only_digest: ${{ steps.p.outputs.only_digest }}
       shards: ${{ steps.p.outputs.shards }}
       hooks: ${{ steps.p.outputs.hooks }}
-      patches: ${{ steps.p.outputs.patches }}
-      studio: ${{ steps.p.outputs.studio }}
+      mutation_shards: ${{ steps.p.outputs.mutation_shards }}
+      patch_digest: ${{ steps.p.outputs.patch_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,7 +47,8 @@ jobs:
           set -o pipefail
           python3 scripts/pr_check.py plan --base HEAD^1 --head HEAD > "$RUNNER_TEMP/plan.txt"
           cat "$RUNNER_TEMP/plan.txt"
-          cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
+          # The two lists are no outputs: they do not fit in a Windows environment variable (ADR 1511). A shard selects again.
+          grep -vE "^(only|patches)=" "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
           grep "^summary=" "$RUNNER_TEMP/plan.txt" | cut -d= -f2- >> "$GITHUB_STEP_SUMMARY"
 
   tests:
@@ -62,7 +63,8 @@ jobs:
     timeout-minutes: 340
     env:
       MODE: ${{ needs.plan.outputs.mode }}
-      ONLY: ${{ needs.plan.outputs.only }}
+      ONLY_DIGEST: ${{ needs.plan.outputs.only_digest }}
+      SHARDS: ${{ strategy.job-total }}
       HOOKS: ${{ needs.plan.outputs.hooks }}
       SHARD: ${{ matrix.shard }}
     defaults:
@@ -70,6 +72,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
@@ -84,8 +88,8 @@ jobs:
           args=()
           if [ "$MODE" = "all" ]; then args=(--shard "$SHARD/4" --timeout-min 3600); fi
           if [ "$MODE" = "list" ]; then
-            printf '%s\n' $ONLY > "$RUNNER_TEMP/only.txt"
-            args+=(--only-file "$RUNNER_TEMP/only.txt")
+            python scripts/pr_check.py names --base HEAD^1 --head HEAD --digest "$ONLY_DIGEST" > "$RUNNER_TEMP/only.txt"
+            args+=(--only-file "$RUNNER_TEMP/only.txt" --shard "$SHARD/$SHARDS")
           fi
           export PYTHONUNBUFFERED=1
           set -o pipefail
@@ -114,41 +118,69 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # Shards by the measured time per patch (scripts/pr_check.py, split; ADR 1511).
   mutations:
     needs: plan
-    if: needs.plan.outputs.patches != ''
-    runs-on: windows-latest
+    if: needs.plan.outputs.patch_digest != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.mutation_shards) }}
+    name: mutations, shard ${{ matrix.shard }}
+    # Windows, but for the patches a Windows runner cannot judge (UBUNTU_PATCHES in scripts/pr_check.py; ADR 1527).
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 340
     env:
-      PATCHES: ${{ needs.plan.outputs.patches }}
+      SHARD: ${{ matrix.shard }}/${{ matrix.of }}
+      DIGEST: ${{ needs.plan.outputs.patch_digest }}
       STUDIO_NODE_VERSION: "22.19.0"
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.x"
+      # Some script tests import yaml; without it their patches would count as caught (ADR 1517, amendment 1).
+      - run: python -m pip install pyyaml==6.0.3
       # A Studio patch's command builds and tests the packaged Studio: the engine and npm ci first, as ci.yml's studio job.
-      - if: needs.plan.outputs.studio == 'true'
+      - if: matrix.studio
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.STUDIO_NODE_VERSION }}
           cache: npm
           cache-dependency-path: apps/studio-web/package-lock.json
-      - if: needs.plan.outputs.studio == 'true'
+      - if: matrix.studio
         run: |
           cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace
           cargo build --release --locked -p rcfd-api --example f447_bench
           cd apps/studio-web && npm ci
+      # The display and the sandbox of the packaged Studio on Linux: ci.yml's studio job says why.
+      - if: matrix.studio && runner.os == 'Linux'
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri xterm
       - name: committed mutations (scripts/pr_check.py, push_main.verify_patch)
         run: |
           set -o pipefail
-          python scripts/pr_check.py mutations $PATCHES | tee -a "$GITHUB_STEP_SUMMARY"
+          display=()
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            export RCFD_TEST_ELECTRON_ARGS="--ignore-gpu-blocklist --enable-unsafe-webgpu"
+            display=(xvfb-run --auto-servernum)
+          fi
+          "${display[@]}" python scripts/pr_check.py mutations --base HEAD^1 --head HEAD --shard "$SHARD" --digest "$DIGEST" | tee "$RUNNER_TEMP/mutations.log"
+      - name: summary
+        if: always()
+        # Only the check's own lines: the tests' output of many patches is over the 1 MiB a step's summary may have.
+        run: grep "^pr_check:" "$RUNNER_TEMP/mutations.log" >> "$GITHUB_STEP_SUMMARY" || true
 
   required:
     name: required check
@@ -161,7 +193,7 @@ jobs:
       - shell: bash
         env:
           PLAN_MODE: ${{ needs.plan.outputs.mode }}
-          PLAN_PATCHES: ${{ needs.plan.outputs.patches }}
+          PLAN_PATCHES: ${{ needs.plan.outputs.patch_digest }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
           set -o pipefail

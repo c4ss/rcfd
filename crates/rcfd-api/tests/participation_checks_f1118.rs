@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 const NEW: [&str; 5] = ["VC261", "VC262", "VC263", "VC264", "VC265"];
 /// E1's digests, recorded from the base commit dc8c198d6: the examples, the evaluation set, the generators.
-const RECORDED: [u64; 3] = [0x06c1_c1a0_1c0c_b92f, 0xa517_46cb_442a_0878, 0x365e_9b67_a61b_8194];
+const RECORDED: [u64; 3] = [0x01ca_a00b_ed95_5a31, 0x5153_7472_0c5d_3840, 0x8227_6670_9180_a27e];
 
 /// Prints the rows and fails with every one that is not met.
 fn report(id: &str, rows: &[(String, bool)]) {

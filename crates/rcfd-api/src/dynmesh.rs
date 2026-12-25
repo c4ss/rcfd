@@ -36,6 +36,7 @@ use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sixdof::{quat_from_axis_angle, quat_matrix, Body, BodySpec, BodyState, Integrator, Rotation};
 use rcfd_fv::smoothing::{PatchClass, SmoothingMethod};
 use rcfd_fv::FvGeometry;
+use rcfd_io::native_mesh::{mesh_differences, LayerStackRecord};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::layering::{remap, remap_face_flux, ExtrudedStack, LayerChange, LayerStack, Section};
 use rcfd_mesh::motion::{moved_mesh, patch_points};
@@ -495,7 +496,7 @@ pub fn schema() -> Schema {
         // F-350, ADR 0266 D1: an optional table, absent from every case that does not write it
         .field("coupling", coupling_schema());
     Schema::object()
-        .doc("Dynamic mesh for incompressible piso / pimple runs (ADR 0033): prescribed rigid motion or a six-degree-of-freedom body; implicit Euler only, no energy / scalars / particles / sources / restart and no turbulence model except k_omega_sst with a prescribed motion and rigid or smoothing deformation (F-1259, ADR 1309). Transient compressible runs (ADR 0191): prescribed motion with rigid, smoothing or layering deformation")
+        .doc("Dynamic mesh for incompressible piso / pimple runs (ADR 0033): prescribed rigid motion or a six-degree-of-freedom body; implicit Euler only, no energy / scalars / particles / sources / restart and no turbulence model except k_omega_sst with rigid or smoothing deformation (F-1259, F-1291, ADR 1354). Transient compressible runs (ADR 0191): prescribed motion with rigid, smoothing or layering deformation")
         .field("enabled", Schema::boolean(false).doc("Move the mesh during the run"))
         .field("motion", Schema::enumeration("prescribed", &["prescribed", "six_dof"]).doc("Where the motion of the moving patches comes from"))
         .field(
@@ -586,20 +587,13 @@ pub fn enabled(case: &Case) -> bool {
     get_b(case, "dynamic_mesh.enabled")
 }
 
-/// Whether the case runs k-omega SST on its dynamic mesh (F-1259, ADR 1309 D1): a prescribed motion, rigid or smoothing,
-/// with piso or pimple. The registry condition `dm_turbulence` says the same; it cannot follow the name of `region_motion`, so
-/// any solved motion of the case counts (D4).
+/// Whether the case runs k-omega SST on its dynamic mesh (F-1259, ADR 1309; F-1291, ADR 1354 D1): rigid or smoothing, with piso or
+/// pimple, whatever moves the patches. The registry condition `dm_turbulence` says the same.
 pub(crate) fn takes_sst(case: &Case) -> bool {
-    use crate::motions::{names, MOTIONS};
     enabled(case)
         && crate::turb::is_sst(case)
         && matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple")
-        && get_s(case, "dynamic_mesh.motion") == "prescribed"
         && matches!(get_s(case, "dynamic_mesh.deformation").as_str(), "rigid" | "smoothing")
-        && !(region_motion(case).is_some()
-            && names(case, MOTIONS)
-                .iter()
-                .any(|n| get_s(case, &format!("{MOTIONS}.{n}.kind")) == "solved"))
 }
 
 pub(crate) fn strings(case: &Case, path: &str) -> Vec<String> {
@@ -938,7 +932,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         let tm = get_s(case, "turbulence.model");
         if !tm.is_empty() && tm != "laminar" && !takes_sst(case) {
             out.push(conflict(
-                "a turbulence model, except k_omega_sst with a prescribed motion and deformation = \"rigid\" or \"smoothing\"",
+                "a turbulence model, except k_omega_sst with deformation = \"rigid\" or \"smoothing\"",
             ));
         }
         if get_b(case, "energy.enabled") {
@@ -1077,15 +1071,31 @@ fn check_compressible(case: &Case, out: &mut Vec<Diagnostic>) {
     // those conditions in the frame of the moving face since F-258 (ADR 0207 M3)
 }
 
+/// The refusal of a mesh file under layering (ADR 1361 D5): the sentence of ADR 0191 W3 and what this file lacks.
+fn not_layered(why: &str) -> Diagnostic {
+    d(
+        "mesh.source",
+        format!(
+            "layering needs the generated mesh mesh.generator = \"box_3d\" (ADR 0191 W3), or a mesh file that provides its layer stack: {why}"
+        ),
+    )
+}
+
 /// ADR 0191 W5 E6 to E12 and ADR 0257 D5 N4: `deformation = "layering"`.
 fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
+    // F-1094, ADR 1361 D4: a mesh file is taken by the layer stack it records, whose recipe then gives the section
+    let built = (get_s(case, "mesh.source") == "file").then(|| crate::layer_record::of_file(case));
+    let section = match &built {
+        Some(Ok(recipe)) => get_s(recipe, SECTION),
+        _ => get_s(case, SECTION),
+    };
     if !compressible {
         if !matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple") {
             out.push(d(
                 "dynamic_mesh.deformation",
                 "layering is available with solver.algorithm = \"compressible\", \"piso\" or \"pimple\"",
             ));
-        } else if !matches!(get_s(case, SECTION).as_str(), "rectangles" | "triangles") {
+        } else if !matches!(section.as_str(), "rectangles" | "triangles") {
             out.push(d(
                 "dynamic_mesh.deformation",
                 "layering with piso / pimple needs the extruded layer stack (F-257, ADR 0213): set [mesh.box_3d] section = \"rectangles\" or \"triangles\"",
@@ -1098,11 +1108,10 @@ fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
             ));
         }
     }
-    if get_s(case, "mesh.source") == "file" {
-        out.push(d(
-            "mesh.source",
-            "layering needs the generated mesh mesh.generator = \"box_3d\" (ADR 0191 W3)",
-        ));
+    if let Some(b) = &built {
+        if let Err(why) = b {
+            out.push(not_layered(why));
+        }
     } else if get_s(case, "mesh.generator") != "box_3d" {
         out.push(d(
             "mesh.generator",
@@ -1184,6 +1193,14 @@ impl Stack {
     }
 }
 
+/// The layer stack of a `box_3d` generator case with at least 2 layers, as its mesh file records it (F-1094, ADR 1361 D3).
+pub(crate) fn layer_stack(case: &Case) -> Result<LayerStackRecord, Vec<Diagnostic>> {
+    Ok(match Layers::stack_of(case)? {
+        Stack::Box(s) => LayerStackRecord::Planar(s),
+        Stack::Extruded(s) => LayerStackRecord::Extruded(s),
+    })
+}
+
 /// The layer stack of `deformation = "layering"` (ADR 0191 W2, ADR 0257 D2): a planar stack along x with the piston `xmax`.
 struct Layers {
     stack: Stack,
@@ -1194,18 +1211,43 @@ struct Layers {
 impl Layers {
     /// The stack of a `box_3d` case, whose mesh must be the case's mesh bit for bit (ADR 0191 W3).
     fn from_case(case: &Case, mesh: &Mesh) -> Result<Self, Vec<Diagnostic>> {
+        let stack = Self::stack_of(case)?;
+        let m = stack.mesh().map_err(|e| vec![d("mesh.generator", e)])?;
+        Self::same_mesh(&m, mesh)?;
+        Ok(Layers {
+            stack,
+            x0: get_f(case, "mesh.lx"),
+        })
+    }
+
+    /// The stack that the `recipe` of a built box gives, whose mesh must be the mesh of the case that names the file, bit
+    /// for bit, with every patch's kind and partner and every zone (ADR 1361 D4).
+    fn from_recipe(recipe: &Case, mesh: &Mesh) -> Result<Self, Vec<Diagnostic>> {
+        let stack = Self::stack_of(recipe)?;
+        let m = stack.mesh().map_err(|e| vec![not_layered(&e)])?;
+        let diff = mesh_differences(mesh, &m);
+        if Self::same_mesh(&m, mesh).is_err() || !diff.is_empty() {
+            return Err(vec![not_layered(&format!(
+                "the case's mesh is not the one that the file's recipe builds, bit for bit ({}); a scaled, transformed, paired or changed mesh has no layer stack",
+                diff.first().map_or("another content hash", String::as_str)
+            ))]);
+        }
+        Ok(Layers {
+            stack,
+            x0: get_f(recipe, "mesh.lx"),
+        })
+    }
+
+    /// The uniform stack of a `box_3d` case.
+    fn stack_of(case: &Case) -> Result<Stack, Vec<Diagnostic>> {
         let n = get_i(case, "mesh.nx");
         if n < 2 {
             return Err(vec![d("mesh.nx", "layering needs at least 2 layers (mesh.nx >= 2)")]);
         }
-        let x0 = get_f(case, "mesh.lx");
-        let stack = match extruded_stack(case)? {
+        Ok(match extruded_stack(case)? {
             Some(st) => Stack::Extruded(st),
-            None => Stack::Box(Self::box_stack(case, n as usize, x0)?),
-        };
-        let m = stack.mesh().map_err(|e| vec![d("mesh.generator", e)])?;
-        Self::same_mesh(&m, mesh)?;
-        Ok(Layers { stack, x0 })
+            None => Stack::Box(Self::box_stack(case, n as usize, get_f(case, "mesh.lx"))?),
+        })
     }
 
     /// ADR 0090's box stack with ADR 0191's thresholds.
@@ -1340,6 +1382,14 @@ impl DynMesh {
         // F-259, ADR 0191 W5: the compressible solver has no body, no following and no resting walls (also static checks)
         let compressible = crate::comp::enabled(case);
         let layering = get_s(case, "dynamic_mesh.deformation") == "layering";
+        // F-1094, ADR 1361 D4: the recipe behind the layer stack of a mesh file
+        let mut recipe = None;
+        if layering && get_s(case, "mesh.source") == "file" {
+            match crate::layer_record::of_file(case) {
+                Ok(r) => recipe = Some(r),
+                Err(why) => errs.push(not_layered(&why)),
+            }
+        }
         if compressible {
             if get_s(case, "dynamic_mesh.motion") == "six_dof" {
                 errs.push(d(
@@ -1356,7 +1406,12 @@ impl DynMesh {
             if !rest.is_empty() {
                 errs.push(d("dynamic_mesh.rest_patches", "walls at rest belong to piso / pimple"));
             }
-        } else if layering && !matches!(get_s(case, SECTION).as_str(), "rectangles" | "triangles") {
+        } else if layering
+            && !matches!(
+                get_s(recipe.as_ref().unwrap_or(case), SECTION).as_str(),
+                "rectangles" | "triangles"
+            )
+        {
             errs.push(d(
                 "dynamic_mesh.deformation",
                 "layering with piso / pimple needs [mesh.box_3d] section = \"rectangles\" or \"triangles\" (F-257, ADR 0213)",
@@ -1510,7 +1565,10 @@ impl DynMesh {
                     "layering moves one piston, the patch xmax: moving_patches = [\"xmax\"]",
                 )]);
             }
-            Some(Layers::from_case(case, mesh)?)
+            Some(match &recipe {
+                Some(r) => Layers::from_recipe(r, mesh)?,
+                None => Layers::from_case(case, mesh)?,
+            })
         } else {
             None
         };
@@ -1848,17 +1906,10 @@ impl DynMesh {
     }
 
     /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).
+    /// A body and a solved motion are available: their load has the turbulent wall shear (F-1260, ADR 1351 D3).
     pub(crate) fn refuses_turbulence(&self) -> Option<&'static str> {
-        if self.layers.is_some() || self.remeshing.is_some() {
-            return Some("layering or remeshing (the model's fields are sized to the cells)");
-        }
-        match &self.drive {
-            Drive::Prescribed(_) => None,
-            Drive::Body(_) => {
-                Some("a six-degree-of-freedom body (its fluid load would leave out the turbulent wall shear)")
-            }
-            Drive::Solved(..) => Some("a solved motion (its fluid load would leave out the turbulent wall shear)"),
-        }
+        (self.layers.is_some() || self.remeshing.is_some())
+            .then_some("layering or remeshing (the model's fields are sized to the cells)")
     }
 
     /// The body of a six-degree-of-freedom run.

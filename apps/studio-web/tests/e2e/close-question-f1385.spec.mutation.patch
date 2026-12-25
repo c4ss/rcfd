@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/close-question-f1385.spec.ts --workers=1 -g "Q1|Q2"
+diff --git a/apps/studio-web/src/main/closeQuestion.ts b/apps/studio-web/src/main/closeQuestion.ts
+index 75d403888..6c6712f0e 100644
+--- a/apps/studio-web/src/main/closeQuestion.ts
++++ b/apps/studio-web/src/main/closeQuestion.ts
+@@ -102,7 +102,7 @@ export class CloseRequest {
+     this.answer = new Promise((resolve) => (this.settle = resolve));
+     this.timer = setTimeout(() => {
+       this.waited = true;
+-      void this.ask('silent', null);
++      this.done(true);
+     }, times.ackMs);
+   }
+ 

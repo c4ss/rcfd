@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1485",
+  "item": "F-1385",
+  "base": "45b0a1a638c722aeb0ad06d499781a68cc1b2fd6",
+  "status": "done",
+  "note": "ADR 1485, 2026-12-24, done: no window of the Studio closes over a case with changes not saved without a question. When the page is busy for more than 3 s, has stopped, has crashed or cannot read the changes, the main process reads them from the engine and asks by the system's dialog (Wait, Save and close, Close and lose them); a page that is free again takes the dialog away and asks by itself. 22 of 22 on hosted Windows and Ubuntu, the system's own dialog included.",
+  "follow_ups": []
+}

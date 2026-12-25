@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1506",
+  "item": "F-1234",
+  "base": "545ae1f1dbdeade215ba8edae8b5b67013f9b7fc",
+  "status": "done",
+  "note": "ADR 1506, 2026-12-24, done. solver.component_diagonal = \"per_component\" (library: per_component_rau) couples each velocity component to the pressure with its own momentum diagonal in simple, simplec, piso, pimple and variable density, on fixed and sliding meshes. The default keeps its bits. ADR 1233's sliding annulus and sector at dt 0.01 give the Couette torque to 1.5 % and 1.6 % (limit 2.35 %; the default is 169 % too high); B2 and B10 stay finite; a steady annulus of height 0.1 converges in simplec, where the other two values do not. The shipped fan sector takes the same 356 iterations and gives the same result, a transient box the same to 6e-16. Three set-ups of the registration were corrected by amendments; the first runs are recorded as missed. Refused by name: coupled, compressible, fractional step, VOF, overset, adapt, cosim, components, consistent correctors, step-consistent Rhie-Chow, variable density with gravity.",
+  "follow_ups": [
+    {
+      "title": "simplec with a body force comes to rest",
+      "deps": [
+        "F-1234"
+      ],
+      "key": "simplec-body-force-rest",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1506, with the default as with the new value: in a closed box of 8 x 8 cells with walls all round and a constant body force, SimpleSolver with simplec keeps a speed of 0.73 sqrt(g L) after 300 iterations and 0.28 after 3000 unless wall_pressure_trapezoid is on; with it the speed is 1.2e-14. It is shown which case files reach simplec with a body force without that switch (buoyancy, physics.body_force, a momentum UDF), with the error of one shipped or tested case of each kind; then a case key, a set-up warning, or the switch for those cases as a question to the maintainer. Defaults keep their bits."
+    }
+  ]
+}

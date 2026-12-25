@@ -12,6 +12,7 @@ import { commandLine, type Confirmation, type RunActionId, type RunActionParams 
 import type { ProjectView, RunActionFailure, RunActionResult, RunRequest } from '../../shared/project.js';
 import { Button, IconButton, NumberField, Quiet, Select, StateMark, Unavailable, type IconName } from '../ui/index.js';
 import { containTab } from '../ui/containFocus.js';
+import { useOverlayFocus } from '../ui/overlayFocus.js';
 import { runAction, runActionAvailability, runActionConfirmation } from '../project/door.js';
 import { latestFor, requestWords, setEntries } from './control-model.js';
 import { caseName, type RunRow } from './model.js';
@@ -282,12 +283,11 @@ function QueueForm({
     ...(Number.isFinite(mem) ? { mem_mb: mem } : {}),
     ...(setEntries(set).length ? { set: setEntries(set) } : {}),
   };
-  const first = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    first.current?.querySelector('input')?.focus();
-  }, []);
+  const root = useRef<HTMLDivElement>(null);
+  useOverlayFocus(root, (r) => r.querySelector('input'));
   return (
     <div
+      ref={root}
       className="rc-queue"
       role="group"
       aria-label={`Queue ${caseName(casePath)}`}
@@ -298,7 +298,7 @@ function QueueForm({
         }
       }}
     >
-      <div ref={first} className="rc-queue-fields">
+      <div className="rc-queue-fields">
         <NumberField label="Priority" value={priority} onChange={setPriority} step={1} description="Higher runs first among the queued runs." />
         <NumberField label="Threads" value={threads} onChange={setThreads} minValue={1} maxValue={256} step={1} description="Solver threads of the run." />
         <NumberField label="Memory, MB" value={mem} onChange={setMem} minValue={1} step={1} description="Leave empty for the runner’s estimate." />
@@ -334,9 +334,7 @@ function QueueForm({
 /** The confirmation strip (G18): what is lost, in words; Escape or the keep button leaves everything as it is. */
 function Confirm({ words, onConfirm, onKeep }: { words: Confirmation; onConfirm: () => void; onKeep: () => void }) {
   const keep = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    keep.current?.querySelector<HTMLButtonElement>('button[data-keep]')?.focus();
-  }, []);
+  useOverlayFocus(keep, (r) => r.querySelector<HTMLElement>('button[data-keep]'));
   return (
     <div
       className="rc-confirm"

@@ -1055,6 +1055,10 @@ advanced = "Pins the pressure level when no boundary fixes it; the default cell 
 [keys."solver.period"]
 advanced = "Fine control of adaptive time stepping; the Courant target alone is enough to start."
 
+[keys."solver.periodic_ddt_correction"]
+see = "case-schema.md#time-term-on-periodic-faces-solverperiodic_ddt_correction-f-1397-adr-1505"
+advanced = "Only for a time-dependent run with periodic faces; the default keeps earlier results."
+
 [keys."solver.periodic_gradient"]
 see = "case-schema.md#least-squares-velocity-gradient-on-periodic-faces-solverperiodic_gradient"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."

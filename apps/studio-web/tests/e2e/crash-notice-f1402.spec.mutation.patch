@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/crash-notice-f1402.spec.ts --project=electron -g "D1"
+diff --git a/apps/studio-web/src/main/coreDump.ts b/apps/studio-web/src/main/coreDump.ts
+index 81121db30..f5402a34c 100644
+--- a/apps/studio-web/src/main/coreDump.ts
++++ b/apps/studio-web/src/main/coreDump.ts
+@@ -12,7 +12,7 @@ const statusOf = (pid: number): string => readFileSync(`/proc/${pid}/status`, 'u
+ export function isDumpingCore(pid: number, read: (pid: number) => string = statusOf): boolean {
+   if (!Number.isInteger(pid) || pid <= 1) return false;
+   try {
+-    return /^CoreDumping:\s*1\s*$/m.test(read(pid));
++    return /^CoreDumping:\s*2\s*$/m.test(read(pid));
+   } catch {
+     return false;
+   }

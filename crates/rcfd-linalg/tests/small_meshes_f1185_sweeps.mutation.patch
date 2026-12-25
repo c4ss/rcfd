@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test small_meshes_f1185
+diff --git a/crates/rcfd-linalg/src/rows.rs b/crates/rcfd-linalg/src/rows.rs
+index fe2ba6bca..42661ac1a 100644
+--- a/crates/rcfd-linalg/src/rows.rs
++++ b/crates/rcfd-linalg/src/rows.rs
+@@ -138,7 +138,7 @@ static FACES: Mutex<Vec<KeptFaces>> = Mutex::new(Vec::new());
+ /// pool takes some 30 microseconds, the product of a smaller matrix less than 200.
+ const LEAST_FACES: usize = 99_000;
+ /// Entries from which the sweeps of a CSR matrix pay.
+-const LEAST_ENTRIES: usize = 220_000;
++const LEAST_ENTRIES: usize = 20_000;
+ /// Addressings kept, and patterns.
+ const KEPT: usize = 4;
+ 
