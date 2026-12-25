@@ -113,3 +113,17 @@ F-1430 ([ADR 1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled
 - **Meshes, limits, cap, definitions and decision rule stay as registered**, and so do the hours: 14 to 25 job hours, at most 40, at most two jobs at a time.
 - **Order**: F2 in up to three parts of 325 minutes in one row of jobs; X, Z, F0 and R after one another in a second row, each in up to two parts.
 - F1 comes from the binary of ADR 1535 and the others from the new one. R0 compares R between the two.
+
+## Addendum 2 (2026-12-25): stage 0 again, M1 is met; the flow runs were started
+
+Hosted run 51792162770, 17 job minutes.
+
+| Mesh | Cells | Largest angle [deg] | Skewness | Built in [s] |
+|---|---|---|---|---|
+| F0 | 87545 | 56.97 | 1.928 | 12 |
+| F2 | 704916 | 59.21 | 2.841 | 230 |
+| X | 366060 | 57.87 | 1.387 | 149 |
+| Z | 356419 | 56.19 | 2.712 | 62 |
+| R | 77316 | 54.24 | 1.520 | 4 |
+
+All cells are those of the formula. P1, P4 and P5 passed, the case of F1 is that of ADR 1535, MU1 to MU3 were caught.
