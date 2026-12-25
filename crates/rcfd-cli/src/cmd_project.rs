@@ -6,6 +6,10 @@
 //! `rcfd project trash|trash-list|restore|empty-trash <dir> ...` (ADR 0736 P1, G16): the CLI twins of the MCP project
 //! tools `trash_run`, `trash_results`, `trash_case`, `list_trash`, `restore_trash` and `empty_trash`, through the same
 //! workspace commands (`rcfd_workspace::Workspace::call`), their journal lines naming the actor `cli` of this process.
+//!
+//! `rcfd project window-open|window-change|window-close|window-list|window-pin <dir> ...` (ADR 1533 D5, F-1421, G16): the
+//! CLI twins of the MCP project tools `open_window`, `change_scene`, `close_window` and `list_windows`, and the person's
+//! pin, which is no tool.
 
 use crate::{usage_error, FAIL, OK};
 use std::path::Path;
@@ -16,8 +20,11 @@ pub(crate) fn cmd_project(args: &[String]) -> u8 {
         Some("init") => cmd_init(&args[1..]),
         Some("hash") => cmd_hash(&args[1..]),
         Some(c @ ("trash" | "trash-list" | "restore" | "empty-trash")) => cmd_trash(c, &args[1..]),
+        Some(c @ ("window-open" | "window-change" | "window-close" | "window-list" | "window-pin")) => {
+            cmd_window(c, &args[1..])
+        }
         Some(other) => usage_error(&format!(
-            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash; see rcfd --help)"
+            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin; see rcfd --help)"
         )),
         None => usage_error("project needs a command: project init <dir> [--name <name>], project hash <path>"),
     }
@@ -221,5 +228,101 @@ fn cmd_trash(cmd: &str, args: &[String]) -> u8 {
             FAIL
         }
         None => usage_error(&format!("project {cmd}: no such command")),
+    }
+}
+
+/// The usage of the window commands.
+const WINDOW_USAGE: &str = "project window-open <dir> <window> [--scene <json or file>] [--place <place>] [--reason <text>]; project window-change <dir> <window> (--object <name> (--set <json or file> | --remove) | --camera <json or file> | --place <place>) [--reason <text>]; project window-close <dir> <window> [--reason <text>]; project window-list <dir>; project window-pin <dir> <window> [--off] [--reason <text>]";
+
+/// A JSON value given as itself (it begins with `{`) or as the file that holds it.
+fn json_or_file(flag: &str, v: &str) -> Result<serde_json::Value, String> {
+    let text = if v.trim_start().starts_with('{') {
+        v.to_string()
+    } else {
+        std::fs::read_to_string(v).map_err(|e| format!("{flag} {v}: {e}"))?
+    };
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("{flag}: not JSON: {e}"))
+}
+
+/// `project window-*`: the workspace method's result as one JSON line (exit 0); a refusal as `{code, message, data}` on
+/// stderr (exit 1); a usage error exit 2.
+fn cmd_window(cmd: &str, args: &[String]) -> u8 {
+    use serde_json::{json, Map, Value};
+    let allowed: &[&str] = match cmd {
+        "window-open" => &["scene", "place", "reason"],
+        "window-change" => &["object", "set", "remove", "camera", "place", "reason"],
+        "window-close" => &["reason"],
+        "window-pin" => &["off", "reason"],
+        _ => &[],
+    };
+    let mut pos: Vec<&str> = Vec::new();
+    let mut a = Map::new();
+    let mut it = args.iter();
+    while let Some(x) = it.next() {
+        let Some(key) = x.strip_prefix("--") else {
+            pos.push(x);
+            continue;
+        };
+        if !allowed.contains(&key) {
+            return usage_error(&format!("unknown option '{x}' for project {cmd} ({WINDOW_USAGE})"));
+        }
+        let (key, value) = match key {
+            "remove" => (key, json!(true)),
+            "off" => ("pinned", json!(false)),
+            _ => {
+                let Some(v) = it.next() else {
+                    return usage_error(&format!("{x} needs a value"));
+                };
+                match key {
+                    "scene" | "set" | "camera" => match json_or_file(x, v) {
+                        Ok(v) => (key, v),
+                        Err(e) => return usage_error(&e),
+                    },
+                    _ => (key, json!(v)),
+                }
+            }
+        };
+        if a.insert(key.to_string(), value).is_some() {
+            return usage_error(&format!("{x} given twice"));
+        }
+    }
+    let dir = match (cmd, pos.as_slice()) {
+        ("window-list", [dir]) => *dir,
+        ("window-list", _) => return usage_error(&format!("project {cmd} takes one folder ({WINDOW_USAGE})")),
+        (_, [dir, window]) => {
+            a.insert("window".into(), json!(window));
+            *dir
+        }
+        _ => {
+            return usage_error(&format!(
+                "project {cmd} takes a folder and the name of a window ({WINDOW_USAGE})"
+            ))
+        }
+    };
+    let ws = match rcfd_workspace::Workspace::open(Path::new(dir)) {
+        Ok(w) => w.with_actor(rcfd_workspace::journal::Actor::this_process(CLI)),
+        Err(e) => {
+            eprintln!("error: {e}");
+            return FAIL;
+        }
+    };
+    let a = Value::Object(a);
+    let r = match cmd {
+        "window-open" => ws.open_window(&a),
+        "window-change" => ws.change_scene(&a),
+        "window-close" => ws.close_window(&a),
+        "window-pin" => ws.pin_window(&a),
+        _ => ws.list_windows(&a),
+    };
+    match r {
+        Ok(v) => {
+            println!("{v}");
+            OK
+        }
+        Err(e) if e.code == -32602 => usage_error(&format!("{dir}: {}", e.message)),
+        Err(e) => {
+            eprintln!("{}", json!({"code": e.code, "message": e.message, "data": e.data}));
+            FAIL
+        }
     }
 }

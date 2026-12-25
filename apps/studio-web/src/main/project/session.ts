@@ -37,7 +37,7 @@ import {
   type TrashOutcome,
   type TrashWhat,
 } from '../../shared/project.js';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { RpcError } from '../service/rpc.js';
 import { RunControl, settle, type ControlDeps } from './control.js';
@@ -45,6 +45,7 @@ import { entriesOf, type Names } from './listing.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
+import { WINDOW_ENTRY, type SceneWindow, type SceneWindows } from '../../shared/windows.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
 export const MAX_PAGES = 20;
@@ -52,6 +53,9 @@ const PAGE = 100;
 
 /** Run details read between two pushes of the view while many are read (the first read of a large project). */
 const DETAIL_BATCH = 25;
+
+/** The files of a run folder that the engine's `list_runs` reads. */
+const RUN_FILES = ['run.json', 'status.json', 'metrics.json'];
 
 /** What a pass of `refresh` reads: the run details only, the run list (and details), or every list (and details). */
 type ReadKind = 0 | 1 | 2;
@@ -267,6 +271,16 @@ const TRASH_KEYS: Readonly<Record<TrashWhat, readonly string[]>> = {
   empty: ['tokens', 'older_than_days', 'reason'],
 };
 
+/** A file's size and time as one word; `-` when it is not there or cannot be asked for. */
+function fileMark(file: string): string {
+  try {
+    const s = statSync(file);
+    return `${s.size}:${s.mtimeMs}`;
+  } catch {
+    return '-';
+  }
+}
+
 export class ProjectSession {
   private server: ProjectServerLike;
   private cursor = 0;
@@ -285,6 +299,8 @@ export class ProjectSession {
   private boostUntil = 0;
   private polling = false;
   private slowTimers = new Set<NodeJS.Timeout>();
+  /** F-1239 (ADR 1551): the runs that could not be read, by path, with their files' sizes and times before the last attempt. */
+  private unreadRuns = new Map<string, string>();
   /** F-848: the remote runs' link state (null: not followed). */
   private readonly sites: RunSitesLike | null;
   view: ProjectView;
@@ -333,6 +349,8 @@ export class ProjectSession {
       void s.read(DETAILS);
       // F-976 (ADR 0805): the view shown last, if any (a failure here leaves the view without a canvas)
       void s.readCanvas(true);
+      // F-1421 (ADR 1533 D8): the named windows, when the project has any (else nothing is asked)
+      if (existsSync(join(folder, '.rcfd', 'windows'))) void s.readWindows();
       return s;
     } catch (e) {
       await server.close();
@@ -398,7 +416,12 @@ export class ProjectSession {
         // F-976 (ADR 0805): a view shown by a client is read first, so the canvas does not wait for the lists
         // F-979 (ADR 0807 D3): and again when a setting panel's case changed, so the value comes with its change
         if (fresh.some((e) => e.kind === VIEW_SHOWN) || canvasReadsAgain(this.view.canvas, fresh)) await this.readCanvas(false);
+        // F-1421: the windows too, before the lists
+        const windows = fresh.filter((e) => e.kind.startsWith(WINDOW_ENTRY));
+        if (windows.length > 0) await this.readWindows(windows.findLast((e) => e.kind === 'window_opened'));
         this.set({ changes: [...fresh.reverse(), ...this.view.changes].slice(0, MAX_CHANGES) });
+        await this.refresh();
+      } else if (this.unreadRunsChanged()) {
         await this.refresh();
       } else if (this.hasActiveRun() && Date.now() - this.runsReadAt >= this.runPollMs) {
         // F-806: the feed reports state changes, not progress; an active run's step is read from its status.json
@@ -484,9 +507,41 @@ export class ProjectSession {
     }
   }
 
+  /**
+   * F-1421 (ADR 1533 D8): `list_windows` into the view's `sceneWindows`; `opened`, the feed's last `open_window`, brings
+   * its window to the front. A failed read keeps the windows as last read and says why.
+   */
+  async readWindows(opened?: ChangeEntry): Promise<void> {
+    const server = this.server;
+    const before = this.view.sceneWindows;
+    const name = opened?.path?.split('/').pop()?.replace(/\.json$/, '');
+    const raised: SceneWindows['raised'] = opened && name ? { n: opened.n, name } : (before?.raised ?? null);
+    try {
+      const r = (await server.call('list_windows')) as Record<string, unknown>;
+      if (this.closed || server !== this.server) return;
+      const windows = Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [];
+      this.set({ sceneWindows: { windows, raised, error: null } });
+    } catch (e) {
+      if (!this.closed && server === this.server) this.set({ sceneWindows: { windows: before?.windows ?? [], raised, error: message(e) } });
+    }
+  }
+
   /** Reads the lists again (coalesced: a request during a read makes one more read after it). */
   refresh(): Promise<void> {
     return this.read(FULL);
+  }
+
+  /**
+   * F-1239 (ADR 1551): whether a run the last list could not read may be readable now: one of its files has another size
+   * or time than before the last attempt. The feed tells of a run by its events only, so a folder that was read while
+   * it was still being copied has no later entry. A run seen here for the first time is tried once more.
+   */
+  private unreadRunsChanged(): boolean {
+    const now = new Map<string, string>();
+    for (const { path } of this.view.skippedRuns) now.set(path, RUN_FILES.map((f) => fileMark(join(this.folder, path, f))).join(' '));
+    const changed = [...now].some(([path, mark]) => this.unreadRuns.get(path) !== mark);
+    this.unreadRuns = now;
+    return changed;
   }
 
   /** Whether a listed run is queued, running or paused (as last read, by its detail when that is newer). */

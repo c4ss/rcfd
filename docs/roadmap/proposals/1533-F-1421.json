@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1533",
+  "item": "F-1421",
+  "base": "34ac1badb9b9cd9a57e050bdd041b4785840285a",
+  "status": "done",
+  "note": "ADR 1533, 2026-12-25, done: open_window, change_scene, close_window and list_windows (and rcfd project window-open, window-change, window-close, window-list) open, reuse, close and list at most four named Studio windows, each with one scene of named objects (body or patch, cut, iso-surface, streamlines) that the engine checks and whose camera it works out; a pinned window is closed by no tool and a closed one comes back with its scene. In the packaged Studio, driven from rcfd-mcp, a wing coloured by pressure had its window 30 to 366 ms after the answer (limit 1.6 s) and went from flow to stress in 159 to 418 ms with the camera equal as text, also after a move by hand. Not measured: one million triangles, four windows on a real graphics card.",
+  "follow_ups": []
+}

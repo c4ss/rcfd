@@ -127,3 +127,16 @@ CI run 51603557519 of pull request 83: every job green. Studio on Ubuntu 1081 pa
 
 The tests D1 and D3 need a core dump by Linux and skip on Windows, so in pull request 94 both mutations passed there. They stand in
 `UBUNTU_PATCHES` of `scripts/pr_check.py` now (F-1418).
+
+## Addendum 3 (2026-12-25): the skips on Windows, in full
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), after the reading of the skipped tests in ADR 1245, addendum 4. Two tests of this item skip on Windows and were not named above. They are registered here with the reason that each gives; no test is changed.
+
+| Test (`apps/studio-web/tests/`) | Check | Reason on Windows |
+|---|---|---|
+| `e2e/crash-notice-f1402.spec.ts:217` | D4a | "ADR 1514: this system writes no core dump that holds a crashed process" |
+| `unit/core-dump-f1402.spec.ts:45` | D9, the time of one reading | "ADR 1514: only Linux has /proc and is asked" |
+
+The others that skip there are D1 with D2, D3 with D4b, and the part of D5 with SIGSTOP (`crash-notice-f1402.spec.ts:172`, `:194` and `:245`). All five run on Ubuntu, so D4a and D9 are measured on Ubuntu only.
+
+Beside this, of ADR 1485: `e2e/close-question-f1385.spec.ts:437` (Q9) runs in neither job of CI, only with `RCFD_TEST_SYSTEM_DIALOG=1`.
