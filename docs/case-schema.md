@@ -3624,6 +3624,10 @@ A cavity that reaches an open outlet takes in its own vapour when the flow turns
 the inflow is that of the cell behind the face. The light cells are then accelerated without limit. In the library
 `VofSettings::open_inflow_alpha = Some(1.0)` lets liquid (phase 1) in instead (ADR 1525). The default is unchanged.
 
+The phase fraction is transported in advective form, momentum in conservative form. So a condensing cell is sped up and an
+evaporating one braked, by about `div(phi) dt` a step, without any force. In the library
+`VofSettings::cavitation_momentum_balance = true` takes this off (ADR 1542). The default is unchanged.
+
 Run time. For a cavitating venturi set `multiphase.pressure_amg = "off"` (`VofSettings::amg_pressure = false` in the library). The slope of the source makes the multigrid
 hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s
 without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). Without the key a case file
