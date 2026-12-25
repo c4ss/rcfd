@@ -72,7 +72,7 @@ Cell cap 700 000. If a mesh is refused or misses a gate, no flow runs on it, and
 
 ## The case and the runs
 
-The operating point, fluid and walls of ADR 0762: 1.4032 m^3/s, 1486 rpm, k-omega SST, rotating frame. The scheme is `tvd_minmod` in place of the limited `linear_upwind`, which ends in a cycle on this fan (ADR 0110); it has settled on another fan (ADR 1546). `upwind` for at most 1000 iterations, then `tvd_minmod`; a run stops at 3000 if settled, else at 6000; means over the last 1000. Settled as in ADR 1546: torque and pressure rise stand still.
+The operating point, fluid and walls of ADR 0762: 1.4032 m^3/s, 1486 rpm, k-omega SST, rotating frame. The scheme is `tvd_minmod` in place of the limited `linear_upwind`, which ends in a cycle on this fan (ADR 0110); in ADR 1546 it settled on another fan. `upwind` for at most 1000 iterations, then `tvd_minmod`; a run stops at 3000 if settled, else at 6000; means over the last 1000. Settled as in ADR 1546: torque and pressure rise stand still.
 
 | Run | Geometry | Outlet | Meshes |
 |---|---|---|---|
@@ -132,3 +132,16 @@ Housing, plates and struts as bodies; the hollow of the hub; the nozzle; the roo
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-25, after the code was written, before any test, mesh or flow run of it)
+
+Found while writing the code; no number of the meshes or the flow is known yet.
+
+1. **G4** asked for equal volumes bit for bit in all cells. A cell with a face on the old outlet and on another patch lists its faces in another order in the longer mesh, so its sum may round differently. For the cells at the old outlet the limit is `1e-14` relative; all others, and all points, stay bit for bit.
+2. **Passage A, `n_down`**: 20 on M1 and M1y, 28 on M2, in place of 12 and 17. Its rear is 0.3 m long and not 0.08 m; the probe with 12 gave a skewness of 2.009 and an aspect ratio of 368.
+3. **Gates**: G1 is about the meshes of the rig (B, H, L), as the acceptance is. The meshes of A are measured and stated. A miss of A does not stop its run, since the passage that ADR 0762 ran misses the same gates by more.
+4. **Run L** has `n_rear` 80 in place of 30, so that its cells are as long as those of B over the 0.4818 m.
+5. **Settled**, written out: over the last 1000 iterations, of at least 2000, the range of wall torque, balance torque and total rise stays within 0.5 % of its mean and that of the pressure rise within 0.5 % of 126.46 Pa (0.63 Pa), and the solver's guard of growing residuals has not spoken.
+6. **Casing pressure at x = 90 mm**: the mean of the face values over the cut of the plane with the casing, weighted with the length of the cut. The pressure at the station inside run L is the mean of the two cells at each face there.
+7. **A gap in the duct** is refused by the generator itself, so MU2 shows as a refusal.
+8. **Convection of k and omega** is `upwind`, as in ADR 1546.
