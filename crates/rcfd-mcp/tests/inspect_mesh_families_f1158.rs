@@ -169,6 +169,8 @@ fn solid_builds() -> Vec<(&'static str, &'static str, Value)> {
             json!({"element": "hex8", "lengths": [2.0, 0.1, 0.1], "divisions": [8, 2, 2]}),
         ),
         ("sf", "fan_blade", json!({})),
+        // ADR 1564: the blades of the head of F-1082
+        ("sr", "bladed_rotor_blade", json!({"passage": true})),
     ]
 }
 
@@ -273,7 +275,7 @@ fn k0_the_families_built_are_every_build_family() {
         .chain(solid_builds())
         .map(|(_, f, _)| f.to_string())
         .collect();
-    let all = listed == built && built.len() == 21;
+    let all = listed == built && built.len() == 22;
     println!(
         "K0: listed {listed:?}, built {built:?} ({} names): {}",
         built.len(),
@@ -487,9 +489,9 @@ fn f3_list_meshes_gives_the_origin_of_every_family() {
     }
     let r6 = rows.iter().find(|r| r["path"] == "meshes/r6.rcfdmesh");
     let used = r6.is_some_and(|r| r["used_by"] == json!(["cases/r6.toml"]));
-    let all = origins_ok == 24 && want.len() == 24 && others_bad.is_empty() && used;
+    let all = origins_ok == 25 && want.len() == 25 && others_bad.is_empty() && used;
     println!(
-        "F3: {} rows (total {}), {origins_ok} of 24 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
+        "F3: {} rows (total {}), {origins_ok} of 25 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
         rows.len(),
         l["total"],
         others_bad,
