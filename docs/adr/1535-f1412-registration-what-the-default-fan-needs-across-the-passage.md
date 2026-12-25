@@ -1,0 +1,133 @@
+# ADR 1535: F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent
+
+Status: **REGISTERED 2026-12-24, written before any code of F-1412, before any of its meshes was built and before any of its runs.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1412-fan-across-passage.md` ([the brief](briefs/f1412-fan-across-passage.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 7. Branch `f1412-fan-across-passage`, base f566b580a (branch of F-1344). Scratch folder `E:/projects/cfd/w49i-work/f1412-fan-across-passage-scratch`.
+
+Size (agent): done; 0; 0; 1; 104027
+
+**No validation.** No measured data of this fan exist. This item changes no solver code, no mesh code, no default and no recorded number. **No run starts before the lead's word.**
+
+## What is known
+
+[ADR 1423](1423-f1344-registration-a-pressure-rise-of-the-computer-fan-independent-of-the-mesh.md), `ComputerFan::default()`, 0.065025 m^3/s, 3000 rpm, `tvd_minmod`, outlet in radial equilibrium:
+
+| Mesh | Cells | Total rise [Pa] | Static rise [Pa] | Torque [N m] |
+|---|---|---|---|---|
+| N2 | 77316 | 50.702 | 11.341 | 0.0130110 |
+| NY: N2 with `n_side` 14 to 20 and `n_core` 2 to 3 | 102864 | 52.036 | 12.255 | 0.0132128 |
+| N3: everything 1.414 times as fine | 217576 | 52.375 | 12.515 | 0.0132288 |
+| N4 | 618552 | 53.893 | 13.412 | 0.0134461 |
+
+G1 and G2 are missed: the index on N4 is 35 % for the total rise, without bound for the torque, 3.6 Pa for the static rise. `linear_upwind` with its limiter lies 1.0 Pa in total rise and 0.65 % in torque above `tvd_minmod` on S3. In [ADR 1397](1397-f1324-registration-convection-scheme-of-the-computer-fan.md) a wall cell of half the height moved the total rise by +1.1 % and the torque by +0.8 % on mesh M.
+
+**By hand, from the formulas of the generator** (`capped_cells`, `graded_rows` in `crates/rcfd-mesh/src`), before any run. Outside the wall layers the `n_side - n_bl` free rows grow from the last layer by one ratio until 1.5 times their mean height. That ratio is not a key; it follows from the others:
+
+| Mesh | Free rows | First free row [mm] | Growth of the free rows at hub, mid-span, tip | Largest row at mid-span [mm] |
+|---|---|---|---|---|
+| N2 | 10 | 0.104 | 1.65, **1.89**, 1.95 | 1.61 |
+| N2 with `n_side` 20 | 16 | 0.104 | 1.23, 1.32, 1.35 | 1.01 |
+| N2 with `n_side` 28 | 24 | 0.104 | 1.10, 1.14, 1.16 | 0.67 |
+| N2 with `n_side` 40 | 36 | 0.104 | 1.04, 1.06, 1.07 | 0.45 |
+| N2 with `growth` 1.4 | 10 | 0.192 | 1.36, 1.53, 1.59 | 1.59 |
+| N3 | 14 | 0.077 | 1.39, 1.53, 1.56 | 1.15 |
+
+So on N2 a row next to the wall layers is almost twice as high as the one before it. More cells across the passage cure two things at once, the size of the cells and this jump. That is why (a) needs a run that changes the one without the other.
+
+## The runs
+
+Case, start, length, criterion and values of ADR 1423: `upwind` for at most 1000 iterations, then the scheme of the run; it stops at 3000 if it is settled then, else at 6000, or below 1e-9; means over the last 1000. A run that the time cuts goes on from its restart file. Each run is made once.
+
+**Construction: `offset_seam_settled`**, which [ADR 1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) recommends for new studies, and not the `offset_seam_refinable` of N2. So N2 is run again as **R**, and every change is measured against R.
+
+| Run | Changed against R, one thing each | Cells | Job hours to 3000 | to 6000 |
+|---|---|---|---|---|
+| **R** | nothing: counts, first cell and growth of N2 | 77316 | 1.6 | 2.7 |
+| **Y20** | `n_side` 20 | 102516 | 2.1 | 3.6 |
+| **Y28** | `n_side` 28 | 136116 | 2.7 | 4.8 |
+| **Y40** | `n_side` 40 | 186516 | 3.7 | 6.5 |
+| **G** | `growth` 1.4: same number of cells, same first cell, the jump of the free rows as mild as on N3 | 77316 | 1.6 | 2.7 |
+| **W** | the wall layers alone: first cell 3.54e-5 as on N3, 5 layers with growth 1.2095, so that the stack stays 0.2684 mm; `n_side` 15, `n_span` 32, `n_gap` 14, so that the number of free cells stays | 89330 | 1.8 | 3.1 |
+| **C3** | `n_core` 3 | 77664 | 1.6 | 2.7 |
+| **RL**, **YL** | R and Y20 with `linear_upwind` and `barth_jespersen` | as R, Y20 | 1.8, 2.3 | 3.2, 4.2 |
+| **RK**, **YK** | R and Y20 with `turbulence.convection = "tvd_van_leer"`; so far k and omega had `upwind` | as R, Y20 | 1.6, 2.2 | 2.8, 3.8 |
+| **P0**, **P2** | the family around the mesh found, only if stage 1 finds one | below | 0.9 and 7.7, or 1.3 and 10.5 | twice as much at most |
+
+Cells by the formula of the generator, with the offset of N2 (17 nodes); it gives N2, NY and N3 exactly. Hours: 1.8e-5 s per cell and iteration, from N2 to N4 (1.65e-5 to 1.85e-5), 4000 iterations; `linear_upwind` 1.18 times as long, from S3; for `tvd_van_leer` on k and omega I assume 1.05.
+
+**Before the first flow run** a hosted job builds all these meshes and an amendment gives their cells, largest angle and skewness. A mesh that is refused, or beyond 70 degrees or a skewness of 4, is replaced by the next larger `n_side` that is not, at most 2 more; if there is none, the run falls out and that is said. No mesh is exchanged after a flow run.
+
+## The order, and what can end the item early
+
+Hosted, `ubuntu-24.04`, four threads, at most two jobs at a time, on a gate branch deleted at the end.
+
+| Stage | Runs | Job hours | By the clock | What it answers | What can end here |
+|---|---|---|---|---|---|
+| 0 | build, suite tests, meshes, mutations | 1 | 0.6 | the meshes | |
+| 1 | Y40 and R, then Y28 and Y20 | 10.1 | 5.3 | (c), first half | **stage 4 falls away if the cells across the passage alone still miss the limits** |
+| 2 | G, W, C3 | 5.0 | 3 | (a) | |
+| 3 | RL, YL, RK, YK | 7.9 | 4 | (b) | |
+| 4 | P0, P2 | 9 or 12 | 8 to 11 | (c), second half | |
+
+**Sum**: 24 job hours without stage 4, 33 to 36 with it. If every run went to 6000 iterations: about 45, and up to 24 more for stage 4. (d) comes from the same runs.
+
+The question that can end most of the work stands first: stage 1 costs 10 hours and can answer (c) with no. Stages 2 and 3 are still made then, because (a) and (b) ask for a cause and not for a mesh. If R misses its row R0, everything stops and I report.
+
+## Definitions
+
+- **Index**: the grid convergence index of ADR 1423, ratio 1.414. The real ratios of 14, 20, 28, 40 are 1.43, 1.40, 1.43.
+- **Index across the passage** on Y28 from R, Y20, Y28 and on Y40 from Y20, Y28, Y40: the same formula with only `n_side` refined. It measures the error of that direction and says nothing about the others.
+- **Limits, unchanged**: 3 % for total rise and torque (G1), 2.08 Pa for the static rise (G2). G1 of ADR 1423 also asks this of the efficiency; the lead asks for three quantities, so the efficiency is stated beside them with the same limit and decides nothing.
+- **n\***, the `n_side` that is enough: the smaller of 28 and 40 whose index across the passage is at most **half** of each limit, since the other directions need room too. If neither is, but Y40 meets the full limits, 40. If Y40 misses one of them: **there is none**, and stage 4 falls away.
+- **The family around n\***: P1 is Y28 or Y40. P0 and P2 have the counts, first cell and growth of N1 and N3 of ADR 1423, with `n_side` 20 and 40 for n\* 28 (46945 and 382776 cells), 28 and 57 for n\* 40 (63185 and 523196).
+- **The cell count registered: 700 000.** `n_side` 56 as n\* would need a P2 with 79 rows and 704 916 cells; so 40 is the largest n\* that fits.
+- **The smallest mesh that is enough**, (c): G1 and G2 for the three quantities on P2 from P0, P1, P2. If they are met, a coarser mesh of the family counts as enough if its distance to P2 plus the index on P2 stays within the limits; the smallest such mesh is the answer. If they are missed: **none of the registered meshes with up to 700 000 cells is enough.** That says nothing about counts that were not tried.
+- **Share** of a run in the step across the passage: its change against R over that of Y20, for the total rise; torque and static rise are stated beside it.
+- **The answer to (a)**, by the total rise: G at least one half: **the grading** carries the step; at most one quarter: **the number of cells**; between: both. The wall distance is a **cause of its own** if W reaches at least one quarter of the step from R to N3 (1.67 Pa). `n_core` matters if C3 reaches at least one quarter of the step from R to Y20.
+- **The answer to (b)**: `1 - (YL - RL)/(Y20 - R)`, the part of the step that goes when `tvd_minmod` is replaced; the same with YK and RK for the scheme of k and omega. At least one half: the step belongs mainly to that scheme; at most one quarter: it does not. Also stated: the difference of the schemes on each mesh, and the remainder of the false torque (ADR 1423, addendum 4).
+- **Another flow**: mean radius of the flow through the planes 5 mm behind the blade and 5 mm before the outlet, by the cut of ADR 1501, amendment 2. If it moves by more than 2 mm between two runs, their difference is called a change of flow and enters no index and no share. 2 mm is between the 0.7 mm and the 3.3 mm that ADR 1501 found on the plane at 45 mm within one flow and between its two.
+- **Iterations to rest** as in ADR 1470: the first iteration after which torque and static rise stay within 0.5 % until the end (static rise: of 69.32 Pa).
+- **Cost**, (d): seconds per iteration, processor, time to build case and mesh, iterations to rest and job hours of every run; for the mesh of (c), the hours for one operating point. If there is none, the hours of P2 or, without stage 4, of Y40.
+- A run that does not settle in 6000 iterations gets its mean, range and period and enters no index and no share.
+
+## Checks
+
+`crates/rcfd-api/tests/fan_across_passage_f1412.rs`; what is needed of the harness of ADR 1423 is repeated there, and that file is not edited.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R0 | R against N2 of ADR 1423: torque; total rise; static rise | `<= 0.16 %`; `<= 0.64 %`; `<= 0.27` Pa | ADR 1470, F1: the construction alone | 0.01 %; 0.02 %; 0.01 Pa | 16 | solution verification |
+| S1 | every run: settled or not, the four values, false torque and its parts, y+, mean radius of the flow | stated for all | the lead's (a) to (d) | all settle | none | solution verification |
+| N1 | (a): shares of G, W and C3, and the answer by the definition | stated | the lead's (a) | G 0.4; W 0.15; C3 0.05 | none | solution verification |
+| B1 | (b): the two parts by the definition | stated | the lead's (b) | 0.3; 0.1 | none | solution verification |
+| C1 | (c), first half: index across the passage on Y28 and Y40, and n\* | `<= 1.5 %`, `<= 1.04` Pa; else on Y40 `<= 3 %`, `<= 2.08` Pa; else none | half of G1 and G2; G1 and G2 | on Y40 1.5 %, 0.8 Pa | 1 to 2 | solution verification |
+| C2 | (c), second half: total rise, torque and static rise on P2 | `<= 3 %`; `<= 3 %`; `<= 2.08` Pa | G1 and G2 of ADR 1423 | 4 %; 3 %; 2 Pa | none | solution verification |
+| D1 | (d): the cost by the definition | stated | the lead's (d) | the hours above | none | solution verification |
+| A1 | mass balance; efficiency of every settled run | `<= 1e-3`; above 0, at most 1 | ADR 1381, A2 and A3 | 1e-9; 0.8 | 1e6; 0.2 | solution verification |
+| P1 | every case is accepted, survives a round trip and differs from R in the keys of its row and the title, and in nothing else; R differs from N2 in the construction only | as said | "one change at a time" | as said | exact | code verification |
+| P2 | cells, largest angle and skewness of every mesh | those of the amendment; `<= 70` degrees; `<= 4` | the build job; SV101, SV102 | 56; 3 | 14 degrees; 1 | code verification |
+| P3 | the heights by hand: W keeps the stack within 1e-3 and the number of free cells in all three directions; G keeps counts and first cell | as said | the table above | 1e-5 | 100 | code verification |
+| P4 | on made-up numbers: n\* in its four outcomes, the answers to (a) and (b), each bound just inside and just outside; a change of flow enters no index; the index on the NASA example of ADR 1423 | as said; 1.786170, 0.103083 % | negative controls of N1, B1, C1, C2 | as said | exact | code verification |
+| P5 | the criterion, the stop at 3000 and the iterations to rest on made-up series | as said | negative controls of S1 | as said | exact | code verification |
+
+P1, P3, P4, P5 and the parts of P2 below 105000 cells stay in the suite; the larger meshes and the flow runs are ignored tests, chosen by the environment.
+
+**Mutations** (hosted, on a copy): MU1 W keeps 14 rows across the passage, P3 must fail (committed); MU2 n\* is chosen by the full limit and not by half of it, P4 must fail; MU3 a run that has not settled enters the index, P4 must fail; MU4 the scheme of k and omega stays `upwind` in YK, P1 must fail.
+
+## What I expect
+
+The step from Y20 to Y40 falls clearly, because the jump of the free rows is gone by Y28: 60 % that there is an n\*, and then 40. The grading carries about 40 % of the step, the wall about a sixth of the step to N3. That the family then meets G1: 35 %, because the cells along the flow alone gave +1.1 % on N2 and the wall drifts too. So I expect "none within 700 000 cells" with about 80 %, and as the more useful result the cause.
+
+## Decision rule
+
+**Done** if (a) to (d) are answered by the definitions, R0, A1 and P1 to P5 are met, and `docs/fan-flow.md` carries the result. "None" is an answer. Every run of stages 0 to 3 has to be made; a run that does not settle, or a change of flow, is a result, and the question it leaves open is named: if that is (a), (b) or (c), the item is **partial**. No limit is moved.
+
+One amendment is allowed before stage 4 and only then: if (a) names the grading, the family may take a larger growth on all three meshes, by a rule that uses no result of stage 4. It is committed before P0 and P2.
+
+## Not covered
+
+Validation; another flow, fan or outlet; a changed default mesh recipe, which would be a question to the maintainer with the list of tests it moves; the other directions one at a time (ADR 1423, step 3); limited schemes at the turned periodic faces, whose limiter works on the components of the velocity in fixed axes and may see the seam (rule SV304); the error of the turbulence model; runs in time.
+
+## Open questions
+
+None now. The one question in the size line is the recipe, if (c) finds a mesh.
