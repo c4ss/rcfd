@@ -22,11 +22,11 @@ import { ProjectHome } from './project/ProjectHome';
 import { PaletteHost } from './commands/PaletteHost';
 // F-837: save or discard before a close that would lose case changes (the window's close request included)
 import { CloseGuardHost } from './case/closeGuard';
+import { WINDOW_HASH } from '../shared/windows';
 // F-818: the theme setting, drawn as soon as the main process answers (tokens.css follows the system until then)
 import { initTheme } from './theme/theme';
 // F-890 (G21): the GPU context of 2D canvases, created when the page is first idle and not when the legend first draws
 import { createCanvasContextWhenIdle } from './ui/canvasContext';
-import { WINDOW_HASH } from '../shared/windows';
 
 initTheme();
 

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test windows_f1421 a2_a_fifth_window_is_refused_and_names_the_four
+diff --git a/crates/rcfd-workspace/src/windows.rs b/crates/rcfd-workspace/src/windows.rs
+index 9c96e7721..66c81a463 100644
+--- a/crates/rcfd-workspace/src/windows.rs
++++ b/crates/rcfd-workspace/src/windows.rs
+@@ -24,7 +24,7 @@ pub const FORMAT: &str = "rcfd-window";
+ /// The version of a window file and of a scene.
+ pub const VERSION: u64 = 1;
+ /// Most windows open at a time (F-1421).
+-pub const MAX_OPEN: usize = 4;
++pub const MAX_OPEN: usize = 5;
+ /// Most objects of a scene (ADR 1533 D3).
+ pub const MAX_OBJECTS: usize = 16;
+ /// Longest name of a window or an object, in characters.
