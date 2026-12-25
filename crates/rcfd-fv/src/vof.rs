@@ -147,6 +147,8 @@ pub struct AlphaTransport {
     /// within one step (ADR 0056 addendum). `false` = the conservative form, bit-identical to the plain path.
     pub advective: bool,
     dilation: Option<Vec<f64>>,
+    /// `VofSettings::open_inflow_alpha` and the open boundary faces it acts on.
+    open_inflow: Option<(f64, Vec<bool>)>,
     delta: f64,
 }
 
@@ -163,6 +165,7 @@ impl AlphaTransport {
             slip: None,
             advective: false,
             dilation: None,
+            open_inflow: None,
             delta: 1e-8 / vmean.cbrt(),
         }
     }
@@ -260,7 +263,14 @@ impl AlphaTransport {
         let sf = mesh.face_area_vectors();
         let vol = mesh.cell_volumes();
         let a = self.alpha.values.clone();
-        let bv = self.alpha.boundary_values(&g);
+        let mut bv = self.alpha.boundary_values(&g);
+        if let Some((value, open)) = &self.open_inflow {
+            for (i, b) in bv.iter_mut().enumerate() {
+                if open[i] && phi[n_int + i] < 0.0 {
+                    *b = *value;
+                }
+            }
+        }
         let grad = green_gauss(&g, &a, &bv, 0);
 
         let mut f_low = vec![0.0; n_int];
@@ -573,6 +583,10 @@ pub struct VofSettings {
     /// that point when it changes between the bound and evaporation, and end the band's straight line there (ADR 1498, F-1392).
     /// `false` (the default): such a cell can alternate between the two until the coupling stops at its cap.
     pub cavitation_collapse_chord: bool,
+    /// Fraction of phase 1 in what flows in through an open boundary face, one whose velocity is not fixed and whose condition on
+    /// the phase fraction follows the cell (ADR 1525, F-1416). `None` (the default): the fraction of the cell behind the face, so
+    /// a cavity at an outlet takes in its own vapour and the speed there can run away. A cavitating case takes the liquid.
+    pub open_inflow_alpha: Option<f64>,
 }
 
 impl VofSettings {
@@ -625,6 +639,7 @@ impl VofSettings {
             cavitation_band: CAV_D_REG,
             cavitation_band_law: false,
             cavitation_collapse_chord: false,
+            open_inflow_alpha: None,
         }
     }
 }
@@ -1858,8 +1873,24 @@ impl VofSolver {
             .collect()
     }
 
+    /// The boundary faces that `VofSettings::open_inflow_alpha` acts on: velocity not fixed, phase fraction linked to the cell.
+    fn open_faces(&self) -> Vec<bool> {
+        let g = &self.geom;
+        let fixed_u = pressure_bc_with(g, &self.u, &self.p_rgh, self.settings.oblique_symmetry_flux).fixed_u;
+        let alpha = self.transport.alpha.boundary_coeffs(g);
+        (0..fixed_u.len())
+            .map(|i| !g.empty[g.n_internal + i] && !g.coupled_face[i] && !fixed_u[i] && alpha[i].a != 0.0)
+            .collect()
+    }
+
     /// Advance one time step of size `dt`.
     pub fn step(&mut self, dt: f64) -> Result<VofStepInfo> {
+        if let Some(v) = self.settings.open_inflow_alpha.filter(|v| !(0.0..=1.0).contains(v)) {
+            return Err(Error::InvalidValue {
+                path: "multiphase.open_inflow_alpha".into(),
+                reason: format!("the phase fraction of the inflow must lie in [0, 1], got {v}"),
+            });
+        }
         let g = self.geom.clone();
         let mesh = &g.mesh;
         let n = g.n_cells();
@@ -1881,6 +1912,7 @@ impl VofSolver {
         let t_new = self.time + dt;
         self.update_wave_inlet(t_new);
         let alpha_start = self.transport.alpha.values.clone();
+        self.transport.open_inflow = s.open_inflow_alpha.map(|v| (v, self.open_faces()));
         let ainfo = self.transport.advance(&self.phi, dt)?;
         let mut transfer = if self.settings.mass_transfer.is_some() {
             Some(self.apply_mass_transfer(dt, &alpha_start))

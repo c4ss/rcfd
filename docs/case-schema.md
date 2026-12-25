@@ -3615,6 +3615,10 @@ evaporation until the 60 repetitions are used. In the library `VofSettings::cavi
 1498). It does not make a run stable whose cavity reaches the outlet at a time step that is too large: the venturi of ADR 0056
 was lost with it at 5e-5 s and finished at 2.5e-5 s.
 
+A cavity that reaches an open outlet takes in its own vapour when the flow turns back there, because the phase fraction of
+the inflow is that of the cell behind the face. The light cells are then accelerated without limit. In the library
+`VofSettings::open_inflow_alpha = Some(1.0)` lets liquid (phase 1) in instead (ADR 1525). The default is unchanged.
+
 Run time. For a cavitating venturi set `multiphase.pressure_amg = "off"` (`VofSettings::amg_pressure = false` in the library). The slope of the source makes the multigrid
 hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s
 without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). Without the key a case file
