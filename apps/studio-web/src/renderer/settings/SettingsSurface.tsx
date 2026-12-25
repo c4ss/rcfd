@@ -14,6 +14,7 @@ import { filledCollections, keyCount, search, sectionOf, sections, setCount, set
 import { CollectionBody, GroupBody } from './Groups.js';
 import { KeyRow } from './KeyRow.js';
 import { entryNames, entrySeed, formatValue, valueAt, type CaseModel, type SettingNode } from './schema.js';
+import { ranAwayOf } from '../../shared/ends.js';
 import { recoveryOf, useErrorCatalogue, type CatalogueEntry } from '../help/engine.js';
 import { EngineRecovery } from '../help/Recovery.js';
 
@@ -118,7 +119,8 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
       const answer = s.result as { state?: unknown; error?: unknown; diverged?: unknown };
       const st = answer.state;
       setRunState(typeof st === 'string' ? st : undefined);
-      setDivergedWhy(answer.diverged === true ? `, diverged: ${String(answer.error)}` : '');
+      const { ranAway } = ranAwayOf(answer);
+      setDivergedWhy(answer.diverged === true ? `, diverged: ${String(answer.error)}` : ranAway !== undefined ? `, ran away: ${ranAway}` : '');
     }
   }, [session]);
 
