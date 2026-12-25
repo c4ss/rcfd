@@ -53,7 +53,8 @@ Claude names a new request of yours. The second way is said in every open window
 > Claude moves the camera of window 'wing' again, because it says you asked: "back to the flow"
 
 Read the quote. If you said that, or meant it, press **Seen**. If not, press **Take it back**: the control is yours again, and the
-clock, the selected place and the camera stand where you had them. The line stays until you press one of the two.
+clock, the selected place and the camera stand where you had them. Only a window that Claude has moved on the screen stays where it is
+now. The line stays until you press one of the two.
 
 ## What to count
 

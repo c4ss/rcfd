@@ -89,3 +89,39 @@ ADR 1552 has it, unless a miss says otherwise.
 Whether a sentence leads Claude to the right window (the trial itself). Proof that a request is the person's: that would need the
 words to come from the client's own input, which no tool call carries. A client with a shell or a file tool can do by command
 what the person does by hand; the page says so.
+
+## Addendum 1: results (2026-12-25)
+
+Hosted runs 51805893462 (Ubuntu) and 51805893353 (Windows), both green, of one commit; the planted faults of the engine in run
+51810194170. No limit was changed.
+
+| Check | Limit | Ubuntu | Windows | Result |
+|---|---|---|---|---|
+| T1 the command on a fresh checkout | success, at most 600 s of computing | 12.1 s; 2 min 52 s with the build | 18.1 s; 6 min 30 s with the build | met |
+| T2 the flow | at least 20 snapshots; largest lift inside | 30; step 133 of 300 | the same | met |
+| T3 one body | 1e-12 m | the 280 cells have the same corners, bit for bit | the same | met |
+| T4 the ten steps, by scripted calls and hands | each | pass | pass | met |
+| T5 every way is said | one entry, one line | 6 ways, 6 entries, 6 lines | the same | met |
+| T6 in every open window | 1600 ms | 52, 80, 137 ms | 47, 130, 440 ms | met |
+| T7 stays | after a reload and further calls | stays; gone after Seen | the same | met |
+| T8 one press gives it back | equal | camera, clock and selection equal; the next call is refused | the same | met |
+| T9 the list | as many, same words | 3 of 3 | 3 of 3 | met |
+| T10 no close of a held camera | 1004, same bytes | refused, same bytes | the same | met |
+| T11 existing | pass, none edited | 664 unit tests, 25 e2e tests of the windows, clippy, fmt, types | 663 unit tests, 25 e2e tests | met here; the whole suite is the pull request's to run |
+
+The builds used a cache of compiled packages, so a first build at home takes longer.
+
+**As built, unlike the design.** The person's answer is a command of its own, `rcfd project window-answer <dir> <id> (--seen | --back)`,
+not two flags of `window-control`, whose `<control>` would have had no meaning there.
+
+**Found by the runs and mended.** (1) In run 51802345470 (Windows) the existing check P12 of F-1422 failed: a curve had 12 points where
+its mark stood at the 11th. While a run computes, the clock and the history were read one after the other, and a snapshot stored in
+between was in the curve only, until the next refresh. It came in with ADR 1552. While the clock follows live a curve now ends where
+the clock is. P12 passes since, but the race is rare and no test forces it. (2) The new e2e test waited for the page without a project,
+which a start on a folder shows for a moment or not at all; it no longer waits for that (run 51802344578). (3) The first run of the two
+planted faults of the engine failed for a missing program, not for the fault, and proves nothing; run 51810194170 repeats it with the
+programs built, and with the unchanged code passing first.
+
+**Not proven.** That Claude finds the right window for a sentence: the steps were made by scripted calls. A restart of the Studio with
+an entry open (only a reload was tried). The start with the window opened by the command itself: the test starts the same program with
+the same folder. macOS. A request that the person never made is shown and listed, but nothing finds it except the person.
