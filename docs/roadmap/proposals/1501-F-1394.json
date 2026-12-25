@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1501",
+  "item": "F-1394",
+  "base": "6ac45b036b93898d237841574822f8665a392a4a",
+  "status": "partial",
+  "note": "ADR 1501, 2026-12-25, partial: the steady pressure rise of the small 120 mm fan (rom_reference, design point, short duct, radial_equilibrium_outlet) does not converge, because the air behind the blade has two flows. It fills the duct (static rise 22 to 26 Pa) or runs as a jet at the hub (16 to 17 Pa). On 138168 cells with tvd_minmod both stand on one mesh and the start decides: 22.97 against 16.32 Pa, torque 0.9 percent apart. With upwind that mesh has the jet from either start. On 460323 cells tvd_minmod never settles: from two starts that fill the duct the static rise swings between 20.5 and 24.2 Pa every 94 iterations, the torque by 10 percent; false torque 2 percent. The means are no results of the fan. The outward shift behind the blade from the middle to the finest mesh is found again (41.9 to 45.1 mm). No fourth mesh was run, by the registered table. Missed: two ways to evaluate the sections behind the blade. No validation, no default changed.",
+  "gap": "The flow through the evaluated sections behind the blade misses its 2 percent limit: 22 percent for slabs of whole cells, 5 percent for plane cuts at 65 mm (at most 1.2 percent at 45 and 90 mm, on which the statements rest). Whether the finest mesh keeps the jet at the hub when it starts from it is still being run. There is no steady pressure rise for this fan; which flow stands in time is not known.",
+  "follow_ups": [
+    {
+      "title": "The small 120 mm fan in time: does the flow with the high pressure rise stand, and what is its mean?",
+      "deps": [
+        "F-1394"
+      ],
+      "key": "small-fan-high-pressure-flow-in-time",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run, the time step, the length and the cost included. The case of ADR 1501 (small 120 mm fan, design point, short duct, radial_equilibrium_outlet, tvd_minmod) is run in time on the mesh of 138168 cells from both of its flows, the one that fills the duct and the jet at the hub. A run ends when the means of static rise and torque over the last flow-through times stand still within a registered limit, or at a registered length; then it is said that it does not stand still. For each start it is stated which flow stands at the end, by the mean radius of the flow at 90 mm as in ADR 1501, with mean and range of static rise, total rise and torque. If both starts end in one flow, its mean static rise is given with the change at half the time step, limit registered; if not, both are given and it is said that the case has no single pressure rise. The run on 460323 cells follows only if its cost is estimated first and the coarser mesh gives one flow. The page on fan flow gets the result. No validation: no measured data of this fan exist."
+    }
+  ]
+}

@@ -61,6 +61,9 @@ const playSpeeds = new Map<string, PlaySpeed>();
 /** How soon a running run's store is opened again after the last open answered (Follow live sees new snapshots). */
 export const LIVE_STORE_MS = 250;
 
+/** ADR 1545: numbers the reads below: the canvas can hold two workspaces of one run, and each cancels only its own. */
+let storeReads = 0;
+
 /**
  * The store of a run: opened again whenever the runner reports a new step of an active run (a live store grows), and
  * while the run is running every LIVE_STORE_MS after the last open answered (the run list is read once a second).
@@ -75,7 +78,7 @@ function useStore(folder: string, row: RunRow | null): { ref: StoreRef | null; i
     if (!row || !ref || row.state === 'queued') return;
     let alive = true;
     let again: ReturnType<typeof setTimeout> | undefined;
-    const tag = `ws-store-${row.id}-${live}-${tick}`;
+    const tag = `ws-store-${++storeReads}`;
     void openStore(ref, { tag }).then((r) => {
       if (!alive) return;
       setGot((g) => {

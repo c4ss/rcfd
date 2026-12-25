@@ -355,3 +355,194 @@ Status: partial.
 > Missing: a hosted run per system whose Playwright step passes on the first attempt so that the step runs (ubuntu-24.04: quiet-f995.spec.ts:371 fails in 13 of 13 jobs, F-1239); the script's exit 0 on a hosted ubuntu-24.04 report and on a report of a run without a failed test, which needs the report kept from a passing job (proposed commit 6ac861c7e); the maintainer's decision on proposed commit 2208a400c (the step does not refuse a list entry that names no test).
 
 No follow-up item: what is missing waits on F-1239 and on the two answers.
+
+## Addendum 3 (2026-12-25): registration of the checks on the corrected step
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the lead's task of 2026-12-25, under
+[the rules](../process/agent-rules.md), version 8. Committed before any check below is run. Base: main at 822c7a85e.
+Every limit is one of the acceptance of F-1240; none is changed.
+
+### Who decided questions 1 and 2
+
+Both are answered, and the answer is on record in another file: ADR 1235, "Answers of the maintainer", 2026-12-20, says
+that "the two changes proposed by ADR 1245 (F-1240) are taken", and names 2208a400c and 6ac861c7e. That text came with
+commit fe5aa1ac3 (2026-12-20 15:36 UTC), two minutes after the merge of the two commits into batch 12 (285208e02); the
+batch came to main with b0315c96d. This ADR did not point there, so the gap of F-1240 says that it records no answer.
+Git shows no other record. The two commits still carry the word PROPOSED in their titles.
+
+### What is known before the run
+
+CI run 51731589224 (push to main at b9fa0f9fc, 2026-12-25) is green. Its two `studio-web` jobs are at attempt 1, and in
+both the Playwright step and the step "no test skipped but the registered ones" have the conclusion success: jobs
+159922460264 (ubuntu-24.04) and 159922460137 (windows-latest). The reports' own counts were read: 1105 passed, 22
+skipped, 0 failed, 0 flaky on ubuntu-24.04; 1099, 28, 0 and 0 on windows-latest. So T1 and T4 are expected to be met.
+The names and reasons of the skips, and all of T3, were not read or run before this text.
+
+The reports are U (ubuntu-24.04) and W (windows-latest), `playwright-results.json` of the two artifacts of that run
+(kept until 2027-01-01). SHA-256: U b20487961728164691e5fd7104478102762e025e71d6f4a4b489b509a81a7ce6, W
+820f1e2ae50a1ebba3d68420f4e814dca681af800cacff23f42aca5c1b8703da.
+
+### Checks
+
+They run in one hosted job on a gate branch that is never merged: it downloads the two artifacts, cuts the script and
+the two lists out of `ci.yml`, and runs the script under Node 22.19.0. The classes are given by a script of its own, as
+in the design above; "did not run" is a class outside the three.
+
+| Row | Check | Limit (the acceptance's) | Estimate | Kind |
+|---|---|---|---|---|
+| T0 | script and both lists in `ci.yml` at b9fa0f9fc, at 2208a400c and at the base; SHA-256 of both reports | byte-equal in all three; as above | met | code verification |
+| T1 | clause 1: the script on U and on W | exit 0, 2 of 2, output quoted | met | code verification |
+| T2 | clause 2: the table of every skipped test of U and W with file, line, project, reason, class | rows equal to the report's skipped count (22 and 28); classes allowed list, premise not met and ADR record only; 0 others | met | code verification |
+| T3a | clause 3: one unlisted skip with no reason | exit 1 and a line naming it, on U and W | met | code verification |
+| T3b | the same with a reason that only resembles an ADR number: `ADR 12`, `see ADR 1234` | exit 1 and a line naming it, 4 of 4 | met | code verification |
+| T3c | S3c again, on the corrected step: the listed `e2e/canvas-f1146.spec.ts:177` taken out of the report; the list given the entry `e2e/f1240-gone.spec.ts:1` | exit 1 and a line naming the entry, 4 of 4 | met | code verification |
+| T3d | the premise entry `e2e/workspace-first-open.spec.ts:59` skipped with the reason `no WebGPU adapter` | exit 1 and a line naming it, on U and W | met | code verification |
+| T4 | clause 4: the step in run 51731589224 | conclusion success, attempt 1, on both systems | met | code verification |
+| T5 | clause 5: the 9 entries against the table S5 of Addendum 2 | the same 9 entries; the ADR named there names the spec file, 9 of 9 | met | code verification |
+| T6 | `process_report.py --check`; `roadmap_proposals.py check`; the diff of the branch | pass; pass; this ADR, the proposal and the index only | met | unchanged default output |
+
+Controls of the checks: with `|| bad.length > 0` taken out of the script T3a must give exit 0; with
+`|| stale.length > 0` taken out T3c must give exit 0 in both forms. A control that does not is a miss. No mutation patch
+is committed, for the reason registered above. Observations with no limit: a listed test that passes instead of being
+skipped; the premise entry taken out of the report; T1 on the reports of the newer green run 51749262270.
+
+Decision: **done** if T0 to T6 and the controls are met, otherwise partial with the miss named. How S3c's miss of
+2026-12-20 is read: it was measured on the step before 2208a400c; the acceptance leaves the item partial until the
+needed change is decided, and it is decided. The miss stays on record in Addendum 2.
+
+Not covered: whether a reason that begins with an ADR number is true; the later runs of main; F-1239.
+
+
+## Addendum 4 (2026-12-25): results on the corrected step
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). One hosted run, 51767506865 (ubuntu-24.04, Node 22.19.0), on a gate
+branch at the registration commit; the branch is deleted. It was run once and nothing was changed after it.
+
+| Row | Measured | Met |
+|---|---|---|
+| T0 | script (2627 bytes) and both lists equal at b9fa0f9fc, 2208a400c and 822c7a85e; both SHA-256 as registered | yes |
+| T1 | exit 0 on U and on W, 1127 tests each, 0 refused; output below | yes, 2 of 2 |
+| T2 | U 22 rows = 8 A + 14 R; W 28 rows = 8 A + 1 P + 19 R; the reports count 22 and 28; no other class | yes |
+| T3a | exit 1, `skipped: e2e/f1240-added.spec.ts:1 [electron] F-1240 added skip`, on U and W | yes, 2 of 2 |
+| T3b | exit 1 and the same line, both reasons, on U and W | yes, 4 of 4 |
+| T3c | exit 1, on U and W: `listed, but no such skipped test in the report: e2e/canvas-f1146.spec.ts:177`, and the same line with `e2e/f1240-gone.spec.ts:1` | yes, 4 of 4 |
+| T3d | exit 1 and a `skipped: e2e/workspace-first-open.spec.ts:59` line, on U and W | yes, 2 of 2 |
+| T4 | jobs 159922460264 and 159922460137: attempt 1, the Playwright step and this step both success | yes, 2 of 2 |
+| T5 | the same 9 entries; the ADR of each names its spec | yes, 9 of 9 |
+| T6 | `process_report.py --check` and `roadmap_proposals.py check` pass; the branch changes this ADR, the proposal and the index | yes |
+
+Controls: without `|| bad.length > 0` T3a gives exit 0, without `|| stale.length > 0` both forms of T3c give exit 0, on
+U and on W. Observations: a listed test that passes, and a premise entry whose test is gone, are each refused with exit 1
+and named. On the reports of the newer green run 51749262270 (71d818522, 1131 tests, 22 and 28 skipped) the script
+gives exit 0 on both systems.
+
+### The script's output
+
+U, ubuntu-24.04 (exit 0):
+
+```
+1127 tests in the report, 0 skipped and not in the registered list
+skipped, registered record: unit/quiet-f995.spec.ts:110 [unit] ADR 1056: known miss, 15 files and 25 calls against 0
+skipped, registered record: e2e/canvas-f986-a1.spec.ts:189 [electron] ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts
+skipped, registered record: e2e/canvas-f986-a1.spec.ts:222 [electron] ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts
+skipped, registered record: e2e/canvas-f986-a1.spec.ts:329 [electron] ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts
+skipped, registered record: e2e/canvas-f986.spec.ts:184 [electron] ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts
+skipped, registered record: e2e/canvas-f986.spec.ts:217 [electron] ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts
+skipped, registered record: e2e/canvas-f986.spec.ts:324 [electron] ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts
+skipped, registered record: e2e/close-question-f1385.spec.ts:437 [electron] ADR 1485: it opens a dialog on the screen; run with RCFD_TEST_SYSTEM_DIALOG=1
+skipped, registered record: e2e/quiet-f1153.spec.ts:314 [electron] ADR 1058: known miss, E2 32 findings against 0
+skipped, registered record: e2e/quiet-f1153.spec.ts:321 [electron] ADR 1058 amendment 1: the record of E2o, replaced by E2o_a1
+skipped, registered record: e2e/quiet-f1153.spec.ts:329 [electron] ADR 1058: known miss, E2o_a1 9 findings against 0
+skipped, registered record: e2e/quiet-f995.spec.ts:244 [electron] ADR 1056 amendment 1: the record of E0, replaced by E0a
+skipped, registered record: e2e/quiet-f995.spec.ts:398 [electron] ADR 1056: known miss, E0a ink control 0.104, E1 21 findings, E2 33 findings, against the limits
+skipped, registered record: e2e/reason-f273.spec.ts:235 [electron] ADR 0837 amendment 1: the defective set-up of A4 and A5; see reason-f273-a1.spec.ts
+```
+
+W, windows-latest (exit 0):
+
+```
+1127 tests in the report, 0 skipped and not in the registered list
+skipped, premise not met: e2e/workspace-first-open.spec.ts:59 [electron] premise not met: no WebGPU adapter in this window’s GPU process (a machine without a GPU); the GPU process cannot be held (ADR 0818 amendment 3, ADR 0787)
+skipped, registered record: unit/core-dump-f1402.spec.ts:45 [unit] ADR 1514: only Linux has /proc and is asked
+skipped, registered record: unit/quiet-f995.spec.ts:110 [unit] ADR 1056: known miss, 15 files and 25 calls against 0
+skipped, registered record: e2e/canvas-f986-a1.spec.ts:189 [electron] ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts
+skipped, registered record: e2e/canvas-f986-a1.spec.ts:222 [electron] ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts
+skipped, registered record: e2e/canvas-f986-a1.spec.ts:329 [electron] ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts
+skipped, registered record: e2e/canvas-f986.spec.ts:184 [electron] ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts
+skipped, registered record: e2e/canvas-f986.spec.ts:217 [electron] ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts
+skipped, registered record: e2e/canvas-f986.spec.ts:324 [electron] ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts
+skipped, registered record: e2e/close-question-f1385.spec.ts:437 [electron] ADR 1485: it opens a dialog on the screen; run with RCFD_TEST_SYSTEM_DIALOG=1
+skipped, registered record: e2e/crash-notice-f1402.spec.ts:172 [electron] ADR 1514: this system writes no core dump that holds a crashed process
+skipped, registered record: e2e/crash-notice-f1402.spec.ts:194 [electron] ADR 1514: this system writes no core dump that holds a crashed process
+skipped, registered record: e2e/crash-notice-f1402.spec.ts:217 [electron] ADR 1514: this system writes no core dump that holds a crashed process
+skipped, registered record: e2e/crash-notice-f1402.spec.ts:245 [electron] ADR 1514: a process is held by SIGSTOP, which this system has not
+skipped, registered record: e2e/quiet-f1153.spec.ts:314 [electron] ADR 1058: known miss, E2 32 findings against 0
+skipped, registered record: e2e/quiet-f1153.spec.ts:321 [electron] ADR 1058 amendment 1: the record of E2o, replaced by E2o_a1
+skipped, registered record: e2e/quiet-f1153.spec.ts:329 [electron] ADR 1058: known miss, E2o_a1 9 findings against 0
+skipped, registered record: e2e/quiet-f995.spec.ts:244 [electron] ADR 1056 amendment 1: the record of E0, replaced by E0a
+skipped, registered record: e2e/quiet-f995.spec.ts:398 [electron] ADR 1056: known miss, E0a ink control 0.104, E1 21 findings, E2 33 findings, against the limits
+skipped, registered record: e2e/reason-f273.spec.ts:235 [electron] ADR 0837 amendment 1: the defective set-up of A4 and A5; see reason-f273-a1.spec.ts
+```
+
+### Every skipped test of both reports
+
+Under `apps/studio-web/tests/`. A: allowed list. P: premise not met. R: ADR record. "-": the test ran in that report.
+
+| Test | Project | Reason in the report | U | W |
+|---|---|---|---|---|
+| `e2e/canvas-f1146.spec.ts:177` | electron | none given (ADR 1043 amendment 2) | A | A |
+| `e2e/canvas-f979.spec.ts:162` | electron | ADR 0807 amendment 1: the defective set-up of E1 (no factor); see canvas-f979-a1.spec.ts | A | A |
+| `e2e/canvas-f979.spec.ts:175` | electron | ADR 0807 amendment 1: the defective set-up of E1 (no factor); see canvas-f979-a1.spec.ts | A | A |
+| `e2e/canvas-f979.spec.ts:208` | electron | ADR 0807 amendment 1: the defective set-up of E1 (no factor); see canvas-f979-a1.spec.ts | A | A |
+| `e2e/canvas-f979.spec.ts:244` | electron | ADR 0807 amendment 1: the defective set-up of E1 (no factor); see canvas-f979-a1.spec.ts | A | A |
+| `e2e/canvas-f986-a1.spec.ts:189` | electron | ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts | R | R |
+| `e2e/canvas-f986-a1.spec.ts:222` | electron | ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts | R | R |
+| `e2e/canvas-f986-a1.spec.ts:329` | electron | ADR 0859 amendment 2: the set-up of E7 whose samples can miss the last snapshot; see canvas-f986-a2.spec.ts | R | R |
+| `e2e/canvas-f986.spec.ts:184` | electron | ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts | R | R |
+| `e2e/canvas-f986.spec.ts:217` | electron | ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts | R | R |
+| `e2e/canvas-f986.spec.ts:324` | electron | ADR 0859 amendment 1: the defective set-up of the plot count (read_residuals over the size budget); see canvas-f986-a1.spec.ts | R | R |
+| `e2e/close-question-f1385.spec.ts:437` | electron | ADR 1485: it opens a dialog on the screen; run with RCFD_TEST_SYSTEM_DIALOG=1 | R | R |
+| `e2e/crash-notice-f1402.spec.ts:172` | electron | ADR 1514: this system writes no core dump that holds a crashed process | - | R |
+| `e2e/crash-notice-f1402.spec.ts:194` | electron | ADR 1514: this system writes no core dump that holds a crashed process | - | R |
+| `e2e/crash-notice-f1402.spec.ts:217` | electron | ADR 1514: this system writes no core dump that holds a crashed process | - | R |
+| `e2e/crash-notice-f1402.spec.ts:245` | electron | ADR 1514: a process is held by SIGSTOP, which this system has not | - | R |
+| `e2e/export-fonts-f994.spec.ts:253` | electron | none given (ADR 1037 amendment 2) | A | A |
+| `e2e/provenance-f828.spec.ts:288` | electron | ADR 0818 amendment 3: the record of the scan that counts the renderer fallback label as a number; see the corrected test after it | A | A |
+| `e2e/quiet-f1153.spec.ts:314` | electron | ADR 1058: known miss, E2 32 findings against 0 | R | R |
+| `e2e/quiet-f1153.spec.ts:321` | electron | ADR 1058 amendment 1: the record of E2o, replaced by E2o_a1 | R | R |
+| `e2e/quiet-f1153.spec.ts:329` | electron | ADR 1058: known miss, E2o_a1 9 findings against 0 | R | R |
+| `e2e/quiet-f995.spec.ts:244` | electron | ADR 1056 amendment 1: the record of E0, replaced by E0a | R | R |
+| `e2e/quiet-f995.spec.ts:398` | electron | ADR 1056: known miss, E0a ink control 0.104, E1 21 findings, E2 33 findings, against the limits | R | R |
+| `e2e/reason-f273.spec.ts:235` | electron | ADR 0837 amendment 1: the defective set-up of A4 and A5; see reason-f273-a1.spec.ts | R | R |
+| `e2e/workspace-first-open.spec.ts:59` | electron | premise not met: no WebGPU adapter in this window’s GPU process (a machine without a GPU); the GPU process cannot be held (ADR 0818 amendment 3, ADR 0787) | - | P |
+| `e2e/workspace.spec.ts:389` | electron | ADR 0818: the record of the race of reading the line and the count apart; see the corrected test after it | A | A |
+| `unit/core-dump-f1402.spec.ts:45` | unit | ADR 1514: only Linux has /proc and is asked | - | R |
+| `unit/quiet-f995.spec.ts:110` | unit | ADR 1056: known miss, 15 files and 25 calls against 0 | R | R |
+| Sum | | | 22 | 28 |
+
+### Found besides
+
+- Addendum 2 said that no conditional skip has a reason that begins with an ADR number. That is no longer so. Six tests
+  of ADR 1514 and ADR 1485 skip by the system or by a variable, and count as records. Five of them run on
+  ubuntu-24.04; `e2e/close-question-f1385.spec.ts:437` runs in neither job.
+- Neither of those two ADRs names the spec files. ADR 1514 says that D1, D3 and D5 skip on Windows, and ADR 1485 says it
+  of Q9; the skips of D4a (`crash-notice-f1402.spec.ts:217`) and of the time of one reading
+  (`core-dump-f1402.spec.ts:45`) are not written in ADR 1514. The step reads only the form of a reason.
+
+Clause 5 asks for an ADR for the entries of the allowed list only, so neither point touches a limit.
+
+Deviation: no mutation patch is committed (registered). Existing tests, goldens and mutation patches edited: none.
+`ci.yml` changed: no.
+
+Size (actual): done; 1; 0; 0; about 150000
+
+Decision by the registered rule: **done**. The misses of 2026-12-20 (S1, S2, S3c and S4) stay on record in Addendum 2;
+they were measured on the step before 2208a400c and on runs with failed tests.
+
+### Open questions for the maintainer
+
+None. Questions 1 and 2 above were answered on 2026-12-20 (ADR 1235).
+
+### For the lead: roadmap entries
+
+> F-1240 is `done`: `docs/roadmap/proposals/1245-F-1240.json`, which replaces the applied proposal of 2026-12-20.

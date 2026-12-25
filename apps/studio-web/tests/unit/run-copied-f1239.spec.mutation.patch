@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/run-copied-f1239.spec.ts --project=unit
+diff --git a/apps/studio-web/src/main/project/session.ts b/apps/studio-web/src/main/project/session.ts
+index 5da28bf0f..353ccbd0a 100644
+--- a/apps/studio-web/src/main/project/session.ts
++++ b/apps/studio-web/src/main/project/session.ts
+@@ -539,7 +539,7 @@ export class ProjectSession {
+   private unreadRunsChanged(): boolean {
+     const now = new Map<string, string>();
+     for (const { path } of this.view.skippedRuns) now.set(path, RUN_FILES.map((f) => fileMark(join(this.folder, path, f))).join(' '));
+-    const changed = [...now].some(([path, mark]) => this.unreadRuns.get(path) !== mark);
++    const changed = false;
+     this.unreadRuns = now;
+     return changed;
+   }
