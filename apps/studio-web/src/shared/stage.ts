@@ -1,0 +1,116 @@
+// F-1423 (ADR 1552): the one clock of the named windows, the place selected in them and the controls the person holds, as
+// the engine's `list_windows` gives them (`stage`), and what the person does to them by hand. The engine owns all of it
+// (.rcfd/stage.json). Shared by the renderer, the main process and the tests: no Node or DOM types.
+import { RUN_ID } from './run.js';
+
+/** A stored moment of a run. */
+export interface Moment {
+  readonly snapshot: number;
+  readonly step: number;
+  readonly time: number;
+}
+
+/** Where the clock stands; `run` and the rest are absent while no window shows a run. */
+export interface StageClock extends Partial<Moment> {
+  readonly mode: 'live' | 'held' | 'playing';
+  readonly run?: string;
+  readonly snapshots?: number;
+  /** What tells the snapshots apart: the time, or the step of a steady run. */
+  readonly x?: 'time' | 'step';
+  /** While it plays: the ms until the next snapshot is due. */
+  readonly next_ms?: number;
+  /** Snapshots a second. */
+  readonly rate?: number;
+  readonly loop?: boolean;
+  /** What was asked for when it is no stored moment, and the two it lies between. */
+  readonly asked?: { readonly time?: number; readonly step?: number };
+  readonly between?: readonly [Moment, Moment];
+}
+
+/** The place selected in a window. */
+export interface StagePlace {
+  readonly window: string;
+  readonly run: string;
+  readonly point: readonly [number, number, number];
+  readonly cell?: number;
+  readonly field?: string | null;
+  readonly extreme?: 'max' | 'min';
+  readonly object?: string;
+  readonly probe?: string;
+  readonly value?: number | null;
+  readonly unit?: string;
+  readonly snapshot?: number;
+  readonly snapshots?: number;
+  readonly step?: number;
+  readonly time?: number;
+  readonly state?: string | null;
+  readonly error?: string;
+}
+
+type Hold = { readonly since: string };
+
+export interface StageState {
+  readonly clock: StageClock;
+  readonly held: { readonly clock?: Hold; readonly selection?: Hold; readonly camera?: Readonly<Record<string, Hold>>; readonly window?: Readonly<Record<string, Hold>> };
+  readonly selection?: StagePlace;
+}
+
+/** The stage as the project session last read it: state number `n`; the windows show it once `shown` has come to it. */
+export interface Stage extends StageState {
+  readonly n: number;
+  readonly shown: number;
+}
+
+export type Control = 'camera' | 'clock' | 'selection' | 'window';
+
+/** Whether the person holds anything that "Follow Claude" in window `name` gives back. */
+export const holds = (s: StageState | undefined, name: string): boolean => !!s && !!(s.held.clock || s.held.selection || s.held.camera?.[name] || s.held.window?.[name]);
+
+/** What a window's page asks for: the person's hand on a control, or that it is ready to show state `n`. */
+export type StageCommand =
+  | { readonly what: 'ready'; readonly n: number }
+  | { readonly what: 'seek'; readonly run: string; readonly snapshot: number }
+  | { readonly what: 'play'; readonly run: string; readonly rate: number; readonly loop: boolean }
+  | { readonly what: 'live'; readonly run: string }
+  | { readonly what: 'select'; readonly at: readonly [number, number, number] }
+  | { readonly what: 'take'; readonly control: 'camera' | 'window' }
+  | { readonly what: 'give'; readonly control: 'camera' | 'all' };
+
+const whole = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const isRun = (v: unknown): v is string => typeof v === 'string' && RUN_ID.test(v);
+
+const SHAPES: Readonly<Record<StageCommand['what'], Readonly<Record<string, (v: unknown) => boolean>>>> = {
+  ready: { n: whole },
+  seek: { run: isRun, snapshot: whole },
+  play: { run: isRun, rate: (v) => typeof v === 'number' && v > 0 && v <= 1000, loop: (v) => typeof v === 'boolean' },
+  live: { run: isRun },
+  select: { at: (v) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) },
+  take: { control: (v) => v === 'camera' || v === 'window' },
+  give: { control: (v) => v === 'camera' || v === 'all' },
+};
+
+/** A command from a page, or null when it is none. */
+export function stageCommand(raw: unknown): StageCommand | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const o = raw as Record<string, unknown>;
+  const shape = typeof o['what'] === 'string' && Object.hasOwn(SHAPES, o['what']) ? SHAPES[o['what'] as StageCommand['what']] : null;
+  if (!shape || Object.keys(o).sort().join() !== ['what', ...Object.keys(shape)].sort().join()) return null;
+  return Object.entries(shape).every(([k, ok]) => ok(o[k])) ? (o as unknown as StageCommand) : null;
+}
+
+/** The engine's command for what the person did in window `name` of the project `folder`. */
+export function stageArgv(folder: string, name: string, c: Exclude<StageCommand, { what: 'ready' }>): string[] {
+  const play = (...more: string[]) => ['window-play', folder, '--by-hand', ...more];
+  switch (c.what) {
+    case 'seek':
+      return ['window-seek', folder, '--by-hand', '--run', c.run, '--to', JSON.stringify({ snapshot: c.snapshot })];
+    case 'select':
+      return ['window-seek', folder, '--by-hand', '--window', name, '--to', JSON.stringify({ at: c.at })];
+    case 'play':
+      return play('--run', c.run, '--speed', String(c.rate), '--loop', c.loop ? 'on' : 'off');
+    case 'live':
+      return play('--run', c.run, '--do', 'live');
+    default:
+      return ['window-control', folder, c.control, '--window', name, `--${c.what}`];
+  }
+}

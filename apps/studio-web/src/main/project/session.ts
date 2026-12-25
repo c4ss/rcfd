@@ -45,7 +45,9 @@ import { entriesOf, type Names } from './listing.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
-import { shownRuns, WINDOW_ENTRY, type SceneWindow, type SceneWindows } from '../../shared/windows.js';
+import type { StageState } from '../../shared/stage.js';
+import { shownRuns, WINDOW_ENTRY, type SceneWindow, type SceneWindows, type WindowOutcome } from '../../shared/windows.js';
+import { Together } from './together.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
 export const MAX_PAGES = 20;
@@ -289,6 +291,15 @@ export class ProjectSession {
   /** F-848: the remote runs' link state (null: not followed). */
   private readonly sites: RunSitesLike | null;
   view: ProjectView;
+  /** F-1423 (ADR 1552 D6): the windows change together. */
+  readonly together = new Together(() => this.shownNow());
+  /** The last read of the windows, which the next one waits for. */
+  private windowsRead: Promise<void> = Promise.resolve();
+  /** A run has grown while the windows waited for one another. */
+  private windowsAgain = false;
+  /** The next snapshot of a replay. */
+  private tick: NodeJS.Timeout | null = null;
+  private due = 0;
 
   private constructor(
     readonly folder: string,
@@ -411,7 +422,7 @@ export class ProjectSession {
         if (fresh.some((e) => e.kind === VIEW_SHOWN) || canvasReadsAgain(this.view.canvas, fresh)) await this.readCanvas(false);
         // F-1421: the windows too, before the lists
         const windows = fresh.filter((e) => e.kind.startsWith(WINDOW_ENTRY));
-        if (windows.length > 0) await this.readWindows(windows.findLast((e) => e.kind === 'window_opened'));
+        if (windows.length > 0) await this.readWindows(windows.findLast((e) => e.kind === 'window_opened'), 'now');
         this.set({ changes: [...fresh.reverse(), ...this.view.changes].slice(0, MAX_CHANGES) });
         await this.refresh();
       } else if (this.hasActiveRun() && Date.now() - this.runsReadAt >= this.runPollMs) {
@@ -500,34 +511,95 @@ export class ProjectSession {
 
   /**
    * F-1421 (ADR 1533 D8): `list_windows` into the view's `sceneWindows`; `opened`, the feed's last `open_window`, brings
-   * its window to the front. A failed read keeps the windows as last read and says why.
+   * its window to the front. A failed read keeps the windows as last read and says why. F-1423: one read after the other;
+   * `why`: a run has grown (this waits until the windows show the state before), a command (now), or a replay's next snapshot.
    */
-  async readWindows(opened?: ChangeEntry): Promise<void> {
+  readWindows(opened?: ChangeEntry, why: 'grown' | 'now' | 'tick' = 'grown'): Promise<void> {
+    if (why === 'grown' && this.together.waiting) {
+      this.windowsAgain = true;
+      return Promise.resolve();
+    }
+    this.windowsRead = this.windowsRead.then(() => this.readWindowsNow(opened, why === 'tick'));
+    return this.windowsRead;
+  }
+
+  private async readWindowsNow(opened: ChangeEntry | undefined, tick: boolean): Promise<void> {
+    if (this.closed) return;
     const server = this.server;
     const before = this.view.sceneWindows;
     const name = opened?.path?.split('/').pop()?.replace(/\.json$/, '');
     const raised: SceneWindows['raised'] = opened && name ? { n: opened.n, name } : (before?.raised ?? null);
     try {
       const r = (await server.call('list_windows')) as Record<string, unknown>;
+      const at = performance.now();
       if (this.closed || server !== this.server) return;
-      const windows = await this.readCurves(server, Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : []);
+      const state = r['stage'] as StageState | undefined;
+      const windows = await this.readCurves(server, Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [], state, tick);
       if (this.closed || server !== this.server) return;
-      this.set({ sceneWindows: { windows, raised, error: null } });
+      const sceneWindows = { windows, raised, error: null };
+      if (!state) return this.set({ sceneWindows });
+      this.together.next(windows.filter((w) => w.open).map((w) => w.name));
+      this.due = at + (state.clock.next_ms ?? 0);
+      this.set({ sceneWindows, stage: { ...state, n: this.together.n, shown: this.together.shown } });
+      this.goOn();
     } catch (e) {
       if (!this.closed && server === this.server) this.set({ sceneWindows: { windows: before?.windows ?? [], raised, error: message(e) } });
     }
   }
 
+  /** F-1423: all windows are ready for the last state. */
+  private shownNow(): void {
+    const s = this.view.stage;
+    if (this.closed || !s) return;
+    this.set({ stage: { ...s, shown: this.together.shown } });
+    this.goOn();
+  }
+
+  /** F-1423: what comes after a state that is shown: the next snapshot of a replay when it is due, or what a run has stored. */
+  private goOn(): void {
+    if (this.tick) clearTimeout(this.tick);
+    this.tick = null;
+    if (this.together.waiting) return;
+    if (this.windowsAgain) {
+      this.windowsAgain = false;
+      void this.readWindows();
+    } else if (this.view.stage?.clock.next_ms !== undefined) {
+      this.tick = setTimeout(() => void this.readWindows(undefined, 'tick'), Math.max(0, this.due - performance.now()));
+    }
+  }
+
+  /** F-1423 (ADR 1552 D7): a command of the person's; with `clock` no window shows a further state until the engine has it. */
+  async byHand(clock: boolean, command: () => Promise<WindowOutcome>): Promise<WindowOutcome> {
+    if (clock) {
+      this.together.hold();
+      if (this.tick) clearTimeout(this.tick);
+      this.tick = null;
+    }
+    const r = await command().finally(() => clock && this.together.release());
+    await this.readWindows(undefined, 'now');
+    return r;
+  }
+
   /**
    * F-1422 (ADR 1543 D5): the windows with the histories of the probes that the open windows of curves show. The probes of
-   * the scene are those of the same answer, so that a mark and the end of its curve are of one snapshot.
+   * the scene are those of the same answer, so that a mark and the end of its curve are of one snapshot. F-1423: when the
+   * clock does not follow live the values are those of `list_windows`, and a replay reads no history again.
    */
-  private async readCurves(server: ProjectServerLike, windows: SceneWindow[]): Promise<SceneWindow[]> {
+  private async readCurves(server: ProjectServerLike, windows: SceneWindow[], stage: StageState | undefined, tick: boolean): Promise<SceneWindow[]> {
+    const live = !stage || stage.clock.mode === 'live';
     const probes = new Map<string, SceneWindow['probes']>();
     for (const w of windows) {
       if (!w.open || !w.curve || probes.has(w.curve.of)) continue;
-      const r = (await server.call('sample_field', { window: w.curve.of, history: true, max_points: 2000 })) as { probes?: SceneWindow['probes'] };
-      probes.set(w.curve.of, r.probes ?? {});
+      const of = w.curve.of;
+      const now = windows.find((o) => o.name === of)?.probes ?? {};
+      const last = this.view.sceneWindows?.windows.find((o) => o.name === w.name)?.curves;
+      if (tick && !live && last && Object.keys(now).every((n) => last[n])) {
+        probes.set(of, Object.fromEntries(Object.entries(now).map(([n, p]) => [n, { ...p, history: last[n]!.history }])));
+        continue;
+      }
+      const r = (await server.call('sample_field', { window: of, history: true, max_points: 2000 })) as { probes?: SceneWindow['probes'] };
+      const read = r.probes ?? {};
+      probes.set(of, live ? read : Object.fromEntries(Object.entries(now).map(([n, p]) => [n, { ...p, history: read[n]?.history }])));
     }
     return probes.size === 0 ? windows : windows.map((w) => ({ ...w, ...(probes.has(w.name) ? { probes: probes.get(w.name) } : {}), ...(w.open && w.curve ? { curves: probes.get(w.curve.of) } : {}) }));
   }
@@ -722,6 +794,8 @@ export class ProjectSession {
   async close(): Promise<void> {
     this.closed = true;
     this.stopTimer();
+    this.together.stop();
+    if (this.tick) clearTimeout(this.tick);
     for (const t of this.slowTimers) clearTimeout(t);
     this.slowTimers.clear();
     await Promise.all([this.server.close(), this.control?.close()]);

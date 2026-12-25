@@ -84,3 +84,28 @@
   padding-right: calc(2 * var(--space-xxl));
   overflow: auto;
 }
+/* F-1423: the place selected, and the clock under the picture or the plots. */
+.sc-dot--place {
+  border-radius: 50%;
+}
+.sc-label:empty {
+  display: none;
+}
+.sc-clock {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
+  border-top: var(--line-rule);
+}
+.sc-slider {
+  flex: 1 1 140px;
+}
+.sc-between {
+  margin-left: var(--space-md);
+}
+.sc-clock > .rc-confirm {
+  flex-basis: 100%;
+}

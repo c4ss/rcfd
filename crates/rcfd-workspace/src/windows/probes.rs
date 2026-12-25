@@ -137,7 +137,7 @@ impl Workspace {
     /// The snapshot that is shown of `run` now, by the clock of the windows (F-1423, [`Workspace::shown_at`]); while it
     /// follows live, the one of [`Workspace::shown_snapshot`].
     fn shown_now(&self, run: &str) -> Option<usize> {
-        let m = self.window_files().and_then(|f| self.moment(&open_ones(&f)));
+        let m = self.window_files().and_then(|f| self.moment(&f));
         m.map_or_else(|_| self.shown_snapshot(run), |m| self.shown_at(&m, run))
     }
 

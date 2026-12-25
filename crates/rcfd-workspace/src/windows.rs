@@ -863,7 +863,7 @@ impl Workspace {
                 Err(e) => drop(list.insert(n, json!({"name": n, "open": false, "error": e.message}))),
             }
         }
-        let moment = self.moment(&open_ones(&files))?;
+        let moment = self.moment(&files)?;
         self.bring_up_to_now(&mut good, &moment);
         for (n, b) in &files {
             if let Some(mut o) = good.remove(n) {

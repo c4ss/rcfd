@@ -1,11 +1,14 @@
 // F-1422 (ADR 1543 D3, D6): the window of the curves of a scene's probes: one plot for each field, one line for each
 // probe, as far as the run has computed. It draws what the project state brings and asks for nothing.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ProjectView } from '../../shared/project.js';
+import type { StageClock } from '../../shared/stage.js';
 import type { SceneWindow } from '../../shared/windows.js';
 import '../plots/plots.css';
 import { Swatch, xCaptionOf } from '../plots/parts.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
 import { SlotException, SlotUnit } from '../ui/slots.js';
+import { ClockBar, useShown } from './Clock.js';
 import { Curves, type CurveGroup } from './curves.js';
 import { ProbeValue, usePin } from './Probe.js';
 import './scene.css';
@@ -14,7 +17,7 @@ import './scene.css';
 const AROUND = 96;
 const LEGEND = 24;
 
-function Plot({ group, version, height }: { readonly group: CurveGroup; readonly version: number; readonly height: number }) {
+function Plot({ group, version, height, clock }: { readonly group: CurveGroup; readonly version: number; readonly height: number; readonly clock: StageClock | undefined }) {
   // the plot keeps a line by the identity of its data, so a new map with the same lines draws nothing again
   const series = useMemo(() => new Map(group.curves.map((c) => [c.name, { data: c.data, style: c.style }])), [group]);
   return (
@@ -25,7 +28,7 @@ function Plot({ group, version, height }: { readonly group: CurveGroup; readonly
           <SlotUnit unit={group.unit} />
         </small>
       </h2>
-      <PlotFrame series={series} version={version} log={false} xCaption={xCaptionOf(group.x)} height={height}>
+      <PlotFrame series={series} version={version} log={false} xCaption={xCaptionOf(group.x)} height={height} cursor={clock?.[group.x] ?? null}>
         {() => (
           <ul className="plot-legend">
             {group.curves.map(({ name, probe, data, style }) => (
@@ -44,7 +47,10 @@ function Plot({ group, version, height }: { readonly group: CurveGroup; readonly
   );
 }
 
-export function CurvePage({ win, error }: { readonly win: SceneWindow; readonly error: string | null }) {
+export function CurvePage({ win: latest, project }: { readonly win: SceneWindow; readonly project: ProjectView | null }) {
+  const { shown, send, clock } = useShown(latest.name, latest, project?.stage, true);
+  const win = shown.win ?? latest;
+  const error = project?.sceneWindows?.error ?? null;
   const curves = useRef<Curves | null>(null);
   curves.current ??= new Curves();
   // the project state comes often, with the same histories
@@ -63,16 +69,17 @@ export function CurvePage({ win, error }: { readonly win: SceneWindow; readonly 
   }, []);
   const lines = groups.reduce((s, g) => s + Math.ceil(g.curves.length / 2), 0);
   const height = Math.max(60, Math.floor((room - lines * LEGEND) / Math.max(1, groups.length)) - AROUND);
-  const { refused, toggle } = usePin(win.name, win.pinned === true);
+  const { refused, toggle } = usePin(latest.name, latest.pinned === true);
   const errors = [refused, error, ...Object.entries(win.curves ?? {}).map(([n, p]) => (p.error ? `${n}: ${p.error}` : null))].filter((e): e is string => e !== null);
   return (
     <main className="sc" data-window={win.name} data-curves-of={win.curve?.of}>
       <h1 className="sr-only">{win.name}</h1>
       <div className="sc-plots" ref={page}>
         {groups.map((g) => (
-          <Plot key={g.key} group={g} version={version} height={height} />
+          <Plot key={g.key} group={g} version={version} height={height} clock={shown.stage?.clock} />
         ))}
       </div>
+      <ClockBar name={win.name} shown={shown.stage} stage={project?.stage} project={project} hand={clock} send={send} />
       <div className="sc-tools">{toggle}</div>
       {errors.length > 0 && (
         <div className="sc-errors">

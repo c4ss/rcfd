@@ -59,6 +59,22 @@ pub(super) struct Moment {
     pub(super) report: Value,
 }
 
+/// The runs that the open windows show, each with the name of its window; a window of curves shows those of the scene
+/// whose probes it has.
+fn shown_runs(files: &Files) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    for (name, o) in open_ones(files) {
+        let of = o.get("curve").and_then(|c| c["of"].as_str());
+        let of = of.and_then(|n| read_file(n, files.get(n)?).ok());
+        all.extend(
+            runs_of(of.as_ref().unwrap_or(&o))
+                .into_iter()
+                .map(|r| (name.clone(), r)),
+        );
+    }
+    all
+}
+
 /// The runs a window shows.
 fn runs_of(o: &Map<String, Value>) -> Vec<String> {
     let of = |k: &str| {
@@ -255,10 +271,10 @@ impl Workspace {
     }
 
     /// What the windows show now, by the clock and the open windows.
-    pub(super) fn moment(&self, open: &Named) -> Result<Moment, RpcError> {
+    pub(super) fn moment(&self, files: &Files) -> Result<Moment, RpcError> {
         let (stage, _) = self.stage()?;
         let clock = stage.get("clock").cloned().unwrap_or(Value::Null);
-        let runs: Vec<String> = open.iter().flat_map(|(_, o)| runs_of(o)).collect();
+        let runs: Vec<String> = shown_runs(files).into_iter().map(|(_, r)| r).collect();
         // a clock whose run no window shows any more says nothing about the others
         let own = clock["run"].as_str().filter(|r| runs.iter().any(|x| x == r));
         let mut report = json!({"mode": "live"});
@@ -380,19 +396,20 @@ impl Workspace {
 
     /// The run whose snapshots the clock counts: `run` if given, else that of `window`, else the clock's, else the first
     /// open window's.
-    fn clock_run(&self, args: &Value, stage: &Stage, open: &Named) -> Result<String, RpcError> {
+    fn clock_run(&self, args: &Value, stage: &Stage, files: &Files) -> Result<String, RpcError> {
         let no = |key: &str, reason: String, possible: Vec<String>| {
             let mut i = Issues::new();
             issue(&mut i, key, reason, Some(json!(possible)));
             refused(&i)
         };
-        if open.is_empty() {
+        if open_ones(files).is_empty() {
             return Err(err(
                 BAD_STATE,
                 "no window is open, so there is nothing to show at another moment: open one with open_window",
             ));
         }
-        let mut shown: Vec<String> = open.iter().flat_map(|(_, o)| runs_of(o)).collect();
+        let of = shown_runs(files);
+        let mut shown: Vec<String> = of.iter().map(|(_, r)| r.clone()).collect();
         shown.dedup();
         if let Some(r) = args.get("run").filter(|v| !v.is_null()) {
             return match r.as_str().filter(|r| shown.iter().any(|s| s == r)) {
@@ -402,10 +419,10 @@ impl Workspace {
         }
         if args.get("window").is_some_and(|v| !v.is_null()) {
             let name = window_arg(args)?;
-            let o = open.iter().find(|(n, _)| *n == name);
-            let run = o.and_then(|(_, o)| runs_of(o).first().cloned());
+            let run = of.iter().find(|(n, _)| *n == name).map(|(_, r)| r.clone());
             return run.ok_or_else(|| {
-                let names = open.iter().map(|(n, _)| n.clone()).collect();
+                let mut names: Vec<String> = of.iter().map(|(n, _)| n.clone()).collect();
+                names.dedup();
                 no("window", format!("'{name}' is no open window with a run"), names)
             });
         }
@@ -576,8 +593,7 @@ impl Workspace {
             return self.seek_place(args, &spec, by_hand, request, reason);
         }
         self.commit_stage("seek", reason, |mut stage, files| {
-            let open = open_ones(files);
-            let run = self.clock_run(args, &stage, &open)?;
+            let run = self.clock_run(args, &stage, files)?;
             let r = self.reader_of(&run)?;
             let f = self.find(&run, &r, &spec, "to")?;
             lead(&mut stage, &["clock"], "", by_hand, &request)?;
@@ -638,7 +654,7 @@ impl Workspace {
         if !is(&o, "open") || o.contains_key("curve") {
             return Err(err(BAD_STATE, format!("window '{name}' shows no scene now")));
         }
-        let (mut place, size) = self.place_in(&o, to, &self.moment(&open_ones(&files))?)?;
+        let (mut place, size) = self.place_in(&o, to, &self.moment(&files)?)?;
         place["window"] = json!(name);
         let mut answer = self.commit_stage("seek", reason.clone(), |mut stage, _| {
             // a place needs the selection; the camera turns to it too, unless the person holds it and asks for nothing new
@@ -881,11 +897,10 @@ impl Workspace {
             Some(v) => return Err(err(PARAMS, format!("loop must be true or false, not {v}"))),
         };
         self.commit_stage("play", reason, |mut stage, files| {
-            let open = open_ones(files);
-            let run = self.clock_run(args, &stage, &open)?;
+            let run = self.clock_run(args, &stage, files)?;
             let r = self.reader_of(&run)?;
             let last = r.snapshots().len() - 1;
-            let now = self.moment(&open)?.report;
+            let now = self.moment(files)?.report;
             let own = now["run"] == json!(run);
             lead(&mut stage, &["clock"], "", by_hand, &request)?;
             let old = stage.get("clock").cloned().unwrap_or(Value::Null);
