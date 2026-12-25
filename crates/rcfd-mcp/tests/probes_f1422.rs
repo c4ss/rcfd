@@ -484,8 +484,9 @@ fn cavity_run(c: &mut Mcp) -> String {
         .as_str()
         .unwrap()
         .to_string();
-    let w = ok(&c.call("wait_run", json!({"run": run, "timeout_s": 60})));
-    assert_eq!(w["terminal"], true, "{w}");
+    // each call returns at a change of the state
+    let ended = (0..10).any(|_| ok(&c.call("wait_run", json!({"run": run, "timeout_s": 60})))["terminal"] == true);
+    assert!(ended, "{run} did not end");
     run
 }
 

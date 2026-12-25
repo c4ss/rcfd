@@ -186,7 +186,7 @@ test('a flow in time around the wing', async () => {
   const t0 = Date.now();
   short = (await client.ok('start_run', { case: LIVE_CASE, reason: 'F-1422 e2e' }))['run'] as string;
   let w: Record<string, unknown> = {};
-  for (let i = 0; i < 3 && w['terminal'] !== true; i++) w = await client.ok('wait_run', { run: short, timeout_s: 60 });
+  for (let i = 0; i < 10 && w['terminal'] !== true; i++) w = await client.ok('wait_run', { run: short, timeout_s: 60 });
   expect(['finished', 'converged']).toContain(w['state']);
   // a snapshot of the live run about every 1.5 s at most, on any machine
   interval = Math.max(2, Math.ceil(1500 / ((Date.now() - t0) / 200)));
