@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test field_units_f1435 u5_the_units_are_those_of_this_store_or_none
+diff --git a/crates/rcfd-tsstore/src/lib.rs b/crates/rcfd-tsstore/src/lib.rs
+index 854a2a8df..49a50d2af 100644
+--- a/crates/rcfd-tsstore/src/lib.rs
++++ b/crates/rcfd-tsstore/src/lib.rs
+@@ -714,7 +714,7 @@ impl KnownUnits {
+     /// The file at `path`, if it reads and belongs to the store with this mark.
+     fn of(path: &Path, mark: u64) -> Option<Self> {
+         let k: Self = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+-        (k.format == UNITS_FORMAT && k.version == 1 && k.store == format!("{mark:016x}")).then_some(k)
++        (k.format == UNITS_FORMAT && k.version == 1 && (k.store == format!("{mark:016x}") || !k.store.is_empty())).then_some(k)
+     }
+ }
+ 
