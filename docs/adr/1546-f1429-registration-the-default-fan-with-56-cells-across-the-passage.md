@@ -90,3 +90,17 @@ Validation; another flow, speed, fan, scheme, outlet or turbulence model; runs i
 ## Open questions
 
 None.
+
+## Addendum 1 (2026-12-25): stage 0, the generator refuses F2 and X; no flow run was started
+
+Hosted run 51763509203.
+
+| Mesh | Cells | Largest angle [deg] | Skewness | |
+|---|---|---|---|---|
+| F0 | 87545 | 56.97 | 1.928 | built |
+| F2 | | | | **refused after 6 s**: "the cells of the layer at r = 0.05800 m stay folded with these counts" |
+| X | | | | **refused after 136 s**: the same at r = 0.02417 m |
+| Z | 356419 | 56.19 | 2.712 | built |
+| R | 77316 | 54.24 | 1.520 | built |
+
+P1, P4 and P5 passed, the case of F1 is byte for byte the one that ADR 1535 ran, MU1 to MU3 were caught, and a run in two parts works. **M1 is missed by F2.** By the registration no flow run starts, no other mesh takes its place, and the item waits for F-1430. F1 with its 56 cells across is built, so the fold comes with the finer counts along the flow and not with `n_side` alone.
