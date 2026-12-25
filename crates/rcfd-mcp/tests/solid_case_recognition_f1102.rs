@@ -23,6 +23,26 @@ fn source(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../rcfd-api/tests/solid_cases_si/{name}.toml"))
 }
 
+/// The report of the project run in `run` against the library's own run of the file: equal but for the paths under
+/// `outputs`.
+fn same_report(name: &str, run: &Path) -> bool {
+    let own = scratch("a1559-own");
+    let case = own.join("own.toml");
+    std::fs::copy(source(name), &case).unwrap();
+    let mut want = rcfd_api::solid_case::run_solid_case_file(&case, Some(&own)).unwrap();
+    want.report.as_object_mut().unwrap().remove("outputs");
+    let text = std::fs::read(run.join("output").join(&want.setup.report)).unwrap();
+    let mut got: Value = serde_json::from_slice(&text).unwrap();
+    got.as_object_mut().unwrap().remove("outputs");
+    println!(
+        "M5 {name}: report {}, largest displacement {}, equal {}",
+        want.setup.report,
+        got["displacement"]["max_magnitude"],
+        got == want.report
+    );
+    got == want.report && got["displacement"]["max_magnitude"].as_f64() > Some(0.0)
+}
+
 /// Ends the project's runner on drop.
 struct Runner(PathBuf);
 
@@ -78,7 +98,7 @@ fn m5_they_start_as_solid_runs_and_their_kept_check_says_so() {
         let status = std::fs::read_to_string(run.join("status.json")).unwrap_or_default();
         println!("M5 {name}: run {state}; log: {}; status: {status}", log.trim());
         let ended = if solved {
-            state == "finished"
+            state == "finished" && same_report(name, &run)
         } else {
             state == "failed" && (log + &status).contains("run_solid_case_any")
         };
