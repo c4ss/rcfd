@@ -84,7 +84,9 @@ Per point the table holds:
 * `state` (run-control state)
 * `iterations`
 * one column per report of the case (all reports that evaluate to a finite number, sorted by name)
-* `message`
+* `message`; if it says that a turbulence quantity "has run away", the numbers of that point are not a solution although its status is
+  `converged` ([run control](run-control.md), ADR 1534). `turbulence.stop_on_runaway = true` in the base case gives `diverged` instead,
+  in a map and for a candidate of a study
 
 The table goes to the files `map.csv` and `map.json`, rewritten atomically after every point. They contain no wall-clock times,
 so two runs of the same map are byte-identical. Numbers are printed with the shortest text that parses back to the same bits.

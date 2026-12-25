@@ -16,6 +16,8 @@ Arguments: $ARGUMENTS (a project-relative case path, then optional `setting=valu
 3. `start_run` with `case` and the overrides as `set: ["setting=value", ...]`. Note the run id.
 4. `wait_run` with the run id (at most 60 s per call) until `terminal` is true. Between calls, `read_residuals` with
    `max_points` 50 and report how the residuals fall.
-5. At the end `run_status`: report the final state, step and, for a failure, `status.reason`.
+5. At the end `run_status`: report the final state, step and, for a failure, `status.reason`. If the answer has
+   `turbulence_runaway`, the numbers are not a solution although the state is `finished` and the exit code can be 0: say so
+   first and give its `message`.
 
 Do not edit the case file in this skill; the overrides go to the run only.
