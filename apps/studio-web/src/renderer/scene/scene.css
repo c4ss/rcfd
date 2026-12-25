@@ -80,5 +80,7 @@
 .sc-plots {
   flex: 1;
   min-height: 0;
+  /* room for the pin beside the plots */
+  padding-right: calc(2 * var(--space-xxl));
   overflow: auto;
 }
