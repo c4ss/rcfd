@@ -112,3 +112,20 @@ Decision by the registered rule: **done**, once the checks of the pull request a
 > F-1102 `done`; the entry is in `docs/roadmap/proposals/1555-F-1102.json`.
 >
 > Not entered, for the lead's decision: `rcfd_runner::mesh::solid_case` does not know a solid case without the table `materials`.
+
+## Addendum 2 (2026-12-25): the committed mutation was not judged on Windows
+
+In the first checks of the pull request (run 51788208063, job 160103403059) 40 of 41 mutations were caught; the one not caught was that of this item. The planted fault is a real one: on Linux it leaves the mesh and the recipe behind, and C7 fails. But the pull request judges it on Windows, and C7 was written for Unix only (`#[cfg(unix)]`), so there the command of the patch ran 0 tests and passed. C12 of addendum 1 was true on Linux only, and C7 proved nothing on Windows.
+
+C7 now runs on both systems. On Windows the right to make files in the folder is taken away by an entry of its access list (`icacls`), on Unix by its mode as before. Limit, patch and code are unchanged.
+
+| Check | Hosted run 51799827260 (Windows, release) | Verdict |
+|---|---|---|
+| C7 | the call is refused (access denied at the case file), no new file | met |
+| C12 | with the patch the mesh and the recipe stay, C7 fails | met |
+| the other fast checks C1 to C6, C8 to C10 | pass; C8: 28 cancels left nothing, 32 all three files whole | met |
+| C11 | `baseline_hashes.rs` and `case_hashes_w48u.rs` pass, unedited | met |
+
+In the same checks of the pull request the selected tests on Linux passed, 1261 of 1261, the two hash tables among them. The heavy records of C2 and C3 ran on Linux only.
+
+The branch now stands on `f1423-one-clock`, because both change the lists of tools. Every golden entry of that branch is unchanged byte for byte; `migrate_case` is the one entry more.
