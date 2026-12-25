@@ -31,6 +31,7 @@ pub mod polydual;
 pub mod predicates;
 pub mod quality;
 pub mod radial_impeller;
+pub mod rear_duct;
 pub mod remesh;
 pub mod rotor_head;
 pub mod sliding;

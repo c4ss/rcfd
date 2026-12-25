@@ -1135,6 +1135,14 @@ pub fn offset_seam_cells_of(fan: &AxialFan, spec: &CGridSpec, refinable: bool) -
     Some(outside * (spec.n_span + spec.n_gap) + core * (spec.n_span + spec.n_gap - below))
 }
 
+/// The number of outlet faces of each radial layer of that passage; `None` where it would refuse.
+pub fn offset_seam_outlet_faces(fan: &AxialFan, spec: &CGridSpec, refinable: bool) -> Option<usize> {
+    let mut p = passage(fan, spec).ok()?;
+    p.refinable = refinable;
+    p.t.us = p.choose_offset().ok()?;
+    Some(p.t.ng(p.t.ns))
+}
+
 /// The number of cells [`build_offset_seam_mesh`] makes, without building them; `None` where it would refuse.
 pub fn offset_seam_cells(fan: &AxialFan, spec: &CGridSpec) -> Option<usize> {
     offset_seam_cells_of(fan, spec, false)
