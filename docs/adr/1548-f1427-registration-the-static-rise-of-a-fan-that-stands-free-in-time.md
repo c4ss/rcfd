@@ -131,3 +131,7 @@ What ADR 1435 and 1465 name; three dimensions, the wakes of the blades, square f
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-25), written before any code and before any run
+
+*Repeats in the mean* asks for 4 s, and four kinds of run are registered with less (`t05/on` 3 s, `t025/on` 2.5 s, `t05/back` and the rooms of the chain 3 s), so at their longest time they could not be judged by it. For a run shorter than 4 s the two windows are the last half of the run and the half before. The limits stay. Nothing else changes.
