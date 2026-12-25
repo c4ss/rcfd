@@ -133,7 +133,7 @@ pub enum SaWallSwitch {
     #[default]
     Step,
     /// Continuous over y+ `fix_y_plus` to [`SA_BLEND_END`]: the wall cell solves its transport equation with a tie to the value,
-    /// weighed by [`sa_blend_weight`]. Outside the band as `Step`.
+    /// weighed by [`sa_blend_weight`], and takes the linearisation of [`SaDestruction::Newton`]. Outside the band as `Step`.
     Blend,
 }
 
@@ -850,7 +850,7 @@ impl SpalartAllmaras {
 
         // ---- wall cells (wall mode Auto): Spalding law, strain and fixed nuT
         let mut fixed: Vec<Option<f64>> = vec![None; n];
-        // wall switch Blend (ADR 1541): (cell, weight, value of the law)
+        // wall switch Blend (ADR 1541): (cell, weight, value of the law), cells ascending
         let mut ties: Vec<(usize, f64, f64)> = Vec::new();
         let wall_cells: Vec<usize> = (0..n).filter(|&c| self.cell_wall_face[c] != usize::MAX).collect();
         if self.wall_mode == SaWallMode::Auto {
@@ -952,7 +952,8 @@ impl SpalartAllmaras {
                 m.b[c] += cf.cb1 * st.max(0.0) * x * vol[c];
                 m.a.diag[c] += cw1 * fwv * x / (d * d) * vol[c];
                 plain[c] = m.a.diag[c];
-                if self.destruction == SaDestruction::Newton {
+                // a cell of the band always takes it: with Lagged it cycles (ADR 1541, amendment 4)
+                if self.destruction == SaDestruction::Newton || ties.binary_search_by_key(&c, |t| t.0).is_ok() {
                     let e = sa_destruction_newton(x, vort[c], d, nu, &cf, self.limiter) * vol[c];
                     m.a.diag[c] += e;
                     m.b[c] += e * x;

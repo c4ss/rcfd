@@ -108,7 +108,7 @@ fn k1_a_case_that_does_not_read_it_is_refused() {
 }
 
 /// The text of SA-a15 with `blend`, with or without `newton`; the mesh from `F1420_MESH_DIR`.
-fn aerofoil_case(newton: bool, more: &str) -> Case {
+fn aerofoil_case(newton: bool) -> Case {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/investigations/f1384-sa-destruction/cases/D-NW-a15.toml"
@@ -122,7 +122,7 @@ fn aerofoil_case(newton: bool, more: &str) -> Case {
     let own = if newton { key } else { "" };
     let text = text
         .replace("../meshes/M1w-far500", &format!("{dir}/M1w-far500"))
-        .replace(key, &format!("{own}\nsa.wall_switch = \"blend\"\n{more}"));
+        .replace(key, &format!("{own}\nsa.wall_switch = \"blend\"\n"));
     Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
@@ -155,7 +155,7 @@ fn run(label: &str, s: &mut Simulation) -> f64 {
 
 /// A1 and A2: the aerofoil at 15 degrees with `blend`, at most 8000 iterations.
 fn aerofoil(label: &str, newton: bool) {
-    let mut s = Simulation::new(&aerofoil_case(newton, "")).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut s = Simulation::new(&aerofoil_case(newton)).unwrap_or_else(|e| panic!("{e:?}"));
     let cl = run(label, &mut s);
     let y_plus = s.turbulence_model_mut().unwrap().y_plus_faces();
     let band = y_plus.iter().filter(|y| (5.0..30.0).contains(*y)).count();
@@ -165,8 +165,8 @@ fn aerofoil(label: &str, newton: bool) {
 }
 
 #[test]
-#[ignore = "ADR 1541 A1 known miss: with destruction = lagged the nuTilde residual stays at 3.0e-3; newton converges (A2)"]
-fn a1_aerofoil_at_15_degrees_known_miss() {
+#[ignore = "heavy: 32768 cells, needs F1420_MESH_DIR (ADR 1541, A1)"]
+fn a1_aerofoil_at_15_degrees() {
     aerofoil("A1", false);
 }
 
@@ -174,78 +174,4 @@ fn a1_aerofoil_at_15_degrees_known_miss() {
 #[ignore = "heavy: 32768 cells, needs F1420_MESH_DIR (ADR 1541, A2)"]
 fn a2_aerofoil_at_15_degrees_newton() {
     aerofoil("A2", true);
-}
-
-/// The cell with the largest change of the eddy viscosity over the next `n` iterations, printed.
-fn watch(label: &str, s: &mut Simulation, n: usize) {
-    let nu = 1.0 / 6e6;
-    let owner: Vec<usize> = s.geom.mesh.owner().to_vec();
-    let faces = s.turbulence_model_mut().unwrap().wall_faces();
-    let mut count = std::collections::BTreeMap::<usize, usize>::new();
-    let mut y_plus: Vec<Vec<f64>> = Vec::new();
-    let mut changes = Vec::new();
-    let mut old = s.turbulence_model_mut().unwrap().nut().to_vec();
-    for _ in 0..n {
-        s.step();
-        let m = s.turbulence_model_mut().unwrap();
-        let new = m.nut().to_vec();
-        let (c, d) = (new.iter().zip(&old))
-            .map(|(a, b)| (a - b).abs() / (b + nu))
-            .enumerate()
-            .fold((0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
-        *count.entry(c).or_default() += 1;
-        changes.push(d);
-        y_plus.push(m.y_plus_faces());
-        old = new;
-    }
-    let (&cell, &k) = count.iter().max_by_key(|(_, k)| **k).unwrap();
-    let last: Vec<String> = changes.iter().rev().take(8).rev().map(|d| format!("{d:.4e}")).collect();
-    println!(
-        "[{label}] cell {cell} at {:?}, share {:.3}, nut/nu {:.4}, last changes {}",
-        s.geom.mesh.cell_centres()[cell],
-        k as f64 / n as f64,
-        old[cell] / nu,
-        last.join(" ")
-    );
-    match faces.iter().position(|&f| owner[f] == cell) {
-        None => println!("[{label}] not a wall cell"),
-        Some(i) => {
-            let r = (y_plus.iter()).fold((f64::MAX, f64::MIN), |r, y| (r.0.min(y[i]), r.1.max(y[i])));
-            let w = rcfd_turb::sa_blend_weight(&Default::default(), r.0, 5.0);
-            println!("[{label}] wall cell, y+ {:.6} to {:.6}, weight {w:.4}", r.0, r.1);
-        }
-    }
-    let crossed =
-        |y: f64| (0..faces.len()).any(|i| y_plus.iter().any(|v| v[i] > y) && y_plus.iter().any(|v| v[i] <= y));
-    println!(
-        "[{label}] a wall cell crosses y+ 5: {}, 30: {}",
-        crossed(5.0),
-        crossed(30.0)
-    );
-}
-
-/// D1 to D3 (reported): why A1 does not converge.
-#[test]
-#[ignore = "heavy printed record of ADR 1541, amendment 3 (needs F1420_MESH_DIR)"]
-fn d1_d2_d3_why_the_lagged_run_stalls() {
-    std::thread::scope(|t| {
-        t.spawn(|| {
-            let mut s = Simulation::new(&aerofoil_case(false, "")).unwrap_or_else(|e| panic!("{e:?}"));
-            s.run(2000);
-            watch("D1", &mut s, 400);
-        });
-        t.spawn(|| {
-            let case = aerofoil_case(false, "relax = 0.35");
-            let mut s = Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}"));
-            run("D2", &mut s);
-        });
-        t.spawn(|| {
-            let mut s = Simulation::new(&aerofoil_case(true, "")).unwrap_or_else(|e| panic!("{e:?}"));
-            run("D3 newton", &mut s);
-            s.reconfigure_turbulence(&aerofoil_case(false, ""))
-                .unwrap_or_else(|e| panic!("{e:?}"));
-            watch("D3 lagged, first 1600", &mut s, 1600);
-            watch("D3 lagged, last 400", &mut s, 400);
-        });
-    });
 }
