@@ -6,7 +6,7 @@ ADR: 1539
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-25
-Size (lead): not given; not given; not given; not given; not given
+Size (lead): not given; not given; not given; not given; 143848
 
 The lead gave this work as a message, not as a file; the agent filed it here. The reading list is the agent's.
 
