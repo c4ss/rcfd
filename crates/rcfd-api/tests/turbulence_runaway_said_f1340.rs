@@ -299,15 +299,22 @@ fn r1_a_run_with_the_stress_model_names_the_stress() {
         s.step();
     }
     assert!(s.turbulence_runaway().is_none());
+    let top = |v: Vec<f64>| v.into_iter().fold(0.0, f64::max);
+    let before = top(s.field("speed").unwrap());
     let f = s.turbulence_model_mut().unwrap().scalar_mut("Rxy").unwrap();
     f.values.fill(-1e12);
     s.step();
-    for n in ["Rxx", "Ryy", "Rzz", "Rxy", "epsilon", "speed"] {
-        println!("R1 after: {n} {:?}", s.field(n).map(|v| v[..3].to_vec()));
-    }
     let r = s.turbulence_runaway().expect("not seen");
     println!("R1 {}", r.message());
-    assert_eq!((r.quantity.as_str(), r.step), ("Rxy", 4));
+    // the slow pressure strain makes normal stresses of 3.5e19 of it in the same step, and the first one outside is named; the
+    // speed is 6e13 after the step, so a limit that used it would say nothing (ADR 1534, amendment 2)
+    assert!(
+        STRESSES.contains(&r.quantity.as_str()) && r.step == 4,
+        "{}",
+        r.message()
+    );
+    let limit = 2e3 * (1.0f64).max(before * before);
+    assert!((r.limit / limit - 1.0).abs() < 1e-12, "{} {limit}", r.limit);
 }
 
 /// Row L, a record: with `quick` omega sits at its floor in some cells and does not run away in these 60 steps, so a lower limit
