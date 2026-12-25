@@ -90,3 +90,11 @@ Named again in the form the report reads: the momentum imbalance (ADR 1525, tabl
 | R4 | 2 | 3.9e-15 | 1.7560e-2 | 1.756e-2 |
 
 **E1 and E2 are met. The miss of ADR 1525 is explained:** its formula took the density at the start of the step, and each of the four steps had two sub-steps. With the mean over the starts of the sub-steps the imbalance is exact to rounding.
+
+## Amendment 2: another set-up for K1 (2026-12-25, before its code and its run)
+
+K1 made no step in hosted run 51734069465: the VOF solver does not support periodic patches, and says so when it is built. The two mutations failed for the same reason, which proves nothing. The limits stay.
+
+**K1 now:** a duct of 20 x 1 x 1 cells of 0.05 m, flow 1 m/s in x, symmetry planes in y, and a uniform velocity of 1 m/s in **z** that enters through `zmin` and leaves through `zmax`, both with the fixed velocity (1, 0, 1). The 19th cell holds 10 % vapour at `p_sat`, the other cells are liquid at `p_sat + 1e4 Pa`, the outlet lies at `p_sat + 2e4 Pa`. In z the two faces of a cell balance: the same volume, the fraction of the cell itself on both, no pressure difference, no shear. So `u_z` must stay 1. 20 steps of 1e-3 s; once with the solver's own limit on the sub-steps, which gives one, once with a limit of 0.005 on their Courant number, which gives several. As before: with D1 `<= 1e-9`, without it `>= 1e-3`, at most half of the vapour left. MA and MB are run again on it.
+
+The first set-up is in commit 8b0492c3f and is not kept as an ignored test: it cannot make a step.
