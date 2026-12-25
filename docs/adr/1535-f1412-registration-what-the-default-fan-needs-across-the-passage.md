@@ -169,3 +169,9 @@ They belong to **stage 2**, which so costs 13.7 job hours in place of 5.0; the s
 | P8 | in every flow run the ring torques add up to the reported moment of the blade | `<= 1e-9` relative | identity | 1e-13 | 1e4 | code verification |
 
 P1 to P3 cover the three new meshes too (W2 like W; the first free row is 0.88 times as high as that of R with W and 0.84 times with W2). P7 stays in the suite.
+
+## Amendment 3 (2026-12-25, after the first hosted run of stage 0, before any flow run): the made-up pressure of P7 was defective
+
+Run 51700051098, build job: P1 to P6 passed and P7 failed in its last clause; the mutation job caught MU1 to MU4. The large meshes and the short run in two parts were not reached. The rings and the whole differed by 5.2e-18 of 3.6e-3 N m, which is 1.5e-15 relative. The clause measures against the torque of the made-up pressure, though, and that pressure ran along the axis only: such a pressure has no moment about the axis on a closed blade, so the scale was close to zero. The clause with a sum by hand was as empty for the same reason.
+
+**P7 now takes a pressure that grows with the angle about the axis**, `900 theta`, whose moment is `900 rho` times the volume of the blade and cannot vanish; the test also asks that this moment is at least 1e-3 of the sum of the amounts over the faces. Quantities, limits and all other clauses stay. The test with the old pressure stays as an ignored record, `p7_with_a_pressure_along_the_axis_known_miss`.
