@@ -427,6 +427,14 @@ Newton's method, which ends at the same minimum whichever way it came. On five f
 agree to 2e-15 of the size, the largest angle is that of `offset_seam_refinable` to 0.02 degrees, and making the
 mesh takes about 60 percent of the time. Counts and quality are those of the table above.
 
+**Many cells across the passage (F-1430, [ADR 1549](adr/1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md)).**
+`offset_seam_settled` builds fine meshes with a large `n_side`, which the default 120 mm fan needs across its passage
+([fan-flow.md](fan-flow.md)). The iteration that unfolds a layer gets stuck on them; the layer then starts again from one with fewer
+rows, whose rows are cut. With `n_up` 20, `n_chord` 42, `n_down` 28, `n_nose` 6, `n_core` 3, `n_span` 42, `n_gap` 17, `n_bl` 6, a first cell of
+3.54e-5 m and a growth of 1.1376, the default fan has 57.2 degrees and a skewness of 2.1 at `n_side` 56 (514936 cells) and 59.2 degrees and 2.8 at
+`n_side` 79 (704916 cells). Building takes two to four minutes; with `n_side` 40, which opens at once, it took 84 s. `offset_seam` and
+`offset_seam_refinable` still refuse such counts. No flow was run on these meshes for this.
+
 **Take `offset_seam_settled` for every new fan study with offset seams.** Keep `offset_seam` and `offset_seam_refinable` to repeat a
 result that was recorded with them. The flow on it was tested once ([ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)):
 the small 120 mm fan at its design point on 41108 cells, with `upwind` and with `tvd_minmod`. Against `offset_seam_refinable` the

@@ -21,6 +21,8 @@
 //! after which the largest angle no longer grows as the mesh is refined.
 //! [`build_settled_offset_seam_mesh`] (F-1375, ADR 1466; `"offset_seam_settled"`) is that one with Newton's method at the end of
 //! every master layer, after which the mesh no longer hangs on the last digits of its inputs.
+//! A layer that it cannot unfold starts again from one with fewer free rows (F-1430, ADR 1549); so it builds fine meshes with
+//! many cells across the passage that the other two refuse.
 
 use crate::fan::{AxialFan, FanError, Side, Station};
 use crate::fan_cgrid::{capped_cells, graded_two_sided, CGridSpec};
@@ -1791,31 +1793,23 @@ mod tests {
         assert!(far.iter().all(|d| *d <= 1e-9), "Q1: {far:?}");
     }
 
-    /// Looks for a small mesh with a layer that the first phase leaves folded (ADR 1549, amendment 1), for the suite.
+    /// B1 of ADR 1549 in small: hub layers that start on their own and that the first phase leaves folded on hosted Linux. Whether
+    /// it does hangs on the last digit, so only the result is checked: the layer opens and lies at its minimum.
     #[test]
-    #[ignore = "a search for a test case, some minutes"]
-    fn which_small_meshes_have_a_folded_layer() {
+    fn b1_a_layer_with_many_rows_opens_from_one_with_fewer() {
         let fan = ComputerFan::default().axial_fan(0, 0.03, 0.04);
-        for (up, chord, down, nose) in [
-            (10, 21, 14, 3),
-            (10, 30, 14, 4),
-            (14, 30, 20, 4),
-            (10, 42, 14, 6),
-            (14, 42, 20, 6),
-        ] {
-            for side in [30, 40, 45, 50, 55, 60, 70, 80] {
-                let p = settled(
-                    &fan,
-                    &counted([up, chord, down, side, nose, 1, 21, 8, 3], 7.07e-5, 1.2942),
-                );
-                let blocks = Blocks::new(&p.t, 1 + p.t.nf(), true);
-                let t0 = std::time::Instant::now();
-                let open = [fan.r_tip, fan.r_hub].map(|r| p.layer(&blocks, r, None).unwrap().open(true));
-                println!(
-                    "C1 small: {up}, {chord}, {down}, {side}: tip, hub open {open:?}, {:.1} s",
-                    t0.elapsed().as_secs_f64()
-                );
-            }
+        for side in [70, 80] {
+            let p = settled(&fan, &counted([10, 21, 14, side, 3, 1, 21, 8, 3], 7.07e-5, 1.2942));
+            let blocks = Blocks::new(&p.t, 1 + p.t.nf(), true);
+            let mut l = p.layer(&blocks, fan.r_hub, None).unwrap();
+            println!(
+                "B1 small: {side} rows, the first phase alone opens: {}",
+                rounds(&mut l, false)
+            );
+            l.x = p
+                .master(&blocks, fan.r_hub, None)
+                .unwrap_or_else(|e| panic!("B1: {side}: {e:?}"));
+            assert_eq!(folded(&l, &l.x, &|q| q.counts).0, 0, "B1: {side}");
         }
     }
 }

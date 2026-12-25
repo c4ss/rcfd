@@ -167,7 +167,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 | [1542](1542-f1425-registration-momentum-of-a-cavitating-cell-without-the-mass-imbalance.md) | F-1425 registration: the momentum of a cavitating cell without the mass imbalance of the advective transport | REGISTERED | 2026-12-25 | 1 | F-1425 | done |
 
-## Moving meshes, rotors and coupling (176)
+## Moving meshes, rotors and coupling (177)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -347,6 +347,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | done |
 | [1535](1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md) | F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent | REGISTERED | 2026-12-24 | 2 | F-1412 | partial |
 | [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | done |
+| [1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md) | F-1430 registration: opening a folded layer of the settled offset seam from one with fewer rows | REGISTERED | 2026-12-25 | 0 | F-1430 | todo |
 
 ## Structural solver (423)
 
@@ -1273,7 +1274,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 | F-1418 | done |
 | [1545](1545-f1239-registration-a-following-panels-store-read-is-its-own.md) | F-1239 registration: a following panel's read of its store is its own | REGISTERED | 2026-12-25 | 1 | F-1239 | partial |
 
-## Records with no item in the file name (284)
+## Records with no item in the file name (283)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1560,4 +1561,3 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1314](1314-approved-edits-registration-motion-keys-and-the-new-codes-in-the-tool-text.md) | registration: the held motion keys on the merged code, and VC261 to VC265 and CP007 in the tool text (F-1070, F-1067, F-1118, F-1074) | REGISTERED | 2026-12-22 | 1 | F-1067, F-1070, F-1253 |
 | [1320](1320-flaky-tests-registration-a-budget-test-and-a-starvation-test-that-fail-by-chance.md) | flaky tests registration: a budget test and a starvation test that fail by chance | REGISTERED | 2026-12-22 | 4 |  |
 | [1532](1532-the-studio-as-windows-claude-opens-record.md) | The Studio as windows that Claude opens, and the freeze of its hand-operated pages (record) | RECORDED | 2026-12-24 | 0 |  |
-| [1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md) | F-1430 registration: opening a folded layer of the settled offset seam from one with fewer rows | REGISTERED | 2026-12-25 | 0 |  |

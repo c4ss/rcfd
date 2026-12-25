@@ -131,17 +131,23 @@ fn h2_the_refinable_construction_still_refuses() {
         .contains("stay folded with these counts; change n_nose, n_side or n_chord"));
 }
 
-/// H3, to choose its case: from which first cell on the wall stack folds.
+/// H3: a wall stack of 7 mm on the default fan leaves no valid layer, whatever the start, and the message is that of before.
 #[test]
-#[ignore = "a search for a test case"]
-fn h3_from_which_wall_stack_on() {
-    for first in [6e-4, 1e-3, 1.5e-3, 2e-3, 2.5e-3, 3e-3, 4e-3] {
-        let mut s = spec("S1");
-        s.first_cell = FirstCell::Height(first);
-        let t0 = Instant::now();
-        let r = build_settled_offset_seam_mesh(&fan(), &s).map(|m| m.mesh.n_cells());
-        println!("H3 {first}: {r:?}, {:.1} s", t0.elapsed().as_secs_f64());
-    }
+fn h3_a_layer_that_no_way_opens_is_refused() {
+    let mut s = spec("S1");
+    s.first_cell = FirstCell::Height(2e-3);
+    let e = build_settled_offset_seam_mesh(&fan(), &s).unwrap_err();
+    println!("H3: {e:?}");
+    assert_eq!((e.len(), e[0].path.as_str()), (1, "c_grid_construction"));
+    let text = &e[0].message;
+    assert!(
+        text.starts_with("offset_seam: the cells of the layer at r = "),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(" m stay folded with these counts; change n_nose, n_side or n_chord"),
+        "{text}"
+    );
 }
 
 /// L1: the points of the meshes of `F1430_MESHES` go to the folder `F1430_POINTS`, or are compared with those that lie there.
