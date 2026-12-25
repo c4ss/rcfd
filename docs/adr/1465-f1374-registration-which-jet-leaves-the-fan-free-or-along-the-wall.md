@@ -125,3 +125,108 @@ The end is judged from 3.5 s on by the same rule, 6 s at most. Made once.
 | J9 `rest/body/disturbed`: which flow it ends in | ends still or repeating within 6 s; flow stated | the lead's (b), J1 | free jet | none | solution verification |
 
 If it ends in the wall jet, or in a flow between, the wall jet's static rise counts for the free-standing fan too, by the rule "reached". If it neither stands still nor repeats, the item is partial.
+
+## Addendum 1 (2026-12-25): results of all registered runs and of amendment 1
+
+**A fan that stands free makes the free jet, also after a disturbance that turns the jet over in a plate. A fan in a large plate can hold either jet: from still air it makes the free jet, and one disturbance of 0.2 s turns it into a wall jet that stays. Static rise into the room 18.7 Pa with the free jet and 15.3 Pa with the wall jet, 3.5 Pa less. J2 is missed: with half the time step the flow is the same, but the pressure behind the fan is 2.3 Pa higher. So the item is partial.**
+
+Hosted runs 51502927818 (all but one) and 51706685996 (`rest/body/disturbed`), `ubuntu-24.04`, four threads.
+
+### Which flow each run ends in
+
+Means over the last second. Forward speed is `w`, the largest axial speed at 0.1 m behind the fan.
+
+| Run | End | Flow | Pressure of the jet | At its edge | Forward speed |
+|---|---|---|---|---|---|
+| `rest` | 4.5 s, repeats | free jet | -2.37 Pa | -0.48 Pa | 2.90 m/s |
+| `free`, disturbed until 0.2 s | 3.0 s, repeats | **wall jet** | -0.87 Pa | -6.67 Pa | 0.00 m/s |
+| `wall` | 2.5 s, repeats | wall jet | -0.88 Pa | -6.67 Pa | 0.00 m/s |
+| `rest/dt` | 3.0 s, neither | free jet | **-0.07 Pa** | -0.59 Pa | 2.81 m/s |
+| `rest/swirl+` | 5.0 s, neither | free jet | -1.91 Pa | -0.58 Pa | 2.86 m/s |
+| `rest/swirl-` | 5.0 s, neither | free jet | -1.80 Pa | -0.46 Pa | 2.93 m/s |
+| `rest/turb` | 4.5 s, repeats | free jet | -2.21 Pa | -0.49 Pa | 2.92 m/s |
+| `rest/large` | 4.3 s, cut by its job | free jet | -2.42 Pa | -0.37 Pa | 2.86 m/s |
+| `rest/plate` | 5.0 s, neither | free jet | -2.00 Pa | -0.50 Pa | 2.91 m/s |
+| `rest/scheme` | 5.0 s, neither, irregular | free jet | +0.54 Pa | -0.22 Pa | 2.91 m/s |
+| `rest/body` | 5.0 s, repeats | free jet | -2.28 Pa | -0.55 Pa | 2.88 m/s |
+| `rest/disc` | 5.0 s, neither | free jet | -2.54 Pa | -0.48 Pa | 2.87 m/s |
+| `rest/body/disturbed`, 1.0 to 1.2 s | 6.0 s, repeats | **free jet** | -2.28 Pa | -0.55 Pa | 2.88 m/s |
+
+The steady flows of ADR 1435 for comparison: free jet -2.53 and -1.39 Pa, wall jet -0.89 and -6.80 Pa. In time the free jet pulsates: 0.1 m behind the fan between about 2.0 and 3.6 m/s, with nearly steady pressures at the fan.
+
+### The wall jet's exchange
+
+| Round | rise into the room | change | the room's answer to it differs by |
+|---|---|---|---|
+| 1 | 17.22 Pa | | 2.07 Pa |
+| 2 | 16.47 Pa | -0.75 Pa | 1.42 Pa |
+| 3 | 16.03 Pa | -0.44 Pa | 0.96 Pa |
+| 4 | 15.66 Pa | -0.37 Pa | 0.65 Pa |
+| 5 | 15.41 Pa | -0.25 Pa | 0.43 Pa |
+| 6 | **15.26 Pa** | -0.15 Pa | 0.28 Pa |
+
+Torque 2.908e-3 N m (free jet 2.909e-3), backflow 13.9 %. All changes have one sign and shrink by about 0.6 a round. If that goes on, the rise falls by about another 0.25 Pa, to 15.0 Pa. That is an extrapolation, not a run.
+
+### Checks
+
+| Limit | Measured | Met |
+|---|---|---|
+| J1 `rest`, `free`, `wall` still or repeating within 5 s | all three repeat, after 4.5, 3.0 and 2.5 s; free jet, wall jet, wall jet | yes |
+| J2 `rest/dt`: flow of `rest`; within 0.326 Pa | same flow; 2.30 Pa | **no** |
+| J3 swirl plus and minus 10 % | free jet in both; pressure of the jet +0.46 and +0.56 Pa against `rest` | stated |
+| J4 turbulence, size of the room, wall law, scheme | free jet in all four | stated |
+| J5 `rest/body`, `rest/disc` | free jet in both | stated |
+| J6 `<= 1e-3` | runs in time at most 4.9e-10; steady rooms about 1e-6 | yes |
+| J7, E1 `<= 0.326 Pa`; `<= 1 %` | 0.149 Pa; 0.001 % | yes |
+| J7, E2 0.98 to 1.02 | 1.0014 and 1.0035 to 1.0053 | yes |
+| J7, E3 `<= 0.326 Pa` | 0.284 Pa | yes |
+| J7, E4 `<= 1e-3` | about 1e-6 | yes |
+| J8 static rise against 18.72 Pa | wall jet 15.26 Pa (-3.46 Pa); fan that stands free, `exit/body`, 20.32 Pa (+1.60 Pa), torque +0.9 %, backflow 3.3 % | stated |
+| J9 still or repeating within 6 s | repeats at 6.0 s; free jet | yes |
+| K1 to K4 | pass on the hosted machine | yes |
+
+Mutations MU1 to MU4 are each caught by the named test, on the hosted machine, in both runs.
+
+### The answer for the designer
+
+- **A fan that stands free**: use the rise of the free jet. 18.7 Pa is the exchange at rest with a steady room and a plate. The registered correction by the room without a plate gives 20.3 Pa, after one relaxed round that was not brought to rest. The wall jet was not reached, so it does not count here.
+- **A fan in a large plate**: 18.7 Pa if the jet is free, 15.3 Pa if it runs along the plate. Both were reached. Not knowing which one is there, the static rise can be off by 3.5 Pa, about a fifth.
+- **The wall around the fan decides** whether the wall jet can last, as the literature says of a jet without a wall. A larger room changed nothing about the flow. A plate of 100 mm radius gave the free jet from rest; it was not disturbed.
+- **Swirl**: 10 % more or less does not reach the change from one flow to the other. How far away it is, is not known.
+
+### What J2 says
+
+`rest/dt` is about 2 Pa higher in the core of the jet, between 27 and 48 mm radius, and has wandered between -0.5 and +0.1 Pa since 1.2 s. `rest/body/disturbed` was at -0.1 to -0.4 Pa for a while too, at 1.4 to 1.8 s, and then went to -2.3 Pa. So the free jet has an inner state that moves. Whether the run with the small step would also have gone on to -2.3 Pa is not known: it was registered for 3 s. `linear_upwind` gives +2.9 Pa against `rest`. What this does to the static rise was not computed. The flow, free or along the wall, did not depend on it in any run.
+
+### What a slice about the axis cannot show
+
+The slice is the same all round. It cannot show a jet that leans to one side, a core that precesses, spiral waves, or a jet that lies on the plate over a part of the circumference only. A real swirling jet can do all of these, and any of them could turn one flow into the other. The profile of the fan is a mean round the circumference, so the wakes of the blades, which could disturb the jet, are missing too.
+
+### Expectation
+
+True: free jet for `rest/body` and `rest/disc`, `wall` stays, wall jet's rise between 10 and 17 Pa. **Wrong**: `free` was to return to the free jet, and it went over. **Wrong**: J2 was to hold with a margin of 6.
+
+### Deviations and weak points
+
+- Amendment 1 and its run.
+- `rest/large` was cut at 4.3 s by its job. `rest/swirl+`, `rest/swirl-`, `rest/plate`, `rest/scheme`, `rest/disc` and `rest/dt` neither stood still nor repeated. Their flow is stated as registered; their pressures are means over a state that still moved.
+- The steady rooms of the wall jet did not settle in 6000 iterations (edge pressure within 0.31 Pa over the last 1000). The difference in E3 is of that size.
+- `exit/body` takes the pressure of a run in time, the 18.72 Pa come from steady rooms. Its +1.60 Pa holds both the missing plate and that change of method; they were not separated.
+- One disturbance, of one strength, at one time in each run. A stronger one was not tried on the fan that stands free.
+- The radius of the plate in `rest/disc` is 100.93 mm and that of the body 59.99 mm, the nearest edges of rings of cells.
+- The runs cost 52 job hours, not the 40 registered.
+- The branch took in `origin/main` after the runs. The runs were made with the code of base 662365722.
+
+**Not run:** nothing that was registered.
+
+**Decision by the rule: partial.** J2 is missed. J1, J6, J7, J9 and K1 to K4 are met, the rest is stated, and [the page on fan flow](../fan-flow.md) carries the answer.
+
+Actual size: partial; 0; 26; 0; 230000
+
+### For the lead: roadmap entries
+
+Status: partial.
+
+> ADR 1465, 2026-12-25, partial: runs in time of the room behind the small 120 mm fan. A fan that stands free ends in the free jet, also after a disturbance of 0.2 s. A fan in a large plate ends in the free jet from still air, but the same disturbance turns it into a jet along the wall that lasts. Static rise into the room 18.7 Pa with the free jet, 15.3 Pa with the wall jet (exchange at rest after six rounds), 3.5 Pa apart; for the free-standing fan about 20.3 Pa after one round that is not at rest. Swirl plus and minus 10 percent, turbulence, scheme, size of the room and wall law do not change the flow. Missed: with half the time step the pressure behind the fan is 2.3 Pa higher (limit 0.33). No validation, no measured data, no default changed.
+
+Gap: J2 is missed: the pressure behind the free jet depends on the time step (2.3 Pa) and on the scheme (2.9 Pa), and what that does to the static rise is not known. For the fan that stands free the exchange was not brought to rest. Follow-up with its acceptance in `docs/roadmap/proposals/1465-F-1374.json`.
