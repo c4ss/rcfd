@@ -729,27 +729,50 @@ fn c6_no_file_is_replaced() {
     assert_eq!(snapshot(&root), after);
 }
 
+/// Take away or give back the right to make files in `dir`: its mode, on Windows an entry of its access list for everyone.
+fn can_write(dir: &Path, yes: bool) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if yes { 0o755 } else { 0o555 };
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    #[cfg(windows)]
+    {
+        let entry = if yes {
+            ["/remove:d", "*S-1-1-0"]
+        } else {
+            ["/deny", "*S-1-1-0:(WD)"]
+        };
+        // icacls does not take the form `\\?\` of a canonical path
+        let dir = dir.to_string_lossy().replace(r"\\?\", "");
+        let o = std::process::Command::new("icacls")
+            .arg(dir)
+            .args(entry)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stdout));
+    }
+}
+
 /// The case cannot be written, after the mesh and its recipe were: a folder without the right to write.
-#[cfg(unix)]
 #[test]
 fn c7_a_failed_write_leaves_no_new_file() {
-    use std::os::unix::fs::PermissionsExt;
     let (root, ws) = setup("c7");
     let dir = root.join("cases");
     std::fs::write(dir.join("a.toml"), CAVITY).unwrap();
     let before = snapshot(&root);
-    let mode = |m: u32| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
-    mode(0o555);
-    let root_user = std::fs::write(dir.join("probe"), "").is_ok();
+    can_write(&dir, false);
+    let probe_written = std::fs::write(dir.join("probe"), "").is_ok();
     let r = refusal(ws.migrate_case(&json!({"case": "cases/a.toml"})));
-    mode(0o755);
+    can_write(&dir, true);
     let after = snapshot(&root);
     println!(
         "C7: {r:?}; changed {:?}: {}",
         changed(&before, &after),
         met(before == after)
     );
-    assert!(!root_user, "this test needs a user whom the folder's mode binds");
+    assert!(!probe_written, "this test needs a user whom the folder's rights bind");
     assert_ne!(r.0, 0, "{r:?}");
     assert_eq!(after, before);
     // the same call goes through once the folder can be written
