@@ -199,6 +199,15 @@ COMMANDS:
     project empty-trash <dir> [--token <token>]... [--older-than-days <n>] [--reason <text>]
                                remove trashed items for good
     project hash <path>        the fnv64 hash of a mesh file or OpenFOAM mesh folder, as run.json mesh_hash (JSON)
+    project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]
+                               open, bring back or reuse a named Studio window with one scene (JSON)
+    project window-change <dir> <window> (--object <name> (--set <json|file> | --remove) | --camera <json|file> | --place <place>)
+        [--reason <text>]      change one named part of a window's scene and nothing else (JSON)
+    project window-close <dir> <window> [--reason <text>]
+                               close a window, keeping its scene; refused while it is pinned (JSON)
+    project window-list <dir>  the windows, open and closed, with scene, camera and pin (JSON)
+    project window-pin <dir> <window> [--off] [--reason <text>]
+                               pin an open window, so that no tool closes it, or take the pin off (JSON)
     version [--json]           the version; --json: {name, version, git_rev, profile, target}
 
 OPTIONS:

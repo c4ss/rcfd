@@ -1,0 +1,126 @@
+// F-1421 (ADR 1533 D8, D9): the 3D picture of a scene: one three.js object per named object, each with its own colour
+// range and opacity, and one camera (./camera.ts).
+//
+// It holds no renderer (ScenePage.tsx hands the group to the canvas of FieldCanvas.tsx), so camera and controls work in a
+// window that cannot draw.
+import * as THREE from 'three/webgpu';
+import { attribute, vec3 } from 'three/tsl';
+import { palette } from '../design/tokens.js';
+import type { Vec3 } from '../field/camera.js';
+import { colourRange } from '../field/colormap.js';
+import { fieldMaterial, lutTexture, raw, type Material } from '../field/FieldCanvas.js';
+import { SceneCamera } from './camera.js';
+import type { Part } from './load.js';
+
+/** The table of ./../field/colormap.ts, one texture for the window. */
+let lut: THREE.DataTexture | null = null;
+
+/** A plain body has no values: each triangle is shaded by its slope to this direction, so that its shape is seen. */
+const LIGHT: Vec3 = [0.4, -0.6, 0.69];
+export function shades(p: Float32Array): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(p.length / 3);
+  for (let i = 0; i + 8 < p.length; i += 9) {
+    const [ax, ay, az] = [p[i + 3]! - p[i]!, p[i + 4]! - p[i + 1]!, p[i + 5]! - p[i + 2]!];
+    const [bx, by, bz] = [p[i + 6]! - p[i]!, p[i + 7]! - p[i + 1]!, p[i + 8]! - p[i + 2]!];
+    const n = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+    const l = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
+    out.fill(0.6 + 0.4 * Math.abs((n[0]! * LIGHT[0] + n[1]! * LIGHT[1] + n[2]! * LIGHT[2]) / l), i / 3, i / 3 + 3);
+  }
+  return out;
+}
+
+export interface Style {
+  readonly range: readonly [number, number] | null;
+  readonly opacity: number;
+}
+
+interface Shown {
+  readonly object: THREE.Mesh | THREE.LineSegments;
+  readonly material: THREE.MeshBasicNodeMaterial | THREE.LineBasicNodeMaterial;
+  /** The colour range's uniforms; null for a plain body. */
+  readonly field: Material | null;
+}
+
+function make(part: Part): Shown {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(part.positions, 3));
+  g.setAttribute('scalar', new THREE.BufferAttribute(part.scalars ?? shades(part.positions), 1));
+  g.computeBoundingSphere();
+  if (!part.scalars) {
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    const body = raw(palette.silver);
+    m.colorNode = vec3(body.r, body.g, body.b).mul(attribute('scalar', 'float'));
+    return { object: new THREE.Mesh(g, m), material: m, field: null };
+  }
+  const field = fieldMaterial((lut ??= lutTexture()));
+  if (part.kind === 'triangles') return { object: new THREE.Mesh(g, field.material), material: field.material, field };
+  const m = new THREE.LineBasicNodeMaterial();
+  m.colorNode = field.material.colorNode;
+  return { object: new THREE.LineSegments(g, m), material: m, field };
+}
+
+export class ScenePicture extends SceneCamera {
+  readonly group = new THREE.Group();
+  /** The canvas draws it (set while there is one). */
+  onDraw: () => void = () => undefined;
+  private readonly shown = new Map<string, Shown>();
+  private readonly ray = new THREE.PerspectiveCamera();
+
+  put(name: string, part: Part, style: Style): void {
+    this.drop(name);
+    const s = make(part);
+    s.object.name = name;
+    this.shown.set(name, s);
+    this.group.add(s.object);
+    this.style(name, style);
+  }
+
+  style(name: string, { range, opacity }: Style): void {
+    const s = this.shown.get(name);
+    if (!s) return;
+    if (s.field && range) {
+      const r = colourRange(range[0], range[1]);
+      s.field.lo.value = r.loF32;
+      s.field.inv.value = r.invF32;
+    }
+    const clear = opacity < 1;
+    if (s.material.transparent !== clear) s.material.needsUpdate = true;
+    s.material.transparent = clear;
+    s.material.depthWrite = !clear;
+    s.material.opacity = opacity;
+    this.onChange();
+  }
+
+  drop(name: string): void {
+    const s = this.shown.get(name);
+    if (!s) return;
+    this.shown.delete(name);
+    this.group.remove(s.object);
+    s.object.geometry.dispose();
+    s.material.dispose();
+    this.onChange();
+  }
+
+  /** The camera onto a three.js camera. */
+  onto(c: THREE.PerspectiveCamera): void {
+    const v = this.camera;
+    c.position.set(...v.eye);
+    c.quaternion.set(...v.rot);
+    c.near = v.clip.near;
+    c.far = v.clip.far;
+    c.fov = v.fov;
+    c.aspect = v.aspect;
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld();
+  }
+
+  /** The point of the picture under a point of the view, or null. */
+  hit(x: number, y: number): Vec3 | null {
+    this.onto(this.ray);
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2(x, y), this.ray);
+    this.group.updateMatrixWorld();
+    const h = rc.intersectObjects(this.group.children.filter((o) => o instanceof THREE.Mesh), false)[0];
+    return h ? [h.point.x, h.point.y, h.point.z] : null;
+  }
+}

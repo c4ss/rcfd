@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1465",
+  "item": "F-1374",
+  "base": "bd9fc603624d72d1339e06cf8f90c976beeb3fc7",
+  "status": "partial",
+  "note": "ADR 1465, 2026-12-25, partial: runs in time of the room behind the small 120 mm fan. A fan that stands free ends in the free jet, also after a disturbance of 0.2 s. A fan in a large plate ends in the free jet from still air, but the same disturbance turns it into a jet along the wall that lasts. Static rise into the room 18.7 Pa with the free jet, 15.3 Pa with the wall jet (exchange at rest after six rounds), 3.5 Pa apart; for the free-standing fan about 20.3 Pa after one round that is not at rest. Swirl plus and minus 10 percent, turbulence, scheme, size of the room and wall law do not change the flow. Missed: with half the time step the pressure behind the fan is 2.3 Pa higher (limit 0.33). No validation, no measured data, no default changed.",
+  "gap": "J2 is missed: the pressure behind the free jet depends on the time step (2.3 Pa) and on the scheme (2.9 Pa), and what that does to the static rise is not known. For the fan that stands free the exchange was not brought to rest.",
+  "follow_ups": [
+    {
+      "title": "Bring the static rise of a free-standing fan to rest, in time",
+      "deps": [
+        "F-1374"
+      ],
+      "key": "fan-room-free-standing",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The free jet of ADR 1465 behind the small 120 mm fan has a pressure in its core that differs by 2.3 Pa with half the time step and by 2.9 Pa with linear_upwind. The fan that stands free (rest/body of ADR 1465) runs with three time steps, each a factor of two apart, until the pressure behind the fan stands still or repeats, and it is said whether the difference stays or was a start-up that had not ended. The same is done with a second-order scheme for convection. The exchange with the passage is then brought to rest for the fan that stands free by the rules of ADR 1435, with the time means of the room, and its static rise is given beside the 18.7 Pa of ADR 1435 and the 20.3 Pa of one round, with the part of the difference that comes from runs in time in place of steady rooms. The page on fan flow gets one static rise for a fan that stands free and by how much it can be off. No validation: no measured data of this fan exist."
+    }
+  ]
+}

@@ -45,6 +45,7 @@ import { entriesOf, type Names } from './listing.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
+import { WINDOW_ENTRY, type SceneWindow, type SceneWindows } from '../../shared/windows.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
 export const MAX_PAGES = 20;
@@ -333,6 +334,8 @@ export class ProjectSession {
       void s.read(DETAILS);
       // F-976 (ADR 0805): the view shown last, if any (a failure here leaves the view without a canvas)
       void s.readCanvas(true);
+      // F-1421 (ADR 1533 D8): the named windows, when the project has any (else nothing is asked)
+      if (existsSync(join(folder, '.rcfd', 'windows'))) void s.readWindows();
       return s;
     } catch (e) {
       await server.close();
@@ -398,6 +401,9 @@ export class ProjectSession {
         // F-976 (ADR 0805): a view shown by a client is read first, so the canvas does not wait for the lists
         // F-979 (ADR 0807 D3): and again when a setting panel's case changed, so the value comes with its change
         if (fresh.some((e) => e.kind === VIEW_SHOWN) || canvasReadsAgain(this.view.canvas, fresh)) await this.readCanvas(false);
+        // F-1421: the windows too, before the lists
+        const windows = fresh.filter((e) => e.kind.startsWith(WINDOW_ENTRY));
+        if (windows.length > 0) await this.readWindows(windows.findLast((e) => e.kind === 'window_opened'));
         this.set({ changes: [...fresh.reverse(), ...this.view.changes].slice(0, MAX_CHANGES) });
         await this.refresh();
       } else if (this.hasActiveRun() && Date.now() - this.runsReadAt >= this.runPollMs) {
@@ -481,6 +487,25 @@ export class ProjectSession {
       this.set({ canvas });
     } catch (e) {
       if (!quiet && !this.closed) this.set({ canvasError: message(e) });
+    }
+  }
+
+  /**
+   * F-1421 (ADR 1533 D8): `list_windows` into the view's `sceneWindows`; `opened`, the feed's last `open_window`, brings
+   * its window to the front. A failed read keeps the windows as last read and says why.
+   */
+  async readWindows(opened?: ChangeEntry): Promise<void> {
+    const server = this.server;
+    const before = this.view.sceneWindows;
+    const name = opened?.path?.split('/').pop()?.replace(/\.json$/, '');
+    const raised: SceneWindows['raised'] = opened && name ? { n: opened.n, name } : (before?.raised ?? null);
+    try {
+      const r = (await server.call('list_windows')) as Record<string, unknown>;
+      if (this.closed || server !== this.server) return;
+      const windows = Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [];
+      this.set({ sceneWindows: { windows, raised, error: null } });
+    } catch (e) {
+      if (!this.closed && server === this.server) this.set({ sceneWindows: { windows: before?.windows ?? [], raised, error: message(e) } });
     }
   }
 
