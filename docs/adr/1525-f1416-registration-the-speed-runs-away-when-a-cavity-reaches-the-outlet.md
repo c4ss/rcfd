@@ -120,3 +120,34 @@ New test file `crates/rcfd-fv/tests/open_inflow_f1416.rs`. Added checks:
 K1 runs with `open_inflow_alpha = Some(1.0)`; the digests of K2 and all else stay as registered.
 
 Mutations: **MA** the switch gives the cell's own fraction: K3 (a). **MB** a face of fixed velocity is taken as open: K3 (c). **MC** a fixed fraction is overridden: K3 (b). MA is committed beside the test.
+
+## Addendum 2: the checks of the repair (2026-12-24, hosted run 51662212977)
+
+**K1 is met: all eight runs finish their 6000 steps, the fastest speed is 22.9 m/s against the limit of 50.**
+
+| Chord | Inlet speed | Largest speed, m/s | Courant | Worst balance after step 10 | Steps above 1e-9 | Wrong signs | Without the repair (ADR 1498) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| no | as registered | 20.59 | 0.447 | 5.507e-6 | 177 | 18 | finished, 23.0 m/s |
+| no | +1e-9 | 20.71 | 0.448 | 1.340e-5 | 167 | 19 | lost at 1523 |
+| no | +1e-7 | 20.77 | 0.447 | 1.216e-5 | 182 | 13 | finished |
+| no | +1e-5 | 22.88 | 0.485 | 4.407e-6 | 188 | 10 | finished |
+| yes | as registered | 20.46 | 0.440 | 1.157e-11 | 4 | 0 | lost at 1508 |
+| yes | +1e-9 | 20.29 | 0.437 | 1.072e-11 | 4 | 0 | lost at 1506 |
+| yes | +1e-7 | 20.49 | 0.445 | 9.677e-12 | 6 | 0 | finished |
+| yes | +1e-5 | 22.93 | 0.483 | 9.473e-12 | 12 | 0 | lost at 1705 |
+
+**With the chord, N5 of ADR 0056 meets its limit of 1e-6 at its own time step**, in all four runs. That is a record here: the flaw of F-1417 did not show in these four runs, and can in others. The largest vapour volume is 7.604e-7 to 7.608e-7 m^3 at step 1166 or 1167 in all eight runs. The planned comparison of vapour volume with the finished runs without the repair was not made: ADR 1498 did not record it.
+
+| Id | Result |
+| --- | --- |
+| K2 | met: eight digests equal, base (baede2eba) and tip |
+| K3 | met: 0, 1, 0.3 and 0 to 12 digits; 1.5 is an error |
+| **D2b** | **missed: 1.6 %, 6.1 %, 1.8 % and 1.8 % against 1e-9** |
+| R1 | met: the library tests of rcfd-fv (120), the six named files and `baseline_hashes`, 0 failed |
+| MA, MB, MC | each caught by K3, in the row registered for it |
+
+D2b fails because each of these steps has two sub-steps of the phase fraction, and the derivation holds for one: the second sub-step takes the fraction after the first. This reading is not shown by a run. What stands without it is A4: taking the imbalance off as computed changes the run-away and stops one run of four.
+
+**Recommendation on the defaults.** `cavitation_band_law` and `cavitation_collapse_chord` are sound together with `open_inflow_alpha = Some(1.0)`: no run is lost, the coupling closes and N5 is met. All the evidence is one 2-D venturi at one cavitation number and one mesh. So they stay opt-ins now, and one later item switches them on together, for a case with cavitation only, after a second case and a second mesh, with the maintainer's yes, because recorded values move.
+
+The branch has merged origin/main at 34ac1badb after these runs. The checks of the merged state are in the pull request.

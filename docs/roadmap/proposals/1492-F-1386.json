@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1492",
   "item": "F-1386",
-  "base": "22fd4976f4528a16eaf1f6389a4795f4ece162f8",
+  "base": "b2fdd0961dd7e81b16145dfa03058ec008e9ab05",
   "status": "done",
   "note": "ADR 1492, 2026-12-24, done: an opt-in of the scalar AMG (LinearOptions::amg_dominant_rows_out, AmgSettings::dominant_rows_out) leaves rows whose diagonal is at least twice the sum of their connections out of the coarser levels. On ADR 1482's wedge venturi step 2 takes 0.78 to 1.09 s with AMG on hosted runners, where it took 88 to 116 s, and 0.43 to 0.44 of the time without AMG (limit 2). The levels are again four, 1.35 times the entries of the first (before: 42; limit 3), and the pressure agrees with the run without AMG to 5e-11. This shows that the cells with a dominant source slope were the cause. The results have the same bits at 1, 2, 3, 4 and 16 threads, and the defaults keep their bits. The run without AMG was slowed at 4 threads by F-1185 on this small mesh; the ratio is to be read again after that repair.",
   "follow_ups": []

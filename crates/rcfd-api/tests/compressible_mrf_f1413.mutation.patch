@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test compressible_mrf_f1413 p_a_blade_row_before_the_plane
+diff --git a/crates/rcfd-api/src/sources.rs b/crates/rcfd-api/src/sources.rs
+index 9412b0a0c..9fa4ff41f 100644
+--- a/crates/rcfd-api/src/sources.rs
++++ b/crates/rcfd-api/src/sources.rs
+@@ -534,7 +534,7 @@ pub(crate) fn compressible_zones(
+             }
+         };
+         let z = RotatingZone {
+-            frame: mrf_zone(case, &n),
++            frame: MrfZone { omega: -gf(case, &format!("sources.{n}.angular_velocity")), ..mrf_zone(case, &n) },
+             cells,
+         };
+         let (worst, at) = z.worst_non_axisymmetry(geom, turning);

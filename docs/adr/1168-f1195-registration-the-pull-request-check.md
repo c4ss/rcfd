@@ -297,3 +297,13 @@ since corrected, PR-A to PR-D not run.
 
 It changes no check, limit, case or rule. The item was issued by a message without a committed brief; the lead wrote
 `docs/adr/briefs/f1195-pr-required-check.md` afterwards to record what was asked.
+
+## Addendum 3 (2026-12-24): the acceptance changed by the maintainer, and two parts of the design replaced
+
+The maintainer answered "yes pls do" on 2026-12-24 (item 78, passed on by the lead) to: "May planted faults in pull requests run only
+if their test was also chosen for the change, with a weekly run of all planted faults on `main` as a safety net?" The clause
+"every committed mutation patch of a changed crate ... is caught" is therefore read as: of a changed crate, those whose test
+binary the selection holds. A patch that patches a changed file, or is in the diff, runs as before. F-1405
+([ADR 1517](1517-f1405-registration-planted-faults-run-where-their-test-is-chosen-and-all-of-them-weekly.md)) builds it.
+F-1401 ([ADR 1511](1511-f1401-registration-the-committed-mutations-of-a-pull-request-run-in-shards.md)) runs the mutations and long
+lists of tests in shards (question 2 above, option (a)) and removes the filter on the base branch.

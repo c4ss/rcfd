@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --lib the_compact_schur_matrix_bounds
+diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
+index fef6bc028..f6b336894 100644
+--- a/crates/rcfd-fv/src/coupled.rs
++++ b/crates/rcfd-fv/src/coupled.rs
+@@ -312,7 +312,7 @@ fn compact_schur(
+     for f in 0..g.n_internal {
+         if class[f] == FaceClass::Fluid {
+             let (o, nb, w) = (own[f], nei[f], g.weights[f]);
+-            let a = (w * r[o] + (1.0 - w) * r[nb]) * g.lap_coeff[f];
++            let a = g.lap_coeff[f];
+             for (i, j) in [(o, nb), (nb, o)] {
+                 if reference != Some(i) {
+                     t.extend([(i, i, a), (i, j, -a)]);

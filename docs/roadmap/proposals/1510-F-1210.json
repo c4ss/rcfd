@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1510",
+  "item": "F-1210",
+  "base": "2c37541580e452da725687a29df344771782ce5c",
+  "status": "done",
+  "note": "ADR 1510, 2026-12-24, done: at one tenth of its first frequency the demonstration blade answers with 1.010238 times the static tip amplitude, the modal amplification within 2.0e-6 (limit 1e-3), and within 1.9e-6 of a solution without modes; at one twentieth it is 0.254 percent above static (limit 0.5 percent).",
+  "follow_ups": []
+}

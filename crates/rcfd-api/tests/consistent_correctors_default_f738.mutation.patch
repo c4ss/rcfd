@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test consistent_correctors_default_f738 k5_the_exact_flows
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -2375,7 +2375,7 @@
+                 // ADR 1386 D7: the component diagonal also on periodic patches and on a moving mesh (`consistent_opts::refusals`
+                 // keeps the other combinations of the first opt-in refused)
+                 s.consistent_periodic_extensions = true;
+-                s.consistent_moving_component_diagonal = true;
++                s.consistent_moving_component_diagonal = false;
+                 s.set_consistent(flags);
+             }
+             // ADR 1471 D2: the central convection in the matrix (checked in `central_opt::check`)

@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_pr_check_held_f1406.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+index 31bd7ed46..c524b8cc8 100644
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -242,7 +242,7 @@ def caught_by(text, cmd, out, again):
+ 
+ # Cargo could not replace a program that still runs: a run that an earlier patch's failed test left behind (ADR 1518, amendment 5).
+ HELD = re.compile(r"^error: failed to (?:remove|link or copy) [^\n]*\n(?:[^\n]*\n){0,6}?[^\n]*\(os error (?:5|32)\)", re.M)
+-HELD_WAITS = (15, 30, 60, 120, 120)  # seconds; such a run ends by itself
++HELD_WAITS = ()  # seconds; such a run ends by itself
+ 
+ 
+ def unheld(cmd, cwd, sleep=None):

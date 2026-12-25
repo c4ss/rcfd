@@ -63,7 +63,7 @@ mod symmetry_sink;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};
-pub(crate) use adapt::{check as adapt_check, schema as adapt_schema};
+pub(crate) use adapt::{check as adapt_check, generator_lattice, schema as adapt_schema};
 // F-303, ADR 0637: the optional table [mesh.sliding]
 pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools
@@ -2248,6 +2248,7 @@ impl Simulation {
                 Coupling::Simplec
             };
             let mut s = SimpleSettings::new(nu, coupling);
+            s.per_component_rau = crate::component_opt::per_component(case);
             s.convection = conv;
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
@@ -2336,6 +2337,7 @@ impl Simulation {
             } else {
                 PimpleSettings::piso(nu)
             };
+            s.per_component_rau = crate::component_opt::per_component(case);
             s.convection = conv;
             s.n_correctors = get_i(case, "solver.n_correctors") as usize;
             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;
@@ -2370,8 +2372,14 @@ impl Simulation {
                 }
                 s.corrector_control = Some(c);
             }
+            // ADR 1505 D1: the time term on periodic faces (checked in `periodic_ddt_opt::check`)
+            crate::periodic_ddt_opt::apply(case, &mut s);
             // ADR 1404 D2: the consistent correctors (validated below)
             if let Some(flags) = crate::consistent_opts::flags(case) {
+                // ADR 1386 D7: the component diagonal also on periodic patches and on a moving mesh (`consistent_opts::refusals`
+                // keeps the other combinations of the first opt-in refused)
+                s.consistent_periodic_extensions = true;
+                s.consistent_moving_component_diagonal = true;
                 s.set_consistent(flags);
             }
             // ADR 1471 D2: the central convection in the matrix (checked in `central_opt::check`)
@@ -3512,8 +3520,8 @@ impl Simulation {
     /// Move the mesh of this k-omega SST run, which has not started, as the laminar case `moving` moves its own (F-1048,
     /// ADR 1295 D6). `moving` is the case of this run with a `[dynamic_mesh]` table and without the turbulence model; its
     /// other settings must be equal, but it may say `piso` when this run has `n_outer = 1`, which is the same step. Refused,
-    /// with the run unchanged, for another model, a six-degree-of-freedom body, a solved motion and layering. A case file
-    /// with both tables is this run (F-1259, ADR 1309).
+    /// with the run unchanged, for another model and layering. A six-degree-of-freedom body and a solved motion feel the turbulent
+    /// wall shear (F-1260, ADR 1351). A case file with both tables is this run (F-1259, ADR 1309; F-1291, ADR 1354).
     pub fn set_dynamic_mesh_of(&mut self, moving: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
         let (case, dynmesh) = dynmesh_turb::moved(self, moving)?;
         self.case = case;
@@ -3544,6 +3552,23 @@ impl Simulation {
     pub fn pimple_solver_mut(&mut self) -> Option<&mut PimpleSolver> {
         match &mut self.engine {
             Engine::Transient(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// The two-phase solver of a VOF run (diagnostics and tests; F-1393, ADR 1499 D3), if that is the engine.
+    pub fn vof_solver(&self) -> Option<&rcfd_fv::vof::VofSolver> {
+        match &self.engine {
+            Engine::Vof(v) => Some(&v.solver),
+            _ => None,
+        }
+    }
+
+    /// Mutable access to the two-phase solver of a VOF run (diagnostics and tests). A setting changed here is not part of the
+    /// case.
+    pub fn vof_solver_mut(&mut self) -> Option<&mut rcfd_fv::vof::VofSolver> {
+        match &mut self.engine {
+            Engine::Vof(v) => Some(&mut v.solver),
             _ => None,
         }
     }

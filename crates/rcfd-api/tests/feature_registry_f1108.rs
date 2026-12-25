@@ -306,8 +306,8 @@ fn n1_each_wrong_registry_is_refused_naming_its_cause() {
     results.push(("f function", has(&p, &["cht_solids", "no_such_check"]), p.join("; ")));
 
     let e = FeatureRegistry::parse(&edited(
-        r#""op": "eq", "value": true}, "enforced_by": "SV001""#,
-        r#""op": "eqq", "value": true}, "enforced_by": "SV001""#,
+        r#""op": "eq", "value": true}]}, "enforced_by": "SV001""#,
+        r#""op": "eqq", "value": true}]}, "enforced_by": "SV001""#,
     ))
     .err()
     .unwrap_or_default();

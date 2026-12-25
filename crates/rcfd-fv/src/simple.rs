@@ -199,6 +199,11 @@ pub struct SimpleSettings {
     /// Start value of [`SimpleSolver::component_diag_correction`] (`solver.component_diagonal = "corrected"`, ADR 0010), for a
     /// loop that builds its solvers from the settings alone ([`crate::adaptive`]; ADR 1386 D3). Default off.
     pub component_diagonal: bool,
+    /// Pressure coupling with each velocity component's own diagonal, `rAU_k = V / a_kk`, in place of the mean of the three
+    /// (F-1234, ADR 1506), as [`crate::varden::VdSettings::per_component_rau`]. Needed where the diagonals differ much: a layer
+    /// that is thin between two symmetry planes. It takes the place of [`SimpleSolver::component_diag_correction`]; not with a face jump
+    /// or an immersed solid. Off by default (bit-identical).
+    pub per_component_rau: bool,
 }
 
 impl SimpleSettings {
@@ -231,6 +236,7 @@ impl SimpleSettings {
             linear: LinearOptions::default(),
             rounded_symmetry: false,
             component_diagonal: false,
+            per_component_rau: false,
         }
     }
 }
@@ -620,6 +626,8 @@ pub struct SimpleSolver {
     wall_grad: Vec<f64>,
     /// `rAU / rAtU` of the previous iteration (wall pressure extrapolation with body forces).
     body_ratio: Vec<f64>,
+    /// The same per boundary face with [`SimpleSettings::per_component_rau`]; not in a restart file (ADR 1506).
+    own_ratio: Vec<f64>,
 }
 
 /// Regions of [`SimpleSolver::high_order_mask_test_only`] (ADR 0175), one entry per cell. A face is masked for a term iff its
@@ -812,6 +820,7 @@ impl SimpleSolver {
             iteration: 0,
             wall_grad: Vec::new(),
             body_ratio: Vec::new(),
+            own_ratio: Vec::new(),
         }
     }
 
@@ -894,7 +903,11 @@ impl SimpleSolver {
             for i in 0..pbc.coeffs.len() {
                 if pbc.fixed_u[i] && pbc.coupled[i].is_none() {
                     let f = n_int + i;
-                    let ratio = self.body_ratio.get(mesh.owner()[f]).copied().unwrap_or(1.0);
+                    let ratio = if s.per_component_rau {
+                        self.own_ratio.get(i).copied().unwrap_or(1.0)
+                    } else {
+                        self.body_ratio.get(mesh.owner()[f]).copied().unwrap_or(1.0)
+                    };
                     let mut gradient = ratio * bf.face[f] / vec3::norm(sf[f]).max(1e-300);
                     if self.wall_pressure_trapezoid && s.coupling == Coupling::Simplec {
                         // SIMPLEC: the interior faces converge to dp/dn = f_f (the (rAU - rAtU) grad p_old term of
@@ -944,6 +957,12 @@ impl SimpleSolver {
         let mut scaled_parts: Vec<ResidualParts> = Vec::new();
         let mut comp_diag: Vec<Vec<f64>> = vec![Vec::new(); 3];
         let mut comp_x: Vec<Vec<f64>> = vec![Vec::new(); 3];
+        // ADR 1506: rAU_k and rAtU_k of each component, zero for an inactive one
+        assert!(
+            !s.per_component_rau || (self.face_jump.is_none() && self.immersed.is_none()),
+            "per_component_rau: not supported with a face jump or an immersed solid (ADR 1506)"
+        );
+        let mut own_rau = s.per_component_rau.then(|| [vec![[0.0; 3]; n], vec![[0.0; 3]; n]]);
         let ub = self.u.boundary_values(&g);
         let phi_conv: Vec<f64> = match &self.conv_flux_offset {
             Some(o) => self.phi.iter().zip(o).map(|(p, o)| p - o).collect(),
@@ -1084,14 +1103,29 @@ impl SimpleSolver {
             let off = m.a.off_diag_abs_sum();
             each_entry(&mut a_p, |c, a| *a += m.a.diag[c]);
             each_entry(&mut h1, |c, h| *h += off[c]);
+            let mut own_h1 = own_rau.is_some().then(|| copied(&off));
             if self.coupled_offdiag_in_h1 {
                 // ADR 0113 F1: a cyclic face keeps its partner coefficient in the lagged source; count it in h1 as an
                 // internal face counts its neighbour (upwind convection part and the Laplacian partner coefficient)
                 for (i, &cpl) in g.coupled_face.iter().enumerate() {
                     let f = n_int + i;
                     if cpl && !g.empty[f] {
-                        h1[mesh.owner()[f]] += (-phi_conv[f]).max(0.0) - gamma_nu[f] * vec3::norm(sf[f]) * bc[i].c;
+                        let link = (-phi_conv[f]).max(0.0) - gamma_nu[f] * vec3::norm(sf[f]) * bc[i].c;
+                        h1[mesh.owner()[f]] += link;
+                        if let Some(h) = &mut own_h1 {
+                            h[mesh.owner()[f]] += link;
+                        }
                     }
+                }
+            }
+            if let (Some([au, atu]), Some(h)) = (&mut own_rau, &own_h1) {
+                for c in 0..n {
+                    let a = m.a.diag[c];
+                    au[c][k] = vol[c] / a;
+                    atu[c][k] = match s.coupling {
+                        Coupling::Simple => au[c][k],
+                        Coupling::Simplec => vol[c] / (a - h[c]).max(1e-3 * a),
+                    };
                 }
             }
             // solve with the pressure gradient as source
@@ -1157,7 +1191,7 @@ impl SimpleSolver {
         }
         each_entry(&mut a_p, |_, a| *a /= n_active);
         each_entry(&mut h1, |_, h| *h /= n_active);
-        if self.component_diag_correction {
+        if self.component_diag_correction && own_rau.is_none() {
             for c in 0..n {
                 let ks: Vec<usize> = (0..3).filter(|&k| g.active[k]).collect();
                 if ks
@@ -1178,6 +1212,19 @@ impl SimpleSolver {
             Coupling::Simplec => map_indexed(n, |c| vol[c] / (a_p[c] - h1[c]).max(1e-3 * a_p[c])),
         };
         self.body_ratio = (0..n).map(|c| r_au[c] / r_atu[c]).collect();
+        // ADR 1506: their face coefficients `sum_k n_k^2 interp(rAU_k)`, and the difference the SIMPLEC flux terms carry
+        let own_faces = own_rau
+            .as_ref()
+            .map(|r| [&r[0], &r[1]].map(|r| crate::own_rau::on_faces(&g, r)));
+        let own_dr: Option<Vec<f64>> = own_faces
+            .as_ref()
+            .map(|[au, atu]| atu.iter().zip(au).map(|(t, a)| t - a).collect());
+        let own_dr = own_dr.as_deref();
+        if let Some([au, atu]) = &own_faces {
+            self.own_ratio = (n_int..mesh.n_faces())
+                .map(|f| if g.empty[f] { 1.0 } else { au[f] / atu[f] })
+                .collect();
+        }
         if self.wall_pressure_trapezoid && s.coupling == Coupling::Simplec && body.is_some() {
             self.wall_grad = wall_used.clone();
         }
@@ -1185,7 +1232,10 @@ impl SimpleSolver {
             let mut v = [0.0; 3];
             for k in 0..3 {
                 if g.active[k] {
-                    v[k] = h[c][k] / a_p[c];
+                    v[k] = match &own_rau {
+                        Some([au, _]) => h[c][k] * au[c][k] / vol[c],
+                        None => h[c][k] / a_p[c],
+                    };
                 }
             }
             v
@@ -1197,7 +1247,7 @@ impl SimpleSolver {
             for c in 0..n {
                 for k in 0..3 {
                     if g.active[k] {
-                        hby_a[c][k] += r_au[c] * bf.cell[c][k];
+                        hby_a[c][k] += own_rau.as_ref().map_or(r_au[c], |r| r[0][c][k]) * bf.cell[c][k];
                     }
                 }
             }
@@ -1205,11 +1255,17 @@ impl SimpleSolver {
         if s.coupling == Coupling::Simplec {
             each_entry(&mut hby_a, |c, h| {
                 for k in 0..3 {
-                    h[k] -= (r_au[c] - r_atu[c]) * grad_p[c][k];
+                    let dr = own_rau
+                        .as_ref()
+                        .map_or(r_au[c] - r_atu[c], |[au, atu]| au[c][k] - atu[c][k]);
+                    h[k] -= dr * grad_p[c][k];
                 }
             });
         }
-        let mut gamma_p = face_interpolate(&g, &r_atu);
+        let mut gamma_p = match &own_faces {
+            Some([_, atu]) => atu.clone(),
+            None => face_interpolate(&g, &r_atu),
+        };
         // velocity that carries the boundary mass flux: the prescribed one, or its tangential part on impermeable faces
         let ub_mass_store: Vec<Vec3>;
         let ub_mass: &[Vec3] = match &self.impermeable {
@@ -1237,13 +1293,19 @@ impl SimpleSolver {
             ib.reconstruct_face_flux(&hby_a0, &mut phi_hby_a, plain)
         });
         if let Some(bf) = &body {
-            let mut r_au_f = face_interpolate(&g, &r_au);
+            let mut r_au_f = match &own_faces {
+                Some([au, _]) => au.clone(),
+                None => face_interpolate(&g, &r_au),
+            };
             if self.coupled_body_pair_mean {
                 for (i, cp) in pbc.coupled.iter().enumerate() {
                     if let Some(gf) = *cp {
                         let (dp, dq) = (g.dn[i], g.dn[gf - n_int]);
                         let w = dq / (dp + dq);
-                        r_au_f[n_int + i] = w * r_au[mesh.owner()[n_int + i]] + (1.0 - w) * r_au[mesh.owner()[gf]];
+                        r_au_f[n_int + i] = match &own_faces {
+                            Some([au, _]) => w * au[n_int + i] + (1.0 - w) * au[gf],
+                            None => w * r_au[mesh.owner()[n_int + i]] + (1.0 - w) * r_au[mesh.owner()[gf]],
+                        };
                     }
                 }
             }
@@ -1264,21 +1326,22 @@ impl SimpleSolver {
                 if pbc.fixed_u[i] && pbc.coupled[i].is_none() {
                     let f = n_int + i;
                     let c = mesh.owner()[f];
-                    phi_hby_a[f] -= (r_au[c] - r_atu[c]) * wall_prev[i] * vec3::norm(sf[f]);
+                    let dr = own_dr.map_or(r_au[c] - r_atu[c], |d| -d[f]);
+                    phi_hby_a[f] -= dr * wall_prev[i] * vec3::norm(sf[f]);
                 }
             }
         }
         if s.coupling == Coupling::Simplec {
-            let corr = self.simplec_flux_correction(&r_au, &r_atu, &self.p.values);
+            let corr = self.simplec_flux_correction(&r_au, &r_atu, own_dr, &self.p.values);
             each_entry(&mut phi_hby_a[..n_int], |f, phi| *phi += corr[f]);
             if s.simplec_non_orth_compensation && s.non_orth_correctors > 0 {
-                let corr = self.simplec_non_orth_flux_correction(&r_au, &r_atu, &pbc, bfw.as_ref());
+                let corr = self.simplec_non_orth_flux_correction(&r_au, &r_atu, own_dr, &pbc, bfw.as_ref());
                 for f in 0..n_int {
                     phi_hby_a[f] += corr[f];
                 }
             }
             if self.simplec_boundary_compensation {
-                let corr = self.simplec_boundary_flux_correction(&r_au, &r_atu, &pbc);
+                let corr = self.simplec_boundary_flux_correction(&r_au, &r_atu, own_dr, &pbc);
                 for f in n_int..mesh.n_faces() {
                     phi_hby_a[f] += corr[f];
                 }
@@ -1463,9 +1526,10 @@ impl SimpleSolver {
         each_entry(&mut self.u.values, |c, u| {
             for k in 0..3 {
                 if g.active[k] {
+                    let atu = own_rau.as_ref().map_or(r_atu[c], |r| r[1][c][k]);
                     u[k] = match &recon {
-                        Some(r) => hby_a[c][k] - r_atu[c] * grad_p[c][k] + r[c][k],
-                        None => hby_a[c][k] - r_atu[c] * grad_corr[c][k],
+                        Some(r) => hby_a[c][k] - atu * grad_p[c][k] + r[c][k],
+                        None => hby_a[c][k] - atu * grad_corr[c][k],
                     };
                 }
             }
@@ -1483,7 +1547,11 @@ impl SimpleSolver {
             let (mut ub, mut ra, mut vt) = (0.0, 0.0, 0.0);
             for c in 0..n {
                 ub += vol[c] * vec3::dot(self.u.values[c], d.dir);
-                ra += vol[c] * r_au[c];
+                ra += vol[c]
+                    * match &own_rau {
+                        Some([au, _]) => (0..3).map(|k| d.dir[k] * d.dir[k] * au[c][k]).sum(),
+                        None => r_au[c],
+                    };
                 vt += vol[c];
             }
             let (ub, ra) = (ub / vt, ra / vt);
@@ -1613,14 +1681,17 @@ impl SimpleSolver {
 
     /// Explicit SIMPLEC flux correction `(rAtU - rAU)_f snGrad(p) |S|` from the old pressure
     /// (outward from the owner, internal faces; boundary faces carry none).
-    fn simplec_flux_correction(&self, r_au: &[f64], r_atu: &[f64], p: &[f64]) -> Vec<f64> {
+    fn simplec_flux_correction(&self, r_au: &[f64], r_atu: &[f64], own_dr: Option<&[f64]>, p: &[f64]) -> Vec<f64> {
         let g = &self.geom;
         let mesh = &g.mesh;
         let mut out = vec![0.0; mesh.n_faces()];
         each_entry(&mut out[..g.n_internal], |f, out| {
             let w = g.weights[f];
             let (o, nb) = (mesh.owner()[f], mesh.neighbour()[f]);
-            let dr = w * (r_atu[o] - r_au[o]) + (1.0 - w) * (r_atu[nb] - r_au[nb]);
+            let dr = match own_dr {
+                Some(d) => d[f],
+                None => w * (r_atu[o] - r_au[o]) + (1.0 - w) * (r_atu[nb] - r_au[nb]),
+            };
             // phiHbyA += (rAtU - rAU) snGrad(p) |S|  ->  sign: HbyA' = HbyA - (rAU - rAtU) grad p
             // a pressure jump plane (face-jump hook) is not part of the smooth difference
             let jump = if self.face_jump.is_some() {
@@ -1637,12 +1708,18 @@ impl SimpleSolver {
     /// [`corrected_flux`] (owner value and the pressure condition's gradient; the distance-weighted pair mean and the partner-cell
     /// difference on periodic faces), so that `rAtU_f - (rAtU - rAU)_f = rAU_f` on every face whose flux the pressure sets. Zero on
     /// fixed-velocity faces.
-    fn simplec_boundary_flux_correction(&self, r_au: &[f64], r_atu: &[f64], pbc: &PressureBc) -> Vec<f64> {
+    fn simplec_boundary_flux_correction(
+        &self,
+        r_au: &[f64],
+        r_atu: &[f64],
+        own_dr: Option<&[f64]>,
+        pbc: &PressureBc,
+    ) -> Vec<f64> {
         let g = &self.geom;
         let mesh = &g.mesh;
         let (own, sf, n_int) = (mesh.owner(), mesh.face_area_vectors(), g.n_internal);
         let dr: Vec<f64> = r_atu.iter().zip(r_au).map(|(a, b)| a - b).collect();
-        let dr_f = face_interpolate(g, &dr);
+        let dr_f = own_dr.map_or_else(|| face_interpolate(g, &dr), <[f64]>::to_vec);
         let dr_f = crate::pressure::coupled_gamma(g, pbc, &dr_f);
         let p = &self.p.values;
         let mut out = vec![0.0; mesh.n_faces()];
@@ -1666,6 +1743,7 @@ impl SimpleSolver {
         &self,
         r_au: &[f64],
         r_atu: &[f64],
+        own_dr: Option<&[f64]>,
         pbc: &PressureBc,
         bfw: Option<&BodyForceWeighting>,
     ) -> Vec<f64> {
@@ -1702,7 +1780,10 @@ impl SimpleSolver {
             } else {
                 [0, 1, 2].map(|i| w * gr[own[f]][i] + (1.0 - w) * gr[nei[f]][i])
             };
-            let dr = w * (r_atu[own[f]] - r_au[own[f]]) + (1.0 - w) * (r_atu[nei[f]] - r_au[nei[f]]);
+            let dr = match own_dr {
+                Some(d) => d[f],
+                None => w * (r_atu[own[f]] - r_au[own[f]]) + (1.0 - w) * (r_atu[nei[f]] - r_au[nei[f]]),
+            };
             out[f] = dr * vec3::dot(k, gf);
         }
         out

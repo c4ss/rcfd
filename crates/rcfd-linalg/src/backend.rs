@@ -70,7 +70,8 @@ pub struct LinearOptions {
     /// records of ADR 0363 and ADR 0369 can be reproduced. It is not a key of the case schema. Default `false`.
     pub amg_coarse_lu_interleaved: bool,
     /// F-1386 (ADR 1492): that AMG leaves the rows whose diagonal outweighs their connections out of its coarser levels
-    /// ([`crate::amg::AmgSettings::dominant_rows_out`]). It is not a key of the case schema. Default `false`.
+    /// ([`crate::amg::AmgSettings::dominant_rows_out`]). A case sets it for the VOF pressure solve alone, by
+    /// `multiphase.pressure_amg_dominant_rows_out` (ADR 1509). Default `false`.
     pub amg_dominant_rows_out: bool,
 }
 

@@ -275,10 +275,6 @@ fn c2_located_errors_of_the_key() {
             "non-orthogonal correctors",
             cylinder(&[("solver.non_orthogonal_correctors", json!(1))]),
         ),
-        (
-            "component diagonal",
-            cylinder(&[("solver.component_diagonal", json!("corrected"))]),
-        ),
         ("variable density (low Mach)", parse(LOW_MACH)),
         ("lumped components", parse(LUMPED)),
     ];

@@ -8,6 +8,7 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::actuator::{ActuatorDisk, DiskProfile};
 use rcfd_fv::lorentz::{Lorentz, LorentzResult, PatchElectric, PotentialMode};
 use rcfd_fv::pimple::PimpleSolver;
+use rcfd_fv::rotating_zone::{RotatingZone, REVOLUTION_TOLERANCE};
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::sources::{self as fvs, MrfZone, RotatingFrame};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -63,6 +64,58 @@ pub fn all_mrf_transient_coupled(case: &Case) -> bool {
     })
 }
 
+/// Do the `mrf` zones run in the compressible solver (`compressible.mrf`, F-1413, ADR 1531)?
+pub(crate) fn compressible_mrf(case: &Case) -> bool {
+    gs(case, "solver.algorithm") == "compressible" && gb(case, "compressible.mrf")
+}
+
+fn gb(c: &Case, p: &str) -> bool {
+    c.tree.get(p).ok().and_then(|v| v.as_bool()) == Some(true)
+}
+
+/// What an `mrf` zone of the compressible solver cannot be combined with, as far as the settings tell (ADR 1531 D3).
+fn check_compressible_mrf(case: &Case) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    let mut bad = |path: String, message: &str| {
+        out.push(Diagnostic {
+            path,
+            line: None,
+            message: message.into(),
+        })
+    };
+    if gs(case, "compressible.mode") != "steady" {
+        bad(
+            "compressible.mrf".into(),
+            "an MRF zone on the compressible solver needs compressible.mode = \"steady\" (a frozen rotor has no time-accurate run)",
+        );
+    }
+    for n in names(case) {
+        let p = |f: &str| format!("sources.{n}.{f}");
+        if gs(case, &p("type")) == "mrf" && gb(case, &p("cyclic_seams")) {
+            bad(
+                p("cyclic_seams"),
+                "the compressible solver has no periodic boundaries: an MRF zone there has no cyclic seams",
+            );
+        }
+    }
+    for b in case.tree.names("boundaries").unwrap_or_default() {
+        let p = |f: &str| format!("boundaries.{b}.{f}");
+        if gs(case, &p("sponge_form")) != "none" {
+            bad(
+                p("sponge_form"),
+                "a sponge layer is not available with an MRF zone on the compressible solver (its rates and memories belong to cells at rest)",
+            );
+        }
+        if gs(case, &p("compressible_bc")) == "mass_spring_damper" {
+            bad(
+                p("compressible_bc"),
+                "a mass_spring_damper wall is not available with an MRF zone on the compressible solver (its wall state belongs to a mesh at rest)",
+            );
+        }
+    }
+    out
+}
+
 /// Settings checks (values, vector lengths, algorithm restrictions).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
@@ -80,7 +133,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         // F-126 (ADR 1109): an mrf zone that asks for it runs on piso, pimple and coupled
         let opt_in =
             kind == "mrf" && case.tree.get(&p("transient_coupled")).ok().and_then(|v| v.as_bool()) == Some(true);
-        if !(opt_in && alg == "coupled") && !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
+        // F-1413 (ADR 1531 D2): with compressible.mrf an mrf zone runs on the steady compressible solver
+        let gas = kind == "mrf" && compressible_mrf(case);
+        if !(gas || opt_in && alg == "coupled") && !matches!(alg.as_str(), "simple" | "simplec" | "piso" | "pimple") {
             bad(
                 p("type"),
                 format!("momentum sources are available with the algorithms simple, simplec, piso and pimple, not with \"{alg}\" (it has no momentum-source hook)"),
@@ -289,6 +344,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
         }
     }
+    if compressible_mrf(case)
+        && names(case)
+            .iter()
+            .any(|n| gs(case, &format!("sources.{n}.type")) == "mrf")
+    {
+        out.extend(check_compressible_mrf(case));
+    }
     out
 }
 
@@ -407,6 +469,99 @@ pub(crate) fn zone_cells(
     Ok(zone)
 }
 
+/// Axis and speed of the `mrf` source `n`.
+pub(crate) fn mrf_zone(case: &Case, n: &str) -> MrfZone {
+    let p = |f: &str| format!("sources.{n}.{f}");
+    MrfZone {
+        origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
+        axis: vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
+        omega: gf(case, &p("angular_velocity")),
+        cyclic_seams: gb(case, &p("cyclic_seams")),
+    }
+}
+
+/// The refusal of an MRF zone whose edge is no surface of revolution; `at` is the worst face.
+fn not_of_revolution(geom: &FvGeometry, n: &str, worst: f64, at: Option<usize>, parts: &str, hint: &str) -> Diagnostic {
+    let place = match at.and_then(|f| geom.mesh.patch_of_face(f)) {
+        Some(pa) => format!("patch '{}'", pa.name),
+        None => "the interface to other cells".to_string(),
+    };
+    Diagnostic {
+        path: format!("sources.{n}.zone"),
+        line: None,
+        message: format!(
+            "the boundary of an MRF zone ({parts} and the interface to other cells) must be a surface of revolution about the rotation axis; the frame flux (Omega x r).S is {worst:.2e} of |Omega||r||S| on a zone boundary face of {place} (limit 1e-6; {hint})"
+        ),
+    }
+}
+
+/// The refusal of two zones with common cells, at the source `at`.
+fn overlap(at: &str, a: &str, b: &str) -> Diagnostic {
+    Diagnostic {
+        path: format!("sources.{at}.zone"),
+        line: None,
+        message: format!(
+            "an MRF zone must not share cells with another MRF zone or a rotating_frame source ('{a}' and '{b}' overlap)"
+        ),
+    }
+}
+
+/// The `mrf` zones of a compressible run (F-1413, ADR 1531 D2), checked on the mesh; empty without them. `turning` says of
+/// every patch whether it turns with the zone (slip walls, which may have any shape).
+pub(crate) fn compressible_zones(
+    case: &Case,
+    geom: &FvGeometry,
+    turning: &[bool],
+) -> Result<Vec<RotatingZone>, Vec<Diagnostic>> {
+    let mut zones: Vec<(String, RotatingZone)> = Vec::new();
+    let mut errs = Vec::new();
+    if !compressible_mrf(case) {
+        return Ok(Vec::new());
+    }
+    for n in names(case) {
+        // any other type is refused by `check`
+        if gs(case, &format!("sources.{n}.type")) != "mrf" {
+            continue;
+        }
+        let cells = match zone_cells(case, &format!("sources.{n}"), geom, None) {
+            Ok(c) => c,
+            Err(mut d) => {
+                if d.path.starts_with("registers.") && d.path.ends_with(".type") {
+                    d.message += "; the compressible solver hands none to its MRF zones (ADR 1531 D3)";
+                }
+                errs.push(d);
+                continue;
+            }
+        };
+        let z = RotatingZone {
+            frame: mrf_zone(case, &n),
+            cells,
+        };
+        let (worst, at) = z.worst_non_axisymmetry(geom, turning);
+        if worst > REVOLUTION_TOLERANCE {
+            errs.push(not_of_revolution(
+                geom,
+                &n,
+                worst,
+                at,
+                "open patches",
+                "slip walls turn with the zone and may have any shape",
+            ));
+        }
+        for (m, other) in &zones {
+            if other.cells.iter().zip(&z.cells).any(|(x, y)| *x && *y) {
+                errs.push(overlap(&n, m, &n));
+            }
+        }
+        zones.push((n, z));
+    }
+    if errs.is_empty() {
+        Ok(zones.into_iter().map(|(_, z)| z).collect())
+    } else {
+        Err(errs)
+    }
+}
+
 enum Kind {
     Porous { inv_k: f64, c2: f64 },
     Rotating(RotatingFrame),
@@ -499,30 +654,17 @@ impl Sources {
                         .unwrap_or(true),
                 }),
                 "mrf" => {
-                    let m = MrfZone {
-                        origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
-                        axis: vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
-                        omega: gf(case, &p("angular_velocity")),
-                        cyclic_seams: case
-                            .tree
-                            .get(&p("cyclic_seams"))
-                            .ok()
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(false),
-                    };
+                    let m = mrf_zone(case, &n);
                     let (worst, at) = m.worst_non_axisymmetry(geom, &zone);
                     if worst > 1e-6 {
-                        let place = match at.and_then(|f| geom.mesh.patch_of_face(f)) {
-                            Some(pa) => format!("patch '{}'", pa.name),
-                            None => "the interface to other cells".to_string(),
-                        };
-                        errs.push(Diagnostic {
-                            path: p("zone"),
-                            line: None,
-                            message: format!(
-                                "the boundary of an MRF zone (walls, symmetry planes and the interface to other cells) must be a surface of revolution about the rotation axis; the frame flux (Omega x r).S is {worst:.2e} of |Omega||r||S| on a zone boundary face of {place} (limit 1e-6; cyclic seams need cyclic_seams = true)"
-                            ),
-                        });
+                        errs.push(not_of_revolution(
+                            geom,
+                            &n,
+                            worst,
+                            at,
+                            "walls, symmetry planes",
+                            "cyclic seams need cyclic_seams = true",
+                        ));
                         continue;
                     }
                     Kind::Mrf(m)
@@ -629,14 +771,7 @@ impl Sources {
                 let any_mrf = matches!(a.kind, Kind::Mrf(_)) || matches!(b.kind, Kind::Mrf(_));
                 if any_mrf && rot(&a.kind) && rot(&b.kind) && a.zone.iter().zip(&b.zone).any(|(x, y)| *x && *y) {
                     let culprit = if matches!(b.kind, Kind::Mrf(_)) { b } else { a };
-                    errs.push(Diagnostic {
-                        path: format!("sources.{}.zone", culprit.name),
-                        line: None,
-                        message: format!(
-                            "an MRF zone must not share cells with another MRF zone or a rotating_frame source ('{}' and '{}' overlap)",
-                            a.name, b.name
-                        ),
-                    });
+                    errs.push(overlap(&culprit.name, &a.name, &b.name));
                 }
             }
         }

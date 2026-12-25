@@ -380,3 +380,29 @@ mutation caught, and nothing of F-1152's acceptance is missing.
 > Status of F-1152: partial (done if Q4 (a)).
 
 > Follow-ups: none.
+
+## Addendum 3: whole step and iteration counts in full (2026-12-24, the maintainer's answer, item 75)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It rests on the maintainer's answer of 2026-12-24, item 75: "yes, show whole iteration and step counts in full", as the lead passed it on.
+
+Addendum 2 states the effect: "a step count from 1e4 on is written `1.23e4`". On the hosted Windows machine a run was cancelled at iteration 12107 and the Runs view said "Stopped at iteration 1.21e4" (CI run 51570549130, `tests/e2e/runs.spec.ts:334`, a test older than this ADR's rule and never edited for it). A person compares this count with the solver's log and with the case's iteration limit, digit by digit.
+
+**The exception.** A whole count of steps or iterations is written in full, without a separator: `12107`. It is the only one. Times, residuals, cells, faces, bytes, snapshots and lines keep the rule of four significant digits, and so do the ticks of an axis that counts iterations.
+
+- `fmtCount` in `src/shared/glance.ts` and the slot `SlotSteps` in `src/renderer/ui/slots.tsx`. `fmtGlance` and `SlotValue` are unchanged.
+- Used for the step of a run in the Runs view (its words, its numbers and their provenance), the project home's table, the workspace's numbers, bands and flag.
+
+**The rule's own tests are not edited and do not know the exception.** `'12345'` stays on the lists of flagged texts (`tests/unit/quiet-f1152.spec.ts:21`, `tests/unit/quiet-f1153.spec.ts:20`). So an e2e scan (`judgeWide`) would report a count of five digits or more in a view it reads. None does today: the runs of the quick-start project they read have at most three digits. A later scan of a longer run needs the exception in its reader (`tests/support/quiet.ts`, `quiet-glance.ts`, `quiet-f1153.ts`); those are existing test files, and the edit is not made here.
+
+Test: `tests/unit/whole-counts-f1382.spec.ts`.
+
+**Prepared for the day a scan reads such a run** (not run; the edit of the existing files needs the maintainer). The product marks the elements that show a whole count (`SlotSteps`, the words of a run, the band's label, the flag) with `data-count`, and:
+
+| File under `apps/studio-web/tests/support` | Old | New |
+|---|---|---|
+| `quiet.ts:17` | `readonly data: boolean;` | the same, and after it `readonly count?: boolean;` |
+| `quiet.ts:149` | `({ text: n.text, data: n.data })` | `({ text: n.text, data: n.data, count: n.parent.closest('[data-count]') !== null })` |
+| `quiet-glance.ts`, `judgeWide` | `.some((n) => significantDigits(n) > 4)` | `.some((n) => !(t.count && /^\d+$/.test(n)) && significantDigits(n) > 4)` |
+| `quiet-f1153.ts`, `judgeWide` | `if (longNumbers(t.text).length > 0)` | `if (longNumbers(t.text).some((n) => !(t.count && /^\d+$/.test(n))))` |
+
+Only a whole number inside a marked element passes then; a time beside it is still judged.

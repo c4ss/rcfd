@@ -8,13 +8,15 @@
 //! JSON pointer in `data.diagnostics`, and nothing is written (D5). `verify = true` rebuilds the file from its recipe and
 //! compares the bytes, writing nothing (D8).
 
+use crate::inventory::{lattice_json, layer_stack_json};
 use crate::journal::{append, reason_arg};
 use crate::meshes::check_mesh_name;
 use crate::{
     err, project_error as perr, str_arg, text_len, RpcError, Workspace, INTERNAL, REFUSED, TEXT_BUDGET, VALIDATION,
 };
 use rcfd_api::case::Case;
-use rcfd_io::native_mesh::{self, NativeMesh, Provided};
+use rcfd_api::layer_record::LayerRecord;
+use rcfd_io::native_mesh::{self, Lattice, NativeMesh, Provided};
 use rcfd_mesh::Mesh;
 use rcfd_project::atomic;
 use rcfd_project::records::hash_bytes;
@@ -23,6 +25,7 @@ use serde_json::{json, Map, Value};
 mod fan;
 mod refined;
 mod registry;
+mod rotor_head;
 mod solid;
 pub mod variant;
 
@@ -39,9 +42,10 @@ pub struct Family {
     pub counts: &'static [&'static str],
 }
 
-/// The families of `build_mesh`: `cavity_2d` (F-1088), the 2-D block family (F-1090, ADR 0999 D1) and the annulus and pipe
-/// family (F-1091, ADR 1008 D1); the other generators are their own items (F-1093 to F-1098).
-pub const FAMILIES: [Family; 12] = [
+/// The families of `build_mesh`: `cavity_2d` (F-1088), the 2-D block family (F-1090, ADR 0999 D1), the annulus and pipe
+/// family (F-1091, ADR 1008 D1) and `box_3d` (F-1094, ADR 1361 D1); the other generators are their own items (F-1093 to
+/// F-1098).
+pub const FAMILIES: [Family; 13] = [
     Family {
         name: "cavity_2d",
         params: &["lx", "ly", "nx", "ny"],
@@ -160,6 +164,12 @@ pub const FAMILIES: [Family; 12] = [
         generator: "pipe_sweep",
         counts: &["nx", "ny", "nz"],
     },
+    Family {
+        name: "box_3d",
+        params: &["lx", "ly", "lz", "nx", "ny", "nz", "section"],
+        generator: "box_3d",
+        counts: &["nx", "ny", "nz"],
+    },
 ];
 
 /// The recipe's version field: the workspace package version.
@@ -191,6 +201,7 @@ fn family_names() -> String {
         .chain(registry::names())
         .chain(solid::names())
         .chain(fan::names())
+        .chain(rotor_head::names())
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -215,10 +226,12 @@ fn today_says(generator: &str, key: &str, value: &Value) -> Vec<String> {
     }
 }
 
-/// The case key of a parameter: `mesh.<p>`, or `physics.nu` for `nu` (ADR 0999 D2).
+/// The case key of a parameter: `mesh.<p>`, `physics.nu` for `nu` (ADR 0999 D2), or `mesh.box_3d.section` for `section`
+/// (ADR 1361 D1).
 fn case_key(p: &str) -> String {
     match p {
         "nu" => "physics.nu".to_string(),
+        "section" => rcfd_api::dynmesh::SECTION.to_string(),
         _ => format!("mesh.{p}"),
     }
 }
@@ -232,6 +245,9 @@ fn cells_of(name: &str, params: &Map<String, Value>) -> Option<u64> {
     if fan::is_family(name) {
         return fan::cells(params);
     }
+    if rotor_head::is_family(name) {
+        return rotor_head::cells(params);
+    }
     let fam = family(name)?;
     let mut mesh = params.clone();
     if !mesh.keys().all(|k| fam.params.contains(&k.as_str())) {
@@ -241,8 +257,52 @@ fn cells_of(name: &str, params: &Map<String, Value>) -> Option<u64> {
     mesh.insert("generator".into(), json!(fam.generator));
     // `nu` gives a layer height, not a count
     mesh.remove("nu");
+    nest_section(&mut mesh);
     let case = Case::from_json(&json!({ "mesh": Value::Object(mesh) })).ok()?;
     rcfd_api::mesh_preview::mesh_cells(&case)
+}
+
+/// `section` in the `mesh` table `m` of a generator case, moved to the table `box_3d` it belongs to.
+fn nest_section(m: &mut Map<String, Value>) {
+    if let Some(section) = m.remove("section") {
+        m.insert("box_3d".into(), json!({ "section": section }));
+    }
+}
+
+/// The generator case of a recorded build of one of [`FAMILIES`].
+fn recipe_case(recipe: &Value) -> Option<Case> {
+    let (name, mut m) = recorded(recipe).ok()?;
+    m.insert("source".into(), json!("generator"));
+    m.insert("generator".into(), json!(family(&name)?.generator));
+    nest_section(&mut m);
+    let nu = m.remove("nu");
+    let mut value = json!({ "mesh": m });
+    if let Some(nu) = nu {
+        value["physics"] = json!({ "nu": nu });
+    }
+    Case::from_json(&value).ok()
+}
+
+/// The layer stack that a recipe's build records (ADR 1361 D2): that of a `box_3d` with at least 2 layers.
+fn layer_record(recipe: &Value) -> Option<LayerRecord> {
+    rcfd_api::layer_record::of_generator(&recipe_case(recipe)?)
+        .ok()
+        .flatten()
+}
+
+/// The base lattice that a recipe's build records (ADR 1364 D1): that of a box which `[mesh.adapt]` takes.
+fn lattice(recipe: &Value) -> Option<Lattice> {
+    rcfd_api::lattice_record::of_generator(&recipe_case(recipe)?)
+}
+
+/// The native file `bytes` as a build before F-1095 wrote it, without the lattice (ADR 1364 D6).
+fn without_lattice(bytes: &[u8]) -> Result<Vec<u8>, Vec<Refusal>> {
+    native_mesh::from_bytes(bytes, "the rebuilt mesh")
+        .and_then(|mut nm| {
+            nm.provided.lattice = None;
+            native_mesh::to_bytes(&nm)
+        })
+        .map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
 }
 
 /// D2 to D4: check the family and the parameters, build the mesh by the generator, materialise the parameters, make
@@ -274,6 +334,7 @@ pub fn build_family(name: &str, params: &Map<String, Value>) -> Result<Built, Ve
     let mut m = params.clone();
     m.insert("source".into(), json!("generator"));
     m.insert("generator".into(), json!(fam.generator));
+    nest_section(&mut m);
     let located = |d: Vec<rcfd_api::case::Diagnostic>| -> Vec<Refusal> {
         d.into_iter()
             .map(|d| {
@@ -327,7 +388,7 @@ fn native_bytes(
     recipe_counts: std::collections::BTreeMap<String, u64>,
     recipe: &Value,
 ) -> Result<Vec<u8>, Vec<Refusal>> {
-    let nm = NativeMesh {
+    let mut nm = NativeMesh {
         mesh: Some(mesh.clone()),
         provided: Provided {
             recipe_counts,
@@ -336,6 +397,12 @@ fn native_bytes(
         recipe: Some(recipe.clone()),
         ..NativeMesh::default()
     };
+    nm.provided.lattice = lattice(recipe);
+    if let Some(r) = layer_record(recipe) {
+        nm.provided.layer_stack = Some(r.stack);
+        nm.other
+            .insert(native_mesh::LAYERING.into(), r.layering.to_string().into_bytes());
+    }
     native_mesh::to_bytes(&nm).map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
 }
 
@@ -507,10 +574,16 @@ impl Workspace {
         let built = match registry::family(fam) {
             Some(f) => registry::build(f, params),
             None if fan::is_family(fam) => fan::build(params),
+            None if rotor_head::is_family(fam) => rotor_head::build(params),
             None => build_family(fam, params),
         }
         .map_err(|l| refused("refused", l))?;
-        let files = self.write_built(&built, (&mesh_rel, &recipe_rel, &mesh_path, &recipe_path))?;
+        let paths = (&*mesh_rel, &*recipe_rel, &*mesh_path, &*recipe_path);
+        let sidecar = match rotor_head::is_family(fam) {
+            true => Some(rotor_head::sidecar(&built, &mesh_rel)?),
+            false => None,
+        };
+        let files = self.write_built_beside(&built, paths, sidecar.as_ref())?;
         let mesh = &built.mesh;
         let patches = patch_json(mesh);
         append(
@@ -538,6 +611,8 @@ impl Workspace {
                 f
             })
             .collect();
+        let layer_stack =
+            layer_record(&built.recipe).map(|r| layer_stack_json(&r.stack, Some(r.layering.to_string().as_bytes())));
         let mut v = json!({
             "path": mesh_rel, "recipe": recipe_rel, "family": fam, "params": Value::Object(built.params.clone()),
             "files": files_reply,
@@ -545,11 +620,14 @@ impl Workspace {
             "points": mesh.n_points(), "patches_total": patches.len(), "patches": patches,
             "zones_total": zones.len(), "zones": zones, "sets_total": sets.len(), "sets": sets,
             "bounds": bounds(mesh), "content_hash": format!("{:016x}", mesh.content_hash()),
-            "provided": {"recipe_counts": counts, "lattice": null, "layer_stack": null, "interface_blocks": null},
+            "provided": {"recipe_counts": counts, "lattice": lattice(&built.recipe).map(|l| lattice_json(&l)), "layer_stack": layer_stack, "interface_blocks": null},
             "mesh_file": format!("../{mesh_rel}"),
         });
         if let Some(p) = fan::provided(&built.bytes) {
             v["provided"]["fan_sector"] = p;
+        }
+        if let Some((rel, _)) = &sidecar {
+            rotor_head::add_to_reply(&mut v, &built, rel);
         }
         for k in ["sets", "zones", "patches"] {
             cut_to(&mut v, k);
@@ -561,12 +639,30 @@ impl Workspace {
     fn write_built(
         &self,
         built: &Built,
-        (mesh_rel, recipe_rel, mesh_path, recipe_path): (&str, &str, &std::path::Path, &std::path::Path),
+        paths: (&str, &str, &std::path::Path, &std::path::Path),
     ) -> Result<Vec<Value>, RpcError> {
+        self.write_built_beside(built, paths, None)
+    }
+
+    /// [`Workspace::write_built`] with a sidecar (its path in the project and its text) as the third file (ADR 1489 D7).
+    fn write_built_beside(
+        &self,
+        built: &Built,
+        (mesh_rel, recipe_rel, mesh_path, recipe_path): (&str, &str, &std::path::Path, &std::path::Path),
+        sidecar: Option<&(String, String)>,
+    ) -> Result<Vec<Value>, RpcError> {
+        let beside = match sidecar {
+            Some((rel, text)) => Some((rel.as_str(), self.project.resolve(rel).map_err(perr)?, text.as_bytes())),
+            None => None,
+        };
         let recipe_text = recipe_text(&built.recipe)?;
         // D6: never replace; a name differing only in letter case is the same file on Windows
         let root = self.project.root();
-        for (rel, path) in [(mesh_rel, mesh_path), (recipe_rel, recipe_path)] {
+        let third = beside.as_ref().map(|(rel, path, _)| (*rel, path.as_path()));
+        for (rel, path) in [(mesh_rel, mesh_path), (recipe_rel, recipe_path)]
+            .into_iter()
+            .chain(third)
+        {
             if path.exists() {
                 return Err(err(
                     REFUSED,
@@ -595,10 +691,23 @@ impl Workspace {
             let _ = std::fs::remove_file(mesh_path);
             return Err(write_error(recipe_rel, e));
         }
-        Ok(vec![
+        if let Some((rel, path, text)) = &beside {
+            if let Err(e) = atomic::write_new(path, text) {
+                let _ = std::fs::remove_file(mesh_path);
+                let _ = std::fs::remove_file(recipe_path);
+                return Err(write_error(rel, e));
+            }
+        }
+        let mut files = vec![
             json!({"path": mesh_rel, "bytes": built.bytes.len(), "hash": hash_bytes(&built.bytes)}),
             json!({"path": recipe_rel, "bytes": recipe_text.len(), "hash": hash_bytes(recipe_text.as_bytes())}),
-        ])
+        ];
+        files.extend(
+            beside
+                .iter()
+                .map(|(rel, _, text)| json!({"path": rel, "bytes": text.len(), "hash": hash_bytes(text)})),
+        );
+        Ok(files)
     }
 
     /// D8: rebuild `meshes/<name>.rcfdmesh` from its recipe and compare the bytes; writes nothing.
@@ -628,6 +737,9 @@ impl Workspace {
         if let Some(rebuilt) = fan::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
+        if let Some(rebuilt) = rotor_head::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
+            return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
+        }
         let fam_def = family(&fam).ok_or_else(|| {
             refused(
                 "verify",
@@ -644,7 +756,11 @@ impl Workspace {
             .filter(|(k, _)| fam_def.counts.contains(&k.as_str()))
             .filter_map(|(k, v)| v["value"].as_u64().map(|n| (k.clone(), n)))
             .collect();
-        let rebuilt = native_bytes(&built.mesh, counts, &recipe).map_err(|l| refused("verify", l))?;
+        let mut rebuilt = native_bytes(&built.mesh, counts, &recipe).map_err(|l| refused("verify", l))?;
+        // ADR 1364 D6: a file built before the lattice was recorded is compared as it was built
+        if native_mesh::read_lattice(mesh_path) == Some(None) {
+            rebuilt = without_lattice(&rebuilt).map_err(|l| refused("verify", l))?;
+        }
         let first = file
             .iter()
             .zip(&rebuilt)

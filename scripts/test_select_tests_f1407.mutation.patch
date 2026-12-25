@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_select_tests_f1407.py
+diff --git a/scripts/select_tests.py b/scripts/select_tests.py
+index 4145946..3027a06 100644
+--- a/scripts/select_tests.py
++++ b/scripts/select_tests.py
+@@ -517,7 +517,7 @@ def select(files, model, srcs, unread=(), pins=(), lock=None):
+         return hits, ok and bool(hits)
+     for f in files:
+         if DRIVERS.fullmatch(f):
+-            add([t for k in SMOKE for t in per.get(k[0], []) if t["binary"] == k[1]], f"{f} drives the test run")
++            add([t for k in SMOKE for t in per.get(k[0], []) if t["binary"] == k], f"{f} drives the test run")
+     if lock is not None:
+         add(with_dependents(sorted(lock)), "Cargo.lock changes a package this crate reaches")
+     walkers = [(p, hits_of(p, crate_of_source(p), False)) for p in sorted(srcs) if p.endswith(".rs") and srcs[p][7] and crate_of_source(p)]

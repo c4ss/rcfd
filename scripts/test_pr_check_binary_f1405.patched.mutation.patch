@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_pr_check_binary_f1405.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+index 10a55aa..fedf747 100644
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -91,7 +91,7 @@ def select_patches(files, crates, patches, names=None):
+         owner = (pm.touched_crates([p], crates) or [None])[0]
+         binary = None if names is None else test_binary(text)
+         by_crate = owner and owner in touched and (binary is None or binary in names)
+-        if p in changed or by_crate or patched_files(text) & changed:
++        if p in changed or by_crate:
+             out.append(p)
+     return out
+ 

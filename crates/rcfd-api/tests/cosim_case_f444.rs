@@ -101,6 +101,7 @@ impl Channel {
         s.convection = ConvScheme::Central;
         s.momentum_solver = tight(5000);
         s.pressure_solver = tight(5000);
+        s.component_diagonal = true; // the default of a case (ADR 1386)
         s
     }
 

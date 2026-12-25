@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1493",
   "item": "F-1387",
-  "base": "18d7d6df504b39de05a5e0b832b0d09d26de3ad8",
+  "base": "b2fdd0961dd7e81b16145dfa03058ec008e9ab05",
   "status": "done",
   "note": "ADR 1493, 2026-12-24, done: the coupling cannot end at step 2 of the wedge venturi, because the end is asked of a law that is not the one solved. Within 1e-3 Pa of saturation the source is a straight line in place of the square root; 16 cells at the wall behind the inlet settle there, and their difference, at most a quarter of the change at the edge of the band (2.57e-7), stays however often the source is linearised (closed form met to 3e-9). Two opt-ins, defaults keep their bits: cavitation_band_law compares with the straight line inside the band, and the three correctors then end after 33, 18 and 16 re-linearisations; cavitation_band sets the width, and 1e-7 Pa gives the same ends against the square root itself. A second cause stays at 2 of 20 steps: one collapsing cell at the throat alternates between its lower bound and free evaporation (3e-5), as ADR 0056 supposed for N5.",
   "follow_ups": [

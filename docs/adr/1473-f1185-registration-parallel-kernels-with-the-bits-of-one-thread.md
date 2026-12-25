@@ -212,3 +212,198 @@ Decision: every row that ran is met and every mutation is caught, but V16 has no
 > Gap: The acceptance at 16 threads (median run time at most 0.5 of 1 thread on L1 to L3) has not been measured. It needs a quiet machine with 16 logical processors: python scripts/threads_bench_f1185.py, about 7 minutes and a build.
 
 > Follow-ups: none; question 2 would be one.
+
+## Addendum 2 (2026-12-24): amendment 1, small meshes, registered before its code and its runs
+
+Branch `f1185-small-meshes` from e80dda4e8 (lead-batch20-1223), scratch folder `E:/projects/cfd/w49i-work/f1185s-scratch`. "Before" is a55a05f15, "after" is e80dda4e8, "tip" is the end of this branch. No file of `crates/rcfd-linalg/src` changed between the merge of F-1185 and e80dda4e8.
+
+**Why.** Rows V4, V4M and V1 timed meshes of 57 000 cells and more only. That was an omission of this registration: most shipped cases and tests are smaller. While F-1386 was measured, step 2 of ADR 1482's wedge venturi (6900 cells, no AMG) took 1.8 to 2.5 s with 4 threads on hosted runners, where ADR 1482 had measured 0.76 to 1.22 s before F-1185. On this machine the code after it takes 0.86 s with 1 thread and 1.13 s with 2. The lead holds batch 20 until this is settled. These times are from different runs; the direct comparison is C1.
+
+**Suspected cause.** Three limits below which a kernel stays on the calling thread are too low: sweeps in tiles from 20 000 entries, loops over faces from 8192 faces, sparse products and rows from 100 000 terms (before: 32 768 rows). Handing work to the pool from a thread outside it wakes sleeping threads and then the caller again. The limits came from grids of 10 000 cells and more in loops of sweeps alone, which keep the pool awake; a solver does short serial work in between.
+
+**Design.** The limits rise; nothing else changes, so no result can. They are set from C2 by this rule, for each kernel alone: take the smallest measured size from which, there and at every larger size, the time at 2 and at 4 threads is at most 0.95 of the time at 1 (medians of the jobs); the limit is 1.5 times that size, rounded up to two digits. A kernel in 2D and in 3D takes the larger of the two. If A1 or A2 is then missed the miss stays on record, and a second setting needs its own amendment.
+
+**The ladder**, an example of rcfd-api that also builds in "before": 2D boxes of 45², 84², 141², 224² and 316² cells and 3D boxes of 13³, 19³, 27³, 37³ and 46³ (about 2000, 7000, 20 000, 50 000 and 100 000). On each: a pressure solve (Laplacian, CG with `Ic0`), the same with AMG and its set-up, and a momentum step (gradient, linear upwind convection, diffusion, relaxation, one component solved). And whole runs: S1 the shipped `cylinder-re100` (3072 cells), S2 the shipped `step-re800` (8000 cells), S3 step 2 of the wedge venturi without AMG (6900 cells). The calling thread is not a thread of the pool, as in the shipped programs.
+
+| Id | Check | Limit | Source | Estimate | Kind |
+| --- | --- | --- | --- | --- | --- |
+| C1 | before and after F-1185 in turns on the same runner, the ladder and S1 to S3 at 1, 2 and 4 threads; 2 jobs | given | the lead | after/before up to 2 at 7000 cells | unchanged default output |
+| C2 | each kernel alone, after F-1185, with short serial work between calls: `LduMatrix` and CSR product, `Ic0` and `Ilu0` sweeps, gradient, convection, conversion to CSR, by size, at 1, 2 and 4 threads; the time to hand empty work to the pool in microseconds, from outside it and from inside; 2 jobs | given | the lead | some 10 microseconds | unchanged default output |
+| A1 | ladder, S1 to S3: tip at N threads over before at N threads, N = 2 and 4 | `<= 1.05` each | the lead | 1.00 | unchanged default output |
+| A2 | same: tip at N threads over tip at 1 | `<= 1.05` each | the lead | 1.00 or less | unchanged default output |
+| A3 | V4, V4M and V1 again | `0.70`, `0.75`, `1.05` as above | the lead | as addendum 1 | unchanged default output |
+| A4 | digests of the ladder and S1 to S3: before at 1 thread against tip at 1, 2, 3, 4 and 16; B2 again | equal | the lead | equal | unchanged default output |
+| N2 | with 4 threads no tiles and no list of faces by cell on the grids of 84² and 19³; N1 unedited | as stated | the lead | as stated | code verification |
+| A16 | in the quiet run of V16: ladder and S1, S2, tip at 16 threads over tip at 1 | `<= 1.05` each | the lead, for N = 16 | 1.00 or less | unchanged default output |
+| R1, Q | as above | as above | the lead | as above | as above |
+
+A1, A2 and A3 come from one workflow on the final code: 4 jobs, at most 2 at a time, at least 5 rounds in turns; in each job the ratio of the medians, then the median of the jobs. Recorded, not judged: before at N threads over before at 1, since that code already used the pool in places, and tip at 1 over before at 1, which shows the noise.
+
+If a limit rises above the size of a grid in L1, L2 or G1, those tests would compare one thread with itself; then a new test does the same on larger grids. No existing test is edited.
+
+**Mutations.** MH the limit of the sweeps as before this amendment: N2. MI the limit of the faces as before: N2. And MB, MD and ME, committed, must still be caught as they are.
+
+**Decision.** If A1 to A4, N2, R1 and Q are met, the small-mesh loss is repaired and F-1185 is again partial for V16 alone, now with A16. If not, the numbers are given and the lead decides whether F-1185 stays in the batch.
+
+## Addendum 3 (2026-12-24): amendment 2, where C1 and C2 run, before their runs
+
+The gate branch for the hosted runs could not be pushed: the tool's permission check refused to publish the source, and only the user can allow it. So:
+
+- C1 and C2 run on this machine, before and after in turns in one script, at 1 and 2 threads only, since the agents' limit here is 2. Other programs use the processors, so each value is the median of 7 rounds.
+- The limits of the kernels are set by the rule of addendum 2 from the times at 2 threads alone. That says nothing about 4 threads.
+- A1 and A2 are run on the tip here in the same way, 7 rounds, N = 2, as an indication. **They do not decide A1, A2 or A3**: those rows stay open until the hosted run, whose limits do not change.
+
+Seen before this amendment, on the code after F-1185 and one round, 2 threads over 1: pressure solve at about 7000 cells 1.37 and 1.45, momentum step in 2D 1.20, `step-re800` 1.12. In that round the 2D boxes also had a fixed value on their front and back, which made the solves too easy; corrected in the example since. Empty work handed to the pool from outside took 13 to 19 microseconds, from inside 1 to 3.
+
+## Addendum 4 (2026-12-24): amendment 3, C1 and C2 on hosted runners after all, before their results
+
+The maintainer has allowed the upload of work branches to the public repository. C1 and C2 run hosted as addendum 2 says, 2 jobs, 5 rounds, at 1, 2 and 4 threads, and the limits of the kernels are set from them by the rule of addendum 2. No result of the local run of addendum 3 was seen before this; it is reported beside them, with the minimum, the median and the load of the machine, and sets nothing.
+
+## Addendum 5 (2026-12-24): C1 and C2, and amendment 4, before the code and before any run of the tip
+
+C1 and C2 ran hosted (Actions run 51578615887; 4 logical processors on an EPYC 9V74 and an EPYC 7763). The code after F-1185 over the code before it, at the same number of threads, median of the two jobs; every digest is equal in both and at 1, 2 and 4 threads:
+
+| Case | 1 thread | 2 | 4 |
+| --- | --- | --- | --- |
+| Pressure, 2D 2025, 7056, 19 881 cells | 1.07, 1.05, 1.04 | 1.06, 1.30, 1.08 | 1.07, **1.56**, 1.37 |
+| Pressure, 2D 50 176, 99 856 | 1.04, 1.03 | 0.76, 0.72 | 0.71, 0.61 |
+| Pressure, 3D 2197, 6859, 19 683 | 1.10, 1.08, 1.06 | 1.09, 1.83, 1.09 | 1.10, **2.39**, 1.31 |
+| Pressure, 3D 50 653, 97 336 | 1.05, 1.04 | 0.79, 0.75 | 0.77, 0.67 |
+| Pressure with AMG, all ten | 0.99 to 1.04 | 0.84 to 1.07 | 0.79 to 1.11 |
+| Momentum, 7000 cells, 2D and 3D | 0.97, 1.03 | 1.16, 1.18 | 1.14, **1.33** |
+| S1 `cylinder-re100` | 1.01 | 1.01 | 1.00 |
+| S2 `step-re800` | 1.02 | 1.42 | **1.66** |
+| S3 venturi | 1.01 | 1.51 | **1.72** |
+
+So F-1185 as merged makes a shipped case of 8000 cells 1.7 times slower with 4 threads. From 50 000 cells it gains.
+
+**Why.** Handing empty work to the pool from outside it takes 25 microseconds at 2 threads and 36 to 43 at 4, if the threads have slept for 200 microseconds; without a pause 0.4 to 0.8. A sweep pair of `Ic0` on 6859 cells takes 56 microseconds on one thread, a product 35. From inside the pool it takes 5 at 2 threads, but 20 to 50 at 4, so running the whole solve inside the pool would not help at 4 threads.
+
+**The rule of addendum 2 is withdrawn: it was a wrong guess.** For `Ic0`, timed alone with a pause after each call, the smallest paying size is 166 375 cells in 3D, and with the factor of 1.5 the limit would be 1.7 million entries. The 400 x 400 grid (800 000) would go back to one thread, against N1 and A3, although the same table shows that pressure solves gain from 50 000 cells. Inside a solve the pool does not go to sleep between the kernels, so a kernel alone is the wrong measure.
+
+**New rule.** Kernels that a ladder solve uses together get their limit from that solve: just below the smallest size of the ladder at which, there and above, the solve gains at 2 and at 4 threads. Kernels the ladder does not separate keep the measure of C2, without the factor.
+
+| Kernel | Limit before | Now | From |
+| --- | --- | --- | --- |
+| `Ic0`, and loops by cell over the faces of an `LduMatrix` (product, `H`, sums) | 20 000 entries; 8192 faces | 99 000 faces | pressure solve: gains from 99 904 faces (2D, 50 176 cells) |
+| Sweeps of CSR matrices (`Ilu0`, Gauss-Seidel) | 20 000 entries | 220 000 entries | C2: `Ilu0` from 161 280 (2D) and 223 232 (3D) |
+| CSR product | 100 000 terms | 240 000 terms | AMG solve gains from 249 984; alone from 346 357 at the latest |
+| LDU to CSR | 8192 faces | unchanged | C2: 0.4 to 0.6 of the time from 8064 faces |
+| Sparse matrix products, strength, filter | 100 000 terms | unchanged | not measured alone; no loss seen in the AMG rows that they explain |
+
+**Also: pressure solves are 4 to 10 % slower at 1 thread**, where neither the pool nor the tiles are used. V1 did not show it, since it is 2 % on L1. A guess: the new branch in the product and in the `Ic0` sweeps makes the compiler's loop for one thread worse. The loops for one thread go into functions of their own. This is a second change besides the limits; it moves no operation. If A1 at 2000 cells is still missed, the guess was wrong and that is reported.
+
+**More sizes, recorded, not judged**, since the ladder jumps over the new limits: 2D 200² (40 000 cells, products on one thread, vector loops on the pool since ADR 0943) and 3D 34³ (39 304 cells, just above the limit).
+
+Known before the run: "before" itself is 13 to 18 % slower at 4 threads than at 1 in pressure solves of 50 000 cells, from the vector loops above 32 768 rows. Where the tip has its kernels on one thread above that size, A2 could not be met. `SERIAL_LEN` is not changed: G1 rests on it.
+
+A development run comes before the registered one: one hosted job, 3 rounds, to see whether the guess about 1 thread holds. It is reported and decides nothing.
+
+## Addendum 6 (2026-12-24): amendment 5, one thread on small meshes as a row of its own, before any result of the tip
+
+| Id | Check | Limit | Source | Estimate | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A5 | ladder and S1 to S3: tip at 1 thread over before at 1 thread | `<= 1.05` each | V1 | 1.00 to 1.03, if the guess of addendum 5 holds | unchanged default output |
+
+Most users run small cases on few threads, so this is judged and no longer only recorded. It enters the decision like A1 to A4. The code after F-1185 would miss it with 1.07 (2D, 2025 cells), 1.10 (3D, 2197), 1.08 (3D, 6859) and 1.06 (3D, 19 683). The registered run may use 3 jobs at a time.
+
+## Addendum 7 (2026-12-24): the development run, and what it changed, before the registered run
+
+Actions run 51585487220, one job on an EPYC 9V45, 3 rounds, on 6180fef40. Tip over before at 4 threads: `step-re800` 1.04, venturi 1.02, pressure solves at 2000 to 20 000 cells 1.03 to 1.08, momentum 0.92 to 1.02; from 50 000 cells 0.55 to 0.85. Digests equal, at 3 and 16 threads too.
+
+**The guess of addendum 5 about one thread was wrong.** With the loops in functions of their own the pressure solves still take 1.01 to 1.10. Timed alone at one thread, the product takes 0.93 to 1.06 of its time before, but the sweeps of `Ic0` 1.04 to 1.19 on small meshes. Their loop has the same text as before. What differs is the type: since F-1185 an `Ic0` holds a lock for the vector of its tiles. Through a reference to such a type the compiler may not assume that the lists stay where they are, and reads their places and lengths again after every write to `z`. The sweeps now get the lists as slices, those of `Ilu0` too. Gauss-Seidel got its matrix so before. This is a reading of the language's rules, not of the machine code; A5 of the registered run decides.
+
+Also seen: on this processor pressure solves of 40 000 and 50 000 cells with **2** threads take 1.08 to 1.45 times the time of 1 thread. "Before" does as badly there (1.21 to 1.25), from its vector loops. No limit of this amendment can repair that. A2 may be missed for 2 threads at 50 000 cells, depending on the processors the jobs get. The limits stay as registered.
+
+## Addendum 8 (2026-12-24): results of the amendment on small meshes
+
+Code of f29bedf42; later commits change only documents. Registered run: Actions 51591616406, 4 jobs (three EPYC 7763, one Xeon Platinum 8370C, 4 logical processors each), 7 rounds in turns, ratio of the medians in each job, then the median of the jobs.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1, over the code before F-1185 at 2 and 4 threads | `<= 1.05` each | worst 1.043 (`pressure-amg-3d-2197`, 4 threads) | yes |
+| A2, over itself at 1 thread | `<= 1.05` each | 65 of 66 within; **`momentum-2d-2025` at 4 threads 1.058**, the next worst 1.036 | **no** |
+| A3, V4 | `<= 0.70`, M `<= 0.75` | L1 0.647, L2 0.693, L3 0.591, M 0.664 | yes |
+| A3, V1 | `<= 1.05` | 0.996, 0.981, 0.982, 1.006 | yes |
+| A4, digests | equal | ladder and S1 to S3 equal in "before" and tip at 1, 2 and 4 threads, tip also at 3 and 16; L1 to L3 those of ADR 1096, M that of addendum 1 | yes |
+| A5, over the code before at 1 thread | `<= 1.05` each | worst 1.025 (`pressure-amg-3d-2197`) | yes |
+| N2 | as stated | as stated; N1 unedited passes | yes |
+| R1 | 0 failed | all binaries on f29bedf42 (run 51607584980), `baseline_hashes` at 1 and 4 threads (51593042084) | yes |
+| Q | clean | rustfmt, clippy of the three crates, `docs_site`, 635 mutation patches apply, `process_report.py --check` | yes |
+| A16, V16 | `<= 1.05`, `<= 0.5` | **not run** | open |
+
+**The miss.** The four jobs gave 1.070, 1.113, 1.047 and 0.923. At this size every kernel stays on the calling thread, and the step is faster than before F-1185 at every number of threads (0.91, 0.94, 0.96): it gained more at 1 thread than at 4. Why is not known. The step takes about 1 ms and allocates its matrices anew, so memory is a suspect, not a finding.
+
+L2 is close to its limit: single jobs gave 0.676 to 0.703.
+
+### All sizes
+
+Names give the solve, the dimension and the cells. Two sizes near the new limits are recorded, not judged.
+
+| Case | Tip over before, 1 thread | 2 | 4 | Tip over itself at 1, 2 threads | 4 | Before over itself at 1, 4 threads |
+| --- | --- | --- | --- | --- | --- | --- |
+| pressure-2d-2025 | 1.000 | 0.996 | 0.998 | 0.997 | 0.997 | 0.999 |
+| pressure-amg-2d-2025 | 1.006 | 1.002 | 0.995 | 0.998 | 0.991 | 0.998 |
+| momentum-2d-2025 | 0.912 | 0.937 | 0.962 | 1.036 | 1.058 | 0.997 |
+| pressure-2d-7056 | 0.986 | 0.988 | 0.986 | 1.005 | 1.002 | 1.000 |
+| pressure-amg-2d-7056 | 0.992 | 0.992 | 0.994 | 1.007 | 0.995 | 1.001 |
+| momentum-2d-7056 | 0.887 | 0.908 | 0.874 | 0.982 | 1.001 | 1.016 |
+| pressure-2d-19881 | 1.002 | 1.001 | 0.998 | 0.999 | 0.999 | 1.003 |
+| pressure-amg-2d-19881 | 1.006 | 0.985 | 0.973 | 0.983 | 0.964 | 1.000 |
+| momentum-2d-19881 | 1.001 | 0.969 | 0.963 | 0.972 | 0.977 | 1.006 |
+| pressure-2d-40000 (recorded) | 1.003 | 0.936 | 0.907 | 1.173 | 1.194 | 1.322 |
+| pressure-amg-2d-40000 (recorded) | 0.996 | 0.990 | 0.979 | 1.040 | 1.028 | 1.050 |
+| momentum-2d-40000 (recorded) | 0.993 | 0.862 | 0.838 | 0.861 | 0.849 | 1.012 |
+| pressure-2d-50176 | 1.004 | 0.826 | 0.757 | 0.995 | 0.931 | 1.233 |
+| pressure-amg-2d-50176 | 1.017 | 0.974 | 0.945 | 0.972 | 0.948 | 1.021 |
+| momentum-2d-50176 | 1.000 | 0.735 | 0.688 | 0.736 | 0.687 | 0.982 |
+| pressure-2d-99856 | 1.006 | 0.788 | 0.672 | 0.839 | 0.709 | 1.042 |
+| pressure-amg-2d-99856 | 1.014 | 0.933 | 0.873 | 0.888 | 0.821 | 0.945 |
+| momentum-2d-99856 | 0.999 | 0.701 | 0.655 | 0.662 | 0.606 | 0.922 |
+| pressure-3d-2197 | 0.997 | 1.004 | 0.993 | 1.003 | 0.998 | 1.001 |
+| pressure-amg-3d-2197 | 1.025 | 1.037 | 1.043 | 1.008 | 1.015 | 0.998 |
+| momentum-3d-2197 | 0.996 | 0.998 | 1.004 | 1.003 | 1.008 | 0.997 |
+| pressure-3d-6859 | 1.003 | 0.997 | 0.993 | 0.998 | 0.998 | 1.006 |
+| pressure-amg-3d-6859 | 1.013 | 0.932 | 0.910 | 0.922 | 0.897 | 0.995 |
+| momentum-3d-6859 | 0.999 | 0.941 | 0.961 | 0.944 | 0.963 | 1.005 |
+| pressure-3d-19683 | 0.998 | 1.001 | 1.000 | 1.000 | 0.999 | 1.001 |
+| pressure-amg-3d-19683 | 1.018 | 0.906 | 0.850 | 0.888 | 0.837 | 1.002 |
+| momentum-3d-19683 | 0.997 | 0.939 | 0.935 | 0.922 | 0.928 | 0.996 |
+| pressure-3d-39304 (recorded) | 0.994 | 0.882 | 0.911 | 1.109 | 1.192 | 1.298 |
+| pressure-amg-3d-39304 (recorded) | 1.014 | 0.932 | 0.890 | 0.893 | 0.848 | 0.976 |
+| momentum-3d-39304 (recorded) | 1.000 | 0.770 | 0.749 | 0.760 | 0.754 | 0.998 |
+| pressure-3d-50653 | 0.999 | 0.855 | 0.832 | 0.999 | 1.007 | 1.209 |
+| pressure-amg-3d-50653 | 1.004 | 0.916 | 0.857 | 0.878 | 0.813 | 0.950 |
+| momentum-3d-50653 | 1.000 | 0.774 | 0.736 | 0.745 | 0.709 | 0.957 |
+| pressure-3d-97336 | 1.001 | 0.852 | 0.724 | 0.885 | 0.755 | 1.052 |
+| pressure-amg-3d-97336 | 1.006 | 0.853 | 0.796 | 0.801 | 0.728 | 0.921 |
+| momentum-3d-97336 | 1.002 | 0.727 | 0.650 | 0.669 | 0.587 | 0.904 |
+| cylinder-re100 | 0.987 | 0.988 | 0.984 | 0.990 | 0.987 | 0.991 |
+| step-re800 | 0.999 | 0.996 | 0.993 | 0.999 | 0.999 | 1.004 |
+| venturi | 0.992 | 0.999 | 0.997 | 1.009 | 1.006 | 1.001 |
+
+Near the new limits (40 000 and 39 304 cells) a pressure solve without AMG takes 1.11 to 1.19 times the time of 1 thread on several, against 1.30 to 1.32 before F-1185 at 4. The vector loops of ADR 0943, which use the pool from 32 768 rows, are the likely reason.
+
+### Mutations
+
+MH: N2 (`Ilu0`, 19³). MI: N2 (loops by cell, 84²). MB, MD and ME, unedited, are still caught by L1 and L2. All five patches are committed and ran in 51593042084.
+
+### Deviations
+
+- Two guesses of this amendment were wrong and are kept above: the rule for the limits (addendum 5) and the first cause of the loss at one thread (addendum 7). The second explanation, the lock, agrees with A5: small pressure solves went from 1.04 to 1.10 to 0.99 to 1.01.
+- The local comparison of addendum 3 was stopped before its first round, when the maintainer moved all runs to hosted runners. It gave no numbers.
+- The first try of the 16-thread script failed, because the snapshot lacked `scripts/`. The second ran to its end with 4 threads and wide limits (51608782107).
+
+Size (actual): partial; 1; 2; 0; not measured
+
+Decision: A2 is missed at one size of 33, so by addendum 2 the numbers are given and the lead decides whether F-1185 stays in the batch. **Recommended: it stays.** No measured case takes more than 1.05 of the time before F-1185 at 1, 2 or 4 threads, and the large cases keep their gains. F-1185 is **partial**: V16 and A16 are open.
+
+### Not shown
+
+- Anything with more than 4 threads, except the bits. Waking 16 threads costs more, so the limits may be too low there; A16 tells.
+- Sizes between the rungs of the ladder, but for the two recorded.
+- Processors other than the four kinds seen. On an EPYC 9V45 (development run) pressure solves of 50 000 cells were slower with 2 threads than with 1.
+
+## Open questions for the maintainer, small meshes
+
+1. Should the limit of the vector loops (`SERIAL_LEN`, ADR 0943) rise, so that solves of 33 000 to 50 000 cells stop losing 10 to 20 % on several threads? It needs an edit of test G1, which rests on it. **Recommended: yes, as an item of its own.**

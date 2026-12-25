@@ -220,6 +220,8 @@ pub struct OversetSolver {
     exact_parts: Option<ExactParts>,
     /// Set by [`OversetSolver::set_own_frame_fringe_start`] (F-1214, ADR 1500).
     own_frame_start: bool,
+    /// The donors of the last step whose velocity gradient was not determined (ADR 1508).
+    own_frame_undetermined: usize,
 }
 
 /// A velocity field given in closed form (the measuring switch of ADR 1164).
@@ -936,12 +938,14 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
 
 /// ADR 1500 (opt-in): the start value of the fringe cell `c` at its own old time and place. A cell that was not a hole has
 /// it in `u_old`; for one that was, `interpolant` (the new donors' old values) is the value at `sum_k w_k x_k` of the old
-/// centres, and the donors' velocity gradients move it to the old centre of `c`.
+/// centres, and the donors' velocity gradients move it to the old centre of `c`. Raises `undetermined` by the donors whose
+/// gradient is not determined, which do not move it (ADR 1508).
 fn own_frame_start(
     old: &FvGeometry,
     conn_old: &Connectivity,
     u_old: &[Vec3],
     c: usize,
+    undetermined: &mut usize,
     st: &rcfd_mesh::overset::Stencil,
     interpolant: Vec3,
 ) -> Vec3 {
@@ -955,14 +959,17 @@ fn own_frame_start(
     }
     let mut v = interpolant;
     for (&k, &w) in st.cells.iter().zip(&st.weights) {
-        vec3::axpy(&mut v, w, donor_shift(old, conn_old, u_old, k, shift));
+        match donor_shift(old, conn_old, u_old, k, shift) {
+            Some(d) => vec3::axpy(&mut v, w, d),
+            None => *undetermined += 1,
+        }
     }
     v
 }
 
 /// `G . shift`, `G` the inverse-distance weighted least-squares velocity gradient of the cell `k` over its neighbours that
-/// were not holes; zero where these do not determine it.
-fn donor_shift(old: &FvGeometry, conn_old: &Connectivity, u_old: &[Vec3], k: usize, shift: Vec3) -> Vec3 {
+/// were not holes; `None` where these do not determine it.
+fn donor_shift(old: &FvGeometry, conn_old: &Connectivity, u_old: &[Vec3], k: usize, shift: Vec3) -> Option<Vec3> {
     let mesh = &old.mesh;
     let (own, nei, cc) = (mesh.owner(), mesh.neighbour(), mesh.cell_centres());
     let mut m = [[0.0; 3]; 3];
@@ -994,12 +1001,10 @@ fn donor_shift(old: &FvGeometry, conn_old: &Connectivity, u_old: &[Vec3], k: usi
             m[d][d] = 1.0;
         }
     }
-    let Some(inv) = inverse3(m) else {
-        return [0.0; 3];
-    };
+    let inv = inverse3(m)?;
     // the gradient of component i is inv . rhs[i]; inv is symmetric
     let y = [0, 1, 2].map(|j| if old.active[j] { vec3::dot(inv[j], shift) } else { 0.0 });
-    [0, 1, 2].map(|i| vec3::dot(rhs[i], y))
+    Some([0, 1, 2].map(|i| vec3::dot(rhs[i], y)))
 }
 
 fn first_nonfinite(v: &[f64]) -> Option<(usize, f64)> {
@@ -1155,6 +1160,7 @@ impl OversetSolver {
             changed_face_velocity: None,
             exact_parts: None,
             own_frame_start: false,
+            own_frame_undetermined: 0,
         })
     }
 
@@ -1185,7 +1191,8 @@ impl OversetSolver {
     /// 1500), from the next step on. The explicit part of the convection takes differences of these start values; by
     /// default a fringe cell starts from its new donors' old values, which is a value of another place when a part moves.
     /// With this on a cell that was not a hole keeps its last value, and a cell that was one takes the interpolant moved
-    /// to its old centre by the donors' velocity gradient. Exact for a linear field. Off (the default) is the solver that
+    /// to its old centre by the donors' velocity gradient. Exact for a linear field. A step with it and
+    /// [`FringeFlux::Prescribed`] is refused (ADR 1508). Off (the default) is the solver that
     /// did not opt in, bit for bit.
     pub fn set_own_frame_fringe_start(&mut self, on: bool) {
         self.own_frame_start = on;
@@ -1194,6 +1201,13 @@ impl OversetSolver {
     /// Whether [`set_own_frame_fringe_start`](Self::set_own_frame_fringe_start) is on.
     pub fn own_frame_fringe_start(&self) -> bool {
         self.own_frame_start
+    }
+
+    /// With [`set_own_frame_fringe_start`](Self::set_own_frame_fringe_start) on, the donors of the last step whose
+    /// velocity gradient their neighbours do not determine, such as in a mesh one cell thick (F-1399, ADR 1508). They do
+    /// not move the interpolant of a cell that was a hole, so its start value is that of another place, as by default.
+    pub fn own_frame_undetermined_donors(&self) -> usize {
+        self.own_frame_undetermined
     }
 
     /// Switch the skewness and non-orthogonal corrections of the step on or off (F-368, ADR 0367), from the next step on.
@@ -1440,6 +1454,17 @@ impl OversetSolver {
                 "overset: the second-order ring gradient (ADR 0409) needs FringeFlux::PrescribedOwnGradient".into(),
             );
         }
+        if self.own_frame_start
+            && self
+                .exact_parts
+                .as_ref()
+                .is_some_and(|e| e.start_background || e.start_component)
+        {
+            return Err("overset: the own-frame fringe start (ADR 1500) with ExactParts::start_background or start_component, which set the same values, is not supported".into());
+        }
+        if self.own_frame_start && self.fringe_flux == FringeFlux::Prescribed {
+            return Err("overset: the own-frame fringe start (ADR 1500) with FringeFlux::Prescribed (ADR 0347, unstable by itself) is not supported; use FringeFlux::PrescribedOwnGradient".into());
+        }
         let old = self.geom.clone();
         let n = old.n_cells();
         if st.geom.n_cells() != n
@@ -1590,6 +1615,7 @@ impl OversetSolver {
             } else {
                 0.0
             };
+            self.own_frame_undetermined = 0;
             for (c, stn) in &conn.stencils {
                 let mut v = [0.0; 3];
                 let mut q = 0.0;
@@ -1600,7 +1626,7 @@ impl OversetSolver {
                     q += w * self.p.values[k];
                 }
                 if self.own_frame_start {
-                    v = own_frame_start(&old, &conn_old, &u_old, *c, stn, v);
+                    v = own_frame_start(&old, &conn_old, &u_old, *c, &mut self.own_frame_undetermined, stn, v);
                 }
                 if let Some(e) = &self.exact_parts {
                     if (*c < nb && e.start_background) || (*c >= nb && e.start_component) {
@@ -2657,5 +2683,31 @@ mod tests {
         assert!(e <= 1e-12, "Q1: {e:e}");
         let line: Vec<Vec3> = (1..=5).map(|k| [k as f64 * h, 0.5 * k as f64 * h, 0.0]).collect();
         assert!(quadratic_fit(&line, active).is_none(), "Q1: collinear stencil refused");
+    }
+
+    /// ADR 1508 B6d: the own-frame start of a cell that was a hole. A donor whose neighbours determine its gradient moves
+    /// the interpolant exactly for a linear field; in a mesh one cell thick it does not, and the donor is counted.
+    #[test]
+    fn b6d_a_donor_without_a_determined_gradient_is_counted() {
+        use rcfd_mesh::gen::{box_mesh, Grading};
+        let f = |x: Vec3| [1.0 + x[0] - 2.0 * x[1] + 0.5 * x[2], 3.0 * x[2] - x[0], 0.25 * x[1]];
+        for (layers, donor, count) in [(1, 4, 1), (3, 13, 0)] {
+            let mesh = box_mesh([3, 3, layers], [0.3, 0.3, 0.1 * layers as f64], [Grading::Uniform; 3]).unwrap();
+            let g = FvGeometry::new(Arc::new(mesh)).unwrap();
+            let u: Vec<Vec3> = g.mesh.cell_centres().iter().map(|&x| f(x)).collect();
+            let mut conn = Connectivity::all_calculated(u.len());
+            conn.kind[0] = CellKind::Hole;
+            let st = rcfd_mesh::overset::Stencil {
+                cells: vec![donor],
+                weights: vec![1.0],
+            };
+            let mut n = 0;
+            let v = own_frame_start(&g, &conn, &u, 0, &mut n, &st, u[donor]);
+            assert_eq!(n, count, "{layers} layers");
+            let want = if count == 1 { u[donor] } else { u[0] };
+            let e = vec3::norm(vec3::sub(v, want));
+            println!("B6d: {layers} layers, {n} undetermined, error {e:.3e}");
+            assert!(e <= 1e-12, "B6d: {e:e}");
+        }
     }
 }

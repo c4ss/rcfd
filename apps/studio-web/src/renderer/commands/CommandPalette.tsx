@@ -96,7 +96,7 @@ const PARAM_WORD: Readonly<Record<string, string>> = {
   recent: 'a folder',
 };
 
-export default function CommandPalette({ request }: { request: PaletteRequest }) {
+export default function CommandPalette({ request, onTakesKeys }: { request: PaletteRequest; onTakesKeys: () => void }) {
   const env = useEnv();
   const envRef = useRef(env);
   envRef.current = env;
@@ -171,6 +171,16 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
     const e = byId.get(request.id);
     if (e) start(e);
   }, [request, ready]);
+
+  // F-1381 (ADR 1472): told once a control of the step has the focus (not the dialog alone, while a list is being read)
+  const dialog = useRef<HTMLElement>(null);
+  const told = useRef(false);
+  useEffect(() => {
+    const at = document.activeElement;
+    if (told.current || !dialog.current?.contains(at) || at === dialog.current) return;
+    told.current = true;
+    onTakesKeys();
+  });
 
   let body: ReactNode;
   switch (step.kind) {
@@ -287,7 +297,7 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
       className="cp-overlay"
     >
       <Modal className="cp-modal">
-        <Dialog className="cp-dialog" aria-label="Command palette">
+        <Dialog ref={dialog} className="cp-dialog" aria-label="Command palette">
           {body}
         </Dialog>
       </Modal>

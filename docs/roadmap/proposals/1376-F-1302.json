@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1376",
+  "item": "F-1302",
+  "base": "ee62a9bc5f37f3dc52f8a22f6e44bf118c7e3612",
+  "status": "done",
+  "note": "ADR 1376, 2026-12-23, done: design_run_study, design_evaluate and design_record take one optional argument, design_ledger: a ledger file and the unit of every parameter and metric; a missing unit or a path outside the sandbox is refused by name before anything is evaluated or written. Every (candidate, condition) pair of the study's store then has exactly one entry, earlier ones included, equal to the library's but for the time stamp; a fan passage was built again from its ledger line alone. A ledger that holds another study of the same name is refused too. Without the argument replies, stores, runs and journal lines are the same byte for byte. Five of five mutations caught."
+}

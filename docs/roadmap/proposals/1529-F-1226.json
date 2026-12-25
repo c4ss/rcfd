@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1529",
+  "item": "F-1226",
+  "base": "cf79fc2f5b39dd537fdb6d318d4104712a554cf0",
+  "status": "done",
+  "note": "ADR 1529, 2026-12-24, done: in one opt-in configuration of the VOF solver ADR 1192's pipe flow meets every clause. The 2-degree wedge and the quarter wedge turned by 45 degrees stay finite for 200 steps (Courant 0.041 and 0.067), the rotation residual is 1.0e-9, V2a's order between nr 8 and 16 is 1.553 (limit 1.5). The boundary condition is ADR 1194's oblique_symmetry_flux; new are plane_tensor_rau, a pressure coupling that does not depend on the direction of the plane, and inlet_force_one_sided, without which oscillations from the inlet hold the order at 0.71; 6 correctors are needed. Library only, no case key; defaults unchanged. One check outside the acceptance is missed: the error at nr 16 is 10.8 % off the closed form, limit 10 %.",
+  "follow_ups": []
+}

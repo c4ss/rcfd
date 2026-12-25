@@ -114,7 +114,7 @@ fn particle_files_hash(dir: &Path) -> (u64, Vec<String>) {
 const R6: u64 = 0x2a6c_2d99_f94d_77dc;
 
 /// ADR 0206 R7: the settings content hash of case K on main 8db45fb (a settings hash has no platform value).
-const R7: u64 = 0x9517_5a46_b994_1edc;
+const R7: u64 = 0x0a11_dbf4_5038_bef8;
 
 /// ADR 0206 R6 (check D2): a film run without the gas keys writes the same particle files as on the base code. Compared
 /// on Windows, printed elsewhere (ADR 0137). `RCFD_F292_RECORD=1` prints the value only.

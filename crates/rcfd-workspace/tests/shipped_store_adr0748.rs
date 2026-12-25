@@ -53,7 +53,7 @@ const NEW: [(&str, u64, u64); 10] = [
     ("cases/channel/sst_channel.toml", 0xf5aaa2a8677a7f08, 0x2d45ac9c983ecf6b),
     (
         "cases/packed_bed/packed_bed.toml",
-        0x4106958b724ca8d9,
+        0x18b9b7b6bbc18640,
         0x20c63fec68d21438,
     ),
     (

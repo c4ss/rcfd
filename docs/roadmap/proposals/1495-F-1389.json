@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1495",
+  "item": "F-1389",
+  "base": "5a21b4fc9d3dcc228dce3bdf29226c19b194e8a4",
+  "status": "done",
+  "note": "ADR 1495, 2026-12-24, status: done. After ten changes of the workspace at most one device of a field view is left, held by the render loop of @react-three/fiber until another view draws; it does not add up, and a test holds it. Nothing in the Studio is changed.",
+  "follow_ups": []
+}

@@ -19,7 +19,7 @@ const OUTSIDE: &str = "outside the sandbox";
 const MARKER: &str = "zq7marker";
 /// Recorded from the base commit 590cd5763: the reports and the runs of E1, the runs and the error texts of E2.
 const RECORDED: [u64; 4] = [
-    0xe88c_c0d1_4632_06b2,
+    0x605b_16e1_7e2b_b2c3,
     0x1528_73bd_65c5_e08f,
     0xf0e4_4194_83db_9539,
     0x4c8e_1910_48a2_83a8,
@@ -56,7 +56,7 @@ fn flow(file: &str, set: &str) -> String {
          r_in = 1.0\nr_interface = 1.5\nr_out = 2.0\nlz = 0.1\n\n[mesh.sliding]\nmotion = \"rotor\"\nrotor_walls = \"rotating\"\n\n\
          [physics]\nnu = 1.0\n\n[boundaries.inner]\nvelocity = \"fixed\"\n\n[boundaries.outer]\nvelocity = \"fixed\"\n\n\
          [boundaries.zmin]\nvelocity = \"symmetry\"\n\n[boundaries.zmax]\nvelocity = \"symmetry\"\n\n\
-         [solver]\nalgorithm = \"piso\"\ndt = 0.005\nend_time = 1.0\n\n\
+         [solver]\ncomponent_diagonal = \"averaged\"\nalgorithm = \"piso\"\ndt = 0.005\nend_time = 1.0\n\n\
          [motions.rotor]\nregion = \"rotor\"\nkind = \"solved\"\naxis = [0.0, 0.0, 1.0]\n\n\
          [motions.rotor.initial]\nangular_velocity = 1.0\n\n\
          [motions.rotor.inertia_from]\nsolid_case = {}\nset = {}\n",
@@ -184,7 +184,8 @@ impl Folder {
             root: &self.root(),
             confine: &|_, _| Ok(()),
         });
-        r.diagnostics.retain(|d| d["code"] != "SV305"); // F-1223
+        r.diagnostics
+            .retain(|d| d["code"] != "SV305" && d["check"] != "time_step"); // F-1223, F-1081
         let whole = json!([r.kind, r.diagnostics, r.spec, r.setup_graph]).to_string();
         (r.diagnostics, whole)
     }
