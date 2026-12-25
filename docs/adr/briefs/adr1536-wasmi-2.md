@@ -6,8 +6,10 @@ ADR: 1536
 Rules version: 8
 Model: Claude Opus 5.6
 Issued: 2026-12-25
+Size (lead): done; 0; 0; 1; 64541
 
-The lead gave this brief as a message; this file is its content, written down by the agent.
+The lead gave this brief as a message; this file is its content, written down by the agent, who also filled in the size and the
+reading list.
 
 Goal: rcfd builds and passes on wasmi 2 with every limit on user functions as strict as today, handed back as a draft pull
 request against main, or it is stated with reasons that the update should wait. Dependabot's pull request 53 raises wasmi from
