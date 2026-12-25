@@ -108,11 +108,11 @@ For the npm packages of the Electron Studio (`apps/studio-web/`):
 | unicode-ident | 1.0.27 | `(MIT OR Apache-2.0) AND Unicode-3.0` |
 | unicode-width | 0.2.2 | `MIT OR Apache-2.0` |
 | wasm-encoder | 0.263.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
-| wasmi | 1.1.0 | `MIT/Apache-2.0` |
-| wasmi_collections | 1.1.0 | `MIT/Apache-2.0` |
-| wasmi_core | 1.1.0 | `MIT/Apache-2.0` |
-| wasmi_ir | 1.1.0 | `MIT/Apache-2.0` |
-| wasmparser | 0.239.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
+| wasmi | 2.0.6 | `MIT/Apache-2.0` |
+| wasmi_collections | 2.0.6 | `MIT/Apache-2.0` |
+| wasmi_core | 2.0.6 | `MIT/Apache-2.0` |
+| wasmi_ir | 2.0.6 | `MIT/Apache-2.0` |
+| wasmparser | 0.228.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
 | wasmparser | 0.263.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
 | wast | 263.0.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
 | wat | 1.263.0 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` |
