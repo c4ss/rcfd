@@ -105,12 +105,12 @@ Eight runs. **Hours**: 7e-6 s per cell and iteration and 4000 iterations with ab
 | G6 | every refusal of D2 names its key | as said | negative control | met | exact | code verification |
 | G7 | a case without the keys: text, hash and mesh | as before | defaults; the existing tests that pin them, not edited | equal | exact | unchanged default output |
 | A1 | mass balance of every run | `<= 1e-3` | ADR 1381 | 1e-10 | 1e7 | solution verification |
-| S1 | every run settles by 6000 | as said | ADR 1546 | A yes; B at 60 % | none | solution verification |
+| S1 | every run settles by 6000 | as said | the criterion of the case above | A yes; B at 60 % | none | solution verification |
 | **P1** | **pressure rise of B on M2 against 126.46 Pa** | **`<= 29.75` Pa** | acceptance; ADR 0762 | 105 Pa, distance 21 | 1.4 | validation |
 | P2 | shaft power of B on M2 against 333.30 W | `<= 32.98` W | ADR 0762 | 325 | 4 | validation |
 | P3 | casing pressure of B on M2 against 113.90 Pa | `<= 22.34` Pa | ADR 0831 | 70 to 90 | 0.5 to 1: a miss is likely | validation |
 | P4 | the change of the pressure rise, B less A, on M2; and B less the 73.99 Pa of ADR 0762 | stated | acceptance | +30 Pa | none | validation |
-| E1 | that change is no mesh error: three times its difference between M1 and M2, and between M1 and M1y | each below the change | the factor 3 for two meshes (Roache 1994, J. Fluids Eng. 116, 405) | 3 x 4 Pa | 2.5 | solution verification |
+| E1 | that change is no mesh error: three times its difference between M1 and M2, and between M1 and M1y | each below the change | ADR 1397, the factor 3 where no order is known | 3 x 4 Pa | 2.5 | solution verification |
 | E2 | pressure rise of H and of L less that of B on M1 | stated | the assumptions above | -2; +5 Pa | none | solution verification |
 
 In the suite: G2 to G6 on small meshes and G1 for M1. The other meshes and the flow runs are ignored tests, run hosted.
