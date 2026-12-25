@@ -1,6 +1,6 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_free_standing_f1427 k2_a_run_goes_on_from_its_own_file
 diff --git a/crates/rcfd-api/tests/fan_free_standing_f1427.rs b/crates/rcfd-api/tests/fan_free_standing_f1427.rs
-index e997661df..99e3aaaa5 100644
+index 5f8af1af4..b944d514f 100644
 --- a/crates/rcfd-api/tests/fan_free_standing_f1427.rs
 +++ b/crates/rcfd-api/tests/fan_free_standing_f1427.rs
 @@ -545,7 +545,7 @@ fn load_state(sim: &mut Simulation, path: &Path) -> Value {
