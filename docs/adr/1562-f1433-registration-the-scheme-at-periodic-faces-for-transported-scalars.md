@@ -86,3 +86,37 @@ ADR 1394 (amendment 2) has seen omega of a full annulus run away with this schem
 | R2b | A2 | R2 with `linear_upwind` for the flow and `tvd_van_leer`, which also uses a gradient, for k and omega: the set-up of ADR 1394 G2b | as R2 | as R2 | 1e-11 | 1e3 | code verification |
 
 R2b does not take the place of R2: by the decision rule the item is **partial**, and the lead rules.
+
+## Addendum 1 (2026-12-25): results
+
+Hosted run 51833174265 (Windows, one outer iteration). Each cell has the largest and the smallest of the quantities named; the limits are `<= 1e-8` with the key and `>= 1e-6` in the control (`"central"`).
+
+| Id | Quantities | With the key, largest | Control, smallest | |
+| --- | --- | --- | --- | --- |
+| B1 `linear_upwind`; `quick` | T, scalar, species | 5.43e-12; 5.65e-12 (T; the others below 1e-13) | 3.57e-3; 3.49e-3 | met |
+| B2 `linear_upwind`; `quick` | k, omega, scalar | 1.53e-12; 9.64e-13 | 2.86e-3; 1.13e-3 | met |
+| R1 `linear_upwind`; `quick` | T, scalar, species | 1.03e-12; 6.69e-13 | 5.01e-3; 4.82e-3 | met |
+| R2 `quick` | k, omega, scalar | 1.34e-12 | 4.58e-3 | met |
+| **R2 `linear_upwind`** | k; omega; scalar | **4.26e-1; 6.33e-1; 1.21e-2** | 1.26e-1 | **missed** |
+| R2b `linear_upwind`, k and omega `tvd_van_leer` | k, omega, scalar | 1.05e-12 | 1.39e-3 | met |
+| G1 | scalar on a sheared box | 8.65e-14 | 4.92e-2 | met |
+| C1 | its integral, `<= 1e-12` | 3.33e-16 | - | met |
+| P1 | the page | named | - | met |
+
+**D1: the miss is in the flow and not at the seam.** Up to step 10 the sector is the annulus to 8e-14. Then omega of the annulus, which has no seam, jumps from 170 to 2.7e6 at step 12 and 2e10 at step 16, and rounding grows with it:
+
+| Step | Sector from the annulus | The annulus from itself, turned by a pitch | Largest omega |
+| --- | --- | --- | --- |
+| 10 | 4.49e-14 | 7.05e-14 | 170 |
+| 12 | 2.84e-11 | 9.28e-12 | 2.65e6 |
+| 16 | 1.27e-7 | 1.87e-4 | 1.95e10 |
+| 20 | 8.16e-2 | 2.43e-1 | 9.00e9 |
+| 40 | 6.33e-1 | 1.00 | 2.61e9 |
+
+It is what ADR 1394 found and what the solver warns of: `linear_upwind` has no limiter beside the fall of omega off a wall. With `quick` or a limited scheme for k and omega the runs are bounded and equal.
+
+**By clause.** A0: all rows. A1: B1, B2, G1. A2: R1, R2 with `quick`, R2b; not R2 with `linear_upwind`. A3: P1. A4: K1, with the checks of the pull request.
+
+**Decision: partial**, by the rule: a registered row missed. The lead rules.
+
+Size, actual: done; 0 further registrations, 2 amendments; 3 hosted runs of a few minutes each; 0 questions; bytes read not measured

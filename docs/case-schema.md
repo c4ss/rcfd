@@ -3852,6 +3852,9 @@ periodic_ddt_correction = true
   | k and omega of `k_omega_sst` | the same scheme, gradient and non-orthogonal part where `turbulence.convection` uses a gradient (its default `"upwind"` does not and needs nothing). Set `periodic_partner = "implicit"` for the partner's new value and `turbulence.periodic_seam.diffusivity = "pair"` for one diffusivity on both sides |
   | k and epsilon of `k_epsilon`, k and omega of `k_omega_wilcox`, `nuTilda` of `spalart_allmaras`, the stresses and epsilon of `rsm`, the quantities of a plugin model | **unchanged**: the central value and the partner of the last iterate |
 
+  With these settings a channel flow started half a box further, and a 60 degree sector against the full annulus, differ by less than 1e-11
+  of each quantity's range, and by 0.001 to 0.04 with `"central"`. Do not take `"linear_upwind"` for k and omega: it has no limiter, and
+  omega ran away beside a wall in the full annulus too; `"tvd_van_leer"` and `"quick"` did not.
 * **What it sets.** The library's `coupled_non_orth` and `coupled_convection`, the option `periodic_scheme` of the k-omega SST model, and
   `coupled` of the temperature and scalar transport.
 * **Refused, at the key,** where nothing reads it: steady algorithms, `time_advance = "fractional_step"`, `frozen_flow`, variable density,
