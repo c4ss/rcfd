@@ -319,17 +319,6 @@ impl Session {
         self.ctl.cv.notify_all();
     }
 
-    /// Ends the run as finished. One whose turbulence quantities ran away has not converged and has the record (ADR 1534).
-    fn finish(&self, events: &EventLog, converged: bool, runaway: Option<&crate::turbulence_range::Runaway>) {
-        let converged = converged && runaway.is_none();
-        let runaway = runaway.map(crate::turbulence_range::Runaway::to_json);
-        let mut data = json!({"converged": converged});
-        if let Some(r) = &runaway {
-            data["turbulence_runaway"] = r.clone();
-        }
-        self.change(events, RunState::Finished { converged, runaway }, "finished", data);
-    }
-
     /// Ends the run with the error `m`.
     fn fail(&self, events: &EventLog, m: String, diverged: bool) {
         lock(&self.inner).log.push_back(format!("error: {m}"));
@@ -341,6 +330,17 @@ impl Session {
             RunState::Failed(m)
         };
         self.change(events, state, "error", data);
+    }
+
+    /// Ends the run as finished. One whose turbulence quantities ran away has not converged and has the record (ADR 1534).
+    fn finish(&self, events: &EventLog, converged: bool, runaway: Option<&crate::turbulence_range::Runaway>) {
+        let converged = converged && runaway.is_none();
+        let runaway = runaway.map(crate::turbulence_range::Runaway::to_json);
+        let mut data = json!({"converged": converged});
+        if let Some(r) = &runaway {
+            data["turbulence_runaway"] = r.clone();
+        }
+        self.change(events, RunState::Finished { converged, runaway }, "finished", data);
     }
 }
 
@@ -618,7 +618,13 @@ impl Service {
                     if let RunState::Diverged(_) = state {
                         v["diverged"] = json!(true);
                     }
-                    if let RunState::Finished { runaway: Some(r), .. } = state {
+                    v
+                };
+                let row = |id: &&String| {
+                    let mut v = row(id);
+                    if let (true, RunState::Finished { runaway: Some(r), .. }) =
+                        (v["state"] == "finished", s[*id].state())
+                    {
                         v["turbulence_runaway"] = r;
                     }
                     v

@@ -16,6 +16,13 @@ pub const FACTOR: f64 = 1e3;
 /// The schemes of `turbulence.convection` that have no limiter: a face value can be outside the values of the cells beside it.
 pub const UNLIMITED: [&str; 4] = ["central", "blended", "linear_upwind", "quick"];
 
+/// Whether `case` solves transport equations of a turbulence model with a scheme without a limiter.
+pub fn unlimited_scheme(case: &Case) -> Option<String> {
+    let scheme = get_s(case, "turbulence.convection");
+    (crate::turb::enabled(case) && !crate::turb::is_algebraic(case) && UNLIMITED.contains(&scheme.as_str()))
+        .then_some(scheme)
+}
+
 /// The six stresses of the Reynolds stress model, the normal ones first.
 const STRESSES: [&str; 6] = ["Rxx", "Ryy", "Rzz", "Rxy", "Rxz", "Ryz"];
 
@@ -25,13 +32,6 @@ pub fn said(message: &str) -> bool {
 }
 
 const RAN_AWAY: &str = " has run away: ";
-
-/// Whether `case` solves transport equations of a turbulence model with a scheme without a limiter.
-pub fn unlimited_scheme(case: &Case) -> Option<String> {
-    let scheme = get_s(case, "turbulence.convection");
-    (crate::turb::enabled(case) && !crate::turb::is_algebraic(case) && UNLIMITED.contains(&scheme.as_str()))
-        .then_some(scheme)
-}
 
 /// The first value outside the range.
 #[derive(Debug, Clone, PartialEq)]
