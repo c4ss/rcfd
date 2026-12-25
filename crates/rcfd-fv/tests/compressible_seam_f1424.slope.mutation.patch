@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test compressible_seam_f1424 c2_a_quarter_is_the_full_circle_with_a_limiter
+diff --git a/crates/rcfd-fv/src/compressible.rs b/crates/rcfd-fv/src/compressible.rs
+index 89bd2c54c..0144e481e 100644
+--- a/crates/rcfd-fv/src/compressible.rs
++++ b/crates/rcfd-fv/src/compressible.rs
+@@ -1260,7 +1260,6 @@ impl CompressibleSolver {
+             if let (Some(lim), Some(gr)) = (self.settings.limiter, grads.as_ref()) {
+                 // the derivative of the partner's variables towards the cell, its velocity part turned (DR3)
+                 let there = slope(&gr[q], self.geom.delta[s.g]);
+-                let there = turned_components(&s.to_f, there);
+                 (pl, pr) = reconstruct(lim, [&pl, &pr], [slope(&gr[o], self.geom.delta[s.f]), there]);
+             }
+             let flux = self.face_flux(&pl, &pr, n, wn.map_or(0.0, |w| w[s.f]));

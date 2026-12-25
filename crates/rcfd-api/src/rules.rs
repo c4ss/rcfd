@@ -918,7 +918,7 @@ pub fn symmetry_sink_rule(s: &crate::sim::SymmetrySink) -> Option<RuleDiagnostic
     })
 }
 
-/// What the dynamic set-up rules (SV301, SV302, SV305, SV306) need from a built simulation, taken while the simulation is at hand
+/// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV313) need from a built simulation, taken while the simulation is at hand
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
 #[derive(Debug, Clone)]
 pub struct SimFacts {
@@ -931,6 +931,8 @@ pub struct SimFacts {
     pub symmetry_sink: Option<crate::sim::SymmetrySink>,
     /// The steep faces of a steady `simplec` run with the gradient correction (SV306, ADR 1393).
     pub steep: Option<crate::steep_faces::SteepFaces>,
+    /// The false flow of steady `simplec` beside walls that a body force pushes against (SV313, ADR 1539).
+    pub wall_push: Option<crate::wall_force::WallPush>,
 }
 
 impl SimFacts {
@@ -941,11 +943,12 @@ impl SimFacts {
             unlimited_linear_upwind: sim.unlimited_linear_upwind(),
             symmetry_sink: sim.symmetry_sink(),
             steep: sim.steep_faces("simplec"),
+            wall_push: sim.wall_push(),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301, SV302, SV305, then SV306 (ADR 0172 D2, ADR 1385, ADR 1393): they need a built simulation or its
+/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, then SV313 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539): they need a built simulation or its
 /// mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
@@ -957,6 +960,7 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
     }
     out.extend(facts.symmetry_sink.as_ref().and_then(symmetry_sink_rule));
     out.extend(facts.steep.and_then(|s| s.rule()));
+    out.extend(facts.wall_push.as_ref().and_then(|w| w.rule()));
     out
 }
 

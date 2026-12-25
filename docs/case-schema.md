@@ -1587,6 +1587,16 @@ Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
 non-finite at iteration 2767); use pseudo-time there. `false` keeps every earlier result bit for bit.
 
+### simplec with a body force against a wall (`solver.simplec_wall_compensation`, F-1419, ADR 1539)
+
+`solver.simplec_wall_compensation` (bool, default `false`; an error with a non-steady algorithm). Where a body force pushes against a wall, an inlet or another face of prescribed velocity (gravity on a floor, buoyancy under a ceiling, a momentum user
+function, the frame force of an `mrf` zone at a turning wall), `simplec` without the key gives the cells beside it only a part of the pressure that holds the force. They keep a false flow of about `(1 - r) f h^2 / (4 nu)`, `f` the force along the
+normal, `h` the cell size, `1 - r` about 0.5. A fluid at rest then never comes to rest, however long the run. On coarse cells (`f h^3 / nu^2` of 20) the false flow was several times larger.
+
+With `true` the wall pressure balances the whole force and the converged flow is that of `simple` with the same `alpha_u`. The key does nothing without a body force, with a force along the walls, with `simple`, or with a `rotating_frame`, `acceleration`,
+`actuator_disk` or `lorentz` source, whose wall pressure the solver sets itself. Where the force varies across the wall cells, `simple` and this key keep a smaller error of their own; `solver.pressure_interpolation = "body_force_weighted"` beside the key
+removes it. Alone, that setting is no substitute. The key can take more iterations, and with a residual target far below the default it may not converge: in one rotating sector the momentum residual stood at 3e-7 (ADR 1539).
+
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
 
 Without a boundary value (`fixed`; for the temperature also `convection`), a zone source of `kind = "fixed_value"` or a positive `linear_coefficient`, the
@@ -1923,10 +1933,24 @@ incompressible zone:
   turns or stands still with the same result. No setting gives the walls a speed.
 * Open patches, the patches of a mixing plane and the interface to other cells must be surfaces of revolution.
 * Refused: `compressible.mode = "transient"` (at `compressible.mrf`), `cyclic_seams = true`, a `sponge_form` and
-  `compressible_bc = "mass_spring_damper"` on any patch, a `field` register as the zone. The solver has no periodic patches, so
-  a blade row is meshed over the full circle.
+  `compressible_bc = "mass_spring_damper"` on any patch, a `field` register as the zone.
+* A pair of rotationally periodic patches in the zone turns with it, without a key (F-1424, ADR 1540): the pair must turn about
+  the axis of the zone, with both sides in it. One blade passage then stands for the row; see below.
 * Along a streamline of the zone the rothalpy `H - omega r u_theta` is constant (Wu 1952, eq. (9)). With
   `compressible.mixing_plane` the zone can end at a mixing plane, and the swirl of the row passes to the next one.
+
+Rotationally periodic patches on the compressible solver (F-1424, ADR 1540): a rotational pair of the mesh (generator
+`annulus_3d_sector`, or `mesh.periodic_pairs` with `type = "rotational"`) is coupled as an inner face, in steady and transient
+runs, with and without an `mrf` zone or a mixing plane. Its patches keep `compressible_bc = "auto"`.
+
+* With `reconstruction = "first_order"` one passage gives the full circle cell by cell. A limited reconstruction acts on the
+  Cartesian velocity components, so there this holds for passages of 90 and 180 degrees only; at another angle the two
+  differ, as the passages of the circle differ among themselves; the size of that in a real row is not measured.
+* The two sides of a mixing plane must cover the same angle, as their band areas are compared.
+* Values at open patches (`velocity_value`, `flow_direction`, a far field) are taken as given: one that is not along the axis does
+  not repeat from passage to passage. This is not checked.
+* Refused: a translational pair (at `mesh`), a condition or a sponge on a periodic patch, a sponge or a `mass_spring_damper`
+  wall anywhere beside a pair, `dynamic_mesh`, a periodic patch as a side of the mixing plane.
 
 Not validated: any pump or turbine benchmark, turbulence models or the energy equation with an MRF zone. The checks are in
 ADR 0008 and `crates/rcfd-api/tests/mrf.rs`.
@@ -2911,6 +2935,10 @@ alone are no fault: a C-grid with faces of 80 degrees at a high Reynolds number 
 it warns on some that settle and can miss one that does not. If the steady divergence guard stops a `simplec` or `simple` run with the gradient
 correction on a mesh with any face of 55 degrees or more, its message names `face_flux` in place of lower relaxation factors, which
 made this growth faster (ADR 1377).
+
+**SV313** (warning, `solver`, path and fix `solver.simplec_wall_compensation = true`; ADR 1539) needs a built simulation, like SV306. It concerns steady `simplec` whose body force pushes against a face of prescribed velocity, and estimates
+[the false flow beside it](#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539); it warns from 1 % of the largest speed. Before the run it knows `physics.body_force` and the buoyancy of the start temperature; a run looks once
+more at its end, with every force and the flow it has then.
 
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.

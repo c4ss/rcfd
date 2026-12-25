@@ -20,9 +20,9 @@
     "mcp_tool": 89,
     "cli_command": 62,
     "cli_option": 246,
-    "case_key": 1089,
+    "case_key": 1090,
     "monitor_format_key": 6,
-    "total": 1561
+    "total": 1562
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1397,6 +1397,7 @@
     {"id":"case:solver.rhie_chow.step_consistent","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_boundary_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_non_orthogonal_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.simplec_wall_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.steady_divergence_guard","kind":"case_key","source":"settings.schema","type":"string","enum":["on","off","residual_growth"]},
     {"id":"case:solver.steps_per_period","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:solver.stop_when","kind":"case_key","source":"settings.schema","type":"string","enum":["any","all"]},
