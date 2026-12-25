@@ -152,6 +152,13 @@ Limits: the Coriolis term is neglected; the damping (a ratio of 0.01 for every m
 material is nominal; the pressure harmonic is a unit pattern, not a computed wake.
 The results are not validated against a measured blade; they are consistency checks of the solver on a fan-like geometry.
 
+## A solid coupled with a flow (F-404, ADR 0307)
+
+A flow case with `[cosim]` and `[solid]` is run together with the solid case that `[solid]` names, through
+`rcfd_api::solid_coupled` (`crates/rcfd-api/src/solid_coupled.rs`). The solid case needs `[transient]`; its time step, steps,
+method and start are used, its output files are not written. The piston of ADR 0434 written this way is the test
+`crates/rcfd-api/tests/si_solid_coupled.rs`. Keys: [case-schema.md](case-schema.md).
+
 ## Bladed hub at speed (F-972, ADR 1504)
 
 The test `crates/rcfd-api/tests/si_fan_rotor_speed_f972.rs`

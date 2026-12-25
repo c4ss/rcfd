@@ -643,6 +643,9 @@ function openWindow(scene: { readonly name: string; readonly place: string } | n
 const SCENE_RELOAD_MS = 10_000;
 function openScene(name: string, place: string, closed: () => void): SceneNative {
   const win = openWindow({ name, place });
+  // F-1423 (ADR 1552 D5): only a hand on the frame sends these, setBounds does not (Windows and macOS; Linux has neither)
+  win.on('will-move', () => projects.windowTouched(name));
+  win.on('will-resize', () => projects.windowTouched(name));
   let ended = false;
   let reloaded = -Infinity;
   win.once('closed', () => {

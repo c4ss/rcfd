@@ -46,6 +46,16 @@ fn place_schema() -> Value {
     json!({"type": "string", "enum": rcfd_workspace::windows::PLACES, "description": "where the window stands on the screen; default the first free corner"})
 }
 
+/// What the person has just asked for (F-1423, ADR 1552).
+fn request_schema() -> Value {
+    json!({"type": "string", "maxLength": 500, "description": "what the person has just asked for, in their own words; it gives back a control they hold"})
+}
+
+/// A place in the mesh.
+fn point_schema(what: &str) -> Value {
+    json!({"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": what})
+}
+
 /// The run-time settings of `start_run` and `case_facts` (ADR 0737 P2): the engine's time-step rule of ADR 0153 and 0158.
 fn run_time_schema() -> Value {
     json!({"type": "object", "description": "set the run's time step: solver.end_time = simulate_s (default the case's), a first step for the courant target (default 0.5) through the thinnest cell, then the solver's Courant controller up to max_dt (default simulate_s/100) (mode adaptive, the default), equal steps (fixed) or the case's own (case); adaptive_correctors (default true) adds solver.corrector_control=adaptive where the solver accepts it. Entries go before the store plan's and set's.",
@@ -626,6 +636,109 @@ pub(crate) fn tools() -> Vec<Tool> {
             description: "The named windows of the project, open and closed: each one's place, whether it is pinned, its scene as asked, the camera the engine worked out (view) and what is drawn of each object (draw: run, snapshot, field, unit, range, box); how many are open, the limit, and how many Studios have the project open.",
             access: Access::Read,
             schema: || obj(json!({}), &[]),
+        },
+        // ADR 1543 (F-1422): probes in a window's scene, and the values at places
+        Tool {
+            name: "place_probe",
+            description: "Put a named probe into the scene of a window: the Studio marks its place in the picture with its name, value and unit, and while the run computes the value follows by itself. The place is at: [x, y, z] in metres, or a patch with side (the face furthest to that side: upstream is the leading edge, downstream the trailing edge; the sides are those of a scene's camera) or with near: [x, y, z] (the face nearest to it). field is a stored field or speed; run is the scene's unless given. The value is the stored value of the cell that holds the place. A place outside the mesh is refused (1003) with the nearest place inside in data.errors[0].possible. The name of a probe that is there changes only the keys given; remove: true takes it away. monitor: true also writes it as a report into the run's case (edit_case), so that the next run records it at every step. curve: a window's name opens that window beside this one with the values over time of all probes of the scene, one plot for each field. At most 16 probes for a window.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "window": window_schema(),
+                        "probe": {"type": "string", "maxLength": rcfd_workspace::windows::MAX_NAME, "description": "the probe's name: letters, digits, '_' and '-'"},
+                        "at": point_schema("the place, metres"),
+                        "patch": {"type": "string", "description": "a patch of the run's mesh, with side or near"},
+                        "side": {"type": "string", "enum": rcfd_workspace::windows::SIDES, "description": "the face of the patch furthest to this side"},
+                        "near": point_schema("the face of the patch nearest to this place, metres"),
+                        "field": {"type": "string", "description": "the field it reads; required for a new probe"},
+                        "run": run_schema(),
+                        "monitor": {"type": "boolean", "description": "also a report of the run's case"},
+                        "curve": window_schema(),
+                        "remove": {"type": "boolean", "description": "take the probe away"},
+                        "reason": reason_schema()
+                    }),
+                    &["window", "probe"],
+                )
+            },
+        },
+        Tool {
+            name: "sample_field",
+            description: "The stored values of a field of a run at places (points, at most 200) or along a line ({from, to, n}): for each the value, the cell that holds it and, on a line, the distance s; with the unit, the snapshot, its step and time, and the run's state. The value is the cell's stored value, not interpolated. A place outside the mesh has cell and value null and the nearest place inside. Default the last snapshot; else snapshot (index), step or time (the nearest). With window instead of run, field and place: the probes of that window (place_probe) by name. history: true adds the values at every snapshot up to that one, thinned to max_points for each place (least and greatest kept).",
+            access: Access::Read,
+            schema: || {
+                obj(
+                    json!({
+                        "run": run_schema(),
+                        "field": {"type": "string", "description": "a stored field of the cells, or speed"},
+                        "points": {"type": "array", "items": point_schema("metres"), "description": "the places"},
+                        "line": {"type": "object", "description": "{from: [x, y, z], to: [x, y, z], n: 2 to 200}, metres"},
+                        "snapshot": {"type": "integer", "minimum": 0, "description": "snapshot by index"},
+                        "step": {"type": "integer", "minimum": 0, "description": "snapshot by step (nearest)"},
+                        "time": {"type": "number", "description": "snapshot by simulated time (nearest)"},
+                        "window": window_schema(),
+                        "history": {"type": "boolean", "description": "also the values over time, at most 16 places"},
+                        "max_points": {"type": "integer", "minimum": 4, "maximum": rcfd_workspace::windows::probes::MAX_HISTORY}
+                    }),
+                    &[],
+                )
+            },
+        },
+        // ADR 1552 (F-1423): the clock of the windows, and who holds which control
+        Tool {
+            name: "seek",
+            description: "Move all open Studio windows to one stored moment, or one window to a place. A moment (to): time (s), step, snapshot (index), event first or last, or monitor with extreme max or min (the snapshot nearest to the largest or smallest recorded value; the answer has that value). Only stored snapshots are shown: between two of them the nearest is, and the answer names both (stored: false, asked, between). A place (to, with window): object, probe, at [x, y, z], or field with extreme, maybe on one surface object: it is marked with its value and the camera turns to it. The person always comes first: while they hold the clock, the selection or the camera, that control is not moved (1004, data.held_by) and nothing is written; give request, their own new words, only when they have just asked for this.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "to": {"type": "object", "description": "{time | step | snapshot | event | monitor and extreme} or {object | probe | at | field and extreme}"},
+                        "window": window_schema(),
+                        "run": run_schema(),
+                        "request": request_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &["to"],
+                )
+            },
+        },
+        Tool {
+            name: "play",
+            description: "The clock of all open Studio windows: do play (default) replays the stored snapshots, all windows at the same one; pause stops where it stands; live follows the newest snapshot of a run that computes. from and to are moments as in seek (default: from where it stands, to the end), seconds the time the whole range takes or speed the snapshots a second (default 10 s), loop goes round. A replay that is faster than the windows can read leaves snapshots out. Refused (1004, data.held_by) while the person holds the clock, unless request has their own new words.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "do": {"type": "string", "enum": ["play", "pause", "live"]},
+                        "from": {"type": "object", "description": "the first moment, as to of seek"},
+                        "to": {"type": "object", "description": "the last moment, as to of seek"},
+                        "seconds": {"type": "number", "exclusiveMinimum": 0, "description": "how long the whole range takes"},
+                        "speed": {"type": "number", "exclusiveMinimum": 0, "description": "snapshots a second"},
+                        "loop": {"type": "boolean"},
+                        "window": window_schema(),
+                        "run": run_schema(),
+                        "request": request_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &[],
+                )
+            },
+        },
+        Tool {
+            name: "take_control",
+            description: "Take back a control the person holds (camera or window of one window, clock, selection), because they have just asked for something that needs it: request is what they said, in their words, and the same words count once. Without such a request leave it with them and say that they hold it; Follow Claude in the window gives it back too. list_windows says under stage.held what is held.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "control": {"type": "string", "enum": rcfd_workspace::windows::stage::CONTROLS},
+                        "window": window_schema(),
+                        "request": request_schema(),
+                        "reason": reason_schema()
+                    }),
+                    &["control", "request"],
+                )
+            },
         },
         // ADR 0736 P1 (F-829 E-829a): the project trash, after the F-275 list
         Tool {
