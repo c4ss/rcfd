@@ -45,3 +45,80 @@ Decision: the repair is `done` if C1 to C7 are met. F-1239 stays `partial`.
 
 - Other changes under `runs/` that no feed entry tells, such as a changed `metrics.json` of a run that was read well.
 - The tests of the frozen pages.
+
+## Addendum 1 (2026-12-25): results
+
+| Check | Measured | Met |
+|---|---|---|
+| C1 | (a) and (b) pass, 3 of 3 each (hosted run 51770890177, Ubuntu) | yes |
+| C2 | 1 more reading of the lists in 30 readings of the feed, 3 of 3 | yes |
+| C3 | the run is in the table 118, 222 and 241 ms after the write, 3 of 3 | yes, on Ubuntu; both systems in the pull request |
+| C4 | on the base C1 (a), C1 (b) and C3 fail, 9 of 9 (same run) | yes |
+| C5 | the committed patch is run by the mutations job of the pull request | see there |
+| C6 | run by the checks of the pull request | see there |
+| C7 | typecheck and `process_report.py --check` pass | yes |
+
+### Every Studio test that failed since 2026-12-20
+
+284 finished Studio jobs of CI, 144 on Ubuntu (U) and 140 on Windows (W), 2026-12-20 12:16 to 2026-12-25. "Same code": how many of the failures have a pass of the same commit on the same system.
+
+**The parts that stay**
+
+| Test | Failed | Same code | Cause and evidence | State |
+|---|---|---|---|---|
+| `project.spec.ts:155` | U 2 | 0 | this ADR: the page's text of both failures | repaired here |
+| `claude-code.spec.ts:193`, line 229 | U 1 | 1 | the test's own race, below | text below, for the maintainer |
+| `canvas-f1008.spec.ts:162`, line 291 | W 1 | 0 | **not found**, below | open |
+| `canvas-f1151.spec.ts:193` | U 5, W 8 | 5 | ADR 1289 and ADR 1545 | repaired; the text of ADR 1545 waits for the maintainer |
+| `canvas-f1150.spec.ts:167` | W 8 | 3 | the test focused in two calls and a swap came between (ADR 1289, K4) | all 8 before 9544600ce |
+| `runner-lifetime.spec.ts:259`, `:240` | W 5, W 2 | 1, 0 | `ensure` came back before `runner.json` was written (ADR 1244) | all 7 before 3309b2a6a |
+| `canvas-f977.spec.ts:261`, `canvas-f978.spec.ts:227` | U 1, U 1 | 1, 1 | the page stops in the graphics lock (ADR 1475): both traces end with the start of new views (three messages of three.js) and hold no answer of the page after them | both before 45b0a1a63 |
+| `runs.spec.ts:231` (G7) | U 12, W 8 | 0 | line 274, 10 times: the time of a reading (ADR 1289); line 334, 10 times: "1.34e4" for a whole count, no flake | before f975df45b; before 7859eb2b9 |
+| `quiet-f995.spec.ts:371` | U 14 | 0 | the picture of a transparent window on Linux (ADR 1289) | all 14 before 4412b6303 |
+| `project-states-f1370.spec.ts:208` (H4) | U 21 | 0 | Linux writes the core dump first (ADR 1475 addendum 3, ADR 1514), no flake | all before aefece67f |
+| `graphics-lock-f1382.spec.ts` R5d, R5e, R8 | W 20, W 20, U 16 | 0 | faults of the new tests on hosted machines (ADR 1475), no flake | all before aefece67f |
+| `canvas-f1239.spec.ts:122` | W 3 | 3 | a repair of 2026-12-20 that ADR 1289 replaced | never on main |
+
+One more hung page, job 158218615380 in `canvas-f1151`, is before 45b0a1a63 too. No trace was kept then, so its cause is probable, not proven.
+
+**The frozen pages** (no work): `responsiveness.spec.ts:260` W 25; `run-control.spec.ts:372` U 12, `:268` U 10 and W 2, `:324` U 3, `:197` U 1; `provenance.spec.ts:252` U 7, `:379` U 1; `a11y.spec.ts:280`, `:299`, `:326` U 1 each; `idle-frames.spec.ts:153` W 1.
+
+**Failed on both systems for the code of one branch**, no flake: `shell.spec.ts:36`, `capabilities.spec.ts:175`, `diverged-f1367.spec.ts:151`, `run-list-f1403.spec.ts:97`, `provenance.spec.ts:104`, and the planted test of F-992.
+
+### claude-code.spec.ts:193: the test's own race
+
+The test presses Restore, waits until the case is in the list and then reads the journal once. The engine moves the file first and writes the journal line after it (`restore_trash`, `trash.rs`); the feed is made for that order (`EXTERNAL_WAIT`, `feed.rs`). The kept trace has the case in the list 198 ms after the wait began and the reading of the journal at once after it. With 500 ms put before the engine's line, the old text fails 3 of 3 and the text below passes 3 of 3; on the unchanged engine the new text passes 20 of 20 (hosted run 51770959361). It failed once in the 284 jobs.
+
+### canvas-f1008.spec.ts:162: no cause
+
+One of 280 runs: snapshot 9 was drawn 2117 ms after the test saw it in the store, against 1600 ms. The next largest value of all runs is 491 ms and the median about 315 ms. The page was alive: it answered the test 141 times in the 12.1 s of the test, the usual rate. No trace was kept at that time. By the rule of F-1239 a test with no reproduced cause is not repaired. A failure from now on leaves a trace.
+
+Existing tests, goldens and mutation patches edited: none. New F ids: none.
+
+Size (actual): done; 0; 0; 1; about 350000
+
+Decision by the registered rule: the repair is **done** once C5 and C6 are green in the checks of the pull request. F-1239 stays `partial`.
+
+## Open questions for the maintainer
+
+1. May lines 228 to 230 of `claude-code.spec.ts` get the text below? Options: (a) yes; (b) leave them and accept a failure now and then. Recommendation: (a). What is asserted stays the same.
+
+Old:
+
+```ts
+  const journal = readJournal();
+  expect(journal.filter((j) => j.who === 'restore_trash').map((j) => j.actor?.client)).toEqual(['studio']);
+  expect(journal.filter((j) => j.who === 'new_case').map((j) => j.actor?.client)).toEqual(['mcp']);
+```
+
+New:
+
+```ts
+  // the restored file shows before its journal line is there: restore_trash writes the line after the move, see ADR 1551
+  await expect.poll(() => readJournal().filter((j) => j.who === 'restore_trash').map((j) => j.actor?.client)).toEqual(['studio']);
+  expect(readJournal().filter((j) => j.who === 'new_case').map((j) => j.actor?.client)).toEqual(['mcp']);
+```
+
+## For the lead: roadmap entries
+
+> F-1239 stays `partial`; the entry is in `docs/roadmap/proposals/1551-F-1239.json`.
