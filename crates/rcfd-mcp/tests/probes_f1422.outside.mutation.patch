@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test probes_f1422 p5_a_probe_outside_the_mesh_is_refused_with_the_nearest_place_inside
+diff --git a/crates/rcfd-workspace/src/windows/probes.rs b/crates/rcfd-workspace/src/windows/probes.rs
+index ba0b536de..30311836a 100644
+--- a/crates/rcfd-workspace/src/windows/probes.rs
++++ b/crates/rcfd-workspace/src/windows/probes.rs
+@@ -477,6 +477,7 @@ impl Workspace {
+                 }
+                 Some(q) => match cell_at(&st.mesh, q) {
+                     Some(c) => Some((q, c)),
++                    None if nearest_inside(&st.mesh, q).is_some() => nearest_inside(&st.mesh, q),
+                     None => {
+                         let near = nearest_inside(&st.mesh, q)
+                             .map(|(n, _)| json!({"nearest": n, "distance": norm(sub(n, q))}));
