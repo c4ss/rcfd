@@ -1,0 +1,133 @@
+# ADR 1548: F-1427 registration: the static rise of a fan that stands free, brought to rest in time
+
+Status: **REGISTERED 2026-12-25, written before any code of F-1427 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1427-fan-free-standing.md` ([the brief](briefs/f1427-fan-free-standing.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 8. Branch `f1427-fan-free-standing`, base 124aa46e5. Scratch folder `E:/projects/cfd/w49i-work/f1427-scratch`.
+
+Size (agent): done; 0; 24; 0; 150000
+
+**No validation.** No measured data of this fan exist. No solver code, default, shipped case or recorded number is changed.
+
+## The question
+
+[ADR 1465](1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md) found that the small 120 mm fan makes a free jet when it stands free. Its static rise into the room is about 20.3 Pa after one round that was not brought to rest, against 18.7 Pa with a plate and a steady room ([ADR 1435](1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md)). And its check J2 was missed: with half the time step the pressure behind the fan was 2.3 Pa higher, with `linear_upwind` 2.9 Pa. Which one number should a designer use, and by how much can it be off?
+
+## What the series of ADR 1465 already say
+
+Read again for this registration; no new run. Mean pressure of the jet [Pa] in parts of 0.2 s:
+
+| Run (step) | 0.6 to 0.8 s | 1.0 to 1.2 s | 1.4 to 1.6 s | 2.0 to 2.2 s | 2.8 to 3.0 s | end |
+|---|---|---|---|---|---|---|
+| `rest` (0.5 ms) | -0.17 | -2.70 | -2.66 | -2.44 | -2.37 | -2.37 |
+| `rest/body` (0.5 ms) | -0.39 | -2.97 | -2.41 | -2.35 | -2.30 | -2.28 |
+| `rest/disc` (0.5 ms) | 0.61 | -0.46 | -3.04 | -2.73 | -2.64 | -2.53 |
+| `rest/body/disturbed` (0.5 ms), disturbed at 1.0 to 1.2 s | -0.39 | -2.03 | -0.03 | -2.45 | -2.41 | -2.27 |
+| `rest/dt` (0.25 ms) | -0.38 | -0.49 | -0.25 | -0.09 | -0.03 | -0.03, cut off at 3 s |
+| `rest/scheme` (0.5 ms, `linear_upwind`) | 1.00 | 1.03 | 0.99 | 1.40 | 0.62 | 0 to 1.1, irregular |
+
+Every run starts near +0.6 Pa. With 0.5 ms and `upwind` the pressure then **falls within about 0.4 s** to -2.7 to -3.0 Pa and stays low. The time of the fall differs: 0.8 to 1.4 s after the start, and later after a disturbance. `rest/dt` is the only `upwind` run that did not fall. So there are an upper and a lower level, and the difference can have three causes:
+
+- **C1, start-up**: with 0.25 ms the fall comes too, only after 3 s.
+- **C2, two states**: both levels last at the same step, and the start decides, as it does between free jet and wall jet.
+- **C3, the step itself**: the level belongs to the time step, through the error of the time scheme or through what the three outer iterations leave over.
+
+A run from rest alone cannot tell C2 from C3. A run that goes on from the *other* step's state can. For the scheme the same holds: `linear_upwind` started from the low level says whether that level lasts with it.
+
+## The method
+
+**The room** is `rest/body` of ADR 1465 without a change: slice of 10 degrees, 88 260 cells, round body of 60 mm radius and 25 mm depth, 0.2 m of room behind the intake, profile of `exit/6` of ADR 1435, `pimple` with `bdf2`, three outer iterations and two correctors, k-omega SST.
+
+**Going on.** The program writes no restart file for a run in time with these outlets. The harness saves the state itself, from what the program's own restart file holds: `PimpleSolver::snapshot`, the turbulence model's `restart_state` and the face viscosity. K2 asks that a run which goes on from such a file is bit for bit the run without a stop. Each run saves every 20 minutes and at its end, with its series, and goes on from there in the next job. The same file starts a run with another step or scheme; the step before it keeps its own length in the variable-step formula of `bdf2`.
+
+**The end of a run**, looked at every 0.5 s:
+
+- *still* or *repeats* by the rule of ADR 1465 (last 1 s, and the 1 s before; 0.05 Pa), never before 2 s of the run;
+- *repeats in the mean*, for an irregular flow: the means of both pressures over the last 2 s and the 2 s before differ by at most 0.326 Pa (1 % of the scale, the size that matters in ADR 1435), and the flow is the same. It ends a run with `linear_upwind`; an `upwind` run is judged by it only at its longest time.
+
+The means are those of the last 1 s, for *repeats in the mean* of the last 2 s.
+
+| Run | Starts from | Step, scheme | Longest | Job hours |
+|---|---|---|---|---|
+| `t1` | still air | 1 ms, `upwind` | 6 s | 2.5 |
+| `t05/on` | end of `t1` | 0.5 ms, `upwind` | 3 s | 1.7 to 2.5 |
+| `t025` | still air | 0.25 ms, `upwind` | 5 s | 8.2 |
+| `t025/on` | end of `t05/on` | 0.25 ms, `upwind` | 2.5 s | 3.3 to 4 |
+| `s1` | end of `t1` | 1 ms, `linear_upwind` | 6 s | 1.7 to 2.5 |
+| `s05` | end of `s1` | 0.5 ms, `linear_upwind` | 5 s | 3.3 to 4 |
+| `s025` | end of `s05` | 0.25 ms, `linear_upwind` | 4 s | 6.6 |
+
+The run from still air with 0.5 ms is `rest/body` of ADR 1465 (*repeats* at 5.0 s, -2.281 and -0.545 Pa); it is used and not made again.
+
+**Two more, only if needed** (1.7 and 2 hours):
+
+- `t05/back`, 0.5 ms from the end of `t025`, 2 to 3 s: only if the pressures of the jet in `t025` and `t025/on` differ by more than 0.326 Pa. It says whether the upper level lasts at 0.5 ms.
+- `t025/outer`, 0.25 ms from the end of `t05/on` with six outer iterations, 1 s: only if `t025/on` differs from `t05/on` by more than 0.326 Pa. It says whether the outer iterations are the cause.
+
+**Which cause**, by the mean pressure of the jet, "same" being within 0.326 Pa:
+
+| `t025/on` against `t05/on` | `t025` against `t025/on` | Said |
+|---|---|---|
+| same | same | C1: the difference was a start-up that had not ended |
+| same | not the same | C2: two states that both last at 0.25 ms; the start decides |
+| not the same | same | C3: the difference stays and belongs to the step |
+| not the same | not the same | C2 and C3 cannot be told apart by these runs |
+
+The scheme's shift is `s025` against `t025/on`, and the step's part in it comes from `s1`, `s05`, `s025`.
+
+**The exchange**, by the rules of ADR 1435: relaxation 1/3, E1 to E4, at most eight rounds, the next room decides about rest.
+
+1. *Steady*: `exit/6` and its held pressure; first answer a steady free-standing room from still air with that profile (`body/0`); then passage and room in turn (`exit/s1`, `body/s1`, ...). A steady room ends as in ADR 1435 (at most 6000 iterations). If the mean pressure of the jet ranges over more than 0.326 Pa in its last 1000 iterations, the chain ends there, with that as its result.
+2. *In time*: from the last steady round. The same passage's profile goes into a room in time (`time/0`), which starts from the end of `t05/on`; its mean is the answer; then passage and room in turn (`exit/t1`, `time/1`, ...), each room from the end of the last one, at least 2 s and at most 3 s. `upwind`. The step is 1 ms if `t1` and `t05/on` are the same within 0.326 Pa, else 0.5 ms.
+
+The steady chain comes first since it is cheap (0.6 hours a round) and gives the chain in time a start close to rest.
+
+**The number for the designer** is the static rise R of the chain in time at rest. Beside it:
+
+- the part from **runs in time**: R less the rise of the steady chain at rest; the rest of the difference from 18.72 Pa is the part of the **missing plate**. If the steady chain does not come to rest, the part is what the passage's rise changes by when it gets the answer of `body/n` in place of that of `time/0`, one full step, and it is said that it is that.
+- how far it **can be off**: the sum of the sizes of (a) the last change of R in the chain; (b) the change by the step: one passage (`exit/step`) with the held pressure plus the difference of `t025` (from still air) and the run of the chain's step; (c) the change by the scheme: `exit/scheme`, plus the difference of `s025` and `t025/on`; (d) 0.19 Pa for a finer room (ADR 1435, V3). A plain sum, not a root of squares, because nothing says that the causes are independent. (b) and (c) are one step of the passage without the room's answer to it.
+
+**Machine hours**: time steps 15.7 to 17.2; scheme 11.6 to 13.1; steady chain 3 to 5; chain in time with 0.5 ms and four rounds 9, with 1 ms 5; last passages 0.5; building and trying 1. **Expected 42, without the two extra runs; at most 50.** At 50 hours I stop and ask the lead. Order: `t1`, `t05/on`, `t025/on` and the steady chain first, because they already answer whether the step shifts the low level.
+
+At most two jobs at a time, three if the queue is empty.
+
+## Checks
+
+`crates/rcfd-api/tests/fan_free_standing_f1427.rs`, new; it holds a copy of what it needs from the harness of F-1374, since that file may not be edited.
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| L1 `t1`, `t05/on`, `t025`, `t025/on`: end, flow, pressures | each ends still, repeating, or repeating in the mean, within its longest time | acceptance | repeats | none | solution verification |
+| L2 whether the difference of 2.3 Pa stays | stated by the table above | acceptance | C1 or C2 | none | solution verification |
+| L3 `s1`, `s05`, `s025`: the same as L1 | each repeats in the mean at least | acceptance | repeats in the mean | none | solution verification |
+| L4 the scheme's shift, and its change with the step | stated | acceptance | +2.5 Pa | none | solution verification |
+| L5 the exchange in time: E1 change of rise and torque; E3 | `<= 0.326 Pa`, `<= 1 %`; `<= 0.326 Pa` | acceptance, ADR 1435 | 0.15 Pa, 0.01 %; 0.25 Pa | 1.3 | solution verification |
+| L6 the two factors of every room, E2 | 0.98 to 1.02 | ADR 1435 | 1.0014, 1.005 | 4 | solution verification |
+| L7 mass balance of every run | `<= 1e-3` | ADR 1381, A2 | 1e-6 | 1e3 | solution verification |
+| L8 rise beside 18.72 and 20.32 Pa, with the parts of time and plate, and how far it can be off | stated | acceptance | 21.5 Pa; 2 Pa | none | solution verification |
+| K1 the end of a run on made-up series: still, repeats, irregular with the same mean, drift, a jump between two levels, too short | as said | negative controls of L1, L3 | as said | exact | code verification |
+| K2 six steps in one go, and three, saved, loaded in a new simulation, three more; the same with another step after the load | bit for bit; second: runs, and its first step has the new length | exact by construction | 0 | exact | code verification |
+| K3 the table of causes, and the step of the chain, on made-up pressures | as said | negative controls of L2 | as said | exact | code verification |
+| K4 every case is accepted; the steady free-standing room puts the fan's flow out of the exit and into the intake | 1e-9 of the flow | exact by construction | 1e-14 | 1e5 | code verification |
+
+**Mutations**, on hosted machines: MU1 the turbulence state is not restored, K2 must fail (committed); MU2 *repeats in the mean* compares nothing, K1 must fail; MU3 the table of causes takes the runs the wrong way round, K3 must fail; MU4 the intake draws nothing, K4 must fail.
+
+## Decision
+
+**Done** if L1, L3, L5, L6, L7 and K1 to K4 are met, L2, L4 and L8 are stated, and the page on fan flow has the one number and how far it can be off. **Partial** if a run ends neither way, the chain in time is not at rest after eight rounds or within the budget, or a limit is missed. C2 or C3 is a result, not a miss. Nothing is tuned.
+
+## What I expect, and the risks
+
+C1 or C2: `t025/on` stays at the low level, for the steady `upwind` room has -2.5 Pa too, and a steady room has no time step. The static rise between 20 and 23 Pa.
+
+1. **1 ms** is a Courant number above 3 at the exit; `t1` may diverge or damp the jet. Then the 1 ms runs end with that result, `t05/on` starts from still air, and the item is partial.
+2. **`linear_upwind`** was irregular at 0.5 ms. Four seconds may be too few for its mean.
+3. **The upper level** may also be reached inside the chain; then a round jumps by 2 Pa and the chain does not come to rest.
+4. The steady free-standing room may not settle.
+
+## Not covered
+
+What ADR 1435 and 1465 name; three dimensions, the wakes of the blades, square frame, struts and grille; a finer room in time; the exchange with `linear_upwind` or 0.25 ms brought to rest; the fan at another volume flow; the mesh of the passage (ADR 1412).
+
+## Open questions
+
+None.
