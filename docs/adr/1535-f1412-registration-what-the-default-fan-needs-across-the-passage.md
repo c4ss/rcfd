@@ -213,3 +213,53 @@ Without that mesh the second half of (c) could not be answered if n\* is 40, whi
 If all three are refused, P2 for n\* 40 stays out. If n\* is then 40, C2 cannot be made, the second half of (c) is open and the item is partial.
 
 **Addition, 2026-12-25, still before any flow run** (run 51705150257): all three are refused, with folded layers at r = 0.02417, 0.03062 and 0.02417 m. P2 for n\* 40 stays out. So of the registered plan only a family around 28 can answer the second half of (c); if n\* is 40, that half stays open. Stage 1 takes the binary of this run (sha256 6583824760087da34befd5152ed21677582d88b5ceb783085aea5a2ec750913b).
+
+## Addendum 1 (2026-12-25): stage 1, only `n_side` raised
+
+Hosted run 51707921803, every run in its first part, all settled at 3000 iterations. **There is no n\*.**
+
+| Run | Cells | Total rise [Pa] | Static rise [Pa] | Torque [N m] | Efficiency | False torque | Largest y+ | Flow radius behind the blade, before the outlet [mm] |
+|---|---|---|---|---|---|---|---|---|
+| R | 77316 | 50.702 | 11.341 | 0.0130109 | 0.8066 | 1.45 % | 5.37 | 43.38, 43.72 |
+| Y20 | 102516 | 52.133 | 12.339 | 0.0132207 | 0.8162 | 1.27 % | 5.38 | 43.39, 43.76 |
+| Y28 | 136116 | 53.371 | 13.139 | 0.0134303 | 0.8225 | 1.18 % | 5.39 | 43.40, 43.78 |
+| Y40 | 186516 | 54.179 | 13.616 | 0.0135698 | 0.8264 | 1.14 % | 5.39 | 43.41, 43.78 |
+
+Angles and skewness are in amendment 4. The flow radius moves by at most 0.07 mm: the flow is the same one in all four.
+
+| Id | Result | Limit | Verdict |
+|---|---|---|---|
+| R0 | torque 4.7e-6, total rise 5.2e-6 relative, static rise below 0.001 Pa off N2 | 0.16 %; 0.64 %; 0.27 Pa | met |
+| C1 on Y28 | torque without a useful bound (the steps are equal), total rise 18 %, static rise 4.07 Pa | 1.5 %; 1.5 %; 1.04 Pa | missed |
+| C1 on Y40 | torque 2.55 %, **total rise 3.52 %**, static rise 0.88 Pa | 3 %; 3 %; 2.08 Pa | **missed by the total rise** |
+| A1 | mass balance at most 9e-13; efficiency 0.81 to 0.83 | `1e-3`; 0 to 1 | met |
+| P1 to P7 | runs 51701265647 and 51705150257; MU1 to MU4 caught | as registered | met |
+| P2 | all meshes but P2 for n\* 40, refused six times (amendments 4 and 5) | as registered | met but for that mesh |
+| P8 | at most 2.2e-15 | 1e-9 | met |
+
+- **Steps**, relative to the finer mesh: total rise 2.7, 2.3, 1.5 %; torque 1.6, 1.6, 1.0 %. None is below 1 %.
+- **Size**: `n_side` alone, 14 to 40, raises the total rise by 3.48 Pa. Everything refined from N2 to N4, 618552 cells, raised it by 3.19 Pa. So this direction carries the drift, and N4 with its 28 rows was too coarse in it.
+- **Where**, R to Y40 in the plane 5 mm behind the blade and on the blade:
+
+| Ring from the hub | Mean radius [mm] | Axial velocity [m/s] | Tangential velocity [m/s] | Torque of the blades [1e-4 N m] | Share |
+|---|---|---|---|---|---|
+| 1 | 23.3 | -0.16 | +0.06 | +0.03 | 0 % |
+| 2 | 27.4 | -0.25 | +0.04 | +0.09 | 2 % |
+| 3 | 30.9 | +0.03 | -0.01 | +0.11 | 2 % |
+| 4 | 34.8 | -0.06 | +0.16 | +0.35 | 6 % |
+| 5 | 38.4 | +0.06 | +0.07 | +0.24 | 4 % |
+| 6 | 42.2 | +0.04 | +0.16 | +0.66 | 12 % |
+| 7 | 45.9 | +0.06 | +0.25 | +0.43 | 8 % |
+| 8 | 49.5 | +0.21 | +0.21 | +1.21 | 22 % |
+| 9 | 53.3 | +0.25 | +0.45 | +0.98 | 17 % |
+| 10 | 56.8 | -0.37 | -0.16 | +1.52 | 27 % |
+
+The largest changes of axial velocity and torque are in the ring at the casing, that of the tangential velocity in the one below it. The outer three rings carry 66 % of the change of torque.
+
+- **Cost**: iterations 0.47, 0.64, 0.90, 1.15 s for R, Y20, Y28, Y40, on four different processors, so not a scaling; case and mesh 8, 16, 28, 75 s. Job time without mesh 29, 43, 56, 74 min. Torque and static rise are at rest after 30 to 40 iterations of the second scheme; the other 2960 are the criterion.
+
+**By the definitions**: without an n\* stage 4 falls away, and the first half of (c) is: none of 28 and 40 is enough. The answer of (c) is then **none of the registered meshes with up to 700 000 cells is enough**. The miss is 3.52 against 3 %, in one of three quantities. It is a miss.
+
+**Expectations**: an n\* of 40 at 60 %: wrong. "The step falls clearly from Y20 to Y40": wrong; from Y20 to Y28 the torque step does not fall at all, although the jump of the free rows is almost gone by then (growth 1.14). That speaks for the number of cells and against the grading; G decides.
+
+**Stop here by amendment 1.** (a), (b) and the runs of amendment 2 are open until the lead's word.
