@@ -67,3 +67,53 @@ First run: hosted 51778634249, ubuntu-24.04, code of commit 3b1404460. Met: P1, 
 **D3.** For these patches the velocity condition of `refresh`, from the restored fields, takes the place of the fixed one, but only if it gives the held face velocities bit for bit. Then nothing that reads the velocity sees a difference. Where one face differs (it turned from inflow to outflow in the last iteration) the fixed velocity stays and the patch shows the cell pressure, as now.
 
 P2 and B1 run again with unchanged limits. The files, the other rows and the decision rule are unchanged, except that a second miss of P2 makes the outcome partial.
+
+## Addendum 1 (2026-12-25): results
+
+**It is a defect that a user can meet, and it is repaired: after a restart, before the first iteration, a patch whose pressure follows the flow showed the pressure of the initial field.** For most cases only what is read was wrong, and no bit of a continued run changes. **A second defect was found and is not repaired:** with a non-equilibrium wall function, or an `outflow` with a turbulence model or a rheology, the continued run itself differs from the uninterrupted one.
+
+Hosted run 51779902777, ubuntu-24.04, release, code of amendment 1; first run 51778634249. "Error" is the largest difference over the largest boundary pressure.
+
+| Row | Limit | Without the repair | With it | Met |
+| --- | --- | --- | --- | --- |
+| P1 radial equilibrium | equal bits | 0.98 | 0 | yes |
+| P1 vent | equal bits | 0.11 | 0 | yes |
+| P1 total pressure | equal bits | 0.071 | 0 | yes |
+| P1 target mass flow | equal bits | 1.00 | 0 | yes |
+| P1 network, steady and `piso` | equal bits | 0.20, 0.18 | 0, 0 | yes |
+| P1 fan boundary | equal bits | 1.00 | 0 | yes |
+| P2 opening | `<= 1e-8` | 0.051 | 0 (first run 0.051, **missed**; amendment 1) | yes |
+| P2 total backflow, area average | `<= 1e-8` | not measured | 0, 0 | yes |
+| P3 mean outlet pressure, `run.headless` without a step | equal | 0 in place of 0.1137 | 0.1137 | yes |
+| B1 | equal bits | - | equal in all ten cases, file included | yes |
+| B2 | pass | - | `laminar_restart_f1317` 11, `turbulent_restart_f1314` 12, `bc_catalogue` 22, `baseline_hashes` 3 passed, none failed | yes, `lumped` left to the pull request |
+| Mutation | P1 fails | fails, and P2 and P3 with it | - | yes |
+
+**N1, N2: the continued run against the uninterrupted one** (largest difference of a field over its largest value; the same with and without the repair):
+
+| Case | after 1 step | after 12 | N1 with D1 applied |
+| --- | --- | --- | --- |
+| `non_equilibrium`, vent | 1.7e-4 | 5.0e-6 | 0, 0 |
+| `non_equilibrium`, total-pressure inlet | 1.96 | 8.2e-2 | 0, 0 |
+| `outflow`, `k_omega_sst` | 0.36 | 4.6e-4 | - |
+| `outflow`, power law | 0.12 | 1.6e-2 | - |
+
+The difference shrinks from step 1 to step 12. That both reach the same converged solution is expected, not shown. The runs of ADR 1501 use `k_omega_sst` with a radial-equilibrium outlet, whose velocity condition does not follow the flow: by the code they are not concerned.
+
+Correction to the registration: the service call that reads the reports is `reports.get`, not `report.evaluate`.
+
+**Not proven.** The other velocity conditions of the table (`mass_flow` with a source patch, `pressure_outlet` with normal backflow or `prevent_reverse_flow`): their velocity shown right after a restart, and their continued runs, were read from the code only. A user function for the viscosity, which also reads the velocity before `refresh`. An opening in which a face turned in the last iteration (D3 then keeps the cell pressure). A mesh that differs by rounding.
+
+Existing tests, goldens and mutation patches edited: none.
+
+Verdict by the registered rule: **done** for the boundary pressure. The second defect goes to the lead as a choice.
+
+Size (actual): done; 1 amendment; 0; 1; not measured
+
+## Open questions for the maintainer
+
+Q1. May a continued run change its bits where it now differs from the uninterrupted one? (a) Yes, in both groups. N1: drop the guard of D2, one line; measured, the difference is then 0. N2: the file gets the boundary velocity of the last refresh, an additional section; an older file is continued as now, with the existing warning. (b) N1 only. (c) Leave both. Recommendation: **(a)**. ADR 1395 promises equal bits, no uninterrupted run changes, and no recorded hash is of a restarted run of these kinds as far as the existing restart tests show.
+
+## For the lead: roadmap entries
+
+> Note and one follow-up: `docs/roadmap/proposals/1553-F-1317.json`.
