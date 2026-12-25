@@ -98,3 +98,14 @@ No test runs on the shared machine. All rows but Z run hosted: the two new files
 - Whether the values at open patches repeat with the passage (a fixed velocity or flow direction across the axis does not) is not checked, as in the incompressible solver.
 - Translational pairs, moving meshes, sponges and spring walls with a seam (refused); different pitches on the two sides of a mixing plane (refused by its area check).
 - A flow of the full circle that does not repeat from passage to passage.
+
+## Amendment 1 (2026-12-25, after runs 51708263010 and 51708352800, before the run of the new row)
+
+Both runs met every row of the two new test files. Their output shows that C1 and C2 ask less than they should: the waves of the start leave through the open ends, and after 200 steps the state is only 1.6e-5 to 2.7e-5 (C1) and 1e-7 to 4.3e-7 (C2) off the uniform stream. The comparison at the end is then one of two nearly uniform states; MU1 still shows, but with 5e-7. C1 and C2 stay as they are. A new row compares while the waves are there:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| C4 the set-ups of C1 (four fluxes) and C2 (both): the largest difference as there, over all cells after every one of the first 40 steps | `<= 1e-12` | [tolerances.md](../process/tolerances.md), same discrete problem, only rounding | 2e-14 | 50 | code verification |
+| C5 the same runs: the state of the passage after the first 10 steps is off the stream by | `>= 1e-2` | control of C4: ten thousand million times its limit | 1e-1 | 10 | code verification (negative control) |
+
+No code of the solver changes. The decision rule stays, with C4 and C5 among its rows.
