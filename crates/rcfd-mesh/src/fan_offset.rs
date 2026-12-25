@@ -535,6 +535,24 @@ impl Layer {
         minimise(&self.cells, &mut self.x, &self.free, self.pitch, eps, iterations, tol)
     }
 
+    /// Minimises with a determinant that stays positive, less and less smoothed, until nothing is folded; false if some cell is.
+    fn open(&mut self, refinable: bool) -> bool {
+        let least_area = self.cells.iter().fold(f64::INFINITY, |m, q| {
+            let p = corners(q, &self.x, self.pitch);
+            m.min(0.5 * cross(sub(p[2], p[0]), sub(p[3], p[1])))
+        });
+        let mut eps = (0.3 * (self.pitch / 60.0).powi(2)).max(-2.0 * least_area);
+        for _ in 0..60 {
+            self.minimise(eps, 150, 1e-6);
+            // a layer that has only just opened stops the minimiser at once (ADR 1422 D4)
+            if self.least_corner() > if refinable { eps } else { 0.0 } {
+                return true;
+            }
+            eps *= 0.6;
+        }
+        false
+    }
+
     /// The second derivatives of the energy without `eps`; a held coordinate has a row of its own.
     fn hessian(&self, row: &dyn Fn(usize, usize) -> usize, band: usize) -> Band {
         let size = 2 * self.x.len();
@@ -914,25 +932,43 @@ impl Passage<'_> {
         Ok(Layer { cells, x, free, pitch })
     }
 
+    /// An open layer from one with fewer free rows, whose rows are cut; `None` if none opens (ADR 1549 D1).
+    fn open_from_fewer_rows(&self, b: &Blocks, r: f64) -> Option<Vec<P2>> {
+        let nf = self.t.nf();
+        [
+            (3 * nf).div_ceil(4),
+            nf.div_ceil(2),
+            (3 * nf).div_ceil(8),
+            nf.div_ceil(4),
+        ]
+        .map(|n| n.max(2))
+        .into_iter()
+        .filter(|rows| *rows < nf)
+        .find_map(|rows| self.cut_from(b, r, rows))
+    }
+
+    /// The layer with `rows` free rows, if it opens, cut into those of this mesh.
+    fn cut_from(&self, b: &Blocks, r: f64, rows: usize) -> Option<Vec<P2>> {
+        let mut few = self.clone();
+        few.t.ns = self.t.nb + rows;
+        let blocks = Blocks::new(&few.t, 1 + rows, true);
+        let mut l = few.layer(&blocks, r, None).ok()?;
+        l.open(self.refinable)
+            .then(|| cut_layer((&blocks, &few.t), &l.x, (b, &self.t), l.pitch))
+    }
+
     /// The nodes of a master layer.
     fn master(&self, b: &Blocks, r: f64, from: Option<&[P2]>) -> Result<Vec<P2>, FanError> {
         let bad = |m: String| FanError::new("c_grid_construction", m);
         let mut l = self.layer(b, r, from)?;
-        let least_area = l.cells.iter().fold(f64::INFINITY, |m, q| {
-            let p = corners(q, &l.x, l.pitch);
-            m.min(0.5 * cross(sub(p[2], p[0]), sub(p[3], p[1])))
-        });
-        // first with a determinant that stays positive, until nothing is folded; then the energy itself
-        let mut eps = (0.3 * (l.pitch / 60.0).powi(2)).max(-2.0 * least_area);
-        let mut open = false;
-        for _ in 0..60 {
-            l.minimise(eps, 150, 1e-6);
-            // a layer that has only just opened stops the minimiser at once (ADR 1422 D4)
-            open = l.least_corner() > if self.refinable { eps } else { 0.0 };
-            if open {
-                break;
+        let mut open = l.open(self.refinable);
+        if !open && self.settled {
+            // the minimiser stands still in folds that it made itself; a layer with fewer rows opens (F-1430, ADR 1549)
+            if let Some(x) = self.open_from_fewer_rows(b, r) {
+                l.x = x;
+                l.minimise(1e-30, 3000, 1e-9);
+                open = true;
             }
-            eps *= 0.6;
         }
         if !open {
             return Err(bad(format!("offset_seam: the cells of the layer at r = {r:.5} m stay folded with these counts; change n_nose, n_side or n_chord")));
@@ -948,7 +984,6 @@ impl Passage<'_> {
 
 /// Where the nodes of a line with `1 + fine` rows lie on one with `1 + coarse` rows: the row below and the share of the next.
 /// Every coarse row is cut into equal parts, so no fine row crosses a coarse line. The first row, the wall stack, stays.
-#[cfg(test)]
 fn cut_rows(coarse: usize, fine: usize) -> Vec<(usize, f64)> {
     let first = |k: usize| k * fine / coarse;
     let mut at = vec![(0, 0.0)];
@@ -962,7 +997,6 @@ fn cut_rows(coarse: usize, fine: usize) -> Vec<(usize, f64)> {
 
 /// The nodes of a layer with more free rows, `to`, on the lines of one with fewer, `from`, whose nodes are `x` (ADR 1549 D1).
 /// A convex cell cut at equal shares of two opposite sides gives convex cells, so an open layer stays open.
-#[cfg(test)]
 fn cut_layer(from: (&Blocks, &Counts), x: &[P2], to: (&Blocks, &Counts), pitch: f64) -> Vec<P2> {
     let rows = cut_rows(from.1.nf(), to.1.nf());
     let (few, many) = (1 + from.1.nf(), 1 + to.1.nf());
@@ -1606,15 +1640,6 @@ mod tests {
         false
     }
 
-    /// The same layer with fewer free rows, opened by the first phase and cut; none if it stays folded.
-    fn from_fewer(p: &Passage, r: f64, rows: usize) -> Option<Vec<P2>> {
-        let mut few = p.clone();
-        few.t.ns = p.t.nb + rows;
-        let blocks = [&few, p].map(|p| Blocks::new(&p.t, 1 + p.t.nf(), true));
-        let mut l = few.layer(&blocks[0], r, None).ok()?;
-        rounds(&mut l, false).then(|| cut_layer((&blocks[0], &few.t), &l.x, (&blocks[1], &p.t), l.pitch))
-    }
-
     /// C1 of ADR 1549, step 1: the refused layers, their held cells, the rounds, and an open layer cut into their rows.
     #[test]
     #[ignore = "measures the refused layers of ADR 1549, some minutes"]
@@ -1666,7 +1691,7 @@ mod tests {
                     (3 * nf).div_ceil(8),
                     nf.div_ceil(4),
                 ] {
-                    match from_fewer(&p, r, rows) {
+                    match p.cut_from(&blocks, r, rows) {
                         Some(x) => {
                             // the held nodes of the cut layer are those of the layer itself
                             let off = (x.iter().zip(&l.x).zip(&l.free))
@@ -1693,8 +1718,9 @@ mod tests {
         for side in [11, 14] {
             let p = settled(&fan, &counted([10, 21, 14, side, 3, 1, 21, 8, 3], 7.07e-5, 1.2));
             for r in [fan.r_tip, fan.r_hub] {
-                let l = p.layer(&Blocks::new(&p.t, 1 + p.t.nf(), true), r, None).unwrap();
-                let x = from_fewer(&p, r, 4).expect("the layer with four rows opens");
+                let blocks = Blocks::new(&p.t, 1 + p.t.nf(), true);
+                let l = p.layer(&blocks, r, None).unwrap();
+                let x = p.cut_from(&blocks, r, 4).expect("the layer with four rows opens");
                 let (n, least) = folded(&l, &x, &|q| q.counts);
                 assert!(n == 0 && least > 0.0, "Q2: {side} at {r}: {n} folded, {least:e}");
                 for ((a, b), f) in x.iter().zip(&l.x).zip(&l.free) {
@@ -1717,5 +1743,79 @@ mod tests {
                 (3, 0.0)
             ]
         );
+    }
+
+    /// The first and the last master layer both ways: the largest distance over the pitch between Newton's end from today's
+    /// first phase, layer after layer, and Newton's end from a cut layer.
+    fn both_ways(spec: &CGridSpec) -> [f64; 2] {
+        let fan = ComputerFan::default().axial_fan(0, 0.03, 0.04);
+        let p = settled(&fan, spec);
+        let blocks = Blocks::new(&p.t, 1 + p.t.nf(), true);
+        let mut radii = p.master_radii().concat();
+        radii.reverse();
+        let mut last: Option<Vec<P2>> = None;
+        let mut far = Vec::new();
+        for r in radii {
+            let start: Option<Vec<P2>> = last.as_ref().map(|b| b.iter().map(|q| [q[0], q[1] * r]).collect());
+            let mut l = p.layer(&blocks, r, start.as_deref()).unwrap();
+            assert!(l.open(true) && l.settle(), "{r}");
+            last = Some(l.x.iter().map(|q| [q[0], q[1] / r]).collect());
+            if r == fan.r_tip || r == fan.r_hub {
+                let today = std::mem::replace(&mut l.x, p.open_from_fewer_rows(&blocks, r).expect("fewer rows open"));
+                l.minimise(1e-30, 3000, 1e-9);
+                assert!(l.settle(), "{r}");
+                far.push(
+                    l.x.iter()
+                        .zip(&today)
+                        .fold(0.0_f64, |m, (a, b)| m.max(len(sub(*a, *b))))
+                        / l.pitch,
+                );
+            }
+        }
+        far.try_into().unwrap()
+    }
+
+    /// Q1 of ADR 1549: the cut layer ends at the minimum that today's way finds.
+    #[test]
+    fn q1_the_cut_layer_ends_at_the_same_minimum() {
+        let far = both_ways(&counted([10, 21, 14, 10, 3, 1, 21, 8, 3], 7.07e-5, 1.2));
+        println!("Q1 S1: {far:.1e} of the pitch at tip and hub");
+        assert!(far.iter().all(|d| *d <= 1e-9), "Q1: {far:?}");
+    }
+
+    #[test]
+    #[ignore = "ten layers of a fine mesh, about two minutes"]
+    fn q1_on_the_finest_mesh_that_was_built() {
+        let far = both_ways(&counted([20, 42, 28, 40, 6, 3, 42, 17, 6], 3.54e-5, 1.1376));
+        println!("Q1 A40: {far:.1e} of the pitch at tip and hub");
+        assert!(far.iter().all(|d| *d <= 1e-9), "Q1: {far:?}");
+    }
+
+    /// Looks for a small mesh with a layer that the first phase leaves folded (ADR 1549, amendment 1), for the suite.
+    #[test]
+    #[ignore = "a search for a test case, some minutes"]
+    fn which_small_meshes_have_a_folded_layer() {
+        let fan = ComputerFan::default().axial_fan(0, 0.03, 0.04);
+        for (up, chord, down, nose) in [
+            (10, 21, 14, 3),
+            (10, 30, 14, 4),
+            (14, 30, 20, 4),
+            (10, 42, 14, 6),
+            (14, 42, 20, 6),
+        ] {
+            for side in [30, 40, 45, 50, 55, 60, 70, 80] {
+                let p = settled(
+                    &fan,
+                    &counted([up, chord, down, side, nose, 1, 21, 8, 3], 7.07e-5, 1.2942),
+                );
+                let blocks = Blocks::new(&p.t, 1 + p.t.nf(), true);
+                let t0 = std::time::Instant::now();
+                let open = [fan.r_tip, fan.r_hub].map(|r| p.layer(&blocks, r, None).unwrap().open(true));
+                println!(
+                    "C1 small: {up}, {chord}, {down}, {side}: tip, hub open {open:?}, {:.1} s",
+                    t0.elapsed().as_secs_f64()
+                );
+            }
+        }
     }
 }
