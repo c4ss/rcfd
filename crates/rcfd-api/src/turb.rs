@@ -299,6 +299,16 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ),
         ));
     }
+    // F-1420, ADR 1541: read by the Spalart-Allmaras model in its wall mode auto alone
+    let (model, wall_mode) = (get_s(case, "turbulence.model"), get_s(case, "turbulence.sa.wall_mode"));
+    if get_s(case, "turbulence.sa.wall_switch") != "step" && !(is_sa(case) && wall_mode == "auto") {
+        out.push(diag(
+            "turbulence.sa.wall_switch",
+            format!(
+                "turbulence.sa.wall_switch applies to turbulence.model = \"spalart_allmaras\" with turbulence.sa.wall_mode = \"auto\" only, not to \"{model}\" with \"{wall_mode}\""
+            ),
+        ));
+    }
     check_viscous_stress(case, &mut out);
     check_periodic_seam(case, &mut out);
     check_periodic_partner(case, &mut out);
@@ -1127,6 +1137,13 @@ impl TurbState {
             model
                 .set_option("destruction", "newton")
                 .map_err(|e| vec![diag("turbulence.sa.destruction", e)])?;
+        }
+
+        // F-1420, ADR 1541: the passage of the wall mode auto to the value of Spalding's law
+        if sa && get_s(case, "turbulence.sa.wall_switch") == "blend" {
+            model
+                .set_option("wall_switch", "blend")
+                .map_err(|e| vec![diag("turbulence.sa.wall_switch", e)])?;
         }
 
         // ADR 0204 K4: the gradient options of the transport equations (`None` without solver.gradient_equations.turbulence);
