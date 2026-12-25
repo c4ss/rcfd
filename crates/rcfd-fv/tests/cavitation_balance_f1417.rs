@@ -171,17 +171,19 @@ fn e1_e2_the_excess_in_the_flux_is_the_balance() {
     assert!(missed.is_empty(), "{missed:?}");
 }
 
-/// ADR 0056's venturi to 0.30 s at half its time step: the worst balance after step 10.
-fn n5(chord: bool) -> f64 {
+/// ADR 0056's venturi to 0.30 s with steps of `dt`: the worst balance after step 10. `open_inflow` as in ADR 1525.
+fn n5(chord: bool, dt: f64, open_inflow: Option<f64>) -> f64 {
     let mut s = case(1.0, |s| {
         s.cavitation_band_law = true;
         s.cavitation_collapse_chord = chord;
         s.cavitation_flux_law = true;
+        s.open_inflow_alpha = open_inflow;
     });
+    let steps = (0.30 / dt).round() as usize;
     let (mut worst, mut above, mut signs, mut solves) = ((0.0f64, 0, 0.0, 0.0), 0, 0, 0);
     let t = Instant::now();
-    for k in 1..=12_000 {
-        let (b, e) = balance(&mut s, 2.5e-5);
+    for k in 1..=steps {
+        let (b, e) = balance(&mut s, dt);
         solves += s.cav_iters;
         above += usize::from(s.cav_disc > 1e-9);
         let wrong = |(&m, &p): &(&f64, &f64)| (m > 0.0 && p >= plane::P_SAT) || (m < 0.0 && p <= plane::P_SAT);
@@ -197,7 +199,7 @@ fn n5(chord: bool) -> f64 {
         }
     }
     println!(
-        "N5 with the flux law, chord {chord}: worst balance {:.3e} at step {} (from the excess {:.3e}, coupling {:.3e}), limit 1e-6; {above} of 12000 steps above 1e-9; {signs} wrong signs; {solves} re-linearisations, {:.1} s",
+        "N5 with the flux law, chord {chord}, dt {dt:.1e}, inflow {open_inflow:?}: worst balance {:.3e} at step {} (from the excess {:.3e}, coupling {:.3e}), limit 1e-6; {above} of {steps} steps above 1e-9; {signs} wrong signs; {solves} re-linearisations, {:.1} s",
         worst.0, worst.1, worst.2, worst.3, t.elapsed().as_secs_f64()
     );
     worst.0
@@ -206,14 +208,21 @@ fn n5(chord: bool) -> f64 {
 #[test]
 #[ignore = "K1 of ADR 1526: check N5 of ADR 0056 at half its time step, minutes"]
 fn k1_n5_with_the_flux_law() {
-    let worst = n5(true);
+    let worst = n5(true, 2.5e-5, None);
     assert!(worst <= 1e-6, "K1 {worst}");
+}
+
+#[test]
+#[ignore = "K1b of ADR 1526: check N5 of ADR 0056 at its own time step, minutes"]
+fn k1b_n5_at_its_own_time_step() {
+    let worst = n5(true, 5e-5, Some(1.0));
+    assert!(worst <= 1e-6, "K1b {worst}");
 }
 
 #[test]
 #[ignore = "record of ADR 1526: the same without the chord, minutes"]
 fn recorded_n5_without_the_chord() {
-    n5(false);
+    n5(false, 2.5e-5, None);
 }
 
 /// Where a short run first closes its coupling with a balance above 1e-5: candidates for K3.
