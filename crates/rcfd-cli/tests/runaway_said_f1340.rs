@@ -44,7 +44,7 @@ fn names_point_0(what: &str, o: &Output, table: &str) {
 #[test]
 fn p1_a_study_and_a_map_name_the_point_that_ran_away() {
     let more =
-        "[study.parameters.scheme]\npath = \"turbulence.convection\"\nvalues = [\"linear_upwind\", \"tvd_van_leer\"]\n";
+        "[study.parameters.scheme]\npath = \"turbulence.convection\"\nstrings = [\"linear_upwind\", \"tvd_van_leer\"]\n";
     let (d, case) = setup("study", more);
     let out = d.join("out");
     let o = rcfd(&["study", &case, "--out", out.to_str().unwrap(), "--no-fields"]);

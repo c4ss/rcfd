@@ -192,7 +192,7 @@ fn s1_a_session_that_ran_away_has_not_converged_and_has_the_record() {
 fn t1_a_study_and_a_design_point_name_the_run_that_ran_away() {
     let text = annulus("linear_upwind")
         + "[reports.k]\ntype = \"volume_average\"\nfield = \"k\"\n[study]\noutputs = [\"k\"]\n\
-           [study.parameters.scheme]\npath = \"turbulence.convection\"\nvalues = [\"linear_upwind\", \"tvd_van_leer\"]\n";
+           [study.parameters.scheme]\npath = \"turbulence.convection\"\nstrings = [\"linear_upwind\", \"tvd_van_leer\"]\n";
     let base = case(&text);
     let opts = study::StudyOptions {
         out_dir: scratch("study"),
@@ -302,6 +302,9 @@ fn r1_a_run_with_the_stress_model_names_the_stress() {
     let f = s.turbulence_model_mut().unwrap().scalar_mut("Rxy").unwrap();
     f.values.fill(-1e12);
     s.step();
+    for n in ["Rxx", "Ryy", "Rzz", "Rxy", "epsilon", "speed"] {
+        println!("R1 after: {n} {:?}", s.field(n).map(|v| v[..3].to_vec()));
+    }
     let r = s.turbulence_runaway().expect("not seen");
     println!("R1 {}", r.message());
     assert_eq!((r.quantity.as_str(), r.step), ("Rxy", 4));
