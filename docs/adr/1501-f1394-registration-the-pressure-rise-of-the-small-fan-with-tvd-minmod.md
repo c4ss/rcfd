@@ -149,3 +149,17 @@ So the five runs show two flows in the duct behind the blade: the air **fills th
 **A name for it, fixed now**, for all runs of this item: mean radius of the flow at 90 mm at least 40 mm: fills the duct; at most 37 mm: jet at the hub; else between. The five values above were seen when these bounds were chosen. It is stated beside "same end or two ends" and changes no rule: the table of outcomes stands.
 
 **What B/T\* and B/U\* now test**: both start from a flow that fills the duct. If they keep it, mesh B carries both flows, and the jump from B to K is a choice of the flow.
+
+## Amendment 4 (2026-12-25, after the four registered runs): a third start for K, and where tests now run
+
+**The two starts of K were of one kind.** `K/T` and `K/T*` cycle about the same mean (22.571 and 22.568 Pa) and so have the same end by the registered rule. But both started from a flow that fills the duct, `K/U` and `A/T`. On B just this start and the jet gave two ends. That K has no second end is therefore not shown.
+
+So one run is added: **`K/Tj`**, mesh K, `tvd_minmod`, from the last state of `B/T` (jet at the hub), transferred to K as before; 3000 iterations, as `K/T*`; same program, same definitions, made once. About 10 hours, in up to three jobs.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| I3 | `K/Tj` against `K/T`, and the kind of its flow | same end or two ends; jet, fills, between | acceptance: the end must not hang on the start | leaves the jet: 60 % | none | solution verification |
+
+If it keeps the jet, K has two ends too. If it goes to the flow that fills the duct, K keeps that flow from every start tried. Neither changes the outcome of the table, which B has settled: no fourth mesh.
+
+**Tests.** From 2026-12-24 on no test runs on the lead's machine. Nothing of this item was cut off by that. P1 to P3 ran there before, and run hosted again with the committed code; MU4 and the reading of all fields run hosted only.
