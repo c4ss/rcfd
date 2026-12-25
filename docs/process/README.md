@@ -16,6 +16,6 @@ Commands, from the repository root:
 
     python scripts/process_report.py            print the report
     python scripts/process_report.py --write    write the generated pages ([the ADR index](../adr/index.md), the overview numbers, the area lists)
-    python scripts/process_report.py --check    exit non-zero if a generated page is stale or a check fails (CI)
+    python scripts/process_report.py --check    exit non-zero if a generated page is stale or a check fails (CI); an ADR index that only lacks newer records is a NOTE
     python scripts/process_report.py --weekly   the weekly list for the maintainer
     python scripts/push_main.py                 the route to main before 2026-12-24: checks, selected tests, ledger line and push

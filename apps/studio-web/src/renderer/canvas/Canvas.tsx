@@ -340,6 +340,9 @@ function FieldPanel({ folder, run, field, snapshot, picture }: { folder: string;
   return picture ? <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} picture={picture} /> : <FieldViewport store={store} snapshot={snapshot ?? count - 1} field={field} />;
 }
 
+/** ADR 1545: numbers the reads below, so that a panel cancels its own and never that of another panel of the same run. */
+let follows = 0;
+
 /**
  * F-986 (ADR 0859 D2), F-1008 (ADR 1031 D1): a run's store followed while the run is live. The store is opened again
  * when the run changes, on each change of its state or step and, while the run is active, LIVE_STORE_MS after the last
@@ -356,7 +359,7 @@ function useFollowedStore(view: ProjectView, run: string | null): { row: ReturnT
     if (run === null || store === null) return;
     let alive = true;
     let again: ReturnType<typeof setTimeout> | undefined;
-    const tag = `canvas-follow-${run}-${live}-${tick}`;
+    const tag = `canvas-follow-${++follows}`;
     void openStore(store, { tag }).then((r) => {
       if (!alive) return;
       if (r.ok) {

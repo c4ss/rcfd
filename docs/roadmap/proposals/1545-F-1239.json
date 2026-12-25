@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1545",
+  "item": "F-1239",
+  "base": "bd9fc603624d72d1339e06cf8f90c976beeb3fc7",
+  "status": "partial",
+  "note": "ADR 1545, 2026-12-25, status: partial: canvas-f1151:193 failed in two ways after ADR 1289. A finished run's panel could stay behind the last snapshot, because panels of one run named their store reads alike and cancelled each other's; each read now has its own name (new test fails 3 of 3 without it; not seen to arise by itself in 1560 panels on the base). The other is the test's own race; a text that passes 40 of 40 awaits the maintainer.",
+  "gap": "Missing: causes and fixes for run-control:268/:324/:372, responsiveness:260, a11y:299/:326/:403/:427, provenance:252/:379, claude-code:177/:193, provenance-stall-f1000:66, structural-run-f990:146, canvas-f1239:122; landing of efa5a87d0 and 8f614715f; canvas-f1151:193 lines 260-264 (own race, text in ADR 1545 awaits the maintainer); 200/200 of canvas-f1150:167, canvas-f1151:193, runs:231; 30/30 local suites and 10/10 hosted runs on both systems.",
+  "follow_ups": []
+}

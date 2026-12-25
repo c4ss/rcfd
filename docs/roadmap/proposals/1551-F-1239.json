@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1551",
+  "item": "F-1239",
+  "base": "7fb274e7ee5d81340dfcb23f41e68c4087e3310d",
+  "status": "partial",
+  "note": "ADR 1551, 2026-12-25, status: partial: in 284 hosted Studio jobs since 2026-12-20 every failing test of the staying parts has a named cause but canvas-f1008:162. project:155 was a defect: a run folder read while it was being copied stayed an issue, as the feed tells of a run by its events only; it is read again now (listed 118 to 241 ms after the write; the new tests fail on the base). claude-code:193 is the test's own race; its new text awaits the maintainer.",
+  "gap": "Missing: causes for canvas-f1008:162 (1 of 280 jobs, no trace) and, on frozen pages, run-control:268/:324/:372, responsiveness:260, a11y:299/:326/:403/:427, provenance:252/:379; claude-code:177, provenance-stall-f1000:66, structural-run-f990:146; landing of 8f614715f (command palette); test texts of ADR 1545 (canvas-f1151) and ADR 1551 (claude-code:228-230) await the maintainer; 200/200 of the repaired tests; 30/30 local suites and 10/10 hosted runs on both systems.",
+  "follow_ups": []
+}
