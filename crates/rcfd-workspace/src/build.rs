@@ -23,6 +23,8 @@ use rcfd_project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 
 mod fan;
+pub mod migrate;
+mod migrate_text;
 mod refined;
 mod registry;
 mod rotor_head;
@@ -648,6 +650,17 @@ impl Workspace {
     fn write_built_beside(
         &self,
         built: &Built,
+        paths: (&str, &str, &std::path::Path, &std::path::Path),
+        sidecar: Option<&(String, String)>,
+    ) -> Result<Vec<Value>, RpcError> {
+        self.write_new_files(&built.bytes, &built.recipe, paths, sidecar)
+    }
+
+    /// The mesh file `bytes`, its `recipe` and a third file, all new, or none of them.
+    fn write_new_files(
+        &self,
+        bytes: &[u8],
+        recipe: &Value,
         (mesh_rel, recipe_rel, mesh_path, recipe_path): (&str, &str, &std::path::Path, &std::path::Path),
         sidecar: Option<&(String, String)>,
     ) -> Result<Vec<Value>, RpcError> {
@@ -655,7 +668,7 @@ impl Workspace {
             Some((rel, text)) => Some((rel.as_str(), self.project.resolve(rel).map_err(perr)?, text.as_bytes())),
             None => None,
         };
-        let recipe_text = recipe_text(&built.recipe)?;
+        let recipe_text = recipe_text(recipe)?;
         // D6: never replace; a name differing only in letter case is the same file on Windows
         let root = self.project.root();
         let third = beside.as_ref().map(|(rel, path, _)| (*rel, path.as_path()));
@@ -686,20 +699,26 @@ impl Workspace {
             rcfd_api::cancel::begin_write();
             std::fs::create_dir_all(dir).map_err(|e| err(INTERNAL, format!("build_mesh: {}: {e}", dir.display())))?;
         }
-        atomic::write_new(mesh_path, &built.bytes).map_err(|e| write_error(mesh_rel, e))?;
+        atomic::write_new(mesh_path, bytes).map_err(|e| write_error(mesh_rel, e))?;
         if let Err(e) = atomic::write_new(recipe_path, recipe_text.as_bytes()) {
             let _ = std::fs::remove_file(mesh_path);
             return Err(write_error(recipe_rel, e));
         }
         if let Some((rel, path, text)) = &beside {
-            if let Err(e) = atomic::write_new(path, text) {
+            // a case file is one that edit_case replaces later (ADR 0835)
+            let write = if rel.starts_with("meshes/") {
+                atomic::write_new
+            } else {
+                atomic::write_new_case
+            };
+            if let Err(e) = write(path, text) {
                 let _ = std::fs::remove_file(mesh_path);
                 let _ = std::fs::remove_file(recipe_path);
                 return Err(write_error(rel, e));
             }
         }
         let mut files = vec![
-            json!({"path": mesh_rel, "bytes": built.bytes.len(), "hash": hash_bytes(&built.bytes)}),
+            json!({"path": mesh_rel, "bytes": bytes.len(), "hash": hash_bytes(bytes)}),
             json!({"path": recipe_rel, "bytes": recipe_text.len(), "hash": hash_bytes(recipe_text.as_bytes())}),
         ];
         files.extend(

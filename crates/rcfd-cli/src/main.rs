@@ -199,6 +199,8 @@ COMMANDS:
     project empty-trash <dir> [--token <token>]... [--older-than-days <n>] [--reason <text>]
                                remove trashed items for good
     project hash <path>        the fnv64 hash of a mesh file or OpenFOAM mesh folder, as run.json mesh_hash (JSON)
+    project migrate-case <dir> <case> [--name <name>] [--reason <text>]
+                               a new case on a built mesh file from a case with a mesh generator, comments kept (JSON)
     project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]
                                open, bring back or reuse a named Studio window with one scene (JSON)
     project window-change <dir> <window> (--object <name> (--set <json|file> | --remove) | --camera <json|file> | --place <place>)
