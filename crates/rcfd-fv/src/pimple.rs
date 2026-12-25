@@ -2012,7 +2012,7 @@ impl PimpleSolver {
             let Some(map) = &g.periodic_partner[pi] else { continue };
             if self.u.bc(pi).is_coupled() && (rotational || g.periodic_rot[pi].is_none()) {
                 for (f, &q) in p.faces().zip(map.iter()) {
-                    out[f - n_int] = own[f] != own[q];
+                    out[f - n_int] = own[f] != own[q] || g.periodic_rot[pi].is_some();
                 }
             }
         }
@@ -3745,8 +3745,8 @@ struct PeriodicLinks {
 }
 
 impl PeriodicLinks {
-    /// Links of the velocity component whose boundary coefficients are `bc`. Rotationally periodic patches and
-    /// self-partnered cells keep the lagged treatment.
+    /// Links of the velocity component whose boundary coefficients are `bc`. Rotationally periodic patches (see
+    /// [`RotationalLinks`]) and self-partnered cells keep the lagged treatment.
     fn build(
         geom: &FvGeometry,
         u: &VectorField,
@@ -3849,7 +3849,9 @@ impl PeriodicLinks {
 /// Implicit partner links of the rotationally periodic faces in the momentum matrix (F-743, ADR 0664): the partner term
 /// `coef (R u_c)_k` of a coupled face (row = owner cell `r`, partner owner cell `c`, `R` the patch rotation, `coef` as in
 /// [`PeriodicLinks`]) couples component `k` of `r` to every active component `j` of `c` through `coef R_kj`, so the active
-/// components form one block system. Built only with `PimpleSettings::rotational_periodic_implicit`.
+/// components form one block system. A cell that is its own partner (at the axis, or one cell around) has a link to itself: in the
+/// solve and in `H`, not in the diagonal `a_P`, as its image in the full annulus (F-1432, ADR 1557). Built only with
+/// `PimpleSettings::rotational_periodic_implicit`.
 #[derive(Debug, Clone, Default)]
 struct RotationalLinks {
     /// (row, column, coefficient, rotation)
@@ -3891,7 +3893,7 @@ impl RotationalLinks {
                 }
                 let (row, col) = (own[f], own[map[local]]);
                 let co = &bc[f - n_int];
-                if row == col || !(co.a > 0.0 && co.a < 1.0) {
+                if !(co.a > 0.0 && co.a < 1.0) {
                     continue;
                 }
                 let mut coef = gamma[f] * vec3::norm(sf[f]) * co.c;

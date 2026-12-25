@@ -3759,8 +3759,9 @@ What a cell at a periodic seam takes from its partner across the seam, in the tr
 | `"implicit"` | they are unknowns of the same solve: the velocity as in ADR 0664 and, with `turbulence.model = "k_omega_sst"`, k and omega as in ADR 1302 |
 
 The velocity of a translational partner is implicit with both values (ADR 0046). Use `"implicit"` on a sector with few outer
-iterations, and for a light solved rotor on a sector pair with an implicit coupling. Without a periodic pair the key changes
-nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a located error with steady algorithms,
+iterations, and for a light solved rotor on a sector pair with an implicit coupling. It also holds for a cell that is its own partner,
+at the axis of a sector or in a sector of one cell around ([ADR 1557](adr/1557-f1432-registration-a-cell-that-is-its-own-rotational-partner.md)).
+Without a periodic pair the key changes nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a located error with steady algorithms,
 `compressible`, variable density, VOF, `time_advance = "fractional_step"` and the models `k_epsilon`, `spalart_allmaras`,
 `rsm` and `plugin`. The key at its default does not enter the case hash.
 
@@ -3836,8 +3837,6 @@ periodic_ddt_correction = true
 * **When to use it.** For a time-dependent run with periodic faces and `"linear_upwind"` or `"quick"`, together with
   [`periodic_ddt_correction = true`](#time-term-on-periodic-faces-solverperiodic_ddt_correction-f-1397-adr-1505): each removes another part
   of the seam's error, and one alone leaves the other. On a sector set `periodic_partner = "implicit"` too.
-* **A sector that reaches its axis** has a cell there that is its own partner. It keeps the velocity of the last iterate also with
-  `periodic_partner = "implicit"`: 1.5e-6 on a quarter of a box with one outer iteration, less with more.
 * **Limited schemes** (`tvd_*`, `high_resolution` and the like, and `linear_upwind_limiter`) limit each velocity component by itself. On a
   rotational pair the seam then stays visible unless the pitch is 90 or 180 degrees about a coordinate axis; the full annulus is not
   periodic with them either (ADR 1394).
