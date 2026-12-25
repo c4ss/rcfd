@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/clock-f1423.spec.ts --project=unit --grep U1
+diff --git a/apps/studio-web/src/main/project/together.ts b/apps/studio-web/src/main/project/together.ts
+index ba27dbdc7..d2e843722 100644
+--- a/apps/studio-web/src/main/project/together.ts
++++ b/apps/studio-web/src/main/project/together.ts
+@@ -51,7 +51,7 @@ export class Together {
+   }
+ 
+   private complete(): boolean {
+-    return this.holds === 0 && [...this.pages.values()].every((n) => n >= this.n);
++    return this.holds === 0 && [...this.pages.values()].some((n) => n >= this.n);
+   }
+ 
+   private late(): void {
