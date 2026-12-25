@@ -106,3 +106,11 @@ Hosted run 51765364143, the unit test `c1_why_a_layer_stays_folded`; job time 8 
 **One correction to the reasoning.** The lengths of the wake cells hang on the number of free rows, and through the normal at the trailing edge so does one held node. The layer with fewer rows therefore takes the wake lengths of the full one. Otherwise the held nodes of the two would differ.
 
 **Step 2 is made as registered**, D1 to D3 unchanged. The hosted runs also look for a smaller mesh that is refused today, for the suite and MU1, and for the first cell at which H3 folds; both are choices of a test case, not of a limit.
+
+## Amendment 2 (2026-12-25, after steps 1 to 3 and before the result of the suite run was read): the cases of the suite
+
+The hosted run 51774707551 of the suite and the mutations had been started when this was written; its result was not known.
+
+- **MU1 and its test work on one layer, not on a whole mesh.** Registered was "the suite test that builds a refused mesh". The refused meshes take two minutes and more each, too long for the suite. The search found hub layers of a few hundred nodes that the first phase leaves folded: counts 10, 21, 14, `n_side` 70 and 80, 3, 1, `n_bl` 3, first cell 7.07e-5 m, growth 1.2942, started without a neighbour. The test `b1_a_layer_with_many_rows_opens_from_one_with_fewer` opens these two by the whole of `master`. That the full meshes are built stays with the ignored test and its hosted run.
+- **H3** takes S1 of ADR 1466 with a first cell of 2e-3 m, a wall stack of about 7 mm. In run 51769686168 it was refused with the same text by `origin/main` and by the branch, at 2e-3, 2.5e-3 and 3e-3. At 4e-3 the refusal stays, but names another radius (0.05533 for 0.05800 m), because the second try opens the first layer.
+- **H2 is not in the suite**: no smaller refused mesh was looked for as a whole, and A56 takes 68 s. It stays an ignored test, run hosted.
