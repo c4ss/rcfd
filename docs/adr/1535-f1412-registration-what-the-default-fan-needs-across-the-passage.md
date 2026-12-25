@@ -175,3 +175,27 @@ P1 to P3 cover the three new meshes too (W2 like W; the first free row is 0.88 t
 Run 51700051098, build job: P1 to P6 passed and P7 failed in its last clause; the mutation job caught MU1 to MU4. The large meshes and the short run in two parts were not reached. The rings and the whole differed by 5.2e-18 of 3.6e-3 N m, which is 1.5e-15 relative. The clause measures against the torque of the made-up pressure, though, and that pressure ran along the axis only: such a pressure has no moment about the axis on a closed blade, so the scale was close to zero. The clause with a sum by hand was as empty for the same reason.
 
 **P7 now takes a pressure that grows with the angle about the axis**, `900 theta`, whose moment is `900 rho` times the volume of the blade and cannot vanish; the test also asks that this moment is at least 1e-3 of the sum of the amounts over the faces. Quantities, limits and all other clauses stay. The test with the old pressure stays as an ignored record, `p7_with_a_pressure_along_the_axis_known_miss`.
+
+## Amendment 4 (2026-12-25, before any flow run): the meshes as built, and P2 for n\* 40 is refused
+
+Hosted, run 51701265647: P1 to P7 passed, MU1 to MU4 were caught by their tests, and the meshes are:
+
+| Mesh | Cells | Largest angle [deg] | Skewness |
+|---|---|---|---|
+| R, G | 77316 | 54.24 | 1.520 |
+| Y20 | 102516 | 54.24 | 1.520 |
+| Y28 | 136116 | 54.24 | 1.520 |
+| Y40 | 186516 | 54.24 | 1.520 |
+| Y56 | 253716 | 56.19 | 2.720 |
+| C3 | 77664 | 54.24 | 2.281 |
+| C4 | 78012 | 54.24 | 3.042 |
+| W | 89330 | 60.73 | 1.520 |
+| W2 | 102144 | 65.96 | 1.520 |
+| P0 for n\* 28 | 46945 | 56.99 | 1.031 |
+| P0 for n\* 40 | 63185 | 56.99 | 1.154 |
+| P2 for n\* 28 | 382776 | 54.88 | 2.081 |
+| P2 for n\* 40, `n_side` 57 | refused | | |
+
+All cells are those of the formula. The generator refuses P2 for n\* 40: "the cells of the layer at r = 0.02417 m stay folded with these counts". By the rule above the next larger `n_side` takes its place, 58 and then 59, with 531456 and 539716 cells by the formula. A second job builds both and an addition here says which one it is, before the first flow run. No other mesh is replaced.
+
+The angle grows with thinner wall layers (54, 61, 66 degrees for R, W, W2). So a part of what W and W2 show may be the angle and not the wall distance; that is said with the result.

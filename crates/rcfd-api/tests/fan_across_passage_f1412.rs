@@ -124,6 +124,9 @@ impl<'a> Run<'a> {
             "P0-40" => coarse(28),
             "P2-28" => fine(40),
             "P2-40" => fine(57),
+            // what may take its place, in this order (ADR 1535, amendment 4)
+            "P2-40-58" => fine(58),
+            "P2-40-59" => fine(59),
             m => panic!("unknown mesh {m}"),
         };
         let f = ComputerFan::default().axial_fan(0, 0.03, 0.04);
@@ -714,6 +717,23 @@ fn p2_the_smaller_meshes() {
 #[ignore = "builds 1.5 million cells in all, some minutes"]
 fn p2_the_larger_meshes() {
     MESHES[SMALL..].iter().for_each(|(m, n)| measured(m, *n));
+}
+
+#[test]
+#[ignore = "builds two meshes of 0.5 million cells, some minutes"]
+fn p2_what_takes_the_place_of_a_refused_mesh() {
+    for mesh in ["P2-40-58", "P2-40-59"] {
+        match build_mesh(&Run { mesh, arm: "T" }.case()) {
+            Ok(m) => {
+                let q = check_mesh(&m);
+                println!(
+                    "MESH {mesh}: {} cells, {:.2} degrees, skewness {:.3}",
+                    q.n_cells, q.max_non_orthogonality, q.max_skewness
+                );
+            }
+            Err(e) => println!("MESH {mesh}: refused, {e:?}"),
+        }
+    }
 }
 
 #[test]
