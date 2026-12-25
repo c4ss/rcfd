@@ -81,16 +81,24 @@ outwards and runs along the wall that the fan sits in. Runs in time say when whi
 
 | Fan | Jet | Static rise into the room |
 |---|---|---|
-| stands free | free, also after a disturbance | 18.7 Pa; about 20 Pa without the plate, not brought to rest |
+| stands free | free, also after a disturbance | **about 21 Pa, up to about 4 Pa lower** (below) |
 | in a large plate, from still air | free | 18.7 Pa |
 | in a large plate, after a disturbance of 0.2 s | along the plate, and it stays there | 15.3 Pa |
 
 So use the free jet for a fan that stands free. For a fan in a large plate the static rise can be 3.5 Pa lower than the free jet says. Ten
 percent more or less swirl did not change the flow. A steady computation of a room behind a fan should say which of the two it found.
 
-Three limits. The pressure behind the free jet still depends on the time step (2.3 Pa with half the step), and what that does to the static
-rise is not known. The computation is a slice that is the same all round: it cannot show a jet that leans to one side, a core that
-precesses, or a jet that lies on the plate over a part of the circumference. And there are no measured data of this fan.
+For the fan that stands free, use 21 Pa at this volume flow and speed
+([ADR 1548](adr/1548-f1427-registration-the-static-rise-of-a-fan-that-stands-free-in-time.md)). In time the pressure behind it does not
+stand still but wanders by up to 4 Pa within seconds, and the fan was computed against four of the pressures found: they give 17.4 to
+21.8 Pa. The 2.4 Pa above the 18.7 Pa of the fan in a plate come from computing the room in time, not from the missing plate.
+Halving the time step does not make that movement: two runs from one state went the same way for 2 s. A steady computation of this room
+diverged, so do not trust one that happens to stop.
+
+What limits these numbers. The exchange between fan and room was not brought to rest for the fan that stands free: at 21 Pa no air flows
+back at its hub, and the room was computed with a jet that has 12 percent backflow. A second-order scheme was not compared. The
+computation is a slice that is the same all round: it cannot show a jet that leans to one side, a core that precesses, or a jet that lies
+on the plate over a part of the circumference. And there are no measured data of this fan.
 
 No case file can couple the two domains today. Use the duct **to compare** fans, always with the same length, and do not quote its
 static rise as the rise into a room. Adding the pressure at the casing does not help: it gives 29 Pa.

@@ -207,3 +207,97 @@ In place of (b) of amendment 4, the passage is brought to rest against each of f
 | `exit/steady` | the steady room `body/0`, -2.74 Pa | the part from runs in time |
 
 **The number for the designer** is the mean of the rises of `quiet` and `mean`, the only rooms in time without a disturbance that ended by the rule. **How far it can be off** is its largest distance from the rises of the four rooms in time, plus the largest last change of a chain, plus 0.19 Pa for a finer room. **The part from runs in time** is that number less the rise of `steady`; what is left to 18.72 Pa is the part of the missing plate. All this is without the room's answer to the changed passage, and it is said so. About 3 machine hours, 21 in all.
+
+## Addendum 1 (2026-12-26): results
+
+**For the designer: a small 120 mm fan that stands free has a static rise of about 21 Pa into the room at this volume flow and speed. It can be about 4 Pa lower, and hardly higher: the four pressures of the room that were tried give 17.4 to 21.8 Pa. The reason is that the pressure behind the fan does not stand still but wanders by up to 4 Pa within seconds. Half the time step does not make that movement. The exchange between fan and room was not brought to rest with a room in time, so the item is partial.**
+
+Hosted runs 51764387358 and 51765292476 (building only), 51766858131, 51831143750, 51847096512; `ubuntu-24.04`, four threads; 20.3 machine hours of 50.
+
+### The rooms in time
+
+All at the profile of `exit/6`, all free jets. "Drift" is what the mean pressure of the jet does in the last seconds, from means over 0.2 s.
+
+| Run | Start, step | End by the rule | Pressure of the jet, last window | Range in it | Drift |
+|---|---|---|---|---|---|
+| `t1` | still air, 1 ms | **not still**, 6 s | +0.98 Pa | 1.78 Pa | from +2.0 at 5.0 s down to +0.5 Pa |
+| `t05/on` | end of `t1`, 0.5 ms | **not still**, 3 s | -3.01 Pa | 1.76 Pa | from +0.4 at 1.2 s down to -3.5 Pa |
+| `t05/more` | end of `t05/on`, 0.5 ms | **not still**, 4 s | +0.64 Pa | 1.00 Pa | at -3.6 until 1.4 s, then up to +0.8 Pa |
+| `t025/on` | end of `t05/on`, 0.25 ms | **not still**, 2.5 s | -2.87 Pa | 2.25 Pa | at -3.6 until 1.4 s, then up to -1.7 Pa |
+| `t025` | still air, 0.25 ms | repeats in the mean, 5 s | -2.52 Pa (2 s) | 1.59 Pa | between -1.4 and -2.9 Pa in the last 2 s |
+| `rest/body` (ADR 1465) | still air, 0.5 ms | repeats, 5 s | -2.28 Pa | 0.07 Pa | none in the last 2 s |
+
+No trend with the step is read from these values.
+
+**Does the 2.3 Pa of ADR 1465 stay?** Not between the two runs from still air that ended by the rule: `t025` and `rest/body` differ by 0.24 Pa, inside the band of 0.326 Pa. But that is no proof that the start-up alone made it. The table of causes cannot be used, for `t05/on` and `t025/on` did not end by the rule (the program prints C2 from their values; that is not a finding). What can be said:
+
+- `t05/more` and `t025/on` have the same start and steps of 0.5 and 0.25 ms. Over 2.0 s their pressures differ by at most 0.06 Pa (from 0.05 s on), and both leave the low level at the same moment; from about 2.3 s on they part. So this movement of 0.8 Pa and more is not made by the step. This comparison was not registered.
+- A pressure that stands for 1.4 s can still leave its level, so *repeats* over 2 s (`rest/body`) is no proof of rest either.
+- One run with 0.5 ms from still air became quiet, the one that came from `t1` did not within 7 s. Whether it would in the end is not known.
+
+### The steady room
+
+`body/0` ended after 6000 iterations at -2.74 Pa. `body/s1` diverged at iteration 4531. Its pressure starts to grow at about iteration 2700 to 2900. It grows alike in the middle of the jet and at its edge, and in the last iterations it changes its sign with every iteration, near 1.7 kPa. So the level of the whole region behind the fan swings, not one spot of the jet. **The cell where it starts was not recorded.** Whether the program or the set-up is at fault is not known; a pressure level that swings from iteration to iteration, with three openings whose pressure follows the speed of the iteration before, makes the openings the first thing to look at. That is a follow-up.
+
+### The passage against five pressures of the room
+
+| Chain | Rounds | Static rise | Last change | Torque | Backflow |
+|---|---|---|---|---|---|
+| `exit/quiet` (`rest/body`) | 3 | 21.04 Pa | -0.17 Pa | 2.990e-3 N m | 0 |
+| `exit/mean` (`t025`) | 3 | 21.21 Pa | -0.13 Pa | 2.990e-3 N m | 0 |
+| `exit/low` (`t05/on`, not still) | 3 | 21.75 Pa | -0.02 Pa | 2.990e-3 N m | 0 |
+| `exit/high` (`t05/more`, not still) | 6 | 17.36 Pa | -0.26 Pa | 3.002e-3 N m | 4.1 % |
+| `exit/steady` (`body/0`) | 1 | 18.62 Pa | -0.10 Pa | 2.909e-3 N m | 12.0 % |
+
+| What | Value |
+|---|---|
+| The number: mean of `quiet` and `mean` | **21.13 Pa** |
+| How far it can be off: 3.77 (`high`) + 0.26 (last change) + 0.19 (finer room) | **4.2 Pa**; upwards only `low` is higher, by 0.63 Pa |
+| Beside ADR 1435, plate and steady room | 18.72 Pa: +2.4 Pa |
+| Beside ADR 1465, one round | 20.32 Pa: +0.8 Pa; the first round of `quiet` gives that number again |
+| Part from runs in time in place of a steady room | +2.5 Pa |
+| Part of the missing plate | -0.1 Pa |
+
+**The weak point of the number**: with the pressures of three of the four rooms in time the backflow at the hub goes from 11.7 % to nothing and the torque rises by 2.8 %. So the air leaves the fan with another profile than the one that all these rooms were given. What the room answers to that profile was not computed. An exchange at rest may lie elsewhere, and the 4.2 Pa do not cover it.
+
+### Checks
+
+| Limit | Measured | Met |
+|---|---|---|
+| L1 `t1`, `t05/on`, `t025`, `t025/on` end by the rule | only `t025` | **no** |
+| L2 whether the 2.3 Pa stays | 0.24 Pa between the two runs from still air that ended; the cause cannot be read from the table | stated |
+| L3 three steps with second-order convection | not run (amendments 3 and 5) | **no** |
+| L4 the scheme's shift | not run | **no** |
+| L5 exchange in time at rest, E1 and E3 | not made: no quiet start for it (amendment 4) | **no** |
+| L6 factors 0.98 to 1.02 | 1.0014 and 1.0031 in every room | yes |
+| L7 mass balance `<= 1e-3` | rooms in time at most 3.3e-11, passages 1.6e-12, `body/0` 8.4e-5; the diverged `body/s1` 2.2e-2 | **no**, by the diverged run |
+| L8 rise, parts, how far off | 21.1 Pa, table above | stated, without an exchange at rest |
+| K1 to K4 | pass; K2: 1 546 682 values, 0 differ | yes |
+
+Mutations MU1 to MU4 are each caught by the named test, on the hosted machine, in the last three builds. In its first hosted run K2 failed and found a fault in the harness: the state lacked the speed at the opening, from which the next step takes its pressure. That was corrected before any flow run.
+
+### Expectation
+
+Expected were C1 or C2 and a rise of 20 to 23 Pa. The rise is inside. Neither C1 nor C2 describes what was found: the pressure wanders. That `t025/on` would stay at the low level was wrong. Risks 1 (1 ms), 3 and 4 came true.
+
+### Deviations
+
+- Amendments 1 to 5. Left out: `s1`, `s05`, `s025`, `s05/low`, `t05/back`, `t025/outer`, the chain in time, `exit/step`, `exit/scheme`.
+- `steady-1`, `time-1` and `rest-1`, and later `time-2` and `rest-2`, ran two at a time.
+- The runs were made with the code of base 124aa46e5; `origin/main` was taken in afterwards.
+
+**Not run:** the runs named under Deviations. Checks that rest on them count as not met.
+
+**Decision by the rule: partial.** L1, L3, L4, L5 and L7 are missed.
+
+Actual size: partial; 0; 25; 0; 180000
+
+### For the lead: roadmap entries
+
+Status: partial.
+
+> ADR 1548, 2026-12-26, partial: static rise of the small 120 mm fan that stands free: about 21 Pa, up to about 4 Pa lower and hardly higher; four pressures of the room in time give 17.4 to 21.8 Pa. The pressure behind the fan wanders by up to 4 Pa within seconds. Two runs from one state with 0.5 and 0.25 ms go the same way for 2 s within 0.06 Pa, so the step does not make that movement. Of the 2.4 Pa above the 18.7 Pa of ADR 1435, 2.5 come from runs in time and -0.1 from the missing plate. Missed: three of four runs did not end by the rule, second-order convection was not run, the exchange with a room in time was not made, the steady free-standing room diverged. No validation, no measured data, no default changed.
+
+Gap: The pressure behind the free-standing fan wanders over seconds, so three of four runs in time did not end by the registered rule and no exchange was brought to rest. Second-order convection was not run. The passage's profile at rest (no backflow) is not the one that the rooms were given (11.7 percent), and the room's answer to it is not known.
+
+Follow-ups with their acceptance in `docs/roadmap/proposals/1548-F-1427.json`: the exchange with a mean over a long time, and the steady room that diverges.
