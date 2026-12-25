@@ -40,7 +40,8 @@
 //! quasi-static time-stepping driver, ADR 0489), `[fatigue]` (a mean and an alternating case, ADR 0449), the option
 //! `coriolis` of `[rotating]` (the split modes, ADR 0472) and `[random_vibration]` (ADR 0477). F-533 (ADR 1271):
 //! `fatigue.fields` writes the life, damage rate and safety factor at the nodes into the `.vtu`. F-565 (ADR 1278): the
-//! tables and the correlated patterns of `[random_vibration]`, and `[analysis] type = "random"` beside it.
+//! tables and the correlated patterns of `[random_vibration]`, and `[analysis] type = "random"` beside it. F-605 (ADR 1537):
+//! `[fatigue]` with `method`, the spectral damage rate and life of the stress of `[random_vibration]`.
 //!
 //! F-1028 (ADR 0949): `node_sets.<name>.by` selects a node set by `box` (the default, `box_min` and `box_max`),
 //! `cylinder` (`origin`, `axis`, `radius`, `axial`), `radius_band` (`origin`, `axis`, `r_min`, `r_max`) or `surface` (the
@@ -120,6 +121,8 @@ pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
 mod nl_retry;
 pub use nl_retry::increment_warnings;
 mod load_only;
+mod random_fatigue;
+pub use random_fatigue::{SpectralFatigue, SpectralMethod, SpectralPoint, SpectralStress};
 mod random_keys;
 pub use load_only::load_only_schema;
 mod rigid_region;
@@ -937,6 +940,7 @@ impl SolidCase {
             errs.extend(case.advanced_errors());
             errs.extend(case.part2_errors());
             errs.extend(case.fatigue_fields_errors());
+            errs.extend(case.spectral_fatigue_errors());
         }
         errs.extend(case.random_key_errors());
         if case.nonlinear.is_some() {
@@ -2850,7 +2854,8 @@ fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
 
 /// The lists whose errors are told at the key and not at the item, which has no line of its own (ADR 1307 D3): the path, `*`
 /// for a name, and what the list holds.
-const TOLD_AT_THE_KEY: [(&str, &str); 6] = [
+const TOLD_AT_THE_KEY: [(&str, &str); 7] = [
+    ("fatigue.plane_normal", "3 numbers"),
     ("random_vibration.correlation", "rows of numbers"),
     ("random_vibration.patterns", "names of loads"),
     ("transient.speed_history.axis", "3 numbers"),
@@ -5870,8 +5875,8 @@ fn part2_fields(s: Schema) -> Schema {
             "design_life",
             Schema::float(0.0).doc("A design life in cycles for the safety factor (optional)"),
         )
-        .field("fields", fatigue_fields::key())
-        .optional();
+        .field("fields", fatigue_fields::key());
+    let fatigue = random_fatigue::fields(fatigue).optional();
     let random = Schema::object()
         .doc("Random vibration by modal superposition (ADR 0477, ADR 0872 D5)")
         .field("modes", Schema::int(6).range(1.0, 1.0e4).doc("The modes of the basis"))
@@ -6008,6 +6013,8 @@ pub enum Part2Analysis {
         table: Option<String>,
         /// `random_vibration.stress_table`: the file of the stresses at the integration points (F-565, ADR 1278 D1).
         stress_table: Option<String>,
+        /// `[fatigue]` with `method` (F-605, ADR 1537).
+        fatigue: Option<Box<SpectralFatigue>>,
     },
 }
 
@@ -6056,6 +6063,8 @@ pub enum Part2Outcome {
         frequencies: Vec<f64>,
         /// The response.
         response: RandomResponse,
+        /// The damage rate and life per integration point of `[fatigue]` with `method` (F-605, ADR 1537).
+        fatigue: Option<Vec<SpectralPoint>>,
     },
 }
 
@@ -6174,7 +6183,7 @@ impl SolidCase {
     fn part2_table(&self) -> Option<&'static str> {
         ["time_stepping", "fatigue", "random_vibration"]
             .into_iter()
-            .find(|k| self.given(k))
+            .find(|k| self.given(k) && !(*k == "fatigue" && self.spectral_fatigue()))
             .or_else(|| self.coriolis().then_some("rotating"))
     }
 
@@ -6319,7 +6328,8 @@ impl SolidCase {
             return out;
         };
         for other in ALL_ANALYSES {
-            if other != table && self.given(other) {
+            let spectral = other == "fatigue" && table == "random_vibration" && self.spectral_fatigue();
+            if other != table && self.given(other) && !spectral {
                 out.push(diag(t, table, format!("one analysis per case: [{other}] is given")));
             }
         }
@@ -6708,6 +6718,7 @@ impl SolidCase {
             outputs,
             table: self.random_table("table"),
             stress_table: self.random_table("stress_table"),
+            fatigue: self.spectral_fatigue_setup().map(Box::new),
         })
     }
 }
@@ -6798,14 +6809,21 @@ pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             harmonic,
             excitation,
             request,
+            fatigue,
             ..
         } => {
             let modes = modal_analysis(model, modal).map_err(err)?;
             let basis = ModalBasis::from_result(&modes).map_err(err)?;
             let solver = RandomSolver::new(model, basis, harmonic).map_err(err)?;
+            let response = solver.response(model, excitation, request).map_err(err)?;
+            let fatigue = match (fatigue, &response.stress) {
+                (Some(f), Some(s)) => Some(f.evaluate(s).map_err(|m| vec![diag(t, "fatigue.method", m)])?),
+                _ => None,
+            };
             Part2Outcome::Random {
                 frequencies: modes.frequencies.clone(),
-                response: solver.response(model, excitation, request).map_err(err)?,
+                response,
+                fatigue,
             }
         }
     };
@@ -6929,7 +6947,11 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                 .collect();
             r.insert("families".into(), json!(families));
         }
-        Part2Outcome::Random { frequencies, response } => {
+        Part2Outcome::Random {
+            frequencies,
+            response,
+            fatigue,
+        } => {
             r.insert("analysis".into(), json!("random_vibration"));
             r.insert("frequencies".into(), json!(frequencies));
             if let Part2Analysis::Random { outputs, .. } = analysis {
@@ -6956,6 +6978,9 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                     "stress".into(),
                     json!({"rms_von_mises": best, "point": point, "position": s.positions.get(point)}),
                 );
+            }
+            if let (Some(points), Part2Analysis::Random { fatigue: Some(f), .. }) = (fatigue, analysis) {
+                r.insert("fatigue".into(), f.report(points));
             }
         }
     }
@@ -7030,6 +7055,18 @@ fn write_part2(mut run: Part2Run, out: &mut Output) -> Result<Part2Run, Vec<Diag
         let p = out.path(&name);
         out.write(&p, &text, &t, &format!("random_vibration.{key}"))?;
         outputs.insert(key.into(), json!(p.to_string_lossy()));
+        run.written.push(p);
+    }
+    if let (
+        Part2Outcome::Random {
+            fatigue: Some(points), ..
+        },
+        Some(Part2Analysis::Random { fatigue: Some(f), .. }),
+    ) = (&run.outcome, &run.setup.time_random)
+    {
+        let p = out.path(&f.table);
+        out.write(&p, &random_fatigue::csv(points), &t, "fatigue.table")?;
+        outputs.insert("fatigue_table".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     let name = run.setup.report.clone();
