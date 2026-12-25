@@ -114,3 +114,55 @@ The hosted run 51774707551 of the suite and the mutations had been started when 
 - **MU1 and its test work on one layer, not on a whole mesh.** Registered was "the suite test that builds a refused mesh". The refused meshes take two minutes and more each, too long for the suite. The search found hub layers of a few hundred nodes that the first phase leaves folded: counts 10, 21, 14, `n_side` 70 and 80, 3, 1, `n_bl` 3, first cell 7.07e-5 m, growth 1.2942, started without a neighbour. The test `b1_a_layer_with_many_rows_opens_from_one_with_fewer` opens these two by the whole of `master`. That the full meshes are built stays with the ignored test and its hosted run.
 - **H3** takes S1 of ADR 1466 with a first cell of 2e-3 m, a wall stack of about 7 mm. In run 51769686168 it was refused with the same text by `origin/main` and by the branch, at 2e-3, 2.5e-3 and 3e-3. At 4e-3 the refusal stays, but names another radius (0.05533 for 0.05800 m), because the second try opens the first layer.
 - **H2 is not in the suite**: no smaller refused mesh was looked for as a whole, and A56 takes 68 s. It stays an ignored test, run hosted.
+
+## Addendum 1 (2026-12-25): the refused meshes are built
+
+Hosted runs: step 1 51765364143; the meshes, digests and H2 51766674157; Q1 on A40 and L1 51769686168; suite and mutations 51774707551. Run 51766674157 ended red: its unit-test step did not compile, because a print line of a test was pushed unchecked. Its mesh steps had passed and stand; the unit tests were repeated in the next run. The code outside the tests is the same from run 51766674157 to the end of the branch but for comments.
+
+| Mesh | Cells | Largest angle [degrees] | Skewness | Built in [s] |
+|---|---|---|---|---|
+| X | 366060 | 57.87 | 1.387 | 145 |
+| A56 | 514936 | 57.16 | 2.081 | 128 |
+| A57 | 523196 | 57.26 | 2.081 | 165 |
+| A58 | 531456 | 57.36 | 2.081 | 185 |
+| A59 | 539716 | 57.46 | 2.081 | 167 |
+| F2 | 704916 | 59.21 | 2.841 | 219 |
+| B7 | 525556 | 57.62 | 2.081 | 132 |
+| B5 | 522842 | 57.29 | 2.081 | 160 |
+
+| Id | Result | Limit | Verdict |
+|---|---|---|---|
+| C1 | the minimiser, amendment 1 | named | met |
+| B1 | A56 to A59 built; at most 57.46 degrees; 2.081 | 70; 4 | met |
+| B2 | F2 and X built; at most 59.21 degrees; 2.841 | 70; 4 | met |
+| B3 | B7 and B5 built | stated | stated |
+| B4 | cells equal to the estimate in all eight | equal | met |
+| Q1 | S1: 2.7e-16, 3.6e-16; A40: 2.7e-16, 7.4e-16 of the pitch | 1e-9 | met |
+| Q2 | no folded corner | exact | met |
+| H1 | digests of 11 meshes equal between `origin/main` (822c7a85e) and the branch | bit for bit | met |
+| H2 | `offset_seam_refinable` refuses A56 with today's text | as said | met |
+| H3 | refused at 0.02417 m with today's text, on `origin/main` too | as said | met |
+| L1 | cells equal; X 7.6e-16 of the size between Linux and Windows | 1e-9 | met |
+| T1 | 128 to 219 s | stated | stated |
+
+MU1, MU2 and MU3 are each caught by the test named for them; MU3 also by the last-digit test of ADR 1466. About 1.3 of the 6 job hours were used.
+
+**What changes for a refused case**: a layer that cannot be opened may be reported at another radius than before (amendment 2). The text is the same.
+
+**Not proven**: that every fine mesh is now built. Eight were tried, all on the default fan, and all eight are built. The rom fan was not tried with such counts. No flow was run on them.
+
+**Expectations**: the cause and all three builds as expected. The angles are 2 to 4 degrees above the estimate of 55.
+
+Size (agent), actual: done; 0; 1; 0; about 130000. The last value is an estimate.
+
+**Decision by the rule: done.**
+
+### For the lead: roadmap entries
+
+`docs/roadmap/proposals/1549-F-1430.json`, no follow-up.
+
+> ADR 1549, 2026-12-25, done: the fold came from the minimiser, not from the counts: the held cells at the blade are sound and a valid layer exists for every refused one. offset_seam_settled now starts such a layer again from one with fewer rows, whose rows are cut. The default 120 mm fan is built with n_side 56 to 59 at 514936 to 539716 cells, at most 57.5 degrees and skewness 2.08, and with every count refined at 704916 cells, 59.2 degrees and 2.84, in 128 to 219 s. No new key; eleven meshes that were built before keep their bits. The other two offset seams still refuse such counts. No flow was run.
+
+### Open questions for the maintainer
+
+None.

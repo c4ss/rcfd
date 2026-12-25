@@ -347,7 +347,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | done |
 | [1535](1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md) | F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent | REGISTERED | 2026-12-24 | 2 | F-1412 | partial |
 | [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | done |
-| [1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md) | F-1430 registration: opening a folded layer of the settled offset seam from one with fewer rows | REGISTERED | 2026-12-25 | 0 | F-1430 | todo |
+| [1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md) | F-1430 registration: opening a folded layer of the settled offset seam from one with fewer rows | REGISTERED | 2026-12-25 | 1 | F-1430 | todo |
 
 ## Structural solver (423)
 
