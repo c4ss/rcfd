@@ -109,3 +109,41 @@ No limit is changed. Three defects of mine:
 - **A13 read the wrong number.** It measured 1.18e-6 against the limit of 1e-6, on the page's camera attributes. Those print six digits, so they alone are up to 5e-6 off for a coordinate between 1 and 10, more than the limit times the eye's distance. The page now also gives its eye and target with all digits (`data-view`), and A13 reads those. A12 still compares the attributes as text, as registered.
 
 Also corrected: windows-latest does draw, by WebGL 2, so the checks of drawn objects run there too and none is skipped.
+
+## Addendum 1: results (2026-12-25)
+
+Hosted runs: 51703712641 (engine and tools, 14 test binaries, windows-latest), 51705736584 (Studio, windows-latest), 51707409699 (Studio, ubuntu-24.04), 51710318503 (windows-latest, with the windows shown). The Studio runs drive the packaged Studio with its own engine from the packaged `rcfd-mcp`.
+
+| Check | Ubuntu (WebGPU, software) | Windows (WebGL 2) | Result |
+|---|---|---|---|
+| A1 to A4, A6 to A9 | | `windows_f1421`, 10 tests | met; A9 as corrected by amendment 1 |
+| A5 | cut 1760, level 772, wing 112 triangles, 12 lines in one picture | the same | met |
+| A10 | | 13 test binaries of the tool lists and views | met after amendment 1; no test edited, the golden gained four rows |
+| A11 the window exists | 30, 305, 366 ms | 182, 251, 269 ms | met (1600 ms) |
+| A11 the page holds the scene | 528, 894, 944 ms | 705, 763, 872 ms | met (5000 ms) |
+| A12 flow to stress, and back after a move by hand | 161, 181, 265, 283 ms; the camera's attributes equal as text | 159 to 418 ms, 6 changes; equal | met (1600 ms) |
+| A13 | 0 | 0 | met (1e-6), by the numbers of amendment 1 |
+| A14 | pan and wheel in the packaged Studio equal the field view's class; drag in the unit test U5; the field view's specs pass unchanged | the same | met |
+| A15 | the main window is the first and its close quits | the same; with shown windows the main window has the focus before and after | met |
+| A16 | `webPreferences` equal | equal | met |
+| A17 | met | met | met |
+| A18 | | | clippy, fmt, type checks and `process_report.py --check` pass; the pull request's check is reported there |
+
+The planted faults are verified by the pull request's own job, which must see each caught by its test.
+
+**Found by the e2e test and mended.** A window that the person had pinned a moment before did not stay closed when the person closed it: the Studio took the pin off only when its last read of the project showed one. It now always takes the pin off first (run 51705736584, Ubuntu, failed; 51707409699 passed).
+
+**What the design left open, as built.** The sides with `-above` raise the eye by 0.6 of the horizontal direction. Streamlines have 10 seeds unless told otherwise. `list_windows` also gives each object's box, unit, range and counts under `draw`, for the Studio. A scene's page that crashes is loaded again, at most once in 10 s. The parent of the Studio's dialogs is the main window. `window.studioScenes.pin` is the only new entry of the preload, over the project port.
+
+**Not proven.** The look of the windows: nobody has seen them. macOS. The two open rows: 200 ms for a change of field on one million triangles, and four windows at once on a real graphics card under Windows. The wing of the test has 112 triangles.
+
+Size (actual): done; 2 sessions; 7 hosted runs; none on this machine.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done
+> ADR 1533, 2026-12-25, done: open_window, change_scene, close_window and list_windows (and rcfd project window-open, window-change, window-close, window-list) open, reuse, close and list at most four named Studio windows, each with one scene of named objects (body or patch, cut, iso-surface, streamlines) that the engine checks and whose camera it works out; a pinned window is closed by no tool and a closed one comes back with its scene. In the packaged Studio, driven from rcfd-mcp, a wing coloured by pressure had its window 30 to 366 ms after the answer (limit 1.6 s) and went from flow to stress in 159 to 418 ms with the camera equal as text, also after a move by hand. Not measured: one million triangles, four windows on a real graphics card.
