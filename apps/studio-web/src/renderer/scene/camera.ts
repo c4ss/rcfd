@@ -2,12 +2,14 @@
 // field view's. It takes the engine's camera when that has changed and only then: any other change of the scene leaves the
 // present camera, moved by hand or not. Pure: tests/unit/windows-f1421.spec.ts drives it without a window.
 import type { DrawnObject, SceneView } from '../../shared/windows.js';
-import { ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, lookRotation, sub, type Quat, type Vec3 } from '../field/camera.js';
+import { ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, lookRotation, rotate, sub, type Quat, type Vec3 } from '../field/camera.js';
 
 /** F-1423 (ADR 1552 D9): the way to a new camera of the engine, ms. */
 export const GLIDE_MS = 400;
 
 const between = (a: Vec3, b: Vec3, s: number): Vec3 => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
+/** What is looked at, seen from the eye: in the camera's own axes. */
+const ahead = (eye: Vec3, pivot: Vec3, [x, y, z, w]: Quat): Vec3 => rotate([-x, -y, -z, w], sub(pivot, eye));
 /** Between two orientations, by the shorter way. */
 function turned(a: Quat, b: Quat, s: number): Quat {
   const sign = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
@@ -67,6 +69,8 @@ export class SceneCamera {
     const c = this.camera;
     const from = { eye: c.eye, pivot: c.pivot, rot: c.rot, fov: c.fov };
     const rot = lookRotation(sub(view.target, view.eye), view.up);
+    const near = ahead(from.eye, from.pivot, from.rot);
+    const far = ahead(view.eye, view.target, rot);
     const way = this.glide;
     let began: number | null = null;
     const step = (t: number) => {
@@ -75,9 +79,10 @@ export class SceneCamera {
       const x = (t - began) / ms;
       if (x >= 1) return this.reset();
       const s = x * x * (3 - 2 * x);
-      c.eye = between(from.eye, view.eye, s);
+      // the eye goes round what is looked at, which so stays in view on the way
       c.pivot = between(from.pivot, view.target, s);
       c.rot = turned(from.rot, rot, s);
+      c.eye = sub(c.pivot, rotate(c.rot, between(near, far, s)));
       c.fov = from.fov + (view.fov - from.fov) * s;
       this.onChange();
       frame(step);

@@ -17,6 +17,7 @@ import { parseProjectRequest } from '../../src/main/project/bridge.js';
 import { ProjectSession } from '../../src/main/project/session.js';
 import type { ProjectServerLike } from '../../src/main/project/server.js';
 import { Together } from '../../src/main/project/together.js';
+import { dot, length, normalize, rotate, sub } from '../../src/renderer/field/camera.js';
 import { SceneCamera } from '../../src/renderer/scene/camera.js';
 import { Hand } from '../../src/renderer/scene/hand.js';
 import { until } from '../support/fake-service.js';
@@ -84,7 +85,11 @@ test('U2 (C11): a hand on the camera ends a glide where it is', () => {
   run(1000);
   expect(c.camera.eye).toEqual(VIEW.eye);
   run(1200);
-  c.camera.eye.forEach((x, k) => expect(x).toBeCloseTo((VIEW.eye[k]! + OTHER.eye[k]!) / 2, 12));
+  // half way it looks at the middle of the two targets, from the middle of the two distances
+  c.camera.pivot.forEach((x, k) => expect(x).toBeCloseTo((VIEW.target[k]! + OTHER.target[k]!) / 2, 12));
+  const to = sub(c.camera.pivot, c.camera.eye);
+  expect(dot(normalize(to), rotate(c.camera.rot, [0, 0, -1]))).toBeCloseTo(1, 12);
+  expect(length(to)).toBeCloseTo((length(sub(VIEW.target, VIEW.eye)) + length(sub(OTHER.target, OTHER.eye))) / 2, 12);
   expect(c.gliding).toBe(true);
   // asked for again while it goes: the same way
   c.go({ ...OTHER }, 400, frame);

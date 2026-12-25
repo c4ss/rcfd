@@ -457,6 +457,7 @@ test('task 7 (C12): a run watched as it grows, and stopped by hand', async () =>
   const from = Number(await bar(wing).getAttribute('data-snapshot'));
   await until(async () => (Number(await bar(wing).getAttribute('data-snapshot')) >= from + 2 ? true : null), 60_000, 'two more snapshots');
   await wing.getByRole('button', { name: 'Stop…' }).click();
+  await expect(wing.locator('.sc-frame')).toHaveAttribute('data-gliding', 'false');
   await wing.screenshot({ path: test.info().outputPath('stop.png') });
   await wing.getByRole('button', { name: 'Stop the run' }).click();
   const t0 = Date.now();
