@@ -144,6 +144,18 @@ fn hidden(a: (f64, (f64, f64)), b: (f64, (f64, f64))) -> f64 {
     (b.1 .0 - a.1 .0 - 0.5 * (slope(a.1) + slope(b.1)) * (b.0 / a.0).ln()).abs()
 }
 
+/// The largest unexplained change between two points, after an interval with more than 0.02 has been halved, at most `depth`
+/// times (ADR 1541, amendment 2): a kink fades, a step stays.
+fn hidden_step(a: (f64, (f64, f64)), b: (f64, (f64, f64)), switch: SaWallSwitch, depth: u32) -> f64 {
+    let gap = hidden(a, b);
+    if gap <= 0.02 || depth == 0 {
+        return gap;
+    }
+    let y = (a.0 * b.0).sqrt();
+    let m = (y, pair(y, switch));
+    hidden_step(a, m, switch, depth - 1).max(hidden_step(m, b, switch, depth - 1))
+}
+
 /// The points of the scan: 120 intervals of equal ratio from 1 to 30, and 5.
 fn points() -> Vec<f64> {
     let mut p: Vec<f64> = (0..=120).map(|i| 30f64.powf(i as f64 / 120.0)).collect();
@@ -168,12 +180,22 @@ fn c1_c2_no_step_from_y_plus_1_to_30() {
         .fold((0.0, 0.0), |a, b| if b.0 > a.0 { b } else { a });
     let gap = scan
         .windows(2)
-        .map(|w| (hidden(w[0], w[1]), w[0].0))
+        .map(|w| (hidden_step(w[0], w[1], SaWallSwitch::Blend, 10), w[0].0))
         .fold((0.0, 0.0), |a, b| if b.0 > a.0 { b } else { a });
     println!("C1: largest change over a pair {:.3e} at y+ {:.4}", worst.0, worst.1);
     println!("C2: largest unexplained change {:.3e} above y+ {:.4}", gap.0, gap.1);
     assert!(worst.0 <= 1e-4, "C1: {worst:?}");
     assert!(gap.0 <= 0.02, "C2: {gap:?}");
+}
+
+/// The first measure of C2, without halving: 0.129 in the interval that ends at the kink at y+ 30.
+#[test]
+#[ignore = "ADR 1541 known miss: the first measure of C2, corrected by amendment 2"]
+fn c2_first_measure_known_miss() {
+    let all = points();
+    let [a, b] = [all[all.len() - 2], all[all.len() - 1]].map(|y| (y, pair(y, SaWallSwitch::Blend)));
+    let gap = hidden(a, b);
+    assert!(gap <= 0.02, "C2, first measure: {gap:.3e} from y+ {:.3}", a.0);
 }
 
 /// N1: both measures see the step of the default at y+ 5.
@@ -183,7 +205,8 @@ fn n1_the_default_has_a_step() {
     let i = all.iter().position(|&y| y > 5.0).unwrap();
     let (a, b) = (all[i - 2], all[i]);
     let at5 = pair(5.0, SaWallSwitch::Step).1.exp_m1().abs();
-    let gap = hidden((a, pair(a, SaWallSwitch::Step)), (b, pair(b, SaWallSwitch::Step)));
+    let of = |y| (y, pair(y, SaWallSwitch::Step));
+    let gap = hidden_step(of(a), of(b), SaWallSwitch::Step, 10);
     println!("N1: over the pair at 5 {at5:.3e}, unexplained from {a:.4} to {b:.4} {gap:.3e}");
     assert!(at5 >= 0.1 && gap >= 0.1, "{at5} {gap}");
 }
