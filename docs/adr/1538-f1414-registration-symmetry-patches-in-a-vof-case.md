@@ -1,0 +1,83 @@
+# ADR 1538: F-1414 registration: symmetry patches in a VOF case
+
+Status: **REGISTERED 2026-12-25, written before any code of F-1414 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on [the brief](briefs/f1414-vof-symmetry.md) (`docs/adr/briefs/f1414-vof-symmetry.md`) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 8. Branch `f1414-vof-symmetry` at 34ac1badb (main), called the base.
+
+Size (agent): done; 0; 0; 2; 122816
+
+## Why it is refused today
+
+`vof::check` lets only `fixed` and `zero_gradient` through. Behind it the path is complete: the general set-up builds `bc::Symmetry` for every solver and `VofState::new` hands the field on. ADR 1192 and its successors run the VOF solver with that condition. So the case layer is only a gate, but the solver behind it is not right at such a patch in every term. Read term by term, against the same flow on the mirrored full domain:
+
+| Term | State in the VOF solver | Source |
+| --- | --- | --- |
+| normal velocity, plane along an axis | right: flux zero, fixed-flux in the pressure equation | `pressure_bc` |
+| normal velocity, oblique plane | **lacks**: the plane is open in the pressure equation, fluid passes through it. `VofSettings::oblique_symmetry_flux` closes it, off by default | ADR 1194, ADR 1529 row P3 |
+| viscous stress, Laplacian part | right; on an oblique plane the coupling of the components is taken from the last iterate | `bc::Symmetry` |
+| viscous stress, transposed part (`viscous_stress = "full"`, the default) | **lacks**: `transposed_stress_source` sums internal faces only. On a wall the share of the face is zero by continuity. On a symmetry plane it is `mu \|S\| (d u_n / d n) n`, which is not zero | below |
+| momentum diagonal | right with `component_diagonal = "corrected"`; with `"averaged"` the plane acts partly as a no-slip wall | ADR 0103 |
+| curvature, CSF | right: the smoothing counts a missing neighbour as the cell itself, the boundary value is the cell's, the flux of the unit normal through the plane is zero. This is the mirror image, so the contact angle is 90 degrees | `csf_curvature` |
+| curvature, height functions (the default on a uniform Cartesian mesh) | **lacks**: a column beyond the plane does not exist, so the cells beside the plane take the mean of their neighbours | `HfGrid::at` |
+| alpha gradient and transport | right: zero gradient, zero flux | `AlphaTransport` |
+| gravity head | right: no force and no `p_rgh` gradient on a closed face | `force_flux`, `reconstruct` |
+| drift flux, mass transfer | right: internal faces only, and the cell's own value on the boundary | `drift_force`, `apply_mass_transfer` |
+
+The transposed share: on a plane with constant normal `n`, `sum_j d_i u_j S_j = |S| d_i (u . n)`. As `u . n = 0` on the plane, only the normal derivative is left, so the share is `mu |S| (n . grad(u . n)) n`.
+
+## Design
+
+**D1, the library.** `VofSettings::symmetry_mirror`, `false` by default. With `true`, on patches of type `symmetry`: (a) the transposed stress gets the share above, with the Green-Gauss gradient of the cell, which is what the interpolation gives on the mirrored domain; (b) a height-function column that leaves the lattice through a symmetry face goes on in the mirrored cell. With `false` no existing expression changes.
+
+**D2, the case layer.** `VofState::new` turns `symmetry_mirror` and `oblique_symmetry_flux` on when a patch has the condition, and only then. There is no key: a symmetry plane that lets fluid through is not one, no case has these planes today, and the variable-density solver has closed such planes at any angle by default since ADR 0005. The single-phase solvers leave an oblique plane open (F-1333, held for the maintainer); they are not touched.
+
+**D3, located errors** beside symmetry: `multiphase.component_diagonal = "averaged"`, at that key; `pressure = "fixed"` on the symmetry patch itself, at its `pressure`, as a closed face would ignore the value and the cavitation and mass-transfer checks would count the patch as an opening. The other velocity conditions stay refused, and the message no longer names symmetry.
+
+**D4.** The rule `bp_mp_velocity` of the feature registry allows `symmetry`. The pages and the schema text say what is allowed. The registry gets no new condition for D3, since its tests fix the number of conditions.
+
+**The words "the library run" of the acceptance.** ADR 1482's run has library defaults, so its side planes, 1 degree off the axis, are open. A case with D2 cannot be that run. Two rows therefore: **A1**, the case as it stands against the library with the two switches on; **A0**, ADR 1482's run with its own settings against the same case whose two switches are set back through `vof_solver_mut`. A0 shows that the case layer brings mesh, properties, conditions and solver settings over; A1 that it brings them over with the closed planes. Whether the pair satisfies the acceptance is question 1.
+
+## Half against full: what can be expected
+
+In 2-D, for a plane along an axis, the half domain is the exact symmetric reduction of the discrete problem: beside the plane the normal component has `2 mu` on its diagonal and the tangential one nothing, where the full domain has `mu` for both. The mean diagonal is the same, and `HbyA` with the corrected diagonal gives `mu` times the mirrored velocity in both. Fluxes, limiter, gradients (the least-squares weights are `1/d^2`) and curvature agree by the table above. What remains are rounding and the linear solvers (relative 1e-13 here). In 3-D the mean over three components differs, by `nu dt / (3 h^2)` in the splitting; the 3-D row uses a `nu` that makes this 3e-10. On an oblique plane the cross coupling lags by one outer iteration, with a factor `nu dt / h^2` = 0.04 per iteration; ten iterations remove it.
+
+## Checks
+
+New test file `crates/rcfd-api/tests/vof_symmetry_f1414.rs`; every flow comes from a case text, the wedge and the turned boxes with a mesh file. Differences are the largest over the cells divided by the largest magnitude of the reference field.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A1 | acceptance | ADR 1482's venturi (6900 cells, `sigma = 0.40`, 2 steps of 1e-5 s, no AMG) from a case, against the library with both switches | p, u, alpha each `<= 1e-9` | roadmap | 0 | exact | code verification |
+| A0 | acceptance | the same, both switches set back, against ADR 1482's settings | as A1 | roadmap | 0 | exact | code verification |
+| F1 | closed planes | A1: largest flux through a symmetry face over its area and the largest speed | `<= 1e-14` | ADR 1529 row P2 | 1e-16 | 100 | code verification |
+| H1 | half = full | gas bubble rising through a liquid under an open top (density 1000 and 100, viscosity 10 and 1, tension 24.5, gravity 0.98), full 32 x 32, half 16 x 32 with the plane through the bubble, 50 steps of 4e-3 s, no-slip walls. Variants: default; `csf`; `laplacian`; `linear_upwind`; drift flux; Hertz-Knudsen evaporation. u, p_rgh, alpha | each `<= 1e-8` | tolerance table, same discrete problem by two routes | 1e-10 | 100 | code verification |
+| H2 | half = full | square drop without gravity in a closed box, quarter against full: two planes that meet | as H1 | as H1 | 1e-10 | 100 | code verification |
+| H3 | half = full | 3-D bubble, 16 x 16 x 16 against the quarter 8 x 8 x 16, `nu` = 1e-9, 20 steps | as H1 | as H1 | 1e-9 | 10 | code verification |
+| H4 | half = full, oblique | H1 on meshes turned by 30 degrees with gravity turned too, 10 outer iterations; the initial alpha is taken over from H1 | as H1 | as H1 | 1e-9 | 10 | code verification |
+| F2 | closed planes | H4: as F1 | `<= 1e-14` | as F1 | 1e-16 | 100 | code verification |
+| N1 | negative control | H1 default and `csf` with `symmetry_mirror` set back | each: a field `>= 1e-6` | negation of H1, two decades off | 1e-3 | 1e3 | code verification |
+| N2 | negative control | F2 with `oblique_symmetry_flux` set back | `>= 1e-6` | ADR 1529 row P3 | 1e-3 | 1e3 | code verification |
+| G1 | gravity head | water under air at rest, symmetry on both sides and as the floor, 50 steps; upright and turned by 30 degrees: largest speed over `sqrt(g L)` | `<= 1e-8` | tolerance table, as H1 | 1e-11 | 1e3 | code verification |
+| L | located errors | the two errors of D3; `partial_slip`, `shear`, `moving_wall`, `marangoni`, `freestream`; a wave inlet on a symmetry patch. The plain case with symmetry has none | error at the named path; none | acceptance | - | exact | code verification |
+| D1 | unchanged | a case without symmetry leaves both switches off | off | rule 3 | off | exact | unchanged default output |
+| D2 | unchanged | digests of u, p, p_rgh, flux and alpha, and the case hash, of five cases without symmetry, base against tip, by one test file added to both on gate branches and not kept | equal | tolerance table, bit-identity | equal | exact | unchanged default output |
+| R | unchanged | `baseline_hashes` unedited; `--lib` of rcfd-fv and rcfd-api; the VOF tests of both crates; `case_schema_page`; the registry tests | 0 failed, but for the lines below | rule 3 | - | exact | unchanged default output |
+| Q | rules | rustfmt, clippy, `process_report.py --check`, `docs_site`, all mutation patches apply | clean, but for generated pages and the lines below | rule 7 | clean | exact | code verification |
+
+**Recorded, not judged:** A1 against A0; the flux through the planes in A0; the full domain's own asymmetry in H1.
+
+### Existing lines that assert the refusal of today
+
+Not edited here; they fail until the maintainer decides: the row "symmetry boundary" of `f1_located_errors` in `vof_tree.rs`; the seed of `bp_mp_velocity` in `feature_registry_f1140.rs`; the context line of the same rule in `feature_registry_f1140.mutation.patch`.
+
+### Mutations
+
+MA the case layer leaves the planes open: F2. MB the columns are not mirrored: H1. MC the transposed share is dropped: H1. MD the check of `"averaged"` does nothing: L. MA, MB and MC are committed beside the test.
+
+## Decision rule
+
+**done** when A1, A0, F1, H1, H2, H4, F2, N1, N2, L, D1 and D2 are met, R and Q hold but for the three named places, and the mutations are caught. H3 or G1 missed: **partial**, and what it shows is refused or named. A missed A1 or A0: partial.
+
+## Not covered
+
+Cavitation half against full (its source reads the cell's own pressure only); wave zones beside symmetry; a thin wedge at a large diffusion number, which can run away in the VOF solver with closed planes too (ADR 1529); slip walls; the oblique planes of the other solvers (F-1333) and their transposed stress; the CUDA path.
