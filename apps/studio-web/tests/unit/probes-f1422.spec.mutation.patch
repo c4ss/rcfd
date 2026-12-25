@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/probes-f1422.spec.ts --project=unit --grep U3
+diff --git a/apps/studio-web/src/main/project/session.ts b/apps/studio-web/src/main/project/session.ts
+index 8e53532f8..a67e5bcdc 100644
+--- a/apps/studio-web/src/main/project/session.ts
++++ b/apps/studio-web/src/main/project/session.ts
+@@ -403,7 +403,7 @@ export class ProjectSession {
+       // F-1422 (ADR 1543 D5): an open window shows a run that has stored more, or whose state has changed
+       for (const e of fresh) if (e.kind === 'run_state' && e.run) grown.add(e.run);
+       const shown = shownRuns(this.view.sceneWindows?.windows ?? []);
+-      const more = [...grown].some((run) => shown.has(run));
++      const more = shown.size < 0;
+       if (more && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) await this.readWindows();
+       if (fresh.length > 0 || dropped > 0) {
+         // F-976 (ADR 0805): a view shown by a client is read first, so the canvas does not wait for the lists

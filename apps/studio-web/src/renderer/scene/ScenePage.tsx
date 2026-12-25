@@ -1,23 +1,27 @@
 // F-1421 (ADR 1533 D8, D9): the window of a scene, `#/window/<name>`. It draws what the engine's window file says, as the
 // project state brings it, and holds nothing but what the person does to the picture by hand. One picture with the named
 // objects, a legend for each coloured one, the way back to the engine's camera, and the person's pin.
+// F-1422 (ADR 1543 D5, D6): over the picture the probes, each a mark at its place with its name and value. While a run
+// computes the state brings its newest snapshot, and picture and values follow. A window of curves is ./CurvePage.tsx.
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three/webgpu';
 import type { ProjectState } from '../../shared/project.js';
-import type { DrawnObject } from '../../shared/windows.js';
+import type { DrawnObject, SceneProbe } from '../../shared/windows.js';
 import { cameraAttributes } from '../field/camera.js';
 import { lutBytes } from '../field/colormap.js';
 import { attachControls } from '../field/controls.js';
 import { FieldCanvas, finished } from '../field/FieldCanvas.js';
 import { Legend } from '../field/Legend.js';
-import { pinWindow, watchProjectState } from '../project/door.js';
+import { watchProjectState } from '../project/door.js';
 import { legendTick } from '../provenance/index.js';
 import { IconButton } from '../ui/index.js';
-import { IconToggle } from '../ui/IconToggle.js';
 import { SlotException } from '../ui/slots.js';
+import { CurvePage } from './CurvePage.js';
 import { loadPart, partKey, type Part } from './load.js';
+import { spread } from './marks.js';
 import { ScenePicture, type Style } from './picture.js';
+import { ProbeValue, usePin } from './Probe.js';
 import '../field/field.css';
 import './scene.css';
 
@@ -70,12 +74,33 @@ const textOf = (seen: Readonly<Record<string, Seen>>): string =>
     .flatMap(([n, s]) => ('part' in s ? [`${n}:${s.o.field ?? ''}:${s.part.count}`] : []))
     .join(' ');
 
-export default function ScenePage({ name }: { readonly name: string }) {
+/** From a probe's place to its label (px). */
+const LABEL_OFF = 8;
+const NO_PROBES: Readonly<Record<string, SceneProbe>> = {};
+
+/** One read of an object's part; a later snapshot of the same object waits until it is there. */
+interface Want {
+  readonly key: string;
+  style: Style;
+  ready: boolean;
+  next: DrawnObject | null;
+}
+
+const but = (o: DrawnObject): string => partKey({ ...o, snapshot: 0 });
+
+/** The page of a window: its scene, or the curves of another window's probes. */
+export default function WindowPage({ name }: { readonly name: string }) {
   const [state, setState] = useState<ProjectState | null>(null);
   useEffect(() => watchProjectState(setState), []);
   useEffect(() => {
     document.title = name;
   }, [name]);
+  const win = state?.project?.sceneWindows?.windows.find((w) => w.name === name);
+  if (win?.curve) return <CurvePage win={win} error={state?.project?.sceneWindows?.error ?? null} />;
+  return <ScenePage name={name} state={state} />;
+}
+
+function ScenePage({ name, state }: { readonly name: string; readonly state: ProjectState | null }) {
   const folder = state?.project?.folder ?? null;
   const win = state?.project?.sceneWindows?.windows.find((w) => w.name === name && w.open);
 
@@ -86,9 +111,40 @@ export default function ScenePage({ name }: { readonly name: string }) {
   const text = textOf(seen);
   const shownText = useRef(text);
   shownText.current = text;
+  // the snapshot in the picture of each object
+  const at = Object.entries(seen)
+    .flatMap(([n, s]) => ('part' in s ? [`${n}:${s.o.snapshot}`] : []))
+    .join(' ');
   const drawn = useCallback(() => {
     if (frame.current) frame.current.dataset['drawn'] = shownText.current;
   }, []);
+
+  // the marks of the probes follow the camera
+  const probes = win?.probes ?? NO_PROBES;
+  const held = useRef(probes);
+  const marks = useRef<HTMLDivElement>(null);
+  const mark = useCallback(() => {
+    const all = marks.current;
+    const el = frame.current;
+    if (!all || !el) return;
+    const each = [...all.children].flatMap((c) => {
+      const m = c as HTMLElement;
+      const p = held.current[m.dataset['probe']!];
+      const on = p ? picture.onto2d(p.point) : null;
+      m.hidden = on === null;
+      return on ? [{ dot: m.children[0] as HTMLElement, label: m.children[1] as HTMLElement, x: ((1 + on[0]) / 2) * el.clientWidth, y: ((1 - on[1]) / 2) * el.clientHeight }] : [];
+    });
+    const boxes = each.map(({ label, x, y }) => ({ x: x + LABEL_OFF, y: y - label.offsetHeight / 2, w: label.offsetWidth, h: label.offsetHeight }));
+    const free = spread(boxes, el.clientWidth, el.clientHeight);
+    each.forEach(({ dot, label, x, y }, i) => {
+      dot.style.translate = `${x}px ${y}px`;
+      label.style.translate = `${free[i]!.x}px ${free[i]!.y}px`;
+    });
+  }, [picture]);
+  useLayoutEffect(() => {
+    held.current = probes;
+    mark();
+  }, [probes, mark]);
 
   // the camera's state on the frame, for readers and tests, whether or not the window can draw
   useLayoutEffect(() => {
@@ -98,6 +154,7 @@ export default function ScenePage({ name }: { readonly name: string }) {
       // the attributes above have six digits; these have all
       el.dataset['view'] = JSON.stringify({ eye: picture.camera.eye, target: picture.camera.pivot });
       setMoved(picture.moved);
+      mark();
       picture.onDraw();
     };
     picture.onChange = show;
@@ -112,10 +169,11 @@ export default function ScenePage({ name }: { readonly name: string }) {
       size.disconnect();
       picture.onChange = () => undefined;
     };
-  }, [picture]);
+  }, [picture, mark]);
 
   // the scene: the camera first, then the objects; a change reads only what it changed
-  const wanted = useRef(new Map<string, { readonly key: string; style: Style; ready: boolean }>());
+  const wanted = useRef(new Map<string, Want>());
+  const reading = useRef(new Map<string, string>());
   const sent = useRef('');
   const draw = win?.draw;
   const scene = win?.scene;
@@ -134,12 +192,14 @@ export default function ScenePage({ name }: { readonly name: string }) {
       picture.drop(n);
     }
     setSeen((s) => Object.fromEntries(Object.entries(s).filter(([n]) => n in draw)));
+    const styleOf = (n: string, o: DrawnObject): Style => ({ range: o.range, opacity: scene?.objects[n]?.opacity ?? 1 });
     for (const [n, o] of Object.entries(draw)) {
       const key = partKey(o);
-      const style: Style = { range: o.range, opacity: scene?.objects[n]?.opacity ?? 1 };
+      const style = styleOf(n, o);
       const have = wanted.current.get(n);
       if (have?.key === key) {
         have.style = style;
+        have.next = null;
         // while the part is read the picture shows the one before it: the colours wait for the part
         if (have.ready) {
           picture.style(n, style);
@@ -147,15 +207,26 @@ export default function ScenePage({ name }: { readonly name: string }) {
         }
         continue;
       }
-      const want = { key, style, ready: false };
+      // a run that stores faster than its parts are read: each part read is shown, and then the newest is read
+      if (have && !have.ready && reading.current.get(n) === but(o)) {
+        have.next = o;
+        continue;
+      }
+      read(n, o, style);
+    }
+    function read(n: string, o: DrawnObject, style: Style): void {
+      const key = partKey(o);
+      const want: Want = { key, style, ready: false, next: null };
       wanted.current.set(n, want);
+      reading.current.set(n, but(o));
       const live = () => wanted.current.get(n) === want;
-      loadPart(folder, o).then(
+      loadPart(folder!, o).then(
         (part) => {
           if (!live()) return;
           want.ready = true;
           picture.put(n, part, want.style);
           setSeen((s) => ({ ...s, [n]: { key, o: { ...o, range: want.style.range }, part } }));
+          if (want.next) read(n, want.next, { ...want.style, range: want.next.range });
         },
         (e: unknown) => {
           if (!live()) return;
@@ -170,13 +241,14 @@ export default function ScenePage({ name }: { readonly name: string }) {
   // the picture on the screen is named after the state above is in
   useEffect(() => picture.onDraw(), [picture, text]);
 
-  const [refused, setRefused] = useState<string | null>(null);
-  const pin = (on: boolean) => void pinWindow(name, on).then((r) => setRefused(r.ok ? null : r.message));
+  const { refused, toggle } = usePin(name, win?.pinned === true);
   const lut = useMemo(lutBytes, []);
   const errors = [
     ...(refused === null ? [] : [refused]),
     ...(state?.project?.sceneWindows?.error ? [state.project.sceneWindows.error] : []),
     ...Object.entries(seen).flatMap(([n, s]) => ('error' in s ? [`${n}: ${s.error}`] : [])),
+    ...Object.entries(draw ?? {}).flatMap(([n, o]) => (o.behind ? [`${n}: snapshot ${o.behind.snapshot + 1} is not shown: ${o.behind.reason ?? 'no reason given'}`] : [])),
+    ...Object.entries(probes).flatMap(([n, p]) => (p.error ? [`${n}: ${p.error}`] : [])),
   ];
   const coloured = Object.entries(seen).flatMap(([n, s]) => ('part' in s && s.o.field !== null && s.o.range ? [{ n, o: s.o, range: s.o.range, field: s.o.field, at: s.part.at }] : []));
   return (
@@ -189,6 +261,7 @@ export default function ScenePage({ name }: { readonly name: string }) {
         role="group"
         aria-label={`3D picture ${name}: ${Object.keys(draw ?? {}).join(', ')}`}
         data-shown={text}
+        data-at={at}
         onKeyDown={(e) => {
           if (e.target === e.currentTarget && !e.ctrlKey && !e.altKey && !e.metaKey && picture.key(e.key)) e.preventDefault();
         }}
@@ -198,9 +271,20 @@ export default function ScenePage({ name }: { readonly name: string }) {
             <OnCanvas picture={picture} drawn={drawn} />
           </FieldCanvas>
         </Drawing>
+        <div className="sc-probes" ref={marks}>
+          {Object.entries(probes).map(([n, p]) => (
+            <div key={n} data-probe={n} data-field={p.field} data-cell={p.cell} data-snapshot={p.snapshot}>
+              <i className="sc-dot" />
+              <span className="sc-label">
+                <b data-words="data">{n}</b>
+                <ProbeValue name={n} probe={p} />
+              </span>
+            </div>
+          ))}
+        </div>
         <div className="sc-tools">
           {moved && <IconButton icon="reset-view" label="Reset view" onPress={() => picture.reset()} />}
-          <IconToggle icon="pin" label="Keep this window open" isSelected={win?.pinned === true} onChange={pin} />
+          {toggle}
         </div>
       </div>
       {coloured.length > 0 && (

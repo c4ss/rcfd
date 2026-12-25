@@ -192,6 +192,8 @@ pub struct Workspace {
     runs: RunService,
     watcher: Mutex<Option<Watcher>>,
     feed: Mutex<Option<feed::Feed>>,
+    /// F-1422: what the windows show of a run, by snapshot.
+    live: Mutex<windows::probes::Live>,
     actor: Option<journal::Actor>,
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); `usize::MAX` = no limit.
     max_cells: usize,
@@ -215,6 +217,7 @@ impl Workspace {
             runs,
             watcher: Mutex::new(None),
             feed: Mutex::new(None),
+            live: Mutex::default(),
             actor: None,
             max_cells: usize::MAX,
         })

@@ -7,6 +7,10 @@
 //! A scene is checked against the project before anything is written. A refusal has the key of each wrong value, the
 //! reason and, where there is a list or an interval, what is possible (`data.errors[].possible`). A change is worked out
 //! without the lock and written under it if the folder is as it was, otherwise worked out again ([`Workspace::commit`]).
+//!
+//! Probes, the window of their curves and what is shown while a run computes are in [`probes`] (F-1422, ADR 1543).
+
+pub mod probes;
 
 use crate::view::{live_canvases, MAX_ERRORS};
 use crate::{derive, err, journal, project_error, RpcError, Workspace};
@@ -16,6 +20,7 @@ use rcfd_project::records::hash_bytes;
 use rcfd_tsstore::{Location, Reader, STORE_FILE};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// The folder of the window files.
 pub const DIR: &str = ".rcfd/windows";
@@ -248,11 +253,11 @@ fn framed(lo: V3, hi: V3, dir: V3) -> Value {
 
 // ---- what a run stores
 
-/// The last stored snapshot of a run.
+/// A stored snapshot of a run, the last unless another is asked for.
 struct Stored {
     reader: Reader,
     last: usize,
-    mesh: Mesh,
+    mesh: Arc<Mesh>,
     /// Name, unit, whether it is a field of the cells.
     fields: Vec<(String, String, bool)>,
 }
@@ -287,6 +292,8 @@ fn rel(name: &str) -> String {
 
 /// The window files as they are: name and bytes.
 type Files = BTreeMap<String, Vec<u8>>;
+/// Windows by name, as read.
+type Named = Vec<(String, Map<String, Value>)>;
 
 /// What a command does to its window.
 struct Plan {
@@ -356,7 +363,7 @@ fn names_of(files: &Files) -> Vec<&String> {
 }
 
 /// The names of the open windows. A file that does not read counts as none.
-fn open_ones(files: &Files) -> Vec<(String, Map<String, Value>)> {
+fn open_ones(files: &Files) -> Named {
     files
         .iter()
         .filter_map(|(n, b)| Some((n.clone(), read_file(n, b).ok()?)))
@@ -376,13 +383,15 @@ fn differ(old: &Value, new: &Value, at: &str) -> Vec<String> {
 }
 
 impl Workspace {
-    /// The answer of window tool `name`; `None` if it is not one of the four.
+    /// The answer of window tool `name`; `None` if it is none.
     pub fn window_tool(&self, name: &str, args: &Value) -> Option<Result<Value, RpcError>> {
         Some(match name {
             "open_window" => self.open_window(args),
             "change_scene" => self.change_scene(args),
             "close_window" => self.close_window(args),
             "list_windows" => self.list_windows(args),
+            "place_probe" => self.place_probe(args),
+            "sample_field" => self.sample_field(args),
             _ => return None,
         })
     }
@@ -496,23 +505,7 @@ impl Workspace {
                 None => None,
             };
             let was_open = old.as_ref().is_some_and(|o| is(o, "open"));
-            let others: Vec<(String, Map<String, Value>)> =
-                open_ones(files).into_iter().filter(|(n, _)| *n != name).collect();
-            if !was_open && others.len() >= MAX_OPEN {
-                let list: Vec<String> = others
-                    .iter()
-                    .map(|(n, o)| if is(o, "pinned") { format!("{n} (pinned)") } else { n.clone() })
-                    .collect();
-                return Err(RpcError {
-                    code: REFUSED,
-                    message: format!(
-                        "{MAX_OPEN} windows are open, the most there can be: {}; show the scene in one of them (open_window with its name and the scene) or close one that is not pinned",
-                        list.join(", ")
-                    ),
-                    data: Some(json!({"limit": MAX_OPEN,
-                        "possible": others.iter().map(|(n, _)| n).collect::<Vec<_>>()})),
-                });
-            }
+            let others = self.room(files, &name, was_open)?;
             let mut file = match (&old, &checked) {
                 (None, None) => {
                     let mut i = Issues::new();
@@ -526,21 +519,19 @@ impl Workspace {
                 }
                 (o, _) => o.clone().unwrap_or_default(),
             };
-            if live_canvases(self.root()) == 0 {
-                return Err(err(
-                    BAD_STATE,
-                    "no Studio has this project open, so there is nowhere to show a window: open the project folder in the Studio, then call open_window again (nothing was written)",
-                ));
-            }
+            self.studio_open()?;
             let before = file.clone();
+            let mut gone = Map::new();
             if let Some(c) = &checked {
                 file.extend(c.clone());
+                file.remove("curve");
+                gone = self.place_again(&mut file);
             } else if !was_open {
                 // it comes back as it was, if its runs still are there
                 let s = &file["scene"];
                 let mut i = Issues::new();
                 for (n, o) in s["objects"].as_object().into_iter().flatten() {
-                    self.check_object(s.get("run"), n, o, &mut i);
+                    self.check_object(s.get("run"), n, o, None, &mut i);
                 }
                 if !i.is_empty() {
                     return Err(refused(&i));
@@ -549,7 +540,9 @@ impl Workspace {
             if let Some(p) = &place {
                 file.insert("place".into(), json!(p));
             } else if !file.contains_key("place") {
-                let free = CORNERS.iter().find(|c| !others.iter().any(|(_, o)| o["place"] == json!(c)));
+                let free = CORNERS
+                    .iter()
+                    .find(|c| !others.iter().any(|(_, o)| o["place"] == json!(c)));
                 file.insert("place".into(), json!(free.unwrap_or(&CORNERS[0])));
             }
             file.insert("open".into(), json!(true));
@@ -559,14 +552,55 @@ impl Workspace {
                 (_, false) => "reopened",
                 (_, true) => "reused",
             };
-            let answer = json!({"did": did, "place": file["place"], "view": file["view"],
+            let mut answer = json!({"did": did, "place": file["place"], "view": file["view"],
                 "objects": file["scene"]["objects"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>())});
+            if !gone.is_empty() {
+                answer["probes_gone"] = Value::Object(gone);
+            }
             Ok(Plan {
                 file: (file != before).then_some(file),
                 line: Some((WINDOW_OPENED, json!({"did": did}))),
                 answer,
             })
         })
+    }
+
+    /// The other open windows, or a refusal when there is no room for one more.
+    fn room(&self, files: &Files, name: &str, was_open: bool) -> Result<Named, RpcError> {
+        let others: Named = open_ones(files).into_iter().filter(|(n, _)| n != name).collect();
+        if was_open || others.len() < MAX_OPEN {
+            return Ok(others);
+        }
+        let list: Vec<String> = others
+            .iter()
+            .map(|(n, o)| {
+                if is(o, "pinned") {
+                    format!("{n} (pinned)")
+                } else {
+                    n.clone()
+                }
+            })
+            .collect();
+        Err(RpcError {
+            code: REFUSED,
+            message: format!(
+                "{MAX_OPEN} windows are open, the most there can be: {}; show the scene in one of them (open_window with its name and the scene) or close one that is not pinned",
+                list.join(", ")
+            ),
+            data: Some(json!({"limit": MAX_OPEN,
+                "possible": others.iter().map(|(n, _)| n).collect::<Vec<_>>()})),
+        })
+    }
+
+    /// Refused when no Studio has the project open.
+    fn studio_open(&self) -> Result<(), RpcError> {
+        if live_canvases(self.root()) > 0 {
+            return Ok(());
+        }
+        Err(err(
+            BAD_STATE,
+            "no Studio has this project open, so there is nowhere to show a window: open the project folder in the Studio, then call open_window again (nothing was written)",
+        ))
     }
 
     /// `change_scene {window, object with set or remove | camera | place, reason?}` (ADR 1533 D5): one named part.
@@ -615,6 +649,15 @@ impl Workspace {
         };
         self.commit("change_scene", &name, reason, |files| {
             let old = self.window_of(files, &name)?;
+            if let Some(of) = old.get("curve").filter(|_| place.is_none()) {
+                return Err(err(
+                    REFUSED,
+                    format!(
+                        "window '{name}' shows the curves of {}; it has a place, but no object and no camera",
+                        of["of"]
+                    ),
+                ));
+            }
             let mut file = old.clone();
             let changed = if let Some(p) = &place {
                 file.insert("place".into(), json!(p));
@@ -712,7 +755,7 @@ impl Workspace {
             o.remove("range");
         }
         let o = Value::Object(o);
-        let drawn = self.check_object(file["scene"].get("run"), name, &o, &mut i);
+        let drawn = self.check_object(file["scene"].get("run"), name, &o, None, &mut i);
         let Some(drawn) = drawn.filter(|_| i.is_empty()) else {
             return Err(refused(&i));
         };
@@ -787,18 +830,24 @@ impl Workspace {
     pub fn list_windows(&self, args: &Value) -> Result<Value, RpcError> {
         args_known(args, &[])?;
         let files = self.window_files()?;
-        let list: Vec<Value> = files
-            .iter()
-            .map(|(n, b)| match read_file(n, b) {
-                Ok(mut o) => {
-                    o.remove("format");
-                    o.insert("name".into(), json!(n));
-                    o.insert("hash".into(), json!(hash_bytes(b)));
-                    Value::Object(o)
-                }
-                Err(e) => json!({"name": n, "open": false, "error": e.message}),
-            })
-            .collect();
+        let mut good = BTreeMap::new();
+        let mut list = BTreeMap::new();
+        for (n, b) in &files {
+            match read_file(n, b) {
+                Ok(o) => drop(good.insert(n.clone(), o)),
+                Err(e) => drop(list.insert(n, json!({"name": n, "open": false, "error": e.message}))),
+            }
+        }
+        self.bring_up_to_now(&mut good);
+        for (n, b) in &files {
+            if let Some(mut o) = good.remove(n) {
+                o.remove("format");
+                o.insert("name".into(), json!(n));
+                o.insert("hash".into(), json!(hash_bytes(b)));
+                list.insert(n, Value::Object(o));
+            }
+        }
+        let list: Vec<Value> = list.into_values().collect();
         Ok(
             json!({"windows": list, "open": open_ones(&files).len(), "limit": MAX_OPEN,
             "studios": live_canvases(self.root())}),
@@ -830,7 +879,7 @@ impl Workspace {
             );
         }
         if let Some(r) = o.get("run") {
-            self.stored(r, "scene.run", &mut i);
+            self.stored_at(r, "scene.run", None, &mut i);
         }
         let mut draw = Map::new();
         match o.get("objects").and_then(Value::as_object) {
@@ -847,7 +896,7 @@ impl Workspace {
                             None,
                         );
                     } else if own || run.is_some() || o.get("run").is_none() {
-                        if let Some(d) = self.check_object(run, n, x, &mut i) {
+                        if let Some(d) = self.check_object(run, n, x, None, &mut i) {
                             draw.insert(n.clone(), d);
                         }
                     }
@@ -891,8 +940,8 @@ impl Workspace {
         json!(ids)
     }
 
-    /// The last stored snapshot of run `v`, or an issue at `key`.
-    fn stored(&self, v: &Value, key: &str, out: &mut Issues) -> Option<Stored> {
+    /// Snapshot `at` of run `v`, the last without it, or an issue at `key`.
+    fn stored_at(&self, v: &Value, key: &str, at: Option<usize>, out: &mut Issues) -> Option<Stored> {
         let mut no = |reason: String| {
             issue(out, key, reason, Some(self.stored_runs()));
             None
@@ -915,7 +964,8 @@ impl Workspace {
         let Some(last) = reader.snapshots().len().checked_sub(1) else {
             return no(format!("{id} has stored no snapshot yet"));
         };
-        let mesh = match reader.mesh() {
+        let last = at.map_or(last, |i| i.min(last));
+        let mesh = match self.stored_mesh(id, &mut reader) {
             Ok(m) => m,
             Err(e) => return no(format!("the mesh of {id} does not read: {e}")),
         };
@@ -938,13 +988,20 @@ impl Workspace {
     }
 
     /// Check object `name` of a scene whose run is `scene_run`: what the Studio draws of it (`draw.<name>` of a window
-    /// file), `{run, snapshot, show, box, field, unit, range, triangles?, lines?, patch? | derive?}`.
-    fn check_object(&self, scene_run: Option<&Value>, name: &str, v: &Value, out: &mut Issues) -> Option<Value> {
-        let at = format!("scene.objects.{name}");
-        let k = |s: &str| format!("{at}.{s}");
+    /// file) at snapshot `at`, the last without it, `{run, snapshot, show, box, field, unit, range, triangles?, lines?, patch? | derive?}`.
+    fn check_object(
+        &self,
+        scene_run: Option<&Value>,
+        name: &str,
+        v: &Value,
+        at: Option<usize>,
+        out: &mut Issues,
+    ) -> Option<Value> {
+        let here = format!("scene.objects.{name}");
+        let k = |s: &str| format!("{here}.{s}");
         let before = out.len();
         let Some(o) = v.as_object() else {
-            issue(out, at, "is an object with show", Some(json!(SHOWS)));
+            issue(out, here, "is an object with show", Some(json!(SHOWS)));
             return None;
         };
         let Some(show) = o.get("show").and_then(Value::as_str).filter(|s| SHOWS.contains(s)) else {
@@ -964,7 +1021,7 @@ impl Workspace {
             "iso" => &["of", "level"],
             _ => &["seeds"],
         });
-        known_keys(o, &keys, &at, out);
+        known_keys(o, &keys, &here, out);
         let range = match o.get("range") {
             None => None,
             Some(r) => {
@@ -999,7 +1056,7 @@ impl Workspace {
             );
             return None;
         };
-        let mut st = self.stored(run, &k("run"), out)?;
+        let mut st = self.stored_at(run, &k("run"), at, out)?;
         // a stored field of the cells under the key `key`
         let stored_field = |key: &str, st: &Stored, extra: &[&str], out: &mut Issues| -> Option<String> {
             let mut have: Vec<&str> = st.cell_fields();
@@ -1039,7 +1096,7 @@ impl Workspace {
                 if out.len() > before {
                     return None;
                 }
-                return self.surface(&mut st, run, o, field, range, &at, out);
+                return self.surface(&mut st, run, o, field, range, &here, out);
             }
             "cut" => {
                 let field = stored_field("field", &st, speed, out);
@@ -1285,36 +1342,7 @@ impl Workspace {
             }
         };
         let from = o.get("from").cloned().unwrap_or(json!(SIDES[0]));
-        let dir = match from.as_str().filter(|s| SIDES.contains(s)) {
-            None => {
-                issue(out, k("from"), format!("{from} is not a side"), Some(json!(SIDES)));
-                None
-            }
-            Some("x") => Some([1.0, 0.0, 0.0]),
-            Some("-x") => Some([-1.0, 0.0, 0.0]),
-            Some("y") => Some([0.0, 1.0, 0.0]),
-            Some("-y") => Some([0.0, -1.0, 0.0]),
-            Some("z" | "above") => Some([0.0, 0.0, 1.0]),
-            Some("-z" | "below") => Some([0.0, 0.0, -1.0]),
-            Some("three-quarter") => Some(THREE_QUARTER),
-            Some(s) => match self.flow_direction(scene.get("run")) {
-                None => {
-                    let sides: Vec<&str> = SIDES.iter().copied().filter(|s| !s.contains("stream")).collect();
-                    issue(
-                        out,
-                        k("from"),
-                        format!("'{s}' needs a run of the scene that stores a velocity with a mean direction"),
-                        Some(json!(sides)),
-                    );
-                    None
-                }
-                Some(d) => {
-                    let sign = if s.starts_with("up") { -1.0 } else { 1.0 };
-                    let up = if s.ends_with("above") { ABOVE } else { 0.0 };
-                    Some([sign * d[0], sign * d[1], sign * d[2] + up])
-                }
-            },
-        };
+        let dir = self.side_direction(&from, scene.get("run"), k("from"), out);
         if out.len() > before {
             return None;
         }
@@ -1326,9 +1354,43 @@ impl Workspace {
         Some(framed(lo, hi, dir?))
     }
 
+    /// The direction towards the side `from` (one of [`SIDES`]), or an issue at `key`.
+    fn side_direction(&self, from: &Value, run: Option<&Value>, key: String, out: &mut Issues) -> Option<V3> {
+        match from.as_str().filter(|s| SIDES.contains(s)) {
+            None => {
+                issue(out, key, format!("{from} is not a side"), Some(json!(SIDES)));
+                None
+            }
+            Some("x") => Some([1.0, 0.0, 0.0]),
+            Some("-x") => Some([-1.0, 0.0, 0.0]),
+            Some("y") => Some([0.0, 1.0, 0.0]),
+            Some("-y") => Some([0.0, -1.0, 0.0]),
+            Some("z" | "above") => Some([0.0, 0.0, 1.0]),
+            Some("-z" | "below") => Some([0.0, 0.0, -1.0]),
+            Some("three-quarter") => Some(THREE_QUARTER),
+            Some(s) => match self.flow_direction(run) {
+                None => {
+                    let sides: Vec<&str> = SIDES.iter().copied().filter(|s| !s.contains("stream")).collect();
+                    issue(
+                        out,
+                        key,
+                        format!("'{s}' needs a run of the scene that stores a velocity with a mean direction"),
+                        Some(json!(sides)),
+                    );
+                    None
+                }
+                Some(d) => {
+                    let sign = if s.starts_with("up") { -1.0 } else { 1.0 };
+                    let up = if s.ends_with("above") { ABOVE } else { 0.0 };
+                    Some([sign * d[0], sign * d[1], sign * d[2] + up])
+                }
+            },
+        }
+    }
+
     /// The direction of the volume mean of the stored velocity of `run`, none when there is no velocity or no mean flow.
     fn flow_direction(&self, run: Option<&Value>) -> Option<V3> {
-        let mut st = self.stored(run?, "", &mut Issues::new())?;
+        let mut st = self.stored_at(run?, "", None, &mut Issues::new())?;
         let u = velocity(&mut st).ok()?;
         let vol = st.mesh.cell_volumes();
         let mean = [0, 1, 2].map(|k| u[k].iter().zip(vol).map(|(x, v)| x * v).sum::<f64>());

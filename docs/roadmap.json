@@ -13862,7 +13862,7 @@
     ],
     "status": "done",
     "acceptance": "A steady simplec run in a rotating frame, and one with solver.bulk_velocity, that is stopped and continued gives the bits of the uninterrupted run; a steady run with scalars, chemistry, radiation or another state that the file does not hold writes none and says which; files written before stay readable.",
-    "note": "ADR 1395, 2026-12-23, done: a laminar run that is stopped and continued gives the bits of the uninterrupted run, steady simplec in a rotating frame and with solver.bulk_velocity, and with body force, buoyancy, pseudo-time control, fans, porous jumps, networks, the catalogue pressure conditions, a mixing plane (steady and transient), relaxed rheology and the adaptive corrector count. Clause c was amended on 2026-12-23: files that lack scalars, chemistry, P1 radiation, electric potential or two-way particles are still written, and both runs say what is missing and what it starts from; if only chemistry or a user function can set the level of a scalar, they say that this is open. Refused with the reason: a scalar without any fixed value or sink, and a dynamic mesh. Old files are continued as before with one warning; files of runs without a gap keep their bytes; an older rcfd reads new files without a word. 11 of 11 mutations caught."
+    "note": "ADR 1395, 2026-12-23, done: a laminar run that is stopped and continued gives the bits of the uninterrupted run, steady simplec in a rotating frame and with solver.bulk_velocity, and with body force, buoyancy, pseudo-time control, fans, porous jumps, networks, the catalogue pressure conditions, a mixing plane (steady and transient), relaxed rheology and the adaptive corrector count. Clause c was amended on 2026-12-23: files that lack scalars, chemistry, P1 radiation, electric potential or two-way particles are still written, and both runs say what is missing and what it starts from; if only chemistry or a user function can set the level of a scalar, they say that this is open. Refused with the reason: a scalar without any fixed value or sink, and a dynamic mesh. Old files are continued as before with one warning; files of runs without a gap keep their bytes; an older rcfd reads new files without a word. 11 of 11 mutations caught. ADR 1553, 2026-12-25, done: after a restart and before the first iteration a patch whose pressure follows the flow (radial equilibrium, vent, total pressure, target mass flow, opening, pressure outlet with total backflow or area average, network outlet, fan boundary) showed the pressure of the initial field: a restart that takes no step reported 0 in place of 0.1137 at a radial outlet. Now it shows what the run had that wrote the file, bit for bit; no bit of a continued run and no file changes. Found beside it and not repaired: with wall_function non_equilibrium, or an outflow with a turbulence model or a rheology, the continued run differs from the uninterrupted one."
   },
   {
     "id": "F-1320",
@@ -14995,8 +14995,9 @@
     "deps": [
       "F-1421"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. A tool reads a stored field at points and along a line (value, unit, cell, snapshot; the engine's sampling), and a tool puts a named probe into a scene, by coordinates or by a place on a patch, and on request as a monitor into the case so that a run records it. The person sees each probe land with its name and value without doing anything, and while a run computes, the field, the values and a curve window beside it grow by themselves through the change feed, also when no client is connected. The value shown equals the tool's answer in every digit shown; a probe outside the mesh is refused with the nearest place inside. Task 2 of docs/studio-scenes-plan.md is shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A tool reads a stored field at points and along a line (value, unit, cell, snapshot; the engine's sampling), and a tool puts a named probe into a scene, by coordinates or by a place on a patch, and on request as a monitor into the case so that a run records it. The person sees each probe land with its name and value without doing anything, and while a run computes, the field, the values and a curve window beside it grow by themselves through the change feed, also when no client is connected. The value shown equals the tool's answer in every digit shown; a probe outside the mesh is refused with the nearest place inside. Task 2 of docs/studio-scenes-plan.md is shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary.",
+    "note": "ADR 1543, 2026-12-25, done: sample_field (rcfd project sample) reads a stored field at points, along a line or over all snapshots, and place_probe (rcfd project window-probe) puts a named probe into a window's scene, by coordinates or by a side of a patch, on request as a report of the case and with a second window of its curves; a place outside the mesh is refused with the nearest one inside. In the packaged Studio, driven from rcfd-mcp, a probe stood in the picture 228 and 307 ms after the answer (limit 1.6 s); with the client ended, picture, values and curves followed each of 6 further snapshots of a computing run within 428 ms (limit 3 s), each value equal to the stored one. Not measured: one million cells while a run computes, on a quiet machine with a graphics card."
   },
   {
     "id": "F-1423",
@@ -15079,8 +15080,9 @@
     "deps": [
       "F-1412"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The default fan with n_up 20, n_chord 42, n_down 28, n_nose 6, n_core 3, n_span 42, n_gap 17, n_bl 6, first cell 3.54e-5 m, growth 1.1376 and n_side 56, 57, 58 and 59 is refused by offset_seam_settled with folded layers at r = 0.024 and 0.031 m, while n_side 40 is built. The cause of the fold is named, and either these four meshes are built with every angle at or below 70 degrees and a skewness of at most 4, behind an opt-in, or the message says which counts would be built. Every mesh that is built today keeps its bits."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The default fan with n_up 20, n_chord 42, n_down 28, n_nose 6, n_core 3, n_span 42, n_gap 17, n_bl 6, first cell 3.54e-5 m, growth 1.1376 and n_side 56, 57, 58 and 59 is refused by offset_seam_settled with folded layers at r = 0.024 and 0.031 m, while n_side 40 is built. The cause of the fold is named, and either these four meshes are built with every angle at or below 70 degrees and a skewness of at most 4, behind an opt-in, or the message says which counts would be built. Every mesh that is built today keeps its bits.",
+    "note": "ADR 1549, 2026-12-25, done: the fold came from the minimiser, not from the counts: the held cells at the blade are sound and a valid layer exists for every refused one. offset_seam_settled now starts such a layer again from one with fewer rows, whose rows are cut. The default 120 mm fan is built with n_side 56 to 59 at 514936 to 539716 cells, at most 57.5 degrees and skewness 2.08, and with every count refined at 704916 cells, 59.2 degrees and 2.84, in 128 to 219 s. No new key; eleven meshes that were built before keep their bits. The other two offset seams still refuse such counts. No flow was run."
   },
   {
     "id": "F-1431",
@@ -15121,5 +15123,25 @@
     ],
     "status": "todo",
     "acceptance": "The committed steady Spalart-Allmaras cases and SA-a15 of ADR 0760 with turbulence.sa.wall_switch = \"blend\" are run with sa.destruction = \"lagged\" and \"newton\"; iterations to the residual targets, runs that do not converge and the change of every reported force are tabled. Where both converge the forces agree within a limit registered before the run. The table ends in a recommendation to the maintainer on the default; the default itself is not changed by this item."
+  },
+  {
+    "id": "F-1435",
+    "title": "The field store says the unit of the pressure",
+    "phase": 8,
+    "deps": [
+      "F-1422"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run stores the pressure and the other fields whose unit its engine knows with that unit (kinematic or static pressure, turbulence quantities) in place of 'unknown', the values and the layout of the store stay as they are, a store written before still reads, and a legend, a probe and a sample show the unit."
+  },
+  {
+    "id": "F-1436",
+    "title": "a continued run with a non-equilibrium wall function or an outflow has the bits of the uninterrupted one",
+    "phase": 1,
+    "deps": [
+      "F-1317"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1553 on a channel of 160 cells, continued against uninterrupted after 1 step: k_epsilon with wall_function non_equilibrium 1.7e-4 (vent) and 1.96 (total-pressure inlet), outflow with k_omega_sst 0.36, outflow with a power law 0.12, each over the largest value of the field. After the maintainer's word on ADR 1553 question 1 these four cases, and mass_flow with a source patch and pressure_outlet with normal backflow and with prevent_reverse_flow, each with a turbulence model, continue with the bits of the uninterrupted run. An older file is continued as before, with a warning that names what it lacks. Uninterrupted runs keep their bits."
   }
 ]

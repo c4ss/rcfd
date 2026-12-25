@@ -97,6 +97,39 @@ export function cellValue(o: {
   };
 }
 
+/** F-1422: the value of a probe in a scene or at the end of its curve, as the engine read it from the store. */
+export function probeValue(o: {
+  run: string;
+  probe: string;
+  field: string;
+  shown: string;
+  value: number;
+  unit: string;
+  cell: number;
+  point: readonly number[];
+  snapshot: number;
+  of: number;
+  step: number;
+  time: number;
+}): NumberSource {
+  const file = `runs/${o.run}/fields/store.rts`;
+  return {
+    quantity: `${o.field} at ${o.probe}`,
+    shown: o.shown,
+    exact: String(o.value),
+    unit: { kind: 'engine', unit: o.unit, from: `${file} (the field’s unit)` },
+    run: o.run,
+    snapshot: { index: o.snapshot, of: o.of, step: o.step, time: o.time },
+    step: o.step,
+    file,
+    readBy: 'list_windows or sample_field (rcfd-mcp, read-only): the stored value of the cell that holds the place',
+    more: [
+      ['Cell', String(o.cell)],
+      ['Place', `${o.point.join(', ')} m`],
+    ],
+  };
+}
+
 /** A number of the run's status.json or its run list entry (steps, time, the solver's process, exit code). */
 export function statusValue(o: {
   run: string;
