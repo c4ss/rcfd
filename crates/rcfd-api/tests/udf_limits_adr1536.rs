@@ -333,18 +333,18 @@ fn c1_blocks_with_parameters_and_branch_tables_follow_the_standard() {
 
 /// The cost of one turn of each loop of `loops` under wasmi 1.1.0 (the control run of ADR 1536).
 const TODAY: [(&str, u64); 12] = [
-    ("count down", 0),
-    ("polynomial", 0),
-    ("sum of products in memory", 0),
-    ("br that moves 1000 values", 0),
-    ("br_if that moves 1000 values", 0),
-    ("call that passes 1000 values", 0),
-    ("64 empty calls", 0),
-    ("64 empty ifs", 0),
-    ("64 branches out of a block", 0),
-    ("64 branch tables", 0),
-    ("64 empty loops", 0),
-    ("table.fill of 10000", 0),
+    ("count down", 4),
+    ("polynomial", 6),
+    ("sum of products in memory", 10),
+    ("br that moves 1000 values", 129),
+    ("br_if that moves 1000 values", 130),
+    ("call that passes 1000 values", 7),
+    ("64 empty calls", 196),
+    ("64 empty ifs", 68),
+    ("64 branches out of a block", 68),
+    ("64 branch tables", 68),
+    ("64 empty loops", 68),
+    ("table.fill of 10000", 1257),
 ];
 
 /// Function items and the body of one turn; a turn may leave nothing on the stack.

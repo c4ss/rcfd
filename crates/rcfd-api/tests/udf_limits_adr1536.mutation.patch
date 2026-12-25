@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test udf_limits_adr1536 s1_
+diff --git a/crates/rcfd-api/src/udf.rs b/crates/rcfd-api/src/udf.rs
+index e92edd2d5..7e884cc38 100644
+--- a/crates/rcfd-api/src/udf.rs
++++ b/crates/rcfd-api/src/udf.rs
+@@ -156,7 +156,7 @@ impl Udf {
+             .wasm_multi_memory(false)
+             .wasm_tail_call(false)
+             .wasm_extended_const(false)
+-            .wasm_custom_page_sizes(false)
++            .wasm_custom_page_sizes(true)
+             .wasm_wide_arithmetic(false);
+         // Validated before it is translated (ADR 1536 D3): the translator of wasmi 2.0.6 panics in a build with debug
+         // assertions on an operator behind the end of a function. The arity is read from the validated bytes only.
