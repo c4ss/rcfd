@@ -1,0 +1,91 @@
+# ADR 1564: F-1083 registration: the blade of the rotor head as a solid mesh
+
+Status: **REGISTERED 2026-12-25, written before any code of F-1083 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the lead's task of 2026-12-25 (given as text) and under [the rules](../process/agent-rules.md), version 8. Branch `f1083-blade-solid-mesh`. Base: 0e80e54e9 (origin/main). The code of F-1102 is not needed: every solid case here has `[materials]`.
+
+Size (agent): done; 0; 0; 1; 420000
+
+Acceptance (docs/roadmap.json, F-1083): "Every limit not stated here is registered in the ADR before the run. A build step of ADR 0942's mesh-build tools builds the blade of bladed-rotor-mesh-build-tool from the same parameters as a solid mesh file in meshes/ with a root set, a wetted set and an element set per blade, which a solid case imports like any other mesh. Checks: the wetted set and the flow mesh's blade patch built from the same parameters coincide within a registered distance and CP005 raises nothing on the pair; the equivalence check, a solid case (static centrifugal and modal) on the built mesh and on the same mesh written out and re-imported with its sets give equal results within 1e-12; the blade's mass and inertia by inertia-from-solid-region equal the volume integral of the section tables within a registered mesh limit; the call writes through the workspace write rule with one journal line. The tools-list golden changes only by added entries or fields; that golden edit is additive and needs the maintainer's approval."
+
+## What is there
+
+- `build_mesh` with the solid families `box` and `fan_blade` (F-1097, ADR 1012): the write through the workspace rule, the journal line, the recipe, `verify`. All of it is reused.
+- `build_mesh` with the flow family `bladed_rotor_head` (F-1082, ADR 1489): the blade is the block of cells that `rcfd_mesh::rotor_head` leaves out of the rotor block. Its grid has nodes inside the blade too.
+- A solid case reads a native mesh file, `[mass_properties]` writes mass, centre and inertia of element sets, and `motions.<name>.inertia_from` takes the inertia from such a case (F-1068, F-1069).
+
+**`fan_blade` cannot be the solid of this head.** It makes curved sections of the two families of `SectionFamily`, which the maintainer's tests hold at two members (ADR 1489 amendment 3), with closed edges and its own spacing; its surface does not lie on the plate's patch. What is missing is only the mesh of the plate and its sets.
+
+## Design
+
+- **D1. Family** `bladed_rotor_blade` of `build_mesh`, a solid family with exactly the 24 parameters of `bladed_rotor_head`, their defaults and their refusals of name, type and value. One set of parameters thus gives both files. No new tool, no new argument, no change of a tool's text.
+- **D2. Mesh.** The cells left out of the flow mesh, as Hex8 elements on the grid's own nodes, turned for each blade by the same expression as the flow mesh. The two meshes then have the same coordinates to the last bit on the blade's surface. With `passage` there is one blade.
+- **D3. Sets.** Element sets `all`, `blade_1` to `blade_n`; node and surface sets `root` (the faces on the hub radius) and `wetted` (every other outer face: two sides, two ends, tip); node sets `all` and `tip`.
+- **D4. Refusals.** Those of the head up to the mesher (MG005 for an open surface among them), and an element with a corner Jacobian that is not positive, at `/params/twist`. The limits on the quality of the *flow* mesh are not applied to the solid.
+- **D5. Writing.** `build_solid` takes the built mesh instead of the family; the two old families go through the same lines and give the same bytes.
+
+## Read or tried beforehand
+
+A run with existing code only and no code of this item (gate branch, run 51843308209, box meshes 0.8 x 0.03 x 0.3 m of the default blade's size; it stopped at the first modal case) gave three facts used here:
+
+1. A Hex8 mesh written as `.msh` and read back has its nodes and element corners in another order. A static case then differs by rounding: 3e-14 in stretching, **2e-11 in bending**. So 1e-12 cannot be asked of a renumbered bending problem, whoever makes the mesh. The native file keeps the order.
+2. The modal analysis with `residual_test = "relative"` at 1e-10 did not converge on so thin a blade; `"backward"` is taken.
+3. The radial reaction of the centrifugal load is `m r_c w^2` to rounding (84780 N).
+
+CP005 (ADR 0941) is not in the code; F-1078, which adds it, is todo. Its rule is "the share of the wet area left unmapped by F-362's map above a registered limit". The check here computes that share with the map itself.
+
+## Arithmetic
+
+- A section has the area chord x thickness in the unrolled plane, so `V = integral of c t dr` and `I_z = rho integral of r^2 c t dr`. Chord and thickness / chord are linear between stations. Default blade: 0.0072 m^3. Head T: 0.0036 + 0.00253333 = 0.00613333 m^3.
+- The mesh replaces arcs by chords. For an angle `a` between neighbouring nodes the area falls by the factor `sin(a)/a` and the second moment by `sin(a)(2 + cos(a))/(3a)`. `a` is taken as the largest angle about the axis between two nodes of one element.
+- First flap frequencies of the default blade, clamped at the root, E 2e11, density 7850, Poisson's ratio 0: `f = (k^2/2 pi) t sqrt(E/(12 rho))/L^2` with k = 1.875104 and 4.694091 and L = 0.8: 38.22 Hz and 239.5 Hz. Shear and rotary inertia lower the first by about 0.1 %, twelve cells over the span raise it by less than 0.5 %; for the second about 1 % each. The first torsion mode lies near 215 to 240 Hz and is printed without a limit.
+
+## Checks
+
+`crates/rcfd-mcp/tests/build_bladed_rotor_blade_f1083.rs`, through the MCP server. Heads: **D** the defaults; **T** of ADR 1489 (`station_radius` [0.2, 0.6, 1.0], `chord` [0.3, 0.3, 0.2], `twist` [40, 30, 20], `thickness` [0.03, 0.03, 0.02]); **DP**, **TP** the same with `passage` true. Each row is run once, on Windows and on Linux.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A1 T: two files and one journal line `mesh_built`, nothing else changed; the sets of D3 and no other; `blade_1..3` disjoint and together `all`; `root` and `wetted` disjoint and together every outer face | as stated | acceptance | as stated | exact | code verification |
+| A2 `verify` of the file; the bytes in two projects | equal | ADR 1012 | equal | exact | code verification |
+| W1 D, T, TP: every wetted node to the nearest node of the flow file's patch `blade`, and back | `<= 1e-12` m, equal numbers of nodes | tolerances.md, only rounding | 0 | | code verification |
+| W2 the same pairs: every wetted face is a face of the patch with the same corners, and back | all | acceptance | all | exact | code verification |
+| W3 the same pairs: share of the patch's area whose face centre or corner F-362's bilinear map leaves farther than 1e-9 m from `wetted` | 0 | acceptance (CP005) | 0 | exact | code verification |
+| NW W1 between the solid of T and the flow mesh of T with every twist 1 degree larger | `>= 1e-4` m | negative control of W1; 1 degree at half a chord of 0.2 m is 1.7e-3 m | 1.7e-3 | 17 | code verification (negative control) |
+| V1 D, T: volume of each blade against the tables | `<= 1 - sin(a)/a` | first principles, above | 0.3 of it | 3 | solution verification |
+| V2 D, T: `I_z` of `all`, from `[mass_properties]` and from `inertia_from`, against the tables | `<= 1 - sin(a)(2 + cos(a))/(3a)` | first principles, above | 0.3 of it | 3 | solution verification |
+| V3 T with `n_chord` 16, `n_mid` 4, `n_span` 24: error of the volume over that of T | `<= 0.5` | first principles: second order gives 0.25 | 0.25 | 2 | solution verification |
+| E1 TP, `solid_run`: static under centrifugal load (50 rad/s) and five modes, on the built file and on a native file written from it by `native_mesh::write_file`: every number of the two reports, and mass and inertia | `<= 1e-12` relative | acceptance | 0 | | code verification |
+| E2 the same against the mesh as `.msh` text with named groups `blade_1`, `root`, `wetted`: the three sets as sets of positions; largest displacement, largest stress, reaction along the blade, five frequencies, mass and inertia | sets equal; `<= 1e-8` relative | tolerances.md, same problem by two routes (another elimination order); fact 1 | 2e-11 | 500 | code verification |
+| NE E1's comparison between TP and TP with thickness [0.03, 0.03, 0.021] | `>= 1e-3` | negative control of E1 | 1e-2 | 10 | code verification (negative control) |
+| F1 DP, incompatible Hex8, Poisson's ratio 0: first frequency against 38.22 Hz | `<= 2 %` | first principles, above | 0.5 % | 4 | solution verification |
+| F2 the same: the nearer of the second and third to 239.5 Hz | `<= 4 %` | first principles, above | 2 % | 2 | solution verification |
+| R refusals: `thickness` 0 (MG005), `n_blades` 0, `r_tip` above `r_interface`, a table of another length, an unknown parameter; an existing name (1004) | 6 of 6 at the parameter, nothing written | acceptance; D4 | 6 | exact | code verification |
+| S no new word in the case schema; the tools list and its golden | unchanged | acceptance | unchanged | exact | unchanged default output |
+| X the solid tests of F-1097 and the tests of F-1082 | 0 failed | D5 | 0 | exact | unchanged default output |
+| K0 `inspect_mesh_families_f1158` as it is | **expected to fail in `k0`**, see below | | 1 failed | | |
+| K1 a copy of it with the edit of question 1, not committed | 0 failed | question 1 | 0 | exact | code verification |
+
+**A miss that is known from reading.** `k0_the_families_built_are_every_build_family` asserts exactly 21 families and `f3` exactly 24 origins. A 22nd family fails it. The file is not edited here.
+
+## Mutations
+
+- MU1 `wetted` without the tip's faces: A1, W1 and W2. Committed as a patch; its test starts no other program, so it runs on Windows and on Linux.
+- MU2 the blades turned the other way for copies after the first: W1.
+- MU3 the root taken at the tip's layer: A1 or E2's root position. Read in the hosted run only.
+
+## Decision rule
+
+**done** when every row but K0 is met in its one run, MU1 to MU3 are caught, and the maintainer has allowed the edit of question 1. Until that answer K0 keeps the item partial.
+
+## Not covered
+
+A blade with a hub piece, fillet, bolt or shell; curved sections; the diagnostic CP005 itself (F-1078); a coupled run of the pair (F-1086); an element finer than the flow grid (more cells mean another flow mesh too, or a pair that no longer coincides node by node); a statement about stress accuracy; a measured case.
+
+## Sources
+
+ADR 0263, 0414, 0941, 0942, 1012, 1028, 1489, read in the repository; the beam formula is the Euler-Bernoulli cantilever, derived from first principles. No vendor code or documentation was used.
+
+## Open questions for the maintainer
+
+1. May `crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs` gain one solid build of `bladed_rotor_blade` and its counts rise by one (21 to 22 families, 24 to 25 origins)? Recommendation: yes, as for F-1082, F-1090, F-1093 and F-1096.
