@@ -144,3 +144,20 @@ Known when this was written: the steady chain, hosted run 51766858131, and nothi
 - The chain in time starts from `exit/s1` and the pressure it holds, the last passage that settled.
 - The part from runs in time is measured as registered for this case, by one full step of the passage (`exit/steady`), with the last steady room that ended, `body/0`, and the room in time **at the same profile**, that of `exit/6`: this is `t05/on`, not `time/0`.
 - With the rise of a steady exchange at rest unknown, the rest of the difference from 18.72 Pa is called plate and exchange together.
+
+## Amendment 3 (2026-12-25): fewer runs, each with the explanation it can exclude
+
+Asked for by the lead: one job at a time where the order allows it, first what separates the explanations, nothing long that excludes none, 50 machine hours as a ceiling and not a target. Written when these were known: `t1` was **not still** at 6 s (last second +0.98 Pa, range 1.78 Pa, going up and down by 2 Pa over seconds). `t05/on`, started from its end, was **not still** at 3 s (last second -3.01 Pa; it fell by about 3 Pa in the last 1.4 s and was near -3.45 Pa at its end). Both miss L1. No trend with the step is drawn from them. `t025/on` was cut after 1.4 s and `t025` was running; the level that they end at was not known. 7 machine hours were used. No limit is changed.
+
+| Run | What its result can exclude | Decision |
+|---|---|---|
+| `t025` from still air, `t025/on` from the low level | the same level (0.326 Pa): the start as a cause. Apart, both ended by the rule: that the step alone sets the level | first; both are under way |
+| `t05/back` | nothing more: if the two above are apart, two states are shown; if not, there is no upper level to start from | left out |
+| `t025/outer` | the outer iterations as the cause, but only if the step is one, that is if the two above end at one level that is not that of `rest/body` (-2.28 Pa) | only in that case |
+| `s1`, `s05`, `s025` as registered | little: they start from the end of `t1`, at the upper level, where `rest/scheme` was too. If they stay there, start and scheme cannot be told apart | left out; **L3 and L4 count as not met** |
+| `s05/low`, new: `linear_upwind`, 0.5 ms, from the end of `t05/on`, at most 5 s | stays low (within 0.326 Pa of the `upwind` run that goes on from the same state): that the scheme makes the 2.9 Pa. Leaves it and ends above: that the start alone makes it | once, after the exchange |
+| the exchange in time | no explanation; it is the number that the acceptance asks for | as registered, from the end of `t05/on`; in a chain with 0.5 ms |
+
+`exit/scheme` then takes `s05/low` less `t05/on` in place of `s025` less `t025/on`. `exit/step` stays: `t025` less `t05/on`. A run that did not end by the rule is given only with "not still" and its drift, also in these differences.
+
+If the forecast goes above 50 hours, the item stops with what there is.
