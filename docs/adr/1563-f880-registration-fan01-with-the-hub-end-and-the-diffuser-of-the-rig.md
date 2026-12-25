@@ -145,3 +145,28 @@ Found while writing the code; no number of the meshes or the flow is known yet.
 6. **Casing pressure at x = 90 mm**: the mean of the face values over the cut of the plane with the casing, weighted with the length of the cut. The pressure at the station inside run L is the mean of the two cells at each face there.
 7. **A gap in the duct** is refused by the generator itself, so MU2 shows as a refusal.
 8. **Convection of k and omega** is `upwind`, as in ADR 1546.
+
+## Addendum 1 (2026-12-25): stage 0, tests and meshes
+
+Hosted run 51848144193. G2, G3, G4, G6, G7 and the three mutations are as registered. G2: 1.1e-16 m. G3: 8.8e-15 for the cylinder and 2.4e-15 with the cone. G4: no difference at all, also at the old outlet.
+
+| Mesh | Cells | Angle [degrees] | Skewness | Aspect ratio | Gates |
+|---|---|---|---|---|---|
+| B-M1 | 128424 | 58.01 | 1.748 | 120.7 | met |
+| **B-M1y** | 231864 | 58.13 | **2.497** | 171.3 | **missed** |
+| B-M2 | 357446 | 57.30 | 0.778 | 139.6 | met |
+| H-M1 | 128424 | 58.01 | 0.306 | 120.7 | met |
+| L-M1 | 250924 | 58.01 | 1.748 | 120.7 | met |
+| A-M1 | 66084 | 53.98 | 0.502 | 189.1 | met |
+| A-M1y | 120644 | 58.11 | 1.357 | 231.9 | met |
+| A-M2 | 184770 | 55.91 | 0.462 | 189.3 | met |
+
+- **G1 is missed by B-M1y.** The cause is the block down to the shaft. The centroid of a cell of radial length `d` at the radius `r` lies `d^2 / (12 r)` outside the middle of its side faces, 0.3 mm for 10 mm at 30 mm, and with 40 cells to the seam its neighbours are only about 0.2 mm away. The shaft of r = 55 mm (H) has 0.306.
+- **G5 failed on one of its five passages**, the older `c_grid`: 17040 counted, 17033 built. The surplus of 7 is one cell per gap layer: the count that was there before takes two cells over the blade's trailing edge where the generator makes one. It is in the passage, not in the duct, and errs on the safe side of the cell cap. It is not changed here.
+- Twenty and ten iterations in two parts were made of A, B and L on M1, to try the runner: 0.24, 0.55 and 1.2 s per iteration. Their numbers mean nothing and decide nothing.
+
+## Amendment 2 (2026-12-25, before any registered flow run)
+
+1. **M1y has `n_shaft` 26** in place of 18. By the formula the skewness falls with the square of the length, to about 1.2. It is measured again; if it misses, no flow runs on it.
+2. **G5** compares the cells that the duct adds, counted and built, on the five passages, and the whole count on the meshes of the runs. The limit stays "equal".
+3. **Hours**: at the measured speed and 7000 iterations each, all eight runs together take at most 13 job hours.
