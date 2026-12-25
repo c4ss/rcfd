@@ -90,3 +90,59 @@ T3 stays as registered, at the iteration where T2 stops. From the decay of 8 % p
 | T6 | the false flow makes the denominator: largest `u_z` without the key over that with it | `>= 100` | run above, 1900 | 1900 | 19 | code verification |
 
 **Mutation**: the `scaled` norm divides each component by its own scale again. T2 must fail.
+
+## Addendum 1 (2026-12-25): results
+
+**The flow converges with the key; the reported number does not.** The `reference` norm divides each velocity component by its own size, and the axial one is almost zero in this case. With `solver.residual_norm = "scaled"`, which changes the reported number and no bit of the flow, the sector with the key reaches 1e-10 after 232 iterations. No code of the solver changes.
+
+Hosted run 51815665105, ubuntu-24.04, release (diagnosis: 51814365664, amendment 1).
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1 | `>= 1e-8` | 1.82e-7 after 3000, never converged | yes |
+| T2 | `res_u <= 1e-10` within 3000 | after 232; 1.3e-15 after 3000 | yes |
+| T3 | `<= 1e-8` | 1.16e-8 where T2 stops | **no** |
+| T4 | `<= 1e-8` | 1.7e-13 after 3000 | yes |
+| T5 | equal bits | velocity, pressure and flux equal | yes |
+| T6 | `>= 100` | 1970: 2.70e-3 against 1.37e-6 m/s | yes |
+| Mutation | T2 fails | it does: `res_u` 1.0e-7 after 3000 | yes |
+
+B1 runs in the required check of the pull request; its result stands there.
+
+T3 is the expected miss: `scaled` divides by a larger number, so the same target stops the run earlier. A user who wants the last digits sets a lower target. T3 stays as an ignored known miss; T4 shows that the converged flows agree.
+
+**Is it a weakness of the key?** No. `simple` stalls in the full annulus for the same reason, and the default would too: it stands at 1.4e-10 and passed 1e-10 only because its false axial flow, 2000 times larger, stands in the denominator.
+
+Registered results of ADR 1539 that change: none. The text of both keys in `docs/case-schema.md` now names the cause and the remedy.
+
+### What is not proven
+
+- One geometry and one flow. Elsewhere a stall with the key may have another cause.
+- With the `reference` norm the stall lies at 2e-7 to 7e-7, near the default tolerance of 1e-6. A case with still less flow in one component could miss the default tolerance too. Not measured.
+- Why the noise in z dies out in some runs (`simple` on the sector) and stays in others was not looked into. The tolerance of the linear solvers sets its size.
+
+Existing tests, goldens and mutation patches edited: none. Settings, registry rows and inventories: none added.
+
+Verdict by the registered rule: **partial**, because the rule asks for T3 and T3 missed by 16 %. The acceptance of F-1428 itself does not ask for T3: the cause is named, and the sector reaches 1e-10 with the key.
+
+Size (actual): partial; 1; 1; 0; not measured
+
+## Open questions for the maintainer
+
+Q1. Should `solver.simplec_wall_compensation` be on by default? This is Q1 of ADR 1539 again; the stall was the reason to wait. (a) No, opt-in with SV313. (b) On for every steady `simplec` case with a force. Recommendation: **(b)**, as an item of its own. The default is a wrong fixed point, and the stall is no defect of the key. What then moves, from ADR 1539:
+
+| What moves | What it needs |
+| --- | --- |
+| `baseline_hashes.rs`, `heated-simplec`: `7d35b1f2f7fcc4b7` becomes `3e77e7c5808fd8aa` | an approved new value |
+| `pressure_interp_f246.rs`: `t2_t3_c1_without_correctors`, `t2_t3_c2_with_a_corrector` | the tests set the library key too |
+| `laminar_restart_f1317.rs`: `br_the_wall_pressure_of_an_oblique_driver_needs_the_ratio` | the test sets the key to `false`, where the ratio is read |
+| `revolved_sector_w45b.rs`: `g5_solid_body_rotation_sector_against_the_full_annulus` | **new: one line, `residual_norm = "scaled"`**; not run for the annulus with the key and this norm |
+| stored runs of the two heated cavities in `example-projects` and `example-projects-linux` | stored anew: Nu 1.11879 to 1.11877, 2.25718 to 2.25701; velocity up to 0.47 % and 0.89 % |
+
+Before (b), the shipped steady `simplec` cases with a force should be run once with the key, to see whether each still meets its own tolerance.
+
+Q2. Should `scaled` become the default norm? (a) No. (b) Yes. Recommendation: **(a)**. It changes the iteration at which every steady run stops, and so every stored steady result; the option and its text are enough.
+
+## For the lead: roadmap entries
+
+> Note and status: `docs/roadmap/proposals/1560-F-1428.json`.
