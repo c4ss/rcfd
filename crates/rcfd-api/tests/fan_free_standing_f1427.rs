@@ -6,7 +6,7 @@
 //! `fan_room_jets_f1374.rs` (ADR 1465).
 //! The flow runs are one ignored test, `run_fan_free_standing`, that reads the environment:
 //!
-//! `F1427_TRACK` (`time`, `rest`, `scheme`, `more`, `low`, `fixed`, `steady`, `exchange`, `extra`, `last`), `F1427_START` (folder with `last.json` and `exit-6` of
+//! `F1427_TRACK` (`time`, `rest`, `scheme`, `more`, `low`, `fixed`, `steady`, `exchange`, `extra`), `F1427_START` (folder with `last.json` and `exit-6` of
 //! the chain of ADR 1435), `F1427_OUT` (folder with what the tracks made so far; a run that the time cut goes on from there),
 //! `F1427_MINUTES`, `F1427_MOST` (steps or iterations of a smoke run).
 use rcfd_api::case::Case;
@@ -1417,26 +1417,54 @@ fn exchange_track(s: &Setup) -> Option<()> {
     Some(())
 }
 
-/// The passage brought to rest against one answer, the mean of `t05-more` (ADR 1548, amendment 4).
+/// The passage brought to rest against one answer of the room, for five answers (ADR 1548, amendment 5), and the number for the designer.
 fn fixed_track(s: &Setup) -> Option<()> {
-    if s.done("fixed").is_some() {
-        return Some(());
-    }
     let last = s.last();
-    let room = s.done("t05-more").expect("t05-more comes first");
-    let start = First {
-        r: list(&last["r"]),
-        held: list(&last["held"]),
-        exit: read(&s.start.join(format!("exit-{START}.json"))),
-        exit_file: s.start.join(format!("exit-{START}.rcfd")),
-        room: room.clone(),
-    };
-    let done = s.chain(["exit-f", "fixed-"], start, &mut |_, _, _| {
-        let mut same = room.clone();
-        same["verdict"] = json!("the same answer");
-        Some(same)
-    })?;
-    s.write("fixed", &done);
+    let mut rise = vec![];
+    for (name, room) in [
+        ("quiet", "rest-body"),
+        ("mean", "t025"),
+        ("low", "t05-on"),
+        ("high", "t05-more"),
+        ("steady", "body-s0"),
+    ] {
+        let tag = format!("fixed-{name}");
+        if s.done(&tag).is_none() {
+            let room = s.done(room).unwrap_or_else(|| panic!("{room} comes first"));
+            let start = First {
+                r: list(&last["r"]),
+                held: list(&last["held"]),
+                exit: read(&s.start.join(format!("exit-{START}.json"))),
+                exit_file: s.start.join(format!("exit-{START}.rcfd")),
+                room: room.clone(),
+            };
+            let done = s.chain([&format!("exit-{name}-"), &format!("{tag}-")], start, &mut |_, _, _| {
+                let mut same = room.clone();
+                same["verdict"] = json!("the same answer");
+                // a run in time has no iterations to swing in, and this one is not made again
+                same["steady"] = json!(false);
+                same["forward"] = json!(room["forward"].as_f64().or(room["mean"][2].as_f64()));
+                Some(same)
+            })?;
+            s.write(&tag, &done);
+        }
+        let done = s.done(&tag).unwrap();
+        let of = |k: usize| done["rise"][k].as_f64().unwrap();
+        println!(
+            "SHIFT {name}: {} after round {}, rise {:.4} Pa, torque {:.5e} N m",
+            done["how"],
+            done["round"],
+            of(0),
+            of(1)
+        );
+        rise.push(of(0));
+    }
+    let number = 0.5 * (rise[0] + rise[1]);
+    let far = rise[..4].iter().map(|r| (r - number).abs()).fold(0.0, f64::max);
+    println!(
+        "ANSWER rise {number:.4} Pa; farthest room in time {far:.4} Pa away; in time less steady {:+.4} Pa",
+        number - rise[4]
+    );
     Some(())
 }
 
@@ -1474,64 +1502,6 @@ fn extra_track(s: &Setup) -> Option<()> {
         };
         make("t025-outer", time, "t05-on", 1.0)?;
     }
-    Some(())
-}
-
-/// The passage with the pressure of the exchange in time at rest and what another step, another scheme, or a steady room adds to it.
-fn last_track(s: &Setup) -> Option<()> {
-    let get = |t: &str| s.done(t).unwrap_or_else(|| panic!("{t} comes first"));
-    let steady = get("steady");
-    // ADR 1548, amendment 4: the exchange in time, or the passage at rest against one answer
-    let (name, chain) = match s.done("exchange") {
-        Some(c) if c["how"] == "at rest" => ("exit-t", c),
-        _ => ("exit-f", get("fixed")),
-    };
-    println!("LAST from {name}{}", chain["round"]);
-    let (r, held) = (list(&chain["r"]), list(&chain["held"]));
-    let base = list(&chain["rise"]);
-    let from = s.file(&format!("{name}{}", chain["round"]), "rcfd");
-    let mut sum = 0.0;
-    let mut shifts = vec![
-        ("exit-step", "t025".to_string(), "t05-more".to_string()),
-        ("exit-scheme", "s05-low".into(), "t05-more".into()),
-    ];
-    if steady["how"] != "at rest" {
-        // ADR 1548, amendment 2: the last steady room that ended, and the room in time at its profile
-        let round = steady["round"].as_u64().unwrap();
-        let pair = if steady["how"] == "a room diverged" {
-            assert_eq!(round, 1, "no room in time has the profile of a later round");
-            ("body-s0".to_string(), "t05-more".to_string())
-        } else {
-            (format!("body-s{round}"), "time-0".to_string())
-        };
-        shifts.push(("exit-steady", pair.0, pair.1));
-    }
-    for (tag, a, b) in shifts {
-        let (pa, pb) = (plane_of(&get(&a)), plane_of(&get(&b)));
-        let with: Vec<f64> = r
-            .iter()
-            .zip(&held)
-            .map(|(r, h)| h + at(&pa.r, &pa.p, *r) - at(&pb.r, &pb.p, *r))
-            .collect();
-        let with = s.gently(&held, with);
-        let run = s.steady(tag, passage_case(), Some(&from), Some((&r, &with)))?;
-        let now = into_room(&run);
-        println!(
-            "SHIFT {tag} ({a} less {b}): rise {:+.4} Pa, torque {:+.3} %",
-            now[0] - base[0],
-            100.0 * (now[1] / base[1] - 1.0)
-        );
-        if tag != "exit-steady" {
-            sum += (now[0] - base[0]).abs();
-        }
-    }
-    println!(
-        "ANSWER rise {:.4} Pa in time ({}), {:.4} Pa steady ({}); step and scheme together {sum:.4} Pa",
-        base[0],
-        chain["how"],
-        steady["rise"][0].as_f64().unwrap(),
-        steady["how"]
-    );
     Some(())
 }
 
@@ -1596,7 +1566,6 @@ fn run_fan_free_standing() {
         "steady" => steady_track(&s),
         "exchange" => exchange_track(&s),
         "extra" => extra_track(&s),
-        "last" => last_track(&s),
         t => panic!("unknown track {t}"),
     };
     println!(
