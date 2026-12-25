@@ -1599,6 +1599,15 @@ pub struct Simulation {
 impl Simulation {
     /// Build mesh, fields and solver from a validated case.
     pub fn new(case: &Case) -> std::result::Result<Self, Vec<Diagnostic>> {
+        // F-404, ADR 0307 D5 (decision N3 of ADR 0290): a coupled case is not run without its solid
+        if crate::solid_coupled::present(case) {
+            let mut errs = diag(
+                "solid",
+                "a case with [solid] is coupled with a solid case: run it with rcfd_api::solid_coupled::run_coupled_file, it is not run as a flow case",
+            );
+            errs.extend(crate::solid_coupled::check(case));
+            return Err(errs);
+        }
         // F-444, ADR 0380 D1: a co-simulation fluid participant is hosted by `rcfd serve --cosim`, not run
         if crate::cosim_case::present(case) {
             return Err(diag(

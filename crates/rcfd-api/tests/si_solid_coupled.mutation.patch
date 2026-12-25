@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test si_solid_coupled a1_a2_a3_ratio_4_with_aitken
+diff --git a/crates/rcfd-api/src/solid_coupled.rs b/crates/rcfd-api/src/solid_coupled.rs
+index 67d740acb..8b9807c77 100644
+--- a/crates/rcfd-api/src/solid_coupled.rs
++++ b/crates/rcfd-api/src/solid_coupled.rs
+@@ -326,7 +326,7 @@ fn release(
+         SolidAnalysis::Modal(_) => StaticOptions::default(),
+     };
+     let table =
+-        LoadTable::new(vec![(0.0, 1.0), (dt, 0.0), ((steps + 1) as f64 * dt, 0.0)]).map_err(|e| e.to_string())?;
++        LoadTable::new(vec![(0.0, 1.0), (dt, 1.0), ((steps + 1) as f64 * dt, 0.0)]).map_err(|e| e.to_string())?;
+     *load = LoadHistory::model_loads(&setup.model, table).map_err(|e| e.to_string())?;
+     *u0 = solve_static(&setup.model, &options)
+         .map_err(|e| e.to_string())?
