@@ -637,6 +637,41 @@ fn a4_refusals_name_the_key_and_the_line() {
     assert!(bad == 0 && named && ordinary && hosted && good == Ok(3));
 }
 
+/// A8 (ADR 0307 addendum 2): `[solid]` is a part of the feature `cosim`. It is switched on with it, goes with it, and a
+/// `[solid]` left alone is named where a flow case is validated.
+#[test]
+fn a8_the_table_goes_with_the_feature_cosim() {
+    use rcfd_api::feature_toggle::{apply, document, off_form, plan_on};
+    let reg = rcfd_api::features::FeatureRegistry::builtin();
+    let f = reg.feature("cosim").unwrap();
+    let c = Piston::new(4.0, false, 2);
+    let whole = flow_text(&c, SOLID);
+    let text = &whole[..whole.find("[cosim]").unwrap()];
+    let settings = |t: &str| Case::parse_toml(t).unwrap().tree.to_json();
+    let regions = serde_json::json!({"cosim.patch": "xmin"});
+    let params = serde_json::json!({
+        "cosim.smoothing_method": "channel", "solid.case": "bar.toml", "solid.surface_set": "xmax",
+    });
+    let raw = document(text, false).unwrap();
+    let plan = plan_on(f, &settings(text), &raw, &regions, params.as_object().unwrap())
+        .unwrap_or_else(|r| panic!("{}: {}", r.path, r.message));
+    let (on, doc) = apply(text, false, &plan).unwrap();
+    let written = doc["cosim"]["patch"] == "xmin" && doc["solid"]["case"] == "bar.toml";
+    println!("A8 on writes both tables: {}", met(written));
+    let (off, doc) = off_form(&on, false, f, &settings(&on)).unwrap();
+    let gone = doc == raw && !off.contains("[cosim]") && !off.contains("[solid]");
+    println!("A8 off takes both out and leaves the rest: {}", met(gone));
+    // by hand: the case that [solid] alone makes is refused, and the message names what is missing
+    let alone = whole.replace("[cosim]\npatch = \"xmin\"\nsmoothing_method = \"channel\"\n", "");
+    let errs = Simulation::new(&Case::parse_toml(&alone).unwrap())
+        .err()
+        .unwrap_or_default();
+    let named =
+        errs.iter().all(|e| e.path == "solid") && errs.iter().any(|e| e.message.contains("needs the table [cosim]"));
+    println!("A8 [solid] alone: {errs:?}: {}", met(named));
+    assert!(written && gone && named);
+}
+
 #[test]
 fn a6_a_case_without_the_table_does_not_hold_it() {
     let case = Case::new();
