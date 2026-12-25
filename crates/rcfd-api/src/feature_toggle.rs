@@ -531,6 +531,12 @@ fn removed(f: &Feature, settings: &Value) -> Vec<String> {
             .into_iter()
             .map(|n| format!("{}.{n}", f.switch.path))
             .collect(),
+        // a settings table beside the switch's means nothing without it ([solid] beside [cosim], ADR 0307) and goes with it
+        (Off::Absent, _) => {
+            let inside = |t: &String| *t == f.switch.path || t.starts_with(&format!("{}.", f.switch.path));
+            let beside = f.settings.iter().filter(|t| !inside(t)).cloned();
+            std::iter::once(f.switch.path.clone()).chain(beside).collect()
+        }
         _ => vec![f.switch.path.clone()],
     }
 }

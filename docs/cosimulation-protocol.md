@@ -2,9 +2,9 @@
 
 rcfd can exchange the displacement of a wall and the fluid force on it with a structural solver, step by step, and iterate
 the two to agreement within each time step. Status: a library interface (`rcfd_fv::cosim`) whose calls can also be sent
-over the solver service (`rcfd_api::cosim_service`, below), so a participant can run in another process. There is no case
-key and no command-line or MCP tool yet, and the only structural participant in the repository is a mock (a wall of sprung
-nodes). The decision records and the measured checks are in
+over the solver service (`rcfd_api::cosim_service`, below), so a participant can run in another process. A flow
+case can name a wall as the fluid participant (`[cosim]`) and a solid case as the structure (`[solid]`, a library entry); the
+coupled run has no command and no MCP tool yet. The decision records and the measured checks are in
 `docs/adr/0256-f139-registration-cosimulation-participant.md` (the protocol) and
 `docs/adr/0345-f360-registration-cosimulation-over-the-service.md` (the transport).
 
@@ -211,6 +211,12 @@ keys are listed in [case-schema.md](case-schema.md). Without the table nothing c
 In a program the same is `rcfd_api::cosim_case::host(&service, &case)`, or `fluid_from_case(&case)` for the participant
 in-process. On the model problem of ADR 0256 the participant served this way, driven by the mock structure in a third
 process, gives the displacements of the in-process run bit for bit over 650 steps.
+
+**With a solid case** (F-404, ADR 0307). The table `[solid]` beside `[cosim]` names a solid case file and its surface set;
+`rcfd_api::solid_coupled::run_coupled_file(path)` builds both participants in this process and runs `coupled_step` over the
+steps of the solid case's `[transient]`. It returns the displacement of the interface nodes after every step and a report with
+the time, the iterations and the residuals of every step. Such a case is not hosted for another structure. Keys:
+[case-schema.md](case-schema.md#a-flow-case-coupled-with-a-solid-case-solid-f-404-adr-0307).
 
 **Driving.** `rcfd_api::cosim_service::RemoteStructure` and `RemoteFluid` implement the traits `Structure` and `Fluid` by
 sending each call as one request, so the coupler is the same `cosim::coupled_step`, with one or both participants remote:

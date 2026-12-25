@@ -81,6 +81,7 @@ pub mod service;
 pub mod session_journal;
 pub mod sim;
 pub mod solid_case;
+pub mod solid_coupled;
 pub mod solid_parallel;
 pub mod sources;
 mod sponge_opts;
