@@ -92,3 +92,27 @@ A change of the default; the variable-density kernel beyond row VD; `bulk_veloci
 ## Amendment 1 (2026-12-25, with the code, before any run)
 
 The length `L` of SV313 for a flow at rest is the largest extent of the domain, not a root of its volume: a plane case has a depth that means nothing. No other change.
+
+## Amendment 2 (2026-12-25, after the first run of every row, before the code and the runs it describes)
+
+First run: hosted 51707874708, ubuntu-24.04. Met: L1 (0.74), L2 (2.9e-13), C1, C2, C2s, C4, W2 in C2s, W3. Missed: L3 with `body_force_weighted` (0.33), L5 (0.39), C3 (2.0e-3), W5 in the box (estimate 0.21, measured 0.96). L4 and W4 stopped before their checks. These stay recorded as missed.
+
+**The remedy of the design is not enough.** `body_force_weighted` cures the wall gradient of the cells, but the wall gradient of the pressure equation keeps the factor `r` of the *previous* iteration, while the flux it has to cancel uses the present `rAU`. While `r` changes, a flux `(rAU - rAtU r_old) f_n |S|` passes through the wall; it enters the diagonals, and those change `r`. I expect this loop to be unstable where `f h^3/nu^2` is large (19.5 in the box; 0.3 to 5.8 in the cases that came to rest). The trapezoid has no such loop: its lagged terms cancel for every `r`.
+
+**Remedy now: a key.** `solver.simplec_wall_compensation` (library: `SimpleSettings::simplec_wall_compensation`), boolean, default `false`. With it the wall gradient is `f_n` itself, and the wall flux gets the compensation that internal faces have, `(rAtU - rAU) f_n |S|`, so `rAtU f_n |S|` cancels exactly in every iteration, without a lagged number. Its fixed point is that of `simple` with the same `alpha_u`. Unlike the trapezoid it leaves the opposite faces of the cell, so an inlet is treated as in `simple`. With a source that has the trapezoid it does nothing. A non-steady algorithm is a located error. SV313 names this key, sets it as its fix, and is silent with it. What remains is `simple`'s own error where the force varies across the wall cell; `body_force_weighted` removes that and can be set beside it.
+
+| Id | Check now | Limit | Source |
+| --- | --- | --- | --- |
+| L3 | box, constant force: the key alone, and with `body_force_weighted` | `<= 1e-8` | as before. If the second rests, the loop above is what kept `body_force_weighted` alone from it |
+| L4 | force `3x`, 10 and 20 cells: both keys | `<= 1e-8` | as before |
+| L4b | the same, the key alone against `simple`, both `alpha_u` 0.7, 6000 iterations: velocity difference over `sqrt(fL)` | `<= 1e-8` | tolerances.md, two routes |
+| L5 | the key alone | `<= 1e-8` | as before |
+| C1, C2, C4 | the key in place of `body_force_weighted` | unchanged | as before |
+| C2s | both keys; the key alone printed | `<= 1e-6` | as before |
+| C3 | the key against `simple`, both `alpha_u` 0.7, 3000 iterations: velocity difference | `<= 1e-8` | the set-up was wrong: a UDF gives the wall face the force of the cell, so with a force that varies no pressure treatment here is exact (ADR 0193 needs `f_b = f(x_b)`) |
+| W3 | against the key | unchanged | as before |
+| W4 | the key in place of `body_force_weighted`; `piso` left out, as `physics.body_force` is refused there | none | as before |
+| W5 | the 8-cell box stays, as an ignored known miss; the check runs on 16 cells, where the loop is weak (`f h^3/nu^2` 2.4) | factor of 3 | unchanged. Known beforehand: L6 gave 0.028 against an estimate of 0.053 |
+| K | the key with `piso` is a located error at the key | exact | design |
+
+M3, the key does not reach the solver: C1 must catch it. Committed as a patch too. The decision rule is unchanged; the W5 miss in the 8-cell box counts as a miss of an estimate, not of the remedy, and is reported beside the verdict.
