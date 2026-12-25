@@ -1437,7 +1437,7 @@
     {"id":"case:solver.pseudo_factor","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.pseudo_mode","kind":"case_key","source":"settings.schema","type":"string","enum":["off","auto","local","physical"]},
     {"id":"case:solver.pseudo_scale_max","kind":"case_key","source":"settings.schema","type":"number"},
-    {"id":"case:solver.residual_norm","kind":"case_key","source":"settings.schema","type":"string","enum":["reference","backward","scaled"]},
+    {"id":"case:solver.residual_norm","kind":"case_key","source":"settings.schema","type":"string","enum":["reference","backward","scaled","balance"]},
     {"id":"case:solver.rhie_chow.step_consistent","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_boundary_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_non_orthogonal_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
