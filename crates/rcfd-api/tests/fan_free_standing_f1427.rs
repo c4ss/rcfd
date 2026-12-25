@@ -6,7 +6,7 @@
 //! `fan_room_jets_f1374.rs` (ADR 1465).
 //! The flow runs are one ignored test, `run_fan_free_standing`, that reads the environment:
 //!
-//! `F1427_TRACK` (`time`, `rest`, `scheme`, `steady`, `exchange`, `extra`, `last`), `F1427_START` (folder with `last.json` and `exit-6` of
+//! `F1427_TRACK` (`time`, `rest`, `scheme`, `low`, `steady`, `exchange`, `extra`, `last`), `F1427_START` (folder with `last.json` and `exit-6` of
 //! the chain of ADR 1435), `F1427_OUT` (folder with what the tracks made so far; a run that the time cut goes on from there),
 //! `F1427_MINUTES`, `F1427_MOST` (steps or iterations of a smoke run).
 use rcfd_api::case::Case;
@@ -1408,7 +1408,10 @@ fn exchange_track(s: &Setup) -> Option<()> {
     Some(())
 }
 
-/// The runs that need the others: `t05-back` and `t025-outer` where they are asked for, and which cause it is.
+/// Mean pressure of the jet of `rest/body` [Pa] (ADR 1465): 0.5 ms from still air, it repeats.
+const REST_BODY: f64 = -2.2808;
+
+/// Which cause it is, and `t025-outer` where it is asked for.
 fn extra_track(s: &Setup) -> Option<()> {
     let [on05, on025, rest025] =
         ["t05-on", "t025-on", "t025"].map(|t| s.done(t).unwrap_or_else(|| panic!("{t} first")));
@@ -1430,10 +1433,9 @@ fn extra_track(s: &Setup) -> Option<()> {
             &profile,
         )
     };
-    if (c - b).abs() > REST || s.most.is_some() {
-        make("t05-back", upwind(5e-4), "t025", 3.0)?;
-    }
-    if (b - a).abs() > REST || s.most.is_some() {
+    // ADR 1548, amendment 3: only if the two runs with 0.25 ms end at one level, and it is not that of `rest/body` of ADR 1465
+    let one_level = (c - b).abs() <= REST && (b - REST_BODY).abs() > REST;
+    if one_level || s.most.is_some() {
         let time = Time {
             outer: 6,
             ..upwind(2.5e-4)
@@ -1458,7 +1460,7 @@ fn last_track(s: &Setup) -> Option<()> {
     let mut sum = 0.0;
     let mut shifts = vec![
         ("exit-step", "t025".to_string(), own.to_string()),
-        ("exit-scheme", "s025".into(), "t025-on".into()),
+        ("exit-scheme", "s05-low".into(), "t05-on".into()),
     ];
     if steady["how"] != "at rest" {
         // ADR 1548, amendment 2: the last steady room that ended, and the room in time at its profile
@@ -1553,6 +1555,8 @@ fn run_fan_free_standing() {
                 ("s025", second_order(2.5e-4), Some("s05"), 4.0),
             ],
         ),
+        // ADR 1548, amendment 3: in place of `scheme`
+        "low" => row_track(&s, &[("s05-low", second_order(5e-4), Some("t05-on"), 5.0)]),
         "steady" => steady_track(&s),
         "exchange" => exchange_track(&s),
         "extra" => extra_track(&s),
