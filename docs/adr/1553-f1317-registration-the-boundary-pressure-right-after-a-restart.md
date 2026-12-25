@@ -57,3 +57,13 @@ Tests: `crates/rcfd-api/tests/restart_boundary_pressure_f1317.rs`. Runs: one hos
 ## Not covered
 
 A restart onto another mesh, `interpolate_from`, a steady file that starts a transient run: there the conditions start from the initial field, and the first iteration blends them in. That is a start, not a continuation.
+
+## Amendment 1 (2026-12-25, after the first run, before the code and the run it describes)
+
+First run: hosted 51778634249, ubuntu-24.04, code of commit 3b1404460. Met: P1, P3, B1 for the cases of P1, B2, the mutation. **P2 missed**: `opening` 5.06e-2 against 1e-8, the same number with and without D1; its other two cases were not reached. This stays recorded.
+
+**Cause.** ADR 1395 restores the velocity of such a patch as a *fixed* velocity. The pressure of a boundary with a fixed normal velocity is taken from the cell, whatever the condition of `p` says (`pressure_bc`). So the patch shows the cell pressure until the first `refresh`. It concerns `opening` and `backflow_pressure = "total"` only, the patches with a `.u` section.
+
+**D3.** For these patches the velocity condition of `refresh`, from the restored fields, takes the place of the fixed one, but only if it gives the held face velocities bit for bit. Then nothing that reads the velocity sees a difference. Where one face differs (it turned from inflow to outflow in the last iteration) the fixed velocity stays and the patch shows the cell pressure, as now.
+
+P2 and B1 run again with unchanged limits. The files, the other rows and the decision rule are unchanged, except that a second miss of P2 makes the outcome partial.
