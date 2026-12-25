@@ -45,7 +45,7 @@ import { entriesOf, type Names } from './listing.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
-import { WINDOW_ENTRY, type SceneWindow, type SceneWindows } from '../../shared/windows.js';
+import { shownRuns, WINDOW_ENTRY, type SceneWindow, type SceneWindows } from '../../shared/windows.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
 export const MAX_PAGES = 20;
@@ -378,11 +378,14 @@ export class ProjectSession {
     const server = this.server;
     try {
       const fresh: ChangeEntry[] = [];
+      // F-1422: the runs that have stored more fields
+      const grown = new Set<string>();
       let dropped = 0;
       for (let i = 0; i < 10; i++) {
         const r = (await server.call('read_feed', { since: this.cursor, limit: 200 })) as Record<string, unknown>;
         const seen = this.deps.now();
         for (const e of (r['entries'] as unknown[] | undefined) ?? []) fresh.push(changeEntry(e, seen));
+        for (const run of (r['grown'] as string[] | undefined) ?? []) grown.add(run);
         dropped += num(r['dropped']);
         // `next` is the number of the last entry returned (null when none); `cursor` the feed's latest
         const next = r['next'];
@@ -397,6 +400,11 @@ export class ProjectSession {
       }
       if (server !== this.server || this.closed) return;
       if (!this.view.liveness.live) this.set({ liveness: { live: true, since: this.deps.now() } });
+      // F-1422 (ADR 1543 D5): an open window shows a run that has stored more, or whose state has changed
+      for (const e of fresh) if (e.kind === 'run_state' && e.run) grown.add(e.run);
+      const shown = shownRuns(this.view.sceneWindows?.windows ?? []);
+      const more = [...grown].some((run) => shown.has(run));
+      if (more && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) await this.readWindows();
       if (fresh.length > 0 || dropped > 0) {
         // F-976 (ADR 0805): a view shown by a client is read first, so the canvas does not wait for the lists
         // F-979 (ADR 0807 D3): and again when a setting panel's case changed, so the value comes with its change
@@ -502,11 +510,26 @@ export class ProjectSession {
     try {
       const r = (await server.call('list_windows')) as Record<string, unknown>;
       if (this.closed || server !== this.server) return;
-      const windows = Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [];
+      const windows = await this.readCurves(server, Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : []);
+      if (this.closed || server !== this.server) return;
       this.set({ sceneWindows: { windows, raised, error: null } });
     } catch (e) {
       if (!this.closed && server === this.server) this.set({ sceneWindows: { windows: before?.windows ?? [], raised, error: message(e) } });
     }
+  }
+
+  /**
+   * F-1422 (ADR 1543 D5): the windows with the histories of the probes that the open windows of curves show. The probes of
+   * the scene are those of the same answer, so that a mark and the end of its curve are of one snapshot.
+   */
+  private async readCurves(server: ProjectServerLike, windows: SceneWindow[]): Promise<SceneWindow[]> {
+    const probes = new Map<string, SceneWindow['probes']>();
+    for (const w of windows) {
+      if (!w.open || !w.curve || probes.has(w.curve.of)) continue;
+      const r = (await server.call('sample_field', { window: w.curve.of, history: true, max_points: 2000 })) as { probes?: SceneWindow['probes'] };
+      probes.set(w.curve.of, r.probes ?? {});
+    }
+    return probes.size === 0 ? windows : windows.map((w) => ({ ...w, ...(probes.has(w.name) ? { probes: probes.get(w.name) } : {}), ...(w.open && w.curve ? { curves: probes.get(w.curve.of) } : {}) }));
   }
 
   /** Reads the lists again (coalesced: a request during a read makes one more read after it). */
