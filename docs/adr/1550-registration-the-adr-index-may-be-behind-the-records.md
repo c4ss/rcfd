@@ -87,3 +87,40 @@ as wrong (M1 catches it).
 ## Decision rule
 
 Done when every row is met on the hosted run of the pull request. Partial when one is missed.
+
+## Addendum 1: results (2026-12-25)
+
+Runs 51768976640 (`ci.yml`) and 51768976695 (`pr-check.yml`) of pull request 1347, on commit b7705eafb.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | the brief and this file alone | commit c93db7e0a holds these two files | yes |
+| M1 | no conflict, exit 0, a NOTE naming the records | as stated on both branches and after both merges | yes |
+| M2 | the second merge conflicts in the index | it does, and in no other file | yes |
+| M3 | no conflict, exit 0, no NOTE after `--write` | as stated | yes |
+| B1 | exit 0 and a NOTE | 6 of 6 kinds | yes |
+| W1 | exit 1 and a FAIL line naming the index | 12 of 12 kinds, and the missing index | yes |
+| P1 | exit 1 as before | 1 | yes |
+| H1 | behind, not wrong | both behind with 0 wrong lines; the other 16 merges on main current | yes |
+| Q1 | pass; none refused; no failure | 682 tests OK, 11 skipped; every patch applies; 0 failures, with a NOTE that this record has no row | yes |
+
+Both mutations were caught (6 of 6 in the job, with the four older ones of the script). For H1 the sentence that this change adds
+to the page's head was first put into the old pages.
+
+Deviation: the first self-test job hung ten minutes in `git fetch`, before any test, and was cancelled by its time limit. That
+job alone was started again and passed; its commit was the same.
+
+Not covered:
+
+- A title, status word or date changed on main while a roadmap pull request writes the old one into a new row: main is then
+  red, and truthfully so. It happened 0 times in 17 changed records.
+- `docs/reference-data.md`, made from one fragment per item, was in conflict in 2 of the 57 merges. It is compared as before.
+- How long the index may stay behind has no limit; the NOTE is the only reminder.
+- The two Studio files: a proposal with the lead. Replayed without their counts and with one name per line, the 13 merges
+  that conflicted in one of them would leave 1 conflict, in the rows of the inventory.
+
+Size (actual): done; 0; 0; 1; 26995. Decision: done, by the registered rule.
+
+### For the lead: roadmap entries
+
+> No item belongs to this record, so there is no proposal file. A pull request with a new record leaves docs/adr/index.md alone; the roadmap step writes it.
