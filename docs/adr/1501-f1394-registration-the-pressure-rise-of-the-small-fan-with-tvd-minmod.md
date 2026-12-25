@@ -163,3 +163,85 @@ So one run is added: **`K/Tj`**, mesh K, `tvd_minmod`, from the last state of `B
 If it keeps the jet, K has two ends too. If it goes to the flow that fills the duct, K keeps that flow from every start tried. Neither changes the outcome of the table, which B has settled: no fourth mesh.
 
 **Tests.** From 2026-12-24 on no test runs on the lead's machine. Nothing of this item was cut off by that. P1 to P3 ran there before, and run hosted again with the committed code; MU4 and the reading of all fields run hosted only.
+
+## Addendum 1 (2026-12-25): results; the run `K/Tj` is still open
+
+**Decision by the registered rule: partial**, because W3 and W4, two checks of the way the sections are evaluated, are missed. Every clause of the task is answered. `K/Tj` (amendment 4) runs as hosted run 51772426518 and comes as a second addendum; the outcome does not depend on it.
+
+**The answer.** The pressure rise does not converge, and not because of a slow error of the mesh. Behind the blade the air has two flows: it **fills the duct** (static rise 22 to 26 Pa) or runs as a **jet at the hub** (16 to 17 Pa). On mesh B with `tvd_minmod` both stand on the same mesh, and the start decides. On the finest mesh K the flow that fills the duct never comes to rest: the static rise swings by 3.7 Pa.
+
+Hosted run 51567805102, the program of ADR 1427, each run made once, 40 hours of computation.
+
+| Run | Start | Verdict | Torque [N m] | Total [Pa] | Static [Pa] | Efficiency | Backflow | False part | y+ |
+|---|---|---|---|---|---|---|---|---|---|
+| `K/T` | `K/U` | **not settled** at 6000, period 94 | 3.0552e-3 (2.879e-3 to 3.179e-3) | 30.825 | 22.571 (20.45 to 24.17) | 0.590 | 0 | 0.020 | 3.04 |
+| `K/T*` | `A/T` | **not settled** at 3000, period 95 | 3.0552e-3 (2.890e-3 to 3.178e-3) | 30.835 | 22.568 (20.59 to 24.15) | 0.590 | 0 | 0.021 | 3.03 |
+| `B/T*` | `A/T` | **not settled** at 6000, period 70 | 3.1401e-3 (3.113e-3 to 3.160e-3) | 31.931 | 22.972 (22.65 to 23.21) | 0.595 | 0 | 0.045 | 3.74 |
+| `B/T` (ADR 1427) | `B/U` | not settled at 6000, period 57 | 3.1689e-3 (3.140e-3 to 3.195e-3) | 30.990 | 16.316 (15.98 to 16.62) | 0.572 | 0.108 | 0.077 | 3.77 |
+| `B/U*` | `K/U` | settled at 3000 | 3.0539e-3 | 30.335 | 16.924 | 0.581 | 0.030 | 0.383 | 3.60 |
+| `B/U` (ADR 1427) | uniform | settled at 3000 | 3.0540e-3 | 30.334 | 16.922 | 0.581 | 0.030 | 0.383 | 3.60 |
+
+The figures of a run that did not settle are means of a cycle and no results of the fan. The flow in `K/T` changes most at r 24.0 mm, z 31.6 mm, at the root of the blade's leading edge, not in a cell at a wall, by 10.4 m/s; 75 % of the change lies in the inner third of the span.
+
+**Same end or two ends:**
+
+| Pair | Torque | Total rise | Static rise | Answer |
+|---|---|---|---|---|
+| I1: `K/T*` against `K/T` | 0.002 % | 0.03 % | 0.003 Pa | **same end**; both starts filled the duct, so this says little (amendment 4) |
+| I2: `B/T*` against `B/T` | -0.9 % | +3.0 % | **+6.65 Pa** | **two ends** |
+| I2: `B/U*` against `B/U` | 0.002 % | 0.003 % | 0.001 Pa | **same end**, although the start filled the duct |
+
+**G1: no error band.** B and K do not settle with `tvd_minmod`. The band of ADR 1427 for `upwind`, 12.7 Pa, goes over a change of the flow and does not measure the mesh.
+
+**W2, the flow just before the outlet** (z = 90 mm, method of W4), and the dynamic pressure there, averaged with the flow:
+
+| Run | Kind | Mean radius [mm] | Area with backflow | Axial speed in five rings, hub to casing [m/s] | Swirl [m/s] | Dynamic pressure, axial and swirl [Pa] |
+|---|---|---|---|---|---|---|
+| `A/U` | jet at the hub | 34.9 | 0 | 4.13, 3.90, 2.85, 0.68, 0.11 | 3.6, 4.6, 6.2, 6.8, 6.5 | 7.3, 16.1 |
+| `B/U` | jet at the hub | 33.6 | 27 % | 4.28, 4.22, 3.07, 0.94, -0.22 | 3.5, 4.4, 5.9, 6.8, 6.7 | 8.8, 14.4 |
+| `B/U*` | jet at the hub | 33.6 | 27 % | 4.28, 4.22, 3.07, 0.94, -0.22 | 3.5, 4.4, 5.9, 6.8, 6.7 | 8.8, 14.4 |
+| `B/T` | jet at the hub | 30.5 | 37 % | 5.22, 5.12, 3.08, 0.27, -0.62 | 3.9, 4.3, 6.1, 6.7, 6.2 | 14.8, 12.4 |
+| `B/T*` | fills the duct | 45.3 | 0 | 0.84, 1.55, 1.90, 2.41, 2.16 | 4.0, 3.1, 3.3, 2.3, 3.2 | 2.8, 5.5 |
+| `K/U` | fills the duct | 43.4 | 0 | 1.38, 1.88, 2.20, 2.39, 1.71 | 4.0, 3.5, 3.3, 3.4, 4.2 | 2.6, 8.4 |
+| `K/T` | fills the duct | 45.7 | 0 | 0.75, 1.55, 1.96, 2.42, 2.30 | 3.7, 2.9, 2.6, 2.2, 3.0 | 2.8, 4.7 |
+| `K/T*` | fills the duct | 45.7 | 0 | 0.81, 1.53, 1.90, 2.43, 2.33 | 3.7, 2.9, 2.6, 2.2, 2.9 | 2.9, 4.7 |
+| `A/T` | fills the duct | 42.6 | 0 | 2.01, 1.98, 1.95, 2.19, 1.46 | 4.1, 3.8, 3.9, 3.1, 3.5 | 2.4, 8.1 |
+
+For runs that cycle this is the last state. The jet leaves with 23 to 27 Pa of dynamic pressure, the filled duct with 7.5 to 11 Pa. The total rise differs by at most 6 Pa over all runs. So **most of the difference in static rise is pressure that the jet does not recover behind the blade**, and little of it is work of the rotor.
+
+| Id | Limit | Result | Verdict |
+|---|---|---|---|
+| R1, I1, I2, G1, W2 | stated | above | stated |
+| W1, W5 | the definition | 42.44, 41.59, 45.17 mm in the slab; 41.12, 41.86, 45.13 mm in the plane | found again, both |
+| W3 | `<= 2 %` | up to 22.3 % | **missed** |
+| W4 | area and flow `<= 2 %` | area 0.016 %; flow up to 5.0 % (`A/U` at 65 mm; 4.0 % `B/T`), at 45 and 90 mm at most 1.2 % | area met, flow **missed** |
+| A1 | `<= 1e-3`; 0 to 1 | at most 2.0e-9; 0.581 | met |
+| P1, P2, P3 | as said | pass | met |
+| MU1, MU2, MU3 | the test must fail | caught, hosted run 51566479287 | caught |
+| MU4 | P3 must fail | in run 51772426518, still queued | open |
+| I3 | stated | in run 51772426518 | open |
+
+**Stage 2 is not made.** The registered table asks for the fourth mesh only if K settles at one end. B has two ends and K cycles; each alone rules it out.
+
+**What I expected and what came.** `K/T` settles near 25 Pa, 60 %: wrong. `B/T*` falls back to the cycle of `B/T`, 60 %: wrong, and that is the main finding. The guess of two flows was right; the mark I gave for it, backflow at the outlet, was not (amendment 3).
+
+**How to read it beside two other items.** [ADR 1435](1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md) and [ADR 1465](1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md) found two flows of this fan in a room behind it, a free jet and a jet along the wall. [ADR 1423](1423-f1344-registration-a-pressure-rise-of-the-computer-fan-independent-of-the-mesh.md) found the static rise of the default fan climbing on every mesh, 10.40, 11.34, 12.52 and 13.41 Pa, with all runs settled. Nothing here shows that they have a cause in common with the two flows in the duct.
+
+**Deviations.**
+
+- The sections of the new runs were read with a script from the stored field files, by the definition of W4. It gives the figures of the test for `A/T`, `B/T` and `B/U`. The test itself reads all fields in run 51772426518.
+- The static pressure at the outlet that the first form of the reader printed (run 51566479287) was wrong: -41.5 Pa on `A/U` in place of -8.8 Pa. Right after a restart, before the first iteration, `boundary_field("p")` does not give the outlet pressure that the file holds (`bc.outlet.p`). No figure here rests on it; the reader takes the file's values. It is a matter for whoever reads boundary pressures from a loaded file, and was not followed up.
+
+**Not proven.** Whether K keeps the jet when it starts from it (`K/Tj`). Which of the two flows a real fan has. What chooses the flow, and whether it does so in the duct or at the blade root. That the swing on K is a motion of the air and not of the iteration: an iteration is not a time step. That the short duct in radial equilibrium does not itself favour one of the flows. Any other fan, point, outlet or turbulence model. No validation: the fan was never measured.
+
+Size (agent), actual: partial; 4; 5; 0; 230000
+
+The last value is an estimate; the agent has no counter.
+
+### Open questions
+
+None.
+
+### For the lead: roadmap entries
+
+`docs/roadmap/proposals/1501-F-1394.json`: F-1394 partial, and one follow-up, a run in time of the high-pressure flow.
