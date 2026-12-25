@@ -106,3 +106,11 @@ D is taken before the relaxation, the time term and the addition of `destruction
 **What stays.** The band, the weight, the vorticity, the key, every set-up and every limit. **V2** becomes: the tie takes the diagonal after the addition of `newton`; C4 must fail. V1 and V3 are run again on the new code. All rows are judged on the corrected design; the values of the first design are reported beside them where they were run.
 
 **Estimate.** At y+ 30 the slope of w against ln y+ is about 0.2 and N/D at most about 15 times v, so a pair changes by at most 6e-6 (limit 1e-4).
+
+## Amendment 2 (2026-12-25, before the corrected run of C2): the measure at the end of the band
+
+The run of amendment 1 (hosted run 51735099909, job "quick") met C1 (1.87e-5), N1, C3, C4, C5 and K1, and caught V1 to V3. **C2 missed again**: 0.129 (limit 0.02) in the last interval, y+ 29.16 to 30. The heavy jobs had not started, so no result of the aerofoil or the plate with the corrected design was known.
+
+The measure is at fault here. Its limit rests on a change of slope of 3 at a kink. At y+ 30 the slope of ln nuTilde goes from about -19 to +0.6, and h/4 times 20 gives 0.14, which is what was found. The trapezoid takes the slope of a pair that straddles the kink, so it is wrong by an amount that shrinks with h. A step would not shrink.
+
+**C2, corrected; the limit stays 0.02.** An interval in which more is left unexplained is halved, and its halves are judged in the same way, at most 10 times (a width of 3e-5). A step between two points stays in one of the halves at its full size and fails. **N1** gets the same for the default at y+ 5: 0.1 or more has to be left after the 10 halvings. The first measure stays as the ignored test `c2_first_measure_known_miss`.
