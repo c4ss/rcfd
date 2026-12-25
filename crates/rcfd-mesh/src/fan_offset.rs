@@ -292,8 +292,27 @@ fn dot(a: &[P2], b: &[P2]) -> f64 {
     a.iter().zip(b).map(|(p, q)| p[0] * q[0] + p[1] * q[1]).sum()
 }
 
-/// Limited-memory BFGS (two-loop recursion, 20 pairs, backtracking); only the free coordinates move.
-fn minimise(cells: &[Shape], x: &mut Vec<P2>, free: &[[bool; 2]], pitch: f64, eps: f64, iterations: usize, tol: f64) {
+/// How [`minimise`] ended.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum End {
+    /// All its steps taken.
+    Steps,
+    /// A step below the tolerance.
+    Rest,
+    /// No lower energy along the line of a step.
+    Stuck,
+}
+
+/// Limited-memory BFGS (two-loop recursion, 20 pairs, backtracking); only the free coordinates move. Returns its steps and end.
+fn minimise(
+    cells: &[Shape],
+    x: &mut Vec<P2>,
+    free: &[[bool; 2]],
+    pitch: f64,
+    eps: f64,
+    iterations: usize,
+    tol: f64,
+) -> (usize, End) {
     let hold = |g: &mut [P2]| {
         for (g, f) in g.iter_mut().zip(free) {
             for c in 0..2 {
@@ -308,7 +327,7 @@ fn minimise(cells: &[Shape], x: &mut Vec<P2>, free: &[[bool; 2]], pitch: f64, ep
     hold(&mut g);
     // (step, change of the gradient, 1 / their product)
     let mut memory: std::collections::VecDeque<(Vec<P2>, Vec<P2>, f64)> = Default::default();
-    for _ in 0..iterations {
+    for step in 0..iterations {
         let mut d = g.clone();
         let mut alpha = vec![0.0; memory.len()];
         for (al, (s, y, rho)) in alpha.iter_mut().zip(&memory).rev() {
@@ -332,7 +351,7 @@ fn minimise(cells: &[Shape], x: &mut Vec<P2>, free: &[[bool; 2]], pitch: f64, ep
         }
         let largest = d.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
         if largest == 0.0 {
-            return;
+            return (step, End::Rest);
         }
         let mut t = (pitch / largest).min(1.0);
         let mut gn = vec![[0.0; 2]; x.len()];
@@ -346,7 +365,9 @@ fn minimise(cells: &[Shape], x: &mut Vec<P2>, free: &[[bool; 2]], pitch: f64, ep
             }
             t *= 0.5;
         }
-        let Some((xn, en)) = found else { return };
+        let Some((xn, en)) = found else {
+            return (step, End::Stuck);
+        };
         hold(&mut gn);
         let s: Vec<P2> = xn.iter().zip(x.iter()).map(|(a, b)| sub(*a, *b)).collect();
         let y: Vec<P2> = gn.iter().zip(&g).map(|(a, b)| sub(*a, *b)).collect();
@@ -360,9 +381,10 @@ fn minimise(cells: &[Shape], x: &mut Vec<P2>, free: &[[bool; 2]], pitch: f64, ep
         let moved = d.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs())) * t;
         (*x, e, g) = (xn, en, gn);
         if moved < tol * pitch {
-            return;
+            return (step + 1, End::Rest);
         }
     }
+    (iterations, End::Steps)
 }
 
 /// The cells and unknowns of a master layer.
@@ -509,8 +531,8 @@ impl Layer {
         least_corner(&self.cells, &self.x, self.pitch)
     }
 
-    fn minimise(&mut self, eps: f64, iterations: usize, tol: f64) {
-        minimise(&self.cells, &mut self.x, &self.free, self.pitch, eps, iterations, tol);
+    fn minimise(&mut self, eps: f64, iterations: usize, tol: f64) -> (usize, End) {
+        minimise(&self.cells, &mut self.x, &self.free, self.pitch, eps, iterations, tol)
     }
 
     /// The second derivatives of the energy without `eps`; a held coordinate has a row of its own.
@@ -618,9 +640,12 @@ impl Layer {
 }
 
 /// What is fixed over the whole passage.
+#[derive(Clone)]
 struct Passage<'a> {
     fan: &'a AxialFan,
     t: Counts,
+    /// Free rows that set the lengths of the wake cells: those of the mesh, also for a layer with fewer rows (ADR 1549).
+    wake_rows: usize,
     h1: f64,
     growth: f64,
     /// Thickness of the wall stack.
@@ -664,10 +689,11 @@ impl Passage<'_> {
         let mut p: Vec<P2> = self.xs.iter().map(|&x| at(x, Side::Pressure)).collect();
         let nc = self.t.nc;
         (p[0], p[nc]) = (s[0], s[nc]);
-        let height = ((0.5 * pitch * st.stagger.cos() - self.dl) / self.t.nf() as f64).max(1e-4);
+        let even = |rows: usize| ((0.5 * pitch * st.stagger.cos() - self.dl) / rows as f64).max(1e-4);
+        let height = even(self.t.nf());
         let last = len(sub(s[nc], s[nc - 1]));
         let wake = (0..self.t.nw)
-            .map(|q| (last * WAKE_GROWTH.powi(q as i32)).min(1.2 * height))
+            .map(|q| (last * WAKE_GROWTH.powi(q as i32)).min(1.2 * even(self.wake_rows)))
             .collect();
         Outline {
             st,
@@ -920,6 +946,61 @@ impl Passage<'_> {
     }
 }
 
+/// Where the nodes of a line with `1 + fine` rows lie on one with `1 + coarse` rows: the row below and the share of the next.
+/// Every coarse row is cut into equal parts, so no fine row crosses a coarse line. The first row, the wall stack, stays.
+#[cfg(test)]
+fn cut_rows(coarse: usize, fine: usize) -> Vec<(usize, f64)> {
+    let first = |k: usize| k * fine / coarse;
+    let mut at = vec![(0, 0.0)];
+    for k in 0..coarse {
+        let parts = first(k + 1) - first(k);
+        at.extend((0..parts).map(|q| (1 + k, q as f64 / parts as f64)));
+    }
+    at.push((1 + coarse, 0.0));
+    at
+}
+
+/// The nodes of a layer with more free rows, `to`, on the lines of one with fewer, `from`, whose nodes are `x` (ADR 1549 D1).
+/// A convex cell cut at equal shares of two opposite sides gives convex cells, so an open layer stays open.
+#[cfg(test)]
+fn cut_layer(from: (&Blocks, &Counts), x: &[P2], to: (&Blocks, &Counts), pitch: f64) -> Vec<P2> {
+    let rows = cut_rows(from.1.nf(), to.1.nf());
+    let (few, many) = (1 + from.1.nf(), 1 + to.1.nf());
+    let place = |(n, off): (usize, f64)| -> P2 { [x[n][0], x[n][1] + off * pitch] };
+    let between = |a: (usize, f64), b: (usize, f64), w: f64| axpy(place(a), w, sub(place(b), place(a)));
+    let mut out = vec![[0.0; 2]; to.0.n];
+    let mut put = |(n, off): (usize, f64), p: P2| out[n] = [p[0], p[1] - off * pitch];
+    let on = |line: &[(usize, f64)], (k, w): (usize, f64)| match w {
+        0.0 => place(line[k]),
+        _ => between(line[k], line[k + 1], w),
+    };
+    for (line, old) in to.0.c.iter().zip(&from.0.c) {
+        line.iter().zip(&rows).for_each(|(n, r)| put(*n, on(old, *r)));
+    }
+    for (line, old) in to.0.f.iter().zip(&from.0.f) {
+        line.iter().zip(old).for_each(|(n, o)| put(*n, place(*o)));
+    }
+    // across the outlet block: the tail of the pressure side, the cap's rows down to the strip, and up again
+    let m = to.1.m();
+    for (line, old) in to.0.g.iter().zip(&from.0.g).skip(1) {
+        for (e, n) in line.iter().enumerate() {
+            let p = if e <= m {
+                place(old[e])
+            } else if e <= m + many {
+                match rows[many - (e - m)] {
+                    (k, 0.0) => place(old[m + few - k]),
+                    (k, w) => between(old[m + few - k], old[m + few - k - 1], w),
+                }
+            } else {
+                let (k, w) = rows[e - m - many];
+                on(&old[m + few..], (k, w))
+            };
+            put(*n, p);
+        }
+    }
+    out
+}
+
 /// Unit normals of a polyline, to the left of its direction; central differences inside.
 fn normals(w: &[P2]) -> Vec<P2> {
     let n = w.len();
@@ -997,6 +1078,7 @@ fn passage<'a>(fan: &'a AxialFan, spec: &CGridSpec) -> Result<Passage<'a>, Vec<F
             no: spec.n_down - nw,
             n_core: spec.n_core,
         },
+        wake_rows: spec.n_side - spec.n_bl,
         h1,
         growth: spec.growth,
         dl: (0..spec.n_bl).map(|q| h1 * spec.growth.powi(q as i32)).sum(),
@@ -1457,5 +1539,183 @@ mod tests {
         assert!(d[0] >= 1e-10, "D2: the passes, {d:?}");
         assert!(d[2] >= 1e-9, "D2: today's end, {d:?}");
         assert!(d[3] <= 1e-12, "D2: Newton's method, {d:?}");
+    }
+
+    /// A mesh of ADR 1549 by its counts `n_up, n_chord, n_down, n_side, n_nose, n_core, n_span, n_gap, n_bl`.
+    fn counted(n: [usize; 9], first: f64, growth: f64) -> CGridSpec {
+        CGridSpec {
+            n_up: n[0],
+            n_chord: n[1],
+            n_down: n[2],
+            n_side: n[3],
+            n_nose: n[4],
+            n_core: n[5],
+            n_span: n[6],
+            n_gap: n[7],
+            n_bl: n[8],
+            growth,
+            first_cell: FirstCell::Height(first),
+            front_gap: 0.3,
+            include_blade: true,
+        }
+    }
+
+    fn settled<'a>(fan: &'a AxialFan, spec: &CGridSpec) -> Passage<'a> {
+        let mut p = passage(fan, spec).unwrap();
+        (p.refinable, p.settled) = (true, true);
+        p.t.us = p.choose_offset().unwrap();
+        p
+    }
+
+    /// Folded corners of the cells chosen, and the smallest corner over the square of the pitch.
+    fn folded(l: &Layer, x: &[P2], choose: &dyn Fn(&Shape) -> bool) -> (usize, f64) {
+        let (mut n, mut least) = (0, f64::INFINITY);
+        for q in l.cells.iter().filter(|q| choose(q)) {
+            let p = corners(q, x, l.pitch);
+            for k in 0..4 {
+                let d = cross(sub(p[(k + 1) % 4], p[k]), sub(p[(k + 3) % 4], p[k])) / l.pitch.powi(2);
+                n += usize::from(d <= 0.0);
+                least = least.min(d);
+            }
+        }
+        (n, least)
+    }
+
+    /// The first phase of [`Passage::master`], round by round; `tell` prints.
+    fn rounds(l: &mut Layer, tell: bool) -> bool {
+        let area = l.cells.iter().fold(f64::INFINITY, |m, q| {
+            let p = corners(q, &l.x, l.pitch);
+            m.min(0.5 * cross(sub(p[2], p[0]), sub(p[3], p[1])))
+        });
+        let mut eps = (0.3 * (l.pitch / 60.0).powi(2)).max(-2.0 * area);
+        for round in 0..60 {
+            let (steps, end) = l.minimise(eps, 150, 1e-6);
+            let open = l.least_corner() > eps;
+            if tell {
+                let (n, least) = folded(l, &l.x, &|q| q.counts);
+                println!(
+                    "  round {round}: eps {:.2e}, {steps} steps, {end:?}, folded {n}, smallest {least:.2e}",
+                    eps / l.pitch.powi(2)
+                );
+            }
+            if open {
+                return true;
+            }
+            eps *= 0.6;
+        }
+        false
+    }
+
+    /// The same layer with fewer free rows, opened by the first phase and cut; none if it stays folded.
+    fn from_fewer(p: &Passage, r: f64, rows: usize) -> Option<Vec<P2>> {
+        let mut few = p.clone();
+        few.t.ns = p.t.nb + rows;
+        let blocks = [&few, p].map(|p| Blocks::new(&p.t, 1 + p.t.nf(), true));
+        let mut l = few.layer(&blocks[0], r, None).ok()?;
+        rounds(&mut l, false).then(|| cut_layer((&blocks[0], &few.t), &l.x, (&blocks[1], &p.t), l.pitch))
+    }
+
+    /// C1 of ADR 1549, step 1: the refused layers, their held cells, the rounds, and an open layer cut into their rows.
+    #[test]
+    #[ignore = "measures the refused layers of ADR 1549, some minutes"]
+    fn c1_why_a_layer_stays_folded() {
+        let fine = |side| counted([20, 42, 28, side, 6, 3, 42, 17, 6], 3.54e-5, 1.1376);
+        let fan = ComputerFan::default().axial_fan(0, 0.03, 0.04);
+        for (name, spec) in [
+            ("F2", fine(79)),
+            ("A56", fine(56)),
+            ("A59", fine(59)),
+            ("X", counted([20, 42, 28, 56, 6, 2, 30, 12, 4], 5e-5, 1.2)),
+            ("A40", fine(40)),
+        ] {
+            let p = settled(&fan, &spec);
+            let blocks = Blocks::new(&p.t, 1 + p.t.nf(), true);
+            let mut radii = p.master_radii().concat();
+            radii.reverse();
+            let mut last: Option<Vec<P2>> = None;
+            for (at, r) in radii.into_iter().enumerate() {
+                let start: Option<Vec<P2>> = last.as_ref().map(|b| b.iter().map(|q| [q[0], q[1] * r]).collect());
+                let mut l = p.layer(&blocks, r, start.as_deref()).unwrap();
+                let begin = l.x.clone();
+                if rounds(&mut l, false) {
+                    assert!(l.settle());
+                    println!("C1 {name}: layer {at} at {r:.5} m opens, offset {}", p.t.m());
+                    last = Some(l.x.iter().map(|q| [q[0], q[1] / r]).collect());
+                    continue;
+                }
+                println!("C1 {name}: layer {at} at {r:.5} m stays folded, offset {}", p.t.m());
+                let held = |q: &Shape| q.at.iter().all(|(n, _)| l.free[*n] == [false; 2]);
+                println!("  held cells: folded {:?}", folded(&l, &begin, &held));
+                println!("  start: folded {:?}", folded(&l, &begin, &|q| q.counts));
+                l.x = begin;
+                rounds(&mut l, true);
+                for (n, q) in l.cells.iter().enumerate().filter(|(_, q)| q.counts) {
+                    let p = corners(q, &l.x, l.pitch);
+                    for k in 0..4 {
+                        let d = cross(sub(p[(k + 1) % 4], p[k]), sub(p[(k + 3) % 4], p[k])) / l.pitch.powi(2);
+                        if d <= 0.0 {
+                            let (tag, a, b, _) = blocks.quads()[n];
+                            println!("  folded: block {tag} ({a}, {b}) corner {k}: {d:.2e}, at {:.5?}", p[k]);
+                        }
+                    }
+                }
+                let nf = p.t.nf();
+                for rows in [
+                    (3 * nf).div_ceil(4),
+                    nf.div_ceil(2),
+                    (3 * nf).div_ceil(8),
+                    nf.div_ceil(4),
+                ] {
+                    match from_fewer(&p, r, rows) {
+                        Some(x) => {
+                            // the held nodes of the cut layer are those of the layer itself
+                            let off = (x.iter().zip(&l.x).zip(&l.free))
+                                .flat_map(|((a, b), f)| (0..2).filter(|c| !f[*c]).map(|c| (a[c] - b[c]).abs()))
+                                .fold(0.0_f64, f64::max);
+                            println!(
+                                "  {rows} of {nf} rows open; cut: folded {:?}, held nodes off by {off:.1e} m",
+                                folded(&l, &x, &|q| q.counts)
+                            );
+                        }
+                        None => println!("  {rows} of {nf} rows stay folded too"),
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    /// Q2 of ADR 1549: cutting an open layer into more rows folds nothing and moves no held node.
+    #[test]
+    fn q2_the_cut_of_an_open_layer_is_open() {
+        let fan = ComputerFan::default().axial_fan(0, 0.03, 0.04);
+        // 4 free rows cut into 8 and into 11
+        for side in [11, 14] {
+            let p = settled(&fan, &counted([10, 21, 14, side, 3, 1, 21, 8, 3], 7.07e-5, 1.2));
+            for r in [fan.r_tip, fan.r_hub] {
+                let l = p.layer(&Blocks::new(&p.t, 1 + p.t.nf(), true), r, None).unwrap();
+                let x = from_fewer(&p, r, 4).expect("the layer with four rows opens");
+                let (n, least) = folded(&l, &x, &|q| q.counts);
+                assert!(n == 0 && least > 0.0, "Q2: {side} at {r}: {n} folded, {least:e}");
+                for ((a, b), f) in x.iter().zip(&l.x).zip(&l.free) {
+                    assert!(
+                        (0..2).all(|c| f[c] || (a[c] - b[c]).abs() <= 1e-15),
+                        "Q2: held {a:?} {b:?}"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            cut_rows(2, 5),
+            [
+                (0, 0.0),
+                (1, 0.0),
+                (1, 0.5),
+                (2, 0.0),
+                (2, 1.0 / 3.0),
+                (2, 2.0 / 3.0),
+                (3, 0.0)
+            ]
+        );
     }
 }
