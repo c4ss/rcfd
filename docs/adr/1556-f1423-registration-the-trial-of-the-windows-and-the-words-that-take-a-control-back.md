@@ -3,9 +3,15 @@
 Status: **REGISTERED 2026-12-25, written before any code and before any run of its checks.** Results go in addenda at the
 end; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md` version 8.
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md` version 8,
+for the brief `docs/adr/briefs/f1423-windows-trial.md`.
 Branch `f1423-windows-trial`, base d0fc1524a. It belongs to F-1423 and follows
 [ADR 1552](1552-f1423-registration-one-clock-and-the-person-can-take-over.md); it is no new item.
+
+The brief, the size and the column "margin" were added after the first commit of this record and before any run of its checks; no
+limit was changed.
+
+Size (agent): done; 1; 4; 1; 700000
 
 ## Why
 
@@ -56,19 +62,19 @@ control back, with its time and whether it was taken back. The person counts tho
 
 Hosted: ubuntu-24.04 and windows-latest.
 
-| Check | What | Limit | Source | Kind |
-|---|---|---|---|---|
-| T1 | the command on a fresh checkout, without opening | ends with success; both runs finished; computing at most 600 s | the brief: about ten minutes on a normal computer | code verification |
-| T2 | the flow run | at least 20 snapshots; the largest lift neither in the first nor in the last | so that steps 6 and 9 show something | code verification |
-| T3 | the same body | corners of patch `wing` and of the solid's box equal to 1e-12 m; every node of the solid's end faces is a node of the block | the brief | code verification |
-| T4 | the ten steps by scripted calls and hands, in the packaged Studio on this project | each does what the page says | the brief | code verification |
-| T5 | each way a request gives a control back: `seek`, `play`, `take_control` for clock, selection, camera, window | one entry and one journal line, both with the same sentence and the words as given; none when nothing was held | the brief: every time | code verification |
-| T6 | the sentence in the window | in every open window at most 1600 ms after the answer (ADR 1543's limit for a mark) | same path | code verification |
-| T7 | after a reload of the page and further calls of tools | still there; gone after Seen | the brief: until the person has seen it | code verification |
-| T8 | Take it back, one press | the controls are held again, the next call of a tool is refused, clock, selection and camera equal what the person had | the brief | code verification |
-| T9 | the list of requests | as many lines as entries of T5, with the same words | the brief | code verification |
-| T10 | a tool closes a window whose camera is held | refused with 1004, the files the same bytes | ADR 1552 D5 | code verification |
-| T11 | existing tests, goldens, planted faults; clippy, fmt, type checks, `process_report.py --check` | pass; none edited but for added rows | rules | unchanged default output |
+| Check | What | Limit | Margin | Source | Kind |
+|---|---|---|---|---|---|
+| T1 | the command on a fresh checkout, without opening | ends with success; both runs finished; computing at most 600 s | expected under 120 s: a factor 5 | the brief: about ten minutes on a normal computer | code verification |
+| T2 | the flow run | at least 20 snapshots; the largest lift neither in the first nor in the last | 30 snapshots expected | so that steps 6 and 9 show something | code verification |
+| T3 | the same body | corners of patch `wing` and of the solid's box equal to 1e-12 m; every node of the solid's end faces is a node of the block | exact: the same nodes | the brief | code verification |
+| T4 | the ten steps by scripted calls and hands, in the packaged Studio on this project | each does what the page says | none: each step or not | the brief | code verification |
+| T5 | each way a request gives a control back: `seek`, `play`, `take_control` for clock, selection, camera, window | one entry and one journal line, both with the same sentence and the words as given; none when nothing was held | none: exact | the brief: every time | code verification |
+| T6 | the sentence in the window | in every open window at most 1600 ms after the answer (ADR 1543's limit for a mark) | marks took 228 and 307 ms: a factor 5 | same path | code verification |
+| T7 | after a reload of the page and further calls of tools | still there; gone after Seen | none: there or not | the brief: until the person has seen it | code verification |
+| T8 | Take it back, one press | the controls are held again, the next call of a tool is refused, clock, selection and camera equal what the person had | none: exact | the brief | code verification |
+| T9 | the list of requests | as many lines as entries of T5, with the same words | none: exact | the brief | code verification |
+| T10 | a tool closes a window whose camera is held | refused with 1004, the files the same bytes | none: exact | ADR 1552 D5 | code verification |
+| T11 | existing tests, goldens, planted faults; clippy, fmt, type checks, `process_report.py --check` | pass; none edited but for added rows | none | rules | unchanged default output |
 
 **Planted faults**, each a patch: giving back leaves no entry (T5); a tool may close a window whose camera is held (T10); the
 person's camera is not kept for the way back (T8, unit).
