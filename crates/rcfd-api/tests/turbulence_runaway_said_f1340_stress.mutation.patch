@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_said_f1340 r1_the_stresses_have_the_limit_of_a_covariance
 diff --git a/crates/rcfd-api/src/turbulence_range.rs b/crates/rcfd-api/src/turbulence_range.rs
-index 47042c3fe..f9e5cac16 100644
+index d64cba326..1bb46b120 100644
 --- a/crates/rcfd-api/src/turbulence_range.rs
 +++ b/crates/rcfd-api/src/turbulence_range.rs
-@@ -158,7 +158,7 @@ impl RangeWatch {
+@@ -162,7 +162,7 @@ impl RangeWatch {
              "epsilon" => u * u * u / self.wall,
              "nuTilda" => u * self.size,
              // a covariance: |R_ij| <= 2 k (ADR 1534 D3), with the k of the start of all three normal stresses
 -            n if STRESSES.contains(&n) => {
 +            n if n == "a stress" => {
                  let normal = self.start.iter().filter(|s| STRESSES[..3].contains(&s.0));
-                 return FACTOR * 2.0 * (0.5 * normal.map(|s| s.1).sum::<f64>()).max(u * u);
+                 return FACTOR * 2.0 * (0.5 * normal.map(|s| s.1).sum::<f64>()).max(before * before);
              }
