@@ -5,19 +5,21 @@
 //! run with the store on takes the same steps as one with it off.
 
 use crate::sim::Simulation;
-use rcfd_tsstore::{Location, Precision, WriteOptions, Writer, STORE_FILE};
-use std::path::Path;
+use rcfd_tsstore::{Location, Precision, WriteOptions, Writer, STORE_FILE, UNKNOWN_UNIT};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 /// Default stored fields.
 pub const DEFAULT_FIELDS: [&str; 4] = ["ux", "uy", "uz", "p"];
 
 /// Unit strings the store records; only names whose unit is fixed by the solver (kinematic vs static pressure
-/// depends on the engine, so `p` and the rest are "unknown").
+/// depends on the engine, so `p` and the rest are "unknown"). Existing tests hold the store's bytes, so what the engine
+/// knows of the rest goes beside it ([`Simulation::field_unit`], ADR 1561).
 fn unit_of(name: &str) -> &'static str {
     match name {
         "ux" | "uy" | "uz" | "speed" => "m/s",
         "T" => "K",
-        _ => "unknown",
+        _ => UNKNOWN_UNIT,
     }
 }
 
@@ -29,6 +31,8 @@ pub(crate) struct Hook {
     names: Vec<String>,
     precision: Precision,
     last: Option<u64>,
+    /// The output folder, until the units are said there (ADR 1561 D2).
+    units_to: Option<PathBuf>,
 }
 
 fn bucket(time: f64, dt: f64) -> f64 {
@@ -63,7 +67,11 @@ impl Hook {
             Some(d) => d.to_path_buf(),
             None => out_dir?.join("fields"),
         };
-        Some(Self::open_in(sim, &dir, every, dt).map_err(|e| format!("field store disabled: {e}")))
+        let hook = Self::open_in(sim, &dir, every, dt).map(|h| Hook {
+            units_to: out_dir.map(Path::to_path_buf),
+            ..h
+        });
+        Some(hook.map_err(|e| format!("field store disabled: {e}")))
     }
 
     fn open_in(sim: &Simulation, dir: &Path, every: usize, dt: f64) -> Result<Hook, String> {
@@ -127,6 +135,7 @@ impl Hook {
             names,
             precision,
             last: None,
+            units_to: None,
         })
     }
 
@@ -136,6 +145,18 @@ impl Hook {
             let v = sim.field(n).map_err(|e| e.to_string())?;
             s.field(n, unit_of(n), Location::Cell, &v, self.precision)
                 .map_err(|e| e.to_string())?;
+        }
+        if let Some(out) = &self.units_to {
+            let units: BTreeMap<String, String> = self
+                .names
+                .iter()
+                .filter(|n| unit_of(n) == UNKNOWN_UNIT)
+                .filter_map(|n| Some((n.clone(), sim.field_unit(n)?.into())))
+                .collect();
+            // a file that cannot be written leaves the store's own word; the next snapshot tries again
+            if s.say_units(out, &units).is_ok() {
+                self.units_to = None;
+            }
         }
         s.commit().map_err(|e| e.to_string())?;
         self.last = Some(step);

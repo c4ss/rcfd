@@ -83,3 +83,9 @@ output folder. Units of monitors and residuals.
 U3 names a scalar that cannot exist: `vorticity_z` is one of the names that `scalars.rs` refuses for a user's scalar. The names it
 does not refuse and that hide a built-in field are, among others, `G` (the incident radiation) and `joule_heat`. U3 is tried with a passive
 scalar named `G`, a species, and a scalar of any other name; a species is a mass fraction and has `-`. No limit is changed.
+
+## Amendment 2 (2026-12-25, before any run)
+
+**The spelling.** `rcfd_core::units` reads powers with a caret, so the units are written `m^2/s^2`, `m^2/s^3`, `m^2/s`, `kg/m^3` and so
+on, not `m2/s2` as above; U2 and U8 expect `m^2/s^2`. D1 says that this table reads `-`; it lists the sign, but its parser does not
+accept it alone. `-` stays as the word for a number without a dimension, and U1 takes it as the factor 1. No limit is changed.

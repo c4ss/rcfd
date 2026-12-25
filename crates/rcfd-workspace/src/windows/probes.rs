@@ -892,7 +892,7 @@ fn unit_at(r: &mut Reader, i: usize, field: &str) -> Result<String, String> {
     if field == "speed" {
         return Ok("m/s".into());
     }
-    let all = r.fields(i).map_err(said)?;
+    let all = r.known_fields(i).map_err(said)?;
     Ok(all
         .into_iter()
         .find(|f| f.name == field)

@@ -36,7 +36,7 @@ Say it in your own words if you like. That is the better test.
 |---|---|---|
 | 1 | "Show me the wing coloured by pressure." | a window of its own opens, and nothing else moves |
 | 2 | "Now the stress." Turn the picture by hand, then "back to the flow." | the camera stays where you put it |
-| 3 | "Put a probe at the leading edge." | a mark with its name and value; the unit still reads "unknown" for the pressure |
+| 3 | "Put a probe at the leading edge." | a mark with its name and value; the pressure is in m^2/s^2, since this flow is solved with the pressure divided by the density |
 | 4 | "Put a second one behind the wing and show both over time." | a second window with two curves |
 | 5 | "Run the gust case again to 600 seconds and let me watch." Then press Stop… and Stop the run. | picture, values and curves grow together; the run ends as cancelled |
 | 6 | "Show the finished run again and replay the whole thing." Turn the camera while it plays. | the replay goes on, the camera stays yours, Follow Claude appears |
