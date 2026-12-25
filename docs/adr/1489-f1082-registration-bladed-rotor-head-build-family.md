@@ -193,3 +193,7 @@ Recommendation: yes, as for F-1090 and F-1096.
 Proposed status: partial; done with the answer yes to question 1 and the edit made.
 
 > ADR 1489, 2026-12-24, partial: build_mesh has the family bladed_rotor_head. It writes a rotor with flat plate blades (chord, twist and thickness tables, 1 blade or more) and a stationary ring, unjoined in one file, full annulus or one passage, with zones, patches, the F-1024 sidecar and the case entries of its pairs. The blade passage is meshed by the axial fan mesher of ADR 0065. Prescribed and solved sliding runs on the file and on its re-imported copy are equal bit for bit, full and passage. Four mutations caught.
+
+## Note of the lead (2026-12-25): F-1082 is done
+
+`k0` of `inspect_mesh_families_f1158`, edited on the maintainer's word, passed in pull request 94 (run 51658853685). Nothing else was open.
