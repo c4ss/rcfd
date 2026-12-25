@@ -441,7 +441,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         // ADR 1007 (F-1032) D10: read-only, right after case_facts
         Tool {
             name: "validate_case",
-            description: "Validate a project case (flow or solid: a file with materials is a solid case) without running it or changing it (the result is kept with the case's revision). Returns kind, ok (no error-level diagnostic), counts {error, warning, info}, diagnostics [{code, severity, check, path, region, message, suggestion, line?}] and the resolved spec [{path, value, source}] with source file (written in the file), default (the schema's default) or derived (computed, such as a unit string converted to SI), paged (offset, limit; next_offset when more). Codes: VC100 the case schema, VC101 the case's semantic checks, VC110 the mesh build, VC120 the simulation set-up (as rcfd validate), the F-240 rule ids (SVnnn, MT101, with fix), VS100 and VS110 the solid case read and build (as solid_check); and the regions against the mesh: VC200 a name the mesh does not have and VC220 a region of another kind (each with valid, valid_total and nearest: the three nearest valid names by edit distance), VC210 a region no feature names (info), VC230 a cyclic (periodic or interface) pair that does not overlap; and the topology of the mesh: MG002 a named region or patch with no members, MG003 a face-connected cell component that no pair joins to the rest and that has no pressure reference of its own (cells, bbox), MG004 an element set of shell_sections whose shell normals disagree (misoriented_edges, the first five edges), MG005 an element set whose skin is not a closed manifold (free_edges, nonmanifold_edges, open_loops), MG006 duplicated nodes (warning; count, pairs), MG007 a mesh read that fails Mesh::validate (count of the faulty cells, cells_total, first_cells); and VC260 a region with two roles in one physics (roles, paths). Every region of the mesh has its roles per physics on its node of setup_graph. On regions that are excluded, load-only or rigid: VC261 a pair or coupling with an excluded side, VC262 a cyclic pair on a part that an exclusion cuts off, VC263 a rigid region with no deformable neighbour that nothing holds, VC264 a motion's inertia from elements that are excluded or load-only (a warning where others are left), VC265 a boundary condition or source on an excluded region; and CP007 a solid case whose axis or origin differs from that of the flow run's motion it takes its speed history from. The region references are the attachment paths of list_features. setup_graph gives the set-up as a graph: nodes (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces, linked solid cases) and edges (moves, drives, loads, joins, couples).",
+            description: "Validate a project case (flow or solid: a file with materials is a solid case) without running it or changing it (the result is kept with the case's revision). Returns kind, ok (no error-level diagnostic), counts {error, warning, info}, diagnostics [{code, severity, check, path, region, message, suggestion, line?}] and the resolved spec [{path, value, source}] with source file (written in the file), default (the schema's default) or derived (computed, such as a unit string converted to SI), paged (offset, limit; next_offset when more). Codes: VC100 the case schema, VC101 the case's semantic checks, VC110 the mesh build, VC120 the simulation set-up (as rcfd validate), the F-240 rule ids (SVnnn, MT101, with fix), VS100 and VS110 the solid case read and build (as solid_check); and the regions against the mesh: VC200 a name the mesh does not have and VC220 a region of another kind (each with valid, valid_total and nearest: the three nearest valid names by edit distance), VC210 a region no feature names (info), VC230 a cyclic (periodic or interface) pair that does not overlap; and the topology of the mesh: MG002 a named region or patch with no members, MG003 a face-connected cell component that no pair joins to the rest and that has no pressure reference of its own (cells, bbox), MG004 an element set of shell_sections whose shell normals disagree (misoriented_edges, the first five edges), MG005 an element set whose skin is not a closed manifold (free_edges, nonmanifold_edges, open_loops), MG006 duplicated nodes (warning; count, pairs), MG007 a mesh read that fails Mesh::validate (count of the faulty cells, cells_total, first_cells); and VC260 a region with two roles in one physics (roles, paths). Every region of the mesh has its roles per physics on its node of setup_graph. On regions that are excluded, load-only or rigid: VC261 a pair or coupling with an excluded side, VC262 a cyclic pair on a part that an exclusion cuts off, VC263 a rigid region with no deformable neighbour that nothing holds, VC264 a motion's inertia from elements that are excluded or load-only (a warning where others are left), VC265 a boundary condition or source on an excluded region; and CP007 a solid case whose axis or origin differs from that of the flow run's motion it takes its speed history from. On motions: MO004 a region that is not in the mesh, MO005 an axis that misses its region, MO101 a solved motion without a wet wall, MO102 a motion that nothing moves, MO104 a driven rotation that nothing resists (warnings), MO201 a loop of springs without a damper (info). On the time step (warnings, with dt_limit): TS101 a mesh that turns more than 5 degrees a step, TS102 a spring and TS103 a coupled or solid mode with fewer than 20 steps per period, TS104 an explicit coupling below the inertia that the fluid needs at this step, TS105 a sliding pair too fast for two pressure correctors. The region references are the attachment paths of list_features. setup_graph gives the set-up as a graph: nodes (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces, linked solid cases) and edges (moves, drives, loads, joins, couples).",
             access: Access::Read,
             schema: || {
                 obj(
@@ -456,7 +456,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "refine_case_mesh",
-            description: "Refine x2 (ADR 0737): double every cell count of the case's generator mesh (mesh.nx, mesh.ny, mesh.nz and the second block's _right counts), written through edit_case's rule (only if the file still has base_hash, else error 1200; comments kept). Refused with the reason, nothing written: 1009 for a mesh file; 1004 for a generator counted by other settings (axial_fan_sector) and a count over its maximum. Returns the edits, cells before and after, the runner's memory estimate after, and edit_case's result.",
+            description: "Refine x2 (ADR 0737): double every cell count of the case's generator mesh (mesh.nx, mesh.ny, mesh.nz and the second block's _right counts), written through edit_case's rule (only if the file still has base_hash, else error 1200; comments kept). For a case on a mesh build_mesh wrote (ADR 1343), build the mesh again from its recipe with every count doubled, as meshes/<name>_x2.rcfdmesh with its recipe, and set mesh.file to it. Refused with the reason, nothing written: 1009 for any other mesh file; 1004 for a generator counted by other settings (axial_fan_sector) and a count over its maximum. Returns the edits (for a built mesh also counts and mesh), cells before and after, the runner's memory estimate after, and edit_case's result.",
             access: Access::WriteFiles,
             schema: || {
                 obj(
@@ -467,6 +467,27 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "reason": reason_schema()
                     }),
                     &["case", "factor", "base_hash"],
+                )
+            },
+        },
+        // ADR 1360 (F-1115) D1, amendment 5: a registry feature switched on or off, right after refine_case_mesh
+        Tool {
+            name: "set_feature",
+            description: "Switch a feature of the registry on or off in a project case (.toml or .json; flow, or a solid .toml) and attach it to named regions. list_features gives the features, their switch, attachment paths with region kinds, and settings. On writes the switch, the attachment keys and params; a feature that is one of several models or a table needs its value or settings in params. regions is a list of region names, or {attachment path: name or list} for a feature with several attachments; {name} in a path stands for the entry, one per region, named after it (write a name in its place to choose it). Off gives back the file as it was before the feature was switched on when nothing else changed since (restored: true), else writes the registry's off value or removes the feature's tables. A region the mesh lacks or has as another kind is refused (error 1003) with the valid names and the nearest three, and so is a case that is not valid after the edit: nothing is written. Written by edit_case's rule: the file's own lines, one journal line, one revision, error 1200 when base_hash is given and the file changed. Returns the feature's resolved state (on, switch, regions, settings) and the validate_case diagnostics of its requirements, conflicts and regions; counts is of the whole case.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "case": {"type": "string", "description": "project-relative case file"},
+                        "feature": {"type": "string", "description": "a feature name of list_features"},
+                        "enabled": {"type": "boolean", "description": "true switches it on, false off"},
+                        "regions": {"type": ["array", "object"], "description": "region names, or {attachment path: name or list of names} (only with enabled: true)"},
+                        "params": {"type": "object", "description": "{dotted setting path: value} of the feature's own settings; {name} in a path stands for each entry made from regions (only with enabled: true)"},
+                        "base_hash": {"type": "string", "description": "hash from read_project_file; without it the file as this call reads it"},
+                        "dry_run": {"type": "boolean", "description": "check and reply without writing"},
+                        "reason": reason_schema()
+                    }),
+                    &["case", "feature", "enabled"],
                 )
             },
         },
@@ -700,6 +721,12 @@ impl ProjectTools {
         self
     }
 
+    /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); none without this call.
+    pub fn with_max_cells(mut self, max_cells: usize) -> Self {
+        self.ws = self.ws.with_max_cells(max_cells);
+        self
+    }
+
     /// Canonical project root.
     pub fn root(&self) -> &Path {
         self.ws.root()
@@ -790,6 +817,10 @@ impl ProjectTools {
         // ADR 0946 (F-1027) D7: answered by the workspace's recipe method, not one of its COMMANDS
         if name == "define_region" {
             return Some(self.ws.define_region(args).map(ok_result));
+        }
+        // ADR 1360 (F-1115) D1: answered by the workspace's method, not one of its COMMANDS
+        if name == "set_feature" {
+            return Some(self.ws.set_feature(args).map(ok_result));
         }
         // ADR 0989 (F-1026) D6: read-only, answered by the feature catalogue of rcfd-api
         if name == "list_features" {

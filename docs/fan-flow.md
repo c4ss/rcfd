@@ -5,9 +5,35 @@ with swirl, how to see from the monitors that a run cycles because of its outlet
 design from.
 
 Everything here was measured on two 120 mm fans of the library, `ComputerFan::rom_reference()` (small hub, small flow) and
-`ComputerFan::default()`, steady, at 3000 rpm, with k-omega SST and `upwind`. No measured data of either fan exist, so nothing here
-is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-of-the-computer-fan.md) and
-[ADR 1402](adr/1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md).
+`ComputerFan::default()`, steady, at 3000 rpm, with k-omega SST and, where nothing else is said, `upwind`. No measured data of either fan exist, so nothing here
+is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-of-the-computer-fan.md),
+[ADR 1397](adr/1397-f1324-registration-convection-scheme-of-the-computer-fan.md),
+[ADR 1402](adr/1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md),
+[ADR 1412](adr/1412-f1338-registration-the-small-fan-with-an-outlet-in-radial-equilibrium.md) and
+[ADR 1427](adr/1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md).
+
+## Use `tvd_minmod`, not `upwind`
+
+```toml
+[solver]
+convection = "tvd_minmod"
+```
+
+`upwind` makes swirl that no wall supplies. In `ComputerFan::default()` at 0.065 m^3/s that false part was 11 to 21 percent of the
+torque; with `tvd_minmod` it is 0.7 to 1.0 percent, and the run still settles with the default relaxation. The pressure residual
+then stops falling near 1e-4, so judge the run by its monitors and not by a tight tolerance.
+
+What `ComputerFan::default()` gives with it:
+
+| Flow [m^3/s] | Cells | Static rise [Pa] | Total rise [Pa] | Torque [N m] | Total efficiency |
+|---|---|---|---|---|---|
+| 0.065 | 287438 | 8.6 | 51.1 | 0.0131 | 0.81 |
+| 0.065 | 102420 | 7.3 | 49.7 | 0.0130 | 0.79 |
+| 0.0555 | 102420 | 16.6 | 58.4 | 0.0136 | 0.76 |
+
+At 0.0459 m^3/s the run cycles and gives no number. The static rise is what a data sheet calls static pressure: static at the
+outlet less total at the inlet. These runs had one outlet pressure, which falsifies the static rise, and all these figures still depend
+on the mesh; read on.
 
 ## Use an outlet in radial equilibrium when the flow swirls
 
@@ -41,8 +67,66 @@ centrifugal = true
 
 All keys are in the [case schema](case-schema.md).
 
-This condition describes a duct that goes on behind the outlet. A fan that blows into a free room is another flow, and which outlet
-fits it has not been examined here.
+This condition describes a duct that goes on behind the outlet. A fan that blows into a free room is another flow. For the small fan
+it was computed with the room as a second domain
+([ADR 1413](adr/1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md),
+[ADR 1435](adr/1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md)): the static rise into the room is
+18.7 Pa, 3.1 Pa more than with the short duct, at the same torque. The last round between the two domains and a finer room each moved
+it by 0.2 Pa.
+
+That number holds if the air leaves the fan as a free jet. With the same flow out of the fan the steady room has a second solution:
+the jet turns outwards and runs along the wall that the fan sits in. Which one comes depends on the start of the computation, and
+which one a real fan makes is not known here. So a steady computation of a room behind a fan should say which of the two it found.
+
+No case file can couple the two domains today. Use the duct **to compare** fans, always with the same length, and do not quote its
+static rise as the rise into a room. Adding the pressure at the casing does not help: it gives 29 Pa.
+
+### Say where the outlet is when you quote a static pressure rise
+
+In the small fan the place of this outlet moved the result:
+
+| Outlet | Static rise | Total rise | Torque |
+|---|---|---|---|
+| short duct behind the frame | 15.6 Pa | 29.4 Pa | 2.90e-3 N m |
+| 80 mm behind the frame | 18.2 Pa | 32.9 Pa | 3.03e-3 N m |
+
+A figure read off this fan therefore depends by 2.6 Pa, 16 percent, on a choice that has nothing to do with the fan. Give the place
+of the outlet with the figure, and compare two fans only with the outlet at the same place.
+
+The mesh moves it even more. With the short duct the static rise was 15.6, 15.9 and 21.2 Pa on meshes of 43 000, 122 000 and
+342 000 cells. The first two agree by chance: **two meshes that agree do not show that the number is right.** The run on the finest
+mesh did not quite settle, so no error band can be given.
+
+A second family of meshes, each 1.5 times as fine as the one before in every direction and at every wall, settles on all three with
+`upwind` and shows the same jump
+([ADR 1427](adr/1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md), short duct, `offset_seam_refinable`):
+
+| Cells | Static rise | Total rise | Torque on the walls | Efficiency |
+|---|---|---|---|---|
+| 41 108 | 15.8 Pa | 30.5 Pa | 2.92e-3 N m | 0.609 |
+| 138 168 | 16.9 Pa | 30.3 Pa | 3.05e-3 N m | 0.581 |
+| 460 323 | 22.2 Pa | 33.2 Pa | 3.11e-3 N m | 0.624 |
+| Uncertainty from the mesh on the finest | 12.7 Pa | 20 percent | 1.8 percent | 17 percent |
+
+So **the pressure rise of this fan is not known on meshes of up to half a million cells**, and neither is its efficiency. Only the
+torque comes to rest, and its 1.8 percent do not contain the error of `upwind`: on the coarsest mesh `tvd_minmod` gives 3.42e-3 N m
+and 25.6 Pa. Do not design from a pressure rise that one mesh gave.
+
+**For a new study take `c_grid_construction = "offset_seam_settled"`.** It gives the same mesh on Windows and Linux, and the same flow
+as `offset_seam_refinable` to 0.02 percent in the one fan and mesh tested. The two older values, `offset_seam` and
+`offset_seam_refinable`, are for repeating a recorded result ([Meshing](meshing.md),
+[ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)).
+
+### The warning RP106
+
+`validate_case` of the assistant warns with RP106 when a case has a rotor and its ring-shaped outlet holds one pressure. The
+suggestion holds the keys above with the values of your case. `rcfd check` and `rcfd run` do not show it.
+
+It is a warning, not an error: the pressure rise may be wrong, and how wrong depends on the swirl, which nobody knows before the
+run. You can leave the outlet as it is if no blade or moving wall turns the air, or if a stator has taken the swirl out. The rule is
+silent if even air that turns as fast as the rotor would need less than 3 percent of the dynamic pressure of the flow, and in runs
+that cannot use `radial_equilibrium_outlet`, such as `coupled` ones. The rule and the cases it was tried on are in
+[ADR 1419](adr/1419-f1345-registration-a-set-up-warning-for-one-uniform-outlet-pressure-behind-a-rotor.md).
 
 ## How the cycle shows in the monitors
 
@@ -63,22 +147,77 @@ pressure rise is not.
 What did not help: more iterations, the outlet twice as far away, `tvd_minmod` instead of `upwind`, `velocity_correction =
 "face_flux"`, `wall_omega = "low_re"`. The period changes with the mesh and the scheme (from 58 to 194 iterations were seen in the small fan).
 
+**The program names this outlet itself.** When a steady run ends unsettled, the message at its end says "a possible cause is the
+outlet" with the keys to write, if the case has a rotor, the outlet holds one pressure over a ring about its axis, and flow comes
+back in through it. "Unsettled" means that the residuals stand above 5e-4 over the last 500 iterations; a run of fewer than 1000
+iterations is not judged ([ADR 1426](adr/1426-f1350-registration-an-unsettled-run-names-one-outlet-pressure-behind-a-rotor.md)).
+A run that settles with this outlet gets no message, although its static rise can be wrong too (see below).
+
+**This outlet does not stop every cycle.** All of the above is with `upwind`. With `tvd_minmod` the small fan cycled in radial
+equilibrium too, on the middle mesh: every 71 iterations, with a swing of 2.9 Pa in the static rise and 8 percent in the torque. On
+the finest mesh a small cycle stayed even with `upwind`. On the second family above `upwind` settled on all three meshes, and
+`tvd_minmod` on the coarsest; on the middle one it cycled again, every 57 iterations by 0.65 Pa and 1.8 percent of the torque. The
+flow changes most there near the hub, inside and just before the blade passage.
+
 Two mistakes to avoid:
 
 * **Do not take the mean of the cycle as the result.** An iteration is not a time step. The mean static rise of the cycle was
   about 7 Pa; the settled run gave 15.6 Pa.
 * **Do not take a settled run as proof of the outlet.** `ComputerFan::default()` settles at its design point with one outlet
-  pressure. That alone does not show that its pressure rise is right.
+  pressure, and its static rise is still off: 4.1 Pa, against 7.7 Pa in radial equilibrium. Torque and total rise hardly differ, so
+  they give no hint.
+
+## The pressure rise of the default fan still climbs with the mesh
+
+`ComputerFan::default()` at 0.065 m^3/s and 3000 rpm, with `tvd_minmod` **and** the outlet in radial equilibrium, on four meshes. Each
+is 1.41 times as fine as the one before, also at the walls
+([ADR 1423](adr/1423-f1344-registration-a-pressure-rise-of-the-computer-fan-independent-of-the-mesh.md)):
+
+| Cells | Static rise [Pa] | Total rise [Pa] | Torque [N m] | Total efficiency |
+|---|---|---|---|---|
+| 26645 | 10.4 | 49.8 | 0.01305 | 0.790 |
+| 77316 | 11.3 | 50.7 | 0.01301 | 0.807 |
+| 217576 | 12.5 | 52.4 | 0.01323 | 0.819 |
+| 618552 | 13.4 | 53.9 | 0.01345 | 0.830 |
+| Uncertainty on the finest | 3.6 Pa | 35 percent | no bound can be given | 5.6 percent |
+
+All four runs settle, and still none of these numbers is a design figure. The last step is almost as large as the one before, so the
+meshes do not say where the values end. An uncertainty of 35 percent means just that; it does not mean that the rise may be 35 or
+73 Pa. A run that stands still says nothing about its mesh.
+
+**The cells across the passage matter most.** The second mesh was refined in one direction at a time:
+
+| Refined, 1.41 times | Cells | Total rise | Torque | Share of the step to the third mesh, in total rise |
+|---|---|---|---|---|
+| from blade to blade: `n_side` 14 to 20, `n_core` 2 to 3 | 102864 | +1.33 Pa | +1.6 percent | 80 percent |
+| along the flow: `n_up`, `n_chord`, `n_down`, `n_nose` | 119100 | +0.54 Pa | +0.2 percent | 33 percent |
+| along the span: `n_span`, `n_gap` | 108619 | +0.15 Pa | +0.3 percent | 9 percent |
+
+If you can afford only a few more cells, put them into `n_side` and `n_core` first. That brings you closer to the finer meshes, not to a
+value that no longer depends on the mesh. The layers at the wall were not refined alone, and `n_side` and `n_core` were not told apart.
+
+### Older figures for the same fan
+
+Older pages and records give other static rises for this point. They differ because the runs differ, and the table above replaces them:
+
+| Static rise | Mesh | Scheme | Outlet | Run |
+|---|---|---|---|---|
+| 8.6 Pa | F, 287438 cells | `tvd_minmod` | one pressure | `design/F/T/none`, [ADR 1397](adr/1397-f1324-registration-convection-scheme-of-the-computer-fan.md), addendum 1 |
+| 7.3 Pa | M, 102420 cells | `tvd_minmod` | one pressure | `design/M/T/none`, the same |
+| 7.7 Pa | M, 102420 cells | `upwind` | radial equilibrium | `default/M` of F-1338, quoted in ADR 1397, addendum 2 |
+| 10.9 Pa | M, 102420 cells | `tvd_minmod` | radial equilibrium | `M/T/radial`, ADR 1423, addendum 1 |
 
 ## Which numbers are not yet good for design
 
 | Number | Why not |
 |---|---|
-| Static pressure rise of either fan with one outlet pressure | It hangs on the outlet. In the small fan it was 7 Pa with one outlet and 15.6 Pa with the other. |
-| The 15.6 Pa of the small fan | One coarse mesh, one operating point, one scheme. |
-| Torque and efficiency with `upwind` | The scheme makes swirl that no wall supplies: 15 to 21 percent of the torque of the default fan. The torque from the pressure and friction on the walls is the better number, and it is probably low. |
-| Any number from the mesh type `h_slit` | It gave 27 percent less torque than the C-grid with `c_grid_construction = "offset_seam"`. |
-| The operating point near stall | Most runs there did not settle, all with one outlet pressure. |
+| Static pressure rise of either fan with one outlet pressure | It hangs on the outlet: 7 against 15.6 Pa in the small fan, 4.1 against 7.7 Pa in the default fan. |
+| The pressure rise and the efficiency of the small fan | The static rise changes by 2.6 Pa with the place of the outlet. On three similar meshes it goes from 15.8 over 16.9 to 22.2 Pa: 12.7 Pa of uncertainty from the mesh, 20 percent for the total rise and 17 percent for the efficiency. |
+| Every figure of the default fan, also with `tvd_minmod` and radial equilibrium | Static rise, total rise, torque and efficiency still climb at 618552 cells (section above). The 2.5 percent that an older family of meshes gave for the torque did not hold on the better one. |
+| The static rise in the first table of this page | It has the error of one outlet pressure as well: 3.6 Pa on the mesh of 102420 cells. |
+| Torque and efficiency with `upwind` | The scheme makes swirl that no wall supplies: 15 to 21 percent of the torque of the default fan, 29 to 53 percent in the small fan. With `tvd_minmod` it was 6 percent there, but that run did not settle. The torque from the pressure and friction on the walls is the better number, and it is probably low. |
+| **Any number from the mesh type `h_slit`** | **Do not design with it.** In the small fan it gave half the torque of the C-grid with `c_grid_construction = "offset_seam"` (1.42e-3 against 3.02e-3 N m) and 2.1 instead of 15.9 Pa static rise; in the default fan 27 percent less torque. Its run settles smoothly and shows the highest efficiency, so nothing in the run warns you. |
+| The operating point near stall | With one outlet pressure most runs did not settle. In radial equilibrium the small fan settled on the finer mesh (27.6 Pa static) and not on the coarse one (about 24 Pa). |
 | Anything compared with a real fan | Neither fan has been measured. |
 
 What you can use today: the comparison of two designs that were run with the same outlet, the same kind of mesh and the same scheme,

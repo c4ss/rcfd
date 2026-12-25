@@ -31,7 +31,7 @@ fn main() -> ExitCode {
         return ExitCode::from(o.code);
     }
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("rcfd-mcp: MCP server (stdio)\n\nOPTIONS:\n    --root <dir>            confine all file access to <dir>\n    --read-only             refuse tools that change state\n    --max-cells <n>         refuse larger meshes (default 2000000)\n    --max-steps <n>         largest iteration count per run call\n    --max-run-seconds <s>   wall-clock cap per run\n    --max-design-evaluations <n>  case runs one design call may start (default 1000)\n    --cases <dir>           cases directory for list_cases\n    --project <dir>         add the project tools for this rcfd project folder (ADR 0135);\n                            without --root, file access is confined to it\n    --client <name>         the actor client the project journal names (default mcp)\n    --canvas                with --project: register this server as an open Studio's canvas of the\n                            project, which show_view counts (ADR 0805)\n    --edit-hook [<dir>]     answer one Claude Code PreToolUse hook input on stdin: refuse Edit and\n                            Write under cases/, runs/ and designs/ of the rcfd project <dir> (ADR 0195)");
+        println!("rcfd-mcp: MCP server (stdio)\n\nOPTIONS:\n    --root <dir>            confine all file access to <dir>\n    --read-only             refuse tools that change state\n    --max-cells <n>         refuse larger meshes (default 2000000)\n    --runner-max-cells <n>  with --project: refuse design cases with a larger mesh before\n                            they are queued on the project's runner (default: no limit)\n    --max-steps <n>         largest iteration count per run call\n    --max-run-seconds <s>   wall-clock cap per run\n    --max-design-evaluations <n>  case runs one design call may start (default 1000)\n    --cases <dir>           cases directory for list_cases\n    --project <dir>         add the project tools for this rcfd project folder (ADR 0135);\n                            without --root, file access is confined to it\n    --client <name>         the actor client the project journal names (default mcp)\n    --canvas                with --project: register this server as an open Studio's canvas of the\n                            project, which show_view counts (ADR 0805)\n    --edit-hook [<dir>]     answer one Claude Code PreToolUse hook input on stdin: refuse Edit and\n                            Write under cases/, runs/ and designs/ of the rcfd project <dir> (ADR 0195)");
         return ExitCode::SUCCESS;
     }
     // F-1294 (ADR 1358 D4): a flag that promises confinement is not dropped without a word
@@ -49,6 +49,16 @@ fn main() -> ExitCode {
     };
     if let Some(n) = val("--max-cells").and_then(|v| v.parse().ok()) {
         cfg.max_cells = n;
+    }
+    // F-1359 (ADR 1439 D5): a limit that was asked for is not dropped without a word
+    if args.iter().any(|a| a == "--runner-max-cells") {
+        match val("--runner-max-cells").and_then(|v| v.parse().ok()) {
+            Some(n) => cfg.runner_max_cells = Some(n),
+            None => {
+                eprintln!("error: --runner-max-cells needs a whole number of cells");
+                return ExitCode::from(2);
+            }
+        }
     }
     if let Some(n) = val("--max-steps").and_then(|v| v.parse().ok()) {
         cfg.max_steps_per_call = n;
@@ -110,7 +120,7 @@ fn main() -> ExitCode {
     if let Some(p) = project {
         server = server.with_project(p);
     }
-    match server.serve(std::io::stdin(), std::io::stdout()) {
+    match server.serve_cancellable(std::io::stdin(), std::io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");

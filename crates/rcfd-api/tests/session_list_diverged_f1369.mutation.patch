@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test session_list_diverged_f1369
+diff --git a/crates/rcfd-api/src/service.rs b/crates/rcfd-api/src/service.rs
+index 4d0c4ecb8..be227349c 100644
+--- a/crates/rcfd-api/src/service.rs
++++ b/crates/rcfd-api/src/service.rs
+@@ -602,7 +602,7 @@ impl Service {
+                     let state = s[*id].state();
+                     let mut v = json!({"session": id, "state": state.name(), "source": s[*id].source});
+                     // F-1369 (ADR 1456): as run.status has it, absent for every other run
+-                    if let RunState::Diverged(_) = state {
++                    if let (RunState::Diverged(_), false) = (state, true) {
+                         v["diverged"] = json!(true);
+                     }
+                     v

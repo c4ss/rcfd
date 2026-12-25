@@ -128,8 +128,8 @@ fn library(c: Channel, start: Option<Vec3>) -> PimpleSolver {
     (s.momentum_solver.tol_rel, s.momentum_solver.max_iter) = (1e-13, 5000);
     (s.pressure_solver.tol_rel, s.pressure_solver.max_iter) = (1e-13, 5000);
     s.pressure_solver.tol_abs = 1e-16;
-    s.consistent_correctors = true;
-    (s.consistent_periodic, s.consistent_body_force) = (start.is_some(), start.is_some());
+    s.consistent.enabled = true;
+    (s.consistent.periodic, s.consistent.body_force) = (start.is_some(), start.is_some());
     s.n_outer = 50;
     s.outer_pressure_tolerance = Some(1e-3);
     s.outer_scale_window = Some(18);
@@ -410,8 +410,8 @@ fn h_the_defaults_stay_out_of_the_hash_and_the_text() {
         (c.tree.content_hash(), c.to_toml())
     };
     let without = of("");
-    // amendment 2: the hash of this text by the code of a018fda6e, before the keys
-    assert_eq!(without.0, 11438527974260944534);
+    // amendment 2: the hash of this text by the code of a018fda6e, before the keys; ADR 1386: with the corrected component diagonal
+    assert_eq!(without.0, 17281688529199541600);
     assert!(!without.1.contains("outer_tolerance") && !without.1.contains("outer_scale_window"));
     assert!(of("outer_tolerance = 0.0\nouter_scale_window = 18") == without);
     let tolerance = of("outer_tolerance = 1e-3");

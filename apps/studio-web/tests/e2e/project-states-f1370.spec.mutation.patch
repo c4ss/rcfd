@@ -1,0 +1,25 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/project-states-f1370.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/project/ProjectHome.tsx b/apps/studio-web/src/renderer/project/ProjectHome.tsx
+index 844f770f8..c7027e82c 100644
+--- a/apps/studio-web/src/renderer/project/ProjectHome.tsx
++++ b/apps/studio-web/src/renderer/project/ProjectHome.tsx
+@@ -63,6 +63,7 @@ function useProjectState(): ProjectState | null {
+   const [state, setState] = useState<ProjectState | null>(null);
+   useEffect(() => {
+     let last: ProjectState | null = null;
++    let quiet: ReturnType<typeof setTimeout> | undefined;
+     return watchProjectState((s) => {
+       const urgent = isUrgent(last, s);
+       last = s;
+@@ -70,7 +71,10 @@ function useProjectState(): ProjectState | null {
+       // task would wait for the next frame after a key press. Any other state in slices, so that an answer need not wait
+       // for the end of a render.
+       if (urgent) queueMicrotask(() => flushSync(() => setState(s)));
+-      else startTransition(() => setState(s));
++      else {
++        clearTimeout(quiet);
++        quiet = setTimeout(() => startTransition(() => setState(s)), 100);
++      }
+     });
+   }, []);
+   return state;

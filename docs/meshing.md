@@ -45,6 +45,9 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
 * `remesh(&surface, &field, &RemeshOptions)` does split / collapse / valence flip / tangential smoothing, projecting vertices
   on the input surface (vertices stay on it to 1e-9). It preserves feature edges (dihedral angle above `feature_angle_deg`,
   and tag boundaries) and corners. `edge_ratios` gives edge length over target size for checking.
+* `RemeshOptions::refuse_collinear` (F-1383, ADR 1477), off by default. On a flat face an edge flip can leave a triangle whose
+  three points lie in a line, which `diagnose` counts as degenerate. With the switch on such a surface is remeshed again
+  without those flips; a surface that holds none is the same as with it off.
 * Inscribed-polygon effect: a curvature size with angle theta loses about `1 - sin(theta)/theta` of the volume of a round tube.
 * Closest-point queries are brute force: suitable for a few thousand triangles.
 * Not done: anisotropic sizes, geodesic size fields, hard/soft controls, wrapping.
@@ -71,6 +74,24 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   quality 0.06. The surface and the volume are unchanged. With `quality_sweeps: 10` the curvature-remeshed cylinder in a box
   gives minimum dihedral 17.7 degrees and radius-edge fraction 1.0 from the STL file, 16.3 degrees and 0.997 from the in-code
   surface.
+* The 85 degree limit (F-1328, ADR 1405). `check_mesh` rejects a mesh with a face above 85 degrees non-orthogonality; its error
+  names the worst face, its cells or patch, and its centre. By default `tetrahedralize` repairs such a mesh; `false` in
+  `TetOptions::limit_face_angle` or `[dynamic_mesh.remeshing] limit_face_angle` of a case switches that off. A refined mesh that
+  misses the limit is repaired: it is refined again without points that crowd a vertex, and the cells round each face above
+  the limit are filled again from one point. The surface stays as it is, and a mesh within the limit is not touched.
+  Where no filling keeps the volume quality `sliver_q`, one that gives up as little of it as the limit needs is taken; where
+  the first refinement ends without a mesh, for example out of points, the second is used (F-1342, ADR 1444).
+  `TetReport::angle_changes` counts the regions filled again and `angle_left` the faces that stay above the limit.
+  The repair is on since 2026-12-23. A mesh that had such a face before can therefore differ from one built by an older program, in
+  its cells and their number, from the same input; its case keeps its hash. `limit_face_angle = false` gives the old mesh. A
+  restart file of the old mesh is refused on the new one.
+* A second try for the surface (F-1377, ADR 1468). The boundary recovery halves edges of the surface that are missing in the
+  tetrahedral mesh. On a flat face whose diagonals are not the Delaunay ones it could go on without end, and the mesher refused
+  a face with three points in a line. By default such a surface is now meshed with the Delaunay diagonals of its flat faces;
+  points, tags and shape stay. With `limit_face_angle: false` both stay errors. A surface that crosses itself is still
+  refused, but takes several times as long as with `false`, since the ways are tried in turn.
+* The same geometry can give different tetrahedra on Windows and Linux: `sin` and `cos` of the two C libraries differ in the
+  last digit, so `cylinder` and `torus` give different points. Equal points give equal meshes (ADR 1405).
 * The remesher depends on the input vertex numbering (equal-length edges are split in vertex-id order), so the same geometry
   welded from an STL file and built in code remeshes to different surfaces; the tetrahedral mesher does not depend on the
   numbering (ADR 0104 D0 to D2).
@@ -113,8 +134,8 @@ is conforming. Ray-cast parity along three irrational directions (majority vote)
 
 ## Adaptation criteria, conforming refinement and polyhedral dual (F-102, ADRs 0054 and 0242)
 
-`rcfd_mesh::adapt` is used from a case file by the optional table `[mesh.adapt]`, for steady laminar runs on a uniform box mesh
-(F-342, ADR 0262; the keys and limits are in [the case schema](case-schema.md), "Solution-adaptive steady runs"). The polyhedral
+`rcfd_mesh::adapt` is used from a case file by the optional table `[mesh.adapt]`, for steady laminar runs on a uniform box mesh,
+the generator's or a file of `build_mesh` that records its lattice (F-342, ADR 0262; F-1095, ADR 1364; the keys and limits are in [the case schema](case-schema.md), "Solution-adaptive steady runs"). The polyhedral
 dual below is library only. `AmrMesh` is a forest of octrees (quadtrees along an unrefined axis)
 over a tensor box with arbitrary monotone base coordinates; children are exact halves on a finest-level integer lattice. A face
 next to finer leaves is replaced by the finer leaves' faces and every face loop includes all existing lattice vertices on its
@@ -358,10 +379,60 @@ stacks `h1 g^q` are exact. Things to know:
 
 * It is for blades with a large positive stagger, such as a 120 mm fan. On the default passage take `smoothed`. A blade on which
   the offset cannot bring the lean below 70 degrees, or on which none is needed, is refused with the number.
-* The result depends on the counts. Start from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2,
-  `n_span` 30, `n_gap` 12, `n_bl` 4; coarser meshes come out above 70 degrees. Run `rcfd check-mesh` on yours.
+* The result depends on the counts (F-1319, [ADR 1417](adr/1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md)). Start
+  from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2, `n_span` 30, `n_gap` 12, `n_bl` 4 with a first
+  cell of 5e-5 m. For a coarser or finer mesh multiply all counts by one factor and divide the first cell by it. At 21 factors from
+  0.70 to 1.20, both 120 mm fans of the library stay below 70 degrees, with one exception: at 0.88 `n_side` rounds down to 12
+  and `ComputerFan::default()` has 70.2; with 13 it has 66.3. So round `n_side` up. At 1.3 times that fan is at 70.2 again.
+* What breaks the limits is one count that is too small beside the others: `n_side` 12 or `n_down` 12 with `n_chord` 40.
+* For a mesh study take these three; each is 1.41 times as fine as the one before, and both fans stay below 70 degrees and a
+  skewness of 4 on all of them:
+
+  | `n_up` | `n_chord` | `n_down` | `n_side` | `n_nose` | `n_core` | `n_span` | `n_gap` | `n_bl` | first cell |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 10 | 21 | 14 | 10 | 3 | 1 | 21 | 8 | 3 | 7.07e-5 m |
+  | 14 | 30 | 20 | 14 | 4 | 2 | 30 | 12 | 4 | 5e-5 m |
+  | 20 | 42 | 28 | 20 | 6 | 3 | 42 | 17 | 6 | 3.54e-5 m |
+
+* Another blade needs its own look: run `rcfd check-mesh` on yours.
 * `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
 * One offset serves the whole span: it is too long at the hub and too short at the tip.
+* The largest angle grows as the mesh is refined. For a new study take `offset_seam_settled`, below.
+* `offset_seam` can give another largest angle on another operating system: a layer whose cells
+  have only just come unfolded may be left as it is, and that hangs on the last digit. The coarsest mesh of the table above has
+  62.8 degrees on Windows and 68.1 on Linux on the default fan.
+
+**Offset seams for refinement (F-1347, [ADR 1422](adr/1422-f1347-registration-an-offset-seam-angle-that-does-not-grow.md), `mesh.fan.c_grid_construction = "offset_seam_refinable"`).**
+The same topology, seam and wall stacks as `offset_seam`, with four changes: the free rows are graded where the nodes are placed
+instead of being divided again afterwards; cells near the upstream end of the seam, where six cells meet at a point, weigh more in
+the energy; the offset never overshoots a square crossing; the layers are placed from the tip to the hub. Both 120 mm fans have 52
+to 57 degrees and a skewness below 3 on these meshes, from 43539 to 1165069 cells:
+
+| `n_up` | `n_chord` | `n_down` | `n_side` | `n_nose` | `n_core` | `n_span` | `n_gap` | `n_bl` | growth | first cell |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 11 | 30 | 16 | 11 | 3 | 2 | 23 | 9 | 3 | 1.2752 | 6.67e-5 m |
+| 15 | 42 | 22 | 15 | 4 | 2 | 32 | 13 | 4 | 1.1876 | 4.71e-5 m |
+| 21 | 60 | 30 | 21 | 6 | 3 | 45 | 18 | 6 | 1.1292 | 3.33e-5 m |
+| 30 | 85 | 42 | 30 | 8 | 4 | 64 | 25 | 8 | 1.0897 | 2.36e-5 m |
+
+Each is 1.41 times as fine as the one before. The growth falls with the refinement, `1.2^(1/l)` for the counts of F-1300 times `l`,
+so that the wall stack keeps its height. With a constant growth it becomes higher on finer meshes, and above about twice those
+counts it folds at the trailing edge of the default fan's hub and is refused.
+
+**The same mesh on every system (F-1375, [ADR 1466](adr/1466-f1375-registration-an-offset-seam-mesh-and-the-last-digit.md), `mesh.fan.c_grid_construction = "offset_seam_settled"`).**
+The nodes of `offset_seam` and `offset_seam_refinable` hang on the last digit of the inputs, and so on the operating system. The
+iteration that places them turns a rounding error into a visible distance and stops before it has forgotten it. Between Windows and
+Linux a node moves by 6e-5 to 3e-2 of the size of the mesh. `offset_seam_settled` is `offset_seam_refinable` with another last step,
+Newton's method, which ends at the same minimum whichever way it came. On five fans with 26645 to 121572 cells the two systems then
+agree to 2e-15 of the size, the largest angle is that of `offset_seam_refinable` to 0.02 degrees, and making the
+mesh takes about 60 percent of the time. Counts and quality are those of the table above.
+
+**Take `offset_seam_settled` for every new fan study with offset seams.** Keep `offset_seam` and `offset_seam_refinable` to repeat a
+result that was recorded with them. The flow on it was tested once ([ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)):
+the small 120 mm fan at its design point on 41108 cells, with `upwind` and with `tvd_minmod`. Against `offset_seam_refinable` the
+torque differs by less than 0.01 percent, the total rise by 0.02 percent and the static rise by 0.008 Pa, far below the error of
+the mesh itself, and the runs settle after the same number of iterations. Between Windows and Linux torque and pressure rise
+differ by at most 6e-6, against 1e-4 on `offset_seam_refinable`. Other fans and finer meshes were not run.
 
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
 This construction is for blades that straight seams cannot hold. At the FAN-01 hub (chord 99 mm, stagger 44 deg, pitch 87 mm) the
@@ -409,6 +480,14 @@ over 200-300). ADR 0083 located that oscillation: it sits away from the poor fac
 mid-span wake cell), persists at a tenth of the Reynolds number, and does not occur on the x0.75, x1.25 and x1.5 count sets. Of
 the ADR 0079 scan, 22 of 39 in-range FAN-01 combinations build (G: 20; one of the two gained meshes is above the 85 deg error
 threshold of `check_mesh`). A' 66.2 / 0.89 / 394 and B' 80.9 / 8.9 / 8805 with the H mesh options (gates still MISSED).
+
+**The last digit and the fallback chain (F-1348, [ADR 1424](adr/1424-f1348-registration-the-fallback-chain-and-the-last-digit.md)).**
+`pursuit`, `smoothed`, `camber_seam` and `camber_seam_h` give the same largest angle when the last digit of the staggers changes, as
+another operating system may change it: on 40 set-ups with six blades and up to 40 000 cells no mesh took another link of the
+chain, and the angle moved by less than 1e-7 degrees. The exception is a stagger at which the chain switches from one link to the
+next, or from a mesh to a refusal. There the last digit decides, in a band that reached 1e-10 of the stagger, and the angle jumps by
+up to 13 degrees in the switches found. All of them were on meshes with more than 72 degrees, which `rcfd check-mesh` warns
+about anyway. `offset_seam` is different: see its list above.
 
 **Construction S (ADR 0692, library only: `CGridOptions::camber_seam_s_construction()`, no case value yet).** For strongly
 staggered blades, where H folds (the reduced-order reference `ComputerFan::rom_reference()`, stagger 69.8 to 77.6 deg). H plus:
@@ -472,6 +551,35 @@ free cells at the thin-to-thick transition. With one ratio the near-wall rows ar
 goes into the capped cells, the largest of the line. At the s4 specs: the reference 84.12 deg / 2.54 / 525.6, the second blade
 83.89 deg / 2.72 / 551.7 (both within 84.5 / 4.0 / 1000). The face that was worst is 82.80 deg. The new maximum is on the faces
 between the sixth and seventh free cells of two pressure-side lines in the tip-gap layers. The wake-stack spanwise skewness is unchanged (0.42 / 0.38). The scan builds 24 of 24.
+
+## A bladed rotor head as a mesh file (`rcfd_mesh::rotor_head`, F-1082, ADR 1489)
+
+`build_mesh` with the family `bladed_rotor_head` writes a mesh file of a rotor with flat plate blades and a hub inside a stationary ring, for a
+case with `mesh.source = "file"`. No case key names the family. The passage mesher is the one of
+[the axial fan](#axial-fan-blade-geometry-and-periodic-sector-hex-mesh-f-133-partial-adr-0065) up to the blade tip. Lengths are in m, angles in degrees.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `n_blades` | 3 | number of blades, 1 or more |
+| `r_hub`, `r_tip` | 0.2, 1.0 | the hub, a cylinder over the whole length, and the blade tip |
+| `r_interface`, `r_outer` | 1.3, 2.6 | the interface between the blocks, outside the tip, and the edge of the domain |
+| `axial_extent`, `z_blade` | 3.0, 1.2 | the length of the domain from `z = 0`, and the plane of the mid-chord lines |
+| `station_radius` | `[]` | radii of the tables from `r_hub` to `r_tip`; empty means these two |
+| `chord`, `twist`, `thickness` | 0.3, 0, 0.03 | a number, or one value per station; the thickness from 0.0084 to 0.66 of the chord. Twist is measured from the axis, between -80 and 80; positive drives the rotor about `+z` in a stream along `+z` |
+| `passage` | false | one blade passage (3 blades or more) in place of the full annulus |
+| `n_up`, `n_chord`, `n_down` | 9, 8, 10 | axial cells before, along and behind the blade |
+| `n_side`, `n_mid` | 8, 2 | cells around on each side of a blade, and across its thickness |
+| `n_span`, `n_gap`, `n_outer` | 12, 5, 6 | radial cells to the tip, to the interface and to the edge |
+| `n_theta_outer` | 0 | cells of the stationary block around one pitch; 0 means as many as the rotor block |
+| `n_bl`, `growth`, `first_cell_height` | 2, 1.2, 0.02 | the wall layers at blade and hub |
+
+The file has the cell zones `rotor` and `stator` and the patches `inflow`, `outflow`, `hub`, `blade`, `rotor_side`, `stator_side` and `outer`, for a passage also
+`theta_min` and `theta_max`. `inflow`, `outflow` and the two seams hold the faces of both blocks. Nothing is joined in the file: the reply's `case_entries` are the
+`mesh.interfaces` and `mesh.periodic_pairs` entries to give to `edit_case`. The rotor then turns by `[mesh.sliding]` with `interface = "rotor"`.
+
+Refused at the parameter, with nothing written: a blade that is not closed (`MG005`, a thickness of 0), a tip at or beyond the interface, no blade, a passage of fewer than 3
+blades, a mesh more than 85 degrees non-orthogonal. The angle grows with the twist: about 26 degrees without twist, 52 at a twist of 40 at the hub and 20 at the
+tip, 66 at 60 and 20. Above the 70 of the warning `SV101` at the interface the join of the blocks refuses the mesh. Many blades need fewer or thinner wall layers at the hub, where the passage is narrow; read `quality` in the reply. The plates have no rounded edges and end in planes `z = const`; there is no nose and no hub end.
 
 ## Where to go next
 

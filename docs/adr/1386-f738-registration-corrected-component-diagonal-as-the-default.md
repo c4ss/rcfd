@@ -220,3 +220,154 @@ F-1314 (ADR 1383) and F-1317 (ADR 1395) rebuilt the restart file, and their test
 * An rcfd from before this item ignores the entry.
 
 The report's `file` is now `averaged` for an older file, not null. R1 checks this and that `averaged` leaves no entry; its limit, "in exactly the cases of D4", is unchanged.
+
+## Addendum 2: the merge with batch 19 (2026-12-23)
+
+**The merged tree, default unchanged** (f8402f6ce, selected run 51308268679: this item's tests, both restart suites, `baseline_hashes`, the tests of the key, 20 binaries): no failure; format check and clippy pass. No test of F-1314 or F-1317 is edited.
+
+**The merged tree with the flip and all edits of addendum 1** (full gate in four shards, run 51308874689): 8229 passed, 1 failed, 2163 ignored. t3d passes. The failure is new in batch 19. The list of E1 grows by two tests, both outside the answer of 2026-11-17:
+
+| Test | What moves | Edit |
+| --- | --- | --- |
+| `outer_criterion_keys_f692::h_the_defaults_stay_out...` | settings hash of a case without the key | 11438527974260944534 to 17281688529199541600 |
+| `turbulent_restart_f1314::f1_f3_the_kinds_the_keys_and_the_sections` | a file of a default run has the entry of amendment 2 | `component_diagonal` in two lists of keys; edited before the run, so its failure was not seen |
+
+With both edits these binaries pass (run 51333894178).
+
+**The sorting of addendum 1 is changed at the lead's request.** Six tests in four files leave the covered list, as the words of the answer do not clearly hold them: `lumped::z4_*` (2; a criterion changes, not a record), `cosim_case_f444::k2` and `k3`, `participation_checks_f1118::e1`, `validate_case_shell_default_bits_f1247::b1`. Now 13 tests are covered (11 files) and 28 are not (20 files), 41 in all.
+
+**New tests that take the default beside a symmetry plane and pass with the flip**: `sector_as_annulus_case_f1293`, `sector_as_annulus_flow_f1293`, `sector_as_annulus_warning_f1293` (rcfd-cli), `steep_faces_f1316` and `the_block_case_steps_as_its_solver` of `time_order_f1313`. The numbers that the flow tests print, and those of ADR 1357 and its addenda taken with the default, belong to the braked flow and were not read again. The other arms of `time_order_f1313` set the value in the solver, and `carry_defect_accuracy_corrected_f1313` and `residual_beside_symmetry_f1331` write it, so they do not move. `laminar_restart_f1317` has no symmetry plane.
+
+**Not run**: the 2163 ignored tests, a full gate of f8402f6ce with the default unchanged, a Linux gate.
+
+## Amendment 3 (2026-12-23, on batch 20, written before any code of its flip part and before any run of its checks)
+
+### Restart files older than the entry
+
+A file without the entry comes from a run with `averaged`, or from any run of an rcfd before this item, which may have used `corrected` and did not record it. **Nothing in the file tells the two apart**: a file of a run with `averaged` has the keys, sections and versions of one written before the entry, on purpose (amendment 2). A mark for new files would change exactly the bytes that F-1314 and F-1317 hold.
+
+* The rule for reading stays: no entry counts as `averaged`.
+* The report no longer states a value the file does not name: `{"file": null, "run": "corrected", "note": ...}`, and the note gives both possibilities. This replaces the sentence of amendment 2 that `file` is `averaged` for an older file. R1 checks it.
+* What cannot be reported: a file of an older rcfd from a run with `corrected`, continued with `averaged`.
+
+### The flip and the case keys of F-366 (in `flip.patch` only)
+
+F-366 (ADR 1404) gave the table `[solver.consistent_correctors]` a key `component_diagonal`, default `false`, without which `corrected` is refused, and it refuses the pair on periodic patches and moving meshes also with the key. With `corrected` as the default every case with `enabled = true` alone would stop at this refusal.
+
+**D7. The default of the key becomes `true`**, as `periodic` and `body_force` have it: `enabled` alone accepts what the case has. The key only accepts; it has no effect on the numbers and none beside `averaged`. So a key that is not written follows `solver.component_diagonal` without the settings tree, which stores every default as data, having to know what was written.
+
+* An explicit `false` beside `corrected` stays the refusal of F-366 at `solver.consistent_correctors.component_diagonal`; its text names `solver.component_diagonal`.
+* An explicit `true` stays accepted. It is now the default, so it leaves the hash and the written text.
+* The case tree takes the library's two opt-ins for the pair, `consistent_periodic_extensions` (F-367, ADR 0360, tested there) and `consistent_moving_component_diagonal` (D3, C1), and drops these two refusals. The other periodic and moving refusals of ADR 0258 (non-orthogonal correctors, face jumps) stay: the case tree makes them itself.
+* A case with `enabled` alone and `non_orthogonal_correctors > 0` is refused today at `non_orthogonal`, and stays so. The arm N below therefore writes `non_orthogonal = true`.
+
+**Arms** (small cases, `[solver.consistent_correctors] enabled = true`, no word on the diagonal; linear solvers at 1e-12 or closer, `alpha_u` not used by `piso`). Each has a symmetry plane; the *plain* form replaces it by a condition that is the same for all components.
+
+* **P** periodic and body force: half channel, `periodic_x`, `nu` 0.1, a source of 1 m/s2, 10 rows.
+* **B** body force without periodic faces: channel of 20 x 6 cells, inlet 1 m/s, one wall, one symmetry plane, a source of 2 m/s2.
+* **N** non-orthogonal: `wedge_2d`, 20 x 10 cells, ramp of 15 degrees, one non-orthogonal corrector.
+* **M** moving mesh: a piston at constant speed 0.5 m/s in a flow of that speed between two symmetry planes, `[dynamic_mesh]`.
+* **S** sliding mesh: ADR 0650's uniform flow through a turning rotor between symmetry planes, on a coarser pair, no non-orthogonal correctors.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K1 the five arms build and run under the flip; before it, the same texts with `corrected` are refused | all; all | D7 | all | exact | code verification |
+| K2 the plain form of each arm, flip against today (`averaged` written), after 20 steps | 0 values differ | D1: the split acts only where the diagonals differ | 0 | exact | unchanged default output |
+| K3 P, B, N steady: the flip with the correctors against the flip without them, velocity over its largest value | `<= 1e-8` | ADR 1404 S2 | 1e-11 | 1e3 | code verification |
+| K4 P, B, N steady, **distance from today**: largest change of the velocity by the flip with the correctors, minus the same without them | `<= 2e-8` | twice K3: a settled step does not know the correctors, so the flip moves such a case exactly as far as the same case without them | 1e-11 | 1e3 | code verification |
+| K5 P against the exact half channel; M and S against the uniform flow, 20 steps | `<= 1e-8` | exact solutions (ADR 0074 A; ADR 0650) | 1e-11 | 1e3 | code verification |
+| K5n the same with `averaged` | P `>= 0.05`, M and S `>= 1e-4` | negative control | 0.7; 1e-2 | 10 | code verification (negative control) |
+| K6 explicit `false` beside `corrected`: refused at the key, naming both keys; beside `averaged`: builds; explicit `true`: builds, with the hash of the case without the key | as stated | D7 | as stated | exact | code verification |
+
+So today's result moves by nothing where no condition is component-specific, and otherwise by what the flip moves without the correctors: the size of the false drag, which has no small bound (K5n).
+
+**Mutations of the flip** (in its scratch tree, not committed on this branch): MF1 the moving opt-in is not handed over: K1, K5. MF2 the default stays `false`: K1. MF3 the case tree keeps the periodic refusal: K1.
+
+**Expected edits of existing tests**, all outside the approval: `consistent_corrector_keys_f366.rs` M1 and H (the default of one key), R and R2 (three arms), B0's hash; possibly tests that read the table's defaults.
+
+Then the patches are cut again on batch 20 and the full gate runs once with the flip, in four shards. Its failures are the list; nothing in it has a limit.
+
+## Amendment 4 (2026-12-23, after the first run of K1 to K6 in the scratch tree of the flip, before the corrected run)
+
+**Met**: K1; K2 (0 values in all five arms); K3 (2e-15, 9e-15, 2e-14); K6; K5 for P (7e-13) and S (4e-15). **Not met**: K4 for B and N, K5 for M.
+
+* **K4 is missed**: the difference is 4.2e-4 (B) and 7.8e-4 (N) of the largest velocity, limit 2e-8. The reasoning was wrong for one side. With `corrected` the steady flow does not know the correctors (K3), but with `averaged` it does. ADR 1382 found the same for the number of correctors. So the flip also removes this dependence, and its distance from today is not the same with and without the correctors. The limit stays; K4 is an ignored record, and K3 prints the distances: today's steady flow moves by 0.70 (P), 0.47 (B) and 0.57 (N) of the largest velocity on these coarse channels, by the false wall on one side.
+* **K5 for M: a defect of the set-up.** The flow was 0.12 off the uniform one beside the piston with either diagonal, with and without the correctors. The case gave the moving wall no `velocity_value`, so the momentum equation saw a wall at rest. *Corrected*: `velocity_value = [0.5, 0, 0]` at `xmin`. A probe has shown 0.5 to four digits for the flip, so the corrected check is not blind there; its control with `averaged` was not run. K1, K2, K5 and K6 run again for this arm, with their limits.
+
+## Amendment 5 (2026-12-24, on batch 20, before any test run of the flip on this tree)
+
+**The two answers.** The flip and the edits of 41 existing tests rest on the maintainer's answer of 2026-12-23, item 32. The edits of F-366's tests (`consistent_corrector_keys_f366.rs`, its `_paths` mutation patch, the unit test in `consistent_opts.rs`) and row R1 of `component_diagonal_f738.rs` rest on the maintainer's answer of 2026-12-24, item 40. Their texts are the ones that were shown.
+
+**One value has moved since.** In `case_hashes_6867e40.txt` the row of `cases/axial_fan_cgrid/axial_fan_cgrid.toml` got new hashes on batch 20 by F-1267 (ADR 1367 addendum 3). The approved row holds the old mesh with the new default, so it is right on neither tree. The row stays as batch 20 has it, and its value with both changes needs an answer of its own.
+
+**No dependence on the held stack.** The approved values were recorded on trees without `approved-stack-1223`, and the flip merges without it.
+
+**In the code** the two opt-ins of D7 are set before `set_consistent` and not after it, so that the mutation patch of F-1380 applies unchanged. `set_consistent` assigns another field, so the order has no effect.
+
+**Tests** run hosted from now on. A local run of the edited and the newer tests, started on 2026-12-24, ran no test: the list of targets had a wrong line ending. It is not repeated.
+
+## Amendment 6 (2026-12-24, after the first hosted run of the flip on batch 20, before the second)
+
+Hosted Windows run 51580814046, a selected run of 101 test binaries (the edited tests and those that batch 20 added or changed since b29d1dccf): 698 passed, 5 failed, 95 ignored. The five:
+
+| Test | Cause | Answer |
+| --- | --- | --- |
+| `case_hashes_w48u` h1 | the row of `axial_fan_cgrid` (amendment 5) | open: the maintainer |
+| `turbulence_runaway_stop_f1349` h | a hash of an older build, which had `averaged` as the default | the test writes `averaged`; the value stays |
+| `pressure_mode_notice_f1346` t1 | iteration numbers recorded with `averaged` (the ramp of 58 degrees stops at 94 instead of 125 with the flip) | the test writes `averaged`; the values stay |
+| `symmetry_sink_f1223` k4, k4b | **a defect of the flip**: SV305 (ADR 1385) kept a list of its own of what refuses `corrected`, and D7 and the flip shorten that list | code and test |
+
+**SV305.** With the flip, `[mesh.adapt]`, periodic patches and moving meshes take `corrected`. The rule went on to say that it is refused there and gave no fix. Now only `solver.consistent_correctors.component_diagonal = false`, written out, counts as a refusal, and the warning names that setting. K4 checks this row, and `[mesh.adapt]` moves to the cases with a fix; K4b expects the fix between periodic patches too. No limit changes.
+
+Mutations, hosted run 51580894605: 5 of 5 caught (both of F-366, the one of the flip, F-1380's and SV305's). The five tests they turn red pass without the mutation in the run above.
+
+## Addendum 3 (2026-12-24): results of the flip on batch 20
+
+The default is `corrected` on this branch. All runs below are hosted.
+
+**Checks of amendment 3.** K1, K2, K3, K5 and K6 are met and run in the gate. **K4 is missed** (4.2e-4 and 7.8e-4 of the largest velocity, limit 2e-8; amendment 4 has the reason) and stays an ignored record, as does **O1** (3.0e-3 against 1e-10, addendum 1: the set-up of the overset plug is not exact with either value).
+
+| Run | What | Result |
+| --- | --- | --- |
+| 51580814046, Windows, 192ea746b | 101 test binaries: the edited ones and those that batch 20 added or changed | 698 passed, 5 failed (amendment 6) |
+| 51590882089, Windows, 1826a46b1 | the binaries of the five, SV305 on the command line, the unit tests of rcfd-api, `baseline_hashes` | 213 passed, 1 failed: the row of `axial_fan_cgrid` |
+| 51590886078, Windows, 0ae6ec8e6 | the two tests that now write `averaged`, default unchanged | 11 passed |
+| 51594970525, Windows, 5752c4acf | the row of `axial_fan_cgrid`, a test on a gate branch | exactly one setting differs, and with `solver.component_diagonal` set back the settings, toml, json and mesh hashes are batch 20's |
+| 51594974554, Linux, 1826a46b1 | the edited tests | 437 passed, 8 failed |
+| 51601828708, Linux, 0ae6ec8e6 | the binaries of the eight, default unchanged | seven of the eight fail there too |
+| 51580894605, Windows | five mutation patches | 5 of 5 caught |
+
+**The row** now holds settings 7a3485270da41451, toml 2a1df49e9cf85f25, json 523d1edc6a8a87cb and mesh 301c95cd01e05077. It and rows k4 and k4b of `symmetry_sink_f1223.rs` rest on the maintainer's answer of 2026-12-24, item 80. The approved text of items 32 and 40 is unchanged in every other test file.
+
+**Linux.** Six of the seven are on the list of records that hold on Windows only (`docs/investigations/f1311-linux-gate/skip-list.tsv`). The seventh, b0 of `consistent_corrector_keys_f366.rs`, is not on it: the hash of its fields was recorded on Windows, and Linux gives another one, the same with and without the flip. The eighth was the row above; that test does not compare meshes on Linux.
+
+**Not proven.** No full gate has run with the flip on batch 20. The last one with the flip was on the tree of batch 19 (51308874689). A test that is neither edited here nor changed in batch 20 since b29d1dccf, but that another merge has changed in its result, would not have shown. The ignored tests did not run.
+
+## Amendment 7 (2026-12-24, after the first CI run of pull request 84, before the second): the Studio and `numeric_defaults`
+
+The Windows run 51603647748 (6e3a00885) of the edited tests is green: 441 passed, 0 failed. `case_hashes_w48u` h1 is green on Linux as well (51603652571). The CI of the pull request (51603654691) found **a defect of the flip**: `provenance.spec.ts` of the Studio failed on both systems. With `NUMERIC_DEFAULTS` at 1 the runner writes `settings.numeric_defaults` into `run.json` (D4). The Studio takes every setting without an option of `rcfd-runner start` for a gap, so it told the user of every new run that the shown command would not give the same result.
+
+The Studio now knows the key: no gap when the number is the engine's, one gap in words when it is another, for the reproduce and the rerun command. The number is held twice, in `records.rs` and in `provenance.ts`.
+
+| Check | Limit | Kind |
+| --- | --- | --- |
+| N1 the Studio's number is that of `records.rs` | equal | code verification |
+| N2 a run under the present defaults: gaps of both commands; the command names the number | 0; no | code verification |
+| N3 a run under another number: gaps of both commands | exactly 1, with both numbers | code verification |
+| `provenance.spec.ts`, unchanged | passes on both systems | existing test |
+
+Mutation: every written number is a gap; N2 fails.
+
+**Not covered.** A run made before the change has no number in its record. It gets no gap although its result may differ now, because existing Studio tests expect none for a record without the key. The restart report has a note for the same situation; here it stays open for the maintainer.
+
+## Amendment 8 (2026-12-24): the flip together with batch 21 and `per_component` (F-1234)
+
+F-1234, with its ADR 1506, adds a third value, `per_component`, to `solver.component_diagonal`. It stays an opt-in and the default is `corrected`. The two meet only in the entry of the schema and in `docs/case-schema.md`. `per_component` with the consistent correctors or `[mesh.adapt]` stays refused, unlike `corrected`. The advice for the order in time of `bdf2` in `docs/case-schema.md` still called `averaged` the default and is corrected.
+
+Hosted Windows run 51644750199 (bf533f2af, the flip merged into batch 21 at 7ae05728c), a selected run of 70 test binaries, the edited ones and those that batch 21 added or changed in `rcfd-api`, `rcfd-mcp`, `rcfd-fv` and `rcfd-fem`: 428 passed, 0 failed, 96 ignored. No recorded value of batch 21 moves and no further test was edited.
+
+**What the flip does to thin layers.** Between planes 0.1 apart F-1234 measured (S3 of its record) for `simplec` an error of 0.33 of the wall speed with `averaged` and 2.0e-3 with `corrected`, neither converged; at 0.01 both run away. With `simple` at 0.01 `averaged` stays finite with an error of 0.90 and `corrected` runs away. There a case without the key now stops where it gave a wrong result before; `per_component` is the remedy.
+
+**Not proven.** No full gate and no mutation run on this merge. The ignored tests did not run; among them the flow runs of F-1344 and of ADR 1505 F1, which were recorded with the old default and may move.
+
+**After the batch moved on.** Batch 21 then took in more items (61534dad7), among them F-1081, whose checks of the time step run cases between symmetry planes. Hosted Windows run 51648449500 (c72486f59), 10 test binaries: those that this added or changed in `rcfd-api` and `rcfd-mcp`, and five of the flip and of F-1234: 64 passed, 0 failed, 5 ignored.

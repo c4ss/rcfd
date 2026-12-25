@@ -16,5 +16,5 @@
       "acceptance": "Every limit not stated here is registered in the ADR before the run. initial.method = \"coarse\" with pipe_sweep divides mesh.nx, mesh.ny and mesh.nz by initial.coarse_factor, as for the other families, and starts the run from the interpolated solution on that mesh; a count that the factor does not divide into at least 2 is refused at initial.coarse_factor. On a periodic and an open pipe, a mesh built by build_mesh gives the generator path's bits at the start and after iterations. Every other case keeps its bits and its texts; baseline_hashes.rs and the case hash tables pass unedited."
     }
   ],
-  "gap": "The coarse pre-solve of a built pipe has no generator bits to equal, because the generator path refuses initial.method = coarse for pipe_sweep; F-1285 adds it on both paths. The description of refine_case_mesh and the schema doc of initial.coarse_factor do not yet name built meshes; their wording is in ADR 1343, addendum 1, for the maintainer."
+  "gap": "The coarse pre-solve of a built pipe came with F-1285 (ADR 1344, done). The schema doc of initial.coarse_factor does not yet name built meshes; its wording is in ADR 1343, addendum 1, point 2, and was not part of the answer of 2026-12-23."
 }

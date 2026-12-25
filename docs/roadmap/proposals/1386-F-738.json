@@ -2,9 +2,8 @@
   "form": 1,
   "adr": "1386",
   "item": "F-738",
-  "base": "a018fda6e63f2ad11378ad60760305f2980f22ca",
-  "status": "partial",
-  "note": "ADR 1386, 2026-12-23, partial: solver.component_diagonal = corrected is ready to be the default, and the default is unchanged. The transient split acts only in cells whose component diagonals differ, so cases without a symmetry-type condition keep every bit with either value; the split also works on overset meshes, in the library's adaptive loop and with the consistent correctors on a moving mesh; restart reports name a changed value, and runs can record the numerical defaults they were made under. The full Windows gate with the default flipped changes 39 of 8101 tests: 19 are covered by the maintainer's answer of 2026-11-17, 20 are not. All pass after the edits kept as patches. The transient_sources t3d test passes with the flip. Sizes: packed_bed 1.3e-5 in velocity and 16 iterations instead of 1700; the sliding annulus of bench C11 29 percent in velocity. One registered check is missed, an overset plug whose set-up is not exact with either value.",
-  "gap": "The default is still averaged: the maintainer decides on the flip and on the edits of 20 tests that the answer of 2026-11-17 does not cover. Until then a case file with [mesh.adapt] or the consistent correctors still refuses corrected.",
+  "base": "7ae05728cab1758df7ecfad24cd24208b16a99ef",
+  "status": "done",
+  "note": "ADR 1386, 2026-12-24, done: solver.component_diagonal is corrected by default, by the maintainer's answers of 2026-12-23 (item 32) and 2026-12-24 (items 40 and 80). The transient split acts only in cells whose component diagonals differ, so cases without a symmetry-type condition keep every bit. The key also works on overset and adapted meshes and with the consistent correctors on periodic patches and moving meshes. packed_bed, the hash tables and the goldens are re-registered, and the 11 tests of ADR 0650 B3 and the transient_sources t3d test were rerun with their limits. Sizes: packed_bed 1.3e-5 in velocity and 16 iterations instead of 1700; the sliding annulus of bench C11 29 percent in velocity. Two registered checks are missed and kept as ignored records: an overset plug whose set-up is not exact with either value (O1), and the distance of the flip with the consistent correctors from the one without them (K4).",
   "follow_ups": []
 }

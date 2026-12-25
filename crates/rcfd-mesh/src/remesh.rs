@@ -73,6 +73,9 @@ pub struct RemeshSettings {
     /// An improvement collapse is refused for length only by the edges it makes (ADR 1243 D1); `false` is ADR 0215
     /// amendment 2, every edge of its new cells.
     pub collapse_made_edges: bool,
+    /// A long edge on two planes (a box-edge line) whose midpoint split is refused is split with a point beside it absorbed,
+    /// or else at a point of the line clear of the points beside it (ADR 1449 D1, D1b); `false` is ADR 0215 M7.
+    pub absorbing_split: bool,
 }
 
 impl RemeshSettings {
@@ -88,6 +91,7 @@ impl RemeshSettings {
             max_passes: 10,
             max_ring: 7,
             collapse_made_edges: false,
+            absorbing_split: false,
         }
     }
 }
@@ -969,6 +973,90 @@ impl Work {
         v.into_iter().map(|e| (e.1, e.2)).collect()
     }
 
+    /// The absorbing or shifted split of the long edge `(a, b)` on two planes, whose midpoint split is refused (ADR 1449).
+    fn cand_split_line(&self, a: usize, b: usize) -> Option<Cand> {
+        let mask = self.on[a] & self.on[b];
+        if mask.count_ones() != 2 {
+            return None;
+        }
+        // the axis of the line is the one that neither plane fixes
+        let fixed = |d: usize| {
+            let on = |(k, p): (usize, &AxisPlane)| mask & (1 << k) != 0 && p.axis == d;
+            self.planes.iter().enumerate().any(on)
+        };
+        let axis = (0..3).find(|&d| !fixed(d))?;
+        let at = |x: f64| {
+            let mut m = self.pts[a];
+            m[axis] = x;
+            m
+        };
+        let (xa, xb) = (self.pts[a][axis], self.pts[b][axis]);
+        let ring = self.ring(a, b);
+        let beside: BTreeSet<usize> = ring.iter().flat_map(|&t| self.tets[t]).collect();
+        let beside: Vec<usize> = beside.into_iter().filter(|&v| v != a && v != b).collect();
+        let mut best: Option<(f64, Cand)> = None;
+        let mut offer = |c: Cand, cap: f64| {
+            if let Some(e) = self.evaluate(&c) {
+                let sizes = self.sizes_ok(&e, self.s.l_max) && e.hi_new <= cap;
+                if sizes && e.min_new >= self.s.q_split.min(e.min_old) && beats(&best, e.min_new) {
+                    best = Some((e.min_new, c));
+                }
+            }
+            best.is_some()
+        };
+        // D1: at the midpoint or the foot of `v`, with `v` collapsed onto the new point
+        let mut found = false;
+        for &v in beside.iter().filter(|&&v| self.on[v] & !mask == 0) {
+            for x in [0.5 * (xa + xb), self.pts[v][axis]] {
+                found = offer(self.cand_split_absorbing(&ring, a, b, v, (at(x), mask)), f64::INFINITY);
+            }
+        }
+        // D1b: at a distance from `v`, the larger one first
+        for reach in [1.5, 1.0 + 1e-9].map(|f| f * self.s.l_min) {
+            if found {
+                break;
+            }
+            for &v in &beside {
+                let off = norm(sub(at(self.pts[v][axis]), self.pts[v]));
+                if off >= reach {
+                    continue;
+                }
+                let along = (reach * reach - off * off).sqrt();
+                for x in [self.pts[v][axis] - along, self.pts[v][axis] + along] {
+                    if x > xa.min(xb) && x < xa.max(xb) {
+                        let mut c = self.cand_split(a, b)?;
+                        c.added = Some((at(x), mask));
+                        found = offer(c, self.s.l_max);
+                    }
+                }
+            }
+        }
+        best.map(|(_, c)| c)
+    }
+
+    /// Split of the edge `(a, b)` with the ring `ring` at the point `added` and the collapse of `v` onto it, in one operator.
+    fn cand_split_absorbing(&self, ring: &[usize], a: usize, b: usize, v: usize, added: (Vec3, u32)) -> Cand {
+        let id = self.pts.len();
+        let mut old = ring.to_vec();
+        old.extend(self.vt[v].iter().copied().filter(|t| !ring.contains(t)));
+        let mut new = Vec::new();
+        for (i, &t) in old.iter().enumerate() {
+            let c = self.tets[t];
+            let halves = [a, b].map(|end| c.map(|x| if x == end { id } else { x }));
+            let parts = if i < ring.len() { &halves[..] } else { &[c] };
+            for h in parts.iter().filter(|h| !(h.contains(&v) && h.contains(&id))) {
+                new.push(h.map(|x| if x == v { id } else { x }));
+            }
+        }
+        Cand {
+            kind: Kind::Split,
+            old,
+            new,
+            moved: None,
+            added: Some(added),
+        }
+    }
+
     fn cand_split(&self, a: usize, b: usize) -> Option<Cand> {
         let ring = self.ring(a, b);
         if ring.is_empty() {
@@ -1399,12 +1487,19 @@ impl Work {
                 if self.ring(a, b).is_empty() || self.len(a, b) <= l_max {
                     continue;
                 }
+                let before = applied;
                 if let Some(c) = self.cand_split(a, b) {
                     if let Some(e) = self.evaluate(&c) {
                         if self.sizes_ok(&e, l_max) && e.min_new >= self.s.q_split.min(e.min_old) {
                             self.apply(c)?;
                             applied += 1;
                         }
+                    }
+                }
+                if self.s.absorbing_split && applied == before {
+                    if let Some(c) = self.cand_split_line(a, b) {
+                        self.apply(c)?;
+                        applied += 1;
                     }
                 }
             }

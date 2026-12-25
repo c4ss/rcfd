@@ -278,6 +278,8 @@ pub struct SolvedRotation {
     integrator: Integrator,
     sectors: f64,
     torque: f64,
+    /// The load of the step accepted last, for `state` (F-1336, ADR 1410).
+    held: f64,
 }
 
 impl SolvedRotation {
@@ -314,6 +316,7 @@ impl SolvedRotation {
             integrator,
             sectors: sectors as f64,
             torque: 0.0,
+            held: 0.0,
         })
     }
 
@@ -365,6 +368,7 @@ impl MotionSource for SolvedRotation {
     fn accept(&mut self) {
         if let Some(sys) = self.trial.take() {
             self.accepted = sys;
+            self.held = self.torque;
         }
     }
 
@@ -389,6 +393,8 @@ pub struct SolvedTranslation {
     x_init: Vec3,
     integrator: Integrator,
     force: f64,
+    /// The load of the step accepted last, for `state` (F-1336, ADR 1410).
+    held: f64,
 }
 
 impl SolvedTranslation {
@@ -418,6 +424,7 @@ impl SolvedTranslation {
             base,
             integrator,
             force: 0.0,
+            held: 0.0,
         })
     }
 
@@ -457,6 +464,7 @@ impl MotionSource for SolvedTranslation {
     fn accept(&mut self) {
         if let Some(sys) = self.trial.take() {
             self.accepted = sys;
+            self.held = self.force;
         }
     }
 
@@ -498,13 +506,13 @@ fn dof_state(system: &DofSystem, i: usize, fluid_load: f64) -> DofState {
 
 impl SolvedSource for SolvedRotation {
     fn state(&self) -> DofState {
-        dof_state(&self.accepted, self.dof, self.torque)
+        dof_state(&self.accepted, self.dof, self.held)
     }
 }
 
 impl SolvedSource for SolvedTranslation {
     fn state(&self) -> DofState {
-        dof_state(&self.accepted, self.dof, self.force)
+        dof_state(&self.accepted, self.dof, self.held)
     }
 }
 
@@ -556,12 +564,18 @@ pub trait MeshTechnique {
 
 /// One explicit step: the fluid load of the start of the step (when the source needs one), the pose, the step data, the
 /// flow step, then both accept.
+///
+/// A step whose flow has diverged is an error that names the step, its times and the divergence (F-1336, ADR 1410): neither
+/// accepts, so the mesh of the technique and the angle of the source stay those of the last good step. The solver is left as
+/// the divergence guard left it, with `diverged` set and the fields and the geometry of the failed step to look at, and every
+/// further step is the same error. To go on, put back the solver, its `geom` and `u` included, from a copy of your own.
 pub fn step_explicit(
     source: &mut dyn MotionSource,
     technique: &mut dyn MeshTechnique,
     s: &mut PimpleSolver,
     dt: f64,
 ) -> Result<StepInfo, String> {
+    s.undiverged()?;
     let load = if source.needs_load() {
         technique.load(s, source.moment_point())?
     } else {
@@ -569,6 +583,7 @@ pub fn step_explicit(
     };
     let pose = source.trial(s.time, dt, load)?;
     let info = technique.step_data(s, &pose, dt)?.run(s, dt)?;
+    s.undiverged()?;
     source.accept();
     technique.accept();
     Ok(info)
@@ -1092,7 +1107,7 @@ impl MeshTechnique for SlidingJoin {
 
 /// The rigid and smoothed dynamic mesh as a mesh technique (F-063, F-290; ADR 0033 D4, D5): the initial mesh mapped by the
 /// pose, or its moving patches mapped and the rest smoothed, the following and resting walls' conditions, the force on the
-/// force patches with the wall pressure of F-358.
+/// force patches with the wall pressure of F-358 and the face viscosity of the solver when one is set (F-1260).
 pub struct MovingMesh {
     /// The initial mesh.
     pub mesh0: Mesh,
@@ -1226,7 +1241,8 @@ impl MeshTechnique for MovingMesh {
         let load = WallLoad {
             rho: self.rho,
             nu: self.nu,
-            nu_face: None,
+            // F-1260, ADR 1351: the face viscosity of the momentum equation when one is set, as the sliding join
+            nu_face: s.nu_face.as_deref(),
             wall_dpdn: corrected.then_some(self.wall_dpdn.as_slice()),
             wall_stress: s.settings.wall_stress,
         };

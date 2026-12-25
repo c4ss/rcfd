@@ -633,6 +633,7 @@ impl crate::Workspace {
             o.remove("run");
         }
         let d = derive(&mut r, i, &a)?;
+        rcfd_api::cancel::begin_write();
         std::fs::create_dir_all(path.parent().expect("has a parent"))
             .map_err(|e| err(crate::INTERNAL, format!("{rel}: {e}")))?;
         rcfd_project::atomic::atomic_write(&path, &d.glb).map_err(crate::project_error)?;

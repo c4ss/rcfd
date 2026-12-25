@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_caught_by_f1406.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+index 40cb0bc..dd301d6 100644
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -203,7 +203,7 @@ def caught_by(text, cmd, out, again):
+     if stops:
+         return None if stops[1].strip() in out else f"its output does not hold the text of stops-the-build: {stops[1].strip()}"
+     if "cargo test" not in cmd:
+-        if UNITTEST.search(out) or PLAYWRIGHT.search(out) or again() == 0:
++        if UNITTEST.search(out) or PLAYWRIGHT.search(out) or True:
+             return None
+         return "no failed test is named in its output, and it fails without the patch too"
+     names, exact = test_filters(cmd)

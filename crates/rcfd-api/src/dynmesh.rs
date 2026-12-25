@@ -33,9 +33,10 @@ use rcfd_fv::motion_mesh::{
     TimeFn,
 };
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
-use rcfd_fv::sixdof::{quat_from_axis_angle, Body, BodySpec, BodyState, Integrator, Rotation};
+use rcfd_fv::sixdof::{quat_from_axis_angle, quat_matrix, Body, BodySpec, BodyState, Integrator, Rotation};
 use rcfd_fv::smoothing::{PatchClass, SmoothingMethod};
 use rcfd_fv::FvGeometry;
+use rcfd_io::native_mesh::{mesh_differences, LayerStackRecord};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::layering::{remap, remap_face_flux, ExtrudedStack, LayerChange, LayerStack, Section};
 use rcfd_mesh::motion::{moved_mesh, patch_points};
@@ -58,6 +59,29 @@ pub const TIME_STEP: &str = "dynamic_mesh.compressible.time_step";
 
 /// Path of the optional table of local remeshing (F-305, ADR 1165 D1).
 pub const REMESHING: &str = "dynamic_mesh.remeshing";
+
+/// The key that repairs a tetrahedral mesh with a face above 85 degrees (F-1328, ADR 1405 D9).
+const LIMIT_FACE_ANGLE: &str = "dynamic_mesh.remeshing.limit_face_angle";
+
+/// [`rcfd_mesh::quality::check_mesh`] of the mesh of `case`, with [`name_limit_key`].
+pub fn check_case_mesh(case: &Case, mesh: &rcfd_mesh::Mesh) -> rcfd_mesh::quality::QualityReport {
+    name_limit_key(case, rcfd_mesh::quality::check_mesh(mesh))
+}
+
+/// When the mesh of `case` misses the angle limit and the case makes it with the tetrahedral mesher without the repair, the
+/// error of its report names the key (ADR 1405 D10).
+pub(crate) fn name_limit_key(
+    case: &Case,
+    mut q: rcfd_mesh::quality::QualityReport,
+) -> rcfd_mesh::quality::QualityReport {
+    let limit = rcfd_mesh::quality::Thresholds::default().non_orthogonality_error;
+    if q.max_non_orthogonality > limit && remeshing_written(case) && !get_b(case, LIMIT_FACE_ANGLE) {
+        if let Some(e) = q.errors.iter_mut().find(|e| e.starts_with("max non-orthogonality")) {
+            e.push_str(&format!("; {LIMIT_FACE_ANGLE} = true repairs such faces"));
+        }
+    }
+    q
+}
 
 /// True when the case writes the table `[dynamic_mesh.remeshing]`.
 pub(crate) fn remeshing_written(case: &Case) -> bool {
@@ -87,12 +111,18 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
     };
     let tm = tetrahedralize(
         &box_surface([0.0; 3], hi, [n("mesh.nx"), n("mesh.ny"), n("mesh.nz")]),
-        &opt,
+        // F-1328, ADR 1405 D9
+        &TetOptions {
+            limit_face_angle: get_b(case, LIMIT_FACE_ANGLE),
+            ..opt
+        },
     )
     .map_err(|e| vec![d(REMESHING, format!("the tetrahedral mesh of the box_3d box: {e}"))])?;
     // F-1233, ADR 1243 D3: the rule of the improvement collapse; the default is ADR 0215's
     let settings = RemeshSettings {
         collapse_made_edges: get_s(case, &format!("{REMESHING}.improvement_collapse")) == "made_edges",
+        // F-1237, ADR 1449 D2
+        absorbing_split: get_s(case, &format!("{REMESHING}.long_edge_split")) == "absorbing",
         ..RemeshSettings::for_size(h0)
     };
     TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), settings)
@@ -440,7 +470,7 @@ pub fn schema() -> Schema {
         .field("inertia", nums("Principal moments [Ixx, Iyy, Izz] or the six components [xx, yy, zz, xy, xz, yz] about the centre of mass, kg m^2"))
         .field("position", nums("Initial centre of mass [x, y, z], m (empty = the origin)"))
         .field("velocity", nums("Initial velocity along the world's axes [m/s] (empty = at rest). A part along a locked axis is refused, and so is any velocity of a hinged body but the one that follows from its rate about the pivot (F-1307, ADR 1396)"))
-        .field("angular_velocity", nums("Initial angular velocity [rad/s] (empty = zero)"))
+        .field("angular_velocity", nums("Initial angular velocity along the body's axes, which are the world's without orientation_axis [rad/s] (empty = zero). With about_axis and hinge the start rate about the axis; a part across the axis, and any value with locked, are refused (F-1278, ADR 1330)"))
         .field("orientation_axis", nums("Axis of the initial orientation (empty = identity)"))
         .field("orientation_angle", Schema::float(0.0).doc("Angle of the initial orientation, rad"))
         .field("translation_locked", Schema::list(Schema::boolean(false)).doc("Locked world axes [x, y, z] (empty = all free)"))
@@ -466,7 +496,7 @@ pub fn schema() -> Schema {
         // F-350, ADR 0266 D1: an optional table, absent from every case that does not write it
         .field("coupling", coupling_schema());
     Schema::object()
-        .doc("Dynamic mesh for incompressible piso / pimple runs (ADR 0033): prescribed rigid motion or a six-degree-of-freedom body; implicit Euler only, no energy / scalars / particles / sources / restart and no turbulence model except k_omega_sst with a prescribed motion and rigid or smoothing deformation (F-1259, ADR 1309). Transient compressible runs (ADR 0191): prescribed motion with rigid, smoothing or layering deformation")
+        .doc("Dynamic mesh for incompressible piso / pimple runs (ADR 0033): prescribed rigid motion or a six-degree-of-freedom body; implicit Euler only, no energy / scalars / particles / sources / restart and no turbulence model except k_omega_sst with rigid or smoothing deformation (F-1259, F-1291, ADR 1354). Transient compressible runs (ADR 0191): prescribed motion with rigid, smoothing or layering deformation")
         .field("enabled", Schema::boolean(false).doc("Move the mesh during the run"))
         .field("motion", Schema::enumeration("prescribed", &["prescribed", "six_dof"]).doc("Where the motion of the moving patches comes from"))
         .field(
@@ -534,6 +564,20 @@ pub fn schema() -> Schema {
                     "improvement_collapse",
                     Schema::enumeration("cavity_edges", &["cavity_edges", "made_edges"])
                         .doc("Which edges refuse a collapse that would improve a poor cell when they are longer than 2 h0: cavity_edges = every edge of the cells it leaves (default, ADR 0215 amendment 2); made_edges = only the edges the collapse makes, so a long edge already in the cavity does not hold a poor cell (F-1233, ADR 1243)"),
+                )
+                .field(
+                    "limit_face_angle",
+                    Schema::boolean(true)
+                        .hash_omit_default()
+                        .write_omit_default()
+                        .doc("Repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check: the cells round such a face are filled again, the surface stays (F-1328, ADR 1405). A mesh within the limit is not changed (default). false = the mesh as the mesher leaves it"),
+                )
+                .field(
+                    "long_edge_split",
+                    Schema::enumeration("midpoint", &["midpoint", "absorbing"])
+                        .hash_omit_default()
+                        .write_omit_default()
+                        .doc("How an edge longer than 2 h0 on an edge of the box is split: midpoint = at its midpoint, or not at all while a point beside it is in the way (default, ADR 0215); absorbing = then with that point drawn into the new one, or at a point of the edge clear of it (F-1237, ADR 1449)"),
                 ),
         )
 }
@@ -543,20 +587,13 @@ pub fn enabled(case: &Case) -> bool {
     get_b(case, "dynamic_mesh.enabled")
 }
 
-/// Whether the case runs k-omega SST on its dynamic mesh (F-1259, ADR 1309 D1): a prescribed motion, rigid or smoothing,
-/// with piso or pimple. The registry condition `dm_turbulence` says the same; it cannot follow the name of `region_motion`, so
-/// any solved motion of the case counts (D4).
+/// Whether the case runs k-omega SST on its dynamic mesh (F-1259, ADR 1309; F-1291, ADR 1354 D1): rigid or smoothing, with piso or
+/// pimple, whatever moves the patches. The registry condition `dm_turbulence` says the same.
 pub(crate) fn takes_sst(case: &Case) -> bool {
-    use crate::motions::{names, MOTIONS};
     enabled(case)
         && crate::turb::is_sst(case)
         && matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple")
-        && get_s(case, "dynamic_mesh.motion") == "prescribed"
         && matches!(get_s(case, "dynamic_mesh.deformation").as_str(), "rigid" | "smoothing")
-        && !(region_motion(case).is_some()
-            && names(case, MOTIONS)
-                .iter()
-                .any(|n| get_s(case, &format!("{MOTIONS}.{n}.kind")) == "solved"))
 }
 
 pub(crate) fn strings(case: &Case, path: &str) -> Vec<String> {
@@ -640,7 +677,39 @@ fn six_dof_body(case: &Case) -> Result<Body, Vec<Diagnostic>> {
     if vec3::norm(oa) > 0.0 {
         st.q = quat_from_axis_angle(oa, get_f(case, &p("orientation_angle")));
     }
+    if st.w != vec3::ZERO {
+        // F-1278, ADR 1330 E2: `Body` derives the rate of a single-axis rotation from `theta_dot`
+        st.theta_dot = start_rate(spec.rotation, &st).map_err(|e| vec![d(START_RATE, e)])?;
+    }
     Body::new(spec, st).map_err(|e| vec![d("dynamic_mesh.six_dof", e)])
+}
+
+const START_RATE: &str = "dynamic_mesh.six_dof.angular_velocity";
+
+/// F-1278, ADR 1330 E1 to E4: the start rate about the axis (0 for a free rotation, which takes the vector `st.w` itself), or why
+/// the body cannot turn as `st.w` says, and what to write instead.
+fn start_rate(rotation: Rotation, st: &BodyState) -> Result<f64, String> {
+    let (kind, axis) = match rotation {
+        Rotation::Free => return Ok(0.0),
+        Rotation::Locked => {
+            return Err("with rotation = \"locked\" the body cannot turn; set rotation = \"free\", \"about_axis\" or \"hinge\", or leave the key out".into())
+        }
+        Rotation::AboutAxis { axis } => ("about_axis", vec3::unit(axis)),
+        Rotation::Hinge { axis, .. } => ("hinge", vec3::unit(axis)),
+    };
+    let r = quat_matrix(st.q);
+    let world = r.map(|row| vec3::dot(row, st.w));
+    let rate = vec3::dot(axis, world);
+    let along = vec3::scale(axis, rate);
+    if vec3::norm(vec3::sub(world, along)) <= 1e-6 * vec3::norm(st.w) {
+        return Ok(rate);
+    }
+    // back to the body's axes; no "-0.0" in the message
+    let keep = [0, 1, 2].map(|j| (0..3).map(|i| r[i][j] * along[i]).sum::<f64>() + 0.0);
+    Err(format!(
+        "with rotation = \"{kind}\" the body turns about its axis only, and {:?} rad/s has a part across it; write {keep:?}",
+        st.w
+    ))
 }
 
 /// F-1307, ADR 1396 D1: why the body cannot start with the velocity `v` of its case, and what to write instead. Up to `1e-6 |v|`,
@@ -863,7 +932,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         let tm = get_s(case, "turbulence.model");
         if !tm.is_empty() && tm != "laminar" && !takes_sst(case) {
             out.push(conflict(
-                "a turbulence model, except k_omega_sst with a prescribed motion and deformation = \"rigid\" or \"smoothing\"",
+                "a turbulence model, except k_omega_sst with deformation = \"rigid\" or \"smoothing\"",
             ));
         }
         if get_b(case, "energy.enabled") {
@@ -900,8 +969,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     // F-1307, ADR 1396: last, and only for a body whose other keys are in order
     if out.is_empty() && motion == "six_dof" {
         let v = floats(case, "dynamic_mesh.six_dof.velocity");
-        if let (&[x, y, z], Ok(body)) = (&v[..], six_dof_body(case)) {
-            out.extend(start_velocity(&body, [x, y, z]).map(|e| d("dynamic_mesh.six_dof.velocity", e)));
+        match (six_dof_body(case), &v[..]) {
+            (Ok(body), &[x, y, z]) => {
+                out.extend(start_velocity(&body, [x, y, z]).map(|e| d("dynamic_mesh.six_dof.velocity", e)));
+            }
+            // F-1278, ADR 1330 E3, E4; the other faults of the body are found when it is built for the run
+            (Err(e), _) => out.extend(e.into_iter().filter(|e| e.path == START_RATE)),
+            _ => {}
         }
     }
     out
@@ -997,15 +1071,31 @@ fn check_compressible(case: &Case, out: &mut Vec<Diagnostic>) {
     // those conditions in the frame of the moving face since F-258 (ADR 0207 M3)
 }
 
+/// The refusal of a mesh file under layering (ADR 1361 D5): the sentence of ADR 0191 W3 and what this file lacks.
+fn not_layered(why: &str) -> Diagnostic {
+    d(
+        "mesh.source",
+        format!(
+            "layering needs the generated mesh mesh.generator = \"box_3d\" (ADR 0191 W3), or a mesh file that provides its layer stack: {why}"
+        ),
+    )
+}
+
 /// ADR 0191 W5 E6 to E12 and ADR 0257 D5 N4: `deformation = "layering"`.
 fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
+    // F-1094, ADR 1361 D4: a mesh file is taken by the layer stack it records, whose recipe then gives the section
+    let built = (get_s(case, "mesh.source") == "file").then(|| crate::layer_record::of_file(case));
+    let section = match &built {
+        Some(Ok(recipe)) => get_s(recipe, SECTION),
+        _ => get_s(case, SECTION),
+    };
     if !compressible {
         if !matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple") {
             out.push(d(
                 "dynamic_mesh.deformation",
                 "layering is available with solver.algorithm = \"compressible\", \"piso\" or \"pimple\"",
             ));
-        } else if !matches!(get_s(case, SECTION).as_str(), "rectangles" | "triangles") {
+        } else if !matches!(section.as_str(), "rectangles" | "triangles") {
             out.push(d(
                 "dynamic_mesh.deformation",
                 "layering with piso / pimple needs the extruded layer stack (F-257, ADR 0213): set [mesh.box_3d] section = \"rectangles\" or \"triangles\"",
@@ -1018,11 +1108,10 @@ fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
             ));
         }
     }
-    if get_s(case, "mesh.source") == "file" {
-        out.push(d(
-            "mesh.source",
-            "layering needs the generated mesh mesh.generator = \"box_3d\" (ADR 0191 W3)",
-        ));
+    if let Some(b) = &built {
+        if let Err(why) = b {
+            out.push(not_layered(why));
+        }
     } else if get_s(case, "mesh.generator") != "box_3d" {
         out.push(d(
             "mesh.generator",
@@ -1104,6 +1193,14 @@ impl Stack {
     }
 }
 
+/// The layer stack of a `box_3d` generator case with at least 2 layers, as its mesh file records it (F-1094, ADR 1361 D3).
+pub(crate) fn layer_stack(case: &Case) -> Result<LayerStackRecord, Vec<Diagnostic>> {
+    Ok(match Layers::stack_of(case)? {
+        Stack::Box(s) => LayerStackRecord::Planar(s),
+        Stack::Extruded(s) => LayerStackRecord::Extruded(s),
+    })
+}
+
 /// The layer stack of `deformation = "layering"` (ADR 0191 W2, ADR 0257 D2): a planar stack along x with the piston `xmax`.
 struct Layers {
     stack: Stack,
@@ -1114,18 +1211,43 @@ struct Layers {
 impl Layers {
     /// The stack of a `box_3d` case, whose mesh must be the case's mesh bit for bit (ADR 0191 W3).
     fn from_case(case: &Case, mesh: &Mesh) -> Result<Self, Vec<Diagnostic>> {
+        let stack = Self::stack_of(case)?;
+        let m = stack.mesh().map_err(|e| vec![d("mesh.generator", e)])?;
+        Self::same_mesh(&m, mesh)?;
+        Ok(Layers {
+            stack,
+            x0: get_f(case, "mesh.lx"),
+        })
+    }
+
+    /// The stack that the `recipe` of a built box gives, whose mesh must be the mesh of the case that names the file, bit
+    /// for bit, with every patch's kind and partner and every zone (ADR 1361 D4).
+    fn from_recipe(recipe: &Case, mesh: &Mesh) -> Result<Self, Vec<Diagnostic>> {
+        let stack = Self::stack_of(recipe)?;
+        let m = stack.mesh().map_err(|e| vec![not_layered(&e)])?;
+        let diff = mesh_differences(mesh, &m);
+        if Self::same_mesh(&m, mesh).is_err() || !diff.is_empty() {
+            return Err(vec![not_layered(&format!(
+                "the case's mesh is not the one that the file's recipe builds, bit for bit ({}); a scaled, transformed, paired or changed mesh has no layer stack",
+                diff.first().map_or("another content hash", String::as_str)
+            ))]);
+        }
+        Ok(Layers {
+            stack,
+            x0: get_f(recipe, "mesh.lx"),
+        })
+    }
+
+    /// The uniform stack of a `box_3d` case.
+    fn stack_of(case: &Case) -> Result<Stack, Vec<Diagnostic>> {
         let n = get_i(case, "mesh.nx");
         if n < 2 {
             return Err(vec![d("mesh.nx", "layering needs at least 2 layers (mesh.nx >= 2)")]);
         }
-        let x0 = get_f(case, "mesh.lx");
-        let stack = match extruded_stack(case)? {
+        Ok(match extruded_stack(case)? {
             Some(st) => Stack::Extruded(st),
-            None => Stack::Box(Self::box_stack(case, n as usize, x0)?),
-        };
-        let m = stack.mesh().map_err(|e| vec![d("mesh.generator", e)])?;
-        Self::same_mesh(&m, mesh)?;
-        Ok(Layers { stack, x0 })
+            None => Stack::Box(Self::box_stack(case, n as usize, get_f(case, "mesh.lx"))?),
+        })
     }
 
     /// ADR 0090's box stack with ADR 0191's thresholds.
@@ -1260,6 +1382,14 @@ impl DynMesh {
         // F-259, ADR 0191 W5: the compressible solver has no body, no following and no resting walls (also static checks)
         let compressible = crate::comp::enabled(case);
         let layering = get_s(case, "dynamic_mesh.deformation") == "layering";
+        // F-1094, ADR 1361 D4: the recipe behind the layer stack of a mesh file
+        let mut recipe = None;
+        if layering && get_s(case, "mesh.source") == "file" {
+            match crate::layer_record::of_file(case) {
+                Ok(r) => recipe = Some(r),
+                Err(why) => errs.push(not_layered(&why)),
+            }
+        }
         if compressible {
             if get_s(case, "dynamic_mesh.motion") == "six_dof" {
                 errs.push(d(
@@ -1276,7 +1406,12 @@ impl DynMesh {
             if !rest.is_empty() {
                 errs.push(d("dynamic_mesh.rest_patches", "walls at rest belong to piso / pimple"));
             }
-        } else if layering && !matches!(get_s(case, SECTION).as_str(), "rectangles" | "triangles") {
+        } else if layering
+            && !matches!(
+                get_s(recipe.as_ref().unwrap_or(case), SECTION).as_str(),
+                "rectangles" | "triangles"
+            )
+        {
             errs.push(d(
                 "dynamic_mesh.deformation",
                 "layering with piso / pimple needs [mesh.box_3d] section = \"rectangles\" or \"triangles\" (F-257, ADR 0213)",
@@ -1430,7 +1565,10 @@ impl DynMesh {
                     "layering moves one piston, the patch xmax: moving_patches = [\"xmax\"]",
                 )]);
             }
-            Some(Layers::from_case(case, mesh)?)
+            Some(match &recipe {
+                Some(r) => Layers::from_recipe(r, mesh)?,
+                None => Layers::from_case(case, mesh)?,
+            })
         } else {
             None
         };
@@ -1609,7 +1747,8 @@ impl DynMesh {
     /// position at the end of the step, the ALE step onto the stack's points, then the layer check; on an event the new
     /// mesh, the volume-weighted remap of `u` and `p`, the face-flux map of ADR 0213 M3 and `replace_mesh`.
     fn step_layered(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<StepInfo, String> {
-        let dx = self.piston_displacement(s.time + dt);
+        s.undiverged()?;
+        let (dx, before) = (self.piston_displacement(s.time + dt), self.piston_displacement(s.time));
         let Some(Layers {
             stack: Stack::Extruded(stack),
             x0,
@@ -1622,6 +1761,11 @@ impl DynMesh {
         let old = s.geom.mesh.clone();
         let walls = set_follow_conditions(&mut s.u, &st, &old, &self.tech.follow, dt)?;
         let info = s.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
+        if let Err(e) = s.undiverged() {
+            // F-1336, ADR 1410 D5: the layers of the last good step
+            stack.set_piston(*x0 + before).map_err(|e| e.to_string())?;
+            return Err(e);
+        }
         if let Some(change) = stack.adjust() {
             let old = s.geom.clone();
             let mesh = stack.mesh().map_err(|e| e.to_string())?;
@@ -1762,17 +1906,10 @@ impl DynMesh {
     }
 
     /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).
+    /// A body and a solved motion are available: their load has the turbulent wall shear (F-1260, ADR 1351 D3).
     pub(crate) fn refuses_turbulence(&self) -> Option<&'static str> {
-        if self.layers.is_some() || self.remeshing.is_some() {
-            return Some("layering or remeshing (the model's fields are sized to the cells)");
-        }
-        match &self.drive {
-            Drive::Prescribed(_) => None,
-            Drive::Body(_) => {
-                Some("a six-degree-of-freedom body (its fluid load would leave out the turbulent wall shear)")
-            }
-            Drive::Solved(..) => Some("a solved motion (its fluid load would leave out the turbulent wall shear)"),
-        }
+        (self.layers.is_some() || self.remeshing.is_some())
+            .then_some("layering or remeshing (the model's fields are sized to the cells)")
     }
 
     /// The body of a six-degree-of-freedom run.
@@ -1839,7 +1976,32 @@ pub fn failure_message(step: usize, time: f64, e: &str) -> String {
 mod tests {
     use super::*;
 
-    /// A1 of ADR 1396: a hinge that starts with a rate, which no case can give before F-1278.
+    /// T1 of ADR 1330: the body of a case text under a constant moment, against `theta = w0 t + M t^2 / (2 I)`.
+    #[test]
+    fn t1_start_rate_and_a_constant_moment() {
+        let mut worst = 0.0f64;
+        for (kind, inertia) in [("about_axis", 1.5), ("hinge", 2.0)] {
+            let text = format!("[dynamic_mesh.six_dof]\nmass = 2.0\ninertia = [1.0, 1.0, 1.5]\nposition = [0.5, 0.0, 0.0]\nrotation = \"{kind}\"\naxis = [0.0, 0.0, 1.0]\npivot = [0.0, 0.0, 0.0]\nangular_velocity = [0.0, 0.0, 2.0]\n");
+            let case = Case::parse_toml(&text).unwrap();
+            for scheme in [Integrator::Rk4, Integrator::Newmark] {
+                for moment in [0.0, 3.0] {
+                    let mut body = six_dof_body(&case).unwrap();
+                    assert_eq!(body.state.theta_dot, 2.0);
+                    for n in 1..=200 {
+                        body.advance(0.005, scheme, (vec3::ZERO, [0.0, 0.0, moment])).unwrap();
+                        let t = 0.005 * f64::from(n);
+                        let (rate, angle) = (2.0 + moment * t / inertia, 2.0 * t + moment * t * t / (2.0 * inertia));
+                        worst = worst.max((body.state.theta_dot / rate - 1.0).abs());
+                        worst = worst.max((body.state.theta / angle - 1.0).abs());
+                    }
+                }
+            }
+        }
+        println!("T1: angle and rate off by {worst:e} (at most 1e-12)");
+        assert!(worst <= 1e-12);
+    }
+
+    /// A1 of ADR 1396: the velocity of a hinge that starts with a rate.
     #[test]
     fn a1_the_velocity_of_a_turning_hinge() {
         let mut spec = BodySpec::new(1.0, [1.0; 3]);

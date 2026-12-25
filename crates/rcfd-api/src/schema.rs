@@ -701,7 +701,7 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0)
                 .at_least(0.0)
                 .dim(Dimension::ANGULAR_VELOCITY)
-                .doc("Specific dissipation rate of an inlet (k_omega_sst with turbulence_spec = values)"),
+                .doc("Specific dissipation rate of an inlet (k_omega_sst and k_omega_wilcox with turbulence_spec = values)"),
         )
         .field(
             "nutilde_value",
@@ -723,10 +723,12 @@ pub fn case_schema() -> Schema {
                     "pressure_outlet",
                     "farfield",
                     "nonreflecting",
+                    "impedance",
+                    "mass_spring_damper",
                 ],
             )
             .doc(
-                "Compressible solver condition: slip = wall / symmetry, extrapolate = supersonic outflow, fixed = free-stream or inflow state from velocity_value, pressure_value (static, Pa) and density_value (or temperature_value through the ideal gas law). Characteristic conditions (ADR 0006): total_inlet = subsonic inflow from total_pressure_value, temperature_value (total) and flow_direction; pressure_outlet = static pressure_value, switches to extrapolation when the outflow is supersonic; farfield = Riemann-invariant free stream from mach_value, flow_angle, pressure_value and temperature_value; nonreflecting = pressure outlet relaxed with reflection_value. auto: extrapolate on outlet patches, slip elsewhere",
+                "Compressible solver condition: slip = wall / symmetry, extrapolate = supersonic outflow, fixed = free-stream or inflow state from velocity_value, pressure_value (static, Pa) and density_value (or temperature_value through the ideal gas law). Characteristic conditions (ADR 0006): total_inlet = subsonic inflow from total_pressure_value, temperature_value (total) and flow_direction; pressure_outlet = static pressure_value, switches to extrapolation when the outflow is supersonic; farfield = Riemann-invariant free stream from mach_value, flow_angle, pressure_value and temperature_value; nonreflecting = pressure outlet relaxed with reflection_value. Acoustic walls about the ambient pressure pressure_value: impedance = locally reacting wall p - pressure_value = impedance_value * u_n (ADR 0233); mass_spring_damper = the same with a mass, a spring and a damper per area, wall_mass, wall_stiffness, wall_damping (ADR 0243). auto: extrapolate on outlet patches, slip elsewhere",
             ),
         )
         .field(
@@ -751,6 +753,74 @@ pub fn case_schema() -> Schema {
             Schema::float(0.02).at_least(0.0).doc(
                 "Relaxation weight sigma in [0, 1] of a nonreflecting outlet: 1 = fixed static pressure (fully reflecting), 0 = no pressure imposed (waves leave freely). Waves slower than the time scale dx/(sigma a) are reflected, so low values pass short pulses and hold the pressure only slowly",
             ),
+        )
+        .field(
+            "impedance_value",
+            Schema::float(-1.0)
+                .dim(Dimension::PRESSURE / Dimension::VELOCITY)
+                .doc("compressible_bc = impedance: specific acoustic impedance z [Pa s/m] of the wall, >= 0. A plane wave at normal incidence returns with (z - rho c)/(z + rho c): 0 = pressure release, rho c = no reflection, large = rigid. -1 = unset, an error (F-330, ADR 1429)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_mass",
+            Schema::float(0.0)
+                .dim(Dimension::DENSITY * Dimension::LENGTH)
+                .doc("compressible_bc = mass_spring_damper: mass per area m [kg/m^2] of the wall, >= 0 (ADR 0243, ADR 1429)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_stiffness",
+            Schema::float(0.0)
+                .dim(Dimension::PRESSURE / Dimension::LENGTH)
+                .doc("compressible_bc = mass_spring_damper: spring stiffness per area k [Pa/m] of the wall, >= 0; the undamped resonance is sqrt(k/m) (ADR 0243, ADR 1429)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_damping",
+            Schema::float(0.0)
+                .dim(Dimension::PRESSURE / Dimension::VELOCITY)
+                .doc("compressible_bc = mass_spring_damper: damper per area r [Pa s/m] of the wall, >= 0; the impedance of the wall is r + i (omega m - k/omega) (ADR 0243, ADR 1429)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_frame",
+            Schema::enumeration("static", &["static", "mesh"])
+                .doc("compressible_bc = mass_spring_damper with dynamic_mesh: static = refused on a moving mesh; mesh = spring and damper are fixed to the moving face, and the wall feels its acceleration (ADR 1432)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "sponge_form",
+            Schema::enumeration("none", &["none", "plain", "matched"])
+                .doc("Compressible solver: sponge layer of thickness sponge_thickness in front of this planar patch, which absorbs waves before they reach the patch (ADR 0237, ADR 1429). The state in the layer relaxes to compressible.initial.left. plain: every conserved variable relaxes; quiet for waves at normal incidence, also in a flow. matched: a perfectly matched layer for sound about a gas at rest, quiet at oblique incidence too. The patch keeps its own compressible_bc")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "sponge_thickness",
+            Schema::float(0.0)
+                .dim(Dimension::LENGTH)
+                .doc("Thickness [m] of the sponge layer (sponge_form), > 0: about 20 cells or more, and for plain several wavelengths")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "sponge_frame",
+            Schema::enumeration("static", &["static", "mesh", "mesh_lab_memory"])
+                .doc("Sponge layer with dynamic_mesh: static = refused on a moving mesh; mesh = the layer moves with the cells that are in it at the start (ADR 0265); mesh_lab_memory = the same, with the memory of a matched layer kept in the frame at rest: for a mesh that moves along the layer (ADR 0344, ADR 1432)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "sponge_reflection",
+            Schema::float(1e-6)
+                .doc("Part of a wave at normal incidence that is left after it has crossed the sponge layer twice, in (0, 1); it sets the damping rate of the layer")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "inlet",
@@ -1018,6 +1088,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("gradient", &["gradient", "face_flux"]).doc("Cell velocity correction of the steady simple/simplec solver after the pressure solve (ADR 0084): gradient (default) subtracts rAtU times the Green-Gauss gradient of the new pressure; face_flux keeps the old-pressure gradient and adds the reconstruction of the face flux correction (only the pressure change the face fluxes carry). Both give the same converged solution; face_flux removes the period-two pressure mode that makes simplec diverge on strongly non-orthogonal meshes (uniformly sheared cells from 55 to 60 degrees at alpha_p = 1). Any other algorithm is an error"),
         )
         .field(
+            "level_without_value",
+            Schema::enumeration("relaxed", &["relaxed", "start_mean"])
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("The mean of a scalar, species or temperature that nothing fixes, in a steady simple, simplec or coupled run (F-1330, ADR 1401), and of a scalar with equation = poisson in a transient piso or pimple run (F-1352, ADR 1430): no boundary value, no fixed zone value, no linear sink. relaxed (default): with a relaxation factor below 1 the run ends at a mean weighted with the matrix, which differs from that of a start that varies in space; with a factor of 1 the mean of the start is held, since nothing else would hold it. start_mean: the mean of the start is held with every factor, the volume mean for a scalar and the heat content for the temperature"),
+        )
+        .field(
             "wall_loads",
             Schema::object()
                 .optional()
@@ -1057,7 +1134,14 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "component_diagonal",
-            Schema::enumeration("averaged", &["averaged", "corrected"]).doc("Momentum-diagonal treatment of the segregated kernels (steady SIMPLE/SIMPLEC constant-density and variable-density, transient piso/pimple constant-density (ADR 0074) and variable-density): averaged uses the mean of the component diagonals in the H operator and the pressure equation (historical default); corrected adds (a_P - a_k) u_k to the H operator of component k where a symmetry plane or another component-specific condition makes the component diagonals differ (ADR 0010). MRF zones always use corrected"),
+            Schema::enumeration("corrected", &["averaged", "corrected", "per_component"]).doc("Momentum-diagonal treatment of the segregated kernels (steady SIMPLE/SIMPLEC constant-density and variable-density, transient piso/pimple constant-density (ADR 0074) and variable-density): corrected (default) adds (a_P - a_k) u_k to the H operator of component k where a symmetry plane or another component-specific condition makes the component diagonals differ (ADR 0010); averaged leaves that out, which slows the flow along such a plane like a partial wall: the default up to 2026-12, for repeating old results (ADR 1386). Without such conditions these two give the same bits. per_component (opt-in) couples each velocity component to the pressure with its own diagonal, which a layer that is thin between two symmetry planes needs (a thin wedge or annulus, where the other two values can run away; ADR 1506), not with coupled, compressible, fractional_step, VOF, mesh.overset, mesh.adapt, cosim, components, consistent_correctors, rhie_chow.step_consistent or variable density with gravity (located errors). MRF zones use corrected in place of averaged"),
+        )
+        .field(
+            "independent_of_numbering",
+            Schema::boolean(false)
+                .doc("Compute the flow at symmetry planes, the volumes swept by moving faces and the mesh smoothing in the form that does not depend on how the mesh numbers its points (F-1309, ADR 1409; ADR 1353): two files of one mesh with another order of the nodes then give the same result but for rounding. false (default) = the older forms, which can differ between such files where cells are tilted against a symmetry plane or the mesh moves. For simple, simplec, piso, pimple and compressible, with a sliding, dynamic or adapted mesh too; not with coupled, variable density, VOF, mesh.overset or cosim (located errors). A restart file keeps the value of its run, and the restart report names a difference")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "n_outer",
@@ -1078,6 +1162,20 @@ pub fn case_schema() -> Schema {
             Schema::int(18)
                 .at_least(1.0)
                 .doc("What solver.outer_tolerance is a fraction of (F-692, ADR 1388; ADR 0617): the largest first-iteration pressure change of this many time steps, the present one included. Default 18: in a periodic flow of 100 steps a period the scale then never falls below half of its largest value, where a step's own change vanishes twice a period. 1 = the change of the step itself. Another value than 18 needs solver.outer_tolerance; a rotation with coupling.scheme = implicit needs 1 (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "central_implicit",
+            Schema::boolean(false)
+                .doc("Solve the central part of the momentum convection in the matrix instead of taking it from the last velocities (F-1380, ADR 1471). For a time-dependent run with time_scheme = bdf2, convection = central or blended and little viscosity, such as a large-eddy simulation: there the default grows and can diverge at Courant numbers below 1 with one outer iteration (docs/case-schema.md has the limits). It needs solver.algorithm = piso or pimple and convection = central or blended; not with variable density, VOF or mesh.overset (located errors). At Courant numbers above about 3 use 3 outer iterations with it. false (default) = the older form")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "periodic_ddt_correction",
+            Schema::boolean(false)
+                .doc("Give the faces of a periodic pair the old difference between flux and velocity that every internal face carries (ddt_correction; F-1397, ADR 1505). Without it the place of the seam shows in a time-dependent flow, whatever the time step, the less the finer the mesh, and bdf2 loses its second order in time there. Use it with convection = upwind, central or blended; with linear_upwind and quick the seam takes the central value besides, and the key alone gains little. On a sector set periodic_partner = implicit too. It also takes the mean of both sides for the coefficient of a body force at the seam. It needs solver.algorithm = piso or pimple and ddt_correction = true; not with time_advance = fractional_step, variable density, VOF, dynamic_mesh, mesh.sliding (use mesh.sliding.sector_as_annulus) or mesh.overset (located errors). Without a periodic pair it changes nothing. false (default) = the older form")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -1104,7 +1202,7 @@ pub fn case_schema() -> Schema {
             "consistent_correctors",
             Schema::object()
                 .optional()
-                .doc("Consistent (SIMPLEC-type) pressure correctors of the transient piso/pimple solver (ADR 0214, ADR 0223, ADR 0258). With enabled = true every pressure corrector uses rAtU = V/(a_P - H1) (H1 the off-diagonal magnitudes of the momentum matrix) with the compensation of the pressure that drove it, so that a converged step is the default one (with alpha_u = 1 or n_outer = 1); it removes the instability of two or more correctors across thin cells (a large cell diffusion number: thin gaps, fine wall layers; grid-scale pressure spokes or divergence, ADR 0214, ADR 0154). Also on periodic patches, with body forces and on a dynamic mesh. The other keys accept one combination each and do nothing without enabled; non_orthogonal_correctors > 0, component_diagonal = corrected and lumped components are refused until their key is true, and then need a fixed mesh without periodic pressure faces (F-366, ADR 1404). Not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors). Absent or enabled = false keeps every earlier result bit for bit")
+                .doc("Consistent (SIMPLEC-type) pressure correctors of the transient piso/pimple solver (ADR 0214, ADR 0223, ADR 0258). With enabled = true every pressure corrector uses rAtU = V/(a_P - H1) (H1 the off-diagonal magnitudes of the momentum matrix) with the compensation of the pressure that drove it, so that a converged step is the default one (with alpha_u = 1 or n_outer = 1); it removes the instability of two or more correctors across thin cells (a large cell diffusion number: thin gaps, fine wall layers; grid-scale pressure spokes or divergence, ADR 0214, ADR 0154). Also on periodic patches, with body forces and on a dynamic mesh. The other keys accept one combination each and do nothing without enabled; non_orthogonal_correctors > 0, lumped components are refused until their key is true, and then need a fixed mesh without periodic pressure faces (F-366, ADR 1404). Not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors). Absent or enabled = false keeps every earlier result bit for bit")
                 .field(
                     "enabled",
                     Schema::boolean(false)
@@ -1134,8 +1232,8 @@ pub fn case_schema() -> Schema {
                 )
                 .field(
                     "component_diagonal",
-                    Schema::boolean(false)
-                        .doc("Accept solver.component_diagonal = corrected (ADR 0258 X2). Not with periodic patches, a dynamic mesh or mesh.sliding")
+                    Schema::boolean(true)
+                        .doc("Accept solver.component_diagonal = corrected, its default (ADR 0258 X2, ADR 1386), also on periodic patches and moving meshes. false = a located error with it")
                         .hash_omit_default()
                         .write_omit_default(),
                 )
@@ -1661,6 +1759,13 @@ pub fn case_schema() -> Schema {
             Schema::boolean(true).doc("SA-neg treatment of a negative nuTilda (Allmaras, Johnson and Spalart 2012); off: nuTilda is clipped at zero"),
         )
         .field(
+            "destruction",
+            Schema::enumeration("lagged", &["lagged", "newton"])
+                .doc("Linearisation of the destruction term cw1 fw (nuTilda/d)^2 in the matrix (ADR 1484); the converged solution is the same. lagged: fw of the sweep before; newton: with the derivative of fw, never less on the diagonal than lagged. newton ends the period-2 cycle that lagged can fall into on a coarse wall-normal grid")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "des",
             Schema::enumeration("off", &["off", "des", "ddes"]).doc("Hybrid RANS-LES length scale (ADR 0032): off = plain SA (steady algorithms, and pimple with one sweep in every outer iteration, ADR 0210); des = detached-eddy simulation d~ = min(d, c_des Delta) (Spalart et al. 1997); ddes = delayed DES d~ = d - f_d max(0, d - c_des Delta) with f_d = 1 - tanh((8 r_d)^3) (Spalart et al. 2006). des and ddes run with the transient algorithms (piso, pimple) only, with an implicit-Euler time derivative on nuTilda once per step"),
         )
@@ -1693,7 +1798,7 @@ pub fn case_schema() -> Schema {
         .doc("Turbulence modelling (RANS models: steady SIMPLE / SIMPLEC runs, and pimple for k_epsilon, k_omega_sst and spalart_allmaras without DES (ADR 0199, ADR 0210); smagorinsky and wale: transient runs; mixing_length: both)")
         .field(
             "model",
-            Schema::enumeration("laminar", &["laminar", "k_epsilon", "k_omega_sst", "spalart_allmaras", "smagorinsky", "wale", "mixing_length", "rsm", "plugin"]).doc("rsm is the Reynolds stress transport model (SSG or LRR-IP pressure-strain, generalised gradient diffusion; ADR 0032): transient algorithms (piso, pimple) only, no wall treatment, so no wall patches. smagorinsky and wale are algebraic subgrid-scale models for large-eddy simulation (transient algorithms piso/pimple only; resolved walls, nu_sgs = 0 on wall faces, filter width = cell volume^(1/3); ADR 0026), mixing_length is the Prandtl algebraic closure (steady or transient, needs a wall and turbulence.length_scale; ADR 0026). Otherwise: laminar, the k-epsilon eddy-viscosity family with wall functions, k-omega SST (Menter 2003) with an automatic wall treatment that works from y+ about 1 (wall-resolved) to the log layer, Spalart-Allmaras (SA-noft2 with the negative-nuTilda treatment, wall-resolved or with the automatic wall treatment), or a registered plugin model (turbulence.plugin). k_epsilon, k_omega_sst and spalart_allmaras without DES run with the steady algorithms and with pimple on a static mesh: the transported quantities get the time derivative of solver.time_scheme and one sweep at the start of every outer iteration (ADR 0199, ADR 0210). The model can be changed in a live session with settings.set (the flow field is kept, see docs/case-schema.md)"),
+            Schema::enumeration("laminar", &["laminar", "k_epsilon", "k_omega_sst", "spalart_allmaras", "smagorinsky", "wale", "mixing_length", "rsm", "plugin", "k_omega_wilcox"]).doc("rsm is the Reynolds stress transport model (SSG or LRR-IP pressure-strain, generalised gradient diffusion; ADR 0032): transient algorithms (piso, pimple) only, no wall treatment, so no wall patches. smagorinsky and wale are algebraic subgrid-scale models for large-eddy simulation (transient algorithms piso/pimple only; resolved walls, nu_sgs = 0 on wall faces, filter width = cell volume^(1/3); ADR 0026), mixing_length is the Prandtl algebraic closure (steady or transient, needs a wall and turbulence.length_scale; ADR 0026). Otherwise: laminar, the k-epsilon eddy-viscosity family with wall functions, k-omega SST (Menter 2003) with an automatic wall treatment that works from y+ about 1 (wall-resolved) to the log layer, Spalart-Allmaras (SA-noft2 with the negative-nuTilda treatment, wall-resolved or with the automatic wall treatment), the Wilcox (2006) k-omega model without a wall law (steady algorithms, y+ of order 1, turbulence.low_re; F-1217, ADR 1478), or a registered plugin model (turbulence.plugin). k_epsilon, k_omega_sst and spalart_allmaras without DES run with the steady algorithms and with pimple on a static mesh: the transported quantities get the time derivative of solver.time_scheme and one sweep at the start of every outer iteration (ADR 0199, ADR 0210). The model can be changed in a live session with settings.set (the flow field is kept, see docs/case-schema.md)"),
         )
         .field(
             "variant",
@@ -1703,9 +1808,16 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "wall_function",
-            Schema::enumeration("standard", &["standard", "scalable", "enhanced"]).doc(
-                "k-epsilon wall treatment: standard equilibrium log-law wall functions (Launder and Spalding 1974), scalable (y* limited below the viscous/log intersection, Grotjans and Menter 1998) or enhanced (two-layer near-wall length scales blended with the transported values for Re_y < 200 and Kader's blended law, wall-resolved meshes). k_epsilon only",
+            Schema::enumeration("standard", &["standard", "scalable", "enhanced", "non_equilibrium"]).doc(
+                "k-epsilon wall treatment: standard equilibrium log-law wall functions (Launder and Spalding 1974), scalable (y* limited below the viscous/log intersection, Grotjans and Menter 1998) or enhanced (two-layer near-wall length scales blended with the transported values for Re_y < 200 and Kader's blended law, wall-resolved meshes; set wall_epsilon_rows = \"exact\" with it) or non_equilibrium (the standard functions with the pressure gradient along the wall in the wall shear and in the production, ADR 1481; steady algorithms, smooth walls). k_epsilon only",
             ),
+        )
+        .field(
+            "wall_epsilon_rows",
+            Schema::enumeration("penalty", &["penalty", "exact"])
+                .doc("How the epsilon of the wall cells is imposed in the epsilon equation of k_epsilon (F-1280, ADR 1481): penalty (default, every earlier result) multiplies the diagonal of these rows by 1e8, which lets the linear solver stop before the other cells are solved: enhanced on a wall-resolved mesh then cycles and does not converge; exact gives these rows the imposed value alone, at their own size. k_epsilon only")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "roughness_height",
@@ -1732,6 +1844,13 @@ pub fn case_schema() -> Schema {
             ),
         )
         .field(
+            "low_re",
+            Schema::boolean(false)
+                .doc("k_omega_wilcox: the low-Reynolds-number form (Wilcox2006-LRN of the NASA Turbulence Modeling Resource), whose damping functions of k/(nu omega) give the peak of k near a wall; false (default) = the standard form. Both need y+ of order 1 (F-1217, ADR 1478)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "wall_treatment",
             Schema::enumeration("smooth", &["smooth", "hysteresis", "switch"]).doc(
                 "Wall-cell treatment around the viscous/log intersection y* = 11.5: smooth (blended epsilon and production, no chatter, default), hysteresis (sharp switch with a 10 percent dead band) or switch (sharp Launder-Spalding switch; the eddy viscosity of cells near y* = 11.5 may oscillate and res_nut then never converges)",
@@ -1754,6 +1873,13 @@ pub fn case_schema() -> Schema {
         .field(
             "convection",
             Schema::enumeration("upwind", CONVECTION_SCHEMES).doc("Convection scheme of k and epsilon"),
+        )
+        .field(
+            "stop_on_runaway",
+            Schema::boolean(false)
+                .doc("End the run at the first iteration or step at which k, omega, epsilon or nuTilda is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (F-1349, ADR 1425). false (default) = the run goes on and says so")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "relax",
@@ -1786,7 +1912,7 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0)
                 .at_least(0.0)
                 .dim(Dimension::ANGULAR_VELOCITY)
-                .doc("Initial omega (k_omega_sst); 0 = derive from initial_viscosity_ratio. Set together with k_initial"),
+                .doc("Initial omega (k_omega_sst and k_omega_wilcox); 0 = derive from initial_viscosity_ratio. Set together with k_initial"),
         )
         .field(
             "initial_intensity",
@@ -1858,6 +1984,14 @@ pub fn case_schema() -> Schema {
                     .doc("Static pressure"),
             )
     };
+    let initial_expression = |what: &str| {
+        Schema::string("")
+            .doc(&format!(
+                "{what} of the initial field as an expression of x, y, z (mode = expression); empty = the left state"
+            ))
+            .hash_omit_default()
+            .write_omit_default()
+    };
     let compressible = Schema::object()
         .doc("Density-based explicit compressible Euler solver (solver.algorithm = compressible)")
         .field(
@@ -1903,14 +2037,33 @@ pub fn case_schema() -> Schema {
                 .doc("Steady-mode stop criterion: largest relative density change per step"),
         )
         .field(
+            "mixing_plane",
+            Schema::boolean(false)
+                .doc("Run the plane of the mixing_plane section in this solver, in steady mode: the mixed-out state of the gas passes between two patches, mass and total enthalpy conserved per band (F-1206, ADR 1483)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "mrf",
+            Schema::boolean(false)
+                .doc("Run the sources of type mrf in this solver, in steady mode: zones that turn about their axis, the absolute velocity as unknown; the slip walls of a zone turn with it (F-1413, ADR 1531)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "initial",
             Schema::object()
-                .doc("Initial condition: a uniform state, or a Riemann problem (Sod-style) with different states left and right of a plane")
+                .doc("Initial condition: a uniform state, a Riemann problem (Sod-style) with different states left and right of a plane, or a field from expressions")
                 .field(
                     "mode",
-                    Schema::enumeration("uniform", &["uniform", "riemann"])
-                        .doc("uniform: the left state everywhere; riemann: left state where the coordinate is below split_position, right state elsewhere"),
+                    Schema::enumeration("uniform", &["uniform", "riemann", "expression"])
+                        .doc("uniform: the left state everywhere; riemann: left state where the coordinate is below split_position, right state elsewhere; expression: density_expression, pressure_expression and velocity_expression_x/y/z at the cell centres, the left state where one is empty (ADR 1429)"),
                 )
+                .field("density_expression", initial_expression("Density [kg/m^3]"))
+                .field("pressure_expression", initial_expression("Static pressure [Pa]"))
+                .field("velocity_expression_x", initial_expression("x velocity [m/s]"))
+                .field("velocity_expression_y", initial_expression("y velocity [m/s]"))
+                .field("velocity_expression_z", initial_expression("z velocity [m/s]"))
                 .field(
                     "split_axis",
                     Schema::enumeration("x", &["x", "y", "z"]).doc("Coordinate that splits the left and right state"),
@@ -2188,7 +2341,7 @@ pub fn case_schema() -> Schema {
             "sources",
             Schema::named(
                 Schema::object()
-                    .doc("A momentum source restricted to a cell zone (SIMPLE/SIMPLEC, PISO and PIMPLE runs; rotating_frame steady or PIMPLE on a static mesh, ADR 0183 P-C; mrf steady only)")
+                    .doc("A momentum source restricted to a cell zone (SIMPLE/SIMPLEC, PISO and PIMPLE runs; rotating_frame steady or PIMPLE on a static mesh, ADR 0183 P-C; mrf steady only, with compressible.mrf also in the steady compressible solver, ADR 1531)")
                     .field(
                         "type",
                         Schema::enumeration("porous", &["porous", "rotating_frame", "mrf", "acceleration", "actuator_disk", "lorentz"])
@@ -2293,7 +2446,7 @@ pub fn case_schema() -> Schema {
                         Schema::enumeration("none", &["none", "solve"]).doc("lorentz: none = grad phi = 0 (J = sigma (E_ext + u x B), the fully developed / short-circuited approximation); solve = solve div(sigma grad phi) = div(sigma (E_ext + u x B)) with the boundaries.<patch>.electric conditions (insulated by default; a cell is pinned when no patch fixes the potential)"),
                     ),
             )
-            .doc("Momentum sources (porous media, rotating reference frame, constant acceleration) acting in cell zones; SIMPLE/SIMPLEC, PISO and PIMPLE runs (ADR 0045; rotating_frame steady or PIMPLE on a static mesh, ADR 0183 P-C; mrf steady only)"),
+            .doc("Momentum sources (porous media, rotating reference frame, constant acceleration) acting in cell zones; SIMPLE/SIMPLEC, PISO and PIMPLE runs (ADR 0045; rotating_frame steady or PIMPLE on a static mesh, ADR 0183 P-C; mrf steady only, with compressible.mrf also in the steady compressible solver, ADR 1531)"),
         )
         .field(
             "components",

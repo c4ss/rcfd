@@ -44,6 +44,11 @@ def categories(source):
     return out
 
 
+def area_label(area):
+    """The label of a category. GitHub refuses a comma in a label's name and more than 50 characters."""
+    return f"area: {area}".replace(", ", " / ").replace(",", " ")[:50].strip()
+
+
 def wanted(item, area):
     """Title, text, state and labels of an item's issue."""
     link = f"https://github.com/{REPO}/issues?q=" + "in%3Atitle+label%3Aroadmap+"
@@ -61,7 +66,7 @@ def wanted(item, area):
     title = f"{item['id']}: {plain(item['title'])}"
     return {"title": title if len(title) <= 256 else title[:255] + "…", "body": "\n\n".join(parts),
             "state": "closed" if item["status"] == "done" else "open",
-            "labels": sorted(["roadmap", f"status: {item['status']}"] + ([f"area: {area}"[:50]] if area else []))}
+            "labels": sorted(["roadmap", f"status: {item['status']}"] + ([area_label(area)] if area else []))}
 
 
 def same_text(a, b):

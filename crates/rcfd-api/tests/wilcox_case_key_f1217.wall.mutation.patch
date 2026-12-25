@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wilcox_case_key_f1217 v_the_channel_against_the_dns
+diff --git a/crates/rcfd-turb/src/komega_wilcox.rs b/crates/rcfd-turb/src/komega_wilcox.rs
+--- a/crates/rcfd-turb/src/komega_wilcox.rs
++++ b/crates/rcfd-turb/src/komega_wilcox.rs
+@@ -164,11 +164,7 @@
+                     .faces()
+                     .map(|f| [wall_omega(nu, geom.dn[f - geom.n_internal]), 0.0, 0.0])
+                     .collect();
+-                omega.set_bc(
+-                    &geom,
+-                    name,
+-                    Box::new(rcfd_fv::bc::FixedValue(rcfd_fv::bc::Profile::PerFace(vals))),
+-                )?;
++                let _ = vals;
+                 k.set_bc(&geom, name, Box::new(rcfd_fv::bc::FixedValue::scalar(0.0)))?;
+             }
+         }

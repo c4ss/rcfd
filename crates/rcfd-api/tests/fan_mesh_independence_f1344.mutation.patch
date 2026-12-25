@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_mesh_independence_f1344 p1_every_run_is_a_case_file_with_its_own_changes
+--- a/crates/rcfd-api/tests/fan_mesh_independence_f1344.rs
++++ b/crates/rcfd-api/tests/fan_mesh_independence_f1344.rs
+@@ -140,7 +140,7 @@
+         match self.outlet {
+             "radial" => json!({
+                 "bc_kind": "radial_equilibrium_outlet", "radial_reference": "area_average", "bc_pressure": 0.0,
+-                "radial_frame_rate": omega()
++                "radial_frame_rate": 0.0
+             }),
+             // that of ADR 1397
+             "uniform" => json!({"velocity": "zero_gradient", "pressure": "fixed"}),

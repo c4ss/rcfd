@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1430",
+  "item": "F-1352",
+  "base": "a16e85d6980782bdd89ebb758c51849b0623029e",
+  "status": "done",
+  "note": "ADR 1430, 2026-12-23, done: in a transient run (piso, pimple) a scalar with equation = \"poisson\" that no value fixes keeps the volume mean of its start in every step, and each step solves its equation for that time (order 2). Before, its level fell to 0. Sources that do not cancel are refused at their key before the run; if they stop cancelling later, the run ends at that step and names the key. With relax below 1 results keep their bits and may move off the mean; rcfd check says so (SV311), and solver.level_without_value = \"start_mean\" holds it. Scalars with a fixed value, a linear sink or a time derivative keep their bits.",
+  "follow_ups": []
+}

@@ -2,6 +2,7 @@
 //! the discretised system `A phi = b`.
 
 use crate::geometry::FvGeometry;
+use rcfd_linalg::vecops::each_entry;
 use rcfd_linalg::{bicgstab, cg, Amg, AmgSettings, Ic0, Ilu0, LduMatrix, SolveControl, SolveStats};
 
 /// Discretised linear system for one cell-centred unknown.
@@ -24,18 +25,10 @@ impl FvMatrix {
 
     /// Add another system on the same addressing.
     pub fn add(&mut self, other: &FvMatrix) {
-        for (x, y) in self.a.diag.iter_mut().zip(&other.a.diag) {
-            *x += y;
-        }
-        for (x, y) in self.a.lower.iter_mut().zip(&other.a.lower) {
-            *x += y;
-        }
-        for (x, y) in self.a.upper.iter_mut().zip(&other.a.upper) {
-            *x += y;
-        }
-        for (x, y) in self.b.iter_mut().zip(&other.b) {
-            *x += y;
-        }
+        each_entry(&mut self.a.diag, |i, x| *x += other.a.diag[i]);
+        each_entry(&mut self.a.lower, |f, x| *x += other.a.lower[f]);
+        each_entry(&mut self.a.upper, |f, x| *x += other.a.upper[f]);
+        each_entry(&mut self.b, |i, x| *x += other.b[i]);
     }
 
     /// Multiply the whole system by a constant.
@@ -55,7 +48,7 @@ impl FvMatrix {
     pub fn residual(&self, x: &[f64]) -> Vec<f64> {
         let mut r = vec![0.0; x.len()];
         self.a.matvec(x, &mut r);
-        r.iter_mut().zip(&self.b).for_each(|(ri, bi)| *ri = bi - *ri);
+        each_entry(&mut r, |i, r| *r = self.b[i] - *r);
         r
     }
 

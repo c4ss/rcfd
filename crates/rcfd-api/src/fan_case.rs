@@ -19,7 +19,7 @@ use rcfd_mesh::fan::{AxialFan, SectionFamily, Station};
 use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridOptions, CGridSpec};
 use rcfd_mesh::fan_gap::{gap_misfit, RadialKind};
 use rcfd_mesh::fan_mesh::{build_sector_mesh_with, first_cell_height_from_yplus, FirstCell, SectorOptions, SectorSpec};
-use rcfd_mesh::fan_offset::build_offset_seam_mesh;
+use rcfd_mesh::fan_offset::{build_offset_seam_mesh, build_refinable_offset_seam_mesh, build_settled_offset_seam_mesh};
 use rcfd_mesh::Mesh;
 
 /// Schema of the `mesh.fan` section.
@@ -79,8 +79,8 @@ pub fn schema() -> Schema {
         .field("include_blade", Schema::boolean(true).doc("false leaves the blade footprint filled: an empty passage with the same nodes (verification)"))
         .field(
             "c_grid_construction",
-            Schema::enumeration("pursuit", &["pursuit", "smoothed", "camber_seam", "camber_seam_h", "offset_seam"])
-                .doc("c_grid only: pursuit (ADR 0068, the default), smoothed (ADR 0072: elliptic in-plane smoothing with periodic seams and the radial remap of the far grid; better orthogonality, more robust against the controls) or camber_seam (ADR 0079: smoothed, plus seams that follow the blade where straight seams leave no margin, a fitted tip-gap block, the accepted ADR 0079 quality changes and a checked control range) or camber_seam_h (ADR 0083: camber_seam with the changes accepted by ADR 0083: a post-smoothing untangling and lean-following wall stacks) or offset_seam (F-1300, ADR 1368: for a strongly staggered fan; the periodic seams match with an offset along the blade, taken from pitch and stagger, and the wake strip ends inside the domain; ignores front_gap)"),
+            Schema::enumeration("pursuit", &["pursuit", "smoothed", "camber_seam", "camber_seam_h", "offset_seam", "offset_seam_refinable", "offset_seam_settled"])
+                .doc("c_grid only: pursuit (ADR 0068, the default), smoothed (ADR 0072: elliptic in-plane smoothing with periodic seams and the radial remap of the far grid; better orthogonality, more robust against the controls) or camber_seam (ADR 0079: smoothed, plus seams that follow the blade where straight seams leave no margin, a fitted tip-gap block, the accepted ADR 0079 quality changes and a checked control range) or camber_seam_h (ADR 0083: camber_seam with the changes accepted by ADR 0083: a post-smoothing untangling and lean-following wall stacks) or offset_seam (F-1300, ADR 1368: for a strongly staggered fan; the periodic seams match with an offset along the blade, taken from pitch and stagger, and the wake strip ends inside the domain; ignores front_gap) or offset_seam_refinable (F-1347, ADR 1422: offset_seam with other rules for the placement of the nodes, so that its largest non-orthogonality does not grow as the mesh is refined) or offset_seam_settled (F-1375, ADR 1466: offset_seam_refinable with its nodes placed to rounding, so that Windows and Linux make the same mesh; the other two differ between the systems, offset_seam even in its largest angle)"),
         )
         .field(
             "c_grid_grading",
@@ -290,6 +290,14 @@ fn span_capped(case: &Case) -> bool {
     get_s(case, "mesh.fan.span_grading") == "capped"
 }
 
+/// Whether a value of `c_grid_construction` is one of the three whose seams match with an offset.
+pub(crate) fn offset_seam(construction: &str) -> bool {
+    matches!(
+        construction,
+        "offset_seam" | "offset_seam_refinable" | "offset_seam_settled"
+    )
+}
+
 /// How the generator of the case divides the span and the tip gap.
 fn radial_kind(case: &Case) -> RadialKind {
     if get_s(case, "mesh.fan.topology") != "c_grid" {
@@ -300,9 +308,8 @@ fn radial_kind(case: &Case) -> RadialKind {
     let how = get_s(case, "mesh.fan.c_grid_construction");
     let grading = get_s(case, "mesh.fan.c_grid_grading");
     RadialKind::CGrid {
-        gap_fitted: matches!(how.as_str(), "camber_seam" | "camber_seam_h" | "offset_seam"),
-        span_geometric: how != "offset_seam"
-            && matches!(grading.as_str(), "radial_geometric" | "radial_wake_geometric"),
+        gap_fitted: matches!(how.as_str(), "camber_seam" | "camber_seam_h") || offset_seam(&how),
+        span_geometric: !offset_seam(&how) && matches!(grading.as_str(), "radial_geometric" | "radial_wake_geometric"),
     }
 }
 
@@ -450,17 +457,21 @@ pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
                 message: "capped is an option of topology = \"h_slit\"; the span cells of the c_grid are capped already (see c_grid_grading)".into(),
             }]);
         }
-        if get_s(case, "mesh.fan.c_grid_construction") == "offset_seam" {
+        let how = get_s(case, "mesh.fan.c_grid_construction");
+        if offset_seam(&how) {
             if get_s(case, "mesh.fan.c_grid_grading") != "capped" {
                 return Err(vec![Diagnostic {
                     path: "mesh.fan.c_grid_grading".into(),
                     line: None,
-                    message: "is not an option of c_grid_construction = \"offset_seam\", whose span and wake cells have one grading; leave it at \"capped\"".into(),
+                    message: format!("is not an option of c_grid_construction = \"{how}\", whose span and wake cells have one grading; leave it at \"capped\""),
                 }]);
             }
-            return build_offset_seam_mesh(&fan, &cgrid_spec_of(case))
-                .map(|s| s.mesh)
-                .map_err(to_diag);
+            let build = match how.as_str() {
+                "offset_seam" => build_offset_seam_mesh,
+                "offset_seam_refinable" => build_refinable_offset_seam_mesh,
+                _ => build_settled_offset_seam_mesh,
+            };
+            return build(&fan, &cgrid_spec_of(case)).map(|s| s.mesh).map_err(to_diag);
         }
         let mut opts = match get_s(case, "mesh.fan.c_grid_construction").as_str() {
             "smoothed" => CGridOptions {

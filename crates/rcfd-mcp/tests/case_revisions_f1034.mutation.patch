@@ -1,15 +1,15 @@
 # expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test case_revisions_f1034 r4_start_run_refuses_a_revision_with_an_error
 diff --git a/crates/rcfd-workspace/src/revisions.rs b/crates/rcfd-workspace/src/revisions.rs
-index 7b86d0c8f..fc8fd729f 100644
+index 8d5e6397e..6eb805a53 100644
 --- a/crates/rcfd-workspace/src/revisions.rs
 +++ b/crates/rcfd-workspace/src/revisions.rs
-@@ -132,7 +132,8 @@ impl Workspace {
-         let hash = keep(root, &bytes).map_err(perr)?;
-         let report = check(root, path, &bytes, text, is_json_text(text));
-         record(root, &rel, &hash, &report).map_err(perr)?;
--        let (errors, warnings) = (count(&report, "error"), count(&report, "warning"));
+@@ -157,7 +157,8 @@ impl Workspace {
+         let root = self.project.root();
+         let hash = keep(root, bytes).map_err(perr)?;
+         record(root, rel, &hash, report).map_err(perr)?;
+-        let (errors, warnings) = (count(report, "error"), count(report, "warning"));
 +        let errors = report.diagnostics.iter().filter(|d| d["code"] == "VC100").count();
-+        let warnings = count(&report, "warning");
++        let warnings = count(report, "warning");
          let summary = json!({"revision": hash, "errors": errors, "warnings": warnings});
          if errors == 0 {
              return Ok(summary);

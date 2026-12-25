@@ -265,6 +265,10 @@ Decisions taken in building F-806 (options, the recommendation followed; each re
   runs; (b) `wait_run` with a timeout (blocks the server for that time); (c) feed only (no progress). Taken: (a).
 - D3, Converged: a finished run is shown as Converged when the solver's finish event says converged, else Finished (the
   reason says not converged or end time reached).
+- Diverged (F-1367, ADR 1451): a run that diverged is a failed run whose solver finish event says so. The runs table and
+  the selected run give the solver's message ("Diverged: ..."); where only the state mark stands (home, workspace, run
+  bands) it reads "Failed, diverged" with the message in its tooltip. A session of the service says the same from
+  `run.status` (`diverged`, `error`).
 - D4, paused and cancelled: drawn on the pictogram grid (`RUNNER_STATES` in `src/renderer/ui/pictogramPaths.ts`), ink
   coloured, proposed for `DESIGN.md` and `design.json`; kept apart from the five recorded states until recorded.
 - D5, report values: shown in the number grid with the note that the engine gives no unit for them.
@@ -597,7 +601,7 @@ discovery and fake stream.)
 | `src/renderer/design/` | `tokens.ts`, the one source of the `DESIGN.md` tokens (colour roles, type ramp, spacing, sizes, lines, focus, motion, pictogram grid); `tokens.css`, generated from it | as above | F-802 |
 | `src/renderer/ui/` | The primitives of `DESIGN.md` Components on React Aria Components: buttons, toggles and segmented toggles, text and number fields, select, switch, tabs (sub and project), table, slider, tooltip, state pictograms and icons; `primitives.css`; `onDemand.ts`, three.js drawn on demand (F-817b) | as above | F-802 |
 | `src/renderer/project/` | The project home (`ProjectHome.tsx`, `project.css`) and its one door to `window.studioProject` and `window.studioRuns` (`door.ts`) | as above | F-805, F-807 |
-| `src/renderer/runs/` | The Runs view (`RunsView.tsx`, `runs.css`, F-806) and run control (`RunControls.tsx`, `control-model.ts`, `control.css`, F-807) | as above | F-806, F-807 |
+| `src/renderer/runs/` | The Runs view (`RunsView.tsx`, `runs.css`, F-806; `rowStore.ts` and `same.ts`: a step or a request draws only the cells of its run again, F-1403) and run control (`RunControls.tsx`, `control-model.ts`, `control.css`, F-807) | as above | F-806, F-807 |
 
 | `src/renderer/project/` | The project home (`ProjectHome.tsx`, `project.css`) and its one door to `window.studioProject` (`door.ts`) | as above | F-805 |
 | `src/renderer/commands/` | The command palette (`CommandPalette.tsx`, `palette.css`, loaded on first use), its key listener (`PaletteHost.tsx`), what each command does (`run.ts`) and the surfaces' handlers (`host.ts`); `src/shared/commands/` holds the palette's model and the shortcut table | as above | F-831 |
@@ -709,6 +713,12 @@ strings and lists, a JSON field for any shape a later schema adds; its unit (`x-
 - A run without series says so in words with its state pictogram (`parts.tsx`, `words.ts`).
 - The lines are three.js (`WebGPURenderer`, WebGL2 where WebGPU is missing); ticks, names and values are HTML. The choice,
   the packing of the reply and P3 through the shell are in ADR 0801 addendum 3.
+- A line's shader is made before its first draw (`prepare` of `linePlot.ts`, F-1364, ADR 1447), with three's
+  `compileAsync`: in pieces with a frame between them, and without waiting for the graphics process to link it. In one
+  `render()` this held the window for 115 to 250 ms on hosted machines without a GPU. If it fails, the draw makes the
+  shader as before. So that the lines are not late, `ahead.ts` draws one small plot while the start page is idle and
+  throws it away: the next ones find their programs. `tests/e2e/plot-first-draw-f1364.spec.ts` holds it without
+  measuring time.
 - Development route: `#/dev/plots?session=<id>` (and `&case=cases/<file>.toml` for its "New session" button) against a
   service named by `RCFD_STUDIO_SERVICE` or started from `RCFD_STUDIO_RCFD` with `RCFD_STUDIO_SERVICE_ROOT`. F-810 places
   the plots in the time panel.
@@ -1272,6 +1282,10 @@ What F-816 changed in the product:
   click-only `div`, and the runs list was the only keyboard path.
 - The decision panel (F-829) and a run's confirmation strip (F-807) keep Tab inside while they ask (`ui/containFocus.ts`,
   `aria-modal`), so Escape, which only they answer, stays in reach. Before, Tab left them open behind the focus.
+- No key is lost at an opening (F-1381, ADR 1472): `ui/overlayFocus.ts` gives a panel the focus in the task that draws
+  it and gives it back at the close; `commands/firstKeys.ts` keeps the keys pressed while the palette is loaded for the
+  first time in a window and gives them to it afterwards. Tests: `tests/e2e/overlay-first-key-f1381.spec.ts`;
+  `tests/unit/first-keys-f1381.spec.ts` holds the list of the overlays.
 - Play under reduced motion steps at most one stop per 500 ms (`ui/motion.ts`), below three changes a second; without
   the preference it is unchanged.
 - The live band segment ends in a 2px ink edge, and its band end says "live" in its description and tooltip. Before,
@@ -1426,9 +1440,17 @@ A close that would lose case-editor changes not saved asks first, with F-829's d
 - What asks: Close the session (the button and the palette's `case.close`), Close project (the button and
   `project.close`), and the window: its close button, Alt+F4 and the app's quit. The main process holds the window's
   `close` event and sends the page a request (`studio.close-request`); the page answers `asking` at once on
-  `app.closeAnswer`, then `close` or `cancel`. A page that does not say `asking` within 3 s (hung, crashed, not loaded)
-  cannot hold the window; a page that crashes while asking lets it close; a reload ends the question as a cancel. The
-  quit asks every window before anything is stopped, and a cancel cancels the quit with nothing stopped.
+  `app.closeAnswer`, then `close` or `cancel`. A reload ends the question as a cancel. The quit asks every window before
+  anything is stopped, and a cancel cancels the quit with nothing stopped.
+- When the page cannot ask (F-1385, ADR 1485; `src/main/closeQuestion.ts`): it does not say `asking` within 3 s (busy,
+  hung), has crashed, or answers `unknown`. With no case open the window closes. Else the main process reads the changes
+  from the engine and asks by the system's dialog: Wait (Load the window again after a crash), Save and close, Close and
+  lose them. A page that is free again takes the dialog away and asks by itself; a further close asks again. A case
+  whose changes cannot be read (the engine refuses, or does not answer within 5 s) is listed as such, never passed over.
+- When the page has crashed (F-1402, ADR 1514; `src/main/coreDump.ts`): the same dialog comes at once, not only at a
+  close. On Linux the kernel's line `CoreDumping` of the renderer is read once a second, because Electron is told of the
+  crash only when the core dump is written, which took 3.5 minutes. Nothing ends the dump but the choice to load the
+  window again. Tests: `tests/e2e/crash-notice-f1402.spec.ts`, `tests/unit/core-dump-f1402.spec.ts`.
 - The words name what is lost: the title (`Close cases/cavity-re100.toml with 1 change not saved?`, `Close <project>
   with ...`, `Close rcfd Studio with ...`) and each file with its count and its first four setting paths. The panel is
   an exception surface (G22: a loss speaks), so no word budget changes.
@@ -1442,7 +1464,9 @@ A close that would lose case-editor changes not saved asks first, with F-829's d
 - Test mode (`RCFD_TEST_HEADLESS=1`) quits without asking, so Playwright's `close()` (which is `app.quit()`) never waits
   for an answer; the window's own close still asks there. The P10 measurement's quit does not ask either.
 - Tests: `tests/e2e/close-guard.spec.ts` (each close, by the keyboard, Tab held, focus back, the window's close with
-  typing not yet committed, a page that does not answer, the test-mode quit with a change unsaved).
+  typing not yet committed, a page that does not answer, the test-mode quit with a change unsaved);
+  `tests/e2e/close-question-f1385.spec.ts` (a busy, a stopped and a crashed page, an engine that does not answer). In
+  test mode the system's dialog opens only if the test has put its own in place, and counts as Wait otherwise.
 - Decisions D13 to D16 (the safe choice, what Close and lose them closes, the test-mode quit, the wait for the page):
   ADR 0801, Addendum 13.
 

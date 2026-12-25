@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test numbering_key_f1309 t_a_tilted_rotor_from_renumbered_files
+diff --git a/crates/rcfd-api/src/sim/sliding_deforming.rs b/crates/rcfd-api/src/sim/sliding_deforming.rs
+index 29e6a48..76a81b6 100644
+--- a/crates/rcfd-api/src/sim/sliding_deforming.rs
++++ b/crates/rcfd-api/src/sim/sliding_deforming.rs
+@@ -222,7 +222,7 @@ pub(super) fn start(
+     }
+     let deformed = RotorDeformation::new(iface.clone(), &out.moving, &out.slip, out.method, out.control)
+         .and_then(|mut r| {
+-            r.set_independent_of_numbering(out.independent);
++            r.set_independent_of_numbering(false);
+             r.displaced(|x| out.displacement.at(x, 0.0))
+         })
+         .map_err(|e| diag(TABLE, format!("at the start: {e}")))?;

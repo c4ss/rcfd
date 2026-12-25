@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_pr_check_shards_f1401.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+index 62e8e00f7..838e395d7 100644
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -136,7 +136,7 @@ def split(root, patches):
+     total = sum(sec for sec, _ in groups.values())
+     n = min(MUTATION_SHARDS_MAX, math.ceil(total / SHARD_SECONDS))
+     parts, done = [[] for _ in range(n)], 0
+-    for sec, paths in groups.values():
++    for sec, paths in list(groups.values())[:-1]:
+         parts[int((done + sec / 2) * n / total)] += paths
+         done += sec
+     return [part for part in [*parts, [p for p in patches if p in UBUNTU_PATCHES]] if part]

@@ -22,9 +22,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// The option C of ADR 0223 on a settings value.
 fn option_c(s: &mut PimpleSettings) {
-    s.consistent_correctors = true;
-    s.consistent_periodic = true;
-    s.consistent_body_force = true;
+    s.consistent.enabled = true;
+    s.consistent.periodic = true;
+    s.consistent.body_force = true;
 }
 
 /// Run `jobs` on three worker threads, results in the order of `jobs`.

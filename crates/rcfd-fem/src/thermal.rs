@@ -17,6 +17,7 @@ use crate::loads::{add_force, add_moment};
 use crate::material::apply;
 use crate::mesh::ElementKind;
 use crate::model::{DofMap, Load, Material, SolidModel};
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::Vec3;
 
 /// The nodal temperatures and the reference temperature of the model's temperature load, `None` without one. Refuses a
@@ -99,6 +100,7 @@ pub(crate) fn add_thermal_gradient_load(
     let materials = model.material_indices()?;
     let mesh = model.mesh();
     for e in 0..mesh.n_elements() {
+        step(e);
         refuse_gradient_unless_taken(mesh, e, gradient)?;
         if !takes_gradient(mesh, e) {
             continue;
@@ -199,6 +201,7 @@ pub(crate) fn add_thermal_load(
         None
     };
     for e in 0..mesh.n_elements() {
+        step(e);
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
         let dte: Vec<f64> = nodes.iter().map(|&n| delta[n]).collect();
@@ -448,6 +451,7 @@ pub(crate) fn check_field_model(model: &SolidModel, history: &TemperatureFieldHi
     }
     let materials = model.material_indices()?;
     for e in 0..mesh.n_elements() {
+        step(e);
         let material = &model.materials()[materials[e]].1;
         let alpha = material.expansion();
         if !alpha.is_finite() {
@@ -531,6 +535,7 @@ pub fn free_expansion_start(
     let mut first: Vec<Option<u64>> = vec![None; nn];
     let mut same = vec![true; nn];
     for e in 0..mesh.n_elements() {
+        step(e);
         let alpha = model.materials()[materials[e]].1.expansion();
         for &node in mesh.element_nodes(e) {
             sum[node] += alpha;

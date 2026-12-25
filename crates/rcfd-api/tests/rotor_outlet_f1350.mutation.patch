@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test rotor_outlet_f1350 u_which_outlets_are_named
+diff --git a/crates/rcfd-api/src/rotor_outlet.rs b/crates/rcfd-api/src/rotor_outlet.rs
+--- a/crates/rcfd-api/src/rotor_outlet.rs
++++ b/crates/rcfd-api/src/rotor_outlet.rs
+@@ -161,7 +161,7 @@ fn one_pressure(case: &Case, patch: &str) -> Option<f64> {
+             Some(get_f(case, "physics.rho") * get_f(case, &p("pressure_value")))
+         }
+         "pressure_outlet" if get_s(case, &p("pressure_average")) == "none" => Some(get_f(case, &p("bc_pressure"))),
+-        "opening" | "target_mass_flow_outlet" => Some(get_f(case, &p("bc_pressure"))),
++        "opening" | "target_mass_flow_outlet" | "radial_equilibrium_outlet" => Some(get_f(case, &p("bc_pressure"))),
+         _ => None,
+     }
+ }

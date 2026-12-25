@@ -89,6 +89,9 @@ help = "Heat flowing in for a heat-flux condition. Positive heats the fluid."
 [keys."boundaries.*.heat_transfer_coefficient"]
 advanced = "Settings of temperature = convection only."
 
+[keys."boundaries.*.impedance_value"]
+advanced = "The impedance boundary of the density-based compressible solver only."
+
 [keys."boundaries.*.inlet"]
 advanced = "The variable-density (ideal gas) solver only."
 
@@ -173,6 +176,18 @@ advanced = "A special wall condition (shear, slip or Marangoni) only."
 [keys."boundaries.*.specularity"]
 advanced = "A special wall condition (shear, slip or Marangoni) only."
 
+[keys."boundaries.*.sponge_form"]
+advanced = "The density-based compressible solver only."
+
+[keys."boundaries.*.sponge_frame"]
+advanced = "The sponge layer of the density-based compressible solver on a moving mesh only."
+
+[keys."boundaries.*.sponge_reflection"]
+advanced = "The sponge layer of the density-based compressible solver only."
+
+[keys."boundaries.*.sponge_thickness"]
+advanced = "The sponge layer of the density-based compressible solver only."
+
 [keys."boundaries.*.swirl_axis"]
 advanced = "A setting of one catalogue kind (bc_kind) only."
 
@@ -252,8 +267,17 @@ unit = "m/s"
 [keys."boundaries.*.wall_conductivity"]
 advanced = "Settings of temperature = convection only."
 
+[keys."boundaries.*.wall_damping"]
+advanced = "The mass-spring-damper wall of the density-based compressible solver only."
+
+[keys."boundaries.*.wall_frame"]
+advanced = "The mass-spring-damper wall of the density-based compressible solver on a moving mesh only."
+
 [keys."boundaries.*.wall_emissivity"]
 advanced = "Settings of temperature = convection only."
+
+[keys."boundaries.*.wall_mass"]
+advanced = "The mass-spring-damper wall of the density-based compressible solver only."
 
 [keys."boundaries.*.wall_rotation_axis"]
 advanced = "Moving or rotating walls only."
@@ -265,6 +289,9 @@ advanced = "Moving or rotating walls only."
 label = "Wall rotation rate"
 help = "How fast a moving wall spins about its axis."
 advanced = "Moving or rotating walls only."
+
+[keys."boundaries.*.wall_stiffness"]
+advanced = "The mass-spring-damper wall of the density-based compressible solver only."
 
 [keys."boundaries.*.wall_thickness"]
 advanced = "Settings of temperature = convection only."
@@ -279,6 +306,21 @@ see = "case-schema.md#chemistry-finite-rate-and-turbulent-combustion-chemistry-f
 
 [keys."components"]
 see = "case-schema.md#components-lumped-zone-components-f-113-adr-0012"
+
+[keys."compressible.initial.density_expression"]
+advanced = "An initial field from expressions (mode = expression) only."
+
+[keys."compressible.initial.pressure_expression"]
+advanced = "An initial field from expressions (mode = expression) only."
+
+[keys."compressible.initial.velocity_expression_x"]
+advanced = "An initial field from expressions (mode = expression) only."
+
+[keys."compressible.initial.velocity_expression_y"]
+advanced = "An initial field from expressions (mode = expression) only."
+
+[keys."compressible.initial.velocity_expression_z"]
+advanced = "An initial field from expressions (mode = expression) only."
 
 [keys."convergence"]
 label = "Stop conditions"
@@ -867,6 +909,10 @@ advanced = "Drives periodic channel and pipe flows only."
 [keys."solver.bulk_velocity"]
 advanced = "Drives periodic channel and pipe flows only."
 
+[keys."solver.central_implicit"]
+see = "case-schema.md#bdf2-with-central-convection-solvercentral_implicit-f-1380-adr-1471"
+advanced = "Only for central or blended convection in a time-dependent run; needed with bdf2 at low viscosity."
+
 [keys."solver.component_diagonal"]
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
@@ -945,6 +991,10 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 [keys."solver.high_resolution_beta"]
 advanced = "Tunes one convection scheme only, when solver.convection picks it."
 
+[keys."solver.independent_of_numbering"]
+see = "case-schema.md#a-run-that-does-not-depend-on-the-mesh-numbering-solverindependent_of_numbering-f-1309-adr-1409"
+advanced = "Makes a result independent of the order of the nodes in the mesh file; the difference is small without it."
+
 [keys."solver.linear_upwind_limiter"]
 see = "case-schema.md#limited-linear-upwind-extrapolation-solverlinear_upwind_limiter"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
@@ -1004,6 +1054,10 @@ advanced = "Pins the pressure level when no boundary fixes it; the default cell 
 
 [keys."solver.period"]
 advanced = "Fine control of adaptive time stepping; the Courant target alone is enough to start."
+
+[keys."solver.periodic_ddt_correction"]
+see = "case-schema.md#time-term-on-periodic-faces-solverperiodic_ddt_correction-f-1397-adr-1505"
+advanced = "Only for a time-dependent run with periodic faces; the default keeps earlier results."
 
 [keys."solver.periodic_gradient"]
 see = "case-schema.md#least-squares-velocity-gradient-on-periodic-faces-solverperiodic_gradient"
@@ -1166,6 +1220,9 @@ advanced = "A model constant; change it only to reproduce a published set-up."
 [keys."turbulence.length_scale"]
 advanced = "For the algebraic models (smagorinsky, wale, mixing_length) only."
 
+[keys."turbulence.low_re"]
+advanced = "A model variant or wall treatment; the default is the standard form."
+
 [keys."turbulence.mixing_profile"]
 advanced = "For the algebraic models (smagorinsky, wale, mixing_length) only."
 
@@ -1199,8 +1256,14 @@ advanced = "Rough walls only; walls are smooth by default."
 [keys."turbulence.roughness_height"]
 advanced = "Rough walls only; walls are smooth by default."
 
+[keys."turbulence.sa.destruction"]
+advanced = "Numerics of the nuTilda equation; the converged solution is the same."
+
 [keys."turbulence.sst_variant"]
 advanced = "A model variant or wall treatment; the default is the standard form."
+
+[keys."turbulence.stop_on_runaway"]
+advanced = "Ends a run whose turbulence quantities ran away; without it the run goes on and says so."
 
 [keys."turbulence.variant"]
 label = "k-epsilon variant"

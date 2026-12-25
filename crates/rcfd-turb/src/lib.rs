@@ -31,8 +31,8 @@ pub use model::{
 pub use restart::RestartState;
 pub use rsm::{rsm_coefficient_table, PressureStrain, ReynoldsStress, RsmCoefficients};
 pub use sa::{
-    cell_delta, ddes_fd, ddes_length, ddes_rd, des_length, sa_local_source, sa_s_fw, DesDelta, DesMode, SLimiter,
-    SaCoefficients, SaInnerLaw, SaWallMode, SpalartAllmaras,
+    cell_delta, ddes_fd, ddes_length, ddes_rd, des_length, sa_destruction_newton, sa_local_source, sa_s_fw, DesDelta,
+    DesMode, SLimiter, SaCoefficients, SaDestruction, SaInnerLaw, SaWallMode, SpalartAllmaras,
 };
 pub use sst::KOmegaSst;
 pub use wall::{wall_distance, wall_distance_periodic, wall_y_plus, SpaldingLaw, WallConstants};

@@ -2,7 +2,7 @@
 // `run_status`, src/shared/project.ts), so the unit tests check them without a window. Display only: every number is
 // the engine's, and where the engine has no value the text says so in words (G3, G6).
 import type { RunDetail, RunEntry } from '../../shared/project.js';
-import { fmtGlance } from '../../shared/glance.js';
+import { fmtCount, fmtGlance } from '../../shared/glance.js';
 import type { MarkState } from '../ui/pictogramPaths.js';
 
 const two = (n: number): string => String(n).padStart(2, '0');
@@ -61,6 +61,18 @@ export function shownState(row: Pick<RunRow, 'state' | 'detail'>): MarkState | n
   }
 }
 
+/**
+ * F-1367 (ADR 1451): why a run diverged, in the solver's words (its finish event), or null for a run that did not. The
+ * runner's state of such a run is `failed`; only the finish event says that it diverged.
+ */
+export function divergedWhy(row: Pick<RunRow, 'state' | 'detail'>): string | null {
+  const f = row.detail?.finish;
+  return row.state === 'failed' && f?.state === 'diverged' ? `Diverged: ${f.reason ?? 'the solver gave no message.'}` : null;
+}
+
+/** The state mark's word for a run that diverged, where no note stands beside the mark; undefined keeps the state's. */
+export const divergedMark = (row: Pick<RunRow, 'state' | 'detail'>): string | undefined => (divergedWhy(row) === null ? undefined : 'Failed, diverged');
+
 /** The engine's word for a state it knows and the Studio does not (a newer runner): capitalised, as given. */
 export const unknownWord = (state: string): string => (state.length > 0 ? state[0]!.toUpperCase() + state.slice(1) : 'Unknown state');
 
@@ -96,7 +108,7 @@ export const timeText = (row: Pick<RunRow, 'state' | 'step' | 'time' | 'detail'>
 
 /** Steps of a steady run are iterations. */
 const stepsWord = (row: Pick<RunRow, 'detail'>, n: number): string =>
-  row.detail?.steady === true ? `${plain(n)} ${n === 1 ? 'iteration' : 'iterations'}` : `${plain(n)} ${n === 1 ? 'step' : 'steps'}`;
+  row.detail?.steady === true ? `${fmtCount(n)} ${n === 1 ? 'iteration' : 'iterations'}` : `${fmtCount(n)} ${n === 1 ? 'step' : 'steps'}`;
 
 /** The result cell: a headline (the numbers that say where the run is) and the runner's or solver's sentence. */
 export interface Result {
@@ -122,18 +134,18 @@ export function result(row: RunRow): Result {
     case 'queued':
       return { head: 'Not started', note: d?.reason && d.reason !== 'created' ? `Queued: ${d.reason}.` : 'Waiting for the runner to start it.' };
     case 'running':
-      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`, note: d ? `Updated by the runner at ${clock(d.updated)}.` : 'Reading the run’s status…' };
+      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`, note: d ? `Updated by the runner at ${clock(d.updated)}.` : 'Reading the run’s status…' };
     case 'paused':
-      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`, note: d?.reason ? `Paused: ${d.reason}.` : 'Paused on request; it goes on when resumed.' };
+      return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`, note: d?.reason ? `Paused: ${d.reason}.` : 'Paused on request; it goes on when resumed.' };
     case 'finished':
       return { head: `${t}${stepsWord(row, row.step)}`, note: d ? finishedNote(row) : 'Reading the run’s status…' };
     case 'failed':
       return {
-        head: row.step === 0 ? 'Failed before its first step' : `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`,
-        note: d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…'),
+        head: row.step === 0 ? 'Failed before its first step' : `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`,
+        note: divergedWhy(row) ?? d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…'),
       };
     case 'cancelled':
-      return { head: `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`, note: d?.reason ?? 'Cancelled on request.' };
+      return { head: `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`, note: d?.reason ?? 'Cancelled on request.' };
     default:
       return { head: `${stepsWord(row, row.step)}`, note: d?.reason ?? `The runner reports the state “${row.state}”, which this Studio does not know.` };
   }

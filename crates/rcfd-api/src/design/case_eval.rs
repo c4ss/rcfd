@@ -150,6 +150,10 @@ fn run_case_inner(
             sem.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "),
         );
     }
+    // F-1359 (ADR 1439 D2): by the estimate first, so that nothing is built for a case over the limit
+    if let Some(m) = crate::mesh_preview::run_over_limit(case, limits.max_cells) {
+        return CaseRun::failed(exit::INVALID, "failed", m);
+    }
     let mut sim = match Simulation::new(case) {
         Ok(s) => s,
         Err(d) => {
@@ -160,12 +164,8 @@ fn run_case_inner(
             )
         }
     };
-    if sim.geom.n_cells() > limits.max_cells {
-        return CaseRun::failed(
-            exit::INVALID,
-            "failed",
-            format!("mesh has {} cells, limit is {}", sim.geom.n_cells(), limits.max_cells),
-        );
+    if let Some(m) = crate::mesh_preview::over_limit(sim.geom.n_cells() as u64, limits.max_cells) {
+        return CaseRun::failed(exit::INVALID, "failed", m);
     }
     let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
     if let Some(file) = rules {
@@ -173,6 +173,7 @@ fn run_case_inner(
         file(crate::rules::setup_diagnostics(case, &facts, &sim.geom.mesh, &q));
     }
     if !q.is_ok() {
+        let q = crate::dynmesh::name_limit_key(case, q);
         return CaseRun::failed(exit::BAD_MESH, "failed", format!("mesh error: {}", q.errors.join("; ")));
     }
     let rd = crate::rules::check_case(case, Some(&crate::rules::mesh_context(&q)));
@@ -316,6 +317,12 @@ impl CaseEvaluator {
         }
     }
 
+    /// Why the mesh that candidate `x` would have built is over the evaluator's cell limit, by its recipe's counts
+    /// (F-1359, ADR 1439 D4). None for a study without a build parameter and where the counts give no estimate.
+    pub fn mesh_over_limit(&self, def: &StudyDef, x: &[f64]) -> Option<String> {
+        self.meshes.as_ref()?.over_limit(def, x, self.limits.max_cells)
+    }
+
     /// Build and check the mesh of candidate `x`, or say why the candidate fails (ADR 1371 D3, D4). Nothing to do for a
     /// study without a build parameter.
     pub fn mesh_ready(&self, def: &StudyDef, x: &[f64]) -> Result<(), String> {
@@ -356,6 +363,9 @@ impl Evaluator for CaseEvaluator {
         let key = key_of(x);
         if let Some(r) = &self.rules {
             (0..def.conditions.len()).for_each(|i| r.start(&key, i));
+        }
+        if let Some(e) = self.mesh_over_limit(def, x) {
+            return CondResult::all_failed(def, &e);
         }
         if let Err(e) = self.mesh_ready(def, x) {
             return CondResult::all_failed(def, &e);

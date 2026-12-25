@@ -1,0 +1,43 @@
+{
+  "form": 1,
+  "adr": "1370",
+  "item": "F-1281",
+  "base": "9eafbf359a9fe6bd5ce891ecd217b317dde4fc5e",
+  "status": "partial",
+  "note": "ADR 1370, 2026-12-23, partial: rcfd-mcp accepts notifications/cancelled and rcfd serve $/cancelRequest for a waiting request, for a running read and for a write until its first change; a cancelled request gets no answer, a cancelled write leaves the project folder byte for byte as before (5 of 5 tools), and the engine records each stop. At 640 000 cells every steady check and write stopped within 0.45 s (limit 1 s), over MCP, stdio and TCP. A client that never cancels gets the bytes of the base (3 recorded sessions, 10 starts), and baseline_hashes passes unedited. The 1 s is not kept at 1.5 million cells: a transient check stopped after 117 s, because its pressure-lag estimate (172 s, measured) has no place that looks for a cancel, and a steady check after up to 2.2 s.",
+  "gap": "At 1.5 million cells the work does not stop within 1 s by this item alone: a transient check waits for the end of its pressure-lag estimate (one stop 117 s, measured), and a steady check stopped after 0.04 to 2.2 s, 7 of 10 above 1 s. F-1303 (ADR 1384) closes both. Mutation X9 survived; X10, its corrected form, is caught.",
+  "follow_ups": [
+    {
+      "title": "Every cancel in the Studio reaches the engine",
+      "deps": [
+        "F-1281"
+      ],
+      "key": "studio-cancel-reaches-engine",
+      "acceptance": "Every cancel in the Studio reaches the engine. The start of a project server can be aborted at any point and leaves no process and no lock. Creating and duplicating a case and the run-control actions use the one progress and cancel mechanism. For every operation over the threshold of F-832, listed in the ADR, a test cancels it part way and finds the project folder byte for byte as before."
+    },
+    {
+      "title": "Cancel inside the pressure-lag estimate",
+      "deps": [
+        "F-1281"
+      ],
+      "key": "cancel-inside-pressure-lag-estimate",
+      "acceptance": "A cancelled run.check of a transient case of 1.5 million cells stops within 1 s, wherever the cancel comes; baseline_hashes passes unedited."
+    },
+    {
+      "title": "Cancel a running run_headless",
+      "deps": [
+        "F-1281"
+      ],
+      "key": "cancel-running-run-headless",
+      "acceptance": "A cancel of a running run_headless ends the run at the next step as stop_file does: the files already written stay and no answer is sent. An uncancelled run_headless gives the same answer and files as before, byte for byte."
+    },
+    {
+      "title": "Cancel solid_run until its first write",
+      "deps": [
+        "F-1281"
+      ],
+      "key": "cancel-solid-run-before-first-write",
+      "acceptance": "A cancel of solid_run before its first write leaves the folder byte for byte as before and stops within a time registered in the ADR before the run, a single matrix factorisation excepted and named. An uncancelled solid_run gives the same answer and files as before."
+    }
+  ]
+}

@@ -167,7 +167,6 @@ class Workflow(unittest.TestCase):
             text = f.read()
         on = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertIn("pull_request:", on)
-        self.assertIn("branches: [main]", on)
         for word in ("schedule", "push:", "workflow_dispatch", "pull_request_target"):
             self.assertNotIn(word, on)
         self.assertIn("\npermissions:\n  contents: read\n", text)
@@ -176,9 +175,9 @@ class Workflow(unittest.TestCase):
         self.assertIn("name: required check", req)
         self.assertIn("needs: [plan, tests, mutations]", req)
         self.assertIn("if: always()", req)
-        for job in ("tests", "mutations"):
+        for job, system in (("tests", "windows-latest"), ("mutations", "${{ matrix.os }}")):
             body = jobs.split(f"\n  {job}:\n", 1)[1].split("\n  required:\n", 1)[0].split("\n  mutations:\n", 1)[0]
-            self.assertIn("runs-on: windows-latest", body, job)
+            self.assertIn(f"runs-on: {system}", body, job)
         self.assertIn("--base HEAD^1 --head HEAD", jobs)
         self.assertIn("fetch-depth: 2", jobs.split("\n  plan:\n", 1)[1].split("\n  tests:\n", 1)[0])
 

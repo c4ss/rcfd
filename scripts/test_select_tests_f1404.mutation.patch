@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_select_tests_f1404.py
+diff --git a/scripts/select_tests.py b/scripts/select_tests.py
+index 9a8791e..42ed959 100644
+--- a/scripts/select_tests.py
++++ b/scripts/select_tests.py
+@@ -142,7 +142,7 @@ def cleaned(paths):
+ def rust_text(text):
+     """A Rust source without the backticks of its comments: they quote words there, and push_main.LITERAL would take them
+     for string literals. Those inside a string stay (ADR 1516)."""
+-    return RUST.sub(lambda m: m[0].replace("`", " ") if m[1] else m[0], text)
++    return RUST.sub(lambda m: m[0].replace("`", " "), text)
+ 
+ 
+ def digest(text, rust=False):

@@ -13,6 +13,8 @@
 //! own, written only when the case reads it. An older rcfd ignores them; a file without them is continued with a warning. The
 //! state of a further equation (`Simulation::not_held`) is not in the file: `meta.not_held` names it, and it starts anew.
 
+mod same_mesh;
+
 use super::{Engine, Simulation};
 use crate::case::Case;
 use crate::scalars::{weakest_level, Level};
@@ -24,6 +26,7 @@ use rcfd_fv::pressure::divergence;
 use rcfd_io::container::{mesh_from_bytes, mesh_to_bytes, Container};
 use rcfd_mesh::Mesh;
 use rcfd_post::remap::{RemapMethod, Remapper};
+use same_mesh::MeshOfFile;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -32,6 +35,12 @@ const KIND: &str = "rcfd-sim-checkpoint";
 /// The `solver.component_diagonal` of a file without the entry `component_diagonal`. Files from before the entry were computed
 /// with it, so it does not follow the default (ADR 1386 amendment 2).
 const OLD_DIAGONAL: &str = "averaged";
+/// The entry of a file whose run did not depend on the mesh numbering, and the field of the report (ADR 1409 D6).
+const NUMBERING: &str = "independent_of_numbering";
+/// What a file without the entry can mean: nothing in the file tells one from before the entry (ADR 1386 amendment 3).
+const NO_DIAGONAL: &str =
+    "the file names no component diagonal: it was computed with \"averaged\", or it is older than \
+                           this entry (ADR 1386) and does not record the value";
 /// The kind of a file with the state of a two-equation model, and its version.
 const KIND_TURBULENT: &str = "rcfd-turbulent-checkpoint";
 const VERSION_TURBULENT: u64 = 1;
@@ -369,6 +378,10 @@ impl Simulation {
         if self.component_diagonal() != OLD_DIAGONAL {
             meta["component_diagonal"] = json!(self.component_diagonal());
         }
+        // F-1309, ADR 1409 D6: no entry means off, whatever the default of the key
+        if self.independent_of_numbering() {
+            meta[NUMBERING] = json!(true);
+        }
     }
 
     /// The sections of [`lagged`](Self::lagged) in a file; an error for one of a wrong length.
@@ -611,7 +624,8 @@ impl Simulation {
 
     /// Restore a restart file written by [`save_restart`](Self::save_restart) (or a v1 checkpoint)
     /// of the same engine into this freshly built simulation on the same mesh; the run continues
-    /// exactly where the file left off.
+    /// exactly where the file left off. A mesh whose points differ by rounding only, as between two systems, is the same mesh,
+    /// with a warning (F-1353, ADR 1431 D1).
     pub fn load_restart(&mut self, path: &Path) -> Result<()> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
@@ -621,9 +635,7 @@ impl Simulation {
         match meta["engine"].as_str().unwrap_or("steady") {
             "steady" => self.load_checkpoint(path),
             "transient" => {
-                if meta["mesh_hash"].as_str() != Some(self.mesh_hash_hex().as_str()) {
-                    return Err(io("checkpoint was written for a different mesh"));
-                }
+                let rounding = self.check_mesh_of_file(&c, &meta)?;
                 if !self.transient_restartable() {
                     return Err(Error::Other(
                         "this simulation cannot be restored from a transient restart file".into(),
@@ -645,6 +657,7 @@ impl Simulation {
                     }
                 }
                 self.set_lagged(lagged);
+                self.note_rounding(rounding);
                 self.reset_run_state();
                 Ok(())
             }
@@ -671,9 +684,7 @@ impl Simulation {
 
     /// The exact restart of a run with a turbulence model (ADR 1383 D3); an error leaves the simulation as it was.
     fn load_turbulent(&mut self, c: &Container, meta: &Value) -> Result<()> {
-        if meta["mesh_hash"].as_str() != Some(self.mesh_hash_hex().as_str()) {
-            return Err(io("checkpoint was written for a different mesh"));
-        }
+        let rounding = self.check_mesh_of_file(c, meta)?;
         let lagged = self.read_lagged(c)?;
         let Some(t) = &mut self.turb else {
             return Err(io("the case has no turbulence model"));
@@ -740,6 +751,7 @@ impl Simulation {
         }
         t.change = change;
         self.set_lagged(lagged);
+        self.note_rounding(rounding);
         self.reset_run_state();
         Ok(())
     }
@@ -786,7 +798,8 @@ impl Simulation {
 
     /// Start this freshly built simulation from the solution in a restart file (ADR 0031 D3).
     ///
-    /// * Same mesh: the state is restored exactly (same engine), or, for a steady file into a
+    /// * Same mesh, also when its points differ by rounding (another system; ADR 1431 D1, reported as `mesh_rounding` and in a
+    ///   warning): the state is restored exactly (same engine), or, for a steady file into a
     ///   transient run, the velocity, pressure and flux initialise the run at time 0 with a fresh
     ///   history.
     /// * Different mesh: velocity, pressure (and temperature when both runs solve the energy
@@ -797,13 +810,19 @@ impl Simulation {
     ///
     /// Returns a report (`restart`: `exact`, `initialised` or `transferred`, and details). It has the field
     /// `component_diagonal` when the file's state was computed with another `solver.component_diagonal` than this run's
-    /// (`file` and `run`; ADR 1386 D4).
+    /// (`file` and `run`, with a `note` when the file has no entry; ADR 1386 D4), and in the same way
+    /// `independent_of_numbering`, without a note, when one of the two has
+    /// [`set_independent_of_numbering`](Self::set_independent_of_numbering) on and the other has not (ADR 1409 D6).
     pub fn restart_from(&mut self, path: &Path, method: RemapMethod, source_case: Option<&Case>) -> Result<Value> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
         let file_engine = meta["engine"].as_str().unwrap_or("steady").to_string();
         let turbulent = self.check_turbulence(&meta)?;
-        let same_mesh = meta["mesh_hash"].as_str() == Some(self.mesh_hash_hex().as_str());
+        let (same_mesh, rounding) = match self.mesh_of_file(&c, &meta) {
+            MeshOfFile::Same => (true, None),
+            MeshOfFile::Rounding(d) => (true, Some(d)),
+            MeshOfFile::Other => (false, None),
+        };
         if turbulent && !same_mesh {
             return Err(Error::Other(
                 "the file was written on another mesh, and the state of a turbulence model is not transferred between meshes"
@@ -829,7 +848,10 @@ impl Simulation {
             if !missing.is_empty() {
                 report["missing"] = json!(missing);
             }
-            self.note_diagonal(&meta, &mut report);
+            if let Some(d) = rounding {
+                report["mesh_rounding"] = json!(d);
+            }
+            self.note_settings(&meta, &mut report);
             return Ok(report);
         }
         // fields of the file
@@ -933,8 +955,12 @@ impl Simulation {
         if let (Some(en), Some(t)) = (&mut self.energy, t) {
             en.solver.t.values = t;
         }
+        if let Some(d) = rounding {
+            report["mesh_rounding"] = json!(d);
+        }
+        self.note_rounding(rounding);
         self.reset_run_state();
-        self.note_diagonal(&meta, &mut report);
+        self.note_settings(&meta, &mut report);
         Ok(report)
     }
 
@@ -943,14 +969,21 @@ impl Simulation {
         super::get_s(&self.case, "solver.component_diagonal")
     }
 
-    /// The field `component_diagonal` of [`restart_from`](Self::restart_from)'s report, when the two differ.
-    fn note_diagonal(&self, meta: &Value, report: &mut Value) {
+    /// The fields of [`restart_from`](Self::restart_from)'s report for the settings in which the file and this run differ.
+    fn note_settings(&self, meta: &Value, report: &mut Value) {
+        let (file, run) = (meta["component_diagonal"].as_str(), self.component_diagonal());
+        if file.unwrap_or(OLD_DIAGONAL) != run {
+            report["component_diagonal"] = json!({"file": file, "run": run});
+            if file.is_none() {
+                report["component_diagonal"]["note"] = json!(NO_DIAGONAL);
+            }
+        }
         let (file, run) = (
-            meta["component_diagonal"].as_str().unwrap_or(OLD_DIAGONAL),
-            self.component_diagonal(),
+            meta[NUMBERING].as_bool().unwrap_or(false),
+            self.independent_of_numbering(),
         );
         if file != run {
-            report["component_diagonal"] = json!({"file": file, "run": run});
+            report[NUMBERING] = json!({"file": file, "run": run});
         }
     }
 }

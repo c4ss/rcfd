@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The test binaries a range of commits affects (ADR 1133, F-1186; narrowed by ADR 1236, F-1219, and by ADR 1322, F-1235 and
-F-1236).
+F-1236; the walks of rule 2 widened by ADR 1442, F-1318; the backticks of Rust comments ignored, ADR 1516, F-1404; Cargo.lock by the
+packages that changed, ADR 1519, F-1407).
 
     python scripts/select_tests.py --base REV [--head REV] [--explain] [--root DIR] [--metadata FILE]
 
@@ -14,8 +15,10 @@ exception) prints `ALL`, with the fault on standard error, and exits 0: a fault 
 The rules, for each file of `git diff --name-only --no-renames BASE HEAD` (ADR 1133 D4):
  0. a workflow file whose change only moves the pinned version of actions (`uses: owner/repo@REF # comment` lines
     that differ after the `@` only; ADR 1236 D4) is placed without a Rust binary;
- 1. a file of the select-everything list (Cargo.lock, a Cargo.toml, the toolchain files, .cargo/, .github/, the gate's and
-    the selector's scripts): ALL;
+ 0b. Cargo.lock: every binary of the crates that reach a package whose entry in it is new or changed (ADR 1519 D2); when that cannot be decided, rule 1;
+ 1. a file of the select-everything list (Cargo.lock, a Cargo.toml, the toolchain files, .cargo/): ALL;
+ 1b. a file that drives the test run itself (DRIVERS: the gate's and the selector's scripts and workflows): SMOKE, a few quick
+    binaries which show that it still builds, runs, counts and reports (ADR 1519 D1);
  2. a file under a crate: every test binary (lib, bin, test) of that crate and of the crates that depend on it. Not for
     a file that is no `.rs` file, lies outside the crate's src/ in a crate without a build.rs, and has an own reader
     (ADR 1236 D1 to D3): a source of its own crate that names it from a crate's folder (`tests/data/x.json` beside
@@ -23,9 +26,10 @@ The rules, for each file of `git diff --name-only --no-renames BASE HEAD` (ADR 1
     format string before its first `{`). Such readers of every crate are selected for it, a src/ source with its
     crate's dependents. Not for a `*.mutation.patch` either (its check is push_main.verify_patch and the pull-request
     check's job `mutations`), nor for a `.rs` file under the crate's tests/ (ADR 1322 D2 to D4): that one selects the
-    test roots it is compiled into (`mod`, `path = "..."`, `include!`, followed to the root, from any crate) and the sources
-    that hold the literal "rs", which walk the Rust files. The crate rule stays for a test file that is deleted, that no
-    root is found to reach, that a src/ source reaches, or whose root is not `tests/<target>.rs`;
+    test roots it is compiled into (`mod`, `path = "..."`, `include!`, followed to the root, from any crate). The crate rule
+    stays for a test file that is deleted, that no root is found to reach, that a src/ source reaches, or whose root is not
+    `tests/<target>.rs`. Every `.rs` file of a crate, under src/ or not, also selects the sources that hold the literal
+    "rs", which walk the Rust files (ADR 1322 D4, ADR 1442 D1);
  3. every file: the binaries whose sources read it, by ADR 1072's scan of string literals (push_main.LITERAL, CHAIN_SEP),
     extended to any file, to every `.rs` source of a crate, and to the names of a list (`["bench", "cases"]`: each
     literal of a chain joined by commas is also a folder name). A root test file gives its binary; a file under
@@ -33,7 +37,7 @@ The rules, for each file of `git diff --name-only --no-renames BASE HEAD` (ADR 1
     names the file directly, every binary of the crate and of its dependents (ADR 1101). A folder read counts: a test
     that lists a folder reads every file in it;
  4. a file under docs/: rcfd-cli/docs_site;
- 5. a file under scripts/ or apps/studio-web/ is placed without a Rust binary: its tests are the script tests and the
+ 5. a file under scripts/, apps/studio-web/ or .github/ is placed without a Rust binary: its tests are the script tests and the
     Studio's `npm test`, which stay all-or-nothing;
  6. a file that rules 2, 4 and 5 do not place and that no source is found reading: ALL.
 The scan is a heuristic: a path built from parts that are not literals is not seen. The scheduled full gate is not
@@ -54,11 +58,14 @@ import push_main as pm  # noqa: E402  (the literals, the chains and the crate re
 ALL = "ALL"
 # rule 1: the select-everything list
 EVERYTHING_ROOT = ("Cargo.lock", "rust-toolchain", "rust-toolchain.toml")
-EVERYTHING_UNDER = (".cargo/", ".github/")
-EVERYTHING_FILES = ("scripts/gate_test.py", "scripts/gate_attribute.py", "scripts/gate_limits.tsv", "scripts/gate_limit_check.py",
-                    "scripts/gate_shards_check.py", "scripts/select_tests.py", "scripts/push_main.py", "scripts/adr_test_index.py")
+EVERYTHING_UNDER = (".cargo/",)
+# rule 1b: what drives the test run, and what is run for it; pr_check.py adds a mutation patch of one of these
+DRIVERS = re.compile(r"scripts/(?:gate_test|gate_attribute|gate_limit_check|gate_shards_check|select_tests|push_main|adr_test_index|"
+                     r"pr_check)\.py|scripts/gate_limits\.tsv|\.github/workflows/(?:gate[\w-]*|pr-check|mutations-weekly)\.yml")
+SMOKE = (("rcfd-core", "rcfd_core"), ("rcfd-particles", "breakup_momentum_f323"), ("rcfd-turb", "sst_true_seams_f1252"),
+         ("rcfd-cli", "docs_site"))
 # rule 5: placed without a Rust binary (their own tests run all together)
-PLACED_UNDER = ("scripts/", "apps/studio-web/")
+PLACED_UNDER = ("scripts/", "apps/studio-web/", ".github/")
 # the folders whose sources are read
 SCAN = ("crates", "scripts", "apps/studio-web/tests")
 MOD = re.compile(r"\bmod\s+(\w+)\s*;")
@@ -68,6 +75,8 @@ MOD_FILE = re.compile(r"\bmod\s+(?:r#)?(\w+)\s*;")
 MOD_INLINE = re.compile(r"\bmod\s+(?:r#)?(\w+)\s*\{")
 MOD_PATH = re.compile(r'\bpath\s*=\s*"([^"\n]+)"')
 WALKS_RS = re.compile(r'"\.?rs"')
+# the comments (group 1), raw strings, strings and character literals of a Rust source (ADR 1516)
+RUST = re.compile(r"""(//[^\n]*|/\*.*?\*/)|\bb?r(#*)".*?"\2|"(?:[^"\\]|\\.)*"|'(?:[^'\\\n]|\\[^\n]{1,10}?)'""", re.S)
 PATCH = ".mutation.patch"
 # a pinned action: what stands before the `@` is group 1 (ADR 1236 D4)
 PIN = re.compile(r"""(\s*(?:-\s+)?uses:\s*["']?[\w.-]+/[\w./-]+)@[\w./-]+["']?(?:\s+#.*)?\s*""")
@@ -75,8 +84,7 @@ PIN = re.compile(r"""(\s*(?:-\s+)?uses:\s*["']?[\w.-]+/[\w./-]+)@[\w./-]+["']?(?
 
 def everything(f):
     """True when the file `f` is on the select-everything list (rule 1)."""
-    return (f in EVERYTHING_ROOT or f.rsplit("/", 1)[-1] == "Cargo.toml" or f.startswith(EVERYTHING_UNDER)
-            or f in EVERYTHING_FILES)
+    return f in EVERYTHING_ROOT or f.rsplit("/", 1)[-1] == "Cargo.toml" or f.startswith(EVERYTHING_UNDER)
 
 
 # ---------------------------------------------------------------- the scan (ADR 1072 D1, extended by ADR 1133 D3)
@@ -136,12 +144,18 @@ def cleaned(paths):
     return whole, cut
 
 
-def digest(text):
-    """What the rules need of one source: its chain paths joined by newlines, the folder endings of its paths, those of
-    its list names, the modules it declares, its cleaned paths (without the arguments of its includes, which are
-    relative to the source), the arguments of its includes, its joins (the modules declared in a file, those written
-    inline, the paths of path attributes) and whether it holds the literal "rs"."""
-    paths, names = chains(text)
+def rust_text(text):
+    """A Rust source without the backticks of its comments: they quote words there, and push_main.LITERAL would take them
+    for string literals. Those inside a string stay (ADR 1516)."""
+    return RUST.sub(lambda m: m[0].replace("`", " ") if m[1] else m[0], text)
+
+
+def digest(text, rust=False):
+    """What the rules need of one source (`rust`: of a `.rs` file): its chain paths joined by newlines, the folder endings
+    of its paths, those of its list names, the modules it declares, its cleaned paths (without the arguments of its
+    includes, which are relative to the source), the arguments of its includes, its joins (the modules declared in a
+    file, those written inline, the paths of path attributes) and whether it holds the literal "rs"."""
+    paths, names = chains(rust_text(text) if rust else text)
     includes = [a.replace("\\\\", "/") for a in INCLUDE.findall(text)]
     whole, cut = cleaned(paths)
     joins = (set(MOD_FILE.findall(text)), set(MOD_INLINE.findall(text)), [a.replace("\\\\", "/") for a in MOD_PATH.findall(text)])
@@ -242,6 +256,64 @@ def pins_only(diff):
     return bool(old) and len(old) == len(new) and all(a and b and a.group(1) == b.group(1) for a, b in zip(old, new))
 
 
+LOCK_ENTRY = re.compile(r'name = "([^"\n]+)"\nversion = "([^"\n]+)"\n(?:source = "[^"\n]+"\n)?(?:checksum = "[^"\n]+"\n)?'
+                        r'(?:dependencies = \[\n((?: "[^"\n]+",\n)*)\]\n)?')
+
+
+def lock_packages(text):
+    """(what stands above the packages, {(name, version, n): (entry, [dependencies])}) of a Cargo.lock; `n` tells apart two
+    entries of one name and version. A ValueError for an entry of another form."""
+    head, *parts = text.replace("\r\n", "\n").split("[[package]]\n")
+    out = {}
+    for part in parts:
+        entry = part.rstrip("\n") + "\n"
+        m = LOCK_ENTRY.fullmatch(entry)
+        if not m:
+            raise ValueError(f"an entry of Cargo.lock that cannot be read: {entry[:80]!r}")
+        n = sum(1 for k in out if k[:2] == (m[1], m[2]))
+        out[(m[1], m[2], n)] = (entry, re.findall(r'"([^"]+)"', m[3] or ""))
+    if not out:
+        raise ValueError("a Cargo.lock without a package")
+    return head, out
+
+
+def lock_touched(old, new, crates):
+    """The crates of `crates` that reach a new or changed package entry of Cargo.lock, from its texts `old` and `new` (ADR
+    1519 D2). A package that is gone has changed the entry of each package that named it. A ValueError when it cannot be decided."""
+    (head0, a), (head1, b) = lock_packages(old), lock_packages(new)
+    if head0 != head1:
+        raise ValueError("Cargo.lock changes above its packages")
+    before = {e for e, _ in a.values()}
+    users = {}
+    for k, (_, deps) in b.items():
+        for d in deps:
+            name, version = (d.split(" ") + [None])[:2]
+            hits = [x for x in b if x[0] == name and version in (None, x[1])]
+            if not hits:
+                raise ValueError(f"Cargo.lock names no package {d}")
+            for x in hits:
+                users.setdefault(x, set()).add(k)
+    todo = [k for k, (e, _) in b.items() if e not in before]
+    seen = set(todo)
+    while todo:
+        for u in users.get(todo.pop(), ()):
+            if u not in seen:
+                seen.add(u)
+                todo.append(u)
+    return {k[0] for k in seen} & set(crates)
+
+
+def lock_crates(root, base, head, files, crates):
+    """lock_touched between two revisions; None when Cargo.lock is not among `files` or it cannot be decided."""
+    if "Cargo.lock" not in files or not base:
+        return None
+    try:
+        return lock_touched(*(git(root, "show", f"{r}:Cargo.lock").decode("utf-8") for r in (base, head)), crates)
+    except Exception as e:  # noqa: BLE001  (undecided: rule 1)
+        print(f"select_tests: Cargo.lock selects everything: {e!r}", file=sys.stderr)
+        return None
+
+
 def pin_only(root, base, head, files):
     """The workflow files of `files` whose change in base..head only moves pins. A fault gives none: the file stays on
     the select-everything list."""
@@ -306,8 +378,9 @@ def tree_sources(root, sha, cache=None, blobs=None):
     cache = {} if cache is None else cache
     blobs = tree_blobs(root, sha) if blobs is None else blobs
     src = {p: b for p, b in blobs.items() if wanted(p)}
+    rust = {b for p, b in src.items() if p.endswith(".rs")}
     for b, text in read_blobs(root, [b for b in src.values() if b not in cache]).items():
-        cache[b] = digest(text)
+        cache[b] = digest(text, b in rust)
     return {p: cache[b] for p, b in src.items()}
 
 
@@ -322,7 +395,7 @@ def worktree_sources(root):
                 if wanted(rel):
                     try:
                         with open(os.path.join(d, n), encoding="utf-8", errors="replace") as fh:
-                            out[rel] = digest(fh.read())
+                            out[rel] = digest(fh.read(), rel.endswith(".rs"))
                     except OSError:
                         continue
     return out
@@ -377,14 +450,17 @@ def model_from_index(idx):
 # ---------------------------------------------------------------- the selection (ADR 1133 D4)
 
 
-def select(files, model, srcs, unread=(), pins=()):
+def select(files, model, srcs, unread=(), pins=(), lock=None):
     """(selection, notes): the selection is ALL or {(crate, binary): reason}; `notes` are lines for --explain (for ALL its
     one reason). `srcs` is {path: digest}; `unread` names path prefixes for which rule 6 gives no binary (empty in every
-    registered use; the replay reports with it); `pins` are the files of pin_only (rule 0)."""
+    registered use; the replay reports with it); `pins` are the files of pin_only (rule 0), `lock` the crates of
+    lock_crates (rule 0b; None: undecided)."""
     crates = model["crates"]
     pinned = [f"no Rust binary: {f} only moves the pin of an action" for f in files if f in pins]
     files = [f for f in files if f not in pins]
     for f in files:
+        if f == "Cargo.lock" and lock is not None:
+            continue
         if everything(f):
             return ALL, [f"select-everything list: {f}"]
     per, roots = {}, {}
@@ -440,6 +516,13 @@ def select(files, model, srcs, unread=(), pins=()):
             hits = hits + ts
         return hits, ok and bool(hits)
     for f in files:
+        if DRIVERS.fullmatch(f):
+            add([t for k in SMOKE for t in per.get(k[0], []) if t["binary"] == k[1]], f"{f} drives the test run")
+    if lock is not None:
+        add(with_dependents(sorted(lock)), "Cargo.lock changes a package this crate reaches")
+    walkers = [(p, hits_of(p, crate_of_source(p), False)) for p in sorted(srcs) if p.endswith(".rs") and srcs[p][7] and crate_of_source(p)]
+    walks = []  # those beside the crate rule: added last, so that no other reason changes (ADR 1442 D3)
+    for f in files:
         c = crate_of[f]
         if c and f.endswith(PATCH):
             narrowed.add(f)
@@ -450,8 +533,7 @@ def select(files, model, srcs, unread=(), pins=()):
                 named.append((hits, f"compiled in: {f}"))
             if instead:
                 narrowed.add(f)
-                named += [(hits_of(p, crate_of_source(p), False), f"{p} walks the Rust files ({f})") for p in sorted(srcs)
-                          if p.endswith(".rs") and srcs[p][7] and crate_of_source(p)]
+            (named if instead else walks).extend((ts, f"{p} walks the Rust files ({f})") for p, ts in walkers)
     for f in files:
         c = crate_of[f]
         cdir = crates[c]["dir"].rstrip("/") if c else ""
@@ -499,11 +581,11 @@ def select(files, model, srcs, unread=(), pins=()):
         if f.startswith("docs/"):
             add([t for t in per.get("rcfd-cli", []) if t["binary"] == "docs_site"], f"docs_site reads docs/ ({f})")
         # rule 6: a file nothing places and no source reads
-        if not (found or crate_of[f] or f.startswith("docs/") or f.startswith(PLACED_UNDER)):
+        if not (found or crate_of[f] or (f == "Cargo.lock" and lock is not None) or f.startswith("docs/") or f.startswith(PLACED_UNDER)):
             if any(f == u or f.startswith(u) for u in unread):
                 continue
             return ALL, [f"read by no test found: {f}"]
-    for hits, why in named:
+    for hits, why in named + walks:
         add(hits, why)
     return sel, notes
 
@@ -536,8 +618,9 @@ def plan_group(root, info, idx, groups, skip, units_of):
     have = {u["cmd"] for g in groups for u in g} | set(skip)
     every = units_of(set(idx["crates"]))
     try:
-        sel = select(info["files"], model_from_index(idx), sources(root, info["sha"]),
-                     pins=pin_only(root, info.get("first"), info["sha"], info["files"]))[0]
+        model = model_from_index(idx)
+        sel = select(info["files"], model, sources(root, info["sha"]), pins=pin_only(root, info.get("first"), info["sha"], info["files"]),
+                     lock=lock_crates(root, info.get("first"), info["sha"], info["files"], model["crates"]))[0]
     except Exception as e:  # noqa: BLE001  (any fault selects everything)
         print(f"select_tests: fault, everything is selected: {e!r}", file=sys.stderr)
         sel = ALL
@@ -558,7 +641,9 @@ def run(root, base, head, metadata=None):
     else:
         meta = json.loads(subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=root,
                                          stdout=subprocess.PIPE, check=True).stdout)
-    return select(files, model_from_metadata(meta), tree_sources(root, sha), pins=pin_only(root, base, head, files))
+    model = model_from_metadata(meta)
+    return select(files, model, tree_sources(root, sha), pins=pin_only(root, base, head, files),
+                  lock=lock_crates(root, base, head, files, model["crates"]))
 
 
 def main(argv=None):

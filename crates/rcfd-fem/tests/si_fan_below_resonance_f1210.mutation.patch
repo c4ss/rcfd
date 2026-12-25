@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fem --release --test si_fan_below_resonance_f1210
+diff --git a/crates/rcfd-fem/src/harmonic.rs b/crates/rcfd-fem/src/harmonic.rs
+index 09be2ffa5..627c2e6f9 100644
+--- a/crates/rcfd-fem/src/harmonic.rs
++++ b/crates/rcfd-fem/src/harmonic.rs
+@@ -740,7 +740,7 @@ impl HarmonicSolver {
+         let w2 = omega * omega;
+         let mut h = Vec::with_capacity(self.basis.len());
+         for (r, (&l, &c)) in self.basis.eigenvalues.iter().zip(&self.coefficients).enumerate() {
+-            let a = l - w2;
++            let a = l + w2;
+             let b = c * omega;
+             if b == 0.0 && a.abs() <= RESONANCE_TOLERANCE * l.abs() {
+                 return Err(invalid(

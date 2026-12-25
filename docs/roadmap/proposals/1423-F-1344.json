@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1423",
+  "item": "F-1344",
+  "base": "9f405c31f37454b7dcf9ace9036c3c37a4b5c08c",
+  "status": "partial",
+  "note": "ADR 1423, 2026-12-24, partial: the pressure rise of the default 120 mm fan (0.065025 m^3/s, 3000 rpm, tvd_minmod, radial_equilibrium_outlet) is not independent of the mesh to 3 percent. Four meshes of offset_seam_refinable, ratio 1.414, also at the wall, 26645, 77316, 217576 and 618552 cells, all settled: total rise 49.78, 50.70, 52.37, 53.89 Pa; static rise 10.40, 11.34, 12.52, 13.41 Pa; torque 0.013049, 0.013011, 0.013229, 0.013446 N m; efficiency 0.790, 0.807, 0.819, 0.830. Index on the finest: total rise 35 percent, torque without bound because its steps do not fall, efficiency 5.6 percent, static rise 3.6 Pa (limit 2.08). The cause is named by runs with one change each: the cells across the passage (n_side, n_core) give 80 percent of the step from the second to the third mesh in total rise, along the flow 33, along the span 9. The false part of the torque is 2.07 percent on the coarsest mesh (limit 2) and 0.71 on the finest. Stated beside it: three meshes of offset_seam, a second scheme (linear_upwind, total rise +2.0 percent) and the new outlet (static rise +3.6 Pa on one mesh). docs/fan-flow.md has the table. No validation.",
+  "gap": "The pressure rise, torque and efficiency still climb at 618552 cells: index 35 percent for the total rise, no bound for the torque, 5.6 percent for the efficiency, 3.6 Pa for the static rise (limits 3 percent and 2.08 Pa). The direction across the passage is named as the main cause; it has not been shown that refining it removes the dependence. The false part of the torque misses 2 percent on the coarsest mesh.",
+  "follow_ups": [
+    {
+      "title": "How many cells across the passage the default 120 mm fan needs, with the wall layers and the tip gap refined on their own",
+      "deps": [
+        "F-1344",
+        "F-1379"
+      ],
+      "key": "fan-cells-across-passage",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The default fan at 0.065025 m^3/s and 3000 rpm with tvd_minmod and radial_equilibrium_outlet, as in ADR 1423, on mesh N2 with offset_seam_settled: n_side is raised alone in at least three steps of one ratio up to four times its count, n_core alone in two steps, and the first cell with n_bl and growth alone in two steps. For each it is stated whether the run settles, with total and static rise, torque, efficiency, largest angle and skewness. It is said at which n_side the total rise and the torque change by less than 1 percent per step, or that they do not; which of the three carries the rest; and where in the passage the flow changes, from the radial distribution of axial and tangential velocity behind the blade and the torque per span. A set of counts for a family that is refined to the need of each direction is recommended, or it is said why none can be. No validation: no measured data of this fan exist."
+    }
+  ]
+}

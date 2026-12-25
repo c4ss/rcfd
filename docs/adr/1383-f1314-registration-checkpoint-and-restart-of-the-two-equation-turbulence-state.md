@@ -159,3 +159,7 @@ None.
 ## Note (2026-12-23, F-1317)
 
 Line 473 of `crates/rcfd-api/tests/turbulent_restart_f1314.rs` changes with [ADR 1395](1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md). The file of a laminar steady `simplec` run in a rotating frame now holds the wall pressure terms of the last iteration, so its sections are `lagged.body_ratio lagged.wall_grad mesh meta p phi u`, before `mesh meta p phi u`. The kind, the version and the keys stay. The test had not landed on `main`; the lead decided the change. "Files of laminar runs keep their bytes" above holds for this item; ADR 1395 says which laminar files get new sections.
+
+## Note (2026-12-23): the approved edit is in
+
+Approved by the maintainer's answer of 2026-12-23, item 34, and applied in 7dfd005a5: the text of `continue_from` in `crates/rcfd-mcp/src/lib.rs` and both goldens. Status: **partial**, unchanged; its gap is another one.

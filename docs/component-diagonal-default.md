@@ -1,8 +1,8 @@
 # `solver.component_diagonal = "corrected"` as the default: what would change
 
 This page is the analysis record of what would change if the corrected component diagonal became the default for the
-segregated kernels. It is for the user, who decides, and for anyone who wants to know what that change would move. Nothing
-here changes the default: `averaged` stays the default and no baseline hash was re-recorded. For the key itself and its
+segregated kernels. It is for the user, who decides, and for anyone who wants to know what that change would move. The
+default changed to `corrected` with ADR 1386; the text up to that update describes the time before, when `averaged` was the default. For the key itself and its
 values see the solver keys in [case-schema.md](case-schema.md).
 
 ## Summary
@@ -148,15 +148,17 @@ the duct, MRF, rotating-frame, slip-wall and packed-bed tests included).
 
 ## Options
 
-1. Keep `averaged` as the default (today). No hash moves. Users must know to set `corrected` with symmetry-type boundaries, and
-   the failure is silent.
+1. Keep `averaged` as the default (today). No hash moves. Users must know to set `corrected` with symmetry-type boundaries;
+   since option 3 is in place the failure is no longer silent.
 2. Make `corrected` the default. One registered baseline (`packed_bed`) moves and must be re-registered by an explicit decision.
    Every shipped case other than `packed_bed` is bit-identical. Three tests that assert today's default or its defect need
    rewording. The lumped heat-exchanger channel stops converging and would need a diagnosis (or the key set to `averaged` in
    that case) first. The update below withdraws the diagnosis part of this option; the two tests would still need an absolute
    stationarity criterion.
-3. Keep `averaged` but warn (a run-time diagnostic) when a segregated kernel meets a symmetry-type boundary with the averaged
-   diagonal (not implemented).
+3. Keep `averaged` but warn when a segregated kernel meets a symmetry-type boundary with the averaged diagonal. Implemented as
+   `SV305` ([ADR 1385](adr/1385-f1223-registration-a-warning-for-the-averaged-diagonal-at-symmetry-planes.md), F-1223), from an
+   estimate of the size, so that a coarse free-stream top stays silent. See
+   [the rule](case-schema.md#sv305-the-averaged-diagonal-beside-symmetry-planes-f-1223-adr-1385).
 
 ## Update 2026-10-19 (wave 35B, ADR 0077 part D): the heat-exchanger channel is not a convergence regression
 
@@ -242,10 +244,10 @@ ADR 0650 re-measured the flipped default on the tree of 2026-11-16:
 
 The transient kernel now applies the split only in cells whose component diagonals differ, so a case without a symmetry-type
 condition gives the same bits with either value. The split also works on overset meshes, and the library accepts it in the
-adaptive loop and with the consistent correctors on a moving mesh. The default is still `averaged`.
+adaptive loop and with the consistent correctors on a moving mesh. On that day the default was still `averaged`.
 
-The full Windows gate with the default flipped ran 8101 tests: 39 change their outcome. All 39 pass again after edits of their
-records, which are listed in ADR 1386 addendum 1; none shows a fault of `corrected`. What moves:
+The full Windows gate with the default flipped changes the outcome of 41 tests: 39 at a018fda6e and two that batch 19 added. All
+pass again after edits, which are listed in ADR 1386 addenda 1 and 2; none shows a fault of `corrected`. What moves:
 
 | what | size, `averaged` against `corrected` |
 |------|--------------------------------------|
@@ -254,4 +256,14 @@ records, which are listed in ADR 1386 addendum 1; none shows a fault of `correct
 | sliding runs of the tests between `symmetry` planes one cell apart | 0.58 to 1.5 m/s in the velocity |
 | every other file under `cases/` | the same bits (wave 34C; the first three steps again now); only the settings hash changes |
 
-Correction to "Options" above: option 2 no longer moves one baseline and three tests, but the 39 tests of ADR 1386.
+Correction to "Options" above: option 2 no longer moves one baseline and three tests, but the 41 tests of ADR 1386.
+
+## Update 2026-12-24 (F-738, ADR 1386): the default is `corrected`
+
+Option 2 is in place. `solver.component_diagonal` is `corrected` when a case does not write it, and `averaged` repeats a result
+from before the change. The key now also works with `[mesh.adapt]`, and with the consistent correctors on periodic patches and
+moving meshes. `SV305` stays for cases that write `averaged`.
+
+Two registered checks are missed and stay on record: a steady flow with `averaged` depends on the consistent correctors, so the
+change moves it by a different amount with and without them (up to 7.8e-4 of the largest velocity), and one overset plug whose
+set-up is not exact with either value.

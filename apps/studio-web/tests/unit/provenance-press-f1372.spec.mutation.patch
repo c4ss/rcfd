@@ -1,0 +1,23 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/provenance-press-f1372.spec.ts --project=unit
+diff --git a/apps/studio-web/src/renderer/provenance/registry.ts b/apps/studio-web/src/renderer/provenance/registry.ts
+index f4245d4eb..2e21822d7 100644
+--- a/apps/studio-web/src/renderer/provenance/registry.ts
++++ b/apps/studio-web/src/renderer/provenance/registry.ts
+@@ -259,7 +259,7 @@ export function openMember(e: { readonly target: EventTarget; readonly currentTa
+   const host = names ? (names.tabIndex >= 0 || names.matches('button') ? names : names.querySelector<HTMLElement>(FOCUSABLE)) : null;
+   host?.focus({ preventScroll: true });
+   e.preventDefault();
+-  openPressed(entry);
++  entry.open();
+ }
+ 
+ const selectedRun = (): string | null => commandFact<string | null>('selectedRun') ?? null;
+@@ -267,7 +267,7 @@ const selectedRun = (): string | null => commandFact<string | null>('selectedRun
+ /** Opens the trigger drawn by `el` (a host's own click on a passive number); false when none is. */
+ export function openTrigger(el: Element): boolean {
+   const t = live().find((x) => x.el() === el);
+-  if (t) openPressed(t);
++  if (t) t.open();
+   return t !== undefined;
+ }
+ 

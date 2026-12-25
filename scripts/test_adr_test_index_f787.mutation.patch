@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_adr_test_index_f787.py
+diff --git a/scripts/adr_test_index.py b/scripts/adr_test_index.py
+index 74f5125ed..7c0d490fb 100644
+--- a/scripts/adr_test_index.py
++++ b/scripts/adr_test_index.py
+@@ -60,7 +60,7 @@ REGISTERED_TIERS = ("E0", "E1", "E6", "E2")  # rule R of ADR 0684: the evidence
+ LISTING_ADRS = {"0653", "0679", "0684"}  # ADRs that list binaries or sample files: no E2 evidence for the primary (ADR 0684)
+ RETRO_EXCLUDED = LISTING_ADRS | {"0690", "0701"}  # ADRs whose tables quote sample files: no source of rule H (ADR 0701)
+ # ADRs about the index itself and records written after the tests: they decided no check of a file they cite (ADR 1453 D1)
+-RETRO_NO_DECISION = {"0685", "0703", "0704", "0705", "0706", "0707", "0708", "0709", "0710", "1453", "1454"}
++RETRO_NO_DECISION = {"0703", "0704", "0705", "0706", "0707", "0708", "0709", "0710", "1453", "1454"}
+ RETRO_ONLY_NAMES = re.compile(r"no earlier ADR describes|this ADR only names the item|this ADR names F-\d+", re.I)  # ADR 1453 D2
+ COPIED_HEADER = re.compile(r"^// ADR \d{4}\b.*: the record of this file, the primary ADR of its tests by "
+                            r"scripts/adr_test_index\.py \(evidence E2\)")  # ADR 1453 D3: this index's own result (ADR 0777 rule H)

@@ -6,12 +6,11 @@
 //! of each named element set (`rcfd_fem::mass::set_mass_properties`), and with `axis` the moment about that axis through
 //! `origin` by the parallel-axis rule. A case without the table takes every path it took before.
 
-use super::{diag, len3, sorted_names, str_at, SolidCase, SolidSetup};
+use super::{diag, len3, sorted_names, str_at, Output, SolidCase, SolidSetup, Waiting};
 use crate::case::{collect_errors, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
 use rcfd_fem::mass::{set_mass_properties, MassProperties};
 use serde_json::{json, Value};
-use std::path::Path;
 
 /// Format name written into the mass properties file.
 pub const MASS_PROPERTIES_FORMAT: &str = "rcfd-solid-mass-properties/1";
@@ -236,19 +235,16 @@ impl SolidCase {
     }
 }
 
-/// Writes the mass properties file into `dir` when the case has `[mass_properties]` (D3); nothing otherwise.
-pub(super) fn write(case: &SolidCase, setup: &SolidSetup, dir: &Path) -> Result<(), Vec<Diagnostic>> {
+/// Gives `out` the mass properties file as its first when the case has `[mass_properties]` (D3); nothing otherwise.
+pub(super) fn write(case: &SolidCase, setup: &SolidSetup, out: &mut Output) -> Result<(), Vec<Diagnostic>> {
     let Some(report) = case.mass_properties_report(setup)? else {
         return Ok(());
     };
     let name = case.mass_properties.as_ref().map_or("", |m| str_at(m, "file"));
-    let p = dir.join(name);
-    let text = serde_json::to_string_pretty(&report).expect("a JSON value serialises");
-    std::fs::write(&p, text).map_err(|e| {
-        vec![diag(
-            &case.text,
-            "mass_properties.file",
-            format!("{}: {e}", p.display()),
-        )]
+    out.write_first(Waiting {
+        path: out.path(name),
+        text: serde_json::to_string_pretty(&report).expect("a JSON value serialises"),
+        case: case.text.clone(),
+        key: "mass_properties.file",
     })
 }

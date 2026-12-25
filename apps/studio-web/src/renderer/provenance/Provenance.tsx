@@ -36,7 +36,7 @@ import {
 import { dispatch } from '../actions/index.js';
 import { Button } from '../ui/index.js';
 import { attachedEngine, copyText, runProvenance } from './door.js';
-import { addRunOpener, addTrigger, clearOpened, registerProvenanceCommands, setHovered, setOpened, type TriggerEntry } from './registry.js';
+import { addRunOpener, addTrigger, clearOpened, openPressed, registerProvenanceCommands, setHovered, setOpened, type TriggerEntry } from './registry.js';
 import './provenance.css';
 
 export type ProvenanceSubject =
@@ -235,7 +235,7 @@ export function Provenance({ children, tabStop = true, className, ...rest }: Pro
           aria-haspopup="dialog"
           aria-expanded={open}
           data-provenance-trigger=""
-          onClick={() => entry.open()}
+          onClick={() => openPressed(entry)}
           onPointerEnter={() => setHovered(entry)}
           onPointerLeave={() => setHovered(null, entry)}
         >

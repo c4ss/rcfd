@@ -8,7 +8,8 @@
 //   arguments into one request on that port. The checks are the main process's (src/main/service/bridge.ts): this side
 //   forwards, so a page cannot get round them by calling a function differently.
 // - `window.studioProject`: the project folder (F-805, src/shared/project.ts), over a second port on
-//   PROJECT_PORT_CHANNEL in the same way; the checks are src/main/project/bridge.ts's.
+//   PROJECT_PORT_CHANNEL in the same way; the checks are src/main/project/bridge.ts's. The main process's states and
+//   replies come on PROJECT_ANSWER_CHANNEL instead of the port (F-1370, ADR 1460), to this script only.
 // - `window.studioClaudeCode`: Claude Code's registration for the open project and its terminal (ADR 0801 Addendum 23,
 //   src/shared/project.ts), over the project port.
 // - `window.studioCase`: the case editor's case files (F-812, src/shared/case.ts), on a port of its own on
@@ -36,6 +37,7 @@ import type {
   ServiceState,
 } from '../shared/service.js';
 import type {
+  PROJECT_ANSWER_CHANNEL as ProjectAnswerChannel,
   PROJECT_PORT_CHANNEL as ProjectChannel,
   ProjectBridge,
   ProjectPortMessage,
@@ -261,10 +263,13 @@ contextBridge.exposeInMainWorld('studioService', service);
 // ---- the project port (F-805): the same pattern as the service port, its own ids and listeners
 
 const PROJECT_PORT_CHANNEL: typeof ProjectChannel = 'studio.project-port';
+const PROJECT_ANSWER_CHANNEL: typeof ProjectAnswerChannel = 'studio.project-answer';
 /** The folder dialog waits for the user, so `pick` and `create` (F-835) have no time limit of their own; the others are answered at once. */
 const PROJECT_TIMEOUT_MS = 120_000;
 
 let projectPort: Port | null = null;
+/** The number handed over with projectPort; an answer with another number was meant for a page before this one. */
+let projectLine: number | null = null;
 let nextProjectId = 1;
 let nextProjectListener = 1;
 const projectQueued: ProjectRequest[] = [];
@@ -322,12 +327,17 @@ const onProjectMessage = (m: ProjectPortMessage): void => {
   }
 };
 
-ipcRenderer.on(PROJECT_PORT_CHANNEL, (event) => {
+ipcRenderer.on(PROJECT_ANSWER_CHANNEL, (_event, line: unknown, message: unknown) => {
+  if (projectLine === null || line !== projectLine) return;
+  onProjectMessage(message as ProjectPortMessage);
+});
+
+ipcRenderer.on(PROJECT_PORT_CHANNEL, (event, line: unknown) => {
   const p = event.ports[0];
-  if (!p) return;
+  if (!p || typeof line !== 'number') return;
   projectPort?.close();
   projectPort = p;
-  p.onmessage = (e: { data: unknown }) => onProjectMessage(e.data as ProjectPortMessage);
+  projectLine = line;
   for (const req of projectQueued.splice(0)) projectPost(req);
 });
 

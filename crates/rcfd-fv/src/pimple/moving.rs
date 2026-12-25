@@ -554,9 +554,16 @@ impl PimpleSolver {
         let info = self.step_moving(dt, resizable);
         self.settings.time_scheme = scheme;
         self.settings.rhie_chow_step_consistent = rc;
-        self.ale = None;
+        let relative = self.ale.take().map(|a| a.relative_flux(&self.phi));
+        self.sliding_courant = relative.map(|f| super::max_courant(&self.geom, &f, dt));
         self.seam_ddt.faces.clear();
         info
+    }
+
+    /// The largest Courant number of the last step as the momentum matrix sees it: of the flux relative to the mesh after a
+    /// sliding step (F-1276, ADR 1455), else of the flux.
+    pub fn lag_courant(&self) -> Option<f64> {
+        self.sliding_courant.or_else(|| self.history.last().map(|h| h.courant))
     }
 
     /// The faces of the coupled patches of `g` that are not in `wrap` (ADR 1350), patch by patch, each with its partner.

@@ -3,6 +3,7 @@
 //! `.vtk` files. Everything is ASCII with shortest round-trip floating-point
 //! formatting, so values read back are bit-identical to the solver data.
 
+use rcfd_core::cancel::point;
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
@@ -72,6 +73,7 @@ fn check_fields(fields: &[VtkField], n: usize) -> Result<()> {
 }
 
 fn data_array(out: &mut String, ty: &str, name: &str, comps: usize, body: impl FnOnce(&mut String)) {
+    point();
     let _ = writeln!(
         out,
         "<DataArray type=\"{ty}\" Name=\"{name}\" NumberOfComponents=\"{comps}\" format=\"ascii\">"

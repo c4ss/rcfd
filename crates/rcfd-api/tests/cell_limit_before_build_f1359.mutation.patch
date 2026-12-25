@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test cell_limit_before_build_f1359 s1_
+diff --git a/crates/rcfd-api/src/design/case_eval.rs b/crates/rcfd-api/src/design/case_eval.rs
+index 769c519d8..2861c57ac 100644
+--- a/crates/rcfd-api/src/design/case_eval.rs
++++ b/crates/rcfd-api/src/design/case_eval.rs
+@@ -151,7 +151,7 @@ fn run_case_inner(
+         );
+     }
+     // F-1359 (ADR 1439 D2): by the estimate first, so that nothing is built for a case over the limit
+-    if let Some(m) = crate::mesh_preview::run_over_limit(case, limits.max_cells) {
++    if let Some(m) = None::<String> {
+         return CaseRun::failed(exit::INVALID, "failed", m);
+     }
+     let mut sim = match Simulation::new(case) {

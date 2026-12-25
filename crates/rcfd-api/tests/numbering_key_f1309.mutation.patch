@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test numbering_key_f1309 k1_k2_the_key_is_the_call
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index ae52cfc..239243a 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -2871,7 +2871,7 @@ impl Simulation {
+         }
+         // F-1309, ADR 1409 D2: the key is the library's call
+         if crate::numbering_opt::on(case) {
+-            sim.set_independent_of_numbering(true)
++            sim.set_independent_of_numbering(false)
+                 .map_err(|e| diag(crate::numbering_opt::KEY, e))?;
+         }
+         sim.apply_initial_method(case)?;

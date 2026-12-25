@@ -1,12 +1,12 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test consistent_corrector_keys_f366 r_each_refusal_is_at_its_flag
 diff --git a/crates/rcfd-api/src/consistent_opts.rs b/crates/rcfd-api/src/consistent_opts.rs
-index 332540e..fadf26d 100644
+index 06872ebe1..ff3e3bc59 100644
 --- a/crates/rcfd-api/src/consistent_opts.rs
 +++ b/crates/rcfd-api/src/consistent_opts.rs
-@@ -31,7 +31,7 @@ pub(crate) fn refusals(flags: &ConsistentCorrectors, ctx: Option<&ConsistentCont
-         return vec![diag("enabled", "true needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF or compressible".into())];
-     };
-     let found = flags.conflicts(ctx);
+@@ -34,7 +34,7 @@ pub(crate) fn refusals(flags: &ConsistentCorrectors, ctx: Option<&ConsistentCont
+     // ADR 1386 D7: `Simulation::new` sets the library's two opt-ins for these
+     use ConsistentRefusal::{ComponentDiagonalMovingMesh, ComponentDiagonalPeriodic};
+     found.retain(|r| !matches!(r, ComponentDiagonalPeriodic | ComponentDiagonalMovingMesh));
 -    let mut out: Vec<Diagnostic> = found.iter().map(|r| diag(r.flag(), message(*r))).collect();
 +    let mut out: Vec<Diagnostic> = found.iter().map(|r| diag("enabled", message(*r))).collect();
      // ADR 1404 D4: a reader who looks at `enabled` finds the key that stops it

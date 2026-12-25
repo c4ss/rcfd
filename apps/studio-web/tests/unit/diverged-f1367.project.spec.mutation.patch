@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/diverged-f1367.spec.ts --project=unit --grep W2
+diff --git a/apps/studio-web/src/renderer/runs/model.ts b/apps/studio-web/src/renderer/runs/model.ts
+index ec942ec15..ad6184455 100644
+--- a/apps/studio-web/src/renderer/runs/model.ts
++++ b/apps/studio-web/src/renderer/runs/model.ts
+@@ -67,7 +67,7 @@ export function shownState(row: Pick<RunRow, 'state' | 'detail'>): MarkState | n
+  */
+ export function divergedWhy(row: Pick<RunRow, 'state' | 'detail'>): string | null {
+   const f = row.detail?.finish;
+-  return row.state === 'failed' && f?.state === 'diverged' ? `Diverged: ${f.reason ?? 'the solver gave no message.'}` : null;
++  return row.state === 'failed' && f?.state === 'never' ? `Diverged: ${f.reason ?? 'the solver gave no message.'}` : null;
+ }
+ 
+ /** The state mark's word for a run that diverged, where no note stands beside the mark; undefined keeps the state's. */

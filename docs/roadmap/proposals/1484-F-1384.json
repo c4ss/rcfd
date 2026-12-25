@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1484",
+  "item": "F-1384",
+  "base": "70e44bef413e4ce6b44139727ed4c1b43bcf9adc",
+  "status": "partial",
+  "note": "ADR 1484, 2026-12-24, partial: the opt-in turbulence.sa.destruction = \"newton\" puts the derivative of the SA destruction term, that of fw included, on the matrix diagonal, never less than today's form, and keeps the converged solution. The 816-cell TMR grid that cycles converges at the default relaxation in 540 iterations to the solution that relax_turb 0.3 finds (Cf equal to 7e-13). On 3264 and 13056 cells Cf agrees to 8e-13 and the iterations are 0.95 to 1.10 times those of the default. NACA 0012, relax_nut 1.0: the cycles of ADR 1027 at 13 and 16 degrees end (797 and 1627 iterations). relax_nut 0.5: 13 degrees converges to the same lift (795 on 777 iterations), but 16 degrees is still separated after 8000 iterations, where the default converges in 2011. The default is unchanged.",
+  "gap": "Row C7 of ADR 1484 is missed at 16 degrees: with newton at relax 0.70 and relax_nut 0.5 the NACA 0012 run stays in separated states for 8000 iterations, while the default converges in 2011. With relax 0.60, 0.65, 0.75 and 0.80 newton converges and the default does so only at 0.60, so the miss looks like chance on the path near stall; that is not proven. Question 1 of the ADR asks whether this row has to hold.",
+  "follow_ups": [
+    {
+      "title": "SA: the nuTilde residual that stalls at 15 degrees with the exact destruction derivative",
+      "deps": [
+        "F-1384"
+      ],
+      "acceptance": "The NACA 0012 case SA-a15 of ADR 0760 with turbulence.sa.destruction = \"newton\", which ends after 8000 iterations at a steady lift (1.4932) with momentum and pressure residuals near 1e-10 and an unmet nuTilde target (ADR 1484), is diagnosed: the cell and the term that keep the nuTilde change up are named by runs that hold one term at a time, as in ADR 1476. Every limit not stated here is registered in the ADR before the run.",
+      "phase": 3,
+      "key": "sa-stall-15-degrees"
+    }
+  ]
+}

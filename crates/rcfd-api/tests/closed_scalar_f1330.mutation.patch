@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test closed_scalar_f1330 a_singular_equation_keeps_the_mean_of_its_start
+diff --git a/crates/rcfd-api/src/level.rs b/crates/rcfd-api/src/level.rs
+index ce270907a..b1f344ad0 100644
+--- a/crates/rcfd-api/src/level.rs
++++ b/crates/rcfd-api/src/level.rs
+@@ -145,7 +145,7 @@ impl Hold {
+         let Some(mean) = self.mean else { return };
+         let off = mean - self.mean_of(geom, v);
+         let size = v.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+-        if off.abs() > DRIFT * size {
++        if off.abs() > f64::INFINITY * size {
+             v.iter_mut().for_each(|x| *x += off);
+         }
+     }

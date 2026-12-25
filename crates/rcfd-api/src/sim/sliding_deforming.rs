@@ -160,6 +160,8 @@ pub(super) struct Deformation {
     slip: Vec<String>,
     method: SmoothingMethod,
     control: SolveControl,
+    /// `solver.independent_of_numbering` (F-1309, ADR 1409 D4).
+    independent: bool,
 }
 
 /// The deformation of the case on the pair `iface`, whose joined mesh `cur` at angle 0 gets the displacement at the start;
@@ -213,12 +215,16 @@ pub(super) fn start(
             tol_rel: get_f(case, "dynamic_mesh.smoothing.tolerance").max(1e-14),
             max_iter: 5000,
         },
+        independent: crate::numbering_opt::on(case),
     };
     for t in [0.0, get_f(case, "solver.dt")] {
         check_held(&out.displacement, &out.held, t).map_err(|e| diag(TABLE, e))?;
     }
     let deformed = RotorDeformation::new(iface.clone(), &out.moving, &out.slip, out.method, out.control)
-        .and_then(|r| r.displaced(|x| out.displacement.at(x, 0.0)))
+        .and_then(|mut r| {
+            r.set_independent_of_numbering(out.independent);
+            r.displaced(|x| out.displacement.at(x, 0.0))
+        })
         .map_err(|e| diag(TABLE, format!("at the start: {e}")))?;
     if let Some(pair) = deformed {
         let m = pair.mesh_at(0.0).map_err(|e| diag(TABLE, e.to_string()))?;
@@ -279,6 +285,17 @@ fn check_held(d: &Displacement, held: &[Vec3], t: f64) -> Result<(), String> {
 impl Deformation {
     /// The run of `join`, which holds the start mesh, turned by `source`.
     pub(super) fn run(self, join: SlidingJoin, source: Prescribed) -> Result<DeformingRun, Vec<Diagnostic>> {
+        let independent = self.independent;
+        let run = self.without_the_key(join, source)?;
+        if !independent {
+            return Ok(run);
+        }
+        let join = run.join.with_independent_smoothing().map_err(|e| diag(TABLE, e))?;
+        Ok(DeformingRun { join, ..run })
+    }
+
+    /// [`run`](Self::run) of a case without `solver.independent_of_numbering`.
+    fn without_the_key(self, join: SlidingJoin, source: Prescribed) -> Result<DeformingRun, Vec<Diagnostic>> {
         let d = self.displacement.clone();
         let join = DeformingRotorJoin::new(
             join,
@@ -310,6 +327,11 @@ pub(crate) struct DeformingRun {
 }
 
 impl DeformingRun {
+    /// The switch of the rotor's smoothing (F-1309, ADR 1409 D5); refused once the walls are displaced.
+    pub(super) fn set_independent_smoothing(&mut self, on: bool) -> Result<(), String> {
+        self.join.set_independent_smoothing(on)
+    }
+
     /// One step of the loop; an error of the displacement names its table and leaves the solver as it was.
     pub(super) fn step(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<(StepInfo, SlidingRecord), String> {
         check_held(&self.displacement, &self.held, s.time + dt).map_err(|e| format!("{TABLE}: {e}"))?;

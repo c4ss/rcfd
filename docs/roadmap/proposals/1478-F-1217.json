@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1478",
+  "item": "F-1217",
+  "base": "4d2d2e795ce124f7380249493316058a13764a33",
+  "status": "done",
+  "note": "ADR 1478, 2026-12-24, done: turbulence.model = \"k_omega_wilcox\" (simple, simplec) with turbulence.low_re (default false) and turbulence.omega_initial in the case tree. Re_tau = 395 channel at first-cell y+ 1 against the Moser-Kim-Mansour DNS, limit 10 percent: U_c+ +3.1 percent, U_b+ +5.2 percent with low_re off; +3.5 and +4.6 percent with it on. Defaults keep text, hash and bits. No wall law, no moving walls, no transient run; the model stays out of the built-in registry (question 1).",
+  "follow_ups": []
+}

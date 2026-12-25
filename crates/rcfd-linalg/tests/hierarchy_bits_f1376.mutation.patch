@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test hierarchy_bits_f1376 l2_
+diff --git a/crates/rcfd-linalg/src/amg.rs b/crates/rcfd-linalg/src/amg.rs
+index 3bce1ca4a..9a8ee32db 100644
+--- a/crates/rcfd-linalg/src/amg.rs
++++ b/crates/rcfd-linalg/src/amg.rs
+@@ -289,7 +289,7 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
+         row.clear();
+         row.push((agg[i], 1.0));
+         place[agg[i]] = 1;
+-        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
++        for k in (a.row_ptr[i]..a.row_ptr[i + 1]).rev() {
+             let (c, v) = (agg[a.col[k]], -omega * fval[k] / fdiag[i]);
+             if place[c] == 0 {
+                 row.push((c, v));

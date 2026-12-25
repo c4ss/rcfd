@@ -15,6 +15,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
+use crate::level::{balance_key, refusal, settled, unbalanced, Hold};
 use crate::zone_sources::{ZoneSources, ZoneTerms};
 use rcfd_core::expr::Compiled;
 use rcfd_core::{Dimension, Error, Result};
@@ -56,7 +57,7 @@ pub(crate) fn balance_of(case: &Case) -> String {
         .unwrap_or_default()
 }
 
-const SECTIONS: [&str; 2] = ["scalars", "species"];
+pub(crate) const SECTIONS: [&str; 2] = ["scalars", "species"];
 
 fn gf(c: &Case, p: &str) -> f64 {
     c.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
@@ -74,7 +75,7 @@ fn gb(c: &Case, p: &str) -> bool {
     c.tree.get(p).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
-fn section_names(case: &Case, section: &str) -> Vec<String> {
+pub(crate) fn section_names(case: &Case, section: &str) -> Vec<String> {
     case.tree.names(section).unwrap_or_default()
 }
 
@@ -387,6 +388,12 @@ struct Entry {
     /// Vapour source of evaporating parcels per cell [1/s] (ADR 0348 D4), replaced every transient step; `None` without
     /// the droplet feedback.
     particle: Option<Vec<f64>>,
+    /// The mean of the start that a steady run without any value holds (F-1330).
+    hold: Option<Hold>,
+    /// The field has reached its uniform answer (F-1330).
+    settled: bool,
+    /// The key of sources that must cancel in every step of a transient run (F-1352).
+    balance_key: Option<String>,
 }
 
 /// Configured scalars and species.
@@ -395,6 +402,8 @@ pub struct ScalarState {
     species: Vec<Entry>,
     /// Name of the balance species (empty without species).
     balance: String,
+    /// Why the last transient step has no solution (F-1352).
+    failure: Option<String>,
 }
 
 /// What sets the level of a steady scalar or transported species: a run that starts one without a level anew has another solution
@@ -409,41 +418,36 @@ pub(crate) enum Level {
     Start,
 }
 
+/// What sets the level of one scalar or transported species.
+pub(crate) fn level_of(case: &Case, section: &str, n: &str) -> Level {
+    let patches = case
+        .tree
+        .names(&format!("{section}.{n}.boundaries"))
+        .unwrap_or_default();
+    let fixed = |b: &String| gs(case, &format!("{section}.{n}.boundaries.{b}.type")) == "fixed";
+    if patches.iter().any(fixed) || crate::level::held_in_zone(case, n) {
+        return Level::Set;
+    }
+    let source = if section == "species" {
+        crate::chemistry::enabled(case)
+    } else {
+        !gs(case, &format!("scalars.{n}.source_udf")).is_empty()
+    };
+    if source {
+        Level::Open
+    } else {
+        Level::Start
+    }
+}
+
 /// The weakest [`Level`] of the scalars and transported species of the case.
 pub(crate) fn weakest_level(case: &Case) -> Level {
     let balance = balance_of(case);
-    let held_in_zone = |n: &str| {
-        crate::zone_sources::names(case).iter().any(|z| {
-            gs(case, &format!("zone_sources.{z}.target")) == n
-                && (gs(case, &format!("zone_sources.{z}.kind")) == "fixed_value"
-                    || gf(case, &format!("zone_sources.{z}.linear_coefficient")) > 0.0)
-        })
-    };
-    let of = |section: &str, n: &String| {
-        let patches = case
-            .tree
-            .names(&format!("{section}.{n}.boundaries"))
-            .unwrap_or_default();
-        let fixed = |b: &String| gs(case, &format!("{section}.{n}.boundaries.{b}.type")) == "fixed";
-        if patches.iter().any(fixed) || held_in_zone(n) {
-            return Level::Set;
-        }
-        let source = if section == "species" {
-            crate::chemistry::enabled(case)
-        } else {
-            !gs(case, &format!("scalars.{n}.source_udf")).is_empty()
-        };
-        if source {
-            Level::Open
-        } else {
-            Level::Start
-        }
-    };
     let mut weakest = Level::Set;
     for section in SECTIONS {
         for n in section_names(case, section) {
             if section != "species" || n != balance {
-                weakest = weakest.max(of(section, &n));
+                weakest = weakest.max(level_of(case, section, &n));
             }
         }
     }
@@ -553,6 +557,7 @@ fn make(
     // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
     t.gradient = crate::sim::gradient_options(case);
     t.relax = gf(case, &p("relax"));
+    let hold = Hold::scalar(case, section, name, &mut t.relax);
     let src = gf(case, &p("source"));
     if src != 0.0 {
         t.source = Some(vec![src; n_cells]);
@@ -615,6 +620,9 @@ fn make(
         chem: None,
         udf: None,
         particle: None,
+        hold,
+        settled: false,
+        balance_key: balance_key(case, section, name),
     }
 }
 
@@ -720,12 +728,52 @@ impl ScalarState {
             passive,
             species,
             balance,
+            failure: None,
         }))
     }
 
     /// Is any scalar or species swept by the transport routine (an entry that is not algebraic; ADR 0190 K5 R3)?
     pub(crate) fn sweeps_any(&self) -> bool {
         self.passive.iter().chain(self.species.iter()).any(|e| e.alg.is_none())
+    }
+
+    /// Has every scalar and species converged to `tol`, or reached its uniform answer (F-1330)?
+    pub(crate) fn converged(&self, tol: f64) -> bool {
+        let mut all = self.passive.iter().chain(&self.species);
+        all.all(|e| e.settled || e.res < tol || e.res.is_nan())
+    }
+
+    /// The refusals of scalars and species without a level whose sources have no steady solution (F-1330). `open`: fluid
+    /// enters or leaves the domain.
+    pub(crate) fn refusals(&mut self, case: &Case, ctx: &StepCtx, open: bool, transient: bool) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+        for (section, entries) in SECTIONS.into_iter().zip([&mut self.passive, &mut self.species]) {
+            for e in entries.iter_mut().filter(|e| e.alg.is_none()) {
+                if transient && e.balance_key.is_none() {
+                    continue;
+                }
+                refresh(e, ctx);
+                let t = &e.transport;
+                let gamma = |f: usize| t.diffusivity_face.as_ref().map_or(t.diffusivity, |d| d[f]);
+                let open = open && !e.is_diffusion_only();
+                let source = t.source.as_deref();
+                out.extend(refusal(
+                    case,
+                    &t.geom,
+                    &t.field,
+                    &gamma,
+                    source,
+                    (section, &e.name),
+                    open,
+                ));
+            }
+        }
+        out
+    }
+
+    /// Why the last transient step has no solution, once (F-1352).
+    pub(crate) fn take_failure(&mut self) -> Option<String> {
+        self.failure.take()
     }
 
     /// One sweep of every scalar and species on the flux `phi`. `nu_face` (the flow solver's face
@@ -748,7 +796,18 @@ impl ScalarState {
                     e.transport.diffusivity_face = Some(nf.iter().map(|v| v / e.schmidt).collect());
                 }
             }
+            let geom = e.transport.geom.clone();
+            if let Some(h) = &mut e.hold {
+                let t = &mut e.transport;
+                let gamma = |f: usize| t.diffusivity_face.as_ref().map_or(t.diffusivity, |d| d[f]);
+                h.before(&geom, &t.field, &gamma, &mut t.source);
+            }
             e.res = e.transport.iterate(if e.is_diffusion_only() { &zeros } else { phi });
+            let t = &mut e.transport;
+            if let Some(h) = &e.hold {
+                h.after(&geom, &mut t.field.values);
+            }
+            e.settled = settled(&geom, &t.field, t.source.as_deref(), t.sink.as_deref());
             worst = worst.max(e.res);
         }
         self.update_algebraic(ctx);
@@ -773,6 +832,28 @@ impl ScalarState {
             if e.schmidt > 0.0 {
                 if let Some(nf) = nu_face {
                     e.transport.diffusivity_face = Some(nf.iter().map(|v| v / e.schmidt).collect());
+                }
+            }
+            if let Some(key) = &e.balance_key {
+                let geom = e.transport.geom.clone();
+                let t = &mut e.transport;
+                let gamma = |f: usize| t.diffusivity_face.as_ref().map_or(t.diffusivity, |d| d[f]);
+                if let Some(why) = unbalanced(&geom, &t.field, &gamma, t.source.as_deref(), key, ctx.time) {
+                    self.failure.get_or_insert(why);
+                    continue;
+                }
+                if let Some(h) = &mut e.hold {
+                    h.before(&geom, &t.field, &gamma, &mut t.source);
+                    if h.pin {
+                        let mut fixed = vec![None; geom.n_cells()];
+                        fixed[0] = Some(t.field.values[0]);
+                        t.fixed = Some(fixed);
+                    }
+                    e.res = t.iterate(&zeros);
+                    t.fixed = None;
+                    h.after(&geom, &mut t.field.values);
+                    worst = worst.max(e.res);
+                    continue;
                 }
             }
             e.res = match e.equation.as_str() {

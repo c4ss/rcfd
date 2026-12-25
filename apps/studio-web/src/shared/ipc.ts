@@ -55,9 +55,10 @@ export interface IpcContract {
 /**
  * F-837: the answers to a close request. G7 as amended 2026-11-17: `stop-runs` and `keep-runs` close as `close` does,
  * and say what to do with the active runs of a runner the Studio owns (src/shared/runner-lifetime.ts); `close` keeps
- * such a runner (the page did not ask about it) and shuts down one with no active run.
+ * such a runner (the page did not ask about it) and shuts down one with no active run. F-1385: `unknown` when the page
+ * cannot tell whether a case has changes not saved; the main process asks then.
  */
-export const CLOSE_ANSWERS = ['asking', 'close', 'cancel', 'stop-runs', 'keep-runs'] as const;
+export const CLOSE_ANSWERS = ['asking', 'close', 'cancel', 'stop-runs', 'keep-runs', 'unknown'] as const;
 export type CloseAnswer = (typeof CLOSE_ANSWERS)[number];
 
 /**

@@ -21,6 +21,7 @@ use crate::material::PointContext;
 use crate::mesh::ElementKind;
 use crate::model::{SolidModel, SolidResult};
 use crate::thermal;
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::ops::Range;
 use std::sync::OnceLock;
@@ -83,6 +84,7 @@ impl IntegrationPointField {
             None
         };
         for e in 0..ne {
+            step(e);
             // ADR 0486 D1: a structural element has no points in the field of the solid elements.
             if solids_only && crate::geometric_struct::is_structural(mesh.element_kind(e)) {
                 field.offsets.push(field.weights.len());
@@ -460,6 +462,7 @@ pub fn nodal_average(
     let mut sum = vec![[0.0; 6]; n];
     let mut weight = vec![0.0; n];
     for &e in &elements {
+        step(e);
         let m = materials[e];
         for &node in mesh.element_nodes(e) {
             match first[node] {
@@ -515,6 +518,7 @@ pub fn nodal_average_per_material(
     // per node: (material, sum of w v, sum of w)
     let mut sums: Vec<Vec<(usize, [f64; 6], f64)>> = vec![Vec::new(); mesh.nodes().len()];
     for (e, &material) in materials.iter().enumerate() {
+        step(e);
         let m = first[material];
         let w = field.element_volume(e);
         let local = extrapolate(mesh.element_kind(e), &values[field.points_of(e)]);
