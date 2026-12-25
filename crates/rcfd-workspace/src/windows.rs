@@ -390,7 +390,7 @@ impl Workspace {
         Some(match name {
             "open_window" => self.open_window(args),
             "change_scene" => self.change_scene(args),
-            "close_window" => self.close_window(args),
+            "close_window" => self.close(args, true),
             "list_windows" => self.list_windows(args),
             "place_probe" => self.place_probe(args),
             "sample_field" => self.sample_field(args),
@@ -790,6 +790,11 @@ impl Workspace {
     /// `close_window {window, reason?}` (ADR 1533 D5): the file stays, so the window can come back. Refused for a
     /// pinned window.
     pub fn close_window(&self, args: &Value) -> Result<Value, RpcError> {
+        self.close(args, false)
+    }
+
+    /// A close ends what is held of the window, so a tool's is also refused while the person holds its camera (ADR 1556 D7).
+    fn close(&self, args: &Value, by_tool: bool) -> Result<Value, RpcError> {
         args_known(args, &["window", "reason"])?;
         let name = window_arg(args)?;
         let reason = journal::reason_arg(args)?;
@@ -807,6 +812,9 @@ impl Workspace {
             }
             if was_open {
                 stage::guard(&self.stage()?.0, "window", &name)?;
+                if by_tool {
+                    stage::guard(&self.stage()?.0, "camera", &name)?;
+                }
             }
             file.insert("open".into(), json!(false));
             Ok(Plan {

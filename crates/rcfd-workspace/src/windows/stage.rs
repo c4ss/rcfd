@@ -7,7 +7,8 @@
 //! Four controls: `clock`, `selection`, and for each window its `camera` and the `window` itself (its place, and that it
 //! stays open). The person takes one by touching it (the `by_hand` calls here, which are no tools), and then no tool moves
 //! it: [`guard`] is asked by every one that would. It comes back when the person gives it ([`Workspace::hand_control`]) or
-//! by a call that carries a new request of the person.
+//! by a call that carries a new request of the person. Such a call leaves an entry in `taken`, which the windows show until
+//! the person has seen it or takes the control back ([`Workspace::answer_taken`], ADR 1556).
 
 use super::*;
 use rcfd_post::derived::{cell_at, nearest_inside};
@@ -184,6 +185,50 @@ fn take(stage: &mut Stage, control: &str, window: &str) -> bool {
     true
 }
 
+/// What a request gave back, as the windows and the journal say it (ADR 1556 D3). Whether the person said the words the
+/// engine cannot know, and the sentence does not claim it.
+fn says(controls: &[&str], window: &str, request: &str) -> String {
+    let what: Vec<String> = controls
+        .iter()
+        .map(|c| match *c {
+            "camera" => format!("the camera of window '{window}'"),
+            "window" => format!("window '{window}'"),
+            c => format!("the {c}"),
+        })
+        .collect();
+    format!(
+        "Claude moves {} again, because it says you asked: \"{request}\"",
+        what.join(" and ")
+    )
+}
+
+/// The entry of a request that gives the held ones of `which` back, with what the person had there.
+fn note_taken(stage: &mut Stage, which: &[&str], window: &str, request: &str) {
+    let controls: Vec<&str> = which
+        .iter()
+        .copied()
+        .filter(|c| held(stage, c, window).is_some())
+        .collect();
+    let now = now_ms();
+    let mut was = json!({});
+    for c in controls.iter().filter(|c| ["clock", "selection"].contains(c)) {
+        was[*c] = stage.get(*c).cloned().unwrap_or(Value::Null);
+    }
+    let of_window = controls.iter().any(|c| ["camera", "window"].contains(c));
+    let all = stage.entry("taken").or_insert(json!([]));
+    let id = all
+        .as_array()
+        .and_then(|a| a.last())
+        .and_then(|e| e["id"].as_u64())
+        .map_or(now as u64, |last| (now as u64).max(last + 1));
+    if let Some(all) = all.as_array_mut() {
+        all.push(
+            json!({"id": id, "controls": controls, "window": if of_window { window } else { "" }, "request": request,
+            "says": says(&controls, window, request), "at": now, "was": was}),
+        );
+    }
+}
+
 /// A call that moves the controls `which` of `window`: by the person's hand it takes them; a tool's is refused while the
 /// person holds one, unless it carries a new request.
 fn lead(
@@ -215,6 +260,7 @@ fn lead(
             used.push(json!(r));
             let extra = used.len().saturating_sub(REQUESTS);
             used.drain(..extra);
+            note_taken(stage, which, window, r);
             for c in which {
                 give(stage, c, window);
             }
@@ -336,6 +382,14 @@ impl Workspace {
     pub(super) fn stage_report(&self, m: &Moment) -> Result<Value, RpcError> {
         let (stage, _) = self.stage()?;
         let mut v = json!({"clock": m.report, "held": stage.get("held").cloned().unwrap_or(json!({}))});
+        // what the person has not seen yet; what they had there is the engine's own business
+        if let Some(all) = stage.get("taken").and_then(Value::as_array).filter(|a| !a.is_empty()) {
+            let mut all = all.clone();
+            for e in all.iter_mut().filter_map(Value::as_object_mut) {
+                e.remove("was");
+            }
+            v["taken"] = json!(all);
+        }
         if let Some(s) = stage.get("selection").filter(|s| s.is_object()) {
             let mut s = s.clone();
             if s["cell"].is_u64() && s["field"].is_string() {
@@ -371,6 +425,8 @@ impl Workspace {
                     continue;
                 }
                 let mut s = c.stage;
+                let entry = |s: &Stage| s.get("taken").and_then(|t| t.as_array()?.last().cloned());
+                let gave = entry(&s).filter(|e| entry(&old).is_none_or(|o| o["id"].as_u64() < e["id"].as_u64()));
                 s.insert("format".into(), json!(STAGE_FORMAT));
                 s.insert("version".into(), json!(1));
                 let new = serde_json::to_vec_pretty(&Value::Object(s)).map_err(|e| err(INTERNAL, e.to_string()))?;
@@ -378,6 +434,10 @@ impl Workspace {
                 hash = Some(hash_bytes(&new));
                 if let Some((kind, Value::Object(mut line))) = c.line {
                     line.insert("path".into(), json!(STAGE));
+                    if let Some(e) = gave {
+                        line.insert("gave_back".into(), e["controls"].clone());
+                        line.insert("says".into(), e["says"].clone());
+                    }
                     line.insert("hash".into(), json!(hash));
                     journal::append(self.root(), kind, &self.origin(who, reason.clone()), line);
                 }
@@ -1048,6 +1108,65 @@ impl Workspace {
                 stage,
                 line: (!changed.is_empty()).then_some((WINDOW_CONTROL, line_of(line, true, &None))),
                 answer: json!({"changed": changed, "window": window, "held_by_person": !back}),
+            })
+        })
+    }
+}
+
+impl Workspace {
+    /// The person's answer to an entry of `taken` (ADR 1556 D4, D5): seen, or with `back` its controls are theirs again, as
+    /// they had them. A control they have touched since stays as it is. It is not a tool.
+    pub fn answer_taken(&self, id: u64, back: bool, reason: Option<String>) -> Result<Value, RpcError> {
+        self.commit_stage("hand_control", reason, |mut stage, files| {
+            let all = stage
+                .get("taken")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let Some(e) = all.iter().find(|e| e["id"] == json!(id)).cloned() else {
+                let ids: Vec<&Value> = all.iter().map(|e| &e["id"]).collect();
+                let mut i = Issues::new();
+                issue(
+                    &mut i,
+                    if back { "back" } else { "seen" },
+                    format!("{id} is no entry that waits"),
+                    Some(json!(ids)),
+                );
+                return Err(refused(&i));
+            };
+            stage.insert("taken".into(), all.iter().filter(|x| **x != e).cloned().collect());
+            let window = e["window"].as_str().unwrap_or_default().to_string();
+            let open = open_ones(files).iter().any(|(n, _)| *n == window);
+            let mut changed = Vec::new();
+            for c in CONTROLS
+                .iter()
+                .filter(|c| back && e["controls"].as_array().is_some_and(|a| a.contains(&json!(c))))
+            {
+                let shared = ["clock", "selection"].contains(c);
+                if !(shared || open) || !take(&mut stage, c, &window) {
+                    continue;
+                }
+                changed.push(*c);
+                if shared {
+                    let mut was = e["was"][*c].clone();
+                    if let (Some(began), Some(at)) = (was["started"].as_f64(), e["at"].as_f64()) {
+                        was["started"] = json!(began + now_ms() - at);
+                    }
+                    stage.insert((*c).into(), was);
+                } else {
+                    // the page knows the camera that the person had
+                    stage["held"][*c][&window]["back"] = json!(true);
+                }
+            }
+            let mut line = json!({"control": changed, "window": window, "request": e["request"], "answered": id});
+            line[if back { "taken_back" } else { "seen" }] = json!(true);
+            if !changed.is_empty() {
+                line["held_by"] = json!("person");
+            }
+            Ok(Change {
+                stage,
+                line: Some((WINDOW_CONTROL, line_of(line, true, &None))),
+                answer: json!({"changed": changed, "window": window, "held_by_person": back, "request": e["request"]}),
             })
         })
     }
