@@ -1,5 +1,5 @@
 //! The set-up rule SV313 (F-1419, ADR 1539): steady `simplec` keeps a false flow beside walls that a body force pushes against.
-//! The pressure equation needs the wall gradient `r f_n`, `r = rAU/rAtU < 1`, and the cell gradient of `linear` takes the same one.
+//! Without its key the pressure equation takes the wall gradient `r f_n`, `r = rAU/rAtU < 1`, and the cell gradient the same one.
 
 use crate::rules::{RuleDiagnostic, Severity};
 use rcfd_core::vec3;
@@ -8,7 +8,7 @@ use rcfd_fv::simple::{BodyForce, Coupling, SimpleSolver};
 use serde_json::json;
 
 /// The key the rule is about.
-pub const KEY: &str = "solver.pressure_interpolation";
+pub const KEY: &str = "solver.simplec_wall_compensation";
 /// The estimated false speed over the largest speed from which on the rule warns; that of SV305 (ADR 1385).
 pub const SV313_LEVEL: f64 = 0.01;
 
@@ -25,8 +25,6 @@ pub struct WallPush {
     pub patch: String,
     /// The centre of that face.
     pub position: [f64; 3],
-    /// The setting of this case that refuses `body_force_weighted`.
-    pub refused_by: Option<&'static str>,
 }
 
 impl WallPush {
@@ -35,6 +33,7 @@ impl WallPush {
     pub fn of(s: &SimpleSolver, body: Option<&BodyForce>) -> Option<Self> {
         if s.settings.coupling != Coupling::Simplec
             || s.wall_pressure_trapezoid
+            || s.settings.simplec_wall_compensation
             || s.pressure_interpolation == PressureInterpolation::BodyForceWeighted
             || (body.is_none() && s.driver.is_none())
         {
@@ -47,8 +46,7 @@ impl WallPush {
         let active: Vec<usize> = (0..3).filter(|&k| g.active[k]).collect();
         // the force along the normal of face `f`, times its area
         let push = |f: usize| {
-            body.map_or(0.0, |b| b.face[f])
-                + s.driver.as_ref().map_or(0.0, |d| d.accel * vec3::dot(d.dir, sf[f]))
+            body.map_or(0.0, |b| b.face[f]) + s.driver.as_ref().map_or(0.0, |d| d.accel * vec3::dot(d.dir, sf[f]))
         };
         let mut worst: Option<(f64, usize, f64)> = None;
         for i in 0..pbc.coeffs.len() {
@@ -88,9 +86,12 @@ impl WallPush {
         let at_rest = largest == 0.0;
         let reference = if at_rest {
             let extent = |k: usize| {
-                let (lo, hi) = m.face_centres().iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
-                    (lo.min(x[k]), hi.max(x[k]))
-                });
+                let (lo, hi) = m
+                    .face_centres()
+                    .iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                        (lo.min(x[k]), hi.max(x[k]))
+                    });
                 hi - lo
             };
             (force * active.iter().map(|&k| extent(k)).fold(0.0, f64::max)).sqrt()
@@ -103,7 +104,6 @@ impl WallPush {
             at_rest,
             patch: m.patch_of_face(face).map_or_else(String::new, |p| p.name.clone()),
             position: m.face_centres()[face],
-            refused_by: None,
         })
     }
 
@@ -119,24 +119,16 @@ impl WallPush {
         } else {
             "of the largest speed"
         };
-        let remedy = match self.refused_by {
-            None => format!(
-                "Set {KEY} = \"body_force_weighted\", with which a fluid at rest stays at rest"
-            ),
-            Some(by) => format!(
-                "{KEY} = \"body_force_weighted\", which removes it, is refused with {by}; solver.algorithm = \"simple\" does not have it"
-            ),
-        };
         Some(RuleDiagnostic {
             id: "SV313".into(),
             severity: Severity::Warning,
             category: "solver".into(),
             path: KEY.into(),
             message: format!(
-                "the body force pushes against patch {} and similar faces, and simplec with {KEY} = \"linear\" or \"skew_corrected\" \
+                "the body force pushes against patch {} and similar faces, and simplec without {KEY} \
                  then keeps a false flow in the cells beside them: about {:.1e} m/s at ({:.4e}, {:.4e}, {:.4e}), {:.1} % {against} (an \
                  estimate; warning level {} %, ADR 1539). More iterations do not remove it; it falls with the square of the cell \
-                 size. {remedy}",
+                 size. Set {KEY} = true, with which the flow is that of simple",
                 self.patch,
                 self.speed,
                 x[0],
@@ -145,10 +137,7 @@ impl WallPush {
                 100.0 * share,
                 100.0 * SV313_LEVEL
             ),
-            fix: self
-                .refused_by
-                .is_none()
-                .then(|| json!({"path": KEY, "value": "body_force_weighted"})),
+            fix: Some(json!({"path": KEY, "value": true})),
         })
     }
 }

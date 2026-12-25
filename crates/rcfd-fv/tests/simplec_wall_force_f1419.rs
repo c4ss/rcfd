@@ -1,5 +1,5 @@
 //! F-1419 (ADR 1539): a fluid at rest under a body force in the steady kernel, library level (rows L1 to L6 and VD). `simplec` with
-//! the default pressure interpolation keeps a false flow beside the walls; `body_force_weighted` does not.
+//! its default wall pressure keeps a false flow beside the walls; with `simplec_wall_compensation` it does not.
 
 use rcfd_fv::pressure_interp::PressureInterpolation;
 use rcfd_fv::simple::{BodyForce, Coupling, SimpleSettings, SimpleSolver};
@@ -72,7 +72,7 @@ fn l1_l2_the_default_ends_in_a_false_steady_flow() {
 }
 
 #[test]
-fn l3_l4_simple_the_trapezoid_and_the_weighted_pressure_come_to_rest() {
+fn l3_l4_simple_the_trapezoid_and_the_compensated_wall_come_to_rest() {
     for (n, linear_force) in [(8, false), (10, true), (20, true)] {
         let what = if linear_force { "force 3x" } else { "constant force" };
         let run = |c, set: fn(&mut SimpleSolver)| {
@@ -86,11 +86,37 @@ fn l3_l4_simple_the_trapezoid_and_the_weighted_pressure_come_to_rest() {
         let weighted = run(Coupling::Simplec, |s| {
             s.pressure_interpolation = PressureInterpolation::BodyForceWeighted
         });
-        println!("L3 L4 {what}, {n} cells: default {default:.2e}, simple {simple:.1e}, trapezoid {trapezoid:.1e}, weighted {weighted:.1e}");
-        assert!(weighted <= 1e-8);
+        let key = run(Coupling::Simplec, |s| s.settings.simplec_wall_compensation = true);
+        let both = run(Coupling::Simplec, |s| {
+            s.settings.simplec_wall_compensation = true;
+            s.pressure_interpolation = PressureInterpolation::BodyForceWeighted
+        });
+        println!("L3 L4 {what}, {n} cells: default {default:.2e}, simple {simple:.1e}, trapezoid {trapezoid:.1e}, weighted {weighted:.1e}, the key {key:.1e}, both {both:.1e}");
+        assert!(both <= 1e-8);
         if !linear_force {
-            assert!(simple <= 1e-8 && trapezoid <= 1e-8);
+            assert!(simple <= 1e-8 && trapezoid <= 1e-8 && key <= 1e-8);
         }
+    }
+}
+
+#[test]
+fn l4b_the_compensated_wall_gives_the_flow_of_simple() {
+    for n in [10, 20] {
+        let run = |c| {
+            let mut s = solver(n, c, true);
+            s.settings.alpha_u = 0.7;
+            s.settings.simplec_wall_compensation = true;
+            after(&mut s, 6000);
+            s.u
+        };
+        let (mut a, b) = (run(Coupling::Simplec), run(Coupling::Simple));
+        let speed = largest(&b);
+        for (x, y) in a.values.iter_mut().flatten().zip(b.values.iter().flatten()) {
+            *x -= y;
+        }
+        let d = largest(&a) / 3.0_f64.sqrt();
+        println!("L4b {n} cells: simplec with the key against simple {d:.1e}, speed of simple {speed:.2e}");
+        assert!(d <= 1e-8);
     }
 }
 
@@ -108,9 +134,9 @@ fn l5_a_thin_layer_with_its_own_diagonals_comes_to_rest() {
     );
     let mut set = SimpleSettings::new(0.01, Coupling::Simplec);
     set.per_component_rau = true;
+    set.simplec_wall_compensation = true;
     let mut s = SimpleSolver::new(g, u, p, set);
     s.body_force = Some(force);
-    s.pressure_interpolation = PressureInterpolation::BodyForceWeighted;
     let v = after(&mut s, 3000);
     println!("L5 thin layer: {v:.1e} sqrt(gL)");
     assert!(v <= 1e-8);

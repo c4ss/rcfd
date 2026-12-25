@@ -2249,6 +2249,7 @@ impl Simulation {
             };
             let mut s = SimpleSettings::new(nu, coupling);
             s.per_component_rau = crate::component_opt::per_component(case);
+            s.simplec_wall_compensation = get_b(case, crate::wall_force::KEY);
             s.convection = conv;
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
@@ -2430,6 +2431,12 @@ impl Simulation {
             return Err(diag(
                 "solver.velocity_correction",
                 "face_flux applies only to the steady incompressible solver (solver.algorithm = \"simple\" or \"simplec\", constant density)",
+            ));
+        }
+        if get_b(case, crate::wall_force::KEY) && !matches!(engine, Engine::Steady(_)) {
+            return Err(diag(
+                crate::wall_force::KEY,
+                format!("acts on the steady incompressible solver only (solver.algorithm = \"simplec\" with constant density), not on \"{alg}\" as set up here (ADR 1539)"),
             ));
         }
         if get_b(case, "solver.simplec_boundary_compensation") && !matches!(engine, Engine::Steady(_)) {
@@ -4145,13 +4152,7 @@ impl Simulation {
                 (b, t) => b.or(t),
             }
         });
-        let mut w = crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())?;
-        w.refused_by = if has_mesh_adapt(&self.case) {
-            Some("an adapted mesh ([mesh.adapt])")
-        } else {
-            gradient_selected(&self.case, "pressure").map(|_| "solver.gradient_equations.pressure = true")
-        };
-        Some(w)
+        crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).
