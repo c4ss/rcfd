@@ -63,7 +63,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1528](1528-f1192-registration-cost-of-an-outer-iteration-of-the-coupled-route.md) | F-1192 registration: cost of an outer iteration of the coupled route of ADR 1097 | REGISTERED | 2026-12-24 | 6 | F-1192 | done |
 | [1539](1539-f1419-registration-simplec-with-a-body-force-comes-to-rest.md) | F-1419 registration: simplec with a body force comes to rest | REGISTERED | 2026-12-25 | 1 | F-1419 | done |
 
-## Turbulence (27)
+## Turbulence (28)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -94,6 +94,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1502](1502-f1395-registration-why-the-les-of-decaying-turbulence-loses-energy-too-fast.md) | F-1395 registration: why the LES of decaying isotropic turbulence loses energy too fast | REGISTERED | 2026-12-24 | 1 | F-1395 | partial |
 | [1530](1530-f1396-registration-the-nutilde-residual-that-stalls-at-15-degrees.md) | F-1396 registration: the nuTilde residual that stalls at 15 degrees with the exact destruction derivative | REGISTERED | 2026-12-24 | 1 | F-1396 | done |
 | [1534](1534-f1340-registration-a-runaway-is-said-wherever-the-end-is-read.md) | F-1340 registration: a runaway is said wherever the end of a run is read | REGISTERED | 2026-12-25 | 1 | F-1340 | partial |
+| [1541](1541-f1420-registration-sa-wall-mode-without-the-step-at-y-plus-5.md) | F-1420 registration: a Spalart-Allmaras wall mode without the step at y+ 5 | REGISTERED | 2026-12-25 | 1 | F-1420 | todo |
 
 ## Heat, materials and chemistry (9)
 

@@ -1266,6 +1266,9 @@ advanced = "Rough walls only; walls are smooth by default."
 [keys."turbulence.sa.destruction"]
 advanced = "Numerics of the nuTilda equation; the converged solution is the same."
 
+[keys."turbulence.sa.wall_switch"]
+advanced = "Wall treatment of the nuTilda equation between y+ 5 and 30."
+
 [keys."turbulence.sst_variant"]
 advanced = "A model variant or wall treatment; the default is the standard form."
 
