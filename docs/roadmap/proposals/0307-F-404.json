@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0307",
+  "item": "F-404",
+  "base": "20f136a3b50f7c897d24498170ed9a2a4832e511",
+  "status": "done",
+  "note": "ADR 0307, 2026-12-25, done: the optional table [solid] beside [cosim] names the solid case file, the surface set, the map and the coupled iteration; rcfd_api::solid_coupled runs the coupled case and reports the iterations and residuals of every step. The piston of ADR 0434 from files gives the displacements of the library set-up bit for bit over 1001 steps at two density ratios; frequencies within 1.1e-3 of the exact root. The fluid patch is named by [cosim], not by [solid]; cosim.smoothing_method has the new value channel. The ordinary run path and rcfd serve --cosim refuse the case. Three mutations are committed.",
+  "follow_ups": []
+}

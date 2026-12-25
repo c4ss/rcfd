@@ -725,6 +725,13 @@
      "attachments": [{"path": "cosim.patch", "kinds": ["patch"]}, {"path": "cosim.fixed_patches", "kinds": ["patch"]}], "settings": ["cosim"], "checked_by": ["cosim_case.rs::check"],
      "requires": [], "conflicts": [],
      "validation": {"status": "partial", "items": ["F-444"]}},
+    {"name": "coupled_solid", "case": "flow", "group": null,
+     "switch": {"path": "solid", "off": "absent"},
+     "attachments": [], "settings": ["solid"], "checked_by": ["solid_coupled.rs::check"],
+     "requires": [
+       {"when": {"path": "cosim", "op": "ne", "value": null}, "enforced_by": "solid_coupled.rs::check"}],
+     "conflicts": [],
+     "validation": {"status": "partial", "items": ["F-404"]}},
     {"name": "statistics", "case": "flow", "group": null,
      "switch": {"path": "statistics.enabled", "off": false},
      "attachments": [], "settings": ["statistics"], "checked_by": ["stats.rs::check"],

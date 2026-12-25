@@ -94,7 +94,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1502](1502-f1395-registration-why-the-les-of-decaying-turbulence-loses-energy-too-fast.md) | F-1395 registration: why the LES of decaying isotropic turbulence loses energy too fast | REGISTERED | 2026-12-24 | 1 | F-1395 | partial |
 | [1530](1530-f1396-registration-the-nutilde-residual-that-stalls-at-15-degrees.md) | F-1396 registration: the nuTilde residual that stalls at 15 degrees with the exact destruction derivative | REGISTERED | 2026-12-24 | 1 | F-1396 | done |
 | [1534](1534-f1340-registration-a-runaway-is-said-wherever-the-end-is-read.md) | F-1340 registration: a runaway is said wherever the end of a run is read | REGISTERED | 2026-12-25 | 1 | F-1340 | partial |
-| [1541](1541-f1420-registration-sa-wall-mode-without-the-step-at-y-plus-5.md) | F-1420 registration: a Spalart-Allmaras wall mode without the step at y+ 5 | REGISTERED | 2026-12-25 | 1 | F-1420 | todo |
+| [1541](1541-f1420-registration-sa-wall-mode-without-the-step-at-y-plus-5.md) | F-1420 registration: a Spalart-Allmaras wall mode without the step at y+ 5 | REGISTERED | 2026-12-25 | 1 | F-1420 | partial |
 
 ## Heat, materials and chemistry (9)
 
@@ -349,7 +349,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | done |
 | [1535](1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md) | F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent | REGISTERED | 2026-12-24 | 2 | F-1412 | partial |
 | [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | done |
-| [1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) | F-1411 registration: a case key for the convection scheme at periodic faces on a mesh at rest | REGISTERED | 2026-12-25 | 2 | F-1411 | todo |
+| [1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) | F-1411 registration: a case key for the convection scheme at periodic faces on a mesh at rest | REGISTERED | 2026-12-25 | 2 | F-1411 | partial |
 
 ## Structural solver (423)
 

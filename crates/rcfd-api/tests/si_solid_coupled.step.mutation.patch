@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test si_solid_coupled a4_refusals_name_the_key_and_the_line
+diff --git a/crates/rcfd-api/src/solid_coupled.rs b/crates/rcfd-api/src/solid_coupled.rs
+index 67d740acb..0992d41ba 100644
+--- a/crates/rcfd-api/src/solid_coupled.rs
++++ b/crates/rcfd-api/src/solid_coupled.rs
+@@ -230,7 +230,7 @@ pub fn run_coupled(case: &Case) -> Result<CoupledRun, Vec<Diagnostic>> {
+         coupled_start(&setup).map_err(|e| e.iter().flat_map(|x| in_solid(x.to_string())).collect::<Vec<_>>())?;
+     let dt = start.time_step;
+     let flow_dt = number(&tree["solver"], "dt");
+-    if (flow_dt - dt).abs() > STEP_SLACK * dt {
++    if (flow_dt - dt).abs() > 1e9 * STEP_SLACK.max(dt) {
+         let line =
+             locate_line(&solid_case.text, "transient.time_step").map_or(String::new(), |l| format!("line {l}, "));
+         return Err(vec![d(
