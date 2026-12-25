@@ -560,7 +560,7 @@ impl Workspace {
         Ok(out)
     }
 
-    /// ADR 0840 D4: `start_run {case}` of a solid case file (its text has a top-level `materials`,
+    /// ADR 0840 D4: `start_run {case}` of a solid case file (its text has a table of materials,
     /// `rcfd_runner::mesh::solid_case`): parsed as one (1003 with its diagnostics), refused (-32602) with `set`, `store`
     /// `plan`, `run_time`, `dry_run`, `continue_from`, `max_steps` or `site`, else submitted with no plan and no entries;
     /// the reply `{run, case, state}`. `None` for every other start, which goes on as before.

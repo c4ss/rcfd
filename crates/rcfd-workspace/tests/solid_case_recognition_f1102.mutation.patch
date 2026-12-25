@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test solid_case_recognition_f1102 m2_validate_case_checks_them_as_solid_cases
+diff --git a/crates/rcfd-runner/src/mesh.rs b/crates/rcfd-runner/src/mesh.rs
+index 9cbd68f22..0fa56ceb7 100644
+--- a/crates/rcfd-runner/src/mesh.rs
++++ b/crates/rcfd-runner/src/mesh.rs
+@@ -81,7 +81,7 @@ pub fn mesh_hash(path: &Path) -> Option<String> {
+ pub fn solid_case(text: &[u8], name: &Path) -> bool {
+     case_value(text, name).is_some_and(|v| {
+         v.as_object()
+-            .is_some_and(|o| o.keys().any(|k| k == "materials" || k.ends_with("_materials")))
++            .is_some_and(|o| o.keys().any(|k| k == "materials"))
+     })
+ }
+ 
