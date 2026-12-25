@@ -856,7 +856,8 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
   smaller and does not grow as the mesh is refined. Options and refusals are those of `offset_seam`.
 - `offset_seam_settled` (F-1375, ADR 1466): `offset_seam_refinable` with its nodes placed to rounding, so that Windows and Linux make
   the same mesh. The nodes of the other two differ between the systems, those of `offset_seam` even in the largest angle. Options
-  and refusals are those of `offset_seam`. Take this one for a new study, and the other two to repeat a recorded result (ADR 1470).
+  and refusals are those of `offset_seam`. Take this one for a new study, and the other two to repeat a recorded result (ADR 1470). It also builds fine
+  meshes with a large `n_side` that the other two refuse as folded (ADR 1549).
 
 `mesh.fan.c_grid_grading` (experimental, ADR 0181, not accepted):
 
@@ -1596,7 +1597,8 @@ normal, `h` the cell size, `1 - r` about 0.5. A fluid at rest then never comes t
 
 With `true` the wall pressure balances the whole force and the converged flow is that of `simple` with the same `alpha_u`. The key does nothing without a body force, with a force along the walls, with `simple`, or with a `rotating_frame`, `acceleration`,
 `actuator_disk` or `lorentz` source, whose wall pressure the solver sets itself. Where the force varies across the wall cells, `simple` and this key keep a smaller error of their own; `solver.pressure_interpolation = "body_force_weighted"` beside the key
-removes it. Alone, that setting is no substitute. The key can take more iterations, and with a residual target far below the default it may not converge: in one rotating sector the momentum residual stood at 3e-7 (ADR 1539).
+removes it. Alone, that setting is no substitute. The key can take more iterations. With a residual target far below the default the momentum residual may stand although the flow has converged: in one rotating sector at 3e-7. There one velocity component
+is almost zero, and the default norm divides its rounding noise by its own size; without the key the false flow hides that. Set `solver.residual_norm = "scaled"` for such a target (ADR 1560).
 
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
 
@@ -2399,7 +2401,8 @@ Convergence controls (ADR 0023):
 * `solver.residual_norm` = `reference` (default) | `backward` | `scaled` selects the normalisation of the monitored
   residuals. `scaled` divides by sum(|A||x| + |b|) (momentum) and by the larger of the pressure-equation scale and half the
   sum of the flux magnitudes (pressure), which stays meaningful for uniform or exactly zero components and does not amplify
-  round-off. Use it when `reference` stalls at 1e-12 on a converged field.
+  round-off. Use it when `reference` stalls on a converged field: at 1e-12, or far higher where one velocity component is
+  almost zero (3e-7 in the sector of ADR 1560). The same target is reached earlier with `scaled`, so set it lower.
 * `solver.pseudo_control` = `off` (default) | `ser` | `ser2` scales the pseudo time step automatically (needs
   `solver.pseudo_mode` other than `off`, else a located error).
 * `solver.pseudo_scale_max` (default 1000) caps the scale.
