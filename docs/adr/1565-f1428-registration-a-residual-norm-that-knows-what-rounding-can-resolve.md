@@ -1,0 +1,94 @@
+# ADR 1565: F-1428 registration: a residual norm that knows what rounding can resolve
+
+Status: **REGISTERED 2026-12-25, written before any code of this ADR and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Brief: `docs/adr/briefs/f1428-force-norm.md`. Rules: `docs/process/agent-rules.md`, version 8. A follow-up of [ADR 1560](1560-f1428-registration-why-the-momentum-residual-stalls-with-the-compensated-wall.md) under the same item (rule 13).
+
+Size (agent): done; 0; 0; 1; 180000
+
+## What was measured before (hosted runs 51820188483 and 51837339328)
+
+With `solver.simplec_wall_compensation = true` five cases have the right flow and never meet the default target 1e-6, because a component at rest is noise divided by noise. Without the key they "converge" on the false flow of ADR 1539.
+
+| Id | Case | Key on, `reference` | `scaled` | Trial |
+| --- | --- | --- | --- | --- |
+| A1 | heated from above, fluid at rest | never, `res_u` 1.7e-2, speed 2e-11 | never | 200 |
+| A2 | closed box of 16 x 16 cells, force down | never, 7.9e-4 | never | 87 |
+| A3 | the same, 32 x 32 | never, 3.6e-5 | never | 87 |
+| A4 | periodic channel, force along and across | never, 7.3e-5 | 338 | 453 |
+| A5 | the same, linear upwind, 9.81 across | never, 7.3e-4 | 338 | 453 |
+| A6 | periodic channel, force along only (key without effect) | never: **`res_p` 0.10**, `res_u` 3e-14 | 338 | never |
+
+The trial added the absolute pressure gradient and force to the denominator and used one denominator for all components.
+
+**Why the trial did not cure A6:** its momentum residual is at rounding level. The pressure residual stands, and the trial left that one alone. The pressure is zero everywhere, so its equation is noise over noise too. The norm has to cover both equations.
+
+**Why the trial is not good enough:** it is forgiving. A channel with gravity 9.81 across and a driving force of 1e-6 of that is judged against gravity: at the target 1e-6 an imbalance as large as the whole drive passes. The run is called converged while the flow still stands still.
+
+## Design
+
+Terms, for component `k` of the assembled momentum equation `A u = b`, at the iterate before the solve (names of [ADR 0023](0023-wave17a-convergence.md), section "Diagnosis experiments"):
+
+- `num_k = sum|b - A u|`, the imbalance; `N_k`, the denominator of `reference`, the variation of the terms;
+- `S_k = sum_i (sum_j |a_ij||u_j| + |b_i|)`, the magnitude of what is added up;
+- `G_k = sum_c V_c (|dp/dx_k| + |f_k|)`: **pressure gradient and force apart**. `b` holds only their difference, so in a fluid at rest `S_k` does not see them.
+
+A sum of terms of total size `B` cannot be known better than a multiple of `eps B`. An imbalance below that is not a number about the flow. So:
+
+> `balance`: `res_k = 0` where `num_k <= 1e-12 B`, `B = max_k (S_k + G_k)`; else `res_k = num_k / N_k`, which is `reference`.
+> Pressure: `res_p = 0` where `num_p <= 1e-12 (N_p + T)`, `T = 0.5 sum_f |phiHbyA_f|`; else `num_p / N_p`.
+
+**The factor.** Pressure in a column of `n` cells under a force `f` reaches `f n h`. It is stored to `eps f n h`, so its difference over one cell is known to `eps n f`. With `eps = 2.2e-16` and `n = 1000` cells across this is 2e-13 of `f`; a factor of 5 above it gives 1e-12. It is a constant of the arithmetic, not a setting. On a mesh of much more than 1000 cells across, the run would again not be called converged, which is the safe side.
+
+**One scale or one per component.** Both, for their purposes. The denominator stays per component, so a slow component is judged by its own size, unlike in `scaled` and the trial. The rounding threshold is common, because the components share matrix, pressure and metric: noise from the large one reaches the small ones through the pressure.
+
+**The danger, bounded.** Compared with `reference`, a run can be called converged earlier only where every component that `reference` still refuses has an imbalance below 1e-12 of the balancing terms. Everything else stops where `reference` stops. A flow driven by less than about 1e-10 of a force beside it is below this resolution and can be called converged too early. No double-precision solver of the full pressure resolves it much better; taking the constant force out of the case and into the pressure does.
+
+**What is left out on purpose.** The absolute pressure (`|a||p|`) is not in the pressure threshold: 1e5 Pa beside a flow of 1 mm/s would hide a mass imbalance of 8 %.
+
+**Everything zero.** Without a force, a start velocity or a moving wall, `num = 0`: converged at once, and rest is the solution; `reference` does the same. A fluid without a force that comes to rest from a start velocity has no scale but its own vanishing motion: `num` and `B` fall together, and the run goes on to its limit as with `reference`. Never a false convergence, so it stays.
+
+**Not finite.** `NaN <= x` is false and gives `NaN`; an infinite `num` or threshold is never "below". Both must be tested, because `max` and `<=` make this easy to get wrong.
+
+**What no residual can see:** an unstable equilibrium. A layer heated from below at rest satisfies the equations. `reference` never accepts it, by accident, since its noise is divided by noise. `balance` may. Row I2 measures it.
+
+Energy, scalars and turbulence keep their own criteria. `implicit_non_orthogonal` pressure solves return no parts; there `res_p` stays `reference`, as with `scaled`.
+
+Where: `ResidualNorm::Balance` appended in `simple.rs`; `"balance"` appended to the enumeration. The flow is not touched: the norm is only reported (except to `pseudo_control`, which reads it with every norm).
+
+## SV313 in the boxes of 16 and 32 cells
+
+By reading: SV313 is given either at the start (`dynamic_setup_diagnostics`) or, if the start was silent, at the end of the run. The estimate for 32 cells is `0.54 f h^2 / (4 nu)` = 0.013 m/s against `sqrt(f L)` = 1 m/s: 1.3 %, above the level of 1 %. So it is expected **at the start** for 8, 16 and 32 cells, and my probe counted only events of the run, where it is then silent by design. If W rows confirm this, the finding is a counting error of mine and nothing is repaired. From 64 cells on it should come at the end.
+
+## Checks
+
+Default targets 1e-6 unless stated. "Converged flow": the same case after 4 times as many iterations as at the stop, at least 3000. "Distance": largest difference of a velocity component over the largest speed, or over `sqrt(f L)` for a fluid at rest.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| C1 | A1, A2, A3 with the key and `balance` converge within their 3000 iterations, and the largest speed there over `sqrt(f L)` | `<= 1e-9` | tolerances.md, closed form exact for the discrete problem (rest) | 300 iterations, 1e-11 | 100 | code verification |
+| C2 | A4, A5 converge; velocity against the case without the force across, run to rounding | `<= 1e-3` | tolerances.md, closed form | 500, 3e-5 | 30 | code verification |
+| C3 | A6 converges; distance | `<= 1e-3` | as C2 | 800, 1e-7 | 1e4 | code verification |
+| C4 | sector of ADR 1560, key, 1e-10: converges within 3000; velocity against `simple` | `<= 1e-8` | tolerances.md, two routes; row T3 of ADR 1560, missed with `scaled` | 450, 1e-9 | 10 | code verification |
+| C5 | the full annulus, key, 1e-10: converges; the sector against it | `<= 4.3e-4` of `W r_out` | limit of G5, ADR 0117 | 540, 1e-9 | 1e5 | code verification |
+| C6 | `simple`: A1 converges; largest speed as C1 | `<= 1e-9` | as C1 | 500, 1e-11 | 100 | code verification |
+| C7 | turbulence: the SST channel with gravity across and the key: reported mean velocity against the case without gravity | converges; `<= 1e-3` | as C2 | 4400, 1e-6 | 1e3 | code verification |
+| F1 | **false convergence, slow flow beside a large force:** A5 with a drive of 1e-4 and 1e-6 of the force across, key: velocity at the stop against the case without the force across, run to rounding | `<= 1e-3` | as C2 | 3e-5 and 1e-4 | 10 | code verification |
+| F2 | F1 is a real control: at the iteration where the **trial** norm would stop, the same difference for 1e-6 | `>= 1e-2` | ten times the row it controls | 0.9 | 90 | code verification |
+| F3 | **stopped too early:** in every case where `reference` converges, `balance` stops at the same iteration with equal bits of velocity: shipped cavities, packed bed, rotating channel, k-epsilon and SST channel (fast); axial fan sector, C-grid and FAN-01 passage (heavy, ignored) | equal | rule 3 | equal | exact | code verification |
+| F4 | not finite: `NaN`, infinite imbalance, infinite threshold | never 0 | design | | exact | code verification |
+| F5 | heated from above: the temperature at the stop of C1 against the straight line of conduction | `<= 1e-3` of the difference | tolerances.md, closed form | 1e-5 | 100 | code verification |
+| B1 | `baseline_hashes`, `simplec_wall_force_f1419`, `simplec_wall_stall_f1428`, `convergence_wave17a` | pass, unedited | rule 3 | pass | exact | unchanged default output |
+| W | SV313 without the key: at the start for boxes of 8, 16, 32 cells; at the end and not at the start for 64 | exactly once each | ADR 1539 | as said | exact | code verification |
+
+The number of F2 comes from the mutation run, which is the trial norm.
+
+Information without a limit: **I1**, F1 with drives of 1e-8 and 1e-10 (expected: 3e-3, and wrong); **I2**, a layer heated from below at Ra 1e4: where `balance` stops, and the speed there.
+
+**Mutation**, committed beside the test: the denominator of `balance` gets the pressure gradient and the force, one for all components (the trial). F1 must fail.
+
+Runs: hosted only, one job at a time, at most 6 job hours together.
+
+## Decision rule
+
+**done** (this ADR's part, and with C4 the row that kept F-1428 partial) if C1 to C7, F1 to F5, B1 and W are met and the mutation is caught on Windows and Linux. **partial** otherwise. The default of the key and of the norm are not decided here.
