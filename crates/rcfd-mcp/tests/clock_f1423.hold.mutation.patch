@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test clock_f1423 c5_no_tool_moves_what_the_person_holds
+diff --git a/crates/rcfd-workspace/src/windows/stage.rs b/crates/rcfd-workspace/src/windows/stage.rs
+index c16f0ff4b..3ed2b4fe8 100644
+--- a/crates/rcfd-workspace/src/windows/stage.rs
++++ b/crates/rcfd-workspace/src/windows/stage.rs
+@@ -86,7 +86,7 @@ pub(super) fn held<'a>(stage: &'a Stage, control: &str, window: &str) -> Option<
+ 
+ /// The refusal of a call that would move what the person holds.
+ pub(super) fn guard(stage: &Stage, control: &str, window: &str) -> Result<(), RpcError> {
+-    let Some(h) = held(stage, control, window) else {
++    let Some(h) = held(stage, control, window).filter(|_| control != "clock") else {
+         return Ok(());
+     };
+     let what = match control {

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test taken_f1423 t10_no_tool_closes_a_window_whose_camera_is_held
+diff --git a/crates/rcfd-workspace/src/windows.rs b/crates/rcfd-workspace/src/windows.rs
+index 1cef0f641..f83e3bfd7 100644
+--- a/crates/rcfd-workspace/src/windows.rs
++++ b/crates/rcfd-workspace/src/windows.rs
+@@ -812,7 +812,7 @@ impl Workspace {
+             }
+             if was_open {
+                 stage::guard(&self.stage()?.0, "window", &name)?;
+-                if by_tool {
++                if by_tool && files.is_empty() {
+                     stage::guard(&self.stage()?.0, "camera", &name)?;
+                 }
+             }

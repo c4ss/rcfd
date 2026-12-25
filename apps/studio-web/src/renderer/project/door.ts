@@ -20,6 +20,7 @@ import {
 
 import { NO_PLAN, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { NO_SITES, SITE_RUN_CASE, type SiteCheckResult, type SitesState } from '../../shared/sites.js';
+import type { StageCommand } from '../../shared/stage.js';
 import type { WindowOutcome } from '../../shared/windows.js';
 
 const bridge = () => window.studioProject;
@@ -28,6 +29,12 @@ const bridge = () => window.studioProject;
 export async function pinWindow(name: string, on: boolean): Promise<WindowOutcome> {
   const b = window.studioScenes as typeof window.studioScenes | undefined;
   return b ? b.pin(name, on) : { ok: false, message: 'this page has no project bridge' };
+}
+
+/** F-1423 (ADR 1552): the person's hand on the clock or a control of window `name`, through the engine; never rejects. */
+export async function sendStage(name: string, command: StageCommand): Promise<WindowOutcome> {
+  const b = window.studioScenes as typeof window.studioScenes | undefined;
+  return b ? b.stage(name, command) : { ok: false, message: 'this page has no project bridge' };
 }
 
 /** Follows the main process's project state; returns the function that stops following. */

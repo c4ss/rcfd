@@ -8,9 +8,11 @@
 //! reason and, where there is a list or an interval, what is possible (`data.errors[].possible`). A change is worked out
 //! without the lock and written under it if the folder is as it was, otherwise worked out again ([`Workspace::commit`]).
 //!
-//! Probes, the window of their curves and what is shown while a run computes are in [`probes`] (F-1422, ADR 1543).
+//! Probes, the window of their curves and what is shown while a run computes are in [`probes`] (F-1422, ADR 1543); the
+//! clock, the place selected and the controls the person holds in [`stage`] (F-1423, ADR 1552).
 
 pub mod probes;
+pub mod stage;
 
 use crate::view::{live_canvases, MAX_ERRORS};
 use crate::{derive, err, journal, project_error, RpcError, Workspace};
@@ -388,10 +390,13 @@ impl Workspace {
         Some(match name {
             "open_window" => self.open_window(args),
             "change_scene" => self.change_scene(args),
-            "close_window" => self.close_window(args),
+            "close_window" => self.close(args, true),
             "list_windows" => self.list_windows(args),
             "place_probe" => self.place_probe(args),
             "sample_field" => self.sample_field(args),
+            "seek" => self.seek(args, false),
+            "play" => self.play(args, false),
+            "take_control" => self.take_control(args),
             _ => return None,
         })
     }
@@ -428,6 +433,8 @@ impl Workspace {
         plan: impl Fn(&Files) -> Result<Plan, RpcError>,
     ) -> Result<Value, RpcError> {
         for _ in 0..TRIES {
+            // who holds which control is part of what the plan is made from
+            let stage = self.stage_bytes()?;
             let files = self.window_files()?;
             let p = plan(&files)?;
             let mut answer = p.answer;
@@ -438,7 +445,7 @@ impl Workspace {
                 std::fs::create_dir_all(self.root().join(DIR)).map_err(|e| err(INTERNAL, format!("{DIR}: {e}")))?;
                 let _held = rcfd_project::atomic::lock_edit(self.root(), DIR, who).map_err(project_error)?;
                 let now = self.window_files()?;
-                if now != files {
+                if now != files || self.stage_bytes()? != stage {
                     continue;
                 }
                 let mut bytes = files.get(name).cloned().unwrap_or_default();
@@ -520,6 +527,10 @@ impl Workspace {
                 (o, _) => o.clone().unwrap_or_default(),
             };
             self.studio_open()?;
+            let (stage, _) = self.stage()?;
+            if was_open && place.as_ref().is_some_and(|p| file.get("place") != Some(&json!(p))) {
+                stage::guard(&stage, "window", &name)?;
+            }
             let before = file.clone();
             let mut gone = Map::new();
             if let Some(c) = &checked {
@@ -556,6 +567,9 @@ impl Workspace {
                 "objects": file["scene"]["objects"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>())});
             if !gone.is_empty() {
                 answer["probes_gone"] = Value::Object(gone);
+            }
+            if checked.is_some() && stage::held(&stage, "camera", &name).is_some() {
+                answer["held"] = json!(["camera"]);
             }
             Ok(Plan {
                 file: (file != before).then_some(file),
@@ -659,10 +673,13 @@ impl Workspace {
                 ));
             }
             let mut file = old.clone();
+            let (stage, _) = self.stage()?;
             let changed = if let Some(p) = &place {
+                stage::guard(&stage, "window", &name)?;
                 file.insert("place".into(), json!(p));
                 Vec::from_iter((old["place"] != json!(p)).then(|| "place".to_string()))
             } else if let Some(c) = given("camera") {
+                stage::guard(&stage, "camera", &name)?;
                 let mut i = Issues::new();
                 let view = self.camera(Some(c), &file["scene"], &file["draw"], &mut i);
                 let Some(view) = view.filter(|_| i.is_empty()) else {
@@ -773,6 +790,11 @@ impl Workspace {
     /// `close_window {window, reason?}` (ADR 1533 D5): the file stays, so the window can come back. Refused for a
     /// pinned window.
     pub fn close_window(&self, args: &Value) -> Result<Value, RpcError> {
+        self.close(args, false)
+    }
+
+    /// A close ends what is held of the window, so a tool's is also refused while the person holds its camera (ADR 1556 D7).
+    fn close(&self, args: &Value, by_tool: bool) -> Result<Value, RpcError> {
         args_known(args, &["window", "reason"])?;
         let name = window_arg(args)?;
         let reason = journal::reason_arg(args)?;
@@ -788,6 +810,12 @@ impl Workspace {
                     data: Some(json!({"pinned": true})),
                 });
             }
+            if was_open {
+                stage::guard(&self.stage()?.0, "window", &name)?;
+                if by_tool {
+                    stage::guard(&self.stage()?.0, "camera", &name)?;
+                }
+            }
             file.insert("open".into(), json!(false));
             Ok(Plan {
                 file: was_open.then_some(file),
@@ -795,6 +823,7 @@ impl Workspace {
                 answer: json!({"closed": true, "was_open": was_open}),
             })
         })
+        .and_then(|answer| self.let_go(&name).map(|()| answer))
     }
 
     /// Set or take off the pin of an open window (ADR 1533 D5): the person's, by the window's button or
@@ -808,6 +837,10 @@ impl Workspace {
             Some(Value::Bool(b)) => *b,
             Some(v) => return Err(err(PARAMS, format!("pinned must be true or false, not {v}"))),
         };
+        // the pin and the hold of a window end together: both are the person's (ADR 1552 D5)
+        if !pin && stage::held(&self.stage()?.0, "window", &name).is_some() {
+            self.hand_control(&json!({"control": "window", "window": name, "give": true}))?;
+        }
         self.commit("pin_window", &name, reason, |files| {
             let mut file = self.window_of(files, &name)?;
             if pin && !is(&file, "open") {
@@ -838,7 +871,8 @@ impl Workspace {
                 Err(e) => drop(list.insert(n, json!({"name": n, "open": false, "error": e.message}))),
             }
         }
-        self.bring_up_to_now(&mut good);
+        let moment = self.moment(&files)?;
+        self.bring_up_to_now(&mut good, &moment);
         for (n, b) in &files {
             if let Some(mut o) = good.remove(n) {
                 o.remove("format");
@@ -850,7 +884,7 @@ impl Workspace {
         let list: Vec<Value> = list.into_values().collect();
         Ok(
             json!({"windows": list, "open": open_ones(&files).len(), "limit": MAX_OPEN,
-            "studios": live_canvases(self.root())}),
+            "studios": live_canvases(self.root()), "stage": self.stage_report(&moment)?}),
         )
     }
 

@@ -23,7 +23,7 @@ pub(crate) fn cmd_project(args: &[String]) -> u8 {
         Some(c @ ("trash" | "trash-list" | "restore" | "empty-trash")) => cmd_trash(c, &args[1..]),
         Some(
             c @ ("window-open" | "window-change" | "window-close" | "window-list" | "window-pin" | "window-probe"
-            | "sample"),
+            | "sample" | "window-seek" | "window-play" | "window-control" | "window-answer"),
         ) => cmd_window(c, &args[1..]),
         Some(other) => usage_error(&format!(
             "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample; see rcfd --help)"
@@ -234,7 +234,7 @@ fn cmd_trash(cmd: &str, args: &[String]) -> u8 {
 }
 
 /// The usage of the window commands.
-const WINDOW_USAGE: &str = "project window-open <dir> <window> [--scene <json or file>] [--place <place>] [--reason <text>]; project window-change <dir> <window> (--object <name> (--set <json or file> | --remove) | --camera <json or file> | --place <place>) [--reason <text>]; project window-close <dir> <window> [--reason <text>]; project window-list <dir>; project window-pin <dir> <window> [--off] [--reason <text>]; project window-probe <dir> <window> <probe> (--set <json or file> | --remove) [--reason <text>]; project sample <dir> (<run> <field> (--points <json or file> | --line <json or file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]";
+const WINDOW_USAGE: &str = "project window-open <dir> <window> [--scene <json or file>] [--place <place>] [--reason <text>]; project window-change <dir> <window> (--object <name> (--set <json or file> | --remove) | --camera <json or file> | --place <place>) [--reason <text>]; project window-close <dir> <window> [--reason <text>]; project window-list <dir>; project window-pin <dir> <window> [--off] [--reason <text>]; project window-probe <dir> <window> <probe> (--set <json or file> | --remove) [--reason <text>]; project sample <dir> (<run> <field> (--points <json or file> | --line <json or file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]; project window-seek <dir> --to <json or file> [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]; project window-play <dir> [--do <play, pause or live>] [--from <json or file>] [--to <json or file>] [--seconds <s> | --speed <n>] [--loop <on or off>] [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]; project window-control <dir> <control> [--window <window>] (--take | --give | --request <text>) [--reason <text>]; project window-answer <dir> <id> (--seen | --back) [--reason <text>]";
 
 /// A JSON value given as itself (it begins with `{` or `[`) or as the file that holds it.
 fn json_or_file(flag: &str, v: &str) -> Result<serde_json::Value, String> {
@@ -257,6 +257,12 @@ fn cmd_window(cmd: &str, args: &[String]) -> u8 {
         "window-pin" => &["off", "reason"],
         "window-probe" => &["set", "remove", "reason"],
         "sample" => &["points", "line", "snapshot", "window", "history", "max-points"],
+        "window-seek" => &["to", "window", "run", "by-hand", "request", "reason"],
+        "window-play" => &[
+            "do", "from", "to", "seconds", "speed", "loop", "window", "run", "by-hand", "request", "reason",
+        ],
+        "window-control" => &["window", "take", "give", "request", "reason"],
+        "window-answer" => &["seen", "back", "reason"],
         _ => &[],
     };
     let mut pos: Vec<&str> = Vec::new();
@@ -271,7 +277,7 @@ fn cmd_window(cmd: &str, args: &[String]) -> u8 {
             return usage_error(&format!("unknown option '{x}' for project {cmd} ({WINDOW_USAGE})"));
         }
         let (key, value) = match key {
-            "remove" | "history" => (key, json!(true)),
+            "remove" | "history" | "by-hand" | "take" | "give" | "seen" | "back" => (key, json!(true)),
             "off" => ("pinned", json!(false)),
             _ => {
                 let Some(v) = it.next() else {
@@ -282,7 +288,13 @@ fn cmd_window(cmd: &str, args: &[String]) -> u8 {
                         Ok(n) => (if key == "snapshot" { key } else { "max_points" }, json!(n)),
                         Err(_) => return usage_error(&format!("{x} needs a whole number, not '{v}'")),
                     },
-                    "scene" | "set" | "camera" | "points" | "line" => match json_or_file(x, v) {
+                    "seconds" | "speed" => match v.parse::<f64>() {
+                        Ok(n) => (key, json!(n)),
+                        Err(_) => return usage_error(&format!("{x} needs a number, not '{v}'")),
+                    },
+                    "loop" if v == "on" || v == "off" => (key, json!(v == "on")),
+                    "loop" => return usage_error(&format!("{x} is on or off, not '{v}'")),
+                    "scene" | "set" | "camera" | "points" | "line" | "to" | "from" => match json_or_file(x, v) {
                         Ok(v) => (key, v),
                         Err(e) => return usage_error(&e),
                     },
@@ -321,7 +333,28 @@ fn cmd_window(cmd: &str, args: &[String]) -> u8 {
                 "project window-probe takes a folder, a window and the name of a probe ({WINDOW_USAGE})"
             ))
         }
-        ("window-list", _) => return usage_error(&format!("project {cmd} takes one folder ({WINDOW_USAGE})")),
+        ("window-seek" | "window-play", [dir]) => *dir,
+        ("window-control", [dir, control]) => {
+            a.insert("control".into(), json!(control));
+            *dir
+        }
+        ("window-answer", [dir, id]) => {
+            a.insert("id".into(), json!(id));
+            *dir
+        }
+        ("window-answer", _) => {
+            return usage_error(&format!(
+                "project window-answer takes a folder and the id of an entry of window-list ({WINDOW_USAGE})"
+            ))
+        }
+        ("window-control", _) => {
+            return usage_error(&format!(
+                "project window-control takes a folder and a control ({WINDOW_USAGE})"
+            ))
+        }
+        ("window-list" | "window-seek" | "window-play", _) => {
+            return usage_error(&format!("project {cmd} takes one folder ({WINDOW_USAGE})"))
+        }
         (_, [dir, window]) => {
             a.insert("window".into(), json!(window));
             *dir
@@ -339,8 +372,36 @@ fn cmd_window(cmd: &str, args: &[String]) -> u8 {
             return FAIL;
         }
     };
+    let by_hand = a.remove("by-hand").is_some();
+    let hands = (a.remove("take").is_some(), a.remove("give").is_some());
+    if cmd == "window-control"
+        && [hands.0, hands.1, a.contains_key("request")]
+            .iter()
+            .filter(|x| **x)
+            .count()
+            != 1
+    {
+        return usage_error(&format!(
+            "project window-control takes one of --take, --give and --request ({WINDOW_USAGE})"
+        ));
+    }
+    let answer = (a.remove("seen").is_some(), a.remove("back").is_some());
+    let id = a.remove("id").and_then(|v| v.as_str()?.parse::<u64>().ok());
+    if cmd == "window-answer" && (answer.0 == answer.1 || id.is_none()) {
+        return usage_error(&format!(
+            "project window-answer takes the number of an entry and one of --seen and --back ({WINDOW_USAGE})"
+        ));
+    }
+    if hands.1 {
+        a.insert("give".into(), json!(true));
+    }
     let a = Value::Object(a);
     let r = match cmd {
+        "window-seek" => ws.seek(&a, by_hand),
+        "window-play" => ws.play(&a, by_hand),
+        "window-control" if hands.0 || hands.1 => ws.hand_control(&a),
+        "window-control" => ws.take_control(&a),
+        "window-answer" => ws.answer_taken(id.unwrap_or_default(), answer.1, a["reason"].as_str().map(String::from)),
         "window-open" => ws.open_window(&a),
         "window-change" => ws.change_scene(&a),
         "window-close" => ws.close_window(&a),

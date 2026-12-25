@@ -63,7 +63,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1528](1528-f1192-registration-cost-of-an-outer-iteration-of-the-coupled-route.md) | F-1192 registration: cost of an outer iteration of the coupled route of ADR 1097 | REGISTERED | 2026-12-24 | 6 | F-1192 | done |
 | [1539](1539-f1419-registration-simplec-with-a-body-force-comes-to-rest.md) | F-1419 registration: simplec with a body force comes to rest | REGISTERED | 2026-12-25 | 1 | F-1419 | done |
 | [1553](1553-f1317-registration-the-boundary-pressure-right-after-a-restart.md) | F-1317 registration: the boundary pressure right after a restart | REGISTERED | 2026-12-25 | 1 | F-1317 | done |
-| [1560](1560-f1428-registration-why-the-momentum-residual-stalls-with-the-compensated-wall.md) | F-1428 registration: why the momentum residual stalls with the compensated wall | REGISTERED | 2026-12-25 | 1 | F-1428 | todo |
+| [1560](1560-f1428-registration-why-the-momentum-residual-stalls-with-the-compensated-wall.md) | F-1428 registration: why the momentum residual stalls with the compensated wall | REGISTERED | 2026-12-25 | 1 | F-1428 | partial |
 
 ## Turbulence (28)
 
@@ -171,7 +171,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 | [1542](1542-f1425-registration-momentum-of-a-cavitating-cell-without-the-mass-imbalance.md) | F-1425 registration: the momentum of a cavitating cell without the mass imbalance of the advective transport | REGISTERED | 2026-12-25 | 1 | F-1425 | done |
 
-## Moving meshes, rotors and coupling (179)
+## Moving meshes, rotors and coupling (178)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -352,7 +352,6 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1535](1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md) | F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent | REGISTERED | 2026-12-24 | 2 | F-1412 | partial |
 | [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | done |
 | [1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) | F-1411 registration: a case key for the convection scheme at periodic faces on a mesh at rest | REGISTERED | 2026-12-25 | 2 | F-1411 | partial |
-| [1546](1546-f1429-registration-the-default-fan-with-56-cells-across-the-passage.md) | F-1429 registration: whether the default 120 mm fan is independent of the mesh with 56 cells across the passage | REGISTERED | 2026-12-25 | 3 | F-1429 | todo |
 | [1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md) | F-1430 registration: opening a folded layer of the settled offset seam from one with fewer rows | REGISTERED | 2026-12-25 | 1 | F-1430 | done |
 
 ## Structural solver (423)
@@ -1032,7 +1031,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | done |
 | [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | done |
 
-## Studio desktop app (92)
+## Studio desktop app (94)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1128,6 +1127,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1515](1515-f1403-registration-stop-run-shown.md) | F-1403 registration: why a stop takes twice as long to be shown | REGISTERED | 2026-12-24 | 2 | F-1403 | partial |
 | [1533](1533-f1421-registration-named-windows-each-with-one-scene.md) | F-1421 registration: named windows, each with one scene | REGISTERED | 2026-12-25 | 1 | F-1421 | done |
 | [1543](1543-f1422-registration-probes-that-live-in-the-scene.md) | F-1422 registration: probes that live in the scene | REGISTERED | 2026-12-25 | 1 | F-1422 | done |
+| [1552](1552-f1423-registration-one-clock-and-the-person-can-take-over.md) | F-1423 registration: one clock for the windows, and the person can take over | REGISTERED | 2026-12-25 | 2 | F-1423 | partial |
+| [1556](1556-f1423-registration-the-trial-of-the-windows-and-the-words-that-take-a-control-back.md) | F-1423 registration: the trial of the windows, and the words that take a control back | REGISTERED | 2026-12-25 | 1 | F-1423 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 
