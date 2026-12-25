@@ -20,9 +20,9 @@
     "mcp_tool": 83,
     "cli_command": 55,
     "cli_option": 225,
-    "case_key": 1089,
+    "case_key": 1090,
     "monitor_format_key": 6,
-    "total": 1527
+    "total": 1528
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1518,6 +1518,7 @@
     {"id":"case:turbulence.sa.limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["allmaras","min_0p3","positive"]},
     {"id":"case:turbulence.sa.negative_nutilde","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:turbulence.sa.wall_mode","kind":"case_key","source":"settings.schema","type":"string","enum":["auto","resolved","auto_sa_law"]},
+    {"id":"case:turbulence.sa.wall_switch","kind":"case_key","source":"settings.schema","type":"string","enum":["step","blend"]},
     {"id":"case:turbulence.sst_variant","kind":"case_key","source":"settings.schema","type":"string","enum":["sst","bsl"]},
     {"id":"case:turbulence.stop_on_runaway","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:turbulence.variant","kind":"case_key","source":"settings.schema","type":"string","enum":["standard","rng","realizable"]},

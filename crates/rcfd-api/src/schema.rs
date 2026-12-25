@@ -1766,6 +1766,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "wall_switch",
+            Schema::enumeration("step", &["step", "blend"])
+                .doc("How wall_mode = auto passes from the transport equation to the nuTilda of Spalding's law in a wall cell (ADR 1541). step: at y+ 5. blend: continuously over y+ 5 to 30, so that a cell near y+ 5 does not go back and forth between two states; below 5 and above 30 the same as step. Only with wall_mode = auto")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "des",
             Schema::enumeration("off", &["off", "des", "ddes"]).doc("Hybrid RANS-LES length scale (ADR 0032): off = plain SA (steady algorithms, and pimple with one sweep in every outer iteration, ADR 0210); des = detached-eddy simulation d~ = min(d, c_des Delta) (Spalart et al. 1997); ddes = delayed DES d~ = d - f_d max(0, d - c_des Delta) with f_d = 1 - tanh((8 r_d)^3) (Spalart et al. 2006). des and ddes run with the transient algorithms (piso, pimple) only, with an implicit-Euler time derivative on nuTilda once per step"),
         )

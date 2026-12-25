@@ -116,6 +116,7 @@ pub enum SaWallMode {
     Resolved,
     /// Spalding law of the wall for the wall shear and strain; for a wall cell with y+ > 5 the cell `nuT` is fixed to the
     /// value whose `nut` equals the Spalding eddy viscosity `nu (dy+/du+ - 1)`. Works from y+ about 1 into the log layer.
+    /// [`SaWallSwitch`] says how the cell passes from one to the other.
     Auto,
     /// Opt-in (ADR 0168): the model's own inner-layer solution instead of Spalding's law. Wall shear, y+ and wall-face
     /// `nu_t` from [`SaInnerLaw`]; in every wall cell (no `fix_y_plus` switch, amendment 1) the cell `nuT` is fixed to
@@ -123,6 +124,34 @@ pub enum SaWallMode {
     /// in the velocity gradient (amendment 1) and the law's series-resistance viscosity
     /// `nu (y2+ - y1+)/(u+(y2+) - u+(y1+))`; every other internal face gets `nut` of the interpolated `nuT`.
     SaLaw,
+}
+
+/// Passage of the wall mode [`SaWallMode::Auto`] from the transport equation to the value of Spalding's law (F-1420, ADR 1541).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SaWallSwitch {
+    /// A step at `fix_y_plus`: the transport equation up to it, the value above it.
+    #[default]
+    Step,
+    /// Continuous over y+ `fix_y_plus` to [`SA_BLEND_END`]: the wall cell solves its transport equation with a tie to the value,
+    /// weighed by [`sa_blend_weight`]. Outside the band as `Step`.
+    Blend,
+}
+
+/// Upper end of the band of [`SaWallSwitch::Blend`]: the y+ where the logarithmic layer begins (ADR 1541 D1).
+pub const SA_BLEND_END: f64 = 30.0;
+
+/// Weight of the law's value in the band of [`SaWallSwitch::Blend`]: the share `s = 1 - du+/dy+` of the shear stress that `law`
+/// gives to the turbulence at `y_plus`, stretched to run from 0 at `start` to 1 at [`SA_BLEND_END`] (ADR 1541 D2).
+pub fn sa_blend_weight(law: &SpaldingLaw, y_plus: f64, start: f64) -> f64 {
+    if y_plus <= start {
+        return 0.0;
+    }
+    if y_plus >= SA_BLEND_END {
+        return 1.0;
+    }
+    let s = |y: f64| 1.0 - 1.0 / law.dy_du(law.u_plus(y));
+    let (s0, s1) = (s(start), s(SA_BLEND_END));
+    ((s(y_plus) - s0) / (s1 - s0)).clamp(0.0, 1.0)
 }
 
 /// Inner-layer law of the wall of the SA model itself (ADR 0168): in the constant-stress layer `nuT = kappa u_tau y`
@@ -461,6 +490,8 @@ pub struct SpalartAllmaras {
     pub destruction: SaDestruction,
     /// Wall treatment.
     pub wall_mode: SaWallMode,
+    /// How wall mode `Auto` passes to the law's value (case key `turbulence.sa.wall_switch`, ADR 1541).
+    pub wall_switch: SaWallSwitch,
     /// Law of the wall (wall mode `Auto`, and the reported y+).
     pub law: SpaldingLaw,
     /// Wall-cell y+ above which the cell `nuT` is fixed in wall mode `Auto`.
@@ -537,6 +568,7 @@ impl SpalartAllmaras {
             negative_nutilde: true,
             destruction: SaDestruction::Lagged,
             wall_mode: SaWallMode::Auto,
+            wall_switch: SaWallSwitch::Step,
             law: SpaldingLaw::default(),
             fix_y_plus: 5.0,
             convection: ConvScheme::Upwind,
@@ -818,9 +850,12 @@ impl SpalartAllmaras {
 
         // ---- wall cells (wall mode Auto): Spalding law, strain and fixed nuT
         let mut fixed: Vec<Option<f64>> = vec![None; n];
+        // wall switch Blend (ADR 1541): (cell, conductance of the tie, value of the law)
+        let mut ties: Vec<(usize, f64, f64)> = Vec::new();
         let wall_cells: Vec<usize> = (0..n).filter(|&c| self.cell_wall_face[c] != usize::MAX).collect();
         if self.wall_mode == SaWallMode::Auto {
             for &c in &wall_cells {
+                let own = vort[c];
                 let f = self.cell_wall_face[c];
                 let y = g.dn[f - g.n_internal];
                 let uu = self.tangential_speed(u, f);
@@ -832,6 +867,15 @@ impl SpalartAllmaras {
                 if ut * y / nu > self.fix_y_plus {
                     vort[c] = ut * ut / nu / dy_du;
                     fixed[c] = Some(nutilde_from_nut(nu * (dy_du - 1.0).max(0.0), nu, cf.cv1));
+                }
+                if let (SaWallSwitch::Blend, Some(v)) = (self.wall_switch, fixed[c]) {
+                    let w = sa_blend_weight(&self.law, ut * y / nu, self.fix_y_plus);
+                    if w < 1.0 {
+                        vort[c] = (1.0 - w) * own + w * vort[c];
+                        fixed[c] = None;
+                        let conductance = (nu + v) / cf.sigma * vec3::norm(g.mesh.face_area_vectors()[f]) / y;
+                        ties.push((c, w / (1.0 - w) * conductance, v));
+                    }
                 }
             }
         }
@@ -914,6 +958,10 @@ impl SpalartAllmaras {
             } else {
                 m.b[c] += (cf.cb1 * vort[c] * x + cw1 * x * x / (d * d)) * vol[c];
             }
+        }
+        for &(c, k, v) in &ties {
+            m.a.diag[c] += k;
+            m.b[c] += k * v;
         }
         if let Some(dt) = self.step_dt {
             // implicit-Euler time derivative, no under-relaxation
