@@ -463,6 +463,13 @@ fn save_state(sim: &mut Simulation, more: &Value, path: &Path) {
     c.put_f64s("p", &s.p);
     c.put_f64s("phi", &s.phi);
     c.put_f64s("nu_face", solver.nu_face.as_ref().unwrap());
+    // an opening takes its pressure from the speed at its faces of the step before (`Catalogue::refresh`)
+    let (g, at_faces) = (&sim.geom, sim.velocity().boundary_values(&sim.geom));
+    let outer = g.mesh.patch("outer").unwrap().faces();
+    c.put_f64s(
+        "u.outer",
+        &outer.flat_map(|f| at_faces[f - g.n_internal]).collect::<Vec<_>>(),
+    );
     let mut history = vec![];
     for (i, h) in s.hist_u.iter().chain([&s.phi_hist]).enumerate() {
         c.put_f64s(&format!("h{i}.old"), &h.old);
@@ -536,11 +543,17 @@ fn load_state(sim: &mut Simulation, path: &Path) -> Value {
         .into_iter()
         .map(|n| (n.clone(), of(&format!("turb.{n}"))))
         .collect();
+    let geom = sim.geom.clone();
     let model = sim.turbulence_model_mut().unwrap();
     model.restore_state(&turbulence).unwrap();
     let solver = sim.pimple_solver_mut().unwrap();
     solver.restore(&state).unwrap();
     solver.nu_face = Some(of("nu_face"));
+    let faces = of("u.outer").chunks_exact(3).map(|v| [v[0], v[1], v[2]]).collect();
+    solver
+        .u
+        .set_bc(&geom, "outer", Box::new(FixedValue(Profile::PerFace(faces))))
+        .unwrap();
     meta["more"].clone()
 }
 
