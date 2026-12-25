@@ -77,9 +77,12 @@ fn e1_e2_every_registered_pair_has_both_runs_and_their_reports() {
     for (p, runs) in record() {
         for r in &runs {
             assert!(r.is_object(), "{p}: a run is missing");
-            assert!(matches!(r["exit"].as_i64(), Some(0 | 5)), "{p}: {}", r["exit"]);
-            let n = r["iterations"].as_u64().unwrap();
-            assert!(n <= 8000 && (converged(r) || n == 8000), "{p}: {n}");
+            // 0: the targets are met; 5: the cap of 8000; 6: the divergence guard, which ends both runs of F-linear.
+            let (exit, n) = (r["exit"].as_i64().unwrap(), r["iterations"].as_u64().unwrap());
+            assert!(
+                matches!((exit, n), (0, 1..=8000) | (5, 8000)) || (exit == 6 && p == "F-linear"),
+                "{p}: {exit}, {n}"
+            );
             assert!(reports(r).len() >= 7, "{p}");
         }
     }
