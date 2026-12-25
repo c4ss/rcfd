@@ -128,3 +128,57 @@ Upright all are below 2e-13. So **the planes are the cause**, not the turned mes
 | G1c | turned, `reference_point` on the interface (seen already as GR) | `<= 1e-8` | as G1 | code verification |
 
 Printed only: 2 and 3 outer iterations; `plane_tensor_rau` (ADR 1529) with one. G1 at its registered set-up becomes an ignored `*_known_miss`; the decision rule stands, so the item is at most partial by it.
+
+## Addendum 1 (2026-12-25): results
+
+Hosted on `windows-latest`: runs 51707997120 (first), 51711229305 (amendment 2) and 51712219292 (amendment 3; the test file as committed, 11 passed, 0 failed, 2 ignored). The gate branch held the workflow, the digest test and the diagnosis; it is not kept.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 the venturi from a case against the library, planes closed | `<= 1e-9` | p, u, alpha: 0, 0, 0 | yes |
+| A0 the same with ADR 1482's own settings | `<= 1e-9` | 0, 0, 0 | yes, with the two switches set back in the test, not by a key |
+| F1 flux through the planes | `<= 1e-14` | 3.4e-18 | yes |
+| H1 half against full, worst of u, p_rgh, alpha | `<= 1e-8` | default 9.3e-14; csf 9.8e-14; laplacian 2.1e-13; linear_upwind 3.0e-13; drift flux 2.8e-13; evaporation 6.9e-13 | yes |
+| H2 as registered | `<= 1e-8` | nothing moved, so nothing was measured | defective set-up (amendment 2) |
+| H2a, H2b in its place | `<= 1e-8` | 9.5e-12; 1.4e-13 | yes |
+| H3 3-D quarter | `<= 1e-8` | 4.2e-10 | yes |
+| H4 oblique plane, 10 outer iterations | `<= 1e-8` | 3.7e-13 | yes |
+| F2 flux through it | `<= 1e-14` | 2.1e-16 | yes |
+| N1 without the mirror | `>= 1e-6` | default 6.0e-2; csf 3.5e-2 | yes |
+| N2 the oblique plane open | `>= 1e-6` | 2.2e-1 | yes |
+| G1 still water, turned by 30 degrees | `<= 1e-8` | upright 1.8e-14; turned **2.4e-5** (2.7e-5 in the diagnosis) | **no** |
+| G1a, G1b, G1c | `<= 1e-8` | 1.8e-14; 3.9e-14; 8.2e-15 | yes |
+| L located errors | at the path | eight refused at their path, the plain case accepted | yes |
+| D1 | off | off | yes |
+| D2 base against tip, five cases | equal | five digests and five case hashes equal | yes |
+
+**G1's hypothesis holds**: two outer iterations give 9.9e-10, three 4.0e-14, ten 3.9e-14. `plane_tensor_rau` of ADR 1529 with one outer iteration gives 2.8e-14, so the library has a remedy without outer iterations. It is not turned on here: it changes the momentum diagonal of the half against that of the full domain, on which H1 to H4 rest, and it would need its own registration. The page says what to do instead.
+
+**Recorded.** ADR 1482's run and the run with closed planes are not the same flow: p differs by 1.0 of its largest value and u by 1.1 after two steps. In ADR 1482's run the flux through the planes reaches 2.4e-2 of the largest speed; with closed planes it is zero. The whole bubble is symmetric in itself to 8.3e-15.
+
+### Deviations
+
+- Amendments 2 and 3 as told there. G1c was known from the diagnosis when its limit was written down.
+- The located errors of D3 are not in the feature registry, whose tests fix the number of its conditions.
+
+### What is not proven
+
+What "Not covered" names. Beyond it: a viscous 3-D flow, where half and full differ by the splitting; oblique planes with one outer iteration in motion (only the still pool was measured so); the venturi with closed planes beyond two steps.
+
+### Decision
+
+**partial by the registered rule**, for G1 alone. Every clause of the roadmap's acceptance is met if question 1 is answered as recommended. The rows R and Q and the planted faults run in the pull request; their result is in Addendum 2.
+
+Size (agent), actual: partial; 0; 0; 3; not measured
+
+## Open questions for the maintainer
+
+1. The acceptance asks that the venturi from a case equal the library run. ADR 1482's library run lets fluid out through its side planes; the case closes them. (a) Take A1 and A0 together as the acceptance. (b) Add a case key that opens the planes, so that a case file alone gives ADR 1482's run. Recommended: (a). A key for a leaking symmetry plane serves only this comparison.
+2. Three existing lines assert the refusal of today and have to change (named in the registration). Recommended: yes.
+3. G1: is the item done with the speed named on the page, or partial until `plane_tensor_rau` is tried for oblique planes? Recommended: done, with the follow-up below. The acceptance does not ask for G1, and two outer iterations meet its limit.
+
+## For the lead: roadmap entries
+
+> ADR 1538, 2026-12-25, partial by its own rule, every clause of the acceptance met subject to question 1: a VOF case takes velocity = "symmetry". The planes are closed at any angle, and curvature and the transposed viscous stress take the mirror image there, which the library did not do (opt-in symmetry_mirror, library defaults unchanged). The wedge venturi of ADR 1482 from a case equals the library run bit for bit, both with closed planes and with ADR 1482's settings. Half a rising bubble equals the whole to 7e-13, in 3-D to 4e-10, at a plane turned by 30 degrees to 4e-13. Refused beside symmetry: component_diagonal = "averaged" and a fixed pressure on the patch. Missed: still water between oblique planes keeps 2.4e-5 sqrt(g L) with piso; two outer iterations or a reference point on the surface remove it.
+
+Follow-up: "Still water between oblique symmetry planes with one pressure iteration", in the proposal file.
