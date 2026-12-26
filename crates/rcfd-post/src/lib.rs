@@ -32,7 +32,6 @@ pub mod solid_fsi;
 pub mod solid_loads;
 pub mod solid_output;
 pub mod solid_rotor;
-pub mod stability_table;
 pub mod stats;
 pub mod streamlines;
 pub mod structural;
