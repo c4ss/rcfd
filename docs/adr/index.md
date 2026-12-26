@@ -359,8 +359,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1546](1546-f1429-registration-the-default-fan-with-56-cells-across-the-passage.md) | F-1429 registration: whether the default 120 mm fan is independent of the mesh with 56 cells across the passage | REGISTERED | 2026-12-25 | 3 | F-1429 | done |
 | [1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md) | F-1430 registration: opening a folded layer of the settled offset seam from one with fewer rows | REGISTERED | 2026-12-25 | 1 | F-1430 | done |
 | [1562](1562-f1433-registration-the-scheme-at-periodic-faces-for-transported-scalars.md) | F-1433 registration: k, omega, temperature and scalars take the scheme of an internal face at periodic faces | REGISTERED | 2026-12-25 | 2 | F-1433 | partial |
-| [1567](1567-f1052-registration-aerodynamic-damping-per-mode-and-operating-point.md) | F-1052 registration: aerodynamic damping and stiffness per mode and operating point | REGISTERED | 2026-12-26 | 1 | F-1052 | todo |
-| [1568](1568-f1045-registration-a-structure-moves-the-walls-of-a-turning-rotor.md) | F-1045 registration: a structure moves the walls of a turning rotor zone | REGISTERED | 2026-12-26 | 1 | F-1045 | todo |
+| [1567](1567-f1052-registration-aerodynamic-damping-per-mode-and-operating-point.md) | F-1052 registration: aerodynamic damping and stiffness per mode and operating point | REGISTERED | 2026-12-26 | 1 | F-1052 | partial |
+| [1568](1568-f1045-registration-a-structure-moves-the-walls-of-a-turning-rotor.md) | F-1045 registration: a structure moves the walls of a turning rotor zone | REGISTERED | 2026-12-26 | 1 | F-1045 | done |
 
 ## Structural solver (423)
 
