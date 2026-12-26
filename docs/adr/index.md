@@ -179,7 +179,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 | [1542](1542-f1425-registration-momentum-of-a-cavitating-cell-without-the-mass-imbalance.md) | F-1425 registration: the momentum of a cavitating cell without the mass imbalance of the advective transport | REGISTERED | 2026-12-25 | 1 | F-1425 | done |
 
-## Moving meshes, rotors and coupling (186)
+## Moving meshes, rotors and coupling (188)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -362,9 +362,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) | F-1411 registration: a case key for the convection scheme at periodic faces on a mesh at rest | REGISTERED | 2026-12-25 | 2 | F-1411 | partial |
 | [1546](1546-f1429-registration-the-default-fan-with-56-cells-across-the-passage.md) | F-1429 registration: whether the default 120 mm fan is independent of the mesh with 56 cells across the passage | REGISTERED | 2026-12-25 | 3 | F-1429 | done |
 | [1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md) | F-1430 registration: opening a folded layer of the settled offset seam from one with fewer rows | REGISTERED | 2026-12-25 | 1 | F-1430 | done |
+| [1557](1557-f1432-registration-a-cell-that-is-its-own-rotational-partner.md) | F-1432 registration: a cell that is its own rotational partner takes its turned velocity at the new level | REGISTERED | 2026-12-25 | 2 | F-1432 | todo |
 | [1562](1562-f1433-registration-the-scheme-at-periodic-faces-for-transported-scalars.md) | F-1433 registration: k, omega, temperature and scalars take the scheme of an internal face at periodic faces | REGISTERED | 2026-12-25 | 2 | F-1433 | partial |
 | [1567](1567-f1052-registration-aerodynamic-damping-per-mode-and-operating-point.md) | F-1052 registration: aerodynamic damping and stiffness per mode and operating point | REGISTERED | 2026-12-26 | 1 | F-1052 | partial |
 | [1568](1568-f1045-registration-a-structure-moves-the-walls-of-a-turning-rotor.md) | F-1045 registration: a structure moves the walls of a turning rotor zone | REGISTERED | 2026-12-26 | 1 | F-1045 | done |
+| [1571](1571-f1049-registration-an-enclosed-rotating-disc-on-a-sliding-mesh.md) | F-1049 registration: the moment coefficient of an enclosed rotating disc on a sliding mesh with SST | REGISTERED | 2026-12-26 | 1 | F-1049 | todo |
 | [1573](1573-f1249-registration-symmetry-planes-that-do-not-depend-on-the-orientation.md) | F-1249 registration: symmetry planes whose result does not depend on their orientation |  |  | 1 | F-1249 | partial |
 | [1575](1575-f1440-registration-the-cosimulation-fluid-in-a-rotating-frame.md) | F-1440 registration: the co-simulation fluid of a flow case at a rotation speed | REGISTERED | 2026-12-26 | 1 | F-1440 | partial |
 | [1576](1576-f1055-registration-pitching-thin-section-against-theodorsen.md) | F-1055 registration: a pitching thin section against Theodorsen's closed form | REGISTERED | 2026-12-26 | 0 | F-1055 | todo |

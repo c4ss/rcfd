@@ -104,3 +104,7 @@ Hosted run 51785267758, Windows, a gate branch on e02d5a7a5. One outer iteration
 - D1 has 1.20e-14, 6.68e-15, 3.12e-15 and 3.69e-15 with 1, 2, 4 and 8 outer iterations, and its largest difference after one step is 5.14e-15, in cell 39: nothing is left of the lag it records.
 - Eleven other ignored tests failed in the survey, ten named known misses and `c_first_setup` of F-1279. None of them reached the assertion, so none has such a cell and the change does not reach them.
 - L2 and the mutation run in the checks of the pull request. L2 is open while D1 is red.
+
+## Addendum 2: the checks of the pull request (2026-12-25)
+
+Pull request 1356, tip d0abc1d08, runs 51795515494 and 51795515549: all jobs green but the test shard with D1 and, through it, the required check. 6092 tests ran, D1 alone failed; `baseline_hashes` passed. 338 of 338 mutations are caught, among them the planted fault of this record, by W1. The survey's expectation L3 holds: D1 only.
