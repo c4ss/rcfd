@@ -94,3 +94,51 @@ Second run: hosted 51984476851, `ubuntu-24.04`, 8 min. Every row is met: E1 to E
 
 Without the guard the condition came from the restored fields, one iteration too new. The maintainer's answer allows other bits where they become those of the uninterrupted run, and
 here they do not. **D4.** A patch whose `.pb` is missing keeps the pressure condition that it has on main. Row O now covers all eight files of L, equal digests. The whole table runs again.
+
+## Addendum 1 (2026-12-26): results
+
+Hosted run 52013172372, `ubuntu-24.04`, release, code of amendment 2; earlier runs 51976424824 and 51984476851. 22 job minutes in all. Nothing was run on Windows.
+
+| Case | Main, after 1 iteration | Main, after 12 | Now, after 1 and 12 |
+| --- | --- | --- | --- |
+| E1 `non_equilibrium`, vent | 1.7e-4 | 5.0e-6 | 0, 0 |
+| E1 `non_equilibrium`, total-pressure inlet | 1.96 | 8.2e-2 | 0, 0 |
+| E2 `outflow`, `k_omega_sst` | 0.36 | 4.6e-4 | 0, 0 |
+| E2 `outflow`, power law | 0.12 | 1.6e-2 | 0, 0 |
+| E3 `mass_flow` with a source patch | 0.22 | 1.9e-2 | 0, 0 |
+| E3 normal backflow | 3.0e-3 | 1.7e-4 | 0, 0 |
+| E3 `prevent_reverse_flow` | 0.23 | 3.9e-3 | 0, 0 |
+| E4 `non_equilibrium`, area average | 1.7e-3 | 4.0e-4 | 0, 0 |
+| E4 `non_equilibrium`, total backflow | 1.3e-3 | 1.9e-3 | 0, 0 |
+| E4 `non_equilibrium`, rotating frame | 5.4e-6 | 1.1e-7 | 0, 0 |
+
+Largest difference of a field over its largest value; 0 means equal bits.
+
+| Id | Result | |
+| --- | --- | --- |
+| E1 to E4 | equal bits in all ten cases | met |
+| L | above 0 in all eight | met, after amendment 1 replaced one case |
+| O | eight older files: the digests of main after 1 and 12 iterations; each has one warning that names what is missing | met, after amendment 2; the second run missed it for two files that the row did not name then |
+| S | equal bytes | met |
+| B | the six named files pass unedited, and with them `restart_w19c`, `restart_across_systems_f1353` and the restart tests of `rcfd-cli`; N1 and N2 of ADR 1553 give 0 | met |
+| Mutation | caught | met |
+
+**Verdict by the registered rule: done.**
+
+**Not proven.** A `mass_flow` or `pressure_outlet` of these kinds with a rheology, a user momentum source with `non_equilibrium`, and models other than `k_omega_sst` for E2 and E3: the same code, no run.
+An older file with a `non_equilibrium` wall function and a vent or a total-pressure inlet holds all that is needed and now continues with the right bits, so its bits differ from those on main, as the answer allows; row E1 shows it, since such a file has no new section.
+
+Existing tests, goldens and mutation patches edited: none.
+
+Size (actual): done; 2; 0; 1; not measured
+
+## Open questions for the maintainer
+
+`n1_the_non_equilibrium_wall_function_known_miss` and `n2_an_outflow_with_a_viscosity_from_the_strain_rate_known_miss` in `crates/rcfd-api/tests/restart_boundary_pressure_f1317.rs` are ignored as known misses and now pass.
+(a) Take the two `#[ignore = ...]` lines out; (b) leave them, since `continued_runs_f1436.rs` holds the same cases. Recommended: (a).
+
+## For the lead: roadmap entries
+
+Status of F-1436: done.
+
+> ADR 1600, 2026-12-26, done: a steady run that continues from its restart file has the bits of the uninterrupted one also with the wall function non_equilibrium (vent, total-pressure inlet, area-averaged outlet, total backflow, rotating frame), with outflow under k_omega_sst or a power law, and with k_omega_sst for mass_flow from a source patch, normal backflow and prevent_reverse_flow; before, ten such cases differed by 5e-6 to 1.96 after one iteration. The file has up to four more sections, only where the case reads them; older files continue as before, with a warning, and baseline_hashes passes.
