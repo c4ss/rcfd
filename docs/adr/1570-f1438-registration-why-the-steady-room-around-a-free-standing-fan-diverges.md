@@ -266,6 +266,8 @@ P1 and P2 were wrong, P3 right, P4 half right: the pressure leaves its range fir
 
 ### For the lead: roadmap entries
 
-Status: done. The proposal is `docs/roadmap/proposals/1570-F-1438.json`.
+Status: done by the rule above. The file `docs/roadmap/proposals/1570-F-1438.json` says partial, because the checker takes no `done` for a record with amendments; the lead writes it.
+
+Gap: All registered limits are met and the rule of the ADR says done; the entry is partial only because ADR 1570 has amendments and the lead writes done (lead-process.md). Open: no notice is given while the swing is small, and one room and six boxes do not prove that the key cures every open room.
 
 > ADR 1570, 2026-12-26, done: the steady room around the free-standing fan diverges because of the program: steady simplec leaves out its flux correction at faces with a fixed pressure. With solver.simplec_boundary_compensation = true (opt-in, exists since ADR 0102) and nothing else changed the room comes to rest, at -2.53 Pa behind the fan. The growth starts at iteration 2542 in cell 1439 beside the patch outer, in the corner with zmin. With outer as a plain fixed pressure the swing dies too, but the flow through the room keeps rising; zmin and zmax do not matter. An open box of 400 cells shows the same in 0.3 s and is in the suite. No solver code and no default changed. A notice while the swing is still small is proposed.
