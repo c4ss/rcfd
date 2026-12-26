@@ -1,0 +1,25 @@
+name: F-1454 checks
+on:
+  push:
+    branches: [gate/f1454-small-fan-start-up]
+    paths: [".github/workflows/f1454-checks.yml"]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - run: |
+          t() { cargo test --release --locked -p rcfd-api --test small_fan_start_up_f1454 -- --nocapture "$@" 2>&1 | grep -vE "^ *(Compiling|Download)"; }
+          set -o pipefail
+          r=0; t || r=1
+          echo "=== MU1"; git apply crates/rcfd-api/tests/small_fan_start_up_f1454.mutation.patch; t o1_o2 && r=1; git checkout crates
+          echo "=== MU2"; git apply gate-mu2.patch; t p1_ && r=1; git checkout crates
+          exit $r

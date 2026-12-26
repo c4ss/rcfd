@@ -1,0 +1,13 @@
+diff --git a/crates/rcfd-api/tests/small_fan_start_up_f1454.rs b/crates/rcfd-api/tests/small_fan_start_up_f1454.rs
+index 3c5e979dc..87e3b1858 100644
+--- a/crates/rcfd-api/tests/small_fan_start_up_f1454.rs
++++ b/crates/rcfd-api/tests/small_fan_start_up_f1454.rs
+@@ -255,7 +255,7 @@ fn go_on(sim: &mut Simulation, s: &State, fan: RunUp, speeds: bool) {
+     let now = s.flow.time;
+     sim.set_radial_frame_rate("outlet", fan.share(now) * OMEGA).unwrap();
+     let dt = sim.case.get("solver.dt").unwrap().as_f64().unwrap();
+-    let before = if speeds && now < fan.time { 2 } else { 0 };
++    let before = if speeds && now < fan.time { 0 } else { 0 };
+     for i in 0..REPEATS + before {
+         let mut from = s.clone();
+         if i >= REPEATS {
