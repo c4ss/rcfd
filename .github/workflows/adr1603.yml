@@ -1,0 +1,64 @@
+# Temporary (ADR 1603): lives on gate/adr1603-save-press only and goes with it.
+name: ADR 1603 save press
+on:
+  push:
+    branches: [gate/adr1603-save-press]
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/studio-web
+    env:
+      RCFD_TEST_TRACE: windows
+      RCFD_TEST_ELECTRON_ARGS: "--ignore-gpu-blocklist --enable-unsafe-webgpu"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          save-if: false
+      - name: engine
+        working-directory: .
+        run: cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.19.0"
+      - run: npm ci
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri xterm
+      - name: branch
+        run: |
+          npm run build && npm run package:dir
+          cp ../../.github/adr1603/c4.spec.ts tests/e2e/zz-c4.spec.ts
+          xvfb-run --auto-servernum npx playwright test tests/e2e/save-press-adr1603.spec.ts --project=electron --repeat-each 3 || true
+          xvfb-run --auto-servernum npx playwright test tests/e2e/zz-c4.spec.ts --project=electron || true
+      - name: Follow live, old and new text, with the machine loaded
+        if: always()
+        run: |
+          cp ../../.github/adr1603/workspace-new.spec.ts tests/e2e/zz-workspace.spec.ts
+          for load in 0 4; do
+            for k in $(seq 1 $load); do timeout 1500 sh -c 'while :; do :; done' & done
+            for f in workspace zz-workspace; do
+              echo "== load $load $f"
+              xvfb-run --auto-servernum npx playwright test "tests/e2e/$f.spec.ts" -g 'Follow live \(ADR 0818' --project=electron --repeat-each 15 || true
+            done
+          done
+      - name: base
+        if: always()
+        run: |
+          (cd ../.. && git apply apps/studio-web/tests/e2e/save-press-adr1603.spec.mutation.patch)
+          git diff --stat
+          rm -f tests/e2e/zz-workspace.spec.ts
+          npm run build && npm run package:dir
+          xvfb-run --auto-servernum npx playwright test tests/e2e/save-press-adr1603.spec.ts --project=electron --repeat-each 3 || true
+          xvfb-run --auto-servernum npx playwright test tests/e2e/zz-c4.spec.ts --project=electron || true
