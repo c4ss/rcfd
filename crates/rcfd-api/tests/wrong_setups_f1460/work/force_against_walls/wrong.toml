@@ -1,0 +1,30 @@
+title = "a flat duct with gravity on its floor"
+
+[mesh]
+generator = "channel_2d"
+nx = 20
+ny = 8
+lx = 2.0
+ly = 1.0
+depth = 0.1
+
+[physics]
+nu = 0.1
+rho = 1.0
+body_force = [0.0, -9.81, 0.0]
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [1.0, 0.0, 0.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.walls]
+velocity = "fixed"
+
+[solver]
+algorithm = "simplec"
+convection = "upwind"
+max_iterations = 2000

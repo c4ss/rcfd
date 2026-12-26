@@ -194,6 +194,7 @@ pub fn check_only(case: &Case) -> (u8, Value) {
         steep: None,
         wall_push: None,
         slow_inlet: None,
+        slips: Vec::new(),
     });
     let rules = crate::rules::setup_diagnostics(case, &facts, &mesh, &q);
     let code = if !q.is_ok() {
