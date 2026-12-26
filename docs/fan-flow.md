@@ -139,6 +139,8 @@ In the small fan the place of this outlet moved the result:
 A figure read off this fan therefore depends by 2.6 Pa, 16 percent, on a choice that has nothing to do with the fan. Give the place
 of the outlet with the figure, and compare two fans only with the outlet at the same place.
 
+**An outlet through which air flows back sets the flow in front of it: move it away from the hub's wake, or model the room behind it.**
+
 The mesh moves it even more. With the short duct the static rise was 15.6, 15.9 and 21.2 Pa on meshes of 43 000, 122 000 and
 342 000 cells. The first two agree by chance: **two meshes that agree do not show that the number is right.** The run on the finest
 mesh did not quite settle, so no error band can be given.
