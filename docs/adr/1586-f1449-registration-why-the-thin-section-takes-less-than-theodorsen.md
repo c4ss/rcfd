@@ -172,6 +172,13 @@ At Re 4e4 and `k = 0.5`: 2.1 % thick -12 %; 8.6 % thick -35 %; 4.3 % thick with 
 
 ## Status
 
-**Done** by the registered rule: every series is run and every prediction judged. The rule asks that "the mutation" holds. The one first registered does not; the one that does was added by amendment 3 before any run with a fault. Size, actual: 8 hosted runs (one of them cancelled) with 10.0 job hours of 12. No product code changed. Existing file touched: `crates/rcfd-post/tests/common/section.rs`, the helper of ADR 1576, which reached main on the same day; new fields whose defaults are the old values, and one more printed line. Its test file is unchanged.
+**Partial.** Done: every series is run, every prediction judged, the shares are given, and N1 holds. Open, three registered limits missed and one fault not caught:
+
+- P1, series D: the lift changes with the domain in the direction opposite to the one predicted, by 0.1 points.
+- H: 13.1 points of lift between 2.14 and 8.57 % thickness, limit 5.
+- Z: the limit of series R is 3.6 points of lift from S1, limit 3.
+- The fault first registered, the sign of the wall's pressure gradient, is caught by neither N1 nor F1. The one of amendment 3 is caught.
+
+The decision above calls a refuted prediction a result. The lead's rule is stricter: a missed registered limit makes the item partial, however well the miss is explained. That rule holds here. Size, actual: 8 hosted runs (one of them cancelled) with 10.0 job hours of 12. No product code changed. Existing file touched: `crates/rcfd-post/tests/common/section.rs`, the helper of ADR 1576, which reached main on the same day; new fields whose defaults are the old values, and one more printed line. Its test file is unchanged.
 
 Question for the maintainer: none that changes a default.
