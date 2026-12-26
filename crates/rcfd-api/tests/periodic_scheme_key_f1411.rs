@@ -423,8 +423,7 @@ fn part_from_whole([mut q, mut f]: [PimpleSolver; 2], steps: usize) -> f64 {
 }
 
 #[test]
-#[ignore = "known miss, ADR 1544 R3: 1.52e-6 against 1e-10; the cell at the axis is its own partner and keeps the lagged velocity"]
-fn r3_quarter_box_known_miss() {
+fn r3_the_seam_of_a_quarter_box_cannot_be_seen() {
     let of = |keys: &str| part_from_whole(quarter(&settings(&format!("{DDT}{keys}"))), 50);
     let (off, on) = (of(""), of(ON));
     println!("R3 quarter box: time term alone {off:.2e} (>= 1e-6), both keys {on:.2e} (<= 1e-10)");
@@ -433,6 +432,7 @@ fn r3_quarter_box_known_miss() {
 
 /// Amendment 2: the miss of R3 comes from the cell at the axis and falls with the outer iterations.
 #[test]
+#[ignore = "record of ADR 1544 D1: it showed the lag of the axis cell, which ADR 1557 (F-1432) removed"]
 fn d1_the_miss_of_the_quarter_box_is_the_lag_of_the_cell_at_the_axis() {
     let set = |outer: usize| PimpleSettings {
         n_outer: outer,
