@@ -85,10 +85,35 @@ fn trial() {
     if var("T_SLIP", 0.0) > 0.0 {
         s = slip(s);
     }
+    if var("T_SMALL", 0.0) > 0.0 {
+        s = Setup {
+            e: 0.0,
+            d: 1.0,
+            cells: (48, 24),
+            radius: 20.0,
+            first: 0.1,
+            ..s
+        };
+    }
+    if var("T_UP", 0.0) > 0.0 {
+        s.convection = ConvScheme::Upwind;
+    }
+    if var("T_CENTRAL", 0.0) > 0.0 {
+        s.convection = ConvScheme::Central;
+    }
     let outer = var("T_OUTER", 20.0) as usize;
     let base = var("T_BASE", 200.0) as usize;
     let mut b = Section::new(&s);
     b.flow.settings.n_outer = outer;
+    b.flow.settings.consistent.enabled = var("T_CONS", 1.0) > 0.0;
+    b.flow.settings.n_correctors = var("T_CORR", 2.0) as usize;
+    b.flow.settings.ddt_correction = var("T_DDT", 1.0) > 0.0;
+    b.flow.settings.alpha_u = var("T_AU", 1.0);
+    b.flow.settings.alpha_p = var("T_AP", 1.0);
+    if let Ok(nu) = std::env::var("T_NU") {
+        b.nu = nu.parse().unwrap();
+        b.flow.settings.nu = b.nu;
+    }
     let norm = |a: &[Vec3], c: &[Vec3]| {
         let d = a.iter().zip(c).map(|(x, y)| vec3::norm(vec3::sub(*x, *y)).powi(2));
         d.sum::<f64>().sqrt()
@@ -97,7 +122,7 @@ fn trial() {
     let none = vec![vec3::ZERO; b.faces.len()];
     let (mut before, start) = (b.forces().unwrap(), Instant::now());
     for n in 1..=base {
-        let now = match b.advance(if n <= 40 { 0.02 } else { s.base.dt }, &rest) {
+        let now = match b.advance(if n <= 40 { var("T_DT", 0.02) } else { s.base.dt }, &rest) {
             Ok(f) => f,
             Err(e) => return println!("base step {n}: STOPPED {e}"),
         };
