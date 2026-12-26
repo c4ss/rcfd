@@ -78,3 +78,55 @@ Computed before the run by bisection with C(k) from two routes, the quadrature o
 **Decision rule.** Every row met: done. A miss of S1, S2, K1, V1, R2 or T1: todo. Any other miss: partial.
 
 **Not covered.** A command, a case file and tools (F-1058); a crossing along a schedule where both speeds change; an onset that takes the frequency with the flow into account; the extrapolation in the time step; any real flow (F-1055, F-1056, F-1057).
+
+## Addendum 1 (2026-12-26): results
+
+**Every row is met on Windows and on Linux.** Theodorsen's onset is found within 1.3e-7, a linear family's within 1.4e-16. The mark for the time step works as registered, but the driver's estimate behind it is poor at a low reduced frequency (below).
+
+Hosted run 51901697174, `windows-latest` and `ubuntu-24.04`: 7 tests passed, then the planted fault. Both systems gave the same printed numbers in S, T, N and V.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | `<= 1e-12` | onset 1.33e-16, frequency 1.21e-16, over three pairs and both speeds | yes |
+| S2 | exact, `<= 1e-12` | return, two crossings, on a point, three zeros, touched, at an end, none: as registered | yes |
+| S3, S4 | exact | no crossing beyond the points; across a missing point not located | yes |
+| K1, K2 | exact | refused with the speed; the other mode keeps its rows | yes |
+| V1 | exact | marked, marked, not, marked, marked, not | yes |
+| V2 | `<= 1e-12` | 1.78e-16 with the share, equal bits without it | yes |
+| R1, R2, R3 | exact | 12 rows each for the beam, the whirl table and the sector (waves 1 and 5); Campbell files unchanged; bits read back | yes |
+| T1, `zeta_s = 0` | `<= 1e-6` | 247.8774679 m/s, 1.29e-7 | yes |
+| T1, `zeta_s = 1e-5` | `<= 1e-6` | 289.7280532 m/s, 2.58e-8 | yes |
+| N1 | no crossing | none; smallest `zeta` 2.8e-5 at 50 m/s | yes |
+| Q1 | pass | fmt, clippy and process check pass; the rest in the pull request's checks | open until they end |
+
+**Planted fault:** S1 fails on both systems, as registered (the onset is printed as a return); S2, S4, T1 and V fail with it.
+
+### What T shows about the share of the time step
+
+The mock has no error of the time step. The driver still estimates one, -1.4e-4 at the onset, where `zeta` itself is 0, because at `k = 0.04` the in-phase force is aerodynamic stiffness and the estimate reads it as added mass. So **every truly unstable row of T carries the mark, and `zeta_without_step` has no onset at all.** The mark asks for a repeat, which is the safe side; `zeta_without_step` taken alone would call a fluttering mode stable. The page says so in these words. The measured share needs two runs per point; that is the proposed follow-up.
+
+### Deviations
+
+None from the registration. The page got one sentence after the run, on the paragraph above.
+
+### What is not proven
+
+Any real flow: all damping here is set by the test or by a closed form. A real track that breaks (K1 sets the assurance). A schedule where both speeds change gives rows and no onset.
+
+**Tests that pin counts.** No key, setting, feature, command, tool or schema entry; none edited, no golden edit.
+
+### Decision
+
+**done** by the registered rule, if the pull request's checks are green.
+
+Size (agent), actual: done; 0; 0; 0; not measured
+
+## For the lead: roadmap entries
+
+F-1053: done. Note:
+
+> ADR 1577, 2026-12-26, done: rcfd_post::stability_table joins the tracks of a Campbell table (plain, whirl, cyclic index) with the results of the damping driver: one row per mode and operating point with frequency, zeta_s, zeta_a, zeta, W, k_a, w_eff and the driver's share of the time step, as CSV and JSON beside the Campbell file, whose bytes stay. The onset is interpolated between neighbouring points only: a/b within 1.4e-16, Theodorsen's onset for pitch about the leading edge within 1.3e-7 (limit 1e-6). A track with modal assurance not above 0.9 is refused with its speed. A row whose sign hangs on the time step is marked; the driver's estimate is rough and marks true instabilities at low reduced frequency too.
+
+Follow-up `aerodamp-step-extrapolation`, "Measured share of the time step in the aerodynamic damping, by two runs per point", deps F-1052, F-1053:
+
+> Every limit not stated here is registered in the ADR before the run. The driver of F-1052 runs a mode at one point with N and 2 N steps per cycle and returns the impedance extrapolated to a step of zero (ADR 1265 D4) and the measured share of the step in the damping ratio, in place of the estimate tan(w dt)/2. On a mock with a set first-order error of the step both are recovered within 1e-10; on Theodorsen's section of ADR 1577, which has no such error, the share is below 1e-10 of the damping ratio and no row is marked. The stability table takes the extrapolated damping and marks a row by the measured share. Without the option every result keeps its bits.

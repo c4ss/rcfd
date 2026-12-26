@@ -408,7 +408,8 @@ Give the driven mode the name of the `TrackedMode`. `write_beside` writes three 
 * **Mark `SIGN_FROM_TIME_STEP`:** without the estimated damping of the time step the row would have another sign. Do not read it as
   stable or unstable; repeat the point with twice the steps per cycle. The onset without that share stands beside the onset.
   The estimate is rough: it reads the whole in-phase force as added mass, which is far too much at a low reduced frequency. A row
-  without the mark is no proof either.
+  without the mark is no proof either. Never dismiss an onset because its rows are marked or because `zeta_without_step` has none:
+  on Theodorsen's pitching section, which has no error of the time step at all, every unstable row is marked.
 * An onset is interpolated between two neighbouring points along one speed, with the other one equal, and never beyond them. Refine
   the points around it: the error falls with the square of their distance. A point without a result is not bridged.
 * A mode is refused, with the speed, where its tracking breaks (modal assurance not above 0.9), where the part loses its stiffness,
