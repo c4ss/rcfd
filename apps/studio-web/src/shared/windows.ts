@@ -87,17 +87,31 @@ export interface SceneWindow {
   readonly curves?: Readonly<Record<string, SceneProbe>>;
 }
 
+/** F-1456 (ADR 1595): what became of a run, as the engine says it (`value_states`). None of the words says that a value is
+ * right. */
+export type RunWorth = 'running' | 'stopped_early' | 'own_rule_not_met' | 'own_rule_met' | 'ran_away' | 'not_known';
+export interface ValueState {
+  readonly state: RunWorth;
+  /** Absent when the windows show many runs. */
+  readonly says?: string;
+}
+
 /** The runs whose fields the open windows show: a change of one of them changes what is shown. */
 export function shownRuns(windows: readonly SceneWindow[]): ReadonlySet<string> {
   const of = new Set(windows.filter((w) => w.open).flatMap((w) => [w.name, ...(w.curve ? [w.curve.of] : [])]));
   return new Set(windows.filter((w) => of.has(w.name)).flatMap((w) => [...Object.values(w.draw ?? {}), ...Object.values(w.probes ?? {})].map((o) => o.run)));
 }
 
+/** The runs that window `w` shows, each once: those of its objects, its probes and its curves. */
+export const runsOf = (w: SceneWindow | undefined): readonly string[] => [...new Set([w?.draw, w?.probes, w?.curves].flatMap((o) => Object.values(o ?? {}).map((x: { readonly run: string }) => x.run)))];
+
 /** The windows as the project session last read them. */
 export interface SceneWindows {
   readonly windows: readonly SceneWindow[];
   /** The last `open_window` in the change feed: that window comes to the front, without the focus. */
   readonly raised: { readonly n: number; readonly name: string } | null;
+  /** F-1456: by run id, what its values are worth so far; absent from an engine that does not say it. */
+  readonly states?: Readonly<Record<string, ValueState>>;
   /** Why the last read failed. */
   readonly error: string | null;
 }

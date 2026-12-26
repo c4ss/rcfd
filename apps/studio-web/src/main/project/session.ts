@@ -561,7 +561,8 @@ export class ProjectSession {
       const state = r['stage'] as StageState | undefined;
       const windows = await this.readCurves(server, Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [], state, tick);
       if (this.closed || server !== this.server) return null;
-      const sceneWindows = { windows, raised, error: null };
+      const states = r['value_states'] as SceneWindows['states'];
+      const sceneWindows = { windows, raised, error: null, ...(states ? { states } : {}) };
       if (!state) {
         this.set({ sceneWindows });
         return null;

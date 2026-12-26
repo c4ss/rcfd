@@ -266,6 +266,25 @@ with 1004 before anything is created). Run arguments are run ids (`r-<yyyymmddTh
 Every result's text stays under 36 000 bytes: lists are paged, series decimated and files read in pages. A residual set or image
 over that is written under `runs/<id>/mcp/` or `runs/<id>/renders/`, and the result gives its `path`.
 
+Every answer that carries a value of a run says what became of that run ([ADR 1595](adr/1595-f1456-registration-every-value-of-a-run-says-its-state.md)):
+`value_state` in `run_status`, `wait_run`, `read_residuals`, `field_summary`, `render_field`, `derive_picture`, `sample_field` with `run`, and in each
+row of `list_runs` and `compare_runs`; `value_states` by run id in `read_metrics`, `list_windows`, `sample_field` with `window`, `place_probe` and `seek`.
+The same record from the command line: `rcfd project run-state <dir> <run>`.
+
+- `state`: `running`; `stopped_early` (cancelled, failed, a time or step limit); `own_rule_not_met` (at its iteration limit or by an interrupt
+  condition); `own_rule_met` (its residual targets, a stop condition of the case, its end time, or a solid case solved); `ran_away`; `not_known`.
+  **`own_rule_met` does not say that the value is right**: a run can stand still and be wrong.
+- `says`: the same in words. `notices`?: what the engine noticed in the run, by `kind`.
+- `residual`: the last residual of `u` or `p` that is largest against its target (`name`, `value`, `target`, `times_target`); `target` is null for a
+  run in time.
+- `drift`: how far the report of the case that moved most went over the last fifth of the steps (`report`, `since_step`, `to_step`, `range`, `relative`);
+  null without a report or with fewer than 5 recorded steps there.
+- `field_drift` (answers of stored fields): the largest `change` of the values shown since the newest snapshot at least a fifth of the
+  steps before (`field`, `since_step`, `to_step`, `relative`); null without one.
+- `finer_mesh`: whether the project has a run of the same case on more cells (`exists`, `run`, `cells`, `state`); it does not say that the two agree.
+
+`list_runs`, and an answer about more than 5 runs or near the size budget, has `state` alone.
+
 Errors added by these tools:
 
 - 1200: the file changed since its hash was read (`data.current_hash`, null when the file is absent).

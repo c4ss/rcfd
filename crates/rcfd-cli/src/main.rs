@@ -213,6 +213,9 @@ COMMANDS:
                                {field, patch, side | near}, with monitor and curve (JSON)
     project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]
                                the stored values of a field at places, along a line or of a window's probes (JSON)
+    project run-state <dir> <run>
+                               what a value of the run is worth so far: running, stopped early, its own rule met or
+                               not, ran away; residual, drift, whether a finer mesh was run (JSON)
     project window-seek <dir> --to <json|file> [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]
                                the windows' clock to a time, step, snapshot or event, or a window to a place (JSON)
     project window-play <dir> [--do <play|pause|live>] [--from <json|file>] [--to <json|file>] [--seconds <s> | --speed <n>] [--loop <on|off>] [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]

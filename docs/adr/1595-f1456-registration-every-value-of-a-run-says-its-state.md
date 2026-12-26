@@ -119,3 +119,13 @@ back. Evaluations of a study, and pictures written by `export_view`.
    test compares the two. `wait_run`, `place_probe` and `seek` answer about the moment or write; for them the members are compared by name.
 4. **`field_drift`** of a window or a probe is that of its probe's cell, the largest of the probes of the run.
 5. **Reading.** The brief's list is cut to what fits the reading limit; the rest was read as well, and is named above.
+
+## Amendment 2 (2026-12-26, before any run): the mark in the windows
+
+The mark of D7 is small and only additive, so it is included. A window shows one line under its picture or its curves for each run whose state is
+not `own_rule_met`: the run and what became of it, with the sentence of the engine behind it. A run that did what its case asked
+has no line: the line says that something is missing, and its absence does not say that a value is right.
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| V9 | in the packaged Studio on Windows and Linux: the window of the wing at its iteration limit, of a run while it computes, of the same run cancelled, and of a run that met its own rule; and the curves of the second | the lines of the first three say `own_rule_not_met`, `running`, `stopped_early`; the last has none; the curves have the line of their run | the trial's limit in `docs/windows-trial.md` | as stated | exact | code verification |

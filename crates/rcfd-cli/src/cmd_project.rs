@@ -25,10 +25,39 @@ pub(crate) fn cmd_project(args: &[String]) -> u8 {
             c @ ("window-open" | "window-change" | "window-close" | "window-list" | "window-pin" | "window-probe"
             | "sample" | "window-seek" | "window-play" | "window-control" | "window-answer"),
         ) => cmd_window(c, &args[1..]),
+        Some("run-state") => cmd_run_state(&args[1..]),
         Some(other) => usage_error(&format!(
-            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample; see rcfd --help)"
+            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample|run-state; see rcfd --help)"
         )),
         None => usage_error("project needs a command: project init <dir> [--name <name>], project hash <path>"),
+    }
+}
+
+/// `project run-state` (F-1456, ADR 1595 D6): `{run, value_state}` as one JSON line, the record that every tool answer with a
+/// value of the run carries; exit 0, 1 when there is no such project or run, 2 on a usage error.
+fn cmd_run_state(args: &[String]) -> u8 {
+    let [dir, run] = args else {
+        return usage_error("project run-state takes a folder and a run: project run-state <dir> <run>");
+    };
+    let ws = match rcfd_workspace::Workspace::open(Path::new(dir)) {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return FAIL;
+        }
+    };
+    match ws.run_state(&serde_json::json!({ "run": run })) {
+        Ok(v) => {
+            println!("{v}");
+            OK
+        }
+        Err(e) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"code": e.code, "message": e.message, "data": e.data})
+            );
+            FAIL
+        }
     }
 }
 

@@ -21,11 +21,11 @@ Engine read: rcfd 0.1.0, service protocol rcfd-service/1 version 1.1, MCP server
 |---|---|
 | Service methods | 69 |
 | MCP tools | 92 |
-| CLI commands | 66 |
+| CLI commands | 67 |
 | CLI options | 271 |
 | Case schema keys | 1104 |
 | Monitor format keys | 6 |
-| **All** | **1608** |
+| **All** | **1609** |
 
 A case key stands for every value of its enumeration (the solver options of that key, listed in the inventory). A CLI
 option is listed under its command.
@@ -38,9 +38,9 @@ option is listed under its command.
 
 `build_mesh`, `cancel_run`, `case_facts`, `change_scene`, `check_case_headless`, `check_case_mesh`, `check_mesh`, `close_window`, `compare_runs`, `create_case`, `create_project`, `create_workflow`, `define_region`, `derive_picture`, `design_compare_variants`, `design_create_study`, `design_create_variant`, `design_evaluate`, `design_get_metrics`, `design_ledger_append`, `design_ledger_export`, `design_ledger_query`, `design_ledger_rerun_check`, `design_list_study`, `design_propose`, `design_record`, `design_run_operating_map`, `design_run_study`, `design_sobol`, `design_uq`, `edit_case`, `edit_workflow`, `empty_trash`, `export_view`, `export_vtk`, `field_summary`, `get_field_stats`, `get_residuals`, `get_setting`, `hash_project_file`, `import_mesh`, `inspect_mesh`, `list_cases`, `list_changes`, `list_features`, `list_meshes`, `list_runs`, `list_sites`, `list_trash`, `list_windows`, `list_workflow_tasks`, `load_mesh`, `new_case`, `open_window`, `pause_run`, `place_probe`, `play`, `preview_mesh`, `project_info`, `read_feed`, `read_metrics`, `read_project_file`, `read_residuals`, `read_status_stream`, `read_view`, `refine_case_mesh`, `render_field`, `render_image`, `restore_trash`, `resume_run`, `run`, `run_headless`, `run_status`, `run_workflow_task`, `runner_config`, `sample_field`, `seek`, `set_feature`, `set_runner_config`, `set_setting`, `show_view`, `solid_check`, `solid_run`, `start_run`, `status`, `take_control`, `trash_case`, `trash_results`, `trash_run`, `validate_case`, `wait_run`, `write_note`.
 
-## CLI commands (66)
+## CLI commands (67)
 
-`rcfd acoustics`, `rcfd call`, `rcfd cases`, `rcfd check`, `rcfd check-mesh`, `rcfd convert`, `rcfd data list`, `rcfd data provenance`, `rcfd data verify`, `rcfd duct-modes`, `rcfd fwh`, `rcfd help`, `rcfd inflate`, `rcfd map`, `rcfd partition`, `rcfd post`, `rcfd post derive`, `rcfd project empty-trash`, `rcfd project hash`, `rcfd project init`, `rcfd project restore`, `rcfd project sample`, `rcfd project trash`, `rcfd project trash-list`, `rcfd project window-answer`, `rcfd project window-change`, `rcfd project window-close`, `rcfd project window-control`, `rcfd project window-list`, `rcfd project window-open`, `rcfd project window-pin`, `rcfd project window-play`, `rcfd project window-probe`, `rcfd project window-seek`, `rcfd reactor`, `rcfd restart`, `rcfd run`, `rcfd sample`, `rcfd schema`, `rcfd serve`, `rcfd site check`, `rcfd site list`, `rcfd solid`, `rcfd study`, `rcfd validate`, `rcfd version`, `rcfd workflow run`, `rcfd workflow show`, `rcfd workflow templates`, `rcfd-mcp`, `rcfd-runner cancel`, `rcfd-runner config`, `rcfd-runner config set`, `rcfd-runner ensure`, `rcfd-runner list`, `rcfd-runner pause`, `rcfd-runner rerun`, `rcfd-runner resume`, `rcfd-runner serve`, `rcfd-runner shutdown`, `rcfd-runner site`, `rcfd-runner site check`, `rcfd-runner site list`, `rcfd-runner start`, `rcfd-runner status`, `rcfd-runner wait`.
+`rcfd acoustics`, `rcfd call`, `rcfd cases`, `rcfd check`, `rcfd check-mesh`, `rcfd convert`, `rcfd data list`, `rcfd data provenance`, `rcfd data verify`, `rcfd duct-modes`, `rcfd fwh`, `rcfd help`, `rcfd inflate`, `rcfd map`, `rcfd partition`, `rcfd post`, `rcfd post derive`, `rcfd project empty-trash`, `rcfd project hash`, `rcfd project init`, `rcfd project restore`, `rcfd project run-state`, `rcfd project sample`, `rcfd project trash`, `rcfd project trash-list`, `rcfd project window-answer`, `rcfd project window-change`, `rcfd project window-close`, `rcfd project window-control`, `rcfd project window-list`, `rcfd project window-open`, `rcfd project window-pin`, `rcfd project window-play`, `rcfd project window-probe`, `rcfd project window-seek`, `rcfd reactor`, `rcfd restart`, `rcfd run`, `rcfd sample`, `rcfd schema`, `rcfd serve`, `rcfd site check`, `rcfd site list`, `rcfd solid`, `rcfd study`, `rcfd validate`, `rcfd version`, `rcfd workflow run`, `rcfd workflow show`, `rcfd workflow templates`, `rcfd-mcp`, `rcfd-runner cancel`, `rcfd-runner config`, `rcfd-runner config set`, `rcfd-runner ensure`, `rcfd-runner list`, `rcfd-runner pause`, `rcfd-runner rerun`, `rcfd-runner resume`, `rcfd-runner serve`, `rcfd-runner shutdown`, `rcfd-runner site`, `rcfd-runner site check`, `rcfd-runner site list`, `rcfd-runner start`, `rcfd-runner status`, `rcfd-runner wait`.
 
 ## CLI options (271)
 
