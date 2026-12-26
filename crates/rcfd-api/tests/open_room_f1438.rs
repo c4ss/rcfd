@@ -364,7 +364,7 @@ fn run(name: &str, case: &Value, start: Option<&Path>, out: &Path, most: usize) 
     let mut inward: Vec<Vec<bool>> = vec![vec![]; open.len()];
     let mut at_faces: Vec<Vec<f64>> = vec![];
     let (t0, mut stop, mut limit, mut after) = (Instant::now(), None, most, None);
-    let mut maps = 0;
+    let (mut maps, mut converged) = (0, false);
     for i in 1..=most {
         let st = sim.step();
         let p: Vec<f64> = sim.pressure().values.iter().map(|p| RHO * p).collect();
@@ -456,7 +456,8 @@ fn run(name: &str, case: &Value, start: Option<&Path>, out: &Path, most: usize) 
             after = Some(i);
             limit = limit.min(i + 200);
         }
-        if i >= limit || st.done {
+        converged = st.done;
+        if i >= limit || converged {
             break;
         }
     }
@@ -470,7 +471,7 @@ fn run(name: &str, case: &Value, start: Option<&Path>, out: &Path, most: usize) 
     let n = rec.swings.len();
     let done = json!({
         "run": name, "cells": g.n_cells(), "iterations": n, "seconds": t0.elapsed().as_secs_f64(),
-        "verdict": verdict(&rec.swings, stop.is_some(), rec.met.is_some()), "stop": stop, "watch": rec.met,
+        "verdict": verdict(&rec.swings, stop.is_some(), rec.met.is_some()), "converged": converged, "stop": stop, "watch": rec.met,
         "swing_start": mean(&rec.swings[..n.min(200)]), "swing_801": rec.swings.get(SETTLE..SETTLE + 200).map(mean),
         "swing_end": mean(&rec.swings[n.saturating_sub(200)..]), "largest_non_orthogonality": rcfd_mesh::quality::check_mesh(&g.mesh).max_non_orthogonality,
         "notice": sim.pressure_mode().map(|m| m.message()), "pressure_left": left(&rec.pressure), "speed_left": left(&rec.speed)
@@ -547,6 +548,23 @@ fn k1_every_run_is_a_valid_case() {
         assert_eq!(done["iterations"], most);
         assert_eq!(done["verdict"], "too short");
     }
+    std::fs::remove_dir_all(&out).unwrap();
+}
+
+/// The small case of the divergence: 400 cells, less than a second.
+#[test]
+fn s1_an_open_box_diverges_and_comes_to_rest_with_the_flux_correction_at_its_openings() {
+    let out = std::env::temp_dir().join(format!("rcfd-f1438-s1-{}", std::process::id()));
+    std::fs::create_dir_all(&out).unwrap();
+    let of = |name: &str| run(name, &case_of(name, None, &out), None, &out, 3000);
+    let plain = of("box20");
+    assert_eq!(plain["verdict"], "grows");
+    assert!(plain["iterations"].as_u64().unwrap() < 300);
+    let compensated = of("box20+comp");
+    assert_eq!(
+        (&compensated["converged"], &compensated["stop"]),
+        (&json!(true), &Value::Null)
+    );
     std::fs::remove_dir_all(&out).unwrap();
 }
 
