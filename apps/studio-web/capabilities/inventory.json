@@ -20,9 +20,9 @@
     "mcp_tool": 92,
     "cli_command": 66,
     "cli_option": 271,
-    "case_key": 1104,
+    "case_key": 1106,
     "monitor_format_key": 6,
-    "total": 1608
+    "total": 1610
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -992,6 +992,7 @@
     {"id":"case:mesh.sliding.pressure.conservative_non_orth_flux","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.pressure.turning_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.sliding.radial_inlet.velocity","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.sliding.resting_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.sliding.rotor_walls","kind":"case_key","source":"settings.schema","type":"string","enum":["rotating","rest"]},
     {"id":"case:mesh.sliding.sector_as_annulus","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.source","kind":"case_key","source":"settings.schema","type":"string","enum":["generator","file"]},
@@ -1426,6 +1427,7 @@
     {"id":"case:solver.periodic_gradient","kind":"case_key","source":"settings.schema","type":"string","enum":["face_value","partner_cell"]},
     {"id":"case:solver.periodic_partner","kind":"case_key","source":"settings.schema","type":"string","enum":["lagged","implicit"]},
     {"id":"case:solver.periodic_scheme","kind":"case_key","source":"settings.schema","type":"string","enum":["central","internal"]},
+    {"id":"case:solver.porous_pressure_gradient","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.pressure_abs_tol","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.pressure_interpolation","kind":"case_key","source":"settings.schema","type":"string","enum":["linear","skew_corrected","body_force_weighted"]},
     {"id":"case:solver.pressure_lag_check","kind":"case_key","source":"settings.schema","type":"string","enum":["warn","raise","off"]},
