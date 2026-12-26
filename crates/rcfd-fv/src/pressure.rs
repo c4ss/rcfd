@@ -274,11 +274,13 @@ pub fn resistance_slopes(
             let shut = geom.empty[geom.n_internal + i] || sealed.is_some_and(|s| s[i]);
             bc.fixed_u[i] && bc.coupled[i].is_none() && !shut
         })
-        .map(|i| {
+        .filter_map(|i| {
             let f = geom.n_internal + i;
-            (i, -sink[own[f]] * vec3::dot(ub[i], geom.normal(f)))
+            let through = vec3::dot(ub[i], geom.normal(f));
+            // on a symmetry plane the velocity along the normal is zero but for rounding
+            let slope = -sink[own[f]] * through;
+            (through.abs() > 1e-12 * vec3::norm(ub[i]) && slope != 0.0).then_some((i, slope))
         })
-        .filter(|&(_, slope)| slope != 0.0)
         .collect()
 }
 
