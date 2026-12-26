@@ -430,7 +430,7 @@ fn trial() {
     section.flow.settings.n_outer = outers[0];
     section.flow.settings.alpha_p = var("AP", 1.0);
     section.flow.settings.consistent.enabled = var("CONS", 1.0) > 0.0;
-    section.flow.settings.central_implicit = var("CI", 1.0) > 0.0;
+    section.flow.settings.central_implicit = var("CI", 0.0) > 0.0;
     section.flow.settings.amg_pressure = var("AMG", 1.0) > 0.0;
     section.flow.settings.ddt_correction = var("DDT", 1.0) > 0.0;
     let rest = vec![vec3::ZERO; section.ids.len()];
@@ -443,7 +443,8 @@ fn trial() {
     };
     let (mut before, start) = (section.forces().unwrap(), Instant::now());
     for n in 1..=base_steps {
-        let now = match section.advance(s.base.dt, &rest) {
+        let dt = if n <= 40 { 0.02 } else { s.base.dt };
+        let now = match section.advance(dt, &rest) {
             Ok(f) => f,
             Err(e) => {
                 println!("base step {n}: STOPPED {e}");
@@ -451,7 +452,7 @@ fn trial() {
             }
         };
         let i = *section.flow.history.last().unwrap();
-        if n % 10 == 0 || n < 5 {
+        if n % 20 == 0 || n < 5 {
             println!(
                 "base {n}: change {:.2e} courant {:.1} res_u {:.2e} res_p {:.2e} cont {:.1e} p_iters {} {:.1} s",
                 norm(&now, &before) / norm(&now, &rest_like(&now)),
