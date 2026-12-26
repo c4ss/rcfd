@@ -1,7 +1,8 @@
 # What follows if Claude runs the windows
 
-Research of 2026-12-24 for the maintainer, on the direction of [the scenes plan](studio-scenes-plan.md) (ADR 1532). Only the
-proof, F-1421 to F-1423, is agreed; everything else here is a proposal.
+Research of 2026-12-24 for the maintainer, on the direction of [the scenes plan](studio-scenes-plan.md) (ADR 1532). The
+maintainer agreed on 2026-12-26 to the proof, the limits of section 8 and the roadmap that follows from this page
+([ADR 1594](adr/1594-the-roadmap-after-the-windows-record.md)); everything else here is a proposal.
 
 How sure a statement is: **found** = a source or the code shows it; **opinion** = a source says it without measuring;
 **inferred** = my own conclusion. Numbers in square brackets lead to the sources at the end.
@@ -25,20 +26,20 @@ permissions and history must live in the engine and the project folder. Otherwis
 something different. *Why:* today the value under the mouse is worked out in the window (`FieldCanvas.tsx`) and the time lives
 in `TimePanel.tsx`, so no tool can give the same number or the same moment. *How sure:* found in the code; the conclusion is
 inferred. *Roadmap:* the proof already does this for scene, probe and clock. Undo of windows, permission and several clients
-follow (N7, N10, N14).
+follow (F-1462, F-1465, F-1469).
 
 **For whom.** `PRODUCT.md` names learners first. The change serves best the person who can say what they want but does not know
 the program. It serves a beginner less than it seems: people often do not know what a system can do, how to ask, or how to judge
 the answer [1]. Pupils who practised with an unrestricted chat model did 48 percent better in practice and 17 percent worse in
 the exam without it; a version that gave hints did not show the loss [2]. *How sure:* found, but for school mathematics;
 carrying it over to simulation is inferred. *Roadmap:* every window must be usable by hand, the engine must say what can be
-shown (N9), and assumptions must be visible (N6).
+shown (F-1464), and assumptions must be visible (F-1461).
 
 **The shell.** Views inside the client exist as an open extension, MCP Apps: a page in a closed frame, with text for clients
 without it [3]. The published list names Claude on the web and on the desktop, VS Code and others, but not Claude Code [4], and
 a large field does not fit in a message. In a browser the Studio would need a new way to its data, because the desktop program
 reads the files itself. *How sure:* found for the lists and the code, inferred for the conclusion; the lists change quickly.
-*Roadmap:* desktop first, exported pages kept, one scene as an MCP App last (N15), all from the same scene file.
+*Roadmap:* desktop first, exported pages kept, one scene as an MCP App last (F-1470), all from the same scene file.
 
 **What must work without a model.** Open a project, look around, replay, read values, stop a run, export, start a run from the
 command line, go back. A model can be missing, slow, changed or too expensive. Small local models are not a replacement yet: in
@@ -51,7 +52,7 @@ sure:* thin; larger local models were not covered. *Roadmap:* F-150 becomes a me
 about 20,000 tokens. The plan adds about 13. A vendor's own tests report that searching for tools instead of loading them all
 saves about 85 percent of the room and raises the share of right choices from 49 to 74 percent for one model and from 79.5 to
 88.1 for another [6]. Claude Code does this by default [7]; other clients may not. *How sure:* found, but measured by the
-vendor. *Roadmap:* a size limit and a test of finding (N8). New objects and views become values of an argument, not new tools.
+vendor. *Roadmap:* a size limit and a test of finding (F-1463). New objects and views become values of an argument, not new tools.
 
 **Good tools are not enough.** On 15 visualisation tasks general coding agents completed 96 to 100 percent. One with ready-made
 tools through MCP completed 51 percent, though with far less text. Agents that clicked through a program completed 27 to 40
@@ -61,12 +62,12 @@ refusals must say what works instead.
 
 **Each solver feature now has to deliver five things**: the case key, the tool that reaches it, the picture that suits it, the
 refusal that names an alternative, and one sentence on what the result means and does not mean. Without menus a feature that no
-tool names does not exist for the person. *How sure:* inferred. *Roadmap:* N9, built on the feature registry (F-1108, F-1111) so
+tool names does not exist for the person. *How sure:* inferred. *Roadmap:* F-1464, built on the feature registry (F-1108, F-1111) so
 that a solver item gains a few lines, not a second project.
 
 **The protocol moved.** The revision of 2026-07-28 has no session and no handshake; state is named by handles in arguments, and
 long tasks became an extension [9]. Our server repeats whatever version a client asks for, which the older rules do not allow
-either: it must answer with one it supports [10]. *How sure:* found. *Roadmap:* N4 soon; F-1035 rewritten.
+either: it must answer with one it supports [10]. *How sure:* found. *Roadmap:* F-1459 soon; F-1035 rewritten.
 
 ## 3. Trust
 
@@ -74,40 +75,40 @@ either: it must answer with one it supports [10]. *How sure:* found. *Roadmap:* 
 credit for the numbers on 6. With checks of the set-up, provenance and verification it was 17, at fewer steps [11]. A second
 study speaks of a gap between "runs" and "acceptable" [12], and in a third the best share of physically right results was 34
 percent [13]. *How sure:* found three times, with other software and partly older models; our own figure is unknown. *Roadmap:*
-this is the strongest finding. Every value carries its state (N1), the engine must catch planted mistakes (N5), and F-1126
+this is the strongest finding. Every value carries its state (F-1456), the engine must catch planted mistakes (F-1460), and F-1126
 counts runs that finished but were wrong. The runaway that still ends as "finished" (F-1340) should be closed first.
 
 **Explaining does not cure over-reliance.** In one study explanations raised acceptance whether the answer was right or wrong
 [14]. Making people think first reduced over-reliance, but they liked it least [15]. Saying "I'm not sure" reduced it without
 removing it [16]. Over 106 studies, person and machine together were on average worse than the better of the two alone, with
 losses in decisions and gains in creating things [17]. *How sure:* found, in other fields. *Roadmap:* show the few assumed
-values and what is not converged, instead of long explanations (N6). State uncertainty in the picture, not only in the chat.
+values and what is not converged, instead of long explanations (F-1461). State uncertainty in the picture, not only in the chat.
 
 **What a person confirms.** Too many questions get waved through: experienced users let an agent run without asking in over 40
 percent of sessions [18]. In a study with 48 people, 81 percent preferred a few well-placed checks to one at the end, and tasks
 took 13.5 percent less time [19]. *Conclusion (inferred):* ask only for a run above the budget, final deletion, overwriting a
 change the client has not read, and pictures or files that leave the machine. The engine must hold the gate. If the model asks
-"shall I?", that is politeness, not protection. *Roadmap:* N3, N7, N10.
+"shall I?", that is politeness, not protection. *Roadmap:* F-1458, F-1462, F-1465.
 
 **Shared control.** Studies of cockpits name three conditions for surprises: the machine acts without a direct order, people
 misunderstand how it works, and it shows too little of what it does and will do next [20]. The plan's rule "the hand wins at
 once" is right (found as a principle: easy to start and stop, a wrong guess must cost little [21]). It is not enough: the window
 must always say who holds camera, clock and selection, and what comes next. I found no study on this question for windows moved
-by a language model. *Roadmap:* in F-1423 for one client, N10 for several.
+by a language model. *Roadmap:* in F-1423 for one client, F-1465 for several.
 
 ## 4. Safety
 
 **Text in files can carry orders to the model.** Names of patches, solids and cases, log lines and headers of meshes reach the
 client through our tools. Private data, foreign text and a way out together are the dangerous mix [22]; one rule is to allow at
 most two of the three without a person [23]. Pictures can carry orders too [24]. There is no reliable cure. *How sure:* the
-mechanism is well supported; for simulation files it is inferred. *Roadmap:* foreign text marked as such (N2), project borders
-closed (F-1264, F-1265, F-1294), pictures only by permission (N7).
+mechanism is well supported; for simulation files it is inferred. *Roadmap:* foreign text marked as such (F-1457), project borders
+closed (F-1264, F-1265, F-1294), pictures only by permission (F-1462).
 
 **An agent can start too much.** The server has options for limits, but without them an ordinary run has none. *How sure:* found
-in the code. *Roadmap:* N3 now; for clusters (F-848) the same gate with the host in the question.
+in the code. *Roadmap:* F-1458 now; for clusters (F-848) the same gate with the host in the question.
 
 **Several clients.** Today one view file per project is overwritten by whoever comes last. The journal says who did what, which
-is a good base. *How sure:* found in the code. *Roadmap:* N10.
+is a good base. *How sure:* found in the code. *Roadmap:* F-1465.
 
 ## 5. Quality
 
@@ -124,7 +125,7 @@ approved the list (F-1239). This helps the backlog without weakening a test of a
 ## 6. Learning, access, clusters, documentation
 
 - **Access.** Blind and weak-sighted readers want structure, ways to move around and descriptions at several levels, not one
-  caption [27]. Text made by the engine serves them, the model and the export at once (N11). *Found with 13 readers.*
+  caption [27]. Text made by the engine serves them, the model and the export at once (F-1466). *Found with 13 readers.*
 - **Models read charts badly when these mislead**; tables help [28]. So a picture for the model never replaces the numbers. I found
   nothing on colour pictures of 3D fields. *Thin.*
 - **Clusters.** An agent has no reason to compute locally, so F-848 gains weight, but its run dialog falls away.
@@ -142,11 +143,11 @@ behaviour others decide. And the hand pages exist and are tested, while the repl
 What speaks for the direction nonetheless: pages nobody wants to maintain are expensive; the maintainer already works through
 Claude; and the plan is not "chat only", because camera, clock and selection stay in the hand. The case hits the end of hand
 set-up, not the windows. **My recommendation:** the case file and the command line stay as the full way without a model, and one
-value of a set-up can be changed in a window (part of N6). Remove the case editor last, and only on measured evidence.
+value of a set-up can be changed in a window (part of F-1461). Remove the case editor last, and only on measured evidence.
 
 ## 8. When to say it was wrong
 
-These limits are my proposal; none comes from a source. They should be fixed before the trial, which uses ten tasks, five known
+The maintainer agreed to these limits on 2026-12-26, before the trial; none comes from a source. The trial uses ten tasks, five known
 ones and five the maintainer brings, some done on the old pages as well.
 
 **Stop or turn back if one of these is true:**
@@ -168,7 +169,7 @@ should try three tasks each.
 
 ## 9. What it means for the roadmap
 
-Now: the proof; the guards that make sense anyway (N1 to N5, N8); the required check for pull requests; the fan on finer meshes
+Now: the proof; the guards that make sense anyway (F-1456 to F-1460, F-1463); the required check for pull requests; the fan on finer meshes
 and the coupled entry of the structural solver. After a yes: permission, assumptions, several clients, then comparison and
 structural pictures, then removal page by page (F-985). Ten items are retired, all of them built for hand navigation or parts
 that no longer exist.

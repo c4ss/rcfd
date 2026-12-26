@@ -4,14 +4,30 @@ This page is for you if you run the flow through one blade passage of a fan. It 
 with swirl, how to see from the monitors that a run cycles because of its outlet, and which results are not yet good enough to
 design from.
 
+> **Warning, 2026-12-26: most steady pressure rises on this page are not known until they are repeated.** `simplec` leaves out a part of
+> the flux at an outlet with a given pressure unless `solver.simplec_boundary_compensation = true` is set. In the one passage where it was
+> tried with air flowing back, the static rise was 18.7 in place of 21.4 Pa. **Small residuals do not show this error:** that run stood
+> still with residuals of 1e-11.
+>
+> * **Wrong:** 18.7 Pa, the small fan blowing into a room.
+> * **Not known, most in doubt, because air flows back through the outlet:** the short duct (15.6, 15.9 and 16.9 Pa), the wall jet (15.3 Pa),
+>   the 17.4 Pa behind "up to about 4 Pa lower", the jet along the hub and so how much the start decides, the points of the default fan near stall.
+> * **Not known, no air flowing back:** the filled duct (15.8, 22.2 and 25.6 Pa), the outlet 80 mm behind the frame (18.2 Pa) and the default
+>   fan (54.2 Pa total, 13.6 Pa static).
+> * **Not touched:** 21.0 Pa, one of the two values behind the 21 Pa of the fan that stands free (0.04 Pa difference).
+>
+> Set the key to true in a new case of this kind. Some runs break down with it, which is being looked into; then use `simple`. The whole list and the runs are in
+> [ADR 1579](adr/1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md), addendum 1.
+
 Everything here was measured on two 120 mm fans of the library, `ComputerFan::rom_reference()` (small hub, small flow) and
 `ComputerFan::default()`, steady, at 3000 rpm, with k-omega SST and, where nothing else is said, `upwind`. No measured data of either fan exist, so nothing here
 is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-of-the-computer-fan.md),
 [ADR 1397](adr/1397-f1324-registration-convection-scheme-of-the-computer-fan.md),
 [ADR 1402](adr/1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md),
 [ADR 1412](adr/1412-f1338-registration-the-small-fan-with-an-outlet-in-radial-equilibrium.md),
-[ADR 1427](adr/1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md) and
-[ADR 1501](adr/1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md).
+[ADR 1427](adr/1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md),
+[ADR 1501](adr/1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md) and
+[ADR 1554](adr/1554-f1431-registration-the-small-fan-in-time.md).
 
 ## Use `tvd_minmod`, not `upwind`
 
@@ -75,6 +91,10 @@ it was computed with the room as a second domain
 18.7 Pa, 3.1 Pa more than with the short duct, at the same torque. The last round between the two domains and a finer room each moved
 it by 0.2 Pa.
 
+**Do not use the 18.7 Pa: it is too low by an error of the solver** (the warning at the top). At the same pressure behind the fan `simple`,
+from two different starts, and `simplec` with the key all give **21.4 Pa**, with 1.4 in place of 11.7 percent of the air flowing back and 2.2
+percent more torque. The exchange with the room was not made again, so 21.4 Pa is not the new number either.
+
 That number holds if the air leaves the fan as a free jet. With the same flow out of the fan the room has a second flow: the jet turns
 outwards and runs along the wall that the fan sits in. Runs in time say when which one comes
 ([ADR 1465](adr/1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md)):
@@ -82,16 +102,18 @@ outwards and runs along the wall that the fan sits in. Runs in time say when whi
 | Fan | Jet | Static rise into the room |
 |---|---|---|
 | stands free | free, also after a disturbance | **about 21 Pa, up to about 4 Pa lower** (below) |
-| in a large plate, from still air | free | 18.7 Pa |
+| in a large plate, from still air | free | 18.7 Pa, too low (above) |
 | in a large plate, after a disturbance of 0.2 s | along the plate, and it stays there | 15.3 Pa |
 
-So use the free jet for a fan that stands free. For a fan in a large plate the static rise can be 3.5 Pa lower than the free jet says. Ten
+So use the free jet for a fan that stands free. For a fan in a large plate the static rise can be 3.5 Pa lower than the free jet says;
+both numbers of that difference were made without the key, and it was not computed again. Ten
 percent more or less swirl did not change the flow. A steady computation of a room behind a fan should say which of the two it found.
 
 For the fan that stands free, use 21 Pa at this volume flow and speed
 ([ADR 1548](adr/1548-f1427-registration-the-static-rise-of-a-fan-that-stands-free-in-time.md)). In time the pressure behind it does not
 stand still but wanders by up to 4 Pa within seconds, and the fan was computed against four of the pressures found: they give 17.4 to
-21.8 Pa. The 2.4 Pa above the 18.7 Pa of the fan in a plate come from computing the room in time, not from the missing plate.
+21.8 Pa. With the key the passage behind the 21 Pa changes by 0.04 Pa. The 2.4 Pa above the 18.7 Pa of the fan in a
+plate come from the error of the solver, not from the missing plate and not, as ADR 1548 said, from computing the room in time.
 Halving the time step does not make that movement: two runs from one state went the same way for 2 s. A steady computation of this room
 diverges with the default settings; that is the solver and not the air. With `solver.simplec_boundary_compensation = true` it comes to
 rest, with -2.5 Pa behind the fan, inside the range of the runs in time
@@ -116,6 +138,8 @@ In the small fan the place of this outlet moved the result:
 
 A figure read off this fan therefore depends by 2.6 Pa, 16 percent, on a choice that has nothing to do with the fan. Give the place
 of the outlet with the figure, and compare two fans only with the outlet at the same place.
+
+**An outlet through which air flows back sets the flow in front of it: move it away from the hub's wake, or model the room behind it.**
 
 The mesh moves it even more. With the short duct the static rise was 15.6, 15.9 and 21.2 Pa on meshes of 43 000, 122 000 and
 342 000 cells. The first two agree by chance: **two meshes that agree do not show that the number is right.** The run on the finest
@@ -154,6 +178,17 @@ one. All runs at 0.0184 m^3/s and 3000 rpm in the short duct:
 | 460 323 | `tvd_minmod` | the filled duct, two fields | fills the duct | swings, 20.5 to 24.2 Pa | no |
 | 460 323 | `tvd_minmod` | the jet | jet at the hub | swings, 13.8 to 16.2 Pa | no |
 
+**Both flows also stand in time.** The case on 138 168 cells was computed as a time-dependent flow from each of them, for 16 turns of the
+rotor ([ADR 1554](adr/1554-f1431-registration-the-small-fan-in-time.md)):
+
+| Start | Flow at the end | Static rise, mean and range | Torque | With half the time step |
+|---|---|---|---|---|
+| the filled duct | fills the duct, steady | 23.2 Pa, within 0.01 Pa | 3.13e-3 N m | the same flow, 23.2 Pa |
+| the jet | jet at the hub, swings every 3 ms | 16.7 Pa, 16.3 to 17.1 Pa | 3.15e-3 N m | the same flow, 16.8 Pa |
+
+So a run in time does not choose for you either: this case has no single pressure rise. Only one passage was computed, so nothing here
+shows what a full wheel does.
+
 **What a designer can take from this:**
 
 * **There is no design figure for the pressure rise of this fan.** With `tvd_minmod`, the scheme to use, the steady calculation on the
@@ -167,7 +202,8 @@ one. All runs at 0.0184 m^3/s and 3000 rpm in the short duct:
   35 mm for the jet, between a hub of 21.5 and a casing of 59 mm. Two designs with different flows there cannot be ranked by their
   pressure rise. Flow back through the outlet alone is not a safe mark: on the coarsest mesh the jet had none.
 
-Which flow a real fan of this kind has is not known; a run in time has to say it. The two flows of the jet in a free room (above) and
+Which flow a real fan of this kind has is not known. Both stand once they are there; which one the fan reaches when it starts up was not
+computed. The two flows of the jet in a free room (above) and
 the climb of the default fan with the mesh (below) are other findings. Whether they have a cause in common with this one was not
 examined.
 
@@ -175,6 +211,15 @@ examined.
 as `offset_seam_refinable` to 0.02 percent in the one fan and mesh tested. The two older values, `offset_seam` and
 `offset_seam_refinable`, are for repeating a recorded result ([Meshing](meshing.md),
 [ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)).
+
+### If you run a fan passage in time
+
+Set `solver.consistent_correctors.enabled = true`. Without it the small fan diverged within about one millisecond of flow time at every
+time step tried, 5e-5 to 2e-4 s, because the cells at the walls are thin. With it, `algorithm = "pimple"`, `time_scheme = "bdf2"`,
+`n_outer = 2`, `periodic_partner = "implicit"` and 1e-4 s (1.8 degrees of turn) ran without trouble; 2e-4 s with three outer iterations
+and 5e-4 s gave jumps in the torque. On 138 168 cells one turn of the rotor took about 20 to 25 minutes on a hosted runner with 4 threads.
+
+A run in time with `radial_equilibrium_outlet` writes no restart file yet, so it has to finish in one go.
 
 ### The warning RP106
 
