@@ -226,3 +226,5 @@ That line stood for a statement about `solver.component_diagonal`: the key does 
 By the code the key is not read there: the VOF solver takes `multiphase.component_diagonal`, and `symmetry_sink` returns nothing for its engine. `multiphase.component_diagonal = "averaged"` is another key and stays refused beside a symmetry patch (D3, row L).
 
 If K3 fails, the key acts and the case needs a warning or a refusal; the limit is not changed.
+
+The maintainer allowed the edit of `k3_where_the_key_does_not_act` on 2026-12-26 at 23:34 UTC: its loop starts at the second condition, and the other three are still refused.
