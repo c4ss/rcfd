@@ -98,6 +98,15 @@ fn key(rel: &str) -> String {
     }
 }
 
+/// A value for the person's eyes: at most 60 characters.
+fn brief(v: &Value) -> String {
+    let text = v.to_string();
+    match text.char_indices().nth(60) {
+        Some((at, _)) => format!("{}...", &text[..at]),
+        None => text,
+    }
+}
+
 /// The document of the TOML or JSON file `rel` with the text `bytes`.
 fn doc_of(rel: &str, bytes: &[u8]) -> Option<Value> {
     let text = std::str::from_utf8(bytes).ok()?;
@@ -324,7 +333,7 @@ impl Workspace {
                 let hit = |c: &&Value| unread.holds(c["path"].as_str().unwrap_or_default(), doc.as_ref());
                 let say = |c: &Value| {
                     let path = c["path"].as_str().unwrap_or_default();
-                    format!("{path} from {} to {}", c["old"], c["new"])
+                    format!("{path} from {} to {}", brief(&c["old"]), brief(&c["new"]))
                 };
                 let v: Vec<String> = list.iter().filter(hit).map(say).collect();
                 (!v.is_empty()).then_some(v)
