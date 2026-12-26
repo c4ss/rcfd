@@ -3758,7 +3758,7 @@ What a cell at a periodic seam takes from its partner across the seam, in the tr
 
 | Value | Meaning |
 | --- | --- |
-| `"lagged"` (default) | the rotated velocity of a rotationally periodic partner, and k and omega of any periodic partner, come from the last iterate, so the seam is one outer iteration behind the internal faces |
+| `"lagged"` (default) | the rotated velocity of a rotationally periodic partner, and k and omega of any periodic partner, come from the last iterate, so the seam is one outer iteration behind the internal faces. With both values that is so for the temperature and scalars, unless [`periodic_scheme = "internal"`](#scheme-on-periodic-faces-solverperiodic_scheme-f-1411-adr-1544) |
 | `"implicit"` | they are unknowns of the same solve: the velocity as in ADR 0664 and, with `turbulence.model = "k_omega_sst"`, k and omega as in ADR 1302 |
 
 The velocity of a translational partner is implicit with both values (ADR 0046). Use `"implicit"` on a sector with few outer
@@ -3815,7 +3815,7 @@ shows in the flow ([ADR 1544](adr/1544-f1411-registration-a-key-for-the-scheme-a
 | Value | Meaning |
 | --- | --- |
 | `"central"` (default) | as described above |
-| `"internal"` | the momentum convection, its gradients and the non-orthogonal correction of momentum and pressure are those of a face inside the mesh |
+| `"internal"` | the momentum convection, its gradients and the non-orthogonal correction of momentum and pressure are those of a face inside the mesh; so are those of the quantities below |
 
 ```toml
 [solver]
@@ -3844,8 +3844,20 @@ periodic_ddt_correction = true
 * **Limited schemes** (`tvd_*`, `high_resolution` and the like, and `linear_upwind_limiter`) limit each velocity component by itself. On a
   rotational pair the seam then stays visible unless the pitch is 90 or 180 degrees about a coordinate axis; the full annulus is not
   periodic with them either (ADR 1394).
-* **What it does not change.** Turbulence quantities, temperature and scalars at the seam.
-* **What it sets.** The library's `coupled_non_orth` and `coupled_convection`.
+* **Quantities the flow carries** ([ADR 1562](adr/1562-f1433-registration-the-scheme-at-periodic-faces-for-transported-scalars.md)).
+
+  | Quantity | At periodic faces with `"internal"` |
+  | --- | --- |
+  | temperature, scalars, species | the scheme's own value, the gradient and the non-orthogonal part of a face inside the mesh; the partner's value is an unknown of the same solve, whatever `periodic_partner` says |
+  | k and omega of `k_omega_sst` | the same scheme, gradient and non-orthogonal part where `turbulence.convection` uses a gradient (its default `"upwind"` does not and needs nothing). Set `periodic_partner = "implicit"` for the partner's new value and `turbulence.periodic_seam.diffusivity = "pair"` for one diffusivity on both sides |
+  | k and epsilon of `k_epsilon`, k and omega of `k_omega_wilcox`, `nuTilda` of `spalart_allmaras`, the stresses and epsilon of `rsm`, the quantities of a plugin model | **unchanged**: the central value and the partner of the last iterate |
+
+  With these settings a channel flow started half a box further, and a 60 degree sector against the full annulus, differ by less than 1e-11
+  of each quantity's range, and by 0.001 to 0.04 with `"central"`. For k and omega take
+  `turbulence.convection = "tvd_van_leer"`: with `"linear_upwind"`, which has no limiter, omega ran away beside a wall in the full annulus
+  too. The warning `SV309` names the schemes without a limiter, `"quick"` among them.
+* **What it sets.** The library's `coupled_non_orth` and `coupled_convection`, the option `periodic_scheme` of the k-omega SST model, and
+  `coupled` of the temperature and scalar transport.
 * **Refused, at the key,** where nothing reads it: steady algorithms, `time_advance = "fractional_step"`, `frozen_flow`, variable density,
   VOF, `[mesh.overset]`, `gradient_equations.momentum` or `.pressure`, `"upwind"`, `"central"` or `"blended"` with
   `non_orthogonal_correctors = 0`, **a mesh without a periodic pair**, and every moving mesh: `[dynamic_mesh]`, and `[mesh.sliding]`, where

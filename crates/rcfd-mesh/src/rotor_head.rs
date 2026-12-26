@@ -15,6 +15,7 @@ use crate::mesh::{BoundarySpec, Mesh, PatchKind};
 use crate::surface::{diagnose, DiagOptions, TriSurface};
 use rcfd_core::vec3::Vec3;
 use std::f64::consts::TAU;
+use std::ops::Range;
 
 /// The chord fraction the passage mesher cuts off at each end of a section; a head's sections are longer by it.
 const CUT: f64 = 0.2;
@@ -409,6 +410,15 @@ fn polar(r: f64, theta: f64, z: f64) -> Vec3 {
     [r * theta.cos(), r * theta.sin(), z]
 }
 
+/// `p` of the first copy at its place in copy `copy`.
+fn turned(p: Vec3, copy: usize, pitch: f64) -> Vec3 {
+    if copy == 0 {
+        return p;
+    }
+    let (sin, cos) = (copy as f64 * pitch).sin_cos();
+    [cos * p[0] - sin * p[1], sin * p[0] + cos * p[1], p[2]]
+}
+
 /// The nodes of one passage of the rotor block, node `i + (n_i + 1)(j + (n_j + 1) k)`, and the radii of its layers.
 fn rotor_nodes(spec: &HeadSpec, s: &SectorMesh, pitch: f64) -> (Vec<Vec3>, Vec<f64>) {
     let layer = (s.n_i + 1) * (s.n_j + 1);
@@ -506,16 +516,12 @@ impl Parts {
             for j in 0..columns {
                 // the last column of a passage is the far seam of its last copy
                 let copy = (j / nj).min(b.copies - 1);
-                let (sin, cos) = (copy as f64 * b.pitch).sin_cos();
                 for i in 0..=ni {
                     let slot = &mut id[node(i, j, k)];
                     if *slot == 0 {
                         *slot = self.points.len();
                         let p = b.nodes[i + (ni + 1) * ((j - copy * nj) + (nj + 1) * k)];
-                        self.points.push(match copy {
-                            0 => p,
-                            _ => [cos * p[0] - sin * p[1], sin * p[0] + cos * p[1], p[2]],
-                        });
+                        self.points.push(turned(p, copy, b.pitch));
                     }
                 }
             }
@@ -552,19 +558,80 @@ impl Parts {
     }
 }
 
-/// The mesh of the head (ADR 1489 D7) and its quality, or every problem at the name of its parameter.
-pub fn build(spec: &HeadSpec) -> Result<(Mesh, QualitySummary), Vec<FanError>> {
+/// The cells of one passage that are the blade: along `z` and around.
+fn blade_cells(spec: &HeadSpec) -> (Range<usize>, Range<usize>) {
+    (
+        spec.n_up..spec.n_up + spec.n_chord,
+        spec.n_side..spec.n_side + spec.n_mid,
+    )
+}
+
+/// The passage of a head, whose parameters and blade surface are checked first.
+fn passage(spec: &HeadSpec) -> Result<SectorMesh, Vec<FanError>> {
     let e = spec.check();
     if !e.is_empty() {
         return Err(e);
     }
     let stations = spec.stations();
     check_closed(&plate_surface(&stations)).map_err(|m| vec![bad("thickness", m)])?;
-    let sector = build_plate_sector_mesh(&spec.fan(&stations), &spec.sector_spec()).map_err(|e| {
+    build_plate_sector_mesh(&spec.fan(&stations), &spec.sector_spec()).map_err(|e| {
         e.into_iter()
             .map(|e| FanError::new(parameter(&e.path), e.message))
-            .collect::<Vec<_>>()
-    })?;
+            .collect()
+    })
+}
+
+/// The blades of a head as hexahedra (F-1083, ADR 1564): the cells [`build`] leaves out, on the same nodes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Blades {
+    /// The nodes, blade after blade; within a blade node `i + (n_chord + 1)(j + (n_mid + 1) k)`.
+    pub nodes: Vec<Vec3>,
+    /// The number of blades.
+    pub count: usize,
+    /// Cells of one blade along `z`, around and in radius.
+    pub n: [usize; 3],
+}
+
+impl Blades {
+    /// The number of nodes of one blade.
+    pub fn nodes_per_blade(&self) -> usize {
+        self.n.iter().map(|n| n + 1).product()
+    }
+
+    /// Node `(i, j, k)` of blade `b`, both counted from 0.
+    pub fn node(&self, b: usize, [i, j, k]: [usize; 3]) -> usize {
+        b * self.nodes_per_blade() + i + (self.n[0] + 1) * (j + (self.n[1] + 1) * k)
+    }
+}
+
+/// The blades of the head [`build`] makes from the same parameters, or every problem at the name of its parameter. The
+/// limits on the flow mesh's quality are not applied.
+pub fn blades(spec: &HeadSpec) -> Result<Blades, Vec<FanError>> {
+    let sector = passage(spec)?;
+    let (chord, band) = blade_cells(spec);
+    let count = if spec.passage { 1 } else { spec.n_blades };
+    let pitch = TAU / spec.n_blades.max(2) as f64;
+    let mut nodes = Vec::new();
+    for copy in 0..count {
+        for k in 0..=spec.n_span {
+            for j in band.start..=band.end {
+                for i in chord.start..=chord.end {
+                    let p = sector.grid[i + (sector.n_i + 1) * (j + (sector.n_j + 1) * k)];
+                    nodes.push(turned(p, copy, pitch));
+                }
+            }
+        }
+    }
+    Ok(Blades {
+        nodes,
+        count,
+        n: [spec.n_chord, spec.n_mid, spec.n_span],
+    })
+}
+
+/// The mesh of the head (ADR 1489 D7) and its quality, or every problem at the name of its parameter.
+pub fn build(spec: &HeadSpec) -> Result<(Mesh, QualitySummary), Vec<FanError>> {
+    let sector = passage(spec)?;
     let passages = spec.n_blades.max(2);
     let pitch = TAU / passages as f64;
     let copies = if spec.passage { 1 } else { passages };
@@ -580,10 +647,7 @@ pub fn build(spec: &HeadSpec) -> Result<(Mesh, QualitySummary), Vec<FanError>> {
         pitch,
         closed: !spec.passage,
     };
-    let (chord, band) = (
-        spec.n_up..spec.n_up + spec.n_chord,
-        spec.n_side..spec.n_side + spec.n_mid,
-    );
+    let (chord, band) = blade_cells(spec);
     parts.add(&rotor, [2, 4], |copy, i, j, k| {
         copy < spec.n_blades && k < spec.n_span && chord.contains(&i) && band.contains(&j)
     });
