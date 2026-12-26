@@ -164,8 +164,11 @@ impl Runner {
     }
 }
 
-/// The channel of ADR 1415, whose turbulence runs away at iteration 3.
-const CHANNEL: &str = r#"[mesh]
+/// The channel of ADR 1415, whose turbulence runs away at iteration 3 with `linear_upwind`. That scheme is warned of (SV309),
+/// so it is a key here and this text is a template, as in `turbulence_runaway_said_f1340.rs`.
+fn channel(scheme: &str) -> String {
+    format!(
+        r#"[mesh]
 generator = "box_2d"
 nx = 160
 ny = 64
@@ -200,10 +203,12 @@ tolerance_u = 1e-9
 tolerance_p = 1e-9
 [turbulence]
 model = "k_omega_sst"
-convection = "linear_upwind"
+convection = "{scheme}"
 [output]
 store_interval = 10
-"#;
+"#
+    )
+}
 
 /// The cavity as a flow in time.
 fn in_time(n: usize, dt: &str, end: &str, every: &str) -> String {
@@ -248,7 +253,7 @@ fn v1_every_tool_says_what_became_of_each_run() {
     let dir = common::project("f1456");
     let put = |name: &str, text: String| std::fs::write(dir.join(format!("cases/{name}.toml")), text).unwrap();
     let annulus = include_str!("../../rcfd-api/tests/turbulence_runaway_said_f1340/annulus.in");
-    put("channel", CHANNEL.into());
+    put("channel", channel("linear_upwind"));
     put(
         "annulus",
         annulus.replace("@SCHEME@", "linear_upwind") + "[output]\nstore_interval = 10\n",

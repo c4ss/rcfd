@@ -169,3 +169,14 @@ the last fifth. Both are `own_rule_met`: the state alone does not tell them apar
 
 > F-1456: done, ADR 1595, once the edit of `project_runs_w48f.rs` is approved and in. 13 tools say what became of the run whose value they give; a window marks a run that is not at the end its case asked for.
 > New: evaluations of a study (`design_*`) and pages written by `export_view` carry values of runs without the state.
+
+## Addendum 2 (2026-12-26): a warned setting in the text of A1
+
+The first checks of the pull request (run 51959075184, Windows) found a second red test: `rules_w19c::e2_no_error_level_false_positives_and_warnings_are_only_sv103`
+reads the case texts of all test sources and allows only the warnings SV101 and SV103. The channel of A1 has `turbulence.convection = "linear_upwind"`,
+of which SV309 warns. A1 needs that scheme, because it is what makes the run run away. So the case that runs is unchanged, and
+its text in `value_state_f1456.rs` is now a template with the scheme as a key, as in `turbulence_runaway_said_f1340.rs`; `rules_w19c.rs` is not touched. No
+limit and no run is changed. This is a second miss of V7 in the first form of the change. The Linux run of addendum 1 did not have that test,
+because it is not one of `rcfd-mcp`.
+
+**V9 on Windows:** met, in the Studio job of the same run (1166 passed, 28 skipped, none failed).
