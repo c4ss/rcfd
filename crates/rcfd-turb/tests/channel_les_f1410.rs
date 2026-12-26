@@ -572,8 +572,8 @@ fn h2_which_change_moves_the_friction_velocity() {
 
 /// ADR 1574 amendment 1, B2: 500 steps more of run B; the momentum balance of a stretch of the channel with the solver's fluxes.
 #[test]
-#[ignore = "heavy, ADR 1574 amendment 1: 500 steps on the full mesh from the last state of run B (CHANNEL_DIR)"]
-fn b2_the_wall_shear_balances_the_fluxes_of_the_solver() {
+#[ignore = "known miss, ADR 1574 B2: 1.016 against 1 within 0.01; heavy, 500 steps on the full mesh from the last state of run B (CHANNEL_DIR)"]
+fn b2_the_wall_shear_balances_the_fluxes_of_the_solver_known_miss() {
     let dir = PathBuf::from(std::env::var("CHANNEL_DIR").expect("CHANNEL_DIR"));
     let mut c = build(&B, [1, 1, 1]);
     let mut s = Sums::new(&c, B.n, B.lx, FIRST, 6000, BLOCK);

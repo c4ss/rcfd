@@ -104,3 +104,64 @@ The mesh in y, the time step, the domain width (pi/2, one or two streak spacings
 | B2 | A4 | B goes on for 500 steps from its last state (6000). Balance of the cells between the face planes x = 57 and 103 columns, with the solver's own numbers: the momentum `sum phi_f u_f` and the pressure `sum p_f S_f` through the two planes (both with the mean of the two cells of a face) and the change of `sum V u` over the 500 steps, against the sum of the measured wall shear times the area | within 1 percent | first principles: what the discrete equations conserve; left out are the viscous normal stresses and the splitting error of a step | 0.3 percent | 3 | validation |
 
 If B2 holds, the measured wall shear is the force the solver's flow feels, the miss of B1 lies in how B1 was built, and the comparison H2 can be read as it stands. B1 stays missed and the item stays partial. If B2 misses, the comparison stays without a verdict. One run, no repetition.
+
+## Addendum 1 (2026-12-26): results. Four changes move the friction velocity, but the wall shear is not vouched for: no verdict
+
+Runs: 51880244437 (the five runs, 11 jobs, 22.2 job hours), 51977854316 (H2, H3, B1, V1), 51979958406 (B2), all on Windows.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| H1 | `>= 3000` steps each | 6000 each, none diverged | yes |
+| H2 | a verdict | numbers below; the verdict is withheld by the decision rule | **no** |
+| H3 | given | below | yes |
+| B1 | 1 within 0.02 | 0.942 | **no** |
+| B2 | 1 within 0.01 | 1.016 | **no** |
+| V1 | reported | below | - |
+| R1, S1, S2, C1 | as registered | passed at the start of every one of the jobs | yes |
+| Q | pass | see the pull request | |
+
+**The base is the run of ADR 1496, bit for bit as far as printed**: the same four block values (0.96465, 0.98574, 0.94865, 0.96317) at its column, the same maxima at the same steps.
+
+### The friction velocity along the channel (steps 1001 to 6000)
+
+| x | 1.7 | 4.8 | 8.0 | 11.1 | 12.7 | 15.8 | 18.9 | 22.1 | 25.2 | 28.4 | 31.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B | 0.996 | 0.949 | 0.940 | 0.952 | 0.960 | 0.971 | 0.983 | 0.993 | - | - | - |
+| L | 0.996 | 0.949 | 0.940 | 0.951 | 0.960 | 0.973 | 0.986 | 0.994 | 0.994 | 0.994 | 0.993 |
+
+The friction velocity falls behind the inlet, is lowest at x = 8, and is level only from x = 22 on. The station at 12.7 lies in the developing part; ADR 1183 had taken 10 half heights to be enough.
+
+### The comparison, as measured
+
+Longest integral time 0.234, so blocks of 500 steps, ten for each run.
+
+| Run | Friction velocity | Deviation of the blocks | Minus B | Limit | More than the scatter | Largest deviation from the log law | Largest Courant number | Largest speed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B | 0.9594 | 0.0123 | - | - | - | 0.092 | 1.98 | 25.7 |
+| S, WALE constant 0.5 | 0.9236 | 0.0119 | -0.0358 | 0.0156 | yes | 0.146 | 1.95 | 25.3 |
+| L, second station (x = 25.2) | 0.9939 | 0.0105 | +0.0346 | 0.0148 | yes | not evaluated there | 1.98 | 27.1 |
+| I, inflow three times slower | 0.9891 | 0.0119 | +0.0297 | 0.0157 | yes | 0.048 | 2.21 | 26.0 |
+| M, mesh finer by 1.5 in x and z | 0.9863 | 0.0119 | +0.0269 | 0.0156 | yes | 0.057 | 2.59 | 25.3 |
+| L, first station (outlet further away) | 0.9596 | 0.0118 | +0.0002 | 0.0156 | no | 0.091 | | |
+
+If the balance had held, this would have been said: four changes move the friction velocity and their sizes (2.7 to 3.6 percent) cannot be ranked against each other; three move it up towards 0.989, the length, the inflow and the mesh; the larger constant moves it away. The program's own line on the two largest compares them with their signs (-0.0703), not their sizes; by size S and L differ by 0.0013.
+
+My guess before the runs, the mesh, is not borne out as the one cause.
+
+### Why there is no verdict
+
+B1 compared one odd and one even column, and the mean velocity alternates from column to column (amendment 1). That was a fault of the check. B2 has no such fault and still misses: over 2.5 time units the solver's fluxes give 1.6 percent more force than the measured wall shear (momentum 4.600, pressure 21.770, stored -0.306, wall 26.254). In the friction velocity that is 0.8 percent, less than each of the four differences, and it would have to differ from run to run to change them. That is an argument, not the registered check. Not looked into: the convecting flux of the predictor against the corrected one, the older levels of BDF2 at the ends of the 500 steps, the splitting error at Courant numbers of 2.
+
+**By clause.** A1 met. A2 met. A3 met: four changes, five comparisons. A4 not met: withheld. A5 met.
+
+**Not shown.** What a longer channel does to the log law at its second station. Whether the changes add up. Where the alternation in x comes from; it grows towards the outlet.
+
+Size, actual: partial; 0 further registrations, 1 amendment; 5 runs, 1 comparison, 1 balance; 0 questions; bytes read as in the brief
+
+### For the lead: roadmap entries
+
+> ADR 1574, 2026-12-26, partial: five runs of 6000 steps of the channel LES of ADR 1496 (base, WALE constant, mesh, length, inflow time scale), none diverged; the friction velocity along the channel is given: in the base it falls to 0.940 at x = 8 and climbs to 0.994 at x = 25 in the longer channel, so the station at 12.7 lies in the developing part. Four changes moved it by more than the scatter, but the registered balance of the wall shear missed, so no verdict is given.
+
+> Gap: The comparison has no verdict: the momentum balance that was to vouch for the wall shear missed twice (B1 0.942 within 2 percent; B2, with the solver's own fluxes, 1.016 within 1 percent). Missing: where that 1.6 percent goes. Measured meanwhile, without a verdict: a station twice as far from the inlet +3.5 percent, WALE constant 0.5 -3.6, slower inflow +3.0, finer mesh in x and z +2.7, outlet 0.0; seen from 1.6 percent on.
+
+> New item, deps F-1410: The momentum balance of the channel LES closes with the solver's own terms. Acceptance: Every limit not stated here is registered in the ADR before the run. In a run of the channel LES of ADR 1574 the momentum balance between two planes is closed within 0.5 percent of the wall shear, with every term the discrete step has (the convecting flux of the predictor, the older levels of BDF2, the correctors), or the term that is left open is named with its size. It is said whether the velocity that alternates from cell to cell in x (0.005 around 15.5, more towards the outlet) comes from the outlet. Then the comparison of ADR 1574 is given its verdict or is withdrawn.
