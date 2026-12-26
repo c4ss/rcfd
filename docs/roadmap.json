@@ -15069,8 +15069,8 @@
     ],
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1539: in the sector of ADR 0117 with solid-body rotation in an mrf zone (test g5 of revolved_sector_w45b.rs) the momentum residual with solver.simplec_wall_compensation stands at 3e-7 to 6e-7 from iteration 500 to 6000, where the default reaches 1e-10 after 349 iterations; simple stalls in the full annulus at 1e-8. The cause is found and named. Then the sector reaches 1e-10 with the key, or it is shown why it cannot. After that the default of the key is put to the maintainer again with the list of ADR 1539. Defaults keep their bits.",
-    "gap": "The acceptance is met. Partial only by the registered rule of ADR 1565: row F3 asks that every shipped case stops where it stopped, and the packed bed stops after 14 iterations instead of 16 with the new norm, its velocity right to 4.5e-9. Open: the maintainer's word on the default of solver.simplec_wall_compensation, with balance as the norm where it acts.",
-    "note": "ADR 1560, 2026-12-25, partial: the stall is the norm, not the flow. The reference norm divides each velocity component by its own size, and the axial one is almost zero in this sector (1.4e-6 beside 38 m/s): rounding noise stands at 2e-7, while x and y are below 1e-13. With the existing solver.residual_norm = scaled, which changes no bit of the flow, the sector with the key reaches 1e-10 after 232 iterations. The default reaches 1e-10 only because its false axial flow, 2000 times larger, is in the denominator. No solver code changes. The default of the key is put to the maintainer again. ADR 1565, 2026-12-25, partial: solver.residual_norm = balance is the reference norm in which an imbalance below 1e-12 of the balancing terms counts as zero. The five cases at rest that never converged with the wall key converge on the right flow, the rotating sector stops 7.7e-10 from simple at 1e-10 (row T3 of ADR 1560 missed that with scaled), and a flow driven by 1e-6 of the force beside it is not called converged early. The shipped cases stop where they stopped, except the packed bed, two iterations earlier."
+    "gap": "The acceptance is met. Partial only by the registered rule of ADR 1565 (row F3: the packed bed stops after 14 iterations instead of 16 with the norm balance). Open: the default of solver.simplec_wall_compensation, prepared for the maintainer.",
+    "note": "ADR 1560, 2026-12-25, partial: the stall is the norm, not the flow. The reference norm divides each velocity component by its own size, and the axial one is almost zero in this sector (1.4e-6 beside 38 m/s): rounding noise stands at 2e-7, while x and y are below 1e-13. With the existing solver.residual_norm = scaled, which changes no bit of the flow, the sector with the key reaches 1e-10 after 232 iterations. The default reaches 1e-10 only because its false axial flow, 2000 times larger, is in the denominator. No solver code changes. The default of the key is put to the maintainer again. ADR 1565, 2026-12-25, partial: solver.residual_norm = balance is the reference norm in which an imbalance below 1e-12 of the balancing terms counts as zero. The five cases at rest that never converged with the wall key converge on the right flow, the rotating sector stops 7.7e-10 from simple at 1e-10 (row T3 of ADR 1560 missed that with scaled), and a flow driven by 1e-6 of the force beside it is not called converged early. The shipped cases stop where they stopped, except the packed bed, two iterations earlier. ADR 1572, 2026-12-26, partial: the cells beside the inlet of the packed bed are a fault, not the norm. A channel that is porous from its inlet on must have plug flow; the first cell is 46 % low with simplec, 43 % with simple and 48 % with piso at K h / U = 25, on any mesh, because the pressure gradient at a face of prescribed velocity is set to zero and leaves out the resistance. With the gradient -K u_n there simple is exact to 2.4e-12. The cells at the edge of a porous zone inside the channel have a second fault. No solver code changes."
   },
   {
     "id": "F-1429",
@@ -15199,8 +15199,10 @@
       "F-444",
       "F-1052"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. A flow case with the table [cosim] accepts a rotating frame of constant speed, and rcfd_api::aerodamp_case sets its speed from the rotation speed of the operating point. Checks: a body turning in fluid at rest gives, in the rotating frame, the wall forces of the same flow computed in the frame at rest within a registered limit; the steady flow of the case run without [cosim] and the base state of the driver agree within a registered limit; a checkpoint and restore returns the same bits; at speed 0 the results keep the bits of the case without the frame. Without the frame every case keeps its bits."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A flow case with the table [cosim] accepts a rotating frame of constant speed, and rcfd_api::aerodamp_case sets its speed from the rotation speed of the operating point. Checks: a body turning in fluid at rest gives, in the rotating frame, the wall forces of the same flow computed in the frame at rest within a registered limit; the steady flow of the case run without [cosim] and the base state of the driver agree within a registered limit; a checkpoint and restore returns the same bits; at speed 0 the results keep the bits of the case without the frame. Without the frame every case keeps its bits.",
+    "gap": "The acceptance is met by row R4 (0.38 % and 0.11 %, limits 1 % and 0.5 %). Partial because the registered row R2 was missed, 1.95 % against 1 %, by a set-up without a non-orthogonal corrector on a skewed mesh, and was replaced by amendment 5. Not shown: a turbulence model with [cosim], a changing speed, a fan.",
+    "note": "ADR 1575, 2026-12-26, partial: a flow case with [cosim] takes one rotating_frame over the whole mesh at constant speed, and the damping driver sets it from the operating point; forces in the frame equal those in the laboratory within 0.4 % (64 x 16) and 0.11 % (128 x 32), a vibrating box in the frame has the exact force to 1e-12, and at speed 0 every bit stays; the driver extrapolates over two time steps and reports the share of the step."
   },
   {
     "id": "F-1441",
@@ -15214,6 +15216,18 @@
     "acceptance": "Every limit not stated here is registered in the ADR before the run. For piso and pimple with symmetry_coupling = \"lagged\" a set-up warning names every symmetry or slip patch with faces off the axes, its tilt and the estimated lag of ADR 1573, in one message with SV308, and offers symmetry_coupling = \"implicit\". It fires on T0 of ADR 1262 with an estimate within a factor of 3 of the measured 7.3e-3, and is silent on G0, with the key, and on every shipped case. The existing tests that record warnings of such a case are named before any edit."
   },
   {
+    "id": "F-1442",
+    "title": "The nearest-wall search of a moving mesh with a tree, bit for bit",
+    "phase": 9,
+    "deps": [
+      "F-1046"
+    ],
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The nearest-wall search of a moving mesh no longer compares every cell with every wall triangle, gives the same bits as today in every case, and is measured to be faster on a sliding SST case, in a draft pull request with green hosted checks.",
+    "note": "ADR 1578, 2026-12-26, partial: a tree picks the few wall triangles that can be the nearest and the old loop runs over those in their order; equal bits on random, degenerate and sliding sets on Windows and Linux. A sliding SST disc of 10 899 cells runs 1.83 times as fast (ratio 0.548, registered limit 0.5 missed), an annulus 1.40 times; the wall distance was 46 % and 31 % of a step.",
+    "gap": "The registered time ratio of 0.5 is missed (0.548; 0.535 was the least possible, since the wall distance was 46 % of a step). No test shows that the order of the candidates or the separate handling of slivers is needed: the planted faults that remove them change no bit."
+  },
+  {
     "id": "F-1443",
     "title": "Say early that a steady open room swings, and name the key that cures it",
     "phase": 1,
@@ -15223,5 +15237,46 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The watch of ADR 1421 sees the growing pressure swing of a steady simplec case on a mesh without steep faces, and is silent. With a boundary whose pressure the program sets (opening, pressure_outlet, vent, fixed pressure) and solver.simplec_boundary_compensation false it gives a warning that names this key. On body/s1 of ADR 1548 it speaks before iteration 3100, on the box of 400 cells of ADR 1570 before the run breaks. It is silent on the same cases with the key, and on at least ten shipped or tested steady cases that come to rest. On steep faces the notice keeps its words. No result, default or recorded number changes."
+  },
+  {
+    "id": "F-1444",
+    "title": "The pressure gradient at an inlet into a porous zone holds the resistance",
+    "phase": 9,
+    "deps": [
+      "F-1428"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1572: at a face of prescribed velocity beside a cell with a resistance K the pressure gradient is set to zero, and the first cell is low by about (P/2)/(1+P), P = K h / U. With an opt-in key a channel that is porous from its inlet on has the exact plug flow in every cell to 1e-6 with simple, simplec, piso and pimple, and the pressure drop read at the inlet face is right too. Quadratic and direction-dependent resistance and an oblique inlet are included or refused by name. Without the key every case keeps its bits."
+  },
+  {
+    "id": "F-1445",
+    "title": "The cells at the edge of a porous zone inside a channel",
+    "phase": 9,
+    "deps": [
+      "F-1428"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1572: in a channel with a porous zone that begins and ends inside it, K h / U = 25, the two cells at the entry have 1.44 and 0.57 of the velocity and those at the exit 0.56 and 1.27, and the pressure drop of the zone is 4.3 % low, where plug flow is exact. The cause is named and shown by a control that removes only it. Then an opt-in repair brings every cell to 1e-6 of the plug flow, or it is shown why it cannot. Defaults keep their bits."
+  },
+  {
+    "id": "F-1446",
+    "title": "Why a duct with a resistance outlet blows up with simplec_boundary_compensation",
+    "phase": 9,
+    "deps": [
+      "F-1428"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1572, amendment 2: with solver.simplec_boundary_compensation = true the duct of z3_network_outlet_follows_the_lumped_resistance (lumped.rs) no longer settles in 6000 iterations, and that of the two z3 tests of duct_diagnosis.rs, which settle today, ends with an error of 4e43 in the flow rate. The cause is named and shown by a control that removes only it. The list of the tests, records and shipped cases that the key would move as a default is completed, each by name; 21 tests in 15 files are known, 6 files ran out of time and 32 were not run. No default changes."
+  },
+  {
+    "id": "F-1447",
+    "title": "The wall shear of a wall that moves along itself, on skewed wall cells",
+    "phase": 9,
+    "deps": [
+      "F-1246",
+      "F-1440"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The one-sided velocity gradient at a wall takes the offset of the cell centre from the face normal into account, opt-in, in the force and, where it is missing there too, in the momentum equation. Checks: a velocity linear in the position gives the exact traction on a skewed wall cell within 1e-10; check R2 of ADR 1575 with one non-orthogonal corrector and the smoothed mesh meets 1e-2; without the option every bit stays."
   }
 ]
