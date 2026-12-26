@@ -2265,6 +2265,7 @@ impl Simulation {
             s.alpha_p = get_f(case, "solver.alpha_p");
             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;
             s.simplec_non_orth_compensation = get_b(case, "solver.simplec_non_orthogonal_compensation");
+            s.resistance_at_inlets = crate::porous_inlet::on(case);
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
             match get_s(case, "solver.h_operator").as_str() {
                 "from_solution" => s.h_from_solution = true,
@@ -2377,6 +2378,7 @@ impl Simulation {
             s.time_scheme = solver_time_scheme(case);
             // ADR 1573: symmetry planes and slip walls at any angle
             s.implicit_symmetry = crate::symmetry_opt::implicit(case);
+            s.resistance_at_inlets = crate::porous_inlet::on(case);
             // ADR 0156: the adaptive corrector count (validated with the other engines below)
             let adaptive = get_s(case, "solver.corrector_control") == "adaptive";
             if adaptive {
@@ -3740,20 +3742,13 @@ impl Simulation {
                 );
             }
         }
-        if let Engine::Steady(s) = &self.engine {
-            // ADR 0105 D1: SIMPLEC without the boundary compensation on a fixed-pressure or periodic boundary (ADR 0102)
-            let pbc = rcfd_fv::pressure::pressure_bc(&self.geom, &s.u, &s.p);
-            let n_int = self.geom.n_internal;
-            let acts = (0..pbc.coeffs.len()).any(|i| {
-                !self.geom.empty[n_int + i] && !pbc.fixed_u[i] && (pbc.coupled[i].is_some() || pbc.coeffs[i].c != 0.0)
-            });
-            if s.settings.coupling == Coupling::Simplec && !s.simplec_boundary_compensation && acts {
-                m.push_str(
-                    "; hint: this SIMPLEC case has a fixed-pressure or periodic boundary and solver.simplec_boundary_compensation is \
-                     false, so the SIMPLEC flux term (rAtU - rAU) grad(p) is not compensated on those faces; try \
-                     solver.simplec_boundary_compensation = true (ADR 0102)",
-                );
-            }
+        // ADR 0105 D1: SIMPLEC without the boundary compensation on a fixed-pressure or periodic boundary (ADR 0102)
+        if self.uncompensated_simplec(true) {
+            m.push_str(
+                "; hint: this SIMPLEC case has a fixed-pressure or periodic boundary and solver.simplec_boundary_compensation is \
+                 false, so the SIMPLEC flux term (rAtU - rAU) grad(p) is not compensated on those faces; try \
+                 solver.simplec_boundary_compensation = true (ADR 0102)",
+            );
         }
         Some(m)
     }
@@ -4169,6 +4164,19 @@ impl Simulation {
             }
         });
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
+    }
+
+    /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.
+    pub fn slow_inlet(&self) -> Option<crate::porous_inlet::SlowInlet> {
+        let held = crate::porous_inlet::on(&self.case)
+            || get_s(&self.case, "solver.time_advance") == "fractional_step"
+            || self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some());
+        let sources = self.sources.as_ref().filter(|_| !held)?;
+        match &self.engine {
+            Engine::Steady(s) => crate::porous_inlet::SlowInlet::of(&self.geom, sources, &s.u, &s.p),
+            Engine::Transient(s) => crate::porous_inlet::SlowInlet::of(&self.geom, sources, &s.u, &s.p),
+            _ => None,
+        }
     }
 
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).
@@ -5592,17 +5600,40 @@ impl Simulation {
         self.range.found().filter(|_| self.range_stop)
     }
 
-    /// F-1346, ADR 1421: looks at the pressure of a steady `simple` or `simplec` iteration with the gradient correction and hands
-    /// out one warning when its period-two mode grows. Reads only.
+    /// A steady `simplec` run without `solver.simplec_boundary_compensation` whose boundary sets the pressure on a face that is not
+    /// empty (ADR 0102), or, with `periodic`, has a periodic face.
+    pub fn uncompensated_simplec(&self, periodic: bool) -> bool {
+        let Engine::Steady(s) = &self.engine else { return false };
+        if s.settings.coupling != Coupling::Simplec || s.simplec_boundary_compensation {
+            return false;
+        }
+        let pbc = rcfd_fv::pressure::pressure_bc(&self.geom, &s.u, &s.p);
+        (0..pbc.coeffs.len()).any(|i| {
+            let sets = if pbc.coupled[i].is_some() {
+                periodic
+            } else {
+                pbc.coeffs[i].c != 0.0
+            };
+            !self.geom.empty[self.geom.n_internal + i] && !pbc.fixed_u[i] && sets
+        })
+    }
+
+    /// F-1346, ADR 1421: looks at the pressure of a steady `simple` or `simplec` iteration with the gradient correction, or with a
+    /// boundary that sets the pressure of `simplec` (F-1443, ADR 1580), and hands out one warning when its swing grows. Reads only.
     fn watch_pressure_mode(&mut self, step: &StepSummary) {
         let Engine::Steady(s) = &self.engine else { return };
         // with the opt-in stop of ADR 1387 the reason of the end says it
-        if s.reconstructed_correction || get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" {
+        if get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" {
             return;
         }
         if self.last.is_none() {
             // the first iteration, also after a restart or a warm start
             self.mode = Default::default();
+            self.mode.open = self.uncompensated_simplec(false);
+            self.mode.face_flux = s.reconstructed_correction;
+        }
+        if s.reconstructed_correction && !self.mode.open {
+            return;
         }
         if self.mode.observe(step.index, &s.p.values, &self.geom) {
             self.landing_warnings.extend(self.mode.found().map(|n| n.to_json()));
@@ -5864,7 +5895,10 @@ impl Simulation {
 
     /// Kinematic pressure on boundary faces (with the velocity-boundary logic applied).
     pub fn pressure_face_values(&self) -> Vec<f64> {
-        let pbc = pressure_bc(&self.geom, self.velocity(), self.pressure());
+        let mut pbc = pressure_bc(&self.geom, self.velocity(), self.pressure());
+        if let Some(sources) = self.sources.as_ref().filter(|_| crate::porous_inlet::on(&self.case)) {
+            crate::porous_inlet::add_slopes(&self.geom, sources, self.velocity(), &mut pbc);
+        }
         boundary_values(&self.geom, &pbc.coeffs, &self.pressure().values)
     }
 

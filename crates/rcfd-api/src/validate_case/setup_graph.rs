@@ -238,7 +238,8 @@ fn technique(g: &mut Graph, settings: &Value, path: &str, more: Value, key: &str
 }
 
 /// The rotor walls of the sliding pair whose rotor block is the cell zone `zone` (`new_sliding`: ADR 0637 D4, ADR 1155
-/// D2): the patches, not cyclic, with a face of the zone and a fixed velocity of 0, less the radial inlet.
+/// D2): the patches, not cyclic, with a face of the zone and a fixed velocity of 0, less the radial inlet and the resting
+/// walls (ADR 1571).
 fn rotor_walls(settings: &Value, mesh: &Mesh, zone: &str) -> Vec<String> {
     let Some(z) = mesh.cell_zone(zone) else {
         return Vec::new();
@@ -249,9 +250,13 @@ fn rotor_walls(settings: &Value, mesh: &Mesh, zone: &str) -> Vec<String> {
     }
     let inlet = walk(settings, "mesh.sliding.radial_inlet").is_some();
     let boundaries = walk(settings, "boundaries");
+    let resting = walk(settings, "mesh.sliding.resting_walls")
+        .map(strings)
+        .unwrap_or_default();
     mesh.patches()
         .iter()
         .filter(|p| p.kind != PatchKind::Cyclic && !(inlet && p.name == "inner"))
+        .filter(|p| !resting.contains(&p.name))
         .filter(|p| p.faces().any(|f| rotor[mesh.owner()[f]]))
         .filter(|p| {
             boundaries.and_then(|b| b.get(&p.name)).is_some_and(|b| {

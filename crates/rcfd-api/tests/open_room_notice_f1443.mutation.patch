@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test open_room_notice_f1443 n1_n2_the_open_box_is_noticed_before_it_breaks_and_silent_with_the_key
+diff --git a/crates/rcfd-api/src/pressure_mode.rs b/crates/rcfd-api/src/pressure_mode.rs
+--- a/crates/rcfd-api/src/pressure_mode.rs
++++ b/crates/rcfd-api/src/pressure_mode.rs
+@@ -21,7 +21,7 @@
+ 
+ /// Open form (ADR 1580): last iteration of the start, growth over the largest swing of the start, and smallest swing over the
+ /// spread of the pressure; it must also have grown by `RISING` over the last `STEEP.0` iterations.
+-pub const OPEN: (usize, f64, f64) = (12, 100.0, 0.01);
++pub const OPEN: (usize, f64, f64) = (12, 1e300, 0.01);
+ /// The key that completes the flux correction where a boundary sets the pressure (ADR 0102).
+ pub const OPEN_KEY: &str = "solver.simplec_boundary_compensation";
+ 
