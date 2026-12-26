@@ -1151,6 +1151,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "porous_pressure_gradient",
+            Schema::boolean(false)
+                .doc("Hold the resistance of a porous zone at the faces of prescribed velocity beside it (F-1444, ADR 1582): the pressure slope there is that of the resistance, -K u_n, and the boundary pressure in reports follows it. false (default, kept so that earlier results do not change) = the slope is zero, and the cell beside an inlet into a porous zone is too slow by about (P/2)/(1+P), P = K h / U with the resistance K (1/s), the cell length h and the inlet speed U: up to half, on any mesh with P above 1 (warning SV314). For simple, simplec, piso and pimple; simplec needs simplec_boundary_compensation = true too beside a face of fixed pressure. Not with coupled, compressible, fractional_step, variable density, VOF, mesh.overset, mesh.adapt, mesh.sliding, dynamic_mesh, cosim, components, mixing_plane, sources other than porous and mrf, pressure_interpolation = body_force_weighted, consistent_correctors or rhie_chow.step_consistent (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "independent_of_numbering",
             Schema::boolean(false)
                 .doc("Compute the flow at symmetry planes, the volumes swept by moving faces and the mesh smoothing in the form that does not depend on how the mesh numbers its points (F-1309, ADR 1409; ADR 1353): two files of one mesh with another order of the nodes then give the same result but for rounding. false (default) = the older forms, which can differ between such files where cells are tilted against a symmetry plane or the mesh moves. For simple, simplec, piso, pimple and compressible, with a sliding, dynamic or adapted mesh too; not with coupled, variable density, VOF, mesh.overset or cosim (located errors). A restart file keeps the value of its run, and the restart report names a difference")
