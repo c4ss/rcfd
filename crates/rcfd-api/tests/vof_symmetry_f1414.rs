@@ -2,7 +2,9 @@
 //! case against the library run, half a symmetric flow against the whole of it, and what stays refused beside a symmetry patch.
 
 use rcfd_api::case::Case;
+use rcfd_api::rules::dynamic_setup_diagnostics;
 use rcfd_api::sim::Simulation;
+use rcfd_api::validate_case::{validate, Input};
 use rcfd_fv::cavitation::Cavitation;
 use rcfd_fv::vof::{VofSettings, VofSolver};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, Symmetry, VectorField};
@@ -10,6 +12,7 @@ use rcfd_io::native_mesh::{write_file, NativeMesh};
 use rcfd_mesh::gen::{box_2d, box_mesh, warp, Grading};
 use rcfd_mesh::Mesh;
 use std::f64::consts::PI;
+use std::path::Path;
 use std::sync::Arc;
 
 type Vec3 = [f64; 3];
@@ -591,4 +594,48 @@ fn d1_without_a_symmetry_patch_both_switches_stay_off() {
     };
     assert_eq!(set(Flow::bubble()), (false, false));
     assert_eq!(set(Flow::bubble().half(HALF)), (true, true));
+}
+
+/// ADR 1538, addendum 4: the row "VOF" of K3 of ADR 1385 with a symmetry patch. `solver.component_diagonal` is the key of the
+/// single-phase kernels (VOF has `multiphase.component_diagonal`), so it changes no bit here and SV305 stays silent.
+#[test]
+fn k3_the_single_phase_diagonal_key_does_not_act_beside_a_symmetry_patch() {
+    let text = |diagonal: &str| {
+        format!(
+            "[mesh]\ngenerator = \"box_2d\"\nnx = 10\nny = 20\nlx = 0.5\nly = 1.0\n[physics]\ngravity = [0.1, -9.81, 0.0]\n[multiphase]\nenabled = true\ndensity_1 = 1000.0\ndensity_2 = 1.0\nviscosity_1 = 1.0e-3\nviscosity_2 = 1.8e-5\n[multiphase.initial]\nshape = \"half_space\"\nnormal = [0.0, 1.0, 0.0]\npoint = [0.0, 0.5, 0.0]\n[solver]\ncomponent_diagonal = \"{diagonal}\"\nalgorithm = \"piso\"\nconvection = \"upwind\"\nn_correctors = 3\ndt = 1.0e-3\nend_time = 0.5\n[boundaries.xmin]\nvelocity = \"symmetry\"\n[boundaries.xmax]\nvelocity = \"fixed\"\n[boundaries.ymin]\nvelocity = \"fixed\"\n[boundaries.ymax]\nvelocity = \"fixed\"\n"
+        )
+    };
+    let bits = |diagonal: &str| {
+        let text = text(diagonal);
+        let r = validate(&Input {
+            text: &text,
+            is_json: false,
+            solid: false,
+            base_dir: Path::new("."),
+            root: Path::new("."),
+            confine: &|_, _| Ok(()),
+        });
+        assert!(
+            r.diagnostics
+                .iter()
+                .all(|d| d["code"] != "SV305" && d["severity"] != "error"),
+            "K3 {diagonal}: {:?}",
+            r.diagnostics
+        );
+        let mut s = sim(&text);
+        let warned = dynamic_setup_diagnostics(&s).iter().any(|d| d.id == "SV305");
+        assert!(!warned, "K3 {diagonal}: SV305");
+        run(&mut s, 5);
+        assert!(s.symmetry_sink().is_none(), "K3 {diagonal}");
+        let v = s.vof_solver().unwrap();
+        let planes = (0..v.geom.mesh.patches().len()).filter(|&i| v.u.bc(i).type_name() == "symmetry");
+        assert_eq!(planes.count(), 1);
+        assert!(largest(v.u.values.iter().flatten().copied()) > 1e-6, "nothing moves");
+        let u = v.u.values.iter().flatten();
+        u.chain(&v.p)
+            .chain(&v.transport.alpha.values)
+            .map(|x| x.to_bits())
+            .collect::<Vec<u64>>()
+    };
+    assert!(bits("averaged") == bits("corrected"), "K3: the key acts");
 }

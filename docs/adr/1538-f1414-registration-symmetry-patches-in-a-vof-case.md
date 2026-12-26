@@ -210,3 +210,19 @@ The status stays **partial** by the registered rule, for G1 alone: still water b
 The note for the roadmap, in place of the one above:
 
 > ADR 1538, 2026-12-26, partial by its own rule (row G1), every clause of the acceptance met: a VOF case takes velocity = "symmetry". The planes are closed at any angle, and curvature and the transposed viscous stress take the mirror image there, which the library did not do (opt-in symmetry_mirror, library defaults unchanged). The wedge venturi of ADR 1482 from a case equals the library run bit for bit, both with closed planes and with ADR 1482's settings. Half a rising bubble equals the whole to 7e-13, in 3-D to 4e-10, at a plane turned by 30 degrees to 4e-13. Refused beside symmetry: component_diagonal = "averaged" and a fixed pressure on the patch. Missed: still water between oblique planes keeps 2.4e-5 sqrt(g L) with piso; two outer iterations or a reference point on the surface remove it.
+
+## Addendum 4 (2026-12-26): one more place that expects the refusal
+
+The registration named three existing lines that expect a VOF case to refuse `velocity = "symmetry"`. There is a fourth: `k3_where_the_key_does_not_act` in `symmetry_sink_f1223.rs` tries four conditions in a VOF case and expects each to be refused, and `symmetry` is the first. The pull request's own checks found it (shard 2 of the test list, the only failure of that shard). The edit of that line is the maintainer's to decide and is not in this addendum's commit.
+
+The search was repeated over the tests, mutation patches and stored cases of all crates, the Python and script folders and the Studio specs, as they stand on main today, for files that name both two-phase flow and symmetry. No fifth place was found.
+
+That line stood for a statement about `solver.component_diagonal`: the key does not act in a VOF case. For a VOF case with a symmetry patch nothing tested it once the case was allowed. A new row in `vof_symmetry_f1414.rs`, registered here before its first run:
+
+| Row | Case | Required |
+| --- | --- | --- |
+| K3 | the VOF case of that test, 10 by 20 cells, with `xmin` a symmetry patch | after 5 steps `u`, `p` and `alpha` have equal bits with `solver.component_diagonal` `"averaged"` and `"corrected"`; no SV305 from `validate_case` or at the start of a run; something moves |
+
+By the code the key is not read there: the VOF solver takes `multiphase.component_diagonal`, and `symmetry_sink` returns nothing for its engine. `multiphase.component_diagonal = "averaged"` is another key and stays refused beside a symmetry patch (D3, row L).
+
+If K3 fails, the key acts and the case needs a warning or a refusal; the limit is not changed.
