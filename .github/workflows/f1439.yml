@@ -26,6 +26,7 @@ jobs:
         run: |
           cat .github/f1439/addkey.rs >> crates/rcfd-api/tests/fan_free_standing_f1427.rs
           sed -i 's/^    res.len() % 500 == 0 && settled(res/    res.len() == usize::MAX \&\& settled(res/' crates/rcfd-api/tests/fan_free_standing_f1427.rs
+          sed -i "s/simplec_boundary_compensation\"\] = json!(true)/simplec_boundary_compensation\"] = json!(false)/" crates/rcfd-api/tests/fan_free_standing_f1427.rs
           git diff crates | grep '^+.*usize::MAX'
           cargo test --release --locked -p rcfd-api --test fan_free_standing_f1427 --no-run --message-format=json > build.json
           cp "$(python3 -c "import json; print([d['executable'] for d in map(json.loads, open('build.json')) if d.get('executable') and d['target']['name']=='fan_free_standing_f1427'][-1])")" fan
@@ -35,12 +36,12 @@ jobs:
           cp old/chain/{last.json,exit-6.json,exit-6.rcfd} old/last/{exit-quiet-3.json,exit-quiet-3.rcfd,fixed-quiet.json} start/
       - name: run
         run: |
-          F1439_KEY=exit-key-long=exit-6@last,exit-quiet-key=exit-quiet-3@fixed-quiet F1427_MOST=8000 F1427_START=start F1427_OUT=out ./fan --ignored --exact f1439_key_long --nocapture 2>&1 | tee out/log-key.txt
+          F1439_KEY=exit-plain-long=exit-6@last F1427_MOST=8000 F1427_START=start F1427_OUT=out ./fan --ignored --exact f1439_key_long --nocapture 2>&1 | tee out/log-key.txt
           rm -f out/*.rcfd
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: key
+          name: plain
           path: out
           retention-days: 14
-# 1798267910
+# 1798271728
