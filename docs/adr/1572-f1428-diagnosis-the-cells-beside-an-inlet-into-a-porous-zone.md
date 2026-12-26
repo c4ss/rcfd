@@ -77,3 +77,31 @@ Not tested: a coupled or compressible solver, turbulence, an oblique inlet, an u
 ## Proposed repair
 
 An opt-in key for the steady and the PISO/PIMPLE solver: at a face of prescribed, uncoupled velocity beside a cell with a sink `K`, the pressure gradient gets `-K u_n` more, the flux through the face stays prescribed, and the boundary value of the pressure follows the same slope. As a default it would move every case with a porous zone at a prescribed inlet; of the shipped cases that is `packed_bed` alone (its value in `baseline_hashes.rs`), and in the tests the porous cases of `sources.rs`. That list is from reading, not from a run. The edge inside the channel is a separate item.
+
+## Amendment 2, 2026-12-26: the boundary key and a resistance outlet
+
+P6 needs `simplec_boundary_compensation`. Whether that key could be a default was asked with the default of `simplec_wall_compensation`; hosted runs 51904707270 and 51907565807 (Linux) switched it on for every case. No limits were registered; these are observations.
+
+- Of 16 shipped cases 13 change, the fan passage `fan01-passage-upwind` by up to 14 % of its largest velocity (it does not converge either way), `packed_bed` from 16 to 25 iterations. `cases/cavity/adapt_re100.toml` would be refused.
+- 21 tests in 15 files fail that pass without it; 118 files pass; 6 files ran out of time and 32 were not run.
+- **Two ducts whose outlet pressure follows a resistance curve work today and do not with the key:** `z3_network_outlet_follows_the_lumped_resistance` in `lumped.rs` is not stationary after 6000 iterations, and `z3_default_settings_meet_the_registered_limits_with_the_inflow_lag` and `z3_with_corrected_component_diagonal_meets_the_registered_limits` in `duct_diagnosis.rs` end with an error of 4e43 in the flow rate. The cause was not examined.
+
+## Decision
+
+**A fault**, by the registered rule: P1 and P2 are met. P4 is missed with `simplec` and met with `simple` (2.4e-12), and P6 is met, so the pressure condition is the cause at the inlet and the outlet gap of SIMPLEC the rest. P3 is missed at the weak end; it concerns the formula, not the cause.
+
+Size (actual): done; 0; 0; 0; about 111000
+
+## For the lead: roadmap entries
+
+Status of F-1428: partial, as before. The lead has given the three follow-ups the numbers F-1444, F-1445 and F-1446.
+
+> ADR 1572, 2026-12-26, partial: the cells beside the inlet of the packed bed are a fault, not the norm. A channel that is porous from its inlet on must have plug flow; the first cell is 46 % low with simplec, 43 % with simple and 48 % with piso at K h / U = 25, on any mesh, because the pressure gradient at a face of prescribed velocity is set to zero and leaves out the resistance. With the gradient -K u_n there simple is exact to 2.4e-12. The cells at the edge of a porous zone inside the channel have a second fault. No solver code changes.
+
+> The acceptance is met. Partial only by the registered rule of ADR 1565 (row F3: the packed bed stops after 14 iterations instead of 16 with the norm balance). Open: the default of solver.simplec_wall_compensation, prepared for the maintainer.
+
+> **The pressure gradient at an inlet into a porous zone holds the resistance** (deps F-1428). Every limit not stated here is registered in the ADR before the run. Measured in ADR 1572: at a face of prescribed velocity beside a cell with a resistance K the pressure gradient is set to zero, and the first cell is low by about (P/2)/(1+P), P = K h / U. With an opt-in key a channel that is porous from its inlet on has the exact plug flow in every cell to 1e-6 with simple, simplec, piso and pimple, and the pressure drop read at the inlet face is right too. Quadratic and direction-dependent resistance and an oblique inlet are included or refused by name. Without the key every case keeps its bits.
+
+> **The cells at the edge of a porous zone inside a channel** (deps F-1428). Every limit not stated here is registered in the ADR before the run. Measured in ADR 1572: in a channel with a porous zone that begins and ends inside it, K h / U = 25, the two cells at the entry have 1.44 and 0.57 of the velocity and those at the exit 0.56 and 1.27, and the pressure drop of the zone is 4.3 % low, where plug flow is exact. The cause is named and shown by a control that removes only it. Then an opt-in repair brings every cell to 1e-6 of the plug flow, or it is shown why it cannot. Defaults keep their bits.
+
+> **Why a duct with a resistance outlet blows up with simplec_boundary_compensation** (deps F-1428). Every limit not stated here is registered in the ADR before the run. Measured in ADR 1572, amendment 2: with solver.simplec_boundary_compensation = true the duct of z3_network_outlet_follows_the_lumped_resistance (lumped.rs) no longer settles in 6000 iterations, and that of the two z3 tests of duct_diagnosis.rs, which settle today, ends with an error of 4e43 in the flow rate. The cause is named and shown by a control that removes only it. The list of the tests, records and shipped cases that the key would move as a default is completed, each by name; 21 tests in 15 files are known, 6 files ran out of time and 32 were not run. No default changes.
