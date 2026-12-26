@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_run_root.py
+diff --git a/scripts/run_root.py b/scripts/run_root.py
+index df11f570d..22d1822fd 100644
+--- a/scripts/run_root.py
++++ b/scripts/run_root.py
+@@ -638,7 +638,7 @@ def finish(temp, before, others, root, run_id, processes, threads, log, code, ke
+     for line in kept:
+         say(f"NOT DELETED: {line}")
+     remove_base(temp)
+-    code = code or (LEFT if ours else KEPT if kept else 0)
++    code = code or (KEPT if kept else 0)
+     note_run(t0, time.time(), run_id, lane, code, " ".join(cmd))
+     say(f"{run_id} ended with status {code} after {time.time() - t0:.0f} s; Temp has {len(before)} entries before, "
+         f"{len(os.listdir(temp))} after; new with a name of the project {len(ours)}, of other programs {foreign}")
