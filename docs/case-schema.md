@@ -199,7 +199,7 @@ Extra keys:
 | `sa.wall_mode` | `auto` | `auto`: Spalding law of the wall for the wall shear, plus a wall-cell `nuTilda` matching the law for wall-cell y+ > 5 (works from y+ about 1 into the log layer); `resolved`: `nuTilda = 0` on the wall and no wall function (y+ of order 1); `auto_sa_law` (opt-in, ADR 0168): see below |
 | `sa.limiter` | `allmaras` | `S~` limiter: `allmaras` (Allmaras, Johnson and Spalart 2012, c2 0.7, c3 0.9), `min_0p3` (`S~ >= 0.3 Omega`), `positive` |
 | `sa.negative_nutilde` | true | SA-neg treatment of negative `nuTilda` (production `cb1 Omega nuTilda`, destruction `+cw1 (nuTilda/d)^2`, diffusion `nu + fn nuTilda`, `nut = 0`); off: clip at zero |
-| `sa.destruction` | `lagged` | Linearisation of the destruction term in the matrix (ADR 1484); the converged solution is the same. `lagged`: `fw` of the sweep before. `newton`: with the derivative of `fw`, never less on the diagonal than `lagged`; it ends the period-2 cycle that `lagged` can fall into on a coarse wall-normal grid, and needs about as many iterations elsewhere. Near stall neither form converges from every start |
+| `sa.destruction` | `lagged` | Linearisation of the destruction term in the matrix (ADR 1484); the converged solution is the same. `lagged`: `fw` of the sweep before. `newton`: with the derivative of `fw`, never less on the diagonal than `lagged`; it ends the period-2 cycle that `lagged` can fall into on a coarse wall-normal grid, and needs about as many iterations elsewhere. **Choose `newton`** when a steady run stops improving: the forces stand still, but the residual targets are not met and the run goes to its iteration limit. This happens most with `relax` above 0.7, with `relax_nut = 1.0`, close to stall and with `sa.wall_switch = "blend"`. Keep `lagged` when the run converges: `newton` gives the same forces and is not faster. Near stall neither form converges from every start, so if one fails, try the other or another `relax` (ADR 1558). `newton` has not been checked in transient or DES runs |
 | `sa.wall_switch` | `step` | How `sa.wall_mode = "auto"` passes from the transport equation to the `nuTilda` of Spalding's law in a wall cell (ADR 1541). `step`: at y+ 5. `blend`: continuously over y+ 5 to 30, so that a cell near y+ 5 does not go back and forth between two states; below 5 and from 30 on it is the same as `step`. Use it with `sa.destruction = "newton"`: with `lagged` a run can still end in a cycle of two iterations. It does not lower the error of the wall friction with the first cell between y+ 4 and 20, up to 20 % on a flat plate in either setting. An error with another model or wall mode |
 | `sa.des` | `off` | `off`: RANS length scale `d` (wall distance). `des`: detached-eddy simulation, `d~ = min(d, C_DES Delta)`. `ddes`: delayed DES, `d~ = d - f_d max(0, d - C_DES Delta)`, `f_d = 1 - tanh((8 r_d)^3)`, `r_d = (nu + nut)/(max(sqrt(U_ij U_ij), 1e-10) kappa^2 d^2)`. `des` and `ddes` run with the transient algorithms (`piso`, `pimple`) only and add an implicit-Euler time derivative on `nuTilda` (ADR 0032) |
 | `sa.des_delta` | `max_extent` | Grid scale `Delta`: `max_extent` (largest distance between two face centres of the cell, empty directions excluded: `max(dx, dy, dz)` on boxes) or `cbrt_volume` (`V^(1/3)`) |
@@ -1605,6 +1605,12 @@ With `true` the wall pressure balances the whole force and the converged flow is
 `actuator_disk` or `lorentz` source, whose wall pressure the solver sets itself. Where the force varies across the wall cells, `simple` and this key keep a smaller error of their own; `solver.pressure_interpolation = "body_force_weighted"` beside the key
 removes it. Alone, that setting is no substitute. The key can take more iterations. With a residual target far below the default the momentum residual may stand although the flow has converged: in one rotating sector at 3e-7. There one velocity component
 is almost zero, and the default norm divides its rounding noise by its own size; without the key the false flow hides that. Set `solver.residual_norm = "scaled"` for such a target (ADR 1560).
+
+**When the flow is right but the run is never called converged: `solver.residual_norm = "balance"` (F-1428, ADR 1565).** The default norm `reference` divides the imbalance of each velocity component, and of the pressure equation, by the variation of
+that component. Where a component, or the whole fluid, is at rest under a force, that is noise divided by noise, and the run goes on to `max_iterations`: a fluid heated from above, a closed box under gravity, gravity across a channel. `balance` is `reference`
+with one difference: an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, because rounding cannot resolve it. A slow component is still judged by its own size, so a slow flow beside a large
+force is not called converged too early, unless the force that drives it is itself less than about 1e-9 of the other one (at 1e-10 the velocity was 3 % off); then put the large force into the pressure instead. A layer heated from below that does not move satisfies the equations; no residual
+norm tells that it is unstable. The norm changes the reported residuals and the end of the run, not the flow.
 
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
 
@@ -3764,7 +3770,7 @@ What a cell at a periodic seam takes from its partner across the seam, in the tr
 
 | Value | Meaning |
 | --- | --- |
-| `"lagged"` (default) | the rotated velocity of a rotationally periodic partner, and k and omega of any periodic partner, come from the last iterate, so the seam is one outer iteration behind the internal faces |
+| `"lagged"` (default) | the rotated velocity of a rotationally periodic partner, and k and omega of any periodic partner, come from the last iterate, so the seam is one outer iteration behind the internal faces. With both values that is so for the temperature and scalars, unless [`periodic_scheme = "internal"`](#scheme-on-periodic-faces-solverperiodic_scheme-f-1411-adr-1544) |
 | `"implicit"` | they are unknowns of the same solve: the velocity as in ADR 0664 and, with `turbulence.model = "k_omega_sst"`, k and omega as in ADR 1302 |
 
 The velocity of a translational partner is implicit with both values (ADR 0046). Use `"implicit"` on a sector with few outer
@@ -3821,7 +3827,7 @@ shows in the flow ([ADR 1544](adr/1544-f1411-registration-a-key-for-the-scheme-a
 | Value | Meaning |
 | --- | --- |
 | `"central"` (default) | as described above |
-| `"internal"` | the momentum convection, its gradients and the non-orthogonal correction of momentum and pressure are those of a face inside the mesh |
+| `"internal"` | the momentum convection, its gradients and the non-orthogonal correction of momentum and pressure are those of a face inside the mesh; so are those of the quantities below |
 
 ```toml
 [solver]
@@ -3850,8 +3856,20 @@ periodic_ddt_correction = true
 * **Limited schemes** (`tvd_*`, `high_resolution` and the like, and `linear_upwind_limiter`) limit each velocity component by itself. On a
   rotational pair the seam then stays visible unless the pitch is 90 or 180 degrees about a coordinate axis; the full annulus is not
   periodic with them either (ADR 1394).
-* **What it does not change.** Turbulence quantities, temperature and scalars at the seam.
-* **What it sets.** The library's `coupled_non_orth` and `coupled_convection`.
+* **Quantities the flow carries** ([ADR 1562](adr/1562-f1433-registration-the-scheme-at-periodic-faces-for-transported-scalars.md)).
+
+  | Quantity | At periodic faces with `"internal"` |
+  | --- | --- |
+  | temperature, scalars, species | the scheme's own value, the gradient and the non-orthogonal part of a face inside the mesh; the partner's value is an unknown of the same solve, whatever `periodic_partner` says |
+  | k and omega of `k_omega_sst` | the same scheme, gradient and non-orthogonal part where `turbulence.convection` uses a gradient (its default `"upwind"` does not and needs nothing). Set `periodic_partner = "implicit"` for the partner's new value and `turbulence.periodic_seam.diffusivity = "pair"` for one diffusivity on both sides |
+  | k and epsilon of `k_epsilon`, k and omega of `k_omega_wilcox`, `nuTilda` of `spalart_allmaras`, the stresses and epsilon of `rsm`, the quantities of a plugin model | **unchanged**: the central value and the partner of the last iterate |
+
+  With these settings a channel flow started half a box further, and a 60 degree sector against the full annulus, differ by less than 1e-11
+  of each quantity's range, and by 0.001 to 0.04 with `"central"`. For k and omega take
+  `turbulence.convection = "tvd_van_leer"`: with `"linear_upwind"`, which has no limiter, omega ran away beside a wall in the full annulus
+  too. The warning `SV309` names the schemes without a limiter, `"quick"` among them.
+* **What it sets.** The library's `coupled_non_orth` and `coupled_convection`, the option `periodic_scheme` of the k-omega SST model, and
+  `coupled` of the temperature and scalar transport.
 * **Refused, at the key,** where nothing reads it: steady algorithms, `time_advance = "fractional_step"`, `frozen_flow`, variable density,
   VOF, `[mesh.overset]`, `gradient_equations.momentum` or `.pressure`, `"upwind"`, `"central"` or `"blended"` with
   `non_orthogonal_correctors = 0`, **a mesh without a periodic pair**, and every moving mesh: `[dynamic_mesh]`, and `[mesh.sliding]`, where

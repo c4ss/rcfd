@@ -180,3 +180,92 @@ If one of the six boxes does so, it is the small case of L4; the smallest one, t
 ## Amendment 3 (2026-12-26, before the run named here)
 
 K2 asks for the iteration at which `R-A` stops, and the rule that ends a run 200 iterations after its swing passes 5 Pa cut it at 3540: the registration contradicts itself. `R-A` is made once more without that cut (`F1438_WHOLE`), 0.5 job hours. Limits unchanged. It also says whether the guard of the program stops the run before 180 m/s, and with which words.
+
+## Addendum (2026-12-26): results
+
+Linux, hosted, 4 threads; runs 51871800553, 51879580535, 51882643804, 51886168309; checks 51884741322. 3.7 job hours of 15.
+
+**The result: program.** Steady `simplec` leaves out its flux correction on faces with a fixed pressure (ADR 0102). With `solver.simplec_boundary_compensation = true` and nothing else changed the room comes to rest.
+
+### Where and when the growth starts (`R-A`)
+
+- **Pressure:** first out of its range at **iteration 2542, cell 1439**, at radius 0.2975 m and height 0.011 m, 2 mm from the patch **`outer`**, in the corner with `zmin` (its floor). The next 18 cells but one lie at `zmin`, radius 0.25 to 0.27 m. From then on the largest swing stays in the lowest 15 mm there.
+- **Speed:** earlier, at iteration 2019, cell 19679 beside `outer` at height 0.154 m; at 2020 cell 154 at `zmin`, radius 0.276 m.
+- The watch of ADR 1421 counts from iteration 1880 and is met at 3008. Between 2700 and 3000 the swing grows by 0.51 % an iteration.
+- The swing was there from the start of the run; ADR 1548's `body/0` brought it along.
+
+### The rooms
+
+| Run | Verdict | Swing [Pa], first and last 200 iterations | Remark |
+|---|---|---|---|
+| `R-A` | grows | 0.106; stops at 4531 | the old run |
+| `R-outer` | holds | 0.076; 1.3e-5 | but the flow from `zmin` to `zmax` rises from 0.0016 to 0.0082 m^3/s and goes on rising |
+| `R-zmin` | grows | 0.026; 0.23 | watch met at 1670, then bounded up to 6000 |
+| `R-zmax` | grows | 0.106; 5.1 | watch met at 3377 |
+| `R-comp` | **holds** | 2.8e-4; 9e-9 | jet -2.528 Pa, 0.003 Pa of change in the last 1000 iterations |
+| `R-flux` | grows | broken at 576 | |
+| `R-normal` | grows | 0.102; 7.2 | watch met at 3314 |
+| `R-relax` | grows | 0.103; 9.5 | watch met at 2838 |
+
+So the opening `outer`, whose pressure follows the last speed, is **needed** for the growth, but how it takes that speed is not the cause: half steps and the normal speed alone do not help. The cause is the missing flux correction, which turns every change of the pressure at an opening into a kick of the speed beside it. With it, the same opening is quiet.
+
+The pressure behind the fan at rest, -2.53 Pa, is that of `t025` of ADR 1548 (-2.52 Pa) and lies among its pressures in time (three of its means: -2.28, -2.52 and -2.87 Pa). That is a comparison of two computations, not a validation, and the profile is the one of ADR 1548 with its known fault.
+
+### The small case
+
+`box20`: a plane box of 20 x 20 cells, a jet and an equal suction of 1 m/s in one wall, three sides `opening`, viscosity 1e-3. All of it takes 0.3 s.
+
+| Box | as it is | `normal` | `comp` |
+|---|---|---|---|
+| 20 cells, 1e-3 | grows, stopped at 100 | grows, 101 | **converged to 1e-9 after 941** |
+| 20 cells, 1e-4 | grows, 44 | grows, 101 | converged, 276 |
+| 40 cells, 1e-3 | grows, 101 | holds, not quiet | holds, not quiet |
+| 40 cells, 1e-4 | grows, 47 | grows, 96 | converged, 297 |
+| 80 cells, 1e-3 | holds, not quiet | holds, not quiet | converged, 1468 |
+| 80 cells, 1e-4 | grows, 66 | grows, 108 | holds |
+
+It answers the three changes as the room does. Its growth is far faster and starts from still air; that it is the same mode is concluded from the cures, not shown by a linear analysis.
+
+### Limits
+
+| Limit | Measured | Met |
+|---|---|---|
+| K1 the recorder and the rule | pass on Windows and Linux | yes |
+| K2 `R-A` is the old run | pressure of the jet equal to 13 digits at 1000 and 2000; stop at 4531 | yes |
+| L1 the start is recorded | above | yes |
+| L2 three openings replaced, each to its end by the rule | 3 of 3 | yes |
+| L3 one row of the table | first row, program; the deciding run is quiet | yes |
+| L4 a small case that grows, and the key that makes it hold | `box20`, in the suite | yes |
+| L5 `baseline_hashes` | no solver or product code changed | not needed |
+
+MU1 (the range without its width) is caught by K1 and committed; MU2 (the key is not read) is caught by the small case. Both on Windows and Linux.
+
+### What was expected, and what came
+
+P1 and P2 were wrong, P3 right, P4 half right: the pressure leaves its range first at `outer`, then at `zmin`. P5 was wrong, P6 wrong for the box of 40 cells and right for that of 20, P7 wrong for the better: no face turns with the key. The estimate by hand of the gain (at most 0.47 without a change of sign, 0.9 with one) covered one cell with a flow that agrees with its speed; it does not explain the growth, and I have no formula that does.
+
+### What a user meets today
+
+- Any steady `simplec` case with an `opening` can meet this, with default settings.
+- **A hint exists, and it is right**: when the guard of ADR 0077 stops such a run, its message names `solver.simplec_boundary_compensation = true`. It comes late: in `R-A` the guard had not stopped the run when the air reached 180 m/s, and `box40` reached 65 000 m/s.
+- **What is missing is a notice while the swing is small.** The watch of ADR 1421 sees it (iteration 3008, swing below 1 Pa) and says nothing, because its advice holds only for steep faces. Here it should name this key. Proposed as a follow-up.
+- The key is opt-in and stays so; the maintainer declined it as a default on 2026-10-22 (note of F-248).
+
+### Deviations
+
+- `S-room/5` was not run: its body has two layers of cells, which become its two planes.
+- The recorder names, at each iteration, the cell that is farthest out and was not named before; a list of all cells outside at the first iteration is not kept.
+- A run that reached its tolerance of 1e-9 before 1200 iterations gets the word *too short* from the rule, which did not foresee it; in the table of the boxes such runs are called converged.
+- The switches `normal` and `relax` lived on the `gate/` branch only (30 lines in `bc_cat.rs`) and are not in this pull request. The case of the room was written out there by the code of ADR 1548.
+
+**Not run:** `R-simple` (due only if no other solver change held).
+
+**Not proven:** that the key cures every open room; one room and six boxes were run. ADR 0102 has a strong vent where it does not.
+
+**Decision by the rule: done.** Actual size: done; 3; 32; 0; 60000
+
+### For the lead: roadmap entries
+
+Status: done. The proposal is `docs/roadmap/proposals/1570-F-1438.json`.
+
+> ADR 1570, 2026-12-26, done: the steady room around the free-standing fan diverges because of the program: steady simplec leaves out its flux correction at faces with a fixed pressure. With solver.simplec_boundary_compensation = true (opt-in, exists since ADR 0102) and nothing else changed the room comes to rest, at -2.53 Pa behind the fan. The growth starts at iteration 2542 in cell 1439 beside the patch outer, in the corner with zmin. With outer as a plain fixed pressure the swing dies too, but the flow through the room keeps rising; zmin and zmax do not matter. An open box of 400 cells shows the same in 0.3 s and is in the suite. No solver code and no default changed. A notice while the swing is still small is proposed.

@@ -556,6 +556,7 @@ fn make(
     t.convection = scheme;
     // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
     t.gradient = crate::sim::gradient_options(case);
+    t.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
     t.relax = gf(case, &p("relax"));
     let hold = Hold::scalar(case, section, name, &mut t.relax);
     let src = gf(case, &p("source"));

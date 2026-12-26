@@ -1,5 +1,6 @@
 //! Case definitions, simulation sessions and the solver service API.
 
+pub mod aerodamp_case;
 pub mod analysis_setup;
 pub mod bc_cat;
 pub mod built;

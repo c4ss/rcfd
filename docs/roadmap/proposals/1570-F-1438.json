@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1570",
+  "item": "F-1438",
+  "base": "1163bbe4aa813f373b5e3fdd7d448b3720c712f7",
+  "status": "done",
+  "note": "ADR 1570, 2026-12-26, done: the steady room around the free-standing fan diverges because of the program: steady simplec leaves out its flux correction at faces with a fixed pressure. With solver.simplec_boundary_compensation = true (opt-in, exists since ADR 0102) and nothing else changed the room comes to rest, at -2.53 Pa behind the fan. The growth starts at iteration 2542 in cell 1439 beside the patch outer, in the corner with zmin. With outer as a plain fixed pressure the swing dies too, but the flow through the room keeps rising; zmin and zmax do not matter. An open box of 400 cells shows the same in 0.3 s and is in the suite. No solver code and no default changed. A notice while the swing is still small is proposed.",
+  "follow_ups": [
+    {
+      "title": "Say early that a steady open room swings, and name the key that cures it",
+      "deps": [
+        "F-1438",
+        "F-1346"
+      ],
+      "key": "open-room-notice",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The watch of ADR 1421 sees the growing pressure swing of a steady simplec case on a mesh without steep faces, and is silent. With a boundary whose pressure the program sets (opening, pressure_outlet, vent, fixed pressure) and solver.simplec_boundary_compensation false it gives a warning that names this key. On body/s1 of ADR 1548 it speaks before iteration 3100, on the box of 400 cells of ADR 1570 before the run breaks. It is silent on the same cases with the key, and on at least ten shipped or tested steady cases that come to rest. On steep faces the notice keeps its words. No result, default or recorded number changes."
+    }
+  ]
+}

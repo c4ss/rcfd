@@ -2339,6 +2339,7 @@ impl Simulation {
             match get_s(case, "solver.residual_norm").as_str() {
                 "backward" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Backward,
                 "scaled" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Scaled,
+                "balance" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Balance,
                 _ => {}
             }
             Engine::Steady(Box::new(solver))
@@ -2467,6 +2468,7 @@ impl Simulation {
             solver.relax = get_f(case, "energy.relax");
             // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
             solver.gradient = gradient_options(case);
+            solver.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
             if transient_alg {
                 // linear for the frozen flux, solved tightly every step
                 solver.solver.tol_rel = 1e-10;
