@@ -54,9 +54,11 @@ pub fn restart_angle(state: &[(String, Vec<f64>)]) -> Result<Option<f64>, String
 }
 
 impl SlidingJoin {
-    /// The patches whose velocity every step sets anew.
+    /// The patches whose velocity every step sets anew; a wall at rest too, whose normal part is the mesh flux's rounding.
     fn renewed_patches(&self) -> impl Iterator<Item = &String> {
-        self.walls.iter().chain(self.radial_inlet.iter().map(|x| &x.0))
+        (self.walls.iter())
+            .chain(&self.resting_walls)
+            .chain(self.radial_inlet.iter().map(|x| &x.0))
     }
 
     /// The faces of these patches on `g`, as positions among the boundary faces.
@@ -123,6 +125,16 @@ impl SlidingJoin {
     ) -> Result<(), String> {
         let g = at.geom;
         let faces = self.renewed_faces(&g)?;
+        let resting: usize = (self.resting_walls.iter())
+            .filter_map(|n| g.mesh.patch(n))
+            .map(|p| p.size)
+            .sum();
+        if resting > 0 && find(state, WALLS).is_some_and(|v| v.len() == 3 * (faces.len() - resting)) {
+            return Err(format!(
+                "the file does not hold the velocity of the walls in mesh.sliding.resting_walls ({}); it is of an earlier version",
+                self.resting_walls.join(", ")
+            ));
+        }
         let walls = array(state, WALLS, 3 * faces.len())?;
         let listed = match &at.mesh {
             PendingMesh::Annulus(m) => m.report.interface_faces.len(),

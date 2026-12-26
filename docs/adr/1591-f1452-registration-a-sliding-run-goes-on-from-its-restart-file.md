@@ -127,3 +127,85 @@ N1 now asks for a changed bit from `turb.k.old` and `turb.omega.old` too, which 
 2. A new row of R3 with `wall_omega = "low_re"`, where the face value is read: the annulus of the thin row, SST, BDF2, 20 steps, stops at 7 and 13, with wall cells graded 20, 40, 60, 90, 130, 200, 300 and 500; equal bits. By an estimate of the rounding (a few 1e-16 on a height near 1e-3) the limit of 1e-12 lies inside this range, so that some steps renew the value and others do not.
 
 V-c must fail in at least one gradation of the new row. If it does not, the section is not shown to be needed, and the item is partial by the decision rule.
+
+## Addendum 1 (2026-12-26): results
+
+Hosted run 51946108957, ubuntu-24.04 and Windows, the code of amendment 2; E1, E2, R4 and V-b also in the first run. The results are the same on both systems unless stated.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1, R2 | equal bits | all 16 combinations, stops after 1, 13 and 47 of 55 steps: equal right after loading, after every further step, and in the file of the end | yes |
+| R3 | equal bits | all nine options, the named pair at three stops, and the eight gradations of the `low_re` row: equal | yes |
+| R4 | equal bytes, equal numbers | solution file, restart file and last monitor row equal; the refused case ends with exit code 1 | yes |
+| R5 | equal sections | equal, in every row | yes |
+| E1 | the reason's words | all cases of D5; for the motion in the `warning` event too | yes |
+| E2 | an error that names it; equal bits | all files, the simulation unchanged and able to go on | yes |
+| N1 | a changed bit for each level | missed as registered in the second run, for the three levels of amendment 2, which no step reads; with the corrected list every other level changes bits | **no**, then yes as amended |
+| O1 | pass, unedited | all pass, but for the two waiting tests: `k0_l0_the_optional_table` and `k_the_sector_generator_and_the_optional_table` | **waiting** |
+
+**Planted faults.** V-a (committed) and V-b: caught. V-c: missed by the registered row, caught by the row of amendment 2, on Linux, where it was planted: with grading 200 the continued run differs, with the seven others it does not. So omega on the wall has to be in the file, but it matters only in a narrow band of wall cells, and one row out of eight shows it.
+
+**Not run:** Q1 is the pull request's. The deforming, planar and motion cases are refused, not continued. A file that goes from one system to the other was not tried.
+
+Size, actual: partial; 1; 1; 2; about 300000. Hosted time before the pull request: 0.9 job hours of 10.
+
+**Decision by the registered rule:** every row of R1 to R5 holds on both systems and the three faults are caught, so the item is done **once** the maintainer has answered on the two waiting tests, they pass, and the hosted checks are green.
+
+## For the lead: roadmap entry
+
+If F-1452 is not on the roadmap when this is merged, the whole entry, in the form of `docs/roadmap.json`:
+
+```json
+{
+  "id": "F-1452",
+  "title": "A sliding run goes on from its restart file with the same bits",
+  "phase": 9,
+  "deps": ["F-1314"],
+  "status": "done",
+  "acceptance": "Every limit not stated here is registered in the ADR before the run. A sliding run (pimple and piso, laminar and SST) that is stopped, written and continued has the same bits in every field, in the moments and in the report's numbers as the run that was not stopped, on Windows and Linux; what cannot be continued is refused by name; in a draft pull request with green hosted checks.",
+  "note": "ADR 1591, 2026-12-26: annulus and sector, generated or named, Euler and BDF2, stopped after 1, 13 and 47 of 55 steps (40 a turn), equal bits in fields, reports, monitors and the file of the end on Windows and Linux; the options of mesh.sliding too. Same file and flags. Refused by name: a rotor driven by a motion, the planar slider, deforming rotor walls, time averages.",
+  "evidence": ["docs/adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md"]
+}
+```
+
+## Addendum 2 (2026-12-26): the two waiting tests
+
+The maintainer has approved the three lines (list of 2026-12-26, point 18). Rows E2 of `sliding_case_f303.rs` and E2s of `sliding_sector_case_f711.rs` now ask that a sliding run does write a restart file; nothing else in the two files changed. Both run in the hosted checks of the pull request, and not before. The branch was merged with origin/main, which brings F-1049.
+
+## Amendment 3 (2026-12-26, after a miss found outside this record, before the run it describes)
+
+**The claim of addendum 1 is too wide.** The rotating disc of ADR 1589 (the pull request of F-1450) does not go on with equal bits. Hosted run 52000664803 on ubuntu-24.04, one machine, one program: the disc on its mesh L1 (3252 cells), 30 steps from the start against 15 and 15 with a restart, differs from the first step after the restart on. Relative there: moment of the disc 3e-16, least y+ 1e-14, pressure residual 4e-12. Mesh L3 differs too. A repeated run, one thread against all, and L1 on another machine give equal bits, so the restart is at fault.
+
+**Cause, read from the code and not yet shown by a run:** `sliding.wall_velocity` holds the velocity of the turning rotor walls and of the radial inlet, but not that of the walls in `mesh.sliding.resting_walls` (ADR 1571). A step sets that one anew too: its tangential part is 0 and its normal part is the mesh flux over the area, here about 1e-16. After loading it was exactly 0, and the next step reads it as the old wall velocity in the pressure gradient on the wall. No row of R3 had this key.
+
+**Repair:** `sliding.wall_velocity` holds these walls as well. The section keeps its name. A file without these values is refused only when the case has `resting_walls`, by an error that names the key; the section of every other case is as before, so such files still load. No released version wrote a sliding file.
+
+**New checks, limits as in R1 and R3:**
+
+- **R3, resting walls** (`r3_resting_walls`): annulus and sector, laminar and SST, with `inner` or `zmax` at rest, `zmax` being a no-slip wall here; BDF2, `linear_upwind`, 5 outer iterations with 2 correctors, stops after 1 and 13 of 20 steps: equal bits.
+- **X1a:** the disc of ADR 1589 on L1, 30 steps against 15 and 15, and on L3, 10 steps against 5 and 5, both from the start: equal restart files and equal bits in every step's record, on ubuntu-24.04.
+- **V-d** (planted): without the repair `r3_resting_walls` must fail. The rows that catch it are named.
+
+If X1a misses, there is a further cause, and the case with `resting_walls` is not claimed. If V-d is not caught, the new rows do not guard the repair, and a row that does is needed before the pull request goes on.
+
+**Every boundary array that a step sets anew,** read from the code of `SlidingJoin`, `PimpleSolver` and `KOmegaSst`, and whether the file holds it. The claim of equal bits is per option, and each has the row named here.
+
+| Array | Set by | Read by the next step | In the file | Row |
+|---|---|---|---|---|
+| velocity of the turning rotor walls | every step | yes: start velocity of the wall | `sliding.wall_velocity` | R1, R2 |
+| velocity of the rotor walls at rest, `rotor_walls = "rest"` | every step (normal part only) | yes | `sliding.wall_velocity`, the same list | R3 "walls at rest" |
+| velocity of the walls in `resting_walls` | every step (normal part only) | yes | **no; from this amendment in `sliding.wall_velocity`** | R3 resting walls, X1a |
+| velocity of the radial inlet | every step | yes | `sliding.wall_velocity` | R3 "radial inlet" |
+| velocity of the walls on the motion's shaft | every step | yes | no; needs `mesh.sliding.motion`, which is refused (D5) | E1 |
+| velocity of deforming rotor walls and of the planar slider | every step | yes | no; both are refused (D5) | E1 |
+| velocity on all boundary faces at the start of the last step | every BDF2 step | yes | `sliding.last.wall` | R1, N1 |
+| pressure gradient on the moving walls, also of `mesh.sliding.pressure.turning_walls` | every step | no: made at the start of a step and dropped at its end | not needed | R1; no row has `turning_walls` |
+| Rhie-Chow defect of the side seams | every step with `sector_as_annulus` | yes | `sliding.seam.*` | R3, N1 |
+| omega on the wall faces | a step in which the wall cell's height changes | yes | `turb.omega_wall` | R3 `low_re` |
+| eddy viscosity on the wall faces, y+ | every sweep of the model | yes | `turb.wall_nut`, `turb.y_plus` | R1, R2 with SST |
+| face viscosity | every outer iteration | no: computed again from the model | not needed | R1, R2 with SST |
+| outlet pressure of lumped components and of the `bc_kind` conditions | every outer iteration | yes | not held for a sliding run; the sliding mesh refuses both | none needed |
+
+All other conditions (stator walls, fixed velocities, k on the walls, k and omega at an inlet) are set when the case is built, and no step changes them. `mesh.sliding.pressure.turning_walls` is by this reading continued with equal bits, but no row shows it, so it is not claimed.
+
+**E2 gets one more file:** a case with `resting_walls` and a file whose `sliding.wall_velocity` lacks these walls: an error that names the key, and the simulation unchanged.

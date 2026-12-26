@@ -193,11 +193,19 @@ iteration to the next on steep faces, and the swing can grow. `rcfd run` and the
 it is largest, its `position` and the nearest `patch`. `solver.velocity_correction = "face_flux"` (in `fix`) cures it and has the
 same converged solution.
 
+The same event tells of a second cause (ADR 1580). A steady `simplec` run whose boundary sets the pressure (`opening`,
+`pressure_outlet`, `vent`, `pressure = "fixed"`) can swing on any mesh, most of all an open room with a jet, because the flux
+correction is not complete at those faces. Then the message and `fix` name `solver.simplec_boundary_compensation = true`: start
+the run again with it ([an example](fan-flow.md)). It stopped the swing in the room and in every box that was tried (ADR 1570); a
+strong `vent` can need more ([the key](case-schema.md)). On a mesh with faces of 45 degrees and the gradient correction the event
+keeps to the first cause.
+
 The notice comes when the pressure change has flipped its sign in every one of the last 100 iterations and grown tenfold in
-them, or in the last 11 while it doubled and stands 10000 times above its lowest value. A swing that dies out or stands still
-is not reported, nor is any on a mesh without faces of 45 degrees, or with
-`solver.steady_divergence_guard = "residual_growth"`, whose stop names the same
-key. The run goes on, and its state, results and exit code are those it would have had.
+them, or in the last 11 while it doubled and stands 10000 times above its lowest value. For the second cause it also comes when the
+swing has doubled in ten iterations and stands 100 times above the largest one of iterations 3 to 12. A swing that dies out or
+stands still is not reported, nor is one that has neither cause, nor any with
+`solver.steady_divergence_guard = "residual_growth"`, whose stop has a sentence of
+its own. The run goes on, and its state, results and exit code are those it would have had.
 
 The MCP tool `read_status_stream` (service method `status.read`) summarises such a file; the
 tool `run_headless` (service method `run.headless`) produces the same stream through the service.
