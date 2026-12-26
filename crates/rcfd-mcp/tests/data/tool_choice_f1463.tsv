@@ -1,0 +1,76 @@
+id	request	right	also
+1	Which example cases come with rcfd?	list_cases	
+2	Would the command line accept cases/duct.toml? I need the exit code, do not compute anything.	check_case_headless	validate_case
+3	I ran rcfd by hand and it wrote status.jsonl. How did that run end?	read_status_stream	
+4	Set up a design study in designs/fan with the blade angle between 20 and 40 degrees and the pressure rise as the goal.	design_create_study	
+5	Write me a copy of cases/duct.toml with the viscosity doubled, as a new variant file for the study.	design_create_variant	new_case
+6	Compute the fan case at the five flow rates 1, 2, 3, 4 and 5, each starting from the one before.	design_run_operating_map	
+7	Let the optimiser of designs/fan go on for 20 more evaluations.	design_run_study	
+8	Compute just the candidate with blade angle 31 in the study designs/fan.	design_evaluate	
+9	I computed candidate 31 elsewhere: the pressure rise is 42 Pa. Put it into the study designs/fan.	design_record	
+10	What came out for evaluation 7 of the study designs/fan?	design_get_metrics	
+11	Put evaluations 3, 5 and 9 of designs/fan side by side and rank them.	design_compare_variants	
+12	Which point would the optimiser of designs/fan try next? Do not compute it.	design_propose	
+13	How many evaluations does the study designs/fan have, and which is the best so far?	design_list_study	
+14	Write this result into the design ledger: tip gap 1 mm, efficiency 0.61, computed by hand.	design_ledger_append	
+15	Which entries of the design ledger had the verdict diverged?	design_ledger_query	
+16	I want the design ledger as a table for a spreadsheet.	design_ledger_export	
+17	I computed ledger entry 4 again and got an efficiency of 0.612. Does that agree with the entry?	design_ledger_rerun_check	
+18	How much does the fan pressure of the reduced model scatter if the tip gap varies by 0.2 mm?	design_uq	
+19	Which of the uncertain inputs of the reduced fan model matters most for the pressure?	design_sobol	
+20	Is the bracket file solid/bracket.toml in order? Do not solve it.	solid_check	validate_case
+21	Compute the stresses of solid/bracket.toml.	solid_run	
+22	What is in this project?	project_info	
+23	Which runs have failed so far?	list_runs	
+24	How far is run r12?	run_status	
+25	What drag did run r12 end with?	read_metrics	
+26	Did the pressure residual of run r12 fall steadily?	read_residuals	
+27	What are the lowest and the highest pressure in run r12?	field_summary	
+28	Give me a flat picture of the speed in the 2D run r12.	render_field	
+29	How do the results of runs r10, r11 and r12 differ?	compare_runs	
+30	Which files have changed since the token you got before?	list_changes	
+31	Show me the text of cases/duct.toml.	read_project_file	
+32	Set the viscosity in cases/duct.toml to 2e-5.	edit_case	
+33	Write down in the notes that the inlet speed is from the data sheet.	write_note	
+34	Compute cases/duct.toml.	start_run	
+35	Hold run r12 for now, I need the machine.	pause_run	
+36	Let run r12 go on.	resume_run	
+37	Stop run r12, it is no use any more.	cancel_run	
+38	Tell me when run r12 is finished.	wait_run	
+39	Put the residuals and the pressure picture of run r12 next to each other in the canvas of the Studio.	show_view	
+40	What does the canvas of the Studio show at the moment?	read_view	
+41	Make one web page of this view that I can send to somebody.	export_view	
+42	Write the surface where the pressure is 100 Pa in run r12 as a 3D file.	derive_picture	open_window
+43	Who changed the inlet speed yesterday, and why?	read_feed	
+44	What is the hash of meshes/duct.msh?	hash_project_file	
+45	Start a new case from the cavity example.	new_case	
+46	Build the mesh of cases/duct.toml and tell me its worst angle.	check_case_mesh	
+47	Show me a picture of the mesh of cases/duct.toml, coloured by quality.	preview_mesh	
+48	Take the Gmsh file in/pipe.msh over into the project.	import_mesh	
+49	Make a new mesh of a pipe with radius 5 mm and length 100 mm.	build_mesh	
+50	What can I switch on in this project's cases, for example a porous zone?	list_features	
+51	Which meshes are there, and which case uses which?	list_meshes	
+52	What are the zones and patches of meshes/fan.msh called?	inspect_mesh	
+53	Make a zone called rotor out of the cells within 60 mm of the axis of meshes/fan.msh.	define_region	
+54	How many processors may the run service use?	runner_config	
+55	Let the run service compute only one run at a time.	set_runner_config	
+56	What time step would suit cases/duct.toml?	case_facts	
+57	Is anything wrong with cases/duct.toml?	validate_case	
+58	Double the number of cells of cases/duct.toml in every direction.	refine_case_mesh	
+59	Switch on the rotating zone in cases/fan.toml for the zone rotor.	set_feature	
+60	On which computers can a run be done?	list_sites	
+61	Open a 3D window with the blades coloured by pressure and streamlines through the rotor of run r12.	open_window	
+62	Colour the blades in the window main by speed in place of pressure.	change_scene	
+63	Close the window main.	close_window	
+64	Which windows are open?	list_windows	
+65	Mark the place of the largest pressure on the patch blades in the window and keep its value beside it.	place_probe	
+66	What is the speed along a line from the inlet to the outlet of run r12, at 50 places?	sample_field	
+67	Take all windows to the moment at which the torque was largest.	seek	
+68	Play the stored pictures from the start to the end.	play	
+69	I have turned the camera myself, but please take it back and show me the rotor from the front.	take_control	
+70	What is in the project's bin?	list_trash	
+71	Throw run r9 away, but so that I can get it back.	trash_run	
+72	Free some disk space: remove the stored fields of run r9, but keep its record.	trash_results	
+73	Put cases/old.toml into the bin.	trash_case	
+74	Bring back what I threw away last.	restore_trash	list_trash
+75	Empty the bin for good.	empty_trash	
