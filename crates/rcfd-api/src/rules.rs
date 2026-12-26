@@ -918,7 +918,7 @@ pub fn symmetry_sink_rule(s: &crate::sim::SymmetrySink) -> Option<RuleDiagnostic
     })
 }
 
-/// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV313, SV314) need from a built simulation, taken while the simulation is at hand
+/// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV313 to SV317) need from a built simulation, taken while the simulation is at hand
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
 #[derive(Debug, Clone)]
 pub struct SimFacts {
@@ -935,6 +935,8 @@ pub struct SimFacts {
     pub wall_push: Option<crate::wall_force::WallPush>,
     /// The slow cells beside an inlet into a porous zone (SV314, ADR 1582).
     pub slow_inlet: Option<crate::porous_inlet::SlowInlet>,
+    /// Set-ups that cannot be meant (SV315, SV316, SV317, ADR 1597).
+    pub slips: Vec<RuleDiagnostic>,
 }
 
 impl SimFacts {
@@ -947,11 +949,12 @@ impl SimFacts {
             steep: sim.steep_faces("simplec"),
             wall_push: sim.wall_push(),
             slow_inlet: sim.slow_inlet(),
+            slips: sim.setup_slips(),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, then SV314 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582): they need a built simulation or its
+/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, then SV314 to SV317 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597): they need a built simulation or its
 /// mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
@@ -965,6 +968,7 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
     out.extend(facts.steep.and_then(|s| s.rule()));
     out.extend(facts.wall_push.as_ref().and_then(|w| w.rule()));
     out.extend(facts.slow_inlet.as_ref().and_then(|w| w.rule()));
+    out.extend(facts.slips.iter().cloned());
     out
 }
 

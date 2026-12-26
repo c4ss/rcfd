@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-api --release --test self_partner_cell_f1432 w1_
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -3893,7 +3893,7 @@
+                 }
+                 let (row, col) = (own[f], own[map[local]]);
+                 let co = &bc[f - n_int];
+-                if !(co.a > 0.0 && co.a < 1.0) {
++                if row == col || !(co.a > 0.0 && co.a < 1.0) {
+                     continue;
+                 }
+                 let mut coef = gamma[f] * vec3::norm(sf[f]) * co.c;
