@@ -10,8 +10,7 @@
     {
       "title": "FAN-01 on its rig with the room behind the diffuser: the pressure rise and the swirl behind the hub",
       "deps": [
-        "F-880",
-        "F-1451"
+        "F-880"
       ],
       "key": "fan01-rig-room",
       "acceptance": "Every limit not stated here is registered in the ADR before the run. The FAN-01 passage with the hub end, shaft and diffuser of the rig goes on into a room behind the diffuser, coupled as F-1451 finds it sound, with solver.simplec_boundary_compensation on. The room is so large that one twice as large changes the pressure rise by no more than a registered share of the band of F-870, so that no outlet or pipe at the diffuser is left to choose. The design point settles on two meshes, the finer with at least the 357446 cells of ADR 1563 in the passage, or is averaged in time with the uncertainty of the mean stated. The pressure rise is read where the rig read it, from the chamber to the still air of the room, and set against the band of F-870; the swirl behind the hub (tangential speed and pressure over the radius at the diffuser outlet, and the share of backflow there) is stated beside the two states of ADR 1563, with and without a vortex. A miss is recorded as a miss."
