@@ -1,0 +1,26 @@
+{
+  "form": 1,
+  "adr": "1559",
+  "item": "F-1102",
+  "base": "f61180a0a01d5bf141e8ad1753c1d297efcf23fe",
+  "status": "done",
+  "note": "ADR 1559, 2026-12-25, status: done: a solid case whose only materials are orthotropic, viscoelastic or creep materials is known as one by validate_case, start_run, inspect_mesh, set_feature, the kept revisions and migrate_case, through one function; the follow-up solid-case-recognised-by-all-material-tables is delivered by this ADR. Project runs of a case with time_stepping still end as failed: the solid driver solves static and modal cases only.",
+  "follow_ups": [
+    {
+      "key": "solid-case-recognised-by-all-material-tables",
+      "title": "A solid case is known by every material table, in every project tool",
+      "deps": [
+        "F-1102"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. For a solid case file with only orthotropic, viscoelastic or creep materials, validate_case, start_run, inspect_mesh, set_feature and the check kept with a revision treat it as a solid case, through one function that migrate_case uses too. A test holds the function against the material tables of the solid schemas. Every flow case and every solid case with materials gives the bytes it gave before."
+    },
+    {
+      "key": "solid-project-runs-of-every-analysis",
+      "title": "A project runs a solid case of every analysis",
+      "deps": [
+        "F-990"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. start_run of a solid case file with each analysis that `rcfd solid` runs (among them pre-stressed, rotating, cyclic, harmonic, transient, nonlinear, time_stepping, random vibration, buckling, a reduced part and [mode_stress]) makes a project run that ends as completed, with run.json, case.snapshot, its report and every file the case names; the report and files are byte for byte those of `rcfd solid` but for the paths. A test holds the analyses of the project driver against those of run_solid_case_any, so that a new one cannot be left out. A cancelled run ends as cancelled and leaves no half-written file. A static and a modal project run keep every byte they gave before."
+    }
+  ]
+}
