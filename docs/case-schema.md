@@ -4078,7 +4078,8 @@ at `solid`. The steps and the time step are those of the solid case's `[transien
 `solver.end_time` is not used. Located errors, with the line: `cosim.patch`, `solid.surface_set`, `solid.case` (the file is
 missing or wrong, has no `[transient]`, or has a `[transient.speed_history]`), `solver.dt`, `solid.start`,
 `solid.support_radius` and `cosim.initial_displacement`, which the solid gives here. The output files named in the solid case
-are not written. The table absent leaves every earlier result bit for bit.
+are not written. The table absent leaves every earlier result bit for bit. In the feature registry the table
+is a part of the feature `cosim`: `set_feature` with `cosim` takes `solid.*`, and switching `cosim` off removes both tables.
 
 ## Least-squares velocity gradient on periodic faces (`solver.periodic_gradient`)
 

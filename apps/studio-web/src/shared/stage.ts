@@ -49,10 +49,20 @@ export interface StagePlace {
 
 type Hold = { readonly since: string };
 
+/** F-1423 (ADR 1556 D3): a request that gave controls back, until the person has answered it; `says` is the engine's sentence. */
+export interface Taken {
+  readonly id: number;
+  readonly controls: readonly Control[];
+  readonly window: string;
+  readonly request: string;
+  readonly says: string;
+}
+
 export interface StageState {
   readonly clock: StageClock;
-  readonly held: { readonly clock?: Hold; readonly selection?: Hold; readonly camera?: Readonly<Record<string, Hold>>; readonly window?: Readonly<Record<string, Hold>> };
+  readonly held: { readonly clock?: Hold; readonly selection?: Hold; readonly camera?: Readonly<Record<string, Hold & { readonly back?: boolean }>>; readonly window?: Readonly<Record<string, Hold>> };
   readonly selection?: StagePlace;
+  readonly taken?: readonly Taken[];
 }
 
 /** The stage as the project session last read it: state number `n`; the windows show it once `shown` has come to it. */
@@ -75,7 +85,9 @@ export type StageCommand =
   /** The place under the pointer, on that object of the scene. */
   | { readonly what: 'select'; readonly object: string; readonly at: readonly [number, number, number] }
   | { readonly what: 'take'; readonly control: 'camera' | 'window' }
-  | { readonly what: 'give'; readonly control: 'camera' | 'all' };
+  | { readonly what: 'give'; readonly control: 'camera' | 'all' }
+  /** The answer to an entry of `taken`: read, or its controls are the person's again. */
+  | { readonly what: 'seen' | 'back'; readonly id: number };
 
 const whole = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const isRun = (v: unknown): v is string => typeof v === 'string' && RUN_ID.test(v);
@@ -88,6 +100,8 @@ const SHAPES: Readonly<Record<StageCommand['what'], Readonly<Record<string, (v: 
   select: { object: (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(v), at: (v) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) },
   take: { control: (v) => v === 'camera' || v === 'window' },
   give: { control: (v) => v === 'camera' || v === 'all' },
+  seen: { id: whole },
+  back: { id: whole },
 };
 
 /** A command from a page, or null when it is none. */
@@ -111,6 +125,9 @@ export function stageArgv(folder: string, name: string, c: Exclude<StageCommand,
       return play('--run', c.run, '--speed', String(c.rate), '--loop', c.loop ? 'on' : 'off');
     case 'live':
       return play('--run', c.run, '--do', 'live');
+    case 'seen':
+    case 'back':
+      return ['window-answer', folder, String(c.id), `--${c.what}`];
     default:
       return ['window-control', folder, c.control, '--window', name, `--${c.what}`];
   }

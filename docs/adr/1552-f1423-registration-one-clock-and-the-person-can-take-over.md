@@ -98,6 +98,20 @@ No limit was changed. The five planted faults are verified by the pull request's
 
 **Not proven.** The two open rows. A window moved by its frame is noticed on Windows and macOS only: Linux sends no such event. The test on Windows sends the event itself; a real drag of the frame was not tried, and on Linux this control is tested in Rust only. A replay keeps its speed when the system asks for less motion (glides do not run then). A camera turned by hand is not kept over a reload of the page. "The right window opened first time" was tried by scripted calls only, not by a model with a person. macOS.
 
+## Addendum 2: what the guard cannot do, and a way that C5 had missed (2026-12-25)
+
+**The guard cannot know whether the person said the words.** By D5 a call with `request` gives a held control back. The engine sees
+only what the client writes, and checks only that the same words do not count twice. An invented request passes. ADR 1556 makes each
+one visible: the words stand in every open window until the person answers, one press takes the control back, and the journal keeps
+the sentence. Whether the words are true, only the person can tell.
+
+**It holds for the tools of the project, not for a shell.** A client that may run commands can run the person's own
+(`rcfd project window-control`, `window-seek --by-hand`), and one that may write files can change `.rcfd/stage.json`.
+
+**A way that C5 had missed.** The tool `close_window` closed a window whose camera the person held and so ended the hold without a
+request; opened again, the window had the client's camera. The table above says "0 moves": that is true of the calls that were tried,
+and this one was not among them. So D5 was not met in full. ADR 1556 D7 refuses the call (check T10).
+
 ## Open questions for the maintainer
 
 The trial of the proof and whether the plan goes on (acceptance).

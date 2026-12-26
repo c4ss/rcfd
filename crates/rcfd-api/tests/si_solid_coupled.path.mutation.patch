@@ -1,6 +1,6 @@
 # expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test si_solid_coupled a4_refusals_name_the_key_and_the_line
 diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
-index 9f38e088a..a1df04aa3 100644
+index 87dcfb9bd..a8b1a34ad 100644
 --- a/crates/rcfd-api/src/sim.rs
 +++ b/crates/rcfd-api/src/sim.rs
 @@ -1600,7 +1600,7 @@ impl Simulation {
@@ -9,6 +9,6 @@ index 9f38e088a..a1df04aa3 100644
          // F-404, ADR 0307 D5 (decision N3 of ADR 0290): a coupled case is not run without its solid
 -        if crate::solid_coupled::present(case) {
 +        if false && crate::solid_coupled::present(case) {
-             return Err(diag(
+             let mut errs = diag(
                  "solid",
                  "a case with [solid] is coupled with a solid case: run it with rcfd_api::solid_coupled::run_coupled_file, it is not run as a flow case",

@@ -82,6 +82,28 @@ export function FollowClaude({ name, stage, send }: { readonly name: string; rea
   );
 }
 
+/** ADR 1556 D3, D4: each control that a request gave back, in the engine's words, until the person has answered. */
+export function TakenBack({ stage, send }: { readonly stage: Stage | undefined; readonly send: (c: StageCommand) => Promise<WindowOutcome> }) {
+  const [refused, setRefused] = useState<string | null>(null);
+  const all = stage?.taken ?? [];
+  if (all.length === 0) return null;
+  const answer = (what: 'seen' | 'back', id: number) => void send({ what, id }).then((r) => setRefused(r.ok ? null : r.message));
+  return (
+    <div className="sc-taken" role="status">
+      {all.map((t) => (
+        <div key={t.id} data-taken={t.id} data-controls={t.controls.join()}>
+          <span data-words="data">{t.says}</span>
+          <Button onPress={() => answer('seen', t.id)}>Seen</Button>
+          <Button variant="primary" onPress={() => answer('back', t.id)}>
+            Take it back
+          </Button>
+        </div>
+      ))}
+      {refused !== null && <SlotException text={refused} />}
+    </div>
+  );
+}
+
 export function ClockBar({ shown, stage, project, hand }: { readonly shown: Stage | undefined; readonly stage: Stage | undefined; readonly project: ProjectView | null; readonly hand: Hand<ClockAt> }) {
   const [rate, setRate] = useState<number | null>(null);
   const [loop, setLoop] = useState<boolean | null>(null);

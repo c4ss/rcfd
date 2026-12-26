@@ -18,11 +18,11 @@
   "counts": {
     "service_method": 69,
     "mcp_tool": 93,
-    "cli_command": 66,
-    "cli_option": 270,
+    "cli_command": 67,
+    "cli_option": 273,
     "case_key": 1103,
     "monitor_format_key": 6,
-    "total": 1607
+    "total": 1611
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -212,6 +212,7 @@
     {"id":"cli:rcfd project sample","kind":"cli_command","source":"help","usage":"project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]"},
     {"id":"cli:rcfd project trash","kind":"cli_command","source":"help","usage":"project trash <dir> (--run <id> | --results <id> [--parts fields,output] | --case <path> --base-hash <hash>)"},
     {"id":"cli:rcfd project trash-list","kind":"cli_command","source":"help","usage":"project trash-list <dir>"},
+    {"id":"cli:rcfd project window-answer","kind":"cli_command","source":"help","usage":"project window-answer <dir> <id> (--seen | --back) [--reason <text>]"},
     {"id":"cli:rcfd project window-change","kind":"cli_command","source":"help","usage":"project window-change <dir> <window> (--object <name> (--set <json|file> | --remove) | --camera <json|file> | --place <place>)"},
     {"id":"cli:rcfd project window-close","kind":"cli_command","source":"help","usage":"project window-close <dir> <window> [--reason <text>]"},
     {"id":"cli:rcfd project window-control","kind":"cli_command","source":"help","usage":"project window-control <dir> <control> [--window <window>] (--take | --give | --request <text>) [--reason <text>]"},
@@ -371,6 +372,9 @@
     {"id":"cli:rcfd project trash --reason","kind":"cli_option","source":"help","parent":"cli:rcfd project trash"},
     {"id":"cli:rcfd project trash --results","kind":"cli_option","source":"help","parent":"cli:rcfd project trash"},
     {"id":"cli:rcfd project trash --run","kind":"cli_option","source":"help","parent":"cli:rcfd project trash"},
+    {"id":"cli:rcfd project window-answer --back","kind":"cli_option","source":"help","parent":"cli:rcfd project window-answer"},
+    {"id":"cli:rcfd project window-answer --reason","kind":"cli_option","source":"help","parent":"cli:rcfd project window-answer"},
+    {"id":"cli:rcfd project window-answer --seen","kind":"cli_option","source":"help","parent":"cli:rcfd project window-answer"},
     {"id":"cli:rcfd project window-change --camera","kind":"cli_option","source":"help","parent":"cli:rcfd project window-change"},
     {"id":"cli:rcfd project window-change --object","kind":"cli_option","source":"help","parent":"cli:rcfd project window-change"},
     {"id":"cli:rcfd project window-change --place","kind":"cli_option","source":"help","parent":"cli:rcfd project window-change"},

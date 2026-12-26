@@ -25,6 +25,8 @@ export class SceneCamera {
   /** Called after every change of what is seen. */
   onChange: () => void = () => undefined;
   private engine: SceneView | null = null;
+  /** Where the person last had it, for the way back (ADR 1556 D5). */
+  private own: Pick<ViewCamera, 'eye' | 'pivot' | 'rot' | 'fov'> | null = null;
   /** It has taken a camera of the engine once. */
   get placed(): boolean {
     return this.engine !== null;
@@ -57,6 +59,7 @@ export class SceneCamera {
    * the first one, and with 0, at once. A hand on the camera ends the way where it is.
    */
   go(view: SceneView, ms: number, frame: (step: (t: number) => void) => unknown = requestAnimationFrame): void {
+    this.keep();
     if (!this.engine || ms <= 0) {
       if (!this.follow(view) && this.moved) this.reset();
       return;
@@ -88,6 +91,18 @@ export class SceneCamera {
       frame(step);
     };
     frame(step);
+  }
+
+  private keep(): void {
+    const { eye, pivot, rot, fov } = this.camera;
+    if (this.moved) this.own = { eye, pivot, rot, fov };
+  }
+
+  /** As the person last had it; it stays where it is when they never had it. */
+  again(): void {
+    if (this.moved || !this.own) return;
+    Object.assign(this.camera, this.own);
+    this.byHand();
   }
 
   private halt(): void {

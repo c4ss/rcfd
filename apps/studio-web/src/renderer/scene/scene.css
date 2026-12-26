@@ -112,3 +112,23 @@
 .sc-clock > .rc-confirm {
   flex-basis: 100%;
 }
+/* ADR 1556: the words that gave a control back, until the person has answered. */
+.sc-taken {
+  flex: none;
+  max-height: 25%;
+  overflow: auto;
+  border-top: var(--line-rule);
+  height: calc-size(auto, round(up, size, 1px));
+  box-sizing: border-box;
+}
+.sc-taken > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
+}
+.sc-taken > div > span {
+  flex: 1 1 280px;
+  overflow-wrap: anywhere;
+}
