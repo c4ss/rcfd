@@ -33,7 +33,7 @@ fn x2_the_file_of_the_mode_stays_in_the_sandbox() {
     };
     let r = call("../../outside.vtu");
     println!("X2 {r}");
-    assert_eq!(err_code(&r), 1004);
+    assert_eq!(err_code(&r["result"]), 1004);
     assert!(r.to_string().contains("mode_stress.vtu"), "{r}");
     assert!(
         !top.join("outside.vtu").exists() && !root.join("out").exists(),
