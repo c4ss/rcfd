@@ -1,0 +1,23 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test resting_walls_f1049 w1_a_turning_and_a_resting_plane_in_the_rotor_block
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+index 687bfedfc..e96b047be 100644
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -996,7 +996,7 @@ impl MeshTechnique for SlidingJoin {
+                 };
+                 if !self.resting_walls.is_empty() {
+                     let w = &self.resting_walls;
+-                    join_gradients(&mut dpdn, rotor_wall_conditions(&mut s.u, &st, &g, &new, w, 0.0, dt)?);
++                    join_gradients(&mut dpdn, rotor_wall_conditions(&mut s.u, &st, &g, &new, w, wall_omega, dt)?);
+                 }
+                 if let Some(o) = &older {
+                     o.wall_gradients(&s.u, &st.geom, &self.walls, &mut dpdn)?;
+@@ -1093,7 +1093,7 @@ impl MeshTechnique for SlidingJoin {
+                 };
+                 if !self.resting_walls.is_empty() {
+                     let w = &self.resting_walls;
+-                    let more = periodic_rotor_wall_conditions(&mut s.u, &st, &g, &new, w, 0.0, dt)?;
++                    let more = periodic_rotor_wall_conditions(&mut s.u, &st, &g, &new, w, wall_omega, dt)?;
+                     join_gradients(&mut dpdn, more);
+                 }
+                 if let Some(o) = &older {

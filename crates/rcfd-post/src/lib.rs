@@ -1,6 +1,7 @@
 //! Post-processing, checkpoint/restart, integrals, monitors, reports and rendering.
 
 pub mod acoustics;
+pub mod aerodamp_extrapolation;
 pub mod aerodamp_points;
 pub mod checkpoint;
 pub mod compare;

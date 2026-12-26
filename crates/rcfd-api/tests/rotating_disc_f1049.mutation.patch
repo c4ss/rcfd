@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test rotating_disc_f1049 v1_the_sliding_run_against_the_measured_value
+diff --git a/docs/investigations/f1049-rotating-disc/results.json b/docs/investigations/f1049-rotating-disc/results.json
+index 6c726447c..eb474812a 100644
+--- a/docs/investigations/f1049-rotating-disc/results.json
++++ b/docs/investigations/f1049-rotating-disc/results.json
+@@ -114,7 +114,7 @@
+    "kind": "sliding",
+    "level": "L2",
+    "rows": 16000,
+-   "cm": 0.003747561485453157,
++   "cm": 0.003522707796325968,
+    "cm_rim": 0.00024475308048994447,
+    "torque_sum_over_disc": 0.008922941440497304,
+    "step_degrees": 0.36,

@@ -1,0 +1,24 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wall_search_f1442 e1_random_sets
+diff --git a/crates/rcfd-turb/src/wall/search.rs b/crates/rcfd-turb/src/wall/search.rs
+index 1954c287d..16445c924 100644
+--- a/crates/rcfd-turb/src/wall/search.rs
++++ b/crates/rcfd-turb/src/wall/search.rs
+@@ -11,7 +11,9 @@ const SMALL: usize = 64;
+ const LEAF: usize = 8;
+ /// The collection reaches past the upper bound of the distance by this part of it, and by `REACH_ABS` of the largest
+ /// coordinate (ADR 1578 D1).
++#[allow(dead_code)]
+ const REACH: f64 = 1e-3;
++#[allow(dead_code)]
+ const REACH_ABS: f64 = 1e-12;
+ /// The smallest `h s^2` over the largest coordinate, `h` the longest edge and `s = 2 area / h^2`, of a triangle whose
+ /// computed distance is never below that of its box by more than the reach (ADR 1578 D3).
+@@ -149,7 +151,7 @@ impl<'a> WallSearch<'a> {
+             s.looked_at += self.tris.len();
+             return self.in_order(p, 0..self.tris.len());
+         }
+-        let reach = self.upper_bound(p, s) * (1.0 + REACH) + REACH_ABS * self.size;
++        let reach = self.upper_bound(p, s) * 0.9;
+         self.collect(p, reach * reach, s);
+         s.near.extend_from_slice(&self.always);
+         s.near.sort_unstable();

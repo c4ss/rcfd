@@ -1,0 +1,16 @@
+# J. W. Daily, W. D. Ernst and V. V. Asbedian, MIT Hydrodynamics Laboratory Report No. 64 (April 1964), Fig. 48, p. 86:
+# moment coefficient of both sides without throughflow at s/a = 0.0690, read from the scan (ADR 1571). R = omega a^2/nu;
+# the last column is the height over the printed line Cm = 0.0793 R^(-1/5). Reading error 3 percent in R, 0.4 percent in Cm.
+s_over_a,R_1e6,percent_above_relation
+0.0690,1.75,3.7
+0.0690,1.76,1.6
+0.0690,1.78,0.3
+0.0690,1.76,-3.9
+0.0690,2.32,7.7
+0.0690,2.30,2.2
+0.0690,3.44,7.6
+0.0690,4.26,-7.6
+0.0690,4.61,6.9
+0.0690,4.68,8.5
+0.0690,8.32,11.4
+0.0690,8.37,10.0

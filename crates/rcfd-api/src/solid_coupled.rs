@@ -209,6 +209,13 @@ pub fn run_coupled(case: &Case) -> Result<CoupledRun, Vec<Diagnostic>> {
     let mut errs = check(case);
     if crate::cosim_case::present(case) {
         errs.extend(crate::cosim_case::check(case));
+        // ADR 1575 D3: the solid case does not know that its frame turns
+        if let Ok(Some(f)) = crate::cosim_case::frame(case) {
+            errs.push(d(
+                &format!("sources.{}", f.source),
+                "a flow in a rotating frame is not coupled with a solid case: the solid would miss the loads of the turning frame",
+            ));
+        }
     }
     if !errs.is_empty() {
         return Err(errs);

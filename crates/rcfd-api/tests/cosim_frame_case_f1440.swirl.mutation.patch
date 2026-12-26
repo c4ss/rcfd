@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test cosim_frame_case_f1440 i_the_operating_point_sets_the_speed_and_the_inflow
+diff --git a/crates/rcfd-api/src/aerodamp_case.rs b/crates/rcfd-api/src/aerodamp_case.rs
+index 87fc31f7a..62a2f24dd 100644
+--- a/crates/rcfd-api/src/aerodamp_case.rs
++++ b/crates/rcfd-api/src/aerodamp_case.rs
+@@ -94,7 +94,7 @@ pub fn flow_at(case: &Case, inflow: &[&str], point: &OperatingPoint) -> Result<C
+ 
+ /// The velocity `v` of the laboratory in the frame at `speed`, `v - W x (x - origin)`, as expressions of the position.
+ fn swirling(v: Vec3, f: &Frame, speed: f64) -> [String; 3] {
+-    let w = vec3::scale(f.axis, speed);
++    let w = vec3::scale(f.axis, -speed);
+     let names = ["x", "y", "z"];
+     std::array::from_fn(|c| {
+         let (a, b) = ((c + 1) % 3, (c + 2) % 3);

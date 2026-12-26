@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test cosim_frame_case_f1440 i_the_operating_point_sets_the_speed_and_the_inflow
+diff --git a/crates/rcfd-api/src/aerodamp_case.rs b/crates/rcfd-api/src/aerodamp_case.rs
+index 87fc31f7a..23cb8310a 100644
+--- a/crates/rcfd-api/src/aerodamp_case.rs
++++ b/crates/rcfd-api/src/aerodamp_case.rs
+@@ -43,7 +43,7 @@ pub fn flow_at(case: &Case, inflow: &[&str], point: &OperatingPoint) -> Result<C
+         if point.rotation_speed != f.speed {
+             values_of_one_speed(case, inflow, f)?;
+         }
+-        out.set(&f.speed_key, json!(point.rotation_speed))
++        out.set(&f.speed_key, json!(2.0 * point.rotation_speed))
+             .map_err(|e| e.to_string())?;
+     }
+     for patch in inflow {

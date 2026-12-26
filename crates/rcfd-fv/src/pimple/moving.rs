@@ -12,7 +12,7 @@
 //! solver history. Between two steps `replace_mesh` installs a mesh of another topology (a layer event, F-257, ADR 0213);
 //! `step_sliding` takes a step onto a mesh with the same cells and other faces (a sliding interface, F-250, ADR 0216).
 
-use super::{PimpleSolver, StepInfo};
+use super::{OuterHook, PimpleSolver, StepInfo};
 use crate::convection::face_flux;
 use crate::ddt::{History, TimeScheme};
 use crate::fvmatrix::FvMatrix;
@@ -181,8 +181,38 @@ impl PimpleSolver {
         &mut self,
         dt: f64,
         new_geom: Arc<FvGeometry>,
+        mesh_flux: Vec<f64>,
+        wall_dpdn: Vec<f64>,
+    ) -> Result<StepInfo, String> {
+        self.step_ale_hooked(dt, new_geom, mesh_flux, wall_dpdn, None)
+    }
+
+    /// [`step_ale_with_walls`](Self::step_ale_with_walls) with the hook of [`step_with`](Self::step_with) at the start of
+    /// every outer iteration (F-1440, ADR 1575 D2). The body force of a face whose gradient is in `wall_dpdn` must be 0: that
+    /// gradient holds it. Implicit Euler without a turbulence closure only.
+    pub fn step_ale_with_source(
+        &mut self,
+        dt: f64,
+        new_geom: Arc<FvGeometry>,
+        mesh_flux: Vec<f64>,
+        wall_dpdn: Vec<f64>,
+        hook: &mut OuterHook,
+    ) -> Result<StepInfo, String> {
+        if self.ale_bdf2_opt_in || self.closure.is_some() {
+            return Err(
+                "moving-mesh step with a source: the implicit Euler step without a turbulence model only".into(),
+            );
+        }
+        self.step_ale_hooked(dt, new_geom, mesh_flux, wall_dpdn, Some(hook))
+    }
+
+    fn step_ale_hooked(
+        &mut self,
+        dt: f64,
+        new_geom: Arc<FvGeometry>,
         mut mesh_flux: Vec<f64>,
         wall_dpdn: Vec<f64>,
+        hook: Option<&mut OuterHook>,
     ) -> Result<StepInfo, String> {
         // ADR 0379 D1: BDF2 only with the opt-in
         let bdf2_on = self.ale_bdf2_opt_in && self.settings.time_scheme == TimeScheme::Bdf2;
@@ -245,7 +275,10 @@ impl PimpleSolver {
                 vol_older: None,
             });
             // F-1048, ADR 1295 D1: with a turbulence closure when one is lent, else `step`
-            let info = self.step_moving(dt, &[]);
+            let info = match hook {
+                Some(h) => Ok(self.step_with(dt, Some(h))),
+                None => self.step_moving(dt, &[]),
+            };
             self.ale = None;
             return info;
         }

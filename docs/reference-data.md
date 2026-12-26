@@ -2950,3 +2950,13 @@ Recorded 2026-12-24 for ADR 1513. Derived there; the integrals `I_k` are those o
 |---|---|---|
 | Spectral moments of a result with the modal value `s` under a flat force spectrum on `[0, 10 f_1]` | derived, ADR 1513 K1 | `m_k = G f_1^(k+1) (s phi^T F)^2 I_k(10)/lambda^2`; used by `sa_shells_random_stress_f1213` |
 | Root mean square moment per width at `x = 1/64` m of the Euler-Bernoulli strip (`L = 1`, `b = 0.125`, `t = 0.01` m, `E = 2e11`, `nu = 0`, `rho = 7850`), tip force 1 N, `G = 1`, `zeta = 0.02` | derived, ADR 1513 K2 | 159.3546925 N m/m |
+
+## F-1049 The moment coefficient of an enclosed rotating disc (ADR 1571)
+
+Recorded 2026-12-26 for ADR 1571, read from the report, not from memory. `Cm = M/(rho omega^2 a^5/2)` for both sides of the disc, tip friction subtracted, no throughflow; `R = omega a^2/nu`.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| `Cm` at `s/a = 0.0690` (gap 0.625 in, radius 9.0625 in, tip clearance 1/16 in), `R` 1.75e6 to 8.4e6 | J. W. Daily, W. D. Ernst and V. V. Asbedian, MIT Hydrodynamics Laboratory Report No. 64 (April 1964), hdl.handle.net/1721.1/142983, Fig. 48, p. 86; rig pp. 21 and 22 and Table 3; read as 12 points in `docs/investigations/f1049-rotating-disc/fig48.csv`, reading error 0.4 % in `Cm` | 4.0 % above `0.0793 R^(-1/5)` in the mean, standard deviation 5.8 %, range -7.6 to +11.4 %; the text says 4.5 % (p. 51). At `R = 4.6e6`: **0.003836** |
+| The same relation, regime IV | the same report, p. 9 and Fig. 48, after J. W. Daily and R. E. Nece, J. Basic Eng. 82 (1960), 217 to 232, **not read** | `Cm = 0.0793 R^(-1/5)` at `s/a = 0.0690` |
+| Points at `s/a = 0.1241` | the same figure | not used: the text says 1 % above the relation, the figure gives 3.6 % |
