@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wrong_setups_f1460 r_the_part_to_work_on
 diff --git a/crates/rcfd-api/src/setup_slips.rs b/crates/rcfd-api/src/setup_slips.rs
-index 11e934c7b..d210bd91e 100644
+index e5157b93c..0563ba21c 100644
 --- a/crates/rcfd-api/src/setup_slips.rs
 +++ b/crates/rcfd-api/src/setup_slips.rs
-@@ -156,7 +156,7 @@ fn trailing_edge_first(case: &Case) -> Option<RuleDiagnostic> {
+@@ -117,7 +117,7 @@ fn trailing_edge_first(case: &Case) -> Option<RuleDiagnostic> {
          }
          let axis = get_v(case, &at("rotation_axis"), [0.0, 0.0, 1.0]);
          let speed = get_f(case, &at("angular_velocity")) * axis[2] / vec3::norm(axis);
