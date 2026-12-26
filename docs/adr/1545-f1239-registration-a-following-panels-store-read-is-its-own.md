@@ -118,3 +118,15 @@ New:
 
 > F-1239 stays `partial`; the entry is in `docs/roadmap/proposals/1545-F-1239.json`.
 > `docs/adr/index.md` needs the row of ADR 1545.
+
+## Addendum 2 (2026-12-26): both open questions answered
+
+The maintainer said yes to both on 2026-12-26.
+
+1. Lines 260 to 264 of `apps/studio-web/tests/e2e/canvas-f1151.spec.ts` have the new text above, word for word. No limit, wait or
+   assertion changed.
+2. The note "Finding the face edges…" stands after the last control of `.fv-tools` (`FieldViewport.tsx`), before the messages that
+   already stood there. The controls before it should now keep their place while it comes and goes. No test measures that place, and
+   it was not measured again.
+
+Checked by the Studio jobs of the pull request that carries this addendum.

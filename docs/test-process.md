@@ -671,6 +671,8 @@ Windows is the platform of record: only a Windows gate counts as green in the le
 gh workflow run gate.yml --ref <branch> -f os=ubuntu-24.04 -f shards=4
 ```
 
+The recorded Linux values belong to `ubuntu-24.04`. A workflow of your own that runs tests names that image, not `ubuntu-latest`: the maths library of `ubuntu-26.04` rounds differently, and ten test files with recorded bits fail there without any fault in the code; see [ADR 1585](adr/1585-diagnosis-the-linux-value-of-cavity-coupled-and-the-maths-library.md).
+
 **What it costs.** Four shards on `ubuntu-24.04`. Run 51401412178 (2026-12-23, commit 76098cc06) took 103 minutes and 323 machine minutes; its longest job had used 103 of its 340 minutes. Each shard builds for itself, 17 to 23 minutes of that. So the weekly run costs about 5.5 machine hours, and so does each release.
 
 **Its first run was red**, 5 failures in 8183 tests. ADR 1418, addendum 1, has the cause of each. Four of them return in every run until they are settled.

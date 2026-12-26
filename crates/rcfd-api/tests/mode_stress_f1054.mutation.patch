@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mode_stress_f1054 h1_the_alternating_stress_is_not_that_of_the_sum
+diff --git a/crates/rcfd-fem/src/mode_stress.rs b/crates/rcfd-fem/src/mode_stress.rs
+index 3e674ee03..608cdc1e7 100644
+--- a/crates/rcfd-fem/src/mode_stress.rs
++++ b/crates/rcfd-fem/src/mode_stress.rs
+@@ -135,7 +135,7 @@ pub struct NodalModeStress {
+ pub fn von_mises_of(mean: Option<&[f64; 6]>, re: &[f64; 6], im: Option<&[f64; 6]>) -> (f64, Option<f64>) {
+     let alternating = match im {
+         Some(im) => harmonic_von_mises_amplitude(re, im),
+-        None => von_mises(re),
++        None => von_mises(&std::array::from_fn(|c| re[c] + mean.map_or(0.0, |m| m[c]))),
+     };
+     (alternating, mean.map(von_mises))
+ }
