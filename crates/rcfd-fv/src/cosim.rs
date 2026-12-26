@@ -30,7 +30,8 @@ use crate::ale::{move_mesh, set_follow_conditions};
 use crate::field::VectorField;
 use crate::fsi::{Relaxation, WallPressure};
 use crate::geometry::FvGeometry;
-use crate::pimple::{PimpleSolver, PimpleState, StepInfo};
+use crate::pimple::{OuterUpdate, PimpleSolver, PimpleState, StepInfo};
+use crate::simple::BodyForce;
 pub use crate::sixdof::WallStress;
 use crate::sixdof::{patch_face_forces, patch_face_forces_wall_velocity};
 use rcfd_core::vec3::{self, Vec3};
@@ -743,6 +744,9 @@ struct FlowCheckpoint {
     min_volume_ratio: f64,
 }
 
+/// The acceleration of the fluid of a [`FlowWall`] on a geometry at a velocity.
+pub type FluidAcceleration = Box<dyn Fn(&FvGeometry, &VectorField) -> BodyForce>;
+
 /// The fluid participant of this repository: a moving-mesh PISO/PIMPLE flow whose wall patch follows the displacement it
 /// is given (`ale::move_mesh`, `ale::set_follow_conditions`, `PimpleSolver::step_ale_with_walls`) and returns the load of
 /// every wall face (`sixdof::patch_face_forces`).
@@ -772,6 +776,7 @@ pub struct FlowWall {
     reference: Vec<Vec3>,
     faces: Vec<Vec<usize>>,
     motion: MeshMotion,
+    acceleration: Option<FluidAcceleration>,
     /// Velocity of the mesh points over the last step, kept with `WallStress::WallVelocity` only; part of the state.
     point_velocity: Vec<Vec3>,
     saved: Option<FlowCheckpoint>,
@@ -842,9 +847,69 @@ impl FlowWall {
             reference: ids.iter().map(|&q| reference.points()[q]).collect(),
             faces,
             motion,
+            acceleration: None,
             point_velocity: Vec::new(),
             saved: None,
         })
+    }
+
+    /// The flow under an acceleration that may depend on its velocity, evaluated in every outer iteration: the terms of a
+    /// rotating frame (F-1440, ADR 1575 D1). Displacements, velocities and loads are then those in the frame. A function of
+    /// the time is not provided for.
+    pub fn set_acceleration(&mut self, acceleration: FluidAcceleration) {
+        self.acceleration = Some(acceleration);
+    }
+
+    /// Another mesh motion in place of the one given to [`FlowWall::new`] (ADR 1575, amendment 5).
+    pub fn set_motion(&mut self, motion: MeshMotion) {
+        self.motion = motion;
+    }
+
+    /// The faces of the moving patch.
+    fn wall_faces(&self) -> Vec<usize> {
+        let mesh = &self.flow.geom.mesh;
+        self.patch
+            .iter()
+            .filter_map(|n| mesh.patch(n))
+            .flat_map(|p| p.faces())
+            .collect()
+    }
+
+    /// The step under the acceleration. On the moving wall the normal momentum equation gives
+    /// `dp/dn = -n . (acceleration of the wall) + n . (acceleration of the fluid at the wall)`; `walls` holds the first part.
+    /// Both go in as the prescribed gradient, so the body force of these faces is 0 (ADR 1575 D1).
+    fn accelerated_step(
+        &mut self,
+        dt: f64,
+        geom: Arc<FvGeometry>,
+        mesh_flux: Vec<f64>,
+        mut walls: Vec<f64>,
+    ) -> Result<StepInfo, String> {
+        let faces = self.wall_faces();
+        let Some(acceleration) = &self.acceleration else {
+            return self.flow.step_ale_with_walls(dt, geom, mesh_flux, walls);
+        };
+        let at_wall = acceleration(&geom, &self.flow.u);
+        for &f in &faces {
+            let area = vec3::norm(geom.mesh.face_area_vectors()[f]).max(1e-300);
+            walls[f - geom.n_internal] += at_wall.face[f] / area;
+        }
+        self.wall_dpdn.clone_from(&walls);
+        let on = geom.clone();
+        let mut hook = |u: &VectorField, _: &[f64]| {
+            let mut force = acceleration(&on, u);
+            for &f in &faces {
+                force.face[f] = 0.0;
+            }
+            OuterUpdate {
+                source_force: Some(force),
+                ..OuterUpdate::default()
+            }
+        };
+        let info = self.flow.step_ale_with_source(dt, geom, mesh_flux, walls, &mut hook);
+        // the hook gives it anew in every step
+        self.flow.source_force = None;
+        info
     }
 
     /// Mesh point indices of the wall points of `patch` on `mesh`, in the order of [`Fluid::point_coordinates`].
@@ -959,7 +1024,7 @@ impl Fluid for FlowWall {
                     .collect()
             }
         };
-        self.last_step = Some(self.flow.step_ale_with_walls(dt, step.geom, step.mesh_flux, walls)?);
+        self.last_step = Some(self.accelerated_step(dt, step.geom, step.mesh_flux, walls)?);
         if !self.flow.u.values.iter().flatten().all(|x| x.is_finite()) {
             return Err("flow wall: non-finite velocity".into());
         }

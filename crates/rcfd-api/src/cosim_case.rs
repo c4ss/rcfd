@@ -7,13 +7,18 @@
 //! it is given, smooths the interior (moving patch prescribed, `fixed_patches` fixed, every other patch sliding) and makes
 //! one flow step. The participant advances the flow solver alone: a case whose simulation would also advance another
 //! model is refused, naming it. A case without the table is not affected in any way.
+//!
+//! One source is accepted: a `rotating_frame` over the whole mesh at constant speed (F-1440, ADR 1575). The flow is then
+//! solved in the frame, and displacements and loads are in its components. What a structure feels because its frame turns
+//! is the structure's.
 
 use crate::case::{Case, Diagnostic};
 use crate::service::Service;
-use crate::sim::{build_mesh, get_b, get_f, get_s, Simulation};
+use crate::sim::{build_mesh, get_b, get_f, get_s, get_v, Simulation};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::cosim::{FlowWall, Fluid, MeshMotion};
+use rcfd_fv::simple::BodyForce;
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::FvGeometry;
 use rcfd_linalg::SolveControl;
@@ -149,6 +154,95 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     out
+}
+
+/// The rotating frame of the case (ADR 1575 D3).
+pub(crate) struct Frame {
+    /// The name of its source.
+    pub source: String,
+    /// The key of its speed.
+    pub speed_key: String,
+    /// The speed about `axis` [rad/s].
+    pub speed: f64,
+    /// The unit vector of the axis.
+    pub axis: Vec3,
+    /// A point on the axis.
+    pub origin: Vec3,
+}
+
+/// The rotating frame of the case, `None` without a source. Any other source is refused, located.
+pub(crate) fn frame(case: &Case) -> Result<Option<Frame>, Vec<Diagnostic>> {
+    let names = crate::sources::names(case);
+    let Some(source) = names.first() else {
+        return Ok(None);
+    };
+    let p = |f: &str| format!("sources.{source}.{f}");
+    let one = |path: String, m: &str| Err(vec![d(&path, m)]);
+    if names.len() > 1 || get_s(case, &p("type")) != "rotating_frame" {
+        let culprit = names
+            .iter()
+            .find(|n| get_s(case, &format!("sources.{n}.type")) != "rotating_frame")
+            .unwrap_or(&names[1.min(names.len() - 1)]);
+        return one(
+            format!("sources.{culprit}"),
+            "a co-simulation fluid participant advances the incompressible flow alone; of the sources it takes one rotating_frame over the whole mesh",
+        );
+    }
+    if get_s(case, &p("zone")) != "all" {
+        return one(
+            p("zone"),
+            "the rotating frame of a co-simulation fluid participant is the whole mesh (zone = \"all\")",
+        );
+    }
+    let motion = crate::frame_motion::motion_of(case, source);
+    let [speed_key, axis, origin] = if motion.is_empty() {
+        [p("angular_velocity"), p("rotation_axis"), p("rotation_origin")]
+    } else {
+        let m = |f: &str| format!("{}.{motion}.{f}", crate::motions::MOTIONS);
+        if get_s(case, &m("kind")) != "prescribed" || !get_s(case, &m("angle_expression")).trim().is_empty() {
+            return one(
+                p("motion"),
+                "the rotating frame of a co-simulation fluid participant turns at a constant speed: a prescribed motion with angular_velocity",
+            );
+        }
+        [m("angular_velocity"), m("axis"), m("origin")]
+    };
+    let fixed = strings(case, "cosim.fixed_patches");
+    if let Some(w) = strings(case, &p("laboratory_walls"))
+        .iter()
+        .find(|w| !fixed.contains(w))
+    {
+        return one(
+            p("laboratory_walls"),
+            &format!(
+                "'{w}' must be in cosim.fixed_patches: a wall at rest in the laboratory keeps its place in the mesh"
+            ),
+        );
+    }
+    Ok(Some(Frame {
+        source: source.clone(),
+        speed: get_f(case, &speed_key),
+        axis: vec3::unit(get_v(case, &axis, [0.0, 0.0, 1.0])),
+        origin: get_v(case, &origin, vec3::ZERO),
+        speed_key,
+    }))
+}
+
+/// Refuses a velocity expression on a patch that the smoothing may move: its values are those of the reference mesh.
+fn expressions_on_fixed_patches(case: &Case) -> Result<(), Vec<Diagnostic>> {
+    let fixed = strings(case, "cosim.fixed_patches");
+    for patch in case.tree.names("boundaries").unwrap_or_default() {
+        for c in ["x", "y", "z"] {
+            let key = format!("boundaries.{patch}.velocity_expression_{c}");
+            if !get_s(case, &key).trim().is_empty() && !fixed.contains(&patch) {
+                return Err(vec![d(
+                    &key,
+                    format!("a velocity expression beside [cosim] needs '{patch}' in cosim.fixed_patches"),
+                )]);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The mesh motion of the participant: from the displacement of the wall points to every mesh point (the smoothing of
@@ -312,6 +406,23 @@ pub(crate) fn prepare(case: &Case) -> Result<Prepared, Vec<Diagnostic>> {
 impl Prepared {
     /// The participant with the flow of `case` at rest on the mesh of the wall displaced by `initial` (empty: the reference).
     pub(crate) fn participant(&self, case: &Case, initial: &[Vec3]) -> Result<FlowWall, Vec<Diagnostic>> {
+        let frame = frame(case)?;
+        // a frame that does not turn is none: the bits are those of the case without it (ADR 1575 D4)
+        let still = match &frame {
+            Some(f) if f.speed == 0.0 => {
+                let mut c = case.clone();
+                c.tree
+                    .remove_named("sources", &f.source)
+                    .map_err(|e| vec![d("sources", e.to_string())])?;
+                Some(c)
+            }
+            _ => None,
+        };
+        let turning = frame.is_some() && still.is_none();
+        let case = still.as_ref().unwrap_or(case);
+        if turning {
+            expressions_on_fixed_patches(case)?;
+        }
         let mesh0 = &self.mesh0;
         let geom = if initial.is_empty() {
             Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| vec![d("mesh", e.to_string())])?)
@@ -320,8 +431,8 @@ impl Prepared {
             let mesh = moved_mesh(mesh0, points).map_err(|e| vec![d("cosim.initial_displacement", e.to_string())])?;
             Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| vec![d("cosim.initial_displacement", e.to_string())])?)
         };
-        let flow = Simulation::from_geometry(case, geom)?
-            .into_cosim_flow()
+        let (flow, sources) = Simulation::from_geometry(case, geom)?
+            .into_cosim_flow(turning)
             .map_err(|e| vec![d("cosim", e)])?;
         let motion: MeshMotion = {
             let m = self.motion.clone();
@@ -337,6 +448,11 @@ impl Prepared {
         )
         .map_err(|e| vec![d("cosim", e)])?;
         wall.wall_stress = crate::wall_opts::wall_stress(case);
+        if let Some(s) = sources {
+            wall.set_acceleration(Box::new(move |g, u| {
+                s.evaluate(g, u).0.unwrap_or_else(|| BodyForce::uniform(g, vec3::ZERO))
+            }));
+        }
         Ok(wall)
     }
 }
