@@ -5,11 +5,12 @@
   "solver_version": "rcfd 0.1.0",
   "settings": {
     "mem_mb": null,
+    "numeric_defaults": 1,
     "priority": 0,
     "set": [],
     "threads": 1
   },
-  "created": "2026-10-28T15:26:41.773010800Z",
-  "case_source": "E:\\projects\\cfd\\rcfd\\.claude\\worktrees\\agent-a62d8ecd6bf092d6d\\example-projects\\quick-start\\cases\\heated-cavity-ra1e4.toml",
-  "case_dir": "E:\\projects\\cfd\\rcfd\\.claude\\worktrees\\agent-a62d8ecd6bf092d6d\\example-projects\\quick-start\\cases"
+  "created": "2026-12-26T14:29:47.713757800Z",
+  "case_source": "D:\\a\\rcfd\\rcfd\\example-projects\\quick-start\\cases\\heated-cavity-ra1e4.toml",
+  "case_dir": "D:\\a\\rcfd\\rcfd\\example-projects\\quick-start\\cases"
 }

@@ -96,7 +96,7 @@ pub fn held() -> Vec<(&'static str, String)> {
         ("rotating frame", rotating(&simplec(), "")),
         ("bulk velocity simplec", bulk(&simplec())),
         ("bulk velocity simple", bulk(&simple())),
-        ("bulk velocity, oblique", bulk(&format!("{}bulk_direction = [1.0, 0.2, 0.0]\n", simplec()))),
+        ("bulk velocity, oblique", bulk(&format!("{}bulk_direction = [1.0, 0.2, 0.0]\nsimplec_wall_compensation = false\n", simplec()))),
         ("mixing plane", mixing(&simplec(), "")),
         ("mixing plane, every 5", mixing(&simplec(), "every = 5\n")),
         ("transient mixing plane, pimple", mixing(PIMPLE, "transient_coupled = true\n")),

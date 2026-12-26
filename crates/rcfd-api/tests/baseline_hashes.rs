@@ -129,7 +129,8 @@ fn heated_cavity_paths_match_registered_hashes() {
     );
     check(
         "heated-simplec",
-        run(&HEATED.replace("ALG", "simplec")),
+        // ADR 1560: without the key, the default until then, so the registered value stays
+        run(&HEATED.replace("\"ALG\"", "\"simplec\"\nsimplec_wall_compensation = false")),
         60,
         0x7d35b1f2f7fcc4b7,
     );

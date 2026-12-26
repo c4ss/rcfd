@@ -13,6 +13,7 @@ use std::sync::Mutex;
 
 const KEY: &str = "simplec_wall_compensation = true\n";
 const BALANCE: &str = "residual_norm = \"balance\"\n";
+const REFERENCE: &str = "residual_norm = \"reference\"\n";
 const G: f64 = 9.81;
 
 // ---- the cases ----
@@ -225,6 +226,61 @@ fn c4_c5_the_rotating_sector_and_the_full_annulus_converge_to_1e_10() {
     assert!(b.is_some() && seam <= 4.3e-4, "C5 {b:?} {seam:e}");
 }
 
+/// The default takes `balance` where the wall pressure of `simplec_wall_compensation` acts and nowhere else; a written norm wins.
+#[test]
+fn d_the_default_norm_is_balance_only_where_a_force_pushes_on_a_wall() {
+    let last = |text: &str| {
+        let mut s = sim(text, Path::new("."));
+        let r = (0..300).map(|_| s.step()).last().unwrap();
+        (r.res_u.to_bits(), r.res_p.to_bits())
+    };
+    let [auto, balance, reference] = ["", BALANCE, REFERENCE].map(|n| last(&cavity(16, n)));
+    assert_eq!(auto, balance);
+    assert_ne!(auto, reference);
+    let along = |n: &str| last(&periodic([1.0, 0.0], "upwind", n));
+    assert_eq!(along(""), along(REFERENCE));
+    let off = "simplec_wall_compensation = false\n";
+    assert_eq!(last(&cavity(16, off)), last(&cavity(16, &format!("{off}{REFERENCE}"))));
+}
+
+/// A box at rest under gravity, open at the top: walls below and beside, fixed pressure above.
+fn open_top(n: usize, solver: &str) -> String {
+    format!(
+        "[mesh]\ngenerator = \"box_2d\"\nnx = {n}\nny = {n}\nlx = 1.0\nly = 1.0\n[physics]\nnu = 0.01\nrho = 1.0\nbody_force = [0.0, -1.0, 0.0]\n\
+         [boundaries.xmin]\nvelocity = \"fixed\"\n[boundaries.xmax]\nvelocity = \"fixed\"\n[boundaries.ymin]\nvelocity = \"fixed\"\n\
+         [boundaries.ymax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n[solver]\nalgorithm = \"simplec\"\nconvection = \"upwind\"\n\
+         max_iterations = 1000\n{solver}"
+    )
+}
+
+/// The default repairs the walls only where `simplec` leaves no other flux correction out: beside an open top the repair alone ends
+/// "converged" with a false flow.
+#[test]
+fn d_the_default_repairs_no_wall_of_an_open_box_unless_the_opening_is_repaired_too() {
+    let run = |solver: &str| {
+        let s = Mutex::new(sim(&open_top(8, solver), Path::new(".")));
+        let state = drive(&s, &RunOptions::default(), &|| false, &mut |_| {})
+            .state
+            .to_string();
+        let u = velocity(&s.into_inner().unwrap());
+        println!("open box, {}: {state}, {:.2e} m/s", solver.trim(), largest(&u));
+        (state, u)
+    };
+    let auto = run("");
+    assert_eq!(auto, run("simplec_wall_compensation = false\n"));
+    assert_eq!(auto.0, "not_converged");
+    let walls = run(KEY);
+    assert!(walls.0 == "converged" && largest(&walls.1) > 0.1, "the danger is gone");
+    let both = run("simplec_boundary_compensation = true\n");
+    assert!(both.0 == "converged" && largest(&both.1) < 1e-9);
+    let named = |solver: &str| {
+        let d = dynamic_setup_diagnostics(&sim(&open_top(8, solver), Path::new(".")));
+        d.iter()
+            .any(|d| d.id == "SV313" && d.message.contains("simplec_boundary_compensation"))
+    };
+    assert!(named("") && !named(KEY));
+}
+
 // ---- F: no false convergence ----
 
 #[test]
@@ -256,8 +312,8 @@ fn with(text: &str, solver: &str) -> String {
 fn stops_as_before(files: &[&str]) {
     for file in files {
         let (text, dir) = shipped(file);
-        for key in ["", KEY] {
-            let a = end(&with(&text, key), &dir);
+        for key in ["simplec_wall_compensation = false\n", KEY] {
+            let a = end(&with(&text, &format!("{key}{REFERENCE}")), &dir);
             let b = end(&with(&text, &format!("{key}{BALANCE}")), &dir);
             println!("F3 {file} {}: {} {} / {} {}", key.trim(), a.0, a.1, b.0, b.1);
             assert_eq!((&a.0, a.1), (&b.0, b.1), "{file}");
@@ -363,7 +419,7 @@ fn f4_what_is_not_finite_is_never_converged() {
 #[test]
 fn w_sv313_speaks_once_for_each_closed_box() {
     for (n, first) in [(8, true), (16, true), (32, true), (64, false)] {
-        let s = sim(&cavity(n, ""), Path::new("."));
+        let s = sim(&cavity(n, "simplec_wall_compensation = false\n"), Path::new("."));
         let before = dynamic_setup_diagnostics(&s).iter().any(|d| d.id == "SV313");
         let mut later = 0;
         drive(&Mutex::new(s), &RunOptions::default(), &|| false, &mut |e| {

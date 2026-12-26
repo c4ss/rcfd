@@ -73,7 +73,11 @@ fn c1_baseline_hash_cases_with_the_corrected_diagonal() {
         ("simplec", (60, 0x7d35b1f2f7fcc4b7)),
         ("piso", (40, 0xfe7b5aa0a252ec0f)),
     ] {
-        cases.push((format!("heated-{alg}"), HEATED.replace("ALG", alg), reg));
+        cases.push((
+            format!("heated-{alg}"),
+            HEATED.replace("\"ALG\"", &format!("\"{alg}\"\nsimplec_wall_compensation = false")),
+            reg,
+        ));
     }
     for (name, rel, reg) in [
         ("packed_bed", "packed_bed/packed_bed.toml", (60, 0x19e53df373637262)),

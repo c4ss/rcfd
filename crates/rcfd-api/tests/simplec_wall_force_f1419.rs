@@ -96,6 +96,11 @@ fn cured(text: &str) -> String {
     text.replace("[solver]\n", "[solver]\nsimplec_wall_compensation = true\n")
 }
 
+/// The case without it, as before the key became the default.
+fn off(text: &str) -> String {
+    cured(text).replace("simplec_wall_compensation = true", "simplec_wall_compensation = false")
+}
+
 fn weighted(text: &str) -> String {
     assert_eq!(text.matches("[solver]\n").count(), 1, "{text}");
     text.replace(
@@ -170,8 +175,8 @@ struct Pair {
 /// The case with the default and with the cured pressure; W3: silent only where the velocity is right to 1 %.
 fn judge(name: &str, text: &str) -> Pair {
     println!("{name}");
-    let warned = !at_start(text).is_empty();
-    let ((default, seen), (good, none)) = (run_in(text, Path::new(".")), run_in(&cured(text), Path::new(".")));
+    let warned = !at_start(&off(text)).is_empty();
+    let ((default, seen), (good, none)) = (run_in(&off(text), Path::new(".")), run_in(&cured(text), Path::new(".")));
     let (a, b) = (velocity(&default), velocity(&good));
     let error = apart(&a, &b) / largest(&b);
     let push = default.wall_push().map(|w| w.speed / w.reference);
@@ -250,8 +255,11 @@ fn c2_the_shipped_heated_cavities() {
 #[test]
 fn c2s_w2_a_fluid_heated_from_above_rests() {
     let text = heated_from_above();
-    assert!(at_start(&text).is_empty(), "W2: the start temperature gives no force");
-    let (a, seen) = run_in(&text, Path::new("."));
+    assert!(
+        at_start(&off(&text)).is_empty(),
+        "W2: the start temperature gives no force"
+    );
+    let (a, seen) = run_in(&off(&text), Path::new("."));
     let key = run_in(&cured(&text), Path::new(".")).0;
     let both = run_in(&weighted(&cured(&text)), Path::new(".")).0;
     let [d, k, w] = [&a, &key, &both].map(|s| largest(&velocity(s)) / 7100.0_f64.sqrt());
@@ -265,7 +273,7 @@ fn c3_w2_w5_a_user_function_in_a_closed_box() {
     let dir = folder();
     for n in [10, 20] {
         let text = user_function(n);
-        let (a, seen) = run_in(&text, &dir);
+        let (a, seen) = run_in(&off(&text), &dir);
         let same = text.replace("max_iterations = 300", "max_iterations = 3000\nalpha_u = 0.7");
         let simple = same.replace("algorithm = \"simplec\"", "algorithm = \"simple\"\nalpha_p = 0.3");
         let [k, b] = [cured(&same), simple].map(|t| velocity(&run_in(&t, &dir).0));
@@ -307,7 +315,7 @@ fn c5_couette_flow_in_an_mrf_zone() {
 
 #[test]
 fn w1_w5_the_box_is_warned_of_before_the_run() {
-    let text = cavity(8, 0.0, DOWN, "simplec");
+    let text = off(&cavity(8, 0.0, DOWN, "simplec"));
     let d = at_start(&text);
     assert_eq!(d.len(), 1, "W1");
     println!("{}", d[0].message);
@@ -332,7 +340,7 @@ fn w1_w5_the_box_is_warned_of_before_the_run() {
 
 /// The estimate at the start and the speed at the end for the box of n x n cells.
 fn box_estimate(n: usize) -> (f64, f64) {
-    let text = cavity(n, 0.0, DOWN, "simplec");
+    let text = off(&cavity(n, 0.0, DOWN, "simplec"));
     let estimate = sim_in(&text, Path::new(".")).wall_push().unwrap().speed;
     let speed = largest(&velocity(&run_in(&text, Path::new(".")).0));
     println!("W5 box of {n} cells: estimate {estimate:.4} m/s, measured {speed:.4} m/s");
@@ -360,11 +368,11 @@ fn k_the_key_is_refused_for_a_transient_run() {
 fn w4_silent_where_the_fault_is_not() {
     let box_with = |physics: &str, algorithm: &str| cavity(8, 0.0, physics, algorithm);
     for (what, text) in [
-        ("simple", box_with(DOWN, "simple")),
-        ("cured", cured(&box_with(DOWN, "simplec"))),
-        ("no force", box_with("", "simplec")),
-        ("rotating frame", shipped(ROTATING)),
-        ("along the walls", shipped(K_EPSILON)),
+        ("simple", off(&box_with(DOWN, "simple"))),
+        ("the default", box_with(DOWN, "simplec")),
+        ("no force", off(&box_with("", "simplec"))),
+        ("rotating frame", off(&shipped(ROTATING))),
+        ("along the walls", off(&shipped(K_EPSILON))),
     ] {
         assert!(at_start(&text).is_empty(), "W4 {what}");
     }
