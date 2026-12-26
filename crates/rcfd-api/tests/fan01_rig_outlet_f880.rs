@@ -192,6 +192,10 @@ impl<'a> Run<'a> {
                 "yp_mean": {"type": "y_plus", "patch": "blade", "statistic": "average"}
             }
         });
+        if self.rig() && self.mesh == "M1y" {
+            // amendment 4: with 1.0 the pressure swings from one iteration to the next and the run blows up
+            case["solver"]["alpha_p"] = json!(0.5);
+        }
         if self.rig() {
             case["boundaries"]["outlet"] = json!({
                 "bc_kind": "radial_equilibrium_outlet", "radial_reference": "area_average", "bc_pressure": 0.0,
