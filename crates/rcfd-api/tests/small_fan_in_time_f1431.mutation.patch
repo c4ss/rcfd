@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test small_fan_in_time_f1431 p1_a_cut
+diff --git a/crates/rcfd-api/tests/small_fan_in_time_f1431.rs b/crates/rcfd-api/tests/small_fan_in_time_f1431.rs
+index 268d71e03..8ae2c91de 100644
+--- a/crates/rcfd-api/tests/small_fan_in_time_f1431.rs
++++ b/crates/rcfd-api/tests/small_fan_in_time_f1431.rs
+@@ -30,7 +30,7 @@ const F: f64 = 0.065;
+ const PLANE: f64 = 0.090;
+ const READINGS: usize = 10;
+ /// How often a step is made and taken back to give the outlet its memory.
+-const REPEATS: usize = 20;
++const REPEATS: usize = 0;
+ 
+ const TORQUE: usize = 0;
+ const STATIC: usize = 1;

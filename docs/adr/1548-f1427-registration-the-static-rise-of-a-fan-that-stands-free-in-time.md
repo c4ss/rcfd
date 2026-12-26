@@ -301,3 +301,16 @@ Status: partial.
 Gap: The pressure behind the free-standing fan wanders over seconds, so three of four runs in time did not end by the registered rule and no exchange was brought to rest. Second-order convection was not run. The passage's profile at rest (no backflow) is not the one that the rooms were given (11.7 percent), and the room's answer to it is not known.
 
 Follow-ups with their acceptance in `docs/roadmap/proposals/1548-F-1427.json`: the exchange with a mean over a long time, and the steady room that diverges.
+
+## Addendum (2026-12-26): the reason given for the 2.4 Pa is wrong
+
+By [ADR 1579](1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md), addendum 1. This record laid the step from 18.7 to 21.1 Pa on the rooms computed in time ("+2.5 Pa"). At the pressure of the steady room of ADR 1435 the passage gives 21.37 Pa with `simple`, from two starts, and with `simplec` and `solver.simplec_boundary_compensation = true`. The passages here ran without that key. So the step is the solver's missing flux at the outlet and the seams, and nothing shows a part of the room in time.
+
+| Number of this record | With the key |
+|---|---|
+| `exit/quiet`, 21.04 Pa | 21.01 Pa, not touched |
+| `exit/mean` 21.21 Pa, `exit/low` 21.75 Pa, no backflow | not known |
+| `exit/high`, 17.36 Pa, 4.1 % backflow, and with it "up to about 4 Pa lower" | not known, at risk |
+| `exit/steady`, 18.62 Pa, 12.0 % backflow | not known, the same kind of flow as the touched 18.72 Pa |
+
+The passages ended with small residuals and stood still; that does not show the error. The number of this record, about 21 Pa, stays for now; how far it can be off is open.

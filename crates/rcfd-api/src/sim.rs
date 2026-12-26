@@ -3740,20 +3740,13 @@ impl Simulation {
                 );
             }
         }
-        if let Engine::Steady(s) = &self.engine {
-            // ADR 0105 D1: SIMPLEC without the boundary compensation on a fixed-pressure or periodic boundary (ADR 0102)
-            let pbc = rcfd_fv::pressure::pressure_bc(&self.geom, &s.u, &s.p);
-            let n_int = self.geom.n_internal;
-            let acts = (0..pbc.coeffs.len()).any(|i| {
-                !self.geom.empty[n_int + i] && !pbc.fixed_u[i] && (pbc.coupled[i].is_some() || pbc.coeffs[i].c != 0.0)
-            });
-            if s.settings.coupling == Coupling::Simplec && !s.simplec_boundary_compensation && acts {
-                m.push_str(
-                    "; hint: this SIMPLEC case has a fixed-pressure or periodic boundary and solver.simplec_boundary_compensation is \
-                     false, so the SIMPLEC flux term (rAtU - rAU) grad(p) is not compensated on those faces; try \
-                     solver.simplec_boundary_compensation = true (ADR 0102)",
-                );
-            }
+        // ADR 0105 D1: SIMPLEC without the boundary compensation on a fixed-pressure or periodic boundary (ADR 0102)
+        if self.uncompensated_simplec(true) {
+            m.push_str(
+                "; hint: this SIMPLEC case has a fixed-pressure or periodic boundary and solver.simplec_boundary_compensation is \
+                 false, so the SIMPLEC flux term (rAtU - rAU) grad(p) is not compensated on those faces; try \
+                 solver.simplec_boundary_compensation = true (ADR 0102)",
+            );
         }
         Some(m)
     }
@@ -5595,17 +5588,40 @@ impl Simulation {
         self.range.found().filter(|_| self.range_stop)
     }
 
-    /// F-1346, ADR 1421: looks at the pressure of a steady `simple` or `simplec` iteration with the gradient correction and hands
-    /// out one warning when its period-two mode grows. Reads only.
+    /// A steady `simplec` run without `solver.simplec_boundary_compensation` whose boundary sets the pressure on a face that is not
+    /// empty (ADR 0102), or, with `periodic`, has a periodic face.
+    pub fn uncompensated_simplec(&self, periodic: bool) -> bool {
+        let Engine::Steady(s) = &self.engine else { return false };
+        if s.settings.coupling != Coupling::Simplec || s.simplec_boundary_compensation {
+            return false;
+        }
+        let pbc = rcfd_fv::pressure::pressure_bc(&self.geom, &s.u, &s.p);
+        (0..pbc.coeffs.len()).any(|i| {
+            let sets = if pbc.coupled[i].is_some() {
+                periodic
+            } else {
+                pbc.coeffs[i].c != 0.0
+            };
+            !self.geom.empty[self.geom.n_internal + i] && !pbc.fixed_u[i] && sets
+        })
+    }
+
+    /// F-1346, ADR 1421: looks at the pressure of a steady `simple` or `simplec` iteration with the gradient correction, or with a
+    /// boundary that sets the pressure of `simplec` (F-1443, ADR 1580), and hands out one warning when its swing grows. Reads only.
     fn watch_pressure_mode(&mut self, step: &StepSummary) {
         let Engine::Steady(s) = &self.engine else { return };
         // with the opt-in stop of ADR 1387 the reason of the end says it
-        if s.reconstructed_correction || get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" {
+        if get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" {
             return;
         }
         if self.last.is_none() {
             // the first iteration, also after a restart or a warm start
             self.mode = Default::default();
+            self.mode.open = self.uncompensated_simplec(false);
+            self.mode.face_flux = s.reconstructed_correction;
+        }
+        if s.reconstructed_correction && !self.mode.open {
+            return;
         }
         if self.mode.observe(step.index, &s.p.values, &self.geom) {
             self.landing_warnings.extend(self.mode.found().map(|n| n.to_json()));
