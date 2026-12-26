@@ -427,7 +427,7 @@ fn d1_the_day_is_one_for_all_clients() {
     let first = started(&call(&a, "start_run", json!({"case": CASE})));
     assert_eq!(wait(&a, &first)["state"], "finished");
     // the Studio's long run takes the whole day (it has no estimate, so it counts as one full run)
-    p.write("cases/long.toml", &cavity(48, 100_000_000));
+    p.write("cases/long.toml", &cavity(48, 10_000_000));
     let long = started(&call(&studio, "start_run", json!({"case": "cases/long.toml"})));
     let r = call(&b, "start_run", json!({"case": CASE}));
     let text = r["structuredContent"]["error"]["message"].as_str().unwrap_or_default();
@@ -559,7 +559,7 @@ fn t_the_estimated_time_is_within_a_factor_of_two() {
         let ends = ["sod", "wedge"].contains(&name);
         let mut set: Vec<String> = mesh.iter().map(|m| m.to_string()).collect();
         if !ends {
-            set.extend(["solver.tolerance_u=1e-30".into(), "solver.tolerance_p=1e-30".into()]);
+            set.extend(["solver.tolerance_u=1e-14".into(), "solver.tolerance_p=1e-14".into()]);
         }
         // the length of the run: about 40 s by a first estimate
         let mut sized = set.clone();
@@ -587,7 +587,7 @@ fn t_the_estimated_time_is_within_a_factor_of_two() {
         set.push(if ends {
             format!("{key}={length:e}")
         } else {
-            format!("{key}={}", length.ceil())
+            format!("{key}={}", length.ceil().min(1e7))
         });
         let args = json!({"case": rel, "set": set});
         let r = call(&s, "start_run", args.clone());

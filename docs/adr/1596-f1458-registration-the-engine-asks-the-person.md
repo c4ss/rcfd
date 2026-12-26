@@ -97,3 +97,10 @@ No limit changes.
 * **D9:** the replies of a run that the Studio starts stay as they are; the Studio is not asked, so no trial is made for it.
 * **D3:** a new case whose data files are written with it is tried with these files beside it.
 * **T1, meshes:** `sst_channel` 80 x 60, `profile_inlet` 120 x 100, `rotating_channel` 80 x 80, `packed_bed` 160 x 32, `kepsilon_inlet` 96 x 48, `axial_fan_sector` as it is. The run's time is taken from the launch record to the last state change.
+
+## Amendment 2: two set-ups that the case format refuses (2026-12-26, after the first hosted run)
+
+No limit changes. The first hosted run (51950740824) started no run of T1 and stopped D1 before its two clients called: the case format refused both set-ups. B1, B2, B3, W, D2 and F passed in it; the other checks did not run, because a fault of the hosted script ended it.
+
+* **T1, tolerances:** 1e-14 in place of 1e-30, the smallest value that `solver.tolerance_u` and `solver.tolerance_p` take. A case that reaches it before its last step misses T3 and is named. The number of steps is at most 10 000 000, the largest that the format takes.
+* **D1:** the Studio's long run has 10 000 000 steps in place of 100 000 000, for the same reason.
