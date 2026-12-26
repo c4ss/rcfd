@@ -1,0 +1,35 @@
+{
+  "form": 1,
+  "adr": "1572",
+  "item": "F-1428",
+  "base": "67bfd3144ab2db9f206830d22cb55941246b1f14",
+  "status": "partial",
+  "note": "ADR 1572, 2026-12-26, partial: the cells beside the inlet of the packed bed are a fault, not the norm. A channel that is porous from its inlet on must have plug flow; the first cell is 46 % low with simplec, 43 % with simple and 48 % with piso at K h / U = 25, on any mesh, because the pressure gradient at a face of prescribed velocity is set to zero and leaves out the resistance. With the gradient -K u_n there simple is exact to 2.4e-12. The cells at the edge of a porous zone inside the channel have a second fault. No solver code changes.",
+  "gap": "The acceptance is met. Partial only by the registered rule of ADR 1565 (row F3: the packed bed stops after 14 iterations instead of 16 with the norm balance). Open: the default of solver.simplec_wall_compensation, prepared for the maintainer.",
+  "follow_ups": [
+    {
+      "key": "porous-inlet-gradient",
+      "title": "The pressure gradient at an inlet into a porous zone holds the resistance",
+      "deps": [
+        "F-1428"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1572: at a face of prescribed velocity beside a cell with a resistance K the pressure gradient is set to zero, and the first cell is low by about (P/2)/(1+P), P = K h / U. With an opt-in key a channel that is porous from its inlet on has the exact plug flow in every cell to 1e-6 with simple, simplec, piso and pimple, and the pressure drop read at the inlet face is right too. Quadratic and direction-dependent resistance and an oblique inlet are included or refused by name. Without the key every case keeps its bits."
+    },
+    {
+      "key": "porous-zone-edge",
+      "title": "The cells at the edge of a porous zone inside a channel",
+      "deps": [
+        "F-1428"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1572: in a channel with a porous zone that begins and ends inside it, K h / U = 25, the two cells at the entry have 1.44 and 0.57 of the velocity and those at the exit 0.56 and 1.27, and the pressure drop of the zone is 4.3 % low, where plug flow is exact. The cause is named and shown by a control that removes only it. Then an opt-in repair brings every cell to 1e-6 of the plug flow, or it is shown why it cannot. Defaults keep their bits."
+    },
+    {
+      "key": "resistance-outlet-with-boundary-key",
+      "title": "Why a duct with a resistance outlet blows up with simplec_boundary_compensation",
+      "deps": [
+        "F-1428"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1572, amendment 2: with solver.simplec_boundary_compensation = true the duct of z3_network_outlet_follows_the_lumped_resistance (lumped.rs) no longer settles in 6000 iterations, and that of the two z3 tests of duct_diagnosis.rs, which settle today, ends with an error of 4e43 in the flow rate. The cause is named and shown by a control that removes only it. The list of the tests, records and shipped cases that the key would move as a default is completed, each by name; 21 tests in 15 files are known, 6 files ran out of time and 32 were not run. No default changes."
+    }
+  ]
+}
