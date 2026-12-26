@@ -126,3 +126,12 @@ no lower bound, SV315 no word on a case with an outlet.
 **Left silent.** `simplec_outlet_backflow`: the results differ by 0.1 to 1 %; a rule would speak on most `simplec` cases, the shipped ones too. `long_time_step`:
 a Courant number of 20 is lawful for an implicit scheme and common in existing cases. `wrong_density`: a density of 1000 with the viscosity of air is near
 that of a light oil. `fan_rpm_as_rad_per_s`: no bound tells a fast fan from a wrong one; the shipped fan already meets its blades at 60 degrees.
+
+## Amendment 2, 2026-12-26, before the held-back part is run: SV316 is left out
+
+Run 51950984416 (`ubuntu-24.04`): the four repairs name their pairs, no right file and none of 24 shipped cases gets a new warning, `baseline_hashes` passes and
+the planted fault is caught. Of about 150 test files that read warnings one moves: `w1_w3_the_values_of_rotor_walls_are_no_patches` of
+`rotor_walls_f1250.rs` records every diagnostic of a sliding annulus turned by 30 degrees, and SV316 adds one there. The warning is right about that
+case: ADR 1573 measured 0.7 % on such an annulus. By the registered rule SV316 is taken out and goes to the lead with the lines of the test. A rule that
+kept quiet on sliding meshes would pass, but only to spare the record. The code of SV316 is in the history of this item (the commit "SV315, SV316, SV317 and SD103 name four silent mistakes").
+So `oblique_symmetry` stays silent, and three repairs remain. (`d1_other_cases_keep_their_output_bytes` failed too; it is on the skip list for Linux.)

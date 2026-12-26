@@ -279,13 +279,8 @@ fn part(name: &str) -> Vec<(String, Class)> {
 fn r_the_part_to_work_on() {
     let classes = part("work");
     assert_eq!(classes.len(), 13);
-    // the rules of ADR 1597: SV315, SV316, SV317, SD103
-    for name in [
-        "wall_for_outlet",
-        "oblique_symmetry",
-        "fan_turns_backwards",
-        "solid_density_in_g_per_cm3",
-    ] {
+    // the rules of ADR 1597: SV315, SV317, SD103
+    for name in ["wall_for_outlet", "fan_turns_backwards", "solid_density_in_g_per_cm3"] {
         assert!(classes.contains(&(name.into(), Class::Named)), "{name}: {classes:?}");
     }
 }
