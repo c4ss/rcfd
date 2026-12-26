@@ -1,0 +1,12 @@
+diff --git a/crates/rcfd-api/tests/room_long_mean_f1439.rs b/crates/rcfd-api/tests/room_long_mean_f1439.rs
+--- a/crates/rcfd-api/tests/room_long_mean_f1439.rs
++++ b/crates/rcfd-api/tests/room_long_mean_f1439.rs
+@@ -124,7 +124,7 @@
+ fn compare(distance: f64, half: f64) -> &'static str {
+     if half > BAND {
+         "cannot be said"
+-    } else if distance + half <= BAND {
++    } else if distance <= BAND {
+         "agree"
+     } else if distance - half > BAND {
+         "do not agree"

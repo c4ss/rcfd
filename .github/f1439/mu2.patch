@@ -1,0 +1,12 @@
+diff --git a/crates/rcfd-api/tests/room_long_mean_f1439.rs b/crates/rcfd-api/tests/room_long_mean_f1439.rs
+--- a/crates/rcfd-api/tests/room_long_mean_f1439.rs
++++ b/crates/rcfd-api/tests/room_long_mean_f1439.rs
+@@ -19,7 +19,7 @@
+ const FIRST: f64 = 4.0;
+ const BLOCK: f64 = 3.0;
+ /// The numbers of blocks after which the run is looked at, and the fewest that count.
+-const LOOKS: [usize; 3] = [8, 10, 12];
++const LOOKS: [usize; 3] = [2, 10, 12];
+ /// Largest standard error [Pa], and the band [Pa] of the comparison with a steady room.
+ const LIMIT: f64 = 0.33;
+ const BAND: f64 = 2.0;

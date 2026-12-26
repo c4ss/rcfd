@@ -1,0 +1,152 @@
+# Temporary (ADR 1579): the runs of F-1439. Lives on gate/f1439-room-long-mean only and goes with it.
+name: F-1439 long mean
+on:
+  push:
+    branches: [gate/f1439-room-long-mean]
+    paths: [".github/workflows/f1439.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_TERM_COLOR: never
+  GH_TOKEN: ${{ github.token }}
+  RAYON_NUM_THREADS: "4"
+jobs:
+  first:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - name: build
+        run: |
+          cat .github/f1439/add1427.rs >> crates/rcfd-api/tests/fan_free_standing_f1427.rs
+          cat .github/f1439/add1356.rs >> crates/rcfd-api/tests/fan_room_exchange_f1356.rs
+          sed -i 's/"tolerance_u": 1e-9, "tolerance_p": 1e-9$/"tolerance_u": 1e-9, "tolerance_p": 1e-9, "simplec_boundary_compensation": true/' crates/rcfd-api/tests/fan_room_exchange_f1356.rs
+          git diff crates/rcfd-api/tests/fan_room_exchange_f1356.rs | grep '^+.*compensation'
+          mkdir hand
+          for t in fan_free_standing_f1427 fan_room_exchange_f1356 room_long_mean_f1439; do
+            cargo test --release --locked -p rcfd-api --test $t --no-run --message-format=json > build.json
+            cp "$(python3 -c "import json,sys; print([d['executable'] for d in map(json.loads, open('build.json')) if d.get('executable') and d['target']['name']==sys.argv[1]][-1])" $t)" hand/$t
+          done
+          mkdir start old
+          get() { gh run download $1 -R "$GITHUB_REPOSITORY" -n $2 -D old/$2; }
+          get 51462050070 chain; get 51766858131 steady-1; get 51831143750 more-1; get 51847096512 last
+          cp old/chain/{last.json,exit-6.json,exit-6.rcfd,room-7.rcfd} old/steady-1/body-s0.rcfd old/more-1/t05-more.state start/
+          cp old/last/{exit-quiet-3.json,fixed-*.json} start/
+          cp -r start hand/start
+      - name: K1 to K3
+        run: hand/room_long_mean_f1439 --nocapture
+      - name: a smoke run of two pieces, cut and gone on with
+        run: |
+          export F1439_FAN=$PWD/hand/fan_free_standing_f1427 F1439_START=$PWD/start F1439_OUT=$PWD/smoke F1439_MOST=4
+          F1439_MINUTES=0 hand/room_long_mean_f1439 --ignored --exact run_long_mean --nocapture
+          hand/room_long_mean_f1439 --ignored --exact run_long_mean --nocapture | tee smoke.log
+          grep -c "^piece-00[12] VERDICT" smoke.log
+      - name: steady/key, exit/key
+        run: F1427_START=start F1427_OUT=out hand/fan_free_standing_f1427 --ignored --exact f1439_key --nocapture 2>&1 | tee key.txt
+      - name: plate/key
+        if: always()
+        run: F1356_START=start F1356_OUT=out hand/fan_room_exchange_f1356 --ignored --exact f1439_plate --nocapture 2>&1 | tee plate.txt
+      - name: hand over
+        if: always()
+        run: |
+          mkdir -p first; cp key.txt plate.txt first/; cp out/*.json out/*.csv out/steady-key.rcfd first/ || true
+          cp out/steady-key.json hand/start/ || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: hand
+          path: hand
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: first
+          path: first
+          retention-days: 14
+  mean-1:
+    needs: [first]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    steps:
+      - name: run
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n hand -D hand
+          chmod +x hand/*_f*
+          mkdir out
+          true
+          export F1439_FAN=$PWD/hand/fan_free_standing_f1427 F1439_START=$PWD/hand/start F1439_OUT=$PWD/out F1439_MINUTES=335
+          hand/room_long_mean_f1439 --ignored --exact run_long_mean --nocapture 2>&1 | tee out/log-mean-1.txt
+          rm -rf out/work
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mean-1
+          path: out
+          retention-days: 14
+  mean-2:
+    needs: [mean-1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    steps:
+      - name: run
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n hand -D hand
+          chmod +x hand/*_f*
+          mkdir out
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n mean-1 -D out
+          export F1439_FAN=$PWD/hand/fan_free_standing_f1427 F1439_START=$PWD/hand/start F1439_OUT=$PWD/out F1439_MINUTES=335
+          hand/room_long_mean_f1439 --ignored --exact run_long_mean --nocapture 2>&1 | tee out/log-mean-2.txt
+          rm -rf out/work
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mean-2
+          path: out
+          retention-days: 14
+  mean-3:
+    needs: [mean-2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    steps:
+      - name: run
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n hand -D hand
+          chmod +x hand/*_f*
+          mkdir out
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n mean-2 -D out
+          export F1439_FAN=$PWD/hand/fan_free_standing_f1427 F1439_START=$PWD/hand/start F1439_OUT=$PWD/out F1439_MINUTES=288
+          hand/room_long_mean_f1439 --ignored --exact run_long_mean --nocapture 2>&1 | tee out/log-mean-3.txt
+          rm -rf out/work
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mean-3
+          path: out
+          retention-days: 14
+  last:
+    needs: [mean-3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: exit/long
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n hand -D hand
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n mean-3 -D mean
+          chmod +x hand/*_f*
+          mkdir out
+          cp hand/start/fixed-{mean,low,high,steady}.json mean/rest-body.json out/
+          F1427_TRACK=fixed F1427_START=hand/start F1427_OUT=out hand/fan_free_standing_f1427 --ignored --exact run_fan_free_standing --nocapture 2>&1 | tee out/log-last.txt
+          rm -f out/*.rcfd
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: last
+          path: out
+          retention-days: 14
+# 1798264001
