@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1596",
+  "item": "F-1458",
+  "base": "ec01c02faa326c0abb6a8f0bef896e0381cfe977",
+  "status": "partial",
+  "note": "ADR 1596, 2026-12-26, partial: a project can have a budget of computing time for one run and for 24 hours; start_run then says cells, steps, time and disk from an earlier run or a short trial, and a client's run above the budget is a numbered request that only `rcfd project release` in a terminal lets through once. Eight cases ran in 0.57 to 1.00 times the estimated time; 17 ways of a scripted client started nothing.",
+  "gap": "Emptying the trash, overwriting unread changes and sending to a site are part 2. Two lines of errors_catalogue_adr0730.rs need the new code 1210 and wait for the maintainer. A client with a shell can go around the question. Runs of hours were not timed.",
+  "follow_ups": []
+}
