@@ -482,8 +482,11 @@ not asked.
 
 The question is also a line of the feed, so the Studio shows it with the command that releases it. The server knows a change
 made with another program only when the journal or this client knew the file before, or when it gave the client the file's hash
-and not its text. The limit of the budget's release holds here too: a client with a shell can remove, write and send files
-without these tools.
+and not its text.
+
+**A client with a shell or file tools can go around all of these requests**, the budget's included: it can empty the trash
+folder, write a file, copy it to another machine or start `rcfd run` itself, without these tools. The requests stop a client
+that has only the tools of this server. Who needs them to hold starts the client without a shell and without file tools.
 
 ### Project mode: the session tools that are not offered
 
