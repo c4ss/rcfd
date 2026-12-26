@@ -16,7 +16,7 @@ Size (agent): done; 1; 0; 1; 300000
 - **`Catalogue::refresh` runs once a step,** before the step itself and not in the outer iterations. It relaxes the pressure of `vent`, `total_pressure_inlet` and `radial_equilibrium_outlet` with that of the step before (weight 0.5), and moves that of `target_mass_flow_outlet` by its last pressure and flow. A steady file holds these values already, as `bc.<patch>.p`.
 - **What a step reads before `refresh`.** In a steady iteration the turbulence sweep does. In time it does not: `k_omega_sst` and `k_epsilon` sweep in the outer iterations, after `refresh`; rheology and particles are refused. So `refresh` itself is the only reader of the old conditions, and it reads the boundary velocity. That follows from the cells, except where a `pressure_outlet` with total backflow or an `opening` needs the faces that had backflow in the last step.
 - **A steady file that starts a run in time** gives its velocity, pressure, flux and model state. The memory of the outlets stays that of the initial field of the new simulation. ADR 1554 measured the kick: 1.2 Pa on a fan of 20 Pa, gone after about 1 ms.
-- **F-1446 (ADR 1587)** changes the steady solver for `network_outlet` with one key. The value it holds is in the file already; runs in time do not use it. Nothing to do here.
+- **F-1446 (pull request 1407)** changes the steady solver for `network_outlet` with one key. The value it holds is in the file already; runs in time do not use it. Nothing to do here.
 
 ## Design
 
@@ -47,7 +47,7 @@ The small cases of `tests/f1317` made transient: the channel of 160 cells, the a
 | R3 | the use that asked for it | a sector in a rotating frame, periodic, `radial_equilibrium_outlet` with `radial_frame_rate`, SST, BDF2, consistent correctors | equal bits | as R1 | equal | exact | code verification |
 | R4 | right after loading | the state before any step, in all cases of R1 to R3 | equal bits | D2 | equal | exact | code verification |
 | R5 | as a user does it | `rcfd run --max-steps 12`, then `--continue-from`: solution file and last monitor row | equal bytes | as R1 | equal | exact | code verification |
-| L | a check that can fail | the cases of R1 with the `.p` section set to 0 and those of R2 with the mask inverted: the state after one step. A case whose difference is 0 is named, and what it does not show is said | above 0 | rule 6 | 1e-3 to 1 | none | code verification |
+| L | a check that can fail | the cases of R1 with the `.p` section set to 0 and those of R2 with the mask inverted: the state after one step. A case whose difference is 0 is named, and what it does not show is said | above 0 | a check must be able to fail | 1e-3 to 1 | none | code verification |
 | S1 | the outlet pressure of the steady file | the four kinds, steady to 1e-10, then a run in time from the file: boundary pressure before the first step against the file | equal bits | the acceptance | equal | exact | code verification |
 | S2 | the kick | the same: largest change of the mean pressure of the patch over 10 steps, with D3 over without it | at most 0.1 | ADR 1554: the kick is the memory | 0.01 | 10 | code verification |
 | S3 | not the same boundary | another kind on the patch, and a file without `boundary_kinds`: the state after 5 steps against that of the code before | equal bits | the acceptance | equal | exact | unchanged default output |
