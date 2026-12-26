@@ -85,3 +85,13 @@ The first part is `ale::set_follow_conditions` today. The second is missing toda
 **Decision rule.** Done when every row holds. A miss of T1, T2, S1 or Z1 leaves the item todo; any other miss makes it partial.
 
 **Not covered.** A speed that changes in time; a turbulence model and heat with `[cosim]` (F-444); a frame on a part of the mesh; radial-equilibrium outlets with `[cosim]`; the solid's own Coriolis and centrifugal loads (the caller's modes carry them); a fan as a whole; validation.
+
+## Amendment 1 (2026-12-26, before any run)
+
+No limit changes. Details that the set-ups left open, and additions:
+
+- T starts with the box's velocity of the step before the first, so that the first step has no jump whose force would hide the terms.
+- R takes the wall stress from the wall's points in both systems (`solver.wall_loads.stress = "wall_velocity"`, ADR 1305), as the cylinder turns along itself in the laboratory.
+- D5 also refuses a point whose speed differs from the case's when a patch outside the inflow has a `wall_rotation_rate` or a velocity expression: such a value holds at one speed only and would stay. It is part of K1.
+- Beside a frame, a velocity expression on a patch outside `cosim.fixed_patches` is refused too: its values are those of the reference mesh.
+- Pull request 1379 came to main meanwhile; this branch has merged it. Its code is still not used.
