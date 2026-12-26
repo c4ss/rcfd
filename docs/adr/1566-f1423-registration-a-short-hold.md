@@ -92,3 +92,25 @@ doubt Claude waits.
 the test. Limit: as H1, and the engine has no hold afterwards, also after Claude's next call.
 
 **One planted fault more**: an earlier touch is taken for a later one (H3). The fault "a touch is dropped" is now planted as "a later touch is taken for an earlier one".
+
+## Amendment 2 (2026-12-26, after the runs 51866269358 on Ubuntu and 51866269197 on Windows)
+
+On Ubuntu all was met. On Windows the trial passed, H1 to H5 were met and all planted faults were caught, but C11 of `clock-f1423.spec.ts` failed:
+the engine still had the person's hold of the window's frame, though Follow Claude had been pressed at the end of the test before.
+
+**Supposed cause, read from the code.** "Follow Claude" gives back all controls of the window. The page tells its own class of D3, but the main process's
+class for the frame was not told. If no state with the hold had come to it since the last touch, amendment 1 made it take the frame again.
+The new e2e case below forces that order.
+
+**Changes.**
+
+- Follow Claude goes through the class of the frame too, after its commands on the way. Commands to give back follow one another, and none is dropped.
+- A touch that a command sent after it has told the engine is settled: when a later state has no hold, that hold has ended, whoever ended it. Any other touch
+  is a new hold unless a request came after it. The class no longer guesses from having seen a hold: a state may be older than the touch.
+- A window that is opened again starts with nobody's hand on its frame.
+
+**Checks.** H3 gets an event more: another client ends the hold without a request. Claude still moves the camera 0 times while it is the person's, in every
+order of up to 7 events. If such an end comes while a touch has not been told to the engine, the class cannot know which was first, and takes the control
+again: Claude waits, and Follow Claude is offered. Those orders are counted, and only they are free of the condition on the end.
+H1 gets the case of the frame, on Windows: three moves of the frame, then Follow Claude, all before the main process has its next state. Limit: the engine has no
+hold afterwards, in 10 looks. A planted fault more: a touch that was told to the engine is taken for a new one (H3).
