@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_bladed_rotor_blade_f1083 w_the_wetted_set_lies_on_the_flow_patch
+diff --git a/crates/rcfd-workspace/src/build/rotor_blade.rs b/crates/rcfd-workspace/src/build/rotor_blade.rs
+index 6a4956936..473d08143 100644
+--- a/crates/rcfd-workspace/src/build/rotor_blade.rs
++++ b/crates/rcfd-workspace/src/build/rotor_blade.rs
+@@ -47,7 +47,7 @@ fn solid_mesh(b: &Blades) -> rcfd_fem::Result<SolidMesh> {
+                         root.push(FaceRef { element, face: 0 });
+                     }
+                     for (outer, face) in [
+-                        (k + 1 == nk, 1),
++                        (k > nk, 1),
+                         (i == 0, 2),
+                         (j + 1 == nj, 3),
+                         (i + 1 == ni, 4),

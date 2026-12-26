@@ -3,6 +3,7 @@
 // what it wrote, through the engine's project server, and keeps no run state of its own (G12).
 //
 // No Electron import: the unit tests drive it with a fake server.
+import { ranAwayOf } from '../../shared/ends.js';
 import { RUN_EVENTS, type Listing, type RunDetail, type RunEntry, type RunFinish, type RunStateChange } from '../../shared/project.js';
 import type { ProjectServerLike } from './server.js';
 
@@ -28,7 +29,7 @@ export function runEntry(x: unknown): RunEntry {
   const o = obj(x);
   const metrics: Record<string, number> = {};
   for (const [k, v] of Object.entries(obj(o['metrics']))) if (typeof v === 'number' && Number.isFinite(v)) metrics[k] = v;
-  return { id: str(o['id']), case: str(o['case']), created: str(o['created']), state: str(o['state']), step: num(o['step']), time: finite(o['time']), metrics, ...(o['diverged'] === true ? { diverged: true } : {}) };
+  return { id: str(o['id']), case: str(o['case']), created: str(o['created']), state: str(o['state']), step: num(o['step']), time: finite(o['time']), metrics, ...(o['diverged'] === true ? { diverged: true } : {}), ...ranAwayOf(o) };
 }
 
 export interface RunsRead {
@@ -85,6 +86,7 @@ export function runDetail(id: string, answer: unknown, readAt: string): RunDetai
     solverVersion: str(a['solver_version']),
     steady,
     finish,
+    ...ranAwayOf(a),
     history,
     ...lastResidualOf(a['last_residual']),
     ...(typeof a['time_unit'] === 'string' ? { timeUnit: a['time_unit'] } : {}),

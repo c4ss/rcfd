@@ -26,6 +26,7 @@ The test suite executes the tutorials (`cargo test -p rcfd-cli --test tutorials`
 * [Fan measurement protocol](fan-measurement-protocol.md): what to measure on a real fan so the fan models can be checked against it.
 * [Fan flow](fan-flow.md): which outlet to set for a flow that swirls, how to see that a fan run cycles, and which results are not yet
   good enough to design from.
+* [The trial of the windows](windows-trial.md): start it with one command, ten steps with Claude, what to count and the proposed limits.
 
 Most task steps live in the reference pages below for now.
 
@@ -80,6 +81,7 @@ Most task steps live in the reference pages below for now.
 * [Audit report](audit-report.md): an independent model-run audit of the repository, not reviewed by a human.
 * [ADR index](adr/index.md): every record of `docs/adr` by line of work, with its item and that item's status (generated).
 * [Process](process/README.md): how work is issued, recorded, checked and merged. [Agent rules](process/agent-rules.md),
+  [the route to main](process/pull-requests.md),
   [the lead's process](process/lead-process.md), [tolerances](process/tolerances.md) (a draft) and
   [briefs](adr/briefs/README.md).
 * [Documentation process review](process/documentation-process-review.md): a model-run review of how the project records plans,

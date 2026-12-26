@@ -976,6 +976,13 @@ pub fn case_schema() -> Schema {
             Schema::boolean(false).doc("Steady simplec: add the SIMPLEC flux compensation (rAtU - rAU) snGrad(p_old) |S| on the boundary faces whose flux the pressure sets (fixed-pressure and lagged-pressure conditions such as vent, and periodic seams) as internal faces get it (ADR 0102). Without it a converged boundary flux carries rAtU where internal faces carry rAU (default simplec differs from simple with the same alpha_u by about 5e-3 on a duct with a pressure outlet), and a change of a boundary pressure kicks the cell velocity next to the boundary by (rAtU - rAU) grad(p_old); with a velocity inlet and a vent outlet (K > 0) the vent law feeds that kick back and the run diverges unless 0.5 (rAtU - rAU) (A/V) K |u| < 1. With true the fixed point equals that of simple with the same alpha_u. Default false keeps every earlier result bit-identical; no effect with simple; any non-steady algorithm is an error"),
         )
         .field(
+            "simplec_wall_compensation",
+            Schema::boolean(false)
+                .doc("Steady simplec with a body force (F-1419, ADR 1539): the pressure at walls, inlets and other faces of prescribed velocity balances the whole force, as with simple. false (default) keeps every earlier result bit for bit: the cells beside a face that the force pushes against then keep a false flow of about 0.5 f h^2 / (4 nu), and a fluid at rest never comes to rest (warning SV313). With true the converged flow is that of simple with the same alpha_u. No effect without a body force, with simple, or with rotating_frame, acceleration, actuator_disk and lorentz sources, whose wall pressure the solver sets itself; any non-steady algorithm is an error")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "max_iterations",
             Schema::int(2000).range(1.0, 1e7).doc("Iteration cap for steady runs"),
         )
@@ -1137,6 +1144,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("corrected", &["averaged", "corrected", "per_component"]).doc("Momentum-diagonal treatment of the segregated kernels (steady SIMPLE/SIMPLEC constant-density and variable-density, transient piso/pimple constant-density (ADR 0074) and variable-density): corrected (default) adds (a_P - a_k) u_k to the H operator of component k where a symmetry plane or another component-specific condition makes the component diagonals differ (ADR 0010); averaged leaves that out, which slows the flow along such a plane like a partial wall: the default up to 2026-12, for repeating old results (ADR 1386). Without such conditions these two give the same bits. per_component (opt-in) couples each velocity component to the pressure with its own diagonal, which a layer that is thin between two symmetry planes needs (a thin wedge or annulus, where the other two values can run away; ADR 1506), not with coupled, compressible, fractional_step, VOF, mesh.overset, mesh.adapt, cosim, components, consistent_correctors, rhie_chow.step_consistent or variable density with gravity (located errors). MRF zones use corrected in place of averaged"),
         )
         .field(
+            "symmetry_coupling",
+            Schema::enumeration("lagged", &["lagged", "implicit"])
+                .doc("How a symmetry plane or slip wall (velocity = symmetry, shear, partial_slip, marangoni) that lies oblique to the axes acts on the velocity in piso and pimple (F-1249, ADR 1573). implicit = as a plane along an axis does: its whole force is implicit and no fluid passes it, so a case gives the same result at any orientation of the mesh. lagged (default, kept so that earlier results do not change) = the part that couples the velocity components comes from the last iterate, and the plane is not closed; with one outer iteration the flow along an oblique plane then follows a change too slowly, by an error that falls with the time step. Nothing changes for planes along the axes. Needs component_diagonal = corrected; not with simple, simplec, coupled, compressible, fractional_step, variable density, VOF, mesh.overset, mesh.adapt, cosim, components, consistent_correctors, rhie_chow.step_consistent or periodic_partner = implicit (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "independent_of_numbering",
             Schema::boolean(false)
                 .doc("Compute the flow at symmetry planes, the volumes swept by moving faces and the mesh smoothing in the form that does not depend on how the mesh numbers its points (F-1309, ADR 1409; ADR 1353): two files of one mesh with another order of the nodes then give the same result but for rounding. false (default) = the older forms, which can differ between such files where cells are tilted against a symmetry plane or the mesh moves. For simple, simplec, piso, pimple and compressible, with a sliding, dynamic or adapted mesh too; not with coupled, variable density, VOF, mesh.overset or cosim (located errors). A restart file keeps the value of its run, and the restart report names a difference")
@@ -1175,7 +1189,7 @@ pub fn case_schema() -> Schema {
         .field(
             "periodic_ddt_correction",
             Schema::boolean(false)
-                .doc("Give the faces of a periodic pair the old difference between flux and velocity that every internal face carries (ddt_correction; F-1397, ADR 1505). Without it the place of the seam shows in a time-dependent flow, whatever the time step, the less the finer the mesh, and bdf2 loses its second order in time there. Use it with convection = upwind, central or blended; with linear_upwind and quick the seam takes the central value besides, and the key alone gains little. On a sector set periodic_partner = implicit too. It also takes the mean of both sides for the coefficient of a body force at the seam. It needs solver.algorithm = piso or pimple and ddt_correction = true; not with time_advance = fractional_step, variable density, VOF, dynamic_mesh, mesh.sliding (use mesh.sliding.sector_as_annulus) or mesh.overset (located errors). Without a periodic pair it changes nothing. false (default) = the older form")
+                .doc("Give the faces of a periodic pair the old difference between flux and velocity that every internal face carries (ddt_correction; F-1397, ADR 1505). Without it the place of the seam shows in a time-dependent flow, whatever the time step, the less the finer the mesh, and bdf2 loses its second order in time there. Use it with convection = upwind, central or blended; with linear_upwind and quick the seam takes the central value besides, and the key alone gains little: set periodic_scheme = internal too. On a sector set periodic_partner = implicit too. It also takes the mean of both sides for the coefficient of a body force at the seam. It needs solver.algorithm = piso or pimple and ddt_correction = true; not with time_advance = fractional_step, variable density, VOF, dynamic_mesh, mesh.sliding (use mesh.sliding.sector_as_annulus) or mesh.overset (located errors). Without a periodic pair it changes nothing. false (default) = the older form")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -1194,7 +1208,14 @@ pub fn case_schema() -> Schema {
         .field(
             "periodic_partner",
             Schema::enumeration("lagged", &["lagged", "implicit"])
-                .doc("Value that a cell at a periodic seam takes from its partner across the seam, transient piso/pimple solver (F-1253, ADR 1318): lagged = the rotated velocity of a rotationally periodic partner, and k and omega of any partner, come from the last iterate (default); implicit = they are unknowns of the same solve, so the seam behaves as an internal face within one outer iteration (the momentum of ADR 0664 and, with turbulence.model = k_omega_sst, k and omega of ADR 1302; the momentum of a translational pair is implicit always). Use it on a sector with few outer iterations, and for a light solved rotor on a sector pair with an implicit coupling (the warning SV303 says so before the run). No effect without a periodic pair; scalars and the temperature stay lagged. Laminar runs, k_omega_sst and the algebraic models (smagorinsky, wale, mixing_length); not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors)")
+                .doc("Value that a cell at a periodic seam takes from its partner across the seam, transient piso/pimple solver (F-1253, ADR 1318): lagged = the rotated velocity of a rotationally periodic partner, and k and omega of any partner, come from the last iterate (default); implicit = they are unknowns of the same solve, so the seam behaves as an internal face within one outer iteration (the momentum of ADR 0664 and, with turbulence.model = k_omega_sst, k and omega of ADR 1302; the momentum of a translational pair is implicit always). Use it on a sector with few outer iterations, and for a light solved rotor on a sector pair with an implicit coupling (the warning SV303 says so before the run). No effect without a periodic pair; scalars and the temperature stay lagged, but for periodic_scheme = internal. Laminar runs, k_omega_sst and the algebraic models (smagorinsky, wale, mixing_length); not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "periodic_scheme",
+            Schema::enumeration("central", &["central", "internal"])
+                .doc("Convection scheme at the faces of a periodic pair, transient piso/pimple solver on a mesh at rest (F-1411, ADR 1544; F-1433, ADR 1562): central = the central value with linear_upwind, quick and most limited schemes, and no non-orthogonal correction there (default); internal = the scheme's own value, the gradients and the non-orthogonal correction (momentum and pressure) that a face inside the mesh has. Use internal together with periodic_ddt_correction = true, and on a sector periodic_partner = implicit: with linear_upwind or quick the place of the seam then does not show in the flow. The limited schemes and linear_upwind_limiter reach that only on translational pairs and at a pitch of 90 or 180 degrees about a coordinate axis. The temperature, scalars and species take the same, and their partner value at the new level; k and omega of k_omega_sst take the scheme when turbulence.convection needs a gradient (with periodic_partner = implicit and turbulence.periodic_seam.diffusivity = pair their seam does not show either). The quantities of the other turbulence models keep their form at the seam. A located error where nothing reads it: other algorithms, time_advance = fractional_step, variable density, VOF, frozen_flow, dynamic_mesh, mesh.sliding (use mesh.sliding.sector_as_annulus), mesh.overset, gradient_equations.momentum or pressure, convection = upwind, central or blended with non_orthogonal_correctors = 0, and a mesh without a periodic pair")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -1380,8 +1401,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "residual_norm",
-            Schema::enumeration("reference", &["reference", "backward", "scaled"]).doc(
-                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: reference = sum|b-Ax| over the variation of the iterate (default), backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023)",
+            Schema::enumeration("reference", &["reference", "backward", "scaled", "balance"]).doc(
+                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: reference = sum|b-Ax| over the variation of the iterate (default), backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565)",
             ),
         )
         .field(
@@ -1762,6 +1783,13 @@ pub fn case_schema() -> Schema {
             "destruction",
             Schema::enumeration("lagged", &["lagged", "newton"])
                 .doc("Linearisation of the destruction term cw1 fw (nuTilda/d)^2 in the matrix (ADR 1484); the converged solution is the same. lagged: fw of the sweep before; newton: with the derivative of fw, never less on the diagonal than lagged. newton ends the period-2 cycle that lagged can fall into on a coarse wall-normal grid")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_switch",
+            Schema::enumeration("step", &["step", "blend"])
+                .doc("How wall_mode = auto passes from the transport equation to the nuTilda of Spalding's law in a wall cell (ADR 1541). step: at y+ 5. blend: continuously over y+ 5 to 30, so that a cell near y+ 5 does not go back and forth between two states; below 5 and above 30 the same as step. Only with wall_mode = auto")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -2625,6 +2653,8 @@ pub fn case_schema() -> Schema {
         .field("study", crate::study::schema())
         // F-444, ADR 0380 D1: an optional table, absent from every case that does not write it
         .field("cosim", crate::cosim_case::schema())
+        // F-404, ADR 0307 D1: an optional table too
+        .field("solid", crate::solid_coupled::schema())
 }
 
 /// Settings of one passive scalar or species.

@@ -196,6 +196,67 @@ impl DeformingRotorJoin {
     }
 }
 
+/// The state of a [`DeformingRotorJoin`] between two steps (F-1045, ADR 1568 D3).
+pub(crate) struct RotorState {
+    mesh: SlidingMesh,
+    displaced: Option<SlidingInterface>,
+    record: Option<JoinRecord>,
+}
+
+/// What `cosim::RotorWall` needs of the join (F-1045, ADR 1568).
+impl DeformingRotorJoin {
+    fn joined(&self) -> &SlidingMesh {
+        let SlidingPair::Annulus { cur, .. } = &self.join.pair else {
+            unreachable!("checked by `new`")
+        };
+        cur
+    }
+
+    /// The angle of the current joined mesh.
+    pub(crate) fn angle(&self) -> f64 {
+        self.joined().angle
+    }
+
+    /// The pair with the rotor undeformed at angle 0.
+    pub(crate) fn reference(&self) -> &SlidingInterface {
+        self.rotor.reference()
+    }
+
+    /// The deforming patches.
+    pub(crate) fn deforming(&self) -> &[String] {
+        &self.deforming
+    }
+
+    /// Density and kinematic viscosity.
+    pub(crate) fn fluid(&self) -> (f64, f64) {
+        (self.join.rho, self.join.nu)
+    }
+
+    /// The displacement of the steps from now on; the current mesh keeps the one it has.
+    pub(crate) fn set_displacement(&mut self, displacement: WallDisplacement) {
+        self.displacement = displacement;
+    }
+
+    pub(crate) fn state(&self) -> RotorState {
+        RotorState {
+            mesh: self.joined().clone(),
+            displaced: self.current.clone(),
+            record: self.join.record,
+        }
+    }
+
+    /// Back to `state`; a step not accepted is dropped.
+    pub(crate) fn set_state(&mut self, state: &RotorState) {
+        if let SlidingPair::Annulus { cur, .. } = &mut self.join.pair {
+            cur.clone_from(&state.mesh);
+        }
+        self.current.clone_from(&state.displaced);
+        self.join.record = state.record;
+        self.join.pending = None;
+        self.pending = None;
+    }
+}
+
 /// `pair` joined at `angle` as [`SlidingJoin`] does, and the worst non-orthogonality of the interface.
 fn turned(pair: &SlidingInterface, angle: f64) -> Result<(SlidingMesh, f64), String> {
     let mut new = pair.mesh_at(angle).map_err(|e| e.to_string())?;

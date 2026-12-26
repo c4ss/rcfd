@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test taken_f1423 t5_every_request_that_gives_a_control_back_is_said
+diff --git a/crates/rcfd-workspace/src/windows/stage.rs b/crates/rcfd-workspace/src/windows/stage.rs
+index cb7900249..daebd672c 100644
+--- a/crates/rcfd-workspace/src/windows/stage.rs
++++ b/crates/rcfd-workspace/src/windows/stage.rs
+@@ -260,7 +260,9 @@ fn lead(
+             used.push(json!(r));
+             let extra = used.len().saturating_sub(REQUESTS);
+             used.drain(..extra);
+-            note_taken(stage, which, window, r);
++            if window.is_empty() {
++                note_taken(stage, which, window, r);
++            }
+             for c in which {
+                 give(stage, c, window);
+             }

@@ -1,0 +1,126 @@
+// F-1421 (ADR 1533): the named Studio windows, as the engine's `list_windows` gives them. The engine owns which windows
+// are open, their place, their pin, their scene and their camera (.rcfd/windows/<name>.json); the Studio reads this and
+// draws it. Shared by the renderer, the main process and the tests: no Node or DOM types.
+
+import type { StageCommand } from './stage.js';
+
+/** The kinds of object of a scene (crates/rcfd-workspace/src/windows.rs, SHOWS). */
+export type SceneShow = 'surface' | 'cut' | 'iso' | 'streamlines';
+
+/** The camera the engine worked out for the scene. */
+export interface SceneView {
+  readonly eye: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+  readonly up: readonly [number, number, number];
+  /** The vertical field of view, degrees. */
+  readonly fov: number;
+}
+
+/** One object as the engine checked it: what to read and what colours it. */
+export interface DrawnObject {
+  readonly run: string;
+  readonly snapshot: number;
+  readonly show: SceneShow;
+  readonly box: { readonly min: readonly number[]; readonly max: readonly number[] };
+  /** What colours it; null for a plain body. */
+  readonly field: string | null;
+  readonly unit: string | null;
+  readonly range: readonly [number, number] | null;
+  readonly triangles?: number | null;
+  readonly lines?: number | null;
+  /** `surface`: the patch, null for the whole outer surface. */
+  readonly patch?: string | null;
+  /** Its place in the stored mesh's patch order. */
+  readonly patch_index?: number | null;
+  /** The other kinds: the arguments of the engine's `derive_picture`. */
+  readonly derive?: Readonly<Record<string, unknown>>;
+  /** F-1422: it cannot be made from this later snapshot of its run, and why: the picture is an earlier one. */
+  readonly behind?: { readonly snapshot: number; readonly reason: string | null };
+}
+
+/** The values of a probe over the snapshots of its run (`sample_field` with `history`). */
+export interface ProbeHistory {
+  /** What tells the snapshots apart: the time, or the step of a steady run. */
+  readonly x: 'time' | 'step';
+  /** The snapshots there are; fewer values when they were thinned. */
+  readonly of: number;
+  readonly step: readonly number[];
+  readonly time: readonly number[];
+  readonly value: readonly (number | null)[];
+}
+
+/** F-1422 (ADR 1543): a probe in the scene of a window: its place, and what it says at the snapshot shown. */
+export interface SceneProbe {
+  readonly field: string;
+  readonly point: readonly [number, number, number];
+  readonly cell: number;
+  readonly run: string;
+  /** The value is the engine's; null when it is not finite, or with `error`. */
+  readonly value: number | null;
+  readonly error?: string;
+  readonly unit?: string;
+  readonly snapshot?: number;
+  readonly snapshots?: number;
+  readonly step?: number;
+  readonly time?: number;
+  /** The state of the run, so that a value on its way says so. */
+  readonly state?: string | null;
+  readonly history?: ProbeHistory;
+}
+
+/** One window of the project, open or closed. */
+export interface SceneWindow {
+  readonly name: string;
+  readonly open: boolean;
+  /** Only on a file the engine could not read. */
+  readonly error?: string;
+  readonly pinned?: boolean;
+  readonly place?: string;
+  /** What was asked; the opacity of an object is only here. */
+  readonly scene?: { readonly objects: Readonly<Record<string, { readonly opacity?: number }>> };
+  readonly view?: SceneView;
+  readonly draw?: Readonly<Record<string, DrawnObject>>;
+  readonly probes?: Readonly<Record<string, SceneProbe>>;
+  /** A window of curves: the window whose probes it shows. */
+  readonly curve?: { readonly of: string };
+  /** Those probes with their histories, as the session read them. */
+  readonly curves?: Readonly<Record<string, SceneProbe>>;
+}
+
+/** The runs whose fields the open windows show: a change of one of them changes what is shown. */
+export function shownRuns(windows: readonly SceneWindow[]): ReadonlySet<string> {
+  const of = new Set(windows.filter((w) => w.open).flatMap((w) => [w.name, ...(w.curve ? [w.curve.of] : [])]));
+  return new Set(windows.filter((w) => of.has(w.name)).flatMap((w) => [...Object.values(w.draw ?? {}), ...Object.values(w.probes ?? {})].map((o) => o.run)));
+}
+
+/** The windows as the project session last read them. */
+export interface SceneWindows {
+  readonly windows: readonly SceneWindow[];
+  /** The last `open_window` in the change feed: that window comes to the front, without the focus. */
+  readonly raised: { readonly n: number; readonly name: string } | null;
+  /** Why the last read failed. */
+  readonly error: string | null;
+}
+
+/** What the person does to a window by hand: the pin, through the engine's `rcfd project window-pin`. */
+export const WINDOW_OPS = ['pin', 'unpin'] as const;
+export type WindowOp = (typeof WINDOW_OPS)[number];
+
+/** `n` (F-1423, ADR 1566): the first state of the stage that was read after the command. */
+export type WindowOutcome = { readonly ok: true; readonly n?: number } | { readonly ok: false; readonly message: string };
+
+/** What the preload script puts on `window.studioScenes`, over the project port (op `window`); checked again in main. */
+export interface ScenesBridge {
+  pin(name: string, on: boolean): Promise<WindowOutcome>;
+  /** F-1423: the person's hand on the clock, the camera or a place, and that the page is ready (op `stage`). */
+  stage(name: string, command: StageCommand): Promise<WindowOutcome>;
+}
+
+/** The journal kinds of windows (crates/rcfd-workspace/src/windows.rs) start with this. */
+export const WINDOW_ENTRY = 'window_';
+
+/** A window's name as the engine takes it: it never begins with a '-', so it is never read as a switch. */
+export const isWindowName = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9_][a-z0-9_-]{0,31}$/.test(v);
+
+/** The page of a window. */
+export const WINDOW_HASH = '#/window/';

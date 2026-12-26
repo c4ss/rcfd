@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test periodic_scheme_key_f1411 k4_
+diff --git a/crates/rcfd-api/src/periodic_scheme_opt.rs b/crates/rcfd-api/src/periodic_scheme_opt.rs
+index 4467edc15..082be0951 100644
+--- a/crates/rcfd-api/src/periodic_scheme_opt.rs
++++ b/crates/rcfd-api/src/periodic_scheme_opt.rs
+@@ -68,7 +68,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
+             "is for a mesh at rest; with mesh.sliding use mesh.sliding.sector_as_annulus, which gives the periodic faces of a sliding sector the same",
+         ),
+         (
+-            crate::dynmesh::enabled(case),
++            false && crate::dynmesh::enabled(case),
+             "is for a mesh at rest and not available with dynamic_mesh",
+         ),
+         (

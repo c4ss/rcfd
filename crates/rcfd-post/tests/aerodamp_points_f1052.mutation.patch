@@ -1,0 +1,15 @@
+# expect-fail: cargo test -p rcfd-post --release --target-dir target/mutation --test aerodamp_points_f1052 m3_the_sign_of_the_work
+diff --git a/crates/rcfd-post/src/aerodamp_points.rs b/crates/rcfd-post/src/aerodamp_points.rs
+index 3f80cb7bc..df8c1fab2 100644
+--- a/crates/rcfd-post/src/aerodamp_points.rs
++++ b/crates/rcfd-post/src/aerodamp_points.rs
+@@ -284,7 +284,8 @@ pub fn mode_response(history: &WallModeHistory, tolerance: f64) -> Result<Period
+ 
+ /// The quantities of ADR 1567 D4 from the history of a driven mode.
+ pub fn mode_result(history: &WallModeHistory, modal_mass: f64, s: &DriverSettings) -> Result<ModeResult, String> {
+-    let r = mode_response(history, s.periodic_tolerance)?;
++    let mut r = mode_response(history, s.periodic_tolerance)?;
++    r.harmonic.quadrature = -r.harmonic.quadrature;
+     let (w, q0) = (r.omega, r.amplitude);
+     let moving = modal_mass + r.added_mass();
+     if !(modal_mass.is_finite() && modal_mass > 0.0 && moving > 0.0) {

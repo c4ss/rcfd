@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_process_report_adr1550.py
+diff --git a/scripts/process_report.py b/scripts/process_report.py
+index d3d4b38c0..ed1abf62f 100644
+--- a/scripts/process_report.py
++++ b/scripts/process_report.py
+@@ -1276,7 +1276,7 @@ def main(argv=None):
+     for rel, text in gen.items():
+         if rel == INDEX and exists(root, rel):
+             wrong, notes = index_drift(read(root, rel), text)
+-            fails += [f"generated file is wrong: {rel}: {w} (run python scripts/process_report.py --write)" for w in wrong]
++            fails += [f"generated file is wrong: {rel}: {w} (run python scripts/process_report.py --write)" for w in []]
+         elif not exists(root, rel) or read(root, rel) != text:
+             fails.append(f"generated file is not current: {rel} (run python scripts/process_report.py --write)")
+ 

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1540",
+  "item": "F-1424",
+  "base": "34ac1badb9b9cd9a57e050bdd041b4785840285a",
+  "status": "done",
+  "note": "ADR 1540, 2026-12-25, done: the compressible solver couples rotationally periodic patches as an inner face, steady and transient, also inside an mrf zone; no new key. A uniform stream stays (3.7e-15) and a solid body does not see the seam (6.1e-15). One passage of the blade row of ADR 1531 gives the full circle: band fluxes to 1.9e-12, rothalpy to 1.1e-13, every cell to 4.9e-12; three passages against that row as meshed there to 2.2e-14. With a limited reconstruction this holds for multiples of 90 degrees only (run at 90), as the limiter acts on Cartesian components. Translations, moving meshes, sponges and spring walls beside a pair are located errors. Four mutations caught.",
+  "follow_ups": []
+}

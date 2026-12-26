@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1526",
+  "item": "F-1417",
+  "base": "34ac1badb9b9cd9a57e050bdd041b4785840285a",
+  "status": "done",
+  "note": "ADR 1526, 2026-12-25, done: the flux of the pressure solve carries the straight line of the source without its bounds, while the loop compared the line clipped to them. A collapsing cell that lands beyond its lower bound then closed the loop to 3e-19 with a flux that took in more volume than the vapour gave. In three steps of ADR 1498 (8.9e-4, 9.2e-4, 1.5e-3 of the inflow) this excess equals the balance to 4e-10; a tighter pressure solver changes nothing, one more solve closes it to 2e-13. An opt-in, VofSettings::cavitation_flux_law, compares the line that the flux used. With the band law and the chord N5 of ADR 0056 is met: worst balance 1.0e-11 at half its time step and, with open_inflow_alpha = 1 (ADR 1525), 1.2e-11 at its own, limit 1e-6. The defaults keep their bits and still miss N5 (4.888e-6). Without the chord the switch does not meet it (4.0e-5).",
+  "follow_ups": []
+}

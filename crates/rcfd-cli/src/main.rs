@@ -199,6 +199,30 @@ COMMANDS:
     project empty-trash <dir> [--token <token>]... [--older-than-days <n>] [--reason <text>]
                                remove trashed items for good
     project hash <path>        the fnv64 hash of a mesh file or OpenFOAM mesh folder, as run.json mesh_hash (JSON)
+    project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]
+                               open, bring back or reuse a named Studio window with one scene (JSON)
+    project window-change <dir> <window> (--object <name> (--set <json|file> | --remove) | --camera <json|file> | --place <place>)
+        [--reason <text>]      change one named part of a window's scene and nothing else (JSON)
+    project window-close <dir> <window> [--reason <text>]
+                               close a window, keeping its scene; refused while it is pinned (JSON)
+    project window-list <dir>  the windows, open and closed, with scene, camera and pin (JSON)
+    project window-pin <dir> <window> [--off] [--reason <text>]
+                               pin an open window, so that no tool closes it, or take the pin off (JSON)
+    project window-probe <dir> <window> <probe> (--set <json|file> | --remove) [--reason <text>]
+                               put a named probe into a window's scene: {field, at: [x, y, z]} or
+                               {field, patch, side | near}, with monitor and curve (JSON)
+    project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]
+                               the stored values of a field at places, along a line or of a window's probes (JSON)
+    project window-seek <dir> --to <json|file> [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]
+                               the windows' clock to a time, step, snapshot or event, or a window to a place (JSON)
+    project window-play <dir> [--do <play|pause|live>] [--from <json|file>] [--to <json|file>] [--seconds <s> | --speed <n>] [--loop <on|off>] [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]
+                               replay the stored snapshots in all windows, pause, or follow the newest (JSON)
+    project window-control <dir> <control> [--window <window>] (--take | --give | --request <text>) [--reason <text>]
+                               camera, clock, selection or window: the person takes it or gives it back (all: all of
+                               it), or it comes back to a client for a new request of the person (JSON)
+    project window-answer <dir> <id> (--seen | --back) [--reason <text>]
+                               the person's answer to an entry of window-list that a request gave a control back: read,
+                               or the control is theirs again, as they had it (JSON)
     version [--json]           the version; --json: {name, version, git_rev, profile, target}
 
 OPTIONS:

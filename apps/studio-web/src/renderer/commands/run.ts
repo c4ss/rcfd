@@ -10,7 +10,7 @@ import type { JsonObject } from '../../shared/actions/params.js';
 import { DEFAULT_CLI_ADDRESS, equivalents, getAction, type ActionId } from '../../shared/actions/registry.js';
 import { commandLine, getRunAction, runEquivalents, type Confirmation, type RunActionId } from '../../shared/actions/runs.js';
 import { CHOICE_KINDS, type PaletteEntry, type PaletteParam } from '../../shared/commands/index.js';
-import { endWord, runChoice } from '../../shared/ends.js';
+import { endWord, ranAwayOf, runChoice } from '../../shared/ends.js';
 import { availability, dispatch } from '../actions/index.js';
 import { projectActions, runAction, runActionAvailability, runActionConfirmation } from '../project/door.js';
 import { claudeCodeActions, registrationWords } from '../project/claudeCode.js';
@@ -155,7 +155,7 @@ export async function choicesFor(e: PaletteEntry, p: PaletteParam, values: Value
       return {
         choices: list.map((s) => {
           const a = availability(e.id as ActionId, { ...values, [p.name]: s.session }, { session: { id: s.session, state: s.state } });
-          return { value: s.session, label: s.session, detail: endWord(s), reason: a.available ? null : a.reason, mark: null };
+          return { value: s.session, label: s.session, detail: endWord({ ...s, ...ranAwayOf(s) }), reason: a.available ? null : a.reason, mark: null };
         }),
         empty: 'The service holds no session: make one first (New session, or open a case file in the case editor).',
       };
