@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1563",
   "item": "F-880",
-  "base": "4a18e83a812a69c88c6bad38b0b3912368d38831",
+  "base": "13641b6a3a457fe41b678923641a94bd36576e2b",
   "status": "partial",
   "note": "ADR 1563, 2026-12-26, partial: mesh.fan.rear_z with rear_radius, shaft_radius, n_rear and n_shaft (additive, off by default) puts the hub end, shaft, duct and diffuser of the published rig behind any fan passage. FAN-01 meets the gates for the first time: 58.0 degrees, skewness 1.75, aspect ratio 121. Design point on 128424 cells with solver.simplec_boundary_compensation, settled: pressure rise 93.43 Pa against 126.46 with band 29.75, a miss; power 362.6 W against 333.30 with band 32.98; casing 107.8 Pa against 113.90 with band 22.34. Without the key it does not settle (99.7 Pa, 93.8 to 105.5). Change against the rotor alone on the same mesh -0.5 Pa; against ADR 0762 +19.4 Pa, which comes from mesh and scheme and not from the outlet.",
   "gap": "No second mesh: without the key the finer mesh of the rig (357446 cells) left its solution twice, with the key it was not run. The outlet at the end of the diffuser takes in 11 percent of backflow without swirl; with 0.3 m of pipe behind it (without the key) a vortex stands behind the hub and the pressure rise reads 29.4 Pa higher, as much as the band. The room behind the diffuser has to be in the domain.",
