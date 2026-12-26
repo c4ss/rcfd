@@ -66,3 +66,16 @@ E1, E2, E3 and N1 run on Windows and Linux.
 ## Not covered
 
 Threads; the rest of a sliding step; reuse of the tree or of the distance between steps; solid models and other searches for a nearest wall.
+
+## Addendum 1 (2026-12-26): the share of a step, before any other run
+
+Hosted run 51902308934 (Linux), main at bd3a90985 with a clock around the call in `move_to`. Steps 2 to 41 of 41:
+
+| Case | Cells | A step | Wall distance in it | Share |
+|---|---|---|---|---|
+| disc of F-1049, level L2 | 10 899 | 0.543 s | 0.252 s | 0.465 |
+| annulus of ADR 1273's kind, 240 and 200 cells round | 10 560 | 0.200 s | 0.061 s | 0.307 |
+
+**S0 is met on the disc (0.465, limit 1/3), and the work goes on.** On the annulus, which the limit does not cover, the share is under a third. The estimate of 0.7 was wrong, and so was the inference above that the wall distance is most of a step; it is a little under half.
+
+**T1 cannot be met.** With a wall distance that takes no time the disc's ratio would still be 1 - 0.465 = 0.535, above the registered 0.5, which was derived from the wrong estimate. The limit stays, since a run has been read; T1 will be recorded as a miss, and by the decision rule the outcome is then partial. The second half of T1, every new time below every old, is what the lead's goal asks ("measured to be faster"); it is reported apart. The annulus is timed as well, in the same way, without a limit.
