@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test migrate_case_f1102 c7_a_failed_write_leaves_no_new_file
+diff --git a/crates/rcfd-workspace/src/build.rs b/crates/rcfd-workspace/src/build.rs
+index 3239542a0..1d8a055fe 100644
+--- a/crates/rcfd-workspace/src/build.rs
++++ b/crates/rcfd-workspace/src/build.rs
+@@ -712,8 +712,6 @@ impl Workspace {
+                 atomic::write_new_case
+             };
+             if let Err(e) = write(path, text) {
+-                let _ = std::fs::remove_file(mesh_path);
+-                let _ = std::fs::remove_file(recipe_path);
+                 return Err(write_error(rel, e));
+             }
+         }

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1603",
+  "item": "F-1239",
+  "base": "2ab5453fc96c69b285b082ef76a71db03a45371f",
+  "status": "partial",
+  "note": "ADR 1603, 2026-12-26, status: partial: error-walk:191 failed because of a defect: Save stood below the list of what a save writes, so a press on it that commits a typed value made the list grow and moved the button away; the save was never started and nothing was said (0 of 20 saved on the base, 20 of 20 with Save above the list). workspace:450 is the test's: it waits for a drawn picture while a run writes faster than a loaded machine draws.",
+  "gap": "Missing: causes for canvas-f1008:162 (1 of 280 jobs, no trace) and, on frozen pages, run-control:268/:324/:372, responsiveness:260, a11y:299/:326/:403/:427, provenance:252/:379; claude-code:177, provenance-stall-f1000:66, structural-run-f990:146; a text for workspace:450 (ADR 1603); landing of 8f614715f (command palette); 200/200 of the repaired tests; 30/30 local suites and 10/10 hosted runs on both systems.",
+  "follow_ups": []
+}
