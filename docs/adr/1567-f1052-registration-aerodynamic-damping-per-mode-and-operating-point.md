@@ -83,3 +83,9 @@ So the driver takes both speeds of an operating point, and the modes can depend 
 **Decision rule.** All rows hold: the driver is delivered. The item is then proposed as partial, because a flow case cannot be brought to a rotation speed (F-444's gap). A miss of M1, M2 or M4 means the item stays todo.
 
 **Not covered.** A command, a case file and tools (F-1058); the stability table (F-1053); turbulence and rotating frames in the flow; the extrapolation in the time step; building the shapes of a whole rotor from one blade; validation (F-1055, F-1056).
+
+## Amendment 1 (2026-12-26, before any run)
+
+- The lead's message is on record as `docs/adr/briefs/f1052-aerodynamic-damping-driver.md`.
+- Demonstration: `box_2d` makes its one layer of cells `lx/nx` deep, so the channel is 0.025 m deep, not 0.1 m, and the strip is made as wide, 1 x 0.02 x 0.025 m. The displacement along z is held on its two side faces.
+- No limit, check or mutation changes.
