@@ -95,3 +95,20 @@ No limit changes. Details that the set-ups left open, and additions:
 - D5 also refuses a point whose speed differs from the case's when a patch outside the inflow has a `wall_rotation_rate` or a velocity expression: such a value holds at one speed only and would stay. It is part of K1.
 - Beside a frame, a velocity expression on a patch outside `cosim.fixed_patches` is refused too: its values are those of the reference mesh.
 - Pull request 1379 came to main meanwhile; this branch has merged it. Its code is still not used.
+
+## Amendment 2 (2026-12-26, after the first run, before the second)
+
+**First run** (51888789459, Windows and Linux): every check that ran met its limit except R2. The force after the extrapolation differs by 1.95 %, limit 1 %; the torque by 0.15 %, met. R1 is met at 2.4 % and 1.9 %. At half the step the force still differs by 2.2 %, so the step is not the cause of the most of it. The registered estimate, `(W h)^2 = 0.4 %`, had no derivation for the constant and was too low.
+
+**R2 stays a miss.** Its limit is unchanged and the test becomes the ignored record `r2_the_forces_extrapolated_over_the_step_known_miss`. R1 and N4 keep their test. By the decision rule the item is then at most partial.
+
+**Diagnosis, registered now and after R2 was seen.** Two causes are possible: the grid, whose errors differ between the systems because the fluid crosses the faces at another relative velocity and the frame's terms are interpolated; or a term that is wrong in the frame. The first goes away with the grid, the second does not. R2 is repeated on 32 x 8 and 128 x 32 with the same steps:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R3a | observed order of the difference of the force between 64 x 16 and 128 x 32 | `>= 1.5` | tolerances.md, observed order: within 0.5 of the formal order 2 | 2 | 1.3 | solution verification |
+| R3b | the difference itself on 128 x 32, force and torque | `<= 1e-2` | the limit of R2 | 5e-3 | 2 | solution verification |
+
+A miss of R3a would mean that a term is suspect, and the item goes back to todo. If both hold the item stays partial by the rule, and whether R3b serves as the check of the acceptance (rule 13) is the lead's decision.
+
+The planted faults did not run: the shell of the scratch workflow stopped at the first expected failure. That step is repaired and runs for the first time in the second run.

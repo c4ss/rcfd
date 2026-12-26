@@ -386,7 +386,7 @@ table `[cosim]` and the mapped modes of `mode_wall`, and sorts the shapes into t
 | `work_by_faces` | the same work summed from forces and displacements, without the fit; compare the two |
 | `damping_ratio`, `omega_effective` | with the modal mass plus the added mass |
 | `step_damping_estimate` | the part of `damping_ratio` that the implicit Euler step adds, about; it is **not** subtracted |
-| `step_share_estimate` | that part over `damping_ratio`. **At 0.8, four fifths of the value come from the time step and not from the flow**: extrapolate |
+| `step_share_estimate` | that part over `damping_ratio`. **At 0.8, four fifths of the value come from the time step and not from the flow**. It counts the added mass alone and can be too low (0.03 for a true 0.13 in the demonstration of ADR 1575): extrapolate |
 | `flagged` | the flow changes the frequency by more than `frequency_tolerance` (default 1 %): do not trust the row, solve the coupled problem |
 
 * A base state that does not settle ends the point; a force that does not repeat within `periodic_tolerance` ends the mode. Both

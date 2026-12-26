@@ -107,7 +107,7 @@ pub struct ModeResult {
     /// `m_a/M` (ADR 0446). It is contained in `damping_ratio` of such a flow and is not subtracted.
     pub step_damping_estimate: f64,
     /// `step_damping_estimate/damping_ratio`: about this share of the damping ratio comes from the time step and not from the
-    /// flow. Where it is not small, use [`crate::aerodamp_extrapolation`] (F-1440, ADR 1575 D6).
+    /// flow. It counts the added mass alone and can be too low; for the true share use [`crate::aerodamp_extrapolation`] (F-1440, ADR 1575 D6).
     pub step_share_estimate: f64,
     /// Frequency with the flow, `sqrt(w^2 - Q_p/(M q0))`, rad/s.
     pub omega_effective: f64,
