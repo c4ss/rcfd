@@ -724,7 +724,7 @@ fn k_the_sector_generator_and_the_optional_table() {
     check(
         &mut fails,
         "E2s",
-        !s1.supports_restart(),
+        s1.supports_restart(),
         format!("supports_restart {}", s1.supports_restart()),
     );
     // K0s: the case without the table

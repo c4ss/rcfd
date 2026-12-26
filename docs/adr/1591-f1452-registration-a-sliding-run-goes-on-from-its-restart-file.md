@@ -167,3 +167,7 @@ If F-1452 is not on the roadmap when this is merged, the whole entry, in the for
   "evidence": ["docs/adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md"]
 }
 ```
+
+## Addendum 2 (2026-12-26): the two waiting tests
+
+The maintainer has approved the three lines (list of 2026-12-26, point 18). Rows E2 of `sliding_case_f303.rs` and E2s of `sliding_sector_case_f711.rs` now ask that a sliding run does write a restart file; nothing else in the two files changed. Both run in the hosted checks of the pull request, and not before. The branch was merged with origin/main, which brings F-1049.
