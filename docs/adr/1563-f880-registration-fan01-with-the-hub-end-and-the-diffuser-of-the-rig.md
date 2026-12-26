@@ -350,3 +350,13 @@ The plane x = 286.3 mm in the saved last states, in Pa against the chamber:
 - Which of the two is nearer to the rig is not decided here. On the rig, room air stands behind the diffuser, which neither has.
 
 **For a user**: an outlet through which air comes back sets the flow in front of it. The share of backflow at the outlet, 8 to 11 % in B against 1 % in L, shows it.
+
+## Amendment 7 (2026-12-26, before the two runs it names)
+
+The lead decided on the report of addendum 6. **The values of B-M1c at iteration 6224 were known when this was written**: 93.7 Pa, flat since 3966, outside the band.
+
+1. **B-M1c goes on from its saved state to the registered 8000 iterations.** Its clock of 88 minutes is lifted, for one reason: an iteration took 0.71 s and not the 0.47 the clock was reckoned with. The rows of both parts are judged as one run.
+2. **A-M1c** runs as registered in amendment 6, 6000 iterations after its start, on the same mesh counts as A-M1, with a clock of 120 minutes in place of 42.
+3. "Settled", for both, is the rule of amendment 6 unchanged: flat over the last 3000 iterations, no word of the guard, or the tolerance of 1e-9. Values are the means over the last 1000. If B-M1c moves again before 8000, it has not settled, and that is the result.
+4. **A-M2c, B-M2c and L-M1c are not made.** So with the key there is no second mesh: P1 to P3 come from B-M1c, P4 from B-M1c less A-M1c, and E1 has no value.
+5. Hours: about 0.4 and 1.2, 23.6 in all of 30. The binary is that of run 51925389215.
