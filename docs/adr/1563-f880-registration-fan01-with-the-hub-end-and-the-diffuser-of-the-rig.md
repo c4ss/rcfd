@@ -360,3 +360,42 @@ The lead decided on the report of addendum 6. **The values of B-M1c at iteration
 3. "Settled", for both, is the rule of amendment 6 unchanged: flat over the last 3000 iterations, no word of the guard, or the tolerance of 1e-9. Values are the means over the last 1000. If B-M1c moves again before 8000, it has not settled, and that is the result.
 4. **A-M2c, B-M2c and L-M1c are not made.** So with the key there is no second mesh: P1 to P3 come from B-M1c, P4 from B-M1c less A-M1c, and E1 has no value.
 5. Hours: about 0.4 and 1.2, 23.6 in all of 30. The binary is that of run 51925389215.
+
+## Addendum 7 (2026-12-26): both runs with the key have settled
+
+Hosted run 51935954068, 0.9 job hours, **22.9 of 30 in all**. B-M1c went on from iteration 6224 to 8000 and stayed: over the last 3000 iterations its pressure rise moves by 0.42 Pa (0.63 allowed). A-M1c has not moved since iteration 59.
+
+| On the first mesh | Rotor alone, without the key | Rotor alone, with it | Rig, without the key | **Rig, with it** | Measured | Band |
+|---|---|---|---|---|---|---|
+| Settled | yes | yes | **no**, 93.8 to 105.5 | yes, after 4456 | | |
+| Pressure rise [Pa] | 94.26 | 93.93 | 99.74 | **93.43** | 126.46 | 29.75 |
+| Shaft power [W] | 361.44 | 361.72 | 362.23 | **362.64** | 333.30 | 32.98 |
+| Casing at x = 90 mm [Pa] | 111.49 | 111.73 | 108.14 | **107.81** | 113.90 | 22.34 |
+| Backflow at the outlet | 0.7 % | 0.6 % | 8.5 % | **11.0 %** | | |
+
+| Id | Result with the key | Verdict |
+|---|---|---|
+| A1 | 1.4e-11 and 6.2e-13 | met |
+| S1 | A and B settle on M1; no runs on M2 | **missed**, for M2 |
+| **P1** | 93.43 Pa, distance **-33.03** against 29.75 | **missed** |
+| P2 | 362.64 W, distance +29.34 against 32.98 | inside, on one mesh |
+| P3 | 107.81 Pa, distance -6.09 against 22.34 | inside, on one mesh |
+| **P4** | B less A: **-0.49 Pa**; B less the 73.99 Pa of ADR 0762: **+19.4 Pa** | stated |
+| E1 | no second mesh | **missed** |
+
+- **With the key the rear of the rig changes nothing**, -0.5 Pa, in the model with its outlet at the end of the diffuser. The +5.5 Pa without it were the mean of a run that did not settle.
+- The key moves the rotor alone by 0.3 Pa. It moves the rig by 6 Pa and brings it to rest.
+- **For a user**: at its design point the program is 33 Pa, or 26 %, below the measured pressure rise of this fan and 9 % above its shaft power; the place of the outlet alone moved the pressure rise by 29 Pa (measured without the key), so it can be most of that gap, but whether it is needs the room behind the diffuser in the model.
+- Of the expectations of amendment 6: B-M1c settles (55 %) came; a change of more than 3 Pa (60 %) came.
+
+**Decision by the rule: partial**, as before. Built and within the gates; one settled comparison on one mesh, with P1 missed; no second mesh.
+
+### For the lead: roadmap entries, in place of those of addendum 4
+
+> **F-880**: as in `docs/roadmap/proposals/1563-F-880.json`.
+
+> **F-133**, for its record: the C-grid `offset_seam_settled` builds FAN-01, a public blade, with 57 to 60 degrees, skewness below 2.0 and aspect ratio below 300.
+
+> **New, key fan01-rig-room (F-1453, ADR 1592 by the lead)**: the rig with the room behind the diffuser; text in the proposal. It waits for F-1451.
+
+> **Not proposed as an item, a remark**: the rotor alone gives 94 to 98 Pa against the 73.99 of ADR 0762 with the same boundary conditions; mesh and scheme changed together and their shares are not known. The band of F-870 rests on the old mesh family.

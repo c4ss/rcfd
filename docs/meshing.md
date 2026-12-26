@@ -308,8 +308,8 @@ as they are. The hub is closed by a flat wall `hub_end`; a shaft is needed, sinc
 FAN-01 with the rear of its rig and `offset_seam_settled` has 128 424 cells, 58.0 degrees, skewness 1.75 and aspect ratio 121, the
 first mesh of that fan within all three gates. Beside a thin shaft the skewness grows with the square of the radial cell length
 over the radius: with twice the cells across the passage it needs more `n_shaft`. **An outlet in the wake of the hub is a weak
-place**: on that mesh the flow did not settle and on a finer one it failed; with 0.3 m of pipe behind it settled, and the pressure
-rise read at the same place was 29 Pa higher.
+place**: on that mesh the flow settled only with `solver.simplec_boundary_compensation = true`, and 11 % of it came back through the
+outlet; with 0.3 m of pipe behind (without that key) the pressure rise read at the same place was 29 Pa higher.
 
 **Solver use.** `FvGeometry::new` accepts the sector (the existing rotational periodicity). The absolute-formulation `mrf`
 source is refused on it (the blade and seam faces are not surfaces of revolution; located diagnostic on `sources.<name>.zone`),

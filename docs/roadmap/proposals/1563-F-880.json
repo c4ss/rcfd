@@ -4,24 +4,17 @@
   "item": "F-880",
   "base": "4a18e83a812a69c88c6bad38b0b3912368d38831",
   "status": "partial",
-  "note": "ADR 1563, 2026-12-26, partial: mesh.fan.rear_z with rear_radius, shaft_radius, n_rear and n_shaft (additive, off by default) puts the hub end, shaft, duct and diffuser of the published rig behind any fan passage. FAN-01 meets the gates for the first time: 58.0 degrees, skewness 1.75, aspect ratio 121. Design point on 128424 cells: pressure rise 99.74 Pa, a sample that swings between 93.8 and 105.5, against 126.46 with band 29.75; power 362.2 W against 333.30 with band 32.98; casing 108.1 Pa against 113.90 with band 22.34. Change against the rotor alone on the same mesh +5.5 Pa, +9.8 Pa with 40 cells to the seam; against ADR 0762 +25.7 Pa, of which about 20 come from mesh and scheme and not from the outlet.",
-  "gap": "The rig does not settle on the first mesh and leaves its solution twice on the finer one (357446 cells), so the change has no mesh study: three times its difference between two meshes is 13.1 Pa against a change of 5.5. With 0.3 m of pipe behind the diffuser the pressure rise reads 29.4 Pa higher, as much as the band: the room behind the diffuser has to be in the domain.",
+  "note": "ADR 1563, 2026-12-26, partial: mesh.fan.rear_z with rear_radius, shaft_radius, n_rear and n_shaft (additive, off by default) puts the hub end, shaft, duct and diffuser of the published rig behind any fan passage. FAN-01 meets the gates for the first time: 58.0 degrees, skewness 1.75, aspect ratio 121. Design point on 128424 cells with solver.simplec_boundary_compensation, settled: pressure rise 93.43 Pa against 126.46 with band 29.75, a miss; power 362.6 W against 333.30 with band 32.98; casing 107.8 Pa against 113.90 with band 22.34. Without the key it does not settle (99.7 Pa, 93.8 to 105.5). Change against the rotor alone on the same mesh -0.5 Pa; against ADR 0762 +19.4 Pa, which comes from mesh and scheme and not from the outlet.",
+  "gap": "No second mesh: without the key the finer mesh of the rig (357446 cells) left its solution twice, with the key it was not run. The outlet at the end of the diffuser takes in 11 percent of backflow without swirl; with 0.3 m of pipe behind it (without the key) a vortex stands behind the hub and the pressure rise reads 29.4 Pa higher, as much as the band. The room behind the diffuser has to be in the domain.",
   "follow_ups": [
     {
-      "title": "FAN-01 with the room behind the diffuser in the domain",
+      "title": "FAN-01 on its rig with the room behind the diffuser: the pressure rise and the swirl behind the hub",
       "deps": [
-        "F-880"
+        "F-880",
+        "F-1451"
       ],
-      "key": "room",
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. The domain of the FAN-01 passage goes on behind the diffuser into a room wide and long enough that a room twice as large changes the pressure rise by no more than a registered share of the band; the design point settles on two meshes, or is averaged in time with the uncertainty of the mean stated; the pressure rise from chamber to room is set against the band of F-870. A miss is recorded as a miss."
-    },
-    {
-      "title": "FAN-01 rotor alone: the 20 to 24 Pa between the old mesh and one within the gates, split into mesh and scheme",
-      "deps": [
-        "F-880"
-      ],
-      "key": "rotor-alone",
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. The change of the pressure rise from the passage of ADR 0762 to that of ADR 1563 is split into the share of the mesh and the share of the convection scheme by the two missing combinations, each settled or recorded as not settled, and the page of FAN-01 states which of the earlier numbers rest on the old mesh."
+      "key": "fan01-rig-room",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The FAN-01 passage with the hub end, shaft and diffuser of the rig goes on into a room behind the diffuser, coupled as F-1451 finds it sound, with solver.simplec_boundary_compensation on. The room is so large that one twice as large changes the pressure rise by no more than a registered share of the band of F-870, so that no outlet or pipe at the diffuser is left to choose. The design point settles on two meshes, the finer with at least the 357446 cells of ADR 1563 in the passage, or is averaged in time with the uncertainty of the mean stated. The pressure rise is read where the rig read it, from the chamber to the still air of the room, and set against the band of F-870; the swirl behind the hub (tangential speed and pressure over the radius at the diffuser outlet, and the share of backflow there) is stated beside the two states of ADR 1563, with and without a vortex. A miss is recorded as a miss."
     }
   ]
 }
