@@ -2339,6 +2339,7 @@ impl Simulation {
             match get_s(case, "solver.residual_norm").as_str() {
                 "backward" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Backward,
                 "scaled" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Scaled,
+                "balance" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Balance,
                 _ => {}
             }
             Engine::Steady(Box::new(solver))
