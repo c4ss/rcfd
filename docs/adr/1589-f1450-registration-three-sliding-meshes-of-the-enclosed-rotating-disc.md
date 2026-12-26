@@ -95,3 +95,14 @@ A sliding run can now go on from its restart file with the same bits (F-1452, [A
 - **L1 with 5 outer iterations** runs to 16 turns in one job, and O1 applies.
 
 Limits, mesh, settings and the other checks are unchanged. Cost: 0.5 job hours used, about 11.5 to come, of 20.
+
+## Amendment 2 (2026-12-26, X1 has missed; before the runs that say why)
+
+**X1 missed.** All 10 steps that both jobs computed differ, from the first one on, by 5e-15 at most (relative) in the moments and 2e-14 in y+ at step 8001, and by 5e-13 at most in either by step 8010. By the rule above nothing of the second job is read. To make the check at step 8010, its values up to step 10539 were already downloaded and Cm at turns 9 and 10 was printed (0.0037520 and 0.0037474). They decide nothing here.
+
+Both jobs had the same commit, runner image, thread count and case, and each built its own program. The processors were not logged. So the check could not tell two causes apart: a state that the file lacks, or two machines that round differently.
+
+**The deciding runs,** in one job with one program: L1 whole over 30 steps against 15 and 15; then L1 from the file of step 15000 and L3 from the file of step 8000, each 10 steps whole, with one thread, and cut after 5. Limit: equal bits in every report, monitor and residual and in the restart file of the end.
+
+- **All equal:** the restart is right and the machine is the cause. X1 is then replaced by X1m: on L3, whole against cut in one job, equal bits, as just described; and the two jobs of the long run differ over their 10 common steps by at most 1e-9 (relative) in every report. The estimate is the 5e-13 above, **which was known when this limit was written**; the limits that the moment is read for are 1e-3 and wider. The second job is then read.
+- **Any cut run differs:** it is a fault of the restart. The second job is not used, and F-1452 is repaired first.
