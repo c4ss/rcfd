@@ -75,12 +75,13 @@ enum End {
     TooLong,
 }
 
-/// Whether a run of `per` steps per `F` ends here, at least `least` and at most `most` times `F` long: the rule of ADR 1554.
+/// Whether a run of `per` steps per `F` ends here, at least `least` and at most `most` times `F` long: the rule of ADR 1554. A run
+/// shorter than `4 F` has no means to compare and ends at its length.
 fn end(rows: &[Row], per: usize, least: usize, most: usize) -> Option<End> {
     let n = rows.len();
     if n % per != 0 || n < least * per {
         None
-    } else if agree(&rows[n - 4 * per..n - 2 * per], &rows[n - 2 * per..], 0.005) {
+    } else if n >= 4 * per && agree(&rows[n - 4 * per..n - 2 * per], &rows[n - 2 * per..], 0.005) {
         Some(End::StandsStill)
     } else {
         (n >= most * per).then_some(End::TooLong)
@@ -463,6 +464,10 @@ fn p2_the_rules_on_made_up_series() {
     assert_eq!(
         [at(4, a), at(5, a), at(10, a)],
         [None, Some(End::StandsStill), Some(End::StandsStill)]
+    );
+    assert_eq!(
+        [end(&[a; 8], 4, 3, 3), end(&[a; 12], 4, 3, 3)],
+        [None, Some(End::TooLong)]
     );
     assert_eq!(end(&series(6, a)[1..], 4, 5, 10), None, "only at a whole F");
     // a wave of one F has the same mean everywhere
