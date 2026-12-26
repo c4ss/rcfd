@@ -25,7 +25,7 @@ Engine read: rcfd 0.1.0, service protocol rcfd-service/1 version 1.1, MCP server
 | CLI options | 271 |
 | Case schema keys | 1105 |
 | Monitor format keys | 6 |
-| **All** | **1609** |
+| **All** | **1610** |
 
 A case key stands for every value of its enumeration (the solver options of that key, listed in the inventory). A CLI
 option is listed under its command.

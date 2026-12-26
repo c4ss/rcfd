@@ -22,7 +22,7 @@
     "cli_option": 271,
     "case_key": 1105,
     "monitor_format_key": 6,
-    "total": 1609
+    "total": 1610
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
