@@ -43,16 +43,16 @@ An uninterrupted run executes none of the new code except when it writes a file.
 
 Channel of 160 cells of ADR 1553 and small boxes and sectors, simplec, a file after 12 iterations, then 1 and 12 more; all fields and the flux.
 
-| Id | Check | Limit | Estimate | Kind |
-| --- | --- | --- | --- | --- |
-| E1 | `non_equilibrium` with a vent and with a total-pressure inlet, continued against uninterrupted | equal bits | equal | code verification |
-| E2 | `outflow` with `k_omega_sst` and with a power law | equal bits | equal | code verification |
-| E3 | with `k_omega_sst`: `mass_flow` with a source patch, `pressure_outlet` with normal backflow, with `prevent_reverse_flow` | equal bits | equal | code verification |
-| E4 | `non_equilibrium`: `pressure_outlet` with the area average, with total backflow; a rotating frame | equal bits | equal | code verification |
-| L | the same files with the new sections taken out: the difference after 1 iteration. A case of E2 to E4 whose difference is 0 checks nothing and is replaced, by amendment | > 0 | 1e-6 to 1 | code verification |
-| O | the files of L (E2, E3): the state after 1 and 12 more iterations, as a digest, against the digest that main gives for its own file; the warning names what is missing | equal digests | equal | unchanged default output |
-| S | the file saved again after loading | equal bytes | equal | code verification |
-| B | `restart_boundary_pressure_f1317`, `laminar_restart_f1317`, `turbulent_restart_f1314`, `bc_catalogue`, `lumped`, `baseline_hashes`, unedited | pass | pass | unchanged default output |
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| E1 | `non_equilibrium` with a vent and with a total-pressure inlet, continued against uninterrupted | equal bits | ADR 1395 promises equal bits | equal | exact | code verification |
+| E2 | `outflow` with `k_omega_sst` and with a power law | equal bits | the same | equal | exact | code verification |
+| E3 | with `k_omega_sst`: `mass_flow` with a source patch, `pressure_outlet` with normal backflow, with `prevent_reverse_flow` | equal bits | the same | equal | exact | code verification |
+| E4 | `non_equilibrium`: `pressure_outlet` with the area average, with total backflow; a rotating frame | equal bits | the same | equal | exact | code verification |
+| L | the same files with the new sections taken out: the difference after 1 iteration. A case of E2 to E4 whose difference is 0 checks nothing and is replaced, by amendment | > 0 | a check must be able to fail | 1e-6 to 1 | - | code verification |
+| O | the files of L (E2, E3): the state after 1 and 12 more iterations, as a digest, against the digest that main gives for its own file; the warning names what is missing | equal digests | the maintainer's answer | equal | exact | unchanged default output |
+| S | the file saved again after loading | equal bytes | ADR 1395, B1 | equal | exact | code verification |
+| B | `restart_boundary_pressure_f1317`, `laminar_restart_f1317`, `turbulent_restart_f1314`, `bc_catalogue`, `lumped`, `baseline_hashes`, unedited | pass | rule 3 | pass | exact | unchanged default output |
 
 The two ignored records N1 and N2 of ADR 1553 then pass; they are run with `--ignored` and are not edited.
 
