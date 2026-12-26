@@ -63,3 +63,37 @@ Clause (d). A batch (an array of requests), which revision 2025-03-26 says a ser
 ## Amendment 1 (2026-12-26): the golden of the project mode has the names, not the order; before any run
 
 Row O1 asks for the names in the order of the goldens. Without a project that stands. With a project the golden keeps the tools that came later at its end (ADR 0998, D1), so its order is not that of the live list. O1 asks there for the same **set** of names as the golden, and for one text in all ten answers of five processes, as before.
+
+## Addendum 1 (2026-12-26): results
+
+Hosted runs on Ubuntu 24.04: this branch 51950718996; the control, the same test on the code of main 00097b207, 51950736294.
+
+| Id | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| V1 | today's text with the asked version | equal for the four, without and with a project | met |
+| V2 | 2025-11-25 | for all six | met |
+| V3 | 2025-06-18 | for both | met |
+| B1 | equal bytes in four sessions; the short answers as written | equal | met |
+| O1 | one text each; the names of the goldens (amendment 1) | one text in ten answers; 38 tools and 37 529 bytes without a project, 75 tools and 98 798 bytes with one | met |
+| C | on main V1, V3, B1 and O1 pass, V2 fails | as stated; main answers 2026-07-28 with 2026-07-28 | met |
+| Q | 0 failed; clean | `default_f1` and `tool_list_f275` pass; rustfmt, clippy and `process_report.py --check` clean; the other tests and the three mutations run in the pull request's checks | open when this was written; the result stands in the pull request |
+
+**Deviations.** Amendment 1, before any run. In V1 with a project the text of the instructions is taken from the answer itself, since `tool_list_f275.rs` holds it; the rest of the line is written in the test.
+
+Size (actual): partial; 0; 0; 1; not measured
+
+Decision by the rule: the first sentence and the fixed order are done, the item is **partial** for clause (d).
+
+## Open questions for the maintainer
+
+**1. Should the second part, `server/discover` and calls without a handshake, be built now?** The acceptance waits for a real client of revision 2026-07-28. By their documentation there are two, the official Python library (by default) and the TypeScript one (on request); see "What was read". (a) Yes, with a recorded session of the Python library as the proof (recommended): the specification is published, so nothing is guessed. (b) Wait until Claude Code or the Studio needs it: both work today by the handshake.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-1459: partial.
+
+> ADR 1598, 2026-12-26, partial: initialize answers with the asked protocol revision only if the server speaks it (2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25), else with 2025-11-25, shown for each of the four, for 2026-07-28, for the old 2024-10-07 and for four invented ones. Sessions of the four are byte for byte those of the code before, and the tool list has one order in ten answers of five processes, with and without a project. server/discover and calls without a handshake are not built.
+
+> Gap: A client that speaks only revision 2026-07-28 cannot use the server: there is no server/discover and no version per request. A client that knows both falls back to the handshake by the specification; that was not tried with a real one. By their documentation the official Python and TypeScript client libraries speak the new revision, so the second part can be built and recorded. A batch of requests, which 2025-03-26 asks a server to take, gets no answer.
+
+> No follow-ups.

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1598",
+  "item": "F-1459",
+  "base": "84303c547e86f36fcea07a2c1a90b7a6b71addc4",
+  "status": "partial",
+  "note": "ADR 1598, 2026-12-26, partial: initialize answers with the asked protocol revision only if the server speaks it (2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25), else with 2025-11-25, shown for each of the four, for 2026-07-28, for the old 2024-10-07 and for four invented ones. Sessions of the four are byte for byte those of the code before, and the tool list has one order in ten answers of five processes, with and without a project. server/discover and calls without a handshake are not built.",
+  "gap": "A client that speaks only revision 2026-07-28 cannot use the server: there is no server/discover and no version per request. A client that knows both falls back to the handshake by the specification; that was not tried with a real one. By their documentation the official Python and TypeScript client libraries speak the new revision, so the second part can be built and recorded. A batch of requests, which 2025-03-26 asks a server to take, gets no answer.",
+  "follow_ups": []
+}
