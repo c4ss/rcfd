@@ -33,6 +33,7 @@ use rcfd_mesh::Mesh;
 use std::sync::Arc;
 
 mod deforming;
+pub(crate) use deforming::RotorState;
 pub use deforming::{DeformingRotorJoin, WallDisplacement};
 
 /// The force of the fluid on a motion's wall patches and its moment about the source's [`MotionSource::moment_point`].

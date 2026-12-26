@@ -97,5 +97,7 @@ should try three tasks each.
 - **It holds for the tools of the project, not for a shell.** The commands that stand for your hand (`rcfd project window-control`,
   `window-answer`, `window-seek --by-hand`) and the file `.rcfd/stage.json` are open to any program on this computer. So the trial
   starts Claude without a shell and without file tools.
-- **A drag of a window's frame is not noticed on Linux**, since the system does not say so.
+- **On Linux a window that you move or size by its frame is not held**, since the system does not say that you did it. Claude may then move,
+  size or close it without asking, which breaks the first limit above. Camera, time and the selected place are held there as elsewhere.
+  Try the frame on Windows.
 - **After a reload the page has forgotten your camera.** The camera then stays where it is when you take it back.

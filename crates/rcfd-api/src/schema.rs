@@ -1144,6 +1144,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("corrected", &["averaged", "corrected", "per_component"]).doc("Momentum-diagonal treatment of the segregated kernels (steady SIMPLE/SIMPLEC constant-density and variable-density, transient piso/pimple constant-density (ADR 0074) and variable-density): corrected (default) adds (a_P - a_k) u_k to the H operator of component k where a symmetry plane or another component-specific condition makes the component diagonals differ (ADR 0010); averaged leaves that out, which slows the flow along such a plane like a partial wall: the default up to 2026-12, for repeating old results (ADR 1386). Without such conditions these two give the same bits. per_component (opt-in) couples each velocity component to the pressure with its own diagonal, which a layer that is thin between two symmetry planes needs (a thin wedge or annulus, where the other two values can run away; ADR 1506), not with coupled, compressible, fractional_step, VOF, mesh.overset, mesh.adapt, cosim, components, consistent_correctors, rhie_chow.step_consistent or variable density with gravity (located errors). MRF zones use corrected in place of averaged"),
         )
         .field(
+            "symmetry_coupling",
+            Schema::enumeration("lagged", &["lagged", "implicit"])
+                .doc("How a symmetry plane or slip wall (velocity = symmetry, shear, partial_slip, marangoni) that lies oblique to the axes acts on the velocity in piso and pimple (F-1249, ADR 1573). implicit = as a plane along an axis does: its whole force is implicit and no fluid passes it, so a case gives the same result at any orientation of the mesh. lagged (default, kept so that earlier results do not change) = the part that couples the velocity components comes from the last iterate, and the plane is not closed; with one outer iteration the flow along an oblique plane then follows a change too slowly, by an error that falls with the time step. Nothing changes for planes along the axes. Needs component_diagonal = corrected; not with simple, simplec, coupled, compressible, fractional_step, variable density, VOF, mesh.overset, mesh.adapt, cosim, components, consistent_correctors, rhie_chow.step_consistent or periodic_partner = implicit (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "independent_of_numbering",
             Schema::boolean(false)
                 .doc("Compute the flow at symmetry planes, the volumes swept by moving faces and the mesh smoothing in the form that does not depend on how the mesh numbers its points (F-1309, ADR 1409; ADR 1353): two files of one mesh with another order of the nodes then give the same result but for rounding. false (default) = the older forms, which can differ between such files where cells are tilted against a symmetry plane or the mesh moves. For simple, simplec, piso, pimple and compressible, with a sliding, dynamic or adapted mesh too; not with coupled, variable density, VOF, mesh.overset or cosim (located errors). A restart file keeps the value of its run, and the restart report names a difference")
@@ -1394,8 +1401,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "residual_norm",
-            Schema::enumeration("reference", &["reference", "backward", "scaled"]).doc(
-                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: reference = sum|b-Ax| over the variation of the iterate (default), backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023)",
+            Schema::enumeration("reference", &["reference", "backward", "scaled", "balance"]).doc(
+                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: reference = sum|b-Ax| over the variation of the iterate (default), backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565)",
             ),
         )
         .field(

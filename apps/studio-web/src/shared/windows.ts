@@ -106,7 +106,8 @@ export interface SceneWindows {
 export const WINDOW_OPS = ['pin', 'unpin'] as const;
 export type WindowOp = (typeof WINDOW_OPS)[number];
 
-export type WindowOutcome = { readonly ok: true } | { readonly ok: false; readonly message: string };
+/** `n` (F-1423, ADR 1566): the first state of the stage that was read after the command. */
+export type WindowOutcome = { readonly ok: true; readonly n?: number } | { readonly ok: false; readonly message: string };
 
 /** What the preload script puts on `window.studioScenes`, over the project port (op `window`); checked again in main. */
 export interface ScenesBridge {

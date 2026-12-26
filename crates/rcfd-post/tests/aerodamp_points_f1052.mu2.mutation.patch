@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-post --release --target-dir target/mutation --test aerodamp_points_f1052 m2_n1_every_quantity_at_the_harmonic_indices_of_three_blades
+diff --git a/crates/rcfd-post/src/aerodamp_points.rs b/crates/rcfd-post/src/aerodamp_points.rs
+index 3f80cb7bc..b4a273653 100644
+--- a/crates/rcfd-post/src/aerodamp_points.rs
++++ b/crates/rcfd-post/src/aerodamp_points.rs
+@@ -270,7 +270,7 @@ pub fn mode_response(history: &WallModeHistory, tolerance: f64) -> Result<Period
+         .map(|(r, i)| Harmonic {
+             mean: r.mean,
+             in_phase: r.in_phase + i.quadrature,
+-            quadrature: r.quadrature - i.in_phase,
++            quadrature: r.quadrature + i.in_phase,
+         })
+         .collect();
+     Ok(PeriodicResponse {

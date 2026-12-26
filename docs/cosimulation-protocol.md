@@ -116,6 +116,9 @@ builds the map from the proxies. Three methods, `cosim::MapMethod`:
   (to `1e-15`), equal the bilinear evaluation of ADR 0412 to `1e-15` on flat faces, and give 0.34 to 0.53 of the
   projection's extra compliance on the 3:2 walls of F-502 (frequency change `2.2e-3`, `8.2e-4`, `2.8e-4` for faces of
   2 x 2, 4 x 4, 8 x 8 elements, within `6.6e-4` of the static-compliance prediction). The default projection is unchanged.
+  On a face small against its distance from the origin the search ends at the rounding of the coordinates; until F-1437
+  ([ADR 1569](adr/1569-f1437-registration-the-bilinear-map-keeps-its-foot-at-the-rounding-floor.md)) such a point could be put on the
+  nearest edge instead.
 
 Why the polynomial and the correction: a rigid motion displaces a point by an affine function of its position, and a map
 with one weight per (point, node) reproduces every affine function, so every rigid translation and rotation, exactly when
@@ -321,6 +324,14 @@ participant's state and is saved and restored with it.
 The caller gives `FlowWall` the function that turns wall-point displacements into the positions of all mesh points (the
 smoothing). It stays inside the participant.
 
+### A wall on a turning rotor zone
+
+`cosim::RotorWall` (F-1045, ADR 1568; library only, no case key) is the fluid participant whose wall belongs to the rotor of a
+sliding pair, which turns as prescribed while the structure moves the wall. The structure lives in the rotor frame: a wall
+point `X` of the rotor at angle 0 is at `O + R(theta) (X - O + d)`, so give the displacement `d` in rotor components, and
+the forces come back in rotor components, turned by `-theta`. The participant adds no Coriolis or centrifugal force of the
+structure. It takes what `motion_mesh::DeformingRotorJoin` takes: the full annulus, implicit Euler, laminar flow.
+
 ## Example
 
 ```rust
@@ -362,6 +373,65 @@ command for it.
   order in that cell. The flow is the same. On a curved wall that translates or rests keep the default: on a coarse mesh its
   errors partly cancel. The case key is `solver.wall_loads.stress = "wall_velocity"` (F-1271, [case-schema.md](case-schema.md)); it
   also acts on body motions, force reports and the wall shear of the output files.
+
+## Aerodynamic damping per mode and operating point
+
+`rcfd_post::aerodamp_points::run_points` (F-1052, [ADR 1567](adr/1567-f1052-registration-aerodynamic-damping-per-mode-and-operating-point.md))
+runs the energy method over a list of operating points (inflow speed, rotation speed) and modes. At every point it advances the flow
+with the wall at rest until the wall forces settle, keeps that state, checks that every mode starts from its bits, and drives
+the mode. It works with any fluid participant. `rcfd_api::aerodamp_case::run_case_points` does the same from a flow case with the
+table `[cosim]` and the mapped modes of `mode_wall`, and sorts the shapes into the order of the fluid's wall points.
+
+| Result | Meaning |
+|---|---|
+| `added_mass`, `stiffness`, `damping` | `Q_p/(w^2 q0)`, `-Q_p/q0`, `-Q_q/(w q0)`: the first two are the same force read in two ways, never add both |
+| `work_per_cycle` | work of the fluid on the structure, `pi q0 Q_q`; **negative is stable** |
+| `work_by_faces` | the same work summed from forces and displacements, without the fit; compare the two |
+| `damping_ratio`, `omega_effective` | with the modal mass plus the added mass |
+| `step_damping_estimate` | the part of `damping_ratio` that the implicit Euler step adds, about; it is **not** subtracted |
+| `step_share_estimate` | that part over `damping_ratio`. **At 0.8, four fifths of the value come from the time step and not from the flow**. It counts the added mass alone and can be too low (0.03 for a true 0.13 in the demonstration of ADR 1575): extrapolate |
+| `flagged` | the flow changes the frequency by more than `frequency_tolerance` (default 1 %): do not trust the row, solve the coupled problem |
+
+* A base state that does not settle ends the point; a force that does not repeat within `periodic_tolerance` ends the mode. Both
+  messages give the change.
+* `with_harmonic_index` makes the shape of a bladed wall whose blade `j` moves with the phase `2 pi k j/N`.
+* **Take the damping from the extrapolation, not from a single run.** `rcfd_post::aerodamp_extrapolation::run_point_extrapolated` and
+  `rcfd_api::aerodamp_case::run_case_points_extrapolated` (F-1440) drive every mode at `N` and at `2 N` steps per cycle from one
+  base state and give `2 Z(2N) - Z(N)`, three times the cost of a single run. `step_share` in their result is the share of the
+  damping ratio at `N` steps that came from the time step. What is left is of second order in the step.
+* A rotation speed needs a rotating frame in the case (below); `aerodamp_case::flow_at` sets its speed. Without one it is refused.
+  There is no command for the driver.
+
+### At a rotation speed
+
+A case with `[cosim]` takes one source, a `rotating_frame` over the whole mesh at constant speed (F-1440,
+[ADR 1575](adr/1575-f1440-registration-the-cosimulation-fluid-in-a-rotating-frame.md)):
+
+    [motions.spin]
+    kind = "prescribed"
+    axis = [0.0, 0.0, 1.0]
+    angular_velocity = 200.0
+
+    [sources.frame]
+    type = "rotating_frame"
+    motion = "spin"
+    laboratory_walls = ["casing"]
+
+    [cosim]
+    patch = "blades"
+    fixed_patches = ["casing", "hub", "inlet", "outlet"]
+
+* **Displacements, mode shapes and loads are in the components of the turning frame**, also over the service. The wall's velocity is
+  that of its vibration alone; do not add `W x r`. The flow holds the Coriolis and centrifugal terms of the fluid. Those of the
+  structure, and its stiffening by the rotation, belong into the structure or its modes.
+* `flow_at` writes the operating point's speed at the frame's key and makes the inflow uniform in the laboratory: in the frame it is
+  `U e - W x r`. The inflow must be along the axis. A casing at rest is named in `laboratory_walls`; a wall velocity written by hand
+  for one speed is refused when the point has another.
+* Set `solver.non_orthogonal_correctors = 1`. The moving wall skews the mesh, and without a corrector the frame's terms do not
+  cancel against the pressure on skewed faces: 2 % of the force in ADR 1575, on every grid.
+* At speed 0 the frame is left out and the results have the bits of the case without it.
+* Refused by name: any other source, a frame on a part of the mesh, a speed that changes in time, a laboratory wall that is not in
+  `fixed_patches`, a velocity expression that changes in time or is on a patch that is not fixed, and the table `[solid]`.
 
 ## Limits and gaps
 

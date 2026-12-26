@@ -20,9 +20,9 @@
     "mcp_tool": 92,
     "cli_command": 66,
     "cli_option": 271,
-    "case_key": 1104,
+    "case_key": 1105,
     "monitor_format_key": 6,
-    "total": 1608
+    "total": 1609
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1438,7 +1438,7 @@
     {"id":"case:solver.pseudo_factor","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.pseudo_mode","kind":"case_key","source":"settings.schema","type":"string","enum":["off","auto","local","physical"]},
     {"id":"case:solver.pseudo_scale_max","kind":"case_key","source":"settings.schema","type":"number"},
-    {"id":"case:solver.residual_norm","kind":"case_key","source":"settings.schema","type":"string","enum":["reference","backward","scaled"]},
+    {"id":"case:solver.residual_norm","kind":"case_key","source":"settings.schema","type":"string","enum":["reference","backward","scaled","balance"]},
     {"id":"case:solver.rhie_chow.step_consistent","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_boundary_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_non_orthogonal_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
@@ -1446,6 +1446,7 @@
     {"id":"case:solver.steady_divergence_guard","kind":"case_key","source":"settings.schema","type":"string","enum":["on","off","residual_growth"]},
     {"id":"case:solver.steps_per_period","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:solver.stop_when","kind":"case_key","source":"settings.schema","type":"string","enum":["any","all"]},
+    {"id":"case:solver.symmetry_coupling","kind":"case_key","source":"settings.schema","type":"string","enum":["lagged","implicit"]},
     {"id":"case:solver.time_advance","kind":"case_key","source":"settings.schema","type":"string","enum":["iterative","fractional_step"]},
     {"id":"case:solver.time_scheme","kind":"case_key","source":"settings.schema","type":"string","enum":["euler","bdf2","bdf2_bounded"]},
     {"id":"case:solver.tolerance_p","kind":"case_key","source":"settings.schema","type":"number"},

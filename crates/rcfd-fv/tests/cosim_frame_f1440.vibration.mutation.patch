@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test cosim_frame_f1440 t_a_closed_box_that_vibrates_in_the_frame_has_the_exact_force
+diff --git a/crates/rcfd-fv/src/cosim.rs b/crates/rcfd-fv/src/cosim.rs
+index a32bb24be..4e5ec7899 100644
+--- a/crates/rcfd-fv/src/cosim.rs
++++ b/crates/rcfd-fv/src/cosim.rs
+@@ -887,7 +887,7 @@ impl FlowWall {
+         let at_wall = acceleration(&geom, &self.flow.u);
+         for &f in &faces {
+             let area = vec3::norm(geom.mesh.face_area_vectors()[f]).max(1e-300);
+-            walls[f - geom.n_internal] += at_wall.face[f] / area;
++            walls[f - geom.n_internal] += walls[f - geom.n_internal] + at_wall.face[f] / area;
+         }
+         self.wall_dpdn.clone_from(&walls);
+         let on = geom.clone();

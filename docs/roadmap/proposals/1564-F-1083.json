@@ -3,8 +3,8 @@
   "adr": "1564",
   "item": "F-1083",
   "base": "0e80e54e979cdd073aff7097545d0efff5f7c4aa",
-  "status": "done",
-  "note": "ADR 1564, 2026-12-25, status: done: build_mesh has the solid family bladed_rotor_blade with the parameters of bladed_rotor_head; its elements fill the cells the flow mesh leaves out on the same nodes, so the set wetted and the flow patch blade coincide with distance 0. Volume and inertia are within 3e-4 of the section tables, the first flap frequency within 0.05 % of beam theory. The 1e-12 of the equivalence check holds for a native copy; a renumbered .msh agrees to 2e-11. CP005 itself is F-1078's; its share was computed with the map and is 0.",
+  "status": "partial",
+  "note": "ADR 1564, 2026-12-25, partial: build_mesh has the solid family bladed_rotor_blade with the parameters of bladed_rotor_head; its elements fill the cells the flow mesh leaves out on the same nodes, so the set wetted and the flow patch blade coincide with distance 0. Volume and inertia are within 3e-4 of the section tables, the first flap frequency within 0.05 % of beam theory. The 1e-12 of the equivalence check holds for a native copy; a renumbered .msh agrees to 2e-11. CP005 itself is F-1078's; its share was computed with the map and is 0.",
   "follow_ups": [
     {
       "key": "bilinear-map-foot-lost-to-rounding",
@@ -14,5 +14,6 @@
       ],
       "acceptance": "Every limit not stated here is registered in the ADR before the run. In the bilinear projection of F-504 a wall point on or near a small quadrilateral far from the origin is mapped to its foot inside the patch, not to the nearest edge, in every order of the corners. The failing case is the default bladed rotor head of ADR 1564: the centres of its blade faces, with the corners listed from each of the four corners in both directions, lie within a registered distance of the patch; today up to 55 of 768 are put 1e-2 m off. The registered checks of ADR 0414 hold as before, and the default projection gives the bytes it gave before."
     }
-  ]
+  ],
+  "gap": "The mapping check as registered missed on its first run (2 percent of the untwisted blade's area without a partner, from the bilinear map); its method was amended, the limit was not. CP005 does not exist yet (F-1078), so the clause that it raises nothing on the pair is not tested; its share was computed with the map and is 0."
 }

@@ -56,6 +56,8 @@ export interface Taken {
   readonly window: string;
   readonly request: string;
   readonly says: string;
+  /** When, in ms. */
+  readonly at?: number;
 }
 
 export interface StageState {
