@@ -158,3 +158,14 @@ Checks, limits and the decision rule are otherwise unchanged.
 - **M1 in the test** reads a small committed file, `crates/rcfd-api/tests/data/f1049_disc_l0.msh` (level L0 of the script, 178 cells), instead of L1, which would add 0.8 MB. The files of L1 to L3 are checked in the hosted run with `rcfd check-mesh` and by the volumes that the script prints. W2's sector is this file with its case file, so the sector, SST and the end wall on both sides of the interface are covered.
 - **W1** uses 144 and 120 cells round, not 72 and 60: with 72 the angle at the interface would be 62 degrees. It runs with `euler` and with `bdf2`.
 - W2 also asks that the disc turning beside its resting end wall gives other bits, so that the equality is not one of two dead keys.
+
+## Amendment 3 (2026-12-26, after the first timing trial, in which no case started)
+
+Every sliding case of the trial was refused before its first step: "max non-orthogonality 87.1 deg exceeds 85.0" on the periodic faces near the hub, on all three meshes (88.1 and 87.7 on L1 and L2). In a cell that is long along r and very thin round, the centroid of the cell and that of its side face lie apart by about dr^2/(12 r), and half the cell's width round is less than that. Between the two partners of the pair the shift cancels; the check looks at one side. The limit of 85 degrees is not touched; the meshes get shorter cells near the hub.
+
+- **Cavity radial: 52, 78 and 117 cells**, not 40, 60 and 90: they grow from the disc's rim by 1.12, 1.08 and 1.0533 up to 0.0245, 0.0161 and 0.0106. The angle there is then 75, 69 and 61 degrees. The cell at the rim is as in amendment 1. About 6 300, 21 300 and 71 700 cells. The file of the tests (L0) gets 28 radial cells and has 498 cells.
+- Nothing else changes. No moment was computed.
+
+## Amendment 4 (2026-12-26, after the first run of the tests on Linux; no disc case has run)
+
+**M1 missed** as first written: 1.64e-6 for the rotor and 3.28e-5 for the stator block, limit 1e-9. The test took the volumes from the mesh of the simulation, which is already joined: there the faces of the interface are the overlap of a ring of 2 chords and one of 3, so the narrow strips between the chords change sides. The closed form is that of the imported blocks, which is what M1 is registered for. The test now reads the file itself. The limit stays. The other rows of that run: W1 3.1e-5 with both schemes, W3 0.94, W2 equal bits, R1 all eight refusals.

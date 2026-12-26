@@ -212,8 +212,8 @@ fn r1_refusals_name_the_patch_at_the_key() {
 
 #[test]
 fn m1_the_gmsh_file_of_the_disc() {
-    let s = sim(&disc("bdf2", "resting_walls = [\"end_wall\"]"));
-    let m = &s.geom.mesh;
+    // the blocks as imported: the join replaces their chords at the interface by the overlap of both (ADR 1571 amendment 4)
+    let m = rcfd_io::gmsh::read_file(data().join("f1049_disc_l0.msh")).unwrap();
     let zone = &m.cell_zone("rotor").expect("the rotor zone").ids;
     let vol = m.cell_volumes();
     let rotor: f64 = zone.iter().map(|&c| vol[c]).sum();
@@ -238,6 +238,6 @@ fn m1_the_gmsh_file_of_the_disc() {
     for p in ["disc_face", "disc_rim", "hub", "end_wall", "shroud", "midplane"] {
         assert!(m.patch(p).is_some(), "no patch {p}");
     }
-    assert_eq!((zone.len(), m.n_cells()), (148, 178));
+    assert_eq!((zone.len(), m.n_cells()), (468, 498));
     assert!(e[0] <= 1e-9 && e[1] <= 1e-9);
 }

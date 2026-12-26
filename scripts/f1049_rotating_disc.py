@@ -26,12 +26,12 @@ R_INTERFACE = 0.5 * (1.0 + R_HOUSING)
 FIRST = 6.5e-4  # height of the wall cells on the disc's face and the end wall
 PITCH = 0.4  # degrees
 CORE = 0.43  # swirl of the start over that of the disc
-# cavity radial, cavity axial, rim, half the tip gap, round (rotor, stator), radial cell at the disc's edge
+# cavity radial, cavity axial, rim, half the tip gap, round (rotor, stator), radial cell at the disc's edge and its growth
 LEVELS = {
-    "L0": (8, 8, 2, 1, 2, 3, 0.00344),  # the small file of the tests, no level of the study
-    "L1": (40, 28, 6, 2, 4, 3, 0.00172),
-    "L2": (60, 42, 9, 3, 6, 5, 0.00172 / 1.5),
-    "L3": (90, 62, 14, 5, 9, 8, 0.00172 / 2.25),
+    "L0": (28, 8, 2, 1, 2, 3, 0.00344, 1.3),  # the small file of the tests, no level of the study
+    "L1": (52, 28, 6, 2, 4, 3, 0.00172, 1.12),
+    "L2": (78, 42, 9, 3, 6, 5, 0.00172 / 1.5, 1.08),
+    "L3": (117, 62, 14, 5, 9, 8, 0.00172 / 2.25, 1.0533),
 }
 
 
@@ -50,13 +50,26 @@ def geometric(length, first, n):
     return [length * v / x[-1] for v in x]
 
 
+def capped(length, first, growth, n):
+    """As `geometric` with the ratio given: the cells grow up to a size that fills the length."""
+    size = lambda cap: [min(first * growth**i, cap) for i in range(n)]
+    lo, hi = first, length
+    for _ in range(200):
+        cap = 0.5 * (lo + hi)
+        lo, hi = (cap, hi) if sum(size(cap)) < length else (lo, cap)
+    x = [0.0]
+    for d in size(cap):
+        x.append(x[-1] + d)
+    return [length * v / x[-1] for v in x]
+
+
 def stations(level):
-    nr, nz, rim, tip, _, _, edge = LEVELS[level]
+    nr, nz, rim, tip, _, _, edge, growth = LEVELS[level]
     half = geometric(0.5 * (Z_WALL - Z_DISC), FIRST, nz // 2)
     z = [Z_DISC - d for d in reversed(geometric(Z_DISC, FIRST, rim))]
     z += [Z_DISC + d for d in half[1:]] + [Z_WALL - d for d in reversed(half[:-1])]
     z[0], z[rim], z[-1] = 0.0, Z_DISC, Z_WALL
-    r = [1.0 - d for d in reversed(geometric(1.0 - R_HUB, edge, nr))]
+    r = [1.0 - d for d in reversed(capped(1.0 - R_HUB, edge, growth, nr))]
     r[0], r[-1] = R_HUB, 1.0
     rotor = r + [1.0 + (R_INTERFACE - 1.0) * i / tip for i in range(1, tip + 1)]
     stator = [R_INTERFACE + (R_HOUSING - R_INTERFACE) * i / tip for i in range(tip + 1)]
