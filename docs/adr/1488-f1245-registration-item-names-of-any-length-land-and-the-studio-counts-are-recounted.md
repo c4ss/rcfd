@@ -109,3 +109,9 @@ Decision by the registered rule: **done** once this branch is merged.
 > Status: done, with the merge of this branch.
 
 > ADR 1488, 2026-12-24, done, with ADR 1321: the three lowercase f<digits> patterns of adr_test_index.py and push_main.py read item numbers of any length; the self-test with f10021 fails without the change and passes 3 of 3 with it; the names of today give the same items; test_push_main.items.mutation.patch is refreshed (the maintainer's answer of 2026-12-23, item 3) and still fails its test. `scripts/studio_counts.py` recounts the Studio inventory and its page from the rows after a merge, and its test fails while a number is wrong.
+
+## Addendum 3: the script of D2 is gone (2026-12-26)
+
+The two Studio files hold no totals any more ([ADR 1550](1550-registration-the-adr-index-may-be-behind-the-records.md), addendum 2, on
+the maintainer's answer of 2026-12-26), so `scripts/studio_counts.py`, its test and its planted fault are deleted. The name patterns
+of this record are not touched.

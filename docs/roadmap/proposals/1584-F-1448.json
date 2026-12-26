@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1584",
+  "item": "F-1448",
+  "base": "ec01c02faa326c0abb6a8f0bef896e0381cfe977",
+  "status": "done",
+  "note": "ADR 1584, 2026-12-26, done: rcfd_post::stability_table_extrapolated makes the stability table of ADR 1577 from the driver that runs each point with N and 2 N steps per cycle (F-1440): the damping without the first order of the time step, and its measured share in place of the estimate. On a mock with a set step error both come back within 4e-15 (limit 1e-10). On Theodorsen's section, which has no such error, the largest share is 1.8e-12 of the damping, no row is marked, and the onsets stay within 1.3e-7; the table of single runs marks all 12 unstable rows there. A row is marked where the single run has the other sign. StabilityTable::along gives the onset along a schedule on which inflow and rotation change together. Tables of single runs keep every byte. Not done: the second order of the step, a command (F-1058), a real flow.",
+  "follow_ups": []
+}

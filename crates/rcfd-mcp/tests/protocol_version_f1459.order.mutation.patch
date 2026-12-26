@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test protocol_version_f1459 o1_the_tool_list_has_one_order_in_every_process
+diff --git a/crates/rcfd-mcp/src/lib.rs b/crates/rcfd-mcp/src/lib.rs
+index 27ec4aea4..0a5faa7b9 100644
+--- a/crates/rcfd-mcp/src/lib.rs
++++ b/crates/rcfd-mcp/src/lib.rs
+@@ -802,7 +802,8 @@ impl McpServer {
+                 })
+             })
+             .collect();
+-        json!({"tools": list})
++        let by_name: std::collections::HashMap<String, Value> = list.into_iter().map(|t| (t["name"].to_string(), t)).collect();
++        json!({"tools": by_name.into_values().collect::<Vec<_>>()})
+     }
+ 
+     fn session_id(&self, args: &Value) -> Result<String, RpcError> {

@@ -19,7 +19,9 @@ number, the branch, the worktree and your scratch folder.
 2. Limits are not changed after a run. A missed limit becomes an ignored test named `*_known_miss` with the limit intact and
    the measured number recorded; it is diagnosed, not tuned away. A defective set-up gets a corrected test by an amendment
    written and committed before the corrected run; the old test stays as an ignored record. Each registered run is made once.
-   Existing tests and ignored records are not edited. Parameters are fixed in the registration from a derivation, not searched
+   Existing tests and ignored records are not edited. One line is approved in advance (the maintainer, 2026-12-26): at a small
+   Electron update, the version in `apps/studio-web/tests/e2e/shell.spec.ts` that the test "packaged, on the pinned
+   Electron" expects is set to the new version. Parameters are fixed in the registration from a derivation, not searched
    for after seeing results. A Studio item records an amended acceptance and a miss in the same way.
 3. Defaults stay bit-identical: anything that does not ask for the new capability produces exactly the bytes it produced
    before; new behaviour is opt-in. Never edit or re-record `crates/rcfd-api/tests/baseline_hashes.rs`, the case and mesh hash
@@ -133,7 +135,9 @@ plainly anything that failed or was skipped.
 ## Changes
 
 - Version 10, 2026-12-26: rule 10 asks for a temporary root of its own for every run, which is deleted at its end, with a gate that
-  fails on what is left (the maintainer's request of that day; F-1471, ADR 1602). Version 9 is another change of the same day.
+  fails on what is left (the maintainer's request of that day; F-1471, ADR 1602).
+- Version 9, 2026-12-26: rule 2 names the one line of an existing test that a small Electron update may change, approved in
+  advance by the maintainer.
 - Version 8, 2026-12-24: the route to main is a pull request and tests run on GitHub: rules 7, 11 and 16 (the maintainer's word of
   that day: "use MRs for tests from now on, don't do any tests locally and swarm the roadmap into chained MRs that merge in
   automatically when passing"; F-1197, ADR 1512).

@@ -15,15 +15,6 @@
     "tools/list": "rcfd-mcp (stdio) MCP tools/list, without --project and with --project <scratch project folder>",
     "help": "<binary> --help of rcfd, rcfd-runner and rcfd-mcp (commands of the COMMANDS block; every --flag under the command whose block names it)"
   },
-  "counts": {
-    "service_method": 69,
-    "mcp_tool": 92,
-    "cli_command": 66,
-    "cli_option": 271,
-    "case_key": 1106,
-    "monitor_format_key": 6,
-    "total": 1610
-  },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
     {"id":"service:cosim.checkpoint","kind":"service_method","source":"service.info"},
