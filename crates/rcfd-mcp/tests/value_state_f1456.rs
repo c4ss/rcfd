@@ -511,6 +511,10 @@ fn v1_every_tool_says_what_became_of_each_run() {
             ]);
         }
         for (tool, args) in asked {
+            if tool == "derive_picture" {
+                // a picture made a moment ago says `reused` from its second reading on
+                c.call(tool, args.clone());
+            }
             let answer = c.call(tool, args.clone());
             let before = match ws.unmarked(tool, &args).unwrap() {
                 Ok(Answer::Value(v)) => v,

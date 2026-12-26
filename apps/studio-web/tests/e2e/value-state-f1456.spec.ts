@@ -56,8 +56,9 @@ test('V9: a window marks the run whose values are not at the end its case asked 
     await expect(studio.page.getByRole('heading', { level: 1, name: /Wing/ })).toBeVisible({ timeout: 30_000 });
 
     const limit = start(FLOW_CASE);
-    const met = start(FLOW_CASE, '--set', 'solver.tolerance_u=1000', '--set', 'solver.tolerance_p=1000');
-    for (const run of [limit, met]) await until(() => (status(run) === 'finished' ? true : null), 120_000, `the end of ${run}`);
+    const met = start(FLOW_CASE, '--set', 'solver.tolerance_u=1', '--set', 'solver.tolerance_p=1', '--set', 'solver.max_iterations=400');
+    for (const run of [limit, met]) await until(() => (['finished', 'failed'].includes(status(run)) ? true : null), 120_000, `the end of ${run}`);
+    expect([status(limit), status(met)]).toEqual(['finished', 'finished']);
     const live = start('cases/wing-live.toml');
     await until(() => (existsSync(path.join(project, 'runs', live, 'fields', 'store.rts')) && snapshotDirs(path.join(project, 'runs', live, 'fields')).length > 0 ? true : null), 120_000, 'the first snapshot');
 
