@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test protocol_version_f1459 v2_any_other_revision_gets_the_newest_the_server_speaks
+diff --git a/crates/rcfd-mcp/src/lib.rs b/crates/rcfd-mcp/src/lib.rs
+index 27ec4aea4..5df12fcbb 100644
+--- a/crates/rcfd-mcp/src/lib.rs
++++ b/crates/rcfd-mcp/src/lib.rs
+@@ -35,7 +35,7 @@ fn protocol_version(asked: Option<&str>) -> &str {
+     match asked {
+         None => DEFAULT_PROTOCOL_VERSION,
+         Some(v) if PROTOCOL_VERSIONS.contains(&v) => v,
+-        Some(_) => PROTOCOL_VERSIONS[0],
++        Some(_) => DEFAULT_PROTOCOL_VERSION,
+     }
+ }
+ 
