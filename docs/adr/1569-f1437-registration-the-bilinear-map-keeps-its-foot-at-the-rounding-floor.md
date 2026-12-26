@@ -72,3 +72,39 @@ ADR 0263, 0414, 0517, 1564, read in the repository; the error bound is derived f
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1 (2026-12-26): results
+
+One run, 51870177770, on hosted Windows and Linux, code a5475fc48. The Windows numbers are given where the two differ only by rounding.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C0 | the registered counts on Linux; 30 in one order on Windows | Linux the same counts for the same orders; Windows 44, 46, 41 and 56 in four orders, 0 in the others; 187 of 6144 on each | yes |
+| C1 | all | 187 of 187; the largest last step is 0.90 `eps M` | yes |
+| F1 | 1e-12 m; 1e-11 | 4.6e-16 m; 7.0e-15 (Linux 7.7e-15) | yes |
+| F2 | 32 `eps M`; 64 `eps M/h` | at most 0.059 and 0.027 of the limit | yes |
+| F3 | 0; 32 `eps M` | 0; at most 0.041 of the limit | yes |
+| F4 | 64 `eps M/h` | at most 0.022 of the limit | yes |
+| B1 | equal | 26397 rows, 0 differ | yes |
+| B2 | equal but for C0's points | 25926 rows, 374 differ: the 187 points of C0, with and without the correction, and no other | yes |
+| A | 0 failed | 0 failed in 8 test files; 10 tests marked `ignore` there are not run, as always | yes |
+| A2 | none moves | 781 printed lines; the only differences are a process id, a start time and a temporary path | yes |
+
+The list of C0 was registered in the order of the diagnosis of ADR 1564, which turns first and then reverses. In the order of the test the Linux counts read 0, 1, 46, 43, 42, 55, 0, 0.
+
+**No stored value moves.** Which results move: only those of a wall point that lies inside a quadrilateral, not at a corner, and whose search ended at the rounding floor. In F2 the code without the repair (MU1, which is the old code) loses 3118 of the 8000 feet, all types and places together, by up to half a side. So the fault was not rare for small faces far from the origin on meshes that do not match; none of the numbers the tests of row A print shows it. Why their walls did not meet it was not looked at.
+
+The step at the floor is 0.90 `eps M` at most on the blade, against the 14 of D3's bound: the bound adds the worst of every rounding.
+
+Mutations, on both systems: MU1 caught by F1, F2 and F4; MU2 by F3, F1 and by U1-B, U2-B and W2 of ADR 0414; MU3 by F1, F2 and by W1 of ADR 0414. The committed patch is MU1.
+
+Decision by the rule: **done**.
+
+Existing tests, goldens and mutation patches edited: none. New F ids: none.
+
+Size (actual): done; 0; 0; 0; 210000
+
+## For the lead: roadmap entries
+
+> F-1437: done, ADR 1569. The bilinear projection takes the last iterate when its last step is within `16 eps M` of the coordinates; rows that converged before keep their bits, the other maps too.
+> Seen and not changed: `rcfd-fem/src/fracture.rs` refuses a point near an elliptical front when its angle does not settle to 1e-14 (a needless refusal is possible, none has been seen); `rcfd-fem/src/tie.rs` makes up to 25 steps for nothing. Neither gives a wrong foot. No follow-up is proposed.

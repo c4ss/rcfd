@@ -116,6 +116,9 @@ builds the map from the proxies. Three methods, `cosim::MapMethod`:
   (to `1e-15`), equal the bilinear evaluation of ADR 0412 to `1e-15` on flat faces, and give 0.34 to 0.53 of the
   projection's extra compliance on the 3:2 walls of F-502 (frequency change `2.2e-3`, `8.2e-4`, `2.8e-4` for faces of
   2 x 2, 4 x 4, 8 x 8 elements, within `6.6e-4` of the static-compliance prediction). The default projection is unchanged.
+  On a face small against its distance from the origin the search ends at the rounding of the coordinates; until F-1437
+  ([ADR 1569](adr/1569-f1437-registration-the-bilinear-map-keeps-its-foot-at-the-rounding-floor.md)) such a point could be put on the
+  nearest edge instead.
 
 Why the polynomial and the correction: a rigid motion displaces a point by an affine function of its position, and a map
 with one weight per (point, node) reproduces every affine function, so every rigid translation and rotation, exactly when

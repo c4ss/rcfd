@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1569",
+  "item": "F-1437",
+  "base": "7aa2385fcb774469da5d045c19bc0aa3fb3c4895",
+  "status": "done",
+  "note": "ADR 1569, 2026-12-26, status: done: the bilinear projection keeps the foot it has found when the last of its 50 steps moves it by no more than 16 eps times the largest coordinate. The 187 lost feet of the default rotor head's blade (eight corner orders) are found on Windows and Linux; every row that converged before, the default projection and the radial basis keep their bytes; no stored value moves.",
+  "follow_ups": []
+}
