@@ -95,3 +95,7 @@ NASA/TM-2005-213886/REV2, read 2026-12-26. ADR 0283, 0284, 0403, 0411, 0438, 044
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-26, before a run of what it adds)
+
+Found while reading the finished code: the files of a run are written one after the other, so a `mode_stress.vtu` with the name of `output.vtu`, `output.report`, `rotating.table` or `mass_properties.file` would replace that file without a word. X1 gets two more refusals, at `mode_stress.vtu`: the name of the result and the name of the Campbell table. No limit changes.

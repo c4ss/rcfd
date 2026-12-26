@@ -207,6 +207,26 @@ impl SolidCase {
             (false, true) => out.push(diag(t, "mode_stress.set", "applies to `displacement` only")),
             _ => {}
         }
+        // the files are written one after the other: a second one of the same name would replace the first
+        let name = str_at(m, "vtu");
+        let mass = self.mass_properties.as_ref().map_or("", |p| str_at(p, "file"));
+        let ext = self.ext();
+        let others = [
+            ("output.vtu", if rotating { "" } else { str_at(&d["output"], "vtu") }),
+            ("output.report", str_at(&d["output"], "report")),
+            (
+                "rotating.table",
+                if rotating {
+                    str_at(&ext["rotating"], "table")
+                } else {
+                    ""
+                },
+            ),
+            ("mass_properties.file", mass),
+        ];
+        if let Some((k, _)) = others.iter().find(|(_, o)| !name.is_empty() && *o == name) {
+            out.push(diag(t, "mode_stress.vtu", format!("'{name}' is the name of {k}")));
+        }
         out
     }
 

@@ -830,6 +830,21 @@ fn x1_the_refusals() {
             "scale",
         ),
         (
+            "the name of the result",
+            format!("{modal}{}", asked(1, &format!("{TIP}vtu = \"result.vtu\""))),
+            "mode_stress.vtu",
+            "vtu = \"result.vtu\"",
+        ),
+        (
+            "the name of the table",
+            format!(
+                "{turning}{}",
+                asked(1, &format!("speed = 100.0\n{TIP}vtu = \"campbell.csv\""))
+            ),
+            "mode_stress.vtu",
+            "vtu = \"campbell.csv\"",
+        ),
+        (
             "static",
             format!("{hex8}{TENSION}{}", asked(1, TIP)),
             table,
