@@ -1,5 +1,5 @@
 //! F-1440 (ADR 1575): a flow case with `[cosim]` in a rotating frame and the aerodynamic-damping driver at a rotation speed.
-//! Checks R1, R2 (a recorded miss), R3 and the control N4 (the frame against the laboratory), S1 (the case without `[cosim]`), Z1 (speed 0),
+//! Checks R1, R2 and R3 (misses on record, by their set-up), R4 (the corrected set-up) and the control N4 (the frame against the laboratory), S1 (the case without `[cosim]`), Z1 (speed 0),
 //! G1 (checkpoint and restore), K1 (refusals), I1 (the operating point) and the demonstration D1, which validates nothing.
 //! Every value is printed.
 
@@ -67,10 +67,29 @@ fn vibration(t: f64) -> f64 {
     0.05 * (2.0 * t).sin()
 }
 
+/// How the mesh follows the cylinder.
+#[derive(Clone, Copy, PartialEq)]
+enum Mesh {
+    /// The Laplacian smoothing of the case: it skews the cells at the walls (R1 to R3).
+    Smoothed,
+    /// The cells at both walls keep their shape (R4; ADR 1575, amendment 5).
+    Blended,
+}
+
+/// The points moved by `d` near the cylinder and not at all near the outer circle.
+fn blended(points: &[Vec3], d: Vec3) -> Vec<Vec3> {
+    let moved = points.iter().map(|p| {
+        let x = ((p[0].hypot(p[1]) - 1.25) / 0.5).clamp(0.0, 1.0);
+        vec3::add(*p, vec3::scale(d, 1.0 - x * x * (3.0 - 2.0 * x)))
+    });
+    moved.collect()
+}
+
 /// The wall turns along itself in the laboratory, so the wall stress takes its gradient along the wall from the wall's points
 /// (ADR 1305), in both systems.
-fn cylinder(grid: [usize; 2]) -> Value {
+fn cylinder(grid: [usize; 2], mesh: Mesh) -> Value {
     let mut solver = solver(0.02);
+    solver["non_orthogonal_correctors"] = json!(if mesh == Mesh::Blended { 1 } else { 0 });
     solver["wall_loads"] = json!({"stress": "wall_velocity"});
     json!({
         "mesh": {"generator": "cylinder_ogrid", "nx": grid[0], "ny": grid[1], "r_in": 1.0, "r_out": 2.0, "grading": 1.0, "depth": 1.0},
@@ -90,12 +109,16 @@ fn load(wall: &FlowWall, faces: &[Vec3]) -> Vec3 {
     })
 }
 
-fn in_the_frame(grid: [usize; 2], dt: f64, steps: usize) -> Vec<Vec3> {
-    let mut v = cylinder(grid);
+fn in_the_frame(grid: [usize; 2], mesh: Mesh, dt: f64, steps: usize) -> Vec<Vec3> {
+    let mut v = cylinder(grid, mesh);
     turning(&mut v, SPIN, "farfield");
     // at rest in the laboratory
     v["initial"] = json!({"velocity_expression_x": "1 [1/s] * y", "velocity_expression_y": "-1 [1/s] * x"});
     let mut wall = participant(&case_of(&v));
+    if mesh == Mesh::Blended {
+        let points = wall.flow.geom.mesh.points().to_vec();
+        wall.set_motion(Box::new(move |d| Ok(blended(&points, d[0]))));
+    }
     let n = wall.point_coordinates().len();
     (1..=steps)
         .map(|k| {
@@ -108,8 +131,8 @@ fn in_the_frame(grid: [usize; 2], dt: f64, steps: usize) -> Vec<Vec3> {
 }
 
 /// The same flow in the frame at rest: the mesh of the cylinder turns as a whole. Loads in the turning components.
-fn in_the_laboratory(grid: [usize; 2], dt: f64, steps: usize, spin: f64) -> Vec<Vec3> {
-    let case = case_of(&cylinder(grid));
+fn in_the_laboratory(grid: [usize; 2], follow: Mesh, dt: f64, steps: usize, spin: f64) -> Vec<Vec3> {
+    let case = case_of(&cylinder(grid, follow));
     let mesh = build_mesh(&case).unwrap();
     let geom = FvGeometry::new(Arc::new(mesh.clone())).unwrap();
     let classes: Vec<PatchClass> = mesh
@@ -126,6 +149,12 @@ fn in_the_laboratory(grid: [usize; 2], dt: f64, steps: usize, spin: f64) -> Vec<
     let motion: MeshMotion = {
         let (mesh, ids, angle) = (mesh.clone(), ids.clone(), angle.clone());
         Box::new(move |d| {
+            if follow == Mesh::Blended {
+                let q = mesh.points()[ids[0]];
+                let there = turned(vec3::add(q, d[0]), -angle.get());
+                let moved = blended(mesh.points(), vec3::sub(there, q));
+                return Ok(moved.into_iter().map(|p| turned(p, angle.get())).collect());
+            }
             let mut prescribed = vec![vec3::ZERO; mesh.n_points()];
             for (&q, v) in ids.iter().zip(d) {
                 let there = turned(vec3::add(mesh.points()[q], *v), -angle.get());
@@ -174,9 +203,15 @@ const GRID: [usize; 2] = [64, 16];
 #[test]
 fn r_the_forces_in_the_frame_are_those_in_the_laboratory() {
     // 157 steps of 0.02 s are half a turn
-    let frame = in_the_frame(GRID, 0.02, 314);
-    let r1 = apart(&frame[157..], &in_the_laboratory(GRID, 0.02, 314, SPIN)[157..]);
-    let n4 = apart(&frame[157..], &in_the_laboratory(GRID, 0.02, 314, -SPIN)[157..]);
+    let frame = in_the_frame(GRID, Mesh::Smoothed, 0.02, 314);
+    let r1 = apart(
+        &frame[157..],
+        &in_the_laboratory(GRID, Mesh::Smoothed, 0.02, 314, SPIN)[157..],
+    );
+    let n4 = apart(
+        &frame[157..],
+        &in_the_laboratory(GRID, Mesh::Smoothed, 0.02, 314, -SPIN)[157..],
+    );
     println!("R1: force {:.3e}, torque {:.3e}", r1[0], r1[1]);
     println!("N4: force {:.3e}, torque {:.3e}", n4[0], n4[1]);
     assert!(n4.iter().all(|x| *x >= 0.3), "N4: {n4:?}");
@@ -184,37 +219,50 @@ fn r_the_forces_in_the_frame_are_those_in_the_laboratory() {
 }
 
 /// The difference of the force and of the torque after `2 F(0.01) - F(0.02)`.
-fn extrapolated(grid: [usize; 2]) -> [f64; 2] {
+fn extrapolated(grid: [usize; 2], mesh: Mesh) -> [f64; 2] {
     let zero = |coarse: Vec<Vec3>, fine: Vec<Vec3>| -> Vec<Vec3> {
         (157..314)
             .map(|i| vec3::sub(vec3::scale(fine[2 * i + 1], 2.0), coarse[i]))
             .collect()
     };
-    let frame = zero(in_the_frame(grid, 0.02, 314), in_the_frame(grid, 0.01, 628));
+    let frame = zero(in_the_frame(grid, mesh, 0.02, 314), in_the_frame(grid, mesh, 0.01, 628));
     let laboratory = zero(
-        in_the_laboratory(grid, 0.02, 314, SPIN),
-        in_the_laboratory(grid, 0.01, 628, SPIN),
+        in_the_laboratory(grid, mesh, 0.02, 314, SPIN),
+        in_the_laboratory(grid, mesh, 0.01, 628, SPIN),
     );
     let d = apart(&frame, &laboratory);
-    println!("R2, R3: {grid:?}: force {:.4e}, torque {:.4e}", d[0], d[1]);
+    println!("R2 to R4: {grid:?}: force {:.4e}, torque {:.4e}", d[0], d[1]);
     d
 }
 
 #[test]
 #[ignore = "a miss on record: the force differs by 1.95 %, limit 1 % (ADR 1575, amendment 2)"]
 fn r2_the_forces_extrapolated_over_the_step_known_miss() {
-    let r2 = extrapolated(GRID);
+    let r2 = extrapolated(GRID, Mesh::Smoothed);
     assert!(r2.iter().all(|x| *x <= 1e-2), "R2: {r2:?}");
 }
 
 #[test]
-#[ignore = "heavy record: three grids (ADR 1575, amendment 2)"]
-fn r3_the_difference_goes_away_with_the_grid() {
-    let d = [[32, 8], GRID, [128, 32]].map(extrapolated);
+#[ignore = "a miss on record by its set-up, three grids: order 0.11, limit 1.5 (ADR 1575, amendments 3 and 5)"]
+fn r3_the_difference_goes_away_with_the_grid_known_miss() {
+    let d = [[32, 8], GRID, [128, 32]].map(|g| extrapolated(g, Mesh::Smoothed));
     let order = |k: usize| (d[k][0] / d[k + 1][0]).log2();
     println!("R3: observed orders of the force {:.2}, {:.2}", order(0), order(1));
     assert!(order(1) >= 1.5, "R3a: {d:?}");
     assert!(d[2].iter().all(|x| *x <= 1e-2), "R3b: {d:?}");
+}
+
+#[test]
+fn r4_the_forces_extrapolated_over_the_step_agree() {
+    let r4 = extrapolated(GRID, Mesh::Blended);
+    assert!(r4.iter().all(|x| *x <= 1e-2), "R4a: {r4:?}");
+}
+
+#[test]
+#[ignore = "heavy record: 128 x 32 (ADR 1575, amendment 5)"]
+fn r4_the_forces_agree_better_on_the_finer_grid() {
+    let r4 = extrapolated([128, 32], Mesh::Blended);
+    assert!(r4.iter().all(|x| *x <= 5e-3), "R4b: {r4:?}");
 }
 
 // ---- S, I, G, D: an annulus with an axial flow ----

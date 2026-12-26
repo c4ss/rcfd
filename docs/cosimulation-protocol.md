@@ -424,6 +424,8 @@ A case with `[cosim]` takes one source, a `rotating_frame` over the whole mesh a
 * `flow_at` writes the operating point's speed at the frame's key and makes the inflow uniform in the laboratory: in the frame it is
   `U e - W x r`. The inflow must be along the axis. A casing at rest is named in `laboratory_walls`; a wall velocity written by hand
   for one speed is refused when the point has another.
+* Set `solver.non_orthogonal_correctors = 1`. The moving wall skews the mesh, and without a corrector the frame's terms do not
+  cancel against the pressure on skewed faces: 2 % of the force in ADR 1575, on every grid.
 * At speed 0 the frame is left out and the results have the bits of the case without it.
 * Refused by name: any other source, a frame on a part of the mesh, a speed that changes in time, a laboratory wall that is not in
   `fixed_patches`, a velocity expression that changes in time or is on a patch that is not fixed, and the table `[solid]`.

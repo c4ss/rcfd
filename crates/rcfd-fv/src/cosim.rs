@@ -860,6 +860,11 @@ impl FlowWall {
         self.acceleration = Some(acceleration);
     }
 
+    /// Another mesh motion in place of the one given to [`FlowWall::new`] (ADR 1575, amendment 5).
+    pub fn set_motion(&mut self, motion: MeshMotion) {
+        self.motion = motion;
+    }
+
     /// The faces of the moving patch.
     fn wall_faces(&self) -> Vec<usize> {
         let mesh = &self.flow.geom.mesh;
