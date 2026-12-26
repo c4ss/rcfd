@@ -60,12 +60,14 @@ Usage (from the workspace root):
            TSV, outside the counts of passed, failed and ignored. A row that names no test of the run (by crate, binary and
            name) ends the run before any test. Not beside --only-file or --scheduled, which run exactly the names they are given.
 Progress goes to stderr: phase markers, one `[k/N outcome seconds MB elapsed] binary::test` line per finished test and the
-heartbeat lines. Output keeps the libtest lines (`Running`, `test X ... ok`, `test result:`), so the gate's summing awk works unchanged. Afterwards
+heartbeat lines. The run works in a temporary root of its own (scripts/run_root.py, ADR 1602), each test in a folder of its own
+there; an entry left in Temp itself fails the run (status 122) and names the test. Output keeps the libtest lines (`Running`, `test X ... ok`, `test result:`), so the gate's summing awk works unchanged. Afterwards
 `cargo test --doc` runs the doc-tests. Exit status 0 only if the build, every test and the doc-tests pass.
 """
 import argparse
 import hashlib
 import concurrent.futures as cf
+import itertools
 import json
 import os
 import re
@@ -74,6 +76,9 @@ import subprocess
 import sys
 import threading
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import run_root  # noqa: E402
 
 RESULT = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored", re.M)
 
@@ -547,6 +552,8 @@ def run(cmd, cwd, env, limit=None):
     with LIVE_LOCK:
         LIVE.add(p)
     timed_out = False
+    if "RCFD_RUN_TEST" in env:
+        run_root.note_test(env["RCFD_RUN_TEST"], env["RCFD_RUN_SLOT"], p.pid, t)
     try:
         out = p.communicate(timeout=limit)[0]
     except subprocess.TimeoutExpired:
@@ -560,6 +567,8 @@ def run(cmd, cwd, env, limit=None):
     finally:
         with LIVE_LOCK:
             LIVE.discard(p)
+        if "RCFD_RUN_TEST" in env:
+            run_root.note_test(env["RCFD_RUN_TEST"], env["RCFD_RUN_SLOT"], p.pid, t, time.time())
     return p.returncode, (out or b"").decode("utf-8", "replace"), time.time() - t, peak_mb(p), timed_out
 
 
@@ -819,6 +828,8 @@ def main():
     state = {"done": 0, "failed": 0, "busy": 0.0}
     running = {}
 
+    slots, numbers = run_root.slots(), itertools.count()
+
     def one(job):
         i, t = job
         b = bins[i]
@@ -826,8 +837,9 @@ def main():
         lim = test_limit((stem[i], t), prev.get((stem[i], t)), a.timeout_factor, a.timeout_min, a.timeout_max, table)
         with lock:
             running[job] = time.time()
-        code, out, dt, mb, to = run([b["executable"], t, "--exact", "--test-threads=1", *show], cwd, dict(env, CARGO_MANIFEST_DIR=cwd),
-                                    lim)
+        own = run_root.slot(slots, next(numbers), f"{stem[i]}::{t}")  # its own temporary folder (ADR 1602)
+        code, out, dt, mb, to = run([b["executable"], t, "--exact", "--test-threads=1", *show], cwd,
+                                    dict(env, CARGO_MANIFEST_DIR=cwd, **own), lim)
         r = (RESULT.findall(out) or [None])[-1] if skip_re else RESULT.search(out)
         r = r if r is None or isinstance(r, tuple) else r.groups()
         ok = "TIMEOUT" if to else "ok" if code == 0 and r == ("1", "0", "0") else "FAILED"
@@ -922,4 +934,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if os.environ.get("RCFD_RUN_ROOT") or "--resolve-selection" in sys.argv or {"-h", "--help"} & set(sys.argv):
+        sys.exit(main())
+    sys.exit(run_root.run([sys.executable, os.path.abspath(__file__), *sys.argv[1:]], lane="gate_test",  # ADR 1602
+                          keep=["g*/*/rcfd-project-f*"]))  # gate_keep_edit_lock.py reads them after a failure

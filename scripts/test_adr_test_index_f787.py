@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adr_test_index as ati  # noqa: E402
 from test_adr_test_index_primary import meta  # noqa: E402
 import test_adr_test_index_git as tg  # noqa: E402
+import run_root  # noqa: E402
 
 T = "#[test]\nfn {}() {{}}\n"
 COPIED = "// ADR {}: the record of this file, the primary ADR of its tests by scripts/adr_test_index.py (evidence {}).\n"
@@ -49,7 +50,7 @@ class F787(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
+        run_root.remove_tree(cls.root)
 
     @classmethod
     def primaries(cls, **kw):
@@ -105,7 +106,7 @@ class F787OnGit(unittest.TestCase):
             self.assertIn(("E8", "0950"), {(e["kind"], e.get("adr")) for e in t["u3_confirmed"]["evidence"]})
             self.assertEqual(self.prim_of(t["u3_confirmed"]), ("0110", "E0"))
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+            run_root.remove_tree(tmp)
 
     @staticmethod
     def prim_of(t):

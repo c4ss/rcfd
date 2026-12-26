@@ -143,7 +143,8 @@ jobs:
       # test_gate_shards.py skip their YAML checks without it. Pinned: the version the lead's machine passes with.
       - run: python -m pip install pyyaml==6.0.3
       # Every scripts/test_*.py, so a new test file needs no edit here (docs/process/documentation-process-review.md, I1).
-      - run: python -m unittest discover -s scripts -p "test_*.py"
+      # In a temporary root of its own; an entry left in Temp fails the step, and -v names the test that ran then (ADR 1602).
+      - run: python scripts/run_root.py run --lane scripts -- python -m unittest discover -v -s scripts -p "test_*.py"
       # The generated pages are current, and the lints of the process report hold (sections a, b, e, k, l; no git history).
       - run: python scripts/process_report.py --check
 
@@ -248,11 +249,11 @@ jobs:
           RCFD_TEST_TRACE: windows
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            RCFD_TEST_ELECTRON_ARGS="--ignore-gpu-blocklist --enable-unsafe-webgpu" xvfb-run --auto-servernum npx playwright test --reporter=list,html,json
+            RCFD_TEST_ELECTRON_ARGS="--ignore-gpu-blocklist --enable-unsafe-webgpu" xvfb-run --auto-servernum node scripts/run-root.mjs test --reporter=list,html,json
           else
             # No switch on windows-latest: with --enable-unsafe-webgpu the views did not draw there (ADR 0818 amendment 3);
             # workspace-first-open.spec.ts checks its premise (an adapter) itself and is reported below when it is not met.
-            npx playwright test --reporter=list,html,json
+            node scripts/run-root.mjs test --reporter=list,html,json
           fi
       - if: steps.scope.outputs.run != 'false'
         name: no test skipped but the registered ones

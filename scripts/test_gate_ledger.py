@@ -14,6 +14,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate_ledger as gl  # noqa: E402
 import push_main as pm  # noqa: E402
+import run_root  # noqa: E402
 
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
            GIT_COMMITTER_EMAIL="t@example.invalid", GIT_CONFIG_NOSYSTEM="1")
@@ -73,7 +74,7 @@ class Base(unittest.TestCase):
         self.gh_runs, self.gh_art = {}, {}
 
     def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
+        run_root.remove_tree(self.tmp)
 
     # ---- the ledger
     def merge_line(self, name, left_out, cmds, extra=""):

@@ -11,6 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate_attribute as ga  # noqa: E402
+import run_root  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
@@ -132,7 +133,7 @@ class Repo(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.dir, ignore_errors=True)
+        run_root.remove_tree(cls.dir)
 
     def p(self, name):
         return os.path.join(self.out, name)
@@ -336,7 +337,7 @@ class EndToEnd(unittest.TestCase):
         print("\nT6:", got)
         self.assertEqual(got, {"fails": ("FAILED", "FAILED", False), "flaky": ("FAILED", "ok", True)})
         self.assertTrue(os.path.getsize(os.path.join(out, "summary.md")) > 0)
-        shutil.rmtree(d, ignore_errors=True)
+        run_root.remove_tree(d)
 
 
 if __name__ == "__main__":

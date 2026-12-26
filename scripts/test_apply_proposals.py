@@ -21,6 +21,7 @@ import process_report as pr  # noqa: E402
 import push_main as pm  # noqa: E402
 import roadmap_proposals as rp  # noqa: E402
 import roadmap_shards as rs  # noqa: E402
+import run_root  # noqa: E402
 
 try:
     import yaml
@@ -69,7 +70,7 @@ class Repo(unittest.TestCase):
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="apply_proposals_")
-        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.addCleanup(run_root.remove_tree, self.root)
         git(self.root, "init", "-q")
         identity(self.root)
         write(self.root, rp.ROADMAP, rs.encode([item(1), item(2), item(3)]))
@@ -301,7 +302,8 @@ class Real(unittest.TestCase):
     def test_real_repository(self):
         """A2: the real generators and `process_report.py --check` on a clone of this repository"""
         tmp = tempfile.mkdtemp(prefix="apply_proposals_real_")
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        self.addCleanup(run_root.remove_tree, tmp)
+        write(tmp, ".rcfd-throwaway", "")
         clone = os.path.join(tmp, "clone")
         subprocess.run(["git", "-c", "core.autocrlf=false", "clone", "-q", "--shared", ROOT, clone], check=True,
                        env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

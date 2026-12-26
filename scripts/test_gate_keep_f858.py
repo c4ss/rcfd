@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gate_keep_edit_lock as gk  # noqa: E402
 import gate_test as gt  # noqa: E402
+import run_root  # noqa: E402
 
 GATE_YML = os.path.join(HERE, "..", ".github", "workflows", "gate.yml")
 HEAD = "binary\ttest\toutcome\tseconds\tpeak_mb\n"
@@ -109,7 +110,7 @@ class Keep(unittest.TestCase):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-        shutil.rmtree(self.d, ignore_errors=True)
+        run_root.remove_tree(self.d)
 
     def tsv(self, rows):
         f = os.path.join(self.d, f"t{len(os.listdir(self.d))}.tsv")

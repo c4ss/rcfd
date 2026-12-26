@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1602",
+  "item": "F-1471",
+  "base": "2ab5453fc96c69b285b082ef76a71db03a45371f",
+  "status": "done",
+  "note": "ADR 1602, 2026-12-26, done: scripts/run_root.py gives every run a temporary root of its own, stops what the run left, deletes the root on every end and fails when Temp holds a new entry of the project, naming the test. A passing, a failing, a timed-out and a force-killed run with the next sweep left 2283 entries of 2283 on the maintainer's machine. gate_test.py, the script tests, the Studio tests and the Docker starters use it; end and begin at the start of each loop iteration gate the time between them. cancel_solid_f1305 c2 failed once in the hosted run of 381 test binaries within the root and passed in the repeat within the root. Not run after the change: the two Docker starters; only their command lines are tested.",
+  "follow_ups": []
+}

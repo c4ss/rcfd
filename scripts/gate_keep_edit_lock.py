@@ -7,6 +7,7 @@ the folders `rcfd-project-fNNN-*` its tests left (crates/rcfd-project/tests/comm
 DIR/edit_lock_folders_<binary>.zip, the hidden `.rcfd` (locks, claims, journal) included. Nothing failed there: nothing
 is written and nothing printed. The exit is 0 in every case; the gate's result is that of its tests."""
 import argparse
+import glob
 import os
 import sys
 import tempfile
@@ -14,13 +15,17 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gate_attribute as ga  # noqa: E402
+import run_root  # noqa: E402
 
 BINARIES = ("edit_lock_f751", "edit_lock_f755", "edit_lock_f855")
 
 
 def roots():
-    """The folders a test's `scratch` may have used: RCFD_PROJECT_SCRATCH, else the temporary folder (each name once)."""
+    """The folders a test's `scratch` may have used: RCFD_PROJECT_SCRATCH, else the temporary folder (each name once), else what
+    gate_test.py saved of its tests' own folders before it deleted them (ADR 1602)."""
     seen, out = set(), []
+    if not os.environ.get("RCFD_PROJECT_SCRATCH"):
+        out = sorted(glob.glob(os.path.join(glob.escape(run_root.artifacts_folder()), "*", "g*", "*")))
     for d in [os.environ.get(k) for k in ("RCFD_PROJECT_SCRATCH", "TMP", "TEMP", "TMPDIR")] + [tempfile.gettempdir()]:
         if d and os.path.isdir(d):
             key = os.path.normcase(os.path.realpath(d))

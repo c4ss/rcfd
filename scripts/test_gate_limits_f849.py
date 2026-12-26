@@ -20,6 +20,7 @@ sys.path.insert(0, HERE)
 import gate_attribute as ga  # noqa: E402
 import gate_limit_check as glc  # noqa: E402
 import gate_test as gt  # noqa: E402
+import run_root  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 TABLE = os.path.join(HERE, "gate_limits.tsv")
@@ -35,7 +36,7 @@ class Tmp(unittest.TestCase):
         self.d = tempfile.mkdtemp(prefix="f849_")
 
     def tearDown(self):
-        shutil.rmtree(self.d, ignore_errors=True)
+        run_root.remove_tree(self.d)
 
     def w(self, name, text):
         f = os.path.join(self.d, *name.split("/"))
@@ -444,7 +445,7 @@ class EndToEnd(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.dir, ignore_errors=True)
+        run_root.remove_tree(cls.dir)
 
     def gate(self, *flags):
         tsv = os.path.join(self.dir, "times.tsv")

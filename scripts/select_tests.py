@@ -61,7 +61,7 @@ EVERYTHING_ROOT = ("Cargo.lock", "rust-toolchain", "rust-toolchain.toml")
 EVERYTHING_UNDER = (".cargo/",)
 # rule 1b: what drives the test run, and what is run for it; pr_check.py adds a mutation patch of one of these
 DRIVERS = re.compile(r"scripts/(?:gate_test|gate_attribute|gate_limit_check|gate_shards_check|select_tests|push_main|adr_test_index|"
-                     r"pr_check)\.py|scripts/gate_limits\.tsv|\.github/workflows/(?:gate[\w-]*|pr-check|mutations-weekly)\.yml")
+                     r"pr_check|run_root)\.py|scripts/gate_limits\.tsv|\.github/workflows/(?:gate[\w-]*|pr-check|mutations-weekly)\.yml")
 SMOKE = (("rcfd-core", "rcfd_core"), ("rcfd-particles", "breakup_momentum_f323"), ("rcfd-turb", "sst_true_seams_f1252"),
          ("rcfd-cli", "docs_site"))
 # rule 5: placed without a Rust binary (their own tests run all together)
