@@ -307,3 +307,46 @@ The lead pointed to ADR 1570, which was finished on the same day: steady `simple
 **The 29.4 Pa of the pipe.** At the end of every new run, and from the saved states of B-M1 and L-M1, the plane x = 286.3 mm is read: mean static pressure over the area, static pressure at the edge, the flow averages of the axial, the tangential and the radial dynamic pressure in the absolute frame, the integral of `rho c_t^2 / r` over the radius, and a profile in eight rings. The difference of L and B then splits exactly into the change of the area mean and the change of "edge less mean". If the second part follows the change of the swirl integral it is swirl; the first part is set against the change of the dynamic pressures and of the total pressure. This is a reading without a limit.
 
 **Expected**: B-M1c settles, 55 %. Its pressure rise differs from 99.7 Pa by more than 3 Pa, 60 %. B-M2c settles if B-M1c does, 60 %.
+
+## Addendum 6 (2026-12-26): B-M1c, and the plane of the outlet
+
+Hosted run 51925389215, 1.6 job hours, 22.0 in all. **B-M1c was cut by its clock at iteration 6224 of 8000** (0.71 s per iteration against 0.47 for B-M1; the runners differ, so the share of the key is not known).
+
+| Iterations | Pressure rise, mean and range [Pa] | Torque [N m] | Casing [Pa] | Backflow |
+|---|---|---|---|---|
+| 1001 to 2000 | 100.86, 4.79 | 2.3289 | 108.55 | 0.084 |
+| 2001 to 3000 | 98.48, **19.98** | 2.3295 | 108.25 | 0.094 |
+| 3001 to 4000 | 98.01, 8.87 | 2.3295 | 108.22 | 0.095 |
+| 4001 to 5000 | 93.98, 0.36 | 2.3303 | 107.84 | 0.107 |
+| 5001 to 6000 | 93.76, 0.17 | 2.3304 | 107.83 | 0.108 |
+| 6001 to 6224 | 93.62, 0.05 | 2.3304 | 107.82 | 0.109 |
+
+- **By the rule of amendment 6 it has not settled**: the last 3000 iterations reach back into the swing, which ended at iteration 3966. It is flat over the last 2250. So **no other of the five runs was started**.
+- Its last 1000 iterations give 93.71 Pa, 362.64 W and 107.83 Pa on the casing: distances -32.75, +29.34 and -6.07. **The pressure rise lies outside the band of 29.75**, where the run without the key lay inside.
+- The rest of 3966 is more than the 2500 that amendment 6 allows: **B-M2c and L-M1c at 4500 iterations could not count as settled**, whatever they gave.
+
+### Where the 29.4 Pa of the pipe come from
+
+The plane x = 286.3 mm in the saved last states, in Pa against the chamber:
+
+| | B-M1 (outlet there) | L-M1 (0.3 m of pipe behind) | Difference |
+|---|---|---|---|
+| Edge | 99.37 | 129.11 | **+29.7** |
+| Area mean | 88.88 | 97.29 | +8.4 |
+| Edge less mean | 10.49 | 31.82 | **+21.3** |
+| Integral of `rho c_t^2 / r` | 16.9 | 136.3 | +119 |
+| By flow: static | 92.67 | 102.21 | +9.5 |
+| By flow: axial head | 63.77 | 43.12 | -20.7 |
+| By flow: tangential head | 18.98 | 36.54 | +17.6 |
+| By flow: radial head | 4.92 | 0.02 | -4.9 |
+| By flow: total | 180.33 | 181.89 | +1.6 |
+
+(These are single states; the means over 1000 iterations differ by 29.4.)
+
+- **It is not less loss**: the total pressure is the same to 1.6 Pa. It is another flow behind the hub.
+- **Two of three parts are swirl.** In L a vortex stands behind the hub, with 11 m/s around the shaft at r = 99 mm and a core at 3 Pa, so the pressure rises by 122 Pa from the shaft to the edge. In B the core hardly turns, below 0.7 m/s up to r = 131 mm, and the pressure there is flat at 83 Pa.
+- **The place of the outlet is what lets the vortex stand or not.** In B up to 2.5 m/s come back in through the core, and that air brings no swirl. In L the outlet lies behind this region.
+- The remaining third is the area mean: L turns 21 Pa of axial head into swirl head and static pressure.
+- Which of the two is nearer to the rig is not decided here. On the rig, room air stands behind the diffuser, which neither has.
+
+**For a user**: an outlet through which air comes back sets the flow in front of it. The share of backflow at the outlet, 8 to 11 % in B against 1 % in L, shows it.
