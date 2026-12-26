@@ -1,0 +1,103 @@
+# ADR 1576: F-1055 registration: a pitching thin section against Theodorsen's closed form
+
+Status: **REGISTERED 2026-12-26, written before any code of F-1055 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1055-theodorsen.md` ([the brief](briefs/f1055-theodorsen.md)) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 8. Branch `f1055-theodorsen` from 1163bbe4a. Tests run hosted only, at most 15 job hours; the estimate is 5.
+
+Size (agent): done; 0; 1; 0; 174035
+
+## Acceptance, by clause (numbered here)
+
+- **A1** A thin symmetric section of registered thickness pitches rigidly at small amplitude about a registered axis in a uniform stream, laminar at a registered Reynolds number, at three registered reduced frequencies.
+- **A2** After the time-step extrapolation, amplitude and phase of the first harmonic of lift and of moment match the closed form within registered limits, not looser than 10 percent and 5 degrees.
+- **A3** So does `Xi = -C_w/(pi alpha0^2)`.
+- **A4** The sign of `Xi` matches at every frequency.
+
+## What was read, and the gaps of the dependencies
+
+[ADR 0933](0933-frequency-domain-flutter-milestone-plan.md) (method, sign, item 6), [ADR 1265](1265-f1050-registration-energy-method-for-a-general-wall-mode.md) and [ADR 1567](1567-f1052-registration-aerodynamic-damping-per-mode-and-operating-point.md) whole; F-063; `solid_aerodamp.rs`, `aerodamp_points.rs`, `cosim.rs`, `ale.rs`, `pimple/moving.rs`. NACA Report 496 was not read again: the scan has a poor text layer (ADR 0933). The form below is the textbook form **from memory** and is therefore checked by limits that are derived here (T rows). No flow was run; the numbers below are from a Python script of the closed form.
+
+- F-1050: missed rows for a curved wall that moves along itself (wall stress from the owner cell, first order). It enters here with the viscous stress, `1/Re` of the pressure: not seen.
+- F-1052: a rotation speed cannot be set in a flow case. Not needed. Its finding on the implicit Euler step is needed: D3.
+- F-063: moving meshes are first order in time by default. The three-level step exists as an opt-in of the library (ADR 0379) and is not reachable from `FlowWall` or a case.
+
+## The closed form
+
+Half chord `b`, speed `U`, `k = w b/U`, pitch axis `a` half chords behind mid-chord, `alpha` nose up, `h` down, `z = i k`, lengths in `b`, `U = rho = 1`:
+
+    q = z h + alpha + (1/2 - a) z alpha
+    L = pi (z^2 h + z alpha - a z^2 alpha) + 2 pi C(z) q                                      (up)
+    M = pi (a z^2 h - (1/2 - a) z alpha - (1/8 + a^2) z^2 alpha) + 2 pi (a + 1/2) C(z) q      (nose up, about the axis)
+    C(z) = K1(z)/(K0(z) + K1(z))
+
+Work of the fluid per cycle: `W = pi alpha0^2 Im(M)` for pitch alone, `W = pi alpha0^2 Im(M - L conj(h))` with heave. `C_w = W/(rho U^2 b^2)`, so `Xi = -Im(M)`, `M` per radian and per `rho U^2 b^2`. `K0`, `K1` hold for complex `z`, so the closed form of a time scheme is had by putting its symbol for `z`: Euler `(1 - x)/dt`, BDF2 `(3/2 - 2x + x^2/2)/dt`, `x = e^(-i w dt)`.
+
+About mid-chord (`a = 0`):
+
+| k | C | L/(2 pi) | M | Xi |
+| --- | --- | --- | --- | --- |
+| 0.2 | 0.7276 - 0.1886 i | 0.7466, -1.2 deg | 2.4562, -16.0 deg | 0.6782 |
+| 0.5 | 0.5979 - 0.1507 i | 0.6826, 21.4 deg | 2.2387, -20.6 deg | 0.7892 |
+| 1.0 | 0.5394 - 0.1003 i | 0.8920, 48.6 deg | 2.4735, -24.8 deg | 1.0385 |
+
+**The axis is mid-chord.** About the quarter chord the wake has no moment, `Xi = pi k` whatever `C` is, and a shift of the centre of lift by 1 percent of the chord turns the moment by 8 degrees at `k = 0.2`. About mid-chord `Xi` depends on `C`, and the shift is small beside the arm of half a half chord.
+
+**The sign.** With pitch alone about an axis between the quarter chord and the trailing edge the fluid always takes energy. Ahead of the quarter chord it gives energy only below `k = 0.044` (searched over all axes), where the wake is more than 70 chords long and the moment is one degree from the change of sign. Such a run would show the domain and the viscosity, not the method. It is not made. Inside the range the sign turns when the section also heaves: with `h = i` (one half chord, a quarter cycle ahead of the pitch) at `k = 0.5` the fluid gives energy, `W/(pi alpha0^2) = +1.563`, against `-0.789` for the pitch alone. That is the control (E1).
+
+## Design
+
+- **D1, section.** A conformal image of the circle of radius `1 + e + d` about `-e`, `z = s + 1/s`: symmetric, blunt nose, a thin rounded tail that needs no special cell. `e = d = 0.02`: chord 4.004, thickness 4.3 percent. The mesh is the image of `cylinder_ogrid`, so its cells are orthogonal: 256 around, 112 to `|s| = 100` (25 chords), first cell 0.004 in `s`.
+- **D2, flow.** Laminar, incompressible, `Re = 4e4` on the chord, `U = 1`, `alpha0 = 0.5` degrees. Outer boundary: free stream velocity where it enters, `p = 0` where it leaves. Central convection.
+- **D3, the time step.** Second order: `ale::set_follow_conditions_bdf2` with `PimpleSolver::set_moving_mesh_time_scheme(Bdf2)`, in a `Fluid` of the test. Runs with 64 and 128 steps per cycle and the extrapolation `(4 Z_128 - Z_64)/3`. The share of the first-order step is shown by one Euler run (S1).
+- **D4, driver.** `converge_base`, then `drive_wall_mode` with the pitch shape and the heave shape as a projection, then `mode_result`: the code that a user of F-1052 runs. 5 cycles.
+- **D5, mesh motion.** The mesh turns with the section near it and is at rest at the outer boundary, by a smooth weight of `|s|`.
+- **D6. No product code changes.** Everything is in one test file.
+- **D7, trial runs.** The step is far above the viscous and Courant numbers at which the pressure correctors were checked. Trial runs may set the outer iterations, the correctors, the relaxation, the first cell and the step of the base run. They print whether the run is stable, the residuals, the times and by how much twice the outer iterations change the force, and **no force, moment or comparison**. If the base run has no steady state at `Re = 4e4`, the Reynolds number becomes 1e4 and V2 becomes 4e3. What they choose is written down as an amendment before the first registered run.
+
+## What moves the comparison (estimates made before any run)
+
+| Effect | Estimate | Run that varies it |
+| --- | --- | --- |
+| Thickness | lift slope of this section without viscosity `4 (1 + e + d)/c` = +3.9 percent; the moment about mid-chord changes less, the centre of lift moves forward by the same share | V1: `e = 0.06, d = 0.04`, 10.6 percent thick, +9.4 percent |
+| Viscosity | loss at the tail of the order `Re^(-3/8)` = 1.9 percent of the lift, and a displacement thickness of 0.9 percent of the chord | V2: `Re = 1e4`, 3.2 percent |
+| Amplitude | odd in `alpha0`: below 1e-3 unless the flow separates | V3: `alpha0 = 1` degree |
+| Domain | the image of the circulation `(b/R)^2` = 4e-4; the wake leaves after `50 k/(2 pi)` wave lengths: 1.6 at `k = 0.2` | V4: outer radius halved, at `k = 0.2` |
+| Mesh | 1 percent | V5: 1.5 times the cells both ways |
+| Start | cycle to cycle change below 5e-3 in the fifth cycle | the change is recorded |
+
+In all: amplitude 3 percent, phase 1 degree. A phase error of 1 degree is 6 percent of `Xi` at `k = 0.2`, so `Xi` is the hard row.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| T1 | A2 | `C`: against `1 + z (ln(z/2) + gamma)` at `k = 1e-5` (quasi-steady, derived from the small argument series) and `1/2 + 1/(8 z)` at `k = 100` (very fast, from the large argument series) | `<= 1e-6`; `<= 1e-5` | the next terms, `(k ln k)^2` and `1/(32 k^2)` | 1e-8; 6e-6 (script) | 100; 1.6 | code verification |
+| T2 | A2 | `L`, `M` at `k = 1e-5`: `2 pi alpha`, `2 pi (a + 1/2) alpha`; at `k = 1e3`: the force and moment of the added mass alone, which is derived from the potential flow about a turning plate, `-pi (1/8 + a^2) z^2` | `<= 1e-3`; `<= 1e-2` relative | tolerances row 3; `1/k` | 1e-4; 3e-3 (script) | 10; 3 | code verification |
+| T3 | A3 | the work from `Im(M)` against the sum of moment times turn over a cycle; the three rows of the table above | `<= 1e-12`; 4 digits | rounding | 1e-15 | 1e3 | code verification |
+| L1 | A1, A2 | lift, k = 0.2, 0.5, 1: amplitude; phase | `<= 10 %`; `<= 5 deg` | A2 | 3 %; 1 deg | 3; 5 | solution verification |
+| M1 | A1, A2 | moment, the same | `<= 10 %`; `<= 5 deg` | A2 | 3 %; 1 deg | 3; 5 | solution verification |
+| X1 | A3, A4 | `Xi`, the same; its sign | `<= 10 %`; equal | A2, for an amplitude | 7 % at 0.2, 3 % else | 1.4 | solution verification |
+| X2 | A3 | `W` against `work_by_faces` in every run | `<= 1e-2` | the periodicity | 5e-3 | 2 | code verification |
+| S1 | A2 | k = 1, 64 steps: the lift of the Euler run over the extrapolated one, against the same ratio of the closed forms (+3.1 %, -1.8 deg) | `<= 1e-2` in the complex ratio | the lag as estimated, row L of ADR 1265 (3e-2), tightened | 3e-3 | 3 | code verification |
+| S2 | A2 | 64 against 128 steps: change of `Xi` | `<= 1e-2`; recorded | closed form 1e-3 | 2e-3 | 5 | solution verification |
+| E1 | A4 | pitch with heave, `h = i`, k = 0.5, 64 steps: the work is positive; its value | sign; `<= 10 %` | A4; as X1 | 4 % | 2.5 | solution verification |
+| V1 to V5 | A2 | one run each at 64 steps, k = 0.5 (V4: 0.2): the change of lift, moment and `Xi` | V3 `<= 2e-2`, V5 `<= 3e-2`; the others recorded | small amplitude; mesh estimate times 3 | the table above | - | solution verification |
+| I1 | A1 | twice the outer iterations at k = 1, 64 steps: change of lift and moment | `<= 1e-2` | tenth of the limit | 1e-3 | 10 | solution verification |
+| F1 | A2 | fast, in every pull request: 128 x 48 cells to `|s| = 40`, k = 1, 32 steps, 3 cycles: lift, moment, `Xi` against the closed form of BDF2 | `<= 20 %`, `<= 10 deg`, `Xi <= 20 %` | twice the limits of L1 to X1 | 10 %, 3 deg | 2 | solution verification |
+| Q | - | clippy, format, every tracked mutation patch applies, `studio_counts.py`, `process_report.py --check`, the proposal check, `baseline_hashes` in the pull request | pass | rules 3, 7, 9, 16 | pass | exact | unchanged default output |
+
+L1 to I1 are ignored records, run once each on Windows and Linux or split between them; T and F1 run in every pull request.
+
+**Mutation**, committed, on Windows and Linux: `drive_wall_mode` records the force of the step before. At 32 steps that turns every phase by 11 degrees and must be caught by F1.
+
+## Decision
+
+**Done** when every row with a limit is met in its registered run and the mutation is caught on both systems. A miss in L1, M1, X1 or E1 is a miss of the item: partial, the row as an ignored `*_known_miss` with its number.
+
+## Not covered
+
+Compressibility, turbulence, thick or cambered sections, large amplitudes, stall, a mean angle, a measured case (F-1056), the second-order step in `FlowWall` or in a case, cascades.
+
+## Open questions for the maintainer
+
+None before the work.
