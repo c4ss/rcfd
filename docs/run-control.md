@@ -233,7 +233,7 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
 | Run | File | Continued run |
 | --- | --- | --- |
 | steady, also with a rotating frame, `solver.bulk_velocity`, `physics.body_force`, buoyancy, `solver.pseudo_control`, `bc_kind` boundaries, components, a mixing plane, `rheology`, solids in a prescribed flow, Rosseland radiation | holds the whole state | the bits of the uninterrupted run |
-| transient, also with components, a mixing plane and `solver.corrector_control = "adaptive"` | holds the whole state | the bits of the uninterrupted run |
+| transient, also with `bc_kind` boundaries, components, a mixing plane and `solver.corrector_control = "adaptive"` | holds the whole state | the bits of the uninterrupted run |
 | steady with scalars or species (chemistry too), P1 radiation, an electric potential or two-way particles | written; lacks that state and names it in `meta.not_held` | the same converged solution, after some more iterations |
 | the same, where a species with chemistry or a scalar with `source_udf` has no fixed value on any boundary or in any zone and no zone source with a `linear_coefficient` above 0 | written, with the same note | the level is only kept if the source of the chemistry or user function sets it; the messages say so |
 | steady with a scalar or species that has none of these: only its start sets its level | none | - |
@@ -248,6 +248,13 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
   [ADR 1600](adr/1600-f1436-registration-continued-runs-with-the-bits-of-the-uninterrupted-one.md)): the boundary velocity of `outflow` and of `mass_flow` with a source patch, and the faces with
   backflow of a `pressure_outlet`; for `turbulence.wall_function = "non_equilibrium"` also its boundary pressure and the body force of a
   rotating frame. An older file lacks them and is continued as before, with the same warning.
+- A transient run with `bc_kind` boundaries (F-1455, [ADR 1601](adr/1601-f1455-registration-restart-files-for-runs-in-time-with-an-outlet-that-follows-the-flow.md)) writes a file
+  too: all kinds, laminar or with `k_omega_sst`. The file names the kind of each patch in `meta.boundary_kinds`, and a run continues
+  from it only with the same kinds; otherwise the error names the patch.
+- **A transient run that starts from a steady file** on the same mesh also takes the pressure of the outlets that relax it (`vent`,
+  `total_pressure_inlet`, `radial_equilibrium_outlet`, `target_mass_flow_outlet`), where the patch has the same kind in both. The
+  report of `--restart-from` names these patches in `boundary_pressure`. A steady file from before F-1455 does not name the kinds: the
+  outlets then start from the initial field, as before, and need some steps to find their pressure again.
 - **A file from another system** (F-1353, [ADR 1431](adr/1431-f1353-registration-a-restart-file-goes-from-one-system-to-the-other.md)).
   The points of a generated mesh can differ in their last digits between Windows and Linux. The run continues from such a file when the
   mesh in it has the same topology and no point is further off than 1e-10 of the largest coordinate and 1e-6 of the shortest edge at

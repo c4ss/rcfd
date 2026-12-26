@@ -74,3 +74,11 @@ A transfer to another mesh. Files that go from one system to the other. The fan 
 ## Cost
 
 About 1.5 of 8 job hours. Code starts when the interface of ADR 1600 is final.
+
+## Amendment 1 (2026-12-26, code and tests written, before the first run)
+
+- **D2, total backflow.** ADR 1600 keeps the boundary velocity itself (`bc.<patch>.u`) for a patch with total backflow, not the faces with backflow. That gives the same next step, so it is used as it is and no section is added. The faces (`.mask`) are held for `prevent_reverse_flow` and normal backflow.
+- **L** follows: the values are set to 0 in `.p`, `.u` and `.pb`, and `.mask` is inverted. The limit "above 0" is asserted for the four kinds of R1, `opening` and total backflow. The other kinds make their conditions anew from the cells and the flux before anything reads the old ones (section "What there is"), so 0 is expected for them. Such a row shows only that the file is read back (R4), not that a step needs it.
+- **S3** compares with the start of the code before, which the test makes itself: velocity, pressure and flux of the file into a new run, nothing else. The gate also runs S3 on the code before F-1455 and compares the printed digests.
+- **The other kinds in a steady file:** `meta.boundary_kinds` names only the patches with a relaxed pressure there; in a file of a run in time it names every `bc_kind` patch.
+- The target mass flow in the cases is 0.08 kg/s behind an inlet of total pressure 0.5 Pa.
