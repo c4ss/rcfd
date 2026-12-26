@@ -276,3 +276,7 @@ Size (agent), actual: partial; 9; 22; 0; 172177
 ### Open questions for the maintainer
 
 None. The band of F-870 was registered from the old mesh family, whose three meshes run from 47 to 74 Pa; the lead may want it registered again on this one before F-870 goes on.
+
+## Addendum 5 (2026-12-26): every flow run had `solver.simplec_boundary_compensation` off
+
+The lead pointed to ADR 1570, which was finished on the same day: steady `simplec` leaves out its flux correction on faces with a fixed pressure unless this key is set, and a room with such openings then diverges. The key was not set in any run of this ADR, and every run has an outlet that sets the pressure. So the pressure rises above, those of A included, are subject to that finding, and it may have a part in the swing of B-M1 and the failures of B-M2. None of this was tested here. The verdicts and the decision "partial" stay.
