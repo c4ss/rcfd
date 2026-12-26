@@ -1,0 +1,33 @@
+name: F-1450 growth of a cut
+on:
+  push:
+    branches: [gate/f1450-growth]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  growth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: cargo build --release -p rcfd-cli
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 51948015032 -R ${{ github.repository }} -n outer-4 -D outer
+      - run: |
+          set +e
+          lscpu | grep -E "Model name|^CPU\(s\)"; ldd --version | head -1
+          G=$GITHUB_WORKSPACE; mkdir run; cd run; python3 $G/scripts/f1049_rotating_disc.py mesh L1 L1.msh
+          go() { n=$1; shift; $G/target/release/rcfd run ../outer/case.toml --case-dir . --out out-$n --quiet --status-file $n.jsonl --status-every 1 --status-monitors --checkpoint $n.rcfd --max-steps 8000 "$@" > $n.log 2>&1; echo "run $n: exit $?"; tail -2 $n.log; }
+          go head; go rest --continue-from head.rcfd
+          python3 -I $G/scripts/x2_growth.py ../outer/outer.jsonl head.jsonl rest.jsonl
+          cmp rest.rcfd ../outer/restart.rcfd.16000
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: growth
+          path: |
+            run/*.jsonl
+            run/*.log
