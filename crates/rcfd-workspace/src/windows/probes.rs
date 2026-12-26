@@ -630,7 +630,7 @@ impl Workspace {
         let (path, norm, is_json) = self
             .case_target("place_probe", &case)
             .map_err(|e| no(format!("the case of {id} cannot be changed here: {}", e.message), None))?;
-        let bytes = Self::case_bytes(&path, &norm, None)?;
+        let bytes = self.case_bytes(&path, &norm, None)?;
         let text = String::from_utf8_lossy(&bytes);
         let base = path.parent().unwrap_or(self.root()).to_path_buf();
         let parsed = if is_json {

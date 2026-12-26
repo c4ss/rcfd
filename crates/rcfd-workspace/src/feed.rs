@@ -253,6 +253,19 @@ fn journal_text(kind: &str, line: &Value, actor: Option<&Actor>) -> String {
             line["count"].as_u64().unwrap_or(0),
             line["bytes"].as_u64().unwrap_or(0)
         ),
+        // F-1458 (ADR 1596 E6): a question to the person, with the command that answers it
+        "person_asked" | "person_released" | "person_refused" | "person_release_used" => {
+            let n = line["request"].as_u64().unwrap_or(0);
+            let sentence = s(line, "sentence").unwrap_or_default();
+            match kind {
+                "person_asked" => {
+                    format!("asks you, request {n}: {sentence} (rcfd project release <folder> {n}, or refuse)")
+                }
+                "person_released" => format!("released request {n}: {sentence}"),
+                "person_refused" => format!("refused request {n}: {sentence}"),
+                _ => format!("used the release of request {n}: {sentence}"),
+            }
+        }
         _ if !path.is_empty() => path.clone(),
         _ => run.clone(),
     };

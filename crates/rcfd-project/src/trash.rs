@@ -415,15 +415,18 @@ pub fn empty(root: &Path, tokens: Option<&[String]>, older_than: Option<Duration
     empty_at(root, tokens, older_than, who, SystemTime::now())
 }
 
-/// [`empty`] at time `now`.
-pub fn empty_at(
+/// The items that [`empty`] with the same arguments would remove, in its order; the same errors. Removes nothing.
+pub fn would_empty(root: &Path, tokens: Option<&[String]>, older_than: Option<Duration>) -> Result<Vec<Item>> {
+    selected(root, tokens, older_than, SystemTime::now())
+}
+
+fn selected(
     root: &Path,
     tokens: Option<&[String]>,
     older_than: Option<Duration>,
-    who: &str,
     now: SystemTime,
 ) -> Result<Vec<Item>> {
-    let candidates: Vec<Item> = match tokens {
+    let mut items: Vec<Item> = match tokens {
         Some(ts) => {
             let mut v = Vec::new();
             for t in ts {
@@ -439,16 +442,26 @@ pub fn empty_at(
         }
         None => list(root)?.items,
     };
-    let mut removed = Vec::new();
-    for item in candidates {
-        if let Some(age) = older_than {
-            let old = token_time(&item.token)
+    if let Some(age) = older_than {
+        items.retain(|i| {
+            token_time(&i.token)
                 .and_then(|t| now.duration_since(t).ok())
-                .is_some_and(|a| a > age);
-            if !old {
-                continue;
-            }
-        }
+                .is_some_and(|a| a > age)
+        });
+    }
+    Ok(items)
+}
+
+/// [`empty`] at time `now`.
+pub fn empty_at(
+    root: &Path,
+    tokens: Option<&[String]>,
+    older_than: Option<Duration>,
+    who: &str,
+    now: SystemTime,
+) -> Result<Vec<Item>> {
+    let mut removed = Vec::new();
+    for item in selected(root, tokens, older_than, now)? {
         let _lock = lock_edit(root, &token_key(&item.token), who)?;
         // under the lock: only a token whose item.json still reads
         if read_item(root, &item.token).is_err() {

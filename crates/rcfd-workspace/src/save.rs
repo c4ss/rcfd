@@ -146,7 +146,7 @@ pub fn save_case_by(
 
 /// The settings whose values differ between the case file `disk` (at `path`) and the text `saved`, both read as the case
 /// is read; `None` when either is not a case.
-fn saved_changes(root: &Path, path: &Path, disk: &[u8], saved: &[u8]) -> Option<Vec<serde_json::Value>> {
+pub(crate) fn saved_changes(root: &Path, path: &Path, disk: &[u8], saved: &[u8]) -> Option<Vec<serde_json::Value>> {
     let is_json = is_json_case(path);
     let dir = path.parent().unwrap_or(root);
     let parse = |b: &[u8]| {

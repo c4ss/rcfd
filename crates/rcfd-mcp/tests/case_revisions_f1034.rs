@@ -409,6 +409,11 @@ fn trash_only(name: &str, own_token: bool) {
     ok(&call(&s, "restore_trash", json!({"token": t["token"]})));
     let back = revisions(&dir) == before;
     let t = ws.trash_revision(&hash, None).unwrap();
+    // F-1458 (ADR 1596): a client's final deletion waits for the person
+    let asked = call(&s, "empty_trash", json!({"tokens": [t["token"]]}));
+    assert_eq!(err_code(&asked), 1210, "{asked}");
+    let n = asked["structuredContent"]["error"]["data"]["request"]["number"].as_u64();
+    rcfd_workspace::person::release(&dir, n.unwrap(), &Default::default()).unwrap();
     ok(&call(&s, "empty_trash", json!({"tokens": [t["token"]]})));
     let trash = files(&dir, ".rcfd/trash");
     let own = trash.keys().any(|k| k.contains(t["token"].as_str().unwrap()));

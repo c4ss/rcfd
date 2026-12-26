@@ -15,6 +15,8 @@
 //! missing does.
 
 use crate::journal::{append, put_list, reason_arg};
+use crate::person::{pass, Request};
+use crate::unread::put_request;
 use crate::{
     err, project_error as perr, str_arg, text_len, u64_arg, RpcError, Workspace, BAD_STATE, CONFLICT, NOT_FOUND,
     PARAMS, REFUSED, TEXT_BUDGET, VALIDATION,
@@ -337,6 +339,28 @@ impl Workspace {
         Ok(v)
     }
 
+    /// The release for removing `items` for good, or the request.
+    fn ask_to_empty(&self, items: &[Item], reason: Option<String>) -> Result<Request, RpcError> {
+        let mut tokens: Vec<&str> = items.iter().map(|i| i.token.as_str()).collect();
+        tokens.sort_unstable();
+        tokens.dedup();
+        let binds =
+            rcfd_project::records::hash_bytes(json!({"kind": "delete", "tokens": tokens}).to_string().as_bytes());
+        let bytes: u64 = items.iter().map(|i| i.bytes).sum();
+        let first: Vec<&str> = items.iter().take(5).map(|i| i.path.as_str()).collect();
+        let more = match items.len() {
+            n if n > 5 => format!(" and {} more", n - 5),
+            _ => String::new(),
+        };
+        let sentence = format!(
+            "remove {} item(s) of the trash for good ({bytes} bytes), which cannot be undone: {}{more}",
+            tokens.len(),
+            first.join(", ")
+        );
+        let origin = self.origin(EMPTY_TRASH, reason);
+        pass(self.project.root(), &origin, "delete", &binds, sentence, Value::Null)
+    }
+
     pub(crate) fn empty_trash(&self, args: &Value) -> Result<Value, RpcError> {
         let reason = reason_arg(args)?;
         let tokens: Option<Vec<String>> = match args.get("tokens") {
@@ -365,13 +389,31 @@ impl Workspace {
                 None => return Err(err(PARAMS, "older_than_days: a number of days, 0 or more")),
             },
         };
-        let removed =
-            trash::empty(self.project.root(), tokens.as_deref(), older, EMPTY_TRASH).map_err(|e| match e {
-                ProjectError::Io { ref source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
-                    err(NOT_FOUND, format!("{e}; nothing was removed (see list_trash)"))
-                }
-                other => perr(other),
-            })?;
+        let root = self.project.root();
+        let failed = |e: ProjectError| match e {
+            ProjectError::Io { ref source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
+                err(NOT_FOUND, format!("{e}; nothing was removed (see list_trash)"))
+            }
+            other => perr(other),
+        };
+        // F-1458 (ADR 1596 E1): a client removes for good only what the person has released
+        let items = match self.is_client() {
+            true => trash::would_empty(root, tokens.as_deref(), older).map_err(failed)?,
+            false => Vec::new(),
+        };
+        let (released, removed) = if items.is_empty() {
+            (
+                None,
+                trash::empty(root, tokens.as_deref(), older, EMPTY_TRASH).map_err(failed)?,
+            )
+        } else {
+            let r = self.ask_to_empty(&items, reason.clone())?;
+            let these: Vec<String> = items.into_iter().map(|i| i.token).collect();
+            (
+                Some(r),
+                trash::empty(root, Some(&these), None, EMPTY_TRASH).map_err(failed)?,
+            )
+        };
         let bytes: u64 = removed.iter().map(|i| i.bytes).sum();
         let toks: Vec<&str> = removed.iter().map(|i| i.token.as_str()).collect();
         let mut m = Map::new();
@@ -379,6 +421,7 @@ impl Workspace {
         put_list(&mut m, "paths", removed.iter().map(|i| json!(i.path)).collect());
         m.insert("count".into(), json!(removed.len()));
         m.insert("bytes".into(), json!(bytes));
+        put_request(&mut m, released.as_ref());
         self.trash_line("trash_emptied", EMPTY_TRASH, reason, m);
         Ok(json!({"removed": toks, "count": removed.len(), "bytes": bytes}))
     }

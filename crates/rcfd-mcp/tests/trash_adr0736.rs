@@ -18,6 +18,15 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+/// F-1458 (ADR 1596): `r` is a request to the person (1210); the person releases it.
+fn release(dir: &Path, r: &Value) {
+    assert_eq!(err_code(r), 1210, "{r}");
+    let n = r["structuredContent"]["error"]["data"]["request"]["number"]
+        .as_u64()
+        .unwrap();
+    rcfd_workspace::person::release(dir, n, &Default::default()).unwrap();
+}
+
 /// Every file under `dir` (but `.rcfd/`) with its hash.
 fn tree(dir: &Path) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
@@ -298,6 +307,14 @@ fn t5_one_line_and_one_feed_entry_per_call_and_read_only() {
         if tool == "restore_trash" {
             args["token"] = tokens.pop().unwrap();
         }
+        if tool == "empty_trash" {
+            // F-1458: asked first, with entries of its own
+            release(&dir, &call(&s, tool, args.clone()));
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            cursor = ok(&call(&s, "read_feed", json!({"since": cursor})))["cursor"]
+                .as_u64()
+                .unwrap();
+        }
         let lines = journal(&dir).len();
         let r = ok(&call(&s, tool, args));
         if tool.starts_with("trash_") {
@@ -385,10 +402,13 @@ fn e_empty_trash_is_the_delete_class_and_removes_for_good() {
     assert_eq!(ok(&call(&s, "list_trash", json!({})))["total"], 2);
     let r = ok(&call(&s, "empty_trash", json!({"older_than_days": 30})));
     assert_eq!(r["removed"], json!([]));
+    release(&dir, &call(&s, "empty_trash", json!({"tokens": [ta]})));
+    assert_eq!(ok(&call(&s, "list_trash", json!({})))["total"], 2);
     let r = ok(&call(&s, "empty_trash", json!({"tokens": [ta]})));
     assert_eq!(r["removed"], json!([ta]));
     let l = ok(&call(&s, "list_trash", json!({})));
     assert_eq!(l["items"][0]["token"], json!(tb));
+    release(&dir, &call(&s, "empty_trash", json!({})));
     let r = ok(&call(&s, "empty_trash", json!({})));
     assert_eq!(r["removed"], json!([tb]));
     assert!(r["bytes"].as_u64().unwrap() > 0);

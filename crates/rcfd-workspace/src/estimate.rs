@@ -186,12 +186,35 @@ impl Planned<'_> {
         Some(rcfd_runner::mesh::mesh_hash(&m))
     }
 
-    /// The hash of everything the person's answer depends on (ADR 1596 D5).
-    pub(crate) fn binds(&self, version: Option<&str>) -> String {
+    /// The files that leave the machine with the case when it runs on a site, by name, each with its hash (none when it
+    /// cannot be read): what `rcfd check --inputs` lists, and the data of the run it continues from.
+    pub(crate) fn sent(&self, root: &Path) -> Vec<(String, Option<String>)> {
+        if self.site.is_none() {
+            return Vec::new();
+        }
+        let hash = |p: &Path| rcfd_project::filehash::hash_path(p).ok().map(|h| h.hash);
+        let mut v: Vec<(String, Option<String>)> = match self.case(root) {
+            Some(c) => rcfd_api::inputs::case_inputs(&c)
+                .into_iter()
+                .map(|i| (i.file, hash(&i.path)))
+                .collect(),
+            None => vec![("the files it names".into(), None)],
+        };
+        if let Some(from) = &self.launch.continue_from {
+            v.push((format!("the data of run {from}"), None));
+        }
+        v
+    }
+
+    /// The hash of everything the person's answer depends on (ADR 1596 D5); `sent`: [`Planned::sent`].
+    pub(crate) fn binds(&self, version: Option<&str>, sent: &[(String, Option<String>)]) -> String {
         let companions: Vec<Value> = self.companions.iter().map(|(r, b)| json!([r, hash_bytes(b)])).collect();
-        let v = json!({"kind": "run", "case": self.rel, "bytes": hash_bytes(self.bytes), "with": companions,
+        let mut v = json!({"kind": "run", "case": self.rel, "bytes": hash_bytes(self.bytes), "with": companions,
             "mesh": self.mesh(), "settings": self.settings, "launch": self.launch,
             "site": self.site, "version": version});
+        if self.site.is_some() {
+            v["sent"] = json!(sent);
+        }
         hash_bytes(v.to_string().as_bytes())
     }
 }
@@ -525,7 +548,7 @@ mod tests {
             let mut p = planned(s, &l);
             p.bytes = bytes;
             p.dir.clone_from(&dir);
-            p.binds(Some("rcfd 1"))
+            p.binds(Some("rcfd 1"), &[])
         };
         let first = hash(&s);
         assert_eq!(hash(&s), first);

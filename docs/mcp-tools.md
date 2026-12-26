@@ -271,8 +271,9 @@ Errors added by these tools:
 - 1200: the file changed since its hash was read (`data.current_hash`, null when the file is absent).
 - 1201: another cooperating writer held the file's edit lock for 2 s.
 - 1202: no such run, file, field or snapshot.
-- 1210: only the person can let this through, and nothing was started (`data.request`: `number`, `kind`, `sentence`,
-  `state`, `estimate`; `data.budget`). See [the budget](#the-budget-and-the-persons-release).
+- 1210: only the person can let this through, and nothing was started, removed, written or sent (`data.request`: `number`, `kind`, `sentence`,
+  `state`, `estimate`; `data.budget`). See [the budget](#the-budget-and-the-persons-release) and
+  [the other three questions](#deleting-overwriting-and-sending).
 
 The tools that change the project (`edit_case`, `set_feature`, `write_note`, `new_case`, `import_mesh`, `set_runner_config`, `refine_case_mesh`, `start_run`, `pause_run`,
 `resume_run`, `cancel_run`, and the trash tools `trash_run`, `trash_results`, `trash_case`, `restore_trash`, `empty_trash`) take an optional `reason`: a string of at most 500 characters (longer, or not a string: -32602, nothing done),
@@ -464,6 +465,25 @@ estimate, so in a project with a budget each call is a request.
 
 This holds for the tools of the project, not for a shell: a client with a shell or file tools can edit `.rcfd` or imitate a
 terminal. Start the client without them if the budget must hold, as [the trial of the windows](windows-trial.md) does.
+
+### Deleting, overwriting and sending
+
+Three more calls of a client are requests to the person, in every project, with or without a budget, and answered in the same
+way ([ADR 1596](adr/1596-f1458-registration-the-engine-asks-the-person.md), amendment 3). The Studio and the command line are
+not asked.
+
+- `empty_trash`, when it would remove something. The release is for these items; what comes into the trash later stays.
+- A write that replaces what the person changed in a file and this client has not read: `edit_case`, `set_feature`,
+  `refine_case_mesh` and `set_runner_config` when a setting that they change is the person's, `write_note`,
+  `design_create_variant`, `design_ledger_export` and `solid_run` when anything in the file is. Reading means the whole text
+  with `read_project_file` (every page), or `runner_config`; a hash is not a text. After reading, the same call goes through
+  without the person. A server that has just started goes by the project journal.
+- `start_run` with a `site`. The request names the files that leave the machine, and a budget does not answer it.
+
+The question is also a line of the feed, so the Studio shows it with the command that releases it. The server knows a change
+made with another program only when the journal or this client knew the file before, or when it gave the client the file's hash
+and not its text. The limit of the budget's release holds here too: a client with a shell can remove, write and send files
+without these tools.
 
 ### Project mode: the session tools that are not offered
 

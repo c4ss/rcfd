@@ -860,6 +860,8 @@ impl McpServer {
                 Access::Read => Ok(()),
                 _ => ws.outside_dot(args),
             };
+            // amendment 3, E4: what replaces a whole file replaces nothing that the person changed unread
+            let asked = asked.and_then(|()| self.replaces(ws, name, args));
             let asked = asked.and_then(|()| match COMPUTES.contains(&name) {
                 true => ws.admit_tool(name, args).map(|r| released = r),
                 false => Ok(()),
@@ -878,6 +880,22 @@ impl McpServer {
             ws.count_tool(name, t0.elapsed().as_secs_f64());
         }
         Ok(out)
+    }
+
+    /// Ask the person before a tool of the server's own replaces a file with a change that this client has not read (F-1458,
+    /// ADR 1596 E4). An argument the tool itself refuses is left to it.
+    fn replaces(&self, ws: &rcfd_workspace::Workspace, name: &str, args: &Value) -> Result<(), RpcError> {
+        let of = |key: &str| {
+            let given = args.get(key).and_then(Value::as_str)?;
+            self.service().sandbox_path(given).ok()
+        };
+        let (files, no_hash) = match name {
+            "design_create_variant" if args["overwrite"] == true => (of("path").into_iter().collect(), true),
+            "design_ledger_export" => (of("out").into_iter().collect(), true),
+            "solid_run" => (solid::outputs(self.service(), args), false),
+            _ => (Vec::new(), false),
+        };
+        files.iter().try_for_each(|f| ws.replace_file(name, f, no_hash, args))
     }
 
     fn dispatch(&self, name: &str, args: &Value) -> Result<Value, RpcError> {

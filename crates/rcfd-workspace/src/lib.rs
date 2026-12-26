@@ -61,6 +61,7 @@ pub mod set_feature;
 pub mod solid_run;
 pub mod templates;
 pub mod trash;
+mod unread;
 pub mod view;
 pub mod windows;
 pub mod write;
@@ -198,6 +199,8 @@ pub struct Workspace {
     /// F-1422: what the windows show of a run, by snapshot.
     live: Mutex<windows::probes::Live>,
     actor: Option<journal::Actor>,
+    /// F-1458: what this server's client has read and written.
+    known: Mutex<unread::Known>,
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); `usize::MAX` = no limit.
     max_cells: usize,
 }
@@ -222,6 +225,7 @@ impl Workspace {
             feed: Mutex::new(None),
             live: Mutex::default(),
             actor: None,
+            known: Mutex::default(),
             max_cells: usize::MAX,
         })
     }

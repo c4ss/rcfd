@@ -8,6 +8,7 @@
 
 use crate::journal::{document_changes, put_list, reason_arg, Reader};
 use crate::meshes::is_mesh_key;
+use crate::unread::put_request;
 use crate::{err, project_error as perr, revisions, str_arg, text_len, RpcError, Workspace};
 use crate::{PARAMS, TEXT_BUDGET, VALIDATION};
 use rcfd_api::case::Diagnostic;
@@ -125,7 +126,7 @@ impl Workspace {
                 "enabled: false switches the whole feature off; leave regions and params out",
             ));
         }
-        let bytes = Self::case_bytes(&path, &norm, args.get("base_hash").and_then(Value::as_str))?;
+        let bytes = self.case_bytes(&path, &norm, args.get("base_hash").and_then(Value::as_str))?;
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{norm} is not UTF-8 text ({e})")))?;
         let root = self.project.root();
@@ -208,7 +209,10 @@ impl Workspace {
         let new_hash = hash_bytes(new_text.as_bytes());
         let write = !dry_run && new_text != text;
         if write {
+            // F-1458 (ADR 1596 E4)
+            let over = self.change_settings(TOOL, &norm, &bytes, new_text.as_bytes(), reason.clone())?;
             let mut extra = self.origin(TOOL, reason).fields();
+            put_request(&mut extra, over.request.as_ref());
             extra.insert("feature".into(), json!(f.name));
             extra.insert("enabled".into(), json!(enabled));
             if let Some(u) = toggle::undo_of(text, &new_text).filter(|_| enabled) {
@@ -216,7 +220,8 @@ impl Workspace {
             }
             put_list(&mut extra, "changes", changes);
             atomic::replace_if_hash_with(root, &norm, Some(&old_hash), new_text.as_bytes(), TOOL, extra)
-                .map_err(perr)?;
+                .map_err(|e| self.told_by(&norm, perr(e)))?;
+            self.wrote(&norm, new_text.as_bytes(), over);
             // F-1034: the written bytes are a revision, and this check is its validation
             if revisions::keep(root, new_text.as_bytes()).is_ok() {
                 let _ = revisions::record(root, &norm, &new_hash, &report);
