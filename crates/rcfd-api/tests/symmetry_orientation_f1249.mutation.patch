@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test symmetry_orientation_f1249 g_the_turned_case_is_the_generator_case
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index 1dc7755c7..6772b2a5d 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2883,7 +2883,6 @@ impl PimpleSolver {
+                         if !rot.is_empty() {
+                             rot.fix_h(&mut h, k, &self.u.values);
+                         }
+-                        planes_now.shift(&mut h, k, &self.u.values, &u_iter);
+                         for c in 0..n {
+                             hby_a[c][k] = if split[c] {
+                                 (h[c] + (a_p[c] - diag_k[k][c]) * self.u.values[c][k]) / a_p[c]
