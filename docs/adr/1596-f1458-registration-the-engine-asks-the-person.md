@@ -104,3 +104,37 @@ No limit changes. The first hosted run (51950740824) started no run of T1 and st
 
 * **T1, tolerances:** 1e-14 in place of 1e-30, the smallest value that `solver.tolerance_u` and `solver.tolerance_p` take. A case that reaches it before its last step misses T3 and is named. The number of steps is at most 10 000 000, the largest that the format takes.
 * **D1:** the Studio's long run has 10 000 000 steps in place of 100 000 000, for the same reason.
+
+## Amendment 3: part 2, the other three questions, registered (2026-12-26, before any code of part 2 and any run of its checks)
+
+The maintainer has approved the added lines in `trash_adr0736.rs`, `case_revisions_f1034.rs` and `sites_adr0739.rs` that part 2 needs (2026-12-26, point 19 of the list of that day). Part 1 stays as registered. Part 2 is its own pull request on top of part 1. The request, the release and the 24 hours are those of D5 and D6; the three questions below are asked in every project, with or without a budget. The Studio and the command line are not asked (D2).
+
+**E1, deleting for good.** `empty_trash` first finds what it would remove. An unknown token is refused as before, and a call that would remove nothing answers as before. Otherwise it is a request that names the number, the size and the first paths, bound to the tokens. After the release the call removes exactly these tokens; what came into the trash later stays. The call writes one journal line, `trash_emptied`, which then holds the number of the request.
+
+**E2, a change of the person** is a journal line of the Studio or of the command line, a line without an actor that is the Studio's save, or an outside change: the file's text is not the one the journal or this client last knew. A line from before ADR 0188 (without a number) says nothing.
+
+**E3, what the client has read.** The server remembers, for its one client and as long as it runs, the text of a file that `read_project_file` gave in full (all pages of one text) or that this client wrote itself. A hash is not a text: the `current_hash` of a refused write and the hash of `hash_project_file` do not count as reading, and after either of them, unread, the whole file counts as changed by the person. `runner_config` counts as reading that file.
+
+**E4, overwriting.** `edit_case`, `set_feature` and `refine_case_mesh` change single settings and keep the rest. They are asked for when a setting that they change is one the person changed since the client knew the file. `write_note` and the tools of the server that replace a whole file (`design_create_variant`, `design_ledger_export`, `solid_run`) are asked for when the person changed anything in it; `set_runner_config` by its keys. A server that has not read the file goes by the whole journal: what the person changed and no client has set since. The request names the file and the settings with their values, and the answer also says that the client can read the file first: then the same call goes through without the person. A release is bound to the tool, the old text and the new text. `define_region` only adds a step and is not asked for; a file moved to the trash can be restored and is not an overwrite.
+
+**E5, sending off the machine.** `start_run` with a `site`, also with `from_run`, is always a request, whatever the budget, before the site is contacted. It names the site and the files that go there and is bound to their contents as well. A budget that would hold the run does not answer it.
+
+**E6, the Studio.** The feed's line of a request holds the sentence and the command that releases it, so the Studio shows it in the project's activity. A button in the Studio is not part of this item.
+
+Not covered by part 2: a file that the person changed with another program, when neither the journal nor this client knew an earlier text and the client got its hash some other way than E3 names; a file that changes between the release of a run for a site and the moment it is sent; the text that a tool's answer shows to the client itself, which leaves the machine with the client's own connection.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 | deleting | project without a budget, two items in the trash; the client calls `empty_trash` with all, with one token, with `older_than_days` 0, with a reason and with unknown arguments: each a request or a refusal, both items stay; after the release of the first and a third item in the trash, the call removes the two and the third stays; the next call is a new request; the Studio's call removes at once | 0 items gone before the release, then exactly 2 | acceptance | same | exact | code verification |
+| G2 | overwriting | the ways of the list below, each on a fresh file | in every way: 1210, the file's bytes as the person left them | acceptance | 0 overwritten | exact | code verification |
+| G3 | not asked | the client's own file; another setting than the person's; after `read_project_file` in full; after the change of another client | 0 requests | E4 | 0 | exact | code verification |
+| G4 | after the release | `edit_case` and `write_note` go through once; the next change of the person asks again | 1, then a request | D6 | same | exact | code verification |
+| G5 | sending | `start_run` with a site, again, with `from_run`, with `new_case`, with a budget that holds it; the site's folder | requests only; no folder of a project on the site, no run | acceptance | 0 | exact | code verification |
+| G6 | the Studio | the feed's text of a request | has the sentence and `rcfd project release` | E6 | same | exact | code verification |
+| R2 | unchanged | all tests of R1 and of `rcfd-mcp`; edited only by the approved lines | 0 failed beyond the approved Linux list (ADR 1380) and the code list of part 1 | rule 3 | 0 | exact | unchanged default output |
+
+**The ways of G2:** 1. the Studio changes a setting, the client sets the same one with the hash of a refused write; 2. with a page of the file read, not all; 3. from a new server; 4. with `set_feature` without a hash; 5. with `refine_case_mesh` after the person changed the counts; 6. a change with another program after the client's own write; 7. the hash from `hash_project_file` alone; 8. `write_note` over a note that the Studio's side or another program changed; 9. `design_create_variant` with `overwrite` and `design_ledger_export` onto the case; 10. `set_runner_config` after the Studio changed the same key; 11. the words and the unknown arguments of W2 and W3; 12. a harmless edit first, then the setting.
+
+**Mutations:** ME the trash is emptied without the question: G1. MF the hash of a refused write counts as reading: G2. MG a budget that holds the run answers the request for a site: G5. **MF is committed beside the test.**
+
+**Decision rule for part 2:** G1 to G6 and R2 met and ME to MG caught: with part 1 complete the item is proposed done. One way of G1, G2 or G5 that gets through: partial, the way is named.
