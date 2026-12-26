@@ -3,8 +3,8 @@
   "adr": "1573",
   "item": "F-1249",
   "base": "a2487179941e8f08e671a67e6970e794352d5a89",
-  "status": "done",
-  "note": "ADR 1573, 2026-12-26, done: solver.symmetry_coupling = \"implicit\" (piso, pimple; opt-in) makes the cross terms of an oblique symmetry plane or slip wall implicit and closes the plane. T0 and G0 of ADR 1262 agree to 1.8e-13 in velocity and 5.5e-11 in pressure (limit 1e-8), sliding and at rest. With today's default keys they differ by 0.73 % and 0.64 %; the 6.5 % and 19 % belong to component_diagonal = averaged. The aligned case was the right one, by two exact answers; F-1333's closed planes remove none of the difference in velocity and pressure. Defaults keep their bits.",
+  "status": "partial",
+  "note": "ADR 1573, 2026-12-26, partial: solver.symmetry_coupling = \"implicit\" (piso, pimple; opt-in) makes the cross terms of an oblique symmetry plane or slip wall implicit and closes the plane. T0 and G0 of ADR 1262 agree to 1.8e-13 in velocity and 5.5e-11 in pressure (limit 1e-8), sliding and at rest. With today's default keys they differ by 0.73 % and 0.64 %; the 6.5 % and 19 % belong to component_diagonal = averaged. The aligned case was the right one, by two exact answers; F-1333's closed planes remove none of the difference in velocity and pressure. Defaults keep their bits.",
   "follow_ups": [
     {
       "key": "oblique-plane-lag-warning",
@@ -15,5 +15,6 @@
       ],
       "acceptance": "Every limit not stated here is registered in the ADR before the run. For piso and pimple with symmetry_coupling = \"lagged\" a set-up warning names every symmetry or slip patch with faces off the axes, its tilt and the estimated lag of ADR 1573, in one message with SV308, and offers symmetry_coupling = \"implicit\". It fires on T0 of ADR 1262 with an estimate within a factor of 3 of the measured 7.3e-3, and is silent on G0, with the key, and on every shipped case. The existing tests that record warnings of such a case are named before any edit."
     }
-  ]
+  ],
+  "gap": "The acceptance is met. Partial because the registered row BL (lag estimate of the turned plane, 20 iterations) was missed, 2.6e-2 against 1e-6, by an older start vector that depends on the axes, and was replaced by amendment 1 (BL2, 1.5e-12). Not shown: turbulence, energy, deforming meshes, BDF2, curved patches."
 }
