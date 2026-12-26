@@ -98,3 +98,31 @@ How a model or a person reads the sentences (F-1126 and the trial). Two mistakes
 meshes, large meshes. The share is that of this small set, chosen by one author; it is no estimate for mistakes in general.
 
 Size (agent): done; 0; 0; 0; 250000
+
+## Amendment 1, 2026-12-26: the first part as the engine was, one mended pair, and the repairs
+
+Run 51949221416 (`ubuntu-24.04`, the engine of commit 45f372551) gave the classes of the first part, and the form of the held-back files:
+all 18 parse and build. No other word of the engine on the held-back part has been seen.
+
+**First part, engine as it was: 5 of 13 named** (`force_against_walls` SV313, `inlet_into_porous` SV314, `open_room_swings` by the message
+that ends it, `intensity_in_percent` refused, `solid_missing_support` SD001), 1 noticed (`fan_rpm_as_rad_per_s`), 7 silent.
+
+**A pair is mended.** `solid_density_in_g_per_cm3` ran in neither file: three modes were asked, the solver reached a relative residual of 2.7e-10 and wants
+1e-10. The right file is sound, so by the registered words check R is missed for it as first written; the addendum says so. Both files now ask for four modes
+(a square beam has its bending modes in equal pairs) and `residual_test = "backward"`. The mistake stays.
+
+**Repairs, registered before they run.** Each reads the start state only, and is a warning.
+
+| Rule | Says | When | Pair |
+| --- | --- | --- | --- |
+| SV315 | more flows in than out | steady or transient incompressible flow; every face prescribes its velocity; the net flow is above 1 % of area times speed | `wall_for_outlet` |
+| SV316 | a symmetry plane along no axis | `piso` or `pimple` where `symmetry_coupling = "implicit"` would be accepted and is not set; a normal with two components above 1e-3 | `oblique_symmetry` |
+| SV317 | the blades turn backwards | generator `axial_fan_sector` with blades of more than 5 degrees stagger, all one way; the frame turns the trailing edge first | `fan_turns_backwards` |
+| SD103 | stiffer for its density than any solid | `sqrt(E / density) > 3e4 m/s`; diamond has about 1.8e4 (from memory, no source read) | `solid_density_in_g_per_cm3` |
+
+Two mistakes of the held-back part, a modulus in MPa and a reversed inlet, lie near SD103 and SV315. Neither rule was widened toward them: SD103 has
+no lower bound, SV315 no word on a case with an outlet.
+
+**Left silent.** `simplec_outlet_backflow`: the results differ by 0.1 to 1 %; a rule would speak on most `simplec` cases, the shipped ones too. `long_time_step`:
+a Courant number of 20 is lawful for an implicit scheme and common in existing cases. `wrong_density`: a density of 1000 with the viscosity of air is near
+that of a light oil. `fan_rpm_as_rad_per_s`: no bound tells a fast fan from a wrong one; the shipped fan already meets its blades at 60 degrees.
