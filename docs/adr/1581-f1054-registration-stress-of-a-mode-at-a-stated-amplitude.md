@@ -128,7 +128,7 @@ Hosted Windows and Linux: run 51905540763 (first) and 51908541638 (after amendme
 | D1 | equal | 47 case files, of which 41 run and 6 are refused by both, 80 files written: all equal | yes |
 | D2 | equal | equal for a modal, a pre-stressed, a rotating and a Coriolis case | yes |
 | X1 | all | 23 of 23 at the key and line, with the two of amendment 1 | yes |
-| X2 | refused, nothing written refused with 1004 naming the key, no file and no folder written; a name inside is written (run 51912782211) | yes |
+| X2 | refused, nothing written | refused with 1004 naming the key, no file and no folder written; a name inside is written (run 51912782211) | yes |
 | T | 0 failed | by the checks of the pull request | see there |
 
 E1 of the slender beam alone would miss 1e-10: its 1.7e-9 is the rounding of the eigenvalue, as registered in E2.
