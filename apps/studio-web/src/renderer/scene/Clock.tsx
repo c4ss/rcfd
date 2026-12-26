@@ -59,8 +59,8 @@ export function useShown(name: string, win: SceneWindow | undefined, stage: Stag
     if (!may) return;
     put.current?.();
     setShown((s) => (JSON.stringify(s) === JSON.stringify({ win, stage }) ? s : { win, stage }));
-    const a = clock.settled();
-    const b = place.settled();
+    const a = clock.settled(n);
+    const b = place.settled(n);
     if (a || b) again();
   });
   return { shown, send, clock, place };

@@ -44,6 +44,7 @@ import { RunControl, settle, type ControlDeps } from './control.js';
 import { entriesOf, type Names } from './listing.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
+import type { Grip } from '../../shared/grip.js';
 import type { RunSite } from '../../shared/sites.js';
 import type { StageState } from '../../shared/stage.js';
 import { shownRuns, WINDOW_ENTRY, type SceneWindow, type SceneWindows, type WindowOutcome } from '../../shared/windows.js';
@@ -309,7 +310,9 @@ export class ProjectSession {
   /** F-1423 (ADR 1552 D6): the windows change together. */
   readonly together = new Together(() => this.shownNow());
   /** The last read of the windows, which the next one waits for. */
-  private windowsRead: Promise<void> = Promise.resolve();
+  private windowsRead: Promise<number | null> = Promise.resolve(null);
+  /** F-1423 (ADR 1566): the person's hand on the frame of each window. */
+  readonly frames = new Map<string, Grip>();
   /** A run has grown while the windows waited for one another. */
   private windowsAgain = false;
   /** The next snapshot of a replay. */
@@ -531,17 +534,22 @@ export class ProjectSession {
    * its window to the front. A failed read keeps the windows as last read and says why. F-1423: one read after the other;
    * `why`: a run has grown (this waits until the windows show the state before), a command (now), or a replay's next snapshot.
    */
-  readWindows(opened?: ChangeEntry, why: 'grown' | 'now' | 'tick' = 'grown'): Promise<void> {
+  async readWindows(opened?: ChangeEntry, why: 'grown' | 'now' | 'tick' = 'grown'): Promise<void> {
     if (why === 'grown' && this.together.waiting) {
       this.windowsAgain = true;
-      return Promise.resolve();
+      return;
     }
-    this.windowsRead = this.windowsRead.then(() => this.readWindowsNow(opened, why === 'tick'));
+    await this.readNext(opened, why === 'tick');
+  }
+
+  /** The number of the state read, or null when none was. */
+  private readNext(opened?: ChangeEntry, tick = false): Promise<number | null> {
+    this.windowsRead = this.windowsRead.then(() => this.readWindowsNow(opened, tick));
     return this.windowsRead;
   }
 
-  private async readWindowsNow(opened: ChangeEntry | undefined, tick: boolean): Promise<void> {
-    if (this.closed) return;
+  private async readWindowsNow(opened: ChangeEntry | undefined, tick: boolean): Promise<number | null> {
+    if (this.closed) return null;
     const server = this.server;
     const before = this.view.sceneWindows;
     const name = opened?.path?.split('/').pop()?.replace(/\.json$/, '');
@@ -549,18 +557,24 @@ export class ProjectSession {
     try {
       const r = (await server.call('list_windows')) as Record<string, unknown>;
       const at = performance.now();
-      if (this.closed || server !== this.server) return;
+      if (this.closed || server !== this.server) return null;
       const state = r['stage'] as StageState | undefined;
       const windows = await this.readCurves(server, Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [], state, tick);
-      if (this.closed || server !== this.server) return;
+      if (this.closed || server !== this.server) return null;
       const sceneWindows = { windows, raised, error: null };
-      if (!state) return this.set({ sceneWindows });
+      if (!state) {
+        this.set({ sceneWindows });
+        return null;
+      }
       this.together.next(windows.filter((w) => w.open).map((w) => w.name));
       this.due = at + (state.clock.next_ms ?? 0);
       this.set({ sceneWindows, stage: { ...state, n: this.together.n, shown: this.together.shown } });
+      const n = this.together.n;
       this.goOn();
+      return n;
     } catch (e) {
       if (!this.closed && server === this.server) this.set({ sceneWindows: { windows: before?.windows ?? [], raised, error: message(e) } });
+      return null;
     }
   }
 
@@ -585,16 +599,19 @@ export class ProjectSession {
     }
   }
 
-  /** F-1423 (ADR 1552 D7): a command of the person's; with `clock` no window shows a further state until the engine has it. */
-  async byHand(clock: boolean, command: () => Promise<WindowOutcome>): Promise<WindowOutcome> {
+  /** F-1423 (ADR 1552 D7): a command of the person's; with `clock` no window shows a further state until the engine has it.
+   * The answer names the first state read after it (ADR 1566 D1); a command that changed nothing (`same`) needs no other. */
+  async byHand(clock: boolean, command: () => Promise<WindowOutcome & { readonly same?: boolean }>): Promise<WindowOutcome> {
     if (clock) {
       this.together.hold();
       if (this.tick) clearTimeout(this.tick);
       this.tick = null;
     }
     const r = await command().finally(() => clock && this.together.release());
-    await this.readWindows(undefined, 'now');
-    return r;
+    if (r.ok && r.same) return { ok: true, n: this.together.n };
+    // reads follow one another, so after one that failed the next is of a later moment too
+    const n = (await this.readNext()) ?? this.together.n + 1;
+    return r.ok ? { ok: true, n } : r;
   }
 
   /**
