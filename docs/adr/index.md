@@ -66,7 +66,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1553](1553-f1317-registration-the-boundary-pressure-right-after-a-restart.md) | F-1317 registration: the boundary pressure right after a restart | REGISTERED | 2026-12-25 | 1 | F-1317 | done |
 | [1560](1560-f1428-registration-why-the-momentum-residual-stalls-with-the-compensated-wall.md) | F-1428 registration: why the momentum residual stalls with the compensated wall | REGISTERED | 2026-12-25 | 1 | F-1428 | partial |
 | [1565](1565-f1428-registration-a-residual-norm-that-knows-what-rounding-can-resolve.md) | F-1428 registration: a residual norm that knows what rounding can resolve | REGISTERED | 2026-12-25 | 1 | F-1428 | partial |
-| [1570](1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md) | F-1438 registration: why the steady room around a free-standing fan diverges | REGISTERED | 2026-12-26 | 1 | F-1438 | todo |
+| [1570](1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md) | F-1438 registration: why the steady room around a free-standing fan diverges | REGISTERED | 2026-12-26 | 1 | F-1438 | done |
 
 ## Turbulence (29)
 
@@ -175,7 +175,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 | [1542](1542-f1425-registration-momentum-of-a-cavitating-cell-without-the-mass-imbalance.md) | F-1425 registration: the momentum of a cavitating cell without the mass imbalance of the advective transport | REGISTERED | 2026-12-25 | 1 | F-1425 | done |
 
-## Moving meshes, rotors and coupling (182)
+## Moving meshes, rotors and coupling (183)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -361,8 +361,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1562](1562-f1433-registration-the-scheme-at-periodic-faces-for-transported-scalars.md) | F-1433 registration: k, omega, temperature and scalars take the scheme of an internal face at periodic faces | REGISTERED | 2026-12-25 | 2 | F-1433 | partial |
 | [1567](1567-f1052-registration-aerodynamic-damping-per-mode-and-operating-point.md) | F-1052 registration: aerodynamic damping and stiffness per mode and operating point | REGISTERED | 2026-12-26 | 1 | F-1052 | partial |
 | [1568](1568-f1045-registration-a-structure-moves-the-walls-of-a-turning-rotor.md) | F-1045 registration: a structure moves the walls of a turning rotor zone | REGISTERED | 2026-12-26 | 1 | F-1045 | done |
+| [1573](1573-f1249-registration-symmetry-planes-that-do-not-depend-on-the-orientation.md) | F-1249 registration: symmetry planes whose result does not depend on their orientation |  |  | 1 | F-1249 | partial |
 
-## Structural solver (423)
+## Structural solver (424)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -789,6 +790,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1391](1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md) | F-798 registration: the hinged cylindrical roof of thickness 6.35 through its snap-back | REGISTERED | 2026-12-23 | 3 | F-798 | partial |
 | [1510](1510-f1210-registration-the-fan-blade-below-resonance-against-the-modal-amplification.md) | F-1210 registration: the response of the fan blade below resonance against the modal amplification | REGISTERED | 2026-12-24 | 1 | F-1210 | done |
 | [1513](1513-f1213-registration-the-random-stress-of-shells-by-their-resultants.md) | F-1213 registration: the random stress of shells by their resultants | REGISTERED | 2026-12-24 | 2 | F-1213 | done |
+| [1569](1569-f1437-registration-the-bilinear-map-keeps-its-foot-at-the-rounding-floor.md) | F-1437 registration: the bilinear map keeps its foot at the rounding floor | REGISTERED | 2026-12-26 | 1 | F-1437 | done |
 
 ## Parallel and GPU (3)
 
@@ -1399,7 +1401,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0099](0099-wave40c-five-velocity-sweep-fixed-norm-interpolated-start.md) | Wave 40C, partials close-out for F-095 and F-115 | REGISTERED |  | 1 | F-095, F-115, F-249 |
 | [0100](0100-wave40d-bubble-refinement-heat-exchanger-nan-check.md) | Wave 40D, Hysing bubble refinement check (F-055) and a NaN-rejecting stationarity check in the heat-exchanger tests | REGISTERED |  | 1 | F-055 |
 | [0101](0101-wave41a-oscillating-cylinder-two-timescale-decay-vortex-bracket-milne.md) | Wave 41A, partials close-out for F-063, F-209, F-143 and F-052 | REGISTERED |  | 0 | F-052, F-063, F-143, F-209 |
-| [0102](0102-wave41b-simplec-boundary-compensation-forward-vent.md) | Wave 41B, SIMPLEC with a velocity inlet and a forward vent (F-248): diagnosis and the boundary compensation | REGISTERED |  | 1 | F-248 |
+| [0102](0102-wave41b-simplec-boundary-compensation-forward-vent.md) | Wave 41B, SIMPLEC with a velocity inlet and a forward vent (F-248): diagnosis and the boundary compensation | REGISTERED |  | 1 | F-248, F-1438 |
 | [0103](0103-wave41c-hysing-bubble-refinement-diagnosis.md) | Wave 41C, diagnosis of the Hysing rising-bubble refinement miss (F-055) | REGISTERED |  | 1 | F-055 |
 | [0104](0104-wave41d-tet-sliver-removal.md) | Wave 41D, numbering dependence and an opt-in quality pass for the tetrahedral mesher (F-131, F-132) | REGISTERED |  | 0 | F-131, F-132 |
 | [0105](0105-wave42a-error-control-without-a-chosen-step-simplec-divergence-hint.md) | Wave 42A: error control without a chosen step (F-209), SIMPLEC divergence hint (F-248) | REGISTERED |  | 0 | F-209, F-248 |
