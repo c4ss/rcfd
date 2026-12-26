@@ -223,6 +223,17 @@ COMMANDS:
     project window-answer <dir> <id> (--seen | --back) [--reason <text>]
                                the person's answer to an entry of window-list that a request gave a control back: read,
                                or the control is theirs again, as they had it (JSON)
+    project budget <dir> [--run <time>] [--day <time>] [--off]
+                               show the project's budget of computing time, for one run and for the last 24
+                               hours, or set it in a terminal (90s, 30min, 1h, 2d); a client's run above it
+                               waits for a release
+    project requests <dir>     what waits for your release, each with its number
+    project release <dir> <n>  let request n through, once, within a day; asks for the number again. It holds for
+                               the tools of the project, not for a shell. A client with a shell or file tools can
+                               edit .rcfd or imitate a terminal.
+    project refuse <dir> <n>   say no to request n
+    project estimate <dir> <case> [--set path=value]... [--threads <n>]
+                               cells, steps, time and disk of a run, from an earlier run or a short trial (JSON)
     version [--json]           the version; --json: {name, version, git_rev, profile, target}
 
 OPTIONS:

@@ -84,3 +84,16 @@ Part 1 is complete when T1 to T3, B1 to B3, W, D1, D2, C1, C2, F, R1 and Q are m
 ## Not covered
 
 Runs that cost more late than early (a jet that fills the domain, adaptive meshes that grow, a step that shrinks); the load that other programs put on the machine between trial and run; money and time on another machine; the length of a run on a site; stopping a run that passes its budget.
+
+## Amendment 1: what the reading for the code showed (2026-12-26, before any run)
+
+No limit changes.
+
+* **D7:** with a project the server does not offer `run`, `run_headless` and `run_workflow_task` (ADR 0195, table of the session tools); nobody can call them. Six tools remain and are asked for: `solid_run`, `design_run_operating_map`, `design_run_study`, `design_evaluate`, `design_uq`, `design_sobol`. Their request is bound to the arguments and to all files under `cases`, `designs` and `meshes`. What the first, the fifth and the sixth of the list compute after a release counts for the day.
+* **W10, W11:** `export_vtk`, `create_workflow` and `run_headless` are not offered either; the check is that they are refused. In their place `trash_case`, `new_case`, `design_create_study` and `design_ledger_export` try to reach the two kinds of files.
+* **W9:** checked on the hash `binds` itself, in a unit test of `rcfd-workspace` with two contents of one mesh file.
+* **D4:** a run without an estimate that waits or computes, which is a run of the Studio, counts with at least the budget of one run. A trashed run counts with its own time while it is in the trash.
+* **D5:** an open request whose estimate fits by now, because the person raised the budget or the day went on, starts at the next call. A refused request stays refused for 24 hours. A flood of calls gets no new request beyond 20.
+* **D9:** the replies of a run that the Studio starts stay as they are; the Studio is not asked, so no trial is made for it.
+* **D3:** a new case whose data files are written with it is tried with these files beside it.
+* **T1, meshes:** `sst_channel` 80 x 60, `profile_inlet` 120 x 100, `rotating_channel` 80 x 80, `packed_bed` 160 x 32, `kepsilon_inlet` 96 x 48, `axial_fan_sector` as it is. The run's time is taken from the launch record to the last state change.
