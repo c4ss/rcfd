@@ -145,8 +145,8 @@ fn lines(ch: &mut Checks, id: &str, points: &[(f64, Off)]) {
 
 /// Series T, R and D at k = 0.5, then the cusp at k = 0.2 and 1 for the three Reynolds numbers (P6).
 #[test]
-#[ignore = "record of ADR 1586, hosted only"]
-fn record_tail_reynolds_domain() {
+#[ignore = "known miss of ADR 1586: at k = 0.5 the lift does not depend on the domain as predicted (0.1 points, rising with 1/R)"]
+fn record_tail_reynolds_domain_known_miss() {
     let mut ch = Checks::default();
     let low = Setup { reynolds: 1e4, ..CUSP };
     let high = Setup {
@@ -205,8 +205,8 @@ fn record_tail_reynolds_domain() {
 
 /// Series H, C1 and P4 at k = 0.5.
 #[test]
-#[ignore = "record of ADR 1586, hosted only"]
-fn record_thickness_scheme_mesh() {
+#[ignore = "known miss of ADR 1586: 13.1 points of lift between 2.14 and 8.57 % thickness, predicted below 5"]
+fn record_thickness_scheme_mesh_known_miss() {
     let mut ch = Checks::default();
     let mut b = base_state("base", &CUSP);
     let base = off(&mut ch, &mut b, &CUSP, "base", 0.5, 64);
