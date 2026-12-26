@@ -94,3 +94,38 @@ The key takes damping away. In the flux of an outlet face it subtracts `(rAtU - 
 If Q1 or Q2 is missed the cause is not named and stage 2 starts again with another amendment.
 
 **The other outlets, from the same run.** Every case that settles without the key settles with it: fixed pressure, opening, fan boundary, target mass flow and radial equilibrium. With the key also settle: vent `K` 1 and 2.5 (blow up without it), opening and fixed pressure behind a total-pressure inlet (blow up or drift without it), fan boundary behind a total-pressure inlet between symmetry walls. With and without the key fail: vent `K = 10` (iterations 2269 to 2919 with it, 91 to 107 without), target mass flow behind a total-pressure inlet between symmetry walls, and the ring in a frame that turns with the fluid (4 rad/s), with radial equilibrium and with a fixed pressure alike.
+
+## Amendment 2, 2026-12-26: the control's result, and the repair
+
+Run 51928806212 (ubuntu-24.04, branch `gate-f1446`, control as in amendment 1).
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| Q1 | 3.879039179545e-2 m3/s, the operating flow to all printed digits | `<= 5e-3` | yes |
+| Q2 | patch pressure 98.97817162123, as the fan's rise there | `<= 1e-4` | yes |
+| Q3 | -1.7e42 | `>= 1` | yes |
+| Q4 | the key at the outlet faces alone: -3.3e47 | `>= 1e-2` | yes |
+| O1 | started at the operating point: **blows up**, 1.0e46 | | prediction wrong, see below |
+| O2 | fan replaced: 4.342e-2 with a rest of 7e-5 per iteration, rows differ; no blow-up | | |
+| O3 | **wrong for the vents**: with the control vents of `K` 1 and 2.5 blow up, which settle with the key alone. All others settle, flows equal to 1e-10 | | no |
+| O4 | vent `K = 10`: fails sooner, iteration 124 to 186 | | |
+
+With the control also settle: Z3 with one row, with `relax` 0.2 and with `alpha_u` 0.7, which do not settle with the key alone.
+
+**O1 does not decide what it was made for.** Only the two pressures were started at the operating point, the pressure field was 0, and the flow jumped to 1.04e-1 in the first iteration. That is no quiet start. It is replaced by O5: Z3 runs 3000 iterations without the key, settles, and gets the key then.
+
+**The cause.** With the key, the correction at the outlet faces takes the old pressure with the new boundary pressure. For an outlet whose pressure is a lagged function of the **total flow** this removes the damping of the loop. Put right for the network outlet, the duct settles; the key at the outlet faces alone breaks a duct that settles.
+
+**For a vent the same choice is right.** ADR 0102 needed it: its law reads the velocity of each cell at the outlet. So the control must not become the rule for all outlets.
+
+**The repair.** It is small, so it is built. With the key, and at the patches of a `network_outlet` only, the correction on the faces and in the cells takes the boundary pressure of the iteration before. That value is the component's own `p_used` before its update, which a restart file already holds: no new state. `SimpleSolver` gets one public field, empty by default, set in `sim.rs` only with the key. Without the key, or without a network outlet, no bit moves. No existing test has both: the key is written `true` in six test files (`feature_registry_f1111`, `simplec_boundary_w41b`, `heat_exchanger`, `fan01_p10_w36d`, `open_room_f1438`, `default_passage_runaway_f1310`), none with a network outlet. The fan boundary keeps the key's rule: it settled in all four channels.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| Q5 | Z3 with the key and the repair in the product, two rows and one: flow, and patch pressure against `R(Q)` | `<= 5e-3`, `<= 1e-4` | as Q1, Q2 | 1e-10 | 1e6 | solution verification |
+| Q6 | Z3 with a porous jump: flow with the key and the repair against the flow without the key, relative | `<= 1e-8` | the stationarity limit of `lumped.rs`; a duct of uniform flow has the same solution with and without the key | 1e-11 | 1000 | solution verification |
+| Q7 | a run of 40 iterations against 20, a restart file, and 20 more, Z3 with the key: flow and pressures | `0` bits | [ADR 1395](1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md) | 0 | - | code verification |
+
+O5 (observation): prediction, it settles; then the operating point is stable and the start is the trigger. If it does not, the operating point itself is unstable.
+
+**Planted fault**: the repair's line in `sim.rs` taken out; Q5 catches it. Windows and Linux. Q3 and Q4 are run on Windows too, in the throwaway branch.
