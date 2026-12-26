@@ -98,3 +98,46 @@ None for the maintainer.
 ## Amendment 1 (2026-12-26, after run 51904088910, before the run that it asks for)
 
 Known when this was written: N1 to N6 are met on Linux. No limit is changed. One thing helps nobody: on `body/s1` the notice names `theta_max` as the nearest patch, the periodic side of the slice. For the new notice periodic faces no longer count as the nearest patch; the old notice keeps its choice. New check **N10**: on a periodic channel the made-up swing in a corner cell, which lies nearer to the seam than to the outlet, names the outlet (exact, code verification). N3 is not run again: the patch does not enter the judgement.
+
+## Addendum 1 (2026-12-26): results
+
+**A user whose steady open room starts to swing is now told so before it breaks, with the key that stops it: `solver.simplec_boundary_compensation = true`. The box of 400 cells is warned at iteration 44 and breaks at 100; the fan's room is warned at 3008 and breaks at 4531. Both are silent with the key. No case that comes to rest was warned, of 25 looked at. All limits are met.**
+
+Hosted runs 51904088910 (the flow cases, `ubuntu-24.04`) and 51909456340 (suites, hashes, mutations, `ubuntu-24.04` and `windows-latest`); 1.2 job hours of 5.
+
+| Limit | Measured | Met |
+|---|---|---|
+| N1 `box20` one notice before the break | iteration 44, growth 101 since 10; breaks at 100; `fix` and sentence name the key | yes |
+| N2 with the key | silent, converged at 941 | yes |
+| N3 `body/s1` before 3100 | 3008 of this run (the counter goes on from the 6000 of `body/0` and says 9008); swing 10 times that of 1880 | yes |
+| N4 with the key, 6000 iterations | silent; swing 9e-9 Pa at the end | yes |
+| N5 cases at rest | 19 of the 20 shipped cases converge, all silent; 11 of them have a set pressure and the key off. The six channels converge, all silent. `fan01-passage-upwind` is not at rest after its 1500 iterations, silent | yes |
+| N6 mesh and boundary choose the words | as said; on 60 degrees at iteration 39 as before | yes |
+| N7 the older tests of the notice, not edited | pass on both systems, with T7 | yes |
+| N8 `baseline_hashes` | pass on both, not recorded again | yes |
+| N9 `docs_site` | passes; the hosted checks are those of the pull request | yes |
+| N10 (amendment 1) no seam as nearest patch | names the outlet | yes |
+
+MU1 is caught by N1, and the older planted fault of `pressure_mode_notice_f1346` still by its unit test, on both systems. No existing test, golden entry or planted fault was edited, and none moved.
+
+**Expectation**: as expected, N3 to the iteration. The risk that the old judge would speak in a shipped case below 45 degrees did not come true.
+
+**What this does not show.** The rule was chosen on the series of ADR 1570 and tested for false notices on 25 cases at rest; for true ones only the room and the box were run. A swing in another room can be too slow for the first form or not steep enough for the second. That the key cures the case that is warned is shown for one room and the boxes of ADR 1570. A growing flow without a swing is not noticed.
+
+**Deviations**: amendment 1.
+
+**Not run:** none of the registered checks. The cost of the watch was not measured (said under *Not covered*).
+
+**Decision by the rule: done.**
+
+Actual size: done; 1; 2; 0; 60000
+
+### For the lead: roadmap entries
+
+Status: done (the proposal says partial, because an ADR with an amendment cannot propose done; the lead writes it).
+
+> ADR 1580, 2026-12-26, done: a steady simplec run whose boundary sets the pressure is warned once when its pressure swings and grows, on any mesh, and the warning names solver.simplec_boundary_compensation = true. The box of 400 cells is warned at iteration 44 and breaks at 100, the room of the free-standing fan at 3008 and 4531. Silent with the key, and in 25 cases that come to rest (19 shipped, 6 channels). On steep faces the notice keeps its words and iteration. No result, default or hash changed.
+
+Gap: All registered limits are met and the rule of the ADR says done; the entry is partial only because ADR 1580 has an amendment and the lead writes done. Open: true notices were tried on one room and one box only.
+
+Follow-ups: none.

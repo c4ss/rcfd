@@ -363,7 +363,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1568](1568-f1045-registration-a-structure-moves-the-walls-of-a-turning-rotor.md) | F-1045 registration: a structure moves the walls of a turning rotor zone | REGISTERED | 2026-12-26 | 1 | F-1045 | done |
 | [1573](1573-f1249-registration-symmetry-planes-that-do-not-depend-on-the-orientation.md) | F-1249 registration: symmetry planes whose result does not depend on their orientation |  |  | 1 | F-1249 | todo |
 
-## Structural solver (423)
+## Structural solver (424)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -790,6 +790,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1391](1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md) | F-798 registration: the hinged cylindrical roof of thickness 6.35 through its snap-back | REGISTERED | 2026-12-23 | 3 | F-798 | partial |
 | [1510](1510-f1210-registration-the-fan-blade-below-resonance-against-the-modal-amplification.md) | F-1210 registration: the response of the fan blade below resonance against the modal amplification | REGISTERED | 2026-12-24 | 1 | F-1210 | done |
 | [1513](1513-f1213-registration-the-random-stress-of-shells-by-their-resultants.md) | F-1213 registration: the random stress of shells by their resultants | REGISTERED | 2026-12-24 | 2 | F-1213 | done |
+| [1569](1569-f1437-registration-the-bilinear-map-keeps-its-foot-at-the-rounding-floor.md) | F-1437 registration: the bilinear map keeps its foot at the rounding floor | REGISTERED | 2026-12-26 | 1 | F-1437 | todo |
 
 ## Parallel and GPU (3)
 
@@ -1583,4 +1584,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1320](1320-flaky-tests-registration-a-budget-test-and-a-starvation-test-that-fail-by-chance.md) | flaky tests registration: a budget test and a starvation test that fail by chance | REGISTERED | 2026-12-22 | 4 |  |
 | [1532](1532-the-studio-as-windows-claude-opens-record.md) | The Studio as windows that Claude opens, and the freeze of its hand-operated pages (record) | RECORDED | 2026-12-24 | 0 |  |
 | [1550](1550-registration-the-adr-index-may-be-behind-the-records.md) | registration: the ADR index may be behind the records, never wrong about them | REGISTERED | 2026-12-25 | 1 |  |
-| [1580](1580-f1443-registration-a-notice-for-the-steady-open-room-that-swings.md) | F-1443 registration: a notice for the steady open room that swings | REGISTERED | 2026-12-26 | 0 |  |
+| [1580](1580-f1443-registration-a-notice-for-the-steady-open-room-that-swings.md) | F-1443 registration: a notice for the steady open room that swings | REGISTERED | 2026-12-26 | 1 |  |
