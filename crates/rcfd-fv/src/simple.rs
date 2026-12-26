@@ -213,6 +213,9 @@ pub struct SimpleSettings {
     /// or with [`SimpleSolver::simplec_boundary_compensation`]. With such a face the repaired walls can bring a run that never
     /// settled to a false steady flow (F-1428). Default `false`: everywhere.
     pub wall_compensation_if_closed: bool,
+    /// Faces of prescribed velocity hold the pressure slope `-K u_n` of a momentum sink in their cell (F-1444, ADR 1582). Default
+    /// `false`: slope zero, and the cell beside an inlet into a porous zone is too slow.
+    pub resistance_at_inlets: bool,
 }
 
 impl SimpleSettings {
@@ -248,6 +251,7 @@ impl SimpleSettings {
             per_component_rau: false,
             simplec_wall_compensation: false,
             wall_compensation_if_closed: false,
+            resistance_at_inlets: false,
         }
     }
 }
@@ -987,6 +991,14 @@ impl SimpleSolver {
             }
         }
         let wall_used: Vec<f64> = pbc.coeffs.iter().map(|c| c.d).collect();
+        let slopes = match &self.sink {
+            Some(k) if s.resistance_at_inlets => {
+                let ub = self.u.boundary_values(&g);
+                crate::pressure::resistance_slopes(&g, k, &ub, self.impermeable.as_deref(), &pbc)
+            }
+            _ => Vec::new(),
+        };
+        crate::pressure::add_slopes(&g, &slopes, &mut pbc);
         // wall pressure used by the cell gradients only: with the trapezoid option the wall gradient is the mean
         // of the cell-centre and face force (the matrix and the flux keep the face value, so mass stays balanced)
         // ADR 0193: the body-force-weighted variant needs a body force; without one it is the linear path
@@ -1409,6 +1421,7 @@ impl SimpleSolver {
                 }
             }
         }
+        crate::pressure::hold_flux(&g, &slopes, &gamma_p, &mut phi_hby_a);
         if s.coupling == Coupling::Simplec {
             let corr = self.simplec_flux_correction(&r_au, &r_atu, own_dr, &self.p.values);
             each_entry(&mut phi_hby_a[..n_int], |f, phi| *phi += corr[f]);
