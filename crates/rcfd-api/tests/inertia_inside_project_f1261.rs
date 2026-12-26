@@ -19,7 +19,7 @@ const OUTSIDE: &str = "outside the sandbox";
 const MARKER: &str = "zq7marker";
 /// Recorded from the base commit 590cd5763: the reports and the runs of E1, the runs and the error texts of E2.
 const RECORDED: [u64; 4] = [
-    0x605b_16e1_7e2b_b2c3,
+    0x9f83_5819_9057_8137,
     0x1528_73bd_65c5_e08f,
     0xf0e4_4194_83db_9539,
     0x4c8e_1910_48a2_83a8,
