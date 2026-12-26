@@ -208,3 +208,71 @@ For B-M2 the solver's own guard says it: "the pressure residual has grown ... th
 2. **Which run counts**: B-M2p, B-M1yp and A-M1yp in place of the runs that failed. B-M1p in place of B-M1 if it settles and its pressure rise lies within the range of B-M1 over the iterations 2001 to 6000; else B-M1. A-M1 and A-M2 stay.
 3. **New check C1**, that the factor does not move the solution: A-M1p against A-M1, pressure rise within 0.63 Pa and torque within 0.5 %, the width of "settled". If it is missed, the runs with and without the factor are not compared with each other.
 4. If B-M2p fails again there is no further run, P1 to P3 are stated from M1, and the item is partial.
+
+## Addendum 4 (2026-12-26): the repeated runs, and the answers
+
+Hosted run 51884572097, 9.7 job hours; with the probe and the earlier runs **20.4 of the 40 job hours**.
+
+| Run (`alpha_p` 0.5) | Iterations | Settled | Torque [N m] | Power [W] | Pressure rise [Pa] | With the area mean [Pa] | Casing at x = 90 [Pa] |
+|---|---|---|---|---|---|---|---|
+| A-M1p | 3000 | yes | 2.32270 | 361.44 | 94.26 | 94.26 | 111.49 |
+| A-M1yp | 3000 | yes | 2.32709 | 362.13 | **94.60** | 94.60 | 114.72 |
+| B-M1p | 6000 | no, 14.3 Pa (91.3 to 105.6 over 2001 to 6000) | 2.32787 | 362.25 | 99.50 | 88.76 | 108.03 |
+| B-M1yp | 5917 | yes | 2.33396 | 363.20 | **104.44** | 93.17 | 111.58 |
+| B-M2p | 6000 | **left its solution again**, near iteration 1500 | | | none | | |
+
+By amendment 5: B-M1p did not settle, so **B-M1 counts on M1**; B-M2 has no solution, so **P1 to P3 are stated from M1** and there is no further run.
+
+### Checks
+
+| Id | Result | Verdict |
+|---|---|---|
+| G1 | 57.3 to 58.1 degrees, skewness 0.31 to 1.75, aspect ratio at most 171 on the five meshes of the rig that were used; the first M1y had 2.497 | met, after amendment 2 |
+| G2, G3, G4 | 1.1e-16 m; 8.8e-15 and 2.4e-15; bit for bit | met |
+| G5, G6, G7 | equal; 13 refusals at their keys; text, hash and mesh as before | met, G5 after amendments 2 and 3 |
+| A1 | at most 1.4e-9 for the runs that count | met |
+| **S1** | A settles on all meshes. **B settles neither on M1 nor on M2** | **missed** |
+| P1 | from B-M1: 99.74 Pa against 126.46, distance **-26.72** against 29.75. A sample: the run swings between 93.8 and 105.5, and at its low end the distance is 32.6 | inside the band, **not shown**, since M2 has no value and B-M1 is not settled |
+| P2 | from B-M1: 362.23 W against 333.30, distance **+28.93** against 32.98 | inside the band; not shown on M2 |
+| P3 | from B-M1: 108.14 Pa against 113.90, distance **-5.76** against 22.34 | inside the band; not shown on M2 |
+| **P4** | B less A: **+5.5 Pa** on M1, **+9.8 Pa** on M1y; B-M1 less the 73.99 Pa of ADR 0762: **+25.7 Pa** | stated |
+| **E1** | no value on M2; between M1 and M1y three times the difference is 13.1 Pa, more than the change of 5.5 | **missed** |
+| C1 | A-M1p less A-M1: 0.00 Pa and below 0.001 % | met |
+| E2 | H less B-M1: **+4.5 Pa**; L less B-M1: **+29.4 Pa** | stated |
+
+### What the numbers say
+
+- **Most of the 25.7 Pa is not the outlet.** The rotor alone, with the same hub through the outlet and the same fixed pressure as in ADR 0762, gives 94 to 98 Pa here in place of 73.99. The mesh (`offset_seam_settled` within the gates, in place of 83 degrees) and the scheme (`tvd_minmod`) changed together, so their shares are not known. All three runs of A are settled and lie within 3.9 Pa.
+- **The hub end and the diffuser add 5 to 10 Pa**, where 30 were expected. The first-principles 20 Pa of the sudden expansion are in this difference only in part, since A is already diffused by its own long annulus.
+- **The value of the rig depends on what stands behind the diffuser.** With 0.3 m of pipe the same place at the edge of the outlet reads 129.12 Pa, 29.4 more than with the outlet there, as much as the whole band. The area mean moves by 8.3 Pa. In B, 8 to 9 % of the flow comes back through the outlet, in L 1 %. So neither the 99.7 nor the 129.1 is "the" pressure rise of the rig: the 129 is close to the measured 126.46 by the choice of a pipe that the rig does not have, and it is not claimed as an agreement.
+- **Why B-M2 failed is not known.** `alpha_p` cured the start of both M1y runs and did not cure B-M2, which has 20 % of backflow at its outlet at the end of its start already. The outlet lies in the wake of the hub; L, whose outlet lies behind it, settles. That points to the outlet more than to the pressure mode, but no run separates them.
+- The casing pressure in front of the hub end is within 6 Pa of the measured one for every settled run. ADR 0769 had a miss there; that comparison is on another mesh and is not repeated here.
+
+### Expectations
+
+| Expected | Came |
+|---|---|
+| the meshes meet the gates, 85 % | yes, after one more count |
+| B settles on M1, 60 % | no |
+| P1 met, 45 %, at about 105 Pa | 99.7 as a sample, no value on M2 |
+| P2 met, 90 % | inside, on M1 only |
+| P3 missed, 65 % | wrong: inside, on M1 only |
+| hours 11 to 19 | 20.4 |
+
+Size (agent), actual: partial; 9; 22; 0; 172177
+
+**Decision by the rule: partial.** The generator is done: the passage of the rig is built within the gates (G1 to G7). The design point was run and is stated against the band with the change as a number, but S1 and E1 are missed.
+
+### For the lead: roadmap entries
+
+> **F-880**: ADR 1563, 2026-12-26, partial: `mesh.fan.rear_z` and four companions put the hub end, shaft, duct and diffuser of the rig behind any fan passage; FAN-01 meets the gates for the first time (58 degrees, skewness 1.75, aspect ratio 121). Design point on 128424 cells: 99.74 Pa (not settled, 93.8 to 105.5), 362.2 W, casing 108.1 Pa against 126.46 +- 29.75, 333.3 +- 33.0, 113.9 +- 22.3. Change against the rotor alone on the same mesh +5.5 Pa (+9.8 with 40 cells to the seam), against ADR 0762 +25.7 Pa, of which about 20 come from mesh and scheme. The finer mesh of the rig left its solution twice.
+
+> **F-133**, for its record: the C-grid `offset_seam_settled` builds FAN-01, a public blade, with 57 to 60 degrees, skewness below 2.0 and aspect ratio below 300.
+
+> **New: FAN-01, the room behind the diffuser**. Key: an outlet placed 0.3 m further on changes the pressure rise by 29 Pa, as much as the band. Acceptance: Every limit not stated here is registered in the ADR before the run. The domain of the FAN-01 passage goes on behind the diffuser into a room wide and long enough that a room twice as large changes the pressure rise by no more than a registered share of the band; the design point settles on two meshes, or is averaged in time with the uncertainty of the mean stated; the pressure rise from chamber to room is set against the band of F-870. A miss is recorded as a miss.
+
+> **New: FAN-01 rotor alone on a mesh within the gates**. Key: 94 to 98 Pa against the 73.99 of ADR 0762 with the same boundary conditions. Acceptance: Every limit not stated here is registered in the ADR before the run. The change of 20 to 24 Pa is split into the share of the mesh and the share of the convection scheme by the two missing combinations, each settled or recorded as not settled, and the page of FAN-01 states which of the earlier numbers rest on the old mesh.
+
+### Open questions for the maintainer
+
+None. The band of F-870 was registered from the old mesh family, whose three meshes run from 47 to 74 Pa; the lead may want it registered again on this one before F-870 goes on.

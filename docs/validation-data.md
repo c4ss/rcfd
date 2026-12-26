@@ -130,6 +130,14 @@ passage). The compressible solver is explicit Euler without rotation, viscosity 
   miss: ADR 0078 (mainly numerical, spurious swirl of the upwind relative-frame discretisation; Delta p_ts is not a
   rotor-only quantity).
 
+- Read on 2026-12-25 for F-880 (ADR 1563), from the same version 6 of the record. Axial places from the upstream hub face, from
+  the description, Table 3 (p. 4) and Figure 4: rear hub face 104.5 mm, duct and diffuser joint 145.0, diffuser outlet 286.3. From
+  the CAD file, whose surfaces were evaluated: the diffuser is a cone from r = 250 mm at 146.5 to r = 275 at 274.5; the shaft
+  behind the hub has r = 20, then 19; the rear of the hub is open, a ring from r = 118 to 124.
+- Result with that rear (F-880, partial): 99.7 Pa on 128 424 cells, not settled (93.8 to 105.5), against 126.46; 362.2 W against
+  333.30; 108.1 Pa on the casing at x = 90 mm against 113.90. The rear adds 5 to 10 Pa to the rotor alone on the same mesh, which
+  gives 94 to 98 Pa. What stands behind the diffuser moves the result by 29 Pa, so **this is no validation of the pressure rise**.
+
 **2. NASA Low-Speed Axial Compressor (LSAC)**: not runnable. Wasserbauer, Weaver, Senyitko, NASA TM-4635 (1995), NTRS
 19950016775, READ (summary, facility, Table I: 61 m/s tip speed, 980 rpm, 39 rotor blades, tip radius 61.0 cm, hub
 48.8 cm, tip clearance 0.17 cm, pressure ratio 1.042). No blade coordinates, no profile family and no performance map

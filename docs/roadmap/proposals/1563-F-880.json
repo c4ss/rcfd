@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1563",
+  "item": "F-880",
+  "base": "0000000000000000000000000000000000000000",
+  "status": "partial",
+  "note": "ADR 1563, 2026-12-26, partial: mesh.fan.rear_z with rear_radius, shaft_radius, n_rear and n_shaft (additive, off by default) puts the hub end, shaft, duct and diffuser of the published rig behind any fan passage. FAN-01 meets the gates for the first time: 58.0 degrees, skewness 1.75, aspect ratio 121. Design point on 128424 cells: pressure rise 99.74 Pa, a sample that swings between 93.8 and 105.5, against 126.46 with band 29.75; power 362.2 W against 333.30 with band 32.98; casing 108.1 Pa against 113.90 with band 22.34. Change against the rotor alone on the same mesh +5.5 Pa, +9.8 Pa with 40 cells to the seam; against ADR 0762 +25.7 Pa, of which about 20 come from mesh and scheme and not from the outlet.",
+  "gap": "The rig does not settle on the first mesh and leaves its solution twice on the finer one (357446 cells), so the change has no mesh study: three times its difference between two meshes is 13.1 Pa against a change of 5.5. With 0.3 m of pipe behind the diffuser the pressure rise reads 29.4 Pa higher, as much as the band: the room behind the diffuser has to be in the domain.",
+  "follow_ups": [
+    {
+      "title": "FAN-01 with the room behind the diffuser in the domain",
+      "deps": [
+        "F-880"
+      ],
+      "key": "room",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The domain of the FAN-01 passage goes on behind the diffuser into a room wide and long enough that a room twice as large changes the pressure rise by no more than a registered share of the band; the design point settles on two meshes, or is averaged in time with the uncertainty of the mean stated; the pressure rise from chamber to room is set against the band of F-870. A miss is recorded as a miss."
+    },
+    {
+      "title": "FAN-01 rotor alone: the 20 to 24 Pa between the old mesh and one within the gates, split into mesh and scheme",
+      "deps": [
+        "F-880"
+      ],
+      "key": "rotor-alone",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The change of the pressure rise from the passage of ADR 0762 to that of ADR 1563 is split into the share of the mesh and the share of the convection scheme by the two missing combinations, each settled or recorded as not settled, and the page of FAN-01 states which of the earlier numbers rest on the old mesh."
+    }
+  ]
+}

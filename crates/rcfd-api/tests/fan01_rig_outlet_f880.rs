@@ -747,14 +747,17 @@ fn tell_the_answers() {
         _ => "B-M1",
     };
     println!("B on M1 is {rig_m1}");
-    if let Some(b) = get("B-M2p") {
+    // point 4: a run on M2 that has not settled gives no number, and M1 stands in for it
+    let fine = get("B-M2p").filter(|v| v["settled"] == true);
+    let on = if fine.is_some() { "B-M2p" } else { rig_m1 };
+    if let Some(b) = get(on) {
         for (i, (id, key)) in [("P1", "rise"), ("P2", "power"), ("P3", "casing")]
             .into_iter()
             .enumerate()
         {
             let off = of(&b, key) - MEASURED[i];
             println!(
-                "{id} B-M2p: {key} {:.3} against {} , distance {off:.3}, band {}, met {}",
+                "{id} {on}: {key} {:.3} against {} , distance {off:.3}, band {}, met {}",
                 of(&b, key),
                 MEASURED[i],
                 BANDS[i],
@@ -762,7 +765,7 @@ fn tell_the_answers() {
             );
         }
         println!(
-            "P4 B-M2p less the passage of ADR 0762: {:.3} Pa",
+            "P4 {on} less the passage of ADR 0762: {:.3} Pa",
             of(&b, "rise") - OLD_RISE
         );
     }
@@ -770,7 +773,7 @@ fn tell_the_answers() {
     let (m1, m1y, m2) = (
         change(rig_m1, "A-M1"),
         change("B-M1yp", "A-M1yp"),
-        change("B-M2p", "A-M2"),
+        fine.as_ref().and(change("B-M2p", "A-M2")),
     );
     println!("P4 B less A on M1, M1y, M2: {m1:.3?} {m1y:.3?} {m2:.3?} Pa");
     if let (Some(a), Some(y), Some(b)) = (m1, m1y, m2) {
