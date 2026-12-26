@@ -95,6 +95,8 @@ fn trial() {
             ..s
         };
     }
+    s.cells.0 = var("T_NT", s.cells.0 as f64) as usize;
+    let steps = var("T_N", 64.0);
     if var("T_UP", 0.0) > 0.0 {
         s.convection = ConvScheme::Upwind;
     }
@@ -138,7 +140,7 @@ fn trial() {
     }
     b.checkpoint().unwrap();
     let pitch = b.pitch();
-    let dt = 2.0 * PI * b.chord().0 / (var("T_K", 0.5) * 64.0);
+    let dt = 2.0 * PI * b.chord().0 / (var("T_K", 0.5) * steps);
     let mut runs = Vec::new();
     for outer in [outer, 2 * outer] {
         b.restore().unwrap();
@@ -146,7 +148,7 @@ fn trial() {
         let start = Instant::now();
         let mut out = Vec::new();
         for i in 1..=24 {
-            let q = s.alpha0 * (2.0 * PI * i as f64 / 64.0).sin();
+            let q = s.alpha0 * (2.0 * PI * i as f64 / steps).sin();
             let d: Vec<Vec3> = pitch.iter().map(|x| vec3::scale(*x, q)).collect();
             match b.advance(dt, &d) {
                 Ok(f) => out.push(f),
