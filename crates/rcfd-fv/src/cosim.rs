@@ -22,7 +22,8 @@
 //! the same on both meshes. The fixed-point map has the slopes `-lambda_j/2`, `lambda_j` the added-mass to structural-mass
 //! ratios of the coupled modes, so the unrelaxed iteration diverges when the largest exceeds 2 (ADR 0250 D5, ADR 0256 C1).
 //!
-//! [`FlowWall`] is the fluid participant of this repository (the moving-mesh PISO/PIMPLE step); [`SprungWall`] is a mock
+//! [`FlowWall`] is the fluid participant of this repository (the moving-mesh PISO/PIMPLE step), [`RotorWall`] the one
+//! whose wall is on a turning rotor zone; [`SprungWall`] is a mock
 //! structural participant (lumped nodes on springs).
 
 use crate::ale::{move_mesh, set_follow_conditions};
@@ -38,7 +39,9 @@ use rcfd_mesh::Mesh;
 use std::sync::Arc;
 
 mod mapping;
+mod rotor_wall;
 pub use mapping::{interface_rows, MapMethod, MapReport, MapSettings, Rows, Unmapped};
+pub use rotor_wall::RotorWall;
 
 /// What every participant of a coupled step answers.
 pub trait Participant {

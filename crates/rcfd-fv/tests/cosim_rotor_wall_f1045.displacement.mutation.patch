@@ -1,0 +1,19 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test cosim_rotor_wall_f1045 m_resultants_and_wall_points_while_the_zone_turns
+diff --git a/crates/rcfd-fv/src/cosim/rotor_wall.rs b/crates/rcfd-fv/src/cosim/rotor_wall.rs
+index d41f0c4bc..ad84ea7d2 100644
+--- a/crates/rcfd-fv/src/cosim/rotor_wall.rs
++++ b/crates/rcfd-fv/src/cosim/rotor_wall.rs
+@@ -176,8 +176,12 @@ impl Fluid for RotorWall {
+             .map(|x| key(*x))
+             .zip(displacements.iter().copied())
+             .collect();
+-        self.join.set_displacement(Box::new(move |x, _| at[&key(x)]));
+         let pose = self.motion.trial(self.flow.time, dt, FluidLoad::default())?;
++        // the displacement is taken in space components
++        let angle = pose.turn.map_or(0.0, |t| t.angle);
++        let back = rotation_matrix(self.join.reference().axis(), -angle);
++        self.join
++            .set_displacement(Box::new(move |x, _| mat_vec(&back, at[&key(x)])));
+         let data = self.join.step_data(&mut self.flow, &pose, dt)?;
+         self.wall_dpdn = match &data {
+             StepData::Sliding(_, dpdn) | StepData::Moved { walls: dpdn, .. } => dpdn.clone(),
