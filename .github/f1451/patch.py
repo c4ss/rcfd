@@ -8,7 +8,7 @@ def edit(name,changes):
         assert t.count(old)==n,(name,old,t.count(old)); t=t.replace(old,new)
     open(p,'w',encoding='utf-8',newline='').write(t)
 TOL='"tolerance_u": 1e-9, "tolerance_p": 1e-9'
-KEY='"tolerance_u": 1e-15, "tolerance_p": 1e-15'+('' if nokey else ', "simplec_boundary_compensation": true')
+KEY='"tolerance_u": 1e-14, "tolerance_p": 1e-14'+('' if nokey else ', "simplec_boundary_compensation": true')
 S='"max_iterations": 100_000, '
 key=lambda n=1:(S+TOL,S+KEY,n)
 settle=[('largest(&residuals[n - WINDOW..]) <= 1e-4','largest(&residuals[n - WINDOW..]) <= 1e-7',1),
