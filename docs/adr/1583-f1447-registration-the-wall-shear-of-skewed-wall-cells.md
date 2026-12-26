@@ -72,3 +72,12 @@ Tests that pin the schema or the inventory were read first: `sliding_deforming_c
 **Decision rule.** Done when every row with a limit holds. A miss of T1, T2, O1, B1 or B2 leaves the item todo; any other miss makes it partial.
 
 **Not covered.** The wall functions' speed; heat and scalars at skewed walls (their operators have the same term with a corrector, the reported heat flow was not looked at); the wall pressure; overset meshes; validation. The fan case is laminar and predicts no fan.
+
+## Amendment 1 (2026-12-26, after the first run, before the second)
+
+First run 51915971050. Every row with a limit was met on Windows and Linux, except two:
+
+- **T2, body load and report, 0.20 on Windows and Linux.** The test did not run what is registered. It turned W about an oblique axis; the row says "what `wall_tilt` is exact for". W is one cell deep, and `wall_tilt` has no component in a direction without neighbours (its documentation, ADR 1313), so on W it is exact for a rotation about `z` only. The load with point velocities, which has no such limit, was exact (1e-15). The test now turns about `z` for the two that use `wall_tilt` and keeps the oblique axis for the points. Limit unchanged.
+- **S1, `coupled`.** The solver goes to 1e78 m/s on W **without** the option too, so this set-up says nothing about it. `simplec`, `pimple` and the fractional step met the row with 2e-4 to 4e-4. Before the row is run again: a diagnosis without limits on a scratch branch, of the coupled solver without the option on W, on W with two rows and on a flat box, with relaxation 0.9 and 1 and the linear tolerance 1e-3 and 1e-10. S1 for `coupled` is then run where the solver converges without the option, with the same limit; if it converges nowhere, the row is a miss.
+
+The fan with 1 corrector did not end within the two hours of the job (356 iterations are enough with 0). The record now stops at 1500 iterations, takes `simplec_non_orthogonal_compensation = true` with the corrector, and prints the loads at 1000 and at 1500, so that it shows whether they stand still.

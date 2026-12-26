@@ -162,25 +162,27 @@ fn t1_a_linear_velocity_has_the_exact_traction() {
 #[test]
 fn t2_with_the_walls_own_velocity() {
     let g = wedge();
-    let spin = [0.4, -0.7, 1.9];
+    // `wall_tilt` has no component along z, where this mesh is one cell deep; the points of the wall have
+    let (about_z, oblique) = ([0.0, 0.0, 1.9], [0.4, -0.7, 1.9]);
     for wall in ["ymin", "ymax"] {
         let first = g.mesh.patch(wall).unwrap().faces().start;
         let (n, x0) = (g.normal(first), g.mesh.face_centres()[first]);
         let along = vec3::unit([n[1], -n[0], 0.6]);
-        let velocity = |x: Vec3| {
+        let velocity = |spin: Vec3, x: Vec3| {
             let shear = vec3::scale(along, 2.3 * vec3::dot(vec3::sub(x, x0), n));
             vec3::add(vec3::cross(spin, x), shear)
         };
         // the rotation has no strain rate
         let shear = [0, 1, 2].map(|i| [0, 1, 2].map(|j| 2.3 * along[i] * n[j]));
         let want = exact(&g, wall, &shear);
-        let u = field(&g, velocity);
+        let u = field(&g, |x| velocity(oblique, x));
         let p = ScalarField::uniform("p", &g, 0.0);
         let patch = [wall.to_string()];
-        let points: Vec<Vec3> = g.mesh.points().iter().map(|x| velocity(*x)).collect();
+        let points: Vec<Vec3> = g.mesh.points().iter().map(|x| velocity(oblique, *x)).collect();
         let loads = patch_face_forces_offset(&g, &u, &p, RHO, NU, &patch, None, Some(&points)).unwrap();
         check(&format!("T2 {wall}, points"), apart(&loads, &want), 1e-10);
 
+        let u = field(&g, |x| velocity(about_z, x));
         let total = resultant(&g, wall, &want);
         let load = WallLoad {
             rho: RHO,

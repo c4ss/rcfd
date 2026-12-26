@@ -456,41 +456,53 @@ fn seen_from(g: &FvGeometry, u: &VectorField, speed: f64) -> VectorField {
 #[test]
 #[ignore = "record: the fan passage of cases/axial_fan_sector, three steady runs (ADR 1583 F)"]
 fn f_the_fan_passage_record() {
-    let nu = 0.02;
-    for (correctors, offset) in [(0, false), (0, true), (1, false)] {
+    for (correctors, offset, ends) in [(0, false, [1500, 0]), (0, true, [1500, 0]), (1, false, [1000, 500])] {
+        let corrector = "non_orthogonal_correctors = 1\nsimplec_non_orthogonal_compensation = true\n";
         let keys = format!(
-            "[solver]\nnon_orthogonal_correctors = {correctors}\n{}",
+            "[solver]\n{}{}",
+            if correctors == 1 { corrector } else { "" },
             if offset { KEY } else { "" }
         );
         let mut s = Simulation::new(&case_from(&FAN.replace("[solver]\n", &keys))).unwrap_or_else(|e| panic!("{e:?}"));
-        let n = s.run(20_000);
-        assert!(s.failure().is_none(), "{:?}", s.failure());
-        let (g, pf) = (&s.geom, s.pressure_face_values());
-        println!("F: {correctors} correctors, momentum with the option {offset}: {n} iterations");
-        let load = |u: &VectorField, patch: &str, corrected: bool| -> [Vec3; 2] {
-            let (f, m) = if corrected {
-                wall_force_and_moment_offset(g, patch, u, &pf, nu, None, 1.0, [0.0; 3], false)
-            } else {
-                wall_force_and_moment(g, patch, u, &pf, nu, 1.0, [0.0; 3])
-            }
-            .unwrap();
-            [f.total(), m]
-        };
-        let [frame, laboratory] = [0.0, FAN_SPEED].map(|w| seen_from(g, s.velocity(), w));
-        for patch in ["blade", "hub", "shroud"] {
-            let show = |what: &str, [f, m]: [Vec3; 2]| {
-                println!("F {patch}, {what}: torque {:.6e}, axial force {:.6e}", m[2], f[2])
-            };
-            show("frame, old", load(s.velocity(), patch, false));
-            show("frame, corrected", load(s.velocity(), patch, true));
-            show("laboratory, old", load(&laboratory, patch, false));
-            show("laboratory, corrected", load(&laboratory, patch, true));
-            let (a, b) = (load(&laboratory, patch, true), load(&frame, patch, true));
-            let gap = (0..2)
-                .map(|i| vec3::norm(vec3::sub(a[i], b[i])) / vec3::norm(b[i]))
-                .fold(0.0, f64::max);
-            println!("F1 {patch}: {gap:.3e}");
-            assert!(gap <= 1e-8, "F1 {patch}: {gap:e}");
+        for more in ends.into_iter().filter(|n| *n > 0) {
+            let n = s.run(more);
+            assert!(s.failure().is_none(), "{:?}", s.failure());
+            fan_loads(
+                &s,
+                &format!("{correctors} correctors, momentum with the option {offset}, {n} more iterations"),
+            );
         }
+    }
+}
+
+/// The loads of the fan's walls from the solved flow `s`, and check F1.
+fn fan_loads(s: &Simulation, what: &str) {
+    let nu = 0.02;
+    let (g, pf) = (&s.geom, s.pressure_face_values());
+    println!("F: {what}");
+    let load = |u: &VectorField, patch: &str, corrected: bool| -> [Vec3; 2] {
+        let (f, m) = if corrected {
+            wall_force_and_moment_offset(g, patch, u, &pf, nu, None, 1.0, [0.0; 3], false)
+        } else {
+            wall_force_and_moment(g, patch, u, &pf, nu, 1.0, [0.0; 3])
+        }
+        .unwrap();
+        [f.total(), m]
+    };
+    let [frame, laboratory] = [0.0, FAN_SPEED].map(|w| seen_from(g, s.velocity(), w));
+    for patch in ["blade", "hub", "shroud"] {
+        let show = |what: &str, [f, m]: [Vec3; 2]| {
+            println!("F {patch}, {what}: torque {:.6e}, axial force {:.6e}", m[2], f[2])
+        };
+        show("frame, old", load(s.velocity(), patch, false));
+        show("frame, corrected", load(s.velocity(), patch, true));
+        show("laboratory, old", load(&laboratory, patch, false));
+        show("laboratory, corrected", load(&laboratory, patch, true));
+        let (a, b) = (load(&laboratory, patch, true), load(&frame, patch, true));
+        let gap = (0..2)
+            .map(|i| vec3::norm(vec3::sub(a[i], b[i])) / vec3::norm(b[i]))
+            .fold(0.0, f64::max);
+        println!("F1 {patch}: {gap:.3e}");
+        assert!(gap <= 1e-8, "F1 {patch}: {gap:e}");
     }
 }
