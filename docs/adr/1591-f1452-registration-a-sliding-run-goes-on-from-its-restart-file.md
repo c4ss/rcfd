@@ -176,7 +176,7 @@ The maintainer has approved the three lines (list of 2026-12-26, point 18). Rows
 
 **The claim of addendum 1 is too wide.** The rotating disc of ADR 1589 (the pull request of F-1450) does not go on with equal bits. Hosted run 52000664803 on ubuntu-24.04, one machine, one program: the disc on its mesh L1 (3252 cells), 30 steps from the start against 15 and 15 with a restart, differs from the first step after the restart on. Relative there: moment of the disc 3e-16, least y+ 1e-14, pressure residual 4e-12. Mesh L3 differs too. A repeated run, one thread against all, and L1 on another machine give equal bits, so the restart is at fault.
 
-**Cause, read from the code and not yet shown by a run:** `sliding.wall_velocity` holds the velocity of the turning rotor walls and of the radial inlet, but not that of the walls in `mesh.sliding.resting_walls` (ADR 1571). A step sets that one anew too: its tangential part is 0 and its normal part is the mesh flux over the area, here about 1e-16. After loading it was exactly 0, and the next step reads it as the old wall velocity in the pressure gradient on the wall. No row of R3 had this key.
+**Cause, read from the code and not yet shown by a run:** `sliding.wall_velocity` holds the velocity of the turning rotor walls and of the radial inlet, but not that of the walls in `mesh.sliding.resting_walls` (ADR 1571, section "The key"). A step sets that one anew too: its tangential part is 0 and its normal part is the mesh flux over the area, here about 1e-16. After loading it was exactly 0, and the next step reads it as the old wall velocity in the pressure gradient on the wall. No row of R3 had this key.
 
 **Repair:** `sliding.wall_velocity` holds these walls as well. The section keeps its name. A file without these values is refused only when the case has `resting_walls`, by an error that names the key; the section of every other case is as before, so such files still load. No released version wrote a sliding file.
 
@@ -209,3 +209,21 @@ If X1a misses, there is a further cause, and the case with `resting_walls` is no
 All other conditions (stator walls, fixed velocities, k on the walls, k and omega at an inlet) are set when the case is built, and no step changes them. `mesh.sliding.pressure.turning_walls` is by this reading continued with equal bits, but no row shows it, so it is not claimed.
 
 **E2 gets one more file:** a case with `resting_walls` and a file whose `sliding.wall_velocity` lacks these walls: an error that names the key, and the simulation unchanged.
+
+## Addendum 3 (2026-12-26): results of amendment 3
+
+Hosted run 52002708051, the code of commit 96d957dab; ubuntu-24.04 (AMD EPYC 9V45) and Windows.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R3, resting walls | equal bits | all eight combinations, stops after 1 and 13 of 20 steps, on both systems | yes |
+| X1a | equal files, equal bits | L1, 30 steps against 15 and 15, and L3, 10 against 5 and 5: restart files equal, no step differs (ubuntu-24.04) | yes |
+| V-d | caught | without the repair all eight combinations fail, the wall velocity right after loading first (ubuntu-24.04) | yes |
+| E2, the file without these walls | an error that names the key | as asked, in the test and for the disc's old file of F-1450 | yes |
+| R1 to R3, R5, E1, E2, N1 | as before | all met again, on both systems | yes |
+
+**The cause is confirmed:** with the repair the disc goes on with equal bits. The claim of equal bits holds for the options that have a row in the table of amendment 3. It is **not** made for `mesh.sliding.pressure.turning_walls`, which has no row. R4 was not run again; the hosted checks of the pull request run it.
+
+**What let the fault through:** the table of the registration listed "velocity on the rotor walls" from one list of the code, and the walls at rest are in another. D4 claimed "resting walls", and its row tried `rotor_walls = "rest"` only.
+
+Hosted time of the search and the repair: 0.5 job hours, 1.4 in all.

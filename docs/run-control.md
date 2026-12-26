@@ -322,12 +322,14 @@ transient phase the stopping iteration is not guaranteed to be identical.
 
 (F-1452, [ADR 1591](adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md).) The options and the file are those of every other run: `--checkpoint`, `--checkpoint-every`,
 `--continue-from`, `--restart-from`. The file also holds the angle of the rotor and what the next step reads from the last one (the
-velocity of the rotor walls, and with BDF2 the volumes, the mesh flux and the flux defects of the last step), in sections `sliding.*`.
+velocity of the rotor walls, those at rest too, and with BDF2 the volumes, the mesh flux and the flux defects of the last step), in sections `sliding.*`.
 The continued run builds the joined mesh again at that angle, compares it with the mesh in the file and goes on with the bits of the
 uninterrupted run. It works for the full annulus and the sector, from a generator or a named pair, `piso` and `pimple`, Euler and BDF2.
 
 - No file, with a `warning` that gives the reason, and an error for `--continue-from`: a rotor driven by a motion
   (`mesh.sliding.motion`), the planar slider, rotor walls that deform, a run whose last step diverged.
+- The equal bits are checked with the options of `[mesh.sliding]` in the table of the record, amendment 3, `resting_walls` among them,
+  and not with `mesh.sliding.pressure.turning_walls`.
 - A file continues the same case only. Another mesh, another `angular_velocity` and a case without `[mesh.sliding]` are errors; nothing
   is transferred to another mesh. Reports, `dt` and the end time may change.
 - A transient file of a run at rest does not start a sliding run. A steady file of the frozen join does, at angle 0, as before.
