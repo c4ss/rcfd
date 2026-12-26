@@ -24,7 +24,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`, and `resting_walls` for walls at rest in the turning block, F-1049, ADR 1571) on
   `mesh.generator = "annulus_3d_cylindrical_interface"` runs it from a case file (see docs/case-schema.md); constant-property
-  piso / pimple, laminar or with k-omega SST, with Euler or BDF2 (below), no expression boundary values, no restart. A non-axisymmetric flow
+  piso / pimple, laminar or with k-omega SST, with Euler or BDF2 (below), no expression boundary values; at a constant speed it can be stopped and
+  continued ([run control](run-control.md#a-run-on-a-sliding-mesh), F-1452, ADR 1591). A non-axisymmetric flow
   through the turning rotor (an m = 2 vortical field with every wall at rest) checks the rotor mesh flux: the sliding run
   against the static join, after whole rotor pitches, cell for cell. On a step where rotor and stator nodes coincide the
   interface drops its zero-area overlaps and its graph falls into parts; since F-710 (ADR 0638) the GCL closure and the

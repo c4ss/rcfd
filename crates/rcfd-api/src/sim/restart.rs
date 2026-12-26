@@ -12,8 +12,11 @@
 //! What the next iteration or step reads from the last one beside the fields (`Lagged`, F-1317, ADR 1395) is in sections of its
 //! own, written only when the case reads it. An older rcfd ignores them; a file without them is continued with a warning. The
 //! state of a further equation (`Simulation::not_held`) is not in the file: `meta.not_held` names it, and it starts anew.
+//!
+//! A run on a sliding mesh adds the sections `sliding.*` (the module `sliding`, F-1452, ADR 1591).
 
 mod same_mesh;
+mod sliding;
 
 use super::{Engine, Simulation};
 use crate::case::Case;
@@ -202,17 +205,22 @@ impl Simulation {
             && self.catalogue.is_none()
             && self.udfs.is_empty()
             && self.particles.is_none()
-            // F-303, ADR 0637 D5: the mesh of a sliding run is not that of the case
-            && self.sliding.is_none()
+            // F-1452, ADR 1591: a turning pair at constant speed has its state in the file
+            && self.sliding_refusal().is_none()
             // F-1071, ADR 1259: nor does a restart file hold the state of a motion that turns a frame
             && !self.sources.as_ref().is_some_and(|x| x.has_varying_frame())
             // F-312, ADR 1163 D5: nor is that of an overset run
             && self.overset.is_none()
     }
 
-    /// Why a laminar run that the engine could restart writes no file (ADR 1395 D1), and whether it wrote one before that ADR.
+    /// Why a run on a sliding mesh (ADR 1591), or a laminar run that the engine could restart (ADR 1395 D1), writes no file, and
+    /// whether it wrote one before ADR 1395.
     /// `None` for a run that writes one and for every other run.
     pub fn restart_refusal(&self) -> Option<(String, bool)> {
+        // F-1452, ADR 1591: laminar or with a turbulence model
+        if let Some(why) = self.sliding_refusal() {
+            return Some((why.into(), false));
+        }
         let steady = matches!(self.engine, Engine::Steady(_));
         if self.turb.is_some() || !(steady || self.transient_flow_restartable()) {
             return None;
@@ -538,12 +546,15 @@ impl Simulation {
         if let Some((_, what)) = more.iter().find(|m| m.0) {
             return refused(format!("it would lack the state of {what}"));
         }
+        if let Some(why) = self.sliding_refusal() {
+            return refused(why.into());
+        }
         match &self.engine {
             Engine::Steady(_) => Ok(state),
             Engine::Transient(_) if self.transient_flow_restartable() => Ok(state),
             Engine::Transient(_) => refused(
                 "a transient one holds no energy, scalars, statistics, rheology, catalogue boundary conditions, user \
-                 functions, particles, fractional step, sliding or overset mesh, nor a motion that turns a frame"
+                 functions, particles, fractional step or overset mesh, nor a motion that turns a frame"
                     .into(),
             ),
             _ => refused("it is written by simple, simplec, piso and pimple only".into()),
@@ -553,7 +564,8 @@ impl Simulation {
     /// Whether [`save_restart`](Self::save_restart) works for this run: steady SIMPLE/SIMPLEC without
     /// a turbulence model (as [`supports_checkpoint`](Self::supports_checkpoint)), or a transient
     /// laminar constant-density PISO/PIMPLE run without energy, scalars, statistics, rheology,
-    /// catalogue boundary conditions, user functions or conjugate heat transfer; and the same runs with a
+    /// catalogue boundary conditions, user functions or conjugate heat transfer, also on a sliding mesh that turns at a constant
+    /// speed (ADR 1591); and the same runs with a
     /// two-equation turbulence model (ADR 1383 D4).
     pub fn supports_restart(&self) -> bool {
         match &self.turb {
@@ -644,6 +656,7 @@ impl Simulation {
             }
             c.put_f64s("turb.change", &[t.change]);
         }
+        self.put_sliding(&mut c, &mut meta)?;
         self.put_lagged(&mut c, &mut meta);
         c.put("meta", meta.to_string().into_bytes());
         c.put("mesh", mesh_to_bytes(&self.geom.mesh));
@@ -660,7 +673,11 @@ impl Simulation {
     pub fn load_restart(&mut self, path: &Path) -> Result<()> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
-        if self.check_turbulence(&meta)? {
+        let turbulent = self.check_turbulence(&meta)?;
+        if self.meets_sliding(&meta) {
+            return self.load_sliding(&c, &meta).map(|_| ());
+        }
+        if turbulent {
             return self.load_turbulent(&c, &meta);
         }
         match meta["engine"].as_str().unwrap_or("steady") {
@@ -849,6 +866,16 @@ impl Simulation {
         let meta = meta_of(&c)?;
         let file_engine = meta["engine"].as_str().unwrap_or("steady").to_string();
         let turbulent = self.check_turbulence(&meta)?;
+        // F-1452, ADR 1591 D6: an exact continuation or nothing
+        if matches!(self.engine, Engine::Transient(_)) && self.meets_sliding(&meta) {
+            let rounding = self.load_sliding(&c, &meta)?;
+            let mut report = json!({"restart": "exact", "engine": "transient", "cells": self.geom.n_cells()});
+            if let Some(d) = rounding {
+                report["mesh_rounding"] = json!(d);
+            }
+            self.note_settings(&meta, &mut report);
+            return Ok(report);
+        }
         let (same_mesh, rounding) = match self.mesh_of_file(&c, &meta) {
             MeshOfFile::Same => (true, None),
             MeshOfFile::Rounding(d) => (true, Some(d)),

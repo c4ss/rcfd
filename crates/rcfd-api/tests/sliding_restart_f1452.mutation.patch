@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test sliding_restart_f1452 r1_r2_sector_laminar
+diff --git a/crates/rcfd-fv/src/pimple/sliding_bdf2.rs b/crates/rcfd-fv/src/pimple/sliding_bdf2.rs
+index 7c690bfcf..94bfaeca5 100644
+--- a/crates/rcfd-fv/src/pimple/sliding_bdf2.rs
++++ b/crates/rcfd-fv/src/pimple/sliding_bdf2.rs
+@@ -176,7 +176,7 @@ impl SlidingHistory {
+         let level = Level {
+             step_no: step[0] as usize,
+             dt: step[1],
+-            vol: get("vol", g.n_cells())?.to_vec(),
++            vol: get("vol", g.n_cells()).map(|_| g.mesh.cell_volumes().to_vec())?,
+             mesh_flux: get("mesh_flux", g.mesh.n_faces())?.to_vec(),
+             defect: get("defect", g.n_internal)?.to_vec(),
+             wall: wall.chunks_exact(3).map(|v| [v[0], v[1], v[2]]).collect(),

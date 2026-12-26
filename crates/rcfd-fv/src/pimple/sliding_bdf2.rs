@@ -24,6 +24,7 @@
 use super::{PimpleSolver, StepInfo};
 use crate::field::VectorField;
 use crate::geometry::FvGeometry;
+use crate::motion_mesh::restart::{array, find};
 use crate::sliding::{self, PartCoupling, SlidingStep};
 use crate::sliding_defect::InterfaceDefect;
 use crate::sliding_periodic::{self, PeriodicSlidingStep, Reimage};
@@ -129,6 +130,65 @@ impl SlidingHistory {
         if self.pending.is_some() {
             self.last = self.pending.take();
         }
+    }
+
+    /// The step before as named arrays for a restart file (F-1452, ADR 1591); nothing without one.
+    pub(crate) fn put_state(&self, out: &mut Vec<(String, Vec<f64>)>) {
+        let Some(l) = &self.last else { return };
+        for (name, v) in [
+            ("step", vec![l.step_no as f64, l.dt]),
+            ("vol", l.vol.clone()),
+            ("mesh_flux", l.mesh_flux.clone()),
+            ("defect", l.defect.clone()),
+            ("wall", l.wall.iter().flatten().copied().collect()),
+            ("interface", l.interface.clone()),
+        ] {
+            out.push((format!("last.{name}"), v));
+        }
+    }
+
+    /// The history of the arrays of [`put_state`](Self::put_state) on the mesh of `g`, whose interface has `listed` faces and wrap
+    /// pairs; empty when the state is of an Euler run or of another step than `step_no`, as a step would take it.
+    pub(crate) fn from_state(
+        state: &[(String, Vec<f64>)],
+        g: &FvGeometry,
+        listed: usize,
+        step_no: usize,
+    ) -> Result<Self, String> {
+        if !state.iter().any(|x| x.0.starts_with("last.")) {
+            return Ok(Self::new());
+        }
+        let get = |name: &str, len: usize| array(state, &format!("last.{name}"), len);
+        let step = get("step", 2)?;
+        // the wall values lie on the mesh of the step's start, whose wrap patches, the last ones, may have another size
+        let wall = find(state, "last.wall").ok_or("the state of the sliding mesh has no 'last.wall'")?;
+        let fixed: usize = (g.mesh.patches().iter())
+            .filter(|p| !sliding_periodic::PeriodicSlidingStep::wrap_patches().contains(&p.name.as_str()))
+            .map(|p| p.size)
+            .sum();
+        if wall.len() % 3 != 0 || wall.len() < 3 * fixed {
+            return Err(format!(
+                "the sliding mesh's 'last.wall' has {} values, not {} or more",
+                wall.len(),
+                3 * fixed
+            ));
+        }
+        let level = Level {
+            step_no: step[0] as usize,
+            dt: step[1],
+            vol: get("vol", g.n_cells())?.to_vec(),
+            mesh_flux: get("mesh_flux", g.mesh.n_faces())?.to_vec(),
+            defect: get("defect", g.n_internal)?.to_vec(),
+            wall: wall.chunks_exact(3).map(|v| [v[0], v[1], v[2]]).collect(),
+            interface: match find(state, "last.interface") {
+                Some([]) => Vec::new(),
+                _ => get("interface", listed)?.to_vec(),
+            },
+        };
+        Ok(SlidingHistory {
+            last: Some(level).filter(|l| l.step_no == step_no),
+            pending: None,
+        })
     }
 
     /// Keeps the oldest flux and its defect on every face of a step whose data kept theirs
