@@ -101,3 +101,18 @@ Compressibility, turbulence, thick or cambered sections, large amplitudes, stall
 ## Open questions for the maintainer
 
 None before the work.
+
+## Amendment 1 (2026-12-26, before the first registered flow run)
+
+Trial runs by D7: hosted runs 51888241203, 51888735887, 51889103327 and 51889579863, Linux, 16 minutes together. They printed stability, residuals, times and differences between iteration counts, and no force or moment. In 51888735887 the name filter also started F1; it diverged in its first step and gave no number.
+
+- The first step of the stream over the section at rest needs a small step: 40 steps of 0.02, then the base run at 0.2. With 0.2 from the start it diverges.
+- Two pressure correctors, no relaxation, consistent correctors; stable up to a Courant number of 357. The central part of the convection stays the deferred correction (the default). In the matrix (`central_implicit`) the base run diverged at step 21, with 10 outer iterations; not followed up.
+- **Outer iterations: 20, and 40 at `k = 0.2`.** From 10 to 20 the force changes by at most 0.7 percent of its unsteady part at `k = 1` after the first three steps, but by 3 to 9 percent at `k = 0.2`, whose step is five times as long. So I1 is made at `k = 0.2` too, with the same limit; V4 uses 40.
+- F1: 20 outer iterations, base tolerance 1e-3 (the coarse mesh does not come below 1.5e-4).
+- Mesh, first cell, Reynolds number, amplitude and every limit stay as registered. The base run settles at `Re = 4e4`.
+- Of the twelve settings of 51889103327 ten stopped before any flow, because the test read the hosted machine's own variable `CI`. They say nothing about those settings.
+
+T1 to T3 are met (51888735887). In the run before it (51888241203) T1, T2 and T3 missed: `K1` was written with the inverse of a root. The limits found it before any flow run.
+
+Estimate of the job time: 5 hours on Linux for the records, 1 hour for F1 and the mutation on both systems.

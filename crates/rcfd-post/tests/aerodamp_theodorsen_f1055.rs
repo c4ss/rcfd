@@ -171,8 +171,6 @@ struct Setup {
     reynolds: f64,
     alpha0: f64,
     n_outer: usize,
-    n_correctors: usize,
-    alpha_u: f64,
     scheme: TimeScheme,
     base: BaseSettings,
     cycles: usize,
@@ -187,8 +185,6 @@ const RECORD: Setup = Setup {
     reynolds: 4e4,
     alpha0: 0.5 * PI / 180.0,
     n_outer: 20,
-    n_correctors: 2,
-    alpha_u: 1.0,
     scheme: TimeScheme::Bdf2,
     base: BaseSettings {
         dt: 0.2,
@@ -285,10 +281,7 @@ impl Section {
         .unwrap();
         let mut set = PimpleSettings::piso(nu);
         set.convection = ConvScheme::Central;
-        set.central_implicit = true;
         set.n_outer = s.n_outer;
-        set.n_correctors = s.n_correctors;
-        set.alpha_u = s.alpha_u;
         set.consistent = ConsistentCorrectors {
             enabled: true,
             ..Default::default()
@@ -411,110 +404,6 @@ impl Fluid for Section {
     }
 }
 
-/// F-1055 trial runs (ADR 1576 D7): stability, iteration error and time only; no force is printed.
-#[test]
-#[ignore = "trial run of ADR 1576 D7"]
-fn trial() {
-    let var = |name: &str, default: f64| std::env::var(name).ok().map_or(default, |v| v.parse().unwrap());
-    let mut s = RECORD;
-    s.cells = (var("NT", 256.0) as usize, var("NR", 112.0) as usize);
-    s.reynolds = var("RE", s.reynolds);
-    s.first = var("FIRST", s.first);
-    s.alpha_u = var("AU", s.alpha_u);
-    s.n_correctors = var("CORR", 2.0) as usize;
-    s.base.dt = var("DTB", s.base.dt);
-    let base_steps = var("BASE", 100.0) as usize;
-    let outers = [var("OUTER", 10.0) as usize, 2 * var("OUTER", 10.0) as usize];
-    println!("trial {s:?}");
-    let mut section = Section::new(&s);
-    section.flow.settings.n_outer = outers[0];
-    section.flow.settings.alpha_p = var("AP", 1.0);
-    section.flow.settings.consistent.enabled = var("CONS", 1.0) > 0.0;
-    section.flow.settings.central_implicit = var("IMPL", 0.0) > 0.0;
-    section.flow.settings.amg_pressure = var("AMG", 1.0) > 0.0;
-    section.flow.settings.ddt_correction = var("DDT", 1.0) > 0.0;
-    let rest = vec![vec3::ZERO; section.ids.len()];
-    let norm = |a: &[Vec3], b: &[Vec3]| {
-        a.iter()
-            .zip(b)
-            .map(|(x, y)| vec3::norm(vec3::sub(*x, *y)).powi(2))
-            .sum::<f64>()
-            .sqrt()
-    };
-    let (mut before, start) = (section.forces().unwrap(), Instant::now());
-    for n in 1..=base_steps {
-        let dt = if n <= 40 { 0.02 } else { s.base.dt };
-        let now = match section.advance(dt, &rest) {
-            Ok(f) => f,
-            Err(e) => {
-                println!("base step {n}: STOPPED {e}");
-                return;
-            }
-        };
-        let i = *section.flow.history.last().unwrap();
-        if n % 20 == 0 || n < 5 {
-            println!(
-                "base {n}: change {:.2e} courant {:.1} res_u {:.2e} res_p {:.2e} cont {:.1e} p_iters {} {:.1} s",
-                norm(&now, &before) / norm(&now, &rest_like(&now)),
-                i.courant,
-                i.res_u,
-                i.res_p,
-                i.continuity,
-                i.p_iters,
-                start.elapsed().as_secs_f64()
-            );
-        }
-        before = now;
-    }
-    section.checkpoint().unwrap();
-    let k = var("K", 1.0);
-    let n = var("N", 64.0) as usize;
-    let steps = var("STEPS", 24.0) as usize;
-    let dt = 2.0 * PI * section.chord().0 / (k * n as f64);
-    let pitch = section.pitch();
-    let mut runs = Vec::new();
-    for outer in outers {
-        section.restore().unwrap();
-        section.flow.settings.n_outer = outer;
-        let start = Instant::now();
-        let mut out = Vec::new();
-        for i in 1..=steps {
-            let q = s.alpha0 * (2.0 * PI * i as f64 / n as f64).sin();
-            let d: Vec<Vec3> = pitch.iter().map(|x| vec3::scale(*x, q)).collect();
-            match section.advance(dt, &d) {
-                Ok(f) => out.push(f),
-                Err(e) => {
-                    println!("outer {outer} step {i}: STOPPED {e}");
-                    break;
-                }
-            }
-        }
-        let i = *section.flow.history.last().unwrap();
-        println!(
-            "outer {outer}: {} steps {:.1} s courant {:.1} res_u {:.2e} res_p {:.2e} p_iters {}",
-            out.len(),
-            start.elapsed().as_secs_f64(),
-            i.courant,
-            i.res_u,
-            i.res_p,
-            i.p_iters
-        );
-        runs.push(out);
-    }
-    // the unsteady part of the force against the difference of the two runs
-    for (i, (a, b)) in runs[0].iter().zip(&runs[1]).enumerate() {
-        println!(
-            "step {}: difference over unsteady part {:.2e}",
-            i + 1,
-            norm(a, b) / norm(b, &before)
-        );
-    }
-}
-
-fn rest_like(f: &[Vec3]) -> Vec<Vec3> {
-    vec![vec3::ZERO; f.len()]
-}
-
 /// One driven run: lift and moment per radian (`rho U^2 b`, `rho U^2 b^2`), `Xi`, and the two checks of the run itself.
 #[derive(Debug, Clone, Copy)]
 struct Run {
@@ -529,6 +418,11 @@ struct Run {
 fn based(s: &Setup) -> Section {
     let mut section = Section::new(s);
     let start = Instant::now();
+    // the start of the stream at the wall needs a small step (amendment 1)
+    let rest = vec![vec3::ZERO; section.ids.len()];
+    for _ in 0..40 {
+        section.advance(0.02, &rest).unwrap();
+    }
     let (steps, change) = converge_base(&mut section, &s.base).unwrap();
     println!(
         "base: {steps} steps, last change {change:.1e}, {:.0} s",
@@ -636,6 +530,17 @@ fn frequency(ch: &mut Checks, section: &mut Section, s: &Setup, k: f64) -> (Run,
     (a, e)
 }
 
+/// I1: twice the outer iterations against the run `a` at 64 steps.
+fn iterations(ch: &mut Checks, section: &mut Section, s: &Setup, k: f64, a: &Run) {
+    let s = Setup {
+        n_outer: 2 * s.n_outer,
+        ..s.clone()
+    };
+    let r = driven(section, &s, "I1 twice the outer iterations", k, 64, false);
+    let d = |x: C, y: C| abs(sub(div(x, y), ONE));
+    ch.at_most(&format!("I1 k={k}"), d(r.lift, a.lift).max(d(r.moment, a.moment)), 1e-2);
+}
+
 fn differs(id: &str, r: &Run, base: &Run) -> f64 {
     let d = |a: C, b: C| abs(sub(div(a, b), ONE));
     let v = [
@@ -654,11 +559,13 @@ fn differs(id: &str, r: &Run, base: &Run) -> f64 {
 #[ignore = "record of ADR 1576, hosted only"]
 fn record_k02() {
     let mut ch = Checks::default();
-    let mut section = based(&RECORD);
-    let (a, _) = frequency(&mut ch, &mut section, &RECORD, 0.2);
+    let slow = Setup { n_outer: 40, ..RECORD };
+    let mut section = based(&slow);
+    let (a, _) = frequency(&mut ch, &mut section, &slow, 0.2);
+    iterations(&mut ch, &mut section, &slow, 0.2, &a);
     let s = Setup {
-        radius: 0.5 * RECORD.radius,
-        ..RECORD
+        radius: 0.5 * slow.radius,
+        ..slow
     };
     let r = driven(&mut based(&s), &s, "V4 half the domain", 0.2, 64, false);
     differs("V4", &r, &a);
@@ -708,13 +615,7 @@ fn record_k10() {
     );
     println!("S1 ratio {got:.4?}, closed form {want:.4?}; Xi {:.4}", r.xi / e.xi);
     ch.at_most("S1", abs(sub(got, want)), 1e-2);
-    let s = Setup {
-        n_outer: 2 * RECORD.n_outer,
-        ..RECORD
-    };
-    let r = driven(&mut section, &s, "I1 twice the outer iterations", 1.0, 64, false);
-    let d = |x: C, y: C| abs(sub(div(x, y), ONE));
-    ch.at_most("I1", d(r.lift, a.lift).max(d(r.moment, a.moment)), 1e-2);
+    iterations(&mut ch, &mut section, &RECORD, 1.0, &a);
     ch.finish();
 }
 
@@ -759,6 +660,10 @@ fn f1_a_short_coarse_run_is_near_the_closed_form() {
         cells: (128, 48),
         radius: 40.0,
         cycles: 3,
+        base: BaseSettings {
+            tolerance: 1e-3,
+            ..RECORD.base
+        },
         ..RECORD
     };
     let r = driven(&mut based(&s), &s, "F1", 1.0, 32, false);
