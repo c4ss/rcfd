@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1588",
+  "item": "F-1445",
+  "base": "75a66eb9afa969caa45eeedb31422d66fe22999c",
+  "status": "partial",
+  "note": "ADR 1588, 2026-12-26, partial: the key solver.porous_pressure_gradient (default false, bits kept) now also acts where a porous zone begins or ends inside the mesh and between two zones. The pressure has a kink at such a face. The linear face pressure of the cell gradients and the product of means in the Rhie-Chow flux each miss it; the two errors are of opposite sign and nearly cancel, so either repair alone is worse at K h / U = 25 (4.6 and 4.1 of the velocity against 0.41). With both, a zone inside a channel has the exact plug flow to 5e-11 with simple, simplec, piso and pimple, also between two resistances, on a graded mesh, with quadratic resistance, and in a turned channel (library level). SV314 names an edge too.",
+  "gap": "The goal is met. Missed: with a zone over half the width and simple, the largest difference between 40 x 4 and 80 x 8 cells is 1.004 times that without the key (limit 1); the root mean square distance from a mesh of 320 x 32 falls by 5 to 10 %. Not covered: an edge on a periodic seam and cells that are not at right angles to the edge.",
+  "follow_ups": []
+}

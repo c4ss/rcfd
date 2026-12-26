@@ -511,6 +511,22 @@ pub(crate) fn tools() -> Vec<Tool> {
                 )
             },
         },
+        // ADR 1555 (F-1102) D1: a generator case on a built mesh file, right after set_feature
+        Tool {
+            name: "migrate_case",
+            description: "Translate a project case whose mesh comes from a generator (mesh.source = \"generator\"; a flow case, .toml or .json, or a solid .toml) into a new case on a built mesh file. Builds the mesh as build_mesh does and writes three new files: meshes/<name>.rcfdmesh, meshes/<name>.recipe.json with the generator's settings, and the new case <name> beside the old one with mesh.source = \"file\" and mesh.file; the generator's keys are cut out, every other key and every comment stays byte for byte. The old case is not changed and no file is replaced (1004). Before anything is written the new case is read with the built mesh and the mesh compared with the generator's, bit for bit. A generator whose built mesh is not yet proven equal is refused with the roadmap item that enables it (annulus_3d_cylindrical_interface and annulus_3d_sector_cylindrical_interface: F-1093). An error has data.diagnostics [{path, message}]; nothing is written then. Returns case, hash, from, family, mesh, recipe, mesh_file, removed (the keys), files and the mesh's counts.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "case": {"type": "string", "description": "project-relative case file"},
+                        "name": {"type": "string", "description": "the name of the new case and mesh, without extension (default: the case's name with -built)"},
+                        "reason": reason_schema()
+                    }),
+                    &["case"],
+                )
+            },
+        },
         Tool {
             name: "list_sites",
             description: "The run sites of the user's sites file (ADR 0739): name, kind, host, engine and work folders, budgets, whether MCP clients may name the site (assistant) and whether the user confirmed it. start_run with site queues a run on one with assistant true. Nothing is started and nothing is sent.",
@@ -1012,6 +1028,10 @@ impl ProjectTools {
         // ADR 1007 (F-1032) D10: read-only, answered by rcfd-api's validate_case over the project's file
         if name == "validate_case" {
             return Some(self.validate_case(args, store).map(ok_result));
+        }
+        // ADR 1555 (F-1102) D1: answered by the workspace's method, not one of its COMMANDS
+        if name == "migrate_case" {
+            return Some(self.ws.migrate_case(args).map(ok_result));
         }
         // ADR 0988 (F-1088) D9: answered by the workspace's build method, not one of its COMMANDS
         if name == "build_mesh" {

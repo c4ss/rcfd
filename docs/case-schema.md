@@ -2964,6 +2964,16 @@ made this growth faster (ADR 1377).
 [the false flow beside it](#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539); it warns from 1 % of the largest speed. Before the run it knows `physics.body_force` and the buoyancy of the start temperature; a run looks once
 more at its end, with every force and the flow it has then.
 
+**SV314** (warning, `solver`, path and fix `solver.porous_pressure_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity, or the edge inside the mesh, whose cells [a porous zone disturbs](#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582)
+by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
+
+**SV315, SV316, SV317** (warnings, no key turns them on; ADR 1597) name set-ups that run and give numbers but cannot be meant. They need a built simulation.
+
+* **SV315** (`boundary`, path `boundaries.<patch>`): every patch prescribes its velocity, a wall included, and more flows in than out. An outlet left as a wall is the usual cause; the run can end as converged all the same.
+* **SV316** (`solver`, path and fix `solver.symmetry_coupling = "implicit"`): a `piso` or `pimple` run has a [symmetry plane or slip wall that lies along no axis](#symmetry-planes-at-any-angle-solversymmetry_coupling-f-1249-adr-1573).
+  It is silent where the key is not available.
+* **SV317** (`rotor`, path `sources.<name>.angular_velocity`): on the mesh of `axial_fan_sector` the frame turns the blades with their trailing edge first. A mesh file does not carry the stagger, so there the rule is silent.
+
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
@@ -3782,8 +3792,9 @@ What a cell at a periodic seam takes from its partner across the seam, in the tr
 | `"implicit"` | they are unknowns of the same solve: the velocity as in ADR 0664 and, with `turbulence.model = "k_omega_sst"`, k and omega as in ADR 1302 |
 
 The velocity of a translational partner is implicit with both values (ADR 0046). Use `"implicit"` on a sector with few outer
-iterations, and for a light solved rotor on a sector pair with an implicit coupling. Without a periodic pair the key changes
-nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a located error with steady algorithms,
+iterations, and for a light solved rotor on a sector pair with an implicit coupling. It also holds for a cell that is its own partner,
+at the axis of a sector or in a sector of one cell around ([ADR 1557](adr/1557-f1432-registration-a-cell-that-is-its-own-rotational-partner.md)).
+Without a periodic pair the key changes nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a located error with steady algorithms,
 `compressible`, variable density, VOF, `time_advance = "fractional_step"` and the models `k_epsilon`, `spalart_allmaras`,
 `rsm` and `plugin`. The key at its default does not enter the case hash.
 
@@ -3859,8 +3870,6 @@ periodic_ddt_correction = true
 * **When to use it.** For a time-dependent run with periodic faces and `"linear_upwind"` or `"quick"`, together with
   [`periodic_ddt_correction = true`](#time-term-on-periodic-faces-solverperiodic_ddt_correction-f-1397-adr-1505): each removes another part
   of the seam's error, and one alone leaves the other. On a sector set `periodic_partner = "implicit"` too.
-* **A sector that reaches its axis** has a cell there that is its own partner. It keeps the velocity of the last iterate also with
-  `periodic_partner = "implicit"`: 1.5e-6 on a quarter of a box with one outer iteration, less with more.
 * **Limited schemes** (`tvd_*`, `high_resolution` and the like, and `linear_upwind_limiter`) limit each velocity component by itself. On a
   rotational pair the seam then stays visible unless the pitch is 90 or 180 degrees about a coordinate axis; the full annulus is not
   periodic with them either (ADR 1394).
@@ -3974,7 +3983,32 @@ symmetry_coupling = "implicit"
 * Not available (located errors): `simple`, `simplec`, `coupled`, `compressible`, `fractional_step`, variable density, VOF,
   `mesh.overset`, `mesh.adapt`, `cosim`, `components`, `consistent_correctors`, `rhie_chow.step_consistent`,
   `periodic_partner = "implicit"`, and `component_diagonal` other than `corrected`.
-* No set-up warning names such a plane yet.
+* The warning SV316 names such a plane.
+
+## The pressure gradient of a porous zone (`solver.porous_pressure_gradient`, F-1444, ADR 1582)
+
+Where a porous zone (`[sources]`, `type = "porous"`) begins at a patch with a prescribed velocity, the cells beside that patch come out too slow by default, and the pressure read on the patch is too low.
+The flow rate is right. Where a zone begins or ends **inside** the mesh, or two zones of different resistance meet, the cells on both sides of that edge are off as well (F-1445, ADR 1588).
+
+```toml
+[solver]
+algorithm = "simple"
+porous_pressure_gradient = true
+```
+
+* **How large**: about `(P/2)/(1+P)` with `P = K h / U`, the resistance `K = nu/k + C2 U/2` (1/s), the cell length `h` along the flow and the speed `U`. With `P = 25` the first cell has 54 to 57 % of the velocity. A finer mesh
+  helps only once `P` is well below 1. In `cases/packed_bed` the first cell has 57 %.
+* With `true` the pressure slope at the patch is that of the resistance, and the boundary pressure in reports follows it. A channel that is porous from its inlet on then has the same velocity in every cell. It works at any
+  angle to the axes, with linear and quadratic resistance, and where a prescribed velocity leaves the zone. Every porous zone of a case resists alike in all directions; the thin `porous_jump` lies inside the mesh and is not concerned.
+* **`simplec` beside a face of fixed pressure** needs `simplec_boundary_compensation = true` too. Without it the last cells before that face stay up to 1.5 % off; the cells at the inlet are right.
+* **At an edge inside the mesh** the two cells have between 0.56 and 1.44 of the velocity with `P = 25` (`piso` up to 1.72), and the pressure drop of a zone 0.4 m long with cells of 25 mm comes out about 5 % low. With `true` a uniform flow through
+  such an edge is exact: the pressure has a kink there, and both the face pressure and the flux of the pressure equation then take it into account. Where the flow also turns, as at a zone over half the width, the key brings no exact result.
+* Not repaired: an edge that lies on a periodic seam, and an edge between cells that are not at right angles to it.
+* The key needs `component_diagonal = "corrected"` (its default) beside symmetry planes.
+* A mesh whose first cells are not at right angles to the patch keeps an error, since the pressure on the patch is read straight ahead of the cell centre.
+* `false` (default) keeps every earlier result bit for bit. The warning SV314 speaks where the estimate is above 5 %.
+* Not available (located errors): `coupled`, `compressible`, `fractional_step`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, `[dynamic_mesh]`, `[cosim]`, `[components]`, `[mixing_plane]`, sources other
+  than `porous` and `mrf`, `pressure_interpolation = "body_force_weighted"`, `consistent_correctors` and `rhie_chow.step_consistent`.
 
 ## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
 

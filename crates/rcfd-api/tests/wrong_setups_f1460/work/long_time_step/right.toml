@@ -1,0 +1,26 @@
+title = "the flow in a cavity after its lid starts, to 4 seconds"
+
+[mesh]
+generator = "cavity_2d"
+nx = 20
+ny = 20
+lx = 1.0
+ly = 1.0
+
+[physics]
+nu = 0.01
+rho = 1.0
+
+[boundaries.lid]
+velocity = "fixed"
+velocity_value = [1.0, 0.0, 0.0]
+
+[boundaries.walls]
+velocity = "fixed"
+
+[solver]
+algorithm = "piso"
+convection = "upwind"
+time_scheme = "euler"
+dt = 0.01
+end_time = 4.0

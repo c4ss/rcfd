@@ -246,7 +246,7 @@ def caught_by(text, cmd, out, again):
 
 # Cargo could not replace a program that still runs: a run that an earlier patch's failed test left behind (ADR 1518, amendment 5).
 HELD = re.compile(r"^error: failed to (?:remove|link or copy) [^\n]*\n(?:[^\n]*\n){0,6}?[^\n]*\(os error (?:5|32)\)", re.M)
-HELD_WAITS = (15, 30, 60, 120, 120)  # seconds; such a run ends by itself
+HELD_WAITS = (15, 30, 60, 120, 240, 240)  # seconds; such a run ends by itself
 
 
 def unheld(cmd, cwd, sleep=None):

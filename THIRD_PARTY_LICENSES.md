@@ -141,7 +141,7 @@ Pinned to exact versions in `apps/studio-web/package.json` and justified in ADR 
 | @types/three | 0.187.0 | `MIT` | `devDependencies` |
 | @vitejs/plugin-react | 6.3.1 | `MIT` | `devDependencies` |
 | axe-core | 4.14.1 | `MPL-2.0` | `devDependencies` |
-| electron | 45.7.0 | `MIT` | `devDependencies` |
+| electron | 45.8.2 | `MIT` | `devDependencies` |
 | electron-builder | 26.18.0 | `MIT` | `devDependencies` |
 | typescript | 7.1.2 | `Apache-2.0` | `devDependencies` |
 | vite | 8.4.4 | `MIT` | `devDependencies` |
@@ -330,7 +330,7 @@ Development packages are build and test tools; the built app contains only the r
 | dunder-proto | 1.0.1 | `MIT` | development |
 | duplexer2 | 0.1.4 | `BSD-3-Clause` | development |
 | ejs | 3.1.10 | `Apache-2.0` | development |
-| electron | 45.7.0 | `MIT` | development |
+| electron | 45.8.2 | `MIT` | development |
 | electron-builder | 26.18.0 | `MIT` | development |
 | electron-builder-squirrel-windows | 26.18.0 | `MIT` | development |
 | electron-publish | 26.18.0 | `MIT` | development |
