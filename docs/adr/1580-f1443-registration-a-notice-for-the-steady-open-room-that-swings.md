@@ -94,3 +94,7 @@ Whether the key cures the case that gets the notice: ADR 1570 showed it for one 
 ## Open questions
 
 None for the maintainer.
+
+## Amendment 1 (2026-12-26, after run 51904088910, before the run that it asks for)
+
+Known when this was written: N1 to N6 are met on Linux. No limit is changed. One thing helps nobody: on `body/s1` the notice names `theta_max` as the nearest patch, the periodic side of the slice. For the new notice periodic faces no longer count as the nearest patch; the old notice keeps its choice. New check **N10**: on a periodic channel the made-up swing in a corner cell, which lies nearer to the seam than to the outlet, names the outlet (exact, code verification). N3 is not run again: the patch does not enter the judgement.

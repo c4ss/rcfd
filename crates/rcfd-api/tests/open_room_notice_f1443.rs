@@ -174,6 +174,30 @@ fn n6_the_mesh_and_the_boundary_choose_the_words() {
     }
 }
 
+/// The seam of a periodic mesh is no place that helps: the nearest other patch is named.
+#[test]
+fn n10_the_patch_named_is_not_a_seam() {
+    let mut c = channel(fixed());
+    c["mesh"]["periodic_y"] = json!(true);
+    let b = c["boundaries"].as_object_mut().unwrap();
+    b.remove("ymin");
+    b.remove("ymax");
+    let s = sim(&c);
+    let mut w = ModeWatch::default();
+    w.open = true;
+    let mut p = vec![0.0; s.geom.n_cells()];
+    let said = (1..=100).any(|n| {
+        p.iter_mut()
+            .enumerate()
+            .for_each(|(c, p)| *p += (1.0 + c as f64) * (-1.3f64).powi(n));
+        w.observe(n as usize, &p, &s.geom)
+    });
+    // cell 799 is the corner: its centre is 0.025 m from the seam `ymax` and 0.05 m from the outlet
+    let n = w.found().unwrap();
+    assert!(said && n.cell == 799);
+    assert_eq!(n.patch.as_deref(), Some("xmax"));
+}
+
 #[test]
 #[ignore = "N5 of ADR 1580: the shipped cases, one file a line in F1443_LIST"]
 fn n5_cases_of_a_list() {
