@@ -42,6 +42,7 @@ NO_SPACE, LEFT, KEPT, TIMEOUT = 121, 122, 123, 124
 GB = 10**9
 MIN_FREE_GB = 0.0 if os.environ.get("GITHUB_ACTIONS") == "true" else 50.0  # a hosted machine is thrown away after the job
 NO_OWNER_S = 600  # a root without owner.json is being made, or its maker died
+SLACK = 0.05  # seconds between the clocks of a file and of a line of output that passes through a pipe
 KEEP_DAYS, KEEP_BYTES, KEEP_FILE = 7, 5 * GB, 20 * 10**6
 # The names the project's code gives to entries of the temporary folder. test_run_root.py finds a name that is missing here.
 OWN = re.compile(r"rcfd|apply_proposals|gate[_-]|pr_check|mutants-|adr_|[fw]\d{2,4}[a-z]?[_-]|channel_les_|elsewhere\.toml")
@@ -401,22 +402,26 @@ def blame(path, tests, log):
     hit = [x[1] for x in tests if x[2] in re.findall(r"\d+", os.path.basename(path)) and x[3] - 2 <= t]
     if hit:
         return f"made by {hit[-1]} (its process id is in the name)"
-    hit = [x[1] for x in tests if x[3] - 0.02 <= t <= x[4] + 0.02]
+    hit = [x[1] for x in tests if x[3] - SLACK <= t <= x[4] + SLACK]
     if hit:
         return f"made by {hit[0]} (the only test that ran then)" if len(hit) == 1 else "candidates, they ran then: " + ", ".join(hit)
-    before, after = "", ""
+    then, after = [], ""  # the line that was the last one at t, and those that began within SLACK of t: tests can be that short
     try:
         with open(log, encoding="utf-8", errors="replace") as fh:
             for ln in fh:
                 at, _, text = ln.partition(" ")
-                if float(at) <= t + 0.02:
-                    before = text.strip() or before
-                elif text.strip():
-                    after = text.strip()
+                text = text.strip()[:200]
+                if text and float(at) <= t - SLACK:
+                    then = [text]
+                elif text and float(at) <= t + SLACK:
+                    then.append(text)
+                elif text:
+                    after = text
                     break
     except (OSError, ValueError):
         pass
-    return f"no test is known for that time; output before it: {before[:200]!r}, after it: {after[:200]!r}"
+    return (f"no test is known for that time; the output then{' (candidates)' if len(then) > 1 else ''}: "
+            f"{'; '.join(map(repr, then[:20])) or 'none'}; after it: {after!r}")
 
 
 def compare(temp, before):

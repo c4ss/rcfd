@@ -248,7 +248,7 @@ class Gate(Base):
                 "unittest.main(argv=['x', '-v'])" % self.PLANT.split("; ", 1)[1])
         code, _, err = self.run_py(test)
         self.assertEqual(code, rr.LEFT, err)
-        self.assertRegex(err, r"LEFT IN TEMP: .*rcfd_planted: .*output before it: 'test_b ")
+        self.assertRegex(err, r"LEFT IN TEMP: .*rcfd_planted: .*the output then: 'test_b ")
         self.assertEqual(os.listdir(self.temp), ["rcfd_planted"])
 
     def test_g1_an_entry_of_another_program_does_not(self):
@@ -265,6 +265,14 @@ class Gate(Base):
         self.assertEqual(rr.blame(path, [b], ""), "made by bin::b (the only test that ran then)")
         c = ("g0/3", "bin::c", "471", now - 1, float("inf"))
         self.assertEqual(rr.blame(path, [b, c], ""), "candidates, they ran then: bin::b, bin::c")
+
+    def test_g1_tests_too_short_to_tell_apart_are_all_named(self):
+        path, log = os.path.join(self.d, "rcfd_x"), os.path.join(self.d, "log")
+        open(path, "w").close()
+        now = rr.created(path)
+        with open(log, "w") as fh:
+            fh.write("".join(f"{now + dt:.3f} test_{n} ... ok\n" for n, dt in (("a", -3), ("b", -1), ("c", -.01), ("d", .02), ("e", 1))))
+        self.assertIn("(candidates): 'test_b ... ok'; 'test_c ... ok'; 'test_d ... ok'; after it: 'test_e", rr.blame(path, [], log))
 
     def test_g2_the_table_has_every_name_of_the_sources(self):
         """A new name of a temporary folder or file must be added to run_root.OWN."""
