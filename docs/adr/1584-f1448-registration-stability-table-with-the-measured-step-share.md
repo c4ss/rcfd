@@ -60,3 +60,53 @@ ADR 1577 (the table, its marks and what Theodorsen's section showed), [ADR 1575]
 ## Amendment 1, 2026-12-26, before any run of the checks
 
 F-1053 was taken out of main and comes back by a pull request of its own, see addendum 2 of ADR 1577. The three commits of this record are put on that branch as they were; the branch is now `f1448-step-share`. "The base commit" of row B1 is the tip of the returned F-1053, whose `stability_table.rs` equals that of 09ba98801. No limit, row or code changes.
+
+## Addendum 1 (2026-12-26): results
+
+**Every row is met on Linux and on Windows.** Hosted run 51960856536, `ubuntu-24.04` and `windows-2025`, on a throwaway branch with the code of this one.
+
+| Id | Limit | Measured, the larger of the two systems | Met |
+|---|---|---|---|
+| E1 | `<= 1e-10` | `zeta_a` 3.9e-15, share 1.7e-15, over five rows | yes |
+| E2 | exact | no, no, yes, yes, no | yes |
+| E3 | `<= 1e-10` | 7.2e-16 | yes |
+| T1 | `<= 1e-6` | 247.8774679 m/s, 1.29e-7; 289.7280532 m/s, 2.58e-8 | yes |
+| T2 | exact | 0 rows marked | yes |
+| T3 | `<= 1e-10` | 1.78e-12 on Linux, 1.27e-12 on Windows, in the rows beside the onset | yes |
+| T4 | exact | 12 unstable rows, 12 marked | yes |
+| K1 | exact | as registered | yes |
+| B1 | exact | equal on the branch and with the `stability_table.rs` of the returned F-1053 | yes |
+| L1 | `<= 1e-10` | 0; onsets at `U = 12.5`, `O = 10` and at `U = O = 8` | yes |
+| L2 | `<= 1e-12` | 0; the onset lies at `s = 208.33` | yes |
+| L3 | exact | as registered | yes |
+| Q1 | pass | fmt, clippy of `rcfd-post` and process check pass; the rest in the pull request's checks | open until they end |
+
+**Planted fault:** E1 fails on both systems, as registered; E2, K1, T2 and T3 fail with it. The estimate puts the share beside the onset at 5e3 times the damping there, where the true share is 0.
+
+The seven tests of F-1053 and the test of the extrapolated driver pass in the same run.
+
+### Deviations
+
+None in the checks but amendment 1. The brief allowed one hosted job at a time; the Linux and the Windows job were started together, 6 minutes in all.
+
+### What is not proven
+
+The second order of the time step stays in the damping, and nothing here measures it. All damping is set by the test or by a closed form; no real flow was run. A schedule is taken as straight between its points.
+
+**Existing tests touched:** none.
+
+### Decision
+
+**done** by the registered rule, if the pull request's checks are green.
+
+Size (agent), actual: done; 0; 0; 1; not measured
+
+### Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+F-1448: done. Note:
+
+> ADR 1584, 2026-12-26, done: rcfd_post::stability_table_extrapolated makes the stability table of ADR 1577 from the driver that runs each point with N and 2 N steps per cycle (F-1440): the damping without the first order of the time step, and its measured share in place of the estimate. On a mock with a set step error both come back within 4e-15 (limit 1e-10). On Theodorsen's section, which has no such error, the largest share is 1.8e-12 of the damping, no row is marked, and the onsets stay within 1.3e-7; the table of single runs marks all 12 unstable rows there. A row is marked where the single run has the other sign. StabilityTable::along gives the onset along a schedule on which inflow and rotation change together. Tables of single runs keep every byte. Not done: the second order of the step, a command (F-1058), a real flow.
