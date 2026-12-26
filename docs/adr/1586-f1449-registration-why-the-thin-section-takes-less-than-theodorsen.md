@@ -95,3 +95,7 @@ Trials 51929901942 and 51931676146 (Linux, 0.9 job hours) printed no force. On t
 - S2 gets a second tail, `d = 0.005`, recorded: if D4 is right, the lift does not go to that of the cusp in an orderly way as the tail gets thinner on one mesh.
 
 K1 to K3 and N1 were run with these trials (Linux): without the setting the product's slip wall stops in its first step; with it the run ends and agrees with the wall of this test to 6.9e-13; K3 1.4e-15. All met. The Windows run follows with the mutation.
+
+## Amendment 3 (2026-12-26, before any run with a fault)
+
+The registered mutation (sign of the wall's pressure gradient) may pass unseen: N1 moves at a constant speed, where that gradient is zero, and in F1 it acts over a cell of 0.004 only. It is run and reported. A second fault is added and committed as the mutation patch: in `set_follow_conditions_bdf2` the flux through the wall loses its older time level. At a constant speed that makes the wall move half as fast again, which N1 must see (limit 1e-6).

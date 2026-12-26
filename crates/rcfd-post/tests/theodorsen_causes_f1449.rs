@@ -4,7 +4,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{Profile, SlipLaw, SlipWall};
 use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::cosim::{Fluid, Participant};
+use rcfd_fv::cosim::Fluid;
 use rcfd_fv::ddt::TimeScheme;
 
 #[path = "common/section.rs"]
