@@ -14,7 +14,7 @@ Size (agent): done; 0; 1; 0; 91954
 - **B4** A flow without viscosity on slip walls, if the solver can do it, with what a sharp and a round tail do said beforehand.
 - **B5** One table for a user.
 
-## What is known (ADR 1576, `k = 0.5`, lift; `Xi` against the closed form)
+## What ADR 1576 measured at `k = 0.5` (lift; `Xi`, against the closed form)
 
 Round tail `d = 0.02`, 4.3 percent thick, Re 4e4: -14.8 %; -24.5 %. `d = 0.005`, 3.0 percent thick: -9.3 %; -15.6 %. The same at Re 1.6e5: -7.1 %; -10.8 %. Half the domain at `k = 0.2`: -1.4 %; -2.6 %. ADR 1576 changed tail and thickness together in both of its tail runs. That is a fault of its design and is not repeated here.
 
