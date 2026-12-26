@@ -180,3 +180,7 @@ The closed form was compared with NACA Report 496 by the agent of F-1053 (its AD
 Size, actual: 7 hosted runs, one of them cancelled, 8.1 job hours (15 allowed). No product code changed. Files: this record, its brief, the proposal, the test, its planted fault, the shared closed form.
 
 Question for the maintainer, recommendation first: (a) leave the item partial and register a follow-up with a section and a Reynolds number chosen from V6 and V7, with a mesh and a domain study of its own; (b) accept wider limits for `Xi`. I recommend (a): `Xi` is a small difference of large parts at a low Reynolds number, and wider limits would say less than the sign does.
+
+## Sources read (2026-12-26)
+
+T. Theodorsen, NACA Report 496 (NTRS 19930090935), pages 8 and 9, read by the author of this record after the runs: `C(k)` in equations (XI) to (XIII), the total force `P` (positive down) in (XVIII), the total moment about `a` in (XX). Without the aileron terms they are the `L = -P` and `M` of "The closed form" above, term by term, heave included. Nothing changes.
