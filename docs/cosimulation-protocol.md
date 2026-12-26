@@ -363,6 +363,28 @@ command for it.
   errors partly cancel. The case key is `solver.wall_loads.stress = "wall_velocity"` (F-1271, [case-schema.md](case-schema.md)); it
   also acts on body motions, force reports and the wall shear of the output files.
 
+## Aerodynamic damping per mode and operating point
+
+`rcfd_post::aerodamp_points::run_points` (F-1052, [ADR 1567](adr/1567-f1052-registration-aerodynamic-damping-per-mode-and-operating-point.md))
+runs the energy method over a list of operating points (inflow speed, rotation speed) and modes. At every point it advances the flow
+with the wall at rest until the wall forces settle, keeps that state, checks that every mode starts from its bits, and drives
+the mode. It works with any fluid participant. `rcfd_api::aerodamp_case::run_case_points` does the same from a flow case with the
+table `[cosim]` and the mapped modes of `mode_wall`, and sorts the shapes into the order of the fluid's wall points.
+
+| Result | Meaning |
+|---|---|
+| `added_mass`, `stiffness`, `damping` | `Q_p/(w^2 q0)`, `-Q_p/q0`, `-Q_q/(w q0)`: the first two are the same force read in two ways, never add both |
+| `work_per_cycle` | work of the fluid on the structure, `pi q0 Q_q`; **negative is stable** |
+| `work_by_faces` | the same work summed from forces and displacements, without the fit; compare the two |
+| `damping_ratio`, `omega_effective` | with the modal mass plus the added mass |
+| `step_damping_estimate` | the part of `damping_ratio` that the implicit Euler step adds, about; it is **not** subtracted |
+| `flagged` | the flow changes the frequency by more than `frequency_tolerance` (default 1 %): do not trust the row, solve the coupled problem |
+
+* A base state that does not settle ends the point; a force that does not repeat within `periodic_tolerance` ends the mode. Both
+  messages give the change.
+* `with_harmonic_index` makes the shape of a bladed wall whose blade `j` moves with the phase `2 pi k j/N`.
+* A flow case at a rotation speed is refused, as the fluid of `[cosim]` has no rotating frame. There is no command for the driver.
+
 ## Limits and gaps
 
 * Over the service: one coupler per participant; no authentication or encryption (use the loopback interface or a trusted
