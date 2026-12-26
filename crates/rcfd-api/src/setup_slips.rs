@@ -1,23 +1,27 @@
 //! Set-ups that run and give numbers but cannot be meant (F-1460, ADR 1597). SV315: more flows in than out through a boundary that
-//! prescribes every velocity. SV317: fan blades that turn with their trailing edge first. Both are warnings from the start state;
-//! nothing is solved. SV316, an oblique symmetry plane, waits for the maintainer (ADR 1597, amendment 2).
+//! prescribes every velocity. SV316: a transient run with an oblique symmetry plane without `solver.symmetry_coupling`. SV317: fan
+//! blades that turn with their trailing edge first. All are warnings from the start state; nothing is solved.
 
 use crate::case::Case;
 use crate::rules::{RuleDiagnostic, Severity};
 use crate::sim::{get_b, get_f, get_s, get_v};
-use rcfd_core::vec3;
+use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::pressure::pressure_bc_with;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::mesh::PatchKind;
+use serde_json::json;
 
 /// The net flow through the boundary, over the boundary's area times its mean speed, from which on SV315 warns.
 const SV315_LEVEL: f64 = 0.01;
+/// A plane whose normal has two components above this is oblique (SV316).
+const OBLIQUE: f64 = 1e-3;
 /// Blades flatter than this to the axis [degrees] have no direction of rotation (SV317).
 const LEAST_STAGGER: f64 = 5.0;
 
 pub(crate) fn of(case: &Case, geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     out.extend(unbalanced(case, geom, u, p));
+    out.extend(oblique_plane(case, geom, u));
     out.extend(trailing_edge_first(case));
     out
 }
@@ -83,6 +87,41 @@ fn unbalanced(case: &Case, geom: &FvGeometry, u: &VectorField, p: &ScalarField) 
                  {missing} velocity = \"zero_gradient\" and pressure = \"fixed\"",
                 net.abs(),
                 most.1
+            ),
+        )
+    })
+}
+
+/// SV316: the default coupling of a symmetry plane that lies along no axis is one iterate behind (ADR 1573).
+fn oblique_plane(case: &Case, geom: &FvGeometry, u: &VectorField) -> Option<RuleDiagnostic> {
+    const KEY: &str = "solver.symmetry_coupling";
+    if crate::symmetry_opt::implicit(case) || crate::symmetry_opt::refused_by(case).is_some() {
+        return None;
+    }
+    let oblique = |f: usize| {
+        let n: Vec3 = geom.normal(f);
+        n.iter().filter(|c| c.abs() > OBLIQUE).count() > 1
+    };
+    let patches = geom.mesh.patches();
+    let names: Vec<String> = (0..patches.len())
+        .filter(|&i| {
+            !matches!(patches[i].kind, PatchKind::Empty | PatchKind::Cyclic)
+                && matches!(u.bc(i).type_name(), "symmetry" | "shear" | "partialSlip")
+                && patches[i].faces().any(|f| !geom.empty[f] && oblique(f))
+        })
+        .map(|i| format!("'{}'", patches[i].name))
+        .collect();
+    (!names.is_empty()).then(|| RuleDiagnostic {
+        fix: Some(json!({"path": KEY, "value": "implicit"})),
+        ..warning(
+            "SV316",
+            "solver",
+            KEY.into(),
+            format!(
+                "the symmetry plane or slip wall {} lies along no axis, and with {KEY} = \"lagged\" a part of its force on the \
+                 flow is one iterate behind: the same case gives other results than on a mesh along the axes, 0.7 % to 4 % of the \
+                 velocity in the cases measured (ADR 1573, ADR 1597). Set {KEY} = \"implicit\"",
+                names.join(", ")
             ),
         )
     })
