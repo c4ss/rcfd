@@ -10,11 +10,18 @@ permissions:
 env:
   CARGO_TERM_COLOR: never
   GH_TOKEN: ${{ github.token }}
-  RUN1: "51766858131" # body-s0 of ADR 1548
 jobs:
-  runs:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 200
+  check:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    timeout-minutes: 170
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,31 +29,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.99.0"
-      - name: build
+      - name: the new tests and those that read the notice
+        run: cargo test --release --locked --no-fail-fast -p rcfd-api --lib --test open_room_notice_f1443 --test open_room_f1438 --test pressure_mode_notice_f1346 --test residual_growth_f1315 --test setup_warnings_w49j --test sv301_service_w48z --test turbulence_range_f1340 --test turbulence_runaway_stop_f1349
+      - name: the hashes
+        if: "!cancelled()"
+        run: cargo test --release --locked -p rcfd-api --test baseline_hashes
+      - name: the command line and the pages
+        if: "!cancelled()"
+        run: cargo test --release --locked --no-fail-fast -p rcfd-cli --test residual_growth_cli_f1315 --test docs_site --test w49j_warnings --test w19c_run_control
+      - name: the mutations
+        if: "!cancelled()"
         run: |
-          mkdir -p out
-          for t in open_room_notice_f1443 open_room_f1438; do
-            cargo test --release --locked -p rcfd-api --test $t --no-run --message-format=json > build.json
-            cp "$(python3 -c "import json,sys; print([d['executable'] for d in map(json.loads, open('build.json')) if d.get('executable') and d['target']['name']==sys.argv[1]][-1])" $t)" $t
-          done
-      - name: N1 N2 N6 and the channels of N5
-        run: ./open_room_notice_f1443 --nocapture --test-threads 2 2>&1 | tee out/suite.txt; test ${PIPESTATUS[0]} = 0
-      - name: N3 N4 the room, N5 the shipped cases
-        if: always()
-        run: |
-          gh run download "$RUN1" -R "$GITHUB_REPOSITORY" -n steady-1 -D old
-          export RAYON_NUM_THREADS=2
-          room() { mkdir -p out/$1; F1438_CASE=.github/f1443/room.json F1438_START=old/body-s0.rcfd F1438_OUT=out/$1 F1438_RUN=$1 F1438_MOST=$2 timeout 100m ./open_room_f1438 --ignored --exact run_open_room --nocapture > out/$1/log.txt 2>&1; }
-          (room room1 3200; room room1+comp 6000) &
-          grep -v '^#' .github/f1443/list | while read -r f; do
-            echo "$f" > one; F1443_LIST=one timeout 45m ./open_room_notice_f1443 --ignored --exact n5_cases_of_a_list --nocapture 2>&1 | grep -E "^N5|panicked|rror" | tee -a out/cases.txt || echo "N5 $f: nothing, or 45 minutes" | tee -a out/cases.txt
-          done
-          wait
-          rm -f out/*/*.rcfdmesh; grep -h RESULT out/*/log.txt | cut -c1-900
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: runs
-          path: out
-          retention-days: 14
-# 1798263511
+          m() {
+            git apply "$1"
+            cargo test --release --locked -p rcfd-api $3 > log.txt 2>&1 || true
+            git checkout -- crates
+            grep "^test .*FAILED" log.txt
+            grep -q "^test $2.* FAILED" log.txt && echo "CAUGHT $1"
+          }
+          m crates/rcfd-api/tests/open_room_notice_f1443.mutation.patch n1_n2 "--test open_room_notice_f1443"
+          m crates/rcfd-api/tests/pressure_mode_notice_f1346.mutation.patch pressure_mode "--lib pressure_mode"
+# 1798266601
