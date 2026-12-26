@@ -109,3 +109,17 @@ What ADR 1548 names: three dimensions, blade wakes, square frame, struts, grille
 ## Open questions
 
 None for the maintainer.
+
+## Amendment 1 (2026-12-26, after the steady runs of hosted run 51904929673, before the runs named here)
+
+Known when this was written: `steady/key` settled at -1.16 Pa after 4000 iterations; `plate/key` gives `a` = +0.10 Pa; `exit/key` gives `b` = **-0.82 Pa** (17.90 in place of 18.72 Pa, backflow 13.8 in place of 11.7 %), more than 0.326 Pa. `mean` had just started; nothing of it was known. No limit is changed.
+
+By the rule the 18.7 Pa is touched, and through the passage, not the room. But `exit/key` ended at the first moment that the rule of a run's end allows, with its rise still ranging over 0.11 Pa in the last 1000 iterations, where `exit/6` ranged over 7e-7 Pa. So it may be a run that is still on its way. The passages of ADR 1548 and `exit/long` run without the key too, so the 21.1 Pa may be touched as well. Three passages are added, about 1.2 job hours, inside the 20:
+
+| Run | What | What it decides |
+|---|---|---|
+| `exit/key/long` | `exit/key` again from `exit/6`, always 8000 iterations | whether the change stays: `b` is read from its last 1000 iterations; if its rise ranges over more than 0.326 Pa there, `b` cannot be said |
+| `exit/quiet/key` | the third passage of `exit/quiet`, from its own state, same held pressure, with the key, always 8000 iterations | whether the passage without backflow, and so the 21.1 Pa, is touched: the change of its rise against 0.326 Pa |
+| `exit/long/key` | the last passage of `exit/long` in the same way | the number of this record with the key beside the one without |
+
+The number that the acceptance asks for stays that of `exit/long`, made as in ADR 1548; the one with the key stands beside it. ADR 0102 found that with the key the steady end of `simplec` is that of `simple`, and without it is not; so where the two differ, the one with the key is the better solution of the same equations.
