@@ -1280,7 +1280,7 @@ advanced = "Wall treatment of the nuTilda equation between y+ 5 and 30."
 advanced = "A model variant or wall treatment; the default is the standard form."
 
 [keys."turbulence.stop_on_runaway"]
-advanced = "Ends a run whose turbulence quantities ran away; without it the run goes on and says so."
+advanced = "Switch it off only to look at a run whose turbulence quantities ran away; its numbers are not a solution."
 
 [keys."turbulence.variant"]
 label = "k-epsilon variant"

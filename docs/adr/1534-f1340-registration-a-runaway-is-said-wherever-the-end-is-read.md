@@ -152,3 +152,30 @@ Why (a): the limit is 1000 times what the case explains, and the largest value i
 > Gap: A run that ran away still ends with exit code 0 (state finished; 5 for a steady run at its cap) and ok = true unless turbulence.stop_on_runaway is set; its record says it, the code does not, and studies and design searches still use its numbers. Low values have no limit. A run restarted by hand from the file of a run that ran away says nothing. linear_upwind for the turbulence has no limiter of its own; its accuracy against tvd_van_leer on the finest mesh of row A is not known.
 
 > No follow-ups.
+
+## Amendment 3 (2026-12-26): the answer to open question 1, before any code of it
+
+The maintainer said yes on 2026-12-26: (a), `turbulence.stop_on_runaway = true` is the default. Branch `f1340-stop-by-default` from main ec01c02fa. D2 above no longer holds; the rest does.
+
+Size (agent): done; 0; 0; 1; 300000
+
+**D5, the default.** The key is `true` when it is not written, for every model with transport equations. The run ends at the first iteration or step outside the range, with state `diverged`, exit code 6, `ok: false` and the sentence as its reason; its results up to there are written as those of any diverged run. A project run is `failed`, a study point `failed` with 6, a map point `diverged`, a candidate of a design study rejected, and a chain stops at that stage. **To switch it off: `stop_on_runaway = false` under `[turbulence]`, or `--set turbulence.stop_on_runaway=false`**; the run then goes on and says so, as before this amendment.
+
+**D6, hash and text.** The key stays out of the hash and of the written text at its default, which is now `true`. So a case without the key keeps its hash and its text. A case that says `false` now has it in both; one that says `true` no longer has. No case in the repository says either, outside the tests.
+
+**D7, the tests that change by the answer.** `r1`, `r5` and `r6` of `turbulence_range_f1340.rs` pin the new end. The tests of this record are about a run that goes on, so their two case texts get the line `stop_on_runaway = false`, and nothing else in them changes.
+
+**D8, what the answer did not name.** `turbulence_runaway_stop_f1349.rs` (ADR 1425) pins the old default in `s1` (a run without the key goes on) and `h` (the text and the hash of `false` are those of the default), and its patch `turbulence_runaway_stop_f1349_hash.mutation.patch` has the old line in its context. The question of addendum 1 left them out. They are not edited here; the lines go to the maintainer.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| E1 | the annulus and the channel without the key: outcome and `finish` event; a session (`r1`, `r5`, `r6`) | `diverged`, 6, at step 23 and iteration 3; no `warning` event; session `failed` with the sentence | the answer; D5 | as stated | exact | code verification |
+| E2 | the same with `false`: the end, the one `warning` event, the reason; every test of this record | `finished` 0 after 30 steps and `not_converged` 5 after 5 iterations, as before | D5 | as stated | exact | code verification |
+| E3 | without the key: a study, a map, a design point and a chain; the program `rcfd run`, with and without `--set turbulence.stop_on_runaway=false` | the first point `failed` with 6, the second `ok`; the study ends with 6, the map with 5; the design point `diverged`; the chain ends with 6 after one stage; the program 6 and 0 | addendum 1, (a) | as stated | exact | code verification |
+| E4 | hash and text of a case without the key, with `true` and with `false` | without: the text has no such key and the hash is that of `true`; `false` differs and survives writing and reading | D6 | as stated | exact | code verification |
+| E5 | every case file under `cases/` and in the example projects that solves for a turbulence quantity, run as it is, in a hosted job | none ends by a runaway; a run cut by the job's time says so | the answer: no shipped case may end differently | none | exact | solution verification |
+| E6 | what the check of the pull request selects | 0 failed, but for `s1` and `h` of D8 and the patch named there | rule 3 | as stated | exact | unchanged default output |
+
+Planted faults, each a patch: **MJ** the default is `false` again: E3. **MK** the written text leaves `false` out: E4.
+
+If E5 finds a case that ends differently, the work stops and the list goes to the lead. The item is **done** when E1 to E6 are met and D8 is answered.

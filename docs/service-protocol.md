@@ -92,7 +92,7 @@ States: `defined` -> `ready` -> `running` <-> `paused` -> `finished` | `stopped`
 A `failed` run has the message in `error` of its status and in the `error` event. If it diverged (a divergence guard,
 `turbulence.stop_on_runaway`, residuals that are not finite), status and event also have `diverged: true` (F-1357,
 [ADR 1436](adr/1436-f1357-registration-the-service-reports-a-diverged-run-as-diverged.md)). `finished` has `converged`; only a run
-that ended without an error is `finished`. If its turbulence quantities ran away, `converged` is `false` and status and event have
+that ended without an error is `finished`. If its turbulence quantities ran away and `turbulence.stop_on_runaway` is `false`, `converged` is `false` and status and event have
 `turbulence_runaway`, the record of [run control](run-control.md) (ADR 1534); no other run has that member. State and event of an end change together: when `run.wait` returns, the event can be
 polled, and when the event comes, `run.status` gives the new state.
 

@@ -59,6 +59,7 @@ tolerance_u = 1e-9
 tolerance_p = 1e-9
 [turbulence]
 model = "k_omega_sst"
+stop_on_runaway = false
 convection = "{scheme}"
 "#
     )

@@ -5551,7 +5551,7 @@ impl Simulation {
     }
 
     /// F-1340, ADR 1415: looks at the turbulence quantities after an iteration or step and hands out one warning when one of them
-    /// has left its range. Nothing is changed in the run, unless `turbulence.stop_on_runaway` ends it here (F-1349, ADR 1425);
+    /// has left its range. `turbulence.stop_on_runaway` ends the run here, unless it is false (F-1349, ADR 1425, ADR 1534);
     /// a step that already ends with a message of its own keeps it.
     fn watch_range(&mut self, step: &mut StepSummary) {
         let mut range = std::mem::take(&mut self.range);
