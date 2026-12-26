@@ -101,3 +101,11 @@ A file that goes from one system to the other: the joined mesh can differ there 
 ## Cost
 
 About 3 of 10 job hours.
+
+## Amendment 1 (2026-12-26, after the first run, before the run it describes)
+
+First run: hosted 51936691216, ubuntu-24.04 and Windows, code of commit 40d91d2d9. On both systems R1, R2, R4, R5, E1 and E2 met their limits in every combination. O1 passed but for the two waiting tests. V-a and V-b were caught.
+
+**R3 and N1 did not run to their end:** the test asked for `solver.periodic_partner = "new_level"`, and the key's value is `"implicit"`. A set-up defect; three rows of R3 were met before it. V-c could not be judged for the same reason. All of it runs again with that word corrected and every limit unchanged.
+
+**One row is added to R3,** since D4 claims named pairs and no check had one: two sector blocks from a mesh file, each with its own periodic pair, SST, BDF2, all three stops; equal bits.

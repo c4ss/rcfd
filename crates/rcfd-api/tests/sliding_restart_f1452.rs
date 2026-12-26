@@ -10,6 +10,9 @@ use rcfd_api::case::Case;
 use rcfd_api::runctl::{drive, RunOptions};
 use rcfd_api::sim::Simulation;
 use rcfd_io::container::Container;
+use rcfd_io::native_mesh::{write_file, NativeMesh};
+use rcfd_mesh::gen::{annulus_3d_sector, Grading};
+use rcfd_mesh::{Mesh, PatchKind};
 use rcfd_post::remap::RemapMethod;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -206,7 +209,7 @@ const CARRY: &str = "carry_interface_defect = true";
 /// The sector that is the annulus (ADR 1357).
 fn as_annulus() -> String {
     let t = sliding(&bdf2(&text(true)), "sector_as_annulus = true");
-    change(&t, "[solver]\n", "[solver]\nperiodic_partner = \"new_level\"\n")
+    change(&t, "[solver]\n", "[solver]\nperiodic_partner = \"implicit\"\n")
 }
 
 /// Wall cells so thin that the height differs by rounding from step to step by more than 1e-12 of itself.
@@ -240,6 +243,92 @@ fn r3_the_options() {
     ] {
         bad.extend(row(&format!("R3 {id}"), &t, &[13], steps));
     }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// A part of a patch of `two_blocks`: the block, its patch, its point and cell offsets.
+type Part<'a> = (&'a Mesh, &'a str, usize, usize);
+
+/// F-1031's `two_blocks` with the patches `parts` (name, kind, parts): a's points then b's, a's internal faces then b's,
+/// zone `rotor` = a's cells.
+fn two_blocks(a: &Mesh, b: &Mesh, parts: Vec<(&str, PatchKind, Vec<Part>)>) -> Mesh {
+    let (npa, nca) = (a.n_points(), a.n_cells());
+    let mut points = a.points().to_vec();
+    points.extend_from_slice(b.points());
+    let (mut faces, mut owner, mut neighbour) = (Vec::new(), Vec::new(), Vec::new());
+    for (m, dp, dc) in [(a, 0, 0), (b, npa, nca)] {
+        for f in 0..m.n_internal_faces() {
+            faces.push(m.face_points(f).iter().map(|q| q + dp).collect::<Vec<usize>>());
+            owner.push(m.owner()[f] + dc);
+            neighbour.push(m.neighbour()[f] + dc);
+        }
+    }
+    let mut patches = Vec::new();
+    for (name, kind, list) in parts {
+        let mut size = 0;
+        for (m, p, dp, dc) in list {
+            for f in m.patch(p).unwrap().faces() {
+                faces.push(m.face_points(f).iter().map(|q| q + dp).collect());
+                owner.push(m.owner()[f] + dc);
+                size += 1;
+            }
+        }
+        patches.push((name.to_string(), kind, size));
+    }
+    let mut out = Mesh::from_face_lists(points, faces, owner, neighbour, patches).unwrap();
+    out.add_cell_zone("rotor", (0..nca).collect()).unwrap();
+    out
+}
+
+/// The blocks of the sector case in one file, each with a periodic pair of its own, as the meshes of ADR 1571.
+fn named_sector(dir: &Path) -> String {
+    let angle = 60.0_f64.to_radians();
+    let a = annulus_3d_sector(8, 4, 1, 1.0, 1.5, 0.1, angle, Grading::Uniform).unwrap();
+    let b = annulus_3d_sector(7, 4, 1, 1.5, 2.0, 0.1, angle, Grading::Uniform).unwrap();
+    let (np, nc) = (a.n_points(), a.n_cells());
+    let (wall, pair) = (PatchKind::Wall, PatchKind::Generic);
+    let mesh = two_blocks(
+        &a,
+        &b,
+        vec![
+            ("inner", wall.clone(), vec![(&a, "inner", 0, 0)]),
+            ("rotor_side", wall.clone(), vec![(&a, "outer", 0, 0)]),
+            ("stator_side", wall.clone(), vec![(&b, "inner", np, nc)]),
+            ("outer", wall.clone(), vec![(&b, "outer", np, nc)]),
+            ("zmin", wall.clone(), vec![(&a, "zmin", 0, 0), (&b, "zmin", np, nc)]),
+            ("zmax", wall, vec![(&a, "zmax", 0, 0), (&b, "zmax", np, nc)]),
+            ("rotor_lo", pair.clone(), vec![(&a, "theta_min", 0, 0)]),
+            ("rotor_hi", pair.clone(), vec![(&a, "theta_max", 0, 0)]),
+            ("stator_lo", pair.clone(), vec![(&b, "theta_min", np, nc)]),
+            ("stator_hi", pair, vec![(&b, "theta_max", np, nc)]),
+        ],
+    );
+    let file = dir.join("pair.rcfdmesh");
+    let native = NativeMesh {
+        mesh: Some(mesh),
+        ..Default::default()
+    };
+    write_file(&file, &native).unwrap();
+    let t = sliding(&bdf2(&text(true)), "interface = \"stage\"") + SST;
+    let (start, end) = (t.find("generator").unwrap(), t.find("\n[mesh.sliding]").unwrap());
+    let mut out = format!(
+        "{}source = \"file\"\nfile = \"{}\"\n{}",
+        &t[..start],
+        file.to_string_lossy().replace('\\', "/"),
+        &t[end..]
+    );
+    for side in ["rotor", "stator"] {
+        out += &format!("\n[mesh.periodic_pairs.{side}]\na = \"{side}_lo\"\nb = \"{side}_hi\"\ntype = \"rotational\"\naxis = [0.0, 0.0, 1.0]\nangle = 60.0\n");
+    }
+    out + "\n[mesh.interfaces.stage]\nrotor_zone = \"rotor\"\nrotor_patch = \"rotor_side\"\nstator_patch = \"stator_side\"\naxis = [0.0, 0.0, 1.0]\n"
+}
+
+/// R3, amendment 1: a named pair from a mesh file, over more than one turn.
+#[test]
+fn r3_a_named_pair() {
+    let dir = tmp("named");
+    let bad = row("R3 named sector, SST", &named_sector(&dir), &STOPS, WHOLE);
+    std::fs::remove_dir_all(&dir).unwrap();
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
