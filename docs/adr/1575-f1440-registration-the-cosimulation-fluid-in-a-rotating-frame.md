@@ -112,3 +112,11 @@ No limit changes. Details that the set-ups left open, and additions:
 A miss of R3a would mean that a term is suspect, and the item goes back to todo. If both hold the item stays partial by the rule, and whether R3b serves as the check of the acceptance (rule 13) is the lead's decision.
 
 The planted faults did not run: the shell of the scratch workflow stopped at the first expected failure. That step is repaired and runs for the first time in the second run.
+
+## Amendment 3 (2026-12-26, after the second run)
+
+**Second run** (51890157508, Windows and Linux): all seven planted faults are caught on both. R3 **misses**: the force differs by 2.75 %, 1.95 % and 1.80 % on the three grids, observed orders 0.50 and 0.11, limits 1.5 and 1 %. So the grid is not the cause either; a part of about 1.7 % of the force stays. By amendment 2 a term is suspect, in the frame or in the comparison run, and **the item is todo until the cause is found**.
+
+From the three printed steps the difference is about `0.046 sin(2 t)` in `F_y`: across the displacement and in phase with it.
+
+**Diagnosis plan, no limits, on a scratch branch.** A third, independent run: in the laboratory with a mesh that does not turn. The cylinder is a surface of revolution about its own axis, so its mesh only follows the axis along `R(W t) q(t) e_x`, and the wall turns by its velocity, `v = dc/dt + W x (x - c)`, with the normal acceleration `d2c/dt2 - W^2 (x - c)`. It shares neither the frame's terms nor the turning mesh. Whichever of the two runs agrees with it is right. For the three runs the first harmonics of the pressure part and the viscous part of the force are printed, with the viscosity, the speed, the step, the correctors and the wall-stress option varied one at a time.
