@@ -4,6 +4,7 @@
 //
 // - H1: without a press the picture comes to Claude's camera.
 // - H1, a second touch: made before the request, while the first is on its way, it is no new hold.
+// - H1, the frame: moved, and given back by Follow Claude, before the main process has a state with the hold.
 // - H2: the person touches the camera again after the request and before the page has seen it: no camera but theirs is drawn.
 //
 // Skipped only when out/packaged has no engine.
@@ -243,4 +244,28 @@ test('H1: a second touch made before the request, and not sent yet, does not tak
   await expect.poll(() => view(box), { timeout: 15_000 }).toEqual({ eye: next.view.eye, target: next.view.target });
   expect(await held()).toBe(false);
   console.log('H1: two touches before the request make no new hold');
+});
+
+test('H1: the frame moved by hand, and Follow Claude before the main process has seen the hold', async () => {
+  test.skip(process.platform === 'linux', 'the system sends no word of the frame');
+  const holds = async () => Object.keys(((await client.ok('list_windows', {}))['stage'] as { held: object }).held);
+  await turn();
+  const follow = box.getByRole('button', { name: 'Follow Claude' });
+  await expect(follow).toBeVisible({ timeout: 30_000 });
+  await looks(false);
+  await studio.app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('/window/box'))!;
+    for (let i = 0; i < 3; i++) w.emit('will-move', {}, {});
+  });
+  await until(async () => ((await holds()).includes('window') ? true : null), 30_000, 'the frame in the hand');
+  await follow.click();
+  await looks(true);
+  await expect(follow).toHaveCount(0, { timeout: 30_000 });
+  await until(async () => ((await holds()).length === 0 ? true : null), 30_000, 'all given back');
+  for (let i = 0; i < 10; i++) {
+    await box.waitForTimeout(100);
+    expect(await holds()).toEqual([]);
+  }
+  await client.ok('change_scene', { window: 'box', place: 'bottom-left' });
+  console.log('H1: the frame is given back, and not taken again');
 });

@@ -27,12 +27,11 @@ export class Grip {
   refused: string | null = null;
   /** The last touch, while it is not settled whose the control is after it. */
   private touched: number | null = null;
-  /** A state that has the hold has come after the last touch. */
-  private known = false;
-  /** The last request that the last such state knew of. */
-  private old: number | null = null;
+  /** A command sent after the last touch tells the engine of it. */
+  private told = false;
   private sending = false;
-  private next: Command | null = null;
+  /** Commands to give it back that wait for the one on its way. */
+  private readonly next: Command[] = [];
   /** The first state that knows of the last command. */
   private from = 0;
   private last: GripState = { n: 0, held: false, gave: null };
@@ -45,36 +44,32 @@ export class Grip {
 
   touch(): void {
     this.touched = this.now();
-    this.known = false;
+    this.told = false;
     // while a command is on its way, or the hold stands, the next states say what became of it
-    if (this.refused !== null || (this.settled && !this.last.held)) this.go(this.take);
+    if (!this.sending && (this.refused !== null || (this.settled && !this.last.held))) this.tell();
   }
 
   /** The person gives it back, by `command`. */
   give(command: Command): Promise<WindowOutcome> {
     this.touched = null;
-    return new Promise((done) =>
-      this.go(async () => {
-        const r = await command();
+    return new Promise((done) => {
+      this.next.push(async () => {
+        const r = await answer(command);
         done(r);
         return r;
-      }),
-    );
+      });
+      if (!this.sending) void this.run();
+    });
   }
 
   /** Whether the control follows Claude, by the engine's last state. */
   follows(s: GripState): boolean {
     this.last = s;
-    if (!this.settled) return false;
-    if (s.held) {
-      this.known = true;
-      this.old = s.gave;
-      return false;
-    }
-    // without a request of its own the hold was ended by the person; the same ms counts as later, so that Claude waits
-    const later = s.gave !== null && s.gave !== this.old ? (this.touched ?? 0) >= Math.floor(s.gave) : !this.known;
-    if (this.touched !== null && later) {
-      this.go(this.take);
+    if (!this.settled || s.held) return false;
+    // a hold that the engine was told of has ended; any other touch is a new one, unless a request came after it. The same
+    // ms counts as later, so that Claude waits
+    if (this.touched !== null && !this.told && this.touched >= Math.floor(s.gave ?? 0)) {
+      this.tell();
       return false;
     }
     this.touched = null;
@@ -85,22 +80,23 @@ export class Grip {
     return !this.sending && this.last.n >= this.from;
   }
 
-  private go(command: Command): void {
-    if (this.sending) this.next = command;
-    else void this.run(command);
+  private tell(): void {
+    this.told = true;
+    this.next.push(this.take);
+    void this.run();
   }
 
-  private async run(first: Command): Promise<void> {
+  private async run(): Promise<void> {
     this.sending = true;
-    for (let c: Command | null = first; c; ) {
-      const r: WindowOutcome = await c().catch((e: unknown) => ({ ok: false, message: e instanceof Error ? e.message : String(e) }));
+    for (let c = this.next.shift(); c; c = this.next.shift()) {
+      const r = await answer(c);
       this.refused = r.ok ? null : r.message;
       // the engine knows nothing of a refused command, so no state answers it
       this.from = r.ok ? (r.n ?? 0) : this.touched === null ? 0 : Infinity;
-      c = this.next;
-      this.next = null;
     }
     this.sending = false;
     this.changed();
   }
 }
+
+const answer = (c: Command): Promise<WindowOutcome> => c().catch((e: unknown) => ({ ok: false, message: e instanceof Error ? e.message : String(e) }));

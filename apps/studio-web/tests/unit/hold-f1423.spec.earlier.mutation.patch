@@ -1,14 +1,14 @@
 # expect-fail: cd apps/studio-web && npx playwright test tests/unit/hold-f1423.spec.ts --project=unit --grep "H3: in every order"
 diff --git a/apps/studio-web/src/shared/grip.ts b/apps/studio-web/src/shared/grip.ts
-index 2f7aca608..a57f950e4 100644
+index 823cace5c..00f028961 100644
 --- a/apps/studio-web/src/shared/grip.ts
 +++ b/apps/studio-web/src/shared/grip.ts
-@@ -72,7 +72,7 @@ export class Grip {
+@@ -68,7 +68,7 @@ export class Grip {
+     if (!this.settled || s.held) return false;
+     // a hold that the engine was told of has ended; any other touch is a new one, unless a request came after it. The same
+     // ms counts as later, so that Claude waits
+-    if (this.touched !== null && !this.told && this.touched >= Math.floor(s.gave ?? 0)) {
++    if (this.touched !== null && !this.told) {
+       this.tell();
        return false;
      }
-     // without a request of its own the hold was ended by the person; the same ms counts as later, so that Claude waits
--    const later = s.gave !== null && s.gave !== this.old ? (this.touched ?? 0) >= Math.floor(s.gave) : !this.known;
-+    const later = s.gave !== null && s.gave !== this.old ? true : !this.known;
-     if (this.touched !== null && later) {
-       this.go(this.take);
-       return false;

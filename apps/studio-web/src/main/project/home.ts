@@ -456,13 +456,21 @@ export class ProjectHome {
       s.together.ready(name, c.n);
       return { ok: true };
     }
-    return s.byHand(c.what === 'seek' || c.what === 'play' || c.what === 'live' || c.what === 'back', async () => {
+    const byHand = () => s.byHand(c.what === 'seek' || c.what === 'play' || c.what === 'live' || c.what === 'back', async () => {
       const r = await projectCli(rcfdBeside(engine.path), ['project', ...stageArgv(s.folder, name, c)]);
       if (!r.ok) return { ok: false, message: r.message };
       // one more touch of what the person holds, as the state read last has it already
       const changed = r.result['changed'];
       return { ok: true, same: c.what === 'take' && Array.isArray(changed) && changed.length === 0 && !!s.view.stage?.held[c.control]?.[name] };
     });
+    // Follow Claude gives the frame back too (ADR 1566)
+    const frame = c.what === 'give' && c.control === 'all' ? s.frames.get(name) : undefined;
+    return frame ? frame.give(byHand) : byHand();
+  }
+
+  /** ADR 1566: window `name` is opened: nobody has a hand on its frame yet. */
+  windowOpened(name: string): void {
+    this.session?.frames.delete(name);
   }
 
   /** F-1423: the person has moved or sized window `name` by its frame: its place is theirs. */

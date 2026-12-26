@@ -1,9 +1,9 @@
 # expect-fail: cd apps/studio-web && npx playwright test tests/unit/hold-f1423.spec.ts --project=unit --grep "H3: in every order"
 diff --git a/apps/studio-web/src/shared/grip.ts b/apps/studio-web/src/shared/grip.ts
-index 2f7aca608..6d7ad6acc 100644
+index 823cace5c..22f742566 100644
 --- a/apps/studio-web/src/shared/grip.ts
 +++ b/apps/studio-web/src/shared/grip.ts
-@@ -82,7 +82,7 @@ export class Grip {
+@@ -77,7 +77,7 @@ export class Grip {
    }
  
    private get settled(): boolean {
@@ -11,4 +11,4 @@ index 2f7aca608..6d7ad6acc 100644
 +    return !this.sending;
    }
  
-   private go(command: Command): void {
+   private tell(): void {

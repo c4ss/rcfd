@@ -78,7 +78,7 @@ export class SceneWindowSet {
     for (const [name, place] of open) {
       if (this.closing.has(name)) continue;
       const s = this.shown.get(name);
-      const follows = this.deps.follows?.(name) ?? true;
+      const follows = !s || (this.deps.follows?.(name) ?? true);
       if (!s) this.shown.set(name, { native: this.deps.make(name, place, () => void this.byHand(name)), place });
       else if (follows && s.place !== place) {
         s.place = place;

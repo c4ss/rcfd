@@ -2,7 +2,8 @@
 //
 // - H3: the class behind the camera and the frame, in every order of up to 7 events of a model of the engine, its states and
 //   their way to the page: whichever of the last touch and the last request came later says whose the camera is; Claude moves it in no
-//   order while it is the person's, and when all has arrived it follows if and only if it is not.
+//   order while it is the person's, and when all has arrived it follows if and only if it is not. A hold that another client
+//   ends without a request, while a touch is untold, is taken again: Claude waits.
 // - H4: the answer to a command names the first state read after it, also when that read failed or was not needed.
 // - H5: the frame of a window is not moved while it is held or touched; a place that had to wait is taken afterwards.
 import { expect, test } from '@playwright/test';
@@ -19,11 +20,11 @@ import { Hand } from '../../src/renderer/scene/hand.js';
 import { until } from '../support/fake-service.js';
 import { scratch } from '../support/project.js';
 
-const EVENTS = ['touch', 'request', 'commit', 'answer', 'lost', 'same', 'look', 'show'] as const;
+const EVENTS = ['touch', 'request', 'end', 'commit', 'answer', 'lost', 'same', 'look', 'show'] as const;
 type Event = (typeof EVENTS)[number];
 /** All that a promise of the class waits for has run. */
 const settle = async () => {
-  for (let i = 0; i < 6; i++) await Promise.resolve();
+  for (let i = 0; i < 12; i++) await Promise.resolve();
 };
 
 /** The engine, the main process that reads it, and the page. Each event has a time of its own. */
@@ -34,6 +35,10 @@ class Model {
   /** Whose the camera is, by the times of the last touch and of the last request. */
   touched = 0;
   ended = 0;
+  /** The hold was ended without a request, and the engine had not been told of the last touch. */
+  unsure = false;
+  private sent = 0;
+  private told = 0;
   private time = 0;
   private n = 0;
   private last: GripState = { n: 0, held: false, gave: null };
@@ -43,7 +48,7 @@ class Model {
   /** The command on its way: whether the engine has carried it out, and changed nothing by it. */
   command: { done: boolean; same: boolean; reply: (r: WindowOutcome) => void } | null = null;
   readonly grip = new Grip(
-    () => new Promise((reply) => (this.command = { done: false, same: false, reply })),
+    () => new Promise((reply) => ((this.sent = this.time), (this.command = { done: false, same: false, reply }))),
     () => undefined,
     () => this.time,
   );
@@ -64,15 +69,23 @@ class Model {
     const c = this.command;
     if (e === 'touch') {
       this.touched = this.time;
+      this.unsure = false;
       this.grip.touch();
     } else if (e === 'request') {
       if (!this.held) return false;
       this.held = false;
       this.gave = this.ended = this.time;
+      this.unsure = false;
+    } else if (e === 'end') {
+      if (!this.held) return false;
+      this.held = false;
+      this.ended = this.time;
+      this.unsure = this.touched > this.told;
     } else if (e === 'commit') {
       if (!c || c.done) return false;
       c.same = this.held;
       c.done = this.held = true;
+      this.told = this.sent;
     } else if (e === 'answer' || e === 'lost') {
       if (!c?.done) return false;
       this.command = null;
@@ -100,6 +113,7 @@ test('H3: in every order of touches, requests, states and answers the camera is 
   test.setTimeout(300_000);
   let orders = 0;
   let short = 0;
+  let unsure = 0;
   const wrong: string[] = [];
   const go = async (events: readonly Event[]): Promise<void> => {
     const m = new Model();
@@ -116,12 +130,13 @@ test('H3: in every order of touches, requests, states and answers the camera is 
       else await m.do(m.onTheWay.length > 0 ? 'show' : 'look');
       if (m.follows && m.persons) wrong.push(`${events.join(' ')}: Claude moves the person's camera at the end`);
     }
-    if (m.follows === m.persons || m.held !== m.persons) wrong.push(`${events.join(' ')}: ends ${m.follows ? 'following' : 'not following'}, held ${m.held}, the person's ${m.persons}`);
+    if (m.unsure) unsure++;
+    else if (m.follows === m.persons || m.held !== m.persons) wrong.push(`${events.join(' ')}: ends ${m.follows ? 'following' : 'not following'}, held ${m.held}, the person's ${m.persons}`);
     if (events.includes('request') && !seen && !m.persons) short++;
     if (events.length < 7) for (const e of EVENTS) await go([...events, e]);
   };
   await go([]);
-  console.log(`H3: ${orders} orders, ${short} that end with a hold given back that the page had not seen; ${wrong.length} wrong`);
+  console.log(`H3: ${orders} orders, ${short} that end with a hold given back that the page had not seen, ${unsure} where the class cannot know; ${wrong.length} wrong`);
   expect(short).toBeGreaterThan(0);
   expect(wrong.slice(0, 10)).toEqual([]);
 });
@@ -142,24 +157,24 @@ test('H3: a touch that the engine refused stays the person’s, and the next one
 });
 
 test('H3: a hold that the person ends by the button is not taken again for an earlier touch', async () => {
-  let time = 10;
   let takes = 0;
-  const g = new Grip(async () => ({ ok: true, n: ++takes }), () => undefined, () => time);
-  g.follows({ n: 0, ...NO });
+  const answers: (() => void)[] = [];
+  let n = 0;
+  const reply = () => new Promise<WindowOutcome>((d) => answers.push(() => d({ ok: true, n: ++n })));
+  const g = new Grip(() => (takes++, reply()), () => undefined);
   g.touch();
-  await settle();
-  // an entry of an earlier request is still there
-  expect(g.follows({ n: 1, held: true, gave: 5 })).toBe(false);
-  time = 20;
   g.touch();
-  await g.give(async () => ({ ok: true, n: 3 }));
-  await settle();
+  // pressed twice, before the answer to the first touch
+  const done = Promise.all([g.give(reply), g.give(reply)]);
+  for (let i = 0; i < 3; i++) {
+    answers[i]!();
+    await settle();
+  }
+  expect((await done).map((r) => r.ok)).toEqual([true, true]);
   expect([g.follows({ n: 2, held: true, gave: 5 }), g.follows({ n: 3, held: false, gave: 5 }), takes]).toEqual([false, true, 1]);
-  // by another client, without a request
+  // and a touch after it is a new one
   g.touch();
-  await settle();
-  g.follows({ n: 4, held: true, gave: 5 });
-  expect([g.follows({ n: 5, held: false, gave: 5 }), takes]).toEqual([true, 2]);
+  expect([g.follows({ n: 3, held: false, gave: 5 }), takes]).toEqual([false, 2]);
 });
 
 test('H4: the hand on the clock waits for the state that its answer names', async () => {
@@ -232,7 +247,7 @@ test('H5: the frame of a window is not moved out of the hand, and a place that h
   state = { n: 3, held: true, gave: null };
   show('right');
   expect([moves, answers.length]).toEqual([[], 1]);
-  state = { n: 4, ...NO };
+  state = { n: 4, held: false, gave: Date.now() + 1 };
   show('right');
   show('right');
   expect(moves).toEqual(['right']);
