@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test porous_edge_f1445 a1_plug_flow_through_a_zone_inside_the_channel
+diff --git a/crates/rcfd-fv/src/porous_edge.rs b/crates/rcfd-fv/src/porous_edge.rs
+index 4b205b8e7..5a5aa2239 100644
+--- a/crates/rcfd-fv/src/porous_edge.rs
++++ b/crates/rcfd-fv/src/porous_edge.rs
+@@ -49,7 +49,7 @@ pub fn face_pressure_steps(geom: &FvGeometry, sink: &[f64], phi: &[f64]) -> Vec<
+         let w = geom.weights[f];
+         // D u_n = |S . d| phi / |S|^2
+         let along = vec3::dot(s, geom.delta[f]).abs() / vec3::dot(s, s);
+-        out[f] = w * (1.0 - w) * along * step * phi[f];
++        out[f] = -w * (1.0 - w) * along * step * phi[f];
+     }
+     out
+ }
