@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test protocol_version_f1459 v2_any_other_revision_gets_the_newest_the_server_speaks
+diff --git a/crates/rcfd-mcp/src/lib.rs b/crates/rcfd-mcp/src/lib.rs
+index 27ec4aea4..18c712dd9 100644
+--- a/crates/rcfd-mcp/src/lib.rs
++++ b/crates/rcfd-mcp/src/lib.rs
+@@ -34,8 +34,7 @@ pub const PROTOCOL_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-2
+ fn protocol_version(asked: Option<&str>) -> &str {
+     match asked {
+         None => DEFAULT_PROTOCOL_VERSION,
+-        Some(v) if PROTOCOL_VERSIONS.contains(&v) => v,
+-        Some(_) => PROTOCOL_VERSIONS[0],
++        Some(v) => v,
+     }
+ }
+ 

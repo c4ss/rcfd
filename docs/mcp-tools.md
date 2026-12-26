@@ -27,6 +27,11 @@ F-147, F-148):
   `check_case_headless` and the project tools `check_case_mesh`, `preview_mesh`, `edit_case` (when a mesh setting changes),
   `refine_case_mesh` and `build_mesh`, whose solid families have no limit (ADR 1448). `--runner-max-cells` is the limit for the runs that a `design_*` tool
   queues on the project's runner; without it they have none.
+* `initialize` answers with the asked protocol revision if the server speaks it: 2024-11-05, 2025-03-26, 2025-06-18 or
+  2025-11-25. Any other gets 2025-11-25, the newest of them, and a client that cannot use that one should end the connection
+  (F-1459, [ADR 1598](adr/1598-f1459-registration-the-mcp-server-answers-with-a-version-it-speaks.md)). Revision 2026-07-28 is not
+  spoken: its `server/discover` is an unknown method (-32601), on which a client that knows both falls back to `initialize`.
+* `tools/list` has the same order in every process.
 * A client cancels a call with the protocol's notification `notifications/cancelled` (`params.requestId`; F-1281,
   [ADR 1370](adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md)); a cancelled call gets no answer. A call that
   still waits is not started. A `read` tool stops at the next place in its work that looks for a cancel. A project tool that
