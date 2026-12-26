@@ -259,6 +259,30 @@ fn r3_the_options() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
+/// R3, amendment 3: rotor walls at rest beside a turning one (`resting_walls`), and the schemes of the disc of ADR 1589.
+#[test]
+fn r3_resting_walls() {
+    let mut bad = Vec::new();
+    for sector in [false, true] {
+        for rest in ["inner", "zmax"] {
+            for model in ["", SST] {
+                let t = sliding(&bdf2(&text(sector)), &format!("resting_walls = [\"{rest}\"]")) + model;
+                let t = change(
+                    &t,
+                    "[boundaries.zmax]\nvelocity = \"symmetry\"",
+                    "[boundaries.zmax]\nvelocity = \"fixed\"",
+                );
+                let t = change(&t, "convection = \"upwind\"", "convection = \"linear_upwind\"");
+                let t = change(&t, "n_outer = 2", "n_outer = 5\nn_correctors = 2");
+                let pair = if sector { "sector" } else { "annulus" };
+                let model = if model.is_empty() { "laminar" } else { "SST" };
+                bad.extend(row(&format!("R3 {pair}, {model}, {rest} at rest"), &t, &[1, 13], 20));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// R3, amendment 2: omega on the wall is read with `wall_omega = "low_re"`. The wall cells go from ones whose height no step changes
 /// by more than 1e-12 of itself to ones where every step does; in between a value stays for some steps.
 #[test]
@@ -532,6 +556,19 @@ fn e2_a_file_of_another_run_is_refused() {
             step(&mut s);
         }
     }
+    // amendment 3: a file without the velocity of the resting walls
+    let rest = sliding(&case, "resting_walls = [\"inner\"]");
+    let (whole, short) = (write("rest", &rest), dir.join("rest_short"));
+    edited(&whole, &short, &|n, _| {
+        (n == "sliding.wall_velocity").then(|| Some(Vec::new()))
+    });
+    let mut s = sim(&rest);
+    let before = state(&s);
+    let said = s.load_restart(&short).unwrap_err().to_string();
+    println!("E2 no resting walls: {said}");
+    assert!(said.contains("mesh.sliding.resting_walls (inner)"), "{said}");
+    assert_eq!(differing(&before, &state(&s)), Vec::<String>::new());
+    s.load_restart(&whole).unwrap();
     // the file itself is good, and one from before the first step too
     sim(&case).load_restart(&slid).unwrap();
     let start = dir.join("start");
