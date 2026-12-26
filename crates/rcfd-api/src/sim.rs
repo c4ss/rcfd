@@ -60,6 +60,7 @@ mod sliding;
 pub(crate) mod sliding_deforming;
 pub(crate) mod sliding_turb;
 mod symmetry_sink;
+mod units;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};
@@ -1599,6 +1600,15 @@ pub struct Simulation {
 impl Simulation {
     /// Build mesh, fields and solver from a validated case.
     pub fn new(case: &Case) -> std::result::Result<Self, Vec<Diagnostic>> {
+        // F-404, ADR 0307 D5 (decision N3 of ADR 0290): a coupled case is not run without its solid
+        if crate::solid_coupled::present(case) {
+            let mut errs = diag(
+                "solid",
+                "a case with [solid] is coupled with a solid case: run it with rcfd_api::solid_coupled::run_coupled_file, it is not run as a flow case",
+            );
+            errs.extend(crate::solid_coupled::check(case));
+            return Err(errs);
+        }
         // F-444, ADR 0380 D1: a co-simulation fluid participant is hosted by `rcfd serve --cosim`, not run
         if crate::cosim_case::present(case) {
             return Err(diag(
@@ -2249,6 +2259,7 @@ impl Simulation {
             };
             let mut s = SimpleSettings::new(nu, coupling);
             s.per_component_rau = crate::component_opt::per_component(case);
+            s.simplec_wall_compensation = get_b(case, crate::wall_force::KEY);
             s.convection = conv;
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
@@ -2328,6 +2339,7 @@ impl Simulation {
             match get_s(case, "solver.residual_norm").as_str() {
                 "backward" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Backward,
                 "scaled" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Scaled,
+                "balance" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Balance,
                 _ => {}
             }
             Engine::Steady(Box::new(solver))
@@ -2363,6 +2375,8 @@ impl Simulation {
             }
             linear_controls!(s);
             s.time_scheme = solver_time_scheme(case);
+            // ADR 1573: symmetry planes and slip walls at any angle
+            s.implicit_symmetry = crate::symmetry_opt::implicit(case);
             // ADR 0156: the adaptive corrector count (validated with the other engines below)
             let adaptive = get_s(case, "solver.corrector_control") == "adaptive";
             if adaptive {
@@ -2414,6 +2428,8 @@ impl Simulation {
             if get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
                 s.linear_upwind_limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
             }
+            // ADR 1544 D1: the scheme on periodic faces (checked in `periodic_scheme_opt::check`)
+            crate::periodic_scheme_opt::apply(case, &geom, &mut s)?;
             Engine::Transient(Box::new(PimpleSolver::new(geom.clone(), u, p, s)))
         };
         let limiter_engine = matches!(engine, Engine::Steady(_))
@@ -2432,6 +2448,12 @@ impl Simulation {
                 "face_flux applies only to the steady incompressible solver (solver.algorithm = \"simple\" or \"simplec\", constant density)",
             ));
         }
+        if get_b(case, crate::wall_force::KEY) && !matches!(engine, Engine::Steady(_)) {
+            return Err(diag(
+                crate::wall_force::KEY,
+                format!("acts on the steady incompressible solver only (solver.algorithm = \"simplec\" with constant density), not on \"{alg}\" as set up here (ADR 1539)"),
+            ));
+        }
         if get_b(case, "solver.simplec_boundary_compensation") && !matches!(engine, Engine::Steady(_)) {
             return Err(diag(
                 "solver.simplec_boundary_compensation",
@@ -2448,6 +2470,7 @@ impl Simulation {
             solver.relax = get_f(case, "energy.relax");
             // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
             solver.gradient = gradient_options(case);
+            solver.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
             if transient_alg {
                 // linear for the frozen flux, solved tightly every step
                 solver.solver.tol_rel = 1e-10;
@@ -3717,20 +3740,13 @@ impl Simulation {
                 );
             }
         }
-        if let Engine::Steady(s) = &self.engine {
-            // ADR 0105 D1: SIMPLEC without the boundary compensation on a fixed-pressure or periodic boundary (ADR 0102)
-            let pbc = rcfd_fv::pressure::pressure_bc(&self.geom, &s.u, &s.p);
-            let n_int = self.geom.n_internal;
-            let acts = (0..pbc.coeffs.len()).any(|i| {
-                !self.geom.empty[n_int + i] && !pbc.fixed_u[i] && (pbc.coupled[i].is_some() || pbc.coeffs[i].c != 0.0)
-            });
-            if s.settings.coupling == Coupling::Simplec && !s.simplec_boundary_compensation && acts {
-                m.push_str(
-                    "; hint: this SIMPLEC case has a fixed-pressure or periodic boundary and solver.simplec_boundary_compensation is \
-                     false, so the SIMPLEC flux term (rAtU - rAU) grad(p) is not compensated on those faces; try \
-                     solver.simplec_boundary_compensation = true (ADR 0102)",
-                );
-            }
+        // ADR 0105 D1: SIMPLEC without the boundary compensation on a fixed-pressure or periodic boundary (ADR 0102)
+        if self.uncompensated_simplec(true) {
+            m.push_str(
+                "; hint: this SIMPLEC case has a fixed-pressure or periodic boundary and solver.simplec_boundary_compensation is \
+                 false, so the SIMPLEC flux term (rAtU - rAU) grad(p) is not compensated on those faces; try \
+                 solver.simplec_boundary_compensation = true (ADR 0102)",
+            );
         }
         Some(m)
     }
@@ -4123,6 +4139,29 @@ impl Simulation {
         let Engine::Steady(s) = &self.engine else { return None };
         (get_s(&self.case, "solver.algorithm") == algorithm && !s.reconstructed_correction)
             .then(|| crate::steep_faces::SteepFaces::of(&self.geom.mesh, self.start_speed, s.settings.nu))
+    }
+
+    /// The false flow of steady `simplec` beside walls that a body force pushes against (SV313, ADR 1539), for the state at hand.
+    /// Before the first iteration it knows `physics.body_force` and the buoyancy of the present temperature only.
+    pub fn wall_push(&self) -> Option<crate::wall_force::WallPush> {
+        let Engine::Steady(s) = &self.engine else { return None };
+        if self.sources.as_ref().is_some_and(|x| x.wall_pressure_trapezoid)
+            || self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some())
+        {
+            return None;
+        }
+        let start = s.history.is_empty().then(|| {
+            let buoyancy = self.energy.as_ref().filter(|e| e.buoyancy);
+            let buoyancy = buoyancy.map(|e| boussinesq_force(&self.geom, &e.solver.t, e.beta, e.gravity, e.t_ref));
+            match (self.base_body.clone(), buoyancy) {
+                (Some(mut b), Some(t)) => {
+                    b.add(&t);
+                    Some(b)
+                }
+                (b, t) => b.or(t),
+            }
+        });
+        crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).
@@ -5546,17 +5585,40 @@ impl Simulation {
         self.range.found().filter(|_| self.range_stop)
     }
 
-    /// F-1346, ADR 1421: looks at the pressure of a steady `simple` or `simplec` iteration with the gradient correction and hands
-    /// out one warning when its period-two mode grows. Reads only.
+    /// A steady `simplec` run without `solver.simplec_boundary_compensation` whose boundary sets the pressure on a face that is not
+    /// empty (ADR 0102), or, with `periodic`, has a periodic face.
+    pub fn uncompensated_simplec(&self, periodic: bool) -> bool {
+        let Engine::Steady(s) = &self.engine else { return false };
+        if s.settings.coupling != Coupling::Simplec || s.simplec_boundary_compensation {
+            return false;
+        }
+        let pbc = rcfd_fv::pressure::pressure_bc(&self.geom, &s.u, &s.p);
+        (0..pbc.coeffs.len()).any(|i| {
+            let sets = if pbc.coupled[i].is_some() {
+                periodic
+            } else {
+                pbc.coeffs[i].c != 0.0
+            };
+            !self.geom.empty[self.geom.n_internal + i] && !pbc.fixed_u[i] && sets
+        })
+    }
+
+    /// F-1346, ADR 1421: looks at the pressure of a steady `simple` or `simplec` iteration with the gradient correction, or with a
+    /// boundary that sets the pressure of `simplec` (F-1443, ADR 1580), and hands out one warning when its swing grows. Reads only.
     fn watch_pressure_mode(&mut self, step: &StepSummary) {
         let Engine::Steady(s) = &self.engine else { return };
         // with the opt-in stop of ADR 1387 the reason of the end says it
-        if s.reconstructed_correction || get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" {
+        if get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" {
             return;
         }
         if self.last.is_none() {
             // the first iteration, also after a restart or a warm start
             self.mode = Default::default();
+            self.mode.open = self.uncompensated_simplec(false);
+            self.mode.face_flux = s.reconstructed_correction;
+        }
+        if s.reconstructed_correction && !self.mode.open {
+            return;
         }
         if self.mode.observe(step.index, &s.p.values, &self.geom) {
             self.landing_warnings.extend(self.mode.found().map(|n| n.to_json()));
@@ -6651,8 +6713,31 @@ impl Simulation {
 impl Simulation {
     /// F-444 (ADR 0380 D1): the transient incompressible flow solver of a simulation that has nothing else to advance, for
     /// the co-simulation fluid participant of `[cosim]` (`crate::cosim_case`). Fails, naming the first model found, when
-    /// the simulation would advance anything outside the flow solver.
-    pub(crate) fn into_cosim_flow(self) -> std::result::Result<PimpleSolver, String> {
+    /// the simulation would advance anything outside the flow solver. With `frame` (F-1440, ADR 1575 D3: the case has one
+    /// rotating frame over the whole mesh at constant speed) the sources come back beside the solver, and velocity
+    /// expressions that do not change in time are kept as the conditions they are at the start.
+    pub(crate) fn into_cosim_flow(
+        mut self,
+        frame: bool,
+    ) -> std::result::Result<(PimpleSolver, Option<Sources>), String> {
+        let sources = if frame { self.sources.take() } else { None };
+        if frame {
+            for eb in std::mem::take(&mut self.expr_bcs) {
+                let at = |t: f64| {
+                    (eb.udf.is_none())
+                        .then(|| eb.profile(&self.geom, t, &mut BTreeMap::new()).ok())
+                        .flatten()
+                        .map(|p| format!("{p:?}"))
+                };
+                let start = at(0.0);
+                if start.is_none() || [0.3717, 11.93, 4321.7].iter().any(|t| at(*t) != start) {
+                    return Err(format!(
+                        "a co-simulation fluid participant in a rotating frame takes velocity expressions that do not change in time; that of patch '{}' does",
+                        eb.patch
+                    ));
+                }
+            }
+        }
         let others: [(bool, &str); 29] = [
             (self.dynmesh.is_some(), "a dynamic mesh"),
             (self.sliding.is_some(), "a sliding interface"),
@@ -6696,7 +6781,7 @@ impl Simulation {
             ));
         }
         match self.engine {
-            Engine::Transient(s) => Ok(*s),
+            Engine::Transient(s) => Ok((*s, sources)),
             _ => Err("a co-simulation fluid participant needs solver.algorithm = \"piso\" or \"pimple\" (incompressible, constant density)".into()),
         }
     }

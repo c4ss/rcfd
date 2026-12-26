@@ -2,10 +2,9 @@
   "form": 1,
   "adr": "1538",
   "item": "F-1414",
-  "base": "34ac1badb9b9cd9a57e050bdd041b4785840285a",
-  "status": "partial",
-  "note": "ADR 1538, 2026-12-25, partial by its own rule, every clause of the acceptance met subject to question 1: a VOF case takes velocity = \"symmetry\". The planes are closed at any angle, and curvature and the transposed viscous stress take the mirror image there, which the library did not do (opt-in symmetry_mirror, library defaults unchanged). The wedge venturi of ADR 1482 from a case equals the library run bit for bit, both with closed planes and with ADR 1482's settings. Half a rising bubble equals the whole to 7e-13, in 3-D to 4e-10, at a plane turned by 30 degrees to 4e-13. Refused beside symmetry: component_diagonal = \"averaged\" and a fixed pressure on the patch. Missed: still water between oblique planes keeps 2.4e-5 sqrt(g L) with piso; two outer iterations or a reference point on the surface remove it.",
-  "gap": "Still water between symmetry planes oblique to the axes keeps a speed of 2.4e-5 sqrt(g L) with piso (limit 1e-8), from the first step's unbalanced p_rgh. Two outer iterations, a reference point on the surface or the library setting plane_tensor_rau remove it.",
+  "base": "ec01c02faa326c0abb6a8f0bef896e0381cfe977",
+  "status": "done",
+  "note": "ADR 1538, 2026-12-26, done, every clause of the acceptance met, one registered row missed (G1): a VOF case takes velocity = \"symmetry\". The planes are closed at any angle, and curvature and the transposed viscous stress take the mirror image there, which the library did not do (opt-in symmetry_mirror, library defaults unchanged). The wedge venturi of ADR 1482 from a case equals the library run bit for bit, both with closed planes and with ADR 1482's settings. Half a rising bubble equals the whole to 7e-13, in 3-D to 4e-10, at a plane turned by 30 degrees to 4e-13. Refused beside symmetry: component_diagonal = \"averaged\" and a fixed pressure on the patch. Missed: still water between oblique planes keeps 2.4e-5 sqrt(g L) with piso; two outer iterations or a reference point on the surface remove it.",
   "follow_ups": [
     {
       "title": "Still water between oblique symmetry planes with one outer iteration",

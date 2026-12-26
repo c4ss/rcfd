@@ -198,3 +198,13 @@ Follow-up: "Still water between oblique symmetry planes with one pressure iterat
 Not run: the other binaries the pull request's check would select (1164 in all) and the other 313 patches of its plan. They run there once the three places are changed.
 
 The decision of Addendum 1 stands: **partial**, for G1 alone.
+
+## Addendum 3 (2026-12-26): the three existing lines, and the status
+
+The maintainer's yes to question 2 reached this branch through the lead. The three edits are made as asked, and nothing more: the row "symmetry boundary" is gone from `f1_located_errors` in `vof_tree.rs`; the seed of `bp_mp_velocity` in `feature_registry_f1140.rs` is `partial_slip`; the context line in `feature_registry_f1140.mutation.patch` holds `symmetry`.
+
+The lead sets the item to **done**, with G1 as the follow-up. G1 stays missed: still water between oblique planes keeps `2.4e-5 sqrt(g L)` with `piso`, limit `1e-8`. By this record's own rule the item was partial.
+
+The note for the roadmap, in place of the one above:
+
+> ADR 1538, 2026-12-26, done, every clause of the acceptance met, one registered row missed (G1): a VOF case takes velocity = "symmetry". The planes are closed at any angle, and curvature and the transposed viscous stress take the mirror image there, which the library did not do (opt-in symmetry_mirror, library defaults unchanged). The wedge venturi of ADR 1482 from a case equals the library run bit for bit, both with closed planes and with ADR 1482's settings. Half a rising bubble equals the whole to 7e-13, in 3-D to 4e-10, at a plane turned by 30 degrees to 4e-13. Refused beside symmetry: component_diagonal = "averaged" and a fixed pressure on the patch. Missed: still water between oblique planes keeps 2.4e-5 sqrt(g L) with piso; two outer iterations or a reference point on the surface remove it.

@@ -61,6 +61,9 @@
 //! F-1040 (ADR 1288): `[shell_sections.<name>]` gives an element set of shells a thickness and a material or a layup, and
 //! `constraints.<name>.rotations` holds the rotations of shell nodes ([`shell_sections_schema`]). F-1041 (ADR 1293): the
 //! ply stresses and failure indices of a layup, `strengths` of a ply material and `loads.<name>.torque_free`.
+//!
+//! F-1054 (ADR 1581): `[mode_stress]` writes the stress and strain of one mode at a stated amplitude, beside the mean state
+//! ([`mode_stress_schema`]).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::cancel::point;
@@ -116,7 +119,11 @@ pub use speed_history::{speed_history_loads, SpeedHistory};
 mod excluded_sets;
 mod fatigue_fields;
 mod mass_props;
+mod mode_stress;
 pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
+pub use mode_stress::{
+    mode_stress_of, mode_stress_schema, ModeStressOutput, ModeStressSetup, MEANING as MODE_STRESS_MEANING,
+};
 mod nl_retry;
 pub use nl_retry::increment_warnings;
 mod load_only;
@@ -603,6 +610,8 @@ pub struct SolidCase {
     shell_sections: Option<Value>,
     /// F-1041 (ADR 1293 D1): the tables `materials` and `orthotropic_materials` with the `strengths` alone, units read.
     ply_strengths: Value,
+    /// F-1054 (ADR 1581): `[mode_stress]` with its defaults and units read; `None` without it.
+    mode_stress: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -653,6 +662,8 @@ pub struct SolidSetup {
     pub load_only: Option<Value>,
     /// What the report says of `[shell_sections]` (ADR 1288); `None` without the table.
     pub shell_sections: Option<Value>,
+    /// The stress of a mode asked by `[mode_stress]` (ADR 1581); `None` without the table.
+    pub mode_stress: Option<ModeStressSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     text: String,
@@ -845,8 +856,11 @@ impl SolidCase {
         // F-1068 (ADR 1028 D2): `[mass_properties]` likewise, before the others.
         // F-1122 (ADR 1282 D1): `[load_only]` likewise, before all.
         // F-1040 (ADR 1288 D1, D5): `[shell_sections]` and `constraints.<name>.rotations` likewise.
-        let (without_ss, ss) = shell_sections::split(&raw);
-        let rest = without_ss.as_ref().unwrap_or(&raw);
+        // F-1054 (ADR 1581): `[mode_stress]` likewise, first.
+        let (without_ms, ms) = mode_stress::split(&raw);
+        let rest = without_ms.as_ref().unwrap_or(&raw);
+        let (without_ss, ss) = shell_sections::split(rest);
+        let rest = without_ss.as_ref().unwrap_or(rest);
         let (without_lo, lo) = load_only::split(rest);
         let rest = without_lo.as_ref().unwrap_or(rest);
         let (without_mp, mp) = mass_props::split(rest);
@@ -885,6 +899,9 @@ impl SolidCase {
         if let Some(ss) = &ss {
             collect_errors(&shell_sections_schema(), ss, "", &mut errs);
         }
+        if let Some(ms) = &ms {
+            collect_errors(&mode_stress_schema(), ms, "", &mut errs);
+        }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
             let mut errs = at_the_keys(&raw, errs);
@@ -916,6 +933,14 @@ impl SolidCase {
             }
             None => (None, Value::Null),
         };
+        let mode_stress = match &ms {
+            Some(v) => {
+                let v = SettingsTree::from_json(mode_stress_schema(), v)
+                    .map_err(|e| vec![diag(text, "mode_stress", e.to_string())])?;
+                Some(v.to_json()["mode_stress"].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -926,11 +951,13 @@ impl SolidCase {
             mass_properties,
             shell_sections,
             ply_strengths,
+            mode_stress,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.excluded_sets_errors());
         errs.extend(case.load_only_errors());
         errs.extend(case.shell_section_errors());
+        errs.extend(case.mode_stress_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -1881,6 +1908,7 @@ impl SolidCase {
             return Err(refused);
         }
         let shell_sections = self.shell_sections_report(model.mesh());
+        let mode_stress = self.mode_stress_setup(&model)?;
         let o = &d["output"];
         Ok(SolidSetup {
             model,
@@ -1901,6 +1929,7 @@ impl SolidCase {
             speed_history_source,
             load_only: load_only.map(|l| l.report),
             shell_sections,
+            mode_stress,
             ply_request: self.ply_request(),
             text: self.text.clone(),
         })
@@ -2275,7 +2304,19 @@ fn isotropic_material(v: &Value) -> rcfd_fem::Result<Material> {
 }
 
 /// Runs a built case (no file written). A case with a table of ADR 0785 is refused: [`run_solid_case_any`] runs it.
+/// So is one with `[mode_stress]`, whose fields are written with the files.
 pub fn run(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
+    if setup.mode_stress.is_some() {
+        return Err(vec![diag(
+            &setup.text,
+            "mode_stress",
+            "this case is run by run_solid_case_any, which writes the stress of the mode",
+        )]);
+    }
+    run_setup(setup)
+}
+
+fn run_setup(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
     if let Some(d) = other_entry(&setup) {
         return Err(vec![d]);
     }
@@ -2450,7 +2491,31 @@ fn point_cell_arrays_vtu(
     scalars: &[(&str, Vec<f64>)],
     cells: &[rcfd_io::vtk::FeArray],
 ) -> rcfd_core::Result<String> {
-    use rcfd_io::vtk::{fe_vtu_string, FeArray, FeCellBlock};
+    use rcfd_io::vtk::FeArray;
+    let point: Vec<FeArray> = names
+        .iter()
+        .zip(values)
+        .map(|(name, v)| FeArray {
+            name,
+            components: 3,
+            values: v,
+        })
+        .chain(scalars.iter().map(|(name, v)| FeArray {
+            name,
+            components: 1,
+            values: v,
+        }))
+        .collect();
+    fe_arrays_vtu(model, &point, cells)
+}
+
+/// The `.vtu` text of the mesh of `model` with the given point and cell arrays.
+fn fe_arrays_vtu(
+    model: &SolidModel,
+    point: &[rcfd_io::vtk::FeArray],
+    cells: &[rcfd_io::vtk::FeArray],
+) -> rcfd_core::Result<String> {
+    use rcfd_io::vtk::{fe_vtu_string, FeCellBlock};
     let mesh = model.mesh();
     let mut conns: Vec<(u8, Vec<usize>)> = Vec::with_capacity(mesh.blocks().len());
     for block in mesh.blocks() {
@@ -2469,21 +2534,7 @@ fn point_cell_arrays_vtu(
             connectivity: c,
         })
         .collect();
-    let point: Vec<FeArray> = names
-        .iter()
-        .zip(values)
-        .map(|(name, v)| FeArray {
-            name,
-            components: 3,
-            values: v,
-        })
-        .chain(scalars.iter().map(|(name, v)| FeArray {
-            name,
-            components: 1,
-            values: v,
-        }))
-        .collect();
-    fe_vtu_string(mesh.nodes(), &blocks, &point, cells)
+    fe_vtu_string(mesh.nodes(), &blocks, point, cells)
 }
 
 /// A file that waits for the first write: its path, its text and the key an error names.
@@ -2560,7 +2611,7 @@ pub fn run_solid_case_file(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Re
 fn run_file(path: &Path, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> {
     let case = SolidCase::load(path)?;
     let setup = case.build()?;
-    let mut run = run(setup)?;
+    let mut run = run_setup(setup)?;
     out.or_in(&case.base_dir);
     let t = case.text.as_str();
     let mut outputs = Map::new();
@@ -2574,6 +2625,10 @@ fn run_file(path: &Path, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> 
         out.write(&p, &text, t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
         run.written.push(p);
+    }
+    if let SolidOutcome::Modal(m) = &run.outcome {
+        let modes = mode_stress::Modes::Modal(m);
+        mode_stress::write(&run.setup, &modes, &mut run.report, &mut outputs, &mut run.written, out)?;
     }
     if !run.setup.report.is_empty() {
         let p = out.path(&run.setup.report);
@@ -3281,6 +3336,14 @@ fn write_intermediate(mut run: IntermediateRun, out: &mut Output) -> Result<Inte
         out.write(&p, &text, &t, path)?;
         outputs.insert(key.into(), json!(p.to_string_lossy()));
         run.written.push(p);
+    }
+    let modes = match &run.outcome {
+        IntermediateOutcome::PrestressedModal(m) => Some(mode_stress::Modes::Modal(m)),
+        IntermediateOutcome::Rotating(c) => Some(mode_stress::Modes::Tracks(c)),
+        _ => None,
+    };
+    if let Some(modes) = &modes {
+        mode_stress::write(&run.setup, modes, &mut run.report, &mut outputs, &mut run.written, out)?;
     }
     let name = run.setup.report.clone();
     write_report_any(&mut run.report, outputs, &name, out, &t, &mut run.written)?;
@@ -4973,18 +5036,63 @@ pub fn run_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
 /// A problem of a transient run: a refusal of the library, or a diagnostic built from the text.
 type TransientProblem = Result<FemError, fn(&str) -> Diagnostic>;
 
-/// The transient run of ADR 0866 D2; with a speed history, ADR 1121.
-#[allow(clippy::too_many_arguments)]
-fn run_transient(
+/// What a transient run starts from (ADR 0866 D2).
+pub(crate) struct TransientStart {
+    /// The time step, s.
+    pub(crate) time_step: f64,
+    omega: Option<f64>,
+    /// `M phi` of the mode the run starts from.
+    mphi: Option<Vec<f64>>,
+    /// The displacement at time 0.
+    pub(crate) displacement: Vec<f64>,
+    /// The loads, held over the run.
+    pub(crate) loads: Vec<LoadHistory>,
+    /// The integrator's options.
+    pub(crate) options: TransientOptions,
+}
+
+/// The start of `[transient]` for a run coupled with a flow (ADR 0307 D4) and its number of steps. The setup must have it.
+pub(crate) fn coupled_start(setup: &SolidSetup) -> Result<(TransientStart, u64), Vec<Diagnostic>> {
+    let t = setup.text.as_str();
+    let Some(DynamicAnalysis::Transient {
+        modal,
+        time_step,
+        relative_to_mode,
+        steps,
+        method,
+        initial,
+    }) = &setup.dynamic
+    else {
+        return Err(vec![diag(t, "transient", "a coupled run needs the table [transient]")]);
+    };
+    transient_start(
+        &setup.model,
+        modal.as_ref(),
+        *time_step,
+        *relative_to_mode,
+        *steps,
+        *method,
+        *initial,
+    )
+    .map(|s| (s, *steps))
+    .map_err(|e| {
+        vec![match e {
+            Ok(fe) => diag(t, "transient", fe.to_string()),
+            Err(d) => d(t),
+        }]
+    })
+}
+
+/// The time step, the initial displacement and the loads of a transient run.
+fn transient_start(
     model: &SolidModel,
-    history: Option<&SpeedHistory>,
     modal: Option<&ModalOptions>,
     time_step: f64,
     relative_to_mode: usize,
     steps: u64,
     method: Method,
     initial: Option<(usize, f64)>,
-) -> Result<TransientHistory, TransientProblem> {
+) -> Result<TransientStart, TransientProblem> {
     let n = model.dof_map().n_equations();
     // ADR 1334 D2: with a rigid set the mode over all unknowns, the motions of the reference points after the mesh's.
     let rigid = model
@@ -5030,7 +5138,37 @@ fn run_transient(
         let t_end = (steps as f64 + 1.0) * dt;
         vec![LoadHistory::model_loads(model, LoadTable::constant(1.0, 0.0, t_end).map_err(Ok)?).map_err(Ok)?]
     };
-    let options = TransientOptions::new(dt).method(method);
+    Ok(TransientStart {
+        time_step: dt,
+        omega,
+        mphi,
+        displacement: u0,
+        loads,
+        options: TransientOptions::new(dt).method(method),
+    })
+}
+
+/// The transient run of ADR 0866 D2; with a speed history, ADR 1121.
+#[allow(clippy::too_many_arguments)]
+fn run_transient(
+    model: &SolidModel,
+    history: Option<&SpeedHistory>,
+    modal: Option<&ModalOptions>,
+    time_step: f64,
+    relative_to_mode: usize,
+    steps: u64,
+    method: Method,
+    initial: Option<(usize, f64)>,
+) -> Result<TransientHistory, TransientProblem> {
+    let n = model.dof_map().n_equations();
+    let TransientStart {
+        time_step: dt,
+        omega,
+        mphi,
+        displacement: mut u0,
+        loads,
+        options,
+    } = transient_start(model, modal, time_step, relative_to_mode, steps, method, initial)?;
     let mut it = match history {
         None => Integrator::new(model, &loads, &options).map_err(Ok)?,
         Some(h) => speed_history::integrator(model, loads, h, dt, steps, &options)?,
@@ -7025,6 +7163,10 @@ fn write_part2(mut run: Part2Run, out: &mut Output) -> Result<Part2Run, Vec<Diag
             outputs.insert("table".into(), json!(p.to_string_lossy()));
             run.written.push(p);
         }
+    }
+    if let Part2Outcome::Coriolis { speeds, .. } = &run.outcome {
+        let modes = mode_stress::Modes::Split(speeds);
+        mode_stress::write(&run.setup, &modes, &mut run.report, &mut outputs, &mut run.written, out)?;
     }
     for (key, name, text) in random_keys::tables(&run) {
         let p = out.path(&name);

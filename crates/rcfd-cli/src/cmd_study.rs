@@ -123,6 +123,11 @@ pub fn cmd_study(args: &[String]) -> u8 {
                 for r in o.rows.iter().filter(|r| r.status != "ok") {
                     eprintln!("point {} failed (exit {}): {}", r.point, r.exit_code, r.message);
                 }
+                // ADR 1534: `ok` by the exit code, not a solution
+                let ran_away = |m: &str| rcfd_api::turbulence_range::said(m);
+                for r in o.rows.iter().filter(|r| r.status == "ok" && ran_away(&r.message)) {
+                    eprintln!("warning: point {}: {}", r.point, r.message);
+                }
             }
             o.exit_code
         }

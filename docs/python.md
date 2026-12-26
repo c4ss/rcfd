@@ -20,7 +20,7 @@ case = rcfd.Case.load("cases/cavity/case.toml")      # or Case.from_text(toml) /
 case.set("solver.dt", 0.05)                          # validated at once; SettingsError(.path, .message) on failure
 case.get("solver.dt"); case.settings                 # resolved tree (defaults filled in)
 case.check()                                         # rcfd check --json
-res = case.run("out", max_iterations=200)            # RunResult: exit_code, state, iterations, reports, monitors(), field("p")
+res = case.run("out", max_iterations=200)            # RunResult: exit_code, state, iterations, reports, monitors(), field("p"), turbulence_runaway
 res.reports["q"]                                     # last value of each report
 rcfd.study(case, {"k": rcfd.List("physics.conductivity", [1, 2]),
                   "dt": rcfd.Linspace("boundaries.xmin.temperature_value", 310, 350, 3)},

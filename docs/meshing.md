@@ -427,6 +427,14 @@ Newton's method, which ends at the same minimum whichever way it came. On five f
 agree to 2e-15 of the size, the largest angle is that of `offset_seam_refinable` to 0.02 degrees, and making the
 mesh takes about 60 percent of the time. Counts and quality are those of the table above.
 
+**Many cells across the passage (F-1430, [ADR 1549](adr/1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md)).**
+`offset_seam_settled` builds fine meshes with a large `n_side`, which the default 120 mm fan needs across its passage
+([fan-flow.md](fan-flow.md)). The iteration that unfolds a layer gets stuck on them; the layer then starts again from one with fewer
+rows, whose rows are cut. With `n_up` 20, `n_chord` 42, `n_down` 28, `n_nose` 6, `n_core` 3, `n_span` 42, `n_gap` 17, `n_bl` 6, a first cell of
+3.54e-5 m and a growth of 1.1376, the default fan has 57.2 degrees and a skewness of 2.1 at `n_side` 56 (514936 cells) and 59.2 degrees and 2.8 at
+`n_side` 79 (704916 cells). Building takes two to four minutes on a hosted runner. `offset_seam` and
+`offset_seam_refinable` still refuse such counts. No flow was run on these meshes for this.
+
 **Take `offset_seam_settled` for every new fan study with offset seams.** Keep `offset_seam` and `offset_seam_refinable` to repeat a
 result that was recorded with them. The flow on it was tested once ([ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)):
 the small 120 mm fan at its design point on 41108 cells, with `upwind` and with `tvd_minmod`. Against `offset_seam_refinable` the
@@ -580,6 +588,23 @@ The file has the cell zones `rotor` and `stator` and the patches `inflow`, `outf
 Refused at the parameter, with nothing written: a blade that is not closed (`MG005`, a thickness of 0), a tip at or beyond the interface, no blade, a passage of fewer than 3
 blades, a mesh more than 85 degrees non-orthogonal. The angle grows with the twist: about 26 degrees without twist, 52 at a twist of 40 at the hub and 20 at the
 tip, 66 at 60 and 20. Above the 70 of the warning `SV101` at the interface the join of the blocks refuses the mesh. Many blades need fewer or thinner wall layers at the hub, where the passage is narrow; read `quality` in the reply. The plates have no rounded edges and end in planes `z = const`; there is no nose and no hub end.
+
+## The blades of a rotor head as a solid mesh (F-1083, ADR 1564)
+
+`build_mesh` with the family `bladed_rotor_blade` takes the parameters of `bladed_rotor_head` above and writes the blades as a solid mesh: one `Hex8` element for
+each cell the flow mesh leaves out, on the same nodes. Build both files from the same parameters and the set `wetted` lies on the patch `blade` node for node.
+
+| Set | Kind | Holds |
+| --- | --- | --- |
+| `all` | element, node | everything |
+| `blade_1`, `blade_2`, … | element | one blade each; a passage has `blade_1` alone |
+| `root` | node, surface | the faces on the hub radius, for the constraint |
+| `wetted` | node, surface | every other outer face: two sides, two ends and the tip |
+| `tip` | node | the nodes at the tip radius |
+
+A solid case takes the file with `mesh.source = "file"`. With two elements over the thickness, set `formulation = "incompatible"` in `[properties.<name>]`; the plain
+`Hex8` is too stiff in bending. In a modal case of so thin a blade `residual_test = "backward"` converges where the default may not. More cells in the solid mean more
+in the flow mesh too, or two meshes that no longer share their nodes. The refusals are those of the head, except the limit on the flow mesh's angles.
 
 ## Where to go next
 

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test clock_f1423 c6_a_control_comes_back_by_the_button_or_once_by_a_new_request
+diff --git a/crates/rcfd-workspace/src/windows/stage.rs b/crates/rcfd-workspace/src/windows/stage.rs
+index c16f0ff4b..11bdb65b4 100644
+--- a/crates/rcfd-workspace/src/windows/stage.rs
++++ b/crates/rcfd-workspace/src/windows/stage.rs
+@@ -189,7 +189,7 @@ fn lead(
+             let used = used
+                 .as_array_mut()
+                 .ok_or_else(|| err(INTERNAL, format!("{STAGE}: requests is not a list")))?;
+-            if used.iter().any(|u| u == r) {
++            if used.iter().any(|u| u == r) && by_hand {
+                 return Err(RpcError {
+                     code: REFUSED,
+                     message: format!("the request \"{r}\" has already given a control back once; only a new request of the person does. Nothing was changed"),

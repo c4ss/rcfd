@@ -1062,6 +1062,21 @@ impl CoupledNonOrth {
         e.rot.as_ref().map_or(v, |m| rotate(m, v))
     }
 
+    /// F-1433 (ADR 1562): `(row, column, coefficient)` of the partner cell's value of a scalar in the convection with the flux `phi`
+    /// and the diffusion with `gamma`: what [`crate::convection::convection`] and [`crate::diffusion::laplacian`] put on the
+    /// right-hand side with the value of the iterate.
+    pub(crate) fn links(&self, geom: &FvGeometry, phi: &[f64], gamma: &[f64]) -> Vec<(usize, usize, f64)> {
+        let link = |e: &CoupledFace| {
+            let span = geom.dn[e.f - geom.n_internal] / (1.0 - e.w);
+            (
+                e.r,
+                e.c,
+                phi[e.f].min(0.0) - gamma[e.f] * geom.mesh.face_area(e.f) / span,
+            )
+        };
+        self.faces.iter().map(link).collect()
+    }
+
     /// The face gradient `w grad_r + (1 - w) R grad_c` of a scalar.
     fn face_gradient(e: &CoupledFace, grad: &[Vec3]) -> Vec3 {
         let gc = Self::rot(e, grad[e.c]);

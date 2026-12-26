@@ -37,6 +37,7 @@ export function deriveFlags(snapshot: number, a: DeriveArgs): string[] {
   const f = ['--kind', a.kind, '--snapshot', String(snapshot)];
   if (a.field !== undefined) f.push('--field', a.field);
   if (a.level !== undefined) f.push('--level', String(a.level));
+  if (a.colourBy !== undefined) f.push('--colour-by', a.colourBy);
   if (a.axis !== undefined && a.at !== undefined) f.push('--axis', 'xyz'[a.axis]!, '--at', String(a.at), '--keep', a.keep ?? 'below');
   if (a.vectors) f.push('--vectors');
   if (a.rake) f.push('--rake', [...a.rake.p0, ...a.rake.p1, a.rake.n].map(String).join(','));

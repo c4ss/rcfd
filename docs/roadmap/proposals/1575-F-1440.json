@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1575",
+  "item": "F-1440",
+  "base": "6414bfac58e88faec3408ab5971486ba167dfb99",
+  "status": "partial",
+  "note": "ADR 1575, 2026-12-26, partial: a flow case with [cosim] takes one rotating_frame over the whole mesh at constant speed, and the damping driver sets it from the operating point; forces in the frame equal those in the laboratory within 0.4 % (64 x 16) and 0.11 % (128 x 32), a vibrating box in the frame has the exact force to 1e-12, and at speed 0 every bit stays; the driver extrapolates over two time steps and reports the share of the step.",
+  "gap": "The acceptance is met by row R4 (0.38 % and 0.11 %, limits 1 % and 0.5 %). Partial because the registered row R2 was missed, 1.95 % against 1 %, by a set-up without a non-orthogonal corrector on a skewed mesh, and was replaced by amendment 5. Not shown: a turbulence model with [cosim], a changing speed, a fan.",
+  "follow_ups": [
+    {
+      "title": "The wall shear of a wall that moves along itself, on skewed wall cells",
+      "deps": [
+        "F-1246",
+        "F-1440"
+      ],
+      "key": "wall-shear-on-skewed-wall-cells",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The one-sided velocity gradient at a wall takes the offset of the cell centre from the face normal into account, opt-in, in the force and, where it is missing there too, in the momentum equation. Checks: a velocity linear in the position gives the exact traction on a skewed wall cell within 1e-10; check R2 of ADR 1575 with one non-orthogonal corrector and the smoothed mesh meets 1e-2; without the option every bit stays."
+    }
+  ]
+}

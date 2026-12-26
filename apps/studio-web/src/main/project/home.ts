@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { FIRST_WATCH_MS, type CreateWhere, type EngineStatus, type OpenFailure, type PickResult, type ProjectState, type ProjectTool, type ProjectView, type RunActionResult, type TrashOutcome, type TrashWhat } from '../../shared/project.js';
-import { initProjectCli, rcfdBeside, type InitResult } from './create.js';
+import { initProjectCli, projectCli, rcfdBeside, type InitResult } from './create.js';
 import { ensureRunnerCli, type ControlDeps } from './control.js';
 import { filesUnder, type Names } from './listing.js';
 import { sameFolder, withExistence, withOpened, without, type StoredRecent } from './recent.js';
@@ -17,6 +17,9 @@ import { cliRunnerEngine, RunnerWatch, type RunnerEngine } from './runner-lifeti
 import { NO_PLAN, type KeepRunner, type RunnerChoice, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { testDelay } from '../work/delay.js';
 import { RunSites, SiteChoices, Sites } from './sites.js';
+import { Grip, gripState } from '../../shared/grip.js';
+import { stageArgv, type StageCommand } from '../../shared/stage.js';
+import type { WindowOutcome } from '../../shared/windows.js';
 import { LOCAL, SITE_RUN_CASE, type SiteCheckResult, type SiteOp, type SitesState } from '../../shared/sites.js';
 
 export interface RecentLike {
@@ -423,6 +426,70 @@ export class ProjectHome {
     const s = this.session;
     if (!s) return { ok: false, code: 'no_project', message: 'No project is open: open a project folder first.', data: null };
     return s.trash(what, params);
+  }
+
+  /**
+   * F-1421 (ADR 1533 D5): what the person does to a named window by hand, by the engine's commands: the pin put on or
+   * taken off, and the close (a pinned window's pin is taken off first). The windows are read again after it.
+   */
+  async window(what: 'pin' | 'unpin' | 'close', name: string): Promise<WindowOutcome> {
+    const s = this.session;
+    const engine = this.deps.engine;
+    if (!s || !engine.configured) return { ok: false, message: 'No project is open.' };
+    const run = (argv: string[]) => projectCli(rcfdBeside(engine.path), ['project', ...argv]);
+    // a close takes the pin off first, always: the state read here may be older than a pin set a moment ago
+    let r = await run(['window-pin', s.folder, name, ...(what === 'pin' ? [] : ['--off'])]);
+    if (what === 'close' && r.ok) r = await run(['window-close', s.folder, name]);
+    await s.readWindows(undefined, 'now');
+    return r.ok ? { ok: true } : { ok: false, message: r.message };
+  }
+
+  /**
+   * F-1423 (ADR 1552 D5, D7): what the person does by hand in window `name`, by the engine's commands. From the moment the
+   * clock is touched until the engine knows it no window shows a further state.
+   */
+  async stage(name: string, c: StageCommand): Promise<WindowOutcome> {
+    const s = this.session;
+    const engine = this.deps.engine;
+    if (!s || !engine.configured) return { ok: false, message: 'No project is open.' };
+    if (c.what === 'ready') {
+      s.together.ready(name, c.n);
+      return { ok: true };
+    }
+    const byHand = () => s.byHand(c.what === 'seek' || c.what === 'play' || c.what === 'live' || c.what === 'back', async () => {
+      const r = await projectCli(rcfdBeside(engine.path), ['project', ...stageArgv(s.folder, name, c)]);
+      if (!r.ok) return { ok: false, message: r.message };
+      // one more touch of what the person holds, as the state read last has it already
+      const changed = r.result['changed'];
+      return { ok: true, same: c.what === 'take' && Array.isArray(changed) && changed.length === 0 && !!s.view.stage?.held[c.control]?.[name] };
+    });
+    // Follow Claude gives the frame back too (ADR 1566)
+    const frame = c.what === 'give' && c.control === 'all' ? s.frames.get(name) : undefined;
+    return frame ? frame.give(byHand) : byHand();
+  }
+
+  /** ADR 1566: window `name` is opened: nobody has a hand on its frame yet. */
+  windowOpened(name: string): void {
+    this.session?.frames.delete(name);
+  }
+
+  /** F-1423: the person has moved or sized window `name` by its frame: its place is theirs. */
+  windowTouched(name: string): void {
+    const s = this.session;
+    if (!s) return;
+    let grip = s.frames.get(name);
+    if (!grip) {
+      s.frames.set(name, (grip = new Grip(() => this.stage(name, { what: 'take', control: 'window' }), () => this.emit())));
+      grip.follows(gripState(s.view.stage, 'window', name));
+    }
+    grip.touch();
+  }
+
+  /** ADR 1566 D4: whether Claude leads the frame of window `name`. */
+  windowFollows(name: string): boolean {
+    const s = this.session;
+    const now = gripState(s?.view.stage, 'window', name);
+    return s?.frames.get(name)?.follows(now) ?? !now.held;
   }
 
   /** F-807: a run-control action on the open project. */

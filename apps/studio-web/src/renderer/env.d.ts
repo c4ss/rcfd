@@ -10,6 +10,7 @@ import type { CompareBridge, DataBridge, DerivedBridge, MeshPreviewBridge, Surfa
 import type { CaseBridge } from '../shared/case.js';
 import type { RunBridge } from '../shared/run.js';
 import type { ProvenanceBridge } from '../shared/provenance.js';
+import type { ScenesBridge } from '../shared/windows.js';
 
 declare global {
   interface Window {
@@ -18,6 +19,8 @@ declare global {
     readonly studioProject: ProjectBridge;
     /** F-807: run control over the project port. */
     readonly studioRuns: RunsBridge;
+    /** F-1421: the person's pin of a named window. */
+    readonly studioScenes: ScenesBridge;
     readonly studioData: DataBridge;
     /** F-815: the difference of two runs' field, over the data port. */
     readonly studioCompare: CompareBridge;

@@ -40,6 +40,7 @@ import {
   MessageChannelMain,
   nativeTheme,
   protocol,
+  screen,
   session,
   shell,
   type IpcMainInvokeEvent,
@@ -79,6 +80,8 @@ import { serviceConfig } from './service/config.js';
 import type { KeepRunner, RunnerChoice } from '../shared/runner-lifetime.js';
 import { deriveEngine } from './data/derive.js';
 import { DataPorts } from './data/port.js';
+import { placeRect, SceneWindowSet, type SceneNative } from './windows.js';
+import { WINDOW_HASH } from '../shared/windows.js';
 import { DataRoots } from './data/roots.js';
 import { StudioData } from './data/studio-data.js';
 import {
@@ -164,6 +167,10 @@ const themeTargets: ThemeTargets = {
  */
 const keepRunner = (): KeepRunner => (switches.keepRunner ? 'switch' : theme.keepRunner ? 'setting' : null);
 
+/** F-1421: the windows that show a scene of the project (src/main/windows.ts); every other one is a main window. */
+const sceneNatives = new Set<BrowserWindow>();
+const mainWindows = (): BrowserWindow[] => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && !sceneNatives.has(w));
+
 /** The project home (F-805): the engine's project server (src/main/project/config.ts). */
 const projects = new ProjectHome({
   engine,
@@ -173,14 +180,14 @@ const projects = new ProjectHome({
   siteChoicesFile: path.join(path.dirname(recentFile(process.env, app.getPath('userData'))), 'site-choices.json'),
   openPath: (file) => shell.openPath(file),
   pickFolder: async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindows()[0];
     const options = { title: 'Open project folder', properties: ['openDirectory' as const] };
     const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return r.canceled ? null : (r.filePaths[0] ?? null);
   },
   // F-835: the folder of a new project; the dialog can make a new folder (the engine then makes the project in it)
   pickNewFolder: async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindows()[0];
     const options = {
       title: 'New project: choose or make its folder',
       buttonLabel: 'Make the project here',
@@ -202,7 +209,7 @@ const caseEditor = new CaseEditor({
   startServer: (exe, folder) => ProjectServer.start(exe, folder, undefined, { readOnly: false }),
   // ADR 0737: Open a case file outside a project
   pickFile: async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindows()[0];
     const options = { title: 'Open a case file', properties: ['openFile' as const], filters: [{ name: 'Case files', extensions: ['toml', 'json'] }] };
     const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return r.canceled ? null : (r.filePaths[0] ?? null);
@@ -547,10 +554,12 @@ function themeBackground(): string {
   return backgroundOf(theme.setting, nativeTheme.shouldUseDarkColors);
 }
 
-function openWindow(): void {
+/** `scene`: the window of a scene (F-1421), with the same settings, preload and ports as the main window. */
+function openWindow(scene: { readonly name: string; readonly place: string } | null = null): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
+    ...(scene ? { ...placeRect(scene.place, screen.getPrimaryDisplay().workArea), autoHideMenuBar: true } : {}),
     show: false,
     // F-818: the theme's ground, so the window is never white before a dark page paints
     backgroundColor: themeBackground(),
@@ -597,16 +606,24 @@ function openWindow(): void {
     provenancePorts.get(id)?.dispose();
     provenancePorts.delete(id);
   });
+  if (scene) sceneNatives.add(win);
   // F-837: a close of the window (its close button, Alt+F4, the system's Close) asks the page first, which asks the user
   // when a case has unsaved changes; the quit below asks the same way before anything is stopped
   win.on('close', (e) => {
-    if (closeAllowed.has(win)) return;
+    if (scene || closeAllowed.has(win)) return;
     e.preventDefault();
     void askToClose(win).then((ok) => closeAnsweredWindow(win, ok));
   });
-  watchForCrash(win);
+  if (!scene) {
+    watchForCrash(win);
+    // F-1421: the last main window takes the scenes' windows with it, and the Studio quits as it did before them
+    win.once('closed', () => {
+      if (mainWindows().length === 0) scenes.end();
+    });
+  }
   win.once('ready-to-show', () => {
-    if (!HEADLESS) return win.show();
+    // F-1421: the window of a scene never takes the focus
+    if (!HEADLESS) return scene ? win.showInactive() : win.show();
     win.setIgnoreMouseEvents(true);
     win.showInactive();
     // a window that never has the system focus fires no focus events; the page is told it has the focus, as headless
@@ -618,8 +635,44 @@ function openWindow(): void {
       // another debugger client is attached already: the page runs without focus emulation
     }
   });
-  void win.loadURL(APP_ENTRY);
+  void win.loadURL(scene ? `${APP_ENTRY}${WINDOW_HASH}${scene.name}` : APP_ENTRY);
+  return win;
 }
+
+/** F-1421 (ADR 1533 D8): one window of a scene. A page that crashed is loaded again, at most once in SCENE_RELOAD_MS. */
+const SCENE_RELOAD_MS = 10_000;
+function openScene(name: string, place: string, closed: () => void): SceneNative {
+  projects.windowOpened(name);
+  const win = openWindow({ name, place });
+  // F-1423 (ADR 1552 D5): only a hand on the frame sends these, setBounds does not (Windows and macOS; Linux has neither)
+  win.on('will-move', () => projects.windowTouched(name));
+  win.on('will-resize', () => projects.windowTouched(name));
+  let ended = false;
+  let reloaded = -Infinity;
+  win.once('closed', () => {
+    sceneNatives.delete(win);
+    if (!ended && !closeAllowed.has(win)) closed();
+  });
+  win.webContents.on('render-process-gone', (_e, details) => {
+    if (details.reason === 'clean-exit' || win.isDestroyed() || performance.now() - reloaded < SCENE_RELOAD_MS) return;
+    reloaded = performance.now();
+    win.webContents.reload();
+  });
+  return {
+    move: (to) => win.setBounds(placeRect(to, screen.getDisplayMatching(win.getBounds()).workArea)),
+    raise: () => {
+      if (win.isMinimized()) win.showInactive();
+      win.moveTop();
+    },
+    // it holds nothing to lose, so it does not wait for its page
+    end: () => {
+      ended = true;
+      if (!win.isDestroyed()) win.destroy();
+    },
+  };
+}
+const scenes = new SceneWindowSet({ make: openScene, close: (name) => projects.window('close', name), follows: (name) => projects.windowFollows(name) });
+projects.onState((s) => scenes.update(s.project));
 
 void app.whenReady().then(() => {
   hardenSession();
@@ -696,7 +749,7 @@ async function closeAnsweredWindow(win: BrowserWindow, ok: boolean): Promise<voi
   if (!ok || win.isDestroyed()) return;
   // G7 as amended 2026-11-17: the last window's close ends the open project's runner as the page's answer says,
   // while the window is still there (Stop runs and close waits for the runs to end)
-  if (BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length === 1) await endRunner();
+  if (mainWindows().length === 1) await endRunner();
   if (win.isDestroyed()) return;
   closeAllowed.add(win);
   win.close();
@@ -861,7 +914,8 @@ app.on('before-quit', (e) => {
   }
   quitAsking = true;
   const windows = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
-  const asks = quitWithoutAskingSet ? [] : windows.filter((w) => !closeAllowed.has(w)).map((w) => askToClose(w));
+  // F-1421: the window of a scene has nothing to save, so it is not asked
+  const asks = quitWithoutAskingSet ? [] : windows.filter((w) => !closeAllowed.has(w) && !sceneNatives.has(w)).map((w) => askToClose(w));
   void Promise.all(asks).then((answers) => {
     quitAsking = false;
     if (!answers.every(Boolean)) return;

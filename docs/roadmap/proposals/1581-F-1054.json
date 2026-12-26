@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1581",
+  "item": "F-1054",
+  "base": "67bfd3144ab2db9f206830d22cb55941246b1f14",
+  "status": "done",
+  "note": "ADR 1581, 2026-12-26, status: done: [mode_stress] in a solid case writes strain and stress of one mode at a stated amplitude to a .vtu with the extremes in the report; it is an input amplitude and not a computed response. Energy identity within 1.1e-12 (1.7e-9 for a beam of slenderness 40, registered limit 1e-6), root stress of that beam 0.084 % off Euler-Bernoulli, mean and alternating von Mises stress side by side and never added, complex modes with amplitude and phase; 80 files of 47 existing solid cases keep their bytes on Windows and Linux.",
+  "follow_ups": []
+}

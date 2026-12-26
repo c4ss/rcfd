@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1548",
+  "item": "F-1427",
+  "base": "a35193dc339bf741104ef135d950baf39e222336",
+  "status": "partial",
+  "note": "ADR 1548, 2026-12-26, partial: static rise of the small 120 mm fan that stands free: about 21 Pa, up to about 4 Pa lower and hardly higher; four pressures of the room in time give 17.4 to 21.8 Pa. The pressure behind the fan wanders by up to 4 Pa within seconds. Two runs from one state with 0.5 and 0.25 ms go the same way for 2 s within 0.06 Pa, so the step does not make that movement. Of the 2.4 Pa above the 18.7 Pa of ADR 1435, 2.5 come from runs in time and -0.1 from the missing plate. Missed: three of four runs did not end by the rule, second-order convection was not run, the exchange with a room in time was not made, the steady free-standing room diverged. No validation, no measured data, no default changed.",
+  "gap": "The pressure behind the free-standing fan wanders over seconds, so three of four runs in time did not end by the registered rule and no exchange was brought to rest. Second-order convection was not run. The passage's profile at rest (no backflow) is not the one that the rooms were given (11.7 percent), and the room's answer to it is not known.",
+  "follow_ups": [
+    {
+      "title": "Give the free-standing fan's room its own profile and a mean over a long time",
+      "deps": [
+        "F-1427"
+      ],
+      "key": "fan-room-long-mean",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The room in time of ADR 1548 gets the profile that the passage has at rest against it (exit/quiet, no backflow) and goes on from a saved state until the standard error of the mean pressure of the jet, from blocks longer than its slowest movement, is at most 0.33 Pa, or the machine hours fixed before the run are used up; then the mean is given with its error. The passage is brought to rest against that mean, and the static rise is given beside the 21.1 Pa of ADR 1548. It is said by how much the room's answer differs from the one that the passage held before. The page on fan flow gets the result. No validation: no measured data of this fan exist."
+    },
+    {
+      "title": "Find why the steady room around a free-standing fan diverges",
+      "deps": [
+        "F-1427"
+      ],
+      "key": "steady-room-diverges",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The steady run body/s1 of ADR 1548 goes on from the saved file of body/0 and diverges at iteration 4531, with a pressure level that swings from iteration to iteration. The cell and the patch where the growth starts are recorded, and the first iteration at which the pressure there leaves its range of before. The run is made again with each of the three openings in turn as a plain fixed pressure, to say whether an opening whose pressure follows the speed of the iteration before is the cause. The result says program or set-up. If it is the program, a small case shows the same growth and a repair is proposed that changes no default."
+    }
+  ]
+}

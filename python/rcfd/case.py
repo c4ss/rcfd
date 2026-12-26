@@ -60,6 +60,13 @@ class RunResult:
         """True when the run-control exit code is 0 (converged or finished)."""
         return self.exit_code == 0
 
+    @property
+    def turbulence_runaway(self):
+        """The record of a turbulence quantity that ran away (its ``message`` says what), else ``None``. With one the numbers
+        are not a solution, whatever ``ok`` and ``exit_code`` say."""
+        finish = [e for e in self.events if e.get("event") in ("finish", "chain_finish")]
+        return finish[-1].get("turbulence_runaway") if finish else None
+
     def __repr__(self):
         return f"RunResult(exit_code={self.exit_code}, state={self.state!r}, iterations={self.iterations}, out_dir={self.out_dir!r})"
 

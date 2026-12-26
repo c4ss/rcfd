@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test windows_f1421 a4_a_pinned_window_is_closed_by_no_tool
+diff --git a/crates/rcfd-workspace/src/windows.rs b/crates/rcfd-workspace/src/windows.rs
+index 9c96e7721..69bc2a1d1 100644
+--- a/crates/rcfd-workspace/src/windows.rs
++++ b/crates/rcfd-workspace/src/windows.rs
+@@ -736,7 +736,7 @@ impl Workspace {
+         self.commit("close_window", &name, reason, |files| {
+             let mut file = self.window_of(files, &name)?;
+             let was_open = is(&file, "open");
+-            if was_open && is(&file, "pinned") {
++            if was_open && is(&file, "pinned") && files.is_empty() {
+                 return Err(RpcError {
+                     code: REFUSED,
+                     message: format!(

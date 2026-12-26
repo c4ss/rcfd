@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test probes_f1422 p8_a_run_that_stores_more_is_shown_without_a_write
+diff --git a/crates/rcfd-workspace/src/windows/probes.rs b/crates/rcfd-workspace/src/windows/probes.rs
+index ba0b536de..d1d444daa 100644
+--- a/crates/rcfd-workspace/src/windows/probes.rs
++++ b/crates/rcfd-workspace/src/windows/probes.rs
+@@ -118,7 +118,7 @@ impl Workspace {
+     /// The snapshot that is shown of `run`: its newest (F-1422). A window's clock (F-1423) is asked here.
+     fn shown_snapshot(&self, run: &str) -> Option<usize> {
+         let dir = self.project().run_dir(run).ok()?.join("fields");
+-        Reader::open(&dir).ok()?.snapshots().len().checked_sub(1)
++        Reader::open(&dir).ok()?.snapshots().len().checked_sub(1).map(|_| 0)
+     }
+ 
+     /// The run's state (`running`, `finished`, ...).

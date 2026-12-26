@@ -123,6 +123,12 @@ pub fn cmd_map(args: &[String]) -> u8 {
             out.planned,
             out_dir.join("map.csv").display()
         );
+        // ADR 1534: `converged` by the exit code, not a solution
+        let ran_away =
+            |r: &&opmap::MapRow| r.status == PointStatus::Converged && rcfd_api::turbulence_range::said(&r.message);
+        for r in out.rows.iter().filter(ran_away) {
+            eprintln!("warning: point {}: {}", r.index, r.message);
+        }
     }
     if out.rows.iter().all(|r| r.status == PointStatus::Converged) && out.rows.len() == out.planned {
         OK

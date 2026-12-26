@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test symmetry_orientation_f1249 g_the_turned_case_is_the_generator_case
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index 089ca9113..54b5d3494 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2897,7 +2897,6 @@ impl PimpleSolver {
+                         }
+                     }
+                 }
+-                planes_now.correct(&mut hby_a, &a_p, &self.u.values, &u_iter);
+                 let hb = boundary_hby_a(&g, &pbc, &ub, &hby_a);
+                 let mut phi_hby_a = face_flux(&g, &hby_a, &hb);
+                 if s.ddt_correction {

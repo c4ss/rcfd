@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test cosim_frame_f1440 t_a_closed_box_that_vibrates_in_the_frame_has_the_exact_force
+diff --git a/crates/rcfd-fv/src/sources.rs b/crates/rcfd-fv/src/sources.rs
+index 6ca511f8a..6fc8760c8 100644
+--- a/crates/rcfd-fv/src/sources.rs
++++ b/crates/rcfd-fv/src/sources.rs
+@@ -78,7 +78,7 @@ impl RotatingFrame {
+         let rel = vec3::sub(r, self.origin);
+         let perp = vec3::sub(rel, vec3::scale(self.axis, vec3::dot(rel, self.axis)));
+         let coriolis = vec3::scale(vec3::cross(w, u), -2.0);
+-        let centrifugal = vec3::scale(perp, if self.centrifugal { self.omega * self.omega } else { 0.0 });
++        let centrifugal = vec3::scale(perp, if self.centrifugal { 2.0 * self.omega * self.omega } else { 0.0 });
+         vec3::add(coriolis, centrifugal)
+     }
+ 

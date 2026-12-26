@@ -8,6 +8,7 @@ use super::{native_bytes, Built, Refusal, RCFD_VERSION};
 use crate::import_report::SIDECAR_SUFFIX;
 use crate::inventory::{inventory, Frame, Tags};
 use crate::{err, RpcError, INTERNAL};
+use rcfd_mesh::fan::FanError;
 use rcfd_mesh::fan_mesh::quality_summary;
 use rcfd_mesh::rotor_head::{self, HeadSpec};
 use rcfd_project::records::hash_bytes;
@@ -99,15 +100,16 @@ fn slots(s: &mut HeadSpec) -> BTreeMap<&'static str, Slot<'_>> {
     ])
 }
 
-/// The specification of a call's parameters over the defaults, or every parameter that is unknown or of another type.
-fn spec_of(params: &Map<String, Value>) -> Result<HeadSpec, Vec<Refusal>> {
+/// The specification of a call's parameters over the defaults, or every parameter `family` does not know or that is of
+/// another type.
+pub(super) fn spec_of(family: &str, params: &Map<String, Value>) -> Result<HeadSpec, Vec<Refusal>> {
     let mut spec = HeadSpec::default();
     let mut slots = slots(&mut spec);
     let valid = slots.keys().copied().collect::<Vec<_>>().join(", ");
     let mut out = Vec::new();
     for (k, v) in params {
         let problem = match slots.get_mut(k.as_str()) {
-            None => format!("unknown parameter '{k}' of family {NAME}; valid: {valid}"),
+            None => format!("unknown parameter '{k}' of family {family}; valid: {valid}"),
             Some(slot) => match slot.set(v) {
                 Ok(()) => continue,
                 Err(want) => format!("{k} is {want}, not {v}"),
@@ -125,20 +127,50 @@ fn spec_of(params: &Map<String, Value>) -> Result<HeadSpec, Vec<Refusal>> {
 
 /// The cells of the head before it is built (F-1365); none for parameters that do not read.
 pub(super) fn cells(params: &Map<String, Value>) -> Option<u64> {
-    spec_of(params).ok().map(|s| s.cells())
+    spec_of(NAME, params).ok().map(|s| s.cells())
+}
+
+/// The mesher's problems at their places in the call's arguments.
+pub(super) fn located(problems: Vec<FanError>) -> Vec<Refusal> {
+    problems
+        .into_iter()
+        .map(|e| match e.path.is_empty() {
+            true => ("/params".to_string(), e.message),
+            false => (format!("/params/{}", e.path), e.message),
+        })
+        .collect()
+}
+
+/// Every parameter with its value in `spec` and whether the call left it out, as the recipe records them.
+pub(super) fn materialised(spec: &mut HeadSpec, params: &Map<String, Value>) -> Map<String, Value> {
+    slots(spec)
+        .iter()
+        .map(|(k, s)| {
+            (
+                k.to_string(),
+                json!({"value": s.value(), "default": !params.contains_key(*k)}),
+            )
+        })
+        .collect()
+}
+
+/// The recipe of a build of `family` with the recorded `values`.
+pub(super) fn recipe_of(family: &str, values: &Map<String, Value>) -> Value {
+    json!({
+        "form": 1,
+        "steps": [{
+            "kind": "build",
+            "family": family,
+            "params": Value::Object(values.clone()),
+            "rcfd_version": RCFD_VERSION,
+        }],
+    })
 }
 
 /// The mesh of `params`, the specification and its cell counts.
 fn generate(params: &Map<String, Value>) -> Result<(HeadSpec, rcfd_mesh::Mesh, BTreeMap<String, u64>), Vec<Refusal>> {
-    let mut spec = spec_of(params)?;
-    let (mesh, _) = rotor_head::build(&spec).map_err(|e| {
-        e.into_iter()
-            .map(|e| match e.path.is_empty() {
-                true => ("/params".to_string(), e.message),
-                false => (format!("/params/{}", e.path), e.message),
-            })
-            .collect::<Vec<_>>()
-    })?;
+    let mut spec = spec_of(NAME, params)?;
+    let (mesh, _) = rotor_head::build(&spec).map_err(located)?;
     let counts = slots(&mut spec)
         .iter()
         .filter_map(|(k, s)| match s {
@@ -151,24 +183,8 @@ fn generate(params: &Map<String, Value>) -> Result<(HeadSpec, rcfd_mesh::Mesh, B
 
 pub(super) fn build(params: &Map<String, Value>) -> Result<Built, Vec<Refusal>> {
     let (mut spec, mesh, counts) = generate(params)?;
-    let materialised: Map<String, Value> = slots(&mut spec)
-        .iter()
-        .map(|(k, s)| {
-            (
-                k.to_string(),
-                json!({"value": s.value(), "default": !params.contains_key(*k)}),
-            )
-        })
-        .collect();
-    let recipe = json!({
-        "form": 1,
-        "steps": [{
-            "kind": "build",
-            "family": NAME,
-            "params": Value::Object(materialised.clone()),
-            "rcfd_version": RCFD_VERSION,
-        }],
-    });
+    let materialised = materialised(&mut spec, params);
+    let recipe = recipe_of(NAME, &materialised);
     let bytes = native_bytes(&mesh, counts, &recipe)?;
     Ok(Built {
         mesh,

@@ -7,19 +7,26 @@
 //! it is given, smooths the interior (moving patch prescribed, `fixed_patches` fixed, every other patch sliding) and makes
 //! one flow step. The participant advances the flow solver alone: a case whose simulation would also advance another
 //! model is refused, naming it. A case without the table is not affected in any way.
+//!
+//! One source is accepted: a `rotating_frame` over the whole mesh at constant speed (F-1440, ADR 1575). The flow is then
+//! solved in the frame, and displacements and loads are in its components. What a structure feels because its frame turns
+//! is the structure's.
 
 use crate::case::{Case, Diagnostic};
 use crate::service::Service;
-use crate::sim::{build_mesh, get_b, get_f, get_s, Simulation};
+use crate::sim::{build_mesh, get_b, get_f, get_s, get_v, Simulation};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::cosim::{FlowWall, Fluid, MeshMotion};
+use rcfd_fv::simple::BodyForce;
 use rcfd_fv::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
 use rcfd_fv::FvGeometry;
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::motion::moved_mesh;
 use rcfd_mesh::Mesh;
+use rcfd_post::solid_fsi::ChannelMotion;
 use serde_json::Value;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// Schema of the optional table `[cosim]`.
@@ -38,8 +45,8 @@ pub fn schema() -> Schema {
         )
         .field(
             "smoothing_method",
-            Schema::enumeration("laplacian", &["laplacian", "inverse_distance", "inverse_volume"])
-                .doc("Diffusivity of the point-displacement equation, as dynamic_mesh.smoothing.method"),
+            Schema::enumeration("laplacian", &["laplacian", "inverse_distance", "inverse_volume", "channel"])
+                .doc("Diffusivity of the point-displacement equation, as dynamic_mesh.smoothing.method; channel (ADR 0307): no equation, a straight channel whose end face is the wall is stretched along its axis in proportion to the distance from the far end; the wall's displacement across the axis is not followed, and the exponent, the tolerance and fixed_patches are not used"),
         )
         .field(
             "smoothing_exponent",
@@ -106,6 +113,12 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             format!("'{patch}' is the moving patch; it cannot also be fixed"),
         ));
     }
+    if get_s(case, "cosim.smoothing_method") == "channel" && !strings(case, "cosim.fixed_patches").is_empty() {
+        out.push(d(
+            "cosim.fixed_patches",
+            "does not apply to smoothing_method = \"channel\", whose far end is fixed",
+        ));
+    }
     if get_s(case, "cosim.participant").trim().is_empty() {
         out.push(d("cosim.participant", "the hosted participant needs a name"));
     }
@@ -143,6 +156,95 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     out
 }
 
+/// The rotating frame of the case (ADR 1575 D3).
+pub(crate) struct Frame {
+    /// The name of its source.
+    pub source: String,
+    /// The key of its speed.
+    pub speed_key: String,
+    /// The speed about `axis` [rad/s].
+    pub speed: f64,
+    /// The unit vector of the axis.
+    pub axis: Vec3,
+    /// A point on the axis.
+    pub origin: Vec3,
+}
+
+/// The rotating frame of the case, `None` without a source. Any other source is refused, located.
+pub(crate) fn frame(case: &Case) -> Result<Option<Frame>, Vec<Diagnostic>> {
+    let names = crate::sources::names(case);
+    let Some(source) = names.first() else {
+        return Ok(None);
+    };
+    let p = |f: &str| format!("sources.{source}.{f}");
+    let one = |path: String, m: &str| Err(vec![d(&path, m)]);
+    if names.len() > 1 || get_s(case, &p("type")) != "rotating_frame" {
+        let culprit = names
+            .iter()
+            .find(|n| get_s(case, &format!("sources.{n}.type")) != "rotating_frame")
+            .unwrap_or(&names[1.min(names.len() - 1)]);
+        return one(
+            format!("sources.{culprit}"),
+            "a co-simulation fluid participant advances the incompressible flow alone; of the sources it takes one rotating_frame over the whole mesh",
+        );
+    }
+    if get_s(case, &p("zone")) != "all" {
+        return one(
+            p("zone"),
+            "the rotating frame of a co-simulation fluid participant is the whole mesh (zone = \"all\")",
+        );
+    }
+    let motion = crate::frame_motion::motion_of(case, source);
+    let [speed_key, axis, origin] = if motion.is_empty() {
+        [p("angular_velocity"), p("rotation_axis"), p("rotation_origin")]
+    } else {
+        let m = |f: &str| format!("{}.{motion}.{f}", crate::motions::MOTIONS);
+        if get_s(case, &m("kind")) != "prescribed" || !get_s(case, &m("angle_expression")).trim().is_empty() {
+            return one(
+                p("motion"),
+                "the rotating frame of a co-simulation fluid participant turns at a constant speed: a prescribed motion with angular_velocity",
+            );
+        }
+        [m("angular_velocity"), m("axis"), m("origin")]
+    };
+    let fixed = strings(case, "cosim.fixed_patches");
+    if let Some(w) = strings(case, &p("laboratory_walls"))
+        .iter()
+        .find(|w| !fixed.contains(w))
+    {
+        return one(
+            p("laboratory_walls"),
+            &format!(
+                "'{w}' must be in cosim.fixed_patches: a wall at rest in the laboratory keeps its place in the mesh"
+            ),
+        );
+    }
+    Ok(Some(Frame {
+        source: source.clone(),
+        speed: get_f(case, &speed_key),
+        axis: vec3::unit(get_v(case, &axis, [0.0, 0.0, 1.0])),
+        origin: get_v(case, &origin, vec3::ZERO),
+        speed_key,
+    }))
+}
+
+/// Refuses a velocity expression on a patch that the smoothing may move: its values are those of the reference mesh.
+fn expressions_on_fixed_patches(case: &Case) -> Result<(), Vec<Diagnostic>> {
+    let fixed = strings(case, "cosim.fixed_patches");
+    for patch in case.tree.names("boundaries").unwrap_or_default() {
+        for c in ["x", "y", "z"] {
+            let key = format!("boundaries.{patch}.velocity_expression_{c}");
+            if !get_s(case, &key).trim().is_empty() && !fixed.contains(&patch) {
+                return Err(vec![d(
+                    &key,
+                    format!("a velocity expression beside [cosim] needs '{patch}' in cosim.fixed_patches"),
+                )]);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The mesh motion of the participant: from the displacement of the wall points to every mesh point (the smoothing of
 /// the reference mesh).
 struct Smoothing {
@@ -172,9 +274,61 @@ impl Smoothing {
     }
 }
 
+/// `smoothing_method = "channel"` (ADR 0307 D2): the motion of ADR 0434 D5 along the axis of the patch's normal, over the
+/// whole length of the mesh.
+fn channel(mesh0: &Mesh, patch: &str, wall: &[usize]) -> Result<ChannelMotion, String> {
+    let mut normal = vec3::ZERO;
+    for f in mesh0.patch(patch).into_iter().flat_map(|p| p.faces()) {
+        let ids = mesh0.face_points(f);
+        let at = |i: usize| mesh0.points()[ids[i]];
+        for i in 1..ids.len() - 1 {
+            normal = vec3::add(
+                normal,
+                vec3::cross(vec3::sub(at(i), at(0)), vec3::sub(at(i + 1), at(0))),
+            );
+        }
+    }
+    let axis = (0..3).fold(0, |a, c| if normal[c].abs() > normal[a].abs() { c } else { a });
+    let x_wall = wall.first().map_or(0.0, |&q| mesh0.points()[q][axis]);
+    let length = mesh0
+        .points()
+        .iter()
+        .fold(0.0f64, |m, p| m.max((p[axis] - x_wall).abs()));
+    ChannelMotion::new(mesh0, patch, axis, length, 1e-9 * length)
+}
+
+/// The mesh points at a wall displacement, shared by the participants of one case.
+type SharedMotion = Rc<dyn Fn(&[Vec3]) -> Result<Vec<Vec3>, String>>;
+
+/// The fluid side of a case before its flow is built: the reference mesh and its motion.
+pub(crate) struct Prepared {
+    patch: String,
+    mesh0: Mesh,
+    n_wall: usize,
+    motion: SharedMotion,
+}
+
 /// The fluid participant of the case: checks, the reference mesh, the mesh at the initial displacement, the flow solver
 /// of the case on it and `FlowWall` with the smoothing as its mesh motion.
 pub fn fluid_from_case(case: &Case) -> Result<FlowWall, Vec<Diagnostic>> {
+    let prepared = prepare(case)?;
+    let initial = floats(case, "cosim.initial_displacement");
+    if !initial.is_empty() && initial.len() != 3 * prepared.n_wall {
+        return Err(vec![d(
+            "cosim.initial_displacement",
+            format!(
+                "{} numbers for {} wall points (three per point, or none)",
+                initial.len(),
+                prepared.n_wall
+            ),
+        )]);
+    }
+    let initial: Vec<Vec3> = initial.chunks(3).map(|c| [c[0], c[1], c[2]]).collect();
+    prepared.participant(case, &initial)
+}
+
+/// The checks, the reference mesh and its motion.
+pub(crate) fn prepare(case: &Case) -> Result<Prepared, Vec<Diagnostic>> {
     if !present(case) {
         return Err(vec![d("cosim", "the case has no table [cosim]")]);
     }
@@ -199,16 +353,15 @@ pub fn fluid_from_case(case: &Case) -> Result<FlowWall, Vec<Diagnostic>> {
         )]);
     }
     let wall = FlowWall::point_ids(&mesh0, &patch).ok_or_else(|| vec![d("cosim.patch", "no points")])?;
-    let initial = floats(case, "cosim.initial_displacement");
-    if !initial.is_empty() && initial.len() != 3 * wall.len() {
-        return Err(vec![d(
-            "cosim.initial_displacement",
-            format!(
-                "{} numbers for {} wall points (three per point, or none)",
-                initial.len(),
-                wall.len()
-            ),
-        )]);
+    let n_wall = wall.len();
+    if get_s(case, "cosim.smoothing_method") == "channel" {
+        let motion = channel(&mesh0, &patch, &wall).map_err(|e| vec![d("cosim.smoothing_method", e)])?;
+        return Ok(Prepared {
+            patch,
+            mesh0,
+            n_wall,
+            motion: Rc::new(move |dd| motion.positions(dd)),
+        });
     }
     let geom0 = FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| vec![d("mesh", e.to_string())])?;
     let classes = mesh0
@@ -230,7 +383,7 @@ pub fn fluid_from_case(case: &Case) -> Result<FlowWall, Vec<Diagnostic>> {
         "inverse_volume" => SmoothingMethod::InverseVolume(exponent),
         _ => SmoothingMethod::Laplacian,
     };
-    let smoothing = Arc::new(Smoothing {
+    let smoothing = Smoothing {
         mesh0: mesh0.clone(),
         geom0,
         classes,
@@ -241,35 +394,67 @@ pub fn fluid_from_case(case: &Case) -> Result<FlowWall, Vec<Diagnostic>> {
             tol_rel: get_f(case, "cosim.smoothing_tolerance").max(1e-14),
             max_iter: 5000,
         },
-    });
-    let geom = if initial.is_empty() {
-        Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| vec![d("mesh", e.to_string())])?)
-    } else {
-        let d0: Vec<Vec3> = initial.chunks(3).map(|c| [c[0], c[1], c[2]]).collect();
-        let points = smoothing
-            .points(&d0)
-            .map_err(|e| vec![d("cosim.initial_displacement", e)])?;
-        let mesh = moved_mesh(&mesh0, points).map_err(|e| vec![d("cosim.initial_displacement", e.to_string())])?;
-        Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| vec![d("cosim.initial_displacement", e.to_string())])?)
     };
-    let flow = Simulation::from_geometry(case, geom)?
-        .into_cosim_flow()
+    Ok(Prepared {
+        patch,
+        mesh0,
+        n_wall,
+        motion: Rc::new(move |dd| smoothing.points(dd)),
+    })
+}
+
+impl Prepared {
+    /// The participant with the flow of `case` at rest on the mesh of the wall displaced by `initial` (empty: the reference).
+    pub(crate) fn participant(&self, case: &Case, initial: &[Vec3]) -> Result<FlowWall, Vec<Diagnostic>> {
+        let frame = frame(case)?;
+        // a frame that does not turn is none: the bits are those of the case without it (ADR 1575 D4)
+        let still = match &frame {
+            Some(f) if f.speed == 0.0 => {
+                let mut c = case.clone();
+                c.tree
+                    .remove_named("sources", &f.source)
+                    .map_err(|e| vec![d("sources", e.to_string())])?;
+                Some(c)
+            }
+            _ => None,
+        };
+        let turning = frame.is_some() && still.is_none();
+        let case = still.as_ref().unwrap_or(case);
+        if turning {
+            expressions_on_fixed_patches(case)?;
+        }
+        let mesh0 = &self.mesh0;
+        let geom = if initial.is_empty() {
+            Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| vec![d("mesh", e.to_string())])?)
+        } else {
+            let points = (self.motion)(initial).map_err(|e| vec![d("cosim.initial_displacement", e)])?;
+            let mesh = moved_mesh(mesh0, points).map_err(|e| vec![d("cosim.initial_displacement", e.to_string())])?;
+            Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| vec![d("cosim.initial_displacement", e.to_string())])?)
+        };
+        let (flow, sources) = Simulation::from_geometry(case, geom)?
+            .into_cosim_flow(turning)
+            .map_err(|e| vec![d("cosim", e)])?;
+        let motion: MeshMotion = {
+            let m = self.motion.clone();
+            Box::new(move |dd| m(dd))
+        };
+        let mut wall = FlowWall::new(
+            flow,
+            &self.patch,
+            mesh0,
+            get_f(case, "physics.rho"),
+            get_f(case, "physics.nu"),
+            motion,
+        )
         .map_err(|e| vec![d("cosim", e)])?;
-    let motion: MeshMotion = {
-        let s = smoothing.clone();
-        Box::new(move |dd| s.points(dd))
-    };
-    let mut wall = FlowWall::new(
-        flow,
-        &patch,
-        &mesh0,
-        get_f(case, "physics.rho"),
-        get_f(case, "physics.nu"),
-        motion,
-    )
-    .map_err(|e| vec![d("cosim", e)])?;
-    wall.wall_stress = crate::wall_opts::wall_stress(case);
-    Ok(wall)
+        wall.wall_stress = crate::wall_opts::wall_stress(case);
+        if let Some(s) = sources {
+            wall.set_acceleration(Box::new(move |g, u| {
+                s.evaluate(g, u).0.unwrap_or_else(|| BodyForce::uniform(g, vec3::ZERO))
+            }));
+        }
+        Ok(wall)
+    }
 }
 
 /// Host the fluid participant of `case` in `svc` under the name `cosim.participant` (built on the participant's own
@@ -277,6 +462,13 @@ pub fn fluid_from_case(case: &Case) -> Result<FlowWall, Vec<Diagnostic>> {
 pub fn host(svc: &Service, case: &Case) -> Result<String, Vec<Diagnostic>> {
     if !present(case) {
         return Err(vec![d("cosim", "the case has no table [cosim]")]);
+    }
+    // ADR 0307 D5: the solid would be left out without a word
+    if crate::solid_coupled::present(case) {
+        return Err(vec![d(
+            "solid",
+            "a case with [solid] brings its own structure (rcfd_api::solid_coupled), it is not hosted for another one",
+        )]);
     }
     let errs = check(case);
     if !errs.is_empty() {

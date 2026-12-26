@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_said_f1340 s1_a_session_that_ran_away_has_not_converged_and_has_the_record
+diff --git a/crates/rcfd-api/src/service.rs b/crates/rcfd-api/src/service.rs
+index 235e18937..c5880f69e 100644
+--- a/crates/rcfd-api/src/service.rs
++++ b/crates/rcfd-api/src/service.rs
+@@ -334,7 +334,6 @@ impl Session {
+ 
+     /// Ends the run as finished. One whose turbulence quantities ran away has not converged and has the record (ADR 1534).
+     fn finish(&self, events: &EventLog, converged: bool, runaway: Option<&crate::turbulence_range::Runaway>) {
+-        let converged = converged && runaway.is_none();
+         let runaway = runaway.map(crate::turbulence_range::Runaway::to_json);
+         let mut data = json!({"converged": converged});
+         if let Some(r) = &runaway {

@@ -791,7 +791,7 @@ impl Workspace {
     }
 
     pub(crate) fn wait_run(&self, args: &Value) -> Result<Value, RpcError> {
-        let (id, _) = self.run_arg(args, "run")?;
+        let (id, dir) = self.run_arg(args, "run")?;
         let timeout = Duration::from_secs_f64(
             args.get("timeout_s")
                 .and_then(Value::as_f64)
@@ -815,11 +815,13 @@ impl Workspace {
             std::thread::sleep(Duration::from_millis(50).min(timeout.saturating_sub(t0.elapsed())));
             st = status(&id)?;
         }
-        Ok(
-            json!({"run": id, "from": state_name(from), "state": state_name(st.state),
+        let mut v = json!({"run": id, "from": state_name(from), "state": state_name(st.state),
             "changed": st.state != from, "terminal": st.state.is_terminal(), "waited_s": t0.elapsed().as_secs_f64(),
-            "status": serde_json::to_value(&st).unwrap_or(Value::Null)}),
-        )
+            "status": serde_json::to_value(&st).unwrap_or(Value::Null)});
+        if st.state.is_terminal() {
+            crate::queries::add_runaway(&mut v, &dir);
+        }
+        Ok(v)
     }
 }
 

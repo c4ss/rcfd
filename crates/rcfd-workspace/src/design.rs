@@ -134,6 +134,9 @@ pub fn case_run(metrics: &Value, reason: &str, start_iteration: u64) -> Option<C
     }
     if exit_code != exit::OK {
         notes.insert(0, fin["reason"].as_str().unwrap_or(reason).to_string());
+    } else if let Some(m) = fin["turbulence_runaway"]["message"].as_str() {
+        // ADR 1534: as the in-process evaluator has it
+        notes.insert(0, m.to_string());
     }
     Some(CaseRun {
         exit_code,

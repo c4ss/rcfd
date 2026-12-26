@@ -55,7 +55,7 @@ export function shownState(row: Pick<RunRow, 'state' | 'detail'>): MarkState | n
     case 'cancelled':
       return row.state;
     case 'finished':
-      return row.detail?.finish?.state === 'converged' ? 'converged' : 'finished';
+      return row.detail?.finish?.state === 'converged' && row.detail.ranAway === undefined ? 'converged' : 'finished';
     default:
       return null;
   }
@@ -72,6 +72,21 @@ export function divergedWhy(row: Pick<RunRow, 'state' | 'detail'>): string | nul
 
 /** The state mark's word for a run that diverged, where no note stands beside the mark; undefined keeps the state's. */
 export const divergedMark = (row: Pick<RunRow, 'state' | 'detail'>): string | undefined => (divergedWhy(row) === null ? undefined : 'Failed, diverged');
+
+/** ADR 1534: why the numbers of a run that ended without an error are no solution, in the engine's words; null for every other run. */
+export function ranAwayWhy(row: Pick<RunRow, 'state' | 'detail'>): string | null {
+  const m = row.detail?.ranAway;
+  return row.state === 'finished' && m !== undefined ? `Ran away: ${m}` : null;
+}
+
+/** The state mark's word for a run that ran away, also where a note stands beside the mark: "Finished" alone reads as a good end. */
+export const ranAwayMark = (row: Pick<RunRow, 'state' | 'detail'>): string | undefined => (ranAwayWhy(row) === null ? undefined : 'Finished, ran away');
+
+/** Why the numbers of an ended run are no solution: it diverged or it ran away. */
+export const badEndWhy = (row: Pick<RunRow, 'state' | 'detail'>): string | null => divergedWhy(row) ?? ranAwayWhy(row);
+
+/** The state mark's word for such a run, where no note stands beside the mark; undefined keeps the state's. */
+export const badEndMark = (row: Pick<RunRow, 'state' | 'detail'>): string | undefined => divergedMark(row) ?? ranAwayMark(row);
 
 /** The engine's word for a state it knows and the Studio does not (a newer runner): capitalised, as given. */
 export const unknownWord = (state: string): string => (state.length > 0 ? state[0]!.toUpperCase() + state.slice(1) : 'Unknown state');
@@ -138,7 +153,7 @@ export function result(row: RunRow): Result {
     case 'paused':
       return { head: `${t}${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`, note: d?.reason ? `Paused: ${d.reason}.` : 'Paused on request; it goes on when resumed.' };
     case 'finished':
-      return { head: `${t}${stepsWord(row, row.step)}`, note: d ? finishedNote(row) : 'Reading the run’s status…' };
+      return { head: `${t}${stepsWord(row, row.step)}`, note: ranAwayWhy(row) ?? (d ? finishedNote(row) : 'Reading the run’s status…') };
     case 'failed':
       return {
         head: row.step === 0 ? 'Failed before its first step' : `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${fmtCount(row.step)}`,

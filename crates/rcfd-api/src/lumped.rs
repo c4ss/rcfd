@@ -596,6 +596,20 @@ impl Components {
         }
     }
 
+    /// The fixed pressure (kinematic) of every network outlet and fan boundary as last used (ADR 1553 D1).
+    pub fn held_pressures(&self) -> Vec<(String, f64)> {
+        self.items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                Kind::Network { patch, p_used: p, .. }
+                | Kind::FanBoundary {
+                    patch, p_used: Some(p), ..
+                } => Some((patch.clone(), *p / self.rho)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Pressure jumps of the fans and porous jumps for the current flux; `None` without any. The jump sits on the
     /// internal faces of the downstream boundary of each zone: a fan raises the kinematic pressure by `dp/rho`, a porous
     /// jump resists with `K_f |phi|` (`dp = (mu/alpha) t v + C2 t rho v |v|/2`, `v = phi/|S_f|`, linear part implicit).

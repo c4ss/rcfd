@@ -854,6 +854,9 @@ fn run_point_inner(
     let mut msg = Vec::new();
     if outcome.exit_code != exit::OK {
         msg.push(outcome.reason.clone());
+    } else if let Some(r) = &outcome.turbulence_runaway {
+        // ADR 1534: the point is `ok` by its exit code, its numbers are not a solution
+        msg.push(r.message());
     }
     msg.extend(notes);
     if !row.message.is_empty() {

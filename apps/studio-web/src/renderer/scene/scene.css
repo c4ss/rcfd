@@ -1,0 +1,134 @@
+/* The window of a scene (F-1421, ADR 1533 D8): the picture fills it, with the legends of its coloured objects under it.
+   Tokens only (tests/unit/tokens.spec.ts). */
+.sc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--role-ground);
+  font-variant-numeric: tabular-nums;
+}
+.sc-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--role-viewport);
+  touch-action: none;
+}
+.sc-frame:focus-visible {
+  outline: var(--focus-width) solid var(--role-focus-ring);
+  outline-offset: var(--focus-offset-inset);
+}
+.sc-tools {
+  position: absolute;
+  top: var(--space-lg);
+  right: var(--space-lg);
+  display: flex;
+  gap: var(--space-sm);
+}
+.sc-legends {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  max-height: 25%;
+  overflow: auto;
+  border-top: var(--line-rule);
+}
+.sc-legends > * {
+  flex: 1 1 280px;
+}
+.sc-errors {
+  flex: none;
+  padding: 0 var(--space-lg);
+}
+/* F-1422: the marks of the probes, set by ScenePage.tsx. Only a value takes the pointer: the rest is the picture's. */
+.sc-probes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sc-dot,
+.sc-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.sc-dot {
+  width: var(--space-md);
+  height: var(--space-md);
+  margin: calc(-1 * var(--space-xs)) 0 0 calc(-1 * var(--space-xs));
+  box-sizing: border-box;
+  border: var(--line-rule);
+  rotate: 45deg;
+  background: var(--role-ground);
+}
+.sc-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-hair) var(--space-sm);
+  background: var(--role-ground);
+  border: var(--line-hair);
+  font-size: var(--type-label-size);
+  white-space: nowrap;
+}
+.sc-label > * {
+  pointer-events: auto;
+}
+.sc-plots {
+  flex: 1;
+  min-height: 0;
+  /* room for the pin beside the plots */
+  padding-right: calc(2 * var(--space-xxl));
+  overflow: auto;
+}
+/* F-1423: the place selected, and the clock under the picture or the plots. */
+.sc-dot--place {
+  border-radius: 50%;
+}
+.sc-label:empty {
+  display: none;
+}
+.sc-clock {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
+  border-top: var(--line-rule);
+  /* whole pixels, so that the picture above has them too: the controls count in them */
+  height: calc-size(auto, round(up, size, 1px));
+  box-sizing: border-box;
+}
+.sc-slider {
+  flex: 1 1 140px;
+}
+.sc-between {
+  margin-left: var(--space-md);
+}
+.sc-clock > .rc-confirm {
+  flex-basis: 100%;
+}
+/* ADR 1556: the words that gave a control back, until the person has answered. */
+.sc-taken {
+  flex: none;
+  max-height: 25%;
+  overflow: auto;
+  border-top: var(--line-rule);
+  height: calc-size(auto, round(up, size, 1px));
+  box-sizing: border-box;
+}
+.sc-taken > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
+}
+.sc-taken > div > span {
+  flex: 1 1 280px;
+  overflow-wrap: anywhere;
+}

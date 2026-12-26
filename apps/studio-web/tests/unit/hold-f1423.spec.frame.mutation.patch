@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/hold-f1423.spec.ts --project=unit --grep "H5"
+diff --git a/apps/studio-web/src/main/windows.ts b/apps/studio-web/src/main/windows.ts
+index 1abe5c26f..41cbcc8c8 100644
+--- a/apps/studio-web/src/main/windows.ts
++++ b/apps/studio-web/src/main/windows.ts
+@@ -80,7 +80,7 @@ export class SceneWindowSet {
+       const s = this.shown.get(name);
+       const follows = !s || (this.deps.follows?.(name) ?? true);
+       if (!s) this.shown.set(name, { native: this.deps.make(name, place, () => void this.byHand(name)), place });
+-      else if (follows && s.place !== place) {
++      else if (s.place !== place) {
+         s.place = place;
+         s.native.move(place);
+       }

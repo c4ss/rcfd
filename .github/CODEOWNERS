@@ -1,0 +1,22 @@
+# The files whose change needs the maintainer (ADR 1512, F-1197; the process of ADR 1144, step 3): the recorded results
+# the tests compare against, and the lists of known exceptions. GitHub asks the owner for a review; it requires one only when
+# main's rules say so (docs/process/pull-requests.md). scripts/test_codeowners_f1197.py holds the files each line means.
+
+# hash tables of whole cases and meshes
+/crates/rcfd-api/tests/baseline_hashes.rs @c4ss
+/crates/rcfd-api/tests/case_hashes_w48u.rs @c4ss
+/crates/rcfd-api/tests/w48v_case_hashes.rs @c4ss
+/crates/rcfd-api/tests/w48ab_fingerprints.rs @c4ss
+/crates/rcfd-api/tests/fixtures/ @c4ss
+/crates/rcfd-fv/tests/overset_fingerprints_adr0748.rs @c4ss
+
+# goldens of the MCP server
+/crates/rcfd-mcp/tests/golden/ @c4ss
+/crates/rcfd-mcp/tests/project_golden/ @c4ss
+/crates/rcfd-mcp/tests/golden_every_tool_f1001.rs @c4ss
+/crates/rcfd-mcp/tests/start_run_golden_f1002.rs @c4ss
+
+# the lists of known cases that the process check passes over
+/docs/process/exceptions/ @c4ss
+
+/.github/CODEOWNERS @c4ss
