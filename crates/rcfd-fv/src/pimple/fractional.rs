@@ -241,6 +241,9 @@ impl PimpleSolver {
                 crate::convection::central_into_matrix(&g, &phi_conv, &conv_cells, &bc, share, &linked, &mut m);
             }
             m.add(&laplacian(&g, &gamma_nu, &bc, grad.as_deref()));
+            if s.wall_cell_offset && grad.is_none() {
+                crate::wall_offset::add_to_rhs(&g, &gamma_nu, &bc, &conv_cells, &bv, &mut m.b);
+            }
             // F-757 (ADR 0687, opt-in): the periodic partner implicit (ADR 0046 D1); the lagged partner values the assembly
             // used are `conv_cells` (the extrapolated ones under BDF2, `bc_extrapolated`)
             let lk = s

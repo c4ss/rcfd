@@ -123,7 +123,7 @@ pub fn wall_force_and_moment(
     rho: f64,
     origin: Vec3,
 ) -> Result<(PatchForce, Vec3)> {
-    force_and_moment(geom, patch, u, p_face, |_| nu, nu != 0.0, rho, origin, None)
+    force_and_moment(geom, patch, u, p_face, |_| nu, nu != 0.0, rho, origin, None, false)
 }
 
 /// [`wall_force_and_moment`] with the viscous stress of every face taken with its own kinematic viscosity `nu_face[f]`
@@ -146,7 +146,7 @@ pub fn wall_force_and_moment_face_viscosity(
             geom.mesh.n_faces()
         )));
     }
-    force_and_moment(geom, patch, u, p_face, |f| nu_face[f], true, rho, origin, None)
+    force_and_moment(geom, patch, u, p_face, |f| nu_face[f], true, rho, origin, None, false)
 }
 
 /// [`wall_force_and_moment`], or with `nu_face` [`wall_force_and_moment_face_viscosity`], with the velocity gradient along the
@@ -168,7 +168,34 @@ pub fn wall_force_and_moment_wall_velocity(
     }
     let tilt = tilt(geom, patch, u)?;
     let nu_of = |f: usize| nu_face.map_or(nu, |v| v[f]);
-    force_and_moment(geom, patch, u, p_face, nu_of, true, rho, origin, Some(&tilt))
+    force_and_moment(geom, patch, u, p_face, nu_of, true, rho, origin, Some(&tilt), false)
+}
+
+/// The wall force and moment with the normal derivative of the velocity corrected for the offset of the wall cell's centre from the
+/// face normal (`rcfd_fv::wall_offset`; F-1447, ADR 1583; opt-in): [`wall_force_and_moment`], with `nu_face`
+/// [`wall_force_and_moment_face_viscosity`], with `wall_velocity` [`wall_force_and_moment_wall_velocity`].
+#[allow(clippy::too_many_arguments)]
+pub fn wall_force_and_moment_offset(
+    geom: &FvGeometry,
+    patch: &str,
+    u: &VectorField,
+    p_face: &[f64],
+    nu: f64,
+    nu_face: Option<&[f64]>,
+    rho: f64,
+    origin: Vec3,
+    wall_velocity: bool,
+) -> Result<(PatchForce, Vec3)> {
+    if nu_face.is_some_and(|v| v.len() != geom.mesh.n_faces()) {
+        return Err(Error::Other("one face viscosity per face is needed".into()));
+    }
+    let tilt = if wall_velocity {
+        Some(tilt(geom, patch, u)?)
+    } else {
+        None
+    };
+    let nu_of = |f: usize| nu_face.map_or(nu, |v| v[f]);
+    force_and_moment(geom, patch, u, p_face, nu_of, true, rho, origin, tilt.as_deref(), true)
 }
 
 fn tilt(geom: &FvGeometry, patch: &str, u: &VectorField) -> Result<Vec<Vec3>> {
@@ -200,6 +227,7 @@ fn force_and_moment(
     rho: f64,
     origin: Vec3,
     tilt: Option<&[Vec3]>,
+    cell_offset: bool,
 ) -> Result<(PatchForce, Vec3)> {
     let mesh = &geom.mesh;
     let (sf, cf, own) = (mesh.face_area_vectors(), mesh.face_centres(), mesh.owner());
@@ -213,12 +241,17 @@ fn force_and_moment(
     } else {
         wall_gradients(geom, u, &coeffs, patch_faces(geom, patch)?.map(|f| own[f]).collect())
     };
-    for (k, f) in patch_faces(geom, patch)?.enumerate() {
+    let faces = patch_faces(geom, patch)?;
+    let along = cell_offset.then(|| rcfd_fv::wall_offset::slopes(geom, u, faces.clone()));
+    for (k, f) in faces.enumerate() {
         let i = f - geom.n_internal;
         let fp = vec3::scale(sf[f], rho * p_face[i]);
         let area = vec3::norm(sf[f]);
         let c = own[f];
-        let dn = [0, 1, 2].map(|k| coeffs[k][i].gradient(u.values[c][k]));
+        let mut dn = [0, 1, 2].map(|k| coeffs[k][i].gradient(u.values[c][k]));
+        if let Some(along) = &along {
+            dn = vec3::sub(dn, along[k]);
+        }
         // t = nu (grad u + grad u^T) . n with the normal derivative of the wall-face gradient fixed by the boundary
         // condition: (grad u . n)_i = dn_i and ((grad u)^T . n)_i = sum_j n_j d_i u_j.
         let mut tr = dn;
@@ -369,7 +402,7 @@ pub fn wall_force_and_moment_second_order(
     rho: f64,
     origin: Vec3,
 ) -> Result<(PatchForce, Vec3)> {
-    second_order(geom, patch, u, p, nu, rho, origin, None)
+    second_order(geom, patch, u, p, nu, rho, origin, None, false)
 }
 
 /// [`wall_force_and_moment_second_order`] with the velocity gradient along the wall taken from the wall's own velocity, as
@@ -384,7 +417,57 @@ pub fn wall_force_and_moment_second_order_wall_velocity(
     origin: Vec3,
 ) -> Result<(PatchForce, Vec3)> {
     let tilt = tilt(geom, patch, u)?;
-    second_order(geom, patch, u, p, nu, rho, origin, Some(&tilt))
+    second_order(geom, patch, u, p, nu, rho, origin, Some(&tilt), false)
+}
+
+/// [`wall_force_and_moment_second_order`], or with `wall_velocity` [`wall_force_and_moment_second_order_wall_velocity`], with the
+/// velocity of both cells of the quadratic moved along the wall onto the normal of the face (F-1447, ADR 1583; opt-in).
+#[allow(clippy::too_many_arguments)]
+pub fn wall_force_and_moment_second_order_offset(
+    geom: &FvGeometry,
+    patch: &str,
+    u: &VectorField,
+    p: &[f64],
+    nu: f64,
+    rho: f64,
+    origin: Vec3,
+    wall_velocity: bool,
+) -> Result<(PatchForce, Vec3)> {
+    let tilt = if wall_velocity {
+        Some(tilt(geom, patch, u)?)
+    } else {
+        None
+    };
+    second_order(geom, patch, u, p, nu, rho, origin, tilt.as_deref(), true)
+}
+
+/// The normal derivatives of the second-order wall terms `terms` with the velocities of P and Q moved along the wall, each with
+/// the gradient of its cell, onto the normal through the face centre (F-1447, ADR 1583).
+fn moved_onto_the_normal(
+    geom: &FvGeometry,
+    u: &VectorField,
+    coeffs: &[Vec<FaceCoeffs>],
+    terms: &mut [SecondOrderWallFace],
+) {
+    let (cf, cc) = (geom.mesh.face_centres(), geom.mesh.cell_centres());
+    let at_p = wall_gradients(geom, u, coeffs, terms.iter().map(|t| t.cell_p).collect());
+    let at_q = wall_gradients(geom, u, coeffs, terms.iter().map(|t| t.cell_q).collect());
+    for (m, t) in terms.iter_mut().enumerate() {
+        let n = geom.normal(t.face);
+        let i = t.face - geom.n_internal;
+        let along = |c: usize| {
+            let d = vec3::sub(cf[t.face], cc[c]);
+            vec3::sub(d, vec3::scale(n, vec3::dot(d, n)))
+        };
+        let (e_p, e_q) = (along(t.cell_p), along(t.cell_q));
+        for k in (0..3).filter(|&k| coeffs[k][i].a == 0.0) {
+            let (up, uq) = (u.values[t.cell_p][k], u.values[t.cell_q][k]);
+            let uw = coeffs[k][i].value(up);
+            let du_p = up + vec3::dot(at_p[k][m], e_p) - uw;
+            let du_q = uq + vec3::dot(at_q[k][m], e_q) - uw;
+            t.dn[k] = -second_order_wall_derivative(du_p, du_q, t.s_p, t.s_q);
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -397,11 +480,15 @@ fn second_order(
     rho: f64,
     origin: Vec3,
     tilt: Option<&[Vec3]>,
+    cell_offset: bool,
 ) -> Result<(PatchForce, Vec3)> {
-    let terms = second_order_wall_terms(geom, patch, u, p)?;
+    let mut terms = second_order_wall_terms(geom, patch, u, p)?;
     let mesh = &geom.mesh;
     let (sf, cf) = (mesh.face_area_vectors(), mesh.face_centres());
     let coeffs: Vec<Vec<_>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
+    if cell_offset {
+        moved_onto_the_normal(geom, u, &coeffs, &mut terms);
+    }
     let grads: Vec<Vec<Vec3>> = if nu == 0.0 || tilt.is_some() {
         vec![]
     } else {

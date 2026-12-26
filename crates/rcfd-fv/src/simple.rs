@@ -624,6 +624,10 @@ pub struct SimpleSolver {
     /// Gradient options of the explicit non-orthogonal flux of the momentum Laplacian (ADR 0204, case value
     /// `solver.gradient_equations.momentum` with the `solver.gradient_*` keys); `None` (default) assembles the plain Laplacian.
     pub gradient_momentum: Option<GradientOptions>,
+    /// Take the offset of a wall cell's centre from the normal of its wall face into account (F-1447, ADR 1583): in the momentum
+    /// equation where its diffusion operator has no gradient and so leaves the term out at faces with a fixed velocity
+    /// ([`wall_offset`](crate::wall_offset)). Default off.
+    pub wall_cell_offset: bool,
     /// Gradient options of the explicit non-orthogonal flux of the pressure equation, of the flux correction's internal faces and of
     /// the SIMPLEC non-orthogonal compensation (ADR 0204, `solver.gradient_equations.pressure`); `None` (default) leaves them
     /// unchanged. They act only with `non_orth_correctors > 0`, and not on the implicit solve of `implicit_non_orth_pressure`
@@ -820,6 +824,7 @@ impl SimpleSolver {
             deferred_correction_relaxation_test_only: None,
             pressure_interpolation: PressureInterpolation::Linear,
             gradient_momentum: None,
+            wall_cell_offset: false,
             gradient_pressure: None,
             implicit_non_orth_pressure: false,
             dc_state: [Vec::new(), Vec::new(), Vec::new()],
@@ -1102,6 +1107,9 @@ impl SimpleSolver {
                     grad.as_deref(),
                     fl,
                 )),
+            }
+            if self.wall_cell_offset && grad.is_none() {
+                crate::wall_offset::add_to_rhs(&g, &gamma_nu, &bc, &cells, &bvals, &mut m.b);
             }
             if let Some(sink) = &self.sink {
                 for c in 0..n {
