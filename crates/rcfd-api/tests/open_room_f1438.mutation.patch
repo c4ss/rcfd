@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test open_room_f1438 k1_the_recorder_finds_where_and_when_a_run_leaves_its_range
 diff --git a/crates/rcfd-api/tests/open_room_f1438.rs b/crates/rcfd-api/tests/open_room_f1438.rs
-index 5f862b5dc..12d4ab297 100644
+index 2a477ab0b..80229c674 100644
 --- a/crates/rcfd-api/tests/open_room_f1438.rs
 +++ b/crates/rcfd-api/tests/open_room_f1438.rs
-@@ -61,7 +61,7 @@ impl Range {
+@@ -62,7 +62,7 @@ impl Range {
          }
          let mut top = (0.0, 0);
          for (c, x) in x.enumerate() {
