@@ -122,3 +122,9 @@ New:
 ## For the lead: roadmap entries
 
 > F-1239 stays `partial`; the entry is in `docs/roadmap/proposals/1551-F-1239.json`.
+
+## Addendum 2 (2026-12-26): the open question answered
+
+The maintainer said yes on 2026-12-26: lines 228 to 230 of `apps/studio-web/tests/e2e/claude-code.spec.ts` have the text above. What
+is asserted is the same; the journal is read again until the line of `restore_trash` is there. Checked by the Studio jobs of the pull
+request that carries this addendum.
