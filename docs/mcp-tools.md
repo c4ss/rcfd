@@ -273,7 +273,7 @@ Errors added by these tools:
 - 1202: no such run, file, field or snapshot.
 - 1210: only the person can let this through, and nothing was started, removed, written or sent (`data.request`: `number`, `kind`, `sentence`,
   `state`, `estimate`; `data.budget`). See [the budget](#the-budget-and-the-persons-release) and
-  [the other three questions](#deleting-overwriting-and-sending).
+  [deleting, overwriting and sending](#deleting-overwriting-and-sending).
 
 The tools that change the project (`edit_case`, `set_feature`, `write_note`, `new_case`, `import_mesh`, `set_runner_config`, `refine_case_mesh`, `start_run`, `pause_run`,
 `resume_run`, `cancel_run`, and the trash tools `trash_run`, `trash_results`, `trash_case`, `restore_trash`, `empty_trash`) take an optional `reason`: a string of at most 500 characters (longer, or not a string: -32602, nothing done),

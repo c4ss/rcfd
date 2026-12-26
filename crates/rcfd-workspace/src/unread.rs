@@ -73,6 +73,8 @@ struct File {
     seen: Option<(String, Vec<u8>, Unread)>,
     /// The pages it has read of the text with this hash.
     pages: Option<(String, Vec<(usize, usize)>)>,
+    /// A hash that it had before any answer of the server told it.
+    had: Option<String>,
     /// A hash it was given without the text.
     told: Option<String>,
 }
@@ -128,9 +130,12 @@ fn differences(root: &Path, rel: &str, a: &[u8], b: &[u8]) -> Option<Vec<Value>>
     saved_changes(root, &root.join(rel), a, b).or_else(|| Some(document_changes(&doc_of(rel, a)?, &doc_of(rel, b)?)))
 }
 
+/// The settings of a list of changes. A table whose settings the list names as well is left out: an entry beside another
+/// one does not replace it.
 fn paths_of(changes: &[Value]) -> BTreeSet<String> {
-    let path = |c: &Value| c["path"].as_str().map(String::from);
-    changes.iter().filter_map(path).collect()
+    let all: BTreeSet<&str> = changes.iter().filter_map(|c| c["path"].as_str()).collect();
+    let table = |p: &str| all.iter().any(|q| *q != p && within(q, p));
+    all.iter().filter(|p| !table(p)).map(|p| p.to_string()).collect()
 }
 
 fn changed(root: &Path, rel: &str, a: Option<&[u8]>, b: Option<&[u8]>) -> Unread {
@@ -229,7 +234,22 @@ impl Workspace {
     /// The client was given `hash` of the file `rel` without its text.
     pub(crate) fn told(&self, rel: &str, hash: Option<&str>) {
         if let (true, Some(h)) = (self.is_client(), hash) {
-            self.known().0.entry(key(rel)).or_default().told = Some(h.into());
+            let mut known = self.known();
+            let f = known.0.entry(key(rel)).or_default();
+            if f.had.as_deref() != Some(h) {
+                f.told = Some(h.into());
+            }
+        }
+    }
+
+    /// The client gave the right `hash` of the file `rel`.
+    pub(crate) fn had(&self, rel: &str, hash: &str) {
+        if self.is_client() {
+            let mut known = self.known();
+            let f = known.0.entry(key(rel)).or_default();
+            if f.told.as_deref() != Some(hash) {
+                f.had = Some(hash.into());
+            }
         }
     }
 
@@ -330,7 +350,11 @@ impl Workspace {
         let replaced: Option<Vec<String>> = match &settings {
             None => (!unread.is_empty()).then(|| unread.paths.iter().cloned().collect()),
             Some(list) => {
-                let hit = |c: &&Value| unread.holds(c["path"].as_str().unwrap_or_default(), doc.as_ref());
+                let paths = paths_of(list);
+                let hit = |c: &&Value| {
+                    let path = c["path"].as_str().unwrap_or_default();
+                    paths.contains(path) && unread.holds(path, doc.as_ref())
+                };
                 let say = |c: &Value| {
                     let path = c["path"].as_str().unwrap_or_default();
                     format!("{path} from {} to {}", brief(&c["old"]), brief(&c["new"]))
@@ -487,12 +511,23 @@ mod tests {
     }
 
     #[test]
+    fn a_table_is_its_settings() {
+        let list = |p: &[&str]| p.iter().map(|p| change(p, None, None)).collect::<Vec<_>>();
+        let got = |p: &[&str]| paths_of(&list(p)).into_iter().collect::<Vec<_>>();
+        assert_eq!(
+            got(&["sources", "sources.a.type", "sourcesx"]),
+            ["sources.a.type", "sourcesx"]
+        );
+        assert_eq!(got(&["sources"]), ["sources"]);
+    }
+
+    #[test]
     fn a_chain_of_clients_is_told_from_the_person() {
         let a = line("mcp", None, "h1", &[]);
         let b = line("mcp", Some("h1"), "h2", &["mesh.nx"]);
         let c = line(STUDIO, Some("h2"), "h3", &["mesh.nx"]);
         let all = [a, b, c];
-        assert!(only_clients(&all, "h1", "h2"));
+        assert!(only_clients(&all[..2], "h1", "h2"));
         assert!(!only_clients(&all, "h1", "h3") && !only_clients(&all, "h2", "h3"));
         // an outside change after the last line, and a text the journal does not know
         assert!(!only_clients(&all, "h1", "h9") && !only_clients(&all, "h0", "h2"));

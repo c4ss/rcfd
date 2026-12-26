@@ -70,6 +70,9 @@ impl Workspace {
                 data: Some(json!({"current_hash": now})),
             });
         }
+        if base.is_some() {
+            self.had(norm, &hash_bytes(&bytes));
+        }
         Ok(bytes)
     }
 

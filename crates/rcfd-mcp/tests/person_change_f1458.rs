@@ -129,7 +129,7 @@ fn g1_the_trash_is_emptied_only_after_the_release() {
         let r = call(&s, "empty_trash", json!({key: n}));
         assert_eq!(r["isError"], true, "{key}: {r}");
     }
-    let r = call(&s, "empty_trash", json!({"tokens": ["none"]}));
+    let r = call(&s, "empty_trash", json!({"tokens": ["t-20200101T000000-0000"]}));
     assert_eq!(code(&r), 1202, "{r}");
     assert!(there(&a) && there(&b));
     // the release is for these two: what came later stays, and makes the call for everything another one
@@ -315,6 +315,26 @@ fn g3_what_is_not_the_persons_or_was_read_needs_no_question() {
     goes("the person", &studio, json!({"mesh.nx": 28}));
     let dry = json!({"path": c, "base_hash": hash(&dir, c), "set": {"mesh.nx": 30}, "dry_run": true});
     ok(&s, "edit_case", dry);
+    // an entry beside the one that the person added
+    ok(&s, "read_project_file", json!({"path": c}));
+    put(
+        &dir,
+        c,
+        &(text(&dir, c) + "\n[sources.theirs]\ntype = \"acceleration\"\n"),
+    );
+    let beside =
+        json!({"case": c, "feature": "mrf", "enabled": true, "params": {"sources.mine.angular_velocity": 1.0}});
+    ok(&s, "set_feature", beside);
+    assert!(text(&dir, c).contains("[sources.theirs]"));
+    // a hash that the client had before a refusal named it
+    let c = "cases/b.toml";
+    put(&dir, c, &cavity(12, 30));
+    let set = |h: &str, dry: bool| json!({"path": c, "base_hash": h, "set": {"mesh.nx": 30}, "dry_run": dry});
+    let h = hash(&dir, c);
+    ok(&s, "edit_case", set(&h, true));
+    let r = call(&s, "edit_case", set("fnv64:0000000000000000", false));
+    assert_eq!(code(&r), 1200, "{r}");
+    ok(&s, "edit_case", set(&h, false));
     assert_eq!(person::requests(&dir).len(), 0);
 }
 

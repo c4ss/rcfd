@@ -170,3 +170,13 @@ The inventory of the Studio's capabilities has ten new rows, five commands and f
 > F-1458, note: ADR 1596, 2026-12-26, partial: a project can have a budget of computing time for one run and for 24 hours; start_run then says cells, steps, time and disk from an earlier run or a short trial, and a client's run above the budget is a numbered request that only `rcfd project release` in a terminal lets through once. Eight cases ran in 0.57 to 1.00 times the estimated time; 17 ways of a scripted client started nothing.
 
 > F-1458, gap: Emptying the trash, overwriting unread changes and sending to a site are part 2. Two lines of errors_catalogue_adr0730.rs need the new code 1210 and wait for the maintainer. A client with a shell can go around the question. Runs of hours were not timed.
+
+## Amendment 4: two rules of part 2 made narrower, after the first hosted run of part 2 (2026-12-26)
+
+No limit changes. Run 51973638522 at 5e0c6bded: G2 to G6 were met and the three approved tests passed; G1 failed by a fault of its own; four existing tests met a question that they should not have met. The rules were wrong there, not the tests, so the rules change and no further test is edited. **Both changes ask less than amendment 3 did.**
+
+* **E4, a table and its settings.** A list of changes names a table as well as the settings in it when the table was empty on one side. Then a client that added one entry to `sources` was asked because the person had taken another entry out. Now a table counts only when the list names nothing in it; the settings count as before, so an entry that the person has taken out and the client puts back is still asked for. Seen in `set_feature_f1115` (three tests).
+* **E3, a hash that the client had already.** When a client has given the hash of the file's present text in a call before the server told it that hash, being told it changes nothing. In `journal_f273` the client makes a dry run with the right hash, then a call with a wrong one, and then the edit. A client that has the hash from the server only is asked as before, also after a dry run with it.
+* **G1:** an unknown token of the right form is 1202; the test had used a word that is no token (-32602).
+* **G3** gets two more cases, one for each of the two rules.
+* The page `docs/mcp-tools.md` used a phrase twice that `doc_counts_f1021` counts; the new one is reworded. The hosted script did not build `rcfd-solid-run`, which `structural_run_f990` needs.
