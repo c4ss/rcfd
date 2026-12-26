@@ -143,12 +143,13 @@ impl Notice {
     }
 }
 
-/// The patch of the boundary face whose centre lies nearest to `x`; faces of empty patches do not count.
-fn nearest_patch(geom: &FvGeometry, x: [f64; 3]) -> Option<String> {
+/// The patch of the boundary face whose centre lies nearest to `x`; faces of empty patches do not count, nor, without `seams`,
+/// periodic ones.
+fn nearest_patch(geom: &FvGeometry, x: [f64; 3], seams: bool) -> Option<String> {
     let fc = geom.mesh.face_centres();
     let d = |f: usize| vec3::norm(vec3::sub(fc[f], x));
     let f = (geom.n_internal..geom.mesh.n_faces())
-        .filter(|&f| !geom.empty[f])
+        .filter(|&f| !geom.empty[f] && (seams || !geom.coupled_face[f - geom.n_internal]))
         .min_by(|&a, &b| d(a).total_cmp(&d(b)))?;
     geom.mesh.patch_of_face(f).map(|p| p.name.clone())
 }
@@ -230,7 +231,7 @@ impl ModeWatch {
             growth,
             cell: top.1,
             position,
-            patch: nearest_patch(geom, position),
+            patch: nearest_patch(geom, position, steep),
             open: !steep,
         });
         true
