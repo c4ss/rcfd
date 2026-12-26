@@ -227,7 +227,7 @@ omega_initial = 10.0
     out.append('[reports.speed_max]\ntype = "maximum"\nfield = "speed"\n')
     out.append('[solver]\nconvection = "linear_upwind"')
     if args.control:
-        out.append(f'algorithm = "simplec"\nnon_orthogonal_correctors = 1\nmax_iterations = {args.iterations}\ntolerance_u = 1e-6\ntolerance_p = 1e-6')
+        out.append(f'algorithm = "simplec"\nnon_orthogonal_correctors = 1\nmax_iterations = {args.iterations}\ntolerance_u = 1e-7\ntolerance_p = 1e-7')
     else:
         dt = math.radians(args.step)
         out.append(f'algorithm = "pimple"\ntime_scheme = "bdf2"\nn_outer = 1\nn_correctors = {args.correctors}\npressure_rel_tol = 1e-3\nmomentum_rel_tol = 1e-4\ndt = {dt!r}\nend_time = {args.turns * 2.0 * math.pi!r}')
@@ -276,9 +276,9 @@ def main():
     q.add_argument("level", choices=LEVELS)
     q.add_argument("file")
     q.add_argument("--control", action="store_true")
-    q.add_argument("--iterations", type=int, default=8000)
+    q.add_argument("--iterations", type=int, default=30000)
     q.add_argument("--step", type=float, default=0.36)
-    q.add_argument("--turns", type=float, default=10.0)
+    q.add_argument("--turns", type=float, default=16.0)
     q.add_argument("--correctors", type=int, default=3)
     sub.add_parser("fig48")
     q = sub.add_parser("read")

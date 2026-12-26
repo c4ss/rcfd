@@ -197,3 +197,21 @@ What replaces the registered meshes and settings:
 - Length: 10 turns, 10 000 steps: about 5 hours on L2, 1 on L1, 0.3 on LC. If the clock ends a run before S1 holds, S1 is missed.
 
 Cost so far 1.8 job hours; to come about 8. Limits, multiples and the decision rule are unchanged.
+
+## Amendment 6 (2026-12-26, after the first run of the control, its moments seen; before any sliding run)
+
+The control stopped at the registered 8 000 iterations on every mesh, above the residual limit of 1e-6:
+
+| | LC | L1 | L2 | L3 |
+|---|---|---|---|---|
+| Cm at 8 000 iterations | 0.003686 | 0.003724 | 0.003746 | 0.003775 |
+| change of Cm over the last 890 iterations, percent | -0.09 | -0.11 | -0.16 | -0.23 |
+| sum of the torques over that of the disc's face (S2, limit 1 percent) | **1.12** | **1.17** | **1.68** | 2.70 |
+| res_u | 2.7e-6 | 2.8e-6 | 3.0e-6 | 5.3e-6 |
+
+**S2 is missed on every mesh: this run is not settled.** Cm still falls, faster on the finer meshes, so the differences between the meshes are partly the unfinished iteration. V2 (-2.3 percent on L2) and G2 (order 1.4, 1.5 percent) hold on these numbers and allow the sliding runs by the rule above, but they are not the result.
+
+- **The control is run again, from the start, with residual limits of 1e-7 and at most 30 000 iterations.** Mesh, model and settings are the same. The new run is judged, whatever it gives; by the trend its Cm will be lower, further from the measured value.
+- The sliding trial of 50 steps on L2 was bounded (0.67) at 1.4 seconds a step. **The sliding runs go to 16 turns**, or to the clock (5.5 hours) if that comes first, not fewer than 10: the slow fall of the control says that the core settles slowly.
+
+Cost so far 2.9 job hours, to come about 11.
