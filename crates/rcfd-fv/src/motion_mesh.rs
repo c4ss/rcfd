@@ -650,6 +650,8 @@ pub struct SlidingJoin {
     pair: SlidingPair,
     walls: Vec<String>,
     walls_at_rest: bool,
+    /// Rotor walls at rest in space beside `walls` (F-1049, ADR 1571).
+    resting_walls: Vec<String>,
     /// Stator walls at rest whose surface turns in itself: patch, origin, axis, rate (F-1199, ADR 1154 K).
     turning_walls: Vec<(String, Vec3, Vec3, f64)>,
     /// Walls at rest in space on the motion's shaft, whose surface turns at the pose's speed (F-1224, ADR 1263).
@@ -708,6 +710,19 @@ fn turn_walls(
     Ok(())
 }
 
+/// The gradients of `more` beside those of `dpdn`, both `NaN` off their own walls and empty without any.
+fn join_gradients(dpdn: &mut Vec<f64>, more: Vec<f64>) {
+    if dpdn.is_empty() {
+        *dpdn = more;
+        return;
+    }
+    for (a, b) in dpdn.iter_mut().zip(more) {
+        if !b.is_nan() {
+            *a = b;
+        }
+    }
+}
+
 /// Refuses, by name, the settings with which a sliding step at rest is not the frozen step (ADR 1292 D4).
 pub fn keep_interface_flux_available(s: &PimpleSettings) -> Result<(), String> {
     left_out(s).map_or(Ok(()), |what| {
@@ -747,6 +762,7 @@ impl SlidingJoin {
             pair,
             walls,
             walls_at_rest,
+            resting_walls: Vec::new(),
             turning_walls: Vec::new(),
             shaft_walls: Vec::new(),
             radial_inlet: None,
@@ -799,6 +815,15 @@ impl SlidingJoin {
         }
         self.bdf2 = on.then(SlidingHistory::new);
         Ok(())
+    }
+
+    /// The join with rotor walls at rest in space (F-1049, ADR 1571): patches with rotor faces, not among the walls of
+    /// [`SlidingJoin::new`], that get the conditions of a wall of speed 0 while those turn, and that do not load the motion.
+    /// For surfaces of revolution about the pair's axis, as an end wall of the housing beside a disc: the mesh slides along
+    /// them, and a surface that is none would move with the mesh. Without the call the join is unchanged.
+    pub fn with_resting_walls(mut self, resting_walls: Vec<String>) -> SlidingJoin {
+        self.resting_walls = resting_walls;
+        self
     }
 
     /// The join with the turning walls at rest of the annulus (F-1199, ADR 1154 K): each one's pressure gradient
@@ -983,8 +1008,13 @@ impl MeshTechnique for SlidingJoin {
                 } else {
                     rotor_wall_conditions(&mut s.u, &st, &g, &new, &self.walls, wall_omega, dt)?
                 };
+                if !self.resting_walls.is_empty() {
+                    let w = &self.resting_walls;
+                    join_gradients(&mut dpdn, rotor_wall_conditions(&mut s.u, &st, &g, &new, w, 0.0, dt)?);
+                }
                 if let Some(o) = &older {
                     o.wall_gradients(&s.u, &st.geom, &self.walls, &mut dpdn)?;
+                    o.wall_gradients(&s.u, &st.geom, &self.resting_walls, &mut dpdn)?;
                 }
                 // ADR 1154 K: the turning walls at rest, on the step's new geometry
                 for (name, origin, axis, rate) in &self.turning_walls {
@@ -1075,8 +1105,14 @@ impl MeshTechnique for SlidingJoin {
                 } else {
                     periodic_rotor_wall_conditions(&mut s.u, &st, &g, &new, &self.walls, wall_omega, dt)?
                 };
+                if !self.resting_walls.is_empty() {
+                    let w = &self.resting_walls;
+                    let more = periodic_rotor_wall_conditions(&mut s.u, &st, &g, &new, w, 0.0, dt)?;
+                    join_gradients(&mut dpdn, more);
+                }
                 if let Some(o) = &older {
                     o.wall_gradients(&s.u, &st.geom, &self.walls, &mut dpdn)?;
+                    o.wall_gradients(&s.u, &st.geom, &self.resting_walls, &mut dpdn)?;
                 }
                 self.record = Some(JoinRecord {
                     angle: turned,

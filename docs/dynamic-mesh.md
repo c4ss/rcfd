@@ -22,7 +22,7 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
-  F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`) on
+  F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`, and `resting_walls` for walls at rest in the turning block, F-1049, ADR 1571) on
   `mesh.generator = "annulus_3d_cylindrical_interface"` runs it from a case file (see docs/case-schema.md); constant-property
   piso / pimple, laminar or with k-omega SST, with Euler or BDF2 (below), no expression boundary values; at a constant speed it can be stopped and
   continued ([run control](run-control.md#a-run-on-a-sliding-mesh), F-1452, ADR 1591). A non-axisymmetric flow
