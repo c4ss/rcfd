@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test aerodamp_case_f1052 c1_the_shapes_are_in_the_order_of_the_fluids_points
+diff --git a/crates/rcfd-api/src/aerodamp_case.rs b/crates/rcfd-api/src/aerodamp_case.rs
+index 0c9392e2f..42a12e5ad 100644
+--- a/crates/rcfd-api/src/aerodamp_case.rs
++++ b/crates/rcfd-api/src/aerodamp_case.rs
+@@ -89,7 +89,7 @@ pub fn driven_modes(
+             })
+         })
+         .collect::<Result<_, _>>()?;
+-    let sorted = |s: &[Vec3]| order.iter().map(|&i| s[i]).collect::<Vec<Vec3>>();
++    let sorted = |s: &[Vec3]| (0..order.len()).map(|i| s[i]).collect::<Vec<Vec3>>();
+     keep.iter()
+         .map(|&k| {
+             let shape = modes
