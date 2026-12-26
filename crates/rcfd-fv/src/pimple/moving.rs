@@ -594,25 +594,24 @@ impl PimpleSolver {
         info
     }
 
-    /// The kept seam defects as named arrays for a restart file (F-1452, ADR 1591), per level its step count and its values.
+    /// The seam defects of the last step's start as named arrays for a restart file (F-1452, ADR 1591): the step count and the
+    /// values. The level before it is not among them, since the next step drops it before it is read.
     pub(crate) fn put_seam_state(&self, out: &mut Vec<(String, Vec<f64>)>) {
-        for (k, (n, d)) in self.seam_ddt.levels.iter().enumerate() {
-            out.push((format!("seam.{k}.step"), vec![*n as f64]));
-            out.push((format!("seam.{k}.defect"), d.clone()));
+        for (n, d) in self.seam_ddt.levels.iter().filter(|l| l.0 + 1 == self.step_no) {
+            out.push(("seam.step".into(), vec![*n as f64]));
+            out.push(("seam.defect".into(), d.clone()));
         }
     }
 
-    /// The levels of [`put_seam_state`](Self::put_seam_state); none for a run without them.
+    /// The level of [`put_seam_state`](Self::put_seam_state); none for a run without them.
     pub(crate) fn seam_from_state(&self, state: &[(String, Vec<f64>)]) -> Result<Vec<(usize, Vec<f64>)>, String> {
-        let mut out = Vec::new();
         if !(self.settings.sliding_seam_ddt && self.settings.ddt_correction) {
-            return Ok(out);
+            return Ok(Vec::new());
         }
-        while let Some(d) = find(state, &format!("seam.{}.defect", out.len())) {
-            let n = array(state, &format!("seam.{}.step", out.len()), 1)?[0];
-            out.push((n as usize, d.to_vec()));
+        match find(state, "seam.defect") {
+            None => Ok(Vec::new()),
+            Some(d) => Ok(vec![(array(state, "seam.step", 1)?[0] as usize, d.to_vec())]),
         }
-        Ok(out)
     }
 
     pub(crate) fn set_seam_state(&mut self, levels: Vec<(usize, Vec<f64>)>) {

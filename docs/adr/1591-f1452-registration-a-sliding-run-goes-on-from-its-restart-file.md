@@ -109,3 +109,21 @@ First run: hosted 51936691216, ubuntu-24.04 and Windows, code of commit 40d91d2d
 **R3 and N1 did not run to their end:** the test asked for `solver.periodic_partner = "new_level"`, and the key's value is `"implicit"`. A set-up defect; three rows of R3 were met before it. V-c could not be judged for the same reason. All of it runs again with that word corrected and every limit unchanged.
 
 **One row is added to R3,** since D4 claims named pairs and no check had one: two sector blocks from a mesh file, each with its own periodic pair, SST, BDF2, all three stops; equal bits.
+
+## Amendment 2 (2026-12-26, after the second run, before the run it describes)
+
+Second run: hosted 51942917754, ubuntu-24.04 and Windows. All rows of R3 met their limit on both systems, the named pair at all three stops too. **Two checks missed, with the same result on both systems.** Both limits stay.
+
+**N1 missed for three levels, and the table was wrong there.** Setting them to zero changed no bit, because no step reads them:
+
+- the older of the two seam levels (`sliding.seam.0.*` of that code): the next step drops every level but the last before it computes. The file now holds the last one only, as `sliding.seam.step` and `sliding.seam.defect`;
+- `turb.k.older` and `turb.omega.older`: the next step starts by shifting the levels, so `old` becomes the older one and `older` the oldest, which only `bdf2_bounded` reads, and that scheme is refused on a sliding mesh. They stay in the file, which every transient SST run writes in this form (ADR 1383).
+
+N1 now asks for a changed bit from `turb.k.old` and `turb.omega.old` too, which it had left out and which are the levels that matter, and it names the two arrays above as the only ones without effect.
+
+**V-c was not caught:** without `turb.omega_wall` the row with thin cells kept its bits. Two reasons, from the code. Its cells are so thin that every step renews the value. And with `wall_omega = "automatic"` omega is set in the wall cells themselves, so the value on the face enters only the gradient in the cross diffusion. Two changes make the check able to see the fault:
+
+1. After the last step the files of both runs are compared, section by section, equal bytes, in every row of R1 and R3. This is stricter than the fields and reports.
+2. A new row of R3 with `wall_omega = "low_re"`, where the face value is read: the annulus of the thin row, SST, BDF2, 20 steps, stops at 7 and 13, with wall cells graded 20, 40, 60, 90, 130, 200, 300 and 500; equal bits. By an estimate of the rounding (a few 1e-16 on a height near 1e-3) the limit of 1e-12 lies inside this range, so that some steps renew the value and others do not.
+
+V-c must fail in at least one gradation of the new row. If it does not, the section is not shown to be needed, and the item is partial by the decision rule.

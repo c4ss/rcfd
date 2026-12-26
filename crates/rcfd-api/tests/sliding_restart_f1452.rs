@@ -111,6 +111,9 @@ fn row(id: &str, t: &str, stops: &[usize], whole: usize) -> Vec<String> {
             a.save_restart(&file(n)).unwrap_or_else(|e| panic!("{id}: {e}"));
         }
     }
+    let end = dir.join("end.rcfd");
+    a.save_restart(&end).unwrap();
+    let end = sections(&end);
     let mut bad = Vec::new();
     for &n in stops {
         let mut b = sim(t);
@@ -141,6 +144,16 @@ fn row(id: &str, t: &str, stops: &[usize], whole: usize) -> Vec<String> {
                 ));
                 break;
             }
+        }
+        // amendment 2: what a step carries over and no field shows
+        b.save_restart(&second).unwrap();
+        let last = sections(&second);
+        bad.extend(
+            (end.iter().zip(&last).filter(|(p, q)| p != q))
+                .map(|(p, _)| format!("{id} at {n}: {} of the last file", p.0)),
+        );
+        if end.len() != last.len() {
+            bad.push(format!("{id} at {n}: the sections of the last file"));
         }
     }
     println!(
@@ -242,6 +255,19 @@ fn r3_the_options() {
         ("thin wall cells, SST", thin()),
     ] {
         bad.extend(row(&format!("R3 {id}"), &t, &[13], steps));
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// R3, amendment 2: omega on the wall is read with `wall_omega = "low_re"`. The wall cells go from ones whose height no step changes
+/// by more than 1e-12 of itself to ones where every step does; in between a value stays for some steps.
+#[test]
+fn r3_the_wall_value_of_omega() {
+    let mut bad = Vec::new();
+    for grading in [20, 40, 60, 90, 130, 200, 300, 500] {
+        let t = change(&thin(), "grading = 1e5", &format!("grading = {grading}.0"));
+        let t = change(&t, "wall_omega = \"automatic\"", "wall_omega = \"low_re\"");
+        bad.extend(row(&format!("R3 low_re, grading {grading}"), &t, &[7, 13], 20));
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
@@ -519,7 +545,7 @@ fn e2_a_file_of_another_run_is_refused() {
     assert!(fails.is_empty(), "{fails:?}");
 }
 
-/// N1: each array of the old levels set to zero in the file, one at a time, changes the run.
+/// N1: each array of the old levels set to zero in the file, one at a time, changes the run, but for the two that no step reads.
 #[test]
 fn n1_every_old_level_counts() {
     let dir = tmp("levels");
@@ -535,6 +561,7 @@ fn n1_every_old_level_counts() {
         let mut n_arrays = 0;
         for name in c.names() {
             let level = name.ends_with(".older")
+                || ["turb.k.old", "turb.omega.old"].contains(&name)
                 || ["sliding.last.", "sliding.seam.", "sliding.wall_velocity"]
                     .iter()
                     .any(|p| name.starts_with(p));
@@ -558,5 +585,10 @@ fn n1_every_old_level_counts() {
         assert!(n_arrays >= 11, "{id}: {n_arrays} arrays");
     }
     std::fs::remove_dir_all(&dir).unwrap();
-    assert!(silent.is_empty(), "{silent:?}");
+    // amendment 2: the next step drops these two before a sweep could read them, as for a run at rest (ADR 1383)
+    let dropped = |id: &str| ["k", "omega"].map(|q| format!("{id}: turb.{q}.older"));
+    assert_eq!(
+        silent,
+        [dropped("sector as annulus"), dropped("carried defect")].concat()
+    );
 }
