@@ -10,8 +10,9 @@ is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-
 [ADR 1397](adr/1397-f1324-registration-convection-scheme-of-the-computer-fan.md),
 [ADR 1402](adr/1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md),
 [ADR 1412](adr/1412-f1338-registration-the-small-fan-with-an-outlet-in-radial-equilibrium.md),
-[ADR 1427](adr/1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md) and
-[ADR 1501](adr/1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md).
+[ADR 1427](adr/1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md),
+[ADR 1501](adr/1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md) and
+[ADR 1554](adr/1554-f1431-registration-the-small-fan-in-time.md).
 
 ## Use `tvd_minmod`, not `upwind`
 
@@ -154,6 +155,17 @@ one. All runs at 0.0184 m^3/s and 3000 rpm in the short duct:
 | 460 323 | `tvd_minmod` | the filled duct, two fields | fills the duct | swings, 20.5 to 24.2 Pa | no |
 | 460 323 | `tvd_minmod` | the jet | jet at the hub | swings, 13.8 to 16.2 Pa | no |
 
+**Both flows also stand in time.** The case on 138 168 cells was computed as a time-dependent flow from each of them, for 16 turns of the
+rotor ([ADR 1554](adr/1554-f1431-registration-the-small-fan-in-time.md)):
+
+| Start | Flow at the end | Static rise, mean and range | Torque | With half the time step |
+|---|---|---|---|---|
+| the filled duct | fills the duct, steady | 23.2 Pa, within 0.01 Pa | 3.13e-3 N m | the same flow, 23.2 Pa |
+| the jet | jet at the hub, swings every 3 ms | 16.7 Pa, 16.3 to 17.1 Pa | 3.15e-3 N m | the same flow, 16.8 Pa |
+
+So a run in time does not choose for you either: this case has no single pressure rise. Only one passage was computed, so nothing here
+shows what a full wheel does.
+
 **What a designer can take from this:**
 
 * **There is no design figure for the pressure rise of this fan.** With `tvd_minmod`, the scheme to use, the steady calculation on the
@@ -167,7 +179,8 @@ one. All runs at 0.0184 m^3/s and 3000 rpm in the short duct:
   35 mm for the jet, between a hub of 21.5 and a casing of 59 mm. Two designs with different flows there cannot be ranked by their
   pressure rise. Flow back through the outlet alone is not a safe mark: on the coarsest mesh the jet had none.
 
-Which flow a real fan of this kind has is not known; a run in time has to say it. The two flows of the jet in a free room (above) and
+Which flow a real fan of this kind has is not known. Both stand once they are there; which one the fan reaches when it starts up was not
+computed. The two flows of the jet in a free room (above) and
 the climb of the default fan with the mesh (below) are other findings. Whether they have a cause in common with this one was not
 examined.
 
@@ -175,6 +188,15 @@ examined.
 as `offset_seam_refinable` to 0.02 percent in the one fan and mesh tested. The two older values, `offset_seam` and
 `offset_seam_refinable`, are for repeating a recorded result ([Meshing](meshing.md),
 [ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)).
+
+### If you run a fan passage in time
+
+Set `solver.consistent_correctors.enabled = true`. Without it the small fan diverged within about one millisecond of flow time at every
+time step tried, 5e-5 to 2e-4 s, because the cells at the walls are thin. With it, `algorithm = "pimple"`, `time_scheme = "bdf2"`,
+`n_outer = 2`, `periodic_partner = "implicit"` and 1e-4 s (1.8 degrees of turn) ran without trouble; 2e-4 s with three outer iterations
+and 5e-4 s gave jumps in the torque. On 138 168 cells one turn of the rotor took about 20 to 25 minutes on a hosted runner with 4 threads.
+
+A run in time with `radial_equilibrium_outlet` writes no restart file yet, so it has to finish in one go.
 
 ### The warning RP106
 

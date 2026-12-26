@@ -106,3 +106,76 @@ Validation; differences from passage to passage; the mesh K in time; another poi
 ## Open questions
 
 None.
+
+## Addendum 1 (2026-12-26): results
+
+**Decision by the registered rule: done.** Every row is stated or met.
+
+**The answer.** Both flows stand in time. On 138168 cells the air that fills the duct still fills it after 5 flow-through times, 16 turns, with a static rise of **23.20 Pa**; the jet at the hub is still a jet, with **16.75 Pa**. Neither moves towards the other, and half the time step changes neither kind and moves neither mean by more than 0.1 Pa. **So this case has no single pressure rise**: the start decides, in time as in the steady solver.
+
+| Run | Hosted run | Start | Step [s] | Length | Ends because | Kind, mean radius at 90 mm [mm] |
+|---|---|---|---|---|---|---|
+| `J` | 51807713797 | the jet, `B/T` | 1e-4 | 5 F | stands still | jet at the hub, 30.82 (30.79 to 30.84) |
+| `D` | 51847211813 | the filled duct, `B/T*` | 1e-4 | 5 F | stands still | fills the duct, 45.43 (45.43 to 45.43) |
+| `HJ` | 51889807579 | the end of `J` | 5e-5 | 3 F | its length | jet at the hub, 30.82 (30.77 to 30.85) |
+| `HD` | 51889807542 | the end of `D` | 5e-5 | 3 F | its length | fills the duct, 45.46 (45.45 to 45.47) |
+
+Means and ranges over the last 2 F:
+
+| Run | Torque [N m] | Static rise [Pa] | Total rise [Pa] | Backflow at the outlet |
+|---|---|---|---|---|
+| `J` | 3.1457e-3 (3.095e-3 to 3.200e-3) | 16.749 (16.34 to 17.13) | 31.199 (30.80 to 31.63) | 0.105 |
+| `HJ` | 3.1591e-3 (3.087e-3 to 3.243e-3) | 16.838 (16.34 to 17.50) | 31.403 (30.87 to 32.11) | 0.106 |
+| `D` | 3.1287e-3 (3.128e-3 to 3.129e-3) | 23.198 (23.194 to 23.201) | 32.168 (32.165 to 32.172) | 0 |
+| `HD` | 3.1415e-3 (3.139e-3 to 3.144e-3) | 23.246 (23.23 to 23.27) | 32.244 (32.22 to 32.26) | 0 |
+| steady solver, `B/T`, ADR 1427 | 3.1689e-3 | 16.32 (15.98 to 16.62) | 30.990 | 0.108 |
+| steady solver, `B/T*`, ADR 1501 | 3.1401e-3 | 22.97 (22.65 to 23.21) | 31.931 | 0 |
+
+**What the time adds to the steady runs:**
+
+- **The filled duct is steady.** Its static rise stays within 0.01 Pa. The swing of 0.56 Pa that the steady solver shows for it on this mesh is made by the iteration and is no motion of the air.
+- **The jet moves.** The static rise swings by 0.5 to 0.8 Pa with a period of 3.1 ms at the larger step, and by 1.0 to 1.2 Pa with 3.0 ms at the smaller one. The mean and the period hold; **the size of the swing is not settled by these two steps.** One period is about 30 and 60 steps.
+- The means of the steady solver on this mesh lie 0.4 Pa (jet) and 0.2 Pa (filled duct) below those in time. That says nothing about mesh K, where the swing is six times as large.
+
+| Id | Limit | Result | Verdict |
+|---|---|---|---|
+| T1 | stated | above; both stand still at 5 F, the shortest length allowed | stated |
+| T2 | stated | static rise 6.45 Pa apart, torque 0.5 % | **two flows** |
+| T3 | `<= 0.326` Pa | `HJ` - `J` +0.089, `HD` - `D` +0.048 | met |
+| T4 | stated | jet stays jet, filled duct stays filled | unchanged |
+| T5 | stated | behind the blade at most 26, median 1.8 at 1e-4 s; 13 and 0.9 at 5e-5 s | stated; **my estimate of 1 and 0.2 was wrong** |
+| A1 | `<= 1e-3` | 1.8e-12 | met |
+| X1 | `<= 0.02` Pa; `<= 1e-4` | 2.2e-4 Pa; 3.2e-8 | met |
+| P1 | equal bits; `<= 0.1` | equal; 2.3e-4 (9.1e-5 Pa against 0.394 Pa) | met |
+| P2 | as said | pass | met |
+| MU1, MU2, MU3 | the test must fail | caught | caught |
+
+X1, P1, P2 and the mutations ran in hosted run 51802585808, before `J` started. The largest Courant number anywhere was 74 and 37. Torque and total rise move by 0.4 % and at most 0.2 Pa with half the step; no limit was set for them.
+
+**Cost**: 31 job hours in all, of the 60 allowed: probes 2.7, checks 0.4, `J` 6.7, `D` 6.4, `HJ` 7.6, `HD` 7.4.
+
+**The mesh of 460323 cells is not run in time.** The acceptance asks for it only if B gives one flow. ADR 1501, addendum 2, has meanwhile shown that the steady solver holds both flows there as well.
+
+**Deviations.** For the runs of 3 F the rule "stands still", which looks back 4 F, had to be told to end at the length; that change and its test came after `J` and `D` and before `HJ` and `HD`. It does not touch the rule for longer runs.
+
+**What I expected**: two flows, both standing still, 65 %. So it came.
+
+**Not proven.**
+
+- Which flow a real fan has. Two flows that each stand under small disturbances say nothing about which one the fan reaches when it is switched on or throttled.
+- That each flow would stand under a large disturbance, or longer than 5 F and 3 F.
+- Anything that differs from passage to passage: one passage repeats seven times here. The jet, which moves, is the one that could change in a full wheel.
+- The size of the jet's swing, and motions faster than some 0.5 ms, which the time step does not carry.
+- That the short duct with radial equilibrium does not itself favour one of the flows. Any other mesh, scheme, point or model. No validation: the fan was never measured.
+
+Size (agent), actual: done; 0; 0; 0; 210000
+
+The last value is an estimate; the agent has no counter.
+
+### Open questions
+
+None.
+
+### For the lead: roadmap entries
+
+`docs/roadmap/proposals/1554-F-1431.json`: F-1431 done, and two follow-ups: which flow the fan reaches by itself, and restart files for runs in time whose outlet follows the flow.
