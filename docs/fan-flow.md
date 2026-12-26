@@ -93,7 +93,9 @@ For the fan that stands free, use 21 Pa at this volume flow and speed
 stand still but wanders by up to 4 Pa within seconds, and the fan was computed against four of the pressures found: they give 17.4 to
 21.8 Pa. The 2.4 Pa above the 18.7 Pa of the fan in a plate come from computing the room in time, not from the missing plate.
 Halving the time step does not make that movement: two runs from one state went the same way for 2 s. A steady computation of this room
-diverged, so do not trust one that happens to stop.
+diverges with the default settings; that is the solver and not the air. With `solver.simplec_boundary_compensation = true` it comes to
+rest, with -2.5 Pa behind the fan, inside the range of the runs in time
+([ADR 1570](adr/1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md)).
 
 What limits these numbers. The exchange between fan and room was not brought to rest for the fan that stands free: at 21 Pa no air flows
 back at its hub, and the room was computed with a jet that has 12 percent backflow. A second-order scheme was not compared. The

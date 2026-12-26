@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test bilinear_foot_f1437 f1_the_centres_of_the_blade_faces_are_mapped_inside_their_faces
+diff --git a/crates/rcfd-fv/src/cosim/mapping.rs b/crates/rcfd-fv/src/cosim/mapping.rs
+index a79cbf764..a68ab7673 100644
+--- a/crates/rcfd-fv/src/cosim/mapping.rs
++++ b/crates/rcfd-fv/src/cosim/mapping.rs
+@@ -345,7 +345,7 @@ fn on_bilinear(nodes: &[Vec3], el: &[usize], x: Vec3) -> (Vec3, Vec<(usize, f64)
+             break;
+         }
+         let moved = || vec3::norm(vec3::add(vec3::scale(xs, ds), vec3::scale(xt, dt)));
+-        if ds.abs().max(dt.abs()) <= BILINEAR_STEP_TOL || (step == BILINEAR_STEPS && moved() <= rounding) {
++        if ds.abs().max(dt.abs()) <= BILINEAR_STEP_TOL || (step > BILINEAR_STEPS && moved() <= rounding) {
+             if (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t) {
+                 interior = Some((s, t));
+             }

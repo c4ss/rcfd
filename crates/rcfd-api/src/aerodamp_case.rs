@@ -2,14 +2,15 @@
 //! `[cosim]` at an operating point ([`flow_at`]), the modes of a solid case mapped to its wall ([`crate::mode_wall`],
 //! [`driven_modes`]) and [`rcfd_post::aerodamp_points`] over both ([`run_case_points`]). Opt-in: nothing else calls this.
 //!
-//! The flow is that of `[cosim]`: incompressible and laminar, without a rotating frame. An operating point with a rotation
-//! speed is therefore refused here; the driver itself takes one with any other fluid.
+//! The flow is that of `[cosim]`: incompressible and laminar. A rotation speed needs the rotating frame of the case
+//! (F-1440, ADR 1575); displacements, shapes and forces are then in the frame's components.
 
 use crate::case::{Case, Diagnostic};
-use crate::cosim_case::fluid_from_case;
+use crate::cosim_case::{fluid_from_case, frame, Frame};
 use crate::mode_wall::WallModes;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::cosim::{FlowWall, Fluid};
+use rcfd_post::aerodamp_extrapolation::{run_point_extrapolated, ExtrapolatedPoint};
 use rcfd_post::aerodamp_points::{
     digest_values, run_points, DrivenMode, DriverSettings, OperatingPoint, PointResult, DIGEST_START,
 };
@@ -18,18 +19,33 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 
 /// The flow case at an operating point: the fixed velocity of every patch of `inflow` gets the point's inflow speed and
-/// keeps its direction.
+/// keeps its direction, and the rotating frame of the case gets the point's rotation speed, positive about the frame's axis.
+///
+/// The inflow is uniform in the laboratory: at a rotation speed the velocity in the frame is `U e - W x r`, written as the
+/// velocity expressions of the patch. It is steady in the frame only along the axis; another direction is refused, and so
+/// is a rotation speed for a case without a frame.
 pub fn flow_at(case: &Case, inflow: &[&str], point: &OperatingPoint) -> Result<Case, String> {
-    if point.rotation_speed != 0.0 {
+    let turning = frame(case).map_err(joined)?;
+    if point.rotation_speed != 0.0 && turning.is_none() {
         return Err(format!(
-            "a rotation speed ({} rad/s) needs a rotating frame, which the fluid of [cosim] does not have",
+            "a rotation speed ({} rad/s) needs a rotating frame, which the case does not have: add a source of type rotating_frame",
             point.rotation_speed
         ));
+    }
+    if !point.rotation_speed.is_finite() {
+        return Err("the rotation speed is not finite".into());
     }
     if !point.inflow_speed.is_finite() {
         return Err("the inflow speed is not finite".into());
     }
     let mut out = case.clone();
+    if let Some(f) = &turning {
+        if point.rotation_speed != f.speed {
+            values_of_one_speed(case, inflow, f)?;
+        }
+        out.set(&f.speed_key, json!(point.rotation_speed))
+            .map_err(|e| e.to_string())?;
+    }
     for patch in inflow {
         let key = |k: &str| format!("boundaries.{patch}.{k}");
         if case
@@ -54,8 +70,61 @@ pub fn flow_at(case: &Case, inflow: &[&str], point: &OperatingPoint) -> Result<C
         }
         let new: Vec<f64> = given.iter().map(|x| x / length * point.inflow_speed).collect();
         out.set(&key("velocity_value"), json!(new)).map_err(|e| e.to_string())?;
+        if let Some(f) = &turning {
+            let texts = if point.rotation_speed == 0.0 {
+                [(); 3].map(|()| String::new())
+            } else {
+                let e = [given[0] / length, given[1] / length, given[2] / length];
+                if point.inflow_speed != 0.0 && vec3::norm(vec3::cross(e, f.axis)) > 1e-9 {
+                    return Err(format!(
+                        "inflow patch '{patch}': the inflow direction {e:?} is not along the axis {:?} of the frame, so the flow is not steady in it",
+                        f.axis
+                    ));
+                }
+                swirling([new[0], new[1], new[2]], f, point.rotation_speed)
+            };
+            for (c, text) in ["x", "y", "z"].iter().zip(texts) {
+                out.set(&key(&format!("velocity_expression_{c}")), json!(text))
+                    .map_err(|e| e.to_string())?;
+            }
+        }
     }
     Ok(out)
+}
+
+/// The velocity `v` of the laboratory in the frame at `speed`, `v - W x (x - origin)`, as expressions of the position.
+fn swirling(v: Vec3, f: &Frame, speed: f64) -> [String; 3] {
+    let w = vec3::scale(f.axis, speed);
+    let names = ["x", "y", "z"];
+    std::array::from_fn(|c| {
+        let (a, b) = ((c + 1) % 3, (c + 2) % 3);
+        format!(
+            "({:?} [m/s]) - ({:?} [1/s]) * ({} - ({:?} [m])) + ({:?} [1/s]) * ({} - ({:?} [m]))",
+            v[c], w[a], names[b], f.origin[b], w[b], names[a], f.origin[a]
+        )
+    })
+}
+
+/// Refuses boundary values that hold at the frame speed of the case alone: they would stay when the point changes it.
+fn values_of_one_speed(case: &Case, inflow: &[&str], f: &Frame) -> Result<(), String> {
+    for patch in case.tree.names("boundaries").unwrap_or_default() {
+        if inflow.contains(&patch.as_str()) {
+            continue;
+        }
+        let b = format!("boundaries.{patch}");
+        let rate = case.get(&format!("{b}.wall_rotation_rate")).ok();
+        let written = |c: &&str| {
+            let v = case.get(&format!("{b}.velocity_expression_{c}")).ok();
+            v.is_some_and(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))
+        };
+        if rate.and_then(|v| v.as_f64()).is_some_and(|r| r != 0.0) || ["x", "y", "z"].iter().any(written) {
+            return Err(format!(
+                "patch '{patch}': its velocity is written for the frame speed {} rad/s of the case and does not follow the operating point; name a wall at rest in the laboratory in sources.{}.laboratory_walls",
+                f.speed, f.source
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The mapped modes `keep` (positions in `modes`) as modes of `fluid`: the shapes in the order of the fluid's wall points,
@@ -141,6 +210,30 @@ pub fn run_case_points(
         |p, fluid: &FlowWall| driven_modes(&modes(p)?, fluid, amplitude, keep),
         flow_digest,
     )
+}
+
+/// [`run_case_points`] with every mode driven at `N` and at `2 N` steps per cycle and extrapolated to the time step zero
+/// ([`run_point_extrapolated`]): the damping without the first-order part of the implicit Euler step, and that part.
+pub fn run_case_points_extrapolated(
+    case: &Case,
+    inflow: &[&str],
+    points: &[OperatingPoint],
+    settings: &DriverSettings,
+    mut modes: impl FnMut(&OperatingPoint) -> Result<WallModes, String>,
+    amplitude: f64,
+    keep: &[usize],
+) -> Vec<Result<ExtrapolatedPoint, String>> {
+    points
+        .iter()
+        .map(|p| {
+            let mut one = || {
+                let mut fluid = fluid_from_case(&flow_at(case, inflow, p)?).map_err(joined)?;
+                let list = driven_modes(&modes(p)?, &fluid, amplitude, keep)?;
+                run_point_extrapolated(&mut fluid, p, &list, settings, flow_digest)
+            };
+            one().map_err(|e: String| format!("operating point '{}': {e}", p.name))
+        })
+        .collect()
 }
 
 /// The largest wall displacement of a driven mode, m.

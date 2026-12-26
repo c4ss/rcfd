@@ -296,10 +296,13 @@ fn nearest_on_element(nodes: &[Vec3], el: &[usize], x: Vec3) -> (Vec3, Vec<(usiz
 const BILINEAR_STEPS: usize = 50;
 /// Newton stops when the largest component of its step in `(s, t)` is at most this (ADR 0414 D2).
 const BILINEAR_STEP_TOL: f64 = 1e-14;
+/// The rounding of a point of a patch less the wall point, over `f64::EPSILON` and the largest coordinate (ADR 1569 D3).
+const BILINEAR_ROUNDING: f64 = 16.0;
 
 /// Nearest point of the bilinear patch of the quadrilateral `el` to `x` and the bilinear shape functions there (ADR 0414
 /// D2): the interior stationary point found by Newton's method from the centre when it is a minimum inside the patch and
-/// no farther than the nearest point of the four edges, else that edge point.
+/// no farther than the nearest point of the four edges, else that edge point. On a patch small against its coordinates the
+/// steps may never get below [`BILINEAR_STEP_TOL`]; the last one then has to be within the coordinates' rounding (ADR 1569).
 fn on_bilinear(nodes: &[Vec3], el: &[usize], x: Vec3) -> (Vec3, Vec<(usize, f64)>) {
     let c = [nodes[el[0]], nodes[el[1]], nodes[el[2]], nodes[el[3]]];
     let pick = |local: [f64; 4]| -> Vec<(usize, f64)> {
@@ -312,9 +315,11 @@ fn on_bilinear(nodes: &[Vec3], el: &[usize], x: Vec3) -> (Vec3, Vec<(usize, f64)
     let shape = |s: f64, t: f64| [(1.0 - s) * (1.0 - t), s * (1.0 - t), s * t, (1.0 - s) * t];
     let point = |n: [f64; 4]| (0..4).fold(vec3::ZERO, |a, k| vec3::add(a, vec3::scale(c[k], n[k])));
     let xst = vec3::add(vec3::sub(c[0], c[1]), vec3::sub(c[2], c[3]));
+    let largest = c.iter().chain([&x]).flatten().fold(0.0, |a: f64, v| a.max(v.abs()));
+    let rounding = BILINEAR_ROUNDING * f64::EPSILON * largest;
     let (mut s, mut t) = (0.5, 0.5);
     let mut interior = None;
-    for _ in 0..BILINEAR_STEPS {
+    for step in 1..=BILINEAR_STEPS {
         let xs = vec3::add(
             vec3::scale(vec3::sub(c[1], c[0]), 1.0 - t),
             vec3::scale(vec3::sub(c[2], c[3]), t),
@@ -339,7 +344,8 @@ fn on_bilinear(nodes: &[Vec3], el: &[usize], x: Vec3) -> (Vec3, Vec<(usize, f64)
         if (s - 0.5).abs() > 1.5 || (t - 0.5).abs() > 1.5 {
             break;
         }
-        if ds.abs().max(dt.abs()) <= BILINEAR_STEP_TOL {
+        let moved = || vec3::norm(vec3::add(vec3::scale(xs, ds), vec3::scale(xt, dt)));
+        if ds.abs().max(dt.abs()) <= BILINEAR_STEP_TOL || (step == BILINEAR_STEPS && moved() <= rounding) {
             if (0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t) {
                 interior = Some((s, t));
             }
