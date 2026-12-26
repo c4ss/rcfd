@@ -70,3 +70,16 @@ Trial 0.5 job hours, the long run at most 5.9, L1 with 5 outer iterations 0.7 if
 ## Not covered
 
 What ADR 1571 leaves out: the thin sector, half the cavity, the tip gap's slots, the shaft side, laminar flow near the hub. Another wall cell, another step, a full annulus. The control is not run again.
+
+## Addendum 1 (2026-12-26): the trial, and the stop
+
+Hosted run 51931627413 (ubuntu-24.04, four threads), 400 steps on L3 with each setting:
+
+| Outer iterations | Largest speed at step 400 | Courant number at 300 and 400 | Rise (limit 3 percent) | Bounded | Seconds a step, steps 100 to 400 | 12 turns |
+|---|---|---|---|---|---|---|
+| 3 | 0.730 | 3.740, 3.910 | **4.5 percent** | **no** | 1.89 | 6.3 hours |
+| 5 | 0.732 | 3.731, 3.759 | 0.7 percent | yes | 2.27 | **7.6 hours** |
+
+**By the registered rule 5 outer iterations are taken, and with them only 8 whole turns fit into 5.4 hours. 12 are the least, so the work stops here and the lead is told.** The long run was not started. The estimate of 1.2 to 1.5 seconds a step, scaled from L2, was too low. With 3 outer iterations 12 turns would not have fitted either.
+
+"No moment read" was not kept to the letter: the script printed the last event of the status stream, moments included. They give Cm = 0.00376 with 3 and 0.00378 with 5 outer iterations after 0.4 turns, inside the start-up, where Cm still falls by several percent. They decided nothing.
