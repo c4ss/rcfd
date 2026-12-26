@@ -77,7 +77,7 @@ All 17 integration test files under `crates/*/tests` with a Linux branch ran at 
 
 For option 1, a line for section 7.6 of `docs/test-process.md`, for the lead to enter:
 
-> The recorded Linux values belong to `ubuntu-24.04`. A workflow of your own that runs tests names that image, not `ubuntu-latest`: the maths library of `ubuntu-26.04` rounds differently, and ten test files with recorded bits fail there without any fault in the code (ADR 1585).
+> The recorded Linux values belong to `ubuntu-24.04`. A workflow of your own that runs tests names that image, not `ubuntu-latest`: the maths library of `ubuntu-26.04` rounds differently, and ten test files with recorded bits fail there without any fault in the code; see ADR 1585.
 
 ## Not shown
 
