@@ -3,7 +3,7 @@
 From the lead, 2026-12-26. The lead gave no size: the Size (lead) line is the agent's, from its registration, and its last value is the
 sum of the reading list.
 
-Size (lead): done; 0; 0; 0; 386842
+Size (lead): done; 0; 0; 0; 124809
 
 ## Reading list
 
@@ -11,13 +11,7 @@ Size (lead): done; 0; 0; 0; 386842
 - docs/process/agent-rules.md 15042
 - crates/rcfd-workspace/src/queries.rs 31937
 - crates/rcfd-workspace/src/runs.rs 37278
-- crates/rcfd-workspace/src/derive.rs 26359
-- crates/rcfd-workspace/src/windows.rs 61516
 - crates/rcfd-workspace/src/windows/probes.rs 38701
-- crates/rcfd-workspace/src/windows/stage.rs 53522
-- crates/rcfd-mcp/src/project.rs 77160
-- docs/adr/1534-f1340-registration-a-runaway-is-said-wherever-the-end-is-read.md 20266
-- docs/adr/1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md 23210
 
 ## Task
 

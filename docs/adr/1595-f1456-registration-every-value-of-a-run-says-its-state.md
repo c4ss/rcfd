@@ -107,3 +107,15 @@ Done when V1 to V8 are met and both faults are caught. A miss is recorded with i
 
 Whether a value is right. Runs of chains keep the finish event of their last stage. A run on another site is judged by the files that have been copied
 back. Evaluations of a study, and pictures written by `export_view`.
+
+## Amendment 1 (2026-12-26, with the code written and before any run)
+
+1. **A1 and A2.** Whether a second size of the channel runs away is not known. A1 is the channel of ADR 1415 and A2 the annulus of the same
+   record, which runs away at step 23 and still ends as finished with exit code 0.
+2. **`list_runs`.** 100 rows need 4300 bytes, not 3500. So a page that is full by its size, and by that would pass 39500 bytes with the records,
+   leaves its last rows to the next page (`next_offset`). Any other page has the rows it had. In every other answer the records shrink
+   to `state` alone past 39500 bytes.
+3. **V6.** There is no switch in the test build: the engine keeps the function without the records (`Workspace::unmarked`), which is the code of before, and the
+   test compares the two. `wait_run`, `place_probe` and `seek` answer about the moment or write; for them the members are compared by name.
+4. **`field_drift`** of a window or a probe is that of its probe's cell, the largest of the probes of the run.
+5. **Reading.** The brief's list is cut to what fits the reading limit; the rest was read as well, and is named above.
