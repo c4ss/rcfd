@@ -146,3 +146,7 @@ Q2. Should `scaled` become the default norm? (a) No. (b) Yes. Recommendation: **
 ## For the lead: roadmap entries
 
 > Note and status: `docs/roadmap/proposals/1560-F-1428.json`.
+
+## Addendum 2 (2026-12-26): Q1 answered
+
+The key is on by default through the value `auto`, except in cases with a face of fixed pressure. What a user sees and how to get the old behaviour: [ADR 1565](1565-f1428-registration-a-residual-norm-that-knows-what-rounding-can-resolve.md), addendum 2. `scaled` did not become the default norm (Q2).

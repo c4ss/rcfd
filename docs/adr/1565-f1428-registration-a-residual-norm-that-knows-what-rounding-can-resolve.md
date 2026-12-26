@@ -186,3 +186,46 @@ Q1. Should `solver.simplec_wall_compensation` be on by default, now that this no
 > ADR 1565, 2026-12-25, partial: solver.residual_norm = balance is the reference norm in which an imbalance below 1e-12 of the balancing terms counts as zero. The five cases at rest that never converged with the wall key converge on the right flow, the rotating sector stops 7.7e-10 from simple at 1e-10 (row T3 of ADR 1560 missed that with scaled), and a flow driven by 1e-6 of the force beside it is not called converged early. The shipped cases stop where they stopped, except the packed bed, two iterations earlier.
 
 > Gap: `docs/roadmap/proposals/1565-F-1428.json`.
+
+## Addendum 2 (2026-12-26): both are the default now (Q1 answered)
+
+The maintainer approved the change on 2026-12-26, with the edits of existing tests listed below. It answers Q1 here, Q1 of [ADR 1560](1560-f1428-registration-why-the-momentum-residual-stalls-with-the-compensated-wall.md) and Q1 of [ADR 1539](1539-f1419-registration-simplec-with-a-body-force-comes-to-rest.md). It is narrower than option (b): cases with a face of fixed pressure stay out.
+
+### The new defaults
+
+- `solver.simplec_wall_compensation = "auto"`: the wall pressure balances the whole body force in every steady `simplec` case **without a face of fixed pressure**, or with `solver.simplec_boundary_compensation = true`. In every other case it stays off. `true` and `false` are taken as before, with or without quotes.
+- `solver.residual_norm = "auto"`: `balance` where the wall pressure acts, that is where a body force pushes on a wall, an inlet or another face of prescribed velocity; `reference` everywhere else.
+- What a case writes always wins.
+
+### What a user sees
+
+- A closed or periodic steady `simplec` case with gravity, buoyancy, a momentum user function or an `mrf` zone loses the false flow beside its walls, and a fluid at rest comes to rest and is called converged. SV313 is silent there.
+- Results of such cases move: the Nusselt number of the shipped heated cavity from 1.118791 to 1.118770 (Ra 1e3) and from 2.257185 to 2.257014 (Ra 1e4), in as many iterations; the velocity in a rotating sector by 0.03 to 3 %. The number of iterations can change either way: a channel with gravity across takes 667 instead of 454.
+- An **open** case, one with a face of fixed pressure, keeps every bit, its false flow included. SV313 now names both keys there.
+- A case that wrote neither key keeps its settings hash. One that writes `simplec_wall_compensation` gets another.
+
+### How to get the old behaviour
+
+```toml
+[solver]
+simplec_wall_compensation = false
+```
+
+With this line alone the results are those of earlier versions bit for bit, because `auto` then takes the norm `reference`. To keep the repaired walls and only the old stopping rule, write `residual_norm = "reference"`.
+
+### Why not in open cases
+
+There `simplec` leaves its flux correction out at the fixed pressure too. Repairing the walls alone brought a box open at the top, 8 x 8 cells, that never converged, to "converged" with 0.27 m/s where rest is right. A false `converged` that exists today in open boxes (0.06, 0.04 and 0.02 m/s at 20, 24 and 32 cells a side) remains. `simplec_boundary_compensation` cures these boxes and stays opt-in; its default waits for F-1446.
+
+### Saved cases
+
+- A case saved by a program holds `residual_norm = "reference"`, since defaults are written out. It gets the right flow but may not stop by itself; deleting the line cures that.
+- A case saved from now on holds `residual_norm = "auto"`, which older versions refuse to read.
+
+### Existing tests edited, as approved
+
+- `baseline_hashes.rs`: **no recorded value changes.** The case `heated-simplec` gets the line `simplec_wall_compensation = false`, and so do its copies in `w34c_component_diagonal_default.rs` and `build_mesh_2d_blocks_f1090.rs`.
+- Recorded checksums of texts that spell out every default, in `consistent_corrector_keys_f366.rs`, `inertia_inside_project_f1261.rs`, `participation_checks_f1118.rs`, `validate_case_shell_default_bits_f1247.rs` and `sliding_deforming_case_f1044.rs`. None is a flow.
+- The old default written out, or the new one allowed for, in `cylindrical_interface_w44b.rs`, `f1317/mod.rs`, `rotating_mesh_study.rs`, `pressure_interp_f246.rs`, `case_hashes_w48u.rs`, `simplec_wall_force_f1419.rs`, `simplec_wall_stall_f1428.rs` and `residual_balance_f1428.rs`, the last with two new tests of the default.
+- Three planted faults, whose surrounding lines changed: `simplec_wall_force_f1419.key`, `simplec_wall_stall_f1428.norm` and `residual_balance_f1428`.
+- The two heated cavities of `quick-start` are run again in both example trees. They keep their run ids, which tests and pages name; the new id was replaced by the old one in the files of each run.
