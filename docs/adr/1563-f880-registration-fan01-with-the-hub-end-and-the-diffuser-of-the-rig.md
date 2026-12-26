@@ -184,3 +184,27 @@ In hosted run 51851174439 **B-M1y blew up in its start with `upwind`**, at itera
 - **B-M1y is run once more with `alpha_p` 0.5**, start and run. The factor changes the way to a steady state and not the state. The run that blew up stays recorded, and nothing else changes.
 - If it blows up again, E1 has no value from M1y and counts as missed.
 - **B-M1 did not settle**: the pressure rise swings by 5.3 Pa over its last 1000 iterations against the 0.63 allowed, the torque by 0.04 %. S1 stays as it is, so the rule already says "partial". The range over the iterations 2001 to 6000 is stated beside the registered window for every run of the rig that does not settle.
+
+## Addendum 3 (2026-12-26): the first eight flow runs
+
+Hosted run 51851174439, 9.6 job hours. Means over the last 1000 iterations.
+
+| Run | Cells | Iterations | Settled | Torque [N m] | Power [W] | Pressure rise [Pa] | With the area mean [Pa] | Casing at x = 90 [Pa] |
+|---|---|---|---|---|---|---|---|---|
+| A-M1 | 66084 | 3000 | yes | 2.32269 | 361.44 | **94.26** | 94.26 | 111.49 |
+| A-M2 | 184770 | 3000 | yes | 2.33026 | 362.62 | **98.13** | 98.13 | 113.27 |
+| A-M1y | 120644 | 301 of the start | blew up | | | | | |
+| B-M1 | 128424 | 6000 | no, swings by 5.3 Pa (11.7 Pa over 2001 to 6000) | 2.32775 | 362.23 | **99.74** | 89.10 | 108.14 |
+| B-M1y | 253464 | 549 of the start | blew up | | | | | |
+| B-M2 | 357446 | 6000 | **left its solution** at about iteration 1650 | | | none | | |
+| H-M1 | 128424 | 3000 | yes | 2.32789 | 362.25 | 104.26 | 92.81 | 108.44 |
+| L-M1 | 250924 | 3000 | yes | 2.31168 | 359.73 | 129.12 | 97.39 | 112.18 |
+
+For B-M2 the solver's own guard says it: "the pressure residual has grown ... the run has left its solution or never reached one, so its reported numbers are not a solution; the mesh has faces of up to 57.3 degrees, where simplec can leave its solution". The answers test printed P1 to P4 from that run; those lines have no meaning and are not used.
+
+## Amendment 5 (2026-12-26, before the repeated runs)
+
+1. All three failures are the same pressure mode. **Five runs are made with `alpha_p` 0.5** in start and run, nothing else changed: B-M2p, B-M1yp (amendment 4), A-M1yp, B-M1p and A-M1p. At most 11 job hours, 22 in all of the 40.
+2. **Which run counts**: B-M2p, B-M1yp and A-M1yp in place of the runs that failed. B-M1p in place of B-M1 if it settles and its pressure rise lies within the range of B-M1 over the iterations 2001 to 6000; else B-M1. A-M1 and A-M2 stay.
+3. **New check C1**, that the factor does not move the solution: A-M1p against A-M1, pressure rise within 0.63 Pa and torque within 0.5 %, the width of "settled". If it is missed, the runs with and without the factor are not compared with each other.
+4. If B-M2p fails again there is no further run, P1 to P3 are stated from M1, and the item is partial.
