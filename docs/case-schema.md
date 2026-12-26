@@ -1597,6 +1597,9 @@ uses. Effects:
   ([ADR 1570](adr/1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md)).
   `velocity_correction = "face_flux"` does not help there. A plain fixed pressure in place of the opening stopped the swing too, but
   a flow through the room then kept rising.
+* At the patch of a `network_outlet` the compensation takes the outlet pressure of the iteration before. With the new one the loop of
+  outlet pressure and flow has almost no damping, and a duct without a loss of its own blows up
+  ([ADR 1587](adr/1587-f1446-registration-the-duct-with-a-resistance-outlet-under-the-boundary-key.md)).
 
 Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 10) still fails through a transverse mode of
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is

@@ -4579,6 +4579,9 @@ impl Simulation {
                 };
                 if let Some(cm) = &mut self.components {
                     s.face_jump = cm.face_jump(&self.geom, &s.phi);
+                    if s.simplec_boundary_compensation {
+                        s.lagged_outlet_pressure = cm.lagged_outlets(&self.geom);
+                    }
                     for (patch, pk) in cm.network_pressures(&self.geom, &s.phi) {
                         let _ = s.p.set_bc(&self.geom, &patch, Box::new(FixedValue::scalar(pk)));
                     }
