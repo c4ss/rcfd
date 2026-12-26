@@ -259,6 +259,7 @@ fn r3_a_value_that_is_not_finite_is_outside_and_the_limit_is_the_largest_so_far(
 fn r4_a_run_that_ends_with_its_own_message_keeps_it() {
     // from step 26 on the rotor turns faster and faster, and the Courant guard ends the run (Euler, which such a motion needs)
     let text = annulus("linear_upwind", 40, "divergence_courant_limit = 20.0\n")
+        .replace("[turbulence]\n", "[turbulence]\nstop_on_runaway = false\n")
         .replace("\"bdf2\"", "\"euler\"")
         .replace(
             "angular_velocity = 2.0\n",

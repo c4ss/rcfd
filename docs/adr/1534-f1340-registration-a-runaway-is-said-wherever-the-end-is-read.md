@@ -179,3 +179,55 @@ Size (agent): done; 0; 0; 1; 300000
 Planted faults, each a patch: **MJ** the default is `false` again: E3. **MK** the written text leaves `false` out: E4.
 
 If E5 finds a case that ends differently, the work stops and the list goes to the lead. The item is **done** when E1 to E6 are met and D8 is answered.
+
+## Addendum 2 (2026-12-27): results of amendment 3
+
+Pull request 1443. On 2026-12-26 the maintainer said yes to the last list of existing tests as well (D8 and what the runs below found). All runs are on Ubuntu 24.04. Runs 51977104077 and 51977077456 were made on the code before main was merged and before the last correction below.
+
+| Id | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| E1 | `diverged`, 6, at step 23 and iteration 3; session `failed` | `r1`, `r5` and `r6` pass (51977104077) | met |
+| E2 | the end and the one warning as before with `false` | the 8 tests of this record pass (51977104077) | met |
+| E3 | study, map, design point, chain, program | the three library tests pass. The program gave the codes 6, 0, 6 and 5, but `rcfd map` did not print the sentence: **missed at first**, corrected (deviation 2) | the corrected test runs in the checks of the pull request: open when this was written |
+| E4 | hash and text | as stated | met |
+| E5 | no shipped case ends by a runaway | none of the 13 that solve for turbulence; 11 converge, the two copies of `fan01-passage-upwind` stop at their cap of 1500 with 5, as in their stored runs | met |
+| E6 | 0 failed but for D8 | 361 binaries of the api, cli, mcp and workspace crates (51977077456): 2203 passed, 23 failed, 568 ignored; see below | the edited tests run in the checks of the pull request: open when this was written |
+| MJ, MK | caught | in the checks of the pull request | open when this was written |
+
+**The 23 failures of E6.** Five come from the default: `s1`, `h`, `r4`, `f884_ft_s` and `d1_the_annulus_itself_leaves_its_pitch`. One is the missing sentence of `rcfd map`. Two (`f884_ft_g`, `f884_ft_t`) have the Linux values that [ADR 1142](1142-f1191-registration-why-three-flow-results-differ-on-linux.md) records for main. **The other 15 failed with the same output, digit for digit, on main ec01c02fa without the default** (control run 51995670987), so none of them comes from it.
+
+**The existing tests edited, beyond D7, as the maintainer allowed: seven places in six files.** No limit and no expected value of a flow changes; the runs that are to go on past a runaway now say `stop_on_runaway = false`.
+
+| Place | Edit |
+| --- | --- |
+| `turbulence_runaway_stop_f1349.rs`, `s1` | the comparison run says `false` |
+| the same, `h` | `true` and `false` exchanged |
+| `turbulence_runaway_stop_f1349_hash.mutation.patch` | its context |
+| `turbulence_range_f1340.rs`, `r4` | `false` |
+| `naca0012_17_degrees_steady_f884.rs`, `fast_case` | `false` |
+| `periodic_scheme_scalars_f1433.rs`, the text with SST | `false`; it serves `d1` and the ignored `r2` |
+| `gradient_schemes_sector_f1322.rs`, the ignored `g2_linear_upwind_for_k_and_omega_known_miss` | `false`, in the text of this test only |
+
+**The slow tests, which no check runs.** A search of the sources found 220 ignored tests that name a turbulence model and seem to run something; reading added a few that take their model from a file. 45 slow tests, 41 of them known misses, were run with the new default (52001122003). **43 were not ended by it.** The two that were are the last two rows of the table.
+
+**Not checked:**
+
+- **171 slow turbulent tests** of those 220, none of them a known miss. 75 of them state no time, the others about 14 hours together. One of them may end earlier now and then fail or record something else.
+- Eight known misses that take an hour or more, or need a mesh that is not in the repository. Their records name no runaway and no divergence, by reading; those of the FAN-01 runs are older than the watch and could not have named one.
+- The record of the diverged B0 of [ADR 0768](0768-f882-registration-fan01-rotor-loss-budget-and-a-finer-mesh.md) (`f882_b0_loss_state_record` and `f882_acceptance`), which the velocity guard stopped at iteration 106. If a turbulence quantity left its range before that, the run ends earlier now, with another message. Both tests fail in either case.
+
+**Recorded runs that would end differently**: the four of KS-a15 and KS-a17 in [ADR 1558](1558-f1434-registration-sa-newton-as-the-default-linearisation.md), where nuTilda ran away at steps 921 to 951 and the run then met its residual targets with code 0. That record already calls them spoiled. Its files stay as they are.
+
+**Deviations.** (1) MK was registered as "the written text leaves `false` out"; it is built as "the text has the key at its default". (2) `rcfd map` named only a point that had finished; it now names each point whose turbulence ran away. (3) The question of addendum 1 named three existing tests; seven more places were needed and went to the maintainer as a second list.
+
+Size (actual): done; 0; 1 amendment; 1; not measured
+
+Decision by the rule: **done**, if the checks of the pull request pass E3, E6, MJ and MK. The answer closes open question 1; there is no other.
+
+## For the lead: roadmap entries (addendum 2)
+
+> Proposed status of F-1340: done.
+
+> ADR 1534, 2026-12-27, done: a run whose turbulence quantities ran away now ends there by default (turbulence.stop_on_runaway = true), with state diverged, exit code 6 and a sentence that names the quantity, the step and the cell; stop_on_runaway = false lets it go on and only say so. The record turbulence_runaway is in the outcome, the stream, sessions, run lists, run_status, wait_run, compare_runs, chains and Python's RunResult; studies, maps and design studies have the sentence. None of the 13 shipped cases that solve for turbulence runs away; 43 of 45 slow tests run with the new default were unaffected, 171 slow turbulent tests were not checked. Low values have no limit, and a run restarted by hand from the file of a run that ran away says nothing.
+
+> No follow-ups.
