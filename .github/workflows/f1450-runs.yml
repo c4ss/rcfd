@@ -1,0 +1,43 @@
+name: F-1450 runs
+on:
+  push:
+    branches: [gate/f1450-runs]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: cargo build --release -p rcfd-cli
+      - run: |
+          set +e
+          R=$PWD/target/release/rcfd; S=$PWD/scripts/f1049_rotating_disc.py; mkdir run; cd run
+          python3 $S mesh L3 L3.msh
+          for o in 3 5; do
+            python3 $S case L3 L3.msh --outer $o --turns 16 > o$o.toml
+            $R run o$o.toml --out o$o --quiet --max-steps 400 --status-file o$o.jsonl --status-every 1 --status-monitors --set output.write_interval=200 > o$o.log 2>&1; echo "outer $o: exit $?"; cut -c1-400 o$o.log | tail -5; ls -R o$o | head -20
+            python3 - o$o.jsonl <<'P'
+          import json,sys
+          ev=[json.loads(l) for l in open(sys.argv[1])]
+          it=[e for e in ev if e.get("event")=="iteration"]
+          if it: print("KEYS",{k:(v if not isinstance(v,(dict,list)) else str(v)[:600]) for k,v in it[-1].items()})
+          P
+            $R post o$o --format csv --out o$o.csv >/dev/null
+            python3 - o$o.csv <<'P'
+          import csv,sys
+          r=list(csv.DictReader(open(sys.argv[1])))
+          for i in (50,100,200,300,350,400):
+              if i<=len(r): print("TRIAL",sys.argv[1],i,"courant",r[i-1]["courant"],"speed",r[i-1]["speed_max"])
+          P
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: trial
+          path: |
+            run/*.jsonl
+            run/*.csv
+            run/*.log
