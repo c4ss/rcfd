@@ -209,6 +209,11 @@ pub struct SimpleSettings {
     /// whole wall pressure and the fixed point is that of `simple`. `false` (default) takes `rAU/rAtU` of the force, lagged, and keeps
     /// a false flow beside the walls. No effect with `simple` or with `wall_pressure_trapezoid`.
     pub simplec_wall_compensation: bool,
+    /// Faces of prescribed velocity hold the pressure slope `-K u_n` of a momentum sink in their cell (F-1444, ADR 1582). Default
+    /// `false`: slope zero, and the cell beside an inlet into a porous zone is too slow.
+    pub resistance_at_inlets: bool,
+    /// The kink of the pressure at internal faces between two resistances (F-1445, ADR 1588). Default `Off`.
+    pub resistance_at_edges: crate::porous_edge::EdgeRepair,
 }
 
 impl SimpleSettings {
@@ -243,6 +248,8 @@ impl SimpleSettings {
             component_diagonal: false,
             per_component_rau: false,
             simplec_wall_compensation: false,
+            resistance_at_inlets: false,
+            resistance_at_edges: crate::porous_edge::EdgeRepair::Off,
         }
     }
 }
@@ -965,6 +972,14 @@ impl SimpleSolver {
             }
         }
         let wall_used: Vec<f64> = pbc.coeffs.iter().map(|c| c.d).collect();
+        let slopes = match &self.sink {
+            Some(k) if s.resistance_at_inlets => {
+                let ub = self.u.boundary_values(&g);
+                crate::pressure::resistance_slopes(&g, k, &ub, self.impermeable.as_deref(), &pbc)
+            }
+            _ => Vec::new(),
+        };
+        crate::pressure::add_slopes(&g, &slopes, &mut pbc);
         // wall pressure used by the cell gradients only: with the trapezoid option the wall gradient is the mean
         // of the cell-centre and face force (the matrix and the flux keep the face value, so mass stays balanced)
         // ADR 0193: the body-force-weighted variant needs a body force; without one it is the linear path
@@ -982,6 +997,17 @@ impl SimpleSolver {
                 *a = vec3::add(*a, *b);
             }
         }
+        let edge_sink = (self.sink.clone()).filter(|_| s.resistance_at_edges != crate::porous_edge::EdgeRepair::Off);
+        let edge_pressure = edge_sink.as_ref().filter(|_| s.resistance_at_edges.face_pressure());
+        if edge_pressure.is_some() {
+            assert!(
+                self.face_jump.is_none(),
+                "resistance_at_edges: not supported with a face jump (ADR 1588)"
+            );
+            // the steps are relaxed with the pressure, in the field that the jumps use
+            self.jump_state.resize(mesh.n_faces(), 0.0);
+            crate::porous_edge::add_to_gradient(&g, &self.jump_state, &mut grad_p);
+        }
         // ADR 1587: the pressure conditions and the cell gradient of the compensation, with the outlet pressure of the iteration before
         let lagged = (self.simplec_boundary_compensation && !self.lagged_outlet_pressure.is_empty()).then(|| {
             let mut old = pbc.clone();
@@ -995,6 +1021,9 @@ impl SimpleSolver {
                 for (a, b) in grad.iter_mut().zip(&j.gradient_fix(&g, &self.jump_state)) {
                     *a = vec3::add(*a, *b);
                 }
+            }
+            if edge_pressure.is_some() {
+                crate::porous_edge::add_to_gradient(&g, &self.jump_state, &mut grad);
             }
             (old, grad)
         });
@@ -1404,6 +1433,7 @@ impl SimpleSolver {
                 }
             }
         }
+        crate::pressure::hold_flux(&g, &slopes, &gamma_p, &mut phi_hby_a);
         if s.coupling == Coupling::Simplec {
             let corr = self.simplec_flux_correction(&r_au, &r_atu, own_dr, &self.p.values);
             each_entry(&mut phi_hby_a[..n_int], |f, phi| *phi += corr[f]);
@@ -1433,6 +1463,13 @@ impl SimpleSolver {
                 phi_hby_a[f] = (phi_hby_a[f] + gu * j.rise[f]) / den;
                 gamma_p[f] /= den;
             }
+        }
+        if let Some(k) = edge_sink.as_ref().filter(|_| s.resistance_at_edges.flux()) {
+            let r = |c: usize, f: usize| match &own_rau {
+                None => r_au[c],
+                Some([au, _]) => crate::own_rau::along(&au[c], g.normal(f)),
+            };
+            crate::porous_edge::correct_flux(&g, k, r, &mut phi_hby_a, &mut gamma_p);
         }
         let mut p_new = copied(&self.p.values);
         let p_old = copied(&self.p.values);
@@ -1595,6 +1632,13 @@ impl SimpleSolver {
             for (a, b) in grad_corr.iter_mut().zip(&fix) {
                 *a = vec3::add(*a, *b);
             }
+        }
+        if let Some(k) = edge_pressure {
+            let steps = crate::porous_edge::face_pressure_steps(&g, k, &self.phi);
+            for (st, new) in self.jump_state.iter_mut().zip(&steps) {
+                *st += s.alpha_p * (new - *st);
+            }
+            crate::porous_edge::add_to_gradient(&g, &steps, &mut grad_corr);
         }
         each_entry(&mut self.u.values, |c, u| {
             for k in 0..3 {

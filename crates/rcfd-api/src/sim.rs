@@ -2265,6 +2265,8 @@ impl Simulation {
             s.alpha_p = get_f(case, "solver.alpha_p");
             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;
             s.simplec_non_orth_compensation = get_b(case, "solver.simplec_non_orthogonal_compensation");
+            s.resistance_at_inlets = crate::porous_inlet::on(case);
+            s.resistance_at_edges = crate::porous_inlet::edges(case);
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
             match get_s(case, "solver.h_operator").as_str() {
                 "from_solution" => s.h_from_solution = true,
@@ -2377,6 +2379,8 @@ impl Simulation {
             s.time_scheme = solver_time_scheme(case);
             // ADR 1573: symmetry planes and slip walls at any angle
             s.implicit_symmetry = crate::symmetry_opt::implicit(case);
+            s.resistance_at_inlets = crate::porous_inlet::on(case);
+            s.resistance_at_edges = crate::porous_inlet::edges(case);
             // ADR 0156: the adaptive corrector count (validated with the other engines below)
             let adaptive = get_s(case, "solver.corrector_control") == "adaptive";
             if adaptive {
@@ -4164,6 +4168,19 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
+    /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.
+    pub fn slow_inlet(&self) -> Option<crate::porous_inlet::SlowInlet> {
+        let held = crate::porous_inlet::on(&self.case)
+            || !crate::porous_inlet::refusals(&self.case).is_empty()
+            || self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some());
+        let sources = self.sources.as_ref().filter(|_| !held)?;
+        match &self.engine {
+            Engine::Steady(s) => crate::porous_inlet::SlowInlet::of(&self.geom, sources, &s.u, &s.p),
+            Engine::Transient(s) => crate::porous_inlet::SlowInlet::of(&self.geom, sources, &s.u, &s.p),
+            _ => None,
+        }
+    }
+
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).
     pub fn is_wall_cell(&self, cell: usize) -> bool {
         let n_int = self.geom.n_internal;
@@ -5883,7 +5900,10 @@ impl Simulation {
 
     /// Kinematic pressure on boundary faces (with the velocity-boundary logic applied).
     pub fn pressure_face_values(&self) -> Vec<f64> {
-        let pbc = pressure_bc(&self.geom, self.velocity(), self.pressure());
+        let mut pbc = pressure_bc(&self.geom, self.velocity(), self.pressure());
+        if let Some(sources) = self.sources.as_ref().filter(|_| crate::porous_inlet::on(&self.case)) {
+            crate::porous_inlet::add_slopes(&self.geom, sources, self.velocity(), &mut pbc);
+        }
         boundary_values(&self.geom, &pbc.coeffs, &self.pressure().values)
     }
 
