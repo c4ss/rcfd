@@ -49,7 +49,7 @@ Round tail `d = 0.02`, 4.3 percent thick, Re 4e4: -14.8 %; -24.5 %. `d = 0.005`,
 | P2 | B3 | the limit of a series is stated only when P1 is met with three values or more and the slope has the predicted sign; the interval is the largest and least limit over all pairs of its points | stated or "not shown" | the brief | - | - | solution verification |
 | P3 | B4 | S1 at `k = 0.5` | `<= 5 %` in lift and `Xi` | table above | 2 %; 3 % | 2 | solution verification |
 | P4 | B2 | base with 1.5 times the cells; base with twice the outer iterations | `<= 1.5` points of lift; `<= 0.5` | V5 and I1 of ADR 1576 | 1; 0.1 | 1.5; 5 | solution verification |
-| P5 | B2 | work of the faces, every run (X2 of ADR 1576) | `<= 1e-2` | ADR 1576 | 2e-4 | 50 | code verification |
+| P5 | B2 | work of the faces, every run (X2 of ADR 1576) | `<= 1e-2` | X2 of ADR 1576 | 2e-4 | 50 | code verification |
 | P6 | B5 | cusp at `k` = 0.2 and 1 for the three Reynolds numbers: the table for the user | recorded | the brief | - | - | solution verification |
 | N1 | B4 | fast, in every pull request: the slip condition on a cylinder that moves at a constant speed through fluid at rest, against the same cylinder at rest in a stream: pressure force and flux through the wall | force `<= 1e-6` of `rho U^2 D`; flux `<= 1e-12` | same flow in two frames; the mesh moves with the cylinder | 1e-8; 1e-15 | 100; 1e3 | code verification |
 | Q | - | clippy, format, mutation patches apply, `studio_counts.py`, `process_report.py --check`, the proposal check | pass | rules 3, 7, 9, 16 | pass | exact | unchanged default output |
