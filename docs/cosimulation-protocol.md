@@ -321,6 +321,14 @@ participant's state and is saved and restored with it.
 The caller gives `FlowWall` the function that turns wall-point displacements into the positions of all mesh points (the
 smoothing). It stays inside the participant.
 
+### A wall on a turning rotor zone
+
+`cosim::RotorWall` (F-1045, ADR 1568; library only, no case key) is the fluid participant whose wall belongs to the rotor of a
+sliding pair, which turns as prescribed while the structure moves the wall. The structure lives in the rotor frame: a wall
+point `X` of the rotor at angle 0 is at `O + R(theta) (X - O + d)`, so give the displacement `d` in rotor components, and
+the forces come back in rotor components, turned by `-theta`. The participant adds no Coriolis or centrifugal force of the
+structure. It takes what `motion_mesh::DeformingRotorJoin` takes: the full annulus, implicit Euler, laminar flow.
+
 ## Example
 
 ```rust
