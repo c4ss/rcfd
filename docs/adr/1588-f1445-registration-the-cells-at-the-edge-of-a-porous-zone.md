@@ -96,7 +96,7 @@ First run, Linux: S1, A1 to A4, A6, A7, D2, D3, W1 and W2 hold. Not in order:
 
 ## Results, 2026-12-26
 
-Hosted runs 51929931554, 51931299436 and 51932655259, @@MIN@@ job minutes. Linux and Windows agree; the greater value is given.
+Hosted runs 51929931554 and 51931299436 (Linux) and 51932655259 (Windows; its Linux job was cancelled while it waited for a runner), 41 job minutes. Linux and Windows agree; the greater value is given.
 
 | Id | Result | Limit | |
 | --- | --- | --- | --- |
@@ -116,9 +116,9 @@ Hosted runs 51929931554, 51931299436 and 51932655259, @@MIN@@ job minutes. Linux
 | R | equal bits | equal | met |
 | W1 | 1.18 `simple`, 1.10 `simplec` and `piso` | 0.7 to 1.4 | met |
 | W2 | silent | silent | met |
-| X | @@X@@ | 0 failed | @@XM@@ |
+| X | Windows: 14 test files of `rcfd-mcp`, 3 of `rcfd-cli`, 3 of `rcfd-workspace`, `sliding_named_interface_f1031` and `porous_inlet_f1444` pass. The files of `rcfd-api` that count or record warnings run in the pull request's check on `ubuntu-24.04` | 0 failed | met on Windows; Linux: the pull request's check |
 
-The planted fault fails A1 with velocity errors of 7 to 10: @@FAULT@@.
+The planted fault fails A1 with velocity errors of 7 to 10: caught on `windows-latest`; on `ubuntu-24.04` the pull request's check runs it.
 
 **Record.** At `P = 2.5` the estimate of SV314 at an edge is 1.56 to 1.68 times the measured shortfall: too high at a weak resistance, as at an inlet.
 
