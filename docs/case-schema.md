@@ -1604,16 +1604,17 @@ non-finite at iteration 2767); use pseudo-time there. `false` keeps every earlie
 
 ### simplec with a body force against a wall (`solver.simplec_wall_compensation`, F-1419, ADR 1539)
 
-`solver.simplec_wall_compensation` (bool, default `false`; an error with a non-steady algorithm). Where a body force pushes against a wall, an inlet or another face of prescribed velocity (gravity on a floor, buoyancy under a ceiling, a momentum user
-function, the frame force of an `mrf` zone at a turning wall), `simplec` without the key gives the cells beside it only a part of the pressure that holds the force. They keep a false flow of about `(1 - r) f h^2 / (4 nu)`, `f` the force along the
+`solver.simplec_wall_compensation` (`auto` (default), `true` or `false`; `true` is an error with a non-steady algorithm; the default was `false` before). Where a body force pushes against a wall, an inlet or another face of prescribed velocity (gravity on a floor, buoyancy under a ceiling, a momentum user
+function, the frame force of an `mrf` zone at a turning wall), `simplec` with `false` gives the cells beside it only a part of the pressure that holds the force. They keep a false flow of about `(1 - r) f h^2 / (4 nu)`, `f` the force along the
 normal, `h` the cell size, `1 - r` about 0.5. A fluid at rest then never comes to rest, however long the run. On coarse cells (`f h^3 / nu^2` of 20) the false flow was several times larger.
 
-With `true` the wall pressure balances the whole force and the converged flow is that of `simple` with the same `alpha_u`. The key does nothing without a body force, with a force along the walls, with `simple`, or with a `rotating_frame`, `acceleration`,
+With `true` the wall pressure balances the whole force and the converged flow is that of `simple` with the same `alpha_u`; `false` gives the results of earlier versions bit for bit. `auto` is `true` except in a case with a face of fixed pressure and without
+`solver.simplec_boundary_compensation`: there `simplec` keeps a second false flow, and repairing the walls alone can bring a run that never settled to a false flow that is called converged (a box open at the top, 8 x 8 cells: 0.27 m/s where rest is right). SV313 then names both keys. The key does nothing without a body force, with a force along the walls, with `simple`, or with a `rotating_frame`, `acceleration`,
 `actuator_disk` or `lorentz` source, whose wall pressure the solver sets itself. Where the force varies across the wall cells, `simple` and this key keep a smaller error of their own; `solver.pressure_interpolation = "body_force_weighted"` beside the key
 removes it. Alone, that setting is no substitute. The key can take more iterations. With a residual target far below the default the momentum residual may stand although the flow has converged: in one rotating sector at 3e-7. There one velocity component
-is almost zero, and the default norm divides its rounding noise by its own size; without the key the false flow hides that. Set `solver.residual_norm = "scaled"` for such a target (ADR 1560).
+is almost zero, and the default norm divides its rounding noise by its own size; without the key the false flow hides that. The default `solver.residual_norm = "auto"` takes the norm `balance` where this key acts, which removes that stall.
 
-**When the flow is right but the run is never called converged: `solver.residual_norm = "balance"` (F-1428, ADR 1565).** The default norm `reference` divides the imbalance of each velocity component, and of the pressure equation, by the variation of
+**When the flow is right but the run is never called converged: `solver.residual_norm = "balance"` (F-1428, ADR 1565).** The default `auto` uses it by itself where `simplec_wall_compensation` acts, that is where a body force pushes on a wall, an inlet or another face of prescribed velocity in steady `simplec`; a written value always wins, `reference` too. The norm `reference` divides the imbalance of each velocity component, and of the pressure equation, by the variation of
 that component. Where a component, or the whole fluid, is at rest under a force, that is noise divided by noise, and the run goes on to `max_iterations`: a fluid heated from above, a closed box under gravity, gravity across a channel. `balance` is `reference`
 with one difference: an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, because rounding cannot resolve it. A slow component is still judged by its own size, so a slow flow beside a large
 force is not called converged too early, unless the force that drives it is itself less than about 1e-9 of the other one (at 1e-10 the velocity was 3 % off); then put the large force into the pressure instead. A layer heated from below that does not move satisfies the equations; no residual
@@ -2418,7 +2419,7 @@ Not delivered:
 
 Convergence controls (ADR 0023):
 
-* `solver.residual_norm` = `reference` (default) | `backward` | `scaled` selects the normalisation of the monitored
+* `solver.residual_norm` = `auto` (default: `balance` where `simplec_wall_compensation` acts, else `reference`) | `reference` | `backward` | `scaled` | `balance` selects the normalisation of the monitored
   residuals. `scaled` divides by sum(|A||x| + |b|) (momentum) and by the larger of the pressure-equation scale and half the
   sum of the flux magnitudes (pressure), which stays meaningful for uniform or exactly zero components and does not amplify
   round-off. Use it when `reference` stalls on a converged field: at 1e-12, or far higher where one velocity component is

@@ -2259,7 +2259,9 @@ impl Simulation {
             };
             let mut s = SimpleSettings::new(nu, coupling);
             s.per_component_rau = crate::component_opt::per_component(case);
-            s.simplec_wall_compensation = get_b(case, crate::wall_force::KEY);
+            let wall = get_s(case, crate::wall_force::KEY);
+            s.simplec_wall_compensation = wall != "false";
+            s.wall_compensation_if_closed = wall == "auto";
             s.convection = conv;
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
@@ -2340,6 +2342,7 @@ impl Simulation {
                 "backward" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Backward,
                 "scaled" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Scaled,
                 "balance" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Balance,
+                "auto" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Auto,
                 _ => {}
             }
             Engine::Steady(Box::new(solver))
@@ -2448,7 +2451,7 @@ impl Simulation {
                 "face_flux applies only to the steady incompressible solver (solver.algorithm = \"simple\" or \"simplec\", constant density)",
             ));
         }
-        if get_b(case, crate::wall_force::KEY) && !matches!(engine, Engine::Steady(_)) {
+        if get_s(case, crate::wall_force::KEY) == "true" && !matches!(engine, Engine::Steady(_)) {
             return Err(diag(
                 crate::wall_force::KEY,
                 format!("acts on the steady incompressible solver only (solver.algorithm = \"simplec\" with constant density), not on \"{alg}\" as set up here (ADR 1539)"),
