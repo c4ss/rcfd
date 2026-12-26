@@ -14,7 +14,7 @@ env:
 jobs:
   key:
     runs-on: ubuntu-24.04
-    timeout-minutes: 125
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,23 +24,60 @@ jobs:
           toolchain: "1.99.0"
       - name: build
         run: |
-          cat .github/f1439/addsimple.rs >> crates/rcfd-api/tests/fan_free_standing_f1427.rs
+          cat .github/f1439/addkey.rs >> crates/rcfd-api/tests/fan_free_standing_f1427.rs
           sed -i 's/^    res.len() % 500 == 0 && settled(res/    res.len() == usize::MAX \&\& settled(res/' crates/rcfd-api/tests/fan_free_standing_f1427.rs
           git diff crates | grep '^+.*usize::MAX'
           cargo test --release --locked -p rcfd-api --test fan_free_standing_f1427 --no-run --message-format=json > build.json
           cp "$(python3 -c "import json; print([d['executable'] for d in map(json.loads, open('build.json')) if d.get('executable') and d['target']['name']=='fan_free_standing_f1427'][-1])")" fan
           get() { gh run download $1 -R "$GITHUB_REPOSITORY" -n $2 -D old/$2; }
           mkdir old start out
-          get 51462050070 chain; get 51847096512 last
-          cp old/chain/{last.json,exit-6.json,exit-6.rcfd} old/last/{exit-quiet-3.json,exit-quiet-3.rcfd,fixed-quiet.json} start/
+          get 51847096512 last; mv old/last old/quiet; get 51904929673 last; get 51462050070 chain
+          cp old/quiet/exit-quiet-3.{json,rcfd} old/chain/exit-6.{json,rcfd} start/; cp old/last/fixed-quiet.json start/held-long.json
       - name: run
         run: |
-          F1427_START=start F1427_OUT=out ./fan --ignored --exact f1439_simple --nocapture 2>&1 | tee out/log-key.txt
-          rm -f out/simple-*.rcfd
+          F1439_KEY=exit-long-key-free=exit-quiet-3@held-long,exit-long-key-back=exit-6@held-long F1427_MOST=8000 F1427_START=start F1427_OUT=out ./fan --ignored --exact f1439_key_long --nocapture 2>&1 | tee out/log-key.txt
+          rm -f out/*.rcfd
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: simple
+          name: key
           path: out
           retention-days: 14
-# 1798273254
+  check:
+    needs: key
+    if: "!cancelled()"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    timeout-minutes: 170
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - name: the rule and the pages
+        run: |
+          cargo test --release --locked -p rcfd-api --test room_long_mean_f1439
+          cargo test --release --locked -p rcfd-cli --test docs_site
+      - name: the mutations
+        if: "!cancelled()"
+        run: |
+          m() {
+            git apply "$1"
+            cargo test --release --locked -p rcfd-api --test room_long_mean_f1439 > log.txt 2>&1 || true
+            git checkout -- crates
+            grep "^test .*FAILED" log.txt
+            grep -q "^test $2.* FAILED" log.txt && echo "CAUGHT $1"
+          }
+          m crates/rcfd-api/tests/room_long_mean_f1439.mutation.patch k1
+          m .github/f1439/mu2.patch k1
+          m .github/f1439/mu3.patch k2
+# 1798327946
