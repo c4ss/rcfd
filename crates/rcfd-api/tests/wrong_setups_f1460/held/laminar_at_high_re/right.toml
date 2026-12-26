@@ -1,0 +1,45 @@
+title = "air at 10 m/s through a flat duct 0.1 m high"
+
+[mesh]
+generator = "channel_2d"
+nx = 40
+ny = 16
+lx = 2.0
+ly = 0.1
+depth = 0.1
+
+[physics]
+nu = 1.5e-5
+rho = 1.2
+
+[initial]
+velocity = [10.0, 0.0, 0.0]
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [10.0, 0.0, 0.0]
+turbulence_spec = "intensity_length"
+turbulence_intensity = 0.05
+turbulence_length = 0.007
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.walls]
+velocity = "fixed"
+
+[solver]
+algorithm = "simplec"
+convection = "upwind"
+max_iterations = 1500
+alpha_u = 0.7
+alpha_p = 0.3
+
+[turbulence]
+model = "k_epsilon"
+
+[reports.inlet_pressure]
+type = "area_average"
+patch = "inlet"
+field = "p"

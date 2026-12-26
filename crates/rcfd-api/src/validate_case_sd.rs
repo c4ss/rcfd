@@ -1,7 +1,8 @@
 //! F-1080 (ADRs 1084 and 1252): diagnostic SD of `validate_case`, the free rigid-body motions of a solid model found before
 //! the solve. SD001 (error) a static, transient or harmonic model with a free rigid-body motion of a connected part; SD101
 //! (warning) a modal analysis with free rigid modes that the case does not declare free-free (`analysis.free_free`); SD102
-//! (warning) a part touched by no constraint and no load. The check is the solver's own
+//! (warning) a part touched by no constraint and no load; SD103 (warning, any analysis; F-1460, ADR 1597) a material stiffer for
+//! its density than any solid. The check is the solver's own
 //! ([`rcfd_fem::constraint::check_rigid_body_motions`]) and so is its message. Nothing is solved.
 //!
 //! Scope (ADR 1084 D3): static and modal analyses, `[harmonic]` and `[transient]`, with displacement constraints only; any
@@ -10,6 +11,7 @@
 use crate::case::locate_line;
 use crate::solid_case::{DynamicAnalysis, SolidAnalysis, SolidCase, SolidSetup};
 use rcfd_fem::constraint::{check_rigid_body_motions, parts, prescribed_equations};
+use rcfd_fem::model::Material;
 use rcfd_fem::{FemError, Load, SolidModel};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -21,16 +23,52 @@ pub fn diagnostics(case: &SolidCase, text: &str) -> Vec<Value> {
     let Ok(Ok(setup)) = catch_unwind(AssertUnwindSafe(|| case.build())) else {
         return Vec::new();
     };
+    let mut out = too_stiff(case, &setup.model, text);
     let Some(modal) = modal_in_scope(&setup) else {
-        return Vec::new();
+        return out;
     };
     let free_free = modal && case.tree.to_json()["analysis"]["free_free"] == true;
     if free_free {
-        return Vec::new();
+        return out;
     }
-    let mut out = free_motions(&setup.model, modal, text);
+    out.extend(free_motions(&setup.model, modal, text));
     if setup.speed_history.is_none() {
         out.extend(untouched_parts(&setup.model, text));
+    }
+    out
+}
+
+/// Speed of sound in a bar, `sqrt(E / density)` [m/s], that no solid reaches: diamond, the stiffest for its weight, has about
+/// 1.8e4 (E 1.1e12 Pa, 3500 kg/m^3; ADR 1597).
+const FASTEST_SOLID: f64 = 3.0e4;
+
+/// SD103 (F-1460, ADR 1597): the modulus and the density of a material cannot both be in SI units.
+fn too_stiff(case: &SolidCase, model: &SolidModel, text: &str) -> Vec<Value> {
+    let tables = case.tree.to_json();
+    let mut out = Vec::new();
+    for (set, material) in model.materials() {
+        let Material::IsotropicElastic { e, density, .. } = material else {
+            continue;
+        };
+        let speed = (e / density).sqrt();
+        if *density <= 0.0 || speed <= FASTEST_SOLID {
+            continue;
+        }
+        let of_set = |t: &&Value| t["element_set"] == json!(set);
+        let table =
+            (tables["materials"].as_object()).and_then(|m| m.iter().find(|(_, t)| of_set(t)).map(|(n, _)| n.clone()));
+        let path = format!("materials.{}.density", table.unwrap_or_else(|| set.clone()));
+        let mut v = json!({"code": "SD103", "severity": "warning", "check": "material_units", "path": path, "region": null,
+            "message": format!(
+                "density {density:e} kg/m^3 with a Young's modulus of {e:e} Pa: sound would run through a bar of this material at \
+                 {speed:.1e} m/s, faster than in any solid (diamond: about 1.8e4 m/s). One of the two is not in SI units; 7.85 g/cm^3 \
+                 is 7850 kg/m^3 (ADR 1597)"
+            ),
+            "suggestion": "give the density in kg/m^3 and the modulus in Pa, or write the unit: \"7.85 g/cm^3\""});
+        if let Some(l) = locate_line(text, &path) {
+            v["line"] = json!(l);
+        }
+        out.push(v);
     }
     out
 }
