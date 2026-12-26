@@ -1,0 +1,55 @@
+name: F-1428 texts of design_journal_f274
+on:
+  push:
+    branches: [gate-f1428-default]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  texts:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: "1.99.0"
+      - name: Main, the branch, and the branch with only the two default words set back
+        run: |
+          mkdir -p out
+          O="$(pwd -W)/out"
+          write() {
+            git rev-parse HEAD; git diff --stat
+            cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp
+            RCFD_F274_RECORD="$O/$1.tsv" cargo test --release -p rcfd-mcp --test design_journal_f274 b_the_bytes_of_main -- --exact --nocapture
+          }
+          git checkout -q 1dbdea323e3f1d8ad1deea3768c7f1de0bd2163d
+          write main
+          git checkout -q 4965b78a31c2710cbb7741595860677e4908a53b
+          write branch
+          python - <<'P'
+          p = "crates/rcfd-api/src/schema.rs"
+          s = open(p, encoding="utf8", newline="").read()
+          for old, new in [
+              ('Schema::enumeration("auto", &["auto", "true", "false"])', 'Schema::enumeration("false", &["auto", "true", "false"])'),
+              ('Schema::enumeration("auto", &["auto", "reference", "backward", "scaled", "balance"])', 'Schema::enumeration("reference", &["auto", "reference", "backward", "scaled", "balance"])'),
+          ]:
+              assert s.count(old) == 1, old
+              s = s.replace(old, new)
+          open(p, "w", encoding="utf8", newline="").write(s)
+          P
+          write words
+          git show 1dbdea323:crates/rcfd-mcp/tests/design_journal_f274.tsv > out/record.tsv
+          for f in main branch words; do echo "== record against $f"; diff --strip-trailing-cr out/record.tsv out/$f.tsv | grep -c '^>' || true; done
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: texts
+          path: out
