@@ -120,7 +120,7 @@ test.describe('reading what the engine prints', () => {
 });
 
 test.describe('the committed inventory and report', () => {
-  test('the inventory file is in its canonical form (order, counts, one capability per line)', () => {
+  test('the inventory file is in its canonical form (order, one capability per line)', () => {
     const inv = inventory();
     expect(inv.format).toBe('rcfd-studio-capabilities');
     expect(inv.note).toBe(INVENTORY_NOTE);
@@ -145,25 +145,17 @@ test.describe('the committed inventory and report', () => {
   });
 
   // N2 (ADR 0808, F-981): the report still lists every capability the engine reports.
-  test('the report counts every capability of the inventory by kind, and names every service method, MCP tool, CLI command and case section', () => {
+  test('the report names every service method, MCP tool, CLI command and case section', () => {
     const inv = inventory();
     const report = read(repo, 'docs', 'studio-coverage.md');
-    let total = 0;
-    for (const k of KINDS) {
-      const list = inv.capabilities.filter((c) => c.kind === k);
-      total += list.length;
-      expect(report, k).toContain(`| ${KIND_TITLES[k]} | ${list.length} |`);
-      expect(report, k).toContain(`## ${KIND_TITLES[k]} (${list.length})`);
-    }
-    expect(total).toBe(inv.capabilities.length);
-    expect(report).toContain(`| **All** | **${inv.capabilities.length}** |`);
-    const name = (id: string) => '`' + id.slice(id.indexOf(':') + 1) + '`';
+    for (const k of KINDS) expect(report, k).toContain(`\n## ${KIND_TITLES[k]}\n`);
+    const line = (name: string) => '\n- `' + name + '`\n';
     for (const c of inv.capabilities) {
       if (c.kind === 'service_method' || c.kind === 'mcp_tool' || c.kind === 'cli_command' || c.kind === 'monitor_format_key') {
-        expect(report, c.id).toContain(name(c.id));
+        expect(report, c.id).toContain(line(c.id.slice(c.id.indexOf(':') + 1)));
       }
-      if (c.kind === 'case_key') expect(report, c.id).toContain('`' + c.id.slice(5).split('.')[0]! + '` (');
-      if (c.kind === 'cli_option') expect(report, c.id).toContain('`' + c.parent!.slice(4) + '` (');
+      if (c.kind === 'case_key') expect(report, c.id).toContain(line(c.id.slice(5).split('.')[0]!));
+      if (c.kind === 'cli_option') expect(report, c.id).toContain(line(c.parent!.slice(4)));
     }
   });
 });

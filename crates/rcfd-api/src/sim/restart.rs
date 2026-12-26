@@ -70,6 +70,7 @@ const WALL_TERMS: Missing = (
 const DRIVER: Missing = ("the acceleration of solver.bulk_velocity", "zero");
 const PSEUDO: Missing = ("the scale of solver.pseudo_control", "1");
 const JUMP: Missing = ("the relaxed pressure jump of the components", "zero");
+const KINK: Missing = ("the relaxed pressure steps at the edges of a porous zone", "zero");
 const VISCOSITY: Missing = ("the relaxed viscosity", "the viscosity of the flow in the file");
 const CATALOGUE: Missing = (
     "the relaxed values of the bc_kind boundaries",
@@ -341,6 +342,13 @@ impl Simulation {
                 }
                 if let Some(c) = &s.pseudo_control {
                     add("pseudo.control".into(), PSEUDO, c.to_f64s(), 2);
+                }
+                let porous = self.sources.as_ref().is_some_and(|x| x.has_porous());
+                if porous && crate::porous_inlet::on(&self.case) {
+                    // no steps before the first iteration
+                    let mut steps = s.jump_state().to_vec();
+                    steps.resize(nf, 0.0);
+                    add("lagged.jump".into(), KINK, steps, nf);
                 }
                 if self.components.as_ref().is_some_and(|c| c.has_jump()) {
                     add("lagged.jump".into(), JUMP, s.jump_state().to_vec(), nf);
