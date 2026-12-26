@@ -5,15 +5,6 @@
   "base": "dc9920ab74da6858a9dabffac42940c47ea51a2b",
   "status": "partial",
   "note": "ADR 1558, 2026-12-25, partial: 51 pairs of steady Spalart-Allmaras runs with sa.destruction = \"lagged\" and \"newton\". At 0 to 14 degrees and in a fan passage newton converges in 31 of 32 cases, lagged in 25; near stall 10 and 5 of 19. Where both converge the forces agree within 8e-7 and the iterations within 3 percent in attached flow, but for two pairs. A changed default would fail 16 tests and change transient SA and DES. By the registered rule the default stays lagged. Hosted runs 51785372453 and 51791971226.",
-  "gap": "The lifts of KS-a15 and KS-a17 (start from potential flow) differ by 2.9e-3 and 3.6e-3, limit 1e-4. In all four runs nuTilda ran away near step 950 and the solver says that the numbers are no solution; they still met the residual targets. The registered rule should have excluded such runs. newton in transient SA and DES is not judged.",
-  "follow_ups": [
-    {
-      "key": "runaway-exit",
-      "title": "A run whose turbulence ran away does not end as converged",
-      "deps": [
-        "F-1434"
-      ],
-      "acceptance": "A steady run that has reported a runaway of a turbulence quantity (F-1340) and then meets its residual targets, such as KS-a15 of ADR 0770, no longer ends with exit code 0 and \"residual targets met\"; the code and the text are named in the registration, with every reader of the exit code in the repository. Runs without a runaway keep their exit code, their text and their bits."
-    }
-  ]
+  "gap": "The lifts of KS-a15 and KS-a17 (start from potential flow) differ by 2.9e-3 and 3.6e-3, limit 1e-4. In all four runs nuTilda ran away near step 950 and the solver says that the numbers are no solution; they still met the residual targets. The registered rule should have excluded such runs. newton in transient SA and DES is not judged. That such a run ends with exit code 0 is F-1340's open point.",
+  "follow_ups": []
 }
