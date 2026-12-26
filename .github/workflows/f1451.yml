@@ -1,0 +1,68 @@
+# Temporary (ADR 1590): the runs of F-1451. Lives on gate/f1451-fan-numbers-with-key only and goes with it.
+name: F-1451 with key
+on:
+  push:
+    branches: [gate/f1451-fan-numbers-with-key]
+    paths: [".github/workflows/f1451.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_TERM_COLOR: never
+  GH_TOKEN: ${{ github.token }}
+  RAYON_NUM_THREADS: "4"
+jobs:
+  duct:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 270
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - name: build
+        run: |
+          exe() { python3 -c "import json,sys; print([d['executable'] for d in map(json.loads, open('build.json')) if d.get('executable') and d['target']['name']==sys.argv[1]][-1])" $1; }
+          mkdir hand
+          python3 .github/f1451/patch.py nokey; git diff crates > hand/nokey.diff
+          cargo test --release --locked -p rcfd-api --test fan_radial_outlet_f1338 --no-run --message-format=json > build.json
+          cp "$(exe fan_radial_outlet_f1338)" hand/duct-none
+          git checkout -- crates; python3 .github/f1451/patch.py; git diff crates > hand/key.diff
+          T="fan_radial_outlet_f1338 small_fan_mesh_study_f1351 fan_across_passage_f1412 fan_room_jets_f1374 fan_free_standing_f1427"
+          cargo test --release --locked -p rcfd-api $(for t in $T; do echo --test $t; done) --no-run --message-format=json > build.json
+          for t in $T; do cp "$(exe $t)" hand/$t; done
+          git checkout -- crates
+          rm -rf target
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hand
+          path: hand
+          retention-days: 30
+      - name: old states
+        run: |
+          for a in design-C design-C-far; do gh run download 51326642646 -R "$GITHUB_REPOSITORY" -n $a -D old/$a; done
+          find old -type f
+      - name: run
+        run: |
+          chmod +x hand/*; mkdir out
+          go() { # binary, tag, run, iterations, start
+            mkdir out/$2
+            F1338_RUN=$3 F1338_ITER=$4 F1338_FROM=$5 F1338_OUT=out/$2 hand/$1 --ignored --exact run_one_fan --nocapture 2>&1 | tee out/$2/log.txt | grep -E "00:|VERDICT|VALUES|MASS|GUARD|panicked|RUN"
+            rm -f out/$2/*.vtu
+          }
+          C=$(find old/design-C -name "*.rcfd"); F=$(find old/design-C-far -name "*.rcfd")
+          go duct-none C-none design/C 3000 ""
+          go fan_radial_outlet_f1338 C-new design/C 10000 ""
+          go fan_radial_outlet_f1338 C-old design/C 10000 $C
+          go fan_radial_outlet_f1338 far-old design/C/far 6000 $F
+          for a in C-none C-new C-old; do echo "R1 $a"; diff old/design-C/*.toml out/$a/*.toml; done || true
+          echo "R1 far"; diff old/design-C-far/*.toml out/far-old/*.toml || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: duct
+          path: out
+          retention-days: 30
+# 1798294099
