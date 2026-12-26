@@ -2957,7 +2957,7 @@ made this growth faster (ADR 1377).
 [the false flow beside it](#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539); it warns from 1 % of the largest speed. Before the run it knows `physics.body_force` and the buoyancy of the start temperature; a run looks once
 more at its end, with every force and the flow it has then.
 
-**SV314** (warning, `solver`, path and fix `solver.porous_pressure_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity whose cells [a porous zone slows](#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582)
+**SV314** (warning, `solver`, path and fix `solver.porous_pressure_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity, or the edge inside the mesh, whose cells [a porous zone disturbs](#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582)
 by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
 
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
@@ -3975,7 +3975,7 @@ symmetry_coupling = "implicit"
 ## The pressure gradient of a porous zone (`solver.porous_pressure_gradient`, F-1444, ADR 1582)
 
 Where a porous zone (`[sources]`, `type = "porous"`) begins at a patch with a prescribed velocity, the cells beside that patch come out too slow by default, and the pressure read on the patch is too low.
-The flow rate is right, and so is the rest of the zone.
+The flow rate is right. Where a zone begins or ends **inside** the mesh, or two zones of different resistance meet, the cells on both sides of that edge are off as well (F-1445, ADR 1588).
 
 ```toml
 [solver]
@@ -3988,7 +3988,10 @@ porous_pressure_gradient = true
 * With `true` the pressure slope at the patch is that of the resistance, and the boundary pressure in reports follows it. A channel that is porous from its inlet on then has the same velocity in every cell. It works at any
   angle to the axes, with linear and quadratic resistance, and where a prescribed velocity leaves the zone. Every porous zone of a case resists alike in all directions; the thin `porous_jump` lies inside the mesh and is not concerned.
 * **`simplec` beside a face of fixed pressure** needs `simplec_boundary_compensation = true` too. Without it the last cells before that face stay up to 1.5 % off; the cells at the inlet are right.
-* Cells at the edge of a porous zone that begins or ends **inside** the mesh are off too, by another fault that this key does not touch.
+* **At an edge inside the mesh** the two cells have between 0.56 and 1.44 of the velocity with `P = 25`, and the pressure drop of a zone 0.4 m long with cells of 25 mm comes out about 5 % low. With `true` a uniform flow through
+  such an edge is exact: the pressure has a kink there, and both the face pressure and the flux of the pressure equation then take it into account. Where the flow also turns, as at a zone over half the width, the key brings no exact result.
+* Not repaired: an edge that lies on a periodic seam, and an edge between cells that are not at right angles to it.
+* The key needs `component_diagonal = "corrected"` (its default) beside symmetry planes.
 * A mesh whose first cells are not at right angles to the patch keeps an error, since the pressure on the patch is read straight ahead of the cell centre.
 * `false` (default) keeps every earlier result bit for bit. The warning SV314 speaks where the estimate is above 5 %.
 * Not available (located errors): `coupled`, `compressible`, `fractional_step`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, `[dynamic_mesh]`, `[cosim]`, `[components]`, `[mixing_plane]`, sources other
