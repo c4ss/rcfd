@@ -139,6 +139,8 @@ fn today_says(fam: &str, key: &str, value: &Value) -> Vec<String> {
 
 /// A solid family's build: the mesh, its materialised parameters and the recipe (D2, D4).
 pub(super) struct SolidBuilt {
+    /// The family's name.
+    pub family: &'static str,
     /// The mesh as the generator path builds it.
     pub mesh: SolidMesh,
     /// `{p: {"value", "default"}}` for every parameter of the family.
@@ -212,6 +214,7 @@ pub(super) fn build(fam: &SolidFamily, params: &Map<String, Value>) -> Result<So
         }],
     });
     Ok(SolidBuilt {
+        family: fam.name,
         mesh,
         params: values,
         recipe,
@@ -273,16 +276,14 @@ fn bounds(m: &SolidMesh) -> Value {
 pub(super) type Paths<'a> = (&'a str, &'a str, &'a Path, &'a Path);
 
 impl Workspace {
-    /// D5: build a solid family into `meshes/<name>.rcfdmesh` and its recipe, never replacing a file.
+    /// D5: write a build of a solid family into `meshes/<name>.rcfdmesh` and its recipe, never replacing a file.
     pub(super) fn build_solid(
         &self,
-        fam: &SolidFamily,
-        params: &Map<String, Value>,
+        built: &SolidBuilt,
         reason: Option<String>,
         paths: Paths<'_>,
     ) -> Result<Value, RpcError> {
         let (mesh_rel, recipe_rel, mesh_path, recipe_path) = paths;
-        let built = build(fam, params).map_err(|l| refused("refused", l))?;
         let bytes = native_bytes(&built.mesh, &built.recipe).map_err(|l| refused("refused", l))?;
         let recipe_text = format!(
             "{}\n",
@@ -326,7 +327,7 @@ impl Workspace {
         let mut line = Map::new();
         line.insert("path".into(), json!(mesh_rel));
         line.insert("recipe".into(), json!(recipe_rel));
-        line.insert("family".into(), json!(fam.name));
+        line.insert("family".into(), json!(built.family));
         line.insert("files".into(), json!(files));
         line.insert("nodes".into(), json!(mesh.nodes().len()));
         line.insert("elements".into(), json!(mesh.n_elements()));
@@ -345,7 +346,7 @@ impl Workspace {
             .collect();
         let sets = set_json(mesh);
         let mut v = json!({
-            "path": mesh_rel, "recipe": recipe_rel, "family": fam.name, "params": Value::Object(built.params.clone()),
+            "path": mesh_rel, "recipe": recipe_rel, "family": built.family, "params": Value::Object(built.params.clone()),
             "files": files_reply, "solid": true,
             "nodes": mesh.nodes().len(), "elements": mesh.n_elements(), "blocks": blocks,
             "sets_total": sets.len(), "sets": sets, "bounds": bounds(mesh),

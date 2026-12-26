@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-post --release --target-dir target/mutation --test aerodamp_points_f1052 m6_the_same_run_gives_the_same_bits
+diff --git a/crates/rcfd-post/src/aerodamp_points.rs b/crates/rcfd-post/src/aerodamp_points.rs
+index 3f80cb7bc..fafffa893 100644
+--- a/crates/rcfd-post/src/aerodamp_points.rs
++++ b/crates/rcfd-post/src/aerodamp_points.rs
+@@ -332,7 +332,6 @@ pub fn run_point<F: Fluid>(
+     let (start, time) = (digest(fluid)?, fluid.time());
+     let mut out = Vec::with_capacity(modes.len());
+     for m in modes {
+-        fluid.restore()?;
+         if digest(fluid)? != start || fluid.time().to_bits() != time.to_bits() {
+             return Err(format!(
+                 "mode '{}': the fluid did not come back to the bits of its base state",

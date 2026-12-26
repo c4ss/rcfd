@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1567",
+  "item": "F-1052",
+  "base": "a35193dc339bf741104ef135d950baf39e222336",
+  "status": "partial",
+  "note": "ADR 1567, 2026-12-26, partial by the registered rule, every check met on Windows and Linux: rcfd_post::aerodamp_points::run_points brings the flow of every operating point to its base state, checks that every mode starts from the same bits, drives it and returns added mass, stiffness, damping, work per cycle (by the fit and, apart from it, summed over the faces), damping ratio, w_eff, flag and cycle change. On a mock of known impedance every quantity is within 1e-14 (limit 1e-10), real and at the harmonic indices 0 to 2 of three blades; a history that does not repeat is refused with its change. rcfd_api::aerodamp_case does it from a flow case and mapped modes; a clamped strip under a channel flow at 0, 0.5 and 1 m/s is a demonstration, not a validation. Library only.",
+  "gap": "A real flow case can be brought to an operating point by its inflow speed only: a rotation speed is refused, because the fluid of [cosim] (F-444) takes no rotating frame; the driver takes one with any other fluid. The damping of one run contains the share of the implicit Euler step (about 80 % for the second mode of the demonstration at 40 steps per cycle); the driver reports an estimate and leaves the extrapolation over two steps to the caller.",
+  "follow_ups": [
+    {
+      "title": "The co-simulation fluid of a flow case at a rotation speed, for the aerodynamic-damping driver",
+      "deps": [
+        "F-444",
+        "F-1052"
+      ],
+      "key": "cosim-fluid-at-rotation-speed",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A flow case with the table [cosim] accepts a rotating frame of constant speed, and rcfd_api::aerodamp_case sets its speed from the rotation speed of the operating point. Checks: a body turning in fluid at rest gives, in the rotating frame, the wall forces of the same flow computed in the frame at rest within a registered limit; the steady flow of the case run without [cosim] and the base state of the driver agree within a registered limit; a checkpoint and restore returns the same bits; at speed 0 the results keep the bits of the case without the frame. Without the frame every case keeps its bits."
+    }
+  ]
+}

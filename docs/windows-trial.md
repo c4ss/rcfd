@@ -36,7 +36,7 @@ Say it in your own words if you like. That is the better test.
 |---|---|---|
 | 1 | "Show me the wing coloured by pressure." | a window of its own opens, and nothing else moves |
 | 2 | "Now the stress." Turn the picture by hand, then "back to the flow." | the camera stays where you put it |
-| 3 | "Put a probe at the leading edge." | a mark with its name and value; the unit still reads "unknown" for the pressure |
+| 3 | "Put a probe at the leading edge." | a mark with its name and value; the pressure is in m^2/s^2, since this flow is solved with the pressure divided by the density |
 | 4 | "Put a second one behind the wing and show both over time." | a second window with two curves |
 | 5 | "Run the gust case again to 600 seconds and let me watch." Then press Stop… and Stop the run. | picture, values and curves grow together; the run ends as cancelled |
 | 6 | "Show the finished run again and replay the whole thing." Turn the camera while it plays. | the replay goes on, the camera stays yours, Follow Claude appears |
@@ -97,5 +97,7 @@ should try three tasks each.
 - **It holds for the tools of the project, not for a shell.** The commands that stand for your hand (`rcfd project window-control`,
   `window-answer`, `window-seek --by-hand`) and the file `.rcfd/stage.json` are open to any program on this computer. So the trial
   starts Claude without a shell and without file tools.
-- **A drag of a window's frame is not noticed on Linux**, since the system does not say so.
+- **On Linux a window that you move or size by its frame is not held**, since the system does not say that you did it. Claude may then move,
+  size or close it without asking, which breaks the first limit above. Camera, time and the selected place are held there as elsewhere.
+  Try the frame on Windows.
 - **After a reload the page has forgotten your camera.** The camera then stays where it is when you take it back.

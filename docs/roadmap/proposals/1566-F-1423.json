@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1566",
+  "item": "F-1423",
+  "base": "02586b28742d08003b0dae5d38358b25f36fcb69",
+  "status": "partial",
+  "note": "ADR 1566, 2026-12-26, partial until the maintainer has tried the windows: a hold on the camera that begins and is given back between two looks of the page no longer keeps the camera; the page follows Claude again without a press. A touch after the request stays the person's. Shown in the packaged Studio with the order of events forced (Ubuntu and Windows; the same test fails on the code before) and in 11132 orders of a model, 0 wrong. The frame of a window has the same rule; clock and selection wait for the state after the command.",
+  "gap": "Two things are open. The maintainer tries the proof (docs/windows-trial.md, ADR 1556) and decides whether the plan goes on. On Linux the system sends no word when a person moves or sizes a window by its frame, so the frame is not held there and Claude may move the window: the first limit of the trial is not kept for the frame on Linux (ADR 1566).",
+  "follow_ups": []
+}

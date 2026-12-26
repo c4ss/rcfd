@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test field_units_f1435 u1_a_field_changes_with_the_units_as_its_own_unit_says
+diff --git a/crates/rcfd-api/src/sim/units.rs b/crates/rcfd-api/src/sim/units.rs
+index c3a49f45f..e6b2ffbb9 100644
+--- a/crates/rcfd-api/src/sim/units.rs
++++ b/crates/rcfd-api/src/sim/units.rs
+@@ -57,7 +57,7 @@ impl Simulation {
+         Some(match name {
+             "ux" | "uy" | "uz" | "speed" => "m/s",
+             "p" => match &self.engine {
+-                Engine::Steady(_) | Engine::Coupled(_) | Engine::Transient(_) => KINEMATIC,
++                Engine::Steady(_) | Engine::Coupled(_) | Engine::Transient(_) => "Pa",
+                 Engine::Compressible(_) | Engine::VarDensity(_) | Engine::Vof(_) => "Pa",
+             },
+             "T" => "K",

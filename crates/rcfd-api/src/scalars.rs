@@ -556,6 +556,7 @@ fn make(
     t.convection = scheme;
     // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
     t.gradient = crate::sim::gradient_options(case);
+    t.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
     t.relax = gf(case, &p("relax"));
     let hold = Hold::scalar(case, section, name, &mut t.relax);
     let src = gf(case, &p("source"));
@@ -975,6 +976,16 @@ impl ScalarState {
             return Some(y);
         }
         None
+    }
+
+    /// The unit of [`ScalarState::field`] (ADR 1561): a mass fraction of a species has no dimension; what a passive scalar
+    /// stands for only the user knows. The outer `None`: no such field.
+    pub(crate) fn field_unit(&self, name: &str) -> Option<Option<&'static str>> {
+        if self.passive.iter().any(|e| e.name == name) {
+            return Some(None);
+        }
+        let species = self.species.iter().any(|e| e.name == name);
+        (species || (!self.balance.is_empty() && name == self.balance)).then_some(Some("-"))
     }
 
     /// Names of every available field (scalars, transported species and the balance species).

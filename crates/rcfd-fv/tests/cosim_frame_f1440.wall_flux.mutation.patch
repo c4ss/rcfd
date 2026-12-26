@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test cosim_frame_f1440 t_a_closed_box_that_vibrates_in_the_frame_has_the_exact_force
+diff --git a/crates/rcfd-fv/src/cosim.rs b/crates/rcfd-fv/src/cosim.rs
+index a32bb24be..182fd50c9 100644
+--- a/crates/rcfd-fv/src/cosim.rs
++++ b/crates/rcfd-fv/src/cosim.rs
+@@ -894,7 +894,7 @@ impl FlowWall {
+         let mut hook = |u: &VectorField, _: &[f64]| {
+             let mut force = acceleration(&on, u);
+             for &f in &faces {
+-                force.face[f] = 0.0;
++                force.face[f] *= 1.0;
+             }
+             OuterUpdate {
+                 source_force: Some(force),

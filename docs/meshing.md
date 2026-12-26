@@ -599,6 +599,23 @@ Refused at the parameter, with nothing written: a blade that is not closed (`MG0
 blades, a mesh more than 85 degrees non-orthogonal. The angle grows with the twist: about 26 degrees without twist, 52 at a twist of 40 at the hub and 20 at the
 tip, 66 at 60 and 20. Above the 70 of the warning `SV101` at the interface the join of the blocks refuses the mesh. Many blades need fewer or thinner wall layers at the hub, where the passage is narrow; read `quality` in the reply. The plates have no rounded edges and end in planes `z = const`; there is no nose and no hub end.
 
+## The blades of a rotor head as a solid mesh (F-1083, ADR 1564)
+
+`build_mesh` with the family `bladed_rotor_blade` takes the parameters of `bladed_rotor_head` above and writes the blades as a solid mesh: one `Hex8` element for
+each cell the flow mesh leaves out, on the same nodes. Build both files from the same parameters and the set `wetted` lies on the patch `blade` node for node.
+
+| Set | Kind | Holds |
+| --- | --- | --- |
+| `all` | element, node | everything |
+| `blade_1`, `blade_2`, … | element | one blade each; a passage has `blade_1` alone |
+| `root` | node, surface | the faces on the hub radius, for the constraint |
+| `wetted` | node, surface | every other outer face: two sides, two ends and the tip |
+| `tip` | node | the nodes at the tip radius |
+
+A solid case takes the file with `mesh.source = "file"`. With two elements over the thickness, set `formulation = "incompatible"` in `[properties.<name>]`; the plain
+`Hex8` is too stiff in bending. In a modal case of so thin a blade `residual_test = "backward"` converges where the default may not. More cells in the solid mean more
+in the flow mesh too, or two meshes that no longer share their nodes. The refusals are those of the head, except the limit on the flow mesh's angles.
+
 ## Where to go next
 
 * [mesh-quality.md](mesh-quality.md): the quality report, its measures and the library mesh editing operations.
