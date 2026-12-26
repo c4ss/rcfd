@@ -114,3 +114,46 @@ order of up to 7 events. If such an end comes while a touch has not been told to
 again: Claude waits, and Follow Claude is offered. Those orders are counted, and only they are free of the condition on the end.
 H1 gets the case of the frame, on Windows: three moves of the frame, then Follow Claude, all before the main process has its next state. Limit: the engine has no
 hold afterwards, in 10 looks. A planted fault more: a touch that was told to the engine is taken for a new one (H3).
+
+## Addendum 1: results (2026-12-26)
+
+Hosted runs 51868851933 (Ubuntu) and 51868852054 (Windows), of one commit; the first two pairs are in the amendments. No limit was changed.
+
+| Check | Limit | Ubuntu | Windows | Result |
+|---|---|---|---|---|
+| H1 a hold that the page never saw | exact, fails on the base | Claude's camera without a press; on the base the person's camera stays, no hold in the engine, no Follow Claude | the same | met |
+| H1 two touches before the request | exact, no hold afterwards | as wanted | as wanted | met |
+| H1 the frame, then Follow Claude | no hold in 10 looks | not run, the system sends no word of the frame | 0 of 10 | met on Windows |
+| H2 a touch after the request | 0 other cameras | 0 | 0 | met |
+| H3 every order of up to 7 events | 0 exceptions | 11132 orders, 0 wrong; in 1771 a hold was given back that the page never saw | the same | met |
+| H4 the number in the answer | exact | as wanted | as wanted | met |
+| H5 the frame of a window | 0 moves; 1 move; at most 2 commands | 0; 1; 1 | the same | met |
+| H6 existing tests | pass, none edited | 698 unit tests, 28 e2e tests of the windows with the new ones | 697 and 29 | met |
+
+In 1172 of the 11132 orders of H3 another client ends the hold without a request while a touch is untold (amendment 2). There Claude waits.
+
+**Planted faults.** All five are caught on both systems: a later touch taken for an earlier one (H3, 35461 times Claude moves what is the person's, or the end is wrong), an earlier one
+for a later one (1172), a told touch for a new one (925), the state's number not looked at (22061), a window moved while held (H5).
+
+**Existing tests found two faults of this item's own first designs**, both on Windows: step 6 of the trial (amendment 1) and C11 of the clock (amendment 2). Both pass
+now, unedited.
+
+**Not proven.**
+
+- The cause of the C11 failure is read from the code. The new case of the frame passes with the repair; it was not run without it.
+- Comparing times needs engine and Studio to use one clock, as they do on one machine. If the system's clock is set back between a request and a later touch, that touch can be
+  taken for an earlier one, and Claude would lead until the next touch.
+- macOS. A hand on a real frame: the test sends the system's event itself.
+
+**Known limits.** A window whose place in the scene has not changed is not moved back when its hold ends: it stays where the person put it until Claude gives it another place.
+If another client ends a hold by the command line right after a touch, the control is taken once more.
+
+## Open questions for the maintainer
+
+None. The trial itself is still to be done.
+
+## For the lead: roadmap entries
+
+> F-1423: partial, until the maintainer has tried the windows. ADR 1566, 2026-12-26: a hold on the camera that begins and is given back between two looks of the page no longer
+> keeps the camera: the page follows Claude again without a press. A touch after the request stays the person's, in every order of up to 7 events. The frame of a window
+> has the same rule; clock and selection wait for the state after the command.
