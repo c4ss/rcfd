@@ -443,9 +443,9 @@ fn coarse() -> Case {
 /// An empty annulus with an axial flow without swirl; its frame speeds up from 0 to 1 rad/s in one second, or turns at 1 rad/s.
 fn annulus(speeds_up: bool) -> Simulation {
     let spin = if speeds_up {
-        json!({"kind": "prescribed", "angle_expression": "0.5 * (t / 1 [s] - sin(pi * t / 1 [s]) / pi)"})
+        json!({"kind": "prescribed", "axis": [0.0, 0.0, 1.0], "angle_expression": "0.5 * (t / 1 [s] - sin(pi * t / 1 [s]) / pi)"})
     } else {
-        json!({"kind": "prescribed", "angular_velocity": 1.0})
+        json!({"kind": "prescribed", "axis": [0.0, 0.0, 1.0], "angular_velocity": 1.0})
     };
     let rate = if speeds_up {
         "(0.5 [1/s] * (1 - cos(pi * t / 1 [s])))"
