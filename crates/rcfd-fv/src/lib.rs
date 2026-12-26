@@ -68,6 +68,7 @@ pub mod thermal_bc;
 pub mod varden;
 pub mod viscoelastic;
 pub mod vof;
+pub mod wall_offset;
 pub mod waves;
 pub mod wetsteam;
 

@@ -343,6 +343,10 @@ pub struct PimpleSettings {
     /// velocity gradient along the wall from (F-1271, ADR 1313). No equation of the solver reads it. Default
     /// [`WallStress::OwnerCell`](crate::sixdof::WallStress::OwnerCell).
     pub wall_stress: crate::sixdof::WallStress,
+    /// Take the offset of a wall cell's centre from the normal of its wall face into account (F-1447, ADR 1583): in the momentum
+    /// equation where its diffusion operator has no gradient and so leaves the term out at faces with a fixed velocity
+    /// ([`wall_offset`](crate::wall_offset)), and in the loads read from this solver as [`wall_stress`](Self::wall_stress). Default off.
+    pub wall_cell_offset: bool,
 }
 
 /// The outer iterations of one step with `PimpleSettings::outer_pressure_tolerance` (F-536, ADR 0458 C2).
@@ -1360,6 +1364,7 @@ impl PimpleSettings {
             resistance_at_edges: crate::porous_edge::EdgeRepair::Off,
             edge_cut: EdgeCut::ByNumber,
             wall_stress: crate::sixdof::WallStress::OwnerCell,
+            wall_cell_offset: false,
         }
     }
 
@@ -2635,6 +2640,9 @@ impl PimpleSolver {
                     &bv,
                     s.gradient_momentum,
                 ));
+                if s.wall_cell_offset && lap_grad.is_none() {
+                    crate::wall_offset::add_to_rhs(&g, &gamma_nu, &bc, &conv_cells, &bv, &mut m.b);
+                }
                 if let (Some(cn), Some(gs)) = (&cn_u, &cn_grads) {
                     cn.add_vector_rhs(&mut m.b, k, &gamma_nu, gs);
                 }

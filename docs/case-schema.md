@@ -1647,8 +1647,8 @@ history stays large there, since it divides by the variation of the field.
 
 ### Wall loads (`[solver.wall_loads]`)
 
-The optional table `[solver.wall_loads]` (F-1271, ADR 1313) has one key, `stress`: where the loads and the shear of a wall take the
-velocity gradient **along** the wall from.
+The optional table `[solver.wall_loads]` has two keys. `stress` (F-1271, ADR 1313) says where the loads and the shear of a wall take
+the velocity gradient **along** the wall from; `cell_offset` (F-1447, ADR 1583) what the gradient **across** it does on skewed cells.
 
 | `solver.wall_loads.stress` | meaning |
 | --- | --- |
@@ -1666,6 +1666,47 @@ an error of first order in the wall cell (1.6 % there on 128 x 32 cells). A wall
 `wall_velocity_projection = "tangential"` the facets of an irregular surface mesh do not move rigidly, and single faces are less exact.
 
 `wall_velocity` is a located error with the compressible, multiphase and variable-density solvers.
+
+| `solver.wall_loads.cell_offset` | meaning |
+| --- | --- |
+| `ignored` (default, also without the table) | the gradient across the wall is the difference between wall and wall cell over the normal distance |
+| `corrected` | the same without the change of the velocity along the wall, where the centre of the wall cell lies aside of the normal through the centre of the wall face |
+
+On a mesh whose wall cells are not skewed both give the same values up to rounding. On a skewed one the centre lies aside by `e`, at the
+normal distance `dn`, and the default's gradient holds `(e/dn) . grad u` too:
+
+- A wall that **moves along itself in the frame of the run** gets the false stress `mu Omega e/dn`, which no finer mesh takes away: a
+  shaft or blade on a turning mesh, a casing seen from the rotating frame. Use `corrected` there.
+- A wall **at rest**, or in translation, has an error of first order in the cell size only.
+
+`corrected` acts on everything `stress` acts on, together with either of its values, and with a turbulence model as well. It also
+completes the **momentum equation** where that leaves the same term out at walls and other faces with a fixed velocity: with
+`non_orthogonal_correctors = 0` and `convection = "upwind"`, `"central"` or another scheme without a gradient, and with
+`algorithm = "coupled"`. The flow then changes. With a corrector or a gradient scheme the equation has the term already, and only the
+default's loads and wall shear lack it: with `corrected` they are the ones that the equation applies.
+
+The speed that a wall function reads at the centre of the wall cell is not corrected.
+
+`corrected` does **not** replace a non-orthogonal corrector, and without one it can make the flow worse. Use
+`non_orthogonal_correctors = 1` or more with it on a skewed mesh: without one the internal faces keep an error of the same kind, and
+the term at the walls alone can bring the flow nearer to the true one or further from it. In a skewed wedge of four rows of cells it
+raised the largest error of the velocity from 1.26e-3 to 1.90e-3 m/s (ADR 1583, amendment 2).
+
+How much it is on a fan: the passage of `cases/axial_fan_sector` (13 332 cells, laminar, solved in the rotating frame with one
+corrector, so that the flow is the same with both values).
+
+| | torque | axial force |
+| --- | --- | --- |
+| blade and hub, `corrected` against `ignored` | +0.33 % | +0.37 % |
+| the blade alone | +0.36 % | +2.5 % (it is 6 % of the axial force of both) |
+| blade and hub, against `ignored` with the same flow in the velocities of the laboratory, as a run with a turning mesh has them | +0.40 % | -0.21 % |
+
+With `corrected` the loads from the velocities of the frame and of the laboratory are equal to rounding. As shipped, without a
+corrector, the option changes the torque of blade and hub by +0.10 % and the corrector by +3.2 %. The case is laminar and
+predicts no real fan; the change grows with the skewness of the wall cells and with the speed of the wall.
+
+`corrected` is a located error with the compressible, multiphase and variable-density solvers, with `[mesh.overset]`, and with
+`gradient_boundary = "dropped"` for the momentum equation.
 
 ## Landing on `solver.end_time` (ADR 0145)
 

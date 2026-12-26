@@ -682,6 +682,20 @@ pub fn patch_force_moment_with(
     patches: &[String],
     x_ref: Vec3,
 ) -> Result<(Vec3, Vec3), String> {
+    patch_force_moment_offset(geom, u, p, load, patches, x_ref, false)
+}
+
+/// [`patch_force_moment_with`], and with `cell_offset` the normal derivative of the velocity without the change along the wall that
+/// the one-sided difference holds on a skewed wall cell ([`wall_offset`](crate::wall_offset); F-1447, ADR 1583).
+pub fn patch_force_moment_offset(
+    geom: &FvGeometry,
+    u: &VectorField,
+    p: &ScalarField,
+    load: &WallLoad,
+    patches: &[String],
+    x_ref: Vec3,
+    cell_offset: bool,
+) -> Result<(Vec3, Vec3), String> {
     let (n_faces, n_boundary) = (geom.mesh.n_faces(), geom.mesh.n_boundary_faces());
     for (len, want, what) in [
         (load.nu_face.map(<[f64]>::len), n_faces, "face viscosities for"),
@@ -697,7 +711,7 @@ pub fn patch_force_moment_with(
     }
     let nu = |f: usize| load.nu_face.map_or(load.nu, |v| v[f]);
     let (mut force, mut moment) = (vec3::ZERO, vec3::ZERO);
-    face_loads(
+    face_loads_offset(
         geom,
         load.wall_stress,
         u,
@@ -707,6 +721,7 @@ pub fn patch_force_moment_with(
         patches,
         load.wall_dpdn,
         None,
+        cell_offset,
         &mut |_, fc, df| {
             force = vec3::add(force, df);
             moment = vec3::add(moment, vec3::cross(vec3::sub(fc, x_ref), df));
@@ -883,6 +898,53 @@ pub fn patch_face_forces_wall_velocity(
     Ok(out)
 }
 
+/// The load of the flow on every wall face of `patches` as [`patch_face_forces`], or with `point_velocity` as
+/// [`patch_face_forces_wall_velocity`], with the normal derivative of the velocity corrected for the offset of the wall cell's
+/// centre ([`wall_offset`](crate::wall_offset); F-1447, ADR 1583). The vectors have the lengths those functions ask for.
+#[allow(clippy::too_many_arguments)]
+pub fn patch_face_forces_offset(
+    geom: &FvGeometry,
+    u: &VectorField,
+    p: &ScalarField,
+    rho: f64,
+    nu: f64,
+    patches: &[String],
+    wall_dpdn: Option<&[f64]>,
+    point_velocity: Option<&[Vec3]>,
+) -> Result<Vec<Vec3>, String> {
+    let mesh = &geom.mesh;
+    if point_velocity.is_some_and(|v| v.len() != mesh.n_points()) {
+        return Err("patch_face_forces_offset: one velocity per point is needed".into());
+    }
+    if wall_dpdn.is_some_and(|w| w.len() != mesh.n_boundary_faces()) {
+        return Err("patch_face_forces_offset: one wall gradient per boundary face is needed".into());
+    }
+    let mut out = Vec::new();
+    for name in patches {
+        let n = mesh.patch(name).ok_or_else(|| format!("no patch '{name}'"))?.size;
+        out.resize(out.len() + n, vec3::ZERO);
+    }
+    let stress = match point_velocity {
+        Some(_) => WallStress::WallVelocity,
+        None => WallStress::OwnerCell,
+    };
+    let visit = &mut |k: usize, _: Vec3, df: Vec3| out[k] = df;
+    face_loads_offset(
+        geom,
+        stress,
+        u,
+        p,
+        rho,
+        &|_| nu,
+        patches,
+        wall_dpdn,
+        point_velocity,
+        true,
+        visit,
+    )?;
+    Ok(out)
+}
+
 /// Tangential gradient `G[i][j] = d v_i / d x_j` on face `f` of a velocity given at the points of the mesh, by Gauss's
 /// theorem in the plane of the face: `G = 1/|S| sum_edges v_mid (e x n)`, `e` the edge in the order of the face's points
 /// and `n` the unit normal. `G n = 0`; exact for a velocity linear in the position on a plane face, so for every rigid motion.
@@ -945,6 +1007,36 @@ fn face_loads(
     point_velocity: Option<&[Vec3]>,
     visit: &mut dyn FnMut(usize, Vec3, Vec3),
 ) -> Result<(), String> {
+    face_loads_offset(
+        geom,
+        wall_stress,
+        u,
+        p,
+        rho,
+        nu,
+        patches,
+        wall_dpdn,
+        point_velocity,
+        false,
+        visit,
+    )
+}
+
+/// [`face_loads`], and with `cell_offset` the slope of [`patch_force_moment_offset`].
+#[allow(clippy::too_many_arguments)]
+fn face_loads_offset(
+    geom: &FvGeometry,
+    wall_stress: WallStress,
+    u: &VectorField,
+    p: &ScalarField,
+    rho: f64,
+    nu: &dyn Fn(usize) -> f64,
+    patches: &[String],
+    wall_dpdn: Option<&[f64]>,
+    point_velocity: Option<&[Vec3]>,
+    cell_offset: bool,
+    visit: &mut dyn FnMut(usize, Vec3, Vec3),
+) -> Result<(), String> {
     let mesh = &geom.mesh;
     let n_int = geom.n_internal;
     let ub = u.boundary_values(geom);
@@ -964,6 +1056,7 @@ fn face_loads(
             (WallStress::WallVelocity, None) => Some(wall_tilt(geom, name, &ub)?),
             _ => None,
         };
+        let along = cell_offset.then(|| crate::wall_offset::slopes(geom, u, patch.faces()));
         for f in patch.faces() {
             k += 1;
             if geom.empty[f] {
@@ -980,11 +1073,15 @@ fn face_loads(
             if let Some(g) = wall_dpdn.map(|w| w[f - n_int]).filter(|g| g.is_finite()) {
                 pf += (g - vec3::dot(grad_p[c], n)) * vec3::dot(d, n);
             }
+            let slope_of = |i: usize| {
+                let slope = (ub[f - n_int][i] - u.values[c][i]) / dn;
+                along.as_ref().map_or(slope, |a| slope - a[f - patch.start][i])
+            };
             // G[i][j] = d u_i / d x_j at the face
             let mut g = [[0.0; 3]; 3];
             for i in 0..3 {
                 let gc = grad_u[i][c];
-                let corr = (ub[f - n_int][i] - u.values[c][i]) / dn - vec3::dot(gc, n);
+                let corr = slope_of(i) - vec3::dot(gc, n);
                 for j in 0..3 {
                     g[i][j] = gc[j] + corr * n[j];
                 }
@@ -992,7 +1089,7 @@ fn face_loads(
             if let Some(v) = point_velocity {
                 g = surface_gradient(mesh, f, v);
                 for i in 0..3 {
-                    let slope = (ub[f - n_int][i] - u.values[c][i]) / dn;
+                    let slope = slope_of(i);
                     for j in 0..3 {
                         g[i][j] += slope * n[j];
                     }
@@ -1001,7 +1098,7 @@ fn face_loads(
             if let Some(tilt) = &tilt {
                 let q = tilt[f - patch.start];
                 for i in 0..3 {
-                    let slope = (ub[f - n_int][i] - u.values[c][i]) / dn;
+                    let slope = slope_of(i);
                     for j in 0..3 {
                         g[i][j] = n[i] * q[j] + slope * n[j];
                     }
