@@ -1,0 +1,72 @@
+# ADR 1589: F-1450 registration: three sliding meshes of the enclosed rotating disc
+
+Status: **REGISTERED 2026-12-26, before any run of F-1450.** The runs on L1 and L2 and the control are those of ADR 1571, and **their values were known when this was written.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief `docs/adr/briefs/f1450-disc-mesh-study.md` ([the brief](briefs/f1450-disc-mesh-study.md)) and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 8. Branch `f1450-disc-mesh-study` from `f1049-rotating-disc`.
+
+Size (agent): done; 0; 0; 0; 150000
+
+## The acceptance
+
+The follow-up `rotating-disc-gci` of ADR 1571 ([the record](1571-f1049-registration-an-enclosed-rotating-disc-on-a-sliding-mesh.md)), which the lead enters as F-1450:
+
+> Every limit not stated here is registered in the ADR before the run. The sliding run of ADR 1571 on its mesh L3, unchanged in settings, joins the runs on L1 and L2: the moment coefficients change monotonically and give a GCI of at most 5.8 percent on L3, and the sliding run differs from the control on L3 (0.0037377) by at most 1.5 times that GCI. The wall-distance search of ADR 1578 is on main first; a timing trial says whether the run fits one hosted job.
+
+## What is known
+
+F-1049 lost its GCI because its coarsest mesh, LC, diverged. From its records (`docs/investigations/f1049-rotating-disc/results.json`), Cm at the end of a turn:
+
+| | turn 12 | turn 13 | turn 14 | turn 16 |
+|---|---|---|---|---|
+| sliding, L1 (3 252 cells) | 0.0036992 | 0.0036971 | 0.0036956 | 0.0036935 |
+| sliding, L2 (10 899 cells) | 0.0037529 | 0.0037510 | 0.0037495 | 0.0037476 |
+
+The control on L3 gave 0.0037377. The last turn changes Cm by 0.07 to 0.08 percent at turn 12 and by a factor of about 0.75 less in each further turn. The measured value is 0.003836 with a standard deviation of 5.8 percent.
+
+ADR 1578 made the wall distance faster with equal bits, so the old runs stand beside a new one.
+
+## The run
+
+**Sliding on L3** (40 450 cells) from `scripts/f1049_rotating_disc.py`, mesh and settings as in ADR 1571 amendment 7: 0.36 degrees a step, BDF2, 2 pressure correctors, 3 outer iterations.
+
+**A trial first**, no moment read: 400 steps with 3 and with 5 outer iterations. A setting is *bounded* if it does not diverge, the largest speed stays below 1.0 of the rim's, and the Courant number at step 400 is at most 3 percent above that at step 300. On L1 and L2 that rise was 1.0 and 0.8 percent. The trial decides by this rule:
+
+- 3 outer iterations if bounded; else 5 if bounded; else the work stops and the lead is told.
+- Turns: as many whole turns, from 12 to 16, as fit into 5.4 hours by the time of the steps 100 to 400. If 12 do not fit, the work stops and the lead is told.
+
+**T** is the last whole turn that the L3 run completes. The three meshes are compared at the same T, so that what is left of the start is about equal in them.
+
+**With 5 outer iterations on L3** the meshes do not differ by the mesh alone. Then L1 is run with 5 as well, to the same T, and O1 below applies.
+
+**The history is written as it goes:** the status stream with every report at every step, a numbered solution file each turn, and an upload of both about every 50 minutes. A sliding run writes no restart file, so a run that ends early cannot be continued; its whole turns count if there are at least 12.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| G1 | monotone, GCI | Cm of the sliding runs on L1, L2, L3 at turn T; order p from the ratio 1.5; GCI = 1.25 abs(Cm3 - Cm2) / (1.5^min(p,1) - 1), as in ADR 1571 | both changes of one sign, p above 0, GCI at most 5.8 percent of Cm on L3 | the acceptance | 2.5 percent | 2.3 | solution verification |
+| C1 | sliding against control | abs(Cm sliding at T - 0.0037377) on L3 | 1.5 GCI, absolute | the acceptance | 1 percent against 3.7 | 3.7 | solution verification |
+| V1 | validation | Cm of the sliding run on L3 at T against 0.003836 | 5.8 percent | ADR 1571, V1 | 1.5 percent | 3.9 | validation |
+| S1 | settled | change of Cm over turn T, on L1, L2 and L3 | 0.1 percent | ADR 1571, amendment 1 | 0.05 percent | 2 | solution verification |
+| S2 | settled | sum of the torques on all walls over the disc's, L3, at T | 1 percent | ADR 1571, S2 | 0.9 percent | 1.1 | solution verification |
+| O1 | only with 5 outer iterations on L3 | change of Cm at T on L1 between 3 and 5 outer iterations | a third of the GCI, absolute | the brief | 0.05 percent | 15 | solution verification |
+| Y1 | y+ | average, least and largest on the disc and the end wall, L3 | reported | ADR 1571 | 29 on average | none (reported) | solution verification |
+| Q1 | rule 7 | the hosted checks of the pull request; `process_report.py --check` | pass | rule 7 | pass | exact | code verification |
+
+**What each outcome means.** G1 missed: the meshes give no error bound, whatever the values. C1 missed with G1 met: the sliding path and the moving wall differ by more than the mesh explains. O1 missed: the GCI mixes the mesh with the outer iterations, and the result says so. A run that diverges or completes fewer than 12 turns misses G1, C1, V1, S1 and S2. **No mesh, setting or limit is changed after the long run has started.**
+
+A caution fixed now: the order from three meshes this coarse can be far from that of the scheme; the wall cell is the same on all of them by design. The GCI is thus a bound of the interior error at this wall treatment.
+
+**Test:** `crates/rcfd-api/tests/rotating_disc_f1450.rs` judges the committed records, without a solver. **Mutation** (committed): Cm of the L3 record lowered by 3 percent; G1 must fail, since the three are then not monotone.
+
+## Cost
+
+Trial 0.5 job hours, the long run at most 5.9, L1 with 5 outer iterations 0.7 if needed: about 7 of 20.
+
+## Decision rule
+
+**Done** if G1, C1, V1, S1, S2 and Q1 hold, with O1 where it applies, and the mutation is caught. **Partial** otherwise.
+
+## Not covered
+
+What ADR 1571 leaves out: the thin sector, half the cavity, the tip gap's slots, the shaft side, laminar flow near the hub. Another wall cell, another step, a full annulus. The control is not run again.
