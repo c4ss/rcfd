@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test theodorsen_causes_f1449 n1_the_slip_wall_is_the_same_in_two_frames
+diff --git a/crates/rcfd-fv/src/ale.rs b/crates/rcfd-fv/src/ale.rs
+index 821df13b1..a5df759dc 100644
+--- a/crates/rcfd-fv/src/ale.rs
++++ b/crates/rcfd-fv/src/ale.rs
+@@ -217,7 +217,7 @@ pub fn set_follow_conditions_bdf2(
+                     .map(|f| {
+                         let i = f - ni;
+                         let w3 = vec3::sub(vec3::scale(mean[i], c0), vec3::scale(h.mean[i], c2 / r));
+-                        let m3 = c0 * step.mesh_flux[f] - c2 / r * h.flux[i];
++                        let m3 = c0 * step.mesh_flux[f];
+                         let s = step.geom.mesh.face_area_vectors()[f];
+                         let area = vec3::norm(s).max(1e-300);
+                         let n = vec3::scale(s, 1.0 / area);
