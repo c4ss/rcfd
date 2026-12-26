@@ -244,6 +244,10 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
 - The run that continues from a file without a state that its case reads gives one `warning` of `kind = "restart_state_missing"`, also
   on the error stream of `rcfd run`; the report of `--restart-from` has the names in `missing`. This is also how a file of an rcfd from
   before F-1317 is continued: as before, now with the words.
+- With a turbulence model or `rheology` the file also holds what the viscosity of the next iteration is computed from (F-1436,
+  [ADR 1600](adr/1600-f1436-registration-continued-runs-with-the-bits-of-the-uninterrupted-one.md)): the boundary velocity of `outflow` and of `mass_flow` with a source patch, and the faces with
+  backflow of a `pressure_outlet`; for `turbulence.wall_function = "non_equilibrium"` also its boundary pressure and the body force of a
+  rotating frame. An older file lacks them and is continued as before, with the same warning.
 - **A file from another system** (F-1353, [ADR 1431](adr/1431-f1353-registration-a-restart-file-goes-from-one-system-to-the-other.md)).
   The points of a generated mesh can differ in their last digits between Windows and Linux. The run continues from such a file when the
   mesh in it has the same topology and no point is further off than 1e-10 of the largest coordinate and 1e-6 of the shortest edge at
