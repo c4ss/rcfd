@@ -51,3 +51,46 @@ Cause named: Q1 to Q4 met, on Linux and Windows. Done: that, and the list comple
 ## Open questions for the maintainer
 
 None at registration.
+
+## Amendment 1, 2026-12-26: stage 1, and the control
+
+Run 51928027868 (ubuntu-24.04, commit in the branch `gate-f1446`, 84 cases). It ran before this amendment; what follows was written before the runs it registers.
+
+**Parts of Z3** (6000 iterations; the operating flow is 3.879e-2 m3/s):
+
+| Changed | Without the key | With the key |
+|---|---|---|
+| nothing | settles, 3.879039e-2 | **blows up**, -1.7e42 |
+| network outlet replaced by a fixed pressure | grows, 1.1 | bounded, 3.45e-2, rows differ by 5e-3 |
+| fan replaced by a fixed pressure at the inlet | **blows up**, 1.3e79 | **blows up**, 1.7e40 |
+| inlet with a fixed velocity | settles | settles |
+| one row of cells | settles | **blows up**, 7e76 |
+| a porous jump added | settles | settles |
+| `relax` 0.2 | settles | 3.87957e-2, rows still differ by 2.7e-2 |
+| `alpha_u` 0.7 | settles | does not settle, no blow-up |
+| the key at the inlet alone | | settles |
+| the key at the outlet alone | | **blows up**, -3.3e47 |
+
+So: the network outlet is needed, the fan and the rows are not; the flow must be free to follow (not a fixed inlet velocity) and the duct without loss; and the key does it through the **outlet faces**.
+
+**How it starts.** With the key the flow overshoots to 6.7e-2 at iteration 10, falls through zero at iteration 20 and is -0.43 at iteration 25. Each pass through zero throws it further.
+
+**What I take from it.** The time step of `simplec` in a duct is `9 h/u`. The lagged pressure of the outlet and the flow form an oscillator: the pressure follows the flow with `r = 0.02`, the flow answers the pressure through that time step. By the matrix of "By hand" its swing dies by only `r/2 = 1 %` per iteration, while one swing lasts some 17 iterations. That estimate looked at small swings only. The start is a large one, the pressures begin at 0: the flow swings through zero, where `h/u` has no bound, and is thrown out. This is why it is a matter of the resistance outlet, of a duct without loss, and of a small `relax`.
+
+The key takes damping away. In the flux of an outlet face it subtracts `(rAtU - rAU)` times the gradient of the old pressure, but **with the new boundary pressure in that gradient**. A change of the outlet pressure then acts there with `rAU`, not with `rAtU` as a change of any inner pressure does. Without the key it acts with `rAtU`: the flow answers the change of the pressure at once, not only its level, and that damps the oscillator. So without the key the duct settles by the side effect of a fault; with the fan replaced by a fixed pressure even that is not enough.
+
+**The control.** The correction, on the faces and in the cells (`hby_a`), takes the old pressure with the **boundary value that belonged to it**, that of the iteration before. Nothing else changes, and nothing at a fixed point, where both values are equal. A change of the boundary pressure then acts with `rAtU` everywhere.
+
+| Id | Check | Prediction |
+|---|---|---|
+| Q1, Q2 | Z3 with the key and the control | met |
+| Q3 | Z3 with the key | as registered |
+| Q4 | the key at the outlet faces alone, in Z3, which settles without it | does not settle |
+| O1 (observation) | Z3 with the key, both lagged pressures started at the operating point | settles: the start is the trigger, not the operating point. If it does not, the oscillator itself grows and the account above is wrong in this point |
+| O2 (observation) | Z3 with the fan replaced, key and control | not predicted |
+| O3 (observation) | all channels and rings of stage 1 with key and control | settle where the key alone settles, with the same flow to 1e-8 |
+| O4 (observation) | vent with `K = 10`, key and control | not predicted; a second cause is possible |
+
+If Q1 or Q2 is missed the cause is not named and stage 2 starts again with another amendment.
+
+**The other outlets, from the same run.** Every case that settles without the key settles with it: fixed pressure, opening, fan boundary, target mass flow and radial equilibrium. With the key also settle: vent `K` 1 and 2.5 (blow up without it), opening and fixed pressure behind a total-pressure inlet (blow up or drift without it), fan boundary behind a total-pressure inlet between symmetry walls. With and without the key fail: vent `K = 10` (iterations 2269 to 2919 with it, 91 to 107 without), target mass flow behind a total-pressure inlet between symmetry walls, and the ring in a frame that turns with the fluid (4 rad/s), with radial equilibrium and with a fixed pressure alike.
