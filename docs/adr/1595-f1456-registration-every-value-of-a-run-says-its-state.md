@@ -180,3 +180,14 @@ limit and no run is changed. This is a second miss of V7 in the first form of th
 because it is not one of `rcfd-mcp`.
 
 **V9 on Windows:** met, in the Studio job of the same run (1166 passed, 28 skipped, none failed).
+
+## Addendum 3 (2026-12-26): the open question answered, and a run that the test left behind
+
+**The open question** is answered with yes (the maintainer, 2026-12-26, 16:35 UTC, passed on by the lead). The 15 lines are in
+`project_runs_w48f.rs` exactly as they were tried on the scratch branch; the golden is untouched.
+
+**A fault of my own test.** In the first checks of the pull request (run 51959075184, Windows) shard 2 of the mutations caught 44 of 49. The five
+others, MB and the four patches of `windows_f1421`, did not build: `rcfd.exe` was in use. MA makes V1 fail before the
+place where it cancels R1 and R2, and `shutdown` of the runner leaves its solvers running, so these two runs lived on. The guard of the test
+now cancels every run that is not at its end before it stops the runner, also when the test fails. MB was caught on Linux before (addendum 1); on Windows
+the next checks have to show it. No limit and no run is changed.

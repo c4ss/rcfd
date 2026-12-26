@@ -142,8 +142,22 @@ fn v5_a_tool_that_is_in_no_list_fails() {
 struct Runner(PathBuf, PathBuf);
 
 impl Drop for Runner {
+    /// `shutdown` leaves the solvers running, so a test that fails before its cancels would leave R1 and R2 behind, and
+    /// they hold `rcfd` for the next build. No assertion here: it would end a test that already unwinds.
     fn drop(&mut self) {
-        let _ = rcfd_runner::client::Client::new(&self.1, self.0.clone()).shutdown(Duration::from_secs(10));
+        let client = rcfd_runner::client::Client::new(&self.1, self.0.clone());
+        let dirs = std::fs::read_dir(self.1.join("runs")).into_iter().flatten().flatten();
+        let open: Vec<String> = dirs
+            .map(|d| d.file_name().to_string_lossy().into_owned())
+            .filter(|id| client.status(id).is_ok_and(|s| !s.state.is_terminal()))
+            .collect();
+        for id in &open {
+            let _ = client.cancel(id);
+        }
+        for id in &open {
+            let _ = client.wait(id, Duration::from_secs(30));
+        }
+        let _ = client.shutdown(Duration::from_secs(10));
     }
 }
 
