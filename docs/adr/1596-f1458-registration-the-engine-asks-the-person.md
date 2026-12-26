@@ -138,3 +138,35 @@ Not covered by part 2: a file that the person changed with another program, when
 **Mutations:** ME the trash is emptied without the question: G1. MF the hash of a refused write counts as reading: G2. MG a budget that holds the run answers the request for a site: G5. **MF is committed beside the test.**
 
 **Decision rule for part 2:** G1 to G6 and R2 met and ME to MG caught: with part 1 complete the item is proposed done. One way of G1, G2 or G5 that gets through: partial, the way is named.
+
+## Addendum 1: results of part 1 (2026-12-26)
+
+Hosted runs on `ubuntu-24.04`: 51953252833 (T1 to T3, B1 to F, C1, C2, the command line's tests, MB to MD) and 51957487688 (B1 to F again, all tests of `rcfd-workspace` and `rcfd-runner`, `baseline_hashes`, MA), both at 06fa8cae2's code. The first run, 51950740824, gave no result for T1 and D1 (amendment 2).
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| T1 | run over estimate: `sst_channel` 0.993, `profile_inlet` 0.574, `rotating_channel` 1.003, `packed_bed` 0.992, `kepsilon_inlet` 0.744, `axial_fan_sector` 0.917, `sod` 0.951, `wedge` 0.990 | 0.5 to 2, all eight | yes |
+| T2 | 1.000, from the first run, no trial | 0.5 to 2 | yes |
+| T3 | cells equal in all; steps equal in the six steady ones; `sod` 29912 for 30856, `wedge` 1757 for 1781 | equal; 20 % | yes |
+| B1, B2, B3 | as registered | exact | yes |
+| W | 0 runs started in the 17 ways | 0 | yes |
+| D1 | 0 of 20 rounds with two runs; the Studio's run counts for the client | 0 | yes |
+| D2 | still a request | request | yes |
+| C1, C2, F | as registered | exact | yes |
+| R1 | one test fails: `errors_catalogue_adr0730`, `t8_catalogue_agrees_with_the_docs_tables`; besides it only tests of the approved Linux list (ADR 1380) | 0 failed | **no** |
+| Q | clean | clean | yes |
+| MA, MB, MC, MD | caught by B3 and W; W 7; D1; D1 in round 0 | caught | yes |
+
+**R1:** the test holds a fixed list of the project tools' error codes, and 1210 is a new one. Two lines of it (219 and 227) need the number 1210. That is an edit of an existing test, so it waits for the maintainer; no other existing test changes for part 1. The tests of the Linux list that failed are `shipped_store_adr0748` (two) and `solid_nl_transient_f1144` `d1_other_cases_keep_their_output_bytes`.
+
+**T1's smallest ratio, 0.574, is near the limit.** `profile_inlet` and `kepsilon_inlet` ran faster than their trials said, so the estimate errs on the side of asking. All eight ran for about 40 s on one kind of machine; a run of hours was not tried.
+
+The inventory of the Studio's capabilities has ten new rows, five commands and five options of the command line; nothing was taken out.
+
+**Decision by the rule: part 1 is not complete while R1 has a failing test; the item is partial in any case until part 2.** Size, actual: partial; 0; 0; 1; 19478 (2621 lines added under `crates`, tests included).
+
+### For the lead: roadmap entries
+
+> F-1458, note: ADR 1596, 2026-12-26, partial: a project can have a budget of computing time for one run and for 24 hours; start_run then says cells, steps, time and disk from an earlier run or a short trial, and a client's run above the budget is a numbered request that only `rcfd project release` in a terminal lets through once. Eight cases ran in 0.57 to 1.00 times the estimated time; 17 ways of a scripted client started nothing.
+
+> F-1458, gap: Emptying the trash, overwriting unread changes and sending to a site are part 2. Two lines of errors_catalogue_adr0730.rs need the new code 1210 and wait for the maintainer. A client with a shell can go around the question. Runs of hours were not timed.
