@@ -401,6 +401,15 @@ impl Workspace {
         })
     }
 
+    /// The answers of the window tools that only read, without `value_state` (F-1456).
+    pub(crate) fn unmarked_window(&self, name: &str, args: &Value) -> Option<Result<Value, RpcError>> {
+        match name {
+            "list_windows" => Some(self.listed(args)),
+            "sample_field" => Some(self.sampled(args)),
+            _ => None,
+        }
+    }
+
     fn window_files(&self) -> Result<Files, RpcError> {
         let io = |e: std::io::Error| err(INTERNAL, format!("{DIR}: {e}"));
         let mut out = Files::new();
@@ -861,6 +870,10 @@ impl Workspace {
 
     /// `list_windows {}` (ADR 1533 D5): every window, open and closed. A file that does not read is listed with its error.
     pub fn list_windows(&self, args: &Value) -> Result<Value, RpcError> {
+        Ok(self.said("list_windows", self.listed(args)?))
+    }
+
+    fn listed(&self, args: &Value) -> Result<Value, RpcError> {
         args_known(args, &[])?;
         let files = self.window_files()?;
         let mut good = BTreeMap::new();

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test value_state_f1456 v1_every_tool_says_what_became_of_each_run
+diff --git a/crates/rcfd-workspace/src/value_state.rs b/crates/rcfd-workspace/src/value_state.rs
+index d5d81dd75..6c68713d5 100644
+--- a/crates/rcfd-workspace/src/value_state.rs
++++ b/crates/rcfd-workspace/src/value_state.rs
+@@ -118,7 +118,7 @@ impl Workspace {
+             return ("not_known", finish);
+         };
+         let solver = finish["state"].as_str().unwrap_or_default();
+-        let away = ["turbulence_runaway", "residual_growth"]
++        let away = ["residual_growth"]
+             .iter()
+             .any(|k| finish[*k].is_object());
+         let state = match status.state {

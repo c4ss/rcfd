@@ -1,7 +1,7 @@
 // F-1422 (ADR 1543 D6): the parts that the picture's marks and the window of curves share: a probe's value and the
 // person's pin.
 import { useState } from 'react';
-import type { SceneProbe } from '../../shared/windows.js';
+import { runsOf, type RunWorth, type SceneProbe, type SceneWindow, type SceneWindows } from '../../shared/windows.js';
 import { fmtGlance } from '../../shared/glance.js';
 import { pinWindow } from '../project/door.js';
 import { Provenance, probeValue } from '../provenance/index.js';
@@ -33,6 +33,33 @@ export function ProbeValue({ name, probe: p }: { readonly name: string; readonly
       )}
       {mark && <StateMark state={mark} quiet size={10} />}
     </>
+  );
+}
+
+/** F-1456 (ADR 1595 D7): what the engine says became of a run, in few words; a run that did what its case asked has no mark. */
+const WORTH: Readonly<Record<Exclude<RunWorth, 'own_rule_met'>, string>> = {
+  running: 'still running',
+  stopped_early: 'stopped early',
+  own_rule_not_met: 'ended without meeting its own stopping rule',
+  ran_away: 'ran away: not a solution',
+  not_known: 'state not known',
+};
+
+/** One line for each run of the window whose values are not at the end that its case asked for. */
+export function RunMarks({ win, states }: { readonly win: SceneWindow | undefined; readonly states: SceneWindows['states'] }) {
+  const marks = runsOf(win).flatMap((run) => {
+    const s = states?.[run];
+    return s && s.state !== 'own_rule_met' ? [{ run, ...s, text: WORTH[s.state] }] : [];
+  });
+  if (marks.length === 0) return null;
+  return (
+    <ul className="sc-worth">
+      {marks.map((m) => (
+        <li key={m.run} data-run={m.run} data-state={m.state} title={m.says}>
+          <span data-words="data">{m.run}</span> {m.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 

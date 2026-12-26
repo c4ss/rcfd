@@ -208,6 +208,7 @@ option is listed under its command.
 - `rcfd project hash`
 - `rcfd project init`
 - `rcfd project restore`
+- `rcfd project run-state`
 - `rcfd project sample`
 - `rcfd project trash`
 - `rcfd project trash-list`
