@@ -737,6 +737,18 @@ impl Catalogue {
         }
     }
 
+    /// The rate of the frame [rad/s] that the outlet in radial equilibrium `patch` takes from the next refresh on; `false` if it is
+    /// none (F-1454, ADR 1593).
+    pub(crate) fn set_radial_frame_rate(&mut self, patch: &str, rate: f64) -> bool {
+        for e in &mut self.entries {
+            if let (true, Spec::Radial { frame_rate, .. }) = (e.data.name == patch, &mut e.spec) {
+                *frame_rate = rate;
+                return true;
+            }
+        }
+        false
+    }
+
     /// Rebuild the flow-dependent conditions from the lagged face flux `phi`, the velocity and the pressure; sets the
     /// boundary conditions of every catalogue patch on `u` and `p`.
     pub fn refresh(&mut self, geom: &FvGeometry, u: &mut VectorField, p: &mut ScalarField, phi: &[f64]) {

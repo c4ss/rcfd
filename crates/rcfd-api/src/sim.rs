@@ -3563,6 +3563,16 @@ impl Simulation {
         self.sliding.as_ref().and_then(|s| s.wrap_pairs())
     }
 
+    /// Set the rate [rad/s] that `radial_equilibrium_outlet` on `patch` adds to the swirl, in place of
+    /// `boundaries.<patch>.radial_frame_rate`, from the next step on. For a rotating frame that a motion speeds up: the condition
+    /// takes the velocity of the start of the step, so give the speed of that time before each step (F-1454, ADR 1593). An error if
+    /// the patch has no such condition.
+    pub fn set_radial_frame_rate(&mut self, patch: &str, rate: f64) -> Result<()> {
+        let set = (self.catalogue.as_mut()).is_some_and(|c| c.set_radial_frame_rate(patch, rate));
+        set.then_some(())
+            .ok_or_else(|| Error::Other(format!("'{patch}' is no radial_equilibrium_outlet")))
+    }
+
     /// The PISO/PIMPLE solver of a transient incompressible run (diagnostics and tests), if that is the engine.
     pub fn pimple_solver(&self) -> Option<&PimpleSolver> {
         match &self.engine {
