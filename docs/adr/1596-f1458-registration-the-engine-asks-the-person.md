@@ -136,3 +136,11 @@ The inventory of the Studio's capabilities has ten new rows, five commands and f
 > F-1458, note: ADR 1596, 2026-12-26, partial: a project can have a budget of computing time for one run and for 24 hours; start_run then says cells, steps, time and disk from an earlier run or a short trial, and a client's run above the budget is a numbered request that only `rcfd project release` in a terminal lets through once. Eight cases ran in 0.57 to 1.00 times the estimated time; 17 ways of a scripted client started nothing.
 
 > F-1458, gap: Emptying the trash, overwriting unread changes and sending to a site are part 2. Two lines of errors_catalogue_adr0730.rs need the new code 1210 and wait for the maintainer. A client with a shell can go around the question. Runs of hours were not timed.
+
+## Addendum 2: the two lines of the error catalogue's test (2026-12-26)
+
+The maintainer approved the edit of `crates/rcfd-api/tests/errors_catalogue_adr0730.rs` on 2026-12-26 (point 22 of the list of that day): lines 219 and 227 each name the new code 1210. Exactly these two lines are changed. With them the test should pass; the checks of the pull request show it. No other existing test changes for part 1.
+
+This replaces, in the gap proposed in addendum 1, the sentence on the two lines that wait:
+
+> F-1458, gap: Emptying the trash, overwriting unread changes and sending to a site are part 2. A client with a shell can go around the question. Runs of hours were not timed.
