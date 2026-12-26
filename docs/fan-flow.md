@@ -4,6 +4,21 @@ This page is for you if you run the flow through one blade passage of a fan. It 
 with swirl, how to see from the monitors that a run cycles because of its outlet, and which results are not yet good enough to
 design from.
 
+> **Warning, 2026-12-26: most steady pressure rises on this page are not known until they are repeated.** `simplec` leaves out a part of
+> the flux at an outlet with a given pressure unless `solver.simplec_boundary_compensation = true` is set. In the one passage where it was
+> tried with air flowing back, the static rise was 18.7 in place of 21.4 Pa. **Small residuals do not show this error:** that run stood
+> still with residuals of 1e-11.
+>
+> * **Wrong:** 18.7 Pa, the small fan blowing into a room.
+> * **Not known, most in doubt, because air flows back through the outlet:** the short duct (15.6, 15.9 and 16.9 Pa), the wall jet (15.3 Pa),
+>   the 17.4 Pa behind "up to about 4 Pa lower", the jet along the hub and so how much the start decides, the points of the default fan near stall.
+> * **Not known, no air flowing back:** the filled duct (15.8, 22.2 and 25.6 Pa), the outlet 80 mm behind the frame (18.2 Pa) and the default
+>   fan (54.2 Pa total, 13.6 Pa static).
+> * **Not touched:** 21.0 Pa, one of the two values behind the 21 Pa of the fan that stands free (0.04 Pa difference).
+>
+> Set the key to true in a new case of this kind. Some runs break down with it, which is being looked into; then use `simple`. The whole list and the runs are in
+> [ADR 1579](adr/1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md), addendum 1.
+
 Everything here was measured on two 120 mm fans of the library, `ComputerFan::rom_reference()` (small hub, small flow) and
 `ComputerFan::default()`, steady, at 3000 rpm, with k-omega SST and, where nothing else is said, `upwind`. No measured data of either fan exist, so nothing here
 is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-of-the-computer-fan.md),
@@ -75,6 +90,10 @@ it was computed with the room as a second domain
 18.7 Pa, 3.1 Pa more than with the short duct, at the same torque. The last round between the two domains and a finer room each moved
 it by 0.2 Pa.
 
+**Do not use the 18.7 Pa: it is too low by an error of the solver** (the warning at the top). At the same pressure behind the fan `simple`,
+from two different starts, and `simplec` with the key all give **21.4 Pa**, with 1.4 in place of 11.7 percent of the air flowing back and 2.2
+percent more torque. The exchange with the room was not made again, so 21.4 Pa is not the new number either.
+
 That number holds if the air leaves the fan as a free jet. With the same flow out of the fan the room has a second flow: the jet turns
 outwards and runs along the wall that the fan sits in. Runs in time say when which one comes
 ([ADR 1465](adr/1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md)):
@@ -82,16 +101,18 @@ outwards and runs along the wall that the fan sits in. Runs in time say when whi
 | Fan | Jet | Static rise into the room |
 |---|---|---|
 | stands free | free, also after a disturbance | **about 21 Pa, up to about 4 Pa lower** (below) |
-| in a large plate, from still air | free | 18.7 Pa |
+| in a large plate, from still air | free | 18.7 Pa, too low (above) |
 | in a large plate, after a disturbance of 0.2 s | along the plate, and it stays there | 15.3 Pa |
 
-So use the free jet for a fan that stands free. For a fan in a large plate the static rise can be 3.5 Pa lower than the free jet says. Ten
+So use the free jet for a fan that stands free. For a fan in a large plate the static rise can be 3.5 Pa lower than the free jet says;
+both numbers of that difference were made without the key, and it was not computed again. Ten
 percent more or less swirl did not change the flow. A steady computation of a room behind a fan should say which of the two it found.
 
 For the fan that stands free, use 21 Pa at this volume flow and speed
 ([ADR 1548](adr/1548-f1427-registration-the-static-rise-of-a-fan-that-stands-free-in-time.md)). In time the pressure behind it does not
 stand still but wanders by up to 4 Pa within seconds, and the fan was computed against four of the pressures found: they give 17.4 to
-21.8 Pa. The 2.4 Pa above the 18.7 Pa of the fan in a plate come from computing the room in time, not from the missing plate.
+21.8 Pa. With the key the passage behind the 21 Pa changes by 0.04 Pa. The 2.4 Pa above the 18.7 Pa of the fan in a
+plate come from the error of the solver, not from the missing plate and not, as ADR 1548 said, from computing the room in time.
 Halving the time step does not make that movement: two runs from one state went the same way for 2 s. A steady computation of this room
 diverges with the default settings; that is the solver and not the air. With `solver.simplec_boundary_compensation = true` it comes to
 rest, with -2.5 Pa behind the fan, inside the range of the runs in time
