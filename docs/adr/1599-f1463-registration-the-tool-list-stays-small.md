@@ -124,3 +124,39 @@ Each is put at the end of the tool's description, after one space, in `crates/rc
 > Gap: Near tools do not name each other: 6 of 46 directions do. 22 sentences are ready in ADR 1599; they change descriptions in the project golden, which is the maintainer's to allow, and 12 directions start at tools whose text is also in the default golden, which is never changed. The requests have not been run with a model, so the share right at the first call is not known, with the whole list or with tools searched for.
 
 > No follow-ups.
+
+## Addendum 2 (2026-12-26): `migrate_case`, and a shorter text of `reason`
+
+[ADR 1555](1555-f1102-registration-translator-of-a-generator-case-to-a-built-mesh.md) (F-1102) brought a 76th tool, `migrate_case`, to main. With it the list would have had 100 568 bytes, above the limit of S1. The limit stays; something else became shorter, as D1 asks.
+
+**What changed.** The description of the argument `reason`, which stands in 28 tools of the list with a project:
+
+- before (164 characters): "why this change is made, in a short sentence (at most 500 characters): kept with it in the project journal (.rcfd/edits.jsonl), shown in the Studio and by read_feed"
+- now (65 characters): "why, in a short sentence; kept in the project journal (read_feed)"
+
+The length limit of 500 is still in the schema as `maxLength`. The maintainer allowed this sentence in the two goldens on 2026-12-26, 16:35 UTC. It is in 22 places of `tools_list_project_f270.json` and one of `start_run_project_f1002.json`; a comparison of the parsed files found no other difference.
+
+| Quantity | Limit | Now | How |
+| --- | --- | --- | --- |
+| the list, 76 tools | 99 200 bytes | 97 796 | calculated from the golden; the same calculation gives the 98 764 measured above |
+| longest description | 3 200 characters | 3 161, `validate_case` | counted in the golden |
+| longest opening | 400 characters | 377, `read_residuals` | counted in the golden |
+| requests | 60 or more | 76, one new for `migrate_case` | counted |
+
+The measured size is printed by S1 in the pull request's checks.
+
+**The room is now 1 404 bytes**, not 436. That is more than the smallest entries, so the sentence of D1 that no new tool fits without something becoming shorter does not hold for a small tool until the room is used. The limit is not lowered here. The planted fault MA adds 1 596 bytes and still breaks S1, by 192.
+
+**This changes open question 1.** With the 22 sentences the list would have 99 024 bytes, below the limit, so no new limit is needed. They would use most of the room. The question is now: may the 22 sentences go into the descriptions and the project golden? (a) Yes, after the first run of the requests with a model (recommended). (b) Yes, now. (c) No.
+
+The entries below replace those of addendum 1.
+
+## For the lead: roadmap entries (addendum 2)
+
+> Proposed status of F-1463: partial.
+
+> ADR 1599, 2026-12-26, partial: a test holds the tool list with a project at 99 200 bytes (76 tools, 97 796 bytes by calculation, after the text of the argument reason was shortened), a description at 3 200 characters (3 161) and its opening at 400 (377); a new tool of more than the 1 404 bytes left replaces or shortens something. 76 plain requests, one for each tool, are kept with their right tools and the way to run them by hand. New kinds as values of an argument are a rule in docs/mcp-tools.md.
+
+> Gap: Near tools do not name each other: 6 of 46 directions do. 22 sentences are ready in ADR 1599 and fit the limit; they change descriptions in the project golden, which is the maintainer's to allow, and 12 directions start at tools whose text is also in the default golden, which is never changed. The requests have not been run with a model, so the share right at the first call is not known, with the whole list or with tools searched for.
+
+> No follow-ups.

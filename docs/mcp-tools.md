@@ -492,7 +492,7 @@ them. A new tool therefore replaces or shortens something, or its record raises 
 - A new kind of object, view or study is a value of an argument of a tool that exists, not a new tool, unless its record gives a reason.
 - A description begins with what the tool is for, and names the tool to use instead where two are near.
 
-Whether a model finds the right tool is tried by hand, with the 75 plain requests of
+Whether a model finds the right tool is tried by hand, with the 76 plain requests of
 `crates/rcfd-mcp/tests/data/tool_choice_f1463.tsv` (`right` is the tool, `also` a second one that is as good). Open a copy of
 `example-projects/quick-start`, put each request as the first message of a new conversation, and note the first rcfd tool that is
 called; the files that a request names need not exist, since only the first call counts. Do it once with the whole list loaded and

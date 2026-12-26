@@ -74,3 +74,4 @@ id	request	right	also
 73	Put cases/old.toml into the bin.	trash_case	
 74	Bring back what I threw away last.	restore_trash	list_trash
 75	Empty the bin for good.	empty_trash	
+76	cases/pipe.toml still makes its mesh from the built-in generator. Give me a second case of it that reads the mesh from a file.	migrate_case	
