@@ -166,4 +166,4 @@ the same limit. Its result there is that of the pull request's Ubuntu job, which
 
 **What this does not show.** On Linux the Studio listens for the same event, but the system sends none when a person drags or sizes a window by its frame. So there
 the frame is not held, and Claude may move, size or close the window: the first limit of the trial, that Claude never moves what a person holds, is not kept for the
-frame on Linux. It was so before this item (ADR 1552). Camera, clock and selection do not depend on that event. The trial's page says it, and the gap of F-1423 names it.
+frame on Linux. It was so before this item: addendum 1 of ADR 1552 lists it as not proven. Camera, clock and selection do not depend on that event. The trial's page says it, and the gap of F-1423 names it.
