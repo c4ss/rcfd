@@ -19,7 +19,7 @@ pub(super) const NAME: &str = "axial_fan_sector";
 pub(super) const SECTION: &str = "provided/fan_sector";
 
 /// The family's parameters: every key of `mesh.fan` (sorted).
-pub(super) const PARAMS: [&str; 51] = [
+pub(super) const PARAMS: [&str; 56] = [
     "axial_extent",
     "c_grid_construction",
     "c_grid_grading",
@@ -43,13 +43,18 @@ pub(super) const PARAMS: [&str; 51] = [
     "n_gap",
     "n_mid",
     "n_nose",
+    "n_rear",
+    "n_shaft",
     "n_side",
     "n_span",
     "n_up",
     "nu",
     "r_hub",
     "r_tip",
+    "rear_radius",
+    "rear_z",
     "ref_speed",
+    "shaft_radius",
     "span_grading",
     "station_camber",
     "station_camber_pos",

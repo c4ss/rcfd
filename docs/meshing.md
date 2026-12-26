@@ -301,6 +301,16 @@ cells between the wall layers at 1.5 times their mean (14.8 mm here), as the C-g
 layers rises from 1.60 to 2.25; cell count, wall layers and smallest cell stay. It does not lower the angle that a strongly
 staggered blade gives an h_slit mesh: a 120 mm fan with 40 to 78 degrees of stagger stays near 80 degrees.
 
+**A hub that ends, and a diffuser (`mesh.fan.rear_z`, [ADR 1563](adr/1563-f880-registration-fan01-with-the-hub-end-and-the-diffuser-of-the-rig.md)).**
+Behind any passage of this generator, `h_slit` or `c_grid`, the faces of the outlet are drawn on along the axis with the casing
+through given points; behind the hub a block of `n_shaft` layers goes down to the shaft. The nodes and cells of the passage stay
+as they are. The hub is closed by a flat wall `hub_end`; a shaft is needed, since the block has no cells on the axis.
+FAN-01 with the rear of its rig and `offset_seam_settled` has 128 424 cells, 58.0 degrees, skewness 1.75 and aspect ratio 121, the
+first mesh of that fan within all three gates. Beside a thin shaft the skewness grows with the square of the radial cell length
+over the radius: with twice the cells across the passage it needs more `n_shaft`. **An outlet in the wake of the hub is a weak
+place**: on that mesh the flow settled only with `solver.simplec_boundary_compensation = true`, and 11 % of it came back through the
+outlet; with 0.3 m of pipe behind (without that key) the pressure rise read at the same place was 29 Pa higher.
+
 **Solver use.** `FvGeometry::new` accepts the sector (the existing rotational periodicity). The absolute-formulation `mrf`
 source is refused on it (the blade and seam faces are not surfaces of revolution; located diagnostic on `sources.<name>.zone`),
 so smoke solves use the relative-frame `rotating_frame` source (cases/axial_fan_sector). Measured: an empty passage with walls

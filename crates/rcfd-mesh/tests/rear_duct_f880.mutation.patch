@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test rear_duct_f880 g2_the_walls_lie_where_the_rig_has_them
+diff --git a/crates/rcfd-mesh/src/rear_duct.rs b/crates/rcfd-mesh/src/rear_duct.rs
+index e11f82083..318d87e0f 100644
+--- a/crates/rcfd-mesh/src/rear_duct.rs
++++ b/crates/rcfd-mesh/src/rear_duct.rs
+@@ -113,7 +113,7 @@ impl RearDuct {
+         let mut last = (0.0, p.r_shroud);
+         for &(b, r) in &self.casing {
+             if z <= b {
+-                return last.1 + (r - last.1) * ((z - last.0) / (b - last.0));
++                return p.r_shroud;
+             }
+             last = (b, r);
+         }
