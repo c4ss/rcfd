@@ -128,3 +128,29 @@ From the three printed steps the difference is about `0.046 sin(2 t)` in `F_y`: 
 **Hypothesis.** In two dimensions the Coriolis and centrifugal terms are a gradient and cannot change the velocity, so a wrong velocity means that force and pressure gradient do not cancel on the faces. The face force is `b . S` with the whole area vector, while the pressure equation of these runs has `non_orthogonal_correctors = 0`, the default: it takes the pressure gradient along the line of the cell centres only. A wall displacement skews the mesh by an angle that does not depend on the cell size, so the part left out, about `b` times that angle, stays on every grid and grows with the displacement. That is what R3 shows. In the laboratory there is no `b` and the part left out is that of a much smaller gradient. The box of T is not skewed and cannot show this.
 
 **Next run, no limits:** the three runs with 0, 1, 2 and 4 non-orthogonal correctors, at the steps 0.02 and 0.01. The hypothesis holds if the frame's run moves to the laboratory runs and these stay.
+
+## Amendment 5 (2026-12-26, after the second diagnosis run, before the corrected check)
+
+**Second diagnosis run** (51894403725, Linux). The hypothesis of amendment 4 holds for the pressure and not for the viscous part. `2 F(0.01) - F(0.02)` over `q0`, across the displacement and in phase with it:
+
+| | pressure, 0 correctors | pressure, 1 corrector | viscous, 0 | viscous, 1 |
+|---|---|---|---|---|
+| frame | -6.119 | -6.672 | -3.003 | -3.031 |
+| turning mesh | -6.370 | -6.688 | -3.498 | -3.510 |
+
+Two and four correctors give the digits of one.
+
+**The viscous part: amendment 4 blamed the wrong run.** The one-sided wall gradient, in the force (`sixdof::face_loads`, `(u_b - u_c)/dn`), takes the wall cell's centre to lie on the normal through the face centre. In a skewed wall cell it lies aside by `e`, and the difference then holds `(e/dn) du/dt` as well, `du/dt` the change of the velocity along the wall. In the frame the wall moves by one vector, `du/dt = 0`, and nothing is wrong. In the laboratory the wall turns, `du/dt = W x t`, and the error is `nu W e/dn` on every face. The Laplacian smoothing of an annulus gives `e/dn = 1.44 d sin(phi)` at the wall on every grid (the slope of `1 - ln r/ln 2`), and the sum over the circle, with the transposed part, is `2 pi 1.44 nu W d = 0.45 d`; measured 0.48. Both laboratory runs have it, which is why they agree with each other. The code is older than this item and is not changed here.
+
+So R2 and R3 failed on their set-up, twice: no non-orthogonal corrector on a skewed mesh, which the frame needs, and a reference whose wall shear is wrong on skewed wall cells. They stay as ignored records.
+
+**Corrected check.** The same flow, the same steps and limits, with one non-orthogonal corrector and a mesh motion that leaves the cells at both walls unskewed: the displacement times `s(r)`, 1 up to `r = 1.25`, 0 from `r = 1.75`, `1 - 3 x^2 + 2 x^3` between. `FlowWall::set_motion` (new, additive) puts it in place of the smoothing of the case; everything else is the participant of the case.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R4a | R2 with the corrected set-up, 64 x 16, force and torque | `<= 1e-2` | the limit of R2 | 3e-3 | 3 | solution verification |
+| R4b | the same on 128 x 32, a heavy record | `<= 5e-3` | half of R4a; second order gives a quarter | 1e-3 | 5 | solution verification |
+
+**Decision rule, added.** With R4a and R4b met the forces in the frame are those in the laboratory within the registered limit, by a check with a corrected set-up (rule 2), and the item is done. With a miss of either it is todo.
+
+**Documentation.** A case in a rotating frame whose wall moves needs `solver.non_orthogonal_correctors = 1` or more.
