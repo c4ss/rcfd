@@ -130,3 +130,11 @@ F-1053: done. Note:
 Follow-up `aerodamp-step-extrapolation`, "Measured share of the time step in the aerodynamic damping, by two runs per point", deps F-1052, F-1053:
 
 > Every limit not stated here is registered in the ADR before the run. The driver of F-1052 runs a mode at one point with N and 2 N steps per cycle and returns the impedance extrapolated to a step of zero (ADR 1265 D4) and the measured share of the step in the damping ratio, in place of the estimate tan(w dt)/2. On a mock with a set first-order error of the step both are recovered within 1e-10; on Theodorsen's section of ADR 1577, which has no such error, the share is below 1e-10 of the damping ratio and no row is marked. The stability table takes the extrapolated damping and marks a row by the measured share. Without the option every result keeps its bits.
+
+## Addendum 2 (2026-12-26): taken out, and brought back
+
+The merge of F-1053 was reverted on 2026-12-26: `ModeResult` had got the field `step_share_estimate` on main in the meantime, and the test file of this record did not compile with it. The code comes back unchanged by a revert of that revert. One line is added in `stability_table_f1053.rs`, `step_share_estimate: share / zeta_a`, the driver's own formula; the maintainer's yes to that line reached this branch through the lead. No limit changes. The closed form `common/theodorsen.rs` had stayed on main with F-1055 and is the same file.
+
+The share it gives is not read by the table. Where a row of the tests sets `zeta_a = 0` it is not a finite number, as the driver's would be.
+
+The status stays as above: **done**, no registered limit missed, if the pull request's checks are green.
