@@ -67,3 +67,21 @@ Turbulent flow, a mean angle, amplitudes above 0.5 degrees, cambered or cut-off 
 ## Open questions for the maintainer
 
 None before the work.
+
+## Amendment 1 (2026-12-26, before any registered run): the slip wall
+
+Trial runs 51926907212, 51927904101 and 51927994239 (Linux, 0.5 job hours) printed no force. N1 was run with them.
+
+- **The first slip wall of this test blew up at once in every setting that was reached** (eleven: scheme, viscosity, step, correctors, relaxation). Cause: `pressure::pressure_bc` takes a wall face for impermeable only if the implicit coefficient of its velocity is zero, which on a slip face holds only along an axis. Else the pressure drives a flux through the wall. The wall of the test now enters explicitly, with a zero coefficient; without viscosity the implicit part does nothing. Since then the flow runs, and N1 is met (1.4e-13; 3.7e-15).
+- This is the known fault of oblique slip faces (F-1333). Main has an opt-in for PISO and PIMPLE that closes them, `PimpleSettings::implicit_symmetry` (ADR 1573), which names curved patches, deforming meshes and BDF2 as not run. The lead asked for the product's `SlipWall` with it in the series, and for a control on the curved wall.
+- **The product's wall cannot carry the series, by its definition:** `SlipWall` projects the normal part of the wall's velocity out, so a wall that moves across itself passes no velocity on to the fluid; and the setting refuses the consistent correctors, which all runs here use. K3 shows the first; the second is an assertion in the code. So the series keep the wall of the test.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | B4 | the ellipse of N1 at rest in the stream, shear-free `SlipWall`, second-order upwind, Euler, 60 steps of 0.02, 20 outer iterations, consistent correctors off, component diagonal on, `implicit_symmetry` off | stops by the divergence guard | the trials | within 20 steps | - | code verification |
+| K2 | B4 | the same with the setting on; largest difference of a face force from the wall of this test, in the largest face force | runs to the end; `<= 1e-2` | one equation, two forms of the wall; second order in the lag | 1e-4 | 100 | code verification |
+| K3 | B4 | `SlipWall` with the wall velocity (0, 1, 0) on the section: normal velocity on a face over that of the wall | `<= 1e-9` | the projection | 1e-16 | 1e7 | code verification |
+
+K1 to K3 run in every pull request.
+
+Outer iterations: 40 for the cusp at `k = 0.2` and 0.5, since 20 against 40 changes the force by about 0.5 percent of its unsteady part; 20 at `k = 1` and for the base state.
