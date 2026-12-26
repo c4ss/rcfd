@@ -111,3 +111,7 @@ Whether the default of the key should change: a question for the maintainer afte
 ## Open questions
 
 None for the maintainer.
+
+## Amendment 1 (2026-12-26, after hosted run 51958935377, which made no iteration)
+
+The four runs of that job were refused before their first iteration: the case file allows no tolerance below 1e-14. The tolerances are 1e-14 in place of 1e-15. No limit is changed and nothing of a flow was seen.
