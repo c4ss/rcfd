@@ -512,7 +512,7 @@ fn k1_the_recorder_finds_where_and_when_a_run_leaves_its_range() {
     assert!(quiet.pressure.left.is_empty() && quiet.speed.left.is_empty() && quiet.met.is_none());
     assert!((quiet.swings[1500] - 0.1).abs() < 1e-4);
     // the range of cell 7 is about 0.3 Pa wide with the slow part, so 0.32 Pa more swing is out: 1.01^n = 4.2, n = 145
-    let grows = made_up(2600, 2200);
+    let grows = made_up(2750, 2200);
     let (i, cell, _) = grows.pressure.left[0];
     println!("K1 left at {i}, cell {cell}");
     assert_eq!(cell, 7);
