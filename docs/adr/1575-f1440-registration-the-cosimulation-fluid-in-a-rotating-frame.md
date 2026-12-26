@@ -154,3 +154,51 @@ So R2 and R3 failed on their set-up, twice: no non-orthogonal corrector on a ske
 **Decision rule, added.** With R4a and R4b met the forces in the frame are those in the laboratory within the registered limit, by a check with a corrected set-up (rule 2), and the item is done. With a miss of either it is todo.
 
 **Documentation.** A case in a rotating frame whose wall moves needs `solver.non_orthogonal_correctors = 1` or more.
+
+## Addendum 1: results (2026-12-26)
+
+Hosted runs, Windows and Linux: 51888789459 (all checks), 51890157508 (R3, planted faults), 51896064521 (R4 and the others again). Where the two systems differ the larger value is given.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| T1, T2 | 6.6e-13; 1.2e-12 | 1e-8 | yes |
+| T3 | 0 | 1e-12 | yes |
+| N1, N2, N3 | left out 0.52, 0.27, 1.51; doubled 0.30, 0.24, 0.39 | >= 1e-2 | yes |
+| R1 | force 2.4e-2, torque 1.9e-2 | 3e-2 | yes |
+| R2 | force 1.95e-2, torque 1.5e-3 | 1e-2 | **no** (force), set-up, amendment 5 |
+| R3a, R3b | order 0.11; force 1.80e-2 | >= 1.5; 1e-2 | **no**, the same set-up |
+| R4a | force 3.8e-3, torque 7.9e-4 | 1e-2 | yes |
+| R4b | force 1.1e-3, torque 1.8e-4 | 5e-3 | yes; the order between the two grids is 1.8 |
+| N4 | force 0.88, torque 1.98 | >= 0.3 | yes |
+| S1 | velocity 2.3e-15, pressure 8.1e-15, forces 7.6e-15 | 1e-8 | yes |
+| Z1, G1 | equal bits | equal | yes |
+| K1, I1 | every refusal by name; 0 | exact; 1e-12 | yes |
+| E1, E2 | 1.2e-13; 4.6e-3 | 1e-10; 0.05 | yes |
+| D1 | waves apart 1.4e-14 at rest, 2.2 at 2 rad/s | 1e-6; >= 1e-3 | yes |
+| Z2 | `aerodamp_points_f1052`, `aerodamp_case_f1052`, `cosim_case_f444` pass; the others and `baseline_hashes` run in the pull request | pass | see there |
+
+**Planted faults**: all seven caught on both systems. T1 caught the vibration counted twice (5.1e-2 off), the frame's terms left out of the wall gradient (9.2e-2) and counted twice in the wall flux (1.37). Coriolis and centrifugal doubled were caught in the same test by the controls N2 and N3, which then match the wrong force. I1 caught the speed written twice and the swirl with the wrong sign.
+
+**The demonstration** (annulus, not a validation), damping ratio:
+
+| Speed, wave | 40 steps | 80 steps | extrapolated | share of the step at 40, found | estimated |
+|---|---|---|---|---|---|
+| 0, either | 1.972e-2 | 1.869e-2 | 1.766e-2 | 0.105 | 0.065 |
+| 2 rad/s, one way | 9.95e-3 | 9.31e-3 | 8.67e-3 | 0.129 | 0.027 |
+| 2 rad/s, other way | 3.18e-2 | 3.06e-2 | 2.93e-2 | 0.080 | 0.080 |
+
+`step_share_estimate` counts the added mass alone and can be too low by a factor of five; the documentation says so and points to the extrapolation.
+
+**Schema.** No key, no golden entry, no schema digest and no pinned count changes. No existing test or planted fault is edited; every existing fault still applies.
+
+**Size** (agent, actual): done; 0; 0; 0; about 700000. Hosted job time about 2 hours of 8. The outcome came by a corrected check after two misses.
+
+**Decision** by the rule as amended (amendment 5): done. The rule as first registered would give partial for R2; the lead decides which holds.
+
+**Found beside the item.** The one-sided wall gradient of the force on a wall leaves out the change of velocity along the wall when the wall cell is skewed: about 1.5 % of the force on a turning, displaced cylinder in the laboratory. It concerns every wall that moves along itself on a deformed mesh.
+
+### For the lead: roadmap entries
+
+> F-1440: done. Note: "ADR 1575, 2026-12-26, a flow case with [cosim] takes one rotating_frame over the whole mesh at constant speed, and the damping driver sets it from the operating point; forces in the frame equal those in the laboratory within 0.4 % (64 x 16) and 0.11 % (128 x 32), a vibrating box in the frame has the exact force to 1e-12, and at speed 0 every bit stays; the driver extrapolates over two time steps and reports the share of the step."
+
+> Follow-up: "The wall shear of a wall that moves along itself, on skewed wall cells". Deps F-1246, F-1440. Acceptance: "Every limit not stated here is registered in the ADR before the run. The one-sided velocity gradient at a wall takes the offset of the cell centre from the face normal into account, opt-in, in the force and, where it is missing there too, in the momentum equation. Checks: a velocity linear in the position gives the exact traction on a skewed wall cell within 1e-10; check R2 of ADR 1575 with one non-orthogonal corrector and the smoothed mesh meets 1e-2; without the option every bit stays."
