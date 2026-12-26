@@ -430,7 +430,7 @@ fn trial() {
     section.flow.settings.n_outer = outers[0];
     section.flow.settings.alpha_p = var("AP", 1.0);
     section.flow.settings.consistent.enabled = var("CONS", 1.0) > 0.0;
-    section.flow.settings.central_implicit = var("CI", 0.0) > 0.0;
+    section.flow.settings.central_implicit = var("IMPL", 0.0) > 0.0;
     section.flow.settings.amg_pressure = var("AMG", 1.0) > 0.0;
     section.flow.settings.ddt_correction = var("DDT", 1.0) > 0.0;
     let rest = vec![vec3::ZERO; section.ids.len()];
