@@ -61,7 +61,7 @@ fn e2_e3() -> Vec<Row> {
     let feed =
         format!("bc_kind = \"mass_flow\"\nmass_flow_source_patch = \"xmax\"\nmass_flow_fraction = 0.3\n{SST_IN}");
     let wall = "velocity = \"fixed\"";
-    let lid = "velocity = \"fixed\"\nvelocity_value = [-3.0, 0.0, 0.0]";
+    let lid = format!("velocity = \"fixed\"\nvelocity_value = [-3.0, 0.0, 0.0]\n{SST_IN}");
     let no_return = pressure_outlet("prevent_reverse_flow = true");
     vec![
         (
@@ -86,7 +86,7 @@ fn e2_e3() -> Vec<Row> {
         ),
         (
             "E3 no reverse flow",
-            square([&inlet, &no_return, wall, lid]),
+            square([&inlet, &no_return, wall, &lid]),
             &["bc.xmax.mask"],
         ),
     ]
@@ -108,7 +108,7 @@ fn e4() -> Vec<Row> {
         ),
         (
             "E4 total backflow",
-            channel(&total, &drive, nu, &simplec(), KE),
+            channel(&total, &drive, "nu = 1e-4", &simplec(), KE),
             &["bc.inlet.pb"],
         ),
         ("E4 rotating frame", turning, &["lagged.body_cells"]),

@@ -67,3 +67,16 @@ Tests: `crates/rcfd-api/tests/continued_runs_f1436.rs`. Hosted runs only, `ubunt
 ## Not covered
 
 Files of an outflow run without a turbulence model or rheology: `boundary_field("u")` right after such a restart shows the initial velocity, as now. A user function for the viscosity reads the cells only, by the code.
+
+## Amendment 1 (2026-12-26, after the first run, before the run it describes)
+
+First run: hosted 51976424824, `ubuntu-24.04`, 8 min. Met: E1, E2, S, E3 for the mass flow and the normal backflow, E4 for the area average and the rotating frame, O for the four files compared,
+the mutation, and of B `restart_boundary_pressure_f1317` with its ignored N1 and N2 (all 0), `laminar_restart_f1317`, `turbulent_restart_f1314`, `bc_catalogue`, `lumped`. The rest is a fault of my cases or of the job, and the
+engine is unchanged:
+
+- `prevent_reverse_flow`: the case was refused, since its moving lid had no turbulence values. It gets them.
+- total backflow with `non_equilibrium`: 0 on main too, so it checks nothing (row L). It gets `nu = 1e-4`, the value of E1, for 1e-3.
+- `baseline_hashes` was not run, because the job named no package. `h1_default_o1_points_hash` of `f733_restart_second_function`, which row B does not name, failed: a hash of the optimiser
+  recorded on Windows, line 22 of `docs/investigations/f1311-linux-gate/skip-list.tsv`.
+
+Limits and decision rule are unchanged. The whole table runs again, except the existing tests that passed.
