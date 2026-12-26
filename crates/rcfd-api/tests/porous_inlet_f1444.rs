@@ -349,8 +349,8 @@ fn warned(text: &str) -> Option<f64> {
     Some(s.slow_inlet().unwrap().share)
 }
 
-/// The estimate of SV314 over the measured shortfall of the first cells, for the four algorithms.
-fn estimate_over_measured(p: f64) -> Vec<f64> {
+/// The estimate of SV314 over the measured shortfall of the first cells.
+fn estimate_over_measured(algorithms: &[&str], p: f64) -> Vec<f64> {
     let one = |a: &&str| {
         let text = channel(40.0 * p).text(a, "");
         let estimate = warned(&text).expect("W1");
@@ -366,21 +366,21 @@ fn estimate_over_measured(p: f64) -> Vec<f64> {
         );
         estimate / short
     };
-    ALGORITHMS.iter().map(one).collect()
+    algorithms.iter().map(one).collect()
 }
 
 #[test]
 fn w1_the_warning_speaks_and_its_estimate_fits() {
-    let all = [25.0, 2.5].map(estimate_over_measured);
-    assert!(all.iter().flatten().all(|r| (0.7..=1.4).contains(r)), "{all:?}");
-    // it speaks at P = 0.25 too
-    assert!(ALGORITHMS.iter().all(|a| warned(&channel(10.0).text(a, "")).is_some()));
+    let mut all = [25.0, 2.5].map(|p| estimate_over_measured(&ALGORITHMS, p)).concat();
+    all.extend(estimate_over_measured(&ALGORITHMS[1..], 0.25));
+    assert!(all.iter().all(|r| (0.7..=1.4).contains(r)), "{all:?}");
+    assert!(warned(&channel(10.0).text("simple", "")).is_some());
 }
 
 #[test]
-#[ignore = "known miss of ADR 1582 W1: at P = 0.25 the estimate is more than 1.4 times the measured shortfall"]
-fn w1_known_miss_at_a_weak_resistance() {
-    let all = estimate_over_measured(0.25);
+#[ignore = "known miss of ADR 1582 W1: with simple at P = 0.25 the estimate is 1.47 times the measured shortfall, limit 1.4"]
+fn w1_known_miss_simple_at_a_weak_resistance() {
+    let all = estimate_over_measured(&["simple"], 0.25);
     assert!(all.iter().all(|r| (0.7..=1.4).contains(r)), "{all:?}");
 }
 
