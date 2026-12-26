@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1577",
+  "item": "F-1053",
+  "base": "ec01c02faa326c0abb6a8f0bef896e0381cfe977",
+  "status": "done",
+  "note": "ADR 1577, 2026-12-26, done: rcfd_post::stability_table joins the tracks of a Campbell table (plain, whirl, cyclic index) with the results of the damping driver: one row per mode and operating point with frequency, zeta_s, zeta_a, zeta, W, k_a, w_eff and the driver's share of the time step, as CSV and JSON beside the Campbell file, whose bytes stay. The onset is interpolated between neighbouring points only: a/b within 1.4e-16, Theodorsen's onset for pitch about the leading edge within 1.3e-7 (limit 1e-6). A track with modal assurance not above 0.9 is refused with its speed. A row whose sign hangs on the time step is marked; the driver's estimate is rough and marks true instabilities at low reduced frequency too.",
+  "follow_ups": [
+    {
+      "key": "aerodamp-step-extrapolation",
+      "title": "Measured share of the time step in the aerodynamic damping, by two runs per point",
+      "deps": [
+        "F-1052",
+        "F-1053"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The driver of F-1052 runs a mode at one point with N and 2 N steps per cycle and returns the impedance extrapolated to a step of zero (ADR 1265 D4) and the measured share of the step in the damping ratio, in place of the estimate tan(w dt)/2. On a mock with a set first-order error of the step both are recovered within 1e-10; on Theodorsen's section of ADR 1577, which has no such error, the share is below 1e-10 of the damping ratio and no row is marked. The stability table takes the extrapolated damping and marks a row by the measured share. Without the option every result keeps its bits."
+    }
+  ]
+}

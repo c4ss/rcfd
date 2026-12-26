@@ -1119,6 +1119,9 @@ advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by 
 [keys."solver.pseudo_control"]
 advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by default."
 
+[keys."solver.porous_pressure_gradient"]
+see = "case-schema.md#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582"
+
 [keys."solver.pseudo_dt"]
 advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by default."
 
