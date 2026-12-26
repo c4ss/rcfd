@@ -29,9 +29,10 @@ CORE = 0.43  # swirl of the start over that of the disc
 # cavity radial, cavity axial, rim, half the tip gap, round (rotor, stator), radial cell at the disc's edge and its growth
 LEVELS = {
     "L0": (28, 8, 2, 1, 2, 3, 0.00344, 1.3),  # the small file of the tests, no level of the study
+    "LC": (35, 18, 4, 1, 3, 2, 0.00258, 1.18),
     "L1": (52, 28, 6, 2, 4, 3, 0.00172, 1.12),
     "L2": (78, 42, 9, 3, 6, 5, 0.00172 / 1.5, 1.08),
-    "L3": (117, 62, 14, 5, 9, 8, 0.00172 / 2.25, 1.0533),
+    "L3": (117, 62, 14, 5, 9, 8, 0.00172 / 2.25, 1.0533),  # with the control alone
 }
 
 
@@ -224,12 +225,12 @@ omega_initial = 10.0
         for s in ("average", "min", "max"):
             out.append(f'[reports.yplus_{p}_{s}]\ntype = "y_plus"\npatch = "{p}"\nstatistic = "{s}"\n')
     out.append('[reports.speed_max]\ntype = "maximum"\nfield = "speed"\n')
-    out.append('[solver]\nconvection = "linear_upwind"\nnon_orthogonal_correctors = 1')
+    out.append('[solver]\nconvection = "linear_upwind"')
     if args.control:
-        out.append(f'algorithm = "simplec"\nmax_iterations = {args.iterations}\ntolerance_u = 1e-6\ntolerance_p = 1e-6')
+        out.append(f'algorithm = "simplec"\nnon_orthogonal_correctors = 1\nmax_iterations = {args.iterations}\ntolerance_u = 1e-6\ntolerance_p = 1e-6')
     else:
         dt = math.radians(args.step)
-        out.append(f'algorithm = "pimple"\ntime_scheme = "bdf2"\nn_outer = 3\nn_correctors = {args.correctors}\ndt = {dt!r}\nend_time = {args.turns * 2.0 * math.pi!r}')
+        out.append(f'algorithm = "pimple"\ntime_scheme = "bdf2"\nn_outer = 1\nn_correctors = {args.correctors}\npressure_rel_tol = 1e-3\nmomentum_rel_tol = 1e-4\ndt = {dt!r}\nend_time = {args.turns * 2.0 * math.pi!r}')
     return "\n".join(out) + "\n"
 
 
@@ -278,7 +279,7 @@ def main():
     q.add_argument("--iterations", type=int, default=8000)
     q.add_argument("--step", type=float, default=0.36)
     q.add_argument("--turns", type=float, default=10.0)
-    q.add_argument("--correctors", type=int, default=2)
+    q.add_argument("--correctors", type=int, default=3)
     sub.add_parser("fig48")
     q = sub.add_parser("read")
     q.add_argument("name")

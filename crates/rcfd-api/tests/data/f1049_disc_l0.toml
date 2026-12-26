@@ -122,10 +122,11 @@ field = "speed"
 
 [solver]
 convection = "linear_upwind"
-non_orthogonal_correctors = 1
 algorithm = "pimple"
 time_scheme = "bdf2"
-n_outer = 3
-n_correctors = 2
+n_outer = 1
+n_correctors = 3
+pressure_rel_tol = 1e-3
+momentum_rel_tol = 1e-4
 dt = 0.006283185307179586
 end_time = 62.83185307179586

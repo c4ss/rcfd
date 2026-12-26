@@ -71,7 +71,7 @@ const LISTED: &str = "resting_walls = [\"zmax\"]\n";
 fn w1_a_turning_and_a_resting_plane_in_the_rotor_block() {
     let mut ok = true;
     for scheme in ["euler", "bdf2"] {
-        let e = swirl_error(&run(&gap(scheme, LISTED, WALL), 120));
+        let e = swirl_error(&run(&gap(scheme, LISTED, WALL), 80));
         println!("W1 {scheme}: largest error of the swirl {e:.3e} (limit 1e-3)");
         ok &= e <= 1e-3;
     }
@@ -80,7 +80,7 @@ fn w1_a_turning_and_a_resting_plane_in_the_rotor_block() {
 
 #[test]
 fn w3_without_the_key_the_fluid_turns_as_a_body() {
-    let e = swirl_error(&run(&gap("euler", "", WALL), 120));
+    let e = swirl_error(&run(&gap("euler", "", WALL), 80));
     println!("W3: largest error of the swirl {e:.3e} (at least 0.5)");
     assert!(e >= 0.5);
 }
