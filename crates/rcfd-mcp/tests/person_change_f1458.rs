@@ -260,7 +260,7 @@ fn g2_no_way_replaces_a_change_the_client_has_not_read() {
     // 9: tools that replace a whole file and take no hash
     let c = ready("nine", json!({"mesh.nx": 20}));
     let before = text(&dir, &c);
-    let variant = json!({"path": c, "base_path": "cases/one.toml", "overrides": {}, "overwrite": true});
+    let variant = json!({"path": c, "base": "cases/one.toml", "overrides": {}, "overwrite": true});
     stays("9 variant", &c, &before, &call(&s, "design_create_variant", variant));
     let ledger = json!({"ledger": "designs/ledger.jsonl", "out": c});
     stays("9 ledger", &c, &before, &call(&s, "design_ledger_export", ledger));
