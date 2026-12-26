@@ -11,6 +11,12 @@
 //! CLI twins of the MCP project tools `open_window`, `change_scene`, `close_window` and `list_windows`, and the person's
 //! pin, which is no tool. `rcfd project window-probe|sample <dir> ...` (ADR 1543 D2, D3, F-1422): the twins of
 //! `place_probe` and `sample_field`.
+//!
+//! `rcfd project migrate-case <dir> <case> [--name <name>] [--reason <text>]` (ADR 1555 D1, F-1102): the CLI twin of
+//! `migrate_case`.
+//!
+//! `rcfd project budget|requests|release|refuse|estimate <dir> ...` (ADR 1596, F-1458): the person's side of the requests
+//! that a client's call makes. `release`, `refuse` and a new budget need a terminal; no tool does the same.
 
 use crate::{usage_error, FAIL, OK};
 use std::path::Path;
@@ -25,8 +31,10 @@ pub(crate) fn cmd_project(args: &[String]) -> u8 {
             c @ ("window-open" | "window-change" | "window-close" | "window-list" | "window-pin" | "window-probe"
             | "sample" | "window-seek" | "window-play" | "window-control" | "window-answer"),
         ) => cmd_window(c, &args[1..]),
+        Some("migrate-case") => cmd_migrate(&args[1..]),
+        Some(c @ ("budget" | "requests" | "release" | "refuse" | "estimate")) => cmd_person(c, &args[1..]),
         Some(other) => usage_error(&format!(
-            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample; see rcfd --help)"
+            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample|migrate-case; see rcfd --help)"
         )),
         None => usage_error("project needs a command: project init <dir> [--name <name>], project hash <path>"),
     }
@@ -411,6 +419,216 @@ fn cmd_window(cmd: &str, args: &[String]) -> u8 {
         _ => ws.list_windows(&a),
     };
     match r {
+        Ok(v) => {
+            println!("{v}");
+            OK
+        }
+        Err(e) if e.code == -32602 => usage_error(&format!("{dir}: {}", e.message)),
+        Err(e) => {
+            eprintln!("{}", json!({"code": e.code, "message": e.message, "data": e.data}));
+            FAIL
+        }
+    }
+}
+
+/// The usage of the person's commands.
+const PERSON_USAGE: &str = "project budget <dir> [--run <time>] [--day <time>] [--off]; project requests <dir>; project release <dir> <n>; project refuse <dir> <n>; project estimate <dir> <case> [--set path=value]... [--threads <n>]";
+
+/// Show `what` and read the answer from the terminal; whether it is `word`. An error without a terminal on both sides.
+fn asked_in_a_terminal(what: &str, word: &str) -> Result<bool, String> {
+    use std::io::{stdin, stdout, IsTerminal, Write};
+    if !stdin().is_terminal() || !stdout().is_terminal() {
+        return Err("this command is the person's and runs only in a terminal; nothing was changed".into());
+    }
+    print!("{what}\nType {word} to confirm: ");
+    let _ = stdout().flush();
+    let mut line = String::new();
+    stdin().read_line(&mut line).map_err(|e| format!("terminal: {e}"))?;
+    Ok(line.trim() == word)
+}
+
+/// `project budget|requests|release|refuse|estimate`: exit 0; a refusal exit 1; a usage error exit 2.
+fn cmd_person(cmd: &str, args: &[String]) -> u8 {
+    use rcfd_workspace::journal::{Actor, Origin};
+    use rcfd_workspace::person::{self, say_time, Budget};
+    let usage = |m: String| usage_error(&format!("{m} ({PERSON_USAGE})"));
+    let allowed: &[&str] = match cmd {
+        "budget" => &["--run", "--day", "--off"],
+        "estimate" => &["--set", "--threads"],
+        _ => &[],
+    };
+    let mut pos: Vec<&str> = Vec::new();
+    let (mut run_s, mut day_s, mut off) = (None, None, false);
+    let (mut set, mut threads) = (Vec::new(), 1usize);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if !a.starts_with("--") {
+            pos.push(a);
+            continue;
+        }
+        if !allowed.contains(&a.as_str()) {
+            return usage(format!("unknown option '{a}' for project {cmd}"));
+        }
+        if a == "--off" {
+            off = true;
+            continue;
+        }
+        let Some(v) = it.next() else {
+            return usage(format!("{a} needs a value"));
+        };
+        match a.as_str() {
+            "--set" if v.contains('=') => set.push(v.clone()),
+            "--set" => return usage(format!("--set: '{v}' is not path=value")),
+            "--threads" => match v.parse().ok().filter(|n| *n > 0) {
+                Some(n) => threads = n,
+                None => return usage(format!("--threads needs a whole number above 0, not '{v}'")),
+            },
+            _ => {
+                let Some(t) = person::parse_time(v) else {
+                    return usage(format!("{a} needs a time such as 90s, 30min, 1h or 2d, not '{v}'"));
+                };
+                *(if a == "--run" { &mut run_s } else { &mut day_s }) = Some(t);
+            }
+        }
+    }
+    let want = if matches!(cmd, "budget" | "requests") { 1 } else { 2 };
+    if pos.len() != want || (off && (run_s.is_some() || day_s.is_some())) {
+        return usage(format!("project {cmd}: wrong arguments"));
+    }
+    let actor = Actor::this_process(CLI);
+    let ws = match rcfd_workspace::Workspace::open(Path::new(pos[0])) {
+        Ok(w) => w.with_actor(actor.clone()),
+        Err(e) => {
+            eprintln!("error: {e}");
+            return FAIL;
+        }
+    };
+    let root = ws.root();
+    let origin = Origin::new(cmd, Some(actor), None);
+    let failed = |m: String| {
+        eprintln!("error: {m}");
+        FAIL
+    };
+    let say_budget = |b: Budget| {
+        let one = |t: Option<f64>| t.map_or("no limit".to_string(), say_time);
+        format!("one run {}, one day {}", one(b.run_s), one(b.day_s))
+    };
+    match cmd {
+        "budget" if off || run_s.is_some() || day_s.is_some() => {
+            let new = (!off).then_some(Budget { run_s, day_s });
+            let what = match new {
+                Some(b) => format!("The budget of {} becomes: {}.", root.display(), say_budget(b)),
+                None => format!(
+                    "{} has no budget any more; runs start without a question.",
+                    root.display()
+                ),
+            };
+            match asked_in_a_terminal(&what, "yes") {
+                Err(m) => failed(m),
+                Ok(false) => failed("not confirmed; nothing was changed".into()),
+                Ok(true) => match person::set_budget(root, new, &origin) {
+                    Ok(()) => OK,
+                    Err(e) => failed(e.message),
+                },
+            }
+        }
+        "budget" => {
+            match person::budget(root) {
+                Some(b) => println!(
+                    "budget: {}; used in the last 24 hours: {}",
+                    say_budget(b),
+                    say_time(person::used_today(root))
+                ),
+                None => println!("no budget; set one with {}", person::HOW_TO_SET),
+            }
+            OK
+        }
+        "requests" => {
+            let open: Vec<_> = person::requests(root)
+                .into_iter()
+                .filter(|r| r.state == "open")
+                .collect();
+            if open.is_empty() {
+                println!("nothing is open; the budget is set with {}", person::HOW_TO_SET);
+            }
+            for r in open {
+                let who = r.client.as_deref().unwrap_or("a client without a name");
+                println!("{}  {}  {who}: {}", r.n, r.asked, r.sentence);
+            }
+            OK
+        }
+        "estimate" => match ws.estimate_case(pos[1], set, threads) {
+            Ok(e) => {
+                println!("{}", e.to_json());
+                OK
+            }
+            Err(e) => failed(e.message),
+        },
+        _ => {
+            let Ok(n) = pos[1].parse::<u64>() else {
+                return usage(format!("project {cmd} needs the number of a request, not '{}'", pos[1]));
+            };
+            let r = match person::open_request(root, n) {
+                Ok(r) => r,
+                Err(e) => return failed(e.message),
+            };
+            let verb = if cmd == "release" { "Release" } else { "Refuse" };
+            match asked_in_a_terminal(&format!("{verb} request {n}: {}", r.sentence), &n.to_string()) {
+                Err(m) => failed(m),
+                Ok(false) => failed("not confirmed; the request stays open".into()),
+                Ok(true) => {
+                    let done = match cmd {
+                        "release" => person::release(root, n, &origin),
+                        _ => person::refuse(root, n, &origin),
+                    };
+                    match done {
+                        Ok(_) => OK,
+                        Err(e) => failed(e.message),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The usage of `project migrate-case`.
+const MIGRATE_USAGE: &str = "project migrate-case <dir> <case> [--name <name>] [--reason <text>]";
+
+/// `project migrate-case`: the workspace method's result as one JSON line (exit 0); a refusal as `{code, message, data}` on
+/// stderr (exit 1); a usage error exit 2.
+fn cmd_migrate(args: &[String]) -> u8 {
+    use serde_json::{json, Map, Value};
+    let mut pos: Vec<&str> = Vec::new();
+    let mut a = Map::new();
+    let mut it = args.iter();
+    while let Some(x) = it.next() {
+        match x.strip_prefix("--") {
+            None => pos.push(x),
+            Some(key @ ("name" | "reason")) => {
+                let Some(v) = it.next() else {
+                    return usage_error(&format!("{x} needs a value"));
+                };
+                if a.insert(key.into(), json!(v)).is_some() {
+                    return usage_error(&format!("{x} given twice"));
+                }
+            }
+            Some(_) => return usage_error(&format!("unknown option '{x}' ({MIGRATE_USAGE})")),
+        }
+    }
+    let [dir, case] = pos[..] else {
+        return usage_error(&format!(
+            "project migrate-case takes a folder and a case ({MIGRATE_USAGE})"
+        ));
+    };
+    a.insert("case".into(), json!(case));
+    let ws = match rcfd_workspace::Workspace::open(Path::new(dir)) {
+        Ok(w) => w.with_actor(rcfd_workspace::journal::Actor::this_process(CLI)),
+        Err(e) => {
+            eprintln!("error: {e}");
+            return FAIL;
+        }
+    };
+    match ws.migrate_case(&Value::Object(a)) {
         Ok(v) => {
             println!("{v}");
             OK

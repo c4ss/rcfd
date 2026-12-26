@@ -144,6 +144,7 @@ option is listed under its command.
 - `list_windows`
 - `list_workflow_tasks`
 - `load_mesh`
+- `migrate_case`
 - `new_case`
 - `open_window`
 - `pause_run`
@@ -204,9 +205,15 @@ option is listed under its command.
 - `rcfd partition`
 - `rcfd post`
 - `rcfd post derive`
+- `rcfd project budget`
 - `rcfd project empty-trash`
+- `rcfd project estimate`
 - `rcfd project hash`
 - `rcfd project init`
+- `rcfd project migrate-case`
+- `rcfd project refuse`
+- `rcfd project release`
+- `rcfd project requests`
 - `rcfd project restore`
 - `rcfd project sample`
 - `rcfd project trash`
@@ -275,8 +282,11 @@ The commands with options:
 - `rcfd partition`
 - `rcfd post`
 - `rcfd post derive`
+- `rcfd project budget`
 - `rcfd project empty-trash`
+- `rcfd project estimate`
 - `rcfd project init`
+- `rcfd project migrate-case`
 - `rcfd project restore`
 - `rcfd project sample`
 - `rcfd project trash`

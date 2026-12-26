@@ -199,6 +199,8 @@ COMMANDS:
     project empty-trash <dir> [--token <token>]... [--older-than-days <n>] [--reason <text>]
                                remove trashed items for good
     project hash <path>        the fnv64 hash of a mesh file or OpenFOAM mesh folder, as run.json mesh_hash (JSON)
+    project migrate-case <dir> <case> [--name <name>] [--reason <text>]
+                               a new case on a built mesh file from a case with a mesh generator, comments kept (JSON)
     project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]
                                open, bring back or reuse a named Studio window with one scene (JSON)
     project window-change <dir> <window> (--object <name> (--set <json|file> | --remove) | --camera <json|file> | --place <place>)
@@ -223,6 +225,17 @@ COMMANDS:
     project window-answer <dir> <id> (--seen | --back) [--reason <text>]
                                the person's answer to an entry of window-list that a request gave a control back: read,
                                or the control is theirs again, as they had it (JSON)
+    project budget <dir> [--run <time>] [--day <time>] [--off]
+                               show the project's budget of computing time, for one run and for the last 24
+                               hours, or set it in a terminal (90s, 30min, 1h, 2d); a client's run above it
+                               waits for a release
+    project requests <dir>     what waits for your release, each with its number
+    project release <dir> <n>  let request n through, once, within a day; asks for the number again. It holds for
+                               the tools of the project, not for a shell. A client with a shell or file tools can
+                               edit .rcfd or imitate a terminal.
+    project refuse <dir> <n>   say no to request n
+    project estimate <dir> <case> [--set path=value]... [--threads <n>]
+                               cells, steps, time and disk of a run, from an earlier run or a short trial (JSON)
     version [--json]           the version; --json: {name, version, git_rev, profile, target}
 
 OPTIONS:

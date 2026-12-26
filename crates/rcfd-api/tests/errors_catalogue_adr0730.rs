@@ -216,7 +216,7 @@ fn t8_catalogue_agrees_with_the_docs_tables() {
     );
 
     let mcp = std::fs::read_to_string(docs.join("mcp-tools.md")).unwrap();
-    for c in [1100, 1200, 1201, 1202] {
+    for c in [1100, 1200, 1201, 1202, 1210] {
         assert!(mcp.contains(&c.to_string()), "docs/mcp-tools.md names {c}");
     }
     let workspace: BTreeSet<i64> = CATALOGUE
@@ -224,7 +224,7 @@ fn t8_catalogue_agrees_with_the_docs_tables() {
         .filter(|e| e.surface == Surface::Workspace)
         .map(|e| e.code)
         .collect();
-    assert_eq!(workspace, BTreeSet::from([1200, 1201, 1202]));
+    assert_eq!(workspace, BTreeSet::from([1200, 1201, 1202, 1210]));
 
     let run = std::fs::read_to_string(docs.join("run-control.md")).unwrap();
     let exits = run.split("### Exit codes").nth(1).unwrap();

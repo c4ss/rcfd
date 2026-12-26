@@ -366,6 +366,11 @@ impl Client {
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
     }
 
+    /// The solver beside the runner that the runs of this client use.
+    pub fn solver(&self) -> PathBuf {
+        sibling_of(&self.runner_exe, "rcfd")
+    }
+
     /// [`Client::submit_tagged`] with the run's launch settings (ADR 0200 S2): `continue_from` must be the id of a run
     /// folder of this project and `max_steps` at least 1, else nothing is written. Without launch settings the run is the
     /// one `submit_tagged` makes.
