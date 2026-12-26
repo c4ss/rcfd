@@ -14,3 +14,13 @@ part is reported; in a draft pull request with green hosted checks.
    goldens and tests stay. Whatever would change them: stop and send the lines to the lead.
 4. Six of the cases can later serve the maintainer's trial: mark which, and do not put their answer into a file read during the trial.
 5. Hosted jobs only when fewer than about 15 wait, 2 at a time, `ubuntu-24.04`; small cases.
+
+## Reading list
+
+- AGENTS.md 1851
+- docs/process/agent-rules.md 15042
+- docs/solid-case-file.md 72793
+
+Size (lead): not given; not given; not given; not given; 89686
+
+(The list and the sum were added by the agent, after the runs; the lead's text named only the rules.)

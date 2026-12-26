@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1597",
+  "item": "F-1460",
+  "base": "15a127895dbe5d557ba23480fe5878f489bb9450",
+  "status": "partial",
+  "note": "ADR 1597, 2026-12-26, partial: 22 pairs of a wrong set-up and its right counterpart, 4 on a fan and 4 on solids, run through validate_case, the start and the end of the run. As the engine was it named 5 of the 13 worked on and 1 of the 9 held back, the run that stopped too early. Three warnings came from the worked-on part: SV315 (more flows in than out and no outlet), SV317 (fan blades that turn backwards), SD103 (a material stiffer for its density than any solid). It is then 8 of 13, and still 1 of 9: the warnings do not reach beyond the mistakes they were written for.",
+  "gap": "Every clause is shown, but one right case, a steel beam asked for three modes, ended with an error of the eigenvalue solver until four modes and residual_test = \"backward\" were set. Silent: 5 of 13 and 7 of 9, among them steel with a modulus in MPa (a 2 m beam bends 1400 m), Reynolds number 67000 without a turbulence model, a reversed inlet. SV316 for an oblique symmetry plane waits, since it would move two recorded digests of rotor_walls_f1250.rs.",
+  "follow_ups": [
+    {
+      "title": "Name the wrong set-ups that stay silent, measured on a new held-back set",
+      "deps": [
+        "F-1460"
+      ],
+      "key": "wrong-setups-second-round",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Of the mistakes that ADR 1597 found silent at least five are named by a warning, among them a linear static solution whose displacement is larger than the model, a laminar run at a turbulent Reynolds number, and a first cell outside the range of the turbulence model. No right counterpart of ADR 1597 and no shipped case gets a new warning. A new set of at least nine pairs, with mistakes written down before the warnings are designed and by an author who does not design them, is held back; the share named on it is reported beside the 1 of 9 of ADR 1597."
+    },
+    {
+      "title": "A modal analysis of a sound beam ends without an error at the default settings",
+      "deps": [
+        "F-1460"
+      ],
+      "key": "modal-default-tolerance",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The beam of ADR 1597 (2 m, 0.1 m square, 40 x 2 x 2 Hex8, held at one end) asked for three modes at the default settings gives its frequencies within 1e-8 of those with four modes and residual_test = \"backward\", or the message names the setting to change. The cause, the last of an equal pair of modes left out or rounding, is shown by a control. Results of cases that converge today keep their bits."
+    }
+  ]
+}

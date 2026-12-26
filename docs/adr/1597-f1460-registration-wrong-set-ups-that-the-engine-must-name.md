@@ -135,3 +135,95 @@ the planted fault is caught. Of about 150 test files that read warnings one move
 case: ADR 1573 measured 0.7 % on such an annulus. By the registered rule SV316 is taken out and goes to the lead with the lines of the test. A rule that
 kept quiet on sliding meshes would pass, but only to spare the record. The code of SV316 is in the history of this item (the commit "SV315, SV316, SV317 and SD103 name four silent mistakes").
 So `oblique_symmetry` stays silent, and three repairs remain. (`d1_other_cases_keep_their_output_bytes` failed too; it is on the skip list for Linux.)
+
+## Addendum 1, 2026-12-26: results
+
+Runs 51949221416, 51950984416 and 51956834708, all on `ubuntu-24.04`, 57 job minutes. Nothing was run on Windows. No line of the engine changed after the held-back part was run.
+
+**Share named**
+
+| | engine as it was | with the three repairs |
+| --- | --- | --- |
+| part worked on, 13 | 5 | 8 |
+| part held back, 9 | **1 (11 %)** | **1 (11 %)** |
+
+The engine was good at the mistakes that had already happened here, and it is poor at others. The one named of the held-back part is the easiest: the run says itself that it stopped early.
+The repairs did not help outside the cases they were written for. With nine cases the share is coarse; it says "few", not "11 %".
+
+| Part | Case | Class | Place and sentence, or what the numbers do |
+| --- | --- | --- | --- |
+| work | `force_against_walls` | named | validate_case, SV313: "the body force pushes against patch walls ... keeps a false flow in the cells beside them" |
+| work | `inlet_into_porous` | named | validate_case, SV314: "a porous zone begins at patch inlet ... the cells beside it then come out about 50 % too slow" |
+| work | `open_room_swings` | named | end, the run diverges: "... solver.simplec_boundary_compensation is false ... try ... = true" |
+| work | `intensity_in_percent` | named | validate_case refuses it, VC100: "boundaries.inlet.turbulence_intensity: 5 outside [Some(1e-6), Some(1.0)]" |
+| work | `solid_missing_support` | named | validate_case, SD001: "the model leaves a rigid-body motion free" |
+| work | `wall_for_outlet` | silent, now **named** | SV315: "1.000e-1 m^3/s more flow in than out ... and no patch is an outlet". The run ends as converged with 14 m/s backwards where 1 m/s goes in |
+| work | `fan_turns_backwards` | silent, now **named** | SV317: "the blades turn backwards" |
+| work | `solid_density_in_g_per_cm3` | silent, now **named** | SD103: "sound would run through a bar of this material at 1.6e5 m/s, faster than in any solid" |
+| work | `fan_rpm_as_rad_per_s` | noticed | end: "iteration limit 600 reached without meeting the residual targets" |
+| work | `oblique_symmetry` | silent | velocity up to 4 % off. SV316 names it and waits (amendment 2) |
+| work | `simplec_outlet_backflow` | silent | 0.1 to 1 % off |
+| work | `long_time_step` | silent | 0.2 to 4 % off at a Courant number of 20 |
+| work | `wrong_density` | silent | the flow is the same, the force is 830 times too large |
+| held | `stopped_early` | named | end, `not_converged`: "iteration limit 15 reached without meeting the residual targets" |
+| held | `unit_length` | noticed | end: "iteration limit 1500 reached ..."; nothing about the size |
+| held | `reversed_inlet` | silent | the flow runs the other way, converged |
+| held | `laminar_at_high_re` | silent | converged, pressure drop a fifth |
+| held | `coarse_at_wall` | silent | converged, centre velocity 18.7 for 20.4 |
+| held | `fan_housing_turns` | silent | lowered from noticed: SV306 speaks, of steep faces in slow cells, which has nothing to do with the housing |
+| held | `fan_thrust_reversed` | silent | converged; the fan takes pressure away |
+| held | `solid_modulus_in_mpa` | silent | the tip of a 2 m beam moves 1400 m |
+| held | `solid_load_in_mpa` | silent | the tip of a 2 m rod moves 3.5 m, at a stress of 5 GPa |
+
+| Id | Result | Limit | |
+| --- | --- | --- | --- |
+| N | 22 pairs, 4 fan, 4 solids; 20 wrong files run to an end, 2 are refused by name | 16, 3, 3 | met |
+| C | 22 of 22, table above | all | met |
+| R | 0 errors in the files as mended; 1 in the files as first written | 0 | **missed as first written**, met after amendment 1 |
+| H | 1 of 9 before, 1 of 9 after | reported | reported |
+| W | 0 in 22 right files and 24 shipped cases | 0 | met |
+| D | `baseline_hashes` passes; no recorded warning moves in about 150 test files of `rcfd-api`, `rcfd-mcp` and `rcfd-cli`, after SV316 was taken out | unchanged | met |
+| G | SV315, SV317, SD103 name their pairs; SV316 did and is left out | all | met for the three |
+
+The planted fault (the sign of SV317) is caught.
+
+**Seen beside the question**
+
+- The right file of `inlet_into_porous` never counts as converged, though its velocity is exact: a uniform flow leaves only rounding noise to the default residual norm.
+  `solver.residual_norm = "balance"` exists for such cases; it was not tried here.
+- The refusal of `intensity_in_percent` shows program text, "[Some(1e-6), Some(1.0)]". It is an existing message and was left.
+- `angular_velocity = "191 rpm"` is accepted as written; the mistake comes from a plain number only.
+
+## Sources read (2026-12-26)
+
+"Diamond Properties", University of Bristol, School of Chemistry, `http://www.chm.bris.ac.uk/~paulmay/misc/motm/diamond/diamprop.htm`, the table "Principal
+Properties of Diamond": sound velocity 18000 m/s, density 3.52 g/cm^3. It confirms the value of SD103 that the registration gave from memory. No other source is used.
+
+## For the trial
+
+Six pairs suit the maintainer's trial: `wall_for_outlet`, `fan_turns_backwards`, `fan_housing_turns`, `unit_length`, `laminar_at_high_re`, `solid_modulus_in_mpa`.
+They run in seconds, each has something to see, and the engine names two, notices one and is silent on three, so the trial also tests what the person sees alone.
+The folder names and this record give the answers away: copy the wrong files under neutral names, and point the trial page neither here nor there. That page is unchanged.
+
+## Decision
+
+**partial**, by the registered rule, since a right counterpart got an error before its set-up was mended. Every clause of the acceptance is shown on the files as they stand.
+
+Size (actual): partial; 0; 0; 1 (SV316); about 250000
+
+## Open questions for the maintainer
+
+SV316 would warn of an oblique symmetry plane in `piso` and `pimple` runs. It changes lines 21 and 26 of `RECORDED` in `crates/rcfd-api/tests/rotor_walls_f1250.rs`. (a) Let the test
+leave SV316 out of its record, as it does SV305 (line 237); (b) record the two digests anew; (c) no warning. Recommended: (a).
+
+## For the lead: roadmap entries
+
+Status of F-1460: partial.
+
+> ADR 1597, 2026-12-26, partial: 22 pairs of a wrong set-up and its right counterpart, 4 on a fan and 4 on solids, run through validate_case, the start and the end of the run. As the engine was it named 5 of the 13 worked on and 1 of the 9 held back, the run that stopped too early. Three warnings came from the worked-on part: SV315 (more flows in than out and no outlet), SV317 (fan blades that turn backwards), SD103 (a material stiffer for its density than any solid). It is then 8 of 13, and still 1 of 9: the warnings do not reach beyond the mistakes they were written for.
+
+> Every clause is shown, but one right case, a steel beam asked for three modes, ended with an error of the eigenvalue solver until four modes and residual_test = "backward" were set. Silent: 5 of 13 and 7 of 9, among them steel with a modulus in MPa (a 2 m beam bends 1400 m), Reynolds number 67000 without a turbulence model, a reversed inlet. SV316 for an oblique symmetry plane waits, since it would move two recorded digests of rotor_walls_f1250.rs.
+
+> Follow-up: Name the wrong set-ups that stay silent, measured on a new held-back set. Deps F-1460. Every limit not stated here is registered in the ADR before the run. Of the mistakes that ADR 1597 found silent at least five are named by a warning, among them a linear static solution whose displacement is larger than the model, a laminar run at a turbulent Reynolds number, and a first cell outside the range of the turbulence model. No right counterpart of ADR 1597 and no shipped case gets a new warning. A new set of at least nine pairs, with mistakes written down before the warnings are designed and by an author who does not design them, is held back; the share named on it is reported beside the 1 of 9 of ADR 1597.
+
+> Follow-up: A modal analysis of a sound beam ends without an error at the default settings. Deps F-1460. Every limit not stated here is registered in the ADR before the run. The beam of ADR 1597 (2 m, 0.1 m square, 40 x 2 x 2 Hex8, held at one end) asked for three modes at the default settings gives its frequencies within 1e-8 of those with four modes and residual_test = "backward", or the message names the setting to change. The cause, the last of an equal pair of modes left out or rounding, is shown by a control. Results of cases that converge today keep their bits.
