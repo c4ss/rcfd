@@ -821,21 +821,7 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
           <dt>Read at hash</dt>
           <dd data-words="data">{b.hash}</dd>
         </dl>
-        {pending.count > 0 && (
-          <div className="ce-pending" data-words="exception">
-            <p>
-              {plural(pending.count, 'change', 'changes')} since {b.savedAt ? 'the last save' : 'the file was opened'}; a save writes{' '}
-              {plural(pending.paths.length, 'setting', 'settings')}:
-            </p>
-            <ul aria-label="Settings a save writes">
-              {pending.paths.slice(0, LISTED_KEYS).map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-              {pending.paths.length > LISTED_KEYS && <li>and {pending.paths.length - LISTED_KEYS} more</li>}
-            </ul>
-            {pending.removals.length > 0 && <p className="st-small">Removed: {pending.removals.join(', ')}.</p>}
-          </div>
-        )}
+        {/* above the list, which grows when a press on Save commits a typed value: the button stays under the pointer (ADR 1603) */}
         <div className="ce-row">
           <Button
             variant="primary"
@@ -852,6 +838,21 @@ function CasePanel({ status, refresh, settingsEpoch }: { status: CaseStatus; ref
             {saveReason ?? (pending.count === 0 ? 'Nothing to save. Ctrl+S saves.' : 'Ctrl+S saves.')}
           </span>
         </div>
+        {pending.count > 0 && (
+          <div className="ce-pending" data-words="exception">
+            <p>
+              {plural(pending.count, 'change', 'changes')} since {b.savedAt ? 'the last save' : 'the file was opened'}; a save writes{' '}
+              {plural(pending.paths.length, 'setting', 'settings')}:
+            </p>
+            <ul aria-label="Settings a save writes">
+              {pending.paths.slice(0, LISTED_KEYS).map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+              {pending.paths.length > LISTED_KEYS && <li>and {pending.paths.length - LISTED_KEYS} more</li>}
+            </ul>
+            {pending.removals.length > 0 && <p className="st-small">Removed: {pending.removals.join(', ')}.</p>}
+          </div>
+        )}
         {outside && (
           <div className="ce-notice" role="status" data-words="exception">
             <h3 className="ce-notice-title">
