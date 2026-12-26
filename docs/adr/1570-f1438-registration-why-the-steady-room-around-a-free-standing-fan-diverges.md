@@ -176,3 +176,7 @@ By the table the result is **program**: `R-comp` holds, and is quiet. P3 is righ
 If one of the six boxes does so, it is the small case of L4; the smallest one, then the more viscous one, is taken. If none does, L4 is counted as missed and the box is only called a relative. *Holds, not quiet* counts for the box if the fastest air of the last 200 iterations stays below 3 m/s (the jet has 1 m/s, the box 1.4 with `simple`): the flow of a jet in an open box moves by itself.
 
 **The repair.** The key exists and is opt-in: `solver.simplec_boundary_compensation` (ADR 0102, F-248). No solver code is changed by this item. A test with the small case goes into the suite, the pages that speak of this room are corrected, and a notice during the run is proposed, not made.
+
+## Amendment 3 (2026-12-26, before the run named here)
+
+K2 asks for the iteration at which `R-A` stops, and the rule that ends a run 200 iterations after its swing passes 5 Pa cut it at 3540: the registration contradicts itself. `R-A` is made once more without that cut (`F1438_WHOLE`), 0.5 job hours. Limits unchanged. It also says whether the guard of the program stops the run before 180 m/s, and with which words.

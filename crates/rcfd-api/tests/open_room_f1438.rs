@@ -3,7 +3,8 @@
 //! when a run leaves its range, and the rule that says whether a run grows. The flow runs are one ignored test, `run_open_room`,
 //! chosen by the environment: `F1438_RUN` (`room1`, `room2` for the room on a mesh coarser by that factor, `box`, `box20` with its cells a side, `boxstatic`,
 //! with changes after `+`, see [`change`]), `F1438_CASE` (the case of the room, JSON), `F1438_START` (restart file, may be
-//! missing), `F1438_OUT` (folder), `F1438_MOST` (iterations).
+//! missing), `F1438_OUT` (folder), `F1438_MOST` (iterations),
+//! `F1438_WHOLE` (a growing run goes on until it breaks).
 
 use rcfd_api::case::Case;
 use rcfd_api::pressure_mode::Judge;
@@ -452,7 +453,7 @@ fn run(name: &str, case: &Value, start: Option<&Path>, out: &Path, most: usize) 
             stop = Some(guard.unwrap_or_else(|| format!("stopped by the rule, speed {speed:.1}")));
             break;
         }
-        if after.is_none() && rec.met.is_some() && sp.rms > 5.0 {
+        if after.is_none() && rec.met.is_some() && sp.rms > 5.0 && std::env::var("F1438_WHOLE").is_err() {
             after = Some(i);
             limit = limit.min(i + 200);
         }
