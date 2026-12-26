@@ -176,3 +176,11 @@ Hosted run 51848144193. G2, G3, G4, G6, G7 and the three mutations are as regist
 Hosted run 51850376593 ended before its flow runs: G5 stopped because the generator refuses the small default passage with `offset_seam` ("cell (2, 4) of block C is folded"). That is the known refusal of these constructions on a coarse mesh and lies in the set-up of the test, not in the duct. The other three passages are equal, MU3 is caught by its assertion on the count (`g5` line 286), and **B-M1y now meets the gates: 253464 cells, 58.13 degrees, skewness 0.699, aspect ratio 171.3**.
 
 **Amendment 3**: G5 takes for `offset_seam` the small fan of ADR 1412, on whose counts that construction is known to be built. `offset_seam_settled` is covered by the whole count of B-M1, which is in the suite too.
+
+## Amendment 4 (2026-12-26, before the repeated run; A-M1, A-M2 and B-M1 had ended, B-M2 had not)
+
+In hosted run 51851174439 **B-M1y blew up in its start with `upwind`**, at iteration 549. The pressure rise jumped between about 50 and 160 Pa from one iteration to the next, and the residuals stood at 0.05 from the beginning. That is the pressure mode with a period of two iterations which `docs/case-schema.md` describes for SIMPLEC on inclined faces (ADR 0084); its listed remedy is a smaller `solver.alpha_p`, 0.5 up to 70 degrees. This mesh has 58.
+
+- **B-M1y is run once more with `alpha_p` 0.5**, start and run. The factor changes the way to a steady state and not the state. The run that blew up stays recorded, and nothing else changes.
+- If it blows up again, E1 has no value from M1y and counts as missed.
+- **B-M1 did not settle**: the pressure rise swings by 5.3 Pa over its last 1000 iterations against the 0.63 allowed, the torque by 0.04 %. S1 stays as it is, so the rule already says "partial". The range over the iterations 2001 to 6000 is stated beside the registered window for every run of the rig that does not settle.
