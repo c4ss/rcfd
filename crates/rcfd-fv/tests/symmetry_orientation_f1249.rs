@@ -1,5 +1,5 @@
 //! F-1249 (ADR 1573) in the library: `PimpleSettings::implicit_symmetry`. Two flows with an exact answer between symmetry planes,
-//! upright and turned (E1, E2, NE), and the quarter of a duct with two planes, turned (B, BF, BP, BL).
+//! upright and turned (E1, E2, NE), and the quarter of a duct with two planes, turned (B, BF, NB, BP, BL2).
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Profile, SlipLaw, SlipWall};
@@ -176,15 +176,41 @@ fn b_two_planes_at_any_angle() {
         let flux = largest(faces.map(|f| tilted.phi[f] / vec3::norm(m.face_area_vectors()[f])));
         println!("BF {name}: largest flux {flux:.3e} (limit 1e-14)");
         ok &= flux <= 1e-14;
-        if *name == "symmetry" {
-            let rho = |s: &PimpleSolver| s.lag_trial(DT, 20, 2).unwrap().rho;
-            let (a, b) = (rho(&up), rho(&tilted));
-            let d = (b - a).abs() / a.abs();
-            println!("BL: lag amplification {a:.9} and {b:.9}, relative {d:.3e} (limit 1e-6)");
-            ok &= d <= 1e-6;
-        }
     }
-    assert!(ok);
+    let run = |deg| duct(deg, &Symmetry, settings(0.1, false));
+    let (up, tilted) = (run(0.0), run(40.0));
+    let back: Vec<Vec3> = tilted.u.values.iter().map(|v| turn(*v, -40.0)).collect();
+    let d = apart(&back, &up.u.values);
+    println!("NB default: U {d:.3e} (at least 1e-6)");
+    assert!(ok && d >= 1e-6);
+}
+
+/// The relative difference of the lag amplification of the turned duct against the upright one.
+fn lag(plane: &dyn Bc, implicit: bool, iterations: usize) -> f64 {
+    let rho = |deg| {
+        let s = duct(deg, plane, settings(0.1, implicit));
+        s.lag_trial(DT, iterations, 2).unwrap().rho
+    };
+    let (a, b) = (rho(0.0), rho(40.0));
+    println!("lag amplification after {iterations} iterations: {a:.9} and {b:.9}");
+    (b - a).abs() / a.abs()
+}
+
+#[test]
+fn bl2_the_lag_estimate_of_the_turned_duct() {
+    let d = lag(&Symmetry, true, 2000);
+    println!("BL2: relative {d:.3e} (limit 1e-6)");
+    let w = lag(&FixedValue::vector([0.0; 3]), false, 20);
+    println!("BLW: walls for the planes, option off: relative {w:.3e} (must exceed 1e-6)");
+    assert!(d <= 1e-6 && w > 1e-6);
+}
+
+#[test]
+#[ignore = "defective set-up of ADR 1573 (BL): the estimate starts from a vector that depends on the axes, see amendment 1"]
+fn bl_twenty_iterations_known_miss() {
+    let d = lag(&Symmetry, true, 20);
+    println!("BL: relative {d:.3e} (limit 1e-6)");
+    assert!(d <= 1e-6);
 }
 
 #[test]
