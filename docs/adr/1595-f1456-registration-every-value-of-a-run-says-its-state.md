@@ -129,3 +129,43 @@ has no line: the line says that something is missing, and its absence does not s
 | Check | What | Limit | Source | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
 | V9 | in the packaged Studio on Windows and Linux: the window of the wing at its iteration limit, of a run while it computes, of the same run cancelled, and of a run that met its own rule; and the curves of the second | the lines of the first three say `own_rule_not_met`, `running`, `stopped_early`; the last has none; the curves have the line of their run | the trial's limit in `docs/windows-trial.md` | as stated | exact | code verification |
+
+## Addendum 1 (2026-12-26): results
+
+Runs of GitHub Actions: 51949998731 and 51950020941 (first pair), 51952198126 (all 125 top-level test files of `rcfd-mcp` and the tests of `rcfd-workspace`,
+Linux), 51952200601 (Studio on Linux), 51956233943 (Windows and Linux, and the planted faults on Linux).
+
+| Check | Limit | Result | |
+|---|---|---|---|
+| V1 | the state of D1 in each | 162 answers about 13 runs, 0 wrong, on Windows and on Linux | met |
+| V2 | relative difference 1e-12 | N1, N2, M1 and M2 within it, on both | met |
+| V3 | exact | M1 names F1 with 576 cells; F1 and N1 have none | met |
+| V4 | equal | equal for 11 runs (not K2, whose status does not read, nor R1, which moves on between the two readings) | met |
+| V5 | nothing missing | nothing missing; the made-up tool is named | met |
+| V6 | equal bytes | 124 answers equal, on both | met |
+| V7 | the existing tests pass, unedited | one does not: `project_runs_w48f`, see below | **missed** |
+| V8 | 40000 bytes | 39134 in the largest | met |
+| V9 | as stated | met in the packaged Studio on Linux; Windows is run by the checks of the pull request | met on Linux |
+
+**V7, the miss.** `f3_f11_project_tools_on_runner_made_runs` compares the whole shape of 19 answers with `golden/project_shapes.json`; 8 of them have the new
+member. No additive member can pass it. The smallest edit takes the new members out before the comparison, as the test does for `launch` and
+`time_unit`: 15 lines added, none removed, the golden untouched. Tried on a scratch branch only, all 19 shapes are then equal on both systems. The edit
+is not in this change; it needs the maintainer's yes. `solid_nl_transient_f1144::d1` was red in the Linux run as well: it is on the Linux skip list
+(ADR 1143).
+
+**Planted faults.** MA (the runaway is not looked at): caught, 20 of 162 answers wrong. MB (`derive_picture` without the record): caught, 11 wrong.
+
+**Faults of my own tests, found by the first runs.** V6 compared the first reading of a picture with the second, which says `reused`; it now reads
+it once before. V9 asked for a residual target of 1000, which the schema refuses (at most 1); it now asks for 1. No limit was changed.
+
+**What the numbers show.** M1 met its rule with a residual of 0.91 of its target; M2 reached its end time while its drag still moved by 4.0 % over
+the last fifth. Both are `own_rule_met`: the state alone does not tell them apart, `drift` does.
+
+## Open questions for the maintainer
+
+1. May `project_runs_w48f.rs` take the 15 lines above? Recommended: yes.
+
+## For the lead: roadmap entries
+
+> F-1456: done, ADR 1595, once the edit of `project_runs_w48f.rs` is approved and in. 13 tools say what became of the run whose value they give; a window marks a run that is not at the end its case asked for.
+> New: evaluations of a study (`design_*`) and pages written by `export_view` carry values of runs without the state.
