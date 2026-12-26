@@ -1,0 +1,135 @@
+# ADR 1571: F-1049 registration: the moment coefficient of an enclosed rotating disc on a sliding mesh with SST
+
+Status: **REGISTERED 2026-12-26, written before any code of F-1049 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief `docs/adr/briefs/f1049-rotating-disc.md` ([the brief](briefs/f1049-rotating-disc.md)) and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 8. Branch `f1049-rotating-disc` from origin/main.
+
+Size (agent): done; 0; 0; 1; 900000
+
+## The acceptance
+
+> Every limit not stated here is registered in the ADR before the run. An enclosed rotating disc in a stationary housing from a published experiment (ADR 0931 Q3), meshed outside rcfd, imported from a Gmsh file with its rotor zone and interface pair declared by the region-setup items of ADR 0932, runs with SST on the sliding path with BDF2: the disc's moment coefficient agrees with the measured value within the scatter the source reports, read and located in the registration (a row of kind validation); three meshes give the GCI of the moment coefficient; y+ on the disc is reported; the same case with the rotor zone at rest and a moving-wall condition is the control, and the two moment coefficients differ by less than a registered multiple of the GCI.
+
+## The measured value
+
+ADR 0931 Q3 names J. W. Daily and R. E. Nece, Journal of Basic Engineering 82 (1960), 217 to 232. **That paper was not read**; it is behind a paywall. Read instead, in the text and in Fig. 48:
+
+- **J. W. Daily, W. D. Ernst and V. V. Asbedian, "Enclosed rotating disks with superposed throughflow: mean steady and periodic unsteady characteristics of the induced flow", MIT Hydrodynamics Laboratory Report No. 64, April 1964**, open at hdl.handle.net/1721.1/142983 (sha256 of the file read: f8114d8c...6aeaff). It is a new measurement by the same group with "essentially the same" equipment (p. 21), in water, without throughflow for the points used here.
+
+What it gives:
+
+- Rig (pp. 21 and 22, Table 3; Figs. 6 and 7, p. 70): disc radius a = 9.0625 in, thickness 1/4 in, tip clearance 1/16 in, cylindrical housing; axial gap s = 0.625 in, s/a = 0.0690; shaft 2 in.
+- Moment coefficient (p. 32): Cm = M / (rho omega^2 a^5 / 2) for **both sides**, less a computed friction of the disc's tip.
+- Fig. 48 (p. 86): 12 points at s/a = 0.0690, R = omega a^2/nu from 1.75e6 to 8.4e6, and the relation of the 1960 paper, Cm = 0.0793 R^(-1/5).
+- Page 51: the points lie 4.5 percent above that relation at s/a = 0.069; those of the 1960 paper lay 4 percent above it.
+
+**The reading of the figure** (`docs/investigations/f1049-rotating-disc/fig48.csv` and `scripts/f1049_rotating_disc.py fig48`): pixels of a scan at 400 dpi, each point against the printed line beside it, so that the skew of the scan drops out. One pixel is 0.13 percent; a point is placed within about 3 pixels, 0.4 percent. The 12 points lie at 3.7, 1.6, 0.3, -3.9, 7.7, 2.2, 7.6, -7.6, 6.9, 8.5, 11.4 and 10.0 percent from the relation: **mean +4.0 percent, standard deviation 5.8 percent, range -7.6 to +11.4 percent.** The text's 4.5 percent is 0.5 percent from this mean, within the reading error of the points and the choice of what was averaged.
+
+**The value:** R = 4.6e6, near the middle of the points on the logarithmic axis, Cm = 0.0793 x 4.6e6^(-1/5) x 1.040 = **0.003836**, scatter 5.8 percent (0.000222).
+
+The report gives no number for the scatter. It gives the points, and their standard deviation is what is taken here. The whole range is wider, about twice that; the result says where it falls in it.
+
+**Why not s/a = 0.1241**, the wider gap with 17 points: the text says that they lie 1 percent above the relation, and the reading of the same figure gives 3.6 percent. For s/a = 0.0690 text and figure agree. (The text also prints 0.2411 for 0.1241 of Table 3.)
+
+**Regime.** The report assigns s/a = 0.0690 to regime IV, separate turbulent boundary layers on disc and housing (p. 51). It takes the disc's transition at R of 2.8e5 to 3.1e5 from other work (p. 9), here at r/a = 0.26. The part inside gives about 0.26^4.6 = 0.2 percent of the moment.
+
+## What the earlier items leave open here
+
+- F-1031 (gap: one sliding pair for a mesh) and F-1030: the interface is one cylinder. Around a disc it must lie in the tip gap, and then **the end walls of the housing lie in the rotor block**. A closed interface around the disc is not possible.
+- **`rotor_walls` turns or rests all no-slip walls of the rotor block.** The disc must turn and the end wall rest. This is in no gap; it needs the key below.
+- F-1046 (gap: at zero speed the sliding run is not the frozen join) does not touch it: the control has no `[mesh.sliding]`.
+- F-1030: the frozen join of a sector pair is not available. The control therefore has a conforming mesh with the same section, as in ADR 1273, T1.
+
+## Design
+
+### The key
+
+`mesh.sliding.resting_walls`: a list of patch names, default empty; it is left out of the hash and of the written case when empty.
+
+- **Velocity.** The solver works in the laboratory frame on a turning mesh. A listed wall is at rest there: its faces get the condition of [ADR 0637](0637-f303-registration-sliding-interface-in-the-case-tree.md), D4, with the wall speed 0: no tangential velocity, and a normal velocity equal to the mesh flux through the face, which is zero on a surface of revolution. This is what `rotor_walls = "rest"` does for all walls. The three-level pressure gradient of BDF2 is taken for it as for a turning wall.
+- **Wall distance.** The patch has `velocity = "fixed"` with value 0, so it is a wall of the turbulence model as before. The distance is computed from the wall faces of the current mesh in every step (ADR 1273). Nothing changes.
+- **omega and k.** SST's wall treatments take the fluid's speed relative to the face's velocity, read from the boundary condition (`tangential_speed` in `sst.rs`). With the wall at rest that is the laboratory speed. Nothing changes.
+- **Load.** A listed wall is no part of the torque that loads a solved motion.
+- **Refused by name, at the key:** a name that is no patch; a patch without rotor faces; a patch whose velocity is not `fixed` with value 0; any name with `rotor_walls = "rest"`, which already rests them all; a name that `force_patches` of the motion holds; the planar slider and `[dynamic_mesh.wall_displacement]`, which are not covered.
+
+In the library: `SlidingJoin::with_resting_walls`; the join applies its wall condition twice, to the turning walls with the speed and to the resting ones with 0. With an empty list the calls are those of today.
+
+### The case
+
+Lengths in a, speeds in omega a, density 1: a = 1, omega = 1 rad/s, nu = 1/4.6e6.
+
+- **Section** (half the rig, z = 0 is the middle of the disc): disc face at z = 0.0137931, end wall at z = 0.0827586, hub at r = 0.110345 (the shaft), disc rim at r = 1, housing at r = 1.0068966. Interface at r = 1.0034483, the middle of the tip gap.
+- **Sector** of 0.5 degrees with a rotational periodic pair in each block.
+- **Boundaries:** disc face, rim and hub turn; end wall (rotor and stator faces) and shroud at rest; symmetry at z = 0 in the tip gap.
+- **Moment:** `disc_face` alone, component `total`, times 720 for the circle and 2 for both sides: Cm = 4 x 720 x M. The rim is reported apart, since the source subtracts it.
+- **Turbulence:** `k_omega_sst`, `wall_omega = "automatic"`, the model's defaults. `convection = "linear_upwind"`. Sliding: `pimple`, `bdf2`.
+- **Start:** swirl 0.43 r in the cavity, the core rotation that the source tables near the rim (Table 6, p. 50: 0.42 at r/a = 0.828).
+
+**The meshes** are MSH 2.2 files of hexahedra, written by `scripts/f1049_rotating_disc.py mesh`, with the physical volumes `rotor` and `stator` and named surfaces. The rotor and stator blocks share no node. All cell counts grow by 1.5:
+
+| | radial, cavity | axial, cavity | rim | half the tip gap | round, rotor / stator | cells, about |
+|---|---|---|---|---|---|---|
+| L1 | 40 | 28 | 6 | 4 | 8 / 7 | 11 000 |
+| L2 | 60 | 42 | 9 | 6 | 12 / 10 | 37 000 |
+| L3 | 90 | 62 | 14 | 9 | 18 / 15 | 123 000 |
+
+**The wall cell is the same on all three, 6.5e-4 high on the disc face and the end wall.** With Cm = 0.0038 the friction velocity near the rim is about 0.027 (from M = 2 pi integral of tau r^2 dr with tau growing as r^1.6), and y+ of the cell centre about 0.5 x 6.5e-4 x 0.027 x 4.6e6 = 40. It falls towards the hub, about as r^0.8. The wall treatment would otherwise change with the mesh and the GCI would mix two errors. In the tip gap the cells are equal and shrink with the level.
+
+The angle between an interface face's normal and the line of the cell centres is about 54 degrees on every level (limit 70, ADR 0112). That is why the sector is so narrow: the cells round must be about as small as those across the tip gap.
+
+### What the model leaves out
+
+- **The sector** makes the flow axisymmetric. The source saw large periodic motions in the cavity; spiral waves cannot appear here.
+- **Half the cavity:** both sides are taken as equal. In the rig the shaft enters on one side. The hub here is a cylinder of the shaft's radius over the whole gap; the rig has contoured inserts there. The source found no effect of that geometry on the torque (p. 51), which comes from the outer 10 to 15 percent of the radius.
+- **The tip gap** is there with its measured width, but its middle plane is a symmetry plane. The rig has 1/8 in slots for the throughflow in the housing near the end walls; they are left out.
+- **Laminar flow inside r/a = 0.26:** SST is turbulent everywhere.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| W1 | the key | laminar flow between a turning and a resting plane, both in the rotor block: `annulus_3d_cylindrical_interface`, r from 1 to 2 (interface) to 2.2, height h = 0.1, omega h^2/nu = 1e-3, `zmin` turning, `zmax` listed. At the cells nearest to r = 1.5, ten gap heights or five from every side, u_theta = omega r (1 - z/h), relative to omega r | 1e-3 | [tolerance table](../process/tolerances.md), row "Agreement with a closed form" | 1e-6 | 1e3 | code verification |
+| W2 | the key | SST on the annulus and on a named sector, `euler` and `bdf2`: `rotor_walls = "rotating"` with every rotor wall listed against `rotor_walls = "rest"`: velocity, pressure, flux, k, omega, nut, wall distance | equal bits | the design: the same calls | equal | exact | code verification |
+| W3 | the key | negative control of W1: without the key, the largest error at the same cells | at least 0.5 | W1 (the fluid turns as a body: error up to 1) | 1 | 2 | code verification |
+| R1 | the key | each refusal of the design, at `mesh.sliding.resting_walls`, naming the patch | as said | the brief | as said | exact | code verification |
+| M1 | the import | the three files import with their zones, patches and cell counts; the volume of each block against its closed form for the chords | 1e-9 relative | tolerance table, the same row, exact for the discrete problem | 1e-12 | 1e3 | code verification |
+| **V1** | agrees with the measured value | Cm of the sliding run on L3 against 0.003836 | **5.8 percent** | the scatter of the source's points, above | 5 percent (an SST guess, no source) | 1.2 | validation |
+| V2 | the control | Cm of the control on L3 against the same | 5.8 percent | as V1 | 5 percent | 1.2 | validation |
+| G1 | three meshes | the three Cm of the sliding run change monotonically; observed order p from the ratio 1.5, and GCI = 1.25 abs(Cm3 - Cm2) / (1.5^min(p,1) - 1), as in ADR 0762 | GCI of L3 at most 5.8 percent, so that the mesh is no larger a doubt than the measurement | V1 | 1 percent | 6 | solution verification |
+| G2 | the same for the control | as G1 | as G1 | V1 | 1 percent | 6 | solution verification |
+| C1 | sliding against control | abs(Cm sliding - Cm control) on L3 | 1.5 GCI of the sliding run, as an absolute value | the multiple of ADR 1273, T1 | 0.3 GCI | 5 | solution verification |
+| S1 | the runs have settled | the change of Cm over the last turn, each sliding run | 0.58 percent | a tenth of V1 | 0.1 percent | 6 | solution verification |
+| S2 | the same | the torques on all walls add up to zero, relative to that of the disc face, at the end of each run | 1 percent | S1, scaled by the ratio of the disc's torque to the difference, rounded up | 0.3 percent | 3 | solution verification |
+| Y1 | y+ | area average, least and largest on the disc face and the end wall | reported | the acceptance | 20 to 45 | none (reported) | solution verification |
+| B1 | defaults | `baseline_hashes`, the case hashes and the existing sliding tests | pass, unedited | rule 3 | pass | exact | unchanged default output |
+| Q1 | rule 7 | the hosted checks of the pull request; `process_report.py --check` | pass | rule 7 | pass | exact | code verification |
+
+If the three values of G1 or G2 do not change monotonically, there is no GCI: the row is missed, the spread of the three is given, and C1 is missed with it.
+
+**What each outcome means.** V2 is run first.
+
+- V2 holds: model and mesh fit the regime, and the sliding runs follow.
+- V2 misses and G2 holds: the miss is the model's (SST, wall functions, the sector). The sliding runs follow all the same, since C1 judges the sliding path and not the model. V1 is then expected to miss too.
+- G2 misses: the meshes are not good enough. The sliding runs wait for an amendment.
+- C1 misses while V2 holds: an error of the sliding path, or of the key.
+
+**Tests.** `crates/rcfd-api/tests/resting_walls_f1049.rs`: W1, W2, W3, R1, and M1 on L1. `crates/rcfd-api/tests/rotating_disc_f1049.rs`: V1, V2, G1, G2, C1, S1, S2 judged from the committed `docs/investigations/f1049-rotating-disc/results.json`, without a solver.
+
+**Mutations.** V-a (committed, `resting_walls_f1049.mutation.patch`): the listed walls get the speed of the rotor; W1 and W2 must fail, on Windows and on Linux. V-b: the refusal of a patch without rotor faces is left out; R1 must fail. V-c: one Cm of the record moved by 6 percent; V1 or V2 must fail.
+
+## Cost
+
+Before the registered runs, **a timing trial**: 50 steps or iterations of the sliding run and of the control on each mesh, no Cm read from it. It fixes the step and the length by this rule:
+
+- Step: the largest of 3, 2, 1 and 0.5 degrees with which 50 steps on L2 stay bounded (largest speed at most 1.5 times the rim's) with two correctors and at most 4 outer iterations; the same on all meshes. The flow is steady in the end, so the step sets the cost and not the answer.
+- Length: the core's angular momentum against the disc's torque gives a time of 48/omega, 7.7 turns, for an error in the start to fall by e. Runs go to 20 turns, and on until S1 holds, at most to what one hosted job of 6 hours carries: a sliding run writes no restart file.
+
+Rough estimate, no speed measured: control 2 job hours, sliding 10 to 20. If none of the four steps stays bounded (ADR 1315 saw two correctors fail at large Courant numbers), if the trial says more than 30 in all, or more than 6 for L3, the runs stop and the lead is told. The control runs with `simplec` to residuals of 1e-6, at most 8000 iterations.
+
+## Decision rule
+
+**Done** if W1 to W3, R1, M1, V1, G1, C1, S1, S2, B1 and Q1 hold and the mutations are caught. **Partial** otherwise. V2 and G2 are reported and decide what follows, not the item: the acceptance asks the control only for C1.
+
+## Not covered
+
+Another gap, another Reynolds number, regimes I to III; wall-resolved SST; the full annulus; `resting_walls` with deforming walls and on the planar slider.
