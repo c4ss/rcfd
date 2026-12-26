@@ -939,7 +939,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1390](1390-f1320-registration-check-only-shows-the-rule-diagnostics.md) | F-1320 registration: `rcfd run --check-only` shows the rule diagnostics in plain output | REGISTERED | 2026-12-23 | 2 | F-1320 | done |
 | [1400](1400-f1329-registration-study-map-and-workflow-run-show-the-rule-diagnostics.md) | F-1329 registration: `study`, `map` and `workflow run` show the rule diagnostics | REGISTERED | 2026-12-23 | 1 | F-1329 | done |
 
-## Claude and the MCP server (89)
+## Claude and the MCP server (90)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1032,6 +1032,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1448](1448-f1365-registration-the-cell-limit-in-the-mesh-tools-and-run-check.md) | F-1365 registration: the cell limit in the mesh tools and run.check | REGISTERED | 2026-12-24 | 1 | F-1365 | done |
 | [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | done |
 | [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | done |
+| [1564](1564-f1083-registration-the-blade-of-the-rotor-head-as-a-solid-mesh.md) | F-1083 registration: the blade of the rotor head as a solid mesh | REGISTERED | 2026-12-25 | 1 | F-1083 | todo |
 
 ## Studio desktop app (95)
 
@@ -1286,7 +1287,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1545](1545-f1239-registration-a-following-panels-store-read-is-its-own.md) | F-1239 registration: a following panel's read of its store is its own | REGISTERED | 2026-12-25 | 1 | F-1239 | partial |
 | [1551](1551-f1239-registration-a-run-folder-that-is-still-being-copied-is-read-again.md) | F-1239 registration: a run folder that is still being copied is read again | REGISTERED | 2026-12-25 | 1 | F-1239 | partial |
 
-## Records with no item in the file name (284)
+## Records with no item in the file name (285)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1574,3 +1575,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1320](1320-flaky-tests-registration-a-budget-test-and-a-starvation-test-that-fail-by-chance.md) | flaky tests registration: a budget test and a starvation test that fail by chance | REGISTERED | 2026-12-22 | 4 |  |
 | [1532](1532-the-studio-as-windows-claude-opens-record.md) | The Studio as windows that Claude opens, and the freeze of its hand-operated pages (record) | RECORDED | 2026-12-24 | 0 |  |
 | [1550](1550-registration-the-adr-index-may-be-behind-the-records.md) | registration: the ADR index may be behind the records, never wrong about them | REGISTERED | 2026-12-25 | 1 |  |
+| [1570](1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md) | F-1438 registration: why the steady room around a free-standing fan diverges | REGISTERED | 2026-12-26 | 0 |  |
