@@ -3,7 +3,7 @@
   "step": 339,
   "time": 0.0,
   "pid": null,
-  "updated": "2026-10-28T22:07:55.058465615Z",
-  "reason": "converged: residual targets met: res_u 9.801e-7 < 1.000e-6, res_p 6.218e-7 < 1.000e-6",
+  "updated": "2026-12-26T14:31:33.456246808Z",
+  "reason": "converged: residual targets met: res_u 9.802e-7 < 1.000e-6, res_p 6.358e-7 < 1.000e-6",
   "exit_code": 0
 }

@@ -26,6 +26,19 @@ use std::sync::{Arc, Mutex};
 /// Protocol revision offered when the client does not state one.
 pub const DEFAULT_PROTOCOL_VERSION: &str = "2025-06-18";
 
+/// The protocol revisions the server speaks, the newest first: all that open with `initialize` (ADR 1598, F-1459). Revision
+/// 2026-07-28 has no handshake and needs `server/discover`, which the server does not have.
+pub const PROTOCOL_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+/// The revision `initialize` answers with: the asked one if the server speaks it, else the newest it speaks.
+fn protocol_version(asked: Option<&str>) -> &str {
+    match asked {
+        None => DEFAULT_PROTOCOL_VERSION,
+        Some(v) if PROTOCOL_VERSIONS.contains(&v) => v,
+        Some(_) => PROTOCOL_VERSIONS[0],
+    }
+}
+
 // The built-in templates of `create_case` (and of the project tool `new_case`) live in the project workspace (ADR 0186
 // G2), unchanged; re-exported here at their old paths.
 pub use rcfd_workspace::templates::{LID_DRIVEN_CAVITY, TEMPLATES};
@@ -769,6 +782,7 @@ impl McpServer {
 
     /// `tools/list` payload.
     pub fn tool_list(&self) -> Value {
+        // in the written order of the tables, the same in every process: clients keep the list (ADR 1598)
         let list: Vec<Value> = self
             .all_tools()
             .iter()
@@ -1129,7 +1143,7 @@ impl McpServer {
                     None => INSTRUCTIONS.to_string(),
                 };
                 json!({
-                    "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or(DEFAULT_PROTOCOL_VERSION),
+                    "protocolVersion": protocol_version(params.get("protocolVersion").and_then(Value::as_str)),
                     "capabilities": {"tools": {"listChanged": false}},
                     "serverInfo": {"name": "rcfd", "version": env!("CARGO_PKG_VERSION")},
                     "instructions": instructions

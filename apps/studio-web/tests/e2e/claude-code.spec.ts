@@ -225,8 +225,8 @@ test('what an MCP client does to the project shows in the open Studio at once, a
   // the Studio's own write (Restore, journalled as client studio) shows in the lists, never on the activity line
   await page.locator('[data-group="trash"]').getByRole('button', { name: 'Restore cases/from-claude.toml' }).click();
   await expect(cases).toContainText('from-claude', { timeout: 10_000 });
-  const journal = readJournal();
-  expect(journal.filter((j) => j.who === 'restore_trash').map((j) => j.actor?.client)).toEqual(['studio']);
-  expect(journal.filter((j) => j.who === 'new_case').map((j) => j.actor?.client)).toEqual(['mcp']);
+  // the restored file shows before its journal line is there: restore_trash writes the line after the move, see ADR 1551
+  await expect.poll(() => readJournal().filter((j) => j.who === 'restore_trash').map((j) => j.actor?.client)).toEqual(['studio']);
+  expect(readJournal().filter((j) => j.who === 'new_case').map((j) => j.actor?.client)).toEqual(['mcp']);
   await expect(activity).toContainText('Claude Code moved to the trash cases/from-claude.toml');
 });
