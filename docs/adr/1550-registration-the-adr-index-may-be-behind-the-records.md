@@ -124,3 +124,22 @@ Size (actual): done; 0; 0; 1; 26995. Decision: done, by the registered rule.
 ### For the lead: roadmap entries
 
 > No item belongs to this record, so there is no proposal file. A pull request with a new record leaves docs/adr/index.md alone; the roadmap step writes it.
+
+## Addendum 2: the totals leave the two Studio lists (2026-12-26)
+
+The proposal named above under "Not covered" is carried out on the maintainer's answer of 2026-12-26 (item 104), as the lead passed
+it on. It was not registered before its code, and it moves no limit of this record.
+
+- `inventory.json` has no `counts` any more, and `docs/studio-coverage.md` has no summary and no number in a heading. The page has
+  one line for each name; the case keys are named by section and the CLI options by command, as before.
+- `scripts/studio_counts.py`, its test and its planted fault are gone (they came with ADR 1488): there is no number left to
+  recount. After a merge that adds rows to the inventory, `npm run capabilities -- --report-only` in `apps/studio-web` writes the
+  page again; it needs no engine and no packages.
+- Existing tests changed, as approved: two titles and the checks of the totals in `tests/unit/capabilities.spec.ts`. The report must
+  still name every service method, MCP tool, CLI command, monitor key, case section and command with options, now each on a line of
+  its own. That the page is what the generator writes, and the inventory what the engine reports, is checked as before.
+
+What is given up: a lost row no longer shows as a wrong total. The comparison with the engine finds it, where `rcfd` is built, as
+in the hosted job. Rows for neighbouring names can still conflict; both are then kept, in order.
+
+The text of the change was made at b7705eafb and made again here on main with F-1444, whose 1610 rows are unchanged.

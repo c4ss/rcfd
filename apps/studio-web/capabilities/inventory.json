@@ -15,15 +15,6 @@
     "tools/list": "rcfd-mcp (stdio) MCP tools/list, without --project and with --project <scratch project folder>",
     "help": "<binary> --help of rcfd, rcfd-runner and rcfd-mcp (commands of the COMMANDS block; every --flag under the command whose block names it)"
   },
-  "counts": {
-    "service_method": 69,
-    "mcp_tool": 92,
-    "cli_command": 71,
-    "cli_option": 276,
-    "case_key": 1105,
-    "monitor_format_key": 6,
-    "total": 1619
-  },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
     {"id":"service:cosim.checkpoint","kind":"service_method","source":"service.info"},
@@ -1437,6 +1428,7 @@
     {"id":"case:solver.periodic_gradient","kind":"case_key","source":"settings.schema","type":"string","enum":["face_value","partner_cell"]},
     {"id":"case:solver.periodic_partner","kind":"case_key","source":"settings.schema","type":"string","enum":["lagged","implicit"]},
     {"id":"case:solver.periodic_scheme","kind":"case_key","source":"settings.schema","type":"string","enum":["central","internal"]},
+    {"id":"case:solver.porous_pressure_gradient","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.pressure_abs_tol","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.pressure_interpolation","kind":"case_key","source":"settings.schema","type":"string","enum":["linear","skew_corrected","body_force_weighted"]},
     {"id":"case:solver.pressure_lag_check","kind":"case_key","source":"settings.schema","type":"string","enum":["warn","raise","off"]},

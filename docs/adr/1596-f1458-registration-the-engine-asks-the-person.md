@@ -180,3 +180,11 @@ No limit changes. Run 51973638522 at 5e0c6bded: G2 to G6 were met and the three 
 * **G1:** an unknown token of the right form is 1202; the test had used a word that is no token (-32602).
 * **G3** gets two more cases, one for each of the two rules.
 * The page `docs/mcp-tools.md` used a phrase twice that `doc_counts_f1021` counts; the new one is reworded. The hosted script did not build `rcfd-solid-run`, which `structural_run_f990` needs.
+
+## Addendum 2: the two lines of the error catalogue's test (2026-12-26)
+
+The maintainer approved the edit of `crates/rcfd-api/tests/errors_catalogue_adr0730.rs` on 2026-12-26 (point 22 of the list of that day): lines 219 and 227 each name the new code 1210. Exactly these two lines are changed. With them the test should pass; the checks of the pull request show it. No other existing test changes for part 1.
+
+This replaces, in the gap proposed in addendum 1, the sentence on the two lines that wait:
+
+> F-1458, gap: Emptying the trash, overwriting unread changes and sending to a site are part 2. A client with a shell can go around the question. Runs of hours were not timed.
