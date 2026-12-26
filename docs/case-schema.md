@@ -1680,8 +1680,10 @@ default's loads and wall shear lack it: with `corrected` they are the ones that 
 
 The speed that a wall function reads at the centre of the wall cell is not corrected.
 
-On a skewed mesh use `non_orthogonal_correctors = 1` or more as well: without one the internal faces keep an error of the same kind,
-and the term at the walls alone can bring the flow nearer to the true one or further from it.
+`corrected` does **not** replace a non-orthogonal corrector, and without one it can make the flow worse. Use
+`non_orthogonal_correctors = 1` or more with it on a skewed mesh: without one the internal faces keep an error of the same kind, and
+the term at the walls alone can bring the flow nearer to the true one or further from it. In a skewed wedge of four rows of cells it
+raised the largest error of the velocity from 1.26e-3 to 1.90e-3 m/s (ADR 1583, amendment 2).
 
 How much it is on a fan: the passage of `cases/axial_fan_sector` (13 332 cells, laminar, solved in the rotating frame with one
 corrector, so that the flow is the same with both values).
