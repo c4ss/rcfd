@@ -118,3 +118,9 @@ Status of F-1471: partial.
 > ADR 1602, 2026-12-26, partial: scripts/run_root.py gives every run a temporary root of its own, stops what the run left, deletes the root on every end and fails when Temp holds a new entry of the project, naming the test. A passing, a failing, a timed-out and a force-killed run with the next sweep left 2283 entries of 2283 on the maintainer's machine. gate_test.py, the script tests, the Studio tests and the Docker starters use it; begin and end frame an iteration of the loop.
 
 > Open: cancel_solid_f1305 c2 failed once of one run within the new root, by its own timing as far as the log shows; a repeat within the root decides. The two Docker starters were not run after the change.
+
+## Sources read (2026-12-26)
+
+| citation | status | where | finding |
+| --- | --- | --- | --- |
+| the variable `_MSPDBSRV_ENDPOINT_`, which gives a linker a helper `mspdbsrv` of its own | read | gyp, `pylib/gyp/win_tool.py`, `_UseSeparateMspdbsrv`, lines 37 to 63, in nodejs/node-gyp at commit 15b88625f (github.com) | agrees: "read by link.exe to know which instance of mspdbsrv.exe it should connect to" |
