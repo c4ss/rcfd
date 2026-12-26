@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test value_state_f1456 v1_every_tool_says_what_became_of_each_run
+diff --git a/crates/rcfd-workspace/src/value_state.rs b/crates/rcfd-workspace/src/value_state.rs
+index d5d81dd75..06b6d2fba 100644
+--- a/crates/rcfd-workspace/src/value_state.rs
++++ b/crates/rcfd-workspace/src/value_state.rs
+@@ -330,7 +330,7 @@ impl Workspace {
+     /// D4: the answer `v` of tool `name` with its records; every other member stays as it is.
+     pub(crate) fn said(&self, name: &str, mut v: Value) -> Value {
+         match name {
+-            "run_status" | "wait_run" | "read_residuals" | "field_summary" | "render_field" | "derive_picture" => {
++            "run_status" | "wait_run" | "read_residuals" | "field_summary" | "render_field" => {
+                 self.said_of_one(&mut v, None);
+             }
+             "sample_field" if v.get("run").is_some() => {
