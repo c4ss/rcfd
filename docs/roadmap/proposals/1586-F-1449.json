@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1586",
+  "item": "F-1449",
+  "base": "6001141dbbd51ae5b31f3f09f3f2dea1ff55755d",
+  "status": "done",
+  "note": "ADR 1586, 2026-12-26: the cause of the misses of F-1055 is shown one change at a time, each series with a prediction registered before it. Without viscosity, on a slip wall and with a cusped tail, the solver meets Theodorsen within 1.5 % in lift and 3.6 % in Xi at k = 0.2, 0.5 and 1. Of the 14.8 % of lift and 24.5 % of Xi missing at k = 0.5 and Re 4e4, the round tail takes 5.9 and 9.5 points and viscosity 9.4 and 16.2. The domain takes 0.1 points of lift. Thickness costs nothing without viscosity, but 11 points of lift from 4.3 to 8.6 % with it. Refuted predictions: domain, thickness, the thick section without viscosity, and the closure of the Reynolds series with the flow without viscosity (3.6 points, limit 3); the round tail without viscosity costs 4.65 points where more than 5 was said. Not shown: that the difference goes to zero as the Reynolds number rises; three values up to 1.6e5 do not settle the power. For a user: with viscosity Xi is in no run within 5 % of the closed form, mostly too low (8 to 35 %), but 7 to 15 % too high at Re 1.6e5 and k = 0.2, where it does not settle; too low is therefore not a safe assumption for flutter. The fault first registered (sign of the wall's pressure gradient) is caught by no test here; a second one, registered before the runs, is caught on Windows and Linux. Test code only.",
+  "follow_ups": []
+}

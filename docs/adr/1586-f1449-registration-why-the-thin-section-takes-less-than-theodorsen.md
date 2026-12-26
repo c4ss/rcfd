@@ -114,14 +114,14 @@ Runs: 51931756463 (viscous series, on c61913130), 51936298938 (without viscosity
 | --- | --- | --- | --- |
 | T | `d` = 0: -8.87; -14.97 %. 0.005: -10.47; -17.60 %. 0.01: -12.00; -20.04 %. 0.02: -14.80; -24.46 % | line; -7.5 % at the cusp, -3.7 points per 0.01 | **line met** (0.10; 0.19 points off); the slope is -3.0 (`Xi` -4.7), the cusp 1.4 points lower than said |
 | R | Re 1e4: -11.97; -23.28 %. 4e4: -8.87; -14.97 %. 1.6e5: -6.00; -8.16 % | line in `Re^(-3/8)` | **met as registered** (0.42 of 0.5; 0.76 of 1), **but see below** |
-| D | 25: -8.78; -15.69 %. 50: -8.87; -14.97 %. 100: -8.90; -14.95 % | 25 costs 1.4 points of lift | **refuted**: 0.1 points, the other way |
+| D | 25: -8.78; -15.69 %. 50: -8.87; -14.97 %. 100: -8.90; -14.95 % | 25 costs 1.4 points of lift | **refuted**: 0.1 points, the other way; `Xi` 0.7 points, for 1.3 said between 25 and 50 |
 | H | 2.14 %: -7.16; -11.88 %. 4.29 %: -8.87; -14.97 %. 8.57 %: -20.22; -34.60 % | less than 5 points of lift between the ends | **refuted**: 13.1 points |
 | S1 | `k` = 0.2: +1.49; +3.52 %. 0.5: +0.51; +1.20 %. 1: -0.02; +0.05 % | lift +2 %, `Xi` within 5 % | **met** |
 | S2 | `d = 0.02`: -4.15; -7.83 %. 0.005: -0.58; -0.94 % | more than 5 points of lift below S1; not orderly in `d` | **not met**: 4.65 points, and orderly, 1.1 points at 0.005 |
 | S3 | +0.31; +1.92 % | +3.3 points of lift on S1 | **refuted**: -0.2 |
 | C1 | -8.50; -15.68 % | within 1 point of the base | met: 0.36; 0.71 |
 | Z | lift -3.06 against +0.51 %; `Xi` -0.47 against +1.20 % | within 3 points; a miss expected | **missed** in lift, 3.6; `Xi` 1.7 |
-| U1 | `Xi` of cycles 10 to 12: 0.740, 0.722, 0.739 for 0.678 | does not settle | met: 2.4 % apart after 12 cycles. That the flow sheds by itself was not looked at |
+| U1 | `Xi` of cycles 10 to 12: 0.740, 0.722, 0.739 for 0.678 | does not settle | not refuted: 2.4 % apart after 12 cycles. That the flow sheds by itself was not looked at |
 
 **The checks**
 
@@ -147,7 +147,7 @@ Runs: 51931756463 (viscous series, on c61913130), 51936298938 (without viscosity
 | all else: thickness, domain, amplitude, step, the method | +0.5 | +1.2 | S1 |
 | sum | -14.8 | -24.5 | ADR 1576 |
 
-- **What is left goes to zero when viscosity and the round tail are taken out**: shown by S1 directly, not by an extrapolation. The solver, the driver and the closed form agree within 1.5 % in lift and 3.5 % in `Xi` at all three frequencies.
+- **What is left goes to zero when viscosity and the round tail are taken out**: shown by S1 directly, not by an extrapolation. The solver, the driver and the closed form agree within 1.5 % in lift and 3.6 % in `Xi` at all three frequencies.
 - **That it goes to zero as the Reynolds number rises is not shown.** The rule P2 states a limit for series R, and I do not trust it. From one Reynolds number to four times it the lift gains 3.1 points and then 2.9; a power -3/8 gives 3.1 and then 1.8. The values rise almost with the logarithm, and three points within half a point of a line do not tell the two apart. My limit was too wide for the question. S1 at +0.5 % lies outside the interval of the pairs.
 - **Thickness costs nothing without viscosity and much with it.** From 4.3 to 8.6 % it takes 11 points of lift at Re 4e4. The likely reason is a layer that separates before the tail. That was not looked at.
 - The two tails without viscosity are orderly and P7 does not depend on the mesh, but by D4 their values are still set by the scheme. The tail alone takes 4.7 points there and 5.9 with viscosity.
@@ -165,13 +165,13 @@ Difference of `Xi` from Theodorsen for a cusped symmetric section, 4.3 % thick, 
 
 At Re 4e4 and `k = 0.5`: 2.1 % thick -12 %; 8.6 % thick -35 %; 4.3 % thick with a tail rounded by `d = 0.02` -24 %.
 
-- With viscosity no run is within 5 % of the closed form. Within 10 % are two: Re 4e4 at `k = 0.2` and Re 1.6e5 at `k = 0.5`.
+- With viscosity `Xi` is in no run within 5 % of the closed form. Within 10 % are two: Re 4e4 at `k = 0.2` and Re 1.6e5 at `k = 0.5`.
 - **"Too low, so on the safe side for flutter" does not hold in general**: at Re 1.6e5 and `k = 0.2` the damping is above the closed form. Below it are all other runs with viscosity.
 - The closed form is a flow without viscosity. A difference from it is not an error of the viscous result, and which of the two is nearer to a measured section was not examined.
 - A moving wall with slip cannot be had from `SlipWall` (K3). On a curved wall at rest `SlipWall` needs `implicit_symmetry`; shown for one ellipse, 1152 cells, implicit Euler.
 
 ## Status
 
-**Done** by the registered rule: every series is run and every prediction judged. Size, actual: 9 hosted runs with 10.0 job hours of 12, one of them cancelled. No product code changed. Existing file touched: `crates/rcfd-post/tests/common/section.rs`, the helper of ADR 1576, which reached main on the same day; new fields whose defaults are the old values, and one more printed line. Its test file is unchanged.
+**Done** by the registered rule: every series is run and every prediction judged. The rule asks that "the mutation" holds. The one first registered does not; the one that does was added by amendment 3 before any run with a fault. Size, actual: 8 hosted runs (one of them cancelled) with 10.0 job hours of 12. No product code changed. Existing file touched: `crates/rcfd-post/tests/common/section.rs`, the helper of ADR 1576, which reached main on the same day; new fields whose defaults are the old values, and one more printed line. Its test file is unchanged.
 
 Question for the maintainer: none that changes a default.
