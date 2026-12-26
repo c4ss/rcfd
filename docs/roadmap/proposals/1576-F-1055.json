@@ -8,12 +8,12 @@
   "gap": "Missed: the lift is 14.8 % and 18.7 % low at k = 0.5 and 1 (limit 10 %) and 5.2 degrees late at k = 0.5 (limit 5); the moment phase is off by 7.1 degrees at k = 1; Xi is 15, 24 and 31 % low (limit 10 %); the work with heave is 12.4 % low. A tail four times thinner takes away about a third of the lift miss at k = 0.5, less than the half that was predicted, and four times the Reynolds number on that section about a quarter of the rest. That the difference goes to zero with both is not shown.",
   "follow_ups": [
     {
-      "title": "The pitching thin section against Theodorsen in the limit of a sharp tail and a high Reynolds number",
+      "title": "Why the pitching thin section takes less lift and damping than Theodorsen: tail, thickness, Reynolds number and domain one at a time",
       "deps": [
         "F-1055"
       ],
-      "key": "theodorsen-sharp-tail-limit",
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. The set-up of ADR 1576 at reduced frequencies 0.2, 0.5 and 1 with at least three tail thicknesses, three section thicknesses at one tail and three Reynolds numbers, each varied alone, with a mesh study and a domain study at the thinnest tail and the highest Reynolds number. The lift, the moment and Xi, extrapolated in each of them with a registered order, match Theodorsen's closed form within 10 percent in amplitude and in Xi and 5 degrees in phase, and the share of each in the difference is reported. A difference that does not go down is reported as a miss with its cause."
+      "key": "theodorsen-causes",
+      "acceptance": "Every limit and a prediction for each series are registered in the ADR before its runs. For lift and pitch damping it is shown, one change at a time, how much of the difference from Theodorsen comes from the tail, the thickness, the Reynolds number and the size of the domain, and whether what is left goes to zero. An extrapolation is made only where at least three values lie on a line that was predicted; else the record says that it is not shown. A flow without viscosity on slip walls is run if the solver can do it, with what a sharp and a round tail do in it said beforehand. A table for the user says at which Reynolds number and thickness the damping can be taken as it is, and by how much and in which direction it is off otherwise, for the range that was run only."
     }
   ]
 }
