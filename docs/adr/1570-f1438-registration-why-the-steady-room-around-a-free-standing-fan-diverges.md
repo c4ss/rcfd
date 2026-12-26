@@ -111,3 +111,42 @@ The flow itself, the static rise (F-1439), other turbulence models, `coupled`, r
 ## Open questions
 
 None for the maintainer.
+
+## Amendment 1 (2026-12-26, after the first eight runs, before the runs named here)
+
+**Known when this was written** (run 51871800553, 1.9 job hours):
+
+| Run | Verdict | What was seen |
+|---|---|---|
+| `R-A` | grows | the old run: jet pressure and residual equal to 13 digits at 1000, 2000 and 3001; my rule ended it at 3540 with a swing of 10 Pa |
+| `R-outer` | **holds** | the swing dies from 0.076 to 1e-5 Pa |
+| `R-zmin` | grows (watch met at 1670), then stands at 0.2 Pa | |
+| `R-zmax` | grows as `R-A`, 370 iterations later | |
+| `S-box`, `opening` | grows: 65 000 m/s after 101 iterations | |
+| `S-box`, `pressure_outlet` | grows, but **without a swing**: a flow from `ymax` to `ymin` gets faster by 1 m/s in 18 iterations without end | |
+| `S-room/2` | holds: a standing swing of 0.0014 Pa, with 110 to 130 of 280 faces of `outer` turning between inflow and outflow at **every** iteration | |
+| `S-room/5` | could not run: the body has two layers of cells, both taken by its two planes | dropped |
+
+P1 and P2 are wrong: the opening is where it enters. My estimate left out the turning face, and named that gap. On a face that turns from outflow to inflow the program takes the dynamic head from the speed under the *old* condition, which is the whole velocity of the cell **with its part along the face**; an iteration later the inflow is normal to the face and that part is gone. So the pressure of a face with almost no flow jumps between 0 and `-|u|^2/2`; the lower pressure draws the air out, the face turns back, and so on. In `R-A` the swing at the faces of `outer` is 0.034 to 0.039 Pa, which is the head of 0.25 m/s along the face. This is an explanation, not yet a proof.
+
+**A second finding, of the set-up:** with plain or static pressures on two sides, inflow is given pressure without paying for its speed, and nothing limits a flow through the room. In `R-outer` the flow in through `zmin` and out through `zmax` rises from 0.0016 to 0.0082 m^3/s and does not stop. So `R-outer` is quiet but not at rest, and "make it a plain pressure" is no advice.
+
+**New runs.** All are the registered rule and recorder. Two switches are tried first in code that lives on the `gate/` branch only:
+
+- `normal`: the head of an inflow face is that of the normal speed alone, `(n.u)^2/2`. Where no face turns, this is what the program does now.
+- `relax`: half the new head and half the last one, as `vent` and `total_pressure_inlet` have it.
+
+| Run | What it decides |
+|---|---|
+| `box` with `comp`, `flux`, `simple`, `normal`, `relax`, `normal+relax`, `normal+comp`, `relax+comp`; 6000 iterations each | which change holds in the small case |
+| `box+xmax`, `box+ymin`, `box+ymax` | whether one side is enough |
+| `R-comp`, `R-flux` | as registered |
+| `R-normal`; `R-relax` only if `R-normal` grows | whether the turning face is the cause in the room |
+
+`normal`, `relax`, `comp`, `flux`, `simple` count as solver changes in the table of outcomes: `normal` and `relax` leave the steady state as it is wherever its faces do not turn.
+
+**Prediction.** (P5) `R-normal` holds: high confidence that the face swing falls below 0.005 Pa, moderate that the room's does. (P6) The box needs more than `normal`, because its start from still air is violent (ADR 0022 saw plain `simplec` from rest fail between two pressure ends). (P7) `R-comp` weakens the growth and does not end the turning.
+
+**The repair**, if `normal` or `relax` holds in the room: one key of the boundary, default as today, no new default. It gets its own amendment with its planted fault before its code.
+
+Hours: small runs 0.2, rooms 4 x 0.5.
