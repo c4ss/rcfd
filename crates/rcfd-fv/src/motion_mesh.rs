@@ -33,6 +33,7 @@ use rcfd_mesh::Mesh;
 use std::sync::Arc;
 
 mod deforming;
+pub mod restart;
 pub(crate) use deforming::RotorState;
 pub use deforming::{DeformingRotorJoin, WallDisplacement};
 
@@ -671,6 +672,8 @@ pub struct SlidingJoin {
     carry_defect: bool,
     /// Whether the last step data kept them.
     kept: bool,
+    /// The angle of the current mesh once a step was accepted (F-1452, ADR 1591).
+    angle: Option<f64>,
 }
 
 /// `m` with the cell zone `rotor` of its rotor cells (ADR 0637 D2, ADR 0646 P1).
@@ -772,6 +775,7 @@ impl SlidingJoin {
             keep_flux: false,
             carry_defect: false,
             kept: false,
+            angle: None,
         }
     }
 
@@ -886,6 +890,15 @@ impl SlidingJoin {
         match &self.pair {
             SlidingPair::Annulus { .. } => None,
             SlidingPair::Sector { cur, .. } => Some(cur.image),
+        }
+    }
+
+    /// The pending mesh becomes the current one.
+    fn take_pending(&mut self) {
+        match (self.pending.take(), &mut self.pair) {
+            (Some(PendingMesh::Annulus(new)), SlidingPair::Annulus { cur, .. }) => *cur = new,
+            (Some(PendingMesh::Sector(new)), SlidingPair::Sector { cur, .. }) => *cur = new,
+            _ => {}
         }
     }
 
@@ -1131,11 +1144,8 @@ impl MeshTechnique for SlidingJoin {
     }
 
     fn accept(&mut self) {
-        match (self.pending.take(), &mut self.pair) {
-            (Some(PendingMesh::Annulus(new)), SlidingPair::Annulus { cur, .. }) => *cur = new,
-            (Some(PendingMesh::Sector(new)), SlidingPair::Sector { cur, .. }) => *cur = new,
-            _ => {}
-        }
+        self.take_pending();
+        self.angle = self.record.map(|r| r.angle);
         if let Some(h) = &mut self.bdf2 {
             h.accept();
         }
