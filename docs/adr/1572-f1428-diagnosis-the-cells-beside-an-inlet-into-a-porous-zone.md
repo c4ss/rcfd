@@ -40,3 +40,11 @@ Runs: hosted only, one job at a time, at most 2 job hours. The change of P4 is a
 ## Decision rule
 
 **A fault** if P1 and P2 are met; its cause is the pressure condition if P4 is met too. Otherwise the cause is open. A repair is proposed, not made.
+
+## Amendment 1, 2026-12-26, after run 51877442569 and before the next
+
+P4 is missed as registered: with `simplec` the cells beside the **inlet** are exact, and what is left, 1.5e-2, sits in the last cells before the **outlet**. With `simple` the whole channel is exact to 2.4e-12. So the rest is not from the pressure condition at the inlet. Presumed cause: the known gap of SIMPLEC at a fixed-pressure face (ADR 0102), which an existing key closes. The limits stay; one check is added.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| P6 | as P4, and as P5 for the packed bed, with `simplec_boundary_compensation = true` too: largest error of a cell velocity | `<= 1e-6` | as P1 | 1e-9 | 1e3 | code verification |
