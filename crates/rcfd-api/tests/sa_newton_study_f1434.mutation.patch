@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test sa_newton_study_f1434 e3_e4_e5_where_both_converge_the_forces_agree
+diff --git a/docs/investigations/f1434-sa-newton-default/results.json b/docs/investigations/f1434-sa-newton-default/results.json
+index 2e5963c1e..62e5457ec 100644
+--- a/docs/investigations/f1434-sa-newton-default/results.json
++++ b/docs/investigations/f1434-sa-newton-default/results.json
+@@ -667,7 +667,7 @@
+     "cd_p": 0.037152074200769214,
+     "cd_veff": 0.0038554600924384217,
+     "cl": 1.5767733391919447,
+-    "cl_eff": 1.5767733391919447,
++    "cl_eff": 1.5769733391919447,
+     "nut_avg": 4.8890381920837696e-08
+    },
+    "wall_s": 722.9
