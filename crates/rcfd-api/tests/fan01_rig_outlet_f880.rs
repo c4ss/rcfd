@@ -4,7 +4,8 @@
 //! cell count before the build (G5), the refusals (G6) and a case without the keys (G7). Ignored: the other meshes, the answers
 //! from the results of the runs (`F880_RESULTS`, a folder), and the flow runs, one test that reads its run from the environment:
 //!
-//! `F880_RUN` (as `B-M1`; `B-M1p` is the same with `alpha_p` 0.5), `F880_OUT` (folder of case, table, result and restart files), `F880_FROM` (folder of an earlier part of
+//! `F880_RUN` (as `B-M1`; `B-M1p` is the same with `alpha_p` 0.5, `B-M1c` with
+//! `simplec_boundary_compensation`), `F880_OUT` (folder of case, table, result and restart files), `F880_FROM` (folder of an earlier part of
 //! the same run, which then goes on), `F880_ITER` (the longest run, 6000), `F880_MINUTES` (the run stops itself).
 
 use rcfd_api::case::Case;
@@ -81,6 +82,8 @@ struct Run<'a> {
     mesh: &'a str,
     /// `alpha_p` 0.5, without which the pressure of some runs swings from one iteration to the next until they fail (amendment 5).
     eased: bool,
+    /// `simplec_boundary_compensation`, and a fixed length (amendment 6).
+    compensated: bool,
     start: bool,
 }
 
@@ -88,18 +91,34 @@ impl<'a> Run<'a> {
     fn of(name: &'a str) -> Run<'a> {
         let (geometry, mesh) = name.split_once('-').expect("a run as B-M1");
         assert!(["A", "B", "H", "L"].contains(&geometry), "{name}");
-        let plain = mesh.strip_suffix('p');
+        let plain = mesh.strip_suffix(['p', 'c']);
         Run {
             geometry,
             mesh: plain.unwrap_or(mesh),
-            eased: plain.is_some(),
+            eased: mesh.ends_with('p'),
+            compensated: mesh.ends_with('c'),
             start: false,
         }
     }
 
     fn tag(&self) -> String {
-        let (p, u) = (if self.eased { "p" } else { "" }, if self.start { "-U" } else { "" });
+        let p = match (self.eased, self.compensated) {
+            (true, _) => "p",
+            (_, true) => "c",
+            _ => "",
+        };
+        let u = if self.start { "-U" } else { "" };
         format!("{}-{}{p}{u}", self.geometry, self.mesh)
+    }
+
+    /// The longest run, and the iterations at its end that have to be flat.
+    fn length(&self) -> (usize, usize) {
+        match (self.compensated, self.geometry, self.mesh) {
+            (false, ..) => (LONGEST, WINDOW),
+            (true, "B", "M1") => (8000, 3 * WINDOW),
+            (true, "A", "M1") => (LONGEST, 3 * WINDOW),
+            _ => (4500, 2 * WINDOW),
+        }
     }
 
     fn rig(&self) -> bool {
@@ -199,6 +218,9 @@ impl<'a> Run<'a> {
                 "yp_mean": {"type": "y_plus", "patch": "blade", "statistic": "average"}
             }
         });
+        if self.compensated {
+            case["solver"]["simplec_boundary_compensation"] = json!(true);
+        }
         if self.eased {
             case["solver"]["alpha_p"] = json!(0.5);
         }
@@ -406,7 +428,12 @@ struct History(Vec<[f64; COLUMNS.len()]>);
 impl History {
     /// Mean and range of a column over the window at the end.
     fn window(&self, c: usize) -> (f64, f64) {
-        let w = &self.0[self.0.len().saturating_sub(WINDOW)..];
+        self.over(c, WINDOW)
+    }
+
+    /// The same over the last `n` iterations.
+    fn over(&self, c: usize, n: usize) -> (f64, f64) {
+        let w = &self.0[self.0.len().saturating_sub(n)..];
         let (lo, hi) = w.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
             (a.min(v[c]), b.max(v[c]))
         });
@@ -433,12 +460,19 @@ impl History {
         History(text.lines().skip(1).map(row).collect())
     }
 
-    /// Amendment 1, point 5; `grown`: the solver's guard of growing residuals has spoken.
-    fn stands_still(&self, grown: bool) -> bool {
-        self.0.len() >= 2 * WINDOW
+    /// The iteration after which the pressure rise stays within its limit of its end (amendment 6).
+    fn rest(&self) -> usize {
+        let end = self.0.last().unwrap()[RISE];
+        let away = |v: &[f64; COLUMNS.len()]| (v[RISE] - end).abs() > RANGE * MEASURED[0];
+        self.0.iter().rposition(away).map_or(0, |i| i + 1)
+    }
+
+    /// Amendment 1, point 5, over the last `flat` iterations; `grown`: the solver's guard of growing residuals has spoken.
+    fn stands_still(&self, grown: bool, flat: usize) -> bool {
+        self.0.len() >= 2 * WINDOW.max(flat / 2)
             && !grown
             && [TORQUE, BALANCE, TOTAL, RISE].into_iter().all(|c| {
-                let (mean, range) = self.window(c);
+                let (mean, range) = self.over(c, flat);
                 range <= RANGE * if c == RISE { MEASURED[0] } else { mean.abs() }
             })
     }
@@ -459,14 +493,28 @@ fn s1_a_run_ends_when_it_stands_still_and_not_before() {
     };
     for c in [TORQUE, BALANCE, TOTAL, RISE] {
         let settling = table(LOOK, c, &|n| (-n / 200.0).exp());
-        assert!(settling.stands_still(false) && !settling.stands_still(true), "{c}");
-        assert!(!table(2 * WINDOW - 1, c, &|_| 0.0).stands_still(false), "{c}: short");
-        assert!(!table(LOOK, c, &|n| 1e-5 * n).stands_still(false), "{c}: drifts");
         assert!(
-            !table(LOOK, c, &|n| 0.005 * (n / 9.0).sin()).stands_still(false),
+            settling.stands_still(false, WINDOW) && !settling.stands_still(true, WINDOW),
+            "{c}"
+        );
+        assert!(
+            !table(2 * WINDOW - 1, c, &|_| 0.0).stands_still(false, WINDOW),
+            "{c}: short"
+        );
+        assert!(
+            !table(LOOK, c, &|n| 1e-5 * n).stands_still(false, WINDOW),
+            "{c}: drifts"
+        );
+        assert!(
+            !table(LOOK, c, &|n| 0.005 * (n / 9.0).sin()).stands_still(false, WINDOW),
             "{c}: swings"
         );
     }
+    // a state that is left after 4000 iterations is flat at 4000 over any window, and not at 5000 over the last 2000
+    let moved = |n: usize| table(n, RISE, &|i| if i < 4000.0 { 0.0 } else { 0.1 });
+    assert!(moved(4000).stands_still(false, 3 * WINDOW));
+    assert!(!moved(5000).stands_still(false, 2 * WINDOW) && moved(5000).stands_still(false, WINDOW));
+    assert_eq!((moved(5000).rest(), moved(4000).rest()), (4000, 0));
     let h = table(5, TORQUE, &|n| n / 3.0);
     assert_eq!(History::read(&h.text()).0, h.0);
 }
@@ -560,6 +608,89 @@ impl Stations {
     }
 }
 
+/// What stands in the plane at `z`, in the absolute frame against the chamber [Pa] (amendment 6): a reading without a limit.
+fn plane(sim: &Simulation, tag: &str, z: f64) {
+    const RINGS: usize = 8;
+    let (g, at) = (&sim.geom, Stations::of(sim, z));
+    let m = &g.mesh;
+    let (centre, area) = (m.face_centres(), m.face_area_vectors());
+    let (ub, uc) = (
+        sim.velocity().boundary_values(g),
+        &sim.simple_solver().unwrap().u.values,
+    );
+    let chamber = Stations::mean(sim, &at_inlet(sim)) + 0.5 * RHO * inflow().powi(2);
+    let radius = |f: usize| centre[f][0].hypot(centre[f][1]);
+    let far = at.room.iter().map(|v| radius(v.0)).fold(0.0, f64::max) * (1.0 + 1e-9);
+    let near = at.room.iter().map(|v| radius(v.0)).fold(f64::INFINITY, f64::min);
+    // per ring: area, pressure, axial and tangential speed by area; over the plane: flow, and by flow the pressure and heads
+    let mut rings = [[0.0; 4]; RINGS];
+    let mut by_flow = [0.0; 5];
+    for &(f, a) in &at.room {
+        let u = match f.checked_sub(g.n_internal) {
+            Some(b) => ub[b],
+            None => {
+                let (p, q) = (uc[m.owner()[f]], uc[m.neighbour()[f]]);
+                [0, 1, 2].map(|i| 0.5 * (p[i] + q[i]))
+            }
+        };
+        let (x, r) = (centre[f], radius(f));
+        let c = [u[0] - omega() * x[1], u[1] + omega() * x[0], u[2]];
+        let (ct, cr) = ((x[0] * c[1] - x[1] * c[0]) / r, (x[0] * c[0] + x[1] * c[1]) / r);
+        let p = Stations::mean(sim, &vec![(f, 1.0)]) - chamber;
+        let k = ((r - near) / (far - near) * RINGS as f64) as usize;
+        for (s, v) in rings[k.min(RINGS - 1)].iter_mut().zip([1.0, p, c[2], ct]) {
+            *s += a * v;
+        }
+        let q = sim.flux()[f] * area[f][2].signum();
+        let head = |v: f64| 0.5 * RHO * v * v;
+        for (s, v) in by_flow.iter_mut().zip([1.0, p, head(c[2]), head(ct), head(cr)]) {
+            *s += q * v;
+        }
+    }
+    let (edge, mean) = (
+        Stations::mean(sim, &at.edge) - chamber,
+        Stations::mean(sim, &at.room) - chamber,
+    );
+    let width = (far - near) / RINGS as f64;
+    let mut swirl = 0.0;
+    let mut lines = String::new();
+    for (k, v) in rings.iter().enumerate() {
+        let r = near + (k as f64 + 0.5) * width;
+        let [p, cz, ct] = [1, 2, 3].map(|i| v[i] / v[0]);
+        swirl += RHO * ct * ct / r * width;
+        let _ = write!(lines, " | r {:.0}: {p:.1} Pa {cz:.2} {ct:.2} m/s", 1e3 * r);
+    }
+    let h = [1, 2, 3, 4].map(|i| by_flow[i] / by_flow[0]);
+    println!(
+        "PLANE {tag} at z = {z}: edge {edge:.2}, area mean {mean:.2}, edge less mean {:.2}, swirl integral {swirl:.2}; by flow: static \
+         {:.2}, axial head {:.2}, tangential {:.2}, radial {:.2}, total {:.2} Pa",
+        edge - mean, h[0], h[1], h[2], h[3], h.iter().sum::<f64>()
+    );
+    println!("RINGS {tag} static pressure, axial and tangential speed{lines}");
+}
+
+/// The faces of the inlet by area.
+fn at_inlet(sim: &Simulation) -> Weighted {
+    let m = &sim.geom.mesh;
+    let faces = m.patch("inlet").unwrap().faces();
+    faces.map(|f| (f, m.face_area_vectors()[f][2].abs())).collect()
+}
+
+#[test]
+#[ignore = "reads the plane of the room from the saved state of a run, F880_RUN in F880_FROM"]
+fn tell_the_plane() {
+    let name = std::env::var("F880_RUN").expect("F880_RUN");
+    let from = PathBuf::from(std::env::var("F880_FROM").expect("F880_FROM"));
+    let r = Run::of(&name);
+    let mut sim = Simulation::new(&r.case()).unwrap_or_else(|e| panic!("{e:?}"));
+    sim.restart_from(&from.join(format!("{name}.rcfd")), RemapMethod::Gradient, None)
+        .unwrap();
+    plane(&sim, &name, r.station());
+    if r.geometry == "L" {
+        plane(&sim, "L-M1 at its outlet", Z_END + 0.4818);
+    }
+}
+
 /// The state of a run on disk: its table and its restart file, enough for a later part to go on.
 fn save(sim: &mut Simulation, h: &History, out: &Path, tag: &str) {
     std::fs::write(out.join(format!("{tag}.csv")), h.text()).unwrap();
@@ -611,7 +742,7 @@ fn march(sim: &mut Simulation, r: &Run, h: &mut History, (most, end): (usize, In
             stop = "diverged";
         } else if st.done {
             stop = if st.converged { "converged" } else { "done" };
-        } else if !r.start && i >= LOOK && h.stands_still(sim.residual_growth().is_some()) {
+        } else if !r.start && !r.compensated && i >= LOOK && h.stands_still(sim.residual_growth().is_some(), WINDOW) {
             stop = "settled";
         } else if Instant::now() > end {
             stop = "time";
@@ -630,7 +761,8 @@ fn march(sim: &mut Simulation, r: &Run, h: &mut History, (most, end): (usize, In
     }
     // for the workflow: whether another part is needed
     std::fs::write(out.join("stop"), stop).unwrap();
-    let settled = stop == "converged" || (stop != "diverged" && h.stands_still(sim.residual_growth().is_some()));
+    let settled =
+        stop == "converged" || (stop != "diverged" && h.stands_still(sim.residual_growth().is_some(), r.length().1));
     let seconds = t0.elapsed().as_secs_f64();
     tell(sim, r, h, settled, out);
     println!(
@@ -663,8 +795,10 @@ fn tell(sim: &Simulation, r: &Run, h: &History, settled: bool, out: &Path) {
         "WALLS {tag}: y+ on the blade at most {:.1}, mean {:.1}; mass balance {mass:.2e}, backflow at the outlet {:.4}",
         last[13], last[14], last[7]
     );
+    println!("REST {tag}: after iteration {} of {}", h.rest(), h.0.len());
+    plane(sim, &tag, r.station());
     let result = json!({
-        "run": tag, "cells": sim.geom.n_cells(), "iterations": h.0.len(), "settled": settled, "torque": t.0, "balance": b.0,
+        "run": tag, "rest": h.rest(), "cells": sim.geom.n_cells(), "iterations": h.0.len(), "settled": settled, "torque": t.0, "balance": b.0,
         "total": total.0, "rise": rise.0, "rise_range": rise.1, "rise_mean": mean.0, "power": t.0 * omega(),
         "power_range": t.1 * omega(), "casing": casing.0, "casing_range": casing.1, "mass": mass, "back": last[7]
     });
@@ -678,7 +812,7 @@ fn run_one() {
     let name = env("F880_RUN").expect("F880_RUN");
     let r = Run::of(&name);
     let minutes: f64 = env("F880_MINUTES").map_or(1e6, |v| v.parse().unwrap());
-    let most = env("F880_ITER").map_or(LONGEST, |v| v.parse().unwrap());
+    let most = env("F880_ITER").map_or(r.length().0, |v| v.parse().unwrap());
     let end = Instant::now() + Duration::from_secs_f64(60.0 * minutes);
     let out = PathBuf::from(env("F880_OUT").expect("F880_OUT"));
     std::fs::create_dir_all(&out).unwrap();
@@ -783,6 +917,36 @@ fn tell_the_answers() {
             error.iter().all(|e| *e < b.abs())
         );
     }
+    let c = |run: &str| get(run).filter(|v| v["settled"] == true);
+    let rest = |run: &str| c(run).map(|v| of(&v, "rest"));
+    println!(
+        "amendment 6: rest of A-M1c {:?}, B-M1c {:?}; 2500 at most for the runs of 4500",
+        rest("A-M1c"),
+        rest("B-M1c")
+    );
+    for (run, without) in [
+        ("A-M1c", "A-M1"),
+        ("A-M2c", "A-M2"),
+        ("B-M1c", "B-M1"),
+        ("B-M2c", "B-M2"),
+        ("L-M1c", "L-M1"),
+    ] {
+        if let Some(v) = get(run) {
+            let d = |i: usize, k: &str| of(&v, k) - MEASURED[i];
+            println!(
+                "{run}: settled {}, mass {:.1e}; rise {:.2} Pa ({:.2}), power {:.2} W ({:.2}), casing {:.2} Pa ({:.2}); without the key {:.2?} Pa",
+                v["settled"], of(&v, "mass"), of(&v, "rise"), d(0, "rise"), of(&v, "power"), d(1, "power"), of(&v, "casing"),
+                d(2, "casing"), get(without).map(|o| of(&o, "rise"))
+            );
+        }
+    }
+    let less = |a: &str, b: &str| Some(of(&c(a)?, "rise") - of(&c(b)?, "rise"));
+    println!(
+        "with the key: B less A {:.2?} on M1, {:.2?} on M2; L less B {:.2?} Pa",
+        less("B-M1c", "A-M1c"),
+        less("B-M2c", "A-M2c"),
+        less("L-M1c", "B-M1c")
+    );
     for run in ["H-M1", "L-M1"] {
         if let (Some(v), Some(b)) = (get(run), get(rig_m1)) {
             let d = |k: &str| of(&v, k) - of(&b, k);
