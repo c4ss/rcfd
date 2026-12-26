@@ -17,6 +17,7 @@ use crate::convection::face_flux;
 use crate::ddt::{History, TimeScheme};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
+use crate::motion_mesh::restart::{array, find};
 use crate::pressure::{boundary_hby_a, pressure_bc_with};
 use rcfd_core::vec3::{self, Vec3};
 use std::sync::Arc;
@@ -591,6 +592,31 @@ impl PimpleSolver {
         self.sliding_courant = relative.map(|f| super::max_courant(&self.geom, &f, dt));
         self.seam_ddt.faces.clear();
         info
+    }
+
+    /// The kept seam defects as named arrays for a restart file (F-1452, ADR 1591), per level its step count and its values.
+    pub(crate) fn put_seam_state(&self, out: &mut Vec<(String, Vec<f64>)>) {
+        for (k, (n, d)) in self.seam_ddt.levels.iter().enumerate() {
+            out.push((format!("seam.{k}.step"), vec![*n as f64]));
+            out.push((format!("seam.{k}.defect"), d.clone()));
+        }
+    }
+
+    /// The levels of [`put_seam_state`](Self::put_seam_state); none for a run without them.
+    pub(crate) fn seam_from_state(&self, state: &[(String, Vec<f64>)]) -> Result<Vec<(usize, Vec<f64>)>, String> {
+        let mut out = Vec::new();
+        if !(self.settings.sliding_seam_ddt && self.settings.ddt_correction) {
+            return Ok(out);
+        }
+        while let Some(d) = find(state, &format!("seam.{}.defect", out.len())) {
+            let n = array(state, &format!("seam.{}.step", out.len()), 1)?[0];
+            out.push((n as usize, d.to_vec()));
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn set_seam_state(&mut self, levels: Vec<(usize, Vec<f64>)>) {
+        self.seam_ddt.levels = levels;
     }
 
     /// The largest Courant number of the last step as the momentum matrix sees it: of the flux relative to the mesh after a
