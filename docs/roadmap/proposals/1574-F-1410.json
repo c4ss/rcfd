@@ -1,0 +1,19 @@
+{
+ "form": 1,
+ "adr": "1574",
+ "item": "F-1410",
+ "base": "395fde9c119044ff616b119663ce85ec92b7e2bd",
+ "status": "partial",
+ "note": "ADR 1574, 2026-12-26, partial: five runs of 6000 steps of the channel LES of ADR 1496 (base, WALE constant, mesh, length, inflow time scale), none diverged; the friction velocity along the channel is given: in the base it falls to 0.940 at x = 8 and climbs to 0.994 at x = 25 in the longer channel, so the station at 12.7 lies in the developing part. Four changes moved it by more than the scatter, but the registered balance of the wall shear missed, so no verdict is given.",
+ "gap": "The comparison has no verdict: the momentum balance that was to vouch for the wall shear missed twice (B1 0.942 within 2 percent; B2, with the solver's own fluxes, 1.016 within 1 percent). Missing: where that 1.6 percent goes. Measured meanwhile, without a verdict: a station twice as far from the inlet +3.5 percent, WALE constant 0.5 -3.6, slower inflow +3.0, finer mesh in x and z +2.7, outlet 0.0; seen from 1.6 percent on.",
+ "follow_ups": [
+  {
+   "title": "The momentum balance of the channel LES closes with the solver's own terms",
+   "deps": [
+    "F-1410"
+   ],
+   "key": "channel-les-balance",
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. In a run of the channel LES of ADR 1574 the momentum balance between two planes is closed within 0.5 percent of the wall shear, with every term the discrete step has (the convecting flux of the predictor, the older levels of BDF2, the correctors), or the term that is left open is named with its size. It is said whether the velocity that alternates from cell to cell in x (0.005 around 15.5, more towards the outlet) comes from the outlet. Then the comparison of ADR 1574 is given its verdict or is withdrawn."
+  }
+ ]
+}

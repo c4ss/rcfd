@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1537",
+  "item": "F-605",
+  "base": "34ac1badb9b9cd9a57e050bdd041b4785840285a",
+  "status": "done",
+  "note": "ADR 1537, 2026-12-25, done: [fatigue] of the solid case file with method = narrow-band or dirlik, beside [random_vibration], writes the rms, zero-crossing rate, damage rate and life 1/rate of a stress component or of the normal stress on a given plane at every integration point (fatigue.csv); the report names the method, the stress, the S-N curve and the largest damage. The written numbers have the bits of the library calls (3 cases of 2048 numbers); a bar under a white force gives the narrow-band closed form worked out by hand within 2.3e-7. von-mises is refused with the reason of ADR 0516, a missing S-N value and every key that is not read at its line. Cases without the key keep their bits; the schema gains four keys and nothing else. Three planted faults caught. Not covered: a mean stress, an endurance limit, a search for the worst plane, shells.",
+  "follow_ups": []
+}

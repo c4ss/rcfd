@@ -57,7 +57,6 @@ export interface Inventory {
   readonly note: string;
   readonly engine: Readonly<Record<string, string>>;
   readonly sources: Readonly<Record<string, string>>;
-  readonly counts: Readonly<Record<string, number>>;
   readonly capabilities: readonly Capability[];
 }
 
@@ -259,7 +258,8 @@ export function serviceCapabilities(methods: readonly string[]): Capability[] {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The inventory in its one canonical form: capabilities ordered by kind, then id; counts per kind. */
+/** The inventory in its one canonical form: capabilities ordered by kind, then id. No count: a number
+ * that every added row changes makes two pull requests conflict or leaves main wrong (ADR 1550). */
 export function buildInventory(engine: Record<string, string>, caps: readonly Capability[]): Inventory {
   const seen = new Set<string>();
   for (const c of caps) {
@@ -267,10 +267,7 @@ export function buildInventory(engine: Record<string, string>, caps: readonly Ca
     seen.add(c.id);
   }
   const sorted = [...caps].sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || cmp(a.id, b.id));
-  const counts: Record<string, number> = {};
-  for (const k of KINDS) counts[k] = sorted.filter((c) => c.kind === k).length;
-  counts['total'] = sorted.length;
-  return { format: 'rcfd-studio-capabilities', version: 1, note: INVENTORY_NOTE, engine, sources: SOURCES, counts, capabilities: sorted };
+  return { format: 'rcfd-studio-capabilities', version: 1, note: INVENTORY_NOTE, engine, sources: SOURCES, capabilities: sorted };
 }
 
 /** The file text: the header as indented JSON, then one capability per line (small diffs when the engine changes). */
@@ -385,15 +382,13 @@ function shortName(c: Capability): string {
   return c.id.slice(c.id.indexOf(':') + 1);
 }
 
-/** Counts of `keys` in first-seen order: `a` (2), `b` (1). */
-function counted(keys: readonly string[]): string {
-  const n = new Map<string, number>();
-  for (const k of keys) n.set(k, (n.get(k) ?? 0) + 1);
-  return [...n].map(([k, c]) => `${code(k)} (${c})`).join(', ');
+/** One line per name, each name once, in first-seen order: two pull requests that each add one merge (ADR 1550). */
+function named(names: readonly string[]): string[] {
+  return [...new Set(names)].map((n) => `- ${code(n)}`);
 }
 
 /**
- * The markdown report of the inventory: counts by kind, then every capability by name (case keys by section, CLI options
+ * The markdown report of the inventory, without a count (ADR 1550): every capability by name (case keys by section, CLI options
  * by command). Deterministic: no clock, no paths. Since ADR 0808 (F-981, G15 retired by ADR 0803) it holds no map of the
  * Studio's own surfaces.
  */
@@ -427,10 +422,6 @@ export function inventoryReport(inv: Inventory): string {
     '',
   );
 
-  L.push('## Summary', '');
-  L.push('| Kind | Capabilities |', '|---|---|');
-  for (const k of KINDS) L.push(`| ${KIND_TITLES[k]} | ${of(k).length} |`);
-  L.push(`| **All** | **${caps.length}** |`, '');
   L.push(
     'A case key stands for every value of its enumeration (the solver options of that key, listed in the inventory). A CLI',
     'option is listed under its command.',
@@ -439,14 +430,14 @@ export function inventoryReport(inv: Inventory): string {
 
   for (const k of KINDS) {
     const list = of(k);
-    L.push(`## ${KIND_TITLES[k]} (${list.length})`, '');
+    L.push(`## ${KIND_TITLES[k]}`, '');
     if (list.length === 0) {
       L.push('None.', '');
       continue;
     }
-    if (k === 'case_key') L.push(`By section: ${counted(list.map((c) => shortName(c).split('.')[0]!))}.`, '');
-    else if (k === 'cli_option') L.push(`By command: ${counted(list.map((c) => c.parent!.slice(4)))}.`, '');
-    else L.push(`${list.map((c) => code(shortName(c))).join(', ')}.`, '');
+    if (k === 'case_key') L.push('The sections:', '', ...named(list.map((c) => shortName(c).split('.')[0]!)), '');
+    else if (k === 'cli_option') L.push('The commands with options:', '', ...named(list.map((c) => c.parent!.slice(4))), '');
+    else L.push(...named(list.map(shortName)), '');
   }
 
   L.push('## What the inventory leaves out', '');

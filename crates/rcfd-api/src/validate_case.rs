@@ -813,7 +813,7 @@ fn flow(input: &Input) -> Report {
     // a cancelled request ends here: the catch above took its unwinding for a panic (ADR 1370 D3)
     cancel::point();
     let mut ctx = None;
-    let (mut slowed, mut steep, mut pushed) = (None, None, None);
+    let (mut slowed, mut steep, mut pushed, mut inlet) = (None, None, None, None);
     if let Some(m) = &mesh {
         match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
             Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
@@ -832,14 +832,22 @@ fn flow(input: &Input) -> Report {
         }
         cancel::point();
         if sem_empty {
-            // SV305 (ADR 1385 D2), SV306 (ADR 1393) and SV313 (ADR 1539) need the built simulation
-            let facts = |s: crate::sim::Simulation| (s.symmetry_sink(), s.steep_faces("simplec"), s.wall_push());
+            // SV305 (ADR 1385 D2), SV306 (ADR 1393), SV313 (ADR 1539) and SV314 (ADR 1582) need the built simulation
+            let facts = |s: crate::sim::Simulation| {
+                (
+                    s.symmetry_sink(),
+                    s.steep_faces("simplec"),
+                    s.wall_push(),
+                    s.slow_inlet(),
+                )
+            };
             let built = || crate::sim::Simulation::new(&case).map(facts);
             match catch_unwind(AssertUnwindSafe(built)) {
-                Ok(Ok((sink, faces, push))) => {
+                Ok(Ok((sink, faces, push, slow))) => {
                     slowed = sink.as_ref().and_then(rules::symmetry_sink_rule);
                     steep = faces.and_then(|s| s.rule());
                     pushed = push.and_then(|w| w.rule());
+                    inlet = slow.and_then(|w| w.rule());
                 }
                 Ok(Err(ds)) => {
                     for d in ds {
@@ -867,6 +875,7 @@ fn flow(input: &Input) -> Report {
         .chain(slowed)
         .chain(steep)
         .chain(pushed)
+        .chain(inlet)
     {
         let mut v = diag(
             &r.id,
