@@ -570,6 +570,63 @@ fn h2_which_change_moves_the_friction_velocity() {
     assert!(names[0] == "B" && names.len() >= 4 && runs.iter().all(|r| r.steps() >= 3000));
 }
 
+/// ADR 1574 amendment 1, B2: 500 steps more of run B; the momentum balance of a stretch of the channel with the solver's fluxes.
+#[test]
+#[ignore = "heavy, ADR 1574 amendment 1: 500 steps on the full mesh from the last state of run B (CHANNEL_DIR)"]
+fn b2_the_wall_shear_balances_the_fluxes_of_the_solver() {
+    let dir = PathBuf::from(std::env::var("CHANNEL_DIR").expect("CHANNEL_DIR"));
+    let mut c = build(&B, [1, 1, 1]);
+    let mut s = Sums::new(&c, B.n, B.lx, FIRST, 6000, BLOCK);
+    assert_eq!(read_state(&dir.join("B.state"), &mut c, &mut s), 6000);
+    let g = c.s.geom.clone();
+    let (m, dx) = (&g.mesh, LX / 128.0);
+    let (fc, area) = (m.face_centres(), m.face_area_vectors());
+    let plane = |col: usize| -> Vec<usize> {
+        let on = |f: &usize| (fc[*f][0] - col as f64 * dx).abs() < 1e-9;
+        (0..g.n_internal).filter(on).collect()
+    };
+    let planes = [plane(57), plane(103)];
+    let inside = |x: f64| x > 57.0 * dx && x < 103.0 * dx;
+    let cells: Vec<usize> = (0..g.n_cells()).filter(|&i| inside(m.cell_centres()[i][0])).collect();
+    let walls: Vec<usize> = s.wall.iter().map(|w| w.0).filter(|&f| inside(fc[f][0])).collect();
+    assert_eq!([planes[0].len(), planes[1].len()], [64 * 32; 2]);
+    assert_eq!((cells.len(), walls.len()), (46 * 64 * 32, 46 * 2 * 32));
+    let stored = |c: &Case| {
+        cells
+            .iter()
+            .map(|&i| m.cell_volumes()[i] * c.s.u.values[i][0])
+            .sum::<f64>()
+    };
+    let (start, mut through, mut shear) = (stored(&c), [[0.0; 2]; 2], 0.0);
+    for step in 1..=BLOCK {
+        advance(&mut c);
+        assert!(c.s.diverged.is_none(), "diverged at step {step}");
+        for (sum, faces) in through.iter_mut().zip(&planes) {
+            for &f in faces {
+                let (o, n) = (m.owner()[f], m.neighbour()[f]);
+                let sign = area[f][0].signum();
+                sum[0] += sign * c.s.phi[f] * 0.5 * (c.s.u.values[o][0] + c.s.u.values[n][0]);
+                sum[1] += sign * area[f][0] * 0.5 * (c.s.p.values[o] + c.s.p.values[n]);
+            }
+        }
+        for &f in &walls {
+            shear += NU * c.s.u.values[m.owner()[f]][0] / g.dn[f - g.n_internal] * m.face_area(f);
+        }
+    }
+    let gain = (stored(&c) - start) / DT;
+    let (momentum, pressure) = (through[0][0] - through[1][0], through[0][1] - through[1][1]);
+    let ratio = (momentum + pressure - gain) / shear;
+    let per = |x: f64| x / BLOCK as f64;
+    println!(
+        "B2 momentum {:.5}, pressure {:.5}, stored {:.5}, wall shear {:.5}, ratio {ratio:.5} (limit 0.01)",
+        per(momentum),
+        per(pressure),
+        per(gain),
+        per(shear)
+    );
+    assert!((ratio - 1.0).abs() <= 0.01);
+}
+
 // ---- the light checks ----
 
 const COARSE: [usize; 3] = [8, 4, 4];
