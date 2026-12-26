@@ -129,3 +129,94 @@ With the control also settle: Z3 with one row, with `relax` 0.2 and with `alpha_
 O5 (observation): prediction, it settles; then the operating point is stable and the start is the trigger. If it does not, the operating point itself is unstable.
 
 **Planted fault**: the repair's line in `sim.rs` taken out; Q5 catches it. Windows and Linux. Q3 and Q4 are run on Windows too, in the throwaway branch.
+
+## Addendum 1, 2026-12-26: the repair's results, and the list
+
+**Repair**, run 51929803696 (throwaway branch `gate-f1446-b`), Linux and Windows, equal to all printed digits:
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| Q3, Q4 on Windows | -1.7e42; -3.3e47 | `>= 1`; `>= 1e-2` | yes |
+| Q5 | flow off by 6.6e-14 (two rows) and 1.4e-13 (one); patch pressure by 1.1e-13 and 2.5e-13 | 5e-3; 1e-4 | yes |
+| Q6 | 6.9e-13 | 1e-8 | yes |
+| Q7 | 0 bits | 0 | yes |
+| planted fault | Q5 fails, flow off by 4.4e43 | | caught |
+
+O5: the settled duct gets the key at iteration 3000, without the repair, and stays at 3.879039179545e-2 to iteration 9000. As predicted: the operating point holds, the swing of the start is the trigger.
+
+`baseline_hashes`, `simplec_boundary_w41b`, `lumped`, `duct_diagnosis` and `laminar_restart_f1317` pass unchanged on both systems. The cause is named by the rule of this record.
+
+**How the list was made.** A switch in a throwaway branch turns the key on in every steady `simplec` run that is built from a case, also where the case writes `false`; what failed ran again with it off. All 788 test binaries of `rcfd-api`, `rcfd-cli`, `rcfd-mcp` and `rcfd-workspace` ran: run 51928609036 on Linux, then run 51947114005 for the 10 that ran out of 240 s, for those that need the runner program, and on Windows for the 34 of `rcfd-api` that fail on Linux with the key off as well. The first of these runs had no repair; the second, and the shipped cases (run 51931850775), had it.
+
+**With the repair the three duct tests of the old list pass with the key on**: `z3_network_outlet_follows_the_lumped_resistance` and the two `z3_…` tests of `duct_diagnosis.rs`.
+
+**Tests that the key would move as a default** (fail with it, pass without it):
+
+| File | Test | Why |
+|---|---|---|
+| `baseline_hashes` | `shipped_cases_match_registered_hashes` | `packed_bed` 16 to 25 iterations, `da65e99432b08d16`; the test stops there |
+| `f249_default_bits` | `v0b_default_maps` | recorded bits |
+| `f286_default_bits`, `f294_default_bits`, `f295_default_bits`, `f296_default_bits`, `f300_default_bits`, `f302_default_bits` | `v0b_default_paths_are_bit_identical_to_main` | recorded bits of steady `simplec` channels |
+| `f296_seam_diffusivity` | `v0c_explicit_owner_and_no_seam` | the same |
+| `f302_seam_diffusivity` | `v0c_explicit_owner` | the same |
+| `component_diagonal_f738` | `h1_a_written_value_keeps_its_result_and_its_hash` | recorded bits |
+| `fan01_stall_w43c` | `w45a_p5_defaults_are_bit_identical_to_main` | recorded bits |
+| `rcfd-workspace/shipped_store_adr0748` | `d1_axial_fan_cgrid_under_the_old_order`, `d1_restated_under_the_default` | recorded bits of shipped cases |
+| `rcfd-mcp/build_mesh_2d_blocks_f1090` | `e3_runs_on_the_built_file_give_the_generator_bits` | recorded bits |
+| `f870_fan01_design_point` | `f870_b3_short_run_holds_the_state` | torque and pressure rise of the short run |
+| `f878_fan01_lda_profiles` | `f878_b3_short_run_holds_the_profiles` | profile numbers |
+| `f882_fan01_rotor_loss` | `f882_b3_short_run_holds_the_budget` | 104.21 to 105.92 in the first number, and the others |
+| `naca0012_17_degrees_steady_f884` | `f884_ft_g_…`, `f884_ft_s_…`, `f884_ft_t_fast_run_keeps_its_lift` | short runs at 17 degrees: lift 0.057 to 4.31, 1.420 to 0.569, 0.685 to 0.765 |
+| `coupled_iteration_cost_f1192` | `c4_coupled_route_to_1e8_and_the_default_fields` | the `simplec` fields are 2.4e-3 from the reference, limit 1e-6 |
+| `particles_two_way` | `plug_b_pl2b_pl3b_and_record_identity` | its row PL2b becomes 1.1e-3 |
+| `open_room_notice_f1443` | `n1_n2_the_open_box_is_noticed_before_it_breaks_and_silent_with_the_key`, `n5_channels_that_come_to_rest_are_silent`, `only_simplec_without_the_key_and_with_a_set_pressure_can_be_noticed` | they need the key off |
+| `physics_schema`, `sst_schema`, `wilcox_case_key_f1217` | `kepsilon_channel_from_the_settings_tree_equals_the_library_run`, `sst_channel_from_the_tree_equals_the_library_run`, `t_the_case_equals_the_library_loop` | a case against a library run that has the key off |
+| `gradient_equations_f291` | `g2_g3_p1_steady_pressure_all_sets`, `g2_g3_p2_all_sets_supplementary`, `g2_g3_p2_p3_compensation_and_transient_pressure_c2` | the same |
+| `residual_growth_f1315` | `a5_the_message_is_the_default_and_the_early_stop_an_option`, `a6_the_answers_of_the_service_hold_the_sentence` | the drifting run ends otherwise |
+| `rcfd-cli/residual_growth_cli_f1315`, `rcfd-mcp/residual_growth_f1315` | `a4_the_last_words_of_a_run_that_left_its_solution`, `a6_the_answers_of_the_project_tools_hold_the_sentence` | the same case |
+| `pressure_mode_notice_f1346` | `t1_the_two_ramps_are_noticed_once_before_the_guard` | diverges earlier |
+| `heat_exchanger`, `open_room_f1438`, `simplec_boundary_w41b` | `d1_diverging_simplec_vent_names_the_compensation_key`; `s1_an_open_box_diverges_and_comes_to_rest_with_the_flux_correction_at_its_openings`; `b1_fixed_pressure_outlet_simplec_fixed_point_equals_simple`, `b2_periodic_seam_simplec_fixed_point_equals_simple` | they show the fault of today's default and would write `false` |
+
+**Tests that stop because mesh adaptation refuses the key** (a default would have to leave such cases out, then none of them moves): `adapt_case_f342` (5: `e1_…`, both `e2_…`, `l_located_errors`, `z_zero_cycles_…`), `adapt_preview_f475` `d1_…`, `adapt_store_f476` (`a1_…`, `d3_…`, `n1_…`), `cell_limit_before_build_f1359` `s4_…`, `component_diagonal_default_f738` `an_adapted_case_…`, `mesh_preview_adr0732` (`m1_…`, `m2_…`), `numbering_key_f1309` `a_an_adapted_mesh_…`, `steep_faces_f1316` `s1_…`, `symmetry_sink_f1223` `k4_…`; `rcfd-cli`: `adapt_case_f342` `x1_…`, `tutorials` `cli_tutorials_run`; `rcfd-mcp`: `adapt_built_lattice_f1095` (`e2_…` twice, `p1_…`, `r1_…`, `v1_…`, `w1_…`), `old_built_box_f1095` `o2_…`; `rcfd-workspace`: `shipped_store_f834` `sf2_…`. For `adapt_built_lattice_f1095` and `old_built_box_f1095` that is the message of a part of the tests; the others of these two files print only that a check failed.
+
+The test files that came to main while the list ran (`mode_stress_f1054`, `open_room_notice_f1443`, `resting_walls_f1049`, `rotating_disc_f1049`, `small_fan_in_time_f1431`, `wall_search_f1442`) ran in run 51951811128 on the merged branch, with the key on and off, and are in the tables. That run also gives the duct tests and `baseline_hashes` on the merged branch: all pass with the key off. `solid_nl_transient_f1144` of `rcfd-mcp` fails on Linux with the key on and off alike and has no flow; it was not run on Windows. `particles_two_way` `pl1_…`, on the older list, passes here: that list had the wall key on as well.
+
+**Shipped cases**, largest change of the velocity (iterations without and with the key):
+
+| Case | Change |
+|---|---|
+| `fan01-passage-upwind` | 14 % (1500, 1500; does not converge either way) |
+| `axial_fan_cgrid`, `axial_fan_sector` | 3.4 % (352, 363), 1.7 % (356, 358) |
+| `profile_inlet`, `packed_bed`, `kepsilon_inlet` | 0.67 % (172, 173), 0.23 % (16, 25), 0.11 % (232, 232) |
+| `step-re400`, `step-re800` | 0.10 % (429, 430), 0.013 % (740, 740) |
+| `naca0012-aoa2`, `naca0012-aoa2-rotated` | 0.068 % each (230, 230) |
+| `naca0012-aoa4`, `naca0012-aoa4-rotated` | 0.094 %, 0.092 % (409, 412) |
+| `rotating_channel`, `kepsilon_channel`, `sst_channel` | below 3e-11, not to the bit |
+| `cavity-re100`, `cavity-re400`, `heated-cavity-ra1e3`, `heated-cavity-ra1e4`, `cylinder-re100`, `cylinder-re200`, `sod`, `wedge` | none, to the bit |
+| `cavity/adapt_re100` | refused |
+
+**Stored runs that would have to be stored again**, in `example-projects` and `example-projects-linux`, one each: `fan01-passage-upwind`, `step-re400`, `step-re800`, `naca0012-aoa2`, `naca0012-aoa4` and the two `-rotated` cases; 14 runs.
+
+**Not run, by name.** Tests marked `ignored`: long studies and known misses. The mutation patches with the key on. Library tests that build `SimpleSolver` themselves: a default of the case file does not reach them. The case files of `docs/investigations/` (`f868-naca0012-lift-curve`, `f884-naca0012-17-steady`, `f887-naca0012-lift-curve-relax-nut`, `f1384-sa-destruction`): the far field there takes a pressure, so their stored numbers can move; the short runs of `f884` above say by how much at 17 degrees. The files of `bench/`.
+
+### Decision
+
+**done** by the registered rule, if the pull request's checks are green: Q1 to Q7 met on Linux and Windows, except Q1 and Q2 as a separate control, which ran on Linux only; Q5 is the same check on both. The list is complete but for what "Not run" names. No default changes.
+
+**For the fan runs with the key on**: fixed pressure, radial equilibrium, fan boundary, opening and target mass flow settled wherever they settled without it. A resistance outlet needs this repair. A vent of `K = 10` fails with and without the key. The wing at 17 degrees shows that a run cut short, or one that has no steady flow, can end elsewhere with the key.
+
+Size (agent), actual: done; 0; 0; 1; not measured. About 3.8 job hours.
+
+### Open questions for the maintainer
+
+None. The default stays.
+
+## For the lead: roadmap entries
+
+F-1446: done. Note:
+
+> ADR 1587, 2026-12-26, done: with solver.simplec_boundary_compensation = true a duct without loss and with a resistance outlet blew up, because the correction at the outlet faces took the old pressure with the new boundary pressure and so lost the damping of the loop between flow and lagged network pressure. Shown by a control that changes only that, and built as a repair for network outlets, only with the key: flow and pressure at the operating point to 1e-12, restart to the bit, Linux and Windows. Other outlets settle with the key wherever they settle without it; a vent of K = 10 fails both ways. List of what the key would move as a default: 41 tests, 12 shipped cases above 1e-4, 14 stored runs, and the tests of mesh adaptation, which refuses the key. No default changed.
+
+Follow-up `strong-vent-with-boundary-key`, "Why a vent with a loss coefficient of 10 fails with simplec, also with the boundary key", deps F-1446:
+
+> Every limit not stated here is registered in the ADR before the run. Measured in ADR 1587: with solver.simplec_boundary_compensation = true a channel with a vent of loss coefficient 10 becomes non-finite between iterations 2269 and 2919, without the key between 91 and 107; K = 1 and 2.5 settle with the key. The control of ADR 1587 (the old boundary pressure) makes it worse, so the cause is another one. The cause is named and shown by a control that removes only it, or the set-up refuses or warns of such a vent with simplec in one message that names the value of K. K = 1 and 2.5 keep their result. No default changes and no bit without the key.
