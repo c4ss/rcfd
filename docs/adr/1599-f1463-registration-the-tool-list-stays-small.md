@@ -62,3 +62,65 @@ The item stays **partial** in any case: N1 is an expected miss, and the runs wit
 ## Not covered
 
 The list without a project, whose golden is never changed. The runs with a model. The size in tokens, which differs from model to model.
+
+## Addendum 1 (2026-12-26): results
+
+Hosted runs on Ubuntu 24.04: 51954508696 (the new test, `doc_counts_f1021` and `project_list_f270`: 9 passed, 0 failed, 1 ignored) and 51958241773 (the new test with its values printed and N1 included).
+
+| Id | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| S1 | at most 99 200 bytes | 98 764, 75 tools | met |
+| S2 | at most 3 200 characters | 3 161, `validate_case` | met |
+| S3 | at most 400 characters | 377, `read_residuals` | met |
+| N1 | 46 of 46 | 6 of 46 | **missed**, as expected; kept as the ignored test `n1_near_tools_name_each_other_known_miss` |
+| R1 | 60 or more, all fitting | 75, all fitting | met |
+| Q | 0 failed; clean | the two older tests of the list pass; rustfmt, clippy and `process_report.py --check` clean; the other tests and the four mutations run in the pull request's checks | open when this was written; the result stands in the pull request |
+
+No deviation from the registration.
+
+Size (actual): partial; 0; 0; 1; not measured
+
+Decision by the rule: the item stays **partial**. This part is done if the pull request's checks catch the four mutations.
+
+## The sentences that would meet part of N1
+
+Each is put at the end of the tool's description, after one space, in `crates/rcfd-mcp/src` and in the same entry of `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json`. They are 1 228 bytes and take N1 from 6 to 34 of 46. The list would then have 99 992 bytes, so D1 would need a new limit, 100 400 by the same reasoning. The other 12 directions start at tools that are also in `tools_list_default.json`, which is never changed.
+
+| Tool | Sentence |
+| --- | --- |
+| `run_status` | To wait for a change use wait_run; for a status.jsonl outside the project's runs, read_status_stream. |
+| `wait_run` | For the state now use run_status. |
+| `read_metrics` | For the differences between runs use compare_runs. |
+| `compare_runs` | For the values alone use read_metrics. |
+| `field_summary` | For values at places or along a line use sample_field. |
+| `sample_field` | For the extremes and the mean use field_summary. |
+| `render_field` | To show the user a picture in the Studio use open_window, or show_view for several panels. |
+| `show_view` | For one 3D scene in a window of its own use open_window; for a PNG of a 2D field, render_field. |
+| `open_window` | For several panels use show_view; for a PNG of a 2D field, render_field; for a picture kept in the project, derive_picture. |
+| `derive_picture` | To show a scene in the Studio use open_window. |
+| `list_changes` | For who changed what and why use read_feed. |
+| `read_feed` | For the paths alone use list_changes. |
+| `validate_case` | Exit code: check_case_headless. |
+| `start_run` | For a solid case file use solid_run. |
+| `new_case` | For a variant of a design study use design_create_variant. |
+| `check_case_mesh` | For the parts and patches of a mesh file use inspect_mesh; for a picture, preview_mesh. |
+| `preview_mesh` | For the mesh quality use check_case_mesh. |
+| `import_mesh` | To make a mesh use build_mesh. |
+| `edit_case` | For one feature of the list use set_feature. |
+| `trash_run` | To drop only the result files use trash_results. |
+| `list_windows` | For the views shown use read_view. |
+| `read_view` | For the named windows use list_windows. |
+
+## Open questions for the maintainer
+
+**1. May these 22 sentences go into the descriptions and the project golden, with the limit of S1 at 100 400 bytes?** (a) Yes, after the first run of the requests with a model, so that their effect is seen (recommended). (b) Yes, now. (c) No; the descriptions stay as they are.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-1463: partial.
+
+> ADR 1599, 2026-12-26, partial: a test holds the tool list with a project at 99 200 bytes (75 tools, 98 764 bytes today), a description at 3 200 characters (3 161) and its opening at 400 (377); the room is smaller than the smallest entry, so a new tool replaces or shortens something. 75 plain requests, one for each tool, are kept with their right tools and the way to run them by hand. New kinds as values of an argument are a rule in docs/mcp-tools.md.
+
+> Gap: Near tools do not name each other: 6 of 46 directions do. 22 sentences are ready in ADR 1599; they change descriptions in the project golden, which is the maintainer's to allow, and 12 directions start at tools whose text is also in the default golden, which is never changed. The requests have not been run with a model, so the share right at the first call is not known, with the whole list or with tools searched for.
+
+> No follow-ups.
