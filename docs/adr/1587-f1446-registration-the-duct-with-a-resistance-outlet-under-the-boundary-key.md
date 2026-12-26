@@ -220,3 +220,20 @@ F-1446: done. Note:
 Follow-up `strong-vent-with-boundary-key`, "Why a vent with a loss coefficient of 10 fails with simplec, also with the boundary key", deps F-1446:
 
 > Every limit not stated here is registered in the ADR before the run. Measured in ADR 1587: with solver.simplec_boundary_compensation = true a channel with a vent of loss coefficient 10 becomes non-finite between iterations 2269 and 2919, without the key between 91 and 107; K = 1 and 2.5 settle with the key. The control of ADR 1587 (the old boundary pressure) makes it worse, so the cause is another one. The cause is named and shown by a control that removes only it, or the set-up refuses or warns of such a vent with simplec in one message that names the value of K. K = 1 and 2.5 keep their result. No default changes and no bit without the key.
+
+## Amendment 3, 2026-12-26: beside the porous edges of F-1445
+
+Written before the code and before any run of these rows. F-1445 comes to main first (`resistance_at_edges`, ADR of number 1588). It adds the pressure steps at the edges of a porous zone to the cell gradient that the compensation of the cells takes. The repair of this record builds a second gradient with the outlet pressure of the iteration before, which would lack those steps. With both, "nothing changes at a fixed point" would be false. The lead found this while reading the pull request.
+
+**Repair of the repair.** The second gradient gets the same steps, from the same field, after the jumps. Of F-1445's other parts, the division of the flux and of the face coefficient acts on internal faces and takes no pressure, and the steps after the pressure solve belong to the new pressure; neither meets the old outlet pressure. The slopes of F-1444 are put into the pressure conditions before these are copied, at faces of prescribed velocity, which the repair leaves alone.
+
+**Where it can be met.** A case file cannot reach it today: `solver.porous_pressure_gradient` is refused beside `[components]`, and a `network_outlet` is one. So the rows are at library level, `crates/rcfd-fv/tests/resistance_outlet_edges_f1446.rs`.
+
+**Set-up.** Channel of 1 m by 0.1 m, 40 x 4 cells, symmetry on the sides, `K = 1000 1/s` for `0.3 < x < 0.7`, fixed pressure 500 m2/s2 at the inlet, at the outlet `R(U) = 40 U + 60 U |U|` of the mean speed, followed with `relax = 0.02` as the component does. The loss is `400 U`, so the operating point is `U = 1`. `simplec`, both keys on, start at `U = 0.5`, outlet pressure 0.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| Q8 | after 6000 iterations: mean speed against 1; outlet pressure against `R(U)`; every cell's velocity against 1 | `<= 5e-3`; `<= 1e-4`; `<= 5e-3` | as Q5; the last because F-1445 makes this flow uniform | 1e-8 | 1e4 | solution verification |
+| Q9 | one iteration with the outlet pressure of the iteration before set to the present one, against one iteration without that value: velocity, pressure and flux, after 50 iterations and after 6000 | `0` bits | the two gradients are then the same sum | 0 | - | code verification |
+
+**Planted fault**: the added steps taken out; Q9 catches it. What Q8 does then is printed, not judged. Linux and Windows. A miss of Q8 or Q9: not done, and the pull request says so.
