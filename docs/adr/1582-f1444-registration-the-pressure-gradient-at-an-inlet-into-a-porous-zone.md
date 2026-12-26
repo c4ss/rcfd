@@ -107,6 +107,7 @@ The planted fault (slope with the wrong sign) fails A1 with velocity errors of 0
 
 Differences from the registration:
 
+- **The key has another name**: `solver.porous_pressure_gradient`, registered as `solver.porous_inlet_gradient`. F-1445 (ADR 1588) is to give the same key the edges of a zone inside the mesh. The runs above were made under the old name; nothing else changed with it.
 - **D3 failed in the first run** (`simplec`, last digits). On a symmetry plane the velocity along the normal is about 1e-17 by rounding, and the first form of the code gave such a face a slope. A face now gets one only if its normal velocity is more than 1e-12 of its speed.
 - **A5 with `piso` cannot be set up:** the cross flow needs a uniform body force, which rcfd has in the steady solvers only, and the source `acceleration` is refused with the key. `piso` at an angle is covered by A4.
 - **W1:** the first run measured the largest error of all cells; the registered measure, the first cell, is used since. The miss does not go away. The estimate is on the high side at a weak resistance, so the warning can speak where the true shortfall is 3.5 %. The formula stays; the miss is an ignored test.
@@ -127,6 +128,6 @@ Size (actual): done; 0; 0; 0; about 150000
 
 Status of F-1444: partial.
 
-> ADR 1582, 2026-12-26, partial: new key solver.porous_inlet_gradient (default false, bits kept). At a face of prescribed velocity beside a porous zone the pressure gradient holds the resistance, -K u_n, and the pressure read on the patch follows. A channel that is porous from its inlet on has the exact plug flow to 2e-11 with simple, simplec, piso and pimple, where the first cell was 43 to 47 % too slow; the drop is right to 1e-11. Linear and quadratic resistance, a turned channel, an oblique inflow (steady solvers), a graded mesh and the packed bed are included. simplec beside a face of fixed pressure needs simplec_boundary_compensation too. SV314 names the key where the estimate is above 5 %.
+> ADR 1582, 2026-12-26, partial: new key solver.porous_pressure_gradient (default false, bits kept). At a face of prescribed velocity beside a porous zone the pressure gradient holds the resistance, -K u_n, and the pressure read on the patch follows. A channel that is porous from its inlet on has the exact plug flow to 2e-11 with simple, simplec, piso and pimple, where the first cell was 43 to 47 % too slow; the drop is right to 1e-11. Linear and quadratic resistance, a turned channel, an oblique inflow (steady solvers), a graded mesh and the packed bed are included. simplec beside a face of fixed pressure needs simplec_boundary_compensation too. SV314 names the key where the estimate is above 5 %.
 
 > The goal is met. Missed: the estimate of SV314 is 1.47 times the measured shortfall with simple at K h / U = 0.25 (limit 1.4). Not run: an inflow oblique to the inlet with piso, which has no uniform body force. Not covered: the cells at the edge of a porous zone inside a channel (F-1445) and first cells that are not at right angles to the inlet.

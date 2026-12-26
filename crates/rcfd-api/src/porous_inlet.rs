@@ -1,4 +1,4 @@
-//! An inlet into a porous zone (F-1444, ADR 1582): the key `solver.porous_inlet_gradient` and the set-up rule SV314.
+//! An inlet into a porous zone (F-1444, ADR 1582): the key `solver.porous_pressure_gradient` and the set-up rule SV314.
 
 use crate::case::{Case, Diagnostic};
 use crate::rules::{RuleDiagnostic, Severity};
@@ -9,7 +9,7 @@ use rcfd_fv::pressure::{pressure_bc, resistance_slopes, PressureBc};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use serde_json::json;
 
-const KEY: &str = "solver.porous_inlet_gradient";
+const KEY: &str = "solver.porous_pressure_gradient";
 /// The estimated shortfall of the velocity from which on SV314 warns.
 const SV314_LEVEL: f64 = 0.05;
 

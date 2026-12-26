@@ -1,10 +1,10 @@
-//! F-1444 (ADR 1582): `solver.porous_inlet_gradient`, the pressure slope at an inlet into a porous zone. Plug flow, exact in every
+//! F-1444 (ADR 1582): `solver.porous_pressure_gradient`, the pressure slope at an inlet into a porous zone. Plug flow, exact in every
 //! cell, against the key (A1 to A9) and without it (N); the defaults (D2, D3); what is refused (L); the warning SV314 (W1, W2).
 
 use rcfd_api::rules::dynamic_setup_diagnostics;
 use rcfd_api::{case::Case, sim::Simulation};
 
-const KEY: &str = "porous_inlet_gradient = true\n";
+const KEY: &str = "porous_pressure_gradient = true\n";
 const OUTLET: &str = "simplec_boundary_compensation = true\n";
 const ALGORITHMS: [&str; 4] = ["simple", "simplec", "piso", "pimple"];
 const THREE: [&str; 3] = ["simple", "simplec", "piso"];
@@ -273,7 +273,7 @@ fn d2_d3_nothing_changes_without_the_key_or_without_such_a_face() {
     let inside = "zone = \"box\"\nbox_min = [0.3, -1.0, -1.0]\nbox_max = [0.7, 1.0, 1.0]\n";
     for a in ALGORITHMS {
         let c = channel(1000.0);
-        let (none, off) = (c.text(a, ""), c.text(a, "porous_inlet_gradient = false\n"));
+        let (none, off) = (c.text(a, ""), c.text(a, "porous_pressure_gradient = false\n"));
         assert_eq!(bits(&none), bits(&off), "D2 {a}");
         let [x, y] = [&none, &off].map(|t| Case::parse_toml(t).unwrap());
         assert_eq!(x.tree.content_hash(), y.tree.content_hash());
@@ -328,7 +328,7 @@ fn l_what_is_refused_is_refused_at_the_key() {
         };
         let named: Vec<_> = found
             .iter()
-            .filter(|d| d.path == "solver.porous_inlet_gradient")
+            .filter(|d| d.path == "solver.porous_pressure_gradient")
             .collect();
         println!("L {i}: {:?}", named.iter().map(|d| &d.message).collect::<Vec<_>>());
         assert!(!named.is_empty(), "L {i}: {found:?}");
@@ -344,7 +344,7 @@ fn warned(text: &str) -> Option<f64> {
     assert!(d.len() <= 1);
     let d = d.pop()?;
     println!("{}", d.message);
-    assert_eq!(d.path, "solver.porous_inlet_gradient");
+    assert_eq!(d.path, "solver.porous_pressure_gradient");
     assert_eq!(d.fix.unwrap()["value"], true);
     Some(s.slow_inlet().unwrap().share)
 }

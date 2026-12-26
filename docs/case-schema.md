@@ -2957,7 +2957,7 @@ made this growth faster (ADR 1377).
 [the false flow beside it](#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539); it warns from 1 % of the largest speed. Before the run it knows `physics.body_force` and the buoyancy of the start temperature; a run looks once
 more at its end, with every force and the flow it has then.
 
-**SV314** (warning, `solver`, path and fix `solver.porous_inlet_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity whose cells [a porous zone slows](#an-inlet-into-a-porous-zone-solverporous_inlet_gradient-f-1444-adr-1582)
+**SV314** (warning, `solver`, path and fix `solver.porous_pressure_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity whose cells [a porous zone slows](#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582)
 by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
 
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
@@ -3972,7 +3972,7 @@ symmetry_coupling = "implicit"
   `periodic_partner = "implicit"`, and `component_diagonal` other than `corrected`.
 * No set-up warning names such a plane yet.
 
-## An inlet into a porous zone (`solver.porous_inlet_gradient`, F-1444, ADR 1582)
+## The pressure gradient of a porous zone (`solver.porous_pressure_gradient`, F-1444, ADR 1582)
 
 Where a porous zone (`[sources]`, `type = "porous"`) begins at a patch with a prescribed velocity, the cells beside that patch come out too slow by default, and the pressure read on the patch is too low.
 The flow rate is right, and so is the rest of the zone.
@@ -3980,7 +3980,7 @@ The flow rate is right, and so is the rest of the zone.
 ```toml
 [solver]
 algorithm = "simple"
-porous_inlet_gradient = true
+porous_pressure_gradient = true
 ```
 
 * **How large**: about `(P/2)/(1+P)` with `P = K h / U`, the resistance `K = nu/k + C2 U/2` (1/s), the cell length `h` along the flow and the speed `U`. With `P = 25` the first cell has 54 to 57 % of the velocity. A finer mesh
