@@ -3995,7 +3995,7 @@ porous_pressure_gradient = true
 * With `true` the pressure slope at the patch is that of the resistance, and the boundary pressure in reports follows it. A channel that is porous from its inlet on then has the same velocity in every cell. It works at any
   angle to the axes, with linear and quadratic resistance, and where a prescribed velocity leaves the zone. Every porous zone of a case resists alike in all directions; the thin `porous_jump` lies inside the mesh and is not concerned.
 * **`simplec` beside a face of fixed pressure** needs `simplec_boundary_compensation = true` too. Without it the last cells before that face stay up to 1.5 % off; the cells at the inlet are right.
-* **At an edge inside the mesh** the two cells have between 0.56 and 1.44 of the velocity with `P = 25`, and the pressure drop of a zone 0.4 m long with cells of 25 mm comes out about 5 % low. With `true` a uniform flow through
+* **At an edge inside the mesh** the two cells have between 0.56 and 1.44 of the velocity with `P = 25` (`piso` up to 1.72), and the pressure drop of a zone 0.4 m long with cells of 25 mm comes out about 5 % low. With `true` a uniform flow through
   such an edge is exact: the pressure has a kink there, and both the face pressure and the flux of the pressure equation then take it into account. Where the flow also turns, as at a zone over half the width, the key brings no exact result.
 * Not repaired: an edge that lies on a periodic seam, and an edge between cells that are not at right angles to it.
 * The key needs `component_diagonal = "corrected"` (its default) beside symmetry planes.
