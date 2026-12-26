@@ -599,6 +599,12 @@ pub struct SimpleSolver {
     /// where internal faces carry `rAU`, and the first iteration after a boundary pressure change puts `(rAtU - rAU) grad(p_old)`
     /// into the cell velocity next to the boundary uncompensated. `false` (default) leaves the solver unchanged.
     pub simplec_boundary_compensation: bool,
+    /// Boundary faces whose fixed pressure follows the total flow with a lag (a network outlet), with the pressure of the iteration
+    /// before (kinematic). With [`simplec_boundary_compensation`](Self::simplec_boundary_compensation) the compensation takes
+    /// `grad(p_old)` there with this value instead of the new one, so that a change of the outlet pressure acts with `rAtU` as a change
+    /// inside does; otherwise the loop of pressure and flow has almost no damping (ADR 1587). Nothing changes at a fixed point. Empty
+    /// (default): the solver is unchanged.
+    pub lagged_outlet_pressure: Vec<(std::ops::Range<usize>, f64)>,
     /// Frozen slope-limiter factors of the `linear_upwind` momentum convection, one vector per Cartesian component (ADR 0110): with `Some`
     /// the kernel uses these factors instead of recomputing `linear_upwind_limiter` from the iterate, which removes the limiter's switching
     /// between branches from the outer iteration. `None` (default) leaves the solver unchanged.
@@ -814,6 +820,7 @@ impl SimpleSolver {
             linear_upwind_limiter: None,
             reconstructed_correction: false,
             simplec_boundary_compensation: false,
+            lagged_outlet_pressure: Vec::new(),
             frozen_limiter: None,
             conv_gradient_hook: None,
             high_order_mask_test_only: None,
@@ -975,6 +982,22 @@ impl SimpleSolver {
                 *a = vec3::add(*a, *b);
             }
         }
+        // ADR 1587: the pressure conditions and the cell gradient of the compensation, with the outlet pressure of the iteration before
+        let lagged = (self.simplec_boundary_compensation && !self.lagged_outlet_pressure.is_empty()).then(|| {
+            let mut old = pbc.clone();
+            for (faces, value) in &self.lagged_outlet_pressure {
+                for i in faces.clone().map(|f| f - n_int).filter(|&i| !pbc.fixed_u[i]) {
+                    old.coeffs[i] = crate::bc::FaceCoeffs::from_value(0.0, *value, g.dn[i]);
+                }
+            }
+            let mut grad = self.pressure_gradient(&old, body.as_ref(), bfw.as_ref(), &self.p.values);
+            if let Some(j) = &self.face_jump {
+                for (a, b) in grad.iter_mut().zip(&j.gradient_fix(&g, &self.jump_state)) {
+                    *a = vec3::add(*a, *b);
+                }
+            }
+            (old, grad)
+        });
         let mut a_p = vec![0.0; n];
         let mut h = vec![[0.0; 3]; n];
         let mut h1 = vec![0.0; n];
@@ -1292,12 +1315,13 @@ impl SimpleSolver {
             }
         }
         if s.coupling == Coupling::Simplec {
+            let grad_old = lagged.as_ref().map_or(&grad_p, |l| &l.1);
             each_entry(&mut hby_a, |c, h| {
                 for k in 0..3 {
                     let dr = own_rau
                         .as_ref()
                         .map_or(r_au[c] - r_atu[c], |[au, atu]| au[c][k] - atu[c][k]);
-                    h[k] -= dr * grad_p[c][k];
+                    h[k] -= dr * grad_old[c][k];
                 }
             });
         }
@@ -1390,7 +1414,8 @@ impl SimpleSolver {
                 }
             }
             if self.simplec_boundary_compensation {
-                let corr = self.simplec_boundary_flux_correction(&r_au, &r_atu, own_dr, &pbc);
+                let old = lagged.as_ref().map_or(&pbc, |l| &l.0);
+                let corr = self.simplec_boundary_flux_correction(&r_au, &r_atu, own_dr, old);
                 for f in n_int..mesh.n_faces() {
                     phi_hby_a[f] += corr[f];
                 }

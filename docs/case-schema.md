@@ -1588,6 +1588,9 @@ uses. Effects:
   of the whole room can swing from one iteration to the next and grow: at once (a box of 20 x 20 cells) or slowly, by 0.5 % an
   iteration after 2500 iterations of an even swing (a room of 88 000 cells). With it both come to rest
   ([ADR 1570](adr/1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md)).
+* At the patch of a `network_outlet` the compensation takes the outlet pressure of the iteration before. With the new one the loop of
+  outlet pressure and flow has almost no damping, and a duct without a loss of its own blows up
+  ([ADR 1587](adr/1587-f1446-registration-the-duct-with-a-resistance-outlet-under-the-boundary-key.md)).
   `velocity_correction = "face_flux"` does not help there. A plain fixed pressure in place of the opening stopped the swing too, but
   a flow through the room then kept rising.
 

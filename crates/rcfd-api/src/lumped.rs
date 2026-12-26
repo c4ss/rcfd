@@ -610,6 +610,17 @@ impl Components {
             .collect()
     }
 
+    /// The fixed pressure (kinematic) of every network outlet as last used, with the faces of its patch (ADR 1587).
+    pub fn lagged_outlets(&self, geom: &FvGeometry) -> Vec<(std::ops::Range<usize>, f64)> {
+        self.items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                Kind::Network { patch, p_used, .. } => Some((geom.mesh.patch(patch)?.faces(), *p_used / self.rho)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Pressure jumps of the fans and porous jumps for the current flux; `None` without any. The jump sits on the
     /// internal faces of the downstream boundary of each zone: a fan raises the kinematic pressure by `dp/rho`, a porous
     /// jump resists with `K_f |phi|` (`dp = (mu/alpha) t v + C2 t rho v |v|/2`, `v = phi/|S_f|`, linear part implicit).
