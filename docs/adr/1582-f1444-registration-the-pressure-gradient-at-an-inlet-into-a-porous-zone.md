@@ -1,6 +1,6 @@
 # ADR 1582: F-1444 registration: the pressure gradient at an inlet into a porous zone
 
-REGISTERED 2026-12-26, written before any code of F-1444 and before any run of its checks. Brief: `docs/adr/briefs/f1444-porous-inlet.md`. Rules: `docs/process/agent-rules.md`, version 8. Deps: F-1428 ([ADR 1572](1572-f1428-diagnosis-the-cells-beside-an-inlet-into-a-porous-zone.md), pull request 1391).
+REGISTERED 2026-12-26, written before any code of F-1444 and before any run of its checks. Brief: `docs/adr/briefs/f1444-porous-inlet.md`. Rules: `docs/process/agent-rules.md`, version 8. Deps: F-1428 (ADR 1572, pull request 1391).
 
 Read: ADR 1572, 1539, 0102 and 1573; `simple.rs`, `pimple.rs` (step), `pimple/moving.rs` (the prescribed gradient of a moving wall), `pressure.rs`, `pressure_interp.rs`, `sources.rs` of `rcfd-fv` and of `rcfd-api`, `wall_force.rs`, `symmetry_opt.rs`.
 
@@ -81,3 +81,52 @@ Size (agent): done; 0; 0; 0; 250000
 ## Not covered
 
 The cells at the edge of a porous zone inside the channel (F-1445). The default stays `false`. What D6 refuses. Turbulence with a porous inlet is neither refused nor tested.
+
+## Results, 2026-12-26
+
+Hosted runs 51915673246, 51916823935 and @@RUN@@, @@MIN@@ job minutes. Numbers from Linux; Windows @@WIN@@. "Largest" is over the algorithms of the row.
+
+| Id | Result | Limit | |
+| --- | --- | --- | --- |
+| A1, A2 | velocity 8.7e-12, drop 6.7e-12, with `simple`, `simplec`, `piso` and `pimple` | `<= 1e-6` | met |
+| A3 | 7.9e-12, 7.3e-12 | `<= 1e-6` | met |
+| A4 | 1.0e-11, 8.0e-12 | `<= 1e-6` | met |
+| A5 | 3.6e-12, 2.5e-12 with `simple` and `simplec`; **not run with `piso`** | `<= 1e-6` | met for the two |
+| A6 | 2.0e-11, 8.1e-12 | `<= 1e-6` | met |
+| A7 | 1.1e-11, 5.6e-12 | `<= 1e-6` | met |
+| A8 | 2.6e-12, 8.1e-13 of 149.7656 m2/s2 | `<= 1e-6` | met |
+| A9 | 2.8e-12 (1.7e-2 in the cells before the outlet) | `<= 1e-6` | met |
+| N | 0.431 `simple`, 0.461 `simplec`, 0.473 `piso` and `pimple` | `>= 0.1` | met |
+| D1, D2, D3 | bits, hash and text equal | equal | met |
+| L | 19 cases, each an error at the key | error | met |
+| W1 | speaks; ratio 1.02 to 1.12 (`P` = 25), 1.11 to 1.23 (2.5), 1.32 to 1.36 (0.25), **1.47 for `simple` at 0.25** | 0.7 to 1.4 | **missed** once |
+| W2 | silent | silent | met |
+| X | @@X@@ | 0 failed | @@XM@@ |
+
+The planted fault (slope with the wrong sign) fails A1 with velocity errors of 0.86 to 0.95: @@FAULT@@.
+
+Differences from the registration:
+
+- **D3 failed in the first run** (`simplec`, last digits). On a symmetry plane the velocity along the normal is about 1e-17 by rounding, and the first form of the code gave such a face a slope. A face now gets one only if its normal velocity is more than 1e-12 of its speed.
+- **A5 with `piso` cannot be set up:** the cross flow needs a uniform body force, which rcfd has in the steady solvers only, and the source `acceleration` is refused with the key. `piso` at an angle is covered by A4.
+- **W1:** the first run measured the largest error of all cells; the registered measure, the first cell, is used since. The miss does not go away. The estimate is on the high side at a weak resistance, so the warning can speak where the true shortfall is 3.5 %. The formula stays; the miss is an ignored test.
+- **D6:** `[mixing_plane]` is refused too. Immersed solids cannot be reached from a case, so there is nothing to refuse.
+- The record of a slanted first cell was not made: no generator offers such a channel.
+
+SV314 is built: no recorded warning of an existing test moved.
+
+**Not tested:** turbulence, a mesh read from a file, three dimensions, several porous zones, a zone that covers only a part of the inlet, moving reference frames beside a porous inlet.
+
+## Decision
+
+**partial**, by the registered rule: A1, A2 and D1 to D3 hold, W1 is missed for `simple` at `P = 0.25`, and A5 was not run with `piso`. The goal of the brief is met. The default stays `false`.
+
+Size (actual): done; 0; 0; 0; about 150000
+
+## For the lead: roadmap entries
+
+Status of F-1444: partial.
+
+> ADR 1582, 2026-12-26, partial: new key solver.porous_inlet_gradient (default false, bits kept). At a face of prescribed velocity beside a porous zone the pressure gradient holds the resistance, -K u_n, and the pressure read on the patch follows. A channel that is porous from its inlet on has the exact plug flow to 2e-11 with simple, simplec, piso and pimple, where the first cell was 43 to 47 % too slow; the drop is right to 1e-11. Linear and quadratic resistance, a turned channel, an oblique inflow (steady solvers), a graded mesh and the packed bed are included. simplec beside a face of fixed pressure needs simplec_boundary_compensation too. SV314 names the key where the estimate is above 5 %.
+
+> The goal is met. Missed: the estimate of SV314 is 1.47 times the measured shortfall with simple at K h / U = 0.25 (limit 1.4). Not run: an inflow oblique to the inlet with piso, which has no uniform body force. Not covered: the cells at the edge of a porous zone inside a channel (F-1445) and first cells that are not at right angles to the inlet.
