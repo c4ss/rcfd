@@ -133,3 +133,22 @@ Rough estimate, no speed measured: control 2 job hours, sliding 10 to 20. If non
 ## Not covered
 
 Another gap, another Reynolds number, regimes I to III; wall-resolved SST; the full annulus; `resting_walls` with deforming walls and on the planar slider.
+
+## Amendment 1 (2026-12-26, before any run; the library code of the key was written, no test and no script yet)
+
+Reading the code and ADR 1455 for the script showed four things that do not work as registered.
+
+1. **A sliding sector turns by at most one pitch in a step** (`periodic_sliding_step` refuses an image change other than 0 or 1). With a pitch of 0.5 degrees the steps of 3, 2 and 1 degrees are impossible, and small ones need cells round that are not so narrow. ADR 1455 also found, for another flow, that with 3 outer iterations a pair stays bounded up to a Courant number of about 9 against the turning mesh, and that BDF2 can grow earlier through the convection.
+2. **The time scale was wrong.** 48/omega is the spin-up from rest. A small error of the core's rotation K decays faster, since the torque of the disc grows and that of the housing falls with it: 0.069 (pi/2) / (M (1.8/(1-K) + 1.8/K)) with M = Cm/4 gives about 15/omega, **2.4 turns**.
+3. S1 at 0.58 percent a turn would leave 1.4 percent to come, more than the estimated GCI.
+4. The trial has to judge the step on the finest mesh, where the Courant number is largest.
+
+What replaces the registered text:
+
+- **Pitch 0.4 degrees. Cells round, rotor / stator: 4/3, 6/5, 9/8. Cells across half the tip gap: 2, 3, 5.** The angle at the interface is then about 50 degrees on every level. The radial cell of the cavity at the disc's rim is 0.00172, 0.00115 and 0.00077, in the ratio 1.5; the tip gap alone is 1.5 and 1.67. About 5 000, 17 000 and 57 000 cells. Cm = 4 x 900 x M.
+- **Step: the largest of 0.36, 0.27, 0.18 and 0.09 degrees with which 50 steps on L3 stay bounded**, with 3 outer iterations and 2 correctors, else with 3 correctors; the same step on all meshes. At 0.36 degrees the Courant number against the turning mesh is 8.1 on L3.
+- **Length: at least 10 turns, four time scales,** and on until S1 holds, at most to what a job of 6 hours carries.
+- **S1: 0.1 percent** over the last turn in place of 0.58 (about 0.24 percent then remains to come), a tenth of the estimated GCI. This is tighter.
+- W1's height, viscosity and speed stay. The test uses 72 cells round, 60 for the stator.
+
+Checks, limits and the decision rule are otherwise unchanged.
