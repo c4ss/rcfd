@@ -2260,12 +2260,12 @@ impl Simulation {
             let mut s = SimpleSettings::new(nu, coupling);
             s.per_component_rau = crate::component_opt::per_component(case);
             s.simplec_wall_compensation = get_b(case, crate::wall_force::KEY);
-            s.resistance_at_inlets = crate::porous_inlet::on(case);
             s.convection = conv;
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;
             s.simplec_non_orth_compensation = get_b(case, "solver.simplec_non_orthogonal_compensation");
+            s.resistance_at_inlets = crate::porous_inlet::on(case);
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
             match get_s(case, "solver.h_operator").as_str() {
                 "from_solution" => s.h_from_solution = true,

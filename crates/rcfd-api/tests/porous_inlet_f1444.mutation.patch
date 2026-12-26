@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test porous_inlet_f1444 a1_a2_plug_flow_and_its_pressure_drop
+diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
+index 1f1d1ed4e..5785efab1 100644
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -276,7 +276,7 @@ pub fn resistance_slopes(
+         })
+         .map(|i| {
+             let f = geom.n_internal + i;
+-            (i, -sink[own[f]] * vec3::dot(ub[i], geom.normal(f)))
++            (i, sink[own[f]] * vec3::dot(ub[i], geom.normal(f)))
+         })
+         .filter(|&(_, slope)| slope != 0.0)
+         .collect()
