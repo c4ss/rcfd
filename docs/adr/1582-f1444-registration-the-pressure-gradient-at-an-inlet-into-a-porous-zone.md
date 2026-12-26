@@ -107,7 +107,7 @@ The planted fault (slope with the wrong sign) fails A1 with velocity errors of 0
 
 Differences from the registration:
 
-- **The key has another name**: `solver.porous_pressure_gradient`, registered as `solver.porous_inlet_gradient`. F-1445 (ADR 1588) is to give the same key the edges of a zone inside the mesh. The runs above were made under the old name; nothing else changed with it.
+- **The key has another name**: `solver.porous_pressure_gradient`, registered as `solver.porous_inlet_gradient`. F-1445 is to give the same key the edges of a zone inside the mesh. The two rows with such a zone, a part of D3 and of W2, passed in all runs above and are not in the committed test, since F-1445 changes them. The runs above were made under the old name; nothing else changed with it.
 - **D3 failed in the first run** (`simplec`, last digits). On a symmetry plane the velocity along the normal is about 1e-17 by rounding, and the first form of the code gave such a face a slope. A face now gets one only if its normal velocity is more than 1e-12 of its speed.
 - **A5 with `piso` cannot be set up:** the cross flow needs a uniform body force, which rcfd has in the steady solvers only, and the source `acceleration` is refused with the key. `piso` at an angle is covered by A4.
 - **W1:** the first run measured the largest error of all cells; the registered measure, the first cell, is used since. The miss does not go away. The estimate is on the high side at a weak resistance, so the warning can speak where the true shortfall is 3.5 %. The formula stays; the miss is an ignored test.
