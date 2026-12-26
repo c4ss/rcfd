@@ -359,3 +359,19 @@ fn record_without_viscosity() {
     println!("S3 above S1: {:.2} points of lift", thick.lift - a.lift);
     ch.finish();
 }
+
+/// U1 (amendment 4): the one run that was not periodic, over twelve cycles.
+#[test]
+#[ignore = "record of ADR 1586, hosted only"]
+fn record_long_run_at_the_highest_reynolds_number() {
+    let s = Setup {
+        reynolds: 1.6e5,
+        first: 0.002,
+        cells: (256, 123),
+        cycles: 12,
+        ..CUSP
+    };
+    let mut ch = Checks::default();
+    off(&mut ch, &mut base_state("U1", &s), &s, "U1", 0.2, 64);
+    ch.finish();
+}

@@ -414,7 +414,17 @@ pub fn driven(section: &mut Section, s: &Setup, label: &str, k: f64, n: usize, h
     let r = mode_result(&history, 1e9, &settings).unwrap();
     let last = history.generalised.len() - 1;
     let lift = history.response(last, 1.0).unwrap().harmonic;
-    let moment = history.response(0, 1.0).unwrap().harmonic;
+    let pitch = history.response(0, 1.0).unwrap();
+    let moment = pitch.harmonic;
+    // of the pitch alone; with heave `xi` below has the work of both
+    let each = pitch
+        .cycles
+        .iter()
+        .map(|c| format!("{:.4}", -c.quadrature / (s.alpha0 * b * b)));
+    println!(
+        "damping of the pitch, cycle by cycle: {}",
+        each.collect::<Vec<_>>().join(" ")
+    );
     let out = Run {
         lift: scale((lift.in_phase, lift.quadrature), 1.0 / (s.alpha0 * b)),
         moment: scale((moment.in_phase, moment.quadrature), 1.0 / (s.alpha0 * b * b)),

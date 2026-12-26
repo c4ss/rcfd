@@ -99,3 +99,7 @@ K1 to K3 and N1 were run with these trials (Linux): without the setting the prod
 ## Amendment 3 (2026-12-26, before any run with a fault)
 
 The registered mutation (sign of the wall's pressure gradient) may pass unseen: N1 moves at a constant speed, where that gradient is zero, and in F1 it acts over a cell of 0.004 only. It is run and reported. A second fault is added and committed as the mutation patch: in `set_follow_conditions_bdf2` the flux through the wall loses its older time level. At a constant speed that makes the wall move half as fast again, which N1 must see (limit 1e-6).
+
+## Amendment 4 (2026-12-26, after the first half of the viscous series, before this run)
+
+In the hosted run 51931756463 the cusp at Re 1.6e5 and `k = 0.2` gave `Xi` 12.0 % **above** the closed form, against the trend of every other value, and its last two cycles differ by 2.0e-2 where the others have at most 2.3e-3. **U1**: the same run over 12 cycles, `Xi` of every cycle printed. Prediction: it does not settle; the flow at the rear sheds by itself at this Reynolds number, which 5 cycles do not average out. Refuted if the last three cycles are within 1 percent of each other. Recorded, no limit; clause B5. 1 job hour.
