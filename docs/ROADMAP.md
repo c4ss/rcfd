@@ -78,7 +78,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 1 - Mesh data structures and IO
 
-99 items: 71 done, 21 partly done, 7 not started.
+100 items: 72 done, 21 partly done, 7 not started.
 
 - [x] **F-010** Unstructured polyhedral mesh data structure (cells, faces, owner/neighbour, boundary patches, zones)
   - depends on: F-001, F-003
@@ -487,12 +487,16 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1436** a continued run with a non-equilibrium wall function or an outflow has the bits of the uninterrupted one
   - depends on: F-1317
   - acceptance: Every limit not stated here is registered in the ADR before the run. Measured in ADR 1553 on a channel of 160 cells, continued against uninterrupted after 1 step: k_epsilon with wall_function non_equilibrium 1.7e-4 (vent) and 1.96 (total-pressure inlet), outflow with k_omega_sst 0.36, outflow with a power law 0.12, each over the largest value of the field. After the maintainer's word on ADR 1553 question 1 these four cases, and mass_flow with a source patch and pressure_outlet with normal backflow and with prevent_reverse_flow, each with a turbulence model, continue with the bits of the uninterrupted run. An older file is continued as before, with a warning that names what it lacks. Uninterrupted runs keep their bits.
-- [ ] **F-1438** Find why the steady room around a free-standing fan diverges
+- [x] **F-1438** Find why the steady room around a free-standing fan diverges
   - depends on: F-1427
   - acceptance: Every limit not stated here is registered in the ADR before the run. The steady run body/s1 of ADR 1548 goes on from the saved file of body/0 and diverges at iteration 4531, with a pressure level that swings from iteration to iteration. The cell and the patch where the growth starts are recorded, and the first iteration at which the pressure there leaves its range of before. The run is made again with each of the three openings in turn as a plain fixed pressure, to say whether an opening whose pressure follows the speed of the iteration before is the cause. The result says program or set-up. If it is the program, a small case shows the same growth and a repair is proposed that changes no default.
+  - note: ADR 1570, 2026-12-26, done: the steady room around the free-standing fan diverges because of the program: steady simplec leaves out its flux correction at faces with a fixed pressure. With solver.simplec_boundary_compensation = true (opt-in, exists since ADR 0102) and nothing else changed the room comes to rest, at -2.53 Pa behind the fan. The growth starts at iteration 2542 in cell 1439 beside the patch outer, in the corner with zmin. With outer as a plain fixed pressure the swing dies too, but the flow through the room keeps rising; zmin and zmax do not matter. An open box of 400 cells shows the same in 0.3 s and is in the suite. No solver code and no default changed. A notice while the swing is still small is proposed.
 - [ ] **F-1439** Give the free-standing fan's room its own profile and a mean over a long time
   - depends on: F-1427
   - acceptance: Every limit not stated here is registered in the ADR before the run. The room in time of ADR 1548 gets the profile that the passage has at rest against it (exit/quiet, no backflow) and goes on from a saved state until the standard error of the mean pressure of the jet, from blocks longer than its slowest movement, is at most 0.33 Pa, or the machine hours fixed before the run are used up; then the mean is given with its error. The passage is brought to rest against that mean, and the static rise is given beside the 21.1 Pa of ADR 1548. It is said by how much the room's answer differs from the one that the passage held before. The page on fan flow gets the result. No validation: no measured data of this fan exist.
+- [ ] **F-1443** Say early that a steady open room swings, and name the key that cures it
+  - depends on: F-1438, F-1346
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The watch of ADR 1421 sees the growing pressure swing of a steady simplec case on a mesh without steep faces, and is silent. With a boundary whose pressure the program sets (opening, pressure_outlet, vent, fixed pressure) and solver.simplec_boundary_compensation false it gives a warning that names this key. On body/s1 of ADR 1548 it speaks before iteration 3100, on the box of 400 cells of ADR 1570 before the run breaks. It is silent on the same cases with the key, and on at least ten shipped or tested steady cases that come to rest. On steep faces the notice keeps its words. No result, default or recorded number changes.
 
 ## Phase 2 - Finite-volume core and linear solvers
 
@@ -1137,7 +1141,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-221 items: 156 done, 41 partly done, 24 not started.
+221 items: 157 done, 41 partly done, 23 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -2064,13 +2068,14 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1422
   - acceptance: Every limit not stated here is registered in the ADR before the run. A run stores the pressure and the other fields whose unit its engine knows with that unit (kinematic or static pressure, turbulence quantities) in place of 'unknown', the values and the layout of the store stay as they are, a store written before still reads, and a legend, a probe and a sample show the unit.
   - note: ADR 1561, 2026-12-25, done: a run writes the units its engine knows of the stored fields into field-units.json of its output folder, and legend, probe, curve, sample_field and field_summary show them: the pressure in m^2/s^2 (steady, coupled, transient) or Pa (compressible, variable density, free surface), turbulence quantities, density, Mach number. Checked by solving 9 small cases in two systems of units (47 fields, largest difference 1.0e-9, limit 1e-6) and in the packaged Studio on Ubuntu and Windows. The store keeps its bytes; an older store and a passive scalar say unknown. The old field page and the comparison page still say unknown.
-- [ ] **F-1437** The bilinear interface map keeps the foot it has found when rounding stops the last step
+- [x] **F-1437** The bilinear interface map keeps the foot it has found when rounding stops the last step
   - depends on: F-504
   - acceptance: Every limit not stated here is registered in the ADR before the run. In the bilinear projection of F-504 a wall point on or near a small quadrilateral far from the origin is mapped to its foot inside the patch, not to the nearest edge, in every order of the corners. The failing case is the default bladed rotor head of ADR 1564: the centres of its blade faces, with the corners listed from each of the four corners in both directions, lie within a registered distance of the patch; today up to 55 of 768 are put 1e-2 m off. The registered checks of ADR 0414 hold as before, and the default projection gives the bytes it gave before.
+  - note: ADR 1569, 2026-12-26, done: the bilinear projection keeps the foot it has found when the last of its 50 steps moves it by no more than 16 eps times the largest coordinate. The 187 lost feet of the default rotor head's blade (eight corner orders) are found on Windows and Linux; every row that converged before, the default projection and the radial basis keep their bytes; no stored value moves.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
-781 items: 497 done, 212 partly done, 72 not started.
+782 items: 497 done, 213 partly done, 72 not started.
 
 - [~] **F-055** Volume-of-fluid free-surface multiphase (interface compression) and surface tension
   - depends on: F-029, F-125
@@ -5191,9 +5196,11 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1050
   - acceptance: Every limit not stated here is registered in the ADR before the run. An opt-in evaluation of the wall force takes the tangential part of the transposed velocity gradient from the wall's own velocity instead of the owner cell's gradient. On the set-ups of ADR 1265 the rotating cylinder at Stokes number 10 (64 x 48 cells) gives both parts of the torque at N = 50, 100 and 200 within 3e-2 of the discrete closed form, and the fast mesh (32 x 28) is within 5e-2; the transverse results stay within their limits of ADR 1265; without the option every result keeps its bits (baseline_hashes).
   - note: ADR 1305, 2026-12-22, done: the wall load of a coupled moving wall can take the velocity gradient along the wall from the wall's own points instead of the wall cell (cosim::WallStress::WallVelocity on FlowWall, sixdof::patch_face_forces_wall_velocity; library option, default unchanged, no case key). One unamended registered run on the set-ups of ADR 1265: the rotating cylinder at Stokes number 10 (64 x 48) gives both parts of the torque at N = 50, 100 and 200 within 1.13e-2 of the discrete closed form (limit 3e-2; 3.08e-2 without the option), the fast mesh (32 x 28) within 4.03e-2 (limit 5e-2; 7.78e-2 without). The transverse cylinder stays within its limits, 7.2e-3 on the record meshes and 2.1e-2 on the fast one, but is less accurate than with the default (3.3e-3 and 5.7e-3), because there the default's error partly cancels that of the one-sided normal difference; so the option is for curved walls that move along themselves. The flow solution has equal bits with and without it, and the default keeps its bits. Body motions, force reports and the wall shear of the output files do not take it. Six of six mutations caught.
-- [ ] **F-1249** Symmetry planes whose result does not depend on the orientation of the plane under the default transient solver keys
+- [~] **F-1249** Symmetry planes whose result does not depend on the orientation of the plane under the default transient solver keys
   - depends on: F-531, F-1226
   - acceptance: Every limit not stated here is registered in the ADR before the run. Behind an opt-in, the defaults bit-identical (baseline_hashes unchanged), the runs G0 and T0 of ADR 1262 (F-1031's NA case and the same turned by 30 degrees about x, piso with one outer iteration) agree after 10 steps to 1e-8 in velocity and pressure, sliding and with angular_velocity 0; ADR 1262 measured 6.5e-2 and 1.9e-1.
+  - gap: The acceptance is met. Partial because the registered row BL (lag estimate of the turned plane, 20 iterations) was missed, 2.6e-2 against 1e-6, by an older start vector that depends on the axes, and was replaced by amendment 1 (BL2, 1.5e-12). Not shown: turbulence, energy, deforming meshes, BDF2, curved patches.
+  - note: ADR 1573, 2026-12-26, partial: solver.symmetry_coupling = "implicit" (piso, pimple; opt-in) makes the cross terms of an oblique symmetry plane or slip wall implicit and closes the plane. T0 and G0 of ADR 1262 agree to 1.8e-13 in velocity and 5.5e-11 in pressure (limit 1e-8), sliding and at rest. With today's default keys they differ by 0.73 % and 0.64 %; the 6.5 % and 19 % belong to component_diagonal = averaged. The aligned case was the right one, by two exact answers; F-1333's closed planes remove none of the difference in velocity and pressure. Defaults keep their bits.
 - [x] **F-1250** validate_case reads mesh.sliding.rotor_walls as a patch name and reports a false VC200 error
   - depends on: F-1033
   - acceptance: validate_case gives no VC200 at mesh.sliding.rotor_walls for the values rotating and rest on the annulus, sector, planar and named-pair cases of ADR 1262 and ADR 1114 (4 of 4), and still gives VC200 for an unknown patch name at a boundary key; the other diagnostics of these cases keep their bytes.
@@ -5486,3 +5493,6 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1440** The co-simulation fluid of a flow case at a rotation speed, for the aerodynamic-damping driver
   - depends on: F-444, F-1052
   - acceptance: Every limit not stated here is registered in the ADR before the run. A flow case with the table [cosim] accepts a rotating frame of constant speed, and rcfd_api::aerodamp_case sets its speed from the rotation speed of the operating point. Checks: a body turning in fluid at rest gives, in the rotating frame, the wall forces of the same flow computed in the frame at rest within a registered limit; the steady flow of the case run without [cosim] and the base state of the driver agree within a registered limit; a checkpoint and restore returns the same bits; at speed 0 the results keep the bits of the case without the frame. Without the frame every case keeps its bits.
+- [ ] **F-1441** A warning before the run where an oblique symmetry plane lags
+  - depends on: F-1249, F-1333
+  - acceptance: Every limit not stated here is registered in the ADR before the run. For piso and pimple with symmetry_coupling = "lagged" a set-up warning names every symmetry or slip patch with faces off the axes, its tilt and the estimated lag of ADR 1573, in one message with SV308, and offers symmetry_coupling = "implicit". It fires on T0 of ADR 1262 with an estimate within a factor of 3 of the measured 7.3e-3, and is silent on G0, with the key, and on every shipped case. The existing tests that record warnings of such a case are named before any edit.
