@@ -79,3 +79,57 @@ Hosted run 51902308934 (Linux), main at bd3a90985 with a clock around the call i
 **S0 is met on the disc (0.465, limit 1/3), and the work goes on.** On the annulus, which the limit does not cover, the share is under a third. The estimate of 0.7 was wrong, and so was the inference above that the wall distance is most of a step; it is a little under half.
 
 **T1 cannot be met.** With a wall distance that takes no time the disc's ratio would still be 1 - 0.465 = 0.535, above the registered 0.5, which was derived from the wrong estimate. The limit stays, since a run has been read; T1 will be recorded as a miss, and by the decision rule the outcome is then partial. The second half of T1, every new time below every old, is what the lead's goal asks ("measured to be faster"); it is reported apart. The annulus is timed as well, in the same way, without a limit.
+
+## Addendum 2 (2026-12-26): results
+
+Hosted runs 51902910746 (timing on Linux, then tests and planted faults on Linux and Windows) and 51910918493 (`baseline_hashes` on main and on the branch, Linux). Code at e9399bc82.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S0 | at least 1/3 of a step on the disc | 0.465; the annulus, outside the limit, 0.307 | yes |
+| E1 | equal bits | 0 of 40 000 points differ, Linux and Windows | yes |
+| E2 | equal bits | 0 points differ over ten rounds of all sets, Linux and Windows | yes |
+| E3 | equal bits | 0 of 24 fields differ on the annulus and 0 of 24 on the sector, Linux and Windows | yes |
+| E4 | equal bytes | monitors, report and solution file equal, disc and annulus, 100 steps | yes |
+| N1 | at most 0.05 of all triangles | 0.021 (420 boxes and triangles of 20 000 for each point) | yes |
+| N2 | at least one point differs | **0** | **no** |
+| T1 | new over old at most 0.5 | **0.548** (medians 24.29 s and 44.35 s); every new time is below every old | **no** |
+| B1 | pass, unedited | Windows: all pass. Linux: all but two, see below | yes on Windows |
+
+**Times** in seconds, 100 steps, four threads, taken in turn in one job:
+
+| Case | Old | New | Ratio of the medians |
+|---|---|---|---|
+| disc, 10 899 cells | 43.92, 44.38, 44.40, 44.32 | 24.45, 24.28, 24.30, 24.26 | 0.548 |
+| annulus, 10 560 cells | 15.88, 15.78, 15.92, 15.76 | 11.38, 11.28, 11.12, 11.37 | 0.715 |
+
+The run is thus 1.83 times as fast on the disc and 1.40 times on the annulus. By addendum 1 the disc could reach 0.535 at best, so little of the wall distance's time is left. The rest of the step now decides.
+
+**N2 and the order.** The plain nearest-first search gave the bits of the full loop at every point of E2. V-c, the collection left unsorted, was caught by no check. So these tests do not show that the order matters, and the section "Why a plain tree does not give the same bits" states a possibility that was not observed. The ordered loop stays: it costs a sort of a few numbers, and with it the equality rests on the argument of D2 and not on the absence of a counterexample. N2 is kept as an ignored test, `n2_nearest_first_differs_known_miss`, with its limit; the test of E2 no longer contains it. This edit was made after the runs above.
+
+**Planted faults**, the same on Linux and Windows. V-a (committed): caught by E1 (18 940 points), E2 and E3 (all 48 fields). V-b, slivers in the tree: not caught, as the registration allowed for; the separate handling of slivers rests on D3 alone. V-c: **not caught**, against the registration.
+
+**Two failures on Linux, neither of this change.** `b1_cases_without_the_named_sector_keep_their_bits` of F-1092 compares with a value recorded on Windows and is in the list of ADR 1418. `cavity_paths_match_registered_hashes` gives e1ef8e4f74bc80f8 for the laminar `cavity-coupled` case in place of the recorded Linux value fa937c4ec7bcb078; main at bd3a90985 without this change gives the same value on the same machine, twice. It is not in that list. On Windows it passes.
+
+**Not run:** Q1 is the pull request's; the edited test file runs there first. No other machine or thread count was timed.
+
+Size, actual: partial; 0; 0; 0; about 200000. Hosted time before the pull request: 1.4 job hours of 4.
+
+**Decision by the registered rule: partial.** T1 is missed and V-c is not caught. The lead's goal is met as far as it can be measured: few triangles are looked at, the bits are equal in every check, and the sliding SST case is faster.
+
+## For the lead: roadmap entries
+
+F-1442 is not on the roadmap, and form 1 of ADR 0755 has no place for a new item with a status of its own: a proposal for it fails with `unknown-item`, and a follow-up is always `todo`. The whole entry, in the form of `docs/roadmap.json`:
+
+```json
+{
+  "id": "F-1442",
+  "title": "The nearest-wall search of a moving mesh with a tree, bit for bit",
+  "phase": 9,
+  "deps": ["F-1046"],
+  "status": "partial",
+  "acceptance": "Every limit not stated here is registered in the ADR before the run. The nearest-wall search of a moving mesh no longer compares every cell with every wall triangle, gives the same bits as today in every case, and is measured to be faster on a sliding SST case, in a draft pull request with green hosted checks.",
+  "note": "ADR 1578, 2026-12-26, partial: a tree picks the few wall triangles that can be the nearest and the old loop runs over those in their order; equal bits on random, degenerate and sliding sets on Windows and Linux. A sliding SST disc of 10 899 cells runs 1.83 times as fast (ratio 0.548, registered limit 0.5 missed), an annulus 1.40 times; the wall distance was 46 % and 31 % of a step.",
+  "gap": "The registered time ratio of 0.5 is missed (0.548; 0.535 was the least possible, since the wall distance was 46 % of a step). No test shows that the order of the candidates or the separate handling of slivers is needed: the planted faults that remove them change no bit."
+}
+```
