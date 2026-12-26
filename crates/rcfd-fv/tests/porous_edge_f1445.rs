@@ -75,6 +75,7 @@ fn steady(coupling: Coupling, degrees: f64, edges: EdgeRepair) -> (f64, f64) {
     let s = setup(degrees);
     let mut set = SimpleSettings::new(NU, coupling);
     set.convection = ConvScheme::Upwind;
+    set.component_diagonal = true;
     set.resistance_at_edges = edges;
     if coupling == Coupling::Simple {
         (set.alpha_u, set.alpha_p) = (0.7, 0.3);
@@ -92,6 +93,7 @@ fn piso(degrees: f64, edges: EdgeRepair) -> (f64, f64) {
     let s = setup(degrees);
     let mut set = PimpleSettings::piso(NU);
     set.convection = ConvScheme::Upwind;
+    (set.component_diagonal, set.implicit_symmetry) = (true, true);
     set.resistance_at_edges = edges;
     let mut run = PimpleSolver::new(s.geom.clone(), s.u.clone(), s.p.clone(), set);
     run.sink = Some(s.sink.clone());

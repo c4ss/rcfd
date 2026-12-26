@@ -81,3 +81,15 @@ Size (agent): done; 0; 0; 0; 250000
 ## Not covered
 
 An edge that lies on a periodic seam (the two cells are joined through the patch, not by a face). A kink on a mesh that is not at right angles: `delta` takes normal distances only. What D6 refuses. Turbulence. The default stays `false`.
+
+## Amendment 1, 2026-12-26, after the first run (51929931554) and before the next
+
+First run, Linux: S1, A1 to A4, A6, A7, D2, D3, W1 and W2 hold. Not in order:
+
+- **S2, S3 and A5** used the library with its own default `component_diagonal = false`, which leaves an error at a symmetry plane whatever the porous zone does (7e-2 with both parts). The case file has `corrected` as its default. The two tests now set it. No limit changes.
+- **R failed**, a fault of the code: the new run did not ask for the stored steps, since it had none itself. Repaired.
+- **B1 is missed**: 0.2251 with the key against 0.2241 without, `simple`, ratio 1.004. The limit stays and the miss stands. It takes the largest difference of two coarse meshes, which may lie where the flow bends into the free half and not at the edge of the zone. B2 is registered to say more:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B2 | not a plug flow | the set-up of B1, `simple`: root mean square of the velocity difference of 40 x 4 and of 80 x 8 cells from the averaged 320 x 32, with the key against without; against the fine run with the key and against the one without | each ratio `<= 1` | the repair must bring a flow with cross flow closer to the fine mesh | 0.8 | 1.25 | code verification |

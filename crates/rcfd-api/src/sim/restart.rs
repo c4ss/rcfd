@@ -329,8 +329,12 @@ impl Simulation {
                 if let Some(c) = &s.pseudo_control {
                     add("pseudo.control".into(), PSEUDO, c.to_f64s(), 2);
                 }
-                if crate::porous_inlet::on(&self.case) && !s.jump_state().is_empty() {
-                    add("lagged.jump".into(), KINK, s.jump_state().to_vec(), nf);
+                let porous = self.sources.as_ref().is_some_and(|x| x.has_porous());
+                if porous && crate::porous_inlet::on(&self.case) {
+                    // no steps before the first iteration
+                    let mut steps = s.jump_state().to_vec();
+                    steps.resize(nf, 0.0);
+                    add("lagged.jump".into(), KINK, steps, nf);
                 }
                 if self.components.as_ref().is_some_and(|c| c.has_jump()) {
                     add("lagged.jump".into(), JUMP, s.jump_state().to_vec(), nf);
