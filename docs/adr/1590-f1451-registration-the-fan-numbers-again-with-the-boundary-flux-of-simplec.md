@@ -115,3 +115,21 @@ None for the maintainer.
 ## Amendment 1 (2026-12-26, after hosted run 51958935377, which made no iteration)
 
 The four runs of that job were refused before their first iteration: the case file allows no tolerance below 1e-14. The tolerances are 1e-14 in place of 1e-15. No limit is changed and nothing of a flow was seen.
+
+## Addendum 1 (2026-12-26): job 1, the short duct
+
+Hosted run 52000581207, 1.9 job hours. Values over the last 1000 iterations; "change" is against the old run.
+
+| Run | Static rise | Change | Total rise, torque | Backflow | Largest residual | By the rule |
+|---|---|---|---|---|---|---|
+| `C/none` | 15.5973 Pa | 0 in every digit written | 0; 0 | 1.34 % | 6.2e-6 | at rest in the rise, not in the residual |
+| `C/new` | 15.6642 Pa | +0.07 Pa | +0.2 %; +0.02 % | 1.46 % | 1.2e-11 | at rest, **not changed** |
+| `C/old` | 15.6642 Pa | +0.07 Pa | +0.2 %; +0.02 % | 1.46 % | 1.2e-11 | at rest, **not changed** |
+| `far/old` | 17.8973 Pa | -0.26 Pa | -0.8 %; -0.12 % | 0 | 1.3e-11 | at rest, **not changed** |
+
+- **A4, `C`**: the two starts agree within 1e-9 Pa.
+- **R0** met. **T1 stands**: the outlet 80 mm behind the frame gives 2.23 Pa more than the short duct (2.56 without the key).
+- **R1 not as registered**: the case files differ in a fourth line, `component_diagonal`, `averaged` before and `corrected` now. Its default changed on main with ADR 1386 after the old runs. `C/none` has that line too and repeats the old number in every digit, so it does nothing in this case.
+- **Expectation wrong**: 16 to 18 Pa for `C`. The 15.6 Pa of the short duct was right.
+
+So a little backflow does not by itself make a number wrong. This does not answer the rest: the runs still to come had 3 to 14 % backflow or swing.
