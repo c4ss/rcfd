@@ -1,0 +1,69 @@
+# ADR 1586: F-1449 registration: why the pitching section takes less lift and damping than Theodorsen
+
+Status: **REGISTERED 2026-12-26, written before any code of F-1449 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1449-theodorsen-causes.md` ([the brief](briefs/f1449-theodorsen-causes.md)) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 8. Branch `f1449-theodorsen-causes`, stacked on `f1055-theodorsen` at 3690267eb. Hosted runs only, at most 12 job hours; the estimate is 8.
+
+Size (agent): done; 0; 1; 0; 91954
+
+## Acceptance, by clause (numbered here)
+
+- **B1** A prediction is registered before each series.
+- **B2** One change at a time: how much of the difference in lift and `Xi` comes from the tail, the thickness, the Reynolds number and the domain.
+- **B3** Whether what is left goes to zero; an extrapolation only where at least three values lie on a line that was predicted, else "not shown".
+- **B4** A flow without viscosity on slip walls, if the solver can do it, with what a sharp and a round tail do said beforehand.
+- **B5** One table for a user.
+
+## What is known (ADR 1576, `k = 0.5`, lift; `Xi` against the closed form)
+
+Round tail `d = 0.02`, 4.3 percent thick, Re 4e4: -14.8 %; -24.5 %. `d = 0.005`, 3.0 percent thick: -9.3 %; -15.6 %. The same at Re 1.6e5: -7.1 %; -10.8 %. Half the domain at `k = 0.2`: -1.4 %; -2.6 %. ADR 1576 changed tail and thickness together in both of its tail runs. That is a fault of its design and is not repeated here.
+
+## Design
+
+- **D1, the base.** The section of ADR 1576 with `d = 0`: the circle passes through the critical point of the map, so the tail is a **cusp**, with no radius at all. The mesh has a point on it. Thickness 4.285 percent as before (`e = 0.034124`), Re 4e4, outer radius 100 (50 half chords), `k = 0.5`, 64 steps, second-order step, 5 cycles, 0.5 degrees.
+- **D2, one change at a time.** Each series changes one number of the base; the thickness is held when the tail changes, by solving for `e` (0.030704 at `d = 0.005`, 0.027220 at 0.01, 0.02 at 0.02). When radius or first cell change, the number of radial cells changes with them (102, 112, 123) so that the growth, 1.0687, and the mesh near the wall stay.
+- **D3, without viscosity.** The product's slip walls have no wall velocity normal to themselves, and the test needs one. The boundary condition is a public trait, so the test brings its own: the normal velocity of the wall, the tangential velocity of the cell. Viscosity 1e-12. Central convection has nothing to damp its shortest waves there, so these runs use second-order upwind (`LinearUpwind`), and one viscous run with that scheme (C1) shows what the scheme alone does.
+- **D4, what a tail does without viscosity.** Smooth flow without viscosity has no unique circulation. On the cusp every other circulation than Kutta's asks for an infinite velocity; the dissipation of any scheme forbids it, and the wake forms. So the sharp tail must give the closed form, but for thickness and domain. On a round tail nothing in the equations picks the circulation. What comes out is set by the dissipation of the mesh and is **not a property of the flow**: S2 is recorded for that and used for no correction.
+- **D5, trial runs.** As D7 of ADR 1576: stability, residuals, times and differences between iteration counts for the cusp and the slip wall, no force and no comparison. They may set the outer iterations and the base run. What they choose is an amendment before the first registered run. If the slip runs cannot be made stable, B4 is reported as not possible with the reason.
+- **D6.** No product code changes.
+
+## Series and predictions (difference of the lift amplitude; of `Xi`; `k = 0.5` unless said)
+
+| Id | Series | Prediction | Refuted when |
+| --- | --- | --- | --- |
+| T | tail: `d` = 0, 0.005, 0.01, 0.02 (the last from ADR 1576) | a straight line in `d`: -7.5 % at the cusp, -3.7 points per 0.01; `Xi` -12.6 %, -5.9 points per 0.01 | a value is more than 0.5 points (`Xi` 1) off the least-squares line, or the cusp is not nearer to the closed form than `d = 0.02` |
+| R | Re 1e4, 4e4, 1.6e5 (first cell halved) | a line in `Re^(-3/8)`, the loss at a sharp tail in laminar flow (triple deck): -11.2, -7.5, -5.3 %; `Xi` -20.7, -12.6, -7.8 % | as T, or `Re^(-1/2)` fits with half the residual or less |
+| D | outer radius 25, 50, 100 half chords | a line in `1/R`: 25 costs 1.4 points, 100 gives 0.7; `Xi` 2.6 and 1.3 | as T |
+| H | thickness 2.14, 4.29, 8.57 % | small: without viscosity the lift rises by 0.77 of the thickness, with it the thicker layer takes some back; less than 5 points between the ends | more than 5 points |
+| S1 | cusp, no viscosity, `k` = 0.2, 0.5, 1 | thickness +3.3 %, domain -1.4 %: lift +2 %, `Xi` within 5 % | lift or `Xi` more than 5 % off the closed form: then it is **not** viscosity that is left, but the method or the mesh at the tail |
+| S2 | round tail `d = 0.02`, no viscosity | lift more than 5 points below S1, and not to be trusted (D4) | within 2 points of S1: then the scheme fixes the circulation at a round tail as an edge does, and the tail costs lift only together with viscosity |
+| S3 | cusp, 8.57 % thick, no viscosity | lift +3.3 points on S1 | not between +1.5 and +5 |
+| C1 | base with second-order upwind | within 1 point of the base | more: the slip runs then carry that error |
+| Z | closure: the limit of R against S1, both at 4.29 % and the same domain | equal within 3 points. My own numbers above give -2.1 % and +1.9 %, 4 apart, so **I expect a miss here or a power other than 3/8** | more than 3 points |
+
+## Checks
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| P1 | B1 to B3 | T, R, D: distance from the least-squares line in the predicted variable, lift; `Xi` | `<= 0.5`; `<= 1` point | a tenth of the limits of ADR 1576, twice that for `Xi` | 0.3; 0.6 | 1.7 | solution verification |
+| P2 | B3 | the limit of a series is stated only when P1 is met with three values or more and the slope has the predicted sign; the interval is the largest and least limit over all pairs of its points | stated or "not shown" | the brief | - | - | solution verification |
+| P3 | B4 | S1 at `k = 0.5` | `<= 5 %` in lift and `Xi` | table above | 2 %; 3 % | 2 | solution verification |
+| P4 | B2 | base with 1.5 times the cells; base with twice the outer iterations | `<= 1.5` points of lift; `<= 0.5` | V5 and I1 of ADR 1576 | 1; 0.1 | 1.5; 5 | solution verification |
+| P5 | B2 | work of the faces, every run (X2 of ADR 1576) | `<= 1e-2` | ADR 1576 | 2e-4 | 50 | code verification |
+| P6 | B5 | cusp at `k` = 0.2 and 1 for the three Reynolds numbers: the table for the user | recorded | the brief | - | - | solution verification |
+| N1 | B4 | fast, in every pull request: the slip condition on a cylinder that moves at a constant speed through fluid at rest, against the same cylinder at rest in a stream: pressure force and flux through the wall | force `<= 1e-6` of `rho U^2 D`; flux `<= 1e-12` | same flow in two frames; the mesh moves with the cylinder | 1e-8; 1e-15 | 100; 1e3 | code verification |
+| Q | - | clippy, format, mutation patches apply, `studio_counts.py`, `process_report.py --check`, the proposal check | pass | rules 3, 7, 9, 16 | pass | exact | unchanged default output |
+
+P1 to P6 are ignored records, run once on Linux. N1 runs on Windows and Linux. **Mutation**: the pressure gradient of a moving wall loses its sign in `set_follow_conditions_bdf2`; caught by F1 of ADR 1576 or by N1, on both systems. The planted fault of ADR 1576 stays.
+
+## Decision
+
+**Done** when every series of the table has been run as registered and each prediction is reported as met or refuted, the shares are given with what is and is not shown, and N1 and the mutation hold. A refuted prediction is a result, not a miss of the item. The limits of F-1055 are not judged again and its status does not change.
+
+## Not covered
+
+Turbulent flow, a mean angle, amplitudes above 0.5 degrees, cambered or cut-off tails, compressibility, any claim on flutter outside the runs, the slip wall as a function of the product.
+
+## Open questions for the maintainer
+
+None before the work.
