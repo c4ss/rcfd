@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The digests of `schema()` and `intermediate_schema()` before the key (R0 of ADR 1084).
-const R0: [u64; 2] = [0x979a761322874b6d, 0x0bb60c9a093c4d8c];
+const R0: [u64; 2] = [0x979a761322874b6d, 0xaeaf4948b34f74fa];
 
 fn tests() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests")

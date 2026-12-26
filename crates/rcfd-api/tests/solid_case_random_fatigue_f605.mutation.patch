@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test solid_case_random_fatigue_f605 -- a3_o1_plane_normal_and_the_report
+diff --git a/crates/rcfd-api/src/solid_case/random_fatigue.rs b/crates/rcfd-api/src/solid_case/random_fatigue.rs
+index 0fa82aae3..a1f1ec47a 100644
+--- a/crates/rcfd-api/src/solid_case/random_fatigue.rs
++++ b/crates/rcfd-api/src/solid_case/random_fatigue.rs
+@@ -124,7 +124,7 @@ fn plane_weights(n: Vec3) -> [f64; 6] {
+         n[0] * n[0],
+         n[1] * n[1],
+         n[2] * n[2],
+-        2.0 * n[0] * n[1],
++        n[0] * n[1],
+         2.0 * n[1] * n[2],
+         2.0 * n[2] * n[0],
+     ]

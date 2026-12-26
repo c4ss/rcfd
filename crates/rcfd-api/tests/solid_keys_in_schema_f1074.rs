@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::path::Path;
 
 /// The keys and their types.
-const KEYS: [(&str, &str); 20] = [
+const KEYS: [(&str, &str); 24] = [
     ("fatigue.fields", "boolean"),
     ("nonlinear.indefinite_retry", "boolean"),
     ("rotating.campbell", "string"),
@@ -30,6 +30,11 @@ const KEYS: [(&str, &str); 20] = [
     ("random_vibration.patterns", "array"),
     ("random_vibration.correlation", "array"),
     ("rigid_sets.*.element_set", "string"),
+    // F-605, ADR 1537
+    ("fatigue.method", "string"),
+    ("fatigue.stress", "string"),
+    ("fatigue.plane_normal", "array"),
+    ("fatigue.table", "string"),
 ];
 
 fn fnv(text: &str) -> u64 {

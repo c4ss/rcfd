@@ -49,7 +49,7 @@ file together.
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
-| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`) |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`); or, beside `[random_vibration]`, `method` = `narrow-band` / `dirlik` with `stress`, `plane_normal`, `fatigue_strength`, `fatigue_exponent` and `table` ([below](#damage-rate-and-life-of-a-random-stress)) |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix) |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
@@ -766,7 +766,8 @@ The tables of the second part of F-435 ([ADR 0872](adr/0872-f435-registration-so
 checked by `intermediate_schema()` beside `schema()`; a case without them runs as before, bit for bit. `[time_stepping]`,
 `[fatigue]`, `[random_vibration]` and `[rotating]` with `coriolis = true` are each one analysis per case: with another
 analysis table, `[analysis]`, `[reduction]` or `[superelements.<name>]` they are refused, and they are run by
-`run_solid_case_any` (`run_solid_case_file` refuses them and names that function).
+`run_solid_case_any` (`run_solid_case_file` refuses them and names that function). The one pair is `[fatigue]` with `method`
+beside `[random_vibration]`.
 
 **`[viscoelastic_materials.<name>]`** is a Prony series on an isotropic elastic base (F-410,
 [ADR 0485](adr/0485-f410-registration-linear-viscoelasticity-prony-series.md)): one term per entry of `shear_weights`,
@@ -858,7 +859,39 @@ components = ["x"]
 This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of the checks (`visco_relaxation_cube.toml`,
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
 `crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
-shift of the Prony material, counted and spectral fatigue, complex cross-spectra and a spectrum of its own per pattern.
+shift of the Prony material, counted fatigue, complex cross-spectra and a spectrum of its own per pattern.
+
+### Damage rate and life of a random stress
+
+`[fatigue]` with `method` (F-605, [ADR 1537](adr/1537-f605-registration-spectral-fatigue-in-the-solid-case-file.md)) computes the
+damage per second and the life at every integration point from the stress of `[random_vibration]`, which it needs in the same
+file with `stress = true`:
+
+```text
+[fatigue]
+method = "dirlik"
+stress = "normal"
+plane_normal = [0.0, 1.0, 1.0]
+fatigue_strength = "900 MPa"
+fatigue_exponent = -0.09
+```
+
+- `method`: `"narrow-band"`, every cycle an up-crossing with a Rayleigh amplitude, or `"dirlik"`, Dirlik's amplitude density
+  from the moments `m0`, `m1`, `m2`, `m4` of the stress, for a response of several modes.
+- `stress`: a component (`xx`, `yy`, `zz`, `xy`, `yz`, `zx`) or `normal`, the normal stress on the plane with the normal
+  `plane_normal` (any length). `von-mises` is refused: the equivalent stress is not Gaussian, and both methods hold for a
+  Gaussian stress only ([ADR 0516](adr/0516-f589-registration-first-and-fourth-spectral-moments-of-a-random-stress-component-for-broadband-fatigue.md)).
+- `fatigue_strength` and `fatigue_exponent`: `sigma_f` and `b` of the Basquin curve `sigma_a = sigma_f (2 N)^b` of your
+  material, both required. There is no default.
+- `table`: the CSV file, `fatigue.csv` without the key, one row per integration point with the columns
+  `point,x,y,z,rms,zero_crossing_rate,damage_rate,life` (m, Pa, Hz, 1/s, s) of the chosen stress. `life` is `1/damage_rate`; a
+  point where this stress is zero has the rate 0, the life `inf` and no zero-crossing rate.
+
+The report says under `fatigue` what the life rests on: `method`, `stress`, `plane_normal` at unit length, the `curve` as given and
+as `N = c S^-m`, the `assumptions`, the number of points, of points without stress, and `largest_damage`. The stress has a zero mean:
+there is no mean-stress correction and no endurance limit, so the keys of the two load cases above (`mean_loads`, `mean_stress`,
+`endurance`, `equivalent`, `design_life` and the others) are refused beside `method`. The plane is the one given; the file does not look for the
+worst one.
 
 ## Mass, centre of mass and inertia of element sets
 
