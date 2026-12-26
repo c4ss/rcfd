@@ -69,6 +69,8 @@ fn settled(g: &Arc<FvGeometry>, kind: &str, correctors: usize, offset: bool) -> 
         }
         "coupled" => {
             let mut s = CoupledSettings::new(THICK);
+            // with the default 1e-3 it diverges on one row of cells, skewed or not (ADR 1583, amendment 2)
+            s.linear.tol_rel = 1e-10;
             s.convection = ConvScheme::Central;
             let mut s = CoupledSolver::new(g.clone(), u, p, s).unwrap();
             s.wall_cell_offset = offset;

@@ -1117,7 +1117,7 @@ pub fn case_schema() -> Schema {
                     Schema::enumeration("ignored", &["ignored", "corrected"])
                         .hash_omit_default()
                         .write_omit_default()
-                        .doc("What is done where the centre of a wall cell does not lie on the normal through the centre of its wall face, as on a skewed mesh (F-1447, ADR 1583). ignored: the velocity gradient at the wall is the difference between wall and cell over the normal distance, which then holds the change of the velocity along the wall too. corrected: that part is taken out, in the loads and the wall shear, and in the momentum equation where it leaves the part in (no non-orthogonal corrector and no gradient-based convection scheme). For walls that move along themselves in the frame of the run: turning shafts and blades on a turning mesh, a casing in the rotating frame"),
+                        .doc("What is done where the centre of a wall cell does not lie on the normal through the centre of its wall face, as on a skewed mesh (F-1447, ADR 1583). ignored: the velocity gradient at the wall is the difference between wall and cell over the normal distance, which then holds the change of the velocity along the wall too. corrected: that part is taken out, in the loads and the wall shear, and in the momentum equation where it leaves the part in (no non-orthogonal corrector and no gradient-based convection scheme); it does not replace a corrector. For walls that move along themselves in the frame of the run: turning shafts and blades on a turning mesh, a casing in the rotating frame"),
                 ),
         )
         .field(

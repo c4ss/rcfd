@@ -81,3 +81,18 @@ First run 51915971050. Every row with a limit was met on Windows and Linux, exce
 - **S1, `coupled`.** The solver goes to 1e78 m/s on W **without** the option too, so this set-up says nothing about it. `simplec`, `pimple` and the fractional step met the row with 2e-4 to 4e-4. Before the row is run again: a diagnosis without limits on a scratch branch, of the coupled solver without the option on W, on W with two rows and on a flat box, with relaxation 0.9 and 1 and the linear tolerance 1e-3 and 1e-10. S1 for `coupled` is then run where the solver converges without the option, with the same limit; if it converges nowhere, the row is a miss.
 
 The fan with 1 corrector did not end within the two hours of the job (356 iterations are enough with 0). The record now stops at 1500 iterations, takes `simplec_non_orthogonal_compensation = true` with the corrector, and prints the loads at 1000 and at 1500, so that it shows whether they stand still.
+
+## Amendment 2 (2026-12-26, after the diagnosis run, before the next)
+
+Diagnosis run 51929024593 (Linux). Largest error of the velocity in m/s after 200 iterations of `coupled`, relaxation 0.9, `nu` 1000:
+
+| Mesh | linear tolerance | without the option | with it |
+|---|---|---|---|
+| W, one row | 1e-3 (the solver's default) | 1e78 | 1e78 |
+| flat box, one row, no offset | 1e-3 | 1e28 | 1e28 |
+| W | 1e-10 | 1.31e-2 | 2.21e-6 |
+| wedge of 2 rows | 1e-3 and 1e-10 | 1.21e-3 | 1.17e-3 |
+| wedge of 4 rows | 1e-3 and 1e-10 | 1.26e-3 | 1.90e-3 |
+
+- The divergence belongs to the default linear tolerance on a mesh of one row of cells, also where nothing is skewed, and is older than this item. **S1 for `coupled` now sets the linear tolerance 1e-10**; limit unchanged.
+- **The option does not replace a non-orthogonal corrector.** With 2 and 4 rows the internal faces of the wedge are skewed as well; without a corrector their error stays, and it partly cancelled that of the walls: with 4 rows the flow is further from the exact one with the option than without. That was not foreseen in D3. D3 stays, as the acceptance asks for the term in the momentum equation; the documentation says to use a corrector on a skewed mesh, where the option then acts on the loads alone.
