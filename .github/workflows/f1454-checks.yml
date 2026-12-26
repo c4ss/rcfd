@@ -23,3 +23,4 @@ jobs:
           echo "=== MU1"; git apply crates/rcfd-api/tests/small_fan_start_up_f1454.mutation.patch; t o1_o2 && r=1; git checkout crates
           echo "=== MU2"; git apply gate-mu2.patch; t p1_ && r=1; git checkout crates
           exit $r
+# 2
