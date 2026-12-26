@@ -75,6 +75,7 @@ fn result(zeta_a: f64, share: f64, frequency: f64) -> ModeResult {
         work_by_faces: 0.0,
         damping_ratio: zeta_a,
         step_damping_estimate: share,
+        step_share_estimate: share / zeta_a,
         omega_effective: omega * 1.001,
         frequency_change: 1e-3,
         flagged: false,
