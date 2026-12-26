@@ -82,7 +82,7 @@ const SWEEP_VELOCITY: Missing = (
 );
 const SWEEP_PRESSURE: Missing = (
     "the boundary pressures of the last iteration that the wall function reads",
-    "those of the flow in the file",
+    "those of the initial field",
 );
 const SWEEP_FORCE: Missing = (
     "the body force of the last iteration that the wall function reads",
@@ -463,9 +463,6 @@ impl Simulation {
                         let grad = s.lagged_state().0;
                         s.set_lagged_state(grad, v);
                     }
-                    "lagged.body_cells" => {
-                        s.body_force = Some(rcfd_fv::simple::BodyForce::from_cells(&self.geom, vec3s(&v)))
-                    }
                     "driver.accel" => {
                         if let Some(d) = &mut s.driver {
                             d.accel = v[0];
@@ -483,6 +480,9 @@ impl Simulation {
                         }
                     }
                     "frozen.iteration" => self.frozen_iter = v[0] as usize,
+                    "lagged.body_cells" => {
+                        s.body_force = Some(rcfd_fv::simple::BodyForce::from_cells(&self.geom, vec3s(&v)))
+                    }
                     other => {
                         if let (Some(name), Some(cat)) = (other.strip_prefix("bc."), &mut self.catalogue) {
                             cat.restore_state(&self.geom, &mut s.u, name, &v);
@@ -515,10 +515,11 @@ impl Simulation {
 
     /// The boundary pressures of the restored state, which the next iteration would set only once it runs (ADR 1553 D1).
     fn show_boundary_pressure(&mut self) {
+        let reads_p = self.turb.as_ref().is_some_and(|t| t.model.needs_wall_driving());
         let p = match &mut self.engine {
             Engine::Steady(s) => {
                 if let Some(cat) = &self.catalogue {
-                    cat.show_restored(&self.geom, &mut s.u, &mut s.p, &s.phi);
+                    cat.show_restored(&self.geom, &mut s.u, &mut s.p, &s.phi, reads_p);
                 }
                 &mut s.p
             }

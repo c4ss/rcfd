@@ -746,9 +746,16 @@ impl Catalogue {
 
     /// Set the conditions of `p` that go with a restored state (ADR 1553): the pressures of the last refresh where the state holds
     /// them (D1), else those of the rule of [`refresh`](Self::refresh) from the restored fields. The state and the boundary values
-    /// of `u` stay as they are.
-    pub fn show_restored(&self, geom: &FvGeometry, u: &mut VectorField, p: &mut ScalarField, phi: &[f64]) {
-        let mut now = u.clone();
+    /// of `u` stay as they are. With `reads_p` a pressure that the file should hold and does not is left as it is.
+    pub fn show_restored(
+        &self,
+        geom: &FvGeometry,
+        u: &mut VectorField,
+        p: &mut ScalarField,
+        phi: &[f64],
+        reads_p: bool,
+    ) {
+        let (mut now, p_was) = (u.clone(), p.clone());
         self.clone().refresh(geom, &mut now, p, phi);
         let (was, is) = (u.boundary_values(geom), now.boundary_values(geom));
         for e in &self.entries {
@@ -759,20 +766,26 @@ impl Catalogue {
                     Box::new(FixedValue(Profile::PerFace(v.iter().map(|&x| [x, 0.0, 0.0]).collect())))
                 }
                 Spec::Target { p_t, .. } => Box::new(FixedValue::scalar(*p_t)),
-                Spec::Pressure { p_file: Some(v), .. } => {
-                    Box::new(FixedValue(Profile::PerFace(v.iter().map(|&x| [x, 0.0, 0.0]).collect())))
-                }
-                // D3: its velocity was restored as a fixed one, beside which no condition of `p` counts
-                Spec::Pressure { total: true, .. } => {
+                Spec::Pressure {
+                    total, average, p_file, ..
+                } if *total || *average => {
+                    let patch = geom.mesh.patches().iter().position(|x| x.name == e.data.name);
+                    let Some(i) = patch else { continue };
+                    // a file from before ADR 1600 continues as it did (its amendment 2)
+                    if reads_p && p_file.is_none() {
+                        let _ = p.set_bc(geom, &e.data.name, p_was.bc(i).clone_box());
+                        continue;
+                    }
+                    // D3: its velocity was restored as a fixed one, beside which no condition of `p` counts
                     let same = |&f: &usize| {
                         let i = f - geom.n_internal;
                         was[i].map(f64::to_bits) == is[i].map(f64::to_bits)
                     };
-                    let patch = geom.mesh.patches().iter().position(|x| x.name == e.data.name);
-                    if let (Some(i), true) = (patch, e.data.faces.iter().all(same)) {
+                    if *total && e.data.faces.iter().all(same) {
                         let _ = u.set_bc(geom, &e.data.name, now.bc(i).clone_box());
                     }
-                    continue;
+                    let Some(v) = p_file else { continue };
+                    Box::new(FixedValue(Profile::PerFace(v.iter().map(|&x| [x, 0.0, 0.0]).collect())))
                 }
                 _ => continue,
             };

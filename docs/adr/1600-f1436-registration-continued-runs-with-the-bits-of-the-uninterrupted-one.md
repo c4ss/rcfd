@@ -80,3 +80,17 @@ engine is unchanged:
   recorded on Windows, line 22 of `docs/investigations/f1311-linux-gate/skip-list.tsv`.
 
 Limits and decision rule are unchanged. The whole table runs again, except the existing tests that passed.
+
+## Amendment 2 (2026-12-26, after the second run, before the code and the run it describes)
+
+Second run: hosted 51984476851, `ubuntu-24.04`, 8 min. Every row is met: E1 to E4 with 0 in ten cases, S, L, O for the five files of E2 and E3, `baseline_hashes`, and the mutation is caught.
+
+**But D3 did not hold for two files of E4, which row O does not cover.** An older file of a `non_equilibrium` run with the area average or with total backflow was not continued as before:
+
+| Older file, against the uninterrupted run after 1 iteration | main | second run |
+| --- | --- | --- |
+| area average | 1.668e-3 | 8.6e-6 |
+| total backflow | 1.284e-3 | **0.205** |
+
+Without the guard the condition came from the restored fields, one iteration too new. The maintainer's answer allows other bits where they become those of the uninterrupted run, and
+here they do not. **D4.** A patch whose `.pb` is missing keeps the pressure condition that it has on main. Row O now covers all eight files of L, equal digests. The whole table runs again.
