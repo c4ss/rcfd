@@ -87,3 +87,47 @@ An elastic solid (the blade is F-1052 and later); a case key; turbulence; sector
 ## Open questions for the maintainer
 
 None before the work.
+
+## Addendum 1 (2026-12-26): results
+
+One registered run, 51870330783, on Windows and Linux, the code as first written, no amendment. All rows met on both systems.
+
+| Id | Limit | Speed 0 | Speed 2 | |
+| --- | --- | --- | --- | --- |
+| O1 frequency against 1 | `1e-2` | 1.000162 | 1.000083 | met |
+| O2 the two | `2e-3` | | 7.99e-5 | met |
+| O3 work less energy | `1e-4` | 1.94e-8 | 1.04e-7 | met |
+| O4 iterations of a step | converged | 3 to 4 | 3 to 4 | met |
+| M1 force: P; P 3:2; P3 3:2 (the larger of the two systems) | `1e-12` | 2.6e-13; 2.3e-13; 2.3e-13 | 2.5e-13; **8.1e-13**; 2.8e-13 | met |
+| M2 moment | `1e-12` | 2.3e-13; 5.0e-13; 2.1e-13 | 1.2e-14; 2.8e-14; 3.0e-14 | met |
+| M3 wall points | `1e-12` | 0 | 0 | met |
+| S1 one path in space | `5e-2` | | 1.39e-2 | met |
+| H1 75 degrees against 0 | `1e-8` | 2.1e-13 (Linux), 3.8e-14 (Windows) | | met |
+| F1 a fold in iteration 1 and in 2 | bits | | "co-simulation: 'fluid' at t = 0.03, iteration 1: deforming rotor at t = 0.04 s: mesh error: cell 0 has non-positive volume -0.00022..."; bits equal, also of the steps after it | met |
+| F2 restore; R1 refusals | bits; named | equal; refused | | met |
+| Q | pass | pass | | met |
+
+K1 is with the checks of the pull request.
+
+**What the numbers do not say.**
+
+- M1 on the 3:2 wall is at 81 % of its limit on Linux; the estimate 1e-14 was too small. The resultant is what is left of 144 face loads that nearly cancel, so rounding counts against a small number.
+- M3 is zero because the test forms the turn with the same `rotation_matrix` as the mesh. It proves the order of the turn and the displacement, not the matrix.
+- The oscillation is damped: 31 % (speed 0) and 30 % (speed 2) of the energy is left after ten periods. The scalar model of the estimate has 31 %; it is the lag of one step between load and structure (ADR 0434 has the same) and a little viscosity. O3 says that the fluid takes that energy, not that the loss is physical.
+- The displacements of the two runs are up to 1.5 % of the release apart, more than the frequencies show.
+
+**Mutations**, on Windows and Linux, the same rows on both. The numbers are the largest.
+
+| Id | Caught by | Not seen by |
+| --- | --- | --- |
+| 1 load not turned | M1 turning 2.1e-1, M2 turning, S1 0.97, H1 0.72 | M1 to M3 at rest, F1, F2 |
+| 2 displacement in space components | M3 turning 4.5e-2, M2 turning, S1 0.96, H1 0.88 | M1 to M3 at rest, F1, F2 |
+| 3 join not restored | F1, F2 | the others |
+
+**The registration was wrong in one point: O does see mutation 1.** Run 51871591833 (Linux) stops in O with it. The load of a face is radial at the place of the face, so its space components turn with the rotor, also when the cylinder only breathes; what does not change is the pressure. The sentence "O cannot see 1" is withdrawn. The mutation is still caught only where the zone has turned, as asked.
+
+**By clause.** A1: O4, M3, S1, H1, F2, R1. A2: O1. A3: O2. A4: O3. A5: M1, M2. A6: F1. A7: K1.
+
+**Decision: done**, when the checks of the pull request pass.
+
+Size, actual: done; 0 further registrations, 0 amendments; 2 hosted runs, 0.3 job hours; 0 questions; bytes read not measured
