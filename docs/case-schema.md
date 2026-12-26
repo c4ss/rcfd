@@ -3951,6 +3951,8 @@ symmetry_coupling = "implicit"
 
 * **Which cases need it**: a transient run whose mesh has a symmetry plane or slip wall that is not along an axis, with few
   outer iterations. The aligned mesh gives the right answer with the default; the turned one does not.
+  Measured with the default: 0.7 % of the velocity in a sliding annulus turned by 30 degrees, 2 % in a duct turned by 40
+  degrees. The error falls with the time step and is gone once the flow has settled.
 * `implicit` makes the whole force implicit and closes the plane, so the same case gives the same result however the mesh is
   turned. A mesh without an oblique plane keeps every bit, and so does every case without the key.
 * It costs one coupled solve of the velocity components in place of three separate ones.

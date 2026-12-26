@@ -102,3 +102,88 @@ Written after record M (run 51880070560) and the first run of the tests (5188097
 | NB | negative control of B, left out of the registration: B `symmetry` with the option off | velocity `>= 1e-6` | the negation of B, two decades off | 1e-3 | 1e3 | code verification |
 
 If BL2 is missed too, the lag estimate at a turned plane is named as not shown, and the item is partial. **done** now needs BL2, BLW and NB in place of BL.
+
+## Addendum 1 (2026-12-26): results
+
+**With `solver.symmetry_coupling = "implicit"` the turned case is the aligned one: T0 and G0 agree to 1e-13 in velocity and 6e-11 in pressure.** With today's default keys they differ by **0.73 % in velocity and 0.64 % in pressure**; the 6.5 % and 19 % of ADR 1262 belong to `averaged`, the default until ADR 1386.
+
+Hosted runs: 51880070560 (record M), 51881027916 (tests and planted fault, both systems), 51882325231 (selected gate, 45 binaries, `windows-latest`: 216 passed, 0 failed, 24 ignored), 51883924640 (numbers of the library tests). Run 51880656698 stopped at the formatting of one comment, before any test.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G sliding: velocity, pressure | `<= 1e-8` | 1.8e-13, 5.5e-11 | yes |
+| G at rest | `<= 1e-8` | 4.5e-14, 1.2e-13 | yes |
+| GF face flux, sliding, at rest | `<= 1e-8` | 2.8e-13, 3.7e-13 | yes |
+| NG default keys, velocity | `>= 1e-4` | 7.3e-3, 7.3e-3 | yes |
+| NW other sense of rotation | `> 1e-8` | 1.4 | yes |
+| E1, E2: upright default, upright and turned with the option | `<= 1e-9` | at most 2.4e-15 | yes |
+| NE turned, default: E1, E2 | `>= 1e-3` | 2.4e-3, 3.9e-3 | yes |
+| B turned duct, three kinds of plane: u, p | `<= 1e-8` | at most 1.1e-15, 4.3e-15 | yes |
+| NB the same, default | `>= 1e-6` | 2.0e-2 | yes |
+| BF flux through the planes | `<= 1e-14` | 2.1e-16 | yes |
+| BP relaxed `pimple` | `<= 1e-8` | 1.1e-15, 7.6e-15 | yes |
+| BL lag estimate, 20 iterations | `<= 1e-6` | 2.6e-2 | defective set-up (amendment 1) |
+| BL2, 2000 iterations | `<= 1e-6` | 1.5e-12 | yes |
+| BLW the cause, walls and no option | `> 1e-6` | 8.0e-2 | yes |
+| D1 `baseline_hashes` | passes | passes, unedited | yes |
+| D2 digests of G0 and T0, default, base against tip | equal | four of four equal | yes |
+| D3, D4 | equal | equal | yes |
+| L refusals | all | 16 of 16 at the key | yes |
+| X selected gate | 0 failed | 0 failed; the rest in the pull request's checks | yes |
+
+G and GF give the larger value of the two systems. **Planted fault** (the correctors keep the lagged terms): caught by G on `ubuntu-24.04` and `windows-latest`, velocity 1.0e-2.
+
+### How much of it is F-1333
+
+T0 against G0, sliding, then at rest:
+
+| Keys | velocity | pressure | face flux |
+| --- | --- | --- | --- |
+| today's default | 7.3e-3, 7.3e-3 | 6.4e-3, 4.5e-3 | 1.0e-2, 3.5e-1 |
+| with F-1333's closed planes | 7.3e-3, 7.3e-3 | 6.4e-3, 4.5e-3 | 3.1e-3, 2.9e-2 |
+| `averaged` | 6.5e-2, 6.5e-2 | 1.9e-1, 1.8e-1 | 5.2e-2, 1.9 |
+| `averaged` with closed planes | 6.5e-2, 6.5e-2 | 1.9e-1, 1.8e-1 | 3.9e-2, 9.0e-1 |
+| `implicit` | 1.8e-13, 4.5e-14 | 5.5e-11, 1.2e-13 | 2.8e-13, 3.7e-13 |
+
+Nothing of the velocity and pressure difference, part of the flux difference. Most of the old numbers went with ADR 1386.
+
+### Which orientation is right
+
+**The aligned one.** It meets both exact answers to 1e-15 with the default. The turned one is wrong by 0.24 % (a layer set in motion) and 0.39 % (a decaying layer) after 20 steps, and the turned duct is 2.0 % off the upright one after 10. The flow beside an oblique plane follows a change too slowly; a flow that has settled is not affected by this part.
+
+### Deviations
+
+- BL was replaced and NB added by amendment 1, after the first run.
+- The estimate for NE was 5e-2, twenty times too high: the error is `S dt n_k n_j` of the change in one step, not of the velocity.
+- Three planted faults of other items have their context where the first version put its lines. The lines were moved, the patches are untouched.
+- Record T: T0 takes 0.4 s with and without the option on this small mesh, too short to say what a coupled solve costs on a large one.
+
+### A warning for users without the option (proposal, not built)
+
+None exists on main: SV305 speaks of `averaged` only, SV308 is on F-1333's branch and speaks of flux, not of the lag. Proposed: one warning for `piso` and `pimple`, before the run, with `lagged` and any symmetry or slip face off the axes. It names the patch, its tilt, and the estimate `e = dt max |C_kj|` over the cells (`C` of D2 over the volume), the share of a step's velocity change that arrives one iteration late, and offers `symmetry_coupling = "implicit"`. For T0 `e` is 9.4e-3 and the measured difference 7.3e-3. It should be one message with SV308, since the same key cures both in these two solvers. `rotor_walls_f1250` records the warnings of a case with such planes and would have to change, as ADR 1406 found for SV308.
+
+### What is not proven
+
+Turbulent flow, energy and scalars with the option; deforming meshes; BDF2; planes on a curved patch; more than a few thousand cells; an adaptive corrector count at an oblique plane. All that D3 refuses.
+
+**Additive golden edits**: one row and the counts in `apps/studio-web/capabilities/inventory.json` and `docs/studio-coverage.md`.
+
+### Decision
+
+**done** by the registered rule as amended, if the pull request's checks are green. BL is kept as an ignored test.
+
+Size (agent), actual: done; 0; 0; 1; not measured
+
+## Open questions for the maintainer
+
+1. Shall `implicit` become the default? It would change every transient case with an oblique plane, and no other. (a) Not now; decide together with F-1333's default, since both act on the same planes. (b) Yes. Recommended: (a).
+
+## For the lead: roadmap entries
+
+F-1249: done. Note:
+
+> ADR 1573, 2026-12-26, done: solver.symmetry_coupling = "implicit" (piso, pimple; opt-in) makes the cross terms of an oblique symmetry plane or slip wall implicit and closes the plane. T0 and G0 of ADR 1262 agree to 1.8e-13 in velocity and 5.5e-11 in pressure (limit 1e-8), sliding and at rest. With today's default keys they differ by 0.73 % and 0.64 %; the 6.5 % and 19 % belong to component_diagonal = averaged. The aligned case was the right one, by two exact answers; F-1333's closed planes remove none of the difference in velocity and pressure. Defaults keep their bits.
+
+Follow-up `oblique-plane-lag-warning`, "A warning before the run where an oblique symmetry plane lags", deps F-1249, F-1333:
+
+> Every limit not stated here is registered in the ADR before the run. For piso and pimple with symmetry_coupling = "lagged" a set-up warning names every symmetry or slip patch with faces off the axes, its tilt and the estimated lag of ADR 1573, in one message with SV308, and offers symmetry_coupling = "implicit". It fires on T0 of ADR 1262 with an estimate within a factor of 3 of the measured 7.3e-3, and is silent on G0, with the key, and on every shipped case. The existing tests that record warnings of such a case are named before any edit.
