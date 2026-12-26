@@ -445,8 +445,20 @@ Give the driven mode the name of the `TrackedMode`. `write_beside` writes three 
 | `<stem>_onset.csv` | per mode, the speeds where `zeta` changes sign; `positive to negative` is the onset of flutter |
 | `<stem>_stability.json` | both |
 
-* **Mark `SIGN_FROM_TIME_STEP`:** without the estimated damping of the time step the row would have another sign. Do not read it as
-  stable or unstable; repeat the point with twice the steps per cycle. The onset without that share stands beside the onset.
+**Use `stability_table_extrapolated` with the results of `run_point_extrapolated` or `run_case_points_extrapolated`** (F-1448,
+[ADR 1584](adr/1584-f1448-registration-stability-table-with-the-measured-step-share.md)). It takes three times the flow time and
+settles what a single run leaves open: how much of the damping the time step made.
+
+| | Single runs, `stability_table` | Two steps, `stability_table_extrapolated` |
+|---|---|---|
+| `zeta` | contains the damping of the time step | is without its first order |
+| Share of the step | `zeta_step_estimate`, rough | `zeta_step_measured`, and `zeta_step_from` = `measured` in every row |
+| Beside `zeta` | `zeta_without_step` | `zeta_single_run`, what the run at `N` steps alone says |
+| Mark | `SIGN_FROM_TIME_STEP`: the sign is in doubt | `SINGLE_RUN_HAS_OTHER_SIGN`: `zeta` has the right sign up to the second order of the step |
+| Files | as above | the same names with `_extrapolated` |
+
+* **Mark `SIGN_FROM_TIME_STEP`** (single runs)**:** without the estimated damping of the time step the row would have another sign. Do not read it as
+  stable or unstable; extrapolate. The onset without that share stands beside the onset.
   The estimate is rough: it reads the whole in-phase force as added mass, which is far too much at a low reduced frequency. A row
   without the mark is no proof either. Never dismiss an onset because its rows are marked or because `zeta_without_step` has none:
   on Theodorsen's pitching section, which has no error of the time step at all, every unstable row is marked.
@@ -454,7 +466,9 @@ Give the driven mode the name of the `TrackedMode`. `write_beside` writes three 
   the points around it: the error falls with the square of their distance. A point without a result is not bridged.
 * A mode is refused, with the speed, where its tracking breaks (modal assurance not above 0.9), where the part loses its stiffness,
   where the Campbell table lacks the speed, and where the driver ran at another frequency than the track.
-* Points where both speeds change together (a rotor's operating schedule) give rows but no onset.
+* Where both speeds change together, as on the operating line of a turbine or a fan, name the line: `table.along(&Schedule { .. })`
+  takes points of the table with a rising parameter of your choice (wind speed, power) and gives the crossings along it, with the
+  parameter, both speeds and the frequency there. The points are joined by straight segments: place one at every knee of the line.
 
 ## Limits and gaps
 
