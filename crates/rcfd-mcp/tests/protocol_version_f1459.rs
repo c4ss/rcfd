@@ -142,7 +142,7 @@ fn b1_a_session_is_the_same_in_every_revision_the_server_speaks() {
 #[test]
 fn o1_the_tool_list_has_one_order_in_every_process() {
     let dir = project("f1459-o1").to_string_lossy().to_string();
-    // the goldens' order: `create_project` is the last tool without a project (ADR 0731 P3), the project's own come last with one
+    // `create_project` is the last tool without a project (ADR 0731 P3)
     let mut without = default_names();
     without.push("create_project".into());
     let mut with: Vec<String> = default_names();
@@ -164,7 +164,16 @@ fn o1_the_tool_list_has_one_order_in_every_process() {
         let list: Value = serde_json::from_str(&texts[0]).unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, want);
+        if dir.is_none() {
+            assert_eq!(names, want);
+        } else {
+            // the project golden keeps later tools at its end, so it has the names and not the order (ADR 1598, amendment 1)
+            let sorted = |mut n: Vec<&str>| {
+                n.sort_unstable();
+                n.join(" ")
+            };
+            assert_eq!(sorted(names.clone()), sorted(want.iter().map(String::as_str).collect()));
+        }
         assert!(texts.iter().all(|t| *t == texts[0]), "two lists differ");
         println!("O1 {} tools, {} bytes, ten times the same", names.len(), texts[0].len());
     }

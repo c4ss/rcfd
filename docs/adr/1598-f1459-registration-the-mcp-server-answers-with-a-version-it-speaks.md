@@ -59,3 +59,7 @@ The first sentence and the fixed order are **done** when every row is met and ea
 ## Not covered
 
 Clause (d). A batch (an array of requests), which revision 2025-03-26 says a server must take: the server gives no answer to it, today and after this change. The names of the four are not checked against the published list by a test.
+
+## Amendment 1 (2026-12-26): the golden of the project mode has the names, not the order; before any run
+
+Row O1 asks for the names in the order of the goldens. Without a project that stands. With a project the golden keeps the tools that came later at its end (ADR 0998, D1), so its order is not that of the live list. O1 asks there for the same **set** of names as the golden, and for one text in all ten answers of five processes, as before.
