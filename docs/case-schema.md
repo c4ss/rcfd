@@ -1584,12 +1584,12 @@ uses. Effects:
   a velocity inlet with a forward `vent` (K > 0) diverges unless the loop gain `0.5 (rAtU - rAU) (A/V) K |u|` of the vent cell
   is below 1 (A the vent face area, V the cell volume): plain SIMPLEC diverges from the first iteration, pseudo-time 0.02
   diverges at u = 2 m/s on the X7 duct. With the key that duct settles at every flow, with and without pseudo-time.
-
 * **Set it for a case with an `opening`** and steady `simplec`, in particular a jet or a fan in an open room. Without it the pressure
-  of the whole room can swing from one iteration to the next and grow, slowly (0.5 % an iteration after 2500 quiet ones in a room of
-  88 000 cells) or at once (a box of 20 x 20 cells). With it both come to rest. `velocity_correction = "face_flux"` does not help
-  there ([ADR 1570](adr/1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md)). A plain fixed pressure in place of the opening stops the swing as well, but lets a flow through the room
-  rise without limit.
+  of the whole room can swing from one iteration to the next and grow: at once (a box of 20 x 20 cells) or slowly, by 0.5 % an
+  iteration after 2500 iterations of an even swing (a room of 88 000 cells). With it both come to rest
+  ([ADR 1570](adr/1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md)).
+  `velocity_correction = "face_flux"` does not help there. A plain fixed pressure in place of the opening stopped the swing too, but
+  a flow through the room then kept rising.
 
 Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 10) still fails through a transverse mode of
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
