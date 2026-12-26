@@ -198,7 +198,7 @@ test('events reach a subscriber, filtered by session when asked', async () => {
     () =>
       page.evaluate(() => {
         const w = window as unknown as { __all: { session: string }[]; __s2: { session: string }[] };
-        return w.__all.length >= 2 ? { all: w.__all.map((e) => e.session), s2: w.__s2.map((e) => e.session) } : null;
+        return w.__all.length >= 2 && w.__s2.length >= 1 ? { all: w.__all.map((e) => e.session), s2: w.__s2.map((e) => e.session) } : null;
       }),
     10_000,
     'the events in the page',

@@ -332,6 +332,8 @@ pub struct PimpleSettings {
     /// Faces of prescribed velocity hold the pressure slope `-K u_n` of a momentum sink in their cell (F-1444, ADR 1582). Default
     /// `false`: slope zero, and the cell beside an inlet into a porous zone is too slow.
     pub resistance_at_inlets: bool,
+    /// The kink of the pressure at internal faces between two resistances (F-1445, ADR 1588). Default `Off`.
+    pub resistance_at_edges: crate::porous_edge::EdgeRepair,
     /// How the quads swept by the face edges are cut when the mesh of this solver moves (F-1268, ADR 1353). Read by the
     /// techniques [`MovingMesh`](crate::motion_mesh::MovingMesh) and [`SlidingJoin`](crate::motion_mesh::SlidingJoin), by
     /// [`strong_step`](crate::fsi::strong_step) and by the layered step of a case; not by the solver's own steps, which are
@@ -1359,6 +1361,7 @@ impl PimpleSettings {
             rounded_symmetry: false,
             implicit_symmetry: false,
             resistance_at_inlets: false,
+            resistance_at_edges: crate::porous_edge::EdgeRepair::Off,
             edge_cut: EdgeCut::ByNumber,
             wall_stress: crate::sixdof::WallStress::OwnerCell,
             wall_cell_offset: false,
@@ -2307,6 +2310,11 @@ impl PimpleSolver {
                     *a = vec3::add(*a, *b);
                 }
             }
+            let edge_pressure = (self.sink.clone()).filter(|_| s.resistance_at_edges.face_pressure());
+            if let Some(k) = &edge_pressure {
+                let steps = crate::porous_edge::face_pressure_steps(&g, k, &self.phi);
+                crate::porous_edge::add_to_gradient(&g, &steps, &mut grad_p);
+            }
 
             // ---- momentum predictor -----------------------------------------
             let share = s.central_share();
@@ -2997,6 +3005,13 @@ impl PimpleSolver {
                     Some(t) => t.clone(),
                     None => gamma_p.clone(),
                 };
+                if let Some(k) = self.sink.as_ref().filter(|_| s.resistance_at_edges.flux()) {
+                    let r = |c: usize, f: usize| match &own {
+                        None => r_au[c],
+                        Some(o) => crate::own_rau::along(&o[c], g.normal(f)),
+                    };
+                    crate::porous_edge::correct_flux(&g, k, r, &mut phi_hby_a, &mut gamma_j);
+                }
                 if let Some(j) = &self.face_jump {
                     for f in 0..n_int {
                         if g.empty[f] || (j.rise[f] == 0.0 && j.resist[f] == 0.0) {
@@ -3210,6 +3225,10 @@ impl PimpleSolver {
                     for (a, b) in grad_new.iter_mut().zip(&fix) {
                         *a = vec3::add(*a, *b);
                     }
+                }
+                if let Some(k) = &edge_pressure {
+                    let steps = crate::porous_edge::face_pressure_steps(&g, k, &self.phi);
+                    crate::porous_edge::add_to_gradient(&g, &steps, &mut grad_new);
                 }
                 each_entry(&mut self.u.values, |c, u| {
                     // the coefficient of the new pressure gradient (ADR 0214 F0: rAtU with the consistent correctors)

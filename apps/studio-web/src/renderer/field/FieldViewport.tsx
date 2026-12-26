@@ -834,7 +834,6 @@ export function FieldViewport({
         <Toggle isSelected={grid} onChange={setGrid} isDisabled={!shown}>
           Mesh grid
         </Toggle>
-        {grid && gridState === 'computing' && <span className="fv-note">Finding the face edges…</span>}
         {derived && (
           <DerivedControls
             ctx={derivedCtx}
@@ -871,6 +870,8 @@ export function FieldViewport({
           className="fv-face-on"
         />
         <IconButton variant="ghost" icon="image" label="Save the view as PNG…" onPress={() => void savePng().catch(() => undefined)} isDisabled={!shown} className="fv-save-png" />
+        {/* after the controls, so that they keep their place while it comes and goes (ADR 1545) */}
+        {grid && gridState === 'computing' && <span className="fv-note">Finding the face edges…</span>}
         {runRangeError && (
           <span className="fv-note fv-note--error" role="alert" data-words="exception">
             {runRangeError}
