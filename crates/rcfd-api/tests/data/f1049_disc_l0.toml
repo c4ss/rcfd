@@ -1,0 +1,131 @@
+title = "Enclosed rotating disc, s/a = 0.0690, R = 4.6e6, L0 (F-1049, ADR 1571)"
+
+[mesh]
+source = "file"
+file = "f1049_disc_l0.msh"
+
+[mesh.periodic_pairs.rotor]
+a = "rotor_lo"
+b = "rotor_hi"
+type = "rotational"
+axis = [0.0, 0.0, 1.0]
+angle = 0.4
+
+[mesh.periodic_pairs.stator]
+a = "stator_lo"
+b = "stator_hi"
+type = "rotational"
+axis = [0.0, 0.0, 1.0]
+angle = 0.4
+
+[mesh.interfaces.tip]
+rotor_zone = "rotor"
+rotor_patch = "rotor_side"
+stator_patch = "stator_side"
+axis = [0.0, 0.0, 1.0]
+
+[mesh.sliding]
+interface = "tip"
+angular_velocity = 1.0
+resting_walls = ["end_wall"]
+
+[physics]
+rho = 1.0
+nu = 2.173913043478261e-07
+
+[initial]
+velocity_expression_x = "-0.43 [1/s] * y"
+velocity_expression_y = "0.43 [1/s] * x"
+
+[turbulence]
+model = "k_omega_sst"
+wall_omega = "automatic"
+k_initial = 1e-3
+omega_initial = 10.0
+
+[boundaries.disc_face]
+velocity = "fixed"
+
+[boundaries.disc_rim]
+velocity = "fixed"
+
+[boundaries.hub]
+velocity = "fixed"
+
+[boundaries.end_wall]
+velocity = "fixed"
+
+[boundaries.shroud]
+velocity = "fixed"
+
+[boundaries.midplane]
+velocity = "symmetry"
+
+[reports.moment_disc_face]
+type = "moment"
+patch = "disc_face"
+direction = [0.0, 0.0, 1.0]
+
+[reports.moment_disc_rim]
+type = "moment"
+patch = "disc_rim"
+direction = [0.0, 0.0, 1.0]
+
+[reports.moment_hub]
+type = "moment"
+patch = "hub"
+direction = [0.0, 0.0, 1.0]
+
+[reports.moment_end_wall]
+type = "moment"
+patch = "end_wall"
+direction = [0.0, 0.0, 1.0]
+
+[reports.moment_shroud]
+type = "moment"
+patch = "shroud"
+direction = [0.0, 0.0, 1.0]
+
+[reports.yplus_disc_face_average]
+type = "y_plus"
+patch = "disc_face"
+statistic = "average"
+
+[reports.yplus_disc_face_min]
+type = "y_plus"
+patch = "disc_face"
+statistic = "min"
+
+[reports.yplus_disc_face_max]
+type = "y_plus"
+patch = "disc_face"
+statistic = "max"
+
+[reports.yplus_end_wall_average]
+type = "y_plus"
+patch = "end_wall"
+statistic = "average"
+
+[reports.yplus_end_wall_min]
+type = "y_plus"
+patch = "end_wall"
+statistic = "min"
+
+[reports.yplus_end_wall_max]
+type = "y_plus"
+patch = "end_wall"
+statistic = "max"
+
+[reports.speed_max]
+type = "maximum"
+field = "speed"
+
+[solver]
+convection = "linear_upwind"
+non_orthogonal_correctors = 1
+algorithm = "pimple"
+time_scheme = "bdf2"
+n_outer = 3
+n_correctors = 2
+dt = 0.006283185307179586
+end_time = 62.83185307179586

@@ -152,3 +152,9 @@ What replaces the registered text:
 - W1's height, viscosity and speed stay. The test uses 72 cells round, 60 for the stator.
 
 Checks, limits and the decision rule are otherwise unchanged.
+
+## Amendment 2 (2026-12-26, before any run; code, tests and script written)
+
+- **M1 in the test** reads a small committed file, `crates/rcfd-api/tests/data/f1049_disc_l0.msh` (level L0 of the script, 178 cells), instead of L1, which would add 0.8 MB. The files of L1 to L3 are checked in the hosted run with `rcfd check-mesh` and by the volumes that the script prints. W2's sector is this file with its case file, so the sector, SST and the end wall on both sides of the interface are covered.
+- **W1** uses 144 and 120 cells round, not 72 and 60: with 72 the angle at the interface would be 62 degrees. It runs with `euler` and with `bdf2`.
+- W2 also asks that the disc turning beside its resting end wall gives other bits, so that the equality is not one of two dead keys.
