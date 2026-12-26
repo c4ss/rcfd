@@ -1,0 +1,34 @@
+title = "the pressure that drives a laminar flow through a duct"
+
+[mesh]
+generator = "channel_2d"
+nx = 40
+ny = 16
+lx = 4.0
+ly = 1.0
+depth = 0.1
+
+[physics]
+nu = 0.01
+rho = 1.0
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [1.0, 0.0, 0.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.walls]
+velocity = "fixed"
+
+[solver]
+algorithm = "simplec"
+convection = "upwind"
+max_iterations = 1500
+
+[reports.inlet_pressure]
+type = "area_average"
+patch = "inlet"
+field = "p"

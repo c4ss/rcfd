@@ -1,0 +1,30 @@
+title = "an open box with a jet and an equal suction in one wall"
+
+[mesh]
+generator = "box_2d"
+nx = 20
+ny = 20
+lx = 1.0
+ly = 1.0
+
+[physics]
+nu = 1e-3
+rho = 1.2
+
+[boundaries.xmin]
+velocity = "fixed"
+velocity_expression_x = "if(y > 0.3 [m] && y < 0.4 [m], 1 [m/s], if(y > 0.6 [m] && y < 0.7 [m], -1 [m/s], 0 [m/s]))"
+
+[boundaries.xmax]
+bc_kind = "opening"
+
+[boundaries.ymin]
+bc_kind = "opening"
+
+[boundaries.ymax]
+bc_kind = "opening"
+
+[solver]
+algorithm = "simplec"
+convection = "upwind"
+max_iterations = 3000

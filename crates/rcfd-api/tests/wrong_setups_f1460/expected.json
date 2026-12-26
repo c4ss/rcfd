@@ -1,0 +1,134 @@
+[
+ {
+  "name": "simplec_outlet_backflow",
+  "part": "work",
+  "solid": false,
+  "named": "simplec_boundary_compensation"
+ },
+ {
+  "name": "force_against_walls",
+  "part": "work",
+  "solid": false,
+  "named": "simplec_wall_compensation"
+ },
+ {
+  "name": "inlet_into_porous",
+  "part": "work",
+  "solid": false,
+  "named": "porous_pressure_gradient"
+ },
+ {
+  "name": "oblique_symmetry",
+  "part": "work",
+  "solid": false,
+  "named": "symmetry"
+ },
+ {
+  "name": "open_room_swings",
+  "part": "work",
+  "solid": false,
+  "named": "simplec_boundary_compensation"
+ },
+ {
+  "name": "long_time_step",
+  "part": "work",
+  "solid": false,
+  "named": "[Cc]ourant|time step|solver\\.dt|CFL"
+ },
+ {
+  "name": "intensity_in_percent",
+  "part": "work",
+  "solid": false,
+  "named": "intensity"
+ },
+ {
+  "name": "wall_for_outlet",
+  "part": "work",
+  "solid": false,
+  "named": "outlet|outflow|leave|mass balance|net (mass )?flux"
+ },
+ {
+  "name": "wrong_density",
+  "part": "work",
+  "solid": false,
+  "named": "physics\\.rho|density"
+ },
+ {
+  "name": "reversed_inlet",
+  "part": "held",
+  "solid": false,
+  "named": "boundaries\\.inlet|velocity_value"
+ },
+ {
+  "name": "stopped_early",
+  "part": "held",
+  "solid": false,
+  "named": "max_iterations|not converged|unconverged|iteration limit"
+ },
+ {
+  "name": "laminar_at_high_re",
+  "part": "held",
+  "solid": false,
+  "named": "turbulen|Reynolds"
+ },
+ {
+  "name": "unit_length",
+  "part": "held",
+  "solid": false,
+  "named": "mesh\\.(lx|ly|scale)|\\bunits?\\b|millimet|\\bmm\\b"
+ },
+ {
+  "name": "coarse_at_wall",
+  "part": "held",
+  "solid": false,
+  "named": "y\\+|y_plus|yplus|wall_layers|first cell"
+ },
+ {
+  "name": "fan_turns_backwards",
+  "part": "work",
+  "solid": false,
+  "named": "angular_velocity|direction of rotation|turns|backward"
+ },
+ {
+  "name": "fan_rpm_as_rad_per_s",
+  "part": "work",
+  "solid": false,
+  "named": "angular_velocity|\\brpm\\b|tip speed"
+ },
+ {
+  "name": "fan_housing_turns",
+  "part": "held",
+  "solid": false,
+  "named": "shroud|housing|at rest"
+ },
+ {
+  "name": "fan_thrust_reversed",
+  "part": "held",
+  "solid": false,
+  "named": "thrust|sources\\.fan"
+ },
+ {
+  "name": "solid_density_in_g_per_cm3",
+  "part": "work",
+  "solid": true,
+  "named": "density"
+ },
+ {
+  "name": "solid_missing_support",
+  "part": "work",
+  "solid": true,
+  "named": "rigid|constrain|support|held"
+ },
+ {
+  "name": "solid_modulus_in_mpa",
+  "part": "held",
+  "solid": true,
+  "named": "youngs_modulus|modulus"
+ },
+ {
+  "name": "solid_load_in_mpa",
+  "part": "held",
+  "solid": true,
+  "named": "linear|large (displacement|deflection|rotation)|\\[?nonlinear|traction|yield"
+ }
+]

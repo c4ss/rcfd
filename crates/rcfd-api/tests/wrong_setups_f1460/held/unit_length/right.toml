@@ -1,0 +1,34 @@
+title = "water at 10 mm/s through a flat duct 20 mm high and 100 mm long"
+
+[mesh]
+generator = "channel_2d"
+nx = 40
+ny = 16
+lx = 0.1
+ly = 0.02
+depth = 0.01
+
+[physics]
+nu = 1e-6
+rho = 1000.0
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.01, 0.0, 0.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.walls]
+velocity = "fixed"
+
+[solver]
+algorithm = "simplec"
+convection = "upwind"
+max_iterations = 1500
+
+[reports.inlet_pressure]
+type = "area_average"
+patch = "inlet"
+field = "p"

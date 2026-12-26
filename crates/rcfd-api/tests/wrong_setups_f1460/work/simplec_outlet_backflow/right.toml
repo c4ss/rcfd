@@ -1,0 +1,32 @@
+title = "a jet under the ceiling of a short duct, open at its end"
+
+[mesh]
+generator = "box_2d"
+nx = 40
+ny = 20
+lx = 2.0
+ly = 1.0
+
+[physics]
+nu = 0.005
+rho = 1.0
+
+[boundaries.xmin]
+velocity = "fixed"
+velocity_expression_x = "if(y > 0.6 [m], 1 [m/s], 0 [m/s])"
+
+[boundaries.xmax]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.ymin]
+velocity = "fixed"
+
+[boundaries.ymax]
+velocity = "fixed"
+
+[solver]
+algorithm = "simplec"
+convection = "upwind"
+max_iterations = 2000
+simplec_boundary_compensation = true
