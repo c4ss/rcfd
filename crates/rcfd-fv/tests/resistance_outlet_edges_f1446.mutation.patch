@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test resistance_outlet_edges_f1446 q9_an_outlet_pressure_that_stands_changes_no_bit
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 227284ae5..1b7bc51d6 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1022,9 +1022,6 @@ impl SimpleSolver {
+                     *a = vec3::add(*a, *b);
+                 }
+             }
+-            if edge_pressure.is_some() {
+-                crate::porous_edge::add_to_gradient(&g, &self.jump_state, &mut grad);
+-            }
+             (old, grad)
+         });
+         let mut a_p = vec![0.0; n];
