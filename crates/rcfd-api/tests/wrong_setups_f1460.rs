@@ -277,7 +277,53 @@ fn part(name: &str) -> Vec<(String, Class)> {
 
 #[test]
 fn r_the_part_to_work_on() {
-    assert_eq!(part("work").len(), 13);
+    let classes = part("work");
+    assert_eq!(classes.len(), 13);
+    // the rules of ADR 1597: SV315, SV316, SV317, SD103
+    for name in [
+        "wall_for_outlet",
+        "oblique_symmetry",
+        "fan_turns_backwards",
+        "solid_density_in_g_per_cm3",
+    ] {
+        assert!(classes.contains(&(name.into(), Class::Named)), "{name}: {classes:?}");
+    }
+}
+
+/// The new rules say nothing of the shipped cases.
+#[test]
+fn w_quiet_on_the_shipped_cases() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let folder = |p: &Path| -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(p).unwrap().map(|e| e.unwrap().path());
+        entries.collect()
+    };
+    let places = folder(&root.join("cases")).into_iter().chain(
+        folder(&root.join("example-projects"))
+            .into_iter()
+            .map(|p| p.join("cases")),
+    );
+    let mut read = 0;
+    for file in places.filter(|p| p.is_dir()).flat_map(|p| folder(&p)) {
+        if file.extension().is_none_or(|e| e != "toml") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).unwrap();
+        let built = Case::parse_toml_in(&text, file.parent().unwrap()).and_then(|c| Simulation::new(&c));
+        let Ok(sim) = built else {
+            println!("not built (its mesh is not here): {}", file.display());
+            continue;
+        };
+        read += 1;
+        assert!(
+            sim.setup_slips().is_empty(),
+            "{}: {:?}",
+            file.display(),
+            sim.setup_slips()
+        );
+    }
+    println!("{read} shipped cases read");
+    assert!(read >= 15, "{read}");
 }
 
 /// Before the held-back part is run for its share: every right file is accepted, and what refuses a wrong one for its form.

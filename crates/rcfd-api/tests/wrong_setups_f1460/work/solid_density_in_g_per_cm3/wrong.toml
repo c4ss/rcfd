@@ -16,4 +16,5 @@ components = ["x", "y", "z"]
 
 [analysis]
 type = "modal"
-modes = 3
+modes = 4
+residual_test = "backward"
