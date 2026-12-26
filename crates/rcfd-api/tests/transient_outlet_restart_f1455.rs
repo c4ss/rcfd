@@ -141,10 +141,13 @@ fn rows(name: &str, cases: Vec<f1455::Case>) -> Vec<String> {
 #[test]
 fn r1_r4_the_four_kinds() {
     let mut bad = Vec::new();
-    for (scheme, solver) in [("piso bdf2", PISO), ("pimple euler", PIMPLE)] {
-        for (model, sst) in [("laminar", false), ("SST", true)] {
-            bad.extend(rows(&format!("R1 {scheme}, {model}"), four(solver, sst)));
-        }
+    // amendment 2: a case with piso and k_omega_sst is refused
+    for (id, solver, sst) in [
+        ("piso bdf2, laminar", PISO, false),
+        ("pimple euler, laminar", PIMPLE, false),
+        ("pimple euler, SST", PIMPLE, true),
+    ] {
+        bad.extend(rows(&format!("R1 {id}"), four(solver, sst)));
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
@@ -220,7 +223,6 @@ fn l_the_state_of_the_boundaries_counts() {
         "radial_equilibrium_outlet",
         "target_mass_flow_outlet",
         "opening",
-        "total backflow",
     ] {
         assert!(!silent.contains(&kind), "{kind}");
     }
@@ -274,10 +276,18 @@ fn s1_s2_a_run_in_time_starts_with_the_outlet_pressure_of_the_steady_file() {
     for ((kind, patch, steady), (_, _, t)) in four(STEADY, false).into_iter().zip(four(PISO, false)) {
         steady_file(&steady, &file);
         without_kinds(&file, &old);
-        let mut held = Container::read_file(&file)
+        let c = Container::read_file(&file).unwrap();
+        let mut held = c.get_f64s(&format!("bc.{patch}.p")).unwrap();
+        // amendment 2: every patch of the case with such a pressure, so the inlet of the target mass flow too
+        let meta: Value = serde_json::from_slice(c.get("meta").unwrap()).unwrap();
+        let mut all: Vec<&str> = meta["boundary_kinds"]
+            .as_object()
             .unwrap()
-            .get_f64s(&format!("bc.{patch}.p"))
-            .unwrap();
+            .keys()
+            .map(|k| k.as_str())
+            .collect();
+        all.sort_unstable();
+        assert!(all.contains(&patch));
         if kind == "target_mass_flow_outlet" {
             held.truncate(1);
         }
@@ -290,7 +300,11 @@ fn s1_s2_a_run_in_time_starts_with_the_outlet_pressure_of_the_steady_file() {
                 steps(&mut s, 1);
                 top = top.max((mean(&on_patch(&s, patch)) - from).abs());
             }
-            (first, top, r["boundary_pressure"].clone())
+            let mut named = r["boundary_pressure"].clone();
+            if let Some(n) = named.as_array_mut() {
+                n.sort_by_key(|x| x.to_string());
+            }
+            (first, top, named)
         };
         let ((first, with, named), (_, without, none)) = (kick(&file), kick(&old));
         let held: Vec<f64> = (0..first.len()).map(|i| held[i % held.len()]).collect();
@@ -299,7 +313,7 @@ fn s1_s2_a_run_in_time_starts_with_the_outlet_pressure_of_the_steady_file() {
             "S1 {kind}: equal bits {equal}; S2: moves by {with:.3e} with the pressure of the file, {without:.3e} without, ratio {:.3e} (limit 0.1)",
             with / without
         );
-        if !(equal && with <= 0.1 * without && named == serde_json::json!([patch]) && none.is_null()) {
+        if !(equal && with <= 0.1 * without && named == serde_json::json!(all) && none.is_null()) {
             bad.push(kind);
         }
     }
@@ -351,7 +365,7 @@ fn e1_what_is_refused_is_named() {
     let dir = Tmp::new();
     let file = dir.file("r");
     for sst in [false, true] {
-        let (_, _, vent) = four(PISO, sst).remove(0);
+        let (_, _, vent) = four(PIMPLE, sst).remove(0);
         let mut a = sim(&vent);
         steps(&mut a, 3);
         a.save_restart(&file).unwrap();
@@ -373,7 +387,7 @@ fn e1_what_is_refused_is_named() {
             );
             assert_eq!(differing(&before, &state(&b)), Vec::<String>::new());
         }
-        let b = sim(&(vent + "\n[statistics]\nenabled = true\n"));
+        let b = sim(&(vent.clone() + "\n[statistics]\nenabled = true\n"));
         assert!(!b.supports_restart());
         let e = b.save_restart(&dir.file("none")).unwrap_err().to_string();
         println!("E1 statistics: {e}");

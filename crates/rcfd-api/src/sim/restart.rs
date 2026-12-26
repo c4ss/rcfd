@@ -375,8 +375,17 @@ impl Simulation {
             }
             Engine::Transient(s) => {
                 // ADR 1601 D2: all of it, so that the continued run shows the boundary values of the last step before its first
+                let backflow = self
+                    .catalogue
+                    .as_ref()
+                    .map(|c| c.backflow_of_total())
+                    .unwrap_or_default();
                 for (section, what, v, n) in self.lagged_boundaries(&s.u, &s.p, [true; 2]) {
-                    add(section, what, v, n);
+                    // of total backflow the faces, from which the velocity follows
+                    match backflow.iter().find(|x| section == format!("bc.{}.u", x.0)) {
+                        Some((patch, mask)) => add(format!("bc.{patch}.mask"), what, mask.clone(), mask.len()),
+                        None => add(section, what, v, n),
+                    }
                 }
                 if s.settings.corrector_control.is_some() {
                     let (state, mode) = s.correctors.restart_state();
@@ -1013,6 +1022,9 @@ impl Simulation {
             ));
         }
         if same_mesh && file_engine == target_kind(target_transient) {
+            if target_transient {
+                self.check_boundary_kinds(&meta)?;
+            }
             let missing = names_of(&self.read_lagged(&c)?.missing);
             self.load_restart(path)?;
             let mut report = json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()});

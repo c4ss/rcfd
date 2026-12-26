@@ -82,3 +82,16 @@ About 1.5 of 8 job hours. Code starts when the interface of ADR 1600 is final.
 - **S3** compares with the start of the code before, which the test makes itself: velocity, pressure and flux of the file into a new run, nothing else. The gate also runs S3 on the code before F-1455 and compares the printed digests.
 - **The other kinds in a steady file:** `meta.boundary_kinds` names only the patches with a relaxed pressure there; in a file of a run in time it names every `bc_kind` patch.
 - The target mass flow in the cases is 0.08 kg/s behind an inlet of total pressure 0.5 Pa.
+
+## Amendment 2 (2026-12-26, after the first run, before the run it describes)
+
+First run: hosted 52024191037, ubuntu-24.04 and Windows, the same results on both. **Met:** R1 for the four kinds with `piso`, laminar; R2 for all kinds but `opening`; R3, R5, L, S1, S2 (ratios 3.9e-2, 3.3e-2, 1.3e-4, 2.3e-3) and S3, whose digests are those of the code before (ubuntu); O1; the mutation is caught (R5, O1 and the mutation on ubuntu only). Four tests failed:
+
+- **R4 missed for `opening`, stopped after step 1:** right after loading the boundary pressure and the reports differ; every later step has equal bits. **Cause: amendment 1 was wrong about D2.** With the velocity itself in the file the patch is one of fixed velocity until the next step, and such a patch shows another boundary pressure. So D2 stands as registered: the file of a run in time holds the faces with backflow (`bc.<patch>.mask`) in place of the velocity (`.u`) for total backflow. Steady files keep the sections of ADR 1600. The limit is unchanged.
+- **E1 missed for the words:** with a target mass flow in place of a vent the error was about the length of an array, since `restart_from` read the arrays before the kinds. The kinds are now compared first.
+- **R1 with `piso` and `k_omega_sst`** cannot run: the case is refused (`turbulence.model`, ADR 0199). These four rows go. `piso` runs laminar, `pimple` laminar and with SST. The rows of R1 behind them have not run yet.
+- **The test of S1 and S2** expected one patch in `boundary_pressure`. The case of the target mass flow also has a total-pressure inlet, whose pressure is taken too, and the report names both, as D4 says. The test now expects every patch that the file names. The numbers of S1 and S2 were met.
+
+**L, one assertion less.** The case "total backflow" has `backflow_direction = "zero_gradient"`, where the velocity does not depend on the faces with backflow. With `.mask` in place of `.u` no step reads anything from the file there, so 0 is expected and it joins the other kinds without a memory. `opening` stays asserted.
+
+Everything runs again on both systems.
