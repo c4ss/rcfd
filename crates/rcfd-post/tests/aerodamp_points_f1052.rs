@@ -195,7 +195,9 @@ impl Fluid for MockBlades {
         let forces = (0..self.faces.len())
             .map(|f| {
                 let (j, i) = (f / per_blade, f % per_blade);
-                let mut force = [steady + st.kick, 0.5 * steady + st.kick, -steady];
+                // on blade 0 alone: equal on all blades it would do no work on a shape of index 1
+                let kick = if j == 0 { st.kick } else { 0.0 };
+                let mut force = [steady + kick, 0.5 * steady + kick, -steady];
                 for l in 0..BLADES {
                     let face = &self.faces[l * per_blade + i];
                     let (now, before) = (mean(d, face), mean(&st.d_prev, face));

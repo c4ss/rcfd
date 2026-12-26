@@ -89,3 +89,10 @@ So the driver takes both speeds of an operating point, and the modes can depend 
 - The lead's message is on record as `docs/adr/briefs/f1052-aerodynamic-damping-driver.md`.
 - Demonstration: `box_2d` makes its one layer of cells `lx/nx` deep, so the channel is 0.025 m deep, not 0.1 m, and the strip is made as wide, 1 x 0.02 x 0.025 m. The displacement along z is held on its two side faces.
 - No limit, check or mutation changes.
+
+## Amendment 2 (2026-12-26, after the first run, before the second)
+
+The first hosted run (51870516840, Ubuntu; the Windows job was cancelled) failed in three tests, all by faults of the test set-ups. No limit, check, mutation or line of the driver changes.
+
+- M4, index 1: the decaying force of the mock was equal on the three blades. Such a force does no work on a shape of index 1, so that history did repeat (change 3e-16) and was rightly accepted. The force now acts on blade 0 alone. The real mode was refused as registered.
+- C1 and D: the modal analysis of the strip stopped at a relative residual of 2.1e-10, above its default tolerance 1e-10. The tolerance of this set-up is now 1e-8. MU5 failed in the same place in that run, so it was not shown to be caught.

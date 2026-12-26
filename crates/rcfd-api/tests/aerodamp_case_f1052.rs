@@ -58,7 +58,9 @@ fn strip_modes(case: &Case) -> WallModes {
     for set in ["zmin", "zmax"] {
         model.add_constraint(Constraint::displacement(set, 2, 0.0)).unwrap();
     }
-    let modal = modal_analysis(&model, &ModalOptions::new(2)).unwrap();
+    let mut options = ModalOptions::new(2);
+    options.tolerance = 1e-8; // the relative residual of this thin strip ends at 2e-10 (ADR 1567, amendment 2)
+    let modal = modal_analysis(&model, &options).unwrap();
     let mesh = rcfd_api::sim::build_mesh(case).unwrap();
     let shapes = modal_shapes(&model, &modal);
     map_modes_quadratic(&model, &shapes, "ymax", &mesh, "ymin", &MapSettings::projection(1e-6)).unwrap()
