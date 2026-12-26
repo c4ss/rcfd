@@ -101,6 +101,8 @@ fn trial() {
         };
     }
     s.cells.0 = var("T_NT", s.cells.0 as f64) as usize;
+    s.cells.1 = var("T_NR", s.cells.1 as f64) as usize;
+    s.first = var("T_FIRST", s.first);
     let steps = var("T_N", 64.0);
     if var("T_UP", 0.0) > 0.0 {
         s.convection = ConvScheme::Upwind;
