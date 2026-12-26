@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test tool_list_size_f1463 s1_the_list_is_at_most_its_registered_size
+diff --git a/crates/rcfd-mcp/src/lib.rs b/crates/rcfd-mcp/src/lib.rs
+index 25ff0d0ad..e0ec01bf9 100644
+--- a/crates/rcfd-mcp/src/lib.rs
++++ b/crates/rcfd-mcp/src/lib.rs
+@@ -782,7 +782,7 @@ impl McpServer {
+                         "destructiveHint": t.access == Access::Delete,
+                         "idempotentHint": matches!(t.access, Access::Read),
+                         "openWorldHint": false,
+-                        "title": t.name,
++                        "title": t.name, "openedBy": "a click",
+                     },
+                     "_meta": {"rcfd/access": t.access.name(), "rcfd/needsApproval": t.access != Access::Read}
+                 })

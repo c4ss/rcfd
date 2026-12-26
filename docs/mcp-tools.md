@@ -476,6 +476,23 @@ this server for the project folder with Claude Code itself (`claude mcp add rcfd
 `mcp`) can be told from the Studio's own in the change feed (`read_feed`, each entry's `actor.client`). The default
 changes nothing.
 
+### The size of the list, and new tools
+
+A client that loads the whole list gives it to the model at the start of every conversation, so the list with `--project` has a
+limit: 99,200 bytes in all, 3,200 characters for a description and 400 for its opening
+([ADR 1599](adr/1599-f1463-registration-the-tool-list-stays-small.md)). `crates/rcfd-mcp/tests/tool_list_size_f1463.rs` fails above
+them. A new tool therefore replaces or shortens something, or its record raises the limit and says what the room is for.
+
+- A new kind of object, view or study is a value of an argument of a tool that exists, not a new tool, unless its record gives a reason.
+- A description begins with what the tool is for, and names the tool to use instead where two are near.
+
+Whether a model finds the right tool is tried by hand, with the 75 plain requests of
+`crates/rcfd-mcp/tests/data/tool_choice_f1463.tsv` (`right` is the tool, `also` a second one that is as good). Open a copy of
+`example-projects/quick-start`, put each request as the first message of a new conversation, and note the first rcfd tool that is
+called; the files that a request names need not exist, since only the first call counts. Do it once with the whole list loaded and
+once with tools searched for (in Claude Code the environment variable `ENABLE_TOOL_SEARCH`, `false` and `true`).
+Record the model, the date and the two shares that were right at the first call in a record. No such run has been made yet.
+
 ### The plugin's edit hook
 
 The plugin's `hooks/hooks.json` runs `rcfd-mcp --edit-hook ${CLAUDE_PROJECT_DIR}` before every Claude Code `Edit`, `Write`,

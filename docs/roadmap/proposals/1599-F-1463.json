@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1599",
+  "item": "F-1463",
+  "base": "ec01c02faa326c0abb6a8f0bef896e0381cfe977",
+  "status": "partial",
+  "note": "ADR 1599, 2026-12-26, partial: a test holds the tool list with a project at 99 200 bytes (75 tools, 98 764 bytes today), a description at 3 200 characters (3 161) and its opening at 400 (377); the room is smaller than the smallest entry, so a new tool replaces or shortens something. 75 plain requests, one for each tool, are kept with their right tools and the way to run them by hand. New kinds as values of an argument are a rule in docs/mcp-tools.md.",
+  "gap": "Near tools do not name each other: 6 of 46 directions do. 22 sentences are ready in ADR 1599; they change descriptions in the project golden, which is the maintainer's to allow, and 12 directions start at tools whose text is also in the default golden, which is never changed. The requests have not been run with a model, so the share right at the first call is not known, with the whole list or with tools searched for.",
+  "follow_ups": []
+}
