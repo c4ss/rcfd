@@ -332,6 +332,8 @@ pub struct PimpleSettings {
     /// Faces of prescribed velocity hold the pressure slope `-K u_n` of a momentum sink in their cell (F-1444, ADR 1582). Default
     /// `false`: slope zero, and the cell beside an inlet into a porous zone is too slow.
     pub resistance_at_inlets: bool,
+    /// The kink of the pressure at internal faces between two resistances (F-1445, ADR 1588). Default `Off`.
+    pub resistance_at_edges: crate::porous_edge::EdgeRepair,
     /// How the quads swept by the face edges are cut when the mesh of this solver moves (F-1268, ADR 1353). Read by the
     /// techniques [`MovingMesh`](crate::motion_mesh::MovingMesh) and [`SlidingJoin`](crate::motion_mesh::SlidingJoin), by
     /// [`strong_step`](crate::fsi::strong_step) and by the layered step of a case; not by the solver's own steps, which are
@@ -1355,6 +1357,7 @@ impl PimpleSettings {
             rounded_symmetry: false,
             implicit_symmetry: false,
             resistance_at_inlets: false,
+            resistance_at_edges: crate::porous_edge::EdgeRepair::Off,
             edge_cut: EdgeCut::ByNumber,
             wall_stress: crate::sixdof::WallStress::OwnerCell,
         }
@@ -2026,7 +2029,7 @@ impl PimpleSolver {
             let Some(map) = &g.periodic_partner[pi] else { continue };
             if self.u.bc(pi).is_coupled() && (rotational || g.periodic_rot[pi].is_none()) {
                 for (f, &q) in p.faces().zip(map.iter()) {
-                    out[f - n_int] = own[f] != own[q];
+                    out[f - n_int] = own[f] != own[q] || g.periodic_rot[pi].is_some();
                 }
             }
         }
@@ -2301,6 +2304,11 @@ impl PimpleSolver {
                 for (a, b) in grad_p.iter_mut().zip(&fix) {
                     *a = vec3::add(*a, *b);
                 }
+            }
+            let edge_pressure = (self.sink.clone()).filter(|_| s.resistance_at_edges.face_pressure());
+            if let Some(k) = &edge_pressure {
+                let steps = crate::porous_edge::face_pressure_steps(&g, k, &self.phi);
+                crate::porous_edge::add_to_gradient(&g, &steps, &mut grad_p);
             }
 
             // ---- momentum predictor -----------------------------------------
@@ -2989,6 +2997,13 @@ impl PimpleSolver {
                     Some(t) => t.clone(),
                     None => gamma_p.clone(),
                 };
+                if let Some(k) = self.sink.as_ref().filter(|_| s.resistance_at_edges.flux()) {
+                    let r = |c: usize, f: usize| match &own {
+                        None => r_au[c],
+                        Some(o) => crate::own_rau::along(&o[c], g.normal(f)),
+                    };
+                    crate::porous_edge::correct_flux(&g, k, r, &mut phi_hby_a, &mut gamma_j);
+                }
                 if let Some(j) = &self.face_jump {
                     for f in 0..n_int {
                         if g.empty[f] || (j.rise[f] == 0.0 && j.resist[f] == 0.0) {
@@ -3202,6 +3217,10 @@ impl PimpleSolver {
                     for (a, b) in grad_new.iter_mut().zip(&fix) {
                         *a = vec3::add(*a, *b);
                     }
+                }
+                if let Some(k) = &edge_pressure {
+                    let steps = crate::porous_edge::face_pressure_steps(&g, k, &self.phi);
+                    crate::porous_edge::add_to_gradient(&g, &steps, &mut grad_new);
                 }
                 each_entry(&mut self.u.values, |c, u| {
                     // the coefficient of the new pressure gradient (ADR 0214 F0: rAtU with the consistent correctors)
@@ -3806,8 +3825,8 @@ struct PeriodicLinks {
 }
 
 impl PeriodicLinks {
-    /// Links of the velocity component whose boundary coefficients are `bc`. Rotationally periodic patches and
-    /// self-partnered cells keep the lagged treatment.
+    /// Links of the velocity component whose boundary coefficients are `bc`. Rotationally periodic patches (see
+    /// [`RotationalLinks`]) and self-partnered cells keep the lagged treatment.
     fn build(
         geom: &FvGeometry,
         u: &VectorField,
@@ -3910,7 +3929,9 @@ impl PeriodicLinks {
 /// Implicit partner links of the rotationally periodic faces in the momentum matrix (F-743, ADR 0664): the partner term
 /// `coef (R u_c)_k` of a coupled face (row = owner cell `r`, partner owner cell `c`, `R` the patch rotation, `coef` as in
 /// [`PeriodicLinks`]) couples component `k` of `r` to every active component `j` of `c` through `coef R_kj`, so the active
-/// components form one block system. Built only with `PimpleSettings::rotational_periodic_implicit`.
+/// components form one block system. A cell that is its own partner (at the axis, or one cell around) has a link to itself: in the
+/// solve and in `H`, not in the diagonal `a_P`, as its image in the full annulus (F-1432, ADR 1557). Built only with
+/// `PimpleSettings::rotational_periodic_implicit`.
 #[derive(Debug, Clone, Default)]
 struct RotationalLinks {
     /// (row, column, coefficient, rotation)
@@ -3952,7 +3973,7 @@ impl RotationalLinks {
                 }
                 let (row, col) = (own[f], own[map[local]]);
                 let co = &bc[f - n_int];
-                if row == col || !(co.a > 0.0 && co.a < 1.0) {
+                if !(co.a > 0.0 && co.a < 1.0) {
                     continue;
                 }
                 let mut coef = gamma[f] * vec3::norm(sf[f]) * co.c;

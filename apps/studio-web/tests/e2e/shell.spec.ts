@@ -37,7 +37,7 @@ test('the page is the app at app://studio/, packaged, on the pinned Electron', a
   expect(page.url()).toBe(APP_ENTRY);
   const info = await page.evaluate(() => window.studio.app.info());
   expect(info.name).toBe('rcfd Studio');
-  expect(info.electron).toBe('45.7.0');
+  expect(info.electron).toBe('45.8.2');
   expect(info.packaged).toBe(true);
 });
 

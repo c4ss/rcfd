@@ -848,6 +848,11 @@ impl Sources {
         self.items.iter().any(|i| !matches!(i.kind, Kind::Porous { .. }))
     }
 
+    /// Is there a porous zone?
+    pub(crate) fn has_porous(&self) -> bool {
+        self.items.iter().any(|i| matches!(i.kind, Kind::Porous { .. }))
+    }
+
     /// Body acceleration and implicit sink for the current velocity field.
     pub fn evaluate(&self, geom: &FvGeometry, u: &VectorField) -> (Option<BodyForce>, Option<Vec<f64>>) {
         let ub = u.boundary_values(geom);
