@@ -223,3 +223,18 @@ Every steady number of a fan passage with a pressure outlet in the documents and
 | shipped cases `axial_fan_cgrid`, `axial_fan_sector`, project `axial-fan` (`fan01-passage-upwind`) | `cases/`, `example-projects/` | not read | not known; the sets that they are held to in tests are made without the key |
 
 Not in the list, because they do not rest on it: the rooms in time (`pimple`); the coupled runs; the steady room with the key (`steady/key`). The room of ADR 1435 (`plate`) was run with the key: **not touched**, +0.10 Pa. The torque moves less than the rise in the touched passage: +2.2 against +14 %.
+
+## Amendment 4 (2026-12-27, after `mean` and `exit/long`, before the runs named here)
+
+Known when this was written: `mean` ended with its hours used up after 22 s, -1.50 Pa with a standard error of 0.53 Pa. `exit/long`, without the key and by the chain of ADR 1548, came to 12.18 Pa with 28.5 % backflow, 9 Pa below `exit/quiet`, at a pressure of the jet 1 Pa higher. No limit is changed.
+
+Amendment 1 lets `exit/long/key` start from the last state of `exit/long`. That state was not kept (the job deleted it), and one start would not say enough, since without the key the start decides. In its place two passages with the key, always 8000 iterations, both at the pressure that the last round of `exit/long` held:
+
+| Run | Start |
+|---|---|
+| `exit/long/key/free` | the third passage of `exit/quiet` (no backflow) |
+| `exit/long/key/back` | `exit/6` (11.7 % backflow, without the key) |
+
+If both are at rest (amendment 3) within 0.05 Pa of each other, that rise is the number of this record with the key, and the change from 12.18 Pa says whether `exit/long` is touched (0.326 Pa). If not, both are given and no number is called the result.
+
+**What I expect**: both end between 19 and 21 Pa, with little backflow. The 12.18 Pa is then the same fault as the 18.72 Pa.
