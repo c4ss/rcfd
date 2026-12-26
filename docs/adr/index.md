@@ -17,7 +17,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0245](0245-f344-registration-bdf2-step-remainder.md) | F-344 registration: the step-size-dependent remainder of the library's BDF2 step | REGISTERED | 2026-11-12 | 2 | F-344 | partial |
 | [0258](0258-f322-registration-consistent-correctors-one-settings-value-and-extended-combinations.md) | F-322 registration: the consistent correctors as one settings value, one validation with located refusals, and three extended combinations | REGISTERED | 2026-11-12 | 1 | F-322 | partial |
 | [0352](0352-f443-registration-step-consistent-face-coefficient-remaining-paths.md) | F-443 registration: the step-consistent face coefficient on the remaining paths | REGISTERED | 2026-11-12 | 1 | F-443 | done |
-| [0356](0356-f454-registration-fractional-step-step-consistent-face-flux.md) | F-454 registration: a step-consistent face flux for the fractional step | REGISTERED | 2026-11-12 | 1 | F-454 | partial |
+| [0356](0356-f454-registration-fractional-step-step-consistent-face-flux.md) | F-454 registration: a step-consistent face flux for the fractional step | REGISTERED | 2026-11-12 | 1 | F-454 | done |
 | [0359](0359-f442-registration-overset-bdf2-motion-remainder.md) | F-442 registration: the step-size-dependent remainder made by the motion through the overset coupling | REGISTERED | 2026-11-12 | 1 | F-442 | partial |
 | [0360](0360-f367-registration-consistent-correctors-new-combinations-with-periodic-faces.md) | F-367 registration: the consistent correctors' new combinations with periodic faces | REGISTERED | 2026-11-12 | 1 | F-367 | partial |
 | [0369](0369-f474-registration-amg-definiteness-and-coarse-lu-order.md) | F-474 registration: the loss of definiteness of the AMG pressure preconditioner on T, and the order of the coarsest dense LU solve (F-471) | REGISTERED | 2026-11-12 | 1 | F-474 | partial |
@@ -37,7 +37,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1383](1383-f1314-registration-checkpoint-and-restart-of-the-two-equation-turbulence-state.md) | F-1314 registration: checkpoint and restart of the k-omega SST and k-epsilon state | REGISTERED | 2026-12-23 | 1 | F-1314 | partial |
 | [1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) | F-738 registration: the corrected component diagonal as the default | REGISTERED | 2026-12-23 | 3 | F-738 | done |
 | [1387](1387-f1315-registration-a-steady-run-says-that-its-residuals-have-grown.md) | F-1315 registration: a steady run says that its residuals have grown | REGISTERED | 2026-12-23 | 1 | F-1315 | done |
-| [1388](1388-f692-registration-case-keys-of-the-outer-iteration-criterion.md) | F-692 registration: the case keys of the outer-iteration criterion and its window | REGISTERED | 2026-12-23 | 1 | F-692 | partial |
+| [1388](1388-f692-registration-case-keys-of-the-outer-iteration-criterion.md) | F-692 registration: the case keys of the outer-iteration criterion and its window | REGISTERED | 2026-12-23 | 1 | F-692 | done |
 | [1393](1393-f1316-registration-face-flux-is-advised-before-the-run-on-steep-faces.md) | F-1316 registration: `face_flux` is advised before the run on steep faces | REGISTERED | 2026-12-23 | 2 | F-1316 | partial |
 | [1395](1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md) | F-1317 registration: restart files of laminar runs that hold their whole state | REGISTERED | 2026-12-23 | 2 | F-1317 | done |
 | [1397](1397-f1324-registration-convection-scheme-of-the-computer-fan.md) | F-1324 registration: a convection scheme with which the torque balance of the 120 mm fan closes | REGISTERED | 2026-12-23 | 2 | F-1324 | partial |
@@ -54,7 +54,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1423](1423-f1344-registration-a-pressure-rise-of-the-computer-fan-independent-of-the-mesh.md) | F-1344 registration: a pressure rise of the 120 mm fan that does not depend on the mesh | REGISTERED | 2026-12-23 | 4 | F-1344 | done |
 | [1426](1426-f1350-registration-an-unsettled-run-names-one-outlet-pressure-behind-a-rotor.md) | F-1350 registration: a steady run with a rotor that does not settle names one outlet pressure as a possible cause | REGISTERED | 2026-12-23 | 2 | F-1350 | done |
 | [1427](1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md) | F-1351 registration: does the pressure rise of the small 120 mm fan converge on a family of similar meshes? | REGISTERED | 2026-12-24 | 1 | F-1351 | done |
-| [1430](1430-f1352-registration-a-transient-poisson-scalar-without-a-fixed-value-keeps-its-mean.md) | F-1352 registration: a transient Poisson scalar without a fixed value keeps its mean | REGISTERED | 2026-12-23 | 1 | F-1352 | partial |
+| [1430](1430-f1352-registration-a-transient-poisson-scalar-without-a-fixed-value-keeps-its-mean.md) | F-1352 registration: a transient Poisson scalar without a fixed value keeps its mean | REGISTERED | 2026-12-23 | 1 | F-1352 | done |
 | [1435](1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md) | F-1356 registration: the exchange between fan passage and room comes to rest | REGISTERED | 2026-12-23 | 1 | F-1356 | done |
 | [1465](1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md) | F-1374 registration: which jet leaves the fan, free or along the wall | REGISTERED | 2026-12-24 | 1 | F-1374 | partial |
 | [1467](1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md) | F-1376 registration: a fan sector's steady iteration costs less, with the same bits | REGISTERED | 2026-12-24 | 1 | F-1376 | done |
@@ -64,13 +64,13 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1539](1539-f1419-registration-simplec-with-a-body-force-comes-to-rest.md) | F-1419 registration: simplec with a body force comes to rest | REGISTERED | 2026-12-25 | 1 | F-1419 | done |
 | [1548](1548-f1427-registration-the-static-rise-of-a-fan-that-stands-free-in-time.md) | F-1427 registration: the static rise of a fan that stands free, brought to rest in time | REGISTERED | 2026-12-25 | 2 | F-1427 | partial |
 | [1553](1553-f1317-registration-the-boundary-pressure-right-after-a-restart.md) | F-1317 registration: the boundary pressure right after a restart | REGISTERED | 2026-12-25 | 1 | F-1317 | done |
-| [1554](1554-f1431-registration-the-small-fan-in-time.md) | F-1431 registration: the small 120 mm fan in time | REGISTERED | 2026-12-25 | 1 | F-1431 | todo |
+| [1554](1554-f1431-registration-the-small-fan-in-time.md) | F-1431 registration: the small 120 mm fan in time | REGISTERED | 2026-12-25 | 1 | F-1431 | done |
 | [1560](1560-f1428-registration-why-the-momentum-residual-stalls-with-the-compensated-wall.md) | F-1428 registration: why the momentum residual stalls with the compensated wall | REGISTERED | 2026-12-25 | 1 | F-1428 | partial |
 | [1565](1565-f1428-registration-a-residual-norm-that-knows-what-rounding-can-resolve.md) | F-1428 registration: a residual norm that knows what rounding can resolve | REGISTERED | 2026-12-25 | 1 | F-1428 | partial |
 | [1570](1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md) | F-1438 registration: why the steady room around a free-standing fan diverges | REGISTERED | 2026-12-26 | 1 | F-1438 | done |
 | [1572](1572-f1428-diagnosis-the-cells-beside-an-inlet-into-a-porous-zone.md) | F-1428 diagnosis: the cells beside an inlet into a porous zone | REGISTERED | 2026-12-26 | 0 | F-1428 | partial |
 | [1579](1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md) | F-1439 registration: the mean over a long time behind the free-standing fan | REGISTERED | 2026-12-26 | 1 | F-1439 | todo |
-| [1580](1580-f1443-registration-a-notice-for-the-steady-open-room-that-swings.md) | F-1443 registration: a notice for the steady open room that swings | REGISTERED | 2026-12-26 | 1 | F-1443 | todo |
+| [1580](1580-f1443-registration-a-notice-for-the-steady-open-room-that-swings.md) | F-1443 registration: a notice for the steady open room that swings | REGISTERED | 2026-12-26 | 1 | F-1443 | done |
 
 ## Turbulence (29)
 
@@ -150,11 +150,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
-| [0192](0192-f253-registration-particle-wall-film.md) | F-253 registration: the particle wall film (Nusselt thickness, mass conservation) | REGISTERED | 2026-11-05 | 1 | F-253 | partial |
-| [0194](0194-f254-registration-particle-wall-interaction.md) | F-254 registration: particle wall interaction (erosion and rough-wall rebound) | REGISTERED | 2026-11-06 | 1 | F-254 | partial |
-| [0197](0197-f254-named-steel-preset-of-the-erosion-constants.md) | F-254 follow-up: a named steel preset of the erosion constants (ADR 0194 Q3) | REGISTERED | 2026-11-06 | 1 | F-254 | partial |
-| [0206](0206-f292-registration-gas-buoyancy-and-gas-shear-in-the-particle-wall-film.md) | F-292 registration: gas buoyancy and gas shear in the particle wall film | REGISTERED | 2026-11-06 | 1 | F-292 | partial |
-| [0208](0208-f255-registration-particle-dispersion-from-turbulence-model-fields-and-particle-surface-reactions.md) | F-255 registration: particle dispersion from turbulence-model fields and particle surface reactions | REGISTERED | 2026-11-07 | 1 | F-255 | partial |
+| [0192](0192-f253-registration-particle-wall-film.md) | F-253 registration: the particle wall film (Nusselt thickness, mass conservation) | REGISTERED | 2026-11-05 | 1 | F-253 | done |
+| [0194](0194-f254-registration-particle-wall-interaction.md) | F-254 registration: particle wall interaction (erosion and rough-wall rebound) | REGISTERED | 2026-11-06 | 1 | F-254 | done |
+| [0197](0197-f254-named-steel-preset-of-the-erosion-constants.md) | F-254 follow-up: a named steel preset of the erosion constants (ADR 0194 Q3) | REGISTERED | 2026-11-06 | 1 | F-254 | done |
+| [0206](0206-f292-registration-gas-buoyancy-and-gas-shear-in-the-particle-wall-film.md) | F-292 registration: gas buoyancy and gas shear in the particle wall film | REGISTERED | 2026-11-06 | 1 | F-292 | done |
+| [0208](0208-f255-registration-particle-dispersion-from-turbulence-model-fields-and-particle-surface-reactions.md) | F-255 registration: particle dispersion from turbulence-model fields and particle surface reactions | REGISTERED | 2026-11-07 | 1 | F-255 | done |
 | [0224](0224-f245-registration-droplet-evaporation-and-breakup.md) | F-245 registration: droplet evaporation with the d-squared law and TAB breakup in the particle library | REGISTERED | 2026-11-08 | 1 | F-245 | done |
 | [0230](0230-f323-registration-droplet-feedback-and-exchange-record.md) | F-323 registration: the mass, heat and momentum of evaporating and breaking parcels in the exchange record | REGISTERED | 2026-11-12 | 1 | F-323 | done |
 | [0348](0348-f326-registration-droplet-feedback-in-the-transient-two-way-path.md) | F-326 registration: droplet feedback in the transient two-way path (the vapour species, the momentum and the heat of evaporating and breaking parcels given to the carrier of a case) | REGISTERED | 2026-11-12 | 1 | F-326 | done |
@@ -179,11 +179,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 | [1542](1542-f1425-registration-momentum-of-a-cavitating-cell-without-the-mass-imbalance.md) | F-1425 registration: the momentum of a cavitating cell without the mass imbalance of the advective transport | REGISTERED | 2026-12-25 | 1 | F-1425 | done |
 
-## Moving meshes, rotors and coupling (188)
+## Moving meshes, rotors and coupling (187)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
-| [0191](0191-f259-registration-case-tree-and-cli-wiring-of-layering-and-compressible-ale.md) | F-259 registration: case-tree and CLI wiring of layering and compressible ALE | REGISTERED | 2026-11-05 | 1 | F-259 | partial |
+| [0191](0191-f259-registration-case-tree-and-cli-wiring-of-layering-and-compressible-ale.md) | F-259 registration: case-tree and CLI wiring of layering and compressible ALE | REGISTERED | 2026-11-05 | 1 | F-259 | done |
 | [0203](0203-f290-registration-inverse-volume-mesh-smoothing-in-the-case-tree.md) | F-290 registration: inverse-volume mesh smoothing in the case tree | REGISTERED | 2026-11-06 | 1 | F-290 | done |
 | [0207](0207-f258-registration-compressible-ale-boundaries-and-mesh-speed-time-step.md) | F-258 registration: compressible ALE boundaries and the mesh-speed time step | REGISTERED | 2026-11-07 | 1 | F-258 | done |
 | [0211](0211-f244-registration-flow-coupled-six-dof-validation.md) | F-244 registration: flow-coupled six-DOF validation (falling block, spring-mounted piston) | REGISTERED | 2026-11-07 | 1 | F-244 | done |
@@ -206,13 +206,13 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0254](0254-f355-registration-immersed-second-order-forcing-in-transient-piso.md) | F-355 registration: second-order immersed forcing, the stop in transient PISO at Re 100 | REGISTERED | 2026-11-12 | 1 | F-355 | partial |
 | [0255](0255-f357-registration-uniform-flow-on-a-warped-overset-mesh.md) | F-357 registration: the uniform flow U1 on a warped three-dimensional overset mesh with the component moving | REGISTERED | 2026-11-12 | 1 | F-357 | done |
 | [0256](0256-f139-registration-cosimulation-participant.md) | F-139 registration: a co-simulation participant interface (in-process) and a mock structural participant on a non-matching wall mesh | REGISTERED | 2026-11-12 | 1 | F-139 | done |
-| [0257](0257-f259-registration-tree-wiring-of-prism-and-incompressible-layering-and-moving-characteristic-faces.md) | F-259 registration: the case tree runs prism and incompressible layering, characteristic conditions on moving faces and the mesh-speed time step | REGISTERED | 2026-11-12 | 1 | F-259 | partial |
+| [0257](0257-f259-registration-tree-wiring-of-prism-and-incompressible-layering-and-moving-characteristic-faces.md) | F-259 registration: the case tree runs prism and incompressible layering, characteristic conditions on moving faces and the mesh-speed time step | REGISTERED | 2026-11-12 | 1 | F-259 | done |
 | [0259](0259-f353-registration-moving-cylinder-with-quadratic-donors.md) | F-353 registration: the moving cylinder TR of ADR 0219 with the quadratic donor interpolation | REGISTERED | 2026-11-12 | 1 | F-353 | done |
 | [0260](0260-f356-registration-overset-donor-search-on-non-convex-cells.md) | F-356 registration: the donor search of the overset coupling on non-convex cells with planar faces | REGISTERED | 2026-11-12 | 1 | F-356 | done |
 | [0261](0261-f361-registration-quasi-newton-coupling.md) | F-361 registration: a least-squares (interface quasi-Newton) update of the nodal force in the coupled iteration | REGISTERED | 2026-11-12 | 1 | F-361 | done |
 | [0263](0263-f362-registration-interface-mapping.md) | F-362 registration: interface mapping by nearest-element projection and radial-basis interpolation, with an unmapped-point policy | REGISTERED | 2026-11-12 | 1 | F-362 | done |
 | [0264](0264-f359-registration-linear-shear-flow-on-a-warped-overset-mesh.md) | F-359 registration: a non-uniform closed-form flow (a linear shear flow u = U0 + A x) on the warped three-dimensional overset mesh with the component moving | REGISTERED | 2026-11-12 | 1 | F-359 | partial |
-| [0266](0266-f350-registration-strong-body-flow-coupling-case-key.md) | F-350 registration: the strong body-flow coupling selectable from the case tree (`[dynamic_mesh.six_dof.coupling]`) | REGISTERED | 2026-11-12 | 1 | F-350 | partial |
+| [0266](0266-f350-registration-strong-body-flow-coupling-case-key.md) | F-350 registration: the strong body-flow coupling selectable from the case tree (`[dynamic_mesh.six_dof.coupling]`) | REGISTERED | 2026-11-12 | 1 | F-350 | done |
 | [0268](0268-f354-registration-dfg-2d2-force-extrema-mesh-and-time-step-convergence.md) | F-354 registration: immersed solid, DFG 2D-2 force extrema, mesh and time-step convergence | REGISTERED | 2026-11-12 | 1 | F-354 | partial |
 | [0269](0269-f358-registration-wall-pressure-of-the-body-force-case-key.md) | F-358 registration: the wall pressure of the body force selectable in the case driver (`wall_pressure`), the callers listed, the default left to the maintainer | REGISTERED | 2026-11-12 | 1 | F-358 | done |
 | [0340](0340-f349-registration-overset-background-fringe-response.md) | F-349 registration: the response of the overset coupling to the truncation of the background-fringe interpolation | REGISTERED | 2026-11-12 | 1 | F-349 | partial |
@@ -238,14 +238,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0421](0421-f501-registration-immersed-early-state-start.md) | F-501 registration: the early-state pressure modes of the single corrector from a start without flow through the cylinder | REGISTERED | 2026-11-13 | 1 | F-501 | done |
 | [0425](0425-f515-registration-immersed-start-projection.md) | F-515 registration: the immersed start projection in the library (an opt-in start field without flow through the body, and the refusal of ADR 0374 lifted for it) | REGISTERED | 2026-11-14 | 1 | F-515 | done |
 | [0629](0629-f304-registration-planar-and-sector-sliding-interfaces.md) | F-304 registration: planar and sector sliding interfaces, with the periodic pairs kept by the join | REGISTERED | 2026-11-16 | 1 | F-304 | done |
-| [0631](0631-f308-registration-moving-immersed-shapes.md) | F-308 registration: moving immersed shapes (an in-line oscillating cylinder against the body-fitted moving-mesh run) | REGISTERED | 2026-11-16 | 1 | F-308 | partial |
+| [0631](0631-f308-registration-moving-immersed-shapes.md) | F-308 registration: moving immersed shapes (an in-line oscillating cylinder against the body-fitted moving-mesh run) | REGISTERED | 2026-11-16 | 1 | F-308 | done |
 | [0634](0634-f704-registration-sliding-beyond-one-period-re-imaging-of-the-rotor.md) | F-704 registration: sector and planar sliding beyond one period (re-imaging of the rotor) | REGISTERED | 2026-11-16 | 1 | F-704 | done |
 | [0637](0637-f303-registration-sliding-interface-in-the-case-tree.md) | F-303 registration: the sliding rotor-stator interface in the case tree, its loop and a non-axisymmetric check | REGISTERED | 2026-11-16 | 1 | F-303 | partial |
 | [0638](0638-f710-registration-sliding-interface-at-coinciding-nodes.md) | F-710 registration: the sliding interface at coinciding nodes (the parts of the interface graph) | REGISTERED | 2026-11-16 | 1 | F-710 | done |
 | [0640](0640-f720-registration-periodic-sliding-at-coinciding-nodes.md) | F-720 registration: periodic sliding at coinciding nodes (the base step checked, no fix needed for the uniform flow) | REGISTERED | 2026-11-16 | 1 | F-720 | done |
 | [0641](0641-f721-registration-periodic-sliding-at-coinciding-nodes-without-the-parts-symmetry.md) | F-721 registration: periodic sliding at coinciding nodes for flows without the parts' symmetry | REGISTERED | 2026-11-16 | 1 | F-721 | partial |
 | [0646](0646-f711-registration-periodic-sector-sliding-in-the-case-tree.md) | F-711 registration: periodic (sector) sliding in the case tree, a sector rotor-stator generator and the sector against the full annulus | REGISTERED | 2026-11-16 | 1 | F-711 | done |
-| [0648](0648-f707-registration-a-transversely-oscillating-cylinder-in-a-stream.md) | F-707 registration: moving immersed shapes, a transversely oscillating cylinder in a stream | REGISTERED | 2026-11-16 | 1 | F-707 | partial |
+| [0648](0648-f707-registration-a-transversely-oscillating-cylinder-in-a-stream.md) | F-707 registration: moving immersed shapes, a transversely oscillating cylinder in a stream | REGISTERED | 2026-11-16 | 1 | F-707 | done |
 | [0650](0650-f712-registration-symmetry-planes-and-a-uniform-in-plane-flow-on-the-annulus-interface-pair.md) | F-712 registration: symmetry planes and a uniform in-plane flow on the annulus interface pair | REGISTERED | 2026-11-16 | 1 | F-712 | partial |
 | [0654](0654-f730-registration-sector-sliding-in-the-tree-at-node-coincidences.md) | F-730 registration: sector sliding in the case tree at node coincidences | REGISTERED | 2026-11-16 | 1 | F-730 | done |
 | [0657](0657-f731-registration-moving-immersed-shapes-at-lock-in.md) | F-731 registration: moving immersed shapes at lock-in, a transversely oscillating cylinder shedding vortices | REGISTERED | 2026-11-16 | 1 | F-731 | partial |
@@ -350,7 +350,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1455](1455-f1276-registration-the-limit-of-two-pressure-correctors.md) | F-1276 registration: the limit of two pressure correctors at the Courant numbers of a fan | REGISTERED | 2026-12-24 | 1 | F-1276 | done |
 | [1456](1456-f1369-registration-the-lists-of-sessions-and-runs-say-diverged.md) | F-1369 registration: the lists of sessions and runs say diverged | REGISTERED | 2026-12-24 | 1 | F-1369 | done |
 | [1471](1471-f1380-registration-bdf2-with-central-convection.md) | F-1380 registration: BDF2 with central convection at a small viscosity grows | REGISTERED | 2026-12-24 | 1 | F-1380 | done |
-| [1483](1483-f1206-registration-compressible-mixing-plane-on-the-compressible-solver.md) | F-1206 registration: the compressible mixing plane on the compressible solver | REGISTERED | 2026-12-24 | 2 | F-1206 | partial |
+| [1483](1483-f1206-registration-compressible-mixing-plane-on-the-compressible-solver.md) | F-1206 registration: the compressible mixing plane on the compressible solver | REGISTERED | 2026-12-24 | 2 | F-1206 | done |
 | [1496](1496-f1390-registration-channel-les-with-central-implicit.md) | F-1390 registration: the channel LES against the log law with the central convection in the matrix | REGISTERED | 2026-12-24 | 2 | F-1390 | done |
 | [1497](1497-f1391-registration-order-on-periodic-faces.md) | F-1391 registration: the order in time on periodic faces with the central convection in the matrix | REGISTERED | 2026-12-24 | 1 | F-1391 | done |
 | [1500](1500-f1214-registration-the-couplings-own-error-of-a-linear-field-under-translation.md) | F-1214 registration: the coupling's own error of a linear field when the component only translates | REGISTERED | 2026-12-24 | 1 | F-1214 | done |
@@ -362,14 +362,13 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) | F-1411 registration: a case key for the convection scheme at periodic faces on a mesh at rest | REGISTERED | 2026-12-25 | 2 | F-1411 | partial |
 | [1546](1546-f1429-registration-the-default-fan-with-56-cells-across-the-passage.md) | F-1429 registration: whether the default 120 mm fan is independent of the mesh with 56 cells across the passage | REGISTERED | 2026-12-25 | 3 | F-1429 | done |
 | [1549](1549-f1430-registration-opening-a-folded-layer-of-the-settled-offset-seam.md) | F-1430 registration: opening a folded layer of the settled offset seam from one with fewer rows | REGISTERED | 2026-12-25 | 1 | F-1430 | done |
-| [1557](1557-f1432-registration-a-cell-that-is-its-own-rotational-partner.md) | F-1432 registration: a cell that is its own rotational partner takes its turned velocity at the new level | REGISTERED | 2026-12-25 | 2 | F-1432 | todo |
 | [1562](1562-f1433-registration-the-scheme-at-periodic-faces-for-transported-scalars.md) | F-1433 registration: k, omega, temperature and scalars take the scheme of an internal face at periodic faces | REGISTERED | 2026-12-25 | 2 | F-1433 | partial |
 | [1567](1567-f1052-registration-aerodynamic-damping-per-mode-and-operating-point.md) | F-1052 registration: aerodynamic damping and stiffness per mode and operating point | REGISTERED | 2026-12-26 | 1 | F-1052 | partial |
 | [1568](1568-f1045-registration-a-structure-moves-the-walls-of-a-turning-rotor.md) | F-1045 registration: a structure moves the walls of a turning rotor zone | REGISTERED | 2026-12-26 | 1 | F-1045 | done |
-| [1571](1571-f1049-registration-an-enclosed-rotating-disc-on-a-sliding-mesh.md) | F-1049 registration: the moment coefficient of an enclosed rotating disc on a sliding mesh with SST | REGISTERED | 2026-12-26 | 1 | F-1049 | todo |
+| [1571](1571-f1049-registration-an-enclosed-rotating-disc-on-a-sliding-mesh.md) | F-1049 registration: the moment coefficient of an enclosed rotating disc on a sliding mesh with SST | REGISTERED | 2026-12-26 | 1 | F-1049 | partial |
 | [1573](1573-f1249-registration-symmetry-planes-that-do-not-depend-on-the-orientation.md) | F-1249 registration: symmetry planes whose result does not depend on their orientation |  |  | 1 | F-1249 | partial |
 | [1575](1575-f1440-registration-the-cosimulation-fluid-in-a-rotating-frame.md) | F-1440 registration: the co-simulation fluid of a flow case at a rotation speed | REGISTERED | 2026-12-26 | 1 | F-1440 | partial |
-| [1576](1576-f1055-registration-pitching-thin-section-against-theodorsen.md) | F-1055 registration: a pitching thin section against Theodorsen's closed form | REGISTERED | 2026-12-26 | 0 | F-1055 | todo |
+| [1576](1576-f1055-registration-pitching-thin-section-against-theodorsen.md) | F-1055 registration: a pitching thin section against Theodorsen's closed form | REGISTERED | 2026-12-26 | 0 | F-1055 | partial |
 | [1578](1578-f1442-registration-nearest-wall-search-with-a-tree-and-equal-bits.md) | F-1442 registration: the nearest-wall search with a tree, bit for bit the distance of today | REGISTERED | 2026-12-26 | 2 | F-1442 | partial |
 
 ## Structural solver (425)
@@ -800,7 +799,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1510](1510-f1210-registration-the-fan-blade-below-resonance-against-the-modal-amplification.md) | F-1210 registration: the response of the fan blade below resonance against the modal amplification | REGISTERED | 2026-12-24 | 1 | F-1210 | done |
 | [1513](1513-f1213-registration-the-random-stress-of-shells-by-their-resultants.md) | F-1213 registration: the random stress of shells by their resultants | REGISTERED | 2026-12-24 | 2 | F-1213 | done |
 | [1569](1569-f1437-registration-the-bilinear-map-keeps-its-foot-at-the-rounding-floor.md) | F-1437 registration: the bilinear map keeps its foot at the rounding floor | REGISTERED | 2026-12-26 | 1 | F-1437 | done |
-| [1581](1581-f1054-registration-stress-of-a-mode-at-a-stated-amplitude.md) | F-1054 registration: stress and strain of a mode at a stated amplitude, alone and with the mean state | REGISTERED | 2026-12-26 | 1 | F-1054 | todo |
+| [1581](1581-f1054-registration-stress-of-a-mode-at-a-stated-amplitude.md) | F-1054 registration: stress and strain of a mode at a stated amplitude, alone and with the mean state | REGISTERED | 2026-12-26 | 1 | F-1054 | done |
 
 ## Parallel and GPU (3)
 
@@ -895,9 +894,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0240](0240-f268-registration-sobol-sensitivity-indices.md) | F-268 registration: first-order and total Sobol sensitivity indices for the tolerance study driver | REGISTERED | 2026-11-12 | 1 | F-268 | done |
 | [0620](0620-f697-registration-fan-objective-over-impedances-and-tolerances.md) | F-697 registration: a fan objective over impedance points and tolerances (fan breakdown H1), first on the reduced-order fan | REGISTERED | 2026-11-16 | 1 | F-697 | done |
 | [0621](0621-f698-surrogate-model-gaussian-process-and-expected-improvement.md) | F-698 registration: a Gaussian-process surrogate over the design ledger and an expected-improvement proposal of the next variant | DRAFT | 2026-11-15 | 1 | F-698 | partial |
-| [0622](0622-f699-fidelity-management-screen-confirm-correct.md) | F-699 proposal: fidelity management (H7): screen with the reduced-order fan model, confirm with a higher tier, log the disagreement and correct the screening | REGISTERED | 2026-11-16 | 1 | F-699 | partial |
+| [0622](0622-f699-fidelity-management-screen-confirm-correct.md) | F-699 proposal: fidelity management (H7): screen with the reduced-order fan model, confirm with a higher tier, log the disagreement and correct the screening | REGISTERED | 2026-11-16 | 1 | F-699 | done |
 | [0623](0623-f268-remaining-ledger-logging-and-reduced-order-bands.md) | F-268 remaining scope registration: automatic ledger logging from design studies and uncertainty bands on the reduced-order fan | REGISTERED | 2026-11-15 | 1 | F-268 | done |
-| [0624](0624-f701-hypothesis-record-and-registered-tests-for-the-long-horizon-loop.md) | F-701 proposal: the long-horizon loop (H6): a durable hypothesis record, tests registered before their runs, and verdicts scoped to the evaluator and its fidelity | DRAFT | 2026-11-15 | 1 | F-701 | partial |
+| [0624](0624-f701-hypothesis-record-and-registered-tests-for-the-long-horizon-loop.md) | F-701 proposal: the long-horizon loop (H6): a durable hypothesis record, tests registered before their runs, and verdicts scoped to the evaluator and its fidelity | DRAFT | 2026-11-15 | 1 | F-701 | done |
 | [0632](0632-f700-registration-ledger-records-for-objectives-surrogates-and-measured-data.md) | F-700 registration: ledger records for objectives, surrogates and multi-fidelity or measured data | REGISTERED | 2026-11-16 | 1 | F-700 | done |
 | [0639](0639-f713-registration-schema-default-fan-in-the-reduced-order-model.md) | F-713 registration: the schema default fan in the reduced-order model (why it stalls, and what a usable default costs) | REGISTERED | 2026-11-16 | 1 | F-713 | partial |
 | [0642](0642-f717-registration-the-uncertainty-guard-and-p4-robustness.md) | F-717 registration: the fidelity driver's uncertainty guard isolated, and P4 searched with the file path removed | REGISTERED | 2026-11-16 | 1 | F-717 | done |
@@ -905,8 +904,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0644](0644-f705-registration-design-store-header-after-a-torn-first-write.md) | F-705 registration: the design store header after a torn first write | REGISTERED | 2026-11-16 | 1 | F-705 | done |
 | [0645](0645-f716-registration-stall-pre-check-for-the-fan-initial-design.md) | F-716 registration: a stall pre-check of the reduced-order model before each fan evaluation of the surrogate loop | REGISTERED | 2026-11-16 | 2 | F-716 | todo |
 | [0647](0647-f706-registration-private-ledger-repository-markers-beyond-git-and-cargo.md) | F-706 registration: private-ledger repository markers beyond git and Cargo | REGISTERED | 2026-11-16 | 1 | F-706 | done |
-| [0651](0651-f715-registration-robust-expected-improvement-on-multimodal-functions.md) | F-715 registration: a basin restart for expected improvement on multimodal functions, and a check that separates the imputation sign | REGISTERED | 2026-11-16 | 1 | F-715 | partial |
-| [0652](0652-f718-registration-gaussian-process-discrepancy-rung-r3.md) | F-718 registration: the Gaussian-process discrepancy rung R3 of the fidelity driver | REGISTERED | 2026-11-16 | 1 | F-718 | partial |
+| [0651](0651-f715-registration-robust-expected-improvement-on-multimodal-functions.md) | F-715 registration: a basin restart for expected improvement on multimodal functions, and a check that separates the imputation sign | REGISTERED | 2026-11-16 | 1 | F-715 | done |
+| [0652](0652-f718-registration-gaussian-process-discrepancy-rung-r3.md) | F-718 registration: the Gaussian-process discrepancy rung R3 of the fidelity driver | REGISTERED | 2026-11-16 | 1 | F-718 | done |
 | [0656](0656-f734-registration-the-leave-one-out-standard-deviation-through-the-cholesky-factor.md) | F-734 registration: the leave-one-out standard deviation of R3 through the Cholesky factor | REGISTERED | 2026-11-16 | 1 | F-734 | done |
 | [0662](0662-f727-registration-hypothesis-rerun-sample-and-evidence-parameter-guard.md) | F-727 registration: a seeded re-run sample of the hypothesis evidence and the evidence-parameter guard | REGISTERED | 2026-11-16 | 1 | F-727 | done |
 | [0663](0663-f735-registration-a-zero-mean-absolute-noise-mode-of-the-gaussian-process.md) | F-735 registration: a zero-mean, absolute-noise mode of F-698's Gaussian process, used by R3 | REGISTERED | 2026-11-16 | 1 | F-735 | done |
@@ -1138,10 +1137,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1289](1289-f1164-registration-the-red-studio-web-job-g7-quiet-f995-and-the-following-canvas-panels.md) | F-1164 registration: the red studio-web job: runs G7, quiet-f995 on Linux and the two following-panel specs | REGISTERED | 2026-12-22 | 6 | F-995 | partial |
 | [1373](1373-f992-registration-playwright-traces-on-failure.md) | F-992 registration: Playwright traces of failed tests in the Studio's CI | REGISTERED | 2026-12-22 | 1 | F-992 | done |
 | [1447](1447-f1364-registration-workspace-tab-task-is-split.md) | F-1364 registration: opening the workspace of a run blocks the window for less than 100 ms | REGISTERED | 2026-12-24 | 2 | F-1364 | done |
-| [1460](1460-f1370-registration-run-control-answer.md) | F-1370 registration: the answer to a run control reaches the page without waiting for a frame | REGISTERED | 2026-12-24 | 2 | F-1370 | partial |
+| [1460](1460-f1370-registration-run-control-answer.md) | F-1370 registration: the answer to a run control reaches the page without waiting for a frame | REGISTERED | 2026-12-24 | 2 | F-1370 | done |
 | [1463](1463-f1372-registration-an-escape-right-after-a-number-was-pressed.md) | F-1372 registration: an Escape right after a number was pressed | REGISTERED | 2026-12-24 | 1 | F-1372 | done |
 | [1472](1472-f1381-registration-overlay-first-key.md) | F-1381 registration: no overlay of the Studio loses a key pressed right after it opens | REGISTERED | 2026-12-24 | 2 | F-1381 | done |
-| [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 3 | F-1382 | partial |
+| [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 3 | F-1382 | done |
 | [1485](1485-f1385-registration-close-question.md) | F-1385 registration: no window closes over unsaved work without a question | REGISTERED | 2026-12-24 | 2 | F-1385 | done |
 | [1495](1495-f1389-registration-field-device-let-go.md) | F-1389 registration: a field view that has been left lets its graphics device go | REGISTERED | 2026-12-24 | 1 | F-1389 | done |
 | [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 3 | F-1402 | done |
