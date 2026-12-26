@@ -20,7 +20,7 @@
     "mcp_tool": 92,
     "cli_command": 67,
     "cli_option": 271,
-    "case_key": 1104,
+    "case_key": 1105,
     "monitor_format_key": 6,
     "total": 1609
   },
@@ -993,6 +993,7 @@
     {"id":"case:mesh.sliding.pressure.conservative_non_orth_flux","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.pressure.turning_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.sliding.radial_inlet.velocity","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.sliding.resting_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.sliding.rotor_walls","kind":"case_key","source":"settings.schema","type":"string","enum":["rotating","rest"]},
     {"id":"case:mesh.sliding.sector_as_annulus","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.source","kind":"case_key","source":"settings.schema","type":"string","enum":["generator","file"]},

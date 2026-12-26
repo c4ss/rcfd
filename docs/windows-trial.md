@@ -70,8 +70,8 @@ comes from the project's journal, `.rcfd/edits.jsonl` (the lines with `gave_back
 
 ## The limits
 
-**Proposed, not agreed.** They are those of section 8 of [the consequences](studio-consequences.md); none comes from a source, and you
-should fix them before you begin.
+**Agreed on 2026-12-26** ([ADR 1594](adr/1594-the-roadmap-after-the-windows-record.md)), before the trial. They are those of section 8
+of [the consequences](studio-consequences.md); none comes from a source.
 
 Stop or turn back if one of these is true:
 
