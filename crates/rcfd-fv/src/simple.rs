@@ -209,6 +209,9 @@ pub struct SimpleSettings {
     /// whole wall pressure and the fixed point is that of `simple`. `false` (default) takes `rAU/rAtU` of the force, lagged, and keeps
     /// a false flow beside the walls. No effect with `simple` or with `wall_pressure_trapezoid`.
     pub simplec_wall_compensation: bool,
+    /// Faces of prescribed velocity hold the pressure slope `-K u_n` of a momentum sink in their cell (F-1444, ADR 1582). Default
+    /// `false`: slope zero, and the cell beside an inlet into a porous zone is too slow.
+    pub resistance_at_inlets: bool,
 }
 
 impl SimpleSettings {
@@ -243,6 +246,7 @@ impl SimpleSettings {
             component_diagonal: false,
             per_component_rau: false,
             simplec_wall_compensation: false,
+            resistance_at_inlets: false,
         }
     }
 }
@@ -963,6 +967,14 @@ impl SimpleSolver {
             }
         }
         let wall_used: Vec<f64> = pbc.coeffs.iter().map(|c| c.d).collect();
+        let slopes = match &self.sink {
+            Some(k) if s.resistance_at_inlets => {
+                let ub = self.u.boundary_values(&g);
+                crate::pressure::resistance_slopes(&g, k, &ub, self.impermeable.as_deref(), &pbc)
+            }
+            _ => Vec::new(),
+        };
+        crate::pressure::add_slopes(&g, &slopes, &mut pbc);
         // wall pressure used by the cell gradients only: with the trapezoid option the wall gradient is the mean
         // of the cell-centre and face force (the matrix and the flux keep the face value, so mass stays balanced)
         // ADR 0193: the body-force-weighted variant needs a body force; without one it is the linear path
@@ -1388,6 +1400,7 @@ impl SimpleSolver {
                 }
             }
         }
+        crate::pressure::hold_flux(&g, &slopes, &gamma_p, &mut phi_hby_a);
         if s.coupling == Coupling::Simplec {
             let corr = self.simplec_flux_correction(&r_au, &r_atu, own_dr, &self.p.values);
             each_entry(&mut phi_hby_a[..n_int], |f, phi| *phi += corr[f]);

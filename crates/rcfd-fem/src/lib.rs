@@ -54,6 +54,7 @@ pub mod mat_visco;
 pub mod material;
 pub mod mesh;
 pub mod modal;
+pub mod mode_stress;
 pub mod model;
 pub mod mpc;
 pub mod nl_incompatible;

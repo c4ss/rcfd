@@ -329,6 +329,9 @@ pub struct PimpleSettings {
     /// with `per_component_rau`, `rotational_periodic_implicit`, `rhie_chow_step_consistent`, the consistent correctors, the
     /// fractional step or an immersed solid. Default off.
     pub implicit_symmetry: bool,
+    /// Faces of prescribed velocity hold the pressure slope `-K u_n` of a momentum sink in their cell (F-1444, ADR 1582). Default
+    /// `false`: slope zero, and the cell beside an inlet into a porous zone is too slow.
+    pub resistance_at_inlets: bool,
     /// How the quads swept by the face edges are cut when the mesh of this solver moves (F-1268, ADR 1353). Read by the
     /// techniques [`MovingMesh`](crate::motion_mesh::MovingMesh) and [`SlidingJoin`](crate::motion_mesh::SlidingJoin), by
     /// [`strong_step`](crate::fsi::strong_step) and by the layered step of a case; not by the solver's own steps, which are
@@ -1355,6 +1358,7 @@ impl PimpleSettings {
             conservative_non_orth_flux: false,
             rounded_symmetry: false,
             implicit_symmetry: false,
+            resistance_at_inlets: false,
             edge_cut: EdgeCut::ByNumber,
             wall_stress: crate::sixdof::WallStress::OwnerCell,
             wall_cell_offset: false,
@@ -2289,6 +2293,11 @@ impl PimpleSolver {
                 a.apply_wall_gradients(&mut pbc, &g.dn);
             }
             let ub = self.u.boundary_values(&g);
+            let slopes = match &self.sink {
+                Some(k) if s.resistance_at_inlets => crate::pressure::resistance_slopes(&g, k, &ub, None, &pbc),
+                _ => Vec::new(),
+            };
+            crate::pressure::add_slopes(&g, &slopes, &mut pbc);
             let bvals_p = boundary_values_pbc(&g, &pbc, &self.p.values);
             let mut grad_p = green_gauss(&g, &self.p.values, &bvals_p, 0);
             if let Some(j) = &self.face_jump {
@@ -2954,6 +2963,7 @@ impl PimpleSolver {
                     // the face coefficient of the pressure equation (ADR 0214 F0: interp(rAtU) with the consistent correctors)
                     a.add_wall_flux(&g, &pbc, gamma_t.as_deref().unwrap_or(&gamma_p), &mut phi_hby_a);
                 }
+                crate::pressure::hold_flux(&g, &slopes, gamma_t.as_deref().unwrap_or(&gamma_p), &mut phi_hby_a);
                 // ADR 0258 X1: the fixed-pressure boundary part of the non-orthogonal compensation, for the pressure equation only
                 let mut eq_only: Vec<(usize, f64)> = Vec::new();
                 if let Some(rt) = &r_t {

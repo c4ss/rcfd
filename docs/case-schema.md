@@ -636,6 +636,13 @@ faces the old Rhie-Chow defect of the faces they overlap. Together with `keep_in
 `[dynamic_mesh.wall_displacement]`, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`. What it does to the accuracy of a turning run:
 [the topic page](dynamic-mesh.md#the-defect-carried-over-a-turning-step-f-1258-adr-1340-the-case-key-f-1289-adr-1356).
 
+A wall at rest beside a turning one in the rotor block (F-1049, ADR 1571): `resting_walls` (a list of patch names of `[mesh.sliding]`, default empty). The interface
+is one cylinder, so the end walls of a housing around a disc belong to the rotor block: the disc then turns with `rotor_walls = "rotating"`, and
+`resting_walls = ["end_wall"]` holds the end wall at rest in the laboratory frame while the cells slide along it. Name surfaces of revolution about the pair's
+axis only; this is not checked. The wall stays a wall for the wall distance and for k-omega SST, whose wall treatment sees the speed relative to the wall at rest, and it does not load the
+motion. It runs on the annulus and sector pairs with `"euler"` and `"bdf2"`. A located error at the key: a name that is no patch, that holds no rotor faces or that is no
+no-slip wall (`velocity = "fixed"`, value 0), a name in the motion's `force_patches`, `rotor_walls = "rest"`, the planar slider and `[dynamic_mesh.wall_displacement]`.
+
 A sector that equals the full annulus (F-1293, ADR 1357, ADR 1350): `sector_as_annulus` (a boolean of `[mesh.sliding]`, default `false`). With `true`, the periodic faces of a sector
 pair get what the same faces have on the full annulus: the non-orthogonal correction, on the side seams the old Rhie-Chow defect, and the convection scheme's own value and gradient (F-1322, ADR 1394). It needs `solver.periodic_partner = "implicit"`, and the two runs
 agree with `solver.convection` `"linear_upwind"` (the default), `"quick"`, `"central"`, `"upwind"` or `"blended"`, with a pitch of 90 degrees also with the limited schemes, and, with k-omega SST, `turbulence.periodic_seam.diffusivity = "pair"`; the warning `SV304` names the settings with which they do not. A located error at the key: a pair that is no sector, the lagged partner, `solver.gradient_equations.momentum` and `.pressure`, the consistent correctors
@@ -2998,6 +3005,9 @@ made this growth faster (ADR 1377).
 [the false flow beside it](#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539); it warns from 1 % of the largest speed. Before the run it knows `physics.body_force` and the buoyancy of the start temperature; a run looks once
 more at its end, with every force and the flow it has then.
 
+**SV314** (warning, `solver`, path and fix `solver.porous_pressure_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity whose cells [a porous zone slows](#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582)
+by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
+
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
@@ -4009,6 +4019,28 @@ symmetry_coupling = "implicit"
   `mesh.overset`, `mesh.adapt`, `cosim`, `components`, `consistent_correctors`, `rhie_chow.step_consistent`,
   `periodic_partner = "implicit"`, and `component_diagonal` other than `corrected`.
 * No set-up warning names such a plane yet.
+
+## The pressure gradient of a porous zone (`solver.porous_pressure_gradient`, F-1444, ADR 1582)
+
+Where a porous zone (`[sources]`, `type = "porous"`) begins at a patch with a prescribed velocity, the cells beside that patch come out too slow by default, and the pressure read on the patch is too low.
+The flow rate is right, and so is the rest of the zone.
+
+```toml
+[solver]
+algorithm = "simple"
+porous_pressure_gradient = true
+```
+
+* **How large**: about `(P/2)/(1+P)` with `P = K h / U`, the resistance `K = nu/k + C2 U/2` (1/s), the cell length `h` along the flow and the speed `U`. With `P = 25` the first cell has 54 to 57 % of the velocity. A finer mesh
+  helps only once `P` is well below 1. In `cases/packed_bed` the first cell has 57 %.
+* With `true` the pressure slope at the patch is that of the resistance, and the boundary pressure in reports follows it. A channel that is porous from its inlet on then has the same velocity in every cell. It works at any
+  angle to the axes, with linear and quadratic resistance, and where a prescribed velocity leaves the zone. Every porous zone of a case resists alike in all directions; the thin `porous_jump` lies inside the mesh and is not concerned.
+* **`simplec` beside a face of fixed pressure** needs `simplec_boundary_compensation = true` too. Without it the last cells before that face stay up to 1.5 % off; the cells at the inlet are right.
+* Cells at the edge of a porous zone that begins or ends **inside** the mesh are off too, by another fault that this key does not touch.
+* A mesh whose first cells are not at right angles to the patch keeps an error, since the pressure on the patch is read straight ahead of the cell centre.
+* `false` (default) keeps every earlier result bit for bit. The warning SV314 speaks where the estimate is above 5 %.
+* Not available (located errors): `coupled`, `compressible`, `fractional_step`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, `[dynamic_mesh]`, `[cosim]`, `[components]`, `[mixing_plane]`, sources other
+  than `porous` and `mrf`, `pressure_interpolation = "body_force_weighted"`, `consistent_correctors` and `rhie_chow.step_consistent`.
 
 ## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
 
