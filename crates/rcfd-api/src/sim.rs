@@ -2375,7 +2375,8 @@ impl Simulation {
             }
             linear_controls!(s);
             s.time_scheme = solver_time_scheme(case);
-            s.implicit_symmetry = crate::symmetry_opt::implicit(case); // ADR 1573
+            // ADR 1573: symmetry planes and slip walls at any angle
+            s.implicit_symmetry = crate::symmetry_opt::implicit(case);
             // ADR 0156: the adaptive corrector count (validated with the other engines below)
             let adaptive = get_s(case, "solver.corrector_control") == "adaptive";
             if adaptive {
