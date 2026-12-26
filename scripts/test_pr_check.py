@@ -15,6 +15,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import pr_check as pc  # noqa: E402
+import run_root  # noqa: E402
 
 WORKFLOW = os.path.join(HERE, "..", ".github", "workflows", "pr-check.yml")
 PY = sys.executable.replace("\\", "/")
@@ -41,7 +42,7 @@ class Repo(unittest.TestCase):
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="pr_check_")
-        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.addCleanup(run_root.remove_tree, self.root)
         git(self.root, "init", "-q")
         git(self.root, "config", "user.email", "t@example.invalid")
         git(self.root, "config", "user.name", "t")

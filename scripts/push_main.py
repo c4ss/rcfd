@@ -1268,7 +1268,7 @@ def do_left_out(root, path, run=sh, head=None):
 
 
 def do_mutants(root, a, info, touched):
-    import shutil
+    import run_root
     import tempfile
     diff = subprocess.run(["git", "-C", root, "diff", info["first"], info["sha"], "--", "crates/*.rs"], stdout=subprocess.PIPE,
                           check=True).stdout
@@ -1283,7 +1283,7 @@ def do_mutants(root, a, info, touched):
     print(" ".join(cmd))
     if not a.run:
         print("dry run: nothing was run (use --run)")
-        shutil.rmtree(work, ignore_errors=True)
+        run_root.remove_tree(work)
         return 0
     if git(root, "rev-parse", "HEAD").strip() != info["sha"]:
         raise SystemExit("push_main: --mutants --run needs the merge at HEAD")

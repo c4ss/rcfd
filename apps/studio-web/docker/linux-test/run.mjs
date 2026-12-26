@@ -12,13 +12,18 @@
 // Electron (RCFD_TEST_ELECTRON_ARGS, tests/support/launch.ts): WebGL 2 on Mesa's software rasteriser (llvmpipe), which
 // runs the drawing code and its pixel checks but says nothing about GPU speed.
 // Cargo's target folder and registry, npm's cache and Electron's download live in named volumes
-// (rcfd-studio-linux-target, rcfd-studio-linux-registry, rcfd-studio-linux-dl), so a second run rebuilds little.
+// (rcfd-studio-linux-target, rcfd-studio-linux-registry, rcfd-studio-linux-dl), so a second run rebuilds little;
+// scripts/run_root.py (CACHES) holds their limits.
 // Results: <out>/summary.txt (counts), <out>/<step>.log, <out>/unit.json and e2e.json (Playwright's JSON reports).
 // Exit code: the container's (0 only when every step passed).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inRunRoot } from '../../scripts/run-root.mjs';
+
+// first in a run root (ADR 1602): its end removes the container by its label, also after a cancelled run
+if (!process.env.RCFD_RUN_DOCKER) process.exit(inRunRoot([...process.execArgv, ...process.argv.slice(1)], ['--docker', '--lane', 'studio-linux']));
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = path.resolve(here, '..', '..');
@@ -55,7 +60,7 @@ execFileSync('git', ['-c', 'core.autocrlf=false', 'archive', '--format=tar', '-o
 console.log(`source: ${tree === 'HEAD' ? 'HEAD' : 'working tree'} ${commit}`);
 
 const cmd = [
-  'run', '--rm', '--init',
+  'run', '--rm', '--init', '--label', `rcfd.run=${process.env.RCFD_RUN_ID}`,
   '--memory', memory,
   ...(cpus ? ['--cpuset-cpus', cpus] : []),
   '--shm-size', '2g', // Chromium's shared memory; Docker's 64 MB default crashes renderers

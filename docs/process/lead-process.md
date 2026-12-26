@@ -44,6 +44,20 @@ results one by one: an item is done when its registered decision rule says so an
    (rule 15), send it back for a source.
 6. A dispatch that is abandoned gets a dated line appended to its brief: "Closed without merge (<date>): <why>".
 
+## Each iteration of the loop
+
+An iteration starts with `python scripts/run_root.py begin` and ends with `python scripts/run_root.py end` (F-1471, ADR 1602; the
+maintainer, 2026-12-26, after leaked files had filled the system drive).
+
+- `begin` stops the iteration below 50 GB free on the drive of Temp, deletes the temporary roots whose run has died, and notes what
+  Temp holds. Free space first; do not lower the number to go on.
+- `end` fails when Temp holds a new entry with a name of the project, and names the run that made it. The iteration is then not
+  done: the test or script that leaks is repaired before the next one, and the entry is deleted by hand once it is known.
+- Everything between them that runs a test, a script or a build runs as `python scripts/run_root.py run -- <command>`.
+- What either of them keeps, a clone with work that is nowhere else, goes to the maintainer as a list. `Temp\rcfd-canvas`,
+  `Temp\claude` and what the loop did not make are never deleted.
+- Two lanes at once use `--lane NAME` for their own `begin` and `end`.
+
 ## Merging and pushing
 
 Since 2026-12-24 main takes no direct push: every change reaches it by a pull request, as

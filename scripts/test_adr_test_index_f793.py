@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adr_test_index as ati  # noqa: E402
 from test_adr_test_index_primary import meta  # noqa: E402
 import test_adr_test_index_git as tg  # noqa: E402
+import run_root  # noqa: E402
 
 T = "#[test]\nfn {}() {{}}\n"
 D = "crates/rcfd-w/tests/"
@@ -32,7 +33,7 @@ class F793(unittest.TestCase):
                 tg.put(root, p, text)
             t = {x["name"]: x for x in ati.build(root, meta(root), "git")["tests"]}
         finally:
-            shutil.rmtree(root, ignore_errors=True)
+            run_root.remove_tree(root)
         self.assertEqual(t["v1_alone"]["adrs"], ["0707"])
         self.assertIn({"kind": "E2", "adr": "0707"}, t["v1_alone"]["evidence"])
         self.assertIsNone(t["v1_alone"]["primary_adr"])

@@ -720,7 +720,7 @@ Node 22.19.0 (the version the Studio was verified on; `package.json` asks for 22
    on the lock file; `node_modules/`, builds and test results are never cached.
 2. `npm run typecheck`: the three type checks (renderer; main, preload and shared; tests).
 3. `npm run build`.
-4. `npm test`: builds again, packages the app into `out/packaged/` and runs every Playwright test, unit and e2e, on the
+4. `npm test`: builds again, packages the app into `out/packaged/` and, in a temporary root of its own (section 9), runs every Playwright test, unit and e2e, on the
    packaged executable. On Linux it runs under a virtual display (`xvfb-run`); the runner first allows the unprivileged user
    namespaces that Chromium's sandbox needs on Ubuntu 24.04, so the app keeps its sandbox on. On Windows the window opens on
    the runner's desktop for a few seconds.
@@ -758,3 +758,31 @@ python scripts/third_party_licenses.py --check
 `npm test` downloads the Electron binary on its first run. Dependabot opens the Studio's npm updates weekly, grouped by the
 pairs of ADR 0801 section 4 (`.github/dependabot.yml`); each such pull request runs this job, and its licence check fails until
 `python scripts/third_party_licenses.py` is run on it.
+
+## 9. Temporary files: one root per run, and the gate on Temp
+
+Every run gets a folder of its own, `Temp/rcfd-runs/<id>`, as `TEMP`, `TMP` and `TMPDIR`, and `scripts/run_root.py` deletes it when the
+run ends, whatever the end (F-1471, [ADR 1602](adr/1602-f1471-registration-every-run-cleans-up-its-temporary-files.md)).
+
+```bash
+python scripts/run_root.py run [--timeout S] [--keep GLOB] -- <command>   # one run
+python scripts/run_root.py begin; ...; python scripts/run_root.py end     # one iteration of the loop
+python scripts/run_root.py sweep                                          # the roots of dead runs, by hand
+```
+
+| What | How |
+| --- | --- |
+| Who uses it | `scripts/gate_test.py`, `npm test` and `npm run test:unit` of the Studio and the two Docker starters by themselves; the script tests in `ci.yml`; everything else through `run` |
+| End of a run | its processes are stopped (Windows: a job object, which also ends them when the wrapper is killed; Linux: those whose environment names the root), then the root is deleted, read-only files too |
+| A run killed by force | the next `run`, `begin` or `sweep` deletes its root; the owner is known by process id and start time |
+| The gate | a new entry of Temp itself with a name of the project fails the run with status 122 and names the test: by the process id in the name, by the time it ran, or by the output around that time |
+| Left inside the root | named by test, no failure; `gate_test.py` gives each test a folder of its own |
+| Free space | no start below 50 GB (status 121); on GitHub's machines there is no such limit |
+| Evidence | after a failure only: the output and the `--keep` files, the last 20 MB of each, in `%LOCALAPPDATA%/rcfd-artifacts`, 7 days and 5 GB at most |
+| Clones | one with changes, a stash or commits that no remote branch has is kept and fails the run (status 123), unless `.rcfd-throwaway` lies in it or above it |
+| Docker | containers and volumes with the label `rcfd.run=<id>` go with the run; the named caches have limits (`CACHES`); nothing is ever pruned |
+
+A test that writes to the temporary folder needs no change: `std::env::temp_dir()`, `tempfile` and `os.tmpdir()` give the root. A test
+of a script that starts `run_root.py` itself removes the variables `RCFD_RUN_*` first, else it is taken as a part of the outer run.
+Three things stay outside: a command started without the wrapper, which only `end` sees; `npx playwright test` called directly; and on
+Linux the children of a wrapper killed by force, which run until they end and keep their root until then.
