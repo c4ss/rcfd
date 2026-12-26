@@ -1,0 +1,122 @@
+name: F-1454 S6
+on:
+  push:
+    branches: [gate/f1454-small-fan-start-up]
+    paths: [".github/workflows/f1454-S6.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_TERM_COLOR: never
+  RAYON_NUM_THREADS: "4"
+  GH_TOKEN: ${{ github.token }}
+  F1454_RUN: S6
+  F1454_RUN_UP: "6"
+  F1454_LEAST: "4"
+  F1454_MOST: "6"
+  F1454_MINUTES: "310"
+jobs:
+  S6-1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    outputs:
+      stop: ${{ steps.run.outputs.stop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - id: run
+        run: |
+          gh run download 51521013842 -R "$GITHUB_REPOSITORY" -n B-T-2 -D old/start
+          export F1454_CASE="$PWD/old/start/B-T/B-T.toml" F1454_OUT="$PWD/out"
+          mkdir -p out; lscpu | grep "Model name"
+          set -o pipefail
+          cargo test --release --locked -p rcfd-api --test small_fan_start_up_f1454 -- --ignored --nocapture run_a_start 2>&1 | tee out/S6-1.log
+          echo "stop=$(cat out/stop)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: S6-1
+          path: out
+  S6-2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: S6-1
+    if: needs.S6-1.outputs.stop == 'time'
+    outputs:
+      stop: ${{ steps.run.outputs.stop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - id: run
+        run: |
+          gh run download 51521013842 -R "$GITHUB_REPOSITORY" -n B-T-2 -D old/start
+          export F1454_CASE="$PWD/old/start/B-T/B-T.toml" F1454_OUT="$PWD/out"
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n S6-1 -D old/part
+          export F1454_FROM="$PWD/old/part/S6.state"
+          mkdir -p out; lscpu | grep "Model name"
+          set -o pipefail
+          cargo test --release --locked -p rcfd-api --test small_fan_start_up_f1454 -- --ignored --nocapture run_a_start 2>&1 | tee out/S6-2.log
+          echo "stop=$(cat out/stop)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: S6-2
+          path: out
+  S6-3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: S6-2
+    if: needs.S6-2.outputs.stop == 'time'
+    outputs:
+      stop: ${{ steps.run.outputs.stop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - id: run
+        run: |
+          gh run download 51521013842 -R "$GITHUB_REPOSITORY" -n B-T-2 -D old/start
+          export F1454_CASE="$PWD/old/start/B-T/B-T.toml" F1454_OUT="$PWD/out"
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n S6-2 -D old/part
+          export F1454_FROM="$PWD/old/part/S6.state"
+          mkdir -p out; lscpu | grep "Model name"
+          set -o pipefail
+          cargo test --release --locked -p rcfd-api --test small_fan_start_up_f1454 -- --ignored --nocapture run_a_start 2>&1 | tee out/S6-3.log
+          echo "stop=$(cat out/stop)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: S6-3
+          path: out
+  S6-4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    needs: S6-3
+    if: needs.S6-3.outputs.stop == 'time'
+    outputs:
+      stop: ${{ steps.run.outputs.stop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - id: run
+        run: |
+          gh run download 51521013842 -R "$GITHUB_REPOSITORY" -n B-T-2 -D old/start
+          export F1454_CASE="$PWD/old/start/B-T/B-T.toml" F1454_OUT="$PWD/out"
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n S6-3 -D old/part
+          export F1454_FROM="$PWD/old/part/S6.state"
+          mkdir -p out; lscpu | grep "Model name"
+          set -o pipefail
+          cargo test --release --locked -p rcfd-api --test small_fan_start_up_f1454 -- --ignored --nocapture run_a_start 2>&1 | tee out/S6-4.log
+          echo "stop=$(cat out/stop)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: S6-4
+          path: out
