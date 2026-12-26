@@ -56,3 +56,7 @@ ADR 1577 (the table, its marks and what Theodorsen's section showed), [ADR 1575]
 **Decision rule.** Every row met: done. A miss of E1, T1, T2, B1 or L1: todo. Any other miss: partial.
 
 **Not covered.** The second order of the step; a table that mixes both kinds; a command and a case file (F-1058); an onset inside a two-dimensional field of points that is neither on a line of equal speed nor on a schedule; any real flow.
+
+## Amendment 1, 2026-12-26, before any run of the checks
+
+F-1053 was taken out of main and comes back by a pull request of its own, see addendum 2 of ADR 1577. The three commits of this record are put on that branch as they were; the branch is now `f1448-step-share`. "The base commit" of row B1 is the tip of the returned F-1053, whose `stability_table.rs` equals that of 09ba98801. No limit, row or code changes.
