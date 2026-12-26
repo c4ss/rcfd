@@ -240,3 +240,78 @@ A trial of seven settings on this L2, 400 steps each, no moment read. All stayed
 - **The control is run again on the new meshes** with the residual limits of amendment 6, L3 for the report. V2, G2, C1 and S2 use these runs.
 
 Cost so far 4.2 job hours, to come about 7.
+
+## Addendum 1 (2026-12-26): results
+
+Hosted runs 51898681312 (the control on four meshes, the sliding run on three) and 51915329009 (the fallback of amendment 7 for LC, the tests of the key). Records: `docs/investigations/f1049-rotating-disc/results.json`; judged by `crates/rcfd-api/tests/rotating_disc_f1049.rs`.
+
+**The sliding run on L2 gives Cm = 0.003748, 2.3 percent below the measured 0.003836, inside the standard deviation of 5.8 percent. LC, the coarsest mesh, diverged in both families, so there is no GCI, and nothing registered to hold the difference between sliding run and control against.**
+
+| | LC | L1 | L2 | L3 (not judged) |
+|---|---|---|---|---|
+| Cm, sliding | diverged, step 50; with 0.18 degrees at step 79 | 0.0036935 | **0.0037476** | not run |
+| Cm, control | diverged, iteration 160 | 0.0037145 | **0.0037270** | 0.0037377 |
+| sliding against control, percent | | -0.57 | +0.55 | |
+| torque sum over the disc's, sliding / control, percent | | 0.79 / 0.62 | 0.89 / 0.59 | - / 0.58 |
+| change of Cm over the last turn, sliding, percent | | 0.024 | 0.023 | |
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| V1 | 5.8 percent | -2.31 percent (L2) | yes |
+| V2 | 5.8 percent | -2.85 percent (L2) | yes |
+| G1 | three meshes, GCI at most 5.8 percent | LC diverged: no order, no GCI | **no** |
+| G2 | the same for the control | LC diverged | **no** |
+| C1 | 1.5 GCI of the sliding run | difference 2.06e-5, 0.55 percent; no GCI | **no** |
+| S1 | 0.1 percent (amendment 1), each sliding run | 0.024 (L1), 0.023 (L2); LC diverged | **no**, for LC |
+| S2 | 1 percent, each run | at most 0.89 on L1 to L3; LC diverged | **no**, for LC |
+| Y1 | reported | below | reported |
+
+y+ of the sliding run on L2: disc face 28.9 in the area average, 7.9 to 38.5; end wall 24.3, 7.2 to 33.1. The control and L1 are within 2 percent in the averages.
+
+**Where the value falls in the whole range.** The 12 points lie between -7.6 and +11.4 percent from the printed relation. The sliding run lies at +1.6 percent from it, with 4 points below and 8 above. The report gives no number for its scatter; the 5.8 percent are the standard deviation of the points as read from the figure, not a figure of the authors.
+
+**The control ended at 30 000 iterations** above its residual limits of 1e-7 on L1, L2 and L3. On L2 Cm moved by 1.2e-5 of itself over the last 5 000 iterations, so its value is not in doubt from that; the solver did warn that the velocity residual had grown again, from 1.8e-7 to 2.5e-6.
+
+**LC.** Its largest angle between face normal and line of centres is above 70 degrees (75.6 in the control's message), which the solver warns of before the run (SV101); L1, L2 and L3 have no such warning. The LC of amendment 5, with narrower cells round, had run in the control. **So amendment 7, which widened the cells round to save the sliding runs, probably cost the study its coarsest mesh.** That is the likely cause and not a proven one: no run was made with only the angle changed. The registration has no fallback for the control and only the one that was used for the sliding run. No mesh or limit is changed.
+
+**What a user should do instead.** Keep the largest non-orthogonality below 70 degrees: if SV101 is shown for a mesh like this one, add cells round until it goes. L1 (3 252 cells) is the coarsest mesh of this family that is shown to run. For a GCI take L1, L2 and L3. On these the control is monotone, with an observed order of 0.39 and a GCI of 2.1 percent on L3. That is information, not a registered check. The order is low, so the GCI says little about the limit value; the wall cell is the same on all meshes by design.
+
+**What the model leaves out** stands above: the thin sector allows no spiral waves; half the cavity; the tip gap has a symmetry plane and no slots; the shaft side is a plain hub; no laminar flow near the hub. **s/a = 0.1241**, also in Fig. 48, is not used, for the reason given in the registration.
+
+**A correction to amendment 5:** it says that most of a step is the wall distance. That was inferred from timings. ADR 1578 measured 46 percent on L2.
+
+### Amendments that changed something after a run was read
+
+| Amendment | What changed | What had been read | Reason |
+|---|---|---|---|
+| 3 | cells near the hub | a trial in which no case started | faces of 87 degrees at the periodic pair |
+| 4 | how the test M1 reads the volumes | M1's miss, 1.6e-6 and 3.3e-5 against 1e-9 | it had read the joined mesh and not the imported blocks |
+| 5 | the three meshes (LC, L1, L2 for L1, L2, L3), solver settings, turns | trials of 50 steps, times only | 33 hours for L3 |
+| 6 | residual limits and iterations of the control, 16 turns | **the first control's Cm** (-2.3 percent on L2) and its S2 (1.12 to 2.70 percent, a miss) | not settled |
+| 7 | cells round on every mesh, outer iterations, correctors; the control again | the divergence of the first sliding run on L2; no Cm of a sliding run | stability |
+
+Amendments 1 (pitch, step, S1 tightened from 0.58 to 0.1 percent) and 2 came before any run. No limit was widened. **V1 and V2 are judged on a mesh, L2, that was fixed after a Cm of the control had been seen**; a reader should weigh them with that.
+
+### The key and the planted faults
+
+W1 3.1e-5 (limit 1e-3), W2 equal bits, W3 0.9375 (at least 0.5), R1 all eight refusals, on Windows and Linux (run 51876031229). V-a was caught by W1 and W2, V-b by R1, on both. W1 has since been shortened from 120 to 80 steps and M1 corrected: in run 51915329009 **M1 is met, 5.6e-16 and 3.4e-14 (limit 1e-9)**, W1 gives 5.4e-5 with `euler` and 4.2e-5 with `bdf2`, and W2, W3 and R1 are as before, on Linux and Windows. V-c is committed (`rotating_disc_f1049.mutation.patch`: Cm of the sliding run on L2 lowered by 6 percent, to 8.2 percent below the measured value; V1 must fail) and is run by the pull request.
+
+Existing tests: none edited. `sliding_sector_named_interface_f1092`, test b1, fails on Linux; it compares with a value recorded on Windows and is in the list of ADR 1418.
+
+Size, actual: partial; 0; 0; 1; about 900000. Hosted time before the pull request: about 9.7 job hours of 30.
+
+**Decision by the registered rule: partial.** V1 holds. G1, C1, S1 and S2 are missed because the coarsest mesh diverged. The misses are kept as ignored `*_known_miss` tests with their limits.
+
+## For the lead: roadmap entries
+
+F-1049: partial. Note:
+
+> ADR 1571, 2026-12-26, partial: the enclosed disc (s/a 0.069, R 4.6e6) on a sliding sector with SST and BDF2 gives Cm 0.003748, 2.3 % below the measured 0.003836 (standard deviation of the source's points 5.8 %); the control with moving walls gives 0.003727. The coarsest of the three meshes diverged in both, so there is no GCI. New opt-in key mesh.sliding.resting_walls. The 1960 paper was not read; the value is from MIT Hydrodynamics Laboratory Report 64.
+
+Gap:
+
+> No GCI of the moment coefficient: the coarsest of the three meshes (non-orthogonality 75.6 degrees) diverged, in the sliding run also with half the step. So the difference between sliding run and control, 0.55 %, has no registered limit to stand against. The meshes were changed by amendments after a first moment of the control had been read.
+
+Follow-up `rotating-disc-gci`, "Three sliding meshes of the enclosed rotating disc for the GCI of its moment coefficient", deps F-1049:
+
+> Every limit not stated here is registered in the ADR before the run. The sliding run of ADR 1571 on its mesh L3, unchanged in settings, joins the runs on L1 and L2: the moment coefficients change monotonically and give a GCI of at most 5.8 percent on L3, and the sliding run differs from the control on L3 (0.0037377) by at most 1.5 times that GCI. The wall-distance search of ADR 1578 is on main first; a timing trial says whether the run fits one hosted job.
