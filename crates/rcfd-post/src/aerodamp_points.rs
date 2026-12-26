@@ -106,6 +106,9 @@ pub struct ModeResult {
     /// The part of the damping ratio that the implicit Euler step adds, estimated as `tan(w dt)/2` times the fluid's share
     /// `m_a/M` (ADR 0446). It is contained in `damping_ratio` of such a flow and is not subtracted.
     pub step_damping_estimate: f64,
+    /// `step_damping_estimate/damping_ratio`: about this share of the damping ratio comes from the time step and not from the
+    /// flow. Where it is not small, use [`crate::aerodamp_extrapolation`] (F-1440, ADR 1575 D6).
+    pub step_share_estimate: f64,
     /// Frequency with the flow, `sqrt(w^2 - Q_p/(M q0))`, rad/s.
     pub omega_effective: f64,
     /// `|w_eff - w|/w`.
@@ -299,6 +302,7 @@ pub fn mode_result(history: &WallModeHistory, modal_mass: f64, s: &DriverSetting
     let theta = 2.0 * PI / history.mode.steps_per_cycle as f64;
     let end = history.face_work.len() - 1;
     let by_faces = history.face_work[end] - history.face_work[end - history.mode.steps_per_cycle];
+    let step_damping_estimate = 0.5 * theta.tan() * r.added_mass() / moving;
     Ok(ModeResult {
         omega: w,
         amplitude: q0,
@@ -310,7 +314,8 @@ pub fn mode_result(history: &WallModeHistory, modal_mass: f64, s: &DriverSetting
         work_per_cycle: r.work_per_cycle(),
         work_by_faces: by_faces * theta / theta.sin(),
         damping_ratio: r.damping_ratio(moving),
-        step_damping_estimate: 0.5 * theta.tan() * r.added_mass() / moving,
+        step_damping_estimate,
+        step_share_estimate: step_damping_estimate / r.damping_ratio(moving),
         omega_effective,
         frequency_change,
         flagged: frequency_change > s.frequency_tolerance,

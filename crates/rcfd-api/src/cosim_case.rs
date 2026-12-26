@@ -14,7 +14,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::service::Service;
-use crate::sim::{build_mesh, get_b, get_f, get_s, Simulation};
+use crate::sim::{build_mesh, get_b, get_f, get_s, get_v, Simulation};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::cosim::{FlowWall, Fluid, MeshMotion};
@@ -156,11 +156,18 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     out
 }
 
-/// The rotating frame of the case: the name of its source, the key of its speed and the speed [rad/s] (ADR 1575 D3).
+/// The rotating frame of the case (ADR 1575 D3).
 pub(crate) struct Frame {
+    /// The name of its source.
     pub source: String,
+    /// The key of its speed.
     pub speed_key: String,
+    /// The speed about `axis` [rad/s].
     pub speed: f64,
+    /// The unit vector of the axis.
+    pub axis: Vec3,
+    /// A point on the axis.
+    pub origin: Vec3,
 }
 
 /// The rotating frame of the case, `None` without a source. Any other source is refused, located.
@@ -188,8 +195,8 @@ pub(crate) fn frame(case: &Case) -> Result<Option<Frame>, Vec<Diagnostic>> {
         );
     }
     let motion = crate::frame_motion::motion_of(case, source);
-    let speed_key = if motion.is_empty() {
-        p("angular_velocity")
+    let [speed_key, axis, origin] = if motion.is_empty() {
+        [p("angular_velocity"), p("rotation_axis"), p("rotation_origin")]
     } else {
         let m = |f: &str| format!("{}.{motion}.{f}", crate::motions::MOTIONS);
         if get_s(case, &m("kind")) != "prescribed" || !get_s(case, &m("angle_expression")).trim().is_empty() {
@@ -198,7 +205,7 @@ pub(crate) fn frame(case: &Case) -> Result<Option<Frame>, Vec<Diagnostic>> {
                 "the rotating frame of a co-simulation fluid participant turns at a constant speed: a prescribed motion with angular_velocity",
             );
         }
-        m("angular_velocity")
+        [m("angular_velocity"), m("axis"), m("origin")]
     };
     let fixed = strings(case, "cosim.fixed_patches");
     if let Some(w) = strings(case, &p("laboratory_walls"))
@@ -215,6 +222,8 @@ pub(crate) fn frame(case: &Case) -> Result<Option<Frame>, Vec<Diagnostic>> {
     Ok(Some(Frame {
         source: source.clone(),
         speed: get_f(case, &speed_key),
+        axis: vec3::unit(get_v(case, &axis, [0.0, 0.0, 1.0])),
+        origin: get_v(case, &origin, vec3::ZERO),
         speed_key,
     }))
 }
