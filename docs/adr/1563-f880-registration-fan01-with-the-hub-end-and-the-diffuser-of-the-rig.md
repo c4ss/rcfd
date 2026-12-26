@@ -280,3 +280,30 @@ None. The band of F-870 was registered from the old mesh family, whose three mes
 ## Addendum 5 (2026-12-26): every flow run had `solver.simplec_boundary_compensation` off
 
 The lead pointed to ADR 1570, which was finished on the same day: steady `simplec` leaves out its flux correction on faces with a fixed pressure unless this key is set, and a room with such openings then diverges. The key was not set in any run of this ADR, and every run has an outlet that sets the pressure. So the pressure rises above, those of A included, are subject to that finding, and it may have a part in the swing of B-M1 and the failures of B-M2. None of this was tested here. The verdicts and the decision "partial" stay.
+
+## Amendment 6 (2026-12-26, before the runs it names): five runs with the flux correction at the openings
+
+**Reason.** ADR 1570 found, on a room around a fan and independently of this comparison, that the program leaves out a term of steady `simplec` at faces with a fixed pressure unless `solver.simplec_boundary_compensation` is set. The lead asked for this repetition. **The measured values and all results above were known when this was written**, among them that P1 lies 27 Pa below the measurement; amendment 5 had ruled out a further run, and this amendment lifts that for these five only. Bands, meshes, stations and the limits of "settled" stay. The runs without the key stay in the record beside the new ones whatever comes out. **F-880 stays partial**, by the decision above.
+
+**Runs**: B-M1c, A-M1c, A-M2c, B-M2c, L-M1c. The `c` stands for the key, in start and run; `alpha_p` is 1 as in the first runs, and nothing else changes. **B-M1c goes first and alone.** If it does not settle, no other of them runs and the lead decides.
+
+**Length and "settled".** The small fan's passage stood near its old state for about 4000 iterations with the key before it moved to another (told by the lead). A run must therefore not stop because it is flat.
+
+| Run | Iterations after the start | Flat over the last | Most minutes |
+|---|---|---|---|
+| B-M1c | 8000 | 3000 | 88 |
+| A-M1c | 6000 | 3000 | 42 |
+| A-M2c | 4500 | 2000 | 95 |
+| L-M1c | 4500 | 2000 | 130 |
+| B-M2c | 4500 | 2000 | 215 |
+
+- No run stops early for being flat; only the tolerance of 1e-9 ends one, which a state on the move does not reach.
+- **Settled** = flat with the limits of amendment 1, point 5, over the length in the table, and no word of the guard.
+- **Rest** of an M1 run is the iteration after which its pressure rise stays within 0.63 Pa of its end. A run of 4500 counts as settled only if the rest of the M1 run with the same geometry (B for L) is at most 2500; else it is "flat, but too short to tell".
+- Values are means over the last 1000 iterations as before. The budget is now 30 job hours by the lead, of which 20.4 are used; the minutes add up to 9.5, and a run cut by the clock is judged at its length.
+
+**What is told**: the checks A1, S1, P1 to P4, E1 and E2 on the runs with the key alone, E1 without its M1y part, and each run beside its run without the key. If B-M2c does not settle, P1 to P3 come from B-M1c. The two sets are never mixed.
+
+**The 29.4 Pa of the pipe.** At the end of every new run, and from the saved states of B-M1 and L-M1, the plane x = 286.3 mm is read: mean static pressure over the area, static pressure at the edge, the flow averages of the axial, the tangential and the radial dynamic pressure in the absolute frame, the integral of `rho c_t^2 / r` over the radius, and a profile in eight rings. The difference of L and B then splits exactly into the change of the area mean and the change of "edge less mean". If the second part follows the change of the swirl integral it is swirl; the first part is set against the change of the dynamic pressures and of the total pressure. This is a reading without a limit.
+
+**Expected**: B-M1c settles, 55 %. Its pressure rise differs from 99.7 Pa by more than 3 Pa, 60 %. B-M2c settles if B-M1c does, 60 %.
