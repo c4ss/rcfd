@@ -227,3 +227,24 @@ Status of F-1460: partial.
 > Follow-up: Name the wrong set-ups that stay silent, measured on a new held-back set. Deps F-1460. Every limit not stated here is registered in the ADR before the run. Of the mistakes that ADR 1597 found silent at least five are named by a warning, among them a linear static solution whose displacement is larger than the model, a laminar run at a turbulent Reynolds number, and a first cell outside the range of the turbulence model. No right counterpart of ADR 1597 and no shipped case gets a new warning. A new set of at least nine pairs, with mistakes written down before the warnings are designed and by an author who does not design them, is held back; the share named on it is reported beside the 1 of 9 of ADR 1597.
 
 > Follow-up: A modal analysis of a sound beam ends without an error at the default settings. Deps F-1460. Every limit not stated here is registered in the ADR before the run. The beam of ADR 1597 (2 m, 0.1 m square, 40 x 2 x 2 Hex8, held at one end) asked for three modes at the default settings gives its frequencies within 1e-8 of those with four modes and residual_test = "backward", or the message names the setting to change. The cause, the last of an equal pair of modes left out or rounding, is shown by a control. Results of cases that converge today keep their bits.
+
+## Amendment 3, 2026-12-26, after the results: SV316 is back
+
+The maintainer said yes on 2026-12-26 at 16:35 UTC, passed on by the lead, to answer (a) of the open question above: line 237 of `crates/rcfd-api/tests/rotor_walls_f1250.rs`
+leaves SV316 out of its record, as it did SV305. That line is the only change to an existing test, and the recorded digests stay. SV316 is the code of the commit
+"SV315, SV316, SV317 and SD103 name four silent mistakes", written before the held-back part was run and unchanged since.
+
+This departs from the order registered, by which nothing in the engine changes after the held-back run. That run had the other three warnings only. It is not repeated: SV316 speaks only
+of a symmetry plane or slip wall in `piso` and `pimple` runs, and no held-back file has such a plane or such an algorithm, so its share stays 1 of 9. That is read from the files, not run.
+
+## Addendum 2, 2026-12-26: with SV316
+
+The part worked on is at **9 of 13** (run 51950984416, which had all four warnings); `oblique_symmetry` is named by SV316: "the symmetry plane or slip wall 'ymin' lies along no axis ...".
+In that run no right file and none of 24 shipped cases got a warning, and `rotor_walls_f1250` was the only test file that moved. The changed line and the merge with main are tested by
+the checks of the pull request. The decision stays **partial**, for the same reason.
+
+The entries for the lead in addendum 1 are replaced by these two; the follow-ups stay.
+
+> ADR 1597, 2026-12-26, partial: 22 pairs of a wrong set-up and its right counterpart, 4 on a fan and 4 on solids, run through validate_case, the start and the end of the run. As the engine was it named 5 of the 13 worked on and 1 of the 9 held back, the run that stopped too early. Four warnings came from the worked-on part: SV315 (more flows in than out and no outlet), SV316 (an oblique symmetry plane), SV317 (fan blades that turn backwards), SD103 (a material stiffer for its density than any solid). It is then 9 of 13, and still 1 of 9: the warnings do not reach beyond the mistakes they were written for.
+
+> Every clause is shown, but one right case, a steel beam asked for three modes, ended with an error of the eigenvalue solver until four modes and residual_test = "backward" were set. Silent or only noticed: 4 of 13 and 8 of 9, among them steel with a modulus in MPa (a 2 m beam bends 1400 m), Reynolds number 67000 without a turbulence model, a reversed inlet.
