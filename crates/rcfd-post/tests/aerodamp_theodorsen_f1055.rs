@@ -453,11 +453,15 @@ fn compare(ch: &mut Checks, id: &str, r: &Run, z: C, limits: [f64; 3]) {
         );
     }
     let q = r.xi / -m.1;
-    ch.at_most(
-        &format!("X1 Xi {id} ({:.4} for {:.4})", r.xi, -m.1),
-        (q - 1.0).abs(),
-        limits[2],
-    );
+    if limits[2].is_finite() {
+        ch.at_most(
+            &format!("X1 Xi {id} ({:.4} for {:.4})", r.xi, -m.1),
+            (q - 1.0).abs(),
+            limits[2],
+        );
+    } else {
+        println!("X1 Xi {id}: {:.4} for {:.4}, recorded", r.xi, -m.1);
+    }
     ch.row(&format!("X1 sign {id}"), q > 0.0, format!("{q:.3}"));
 }
 

@@ -157,3 +157,26 @@ Supposed cause: the tail is round. The closed form fixes the circulation by a sm
 - **V7**: V6 at four times the Reynolds number, 1.6e5, first cell halved, `k = 0.5`.
 
 **Prediction:** the lift of V6 at `k = 0.5` is less than 7.4 percent low, half the miss. If it is not, the tail is not the main cause.
+
+## Results of amendment 2 (2026-12-26, hosted run 51915377208 on da55ca41a)
+
+| Run | Lift | Moment | `Xi` |
+| --- | --- | --- | --- |
+| V6, k = 0.2 | -4.2 %, -2.12 deg | -2.1 %, +1.16 deg | -9.0 % |
+| V6, k = 0.5 | -9.3 %, -4.27 deg | -3.2 %, +2.73 deg | -15.6 % |
+| V6, k = 1 | -12.5 %, -2.23 deg | -4.9 %, +4.24 deg | -20.4 % |
+| V7, k = 0.5, Re = 1.6e5 | -7.1 %, -3.39 deg | -1.1 %, +2.10 deg | -10.8 % |
+
+**The prediction failed:** the lift of V6 at `k = 0.5` is 9.3 percent low, not less than 7.4. The tail takes away about a third of the miss and is not its main cause. On the thin-tailed section four times the Reynolds number takes away another quarter of the rest, so viscosity matters more than V2 let me say. A thinner tail and a higher Reynolds number both bring the result nearer to the closed form, in every number at `k = 0.5`. That the rest goes to zero with them is **not shown**: V6 and V7 have one time step, one mesh and one domain, and the thickness was not varied apart from the tail. V6 alone would still miss at `k = 0.5` and 1.
+
+F1 without the value of `Xi`, with X2, passes on Windows and Linux; the planted fault is caught on both by the lift phase (-12.8 deg) and by X2 (0.36). `Xi` of F1 is an ignored known miss.
+
+The closed form was compared with NACA Report 496 by the agent of F-1053 (its ADR 1577), not by me: lift (XVIII), moment (XX), `C` (XI) to (XIII), without the aileron, the same signs; and `C` against the Bessel series to 15 digits at `k = 0.1`. Both items use one file, `crates/rcfd-post/tests/common/theodorsen.rs`.
+
+## Status after the runs
+
+**Partial.** Done: the closed form, the driver, the sign in all four cases with a limit on it, the one with the work reversed among them, and the step, which is second order and changes `Xi` by 5e-4 at most. Open: A2 for the lift at `k = 0.5` and 1 and for the moment phase at `k = 1`; A3 at all three.
+
+Size, actual: 7 hosted runs, one of them cancelled, 8.1 job hours (15 allowed). No product code changed. Files: this record, its brief, the proposal, the test, its planted fault, the shared closed form.
+
+Question for the maintainer, recommendation first: (a) leave the item partial and register a follow-up with a section and a Reynolds number chosen from V6 and V7, with a mesh and a domain study of its own; (b) accept wider limits for `Xi`. I recommend (a): `Xi` is a small difference of large parts at a low Reynolds number, and wider limits would say less than the sign does.
