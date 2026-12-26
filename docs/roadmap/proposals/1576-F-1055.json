@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1576",
+  "item": "F-1055",
+  "base": "75a66eb9afa969caa45eeedb31422d66fe22999c",
+  "status": "partial",
+  "note": "ADR 1576, 2026-12-26, partial: the registered runs miss. A 4.3 % thick symmetric section, laminar at Re 4e4, pitches 0.5 degrees about mid-chord at k = 0.2, 0.5 and 1 through the driver of F-1052, with the second-order moving-mesh step and an extrapolation over 64 and 128 steps. Met: the closed form at its two limits; the sign of Xi at every frequency and with a heave that turns the work round; the moment amplitude (2 to 5 % low, limit 10 %); lift (8.4 %, 1.2 degrees) and moment at k = 0.2. The step changes Xi by at most 5e-4, twice the outer iterations change lift and moment by at most 4e-4, twice the amplitude and 1.5 times the mesh change them by 0.3 % and 1.5 %. An implicit Euler run differs as the closed form of that step says, within 0.5 %. One planted fault is caught on Windows and Linux.",
+  "gap": "Missed: the lift is 14.8 % and 18.7 % low at k = 0.5 and 1 (limit 10 %) and 5.2 degrees late at k = 0.5 (limit 5); the moment phase is off by 7.1 degrees at k = 1; Xi is 15, 24 and 31 % low (limit 10 %); the work with heave is 12.4 % low. A tail four times thinner takes away about a third of the lift miss at k = 0.5, less than the half that was predicted, and four times the Reynolds number on that section about a quarter of the rest. That the difference goes to zero with both is not shown.",
+  "follow_ups": [
+    {
+      "title": "Why the pitching thin section takes less lift and damping than Theodorsen: tail, thickness, Reynolds number and domain one at a time",
+      "deps": [
+        "F-1055"
+      ],
+      "key": "theodorsen-causes",
+      "acceptance": "Every limit and a prediction for each series are registered in the ADR before its runs. For lift and pitch damping it is shown, one change at a time, how much of the difference from Theodorsen comes from the tail, the thickness, the Reynolds number and the size of the domain, and whether what is left goes to zero. An extrapolation is made only where at least three values lie on a line that was predicted; else the record says that it is not shown. A flow without viscosity on slip walls is run if the solver can do it, with what a sharp and a round tail do in it said beforehand. A table for the user says at which Reynolds number and thickness the damping can be taken as it is, and by how much and in which direction it is off otherwise, for the range that was run only."
+    }
+  ]
+}

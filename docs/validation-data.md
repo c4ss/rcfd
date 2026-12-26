@@ -150,7 +150,10 @@ efficiency 0.876 at 20.74 kg/s, rotor pressure ratio 2.056); no tip clearance in
 blades, 16 043 rpm, tip relative Mach 1.38, pressure ratio 1.63, coordinates on surfaces of revolution (Table I),
 contoured hub.
 
-**Not fans / not read**: Daily and Nece (1960) enclosed rotating disk (ASME, paywalled; only secondary snippets seen, coefficients UNVERIFIED);
+**Enclosed rotating disc**: Daily, Ernst and Asbedian, MIT Hydrodynamics Laboratory Report No. 64 (1964), open, READ: moment
+coefficients without throughflow at s/a = 0.0690 and 0.1241 (Fig. 48), core rotation, rig (F-1049, [ADR 1571](adr/1571-f1049-registration-an-enclosed-rotating-disc-on-a-sliding-mesh.md)).
+
+**Not fans / not read**: Daily and Nece (1960) enclosed rotating disk (ASME, paywalled; its regime IV relation is quoted by the report above);
 ERCOFTAC classic collection rotating cases (list read; no rotor-stator cavity case found in it); Dring et al. UTRC turbine rig (snippets only).
 
 What a fan validation with these tools needs (from the FAN-01 attempt, ADR 0075):

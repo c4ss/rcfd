@@ -161,3 +161,80 @@ Which of the two is the solution? With the key `simplec` should end where `simpl
 `plain/key` does not decide. It says whether `simplec` without the key can hold the flow with little backflow too: at 21.37 Pa, or back at 18.72 Pa, or a third value.
 
 A run that is at rest at the old value could still be left after more iterations; that is said beside the second row.
+
+## Addendum 1 (2026-12-26): the 18.7 Pa of ADR 1435 is touched, and it was the fault of the program
+
+Hosted runs 51904929673 (`steady/key`, `plate/key`, `exit/key`), 51911755744, 51918380309 and 51921073471, all on Linux. The mean in time was still running and is not used here.
+
+All passages below hold the pressure of `exit/6`. "Largest residual" is over the last 1000 iterations, or as named.
+
+| Run | Solver, start | Iterations | Static rise into the room | Range, last 1000 | Backflow | Largest residual | At rest |
+|---|---|---|---|---|---|---|---|
+| `exit/6` (ADR 1435) | `simplec`, no key | 2000 | 18.72 Pa | 7e-7 Pa | 11.7 % | | |
+| `exit/plain/long` | the same, from `exit/6` | 8000 | 18.72 Pa | 7e-12 Pa | 11.7 % | 1e-11 | yes |
+| `exit/key/long` | with the key, from `exit/6` | 8000 | **21.37 Pa** | 2e-5 Pa | 1.4 % | 5e-9 | yes |
+| `key/again` | the same | 7000 | 21.37 Pa | 3e-3 Pa | 1.4 % | 5.5e-7 | not by the residual |
+| **`simple/old`** | `simple`, from `exit/6` | 10000 | **21.37 Pa** | 3e-9 Pa | 1.4 % | 5e-11 | **yes** |
+| **`simple/key`** | `simple`, from `key/again` | 6000 | **21.37 Pa** | 1e-10 Pa | 1.4 % | 4e-11 | **yes** |
+| `plain/key` | `simplec`, no key, from `key/again` | 5000 | 21.41 Pa | 7e-3 Pa | 1.6 % | 1.3e-4 | no |
+
+**By the table of amendment 3, first row: the 18.72 Pa was the fault of the program.** `simple` leaves the old state and ends at 21.3709 Pa, the same value to the last digit given as from the other start and as `simplec` with the key. The torque is 2.973e-3 in place of 2.909e-3 N m, +2.2 %. Two different steady flows, as F-1394 found, were not found here.
+
+What the course of `simple/old` adds: it first goes to a state with 13.8 % backflow (15.12 Pa at the exit plane), its residuals fall to 2.5e-7 near iteration 2800, then grow evenly and it leaves by iteration 5600. `exit/key/long` did the same. So the equations seem to have a steady flow with much backflow too, which these iterations cannot hold; `simplec` without the key moves it a little and holds it. **A residual of 1e-6 was no sign of rest here.** An iteration is not a time step: this does not show that air would leave that flow.
+
+`plain/key` shows that without the key `simplec` stays near the right value from a good start, but does not come to rest: its residual stands at 1e-4. So without the key the start decides, between 18.72 and about 21.4 Pa.
+
+The other two answers of this part:
+
+- **The room of ADR 1435 is not touched**: `a` = +0.10 Pa. `b` = +2.65 Pa from `exit/key/long`.
+- **The 21.0 Pa of the passage without backflow is not touched**: `exit/quiet/key` 21.008 against 21.043 Pa.
+
+What this does not say: 21.37 Pa is the rise at the pressure that ADR 1435 held, not a new end of its exchange. The room was given a jet with 11.7 % backflow; with 1.4 % it will answer with another pressure. The exchange has to be made again with the key.
+
+It also changes a reason in ADR 1548. That record laid the 2.4 Pa between 18.72 and 21.1 Pa on the room computed in time. At the pressure of the steady room the passage gives 21.37 Pa with the key, so the step came from the missing flux at the outlet and the seams; it is not a result of the room in time.
+
+### Which numbers rest on steady `simplec` without the key
+
+Every steady number of a fan passage with a pressure outlet in the documents and ADRs, by reading and by the runs above. **Touched** and **not touched** are said only where a run with the key exists at that passage; the rest is **not known**. "Backflow" is that of the run: the one touched state has much, the one untouched state none, so I sort by it, but one pair is no rule.
+
+| Number | Where | Backflow | Answer |
+|---|---|---|---|
+| small fan into the room, 18.7 Pa (18.71, 18.72) | ADR 1413, 1435; `fan-flow.md`, two places and a table | 12 to 13 % | **touched**: 21.37 Pa with the key |
+| the same against the steady room, 18.62 Pa, and "2.5 Pa from runs in time in place of a steady room" | ADR 1548; `fan-flow.md`, "the 2.4 Pa above the 18.7 Pa" | 12.0 % | 18.62 Pa not known, same kind of flow; the **reason given for the 2.4 Pa is touched** |
+| small fan that stands free, 21.04 Pa | ADR 1548 `exit/quiet`; `fan-flow.md` "21 Pa" | 0 | **not touched**: -0.04 Pa |
+| the same, 21.21 and 21.75 Pa | ADR 1548 `exit/mean`, `exit/low` | 0 | not known; same flow, pressures 0.2 to 0.7 Pa away |
+| the same, 17.36 Pa, and so "up to 4 Pa lower" | ADR 1548 `exit/high`; `fan-flow.md` | 4.1 % | not known, at risk |
+| first round, 20.32 Pa | ADR 1465 `exit/body` | 3.3 % | not known, at risk |
+| wall jet in a large plate, 15.26 Pa, and "3.5 Pa lower" | ADR 1465; `fan-flow.md` | 13.9 % | not known, at risk; the 3.5 Pa is a difference to the touched 18.7 Pa |
+| short duct, coarse mesh, 15.60 Pa | ADR 1402, 1412, 1413; `fan-flow.md` | 1.3 % | not known, at risk |
+| short duct, middle mesh, 15.88 Pa; `tvd_minmod` 15.28 Pa | ADR 1412; `fan-flow.md` (15.9) | 5.5 %; 12.2 % | not known, at risk |
+| short duct, finest mesh, 21.20 Pa; outlet 80 mm behind, 18.16 Pa; stall point, 24.0 and 27.6 Pa | ADR 1412; `fan-flow.md` | 0 | not known |
+| one outlet pressure, the cycle of 17 Pa, "about 7 Pa" | ADR 1381, 1402, 1426; `fan-flow.md` | 9 to 61 % | not known, at risk; ends nowhere |
+| mesh type `h_slit`, 2.1 Pa | ADR 1381, 1412; `fan-flow.md` | 0.02 % | not known |
+| F-1351, F-1394: 16.92 Pa (jet at the hub, `upwind`) | ADR 1427, 1501; `fan-flow.md` | 3.0 % | not known, at risk |
+| F-1394: jet at the hub with `tvd_minmod`, 16.3 and 15.2 Pa, swinging | ADR 1427, 1501; `fan-flow.md` | 11 %; 11 % | not known, at risk |
+| F-1351, F-1394: air fills the duct, 15.80, 22.22, 25.61 Pa and the swinging 22.6 and 23.0 Pa | ADR 1427, 1470, 1501; `fan-flow.md`, `meshing.md` | 0 | not known |
+| F-1394: "the start decides, by 6.7 and 7.4 Pa"; that a steady run cycles at all | ADR 1501; `fan-flow.md` | both | not known, at risk: one of the two flows of each pair has backflow |
+| default fan, one outlet pressure, 4.1, 8.6 and 7.3 Pa | ADR 1381, 1397, 1419; `fan-flow.md` | 0 to 0.7 % | not known |
+| default fan, the points nearer to stall, 16.6 Pa and the cycle | ADR 1397; `fan-flow.md` | 2.1 %; 8.9 % | not known, at risk |
+| default fan in radial equilibrium, 7.73 Pa and the mesh families | ADR 1412, 1423, 1535 | 0 | not known |
+| F-1429: default fan, 54.2 Pa total, 13.6 Pa static, 0.01357 N m, and its uncertainty | ADR 1546; `fan-flow.md` | 0 | not known |
+| FAN-01, rotor-only passage, all torques and pressure rises | ADR 0075, 0078, 0082, 0085, 0086, 0110, 0170, 0177 to 0181, 0762, 0765, 0768; `milestone-fan.md`, `reference-data.md`, `validation-data.md` | some; not listed run by run | not known. ADR 0102 ran one laminar FAN-01 passage with the key: it did not cure the stall; no torque or rise was compared |
+| shipped cases `axial_fan_cgrid`, `axial_fan_sector`, project `axial-fan` (`fan01-passage-upwind`) | `cases/`, `example-projects/` | not read | not known; the sets that they are held to in tests are made without the key |
+
+Not in the list, because they do not rest on it: the rooms in time (`pimple`); the coupled runs; the steady room with the key (`steady/key`). The room of ADR 1435 (`plate`) was run with the key: **not touched**, +0.10 Pa. The torque moves less than the rise in the touched passage: +2.2 against +14 %.
+
+## Amendment 4 (2026-12-27, after `mean` and `exit/long`, before the runs named here)
+
+Known when this was written: `mean` ended with its hours used up after 22 s, -1.50 Pa with a standard error of 0.53 Pa. `exit/long`, without the key and by the chain of ADR 1548, came to 12.18 Pa with 28.5 % backflow, 9 Pa below `exit/quiet`, at a pressure of the jet 1 Pa higher. No limit is changed.
+
+Amendment 1 lets `exit/long/key` start from the last state of `exit/long`. That state was not kept (the job deleted it), and one start would not say enough, since without the key the start decides. In its place two passages with the key, always 8000 iterations, both at the pressure that the last round of `exit/long` held:
+
+| Run | Start |
+|---|---|
+| `exit/long/key/free` | the third passage of `exit/quiet` (no backflow) |
+| `exit/long/key/back` | `exit/6` (11.7 % backflow, without the key) |
+
+If both are at rest (amendment 3) within 0.05 Pa of each other, that rise is the number of this record with the key, and the change from 12.18 Pa says whether `exit/long` is touched (0.326 Pa). If not, both are given and no number is called the result.
+
+**What I expect**: both end between 19 and 21 Pa, with little backflow. The 12.18 Pa is then the same fault as the 18.72 Pa.

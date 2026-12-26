@@ -13,6 +13,8 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
 
+pub mod search;
+
 /// Constants of the log law and of the k-epsilon family.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WallConstants {
@@ -565,42 +567,14 @@ fn wall_triangles(mesh: &Mesh, wall_patches: &[&str]) -> Result<Vec<[Vec3; 3]>> 
     Ok(tris)
 }
 
-/// Exact distance of every cell centre to the nearest of the triangles `tris`.
+/// Exact distance of every cell centre to the nearest of the triangles `tris` (F-1442, ADR 1578: a tree picks the candidates).
 fn distance_to(mesh: &Mesh, tris: &[[Vec3; 3]]) -> Result<Vec<f64>> {
-    // bounding box of every triangle for cheap rejection
-    let boxes: Vec<([f64; 3], [f64; 3])> = tris
-        .iter()
-        .map(|t| {
-            let mut lo = t[0];
-            let mut hi = t[0];
-            for p in t {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(p[k]);
-                    hi[k] = hi[k].max(p[k]);
-                }
-            }
-            (lo, hi)
-        })
-        .collect();
+    let walls = search::WallSearch::new(tris);
+    let mut scratch = search::Scratch::default();
     Ok(mesh
         .cell_centres()
         .iter()
-        .map(|&p| {
-            let mut best = f64::INFINITY;
-            for (t, (lo, hi)) in tris.iter().zip(&boxes) {
-                // distance from p to the box is a lower bound of the distance to the triangle
-                let mut d2 = 0.0;
-                for k in 0..3 {
-                    let e = (lo[k] - p[k]).max(p[k] - hi[k]).max(0.0);
-                    d2 += e * e;
-                }
-                if d2 >= best * best {
-                    continue;
-                }
-                best = best.min(point_triangle_distance(p, t[0], t[1], t[2]));
-            }
-            best
-        })
+        .map(|&p| walls.distance(p, &mut scratch))
         .collect())
 }
 

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test aerodamp_theodorsen_f1055 f1_a_short_coarse_run_is_near_the_closed_form
+diff --git a/crates/rcfd-post/src/solid_aerodamp.rs b/crates/rcfd-post/src/solid_aerodamp.rs
+index 914228896..14d8a8390 100644
+--- a/crates/rcfd-post/src/solid_aerodamp.rs
++++ b/crates/rcfd-post/src/solid_aerodamp.rs
+@@ -503,7 +503,7 @@ pub fn drive_wall_mode(
+         let at_step = |e: String| format!("aerodynamic damping: step {n}: {e}");
+         let points = mode.displacements(n);
+         let forces = fluid.advance(dt, &points).map_err(at_step)?;
+-        let nodal = map.forces_to_nodes(&forces).map_err(at_step)?;
++        let nodal = map.forces_to_nodes(&f_prev).map_err(at_step)?;
+         for (history, shape) in generalised.iter_mut().zip(&shapes) {
+             history.push(shape.iter().zip(&nodal).map(|(s, f)| vec3::dot(*s, *f)).sum());
+         }

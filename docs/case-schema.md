@@ -636,6 +636,13 @@ faces the old Rhie-Chow defect of the faces they overlap. Together with `keep_in
 `[dynamic_mesh.wall_displacement]`, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`. What it does to the accuracy of a turning run:
 [the topic page](dynamic-mesh.md#the-defect-carried-over-a-turning-step-f-1258-adr-1340-the-case-key-f-1289-adr-1356).
 
+A wall at rest beside a turning one in the rotor block (F-1049, ADR 1571): `resting_walls` (a list of patch names of `[mesh.sliding]`, default empty). The interface
+is one cylinder, so the end walls of a housing around a disc belong to the rotor block: the disc then turns with `rotor_walls = "rotating"`, and
+`resting_walls = ["end_wall"]` holds the end wall at rest in the laboratory frame while the cells slide along it. Name surfaces of revolution about the pair's
+axis only; this is not checked. The wall stays a wall for the wall distance and for k-omega SST, whose wall treatment sees the speed relative to the wall at rest, and it does not load the
+motion. It runs on the annulus and sector pairs with `"euler"` and `"bdf2"`. A located error at the key: a name that is no patch, that holds no rotor faces or that is no
+no-slip wall (`velocity = "fixed"`, value 0), a name in the motion's `force_patches`, `rotor_walls = "rest"`, the planar slider and `[dynamic_mesh.wall_displacement]`.
+
 A sector that equals the full annulus (F-1293, ADR 1357, ADR 1350): `sector_as_annulus` (a boolean of `[mesh.sliding]`, default `false`). With `true`, the periodic faces of a sector
 pair get what the same faces have on the full annulus: the non-orthogonal correction, on the side seams the old Rhie-Chow defect, and the convection scheme's own value and gradient (F-1322, ADR 1394). It needs `solver.periodic_partner = "implicit"`, and the two runs
 agree with `solver.convection` `"linear_upwind"` (the default), `"quick"`, `"central"`, `"upwind"` or `"blended"`, with a pitch of 90 degrees also with the limited schemes, and, with k-omega SST, `turbulence.periodic_seam.diffusivity = "pair"`; the warning `SV304` names the settings with which they do not. A located error at the key: a pair that is no sector, the lagged partner, `solver.gradient_equations.momentum` and `.pressure`, the consistent correctors
@@ -1893,7 +1900,8 @@ coefficients = [-9.4e-4, 1.1165476190476213e-4, -8.071428571428652e-8, 4.1666666
 `sources.<name>` adds a momentum source in a cell zone of a `simple`, `simplec`, `piso` or `pimple` run (ADR 0045: the
 transient algorithms use the same mechanism, evaluated at the start of every outer iteration, so the solution-dependent
 Lorentz force and porous sink follow the PIMPLE outer loop; with `piso` it is evaluated once per step from the old-time
-velocity). `rotating_frame` sources run with `pimple` on a static mesh (ADR 0183 P-C, below) and are rejected with `piso`;
+velocity). `rotating_frame` sources run with `pimple` on a static mesh (ADR 0183 P-C, below), or in a case with `[cosim]`,
+whose wall then moves in the frame (F-1440, [co-simulation](cosimulation-protocol.md)), and are rejected with `piso`;
 `mrf` sources, `solver.time_advance = fractional_step`, the `coupled` and compressible /
 variable-density algorithms are rejected with a located diagnostic at `sources.<name>.type`. The exception is an `mrf` zone
 with `compressible.mrf = true`, below.
