@@ -123,3 +123,15 @@ By the rule the 18.7 Pa is touched, and through the passage, not the room. But `
 | `exit/long/key` | the last passage of `exit/long` in the same way | the number of this record with the key beside the one without |
 
 The number that the acceptance asks for stays that of `exit/long`, made as in ADR 1548; the one with the key stands beside it. ADR 0102 found that with the key the steady end of `simplec` is that of `simple`, and without it is not; so where the two differ, the one with the key is the better solution of the same equations.
+
+## Amendment 2 (2026-12-26, after hosted run 51911755744, before the run named here)
+
+Known when this was written: `exit/quiet/key` changes the rise by -0.04 Pa, so the 21.0 Pa of the passage without backflow is not touched by the key. `exit/key/long` came near rest with backflow (15.12 Pa at the exit plane, 13.8 %, residual 6e-7 at iteration 3500), **left that state** between 4000 and 5500 and settled at another one: 18.59 Pa at the exit plane, 21.37 Pa into the room, 1.4 % backflow, residual 4e-11. That is +2.65 Pa at the same held pressure. Nothing of `mean` was known. No limit is changed.
+
+So the passage has two steady flows at the pressure of ADR 1435, and the one that gave 18.72 Pa may be one that a longer run leaves by itself. `exit/6` ended after 2000 iterations, before any such departure could show. What is not known is whether the key or the length of the run makes the difference:
+
+| Run | What | What it decides |
+|---|---|---|
+| `exit/plain/long` | `exit/6` goes on from its own state for 8000 iterations, same held pressure, **without** the key; 0.6 job hours with its build | its rise over the last 1000 iterations stays within 0.326 Pa of 18.72: the state with backflow lasts without the key, and it is the key that leaves it. It moves by more: the run was too short, and the 18.72 Pa is not a state at rest with or without the key |
+
+The other outcome of `b` is stated from `exit/key/long` as registered.
