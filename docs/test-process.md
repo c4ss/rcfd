@@ -766,7 +766,7 @@ run ends, whatever the end (F-1471, [ADR 1602](adr/1602-f1471-registration-every
 
 ```bash
 python scripts/run_root.py run [--timeout S] [--keep GLOB] -- <command>   # one run
-python scripts/run_root.py begin; ...; python scripts/run_root.py end     # one iteration of the loop
+python scripts/run_root.py end && python scripts/run_root.py begin        # start of each loop iteration: closes the last, opens this
 python scripts/run_root.py sweep                                          # the roots of dead runs, by hand
 ```
 

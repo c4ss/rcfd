@@ -46,14 +46,18 @@ results one by one: an item is done when its registered decision rule says so an
 
 ## Each iteration of the loop
 
-An iteration starts with `python scripts/run_root.py begin` and ends with `python scripts/run_root.py end` (F-1471, ADR 1602; the
-maintainer, 2026-12-26, after leaked files had filled the system drive).
+Each iteration starts with `python scripts/run_root.py end`, which closes the one before, and then `python scripts/run_root.py begin`
+(F-1471, ADR 1602; the maintainer, 2026-12-26, after leaked files had filled the system drive). So the gate spans the waiting time
+too: what agents and background runs leave between two iterations is seen by the next `end`.
 
+- The first iteration of a loop has nothing to close: `end` says "end without a begin" with status 2, and `begin` follows. After
+  the last iteration `end` runs once more.
 - `begin` stops the iteration below 50 GB free on the drive of Temp, deletes the temporary roots whose run has died, and notes what
   Temp holds. Free space first; do not lower the number to go on.
-- `end` fails when Temp holds a new entry with a name of the project, and names the run that made it. The iteration is then not
-  done: the test or script that leaks is repaired before the next one, and the entry is deleted by hand once it is known.
-- Everything between them that runs a test, a script or a build runs as `python scripts/run_root.py run -- <command>`.
+- `end` fails when Temp holds a new entry with a name of the project, and names the run that made it. The iteration before is then
+  not done: the test or script that leaks is repaired, the entry is deleted by hand once it is known, and `end` runs again. No
+  `begin` before `end` has passed: it would take the entry into its list, and nobody would see it again.
+- Everything that runs a test, a script or a build runs as `python scripts/run_root.py run -- <command>`.
 - What either of them keeps, a clone with work that is nowhere else, goes to the maintainer as a list. `Temp\rcfd-canvas`,
   `Temp\claude` and what the loop did not make are never deleted.
 - Two lanes at once use `--lane NAME` for their own `begin` and `end`.

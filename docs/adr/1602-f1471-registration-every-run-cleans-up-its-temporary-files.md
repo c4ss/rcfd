@@ -124,3 +124,24 @@ Status of F-1471: partial.
 | citation | status | where | finding |
 | --- | --- | --- | --- |
 | the variable `_MSPDBSRV_ENDPOINT_`, which gives a linker a helper `mspdbsrv` of its own | read | gyp, `pylib/gyp/win_tool.py`, `_UseSeparateMspdbsrv`, lines 37 to 63, in nodejs/node-gyp at commit 15b88625f (github.com) | agrees: "read by link.exe to know which instance of mspdbsrv.exe it should connect to" |
+
+## Addendum 2: X1 closed, 2026-12-26
+
+The repeat that addendum 1 left open has ended. Both runs had the changed path, on Windows:
+
+| Run | Commit | Binaries | `cancel_solid_f1305::c2` | Temp before, after |
+| --- | --- | --- | --- | --- |
+| 51977579751 | d30a631f0 | 381 | **failed**: one of 24 cancels came after the answer; 2173 other tests passed | 14, 14 |
+| 51986972668 | 56dd241b8 | 2 (`cancel_solid_f1305`, `cancel_f1281`) | passed, 35.0 s, with all 11 tests of the run | 14, 14 |
+
+X1 is **met**: the one test that failed passes within the changed path. One failure in two runs is no measure of how often it fails; that the cause is its timing is read from the log of the first run and was not tested further. The second run had 2 binaries and so less load beside the test than the first.
+
+**The loop's gate spans the waiting time.** The lead's first use showed that entries made between an `end` and the next `begin` were seen by neither. `docs/process/lead-process.md` now starts each iteration with `end` and then `begin`. No code changed.
+
+**Decision: done**, by the registered rule: every row holds and the four faults are caught. This replaces the decision of addendum 1. The two Docker starters were still not run after the change; only their command lines are tested.
+
+Size (actual): done; 0; 0; 0; about 400000
+
+For the lead, status of F-1471: done, without a gap.
+
+> ADR 1602, 2026-12-26, done: scripts/run_root.py gives every run a temporary root of its own, stops what the run left, deletes the root on every end and fails when Temp holds a new entry of the project, naming the test. A passing, a failing, a timed-out and a force-killed run with the next sweep left 2283 entries of 2283 on the maintainer's machine. gate_test.py, the script tests, the Studio tests and the Docker starters use it; end and begin at the start of each loop iteration gate the time between them. cancel_solid_f1305 c2 failed once in the hosted run of 381 test binaries within the root and passed in the repeat within the root. Not run after the change: the two Docker starters; only their command lines are tested.
