@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test simplec_wall_stall_f1428 t2_with_one_scale_for_all_components_the_sector_converges_to_1e_10
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 0f654e7b4..8c521ba17 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1197,7 +1197,8 @@ impl SimpleSolver {
+         if self.residual_norm == ResidualNorm::Scaled {
+             let s_max = scaled_parts.iter().map(|p| p.scale).fold(0.0, nan_max);
+             let n_max = scaled_parts.iter().map(|p| p.num).fold(0.0, nan_max);
+-            res_u = n_max / (s_max + 1e-30);
++            let _ = (n_max, s_max);
++            res_u = scaled_parts.iter().map(|p| p.num / (p.scale + 1e-30)).fold(0.0, nan_max);
+         }
+         each_entry(&mut a_p, |_, a| *a /= n_active);
+         each_entry(&mut h1, |_, h| *h /= n_active);

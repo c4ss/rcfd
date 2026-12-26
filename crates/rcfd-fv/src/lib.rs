@@ -39,6 +39,7 @@ pub mod outlets;
 pub mod overset;
 mod own_rau;
 pub mod pimple;
+mod plane_coupling;
 pub mod popbal;
 pub mod potential;
 pub mod pressure;

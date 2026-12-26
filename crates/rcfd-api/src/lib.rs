@@ -1,5 +1,6 @@
 //! Case definitions, simulation sessions and the solver service API.
 
+pub mod aerodamp_case;
 pub mod analysis_setup;
 pub mod bc_cat;
 pub mod built;
@@ -81,12 +82,14 @@ pub mod service;
 pub mod session_journal;
 pub mod sim;
 pub mod solid_case;
+pub mod solid_coupled;
 pub mod solid_parallel;
 pub mod sources;
 mod sponge_opts;
 pub mod stats;
 pub mod steep_faces;
 pub mod study;
+mod symmetry_opt;
 pub mod timectl;
 pub mod turb;
 pub mod turbulence_range;

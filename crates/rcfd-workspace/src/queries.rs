@@ -396,7 +396,7 @@ impl Workspace {
         field: &str,
     ) -> Result<rcfd_tsstore::FieldInfo, RpcError> {
         let fields = r
-            .fields(i)
+            .known_fields(i)
             .map_err(|e| err(INTERNAL, format!("runs/{id}/fields: {e}")))?;
         let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
         fields.into_iter().find(|f| f.name == field).ok_or_else(|| RpcError {

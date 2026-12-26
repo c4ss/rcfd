@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test clock_f1423 c1_a_moment_is_a_stored_snapshot_and_a_time_between_two_is_said
+diff --git a/crates/rcfd-workspace/src/windows/stage.rs b/crates/rcfd-workspace/src/windows/stage.rs
+index c16f0ff4b..30358ddd8 100644
+--- a/crates/rcfd-workspace/src/windows/stage.rs
++++ b/crates/rcfd-workspace/src/windows/stage.rs
+@@ -470,7 +470,7 @@ impl Workspace {
+                 ));
+             }
+             let i = r.by_time(t, rcfd_tsstore::Pick::Nearest).unwrap_or(last);
+-            if (s[i].time - t).abs() <= 1e-9 * t.abs().max(s[last].time.abs()) {
++            if (s[i].time - t).abs() <= 1e9 * t.abs().max(s[last].time.abs()) {
+                 return Ok(is(i));
+             }
+             let k = s.partition_point(|s| s.time <= t);

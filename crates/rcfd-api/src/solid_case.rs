@@ -4973,18 +4973,63 @@ pub fn run_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
 /// A problem of a transient run: a refusal of the library, or a diagnostic built from the text.
 type TransientProblem = Result<FemError, fn(&str) -> Diagnostic>;
 
-/// The transient run of ADR 0866 D2; with a speed history, ADR 1121.
-#[allow(clippy::too_many_arguments)]
-fn run_transient(
+/// What a transient run starts from (ADR 0866 D2).
+pub(crate) struct TransientStart {
+    /// The time step, s.
+    pub(crate) time_step: f64,
+    omega: Option<f64>,
+    /// `M phi` of the mode the run starts from.
+    mphi: Option<Vec<f64>>,
+    /// The displacement at time 0.
+    pub(crate) displacement: Vec<f64>,
+    /// The loads, held over the run.
+    pub(crate) loads: Vec<LoadHistory>,
+    /// The integrator's options.
+    pub(crate) options: TransientOptions,
+}
+
+/// The start of `[transient]` for a run coupled with a flow (ADR 0307 D4) and its number of steps. The setup must have it.
+pub(crate) fn coupled_start(setup: &SolidSetup) -> Result<(TransientStart, u64), Vec<Diagnostic>> {
+    let t = setup.text.as_str();
+    let Some(DynamicAnalysis::Transient {
+        modal,
+        time_step,
+        relative_to_mode,
+        steps,
+        method,
+        initial,
+    }) = &setup.dynamic
+    else {
+        return Err(vec![diag(t, "transient", "a coupled run needs the table [transient]")]);
+    };
+    transient_start(
+        &setup.model,
+        modal.as_ref(),
+        *time_step,
+        *relative_to_mode,
+        *steps,
+        *method,
+        *initial,
+    )
+    .map(|s| (s, *steps))
+    .map_err(|e| {
+        vec![match e {
+            Ok(fe) => diag(t, "transient", fe.to_string()),
+            Err(d) => d(t),
+        }]
+    })
+}
+
+/// The time step, the initial displacement and the loads of a transient run.
+fn transient_start(
     model: &SolidModel,
-    history: Option<&SpeedHistory>,
     modal: Option<&ModalOptions>,
     time_step: f64,
     relative_to_mode: usize,
     steps: u64,
     method: Method,
     initial: Option<(usize, f64)>,
-) -> Result<TransientHistory, TransientProblem> {
+) -> Result<TransientStart, TransientProblem> {
     let n = model.dof_map().n_equations();
     // ADR 1334 D2: with a rigid set the mode over all unknowns, the motions of the reference points after the mesh's.
     let rigid = model
@@ -5030,7 +5075,37 @@ fn run_transient(
         let t_end = (steps as f64 + 1.0) * dt;
         vec![LoadHistory::model_loads(model, LoadTable::constant(1.0, 0.0, t_end).map_err(Ok)?).map_err(Ok)?]
     };
-    let options = TransientOptions::new(dt).method(method);
+    Ok(TransientStart {
+        time_step: dt,
+        omega,
+        mphi,
+        displacement: u0,
+        loads,
+        options: TransientOptions::new(dt).method(method),
+    })
+}
+
+/// The transient run of ADR 0866 D2; with a speed history, ADR 1121.
+#[allow(clippy::too_many_arguments)]
+fn run_transient(
+    model: &SolidModel,
+    history: Option<&SpeedHistory>,
+    modal: Option<&ModalOptions>,
+    time_step: f64,
+    relative_to_mode: usize,
+    steps: u64,
+    method: Method,
+    initial: Option<(usize, f64)>,
+) -> Result<TransientHistory, TransientProblem> {
+    let n = model.dof_map().n_equations();
+    let TransientStart {
+        time_step: dt,
+        omega,
+        mphi,
+        displacement: mut u0,
+        loads,
+        options,
+    } = transient_start(model, modal, time_step, relative_to_mode, steps, method, initial)?;
     let mut it = match history {
         None => Integrator::new(model, &loads, &options).map_err(Ok)?,
         Some(h) => speed_history::integrator(model, loads, h, dt, steps, &options)?,

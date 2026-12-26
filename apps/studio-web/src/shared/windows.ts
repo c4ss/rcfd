@@ -2,6 +2,8 @@
 // are open, their place, their pin, their scene and their camera (.rcfd/windows/<name>.json); the Studio reads this and
 // draws it. Shared by the renderer, the main process and the tests: no Node or DOM types.
 
+import type { StageCommand } from './stage.js';
+
 /** The kinds of object of a scene (crates/rcfd-workspace/src/windows.rs, SHOWS). */
 export type SceneShow = 'surface' | 'cut' | 'iso' | 'streamlines';
 
@@ -104,11 +106,14 @@ export interface SceneWindows {
 export const WINDOW_OPS = ['pin', 'unpin'] as const;
 export type WindowOp = (typeof WINDOW_OPS)[number];
 
-export type WindowOutcome = { readonly ok: true } | { readonly ok: false; readonly message: string };
+/** `n` (F-1423, ADR 1566): the first state of the stage that was read after the command. */
+export type WindowOutcome = { readonly ok: true; readonly n?: number } | { readonly ok: false; readonly message: string };
 
 /** What the preload script puts on `window.studioScenes`, over the project port (op `window`); checked again in main. */
 export interface ScenesBridge {
   pin(name: string, on: boolean): Promise<WindowOutcome>;
+  /** F-1423: the person's hand on the clock, the camera or a place, and that the page is ready (op `stage`). */
+  stage(name: string, command: StageCommand): Promise<WindowOutcome>;
 }
 
 /** The journal kinds of windows (crates/rcfd-workspace/src/windows.rs) start with this. */
