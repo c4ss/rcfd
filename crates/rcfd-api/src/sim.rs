@@ -2266,6 +2266,7 @@ impl Simulation {
             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;
             s.simplec_non_orth_compensation = get_b(case, "solver.simplec_non_orthogonal_compensation");
             s.resistance_at_inlets = crate::porous_inlet::on(case);
+            s.resistance_at_edges = crate::porous_inlet::edges(case);
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
             match get_s(case, "solver.h_operator").as_str() {
                 "from_solution" => s.h_from_solution = true,
@@ -2379,6 +2380,7 @@ impl Simulation {
             // ADR 1573: symmetry planes and slip walls at any angle
             s.implicit_symmetry = crate::symmetry_opt::implicit(case);
             s.resistance_at_inlets = crate::porous_inlet::on(case);
+            s.resistance_at_edges = crate::porous_inlet::edges(case);
             // ADR 0156: the adaptive corrector count (validated with the other engines below)
             let adaptive = get_s(case, "solver.corrector_control") == "adaptive";
             if adaptive {
@@ -4169,7 +4171,7 @@ impl Simulation {
     /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.
     pub fn slow_inlet(&self) -> Option<crate::porous_inlet::SlowInlet> {
         let held = crate::porous_inlet::on(&self.case)
-            || get_s(&self.case, "solver.time_advance") == "fractional_step"
+            || !crate::porous_inlet::refusals(&self.case).is_empty()
             || self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some());
         let sources = self.sources.as_ref().filter(|_| !held)?;
         match &self.engine {

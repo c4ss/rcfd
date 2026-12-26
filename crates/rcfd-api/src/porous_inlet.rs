@@ -1,4 +1,5 @@
-//! An inlet into a porous zone (F-1444, ADR 1582): the key `solver.porous_pressure_gradient` and the set-up rule SV314.
+//! The pressure slope of a porous zone at an inlet (F-1444, ADR 1582) and at its edges inside the mesh (F-1445, ADR 1588): the key
+//! `solver.porous_pressure_gradient` and the set-up rule SV314.
 
 use crate::case::{Case, Diagnostic};
 use crate::rules::{RuleDiagnostic, Severity};
@@ -17,11 +18,26 @@ pub(crate) fn on(case: &Case) -> bool {
     get_b(case, KEY)
 }
 
+/// ADR 1588 D1: the key acts at the edges inside the mesh too.
+pub(crate) fn edges(case: &Case) -> rcfd_fv::porous_edge::EdgeRepair {
+    if on(case) {
+        rcfd_fv::porous_edge::EdgeRepair::Both
+    } else {
+        rcfd_fv::porous_edge::EdgeRepair::Off
+    }
+}
+
 /// ADR 1582 D6: the solvers and settings that do not have the slope.
 pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
-    if !on(case) {
-        return Vec::new();
+    if on(case) {
+        refusals(case)
+    } else {
+        Vec::new()
     }
+}
+
+/// What of the case does not go with the key, whether it is on or not.
+pub(crate) fn refusals(case: &Case) -> Vec<Diagnostic> {
     let algorithm = get_s(case, "solver.algorithm");
     let mut causes = vec![
         (
@@ -101,15 +117,15 @@ pub(crate) fn add_slopes(geom: &FvGeometry, sources: &Sources, u: &VectorField, 
     rcfd_fv::pressure::add_slopes(geom, &slopes, bc);
 }
 
-/// The face of prescribed velocity whose cell a porous zone slows most without the key.
+/// The face, of prescribed velocity or at the edge of a porous zone, whose cell the zone slows most without the key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlowInlet {
     /// The estimated shortfall of the velocity in the cell, `(P/2)/(1+P)`.
     pub share: f64,
     /// `P = K h / U`.
     pub p: f64,
-    /// The patch of the face.
-    pub patch: String,
+    /// The patch of the face; `None` at an edge inside the mesh.
+    pub patch: Option<String>,
     /// The centre of the face.
     pub position: Vec3,
 }
@@ -135,12 +151,34 @@ impl SlowInlet {
         // a wall that turns has a velocity along the normal of a flat face that is only the mesh's
         let through =
             |&(i, _): &(usize, f64)| vec3::dot(ub[i], geom.normal(n_int + i)).abs() > 1e-3 * vec3::norm(ub[i]);
-        let (i, p) = (slopes.into_iter().filter(through).map(number)).max_by(|a, b| a.1.total_cmp(&b.1))?;
-        let f = n_int + i;
+        let inlets = slopes
+            .into_iter()
+            .filter(through)
+            .map(number)
+            .map(|(i, p)| (n_int + i, p, 1.0));
+        // ADR 1588 D7: a step of the resistance inside the mesh, `h` twice the way from the face to the centre on the side of
+        // the greater resistance; the part of the speed that passes the face counts
+        let edges = (0..n_int).filter_map(|f| {
+            let (o, n) = (mesh.owner()[f], mesh.neighbour()[f]);
+            let step = drag[n] - drag[o];
+            if step == 0.0 || geom.empty[f] {
+                return None;
+            }
+            let (w, normal) = (geom.weights[f], geom.normal(f));
+            let v = vec3::add(vec3::scale(at[o], w), vec3::scale(at[n], 1.0 - w));
+            let passing = vec3::dot(v, normal).abs() / vec3::norm(v);
+            let side = if step > 0.0 { w } else { 1.0 - w };
+            let h = 2.0 * side * vec3::dot(geom.delta[f], normal).abs();
+            (passing > 1e-3).then(|| (f, step.abs() * h / vec3::dot(v, normal).abs(), passing))
+        });
+        let share = |p: f64, passing: f64| passing * 0.5 * p / (1.0 + p);
+        let (f, p, passing) = inlets
+            .chain(edges)
+            .max_by(|a, b| share(a.1, a.2).total_cmp(&share(b.1, b.2)))?;
         Some(SlowInlet {
-            share: 0.5 * p / (1.0 + p),
+            share: share(p, passing),
             p,
-            patch: mesh.patch_of_face(f).map_or_else(String::new, |p| p.name.clone()),
+            patch: (f >= n_int).then(|| mesh.patch_of_face(f).map_or_else(String::new, |p| p.name.clone())),
             position: mesh.face_centres()[f],
         })
     }
@@ -151,17 +189,29 @@ impl SlowInlet {
             return None;
         }
         let x = self.position;
+        let place = match &self.patch {
+            Some(patch) => format!(
+                "a porous zone begins at patch {patch}, where the velocity is prescribed, and the cells beside it"
+            ),
+            None => {
+                "the resistance changes from cell to cell at the edge of a porous zone, and the cells on both sides"
+                    .into()
+            }
+        };
+        let slow = if self.patch.is_some() {
+            "too slow"
+        } else {
+            "too slow or too fast"
+        };
         Some(RuleDiagnostic {
             id: "SV314".into(),
             severity: Severity::Warning,
             category: "solver".into(),
             path: KEY.into(),
             message: format!(
-                "a porous zone begins at patch {}, where the velocity is prescribed, and the cells beside it then come out about \
-                 {:.0} % too slow, worst at ({:.4e}, {:.4e}, {:.4e}) (an estimate from K h / U = {:.3}; warning level {:.0} %, ADR \
+                "{place} then come out about {:.0} % {slow}, worst at ({:.4e}, {:.4e}, {:.4e}) (an estimate from K h / U = {:.3}; warning level {:.0} %, ADR \
                  1582). The flow rate is right. A finer mesh helps only once K h / U is well below 1. Set {KEY} = true, with \
                  simplec also solver.simplec_boundary_compensation = true",
-                self.patch,
                 100.0 * self.share,
                 x[0],
                 x[1],
