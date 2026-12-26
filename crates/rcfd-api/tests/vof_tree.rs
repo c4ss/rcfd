@@ -169,11 +169,6 @@ fn f1_located_errors() {
             "statistics.enabled",
         ),
         (
-            "symmetry boundary",
-            base("", "").replace("[boundaries.xmin]\nvelocity = \"fixed\"", "[boundaries.xmin]\nvelocity = \"symmetry\""),
-            "boundaries.xmin.velocity",
-        ),
-        (
             "partial slip boundary",
             base("", "").replace(
                 "[boundaries.xmin]\nvelocity = \"fixed\"",

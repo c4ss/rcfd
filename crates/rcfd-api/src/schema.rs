@@ -515,7 +515,7 @@ pub fn case_schema() -> Schema {
         .field(
             "velocity",
             Schema::enumeration("fixed", &["fixed", "zero_gradient", "symmetry", "freestream", "moving_wall", "shear", "partial_slip", "marangoni"])
-                .doc("Velocity condition (fixed with value 0 is a no-slip wall). moving_wall: impermeable wall moving with velocity_value (tangential) plus an optional rotation (wall_rotation_*); shear: specified tangential traction shear_stress; partial_slip: Navier slip (slip_length, or specularity with mean_free_path); marangoni: thermocapillary stress marangoni_coefficient * tangential temperature gradient (needs the energy equation). All four are walls for the turbulence model (ADR 0016)"),
+                .doc("Velocity condition (fixed with value 0 is a no-slip wall). With multiphase.enabled only fixed, zero_gradient and symmetry (F-1414, ADR 1538). moving_wall: impermeable wall moving with velocity_value (tangential) plus an optional rotation (wall_rotation_*); shear: specified tangential traction shear_stress; partial_slip: Navier slip (slip_length, or specularity with mean_free_path); marangoni: thermocapillary stress marangoni_coefficient * tangential temperature gradient (needs the energy equation). All four are walls for the turbulence model (ADR 0016)"),
         )
         .field(
             "velocity_value",

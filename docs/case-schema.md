@@ -3542,11 +3542,26 @@ Located errors (path in the tree) when `multiphase.enabled = true`:
 * `physics.body_force`
 * `mesh.periodic_x/y`
 * non-default `physics.rho` / `physics.nu`
-* a boundary velocity other than `fixed` (no-slip: value 0) or `zero_gradient` (so no `symmetry`, `partial_slip`,
+* a boundary velocity other than `fixed` (no-slip: value 0), `zero_gradient` or `symmetry` (so no `partial_slip`,
   `marangoni`, `freestream`, `moving_wall`, `shear`)
-* a pressure other than `fixed` or `zero_gradient`
+* a pressure other than `fixed` or `zero_gradient`; `fixed` on a `symmetry` patch, which is closed
+* `multiphase.component_diagonal = "averaged"` with a `symmetry` patch: it slows the flow along the plane (ADR 0103)
 * a catalogue boundary kind
 * unset required keys
+
+Symmetry planes (F-1414, ADR 1538). `velocity = "symmetry"` stands for the mirror image of the flow and of the interface:
+
+* no fluid passes through the plane at any angle to the axes, unlike in the constant-density solvers, which close only planes
+  along the axes
+* the interface meets it at 90 degrees, and curvature and viscous stress beside it are those of the mirrored domain
+* gravity should lie in the plane; across it the patch acts as a frictionless wall
+
+On a thin wedge (a few degrees) with a large viscous time step (`nu dt` far above the square of the cell width) the solver can
+run away beside the planes (ADR 1529). Use a smaller `solver.dt` there.
+
+Beside a plane oblique to the axes, a start out of balance leaves a small lasting speed along the plane: water at rest under air
+kept 8e-5 m/s in a box 1 m high. Put `multiphase.reference_point` on the still surface, or use `pimple` with `solver.n_outer`
+of 2 or more (3e-9 m/s) and `alpha_u = alpha_p = 1`.
 
 Reports that assume one density (force, moment, y_plus, heat_flow, mass_flow, mass_weighted_average, vector_flux) are
 refused.

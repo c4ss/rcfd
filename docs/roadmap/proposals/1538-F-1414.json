@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1538",
+  "item": "F-1414",
+  "base": "ec01c02faa326c0abb6a8f0bef896e0381cfe977",
+  "status": "partial",
+  "note": "ADR 1538, 2026-12-26, partial by its own rule (row G1), every clause of the acceptance met: a VOF case takes velocity = \"symmetry\". The planes are closed at any angle, and curvature and the transposed viscous stress take the mirror image there, which the library did not do (opt-in symmetry_mirror, library defaults unchanged). The wedge venturi of ADR 1482 from a case equals the library run bit for bit, both with closed planes and with ADR 1482's settings. Half a rising bubble equals the whole to 7e-13, in 3-D to 4e-10, at a plane turned by 30 degrees to 4e-13. Refused beside symmetry: component_diagonal = \"averaged\" and a fixed pressure on the patch. Missed: still water between oblique planes keeps 2.4e-5 sqrt(g L) with piso; two outer iterations or a reference point on the surface remove it.",
+  "gap": "Row G1 of ADR 1538 is missed: still water between symmetry planes turned by 30 degrees keeps a speed of 2.4e-5 sqrt(g L) with piso and one outer iteration (limit 1e-8). Two outer iterations or a reference point on the surface meet the limit.",
+  "follow_ups": [
+    {
+      "title": "Still water between oblique symmetry planes with one outer iteration",
+      "deps": [
+        "F-1414"
+      ],
+      "key": "vof-oblique-still-water",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Row G1 of ADR 1538 (water under air at rest in a box turned by 30 degrees, symmetry on the sides and the floor, piso, 50 steps of 1e-3 s) keeps a largest speed of at most 1e-8 sqrt(g L) from a case file, with plane_tensor_rau of ADR 1529 or another remedy; half against full of ADR 1538 (rows H1 to H4) stays within 1e-8; VOF cases without symmetry patches keep their bits and hashes."
+    }
+  ]
+}
