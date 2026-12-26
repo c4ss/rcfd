@@ -103,3 +103,50 @@ Found while reading the finished code: the files of a run are written one after 
 ## Amendment 2 (2026-12-26, after the first hosted run, 51905540763)
 
 Two case files of the new tests were wrong; the code and every limit stay. (1) The Hex20 cases of E1 and S1 left out `mesh_map.angle`, a required key, so the case was refused before a solve: E1 stopped after its Tet10 rows, and S1, S2 and E2 gave no number. They get `angle = 0.0`. MU3 therefore counted as caught in that run only because E1 failed anyway; it is judged again. (2) The refusal at a loss of stiffness used the radial bar with stress stiffening, which loses none at 9000 rad/s, so the run rightly went through. It gets `stress_stiffening = false`, where the loss is at `(pi/2) sqrt(E/rho)/L` = 7929 rad/s. The rows of E1 already measured, and all others, were met in that run.
+
+## Addendum 1 (2026-12-26): results
+
+Hosted Windows and Linux: run 51905540763 (first) and 51908541638 (after amendment 2, all rows again). The two systems agree but for rounding.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| H1 | 1e-12 | alternating 60 within 2.2e-16, mean 80; the wrong readings give 100 and 20 | yes |
+| H2 | 1e-12 | 60, no difference; the wrong reading gives 75 | yes |
+| H3 | 1e-12; exists | equal; the reading of the sum is 10 % off at 79 of 81 nodes | yes |
+| E1 | 1e-10 | at most 1.1e-12 (Hex20, mode 1), nine set-ups of four modes | yes |
+| E2 | 1e-6 | 1.7e-9 | yes |
+| S1 | 2 % | 21.95665 MPa of 21.97510: 0.084 % | yes |
+| S2 | 0.5 % | 20.44776 MPa of 20.46272: 0.073 % | yes |
+| R1 | 1e-3; 2e-3 | 2.1e-4; 3.0e-4 | yes |
+| R2 | 1e-12 | 0; the same mean without stress stiffening | yes |
+| A1 | 1e-12 | 0 | yes |
+| N1 | 1e-12 | at most 1.0e-14 | yes |
+| C1 | 1e-12 | at most 7.9e-15 | yes |
+| C2 | 1e-5; 1e-5 | 2.9e-13 rad; 2.7e-13; forward and backward turn opposite ways | yes |
+| P1 | 1e-12 | 8.0e-16 | yes |
+| V1 | equal | equal | yes |
+| D1 | equal | 47 case files, of which 41 run and 6 are refused by both, 80 files written: all equal | yes |
+| D2 | equal | equal for a modal, a pre-stressed, a rotating and a Coriolis case | yes |
+| X1 | all | 23 of 23 at the key and line, with the two of amendment 1 | yes |
+| X2 | refused, nothing written refused with 1004 naming the key, no file and no folder written; a name inside is written (run 51912782211) | yes |
+| T | 0 failed | by the checks of the pull request | see there |
+
+E1 of the slender beam alone would miss 1e-10: its 1.7e-9 is the rounding of the eigenvalue, as registered in E2.
+
+Mutations, on both systems: MU1 caught by H1, H3, R1 and V1; MU2 by R1 and R2; MU3 by E1; MU4 by C1; MU5 by N1. The committed patch is MU1.
+
+In run 1 E1 (from its fifth set-up on), S1, S2, E2 and one refusal of X1 gave no number for the faults of the case files that amendment 2 names. X2 failed in the runs above in the line of the test that reads the answer: the tool had refused with 1004 and named the key, but the test looked for the code outside `result`. The test was corrected, not the code, and X2 was run again by itself.
+
+Decision by the rule: **done**.
+
+**What is not shown.** The numbers are those of a mode at an amplitude that the user states, and say nothing of a real vibration. No comparison with a measurement or another program was made. A nodal stress at a clamped edge grows with the mesh; S1 is free of that only because `nu` = 0. A model with a temperature field is refused after the modes are solved, not when the file is read. The sign, for a set on which several components are equal within 1e-9, follows the first node in number, so it depends on the numbering of the mesh.
+
+Existing tests, goldens and mutation patches edited: none. New F ids: none.
+
+Size (actual): done; 0; 0; 0; 420000
+
+## For the lead: roadmap entries
+
+> F-1054: done, ADR 1581. `[mode_stress]` in a solid case writes strain and stress of one mode at a stated amplitude to `mode_stress.vtu`, with mean and alternating von Mises stress side by side, for modal, pre-stressed and rotating modes, real and complex.
+> For F-1265: the list of files that `solid_run` checks against the sandbox now has `mode_stress.vtu` too.
+> For F-1053: when it names the critical mode, `mode_stress.mode` can take that name; the key is a number today.
