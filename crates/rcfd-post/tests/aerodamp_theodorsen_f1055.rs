@@ -69,16 +69,17 @@ const ONE: C = (1.0, 0.0);
 
 // ---- the closed form (ADR 1576, "The closed form") ----------------------------------------------------------------------
 
-/// `K1(z)/(K0(z) + K1(z))` from `K_n(z) = sqrt(2/z) e^-z int e^(-u^2) .. du`, by the trapezoid rule in `u`, whose
-/// integrand is smooth and even. The step resolves the poles at `u = sqrt(-2 z)`, so it goes down with `|z|`.
+/// `K1(z)/(K0(z) + K1(z))` from `K0 = c int e^(-u^2)/r du` and `K1 = c int 2 u^2 e^(-u^2) r du` with `r = sqrt(1 + u^2/(2 z))`,
+/// by the trapezoid rule, whose integrands are smooth and even. The step resolves the branch points at `u^2 = -2 z`, so it
+/// goes down with `|z|`.
 fn theodorsen(z: C) -> C {
     let h = (0.05 * abs(z).sqrt()).min(0.01);
     let (mut a, mut b) = ((0.0, 0.0), (0.0, 0.0));
     for i in 0..(7.0 / h) as usize {
         let u = i as f64 * h;
         let w = if i == 0 { 0.5 * h } else { h } * (-u * u).exp();
-        let r = div(ONE, sqrt(add(ONE, div((u * u, 0.0), scale(z, 2.0)))));
-        a = add(a, scale(r, w));
+        let r = sqrt(add(ONE, div((u * u, 0.0), scale(z, 2.0))));
+        a = add(a, scale(div(ONE, r), w));
         b = add(b, scale(r, 2.0 * u * u * w));
     }
     div(b, add(a, b))
@@ -506,4 +507,255 @@ fn trial() {
 
 fn rest_like(f: &[Vec3]) -> Vec<Vec3> {
     vec![vec3::ZERO; f.len()]
+}
+
+/// One driven run: lift and moment per radian (`rho U^2 b`, `rho U^2 b^2`), `Xi`, and the two checks of the run itself.
+#[derive(Debug, Clone, Copy)]
+struct Run {
+    lift: C,
+    moment: C,
+    xi: f64,
+    faces: f64,
+    change: f64,
+}
+
+/// The base state, kept as the checkpoint every driven run starts from.
+fn based(s: &Setup) -> Section {
+    let mut section = Section::new(s);
+    let start = Instant::now();
+    let (steps, change) = converge_base(&mut section, &s.base).unwrap();
+    println!(
+        "base: {steps} steps, last change {change:.1e}, {:.0} s",
+        start.elapsed().as_secs_f64()
+    );
+    section.checkpoint().unwrap();
+    section
+}
+
+/// Pitch about mid-chord at `k`, `n` steps per cycle; with `heave` the section also moves down by `i` half chords per radian.
+fn driven(section: &mut Section, s: &Setup, label: &str, k: f64, n: usize, heave: bool) -> Run {
+    section.restore().unwrap();
+    section.flow.settings.n_outer = s.n_outer;
+    section.flow.set_moving_mesh_time_scheme(s.scheme).unwrap();
+    let start = Instant::now();
+    let b = section.chord().0;
+    let up = section.heave();
+    let mode = WallMode {
+        shape: section.pitch(),
+        // h = i alpha is b cos(w t) down when alpha is sin(w t)
+        shape_imag: heave.then(|| up.iter().map(|x| vec3::scale(*x, -b)).collect()),
+        amplitude: s.alpha0,
+        omega: k / b,
+        steps_per_cycle: n,
+        cycles: s.cycles,
+    };
+    let history = drive_wall_mode(section, &mode, &[up]).unwrap();
+    let mut settings = DriverSettings::new(s.base.clone());
+    settings.steps_per_cycle = n;
+    settings.cycles = s.cycles;
+    // recorded, not a limit
+    settings.periodic_tolerance = 1.0;
+    // the modal mass enters the frequency only, which is not used
+    let r = mode_result(&history, 1e9, &settings).unwrap();
+    let last = history.generalised.len() - 1;
+    let lift = history.response(last, 1.0).unwrap().harmonic;
+    let moment = history.response(0, 1.0).unwrap().harmonic;
+    let out = Run {
+        lift: scale((lift.in_phase, lift.quadrature), 1.0 / (s.alpha0 * b)),
+        moment: scale((moment.in_phase, moment.quadrature), 1.0 / (s.alpha0 * b * b)),
+        xi: -r.work_per_cycle / (PI * s.alpha0 * s.alpha0 * b * b),
+        faces: (r.work_by_faces / r.work_per_cycle - 1.0).abs(),
+        change: r.cycle_change,
+    };
+    println!(
+        "run {label}: k {k} n {n}: lift/2pi {:.4} {:.2} deg, moment {:.4} {:.2} deg, Xi {:.4}, faces {:.1e}, cycle change {:.1e}, {:.0} s",
+        abs(out.lift) / (2.0 * PI),
+        deg(out.lift),
+        abs(out.moment),
+        deg(out.moment),
+        out.xi,
+        out.faces,
+        out.change,
+        start.elapsed().as_secs_f64()
+    );
+    out
+}
+
+/// `(4 fine - coarse)/3`.
+fn extrapolated(coarse: &Run, fine: &Run) -> Run {
+    let x = |a: f64, b: f64| (4.0 * b - a) / 3.0;
+    let c = |a: C, b: C| (x(a.0, b.0), x(a.1, b.1));
+    Run {
+        lift: c(coarse.lift, fine.lift),
+        moment: c(coarse.moment, fine.moment),
+        xi: x(coarse.xi, fine.xi),
+        ..*fine
+    }
+}
+
+fn compare(ch: &mut Checks, id: &str, r: &Run, z: C, limits: [f64; 3]) {
+    let (l, m) = closed_form(z, (0.0, 0.0), 0.0);
+    for (what, got, want) in [("L1 lift", r.lift, l), ("M1 moment", r.moment, m)] {
+        let q = div(got, want);
+        ch.at_most(
+            &format!("{what} amplitude {id} ({:+.4})", abs(q) - 1.0),
+            (abs(q) - 1.0).abs(),
+            limits[0],
+        );
+        ch.at_most(
+            &format!("{what} phase {id} ({:+.3} deg)", deg(q)),
+            deg(q).abs(),
+            limits[1],
+        );
+    }
+    let q = r.xi / -m.1;
+    ch.at_most(
+        &format!("X1 Xi {id} ({:.4} for {:.4})", r.xi, -m.1),
+        (q - 1.0).abs(),
+        limits[2],
+    );
+    ch.row(&format!("X1 sign {id}"), q > 0.0, format!("{q:.3}"));
+}
+
+/// 64 and 128 steps and their extrapolation against the closed form: L1, M1, X1, X2, S2.
+fn frequency(ch: &mut Checks, section: &mut Section, s: &Setup, k: f64) -> (Run, Run) {
+    let a = driven(section, s, "64", k, 64, false);
+    let b = driven(section, s, "128", k, 128, false);
+    let e = extrapolated(&a, &b);
+    compare(ch, &format!("k={k}"), &e, (0.0, k), [0.1, 5.0, 0.1]);
+    for r in [&a, &b] {
+        ch.at_most(&format!("X2 work k={k}"), r.faces, 1e-2);
+    }
+    ch.at_most(&format!("S2 step k={k}"), (a.xi / b.xi - 1.0).abs(), 1e-2);
+    (a, e)
+}
+
+fn differs(id: &str, r: &Run, base: &Run) -> f64 {
+    let d = |a: C, b: C| abs(sub(div(a, b), ONE));
+    let v = [
+        d(r.lift, base.lift),
+        d(r.moment, base.moment),
+        (r.xi / base.xi - 1.0).abs(),
+    ];
+    println!(
+        "{id}: change of lift {:.2e}, moment {:.2e}, Xi {:.2e}",
+        v[0], v[1], v[2]
+    );
+    v[0].max(v[1]).max(v[2])
+}
+
+#[test]
+#[ignore = "record of ADR 1576, hosted only"]
+fn record_k02() {
+    let mut ch = Checks::default();
+    let mut section = based(&RECORD);
+    let (a, _) = frequency(&mut ch, &mut section, &RECORD, 0.2);
+    let s = Setup {
+        radius: 0.5 * RECORD.radius,
+        ..RECORD
+    };
+    let r = driven(&mut based(&s), &s, "V4 half the domain", 0.2, 64, false);
+    differs("V4", &r, &a);
+    ch.finish();
+}
+
+#[test]
+#[ignore = "record of ADR 1576, hosted only"]
+fn record_k05() {
+    let mut ch = Checks::default();
+    let mut section = based(&RECORD);
+    let (a, _) = frequency(&mut ch, &mut section, &RECORD, 0.5);
+    let r = driven(&mut section, &RECORD, "E1 with heave", 0.5, 64, true);
+    let (l, m) = closed_form((0.0, 0.5), (0.0, 1.0), 0.0);
+    let work = m.1 - mul(l, (0.0, -1.0)).1;
+    ch.row("E1 the fluid gives energy", -r.xi > 0.0, format!("{:+.4}", -r.xi));
+    ch.at_most(
+        &format!("E1 value (closed form {work:+.4})"),
+        (-r.xi / work - 1.0).abs(),
+        0.1,
+    );
+    ch.at_most("X2 work E1", r.faces, 1e-2);
+    let s = Setup {
+        alpha0: 2.0 * RECORD.alpha0,
+        ..RECORD
+    };
+    let r = driven(&mut section, &s, "V3 twice the amplitude", 0.5, 64, false);
+    ch.at_most("V3", differs("V3", &r, &a), 2e-2);
+    ch.finish();
+}
+
+#[test]
+#[ignore = "record of ADR 1576, hosted only"]
+fn record_k10() {
+    let mut ch = Checks::default();
+    let mut section = based(&RECORD);
+    let (a, e) = frequency(&mut ch, &mut section, &RECORD, 1.0);
+    let s = Setup {
+        scheme: TimeScheme::ImplicitEuler,
+        ..RECORD
+    };
+    let r = driven(&mut section, &s, "S1 Euler", 1.0, 64, false);
+    let form = |z| closed_form(z, (0.0, 0.0), 0.0).0;
+    let (got, want) = (
+        div(r.lift, e.lift),
+        div(form(symbol(TimeScheme::ImplicitEuler, 1.0, 64)), form((0.0, 1.0))),
+    );
+    println!("S1 ratio {got:.4?}, closed form {want:.4?}; Xi {:.4}", r.xi / e.xi);
+    ch.at_most("S1", abs(sub(got, want)), 1e-2);
+    let s = Setup {
+        n_outer: 2 * RECORD.n_outer,
+        ..RECORD
+    };
+    let r = driven(&mut section, &s, "I1 twice the outer iterations", 1.0, 64, false);
+    let d = |x: C, y: C| abs(sub(div(x, y), ONE));
+    ch.at_most("I1", d(r.lift, a.lift).max(d(r.moment, a.moment)), 1e-2);
+    ch.finish();
+}
+
+#[test]
+#[ignore = "record of ADR 1576, hosted only"]
+fn record_section_and_reynolds() {
+    let a = driven(&mut based(&RECORD), &RECORD, "64", 0.5, 64, false);
+    let thick = Setup {
+        e: 0.06,
+        d: 0.04,
+        ..RECORD
+    };
+    let r = driven(&mut based(&thick), &thick, "V1 thick", 0.5, 64, false);
+    differs("V1", &r, &a);
+    let slow = Setup {
+        reynolds: 0.25 * RECORD.reynolds,
+        ..RECORD
+    };
+    let r = driven(&mut based(&slow), &slow, "V2 a quarter of Re", 0.5, 64, false);
+    differs("V2", &r, &a);
+}
+
+#[test]
+#[ignore = "record of ADR 1576, hosted only"]
+fn record_mesh() {
+    let mut ch = Checks::default();
+    let a = driven(&mut based(&RECORD), &RECORD, "64", 0.5, 64, false);
+    let fine = Setup {
+        cells: (RECORD.cells.0 * 3 / 2, RECORD.cells.1 * 3 / 2),
+        first: RECORD.first / 1.5,
+        ..RECORD
+    };
+    let r = driven(&mut based(&fine), &fine, "V5 fine", 0.5, 64, false);
+    ch.at_most("V5", differs("V5", &r, &a), 3e-2);
+    ch.finish();
+}
+
+#[test]
+fn f1_a_short_coarse_run_is_near_the_closed_form() {
+    let mut ch = Checks::default();
+    let s = Setup {
+        cells: (128, 48),
+        radius: 40.0,
+        cycles: 3,
+        ..RECORD
+    };
+    let r = driven(&mut based(&s), &s, "F1", 1.0, 32, false);
+    compare(&mut ch, "F1", &r, symbol(TimeScheme::Bdf2, 1.0, 32), [0.2, 10.0, 0.2]);
+    ch.finish();
 }
