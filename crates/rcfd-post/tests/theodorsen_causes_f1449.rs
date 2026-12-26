@@ -6,8 +6,6 @@ use rcfd_fv::bc::{Profile, SlipLaw, SlipWall};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::cosim::{Fluid, Participant};
 use rcfd_fv::ddt::TimeScheme;
-use std::f64::consts::PI;
-use std::time::Instant;
 
 #[path = "common/section.rs"]
 mod section;
@@ -77,104 +75,6 @@ fn n1_the_slip_wall_is_the_same_in_two_frames() {
     ch.at_most("N1 force", off.fold(0.0, f64::max) / (v * v * 5.0), 1e-6);
     ch.at_most("N1 flux", rest.1.max(moving.1), 1e-12);
     ch.finish();
-}
-
-/// Trial runs (D5): stability, iteration error and time; no force is printed.
-#[test]
-#[ignore = "trial run of ADR 1586 D5"]
-fn trial() {
-    let var = |name: &str, default: f64| std::env::var(name).ok().map_or(default, |v| v.parse().unwrap());
-    let mut s = CUSP;
-    s.d = var("T_TAIL", 0.0);
-    s.reynolds = var("T_RE", s.reynolds);
-    if var("T_SLIP", 0.0) > 0.0 {
-        s = slip(s);
-    }
-    if var("T_SMALL", 0.0) > 0.0 {
-        s = Setup {
-            e: 0.0,
-            d: 1.0,
-            cells: (48, 24),
-            radius: 20.0,
-            first: 0.1,
-            ..s
-        };
-    }
-    s.cells.0 = var("T_NT", s.cells.0 as f64) as usize;
-    s.cells.1 = var("T_NR", s.cells.1 as f64) as usize;
-    s.first = var("T_FIRST", s.first);
-    let steps = var("T_N", 64.0);
-    if var("T_UP", 0.0) > 0.0 {
-        s.convection = ConvScheme::Upwind;
-    }
-    if var("T_CENTRAL", 0.0) > 0.0 {
-        s.convection = ConvScheme::Central;
-    }
-    let outer = var("T_OUTER", 20.0) as usize;
-    let base = var("T_BASE", 200.0) as usize;
-    let mut b = Section::new(&s);
-    b.flow.settings.n_outer = outer;
-    b.flow.settings.consistent.enabled = var("T_CONS", 1.0) > 0.0;
-    b.flow.settings.n_correctors = var("T_CORR", 2.0) as usize;
-    b.flow.settings.ddt_correction = var("T_DDT", 1.0) > 0.0;
-    b.flow.settings.alpha_u = var("T_AU", 1.0);
-    b.flow.settings.alpha_p = var("T_AP", 1.0);
-    if let Ok(nu) = std::env::var("T_NU") {
-        b.nu = nu.parse().unwrap();
-        b.flow.settings.nu = b.nu;
-    }
-    let norm = |a: &[Vec3], c: &[Vec3]| {
-        let d = a.iter().zip(c).map(|(x, y)| vec3::norm(vec3::sub(*x, *y)).powi(2));
-        d.sum::<f64>().sqrt()
-    };
-    let rest = vec![vec3::ZERO; b.ids.len()];
-    let none = vec![vec3::ZERO; b.faces.len()];
-    let (mut before, start) = (b.forces().unwrap(), Instant::now());
-    for n in 1..=base {
-        let now = match b.advance(if n <= 40 { var("T_DT", 0.02) } else { s.base.dt }, &rest) {
-            Ok(f) => f,
-            Err(e) => return println!("base step {n}: STOPPED {e}"),
-        };
-        if n % 20 == 0 {
-            let (i, dt) = (b.flow.history.last().unwrap(), start.elapsed().as_secs_f64());
-            let change = norm(&now, &before) / norm(&now, &none);
-            println!(
-                "base {n}: change {change:.2e} courant {:.1} res_u {:.2e} res_p {:.2e} {dt:.0} s",
-                i.courant, i.res_u, i.res_p
-            );
-        }
-        before = now;
-    }
-    b.checkpoint().unwrap();
-    let pitch = b.pitch();
-    let dt = 2.0 * PI * b.chord().0 / (var("T_K", 0.5) * steps);
-    let mut runs = Vec::new();
-    for outer in [outer, 2 * outer] {
-        b.restore().unwrap();
-        b.flow.settings.n_outer = outer;
-        let start = Instant::now();
-        let mut out = Vec::new();
-        for i in 1..=24 {
-            let q = s.alpha0 * (2.0 * PI * i as f64 / steps).sin();
-            let d: Vec<Vec3> = pitch.iter().map(|x| vec3::scale(*x, q)).collect();
-            match b.advance(dt, &d) {
-                Ok(f) => out.push(f),
-                Err(e) => return println!("outer {outer} step {i}: STOPPED {e}"),
-            }
-        }
-        let i = b.flow.history.last().unwrap();
-        println!(
-            "outer {outer}: {:.0} s courant {:.1} res_p {:.2e}",
-            start.elapsed().as_secs_f64(),
-            i.courant,
-            i.res_p
-        );
-        runs.push(out);
-    }
-    let off: Vec<String> = (0..24)
-        .map(|i| format!("{:.1e}", norm(&runs[0][i], &runs[1][i]) / norm(&runs[1][i], &before)))
-        .collect();
-    println!("outer comparison over the unsteady part: {}", off.join(" "));
 }
 
 /// Lift amplitude and `Xi` against the closed form, in percent.
@@ -413,5 +313,49 @@ fn k_the_slip_wall_of_the_product_on_a_curved_wall() {
         lost < 1e-9,
         format!("{lost:.1e}"),
     );
+    ch.finish();
+}
+
+/// Series S, without viscosity, on cells as high as they are long at the wall (amendment 2).
+#[test]
+#[ignore = "record of ADR 1586, hosted only"]
+fn record_without_viscosity() {
+    let mut ch = Checks::default();
+    let on = |cells: (usize, usize), first: f64, e: f64, d: f64| {
+        slip(Setup {
+            cells,
+            first,
+            e,
+            d,
+            ..CUSP
+        })
+    };
+    let (fine, middle, coarse) = (((256, 85), 0.0254), ((192, 80), 0.0338), ((128, 75), 0.0508));
+    let s1 = on(fine.0, fine.1, CUSP.e, 0.0);
+    let mut b = base_state("S1", &s1);
+    let a = off(&mut ch, &mut b, &s1, "S1", 0.5, 64);
+    ch.at_most("P3 lift", a.lift.abs(), 5.0);
+    ch.at_most("P3 Xi", a.xi.abs(), 5.0);
+    let quick = Setup {
+        n_outer: 20,
+        ..s1.clone()
+    };
+    off(&mut ch, &mut b, &quick, "S1", 1.0, 64);
+    let s = on(middle.0, middle.1, CUSP.e, 0.0);
+    let mut b = base_state("S1 middle mesh", &s);
+    let m = off(&mut ch, &mut b, &s, "S1 middle mesh", 0.5, 64);
+    off(&mut ch, &mut b, &s, "S1 middle mesh", 0.2, 64);
+    at_half(&mut ch, "S1 coarse mesh", &on(coarse.0, coarse.1, CUSP.e, 0.0));
+    ch.at_most("P7 lift", (a.lift - m.lift).abs(), 1.0);
+    ch.at_most("P7 Xi", (a.xi - m.xi).abs(), 2.0);
+    let round = at_half(&mut ch, "S2 round tail", &on(fine.0, fine.1, 0.02, 0.02));
+    println!("S2 below S1: {:.2} points of lift", a.lift - round.lift);
+    at_half(
+        &mut ch,
+        "S2 tail 0.005",
+        &on(fine.0, fine.1, 0.030_703_922_383_406_974, 0.005),
+    );
+    let thick = at_half(&mut ch, "S3 thick", &on(fine.0, fine.1, 0.070_720_220_546_500_35, 0.0));
+    println!("S3 above S1: {:.2} points of lift", thick.lift - a.lift);
     ch.finish();
 }

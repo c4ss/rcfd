@@ -85,3 +85,13 @@ Trial runs 51926907212, 51927904101 and 51927994239 (Linux, 0.5 job hours) print
 K1 to K3 run in every pull request.
 
 Outer iterations: 40 for the cusp at `k = 0.2` and 0.5, since 20 against 40 changes the force by about 0.5 percent of its unsteady part; 20 at `k = 1` and for the base state.
+
+## Amendment 2 (2026-12-26, before the first run without viscosity): the mesh at the cusp
+
+Trials 51929901942 and 51931676146 (Linux, 0.9 job hours) printed no force. On the mesh of the viscous runs the cusp without viscosity diverges, with half the cells around it at once. Its wall cells there are up to a hundred times longer than high. The thin first cell is for a boundary layer, which a slip wall does not have. With a first cell as high as it is long (0.0254 for 256 cells around, 85 outward) the cells stay square into the cusp, and every tail runs, up to a Courant number of 589.
+
+- Series S uses this mesh, 40 outer iterations (20 at `k = 1` and for the base state), and at `k = 0.2` the middle mesh of P7, whose Courant number is lower.
+- **P7** (B4, solution verification): S1 at `k = 0.5` on 128, 192 and 256 cells around, all square at the wall. Between the two finer ones the lift changes by `<= 1` point and `Xi` by `<= 2`; source: a fifth of the limit of P3 and twice that; estimate 0.4 and 0.8. The coarse one is recorded.
+- S2 gets a second tail, `d = 0.005`, recorded: if D4 is right, the lift does not go to that of the cusp in an orderly way as the tail gets thinner on one mesh.
+
+K1 to K3 and N1 were run with these trials (Linux): without the setting the product's slip wall stops in its first step; with it the run ends and agrees with the wall of this test to 6.9e-13; K3 1.4e-15. All met. The Windows run follows with the mutation.
