@@ -1,6 +1,6 @@
 # ADR 1582: F-1444 registration: the pressure gradient at an inlet into a porous zone
 
-REGISTERED 2026-12-26, written before any code of F-1444 and before any run of its checks. Brief: `docs/adr/briefs/f1444-porous-inlet.md`. Rules: `docs/process/agent-rules.md`, version 8. Deps: F-1428 (ADR 1572, pull request 1391).
+REGISTERED 2026-12-26, written before any code of F-1444 and before any run of its checks. Brief: `docs/adr/briefs/f1444-porous-inlet.md`. Rules: `docs/process/agent-rules.md`, version 8. Deps: F-1428 ([ADR 1572](1572-f1428-diagnosis-the-cells-beside-an-inlet-into-a-porous-zone.md), pull request 1391).
 
 Read: ADR 1572, 1539, 0102 and 1573; `simple.rs`, `pimple.rs` (step), `pimple/moving.rs` (the prescribed gradient of a moving wall), `pressure.rs`, `pressure_interp.rs`, `sources.rs` of `rcfd-fv` and of `rcfd-api`, `wall_force.rs`, `symmetry_opt.rs`.
 
@@ -84,7 +84,7 @@ The cells at the edge of a porous zone inside the channel (F-1445). The default 
 
 ## Results, 2026-12-26
 
-Hosted runs 51915673246, 51916823935 and @@RUN@@, @@MIN@@ job minutes. Numbers from Linux; Windows @@WIN@@. "Largest" is over the algorithms of the row.
+Hosted runs 51915673246, 51916823935, 51919787386 and 51924514134, 66 job minutes. Numbers from Linux; Windows (runs 51919787386 and 51924514134) agrees to 1e-12. "Largest" is over the algorithms of the row.
 
 | Id | Result | Limit | |
 | --- | --- | --- | --- |
@@ -101,9 +101,9 @@ Hosted runs 51915673246, 51916823935 and @@RUN@@, @@MIN@@ job minutes. Numbers f
 | L | 19 cases, each an error at the key | error | met |
 | W1 | speaks; ratio 1.02 to 1.12 (`P` = 25), 1.11 to 1.23 (2.5), 1.32 to 1.36 (0.25), **1.47 for `simple` at 0.25** | 0.7 to 1.4 | **missed** once |
 | W2 | silent | silent | met |
-| X | @@X@@ | 0 failed | @@XM@@ |
+| X | about 90 test files of `rcfd-api`, 14 of `rcfd-mcp`, 3 of `rcfd-cli`, 3 of `rcfd-workspace`, chosen for porous cases, counts, pages and recorded warnings; what failed on Linux (`sliding_named_interface_f1031`, `shipped_store_adr0748`, whose recorded values hold on Windows only, and files that lacked the `rcfd` program) passes on Windows | 0 failed | met |
 
-The planted fault (slope with the wrong sign) fails A1 with velocity errors of 0.86 to 0.95: @@FAULT@@.
+The planted fault (slope with the wrong sign) fails A1 with velocity errors of 0.86 to 0.95: caught on `ubuntu-24.04` and `windows-latest`.
 
 Differences from the registration:
 
