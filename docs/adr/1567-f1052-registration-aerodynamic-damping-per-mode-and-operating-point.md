@@ -96,3 +96,50 @@ The first hosted run (51870516840, Ubuntu; the Windows job was cancelled) failed
 
 - M4, index 1: the decaying force of the mock was equal on the three blades. Such a force does no work on a shape of index 1, so that history did repeat (change 3e-16) and was rightly accepted. The force now acts on blade 0 alone. The real mode was refused as registered.
 - C1 and D: the modal analysis of the strip stopped at a relative residual of 2.1e-10, above its default tolerance 1e-10. The tolerance of this set-up is now 1e-8. MU5 failed in the same place in that run, so it was not shown to be caught.
+
+## Addendum 1: results (2026-12-26)
+
+Verdict: **partial**, by the registered rule. Every check is met on Windows and on Linux; a real flow case still cannot be brought to a rotation speed.
+
+Hosted run 51871734991 (windows-latest and ubuntu-24.04, a scratch workflow on a branch that is deleted since), with the code of this branch. The run before it is described in amendment 2.
+
+| Id | Limit | Measured, Windows and Linux | Result |
+|---|---|---|---|
+| M1, M2 | `<= 1e-10` | largest 9.7e-15 on both, over 2 points, 2 modes, real and indices 0, 1, 2 | met |
+| M3 | exact | the signs of `W`, the work by faces and the ratio, both ways | met |
+| M4 | exact | refused with the changes 5.867e-2 (real) and 6.236e-2 (index 1), as computed by the test | met |
+| M5 | exact | 1.000001e-2 flagged, 0.999999e-2 not | met |
+| M6, M7, M8 | exact | as registered | met |
+| N1 | `>= 1e-8` | 0.30 | met |
+| C1, C2 | exact | as registered; the two orders of points do differ | met |
+| D1 | exact | 6 rows periodic (largest cycle change 1.2e-5), equal bits | met |
+| D2 | exact | `W` = -5.48e-6 J and -8.67e-6 J | met |
+| D3 | `<= 1e-2` | 3.8e-7 | met |
+| Q1 | pass | fmt, clippy and process check pass; the pull request's checks are read there | open until they end |
+
+**Demonstration** (not a validation; `w` = 10.59 and 29.15 rad/s, `m` = 1):
+
+| Inflow, m/s | Mode | Added mass | Damping `c` | `zeta_a` | of it, the time step (estimate) | `w_eff` change |
+|---|---|---|---|---|---|---|
+| 0 | 1 | 7.24e-3 | 1.83e-2 | 8.57e-4 | 5.69e-4 | 3.6e-3 |
+| 0 | 2 | 1.79e-3 | 1.05e-2 | 1.80e-4 | 1.41e-4 | 8.9e-4 |
+| 0.5 | 1 | 7.08e-3 | 2.77e-2 | 1.30e-3 | 5.57e-4 | 3.5e-3 |
+| 0.5 | 2 | 1.79e-3 | 1.06e-2 | 1.81e-4 | 1.42e-4 | 8.9e-4 |
+| 1 | 1 | 7.04e-3 | 3.75e-2 | 1.76e-3 | 5.53e-4 | 3.5e-3 |
+| 1 | 2 | 1.81e-3 | 1.07e-2 | 1.84e-4 | 1.43e-4 | 9.1e-4 |
+
+At 40 steps per cycle the implicit Euler step makes about 80 % of the damping of the second mode and a third to two thirds of the first. **`damping_ratio` of one run is therefore not yet a physical damping, and D2 at this step says little beyond the sign convention.** A user must run two steps per cycle and extrapolate the impedance (ADR 1265 D4); the driver reports the estimate, it does not do this.
+
+**Mutations**, on Windows and on Linux each: MU1 caught by M3 (`W` turns to +4.4e-4 while the work by faces stays at -4.4e-4), MU2 and MU4 by M2, MU3 by M6 (the state check stops the run), MU5 by C1.
+
+**Tests that pin counts.** No case key, setting, feature, command, tool or schema entry is added, so none of them changes; none was edited.
+
+### Open questions for the maintainer
+
+1. The roadmap text writes `zeta_a = -W/(2 pi w^2 q0^2 m)`; ADR 0933 defines that `m` as the modal mass plus the added mass, and the driver follows it. Recommendation: keep it. In air the two agree to `m_a/m`.
+
+### For the lead: roadmap entries
+
+> F-1052: partial, note and gap in `docs/roadmap/proposals/1567-F-1052.json`, with one follow-up: a flow case of `[cosim]` at a rotation speed.
+
+> F-1053 to F-1056 can use the driver as it stands; F-1056 and any rotor at speed need the follow-up. F-1053 should take the step extrapolation into its table, since one run's damping holds the step's share.
