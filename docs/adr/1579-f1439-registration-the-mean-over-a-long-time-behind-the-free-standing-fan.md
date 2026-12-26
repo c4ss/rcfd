@@ -135,3 +135,29 @@ So the passage has two steady flows at the pressure of ADR 1435, and the one tha
 | `exit/plain/long` | `exit/6` goes on from its own state for 8000 iterations, same held pressure, **without** the key; 0.6 job hours with its build | its rise over the last 1000 iterations stays within 0.326 Pa of 18.72: the state with backflow lasts without the key, and it is the key that leaves it. It moves by more: the run was too short, and the 18.72 Pa is not a state at rest with or without the key |
 
 The other outcome of `b` is stated from `exit/key/long` as registered.
+
+## Amendment 3 (2026-12-26, asked for by the lead, before the runs named here): plain `simple` at the passage of ADR 1435
+
+Known when this was written: `exit/plain/long` (run 51918380309, no key, 8000 iterations) does not move: 18.72 Pa, range 7e-12 Pa. So the state with backflow lasts without the key and it is the key that leaves it. Nothing of `mean` was known. No limit is changed.
+
+Which of the two is the solution? With the key `simplec` should end where `simple` does **with the same `alpha_u`** (ADR 0102); `alpha_u` enters the flux at the faces, so another value would be another discrete solution. So `simple` runs with `alpha_u` 0.9 (that of all passages here) and `alpha_p` 0.1; if a run breaks, once more with `alpha_p` 0.03. All else, the held pressure too, is that of `exit/6`. The lead gave 2 job hours for this, beside the 20.
+
+| Run | From | Iterations |
+|---|---|---|
+| `key/again` | `exit/6`, with the key: `exit/key/long` again, because its state was not kept | 7000 |
+| `simple/old` | `exit/6` | 10000 |
+| `simple/key` | the end of `key/again` | 6000 |
+| `plain/key` | the end of `key/again`, `simplec` without the key | 5000 |
+
+**At rest** means over the last 1000 iterations: the rise ranges over at most 0.01 Pa and the residuals are at most 1e-7. (With the key the old state looked quiet to 0.007 Pa with a residual of 6e-7, and then was left.) A run ends *at a value* if it is at rest within 0.326 Pa of it.
+
+| `simple/old` | `simple/key` | Said |
+|---|---|---|
+| at 21.37 Pa | at 21.37 Pa | the 18.72 Pa was the fault of the program: only `simplec` without the key holds that flow |
+| at 18.72 Pa | at 21.37 Pa | the passage has two steady flows at this pressure in the same equations; the start decides, as F-1394 found for the small fan, and the key only changes which one the iteration can hold |
+| at 18.72 Pa | at 18.72 Pa | the state with the key is not that of `simple`; the key is in doubt, not the old number |
+| else | | cannot be said; the values and the drift are given |
+
+`plain/key` does not decide. It says whether `simplec` without the key can hold the flow with little backflow too: at 21.37 Pa, or back at 18.72 Pa, or a third value.
+
+A run that is at rest at the old value could still be left after more iterations; that is said beside the second row.
