@@ -237,3 +237,20 @@ Written before the code and before any run of these rows. F-1445 comes to main f
 | Q9 | one iteration with the outlet pressure of the iteration before set to the present one, against one iteration without that value: velocity, pressure and flux, after 50 iterations and after 6000 | `0` bits | the two gradients are then the same sum | 0 | - | code verification |
 
 **Planted fault**: the added steps taken out; Q9 catches it. What Q8 does then is printed, not judged. Linux and Windows. A miss of Q8 or Q9: not done, and the pull request says so.
+
+## Addendum 2, 2026-12-26: results of amendment 3
+
+Hosted run 51977989212, Linux and Windows, equal to all printed digits, on the branch merged with F-1444 and F-1445:
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| Q8 | mean speed off by 5.0e-12, outlet pressure by 6.4e-12, the worst cell by 1.7e-10 | 5e-3; 1e-4; 5e-3 | yes |
+| Q9 | 0 of 1324 values with other bits, after 50 and after 6000 iterations | 0 | yes |
+
+**Planted fault**, the added steps taken out: Q9 fails on both systems (16 values after 50 iterations). Q8 fails too: the mean speed is off by 2.5 %, and the worst cell by 44 times the mean speed. So this was no small matter; the repair as it stood in addendum 1 would have gone wrong beside such an edge, had a case file allowed the two together.
+
+In the same run pass: Q5 to Q7 with the numbers of addendum 1, `lumped`, `duct_diagnosis`, `simplec_boundary_w41b`, `baseline_hashes`, `porous_inlet_f1444`, `porous_edge_f1445` of both crates.
+
+**The list of addendum 1** stands for main as of 84303c547. These test files came to main later and were not run with the key switched on: `porous_edge_f1445`, `porous_inlet_f1444`, `porous_edge_f1445`, `protocol_version_f1459`, `stability_table_f1053`.
+
+The decision of addendum 1 stands: **done**, if the pull request's checks are green.

@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1587",
   "item": "F-1446",
-  "base": "ec01c02faa326c0abb6a8f0bef896e0381cfe977",
+  "base": "1dbdea323e3f1d8ad1deea3768c7f1de0bd2163d",
   "status": "done",
   "note": "ADR 1587, 2026-12-26, done: with solver.simplec_boundary_compensation = true a duct without loss and with a resistance outlet blew up, because the correction at the outlet faces took the old pressure with the new boundary pressure and so lost the damping of the loop between flow and lagged network pressure. Shown by a control that changes only that, and built as a repair for network outlets, only with the key: flow and pressure at the operating point to 1e-12, restart to the bit, Linux and Windows. Other outlets settle with the key wherever they settle without it; a vent of K = 10 fails both ways. List of what the key would move as a default: 41 tests, 12 shipped cases above 1e-4, 14 stored runs, and the tests of mesh adaptation, which refuses the key. No default changed.",
   "follow_ups": [
