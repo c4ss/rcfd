@@ -2967,6 +2967,13 @@ more at its end, with every force and the flow it has then.
 **SV314** (warning, `solver`, path and fix `solver.porous_pressure_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity whose cells [a porous zone slows](#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582)
 by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
 
+**SV315, SV316, SV317** (warnings, no key turns them on; ADR 1597) name set-ups that run and give numbers but cannot be meant. They need a built simulation.
+
+* **SV315** (`boundary`, path `boundaries.<patch>`): every patch prescribes its velocity, a wall included, and more flows in than out. An outlet left as a wall is the usual cause; the run can end as converged all the same.
+* **SV316** (`solver`, path and fix `solver.symmetry_coupling = "implicit"`): a `piso` or `pimple` run has a [symmetry plane or slip wall that lies along no axis](#symmetry-planes-at-any-angle-solversymmetry_coupling-f-1249-adr-1573).
+  It is silent where the key is not available.
+* **SV317** (`rotor`, path `sources.<name>.angular_velocity`): on the mesh of `axial_fan_sector` the frame turns the blades with their trailing edge first. A mesh file does not carry the stagger, so there the rule is silent.
+
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
@@ -3977,7 +3984,7 @@ symmetry_coupling = "implicit"
 * Not available (located errors): `simple`, `simplec`, `coupled`, `compressible`, `fractional_step`, variable density, VOF,
   `mesh.overset`, `mesh.adapt`, `cosim`, `components`, `consistent_correctors`, `rhie_chow.step_consistent`,
   `periodic_partner = "implicit"`, and `component_diagonal` other than `corrected`.
-* No set-up warning names such a plane yet.
+* The warning SV316 names such a plane.
 
 ## The pressure gradient of a porous zone (`solver.porous_pressure_gradient`, F-1444, ADR 1582)
 

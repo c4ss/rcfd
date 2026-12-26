@@ -14,6 +14,22 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if !implicit(case) {
         return Vec::new();
     }
+    causes(case)
+        .into_iter()
+        .map(|what| Diagnostic {
+            path: KEY.into(),
+            line: None,
+            message: format!("implicit is not available with {what} (ADR 1573)"),
+        })
+        .collect()
+}
+
+/// The first solver or setting of the case that does not have the coupling.
+pub(crate) fn refused_by(case: &Case) -> Option<String> {
+    causes(case).into_iter().next()
+}
+
+fn causes(case: &Case) -> Vec<String> {
     let algorithm = get_s(case, "solver.algorithm");
     let diagonal = get_s(case, "solver.component_diagonal");
     let transient = matches!(algorithm.as_str(), "piso" | "pimple");
@@ -61,13 +77,5 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             "solver.periodic_partner = \"implicit\"".into(),
         ),
     ];
-    causes
-        .into_iter()
-        .filter(|(on, _)| *on)
-        .map(|(_, what)| Diagnostic {
-            path: KEY.into(),
-            line: None,
-            message: format!("implicit is not available with {what} (ADR 1573)"),
-        })
-        .collect()
+    causes.into_iter().filter(|(on, _)| *on).map(|(_, what)| what).collect()
 }

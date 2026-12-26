@@ -1,0 +1,20 @@
+title = "a steel beam (E = 200 000 MPa) held at one end, loaded at the other"
+
+[mesh]
+element = "hex8"
+lengths = [2.0, 0.1, 0.1]
+divisions = [40, 2, 2]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.root]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[loads.tip]
+kind = "traction"
+set = "xmax"
+traction = [0.0, 0.0, -1.0e5]
