@@ -22,6 +22,7 @@ model = "k_omega_sst"
 k_initial = 0.01
 omega_initial = 5.0
 wall_omega = "automatic"
+stop_on_runaway = false
 convection = "@SCHEME@"
 [boundaries.inner]
 velocity = "fixed"

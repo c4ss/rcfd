@@ -80,7 +80,7 @@ also after an interrupted or failed run.
 | 3 | invalid case or settings | |
 | 4 | the mesh failed its quality check | |
 | 5 | steady run stopped at its iteration cap without meeting the tolerances | `not_converged` |
-| 6 | residuals became non-finite, or a divergence guard stopped the run (PISO/PIMPLE, ADR 0067; steady, ADR 0077) | `diverged` |
+| 6 | residuals became non-finite, a divergence guard stopped the run (PISO/PIMPLE, ADR 0067; steady, ADR 0077), or its turbulence quantities ran away (below) | `diverged` |
 | 7 | interrupted through the stop file | `interrupted` |
 | 8 | `--max-elapsed` reached | `time_limit` |
 
@@ -163,10 +163,23 @@ wall cell from its wall, `L` the diagonal of the mesh, each the largest limit se
 stress model is a covariance and cannot be larger than `2 k`, so its size may be 1000 times twice the reference of k, with the speed before the step (ADR 1534). For
 the quantities of a plugin only a value that is not finite counts.
 
+**The run ends there** (since 2026-12-26, ADR 1534): at the first iteration or step outside, with state `diverged`, exit code 6 and
+a sentence as its `reason` that names the quantity, its value, the limit, the step and the cell, such as "omega has run away: ...".
+The results up to there are written, but they are not a solution. A session of the service and a project run end as `failed` with the
+sentence, a study point is `failed`, a map point `diverged`, a candidate of a design study is rejected, and a chain stops at that stage.
+A run in range gives the same results as before. What to do: when the sentence names `turbulence.convection`, the case uses a scheme
+without a limiter there (rule [SV309](case-schema.md)); set `"tvd_van_leer"` or `"upwind"`.
+
+**To switch it off**, write `stop_on_runaway = false` under `[turbulence]`, or start with `--set turbulence.stop_on_runaway=false`.
+The run then goes on to its end, as it did before:
+
 * During the run: one `warning` event, `kind = "turbulence_range"`, at the first step outside.
-* At the end: `reason` of the `finish` event ends with the same sentence, unless the run ended `diverged` or `failed`, whose
-  own message stays as it is. The event has `turbulence_runaway`: `quantity`, `value`, `limit`, `cell`, `position`, `step` and
-  `message`. The report page, `rcfd run` and `status_json` have it too.
+* At the end: state and exit code are those of any other run, so **a script that looks only at the exit code does not see it**; nor do
+  `ok`, the status words of a study and a map, and a design study, which uses the numbers of such a candidate. `reason` of the
+  `finish` event ends with the sentence, unless the run ended `diverged` or `failed`, whose own message stays as it is.
+
+Either way the `finish` event has `turbulence_runaway`: `quantity`, `value`, `limit`, `cell`, `position`, `step` and `message`. The
+report page, `rcfd run` and `status_json` have it too.
 
 **`turbulence_runaway` is the one member to look for** (ADR 1534). It is there if and only if a quantity left its range, and the
 numbers of the run are then not a solution, whatever state and exit code say. It is also in the `outcome` of `run_headless`, the
@@ -174,15 +187,11 @@ answer of `read_status_stream`, `stage_finish` and `chain_finish`, a session tha
 `session.list`, `run_status`, `wait_run`, `list_runs` and `compare_runs`, and `RunResult.turbulence_runaway` in Python. The tables of
 `rcfd study`, `rcfd map` and a design study have its sentence in `message`.
 
-The run is not stopped, and its state and exit code are what they were: **a script that looks only at the exit code does not
-see it**. The same holds for `ok`, for the status words of a study and a map, and for a design study, which uses the numbers of
-such a candidate. Set the key below wherever a program decides by them. With `turbulence.stop_on_runaway = true` (off by default; F-1349, ADR 1425) the run ends at that step instead, with state
-`diverged`, exit code 6 and the sentence as its `reason`; there is no `warning` event then, and `divergence` has
-`kind = "turbulence_range"` with `quantity`, `iteration` or `step`, `cell`, `position`, `value`, `limit` and `last_good`. If the
-same step ends with a message of its own, such as that of a divergence guard, that message stays. A session of the service ends as
-`failed` with the sentence. The coarse pre-solve of `initial.method` ignores the key. A run in range gives the same results with
-and without it. The message names `turbulence.convection` when the case uses a scheme without a limiter there
-(rule [SV309](case-schema.md)). Low values are not reported: a cell at the model's floor is no runaway.
+When the run is ended, there is no `warning` event, and `divergence` has `kind = "turbulence_range"` with `quantity`, `iteration` or
+`step`, `cell`, `position`, `value`, `limit` and `last_good`. If the same step ends with a message of its own, such as that of a
+divergence guard, that message stays. The coarse pre-solve of `initial.method` is not ended. A case without the key and one that
+says `true` have the same hash; one that says `false` has its own.
+Low values are not reported: a cell at the model's floor is no runaway.
 A run that is continued or restarted from the file of a run that ran away takes the large values for its start and says nothing.
 
 ### A steady run whose pressure swings (ADR 1421)
