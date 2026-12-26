@@ -188,3 +188,32 @@ The maintainer approved the edit of `crates/rcfd-api/tests/errors_catalogue_adr0
 This replaces, in the gap proposed in addendum 1, the sentence on the two lines that wait:
 
 > F-1458, gap: Emptying the trash, overwriting unread changes and sending to a site are part 2. A client with a shell can go around the question. Runs of hours were not timed.
+
+## Addendum 3: results of part 2 (2026-12-26)
+
+Hosted runs on `ubuntu-24.04`: 51973638522 at 5e0c6bded and, after amendment 4, 51981441825 at the corrected code. Main and addendum 2 were merged in after both runs; that state is checked by clippy only, and by its pull request later.
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| G1 | 0 items gone before the release in all ways, then exactly the 2 released; the third stays; the next call is a new request; the Studio is not asked | exact | yes, second run |
+| G2 | in all 12 ways 1210 and the file's bytes as the person left them | 0 overwritten | yes |
+| G3 | 0 requests, also for the two cases of amendment 4 | 0 | yes |
+| G4 | one write after the release, then a request again | exact | yes |
+| G5 | requests only in all ways; no project folder on the site, no run | 0 | yes |
+| G6 | the feed's line holds the sentence and `rcfd project release` | present | yes |
+| R2 | second run: all of `rcfd-mcp` and `rcfd-workspace`, 0 failed beyond the approved Linux list (`shipped_store_adr0748`, two tests; `solid_nl_transient_f1144`, one); first run: `rcfd-project`, `rcfd-runner` and the four test files of `rcfd-cli`, 0 failed | 0 failed | yes |
+| ME, MF, MG | caught by G1 (by age), G2 (way 1), G5 (first call) | caught | yes |
+
+**What was not run again.** ME and MG and the tests of `rcfd-project`, `rcfd-runner` and `rcfd-cli` ran before amendment 4, which changed `unread.rs` and one call in `write.rs` of `rcfd-workspace`. `baseline_hashes` ran for part 1 only; part 2 changes nothing in the solver or `rcfd-api`.
+
+**Two rules were made narrower after a run** (amendment 4). Four existing tests, not the new ones, showed that they asked too often. The existing tests changed for part 2 are the approved lines in three files and nothing else.
+
+**What still gets through.** A client with a shell or file tools goes around all of these requests; `docs/mcp-tools.md` says so. A file that the person changed with another program is not recognised when neither the journal nor this client knew an earlier text and the server did not name its hash to this client; `set_feature` without a hash is one such case. A server that is started again has forgotten which hashes it named. A release for a site is bound to the files as they are when the run is submitted, not when it is sent.
+
+**On part 1, T1:** `profile_inlet` at 0.574 is near the lower limit of 0.5. Its run took little more than half of the estimated time, so a somewhat larger error of the same kind would miss the limit. Such an error makes the engine ask too early, not too late.
+
+**Decision by the rule: done, when part 1 is complete.** Part 1's one open row, R1, needs `errors_catalogue_adr0730` green in the checks of pull request 1446; until then the item stays partial. Size, actual: done; 0; 0; 2 (the lines of three tests, the lines of the error catalogue); 32158.
+
+### For the lead: roadmap entries
+
+> F-1458, note: ADR 1596, 2026-12-26, done: a client's run above the project's budget, the emptying of the trash, the overwriting of a change of the person that it has not read and a run on a site are numbered requests that only `rcfd project release` in a terminal lets through, once. start_run gives cells, steps, time and disk; eight cases ran in 0.57 to 1.00 times the estimated time (limit 0.5 to 2). 17 ways to start a run, 12 to overwrite and those to delete or send did nothing. A client with a shell can go around it; a change by another program to a file that neither the journal nor the client knew is not recognised.

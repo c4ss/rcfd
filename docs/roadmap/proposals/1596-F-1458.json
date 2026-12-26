@@ -2,9 +2,8 @@
   "form": 1,
   "adr": "1596",
   "item": "F-1458",
-  "base": "ec01c02faa326c0abb6a8f0bef896e0381cfe977",
-  "status": "partial",
-  "note": "ADR 1596, 2026-12-26, partial: a project can have a budget of computing time for one run and for 24 hours; start_run then says cells, steps, time and disk from an earlier run or a short trial, and a client's run above the budget is a numbered request that only `rcfd project release` in a terminal lets through once. Eight cases ran in 0.57 to 1.00 times the estimated time; 17 ways of a scripted client started nothing.",
-  "gap": "Emptying the trash, overwriting unread changes and sending to a site are part 2. A client with a shell can go around the question. Runs of hours were not timed.",
+  "base": "2eb6d12186a844894bde64967902f6b8f23811b4",
+  "status": "done",
+  "note": "ADR 1596, 2026-12-26, done: a client's run above the project's budget, the emptying of the trash, the overwriting of a change of the person that it has not read and a run on a site are numbered requests that only `rcfd project release` in a terminal lets through, once. start_run gives cells, steps, time and disk; eight cases ran in 0.57 to 1.00 times the estimated time (limit 0.5 to 2). 17 ways to start a run, 12 to overwrite and those to delete or send did nothing. A client with a shell can go around it; a change by another program to a file that neither the journal nor the client knew is not recognised.",
   "follow_ups": []
 }
