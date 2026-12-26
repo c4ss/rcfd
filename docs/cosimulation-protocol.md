@@ -393,6 +393,28 @@ table `[cosim]` and the mapped modes of `mode_wall`, and sorts the shapes into t
 * `with_harmonic_index` makes the shape of a bladed wall whose blade `j` moves with the phase `2 pi k j/N`.
 * A flow case at a rotation speed is refused, as the fluid of `[cosim]` has no rotating frame. There is no command for the driver.
 
+## Aeroelastic stability table
+
+`rcfd_post::stability_table::stability_table` (F-1053, [ADR 1577](adr/1577-f1053-registration-aeroelastic-stability-table-and-the-zero-crossing.md))
+joins the tracks of a Campbell table (`TrackedMode::of`, `of_whirl`) with the results of `run_points` at the same operating points.
+Give the driven mode the name of the `TrackedMode`. `write_beside` writes three files next to the Campbell file, which is not changed:
+
+| File | Content |
+|---|---|
+| `<stem>_stability.csv` | one row per mode and operating point: frequency, `zeta_s` (yours, else 0 and "not stated"), `zeta_a`, `zeta = zeta_s + zeta_a`, `W`, `k_a`, `w_eff`, marks |
+| `<stem>_onset.csv` | per mode, the speeds where `zeta` changes sign; `positive to negative` is the onset of flutter |
+| `<stem>_stability.json` | both |
+
+* **Mark `SIGN_FROM_TIME_STEP`:** without the estimated damping of the time step the row would have another sign. Do not read it as
+  stable or unstable; repeat the point with twice the steps per cycle. The onset without that share stands beside the onset.
+  The estimate is rough: it reads the whole in-phase force as added mass, which is far too much at a low reduced frequency. A row
+  without the mark is no proof either.
+* An onset is interpolated between two neighbouring points along one speed, with the other one equal, and never beyond them. Refine
+  the points around it: the error falls with the square of their distance. A point without a result is not bridged.
+* A mode is refused, with the speed, where its tracking breaks (modal assurance not above 0.9), where the part loses its stiffness,
+  where the Campbell table lacks the speed, and where the driver ran at another frequency than the track.
+* Points where both speeds change together (a rotor's operating schedule) give rows but no onset.
+
 ## Limits and gaps
 
 * Over the service: one coupler per participant; no authentication or encryption (use the loopback interface or a trusted
