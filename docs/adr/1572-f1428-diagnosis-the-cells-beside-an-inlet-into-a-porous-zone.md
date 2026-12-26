@@ -48,3 +48,32 @@ P4 is missed as registered: with `simplec` the cells beside the **inlet** are ex
 | Id | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
 | P6 | as P4, and as P5 for the packed bed, with `simplec_boundary_compensation = true` too: largest error of a cell velocity | `<= 1e-6` | as P1 | 1e-9 | 1e3 | code verification |
+
+## Results, 2026-12-26
+
+Hosted runs 51877442569 (P1 to P5) and 51877813211 (P6), Linux, 6 job minutes. Commits on `gate/f1428-porous-inlet`, not merged.
+
+| Id | Result | Limit | |
+| --- | --- | --- | --- |
+| P1 | 1.9e-12 | `<= 1e-6` | met |
+| P2 | 0.464 (`simplec`), 0.433 (`simple`) | `>= 0.1` | met |
+| P3 | `simplec` 0.96, 0.91, 0.81, **0.78**; `simple` 0.90, 0.85, **0.75**, **0.72** for `P` = 25, 2.5, 0.25, 0.025 | `0.8 to 1.25` | **missed** at the weak end |
+| P4 | 1.5e-2 (`simplec`, in the last cells before the outlet; the inlet cells are exact) | `<= 1e-6` | **missed**; with `simple` 2.4e-12 |
+| P5 | 2.3e-3 for the packed bed, at the outlet; first cell centre 147.880 against 147.894 exact, 9e-5 low | `<= 1e-6` | **missed** |
+| P6 | 5.8e-13 (channel), 2.5e-12 (packed bed); first cell centre 147.8936, exact 147.8936 | `<= 1e-6` | met |
+
+**It is a fault, and its cause is the zero pressure gradient at a face of prescribed velocity into a porous zone.** With the gradient `-K u_n` there, and nothing else changed, the cells beside the inlet are exact. The rest of P4 and P5 is the known gap of SIMPLEC at a fixed-pressure face; `simplec_boundary_compensation = true` closes it (P6). The formula by hand gives the size within 30 %: the pressure of the second cell moves too, which it leaves out.
+
+Beside the checks:
+
+- `simple` and `piso` have the fault as `simplec` does (0.43 and 0.48 at `P = 25`); the trial change was made in the steady solver only, and `piso` stayed as it was.
+- It does not go away on a finer mesh: the packed bed with 160 cells along has 0.417 in its first cell instead of 0.427.
+- Mass is conserved throughout. The pressure at the first cell centre of the packed bed is 0.28 % low (147.476 against 147.894).
+- The inlet face shows the pressure of the first cell centre. A pressure drop read there is 1.5 % low with 40 cells, and 1.25 % of that would remain if only the solver's gradient were changed: the written boundary value needs the slope too.
+- **A second, separate fault:** where a porous zone begins or ends inside the channel (`P = 25`) the two cells at the edge have 1.44 and 0.57 of the velocity at the entry and 0.56 and 1.27 at the exit, and the pressure drop of the zone is 4.3 % low (478.5 against 500 in the first cell centre). The trial change does not touch it. Cause not examined; presumably the face pressure is interpolated linearly across a kink.
+
+Not tested: a coupled or compressible solver, turbulence, an oblique inlet, an unstructured mesh.
+
+## Proposed repair
+
+An opt-in key for the steady and the PISO/PIMPLE solver: at a face of prescribed, uncoupled velocity beside a cell with a sink `K`, the pressure gradient gets `-K u_n` more, the flux through the face stays prescribed, and the boundary value of the pressure follows the same slope. As a default it would move every case with a porous zone at a prescribed inlet; of the shipped cases that is `packed_bed` alone (its value in `baseline_hashes.rs`), and in the tests the porous cases of `sources.rs`. That list is from reading, not from a run. The edge inside the channel is a separate item.
