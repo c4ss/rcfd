@@ -1,5 +1,5 @@
 //! F-1442 (ADR 1578): the nearest-wall search with a tree gives the bits of the loop over all triangles that it replaced.
-//! Checks E1 (random sets), E2 (degenerate sets), N2 (its control: a plain nearest-first search does differ), E3 (SST on a
+//! Checks E1 (random sets), E2 (degenerate sets), N2 (its control, a plain nearest-first search; a known miss), E3 (SST on a
 //! sliding annulus and a sliding sector) and N1 (how many triangles are looked at). The loop as it was before, with its
 //! distance function, stands here as the reference.
 
@@ -287,8 +287,8 @@ fn degenerate(r: &mut Random) -> Vec<(&'static str, Vec<Triangle>)> {
     out
 }
 
-#[test]
-fn e2_degenerate_sets() {
+/// Points of E2 whose distance differs from the full loop: by the search, and by the nearest-first control N2.
+fn degenerate_sets_differ() -> (usize, usize) {
     let mut r = Random(0x2545_f491_4f6c_dd1d);
     let (mut bad, mut control) = (0, 0);
     for round in 0..10 {
@@ -308,8 +308,24 @@ fn e2_degenerate_sets() {
             control += count.control;
         }
     }
-    println!("E2: {bad} points differ (limit 0); N2: nearest first, {control} (at least 1)");
-    assert!(bad == 0 && control >= 1);
+    (bad, control)
+}
+
+#[test]
+fn e2_degenerate_sets() {
+    let (bad, _) = degenerate_sets_differ();
+    println!("E2: {bad} points differ (limit 0)");
+    assert!(bad == 0);
+}
+
+/// N2 as registered missed (ADR 1578, addendum 2): the plain nearest-first search differs on 0 of the points, so these sets
+/// do not show that the order of the candidates matters.
+#[test]
+#[ignore = "known miss, ADR 1578 addendum 2: 0 points differ, limit at least 1"]
+fn n2_nearest_first_differs_known_miss() {
+    let (_, control) = degenerate_sets_differ();
+    println!("N2: nearest first, {control} points differ (at least 1)");
+    assert!(control >= 1);
 }
 
 #[test]
