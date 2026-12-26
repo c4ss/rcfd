@@ -395,12 +395,13 @@ class Docker(Base):
             self.assertIn("'--label', `rcfd.run=${process.env.RCFD_RUN_ID}`", fh.read())
 
 
-FAKE_TEST = """import os, sys, tempfile
+FAKE_TEST = """import os, sys, tempfile, time
 if '--list' in sys.argv:
     print('' if '--ignored' in sys.argv else 'clean: test\\nleaky: test')
     sys.exit()
 tempfile.mkdtemp(prefix='rcfd_in_')
 if sys.argv[1] == 'leaky':
+    time.sleep(.3)
     open(os.path.join(os.environ['RCFD_RUN_TEMP'], 'rcfd_leak_%d' % os.getpid()), 'w').close()
 print('test result: ok. 1 passed; 0 failed; 0 ignored')
 """

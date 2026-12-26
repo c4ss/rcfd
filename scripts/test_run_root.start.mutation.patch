@@ -1,9 +1,9 @@
 # expect-fail: python -m unittest scripts/test_run_root.py
 diff --git a/scripts/run_root.py b/scripts/run_root.py
-index df11f570d..bb020b640 100644
+index 01aa56228..7d6ff2eb6 100644
 --- a/scripts/run_root.py
 +++ b/scripts/run_root.py
-@@ -311,7 +311,7 @@ def is_active(root):
+@@ -312,7 +312,7 @@ def is_active(root):
          with open(os.path.join(root, OWNER), encoding="utf-8") as fh:
              owner = json.load(fh)
          now = process_start(int(owner["pid"]))

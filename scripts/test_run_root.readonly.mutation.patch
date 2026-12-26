@@ -1,9 +1,9 @@
 # expect-fail: python -m unittest scripts/test_run_root.py
 diff --git a/scripts/run_root.py b/scripts/run_root.py
-index df11f570d..93f793444 100644
+index 01aa56228..44aafe2cc 100644
 --- a/scripts/run_root.py
 +++ b/scripts/run_root.py
-@@ -199,7 +199,7 @@ def remove_tree(path, patience=5.0):
+@@ -200,7 +200,7 @@ def remove_tree(path, patience=5.0):
          while not isinstance(exc, FileNotFoundError):  # gone already
              try:
                  folder = os.path.isdir(p) and not is_link(p)
