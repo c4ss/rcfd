@@ -6715,8 +6715,31 @@ impl Simulation {
 impl Simulation {
     /// F-444 (ADR 0380 D1): the transient incompressible flow solver of a simulation that has nothing else to advance, for
     /// the co-simulation fluid participant of `[cosim]` (`crate::cosim_case`). Fails, naming the first model found, when
-    /// the simulation would advance anything outside the flow solver.
-    pub(crate) fn into_cosim_flow(self) -> std::result::Result<PimpleSolver, String> {
+    /// the simulation would advance anything outside the flow solver. With `frame` (F-1440, ADR 1575 D3: the case has one
+    /// rotating frame over the whole mesh at constant speed) the sources come back beside the solver, and velocity
+    /// expressions that do not change in time are kept as the conditions they are at the start.
+    pub(crate) fn into_cosim_flow(
+        mut self,
+        frame: bool,
+    ) -> std::result::Result<(PimpleSolver, Option<Sources>), String> {
+        let sources = if frame { self.sources.take() } else { None };
+        if frame {
+            for eb in std::mem::take(&mut self.expr_bcs) {
+                let at = |t: f64| {
+                    (eb.udf.is_none())
+                        .then(|| eb.profile(&self.geom, t, &mut BTreeMap::new()).ok())
+                        .flatten()
+                        .map(|p| format!("{p:?}"))
+                };
+                let start = at(0.0);
+                if start.is_none() || [0.3717, 11.93, 4321.7].iter().any(|t| at(*t) != start) {
+                    return Err(format!(
+                        "a co-simulation fluid participant in a rotating frame takes velocity expressions that do not change in time; that of patch '{}' does",
+                        eb.patch
+                    ));
+                }
+            }
+        }
         let others: [(bool, &str); 29] = [
             (self.dynmesh.is_some(), "a dynamic mesh"),
             (self.sliding.is_some(), "a sliding interface"),
@@ -6760,7 +6783,7 @@ impl Simulation {
             ));
         }
         match self.engine {
-            Engine::Transient(s) => Ok(*s),
+            Engine::Transient(s) => Ok((*s, sources)),
             _ => Err("a co-simulation fluid participant needs solver.algorithm = \"piso\" or \"pimple\" (incompressible, constant density)".into()),
         }
     }

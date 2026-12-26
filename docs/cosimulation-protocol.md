@@ -389,12 +389,72 @@ table `[cosim]` and the mapped modes of `mode_wall`, and sorts the shapes into t
 | `work_by_faces` | the same work summed from forces and displacements, without the fit; compare the two |
 | `damping_ratio`, `omega_effective` | with the modal mass plus the added mass |
 | `step_damping_estimate` | the part of `damping_ratio` that the implicit Euler step adds, about; it is **not** subtracted |
+| `step_share_estimate` | that part over `damping_ratio`. **At 0.8, four fifths of the value come from the time step and not from the flow**. It counts the added mass alone and can be too low (0.03 for a true 0.13 in the demonstration of ADR 1575): extrapolate |
 | `flagged` | the flow changes the frequency by more than `frequency_tolerance` (default 1 %): do not trust the row, solve the coupled problem |
 
 * A base state that does not settle ends the point; a force that does not repeat within `periodic_tolerance` ends the mode. Both
   messages give the change.
 * `with_harmonic_index` makes the shape of a bladed wall whose blade `j` moves with the phase `2 pi k j/N`.
-* A flow case at a rotation speed is refused, as the fluid of `[cosim]` has no rotating frame. There is no command for the driver.
+* **Take the damping from the extrapolation, not from a single run.** `rcfd_post::aerodamp_extrapolation::run_point_extrapolated` and
+  `rcfd_api::aerodamp_case::run_case_points_extrapolated` (F-1440) drive every mode at `N` and at `2 N` steps per cycle from one
+  base state and give `2 Z(2N) - Z(N)`, three times the cost of a single run. `step_share` in their result is the share of the
+  damping ratio at `N` steps that came from the time step. What is left is of second order in the step.
+* A rotation speed needs a rotating frame in the case (below); `aerodamp_case::flow_at` sets its speed. Without one it is refused.
+  There is no command for the driver.
+
+### At a rotation speed
+
+A case with `[cosim]` takes one source, a `rotating_frame` over the whole mesh at constant speed (F-1440,
+[ADR 1575](adr/1575-f1440-registration-the-cosimulation-fluid-in-a-rotating-frame.md)):
+
+    [motions.spin]
+    kind = "prescribed"
+    axis = [0.0, 0.0, 1.0]
+    angular_velocity = 200.0
+
+    [sources.frame]
+    type = "rotating_frame"
+    motion = "spin"
+    laboratory_walls = ["casing"]
+
+    [cosim]
+    patch = "blades"
+    fixed_patches = ["casing", "hub", "inlet", "outlet"]
+
+* **Displacements, mode shapes and loads are in the components of the turning frame**, also over the service. The wall's velocity is
+  that of its vibration alone; do not add `W x r`. The flow holds the Coriolis and centrifugal terms of the fluid. Those of the
+  structure, and its stiffening by the rotation, belong into the structure or its modes.
+* `flow_at` writes the operating point's speed at the frame's key and makes the inflow uniform in the laboratory: in the frame it is
+  `U e - W x r`. The inflow must be along the axis. A casing at rest is named in `laboratory_walls`; a wall velocity written by hand
+  for one speed is refused when the point has another.
+* Set `solver.non_orthogonal_correctors = 1`. The moving wall skews the mesh, and without a corrector the frame's terms do not
+  cancel against the pressure on skewed faces: 2 % of the force in ADR 1575, on every grid.
+* At speed 0 the frame is left out and the results have the bits of the case without it.
+* Refused by name: any other source, a frame on a part of the mesh, a speed that changes in time, a laboratory wall that is not in
+  `fixed_patches`, a velocity expression that changes in time or is on a patch that is not fixed, and the table `[solid]`.
+
+## Aeroelastic stability table
+
+`rcfd_post::stability_table::stability_table` (F-1053, [ADR 1577](adr/1577-f1053-registration-aeroelastic-stability-table-and-the-zero-crossing.md))
+joins the tracks of a Campbell table (`TrackedMode::of`, `of_whirl`) with the results of `run_points` at the same operating points.
+Give the driven mode the name of the `TrackedMode`. `write_beside` writes three files next to the Campbell file, which is not changed:
+
+| File | Content |
+|---|---|
+| `<stem>_stability.csv` | one row per mode and operating point: frequency, `zeta_s` (yours, else 0 and "not stated"), `zeta_a`, `zeta = zeta_s + zeta_a`, `W`, `k_a`, `w_eff`, marks |
+| `<stem>_onset.csv` | per mode, the speeds where `zeta` changes sign; `positive to negative` is the onset of flutter |
+| `<stem>_stability.json` | both |
+
+* **Mark `SIGN_FROM_TIME_STEP`:** without the estimated damping of the time step the row would have another sign. Do not read it as
+  stable or unstable; repeat the point with twice the steps per cycle. The onset without that share stands beside the onset.
+  The estimate is rough: it reads the whole in-phase force as added mass, which is far too much at a low reduced frequency. A row
+  without the mark is no proof either. Never dismiss an onset because its rows are marked or because `zeta_without_step` has none:
+  on Theodorsen's pitching section, which has no error of the time step at all, every unstable row is marked.
+* An onset is interpolated between two neighbouring points along one speed, with the other one equal, and never beyond them. Refine
+  the points around it: the error falls with the square of their distance. A point without a result is not bridged.
+* A mode is refused, with the speed, where its tracking breaks (modal assurance not above 0.9), where the part loses its stiffness,
+  where the Campbell table lacks the speed, and where the driver ran at another frequency than the track.
+* Points where both speeds change together (a rotor's operating schedule) give rows but no onset.
 
 ## Limits and gaps
 

@@ -1893,7 +1893,8 @@ coefficients = [-9.4e-4, 1.1165476190476213e-4, -8.071428571428652e-8, 4.1666666
 `sources.<name>` adds a momentum source in a cell zone of a `simple`, `simplec`, `piso` or `pimple` run (ADR 0045: the
 transient algorithms use the same mechanism, evaluated at the start of every outer iteration, so the solution-dependent
 Lorentz force and porous sink follow the PIMPLE outer loop; with `piso` it is evaluated once per step from the old-time
-velocity). `rotating_frame` sources run with `pimple` on a static mesh (ADR 0183 P-C, below) and are rejected with `piso`;
+velocity). `rotating_frame` sources run with `pimple` on a static mesh (ADR 0183 P-C, below), or in a case with `[cosim]`,
+whose wall then moves in the frame (F-1440, [co-simulation](cosimulation-protocol.md)), and are rejected with `piso`;
 `mrf` sources, `solver.time_advance = fractional_step`, the `coupled` and compressible /
 variable-density algorithms are rejected with a located diagnostic at `sources.<name>.type`. The exception is an `mrf` zone
 with `compressible.mrf = true`, below.
