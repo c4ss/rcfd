@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-post --release --target-dir target/mutation --test stability_table_measured_f1448 e_k_a_set_error_of_the_step_is_measured_and_marked
+diff --git a/crates/rcfd-post/src/stability_table.rs b/crates/rcfd-post/src/stability_table.rs
+index c56877240..0dd285eb4 100644
+--- a/crates/rcfd-post/src/stability_table.rs
++++ b/crates/rcfd-post/src/stability_table.rs
+@@ -488,7 +488,7 @@ fn as_result(e: &Extrapolated) -> ModeResult {
+         damping: e.damping,
+         work_per_cycle: e.work_per_cycle,
+         damping_ratio: e.damping_ratio,
+-        step_damping_estimate: e.coarse.damping_ratio - e.damping_ratio,
++        step_damping_estimate: e.coarse.step_damping_estimate,
+         omega_effective: (w * w + e.stiffness / (e.coarse.modal_mass + e.added_mass)).sqrt(),
+         flagged: e.coarse.flagged || e.fine.flagged,
+         ..e.coarse.clone()
