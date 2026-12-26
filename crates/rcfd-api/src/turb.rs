@@ -1053,6 +1053,13 @@ impl TurbState {
                 .map_err(|e| vec![diag(PERIODIC_PARTNER_KEY, e)])?;
         }
 
+        // F-1433, ADR 1562 D1: the scheme of an internal face for k and omega at periodic faces
+        if crate::periodic_scheme_opt::internal(case) && is_sst(case) {
+            model
+                .set_option("periodic_scheme", "internal")
+                .map_err(|e| vec![diag(crate::periodic_scheme_opt::KEY, e)])?;
+        }
+
         // coefficient overrides from the settings tree
         let mut errs = Vec::new();
         let (group, zero_default) = match get_s(case, "turbulence.model").as_str() {
