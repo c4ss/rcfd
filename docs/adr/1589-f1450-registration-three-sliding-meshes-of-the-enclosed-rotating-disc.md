@@ -106,3 +106,23 @@ Both jobs had the same commit, runner image, thread count and case, and each bui
 
 - **All equal:** the restart is right and the machine is the cause. X1 is then replaced by X1m: on L3, whole against cut in one job, equal bits, as just described; and the two jobs of the long run differ over their 10 common steps by at most 1e-9 (relative) in every report. The estimate is the 5e-13 above, **which was known when this limit was written**; the limits that the moment is read for are 1e-3 and wider. The second job is then read.
 - **Any cut run differs:** it is a fault of the restart. The second job is not used, and F-1452 is repaired first.
+
+## Amendment 3 (2026-12-26, after turns 9 and 10 were read and the deciding runs were done; before the run it describes)
+
+**This changes a registered rule after two values of the second job, turns 9 and 10, had been read** (amendment 2 prints them). The lead decided it, for the cost of a new long run (about 11 job hours).
+
+**The deciding runs** (hosted 52000664803, one job, one program): the cut runs differ on L1 and on L3; a repeat, one thread, and L1 on another machine give equal bits. So the restart file is at fault and not the machine. By reading, it lacks the velocity of the end wall (`resting_walls`), whose normal part is the rounding of the mesh flux, about 1e-16; F-1452 mends it (amendment 3 of ADR 1591, where a run has yet to confirm the cause). The mended code refuses the file of the first job.
+
+**X1 stays missed.** By amendment 2 the second job would not be used. **Instead it is used if X2 holds.** Over the 10 steps that both jobs computed the moments differ by 4e-13 at most (relative), but the difference grew from 5e-15 in those steps, so they say nothing about 8 turns. X2 measures the growth over the whole length on the cheap mesh:
+
+| Id | Check | Limit | Estimate | Kind |
+|---|---|---|---|---|
+| X2 | L1 with 5 outer iterations and the code of the long run, without the repair: cut at turn 8 and continued to turn 16 against the whole run. Largest difference of the disc's moment, as Cm, over all steps from 8001 to 16000 | the smaller of 3.7e-9 (1e-6 of Cm) and one hundredth of the smallest difference of Cm between two of the meshes L1, L2 and L3 at turn T | 1e-15 to 1e-12 if the flow forgets it, as the settling of the moment suggests | solution verification |
+
+The whole run is the one of job `outer` (run 51948015032). It counts only if the first 8000 steps of the new run have its bits in every report; if not, the whole run is made again beside the cut one. The second part of the limit needs Cm of L3 at turn T, so it is judged when the second job is read; the first part decides whether it is read at all.
+
+**If X2 misses, the second job is not used,** and G1, C1, V1, S1 and S2 are missed with 8 turns.
+
+**What X2 cannot show:** L3 is finer than L1 and may amplify a disturbance that L1 damps. The 10 common steps on L3 are all there is on that mesh.
+
+**The item is partial at most,** also if every other check holds, unless the 16 turns are run again with the mended restart. Cost of X2: about 0.8 job hours.
