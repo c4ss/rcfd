@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1571",
+  "item": "F-1049",
+  "base": "1c5e03138e7fbdf4329ebfb91bafd6c655936d90",
+  "status": "partial",
+  "note": "ADR 1571, 2026-12-26, partial: the enclosed disc (s/a 0.069, R 4.6e6) on a sliding sector with SST and BDF2 gives Cm 0.003748, 2.3 % below the measured 0.003836 (standard deviation of the source's points 5.8 %); the control with moving walls gives 0.003727. The coarsest of the three meshes diverged in both, so there is no GCI. New opt-in key mesh.sliding.resting_walls. The 1960 paper was not read; the value is from MIT Hydrodynamics Laboratory Report 64.",
+  "gap": "No GCI of the moment coefficient: the coarsest of the three meshes (non-orthogonality 75.6 degrees) diverged, in the sliding run also with half the step. So the difference between sliding run and control, 0.55 %, has no registered limit to stand against. The meshes were changed by amendments after a first moment of the control had been read.",
+  "follow_ups": [
+    {
+      "key": "rotating-disc-gci",
+      "title": "Three sliding meshes of the enclosed rotating disc for the GCI of its moment coefficient",
+      "deps": [
+        "F-1049"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The sliding run of ADR 1571 on its mesh L3, unchanged in settings, joins the runs on L1 and L2: the moment coefficients change monotonically and give a GCI of at most 5.8 percent on L3, and the sliding run differs from the control on L3 (0.0037377) by at most 1.5 times that GCI. The wall-distance search of ADR 1578 is on main first; a timing trial says whether the run fits one hosted job."
+    }
+  ]
+}

@@ -8,6 +8,7 @@
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three/webgpu';
+import { Grip, gripState } from '../../shared/grip.js';
 import type { ProjectState } from '../../shared/project.js';
 import type { StagePlace } from '../../shared/stage.js';
 import type { DrawnObject, SceneProbe } from '../../shared/windows.js';
@@ -231,31 +232,10 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
     mark();
   }, [probes, spot, mark]);
 
-  // the camera is the person's from the first touch: `mine` until the engine says so too
+  // the camera is the person's from the first touch
   const hold = stage?.held.camera?.[name];
-  const cameraHeld = !!hold;
-  const mine = useRef(false);
-  const sending = useRef(0);
-  const [cameraRefused, setCameraRefused] = useState<string | null>(null);
-  const camera = useCallback(
-    (what: 'take' | 'give') => {
-      mine.current = what === 'take';
-      sending.current++;
-      void send({ what, control: 'camera' }).then((r) => {
-        sending.current--;
-        setCameraRefused(r.ok ? null : r.message);
-        bump();
-      });
-    },
-    [send],
-  );
-  const touched = useRef(() => undefined as void);
-  touched.current = () => {
-    if (!mine.current && (!cameraHeld || sending.current > 0)) camera('take');
-  };
-  const back = () => {
-    if (mine.current || cameraHeld) camera('give');
-  };
+  const camera = useMemo(() => new Grip(() => send({ what: 'take', control: 'camera' }), bump), [send]);
+  const back = () => void camera.give(() => send({ what: 'give', control: 'camera' }));
   const view = win?.view;
   const viewText = JSON.stringify(view ?? null);
   // taken back from a request (ADR 1556 D5): the camera as the person had it
@@ -264,10 +244,9 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
     if (backSince !== null) picture.again();
   }, [picture, backSince]);
   useLayoutEffect(() => {
-    if (cameraHeld && sending.current === 0) mine.current = false;
+    const follows = camera.follows(gripState(stage, 'camera', name));
     if (viewText === 'null') return;
-    const free = !mine.current && !cameraHeld && sending.current === 0;
-    if (free || !picture.placed) picture.go(JSON.parse(viewText) as NonNullable<typeof view>, prefersReducedMotion() ? 0 : GLIDE_MS);
+    if (follows || !picture.placed) picture.go(JSON.parse(viewText) as NonNullable<typeof view>, prefersReducedMotion() ? 0 : GLIDE_MS);
   });
 
   // the camera's state on the frame, for readers and tests, whether or not the window can draw
@@ -288,13 +267,13 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
       show();
     });
     size.observe(el);
-    const off = attachControls(el, picture.camera, { hit: (x, y) => picture.hit(x, y), changed: () => (picture.byHand(), touched.current()), pivoted: show, busy: () => false });
+    const off = attachControls(el, picture.camera, { hit: (x, y) => picture.hit(x, y), changed: () => (picture.byHand(), camera.touch()), pivoted: show, busy: () => false });
     return () => {
       off();
       size.disconnect();
       picture.onChange = () => undefined;
     };
-  }, [picture, mark]);
+  }, [picture, mark, camera]);
 
   // the picture on the screen is named after the state above is in
   useEffect(() => picture.onDraw(), [picture, text]);
@@ -303,7 +282,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
   const lut = useMemo(lutBytes, []);
   const press = useRef<readonly [number, number] | null>(null);
   const errors = [
-    ...[refused, cameraRefused, place.refused].filter((e): e is string => e !== null),
+    ...[refused, camera.refused, place.refused].filter((e): e is string => e !== null),
     ...(project?.sceneWindows?.error ? [project.sceneWindows.error] : []),
     ...Object.entries(seen).flatMap(([n, s]) => ('error' in s ? [`${n}: ${s.error}`] : [])),
     ...Object.entries(shown.win?.draw ?? {}).flatMap(([n, o]) => (o.behind ? [`${n}: snapshot ${o.behind.snapshot + 1} is not shown: ${o.behind.reason ?? 'no reason given'}`] : [])),
@@ -324,7 +303,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
         onKeyDown={(e) => {
           if (e.target === e.currentTarget && !e.ctrlKey && !e.altKey && !e.metaKey && picture.key(e.key)) {
             e.preventDefault();
-            if (picture.moved) touched.current();
+            if (picture.moved) camera.touch();
             else back();
           }
         }}
@@ -381,7 +360,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
               }}
             />
           )}
-          <FollowClaude name={name} stage={stage} send={send} />
+          <FollowClaude name={name} stage={stage} send={(c) => camera.give(() => send(c))} />
           {toggle}
         </div>
       </div>

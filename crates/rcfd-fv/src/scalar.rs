@@ -19,9 +19,10 @@ use crate::field::ScalarField;
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
+use crate::pressure::CoupledNonOrth;
 use crate::simple::normalised_residual;
 use rcfd_core::vec3;
-use rcfd_linalg::SolveControl;
+use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, SolveControl};
 use std::sync::Arc;
 
 /// Inputs of one scalar sweep.
@@ -56,6 +57,11 @@ pub struct SweepExtras<'a> {
     /// Options of the explicit non-orthogonal flux of the diffusion term (ADR 0016 D2, ADR 0190 K3); `None` assembles the
     /// plain [`crate::diffusion::laplacian`] as before. They act only where the scheme computes a cell gradient.
     pub gradient: Option<GradientOptions>,
+    /// F-1433 (ADR 1562): treat every coupled (periodic) face as the internal face to the partner cell's image: with a scheme that
+    /// needs a gradient the partner cell is the point of the gradient there, and the face has the scheme's own value and the
+    /// non-orthogonal part of the diffusion ([`CoupledNonOrth`]); with every scheme the partner's value is an unknown of the solve
+    /// and not that of the last sweep. `false`: the central value, no non-orthogonal part, the last sweep's value.
+    pub coupled: bool,
 }
 
 /// One implicit sweep of the transport equation for `field`; returns the normalised residual
@@ -76,8 +82,21 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
     let cells = field.values.clone();
     let bc = field.boundary_coeffs(geom);
     let bvals = field.boundary_values(geom);
-    let grad = inp.scheme.needs_gradient().then(|| least_squares(geom, &cells, &bvals));
-    let mut m = convection(geom, inp.phi, &cells, &bc, inp.scheme, grad.as_deref());
+    let cn = ext
+        .coupled
+        .then(|| CoupledNonOrth::build(geom, |pi| field.bc(pi).is_coupled()));
+    let grad = inp.scheme.needs_gradient().then(|| match &cn {
+        Some(cn) => cn.scalar_gradient(geom, &cells, &bvals),
+        None => least_squares(geom, &cells, &bvals),
+    });
+    let mut m = match (&cn, &grad) {
+        (Some(cn), Some(grad)) => {
+            let mut m = cn.scalar_convection(geom, inp.phi, &cells, &bc, inp.scheme, grad);
+            cn.add_scalar_rhs(&mut m.b, inp.gamma, grad);
+            m
+        }
+        _ => convection(geom, inp.phi, &cells, &bc, inp.scheme, grad.as_deref()),
+    };
     m.add(&laplacian_opt(
         geom,
         inp.gamma,
@@ -114,7 +133,12 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
     let res = normalised_residual(&m, &cells);
     m.relax(inp.relax, &cells);
     let mut x = cells;
-    m.solve(&mut x, inp.solver);
+    let links = cn.map_or_else(Vec::new, |cn| cn.links(geom, inp.phi, inp.gamma));
+    if links.is_empty() {
+        m.solve(&mut x, inp.solver);
+    } else {
+        solve_linked(m, &links, ext.fixed, &mut x, inp.solver);
+    }
     if let Some(fx) = ext.fixed {
         for (v, f) in x.iter_mut().zip(fx) {
             if let Some(val) = f {
@@ -124,6 +148,29 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
     }
     field.values = x;
     res
+}
+
+/// Solve `m` with the partner cells of the coupled faces as unknowns; `x` enters with the values the sweep started from. A link to or
+/// from a fixed cell stays on the right-hand side, where its value is already the right one.
+fn solve_linked(
+    mut m: FvMatrix,
+    links: &[(usize, usize, f64)],
+    fixed: Option<&[Option<f64>]>,
+    x: &mut [f64],
+    ctl: &SolveControl,
+) {
+    let held = |c: usize| fixed.is_some_and(|fx| fx[c].is_some());
+    let csr = m.a.to_csr();
+    let mut t: Vec<(usize, usize, f64)> = (0..csr.n)
+        .flat_map(|r| (csr.row_ptr[r]..csr.row_ptr[r + 1]).map(move |i| (r, i)))
+        .map(|(r, i)| (r, csr.col[i], csr.val[i]))
+        .collect();
+    for &(r, c, a) in links.iter().filter(|l| !held(l.0) && !held(l.1)) {
+        m.b[r] += a * x[c];
+        t.push((r, c, a));
+    }
+    let a = CsrMatrix::from_triplets(csr.n, t);
+    bicgstab(&a, &m.b, x, &Ilu0::new(&a), ctl);
 }
 
 /// Replace the equations of the fixed cells by `phi_c = value`, moving their columns to the right-hand sides.
@@ -236,6 +283,8 @@ pub struct ScalarTransport {
     pub history: History,
     /// Gradient options of the diffusion term, see [`SweepExtras::gradient`] (`None` from [`ScalarTransport::new`]).
     pub gradient: Option<GradientOptions>,
+    /// Periodic faces as internal ones, see [`SweepExtras::coupled`] (`false` from [`ScalarTransport::new`]).
+    pub coupled: bool,
 }
 
 impl ScalarTransport {
@@ -259,6 +308,7 @@ impl ScalarTransport {
             fixed: None,
             history,
             gradient: None,
+            coupled: false,
         }
     }
 
@@ -289,6 +339,7 @@ impl ScalarTransport {
                 sink: self.sink.as_deref(),
                 fixed: self.fixed.as_deref(),
                 gradient: self.gradient,
+                coupled: self.coupled,
                 ..Default::default()
             },
         )
@@ -315,6 +366,7 @@ impl ScalarTransport {
                 sink: self.sink.as_deref(),
                 fixed: self.fixed.as_deref(),
                 gradient: self.gradient,
+                coupled: self.coupled,
                 ..Default::default()
             },
         );

@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1554",
+  "item": "F-1431",
+  "base": "b0adbc8896013734f2f749ef46a6aa0971fa853c",
+  "status": "done",
+  "note": "ADR 1554, 2026-12-26, done: the small 120 mm fan (rom_reference, design point, short duct, radial_equilibrium_outlet, tvd_minmod, 138168 cells, one passage in the rotating frame) run in time from both flows of ADR 1501. Both stand: after 5 flow-through times (16 turns) the filled duct still fills the duct, static rise 23.20 Pa and steady within 0.01 Pa; the jet at the hub is still a jet, 16.75 Pa in the mean, swinging between 16.3 and 17.1 Pa every 3 ms. Half the time step keeps both flows and moves the means by 0.05 and 0.09 Pa (limit 0.33). So the case has no single pressure rise. The size of the jet's swing still depends on the step. The default pressure correctors diverge on this mesh at every step tried; consistent_correctors runs. 31 job hours. The mesh of 460323 cells was not run in time, since the coarser one does not give one flow. One passage only: nothing about a full wheel. No validation, no default changed.",
+  "follow_ups": [
+    {
+      "title": "The small 120 mm fan in time: which of its two flows does it reach by itself?",
+      "deps": [
+        "F-1431"
+      ],
+      "key": "small-fan-flow-reached-by-itself",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run, the cost included. The case of ADR 1554 (138168 cells, one passage, tvd_minmod, consistent correctors, 1e-4 s) is run in time from starts that belong to neither of its two flows: the uniform inflow at full speed, and one in which the speed of the rotor and the flow grow together from a small value over a registered time. Each run ends by the rule of ADR 1554, and it is said which flow stands, by the mean radius of the flow at 90 mm, with its static rise. Then each flow of ADR 1554 is taken through a lower and a higher flow rate and back to the design point, and it is said whether it comes back to the same flow. If all runs end in one flow, the page on fan flow names it as the one that the calculation reaches by itself; if not, it says so. No validation: no measured data of this fan exist."
+    },
+    {
+      "title": "Restart files for runs in time with an outlet that follows the flow",
+      "deps": [
+        "F-1314",
+        "F-1317"
+      ],
+      "key": "transient-restart-with-flow-dependent-outlets",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A piso or pimple run with radial_equilibrium_outlet, vent, total_pressure_inlet or target_mass_flow_outlet, laminar or with k_omega_sst, writes a restart file that holds the lagged state of these boundaries, and a continued run gives the bits of the run that was not cut, on a small case of each. A run in time that starts from the file of a steady run takes the outlet pressure of that file in place of that of the uniform initial field, where the two use the same boundary. If this changes a result that a test records, it is left out and put to the maintainer. Files written before are still read. The case schema and the page on fan flow say what can be restarted."
+    }
+  ]
+}

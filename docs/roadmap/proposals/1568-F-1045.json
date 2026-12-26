@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1568",
+ "item": "F-1045",
+ "base": "5ce4ea45f45e93eb115f31f858cc0daa38699742",
+ "status": "done",
+ "note": "ADR 1568, 2026-12-26, done: cosim::RotorWall is the fluid participant whose wall is on a turning rotor zone (library only, no case key); displacements and loads are in rotor components. The breathing cylinder on a mock spring oscillates at sqrt(k/(m + m_a)) to 1.6e-4 with the zone at rest and 8.3e-5 turning (limit 1e-2), the two 8.0e-5 apart (2e-3); work and energy agree to 1.0e-7 (1e-4); force and moment resultants of the mapped load to 8.1e-13 and 5.0e-13 (1e-12), also on a 3:2 wall and in 3-D; one path in space gives one load to 1.4e-2 (5e-2), and a rotor held at 75 degrees is the rotor at 0 to 2.1e-13 (1e-8). A fold stops the step naming the cell, both participants restored bit for bit. Three mutations caught on Windows and Linux, the two frame faults only where the zone has turned. All rows met in one run without an amendment. The gaps of F-400 and F-401 do not touch the item. Not covered: an elastic solid, a case key, turbulence, sector pairs.",
+ "follow_ups": []
+}

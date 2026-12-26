@@ -142,6 +142,13 @@ pub fn schema() -> Schema {
                 .doc("Give the periodic faces of a sliding sector what the same faces have on the full annulus: the non-orthogonal correction and, on the side seams, the old Rhie-Chow defect (F-1293, ADR 1357; the two opt-ins of ADR 1350). The sector then equals the full annulus to the solvers' tolerance with convection = linear_upwind, quick, central, upwind or blended (with a pitch of 90 degrees also the limited schemes) and, for k_omega_sst, turbulence.periodic_seam.diffusivity = pair; the warning SV304 names the settings with which it does not. Sector pairs with solver.periodic_partner = implicit only. Not with solver.gradient_equations.momentum or pressure, the consistent correctors with non_orthogonal_correctors > 0, time_advance = fractional_step, keep_interface_flux or carry_interface_defect. false = as before"),
         )
         .field(
+            "resting_walls",
+            Schema::list(Schema::string(""))
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("No-slip walls of the rotor block that are at rest in the laboratory frame while the others turn (F-1049, ADR 1571): patches with rotor faces and velocity = fixed 0, surfaces of revolution about the pair's axis, such as the end wall of a housing whose cells turn with a disc. They do not load the motion. On the annulus and sector pairs, with rotor_walls = rotating only. Not with the planar slider or [dynamic_mesh.wall_displacement], nor named in force_patches of the motion. Empty = rotor_walls holds for all"),
+        )
+        .field(
             "pressure",
             Schema::object()
                 .optional()
@@ -395,6 +402,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     out.extend(check_keep_interface_flux(case));
     out.extend(check_carry_interface_defect(case));
     out.extend(check_sector_as_annulus(case, generator == SECTOR_GENERATOR));
+    out.extend(check_resting_walls(case));
     // F-1044, ADR 1294 D1: only the walls of [dynamic_mesh.wall_displacement] deform beside the sliding
     if super::get_b(case, "dynamic_mesh.enabled") && !sliding_deforming::present(case) {
         out.push(refused("dynamic_mesh.enabled", "a dynamic mesh"));
@@ -713,6 +721,81 @@ fn check_carry_interface_defect(case: &Case) -> Vec<Diagnostic> {
         )
     })
     .collect()
+}
+
+/// Path of the list of rotor walls at rest beside turning ones (F-1049, ADR 1571).
+const RESTING_WALLS: &str = "mesh.sliding.resting_walls";
+
+/// `resting_walls` with what it contradicts or does not cover (ADR 1571), each at the key; the registry condition
+/// `sl_resting_walls` says the same but for `force_patches`. The names are checked against the mesh in [`new_sliding`].
+fn check_resting_walls(case: &Case) -> Vec<Diagnostic> {
+    let names = crate::motions::strings(case, RESTING_WALLS);
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let motion = get_s(case, MOTION);
+    let loads = if motion.is_empty() {
+        Vec::new()
+    } else {
+        crate::motions::strings(case, &format!("{}.{motion}.force_patches", crate::motions::MOTIONS))
+    };
+    let list = names.join(", ");
+    let mut out: Vec<Diagnostic> = [
+        (
+            get_s(case, "mesh.sliding.rotor_walls") == "rest",
+            "rotor_walls = \"rest\", which holds every rotor wall at rest",
+        ),
+        (is_planar(case), "the planar slider (mesh.generator = \"box_2d\")"),
+        (
+            sliding_deforming::present(case),
+            "deforming rotor walls ([dynamic_mesh.wall_displacement])",
+        ),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|(_, what)| {
+        at(
+            RESTING_WALLS,
+            format!("resting_walls ({list}) together with {what} is not available (ADR 1571); remove resting_walls or change that setting"),
+        )
+    })
+    .collect();
+    out.extend(names.iter().filter(|n| loads.contains(n)).map(|n| {
+        at(
+            RESTING_WALLS,
+            format!("resting wall '{n}' is in force_patches of the motion '{motion}': a wall at rest does not load it (ADR 1571)"),
+        )
+    }));
+    out
+}
+
+/// The resting walls, taken out of `walls`, the no-slip walls with rotor faces.
+fn take_resting_walls(
+    case: &Case,
+    mesh0: &rcfd_mesh::Mesh,
+    is_rotor_face: &dyn Fn(usize) -> bool,
+    walls: &mut Vec<String>,
+) -> Result<Vec<String>, Vec<Diagnostic>> {
+    let names = crate::motions::strings(case, RESTING_WALLS);
+    let errs: Vec<Diagnostic> = names
+        .iter()
+        .filter(|n| !walls.contains(n))
+        .map(|n| {
+            let why = match mesh0.patch(n) {
+                None => "is not a patch of the mesh",
+                Some(p) if !p.faces().any(is_rotor_face) => {
+                    "holds no rotor faces (a stator wall is at rest without the key)"
+                }
+                Some(_) => "is not a no-slip wall (velocity = \"fixed\" with value 0)",
+            };
+            at(RESTING_WALLS, format!("resting wall '{n}' {why} (ADR 1571)"))
+        })
+        .collect();
+    if !errs.is_empty() {
+        return Err(errs);
+    }
+    walls.retain(|w| !names.contains(w));
+    Ok(names)
 }
 
 /// Path of the key that makes a sliding sector equal the full annulus (F-1293, ADR 1357).
@@ -1409,6 +1492,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     if !errs.is_empty() {
         return Err(errs);
     }
+    let resting = take_resting_walls(case, mesh0, &is_rotor_face, &mut walls)?;
     let omega = if planar {
         get_f(case, &format!("{PLANAR}.slide_velocity"))
     } else {
@@ -1455,6 +1539,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     };
     let (pair, pitch) = pair;
     let mut join = SlidingJoin::new(pair, walls.clone(), at_rest, rho, nu)
+        .with_resting_walls(resting)
         .with_turning_walls(turning_walls)
         .with_shaft_walls(shaft.clone())
         // ADR 1155 D2: set again at the turned face centres in the join's step

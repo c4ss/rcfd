@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1565",
+  "item": "F-1428",
+  "base": "fde8eceacc86ee33ba61ba3531d189d537c2c364",
+  "status": "partial",
+  "note": "ADR 1565, 2026-12-25, partial: solver.residual_norm = balance is the reference norm in which an imbalance below 1e-12 of the balancing terms counts as zero. The five cases at rest that never converged with the wall key converge on the right flow, the rotating sector stops 7.7e-10 from simple at 1e-10 (row T3 of ADR 1560 missed that with scaled), and a flow driven by 1e-6 of the force beside it is not called converged early. The shipped cases stop where they stopped, except the packed bed, two iterations earlier.",
+  "gap": "The acceptance is met. Partial only by the registered rule of ADR 1565: row F3 asks that every shipped case stops where it stopped, and the packed bed stops after 14 iterations instead of 16 with the new norm, its velocity right to 4.5e-9. Open: the maintainer's word on the default of solver.simplec_wall_compensation, with balance as the norm where it acts.",
+  "follow_ups": []
+}

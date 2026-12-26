@@ -15,15 +15,6 @@
     "tools/list": "rcfd-mcp (stdio) MCP tools/list, without --project and with --project <scratch project folder>",
     "help": "<binary> --help of rcfd, rcfd-runner and rcfd-mcp (commands of the COMMANDS block; every --flag under the command whose block names it)"
   },
-  "counts": {
-    "service_method": 69,
-    "mcp_tool": 93,
-    "cli_command": 67,
-    "cli_option": 273,
-    "case_key": 1103,
-    "monitor_format_key": 6,
-    "total": 1611
-  },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
     {"id":"service:cosim.checkpoint","kind":"service_method","source":"service.info"},
@@ -996,6 +987,7 @@
     {"id":"case:mesh.sliding.pressure.conservative_non_orth_flux","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.pressure.turning_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.sliding.radial_inlet.velocity","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.sliding.resting_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.sliding.rotor_walls","kind":"case_key","source":"settings.schema","type":"string","enum":["rotating","rest"]},
     {"id":"case:mesh.sliding.sector_as_annulus","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.source","kind":"case_key","source":"settings.schema","type":"string","enum":["generator","file"]},
@@ -1430,6 +1422,7 @@
     {"id":"case:solver.periodic_gradient","kind":"case_key","source":"settings.schema","type":"string","enum":["face_value","partner_cell"]},
     {"id":"case:solver.periodic_partner","kind":"case_key","source":"settings.schema","type":"string","enum":["lagged","implicit"]},
     {"id":"case:solver.periodic_scheme","kind":"case_key","source":"settings.schema","type":"string","enum":["central","internal"]},
+    {"id":"case:solver.porous_pressure_gradient","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.pressure_abs_tol","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.pressure_interpolation","kind":"case_key","source":"settings.schema","type":"string","enum":["linear","skew_corrected","body_force_weighted"]},
     {"id":"case:solver.pressure_lag_check","kind":"case_key","source":"settings.schema","type":"string","enum":["warn","raise","off"]},
@@ -1441,7 +1434,7 @@
     {"id":"case:solver.pseudo_factor","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.pseudo_mode","kind":"case_key","source":"settings.schema","type":"string","enum":["off","auto","local","physical"]},
     {"id":"case:solver.pseudo_scale_max","kind":"case_key","source":"settings.schema","type":"number"},
-    {"id":"case:solver.residual_norm","kind":"case_key","source":"settings.schema","type":"string","enum":["reference","backward","scaled"]},
+    {"id":"case:solver.residual_norm","kind":"case_key","source":"settings.schema","type":"string","enum":["reference","backward","scaled","balance"]},
     {"id":"case:solver.rhie_chow.step_consistent","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_boundary_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_non_orthogonal_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
@@ -1449,6 +1442,7 @@
     {"id":"case:solver.steady_divergence_guard","kind":"case_key","source":"settings.schema","type":"string","enum":["on","off","residual_growth"]},
     {"id":"case:solver.steps_per_period","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:solver.stop_when","kind":"case_key","source":"settings.schema","type":"string","enum":["any","all"]},
+    {"id":"case:solver.symmetry_coupling","kind":"case_key","source":"settings.schema","type":"string","enum":["lagged","implicit"]},
     {"id":"case:solver.time_advance","kind":"case_key","source":"settings.schema","type":"string","enum":["iterative","fractional_step"]},
     {"id":"case:solver.time_scheme","kind":"case_key","source":"settings.schema","type":"string","enum":["euler","bdf2","bdf2_bounded"]},
     {"id":"case:solver.tolerance_p","kind":"case_key","source":"settings.schema","type":"number"},
