@@ -92,3 +92,15 @@ Done when H1 is met for B and at least three causes and H2 gives a verdict, what
 ## Not covered
 
 The mesh in y, the time step, the domain width (pi/2, one or two streak spacings of the outer flow), the seed, the amplitude and length scale of the inflow, the coupled-face time term of [ADR 1497](1497-f1391-registration-order-on-periodic-faces.md). A cause that moves the friction velocity by less than about 2 percent stays unseen.
+
+## Amendment 1 (2026-12-26, after the five runs and their comparison, before the run of B2)
+
+**Not blind.** The five runs and H2 have been read (comparison run 51977854316). **B1 missed: 0.942 against 1 within 0.02.** By the decision rule the verdict is withheld and the item is partial. This amendment changes neither; it finds out what B1 saw.
+
+**What the stored sums show.** In every run the mean velocity of the cells alternates from one column to the next in x, by about 0.005 around 15.5, more towards the outlet. That is little for the velocity, but `u^2` alternates by 0.13 and more, and B1 took one odd and one even column as its ends. With the mean of two neighbouring columns at each end, a choice made after seeing this, the ratios are 0.988 (B), 0.987 (S), 0.992 (I), 0.991 (L) and 0.992 (M). The solver itself moves momentum with the mean of two cells at a face, in which the alternation cancels.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B2 | A4 | B goes on for 500 steps from its last state (6000). Balance of the cells between the face planes x = 57 and 103 columns, with the solver's own numbers: the momentum `sum phi_f u_f` and the pressure `sum p_f S_f` through the two planes (both with the mean of the two cells of a face) and the change of `sum V u` over the 500 steps, against the sum of the measured wall shear times the area | within 1 percent | first principles: what the discrete equations conserve; left out are the viscous normal stresses and the splitting error of a step | 0.3 percent | 3 | validation |
+
+If B2 holds, the measured wall shear is the force the solver's flow feels, the miss of B1 lies in how B1 was built, and the comparison H2 can be read as it stands. B1 stays missed and the item stays partial. If B2 misses, the comparison stays without a verdict. One run, no repetition.
