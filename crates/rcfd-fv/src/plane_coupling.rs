@@ -47,6 +47,15 @@ impl PlaneCoupling {
         }
     }
 
+    /// [`shift`](Self::shift) of the velocity `H / a_P` that was formed without these terms.
+    pub(crate) fn correct(&self, hby_a: &mut [Vec3], a_p: &[f64], u: &[Vec3], from: &[Vec3]) {
+        for (c, b) in &self.0 {
+            for k in 0..3 {
+                hby_a[*c][k] -= (0..3).map(|j| b[k][j] * (u[*c][j] - from[*c][j])).sum::<f64>() / a_p[*c];
+            }
+        }
+    }
+
     /// Solve the systems `sys` of the components (with their periodic links in the matrices) together with these terms, whose
     /// lagged part in the right-hand sides was formed with `from`. `u` holds the start and takes the solution. Returns the
     /// normalised initial residual.

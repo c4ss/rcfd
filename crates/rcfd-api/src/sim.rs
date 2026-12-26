@@ -2360,7 +2360,6 @@ impl Simulation {
             s.ddt_correction = get_b(case, "solver.ddt_correction");
             // ADR 0074 W1: the key also selects the component-consistent split of the transient kernel (ADR 0069 F3)
             s.component_diagonal = get_s(case, "solver.component_diagonal") == "corrected";
-            s.implicit_symmetry = crate::symmetry_opt::implicit(case); // ADR 1573
             // F-1253, ADR 1318: the momentum half of the key; `TurbState::new` hands over the other (checked in `turb::check`)
             s.rotational_periodic_implicit = turb::implicit_partner(case);
             s.full_viscous_stress = get_s(case, "solver.viscous_stress") == "full";
@@ -2376,6 +2375,7 @@ impl Simulation {
             }
             linear_controls!(s);
             s.time_scheme = solver_time_scheme(case);
+            s.implicit_symmetry = crate::symmetry_opt::implicit(case); // ADR 1573
             // ADR 0156: the adaptive corrector count (validated with the other engines below)
             let adaptive = get_s(case, "solver.corrector_control") == "adaptive";
             if adaptive {

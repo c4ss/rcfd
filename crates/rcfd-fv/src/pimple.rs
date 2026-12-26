@@ -2428,13 +2428,6 @@ impl PimpleSolver {
                 }
                 _ => None,
             };
-            // the periodic faces whose central part goes into the matrix
-            let linked: Vec<bool> = if share != 0.0 {
-                self.linked_faces(!rot.is_empty())
-            } else {
-                Vec::new()
-            };
-            let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
             // F-1249 (ADR 1573, opt-in): the cross terms of oblique planes; then the component solves are deferred too
             let planes = if s.implicit_symmetry {
                 assert!(
@@ -2449,6 +2442,13 @@ impl PimpleSolver {
                 PlaneCoupling::default()
             };
             let planes_now = planes.relaxed(alpha_u);
+            // the periodic faces whose central part goes into the matrix
+            let linked: Vec<bool> = if share != 0.0 {
+                self.linked_faces(!rot.is_empty())
+            } else {
+                Vec::new()
+            };
+            let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
             // F-757 (ADR 0687 amendment 1, opt-in): the translational coupled faces' partner values of the extrapolated field
             let bc_extrapolated: Vec<Vec<crate::bc::FaceCoeffs>> = match extrap {
                 Some(r) if s.periodic_partner_extrapolated && g.coupled_face.iter().any(|&c| c) => {
@@ -2883,7 +2883,6 @@ impl PimpleSolver {
                         if !rot.is_empty() {
                             rot.fix_h(&mut h, k, &self.u.values);
                         }
-                        planes_now.shift(&mut h, k, &self.u.values, &u_iter);
                         for c in 0..n {
                             hby_a[c][k] = if split[c] {
                                 (h[c] + (a_p[c] - diag_k[k][c]) * self.u.values[c][k]) / a_p[c]
@@ -2898,6 +2897,7 @@ impl PimpleSolver {
                         }
                     }
                 }
+                planes_now.correct(&mut hby_a, &a_p, &self.u.values, &u_iter);
                 let hb = boundary_hby_a(&g, &pbc, &ub, &hby_a);
                 let mut phi_hby_a = face_flux(&g, &hby_a, &hb);
                 if s.ddt_correction {
