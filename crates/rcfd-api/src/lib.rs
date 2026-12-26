@@ -1,5 +1,6 @@
 //! Case definitions, simulation sessions and the solver service API.
 
+pub mod aerodamp_case;
 pub mod analysis_setup;
 pub mod bc_cat;
 pub mod built;
@@ -59,6 +60,7 @@ pub mod periodic_pairs;
 mod periodic_scheme_opt;
 pub mod phase_change;
 pub mod point_rules;
+pub mod porous_inlet;
 pub mod postproc;
 pub mod pressure_mode;
 pub mod properties;
@@ -88,6 +90,7 @@ mod sponge_opts;
 pub mod stats;
 pub mod steep_faces;
 pub mod study;
+mod symmetry_opt;
 pub mod timectl;
 pub mod turb;
 pub mod turbulence_range;

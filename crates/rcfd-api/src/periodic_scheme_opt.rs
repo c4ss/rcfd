@@ -8,7 +8,9 @@ use rcfd_fv::FvGeometry;
 
 pub(crate) const KEY: &str = "solver.periodic_scheme";
 
-fn internal(case: &Case) -> bool {
+/// Whether the case sets the key; also what the k-omega SST model (`TurbState::new`), the temperature and every scalar and species
+/// read (F-1433, ADR 1562).
+pub(crate) fn internal(case: &Case) -> bool {
     get_s(case, KEY) == "internal"
 }
 

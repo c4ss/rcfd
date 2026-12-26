@@ -1097,6 +1097,9 @@ advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by 
 [keys."solver.pseudo_control"]
 advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by default."
 
+[keys."solver.porous_pressure_gradient"]
+see = "case-schema.md#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582"
+
 [keys."solver.pseudo_dt"]
 advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by default."
 
@@ -1133,6 +1136,10 @@ advanced = "Fine control of adaptive time stepping; the Courant target alone is 
 
 [keys."solver.stop_when"]
 advanced = "Only matters with the stop conditions of the convergence section."
+
+[keys."solver.symmetry_coupling"]
+see = "case-schema.md#symmetry-planes-at-any-angle-solversymmetry_coupling-f-1249-adr-1573"
+advanced = "Needed only where a symmetry plane or slip wall lies oblique to the axes in a transient run."
 
 [keys."solver.time_advance"]
 advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits most runs."

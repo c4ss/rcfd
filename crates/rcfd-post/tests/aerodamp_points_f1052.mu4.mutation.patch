@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-post --release --target-dir target/mutation --test aerodamp_points_f1052 m2_n1_every_quantity_at_the_harmonic_indices_of_three_blades
+diff --git a/crates/rcfd-post/src/aerodamp_points.rs b/crates/rcfd-post/src/aerodamp_points.rs
+index 3f80cb7bc..6a70f9ca6 100644
+--- a/crates/rcfd-post/src/aerodamp_points.rs
++++ b/crates/rcfd-post/src/aerodamp_points.rs
+@@ -182,7 +182,7 @@ pub fn with_harmonic_index(
+     }
+     Ok((0..shape.len())
+         .map(|p| {
+-            let (sin, cos) = (2.0 * PI * ((k * blade[p]) % n) as f64 / n as f64).sin_cos();
++            let (sin, cos) = (-2.0 * PI * ((k * blade[p]) % n) as f64 / n as f64).sin_cos();
+             let (a, b) = (shape[p], shape_imag.map_or(vec3::ZERO, |s| s[p]));
+             (
+                 vec3::sub(vec3::scale(a, cos), vec3::scale(b, sin)),

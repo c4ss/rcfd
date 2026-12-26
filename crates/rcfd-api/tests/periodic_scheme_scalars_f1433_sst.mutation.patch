@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test periodic_scheme_scalars_f1433 b2_
+--- a/crates/rcfd-api/src/turb.rs
++++ b/crates/rcfd-api/src/turb.rs
+@@ -1054,7 +1054,7 @@
+         }
+ 
+         // F-1433, ADR 1562 D1: the scheme of an internal face for k and omega at periodic faces
+-        if crate::periodic_scheme_opt::internal(case) && is_sst(case) {
++        if false && crate::periodic_scheme_opt::internal(case) && is_sst(case) {
+             model
+                 .set_option("periodic_scheme", "internal")
+                 .map_err(|e| vec![diag(crate::periodic_scheme_opt::KEY, e)])?;

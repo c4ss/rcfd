@@ -23,6 +23,7 @@ use rcfd_core::{Error, Result};
 use rcfd_fv::ddt::History;
 use rcfd_fv::pimple::{PimpleState, StepInfo};
 use rcfd_fv::pressure::divergence;
+use rcfd_fv::FixedValue;
 use rcfd_io::container::{mesh_from_bytes, mesh_to_bytes, Container};
 use rcfd_mesh::Mesh;
 use rcfd_post::remap::{RemapMethod, Remapper};
@@ -69,6 +70,7 @@ const WALL_TERMS: Missing = (
 const DRIVER: Missing = ("the acceleration of solver.bulk_velocity", "zero");
 const PSEUDO: Missing = ("the scale of solver.pseudo_control", "1");
 const JUMP: Missing = ("the relaxed pressure jump of the components", "zero");
+const KINK: Missing = ("the relaxed pressure steps at the edges of a porous zone", "zero");
 const VISCOSITY: Missing = ("the relaxed viscosity", "the viscosity of the flow in the file");
 const CATALOGUE: Missing = (
     "the relaxed values of the bc_kind boundaries",
@@ -327,6 +329,13 @@ impl Simulation {
                 if let Some(c) = &s.pseudo_control {
                     add("pseudo.control".into(), PSEUDO, c.to_f64s(), 2);
                 }
+                let porous = self.sources.as_ref().is_some_and(|x| x.has_porous());
+                if porous && crate::porous_inlet::on(&self.case) {
+                    // no steps before the first iteration
+                    let mut steps = s.jump_state().to_vec();
+                    steps.resize(nf, 0.0);
+                    add("lagged.jump".into(), KINK, steps, nf);
+                }
                 if self.components.as_ref().is_some_and(|c| c.has_jump()) {
                     add("lagged.jump".into(), JUMP, s.jump_state().to_vec(), nf);
                 }
@@ -470,6 +479,7 @@ impl Simulation {
                 _ => {}
             }
         }
+        self.show_boundary_pressure();
         if !file.missing.is_empty() {
             self.landing_warnings.push(json!({
                 "kind": "restart_state_missing",
@@ -479,6 +489,27 @@ impl Simulation {
                     in_words(&file.missing)
                 ),
             }));
+        }
+    }
+
+    /// The boundary pressures of the restored state, which the next iteration would set only once it runs (ADR 1553 D1).
+    fn show_boundary_pressure(&mut self) {
+        // D2: the first sweep of this wall function reads them, and a continued run keeps its bits
+        if self.turb.as_ref().is_some_and(|t| t.model.needs_wall_driving()) {
+            return;
+        }
+        let p = match &mut self.engine {
+            Engine::Steady(s) => {
+                if let Some(cat) = &self.catalogue {
+                    cat.show_restored(&self.geom, &mut s.u, &mut s.p, &s.phi);
+                }
+                &mut s.p
+            }
+            Engine::Transient(s) => &mut s.p,
+            _ => return,
+        };
+        for (patch, pk) in self.components.iter().flat_map(|c| c.held_pressures()) {
+            let _ = p.set_bc(&self.geom, &patch, Box::new(FixedValue::scalar(pk)));
         }
     }
 

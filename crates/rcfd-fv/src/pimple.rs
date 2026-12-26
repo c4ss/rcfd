@@ -25,9 +25,10 @@ use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::{green_gauss, least_squares};
 use crate::lumped::FaceJump;
+use crate::plane_coupling::PlaneCoupling;
 use crate::pressure::{
     apply_body_force_wall_gradient, boundary_hby_a, boundary_values_pbc, corrected_flux, coupled_gamma, divergence,
-    face_interpolate, pressure_bc, solve_pressure, CoupledNonOrth, PressureBc, PressureControls,
+    face_interpolate, pressure_bc, pressure_bc_with, solve_pressure, CoupledNonOrth, PressureBc, PressureControls,
 };
 use crate::simple::{normalised_residual, BodyForce};
 use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
@@ -322,6 +323,17 @@ pub struct PimpleSettings {
     /// pressure equation does, and not only where it is zero to the last bit. The explicit non-orthogonal diffusion of the
     /// normal velocity on the plane is then there whatever the rounding of the face normal (F-1044, ADR 1297). Default off.
     pub rounded_symmetry: bool,
+    /// Symmetry planes and slip walls act in the same way at any angle to the axes (F-1249, ADR 1573): the cross terms of an
+    /// oblique plane, which else come from the last iterate, are implicit in the momentum equation and in the correctors, and the
+    /// plane is closed as an aligned one is. A mesh without an oblique plane gives the same bits. Needs `component_diagonal`; not
+    /// with `per_component_rau`, `rotational_periodic_implicit`, `rhie_chow_step_consistent`, the consistent correctors, the
+    /// fractional step or an immersed solid. Default off.
+    pub implicit_symmetry: bool,
+    /// Faces of prescribed velocity hold the pressure slope `-K u_n` of a momentum sink in their cell (F-1444, ADR 1582). Default
+    /// `false`: slope zero, and the cell beside an inlet into a porous zone is too slow.
+    pub resistance_at_inlets: bool,
+    /// The kink of the pressure at internal faces between two resistances (F-1445, ADR 1588). Default `Off`.
+    pub resistance_at_edges: crate::porous_edge::EdgeRepair,
     /// How the quads swept by the face edges are cut when the mesh of this solver moves (F-1268, ADR 1353). Read by the
     /// techniques [`MovingMesh`](crate::motion_mesh::MovingMesh) and [`SlidingJoin`](crate::motion_mesh::SlidingJoin), by
     /// [`strong_step`](crate::fsi::strong_step) and by the layered step of a case; not by the solver's own steps, which are
@@ -1158,6 +1170,8 @@ struct LagCtx {
     pbc: crate::pressure::PressureBc,
     /// F-550 (ADR 0617 S3): the outer iterations of the step the context was captured in (`n_outer` without the criterion).
     outer: usize,
+    /// ADR 1573: the implicit cross terms of oblique planes, not relaxed.
+    planes: PlaneCoupling,
 }
 
 /// Default Courant number above which a step is declared diverged (ADR 0067).
@@ -1341,6 +1355,9 @@ impl PimpleSettings {
             fractional_body_force: false,
             conservative_non_orth_flux: false,
             rounded_symmetry: false,
+            implicit_symmetry: false,
+            resistance_at_inlets: false,
+            resistance_at_edges: crate::porous_edge::EdgeRepair::Off,
             edge_cut: EdgeCut::ByNumber,
             wall_stress: crate::sixdof::WallStress::OwnerCell,
         }
@@ -2264,7 +2281,7 @@ impl PimpleSolver {
                 }
             };
             let body: Option<&BodyForce> = body_cow.as_deref();
-            let mut pbc = pressure_bc(&g, &self.u, &self.p);
+            let mut pbc = pressure_bc_with(&g, &self.u, &self.p, s.implicit_symmetry);
             if let Some(bf) = body {
                 // fixed-flux pressure condition: where the normal velocity is prescribed the pressure gradient balances
                 // the body force (as in the steady solver)
@@ -2274,6 +2291,11 @@ impl PimpleSolver {
                 a.apply_wall_gradients(&mut pbc, &g.dn);
             }
             let ub = self.u.boundary_values(&g);
+            let slopes = match &self.sink {
+                Some(k) if s.resistance_at_inlets => crate::pressure::resistance_slopes(&g, k, &ub, None, &pbc),
+                _ => Vec::new(),
+            };
+            crate::pressure::add_slopes(&g, &slopes, &mut pbc);
             let bvals_p = boundary_values_pbc(&g, &pbc, &self.p.values);
             let mut grad_p = green_gauss(&g, &self.p.values, &bvals_p, 0);
             if let Some(j) = &self.face_jump {
@@ -2282,6 +2304,11 @@ impl PimpleSolver {
                 for (a, b) in grad_p.iter_mut().zip(&fix) {
                     *a = vec3::add(*a, *b);
                 }
+            }
+            let edge_pressure = (self.sink.clone()).filter(|_| s.resistance_at_edges.face_pressure());
+            if let Some(k) = &edge_pressure {
+                let steps = crate::porous_edge::face_pressure_steps(&g, k, &self.phi);
+                crate::porous_edge::add_to_gradient(&g, &steps, &mut grad_p);
             }
 
             // ---- momentum predictor -----------------------------------------
@@ -2418,6 +2445,20 @@ impl PimpleSolver {
                 }
                 _ => None,
             };
+            // F-1249 (ADR 1573, opt-in): the cross terms of oblique planes; then the component solves are deferred too
+            let planes = if s.implicit_symmetry {
+                assert!(
+                    s.component_diagonal
+                        && !(s.per_component_rau || s.rotational_periodic_implicit || s.rhie_chow_step_consistent || cf.enabled)
+                        && self.immersed.is_none(),
+                    "implicit_symmetry: needs component_diagonal, and none of per_component_rau, rotational_periodic_implicit, \
+                     rhie_chow_step_consistent, the consistent correctors and an immersed solid (ADR 1573)"
+                );
+                PlaneCoupling::build(&g, &self.u, &gamma_nu)
+            } else {
+                PlaneCoupling::default()
+            };
+            let planes_now = planes.relaxed(alpha_u);
             // the periodic faces whose central part goes into the matrix
             let linked: Vec<bool> = if share != 0.0 {
                 self.linked_faces(!rot.is_empty())
@@ -2666,7 +2707,7 @@ impl PimpleSolver {
                     }
                 });
                 std::mem::swap(&mut m.b, &mut b);
-                if rot.is_empty() {
+                if rot.is_empty() && planes.is_empty() {
                     let mut x = cells;
                     if let Some(r) = lk.solve(&m, &mut x, &s.momentum_solver, outer == 0) {
                         res_u = res_u.max(r);
@@ -2700,6 +2741,13 @@ impl PimpleSolver {
                             self.u.values[c][k] = x[bk * n + c];
                         }
                     }
+                }
+            }
+            if !planes.is_empty() {
+                let sys = [0, 1, 2].map(|k| deferred[k].as_ref().map(|m| (links[k].csr(m), m.b.clone())));
+                let r = planes_now.solve(&sys, &u_iter, &mut self.u.values, &s.momentum_solver);
+                if outer == 0 {
+                    res_u = res_u.max(r);
                 }
             }
             if let Some((c, v)) = self.bad_velocity() {
@@ -2748,6 +2796,7 @@ impl PimpleSolver {
                     links: links.clone(),
                     pbc: pbc.clone(),
                     outer: outer + 1,
+                    planes: planes.clone(),
                 });
             }
             if let (Some(c), Some(reason), true) = (&cc, cc_reason, last) {
@@ -2757,6 +2806,7 @@ impl PimpleSolver {
                     links: links.clone(),
                     pbc: pbc.clone(),
                     outer: outer + 1,
+                    planes: planes.clone(),
                 };
                 let n_hi = c.max_correctors.max(n_lo);
                 // ADR 0162 D3: no step-down check when the step has grown
@@ -2864,6 +2914,7 @@ impl PimpleSolver {
                         }
                     }
                 }
+                planes_now.correct(&mut hby_a, &a_p, &self.u.values, &u_iter);
                 let hb = boundary_hby_a(&g, &pbc, &ub, &hby_a);
                 let mut phi_hby_a = face_flux(&g, &hby_a, &hb);
                 if s.ddt_correction {
@@ -2912,6 +2963,7 @@ impl PimpleSolver {
                     // the face coefficient of the pressure equation (ADR 0214 F0: interp(rAtU) with the consistent correctors)
                     a.add_wall_flux(&g, &pbc, gamma_t.as_deref().unwrap_or(&gamma_p), &mut phi_hby_a);
                 }
+                crate::pressure::hold_flux(&g, &slopes, gamma_t.as_deref().unwrap_or(&gamma_p), &mut phi_hby_a);
                 // ADR 0258 X1: the fixed-pressure boundary part of the non-orthogonal compensation, for the pressure equation only
                 let mut eq_only: Vec<(usize, f64)> = Vec::new();
                 if let Some(rt) = &r_t {
@@ -2945,6 +2997,13 @@ impl PimpleSolver {
                     Some(t) => t.clone(),
                     None => gamma_p.clone(),
                 };
+                if let Some(k) = self.sink.as_ref().filter(|_| s.resistance_at_edges.flux()) {
+                    let r = |c: usize, f: usize| match &own {
+                        None => r_au[c],
+                        Some(o) => crate::own_rau::along(&o[c], g.normal(f)),
+                    };
+                    crate::porous_edge::correct_flux(&g, k, r, &mut phi_hby_a, &mut gamma_j);
+                }
                 if let Some(j) = &self.face_jump {
                     for f in 0..n_int {
                         if g.empty[f] || (j.rise[f] == 0.0 && j.resist[f] == 0.0) {
@@ -3158,6 +3217,10 @@ impl PimpleSolver {
                     for (a, b) in grad_new.iter_mut().zip(&fix) {
                         *a = vec3::add(*a, *b);
                     }
+                }
+                if let Some(k) = &edge_pressure {
+                    let steps = crate::porous_edge::face_pressure_steps(&g, k, &self.phi);
+                    crate::porous_edge::add_to_gradient(&g, &steps, &mut grad_new);
                 }
                 each_entry(&mut self.u.values, |c, u| {
                     // the coefficient of the new pressure gradient (ADR 0214 F0: rAtU with the consistent correctors)
@@ -3410,6 +3473,11 @@ impl PimpleSolver {
             // ADR 0214 F0: the off-diagonal magnitudes of the consistent correctors (empty when the option is off)
             let mut h1 = if cf.enabled { vec![0.0; n] } else { Vec::new() };
             let mut diag_k: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+            // ADR 1573: the cross terms of oblique planes as in the step; the matrices get the lagged part the step's have
+            let planes_now = ctx.planes.relaxed(alpha_u);
+            let from = if ctx.planes.is_empty() { Vec::new() } else { u.clone() };
+            let rest = vec![[0.0; 3]; from.len()];
+            let mut deferred = [None, None, None];
             for k in 0..3 {
                 let Some(m0) = &ctx.mats[k] else {
                     continue;
@@ -3421,14 +3489,21 @@ impl PimpleSolver {
                 if alpha_u < 1.0 {
                     ctx.links[k].relax(&mut m, alpha_u, &uk);
                 }
+                ctx.planes.shift(&mut m.b, k, &from, &rest);
                 let mut sys = m.clone();
                 for c in 0..n {
                     sys.b[c] -= vol[c] * grad[c][k];
                 }
-                let mut x = vec![0.0; n];
-                ctx.links[k].solve(&sys, &mut x, &s.momentum_solver, false);
+                if ctx.planes.is_empty() {
+                    let mut x = vec![0.0; n];
+                    ctx.links[k].solve(&sys, &mut x, &s.momentum_solver, false);
+                    for c in 0..n {
+                        u[c][k] = x[c];
+                    }
+                } else {
+                    deferred[k] = Some((ctx.links[k].csr(&sys), sys.b));
+                }
                 for c in 0..n {
-                    u[c][k] = x[c];
                     a_p[c] += m.a.diag[c];
                 }
                 if cf.enabled {
@@ -3436,6 +3511,10 @@ impl PimpleSolver {
                 }
                 diag_k[k] = copied(&m.a.diag);
                 used[k] = Some(m);
+            }
+            if !ctx.planes.is_empty() {
+                u = rest.clone();
+                planes_now.solve(&deferred, &from, &mut u, &s.momentum_solver);
             }
             for a in a_p.iter_mut() {
                 *a /= n_active;
@@ -3458,7 +3537,8 @@ impl PimpleSolver {
                 for k in 0..3 {
                     if let Some(m) = &used[k] {
                         let cells: Vec<f64> = u.iter().map(|v| v[k]).collect();
-                        let h = ctx.links[k].h_operator(m, &cells);
+                        let mut h = ctx.links[k].h_operator(m, &cells);
+                        planes_now.shift(&mut h, k, &u, &from);
                         for c in 0..n {
                             hby_a[c][k] = if split[c] {
                                 (h[c] + (a_p[c] - diag_k[k][c]) * u[c][k]) / a_p[c]

@@ -34,3 +34,5 @@ path = "src/main.rs"
 # mesh type. Workspace crates, not new ones.
 rcfd-fv.workspace = true
 rcfd-mesh.workspace = true
+# ADR 1564 (F-1083): the solid mesh type. A workspace crate, not a new one.
+rcfd-fem.workspace = true

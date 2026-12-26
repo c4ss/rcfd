@@ -161,15 +161,19 @@ impl Place {
             for retake in 0..=3 {
                 let before = tree(&self.root);
                 let at = *first * (k as f64 + 0.5) / PLACES as f64;
-                let (id, _, t0) = self.send(case);
-                std::thread::sleep(Duration::from_secs_f64(at).saturating_sub(t0.elapsed()));
+                let (id, out, t0) = self.send(case);
+                while !out.exists() && t0.elapsed().as_secs_f64() < at {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                let wrote = out.exists().then(|| t0.elapsed());
                 self.s.cancel(&id);
                 let after = json!(format!("after {}", self.n));
                 self.s.send(&after, "ping", json!({}));
                 self.s.answer(&after, LONG).expect("the next request is answered");
                 if let Some((end, _)) = self.s.answer(&id, Duration::ZERO) {
-                    // the load has fallen or the write had begun: its time is the new one
-                    *first = first.min(end.duration_since(t0).as_secs_f64());
+                    // the load has fallen: the time to the first write is the new one, not that of the answer (ADR 1416)
+                    let time = wrote.unwrap_or(end.duration_since(t0));
+                    *first = first.min(time.as_secs_f64());
                     println!("  {case} {k}: answered; retake {retake} with {first:.2} s");
                     continue;
                 }

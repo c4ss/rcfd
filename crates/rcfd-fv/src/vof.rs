@@ -2358,7 +2358,7 @@ impl VofSolver {
 
 /// The off-diagonal part of the momentum block of every cell from its symmetry and slip faces, `sum_f mu |S| / d_n kappa n n^T`
 /// (ADR 1529). `kappa`, the factor of the tangential velocity, is half the trace of the value coefficients `kappa (I - n n^T)`.
-fn plane_cross(geom: &FvGeometry, u: &VectorField, mu_f: &[f64]) -> Vec<[[f64; 3]; 3]> {
+pub(crate) fn plane_cross(geom: &FvGeometry, u: &VectorField, mu_f: &[f64]) -> Vec<[[f64; 3]; 3]> {
     let mesh = &geom.mesh;
     let coeffs = [0, 1, 2].map(|k| u.boundary_coeffs(geom, k));
     let mut out = vec![[[0.0; 3]; 3]; geom.n_cells()];

@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test cosim_rotor_wall_f1045 m_resultants_and_wall_points_while_the_zone_turns
+diff --git a/crates/rcfd-fv/src/cosim/rotor_wall.rs b/crates/rcfd-fv/src/cosim/rotor_wall.rs
+index d41f0c4bc..47afcbd8a 100644
+--- a/crates/rcfd-fv/src/cosim/rotor_wall.rs
++++ b/crates/rcfd-fv/src/cosim/rotor_wall.rs
+@@ -156,7 +156,8 @@ impl Fluid for RotorWall {
+         let mut load = patch_face_forces(&s.geom, &s.u, &s.p, rho, nu, self.join.deforming(), gradient)?;
+         let back = rotation_matrix(self.join.reference().axis(), -self.angle());
+         for f in &mut load {
+-            *f = mat_vec(&back, *f);
++            // the turn into the rotor frame is left out
++            let _ = mat_vec(&back, *f);
+         }
+         Ok(load)
+     }

@@ -27,6 +27,7 @@ pub mod migrate;
 mod migrate_text;
 mod refined;
 mod registry;
+mod rotor_blade;
 mod rotor_head;
 mod solid;
 pub mod variant;
@@ -204,6 +205,7 @@ fn family_names() -> String {
         .chain(solid::names())
         .chain(fan::names())
         .chain(rotor_head::names())
+        .chain(rotor_blade::names())
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -569,8 +571,14 @@ impl Workspace {
                 ))
             }
         };
-        if let Some(f) = solid::family(fam) {
-            return self.build_solid(f, params, reason, (&mesh_rel, &recipe_rel, &mesh_path, &recipe_path));
+        let solid = match solid::family(fam) {
+            Some(f) => Some(solid::build(f, params)),
+            None if rotor_blade::is_family(fam) => Some(rotor_blade::build(params)),
+            None => None,
+        };
+        if let Some(built) = solid {
+            let built = built.map_err(|l| refused("refused", l))?;
+            return self.build_solid(&built, reason, (&mesh_rel, &recipe_rel, &mesh_path, &recipe_path));
         }
         self.within_limit("build_mesh", cells_of(fam, params))?;
         let built = match registry::family(fam) {
@@ -747,6 +755,9 @@ impl Workspace {
         let (fam, values) =
             recorded(&recipe).map_err(|r| refused("verify", vec![(format!("{recipe_rel}#{}", r.0), r.1)]))?;
         if let Some(rebuilt) = solid::rebuilt(&fam, &values, &recipe)? {
+            return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
+        }
+        if let Some(rebuilt) = rotor_blade::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
         self.within_limit("build_mesh: verify", cells_of(&fam, &values))?;

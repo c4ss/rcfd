@@ -51,6 +51,8 @@ pub struct EnergySolver {
     /// Gradient options of the diffusion term (ADR 0190 K3), see [`SweepExtras::gradient`]; `None` from
     /// [`EnergySolver::new`] assembles the plain Laplacian.
     pub gradient: Option<crate::diffusion::GradientOptions>,
+    /// Periodic faces as internal ones, see [`SweepExtras::coupled`]; `false` from [`EnergySolver::new`].
+    pub coupled: bool,
 }
 
 impl EnergySolver {
@@ -75,6 +77,7 @@ impl EnergySolver {
             fixed: None,
             ddt_weight: None,
             gradient: None,
+            coupled: false,
         }
     }
 
@@ -104,6 +107,7 @@ impl EnergySolver {
                 fixed: self.fixed.as_deref(),
                 ddt_weight: self.ddt_weight.as_deref(),
                 gradient: self.gradient,
+                coupled: self.coupled,
             },
         )
     }
@@ -134,6 +138,7 @@ impl EnergySolver {
                 fixed: self.fixed.as_deref(),
                 ddt_weight: self.ddt_weight.as_deref(),
                 gradient: self.gradient,
+                coupled: self.coupled,
             },
         );
         self.history.push(self.t.values.clone(), dt);
