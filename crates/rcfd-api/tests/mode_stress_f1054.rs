@@ -247,7 +247,7 @@ fn e1_the_energy_of_the_mode() {
     let formulation = |f: &str| format!("[properties.p]\nelement_set = \"all\"\nformulation = \"{f}\"\n\n");
     let rotating = format!("[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, {SPEED:?}]\nmodes = 4\n\n");
     let spring = "[supports.s]\nset = \"xmax\"\ncomponent = \"y\"\nstiffness = 1.0e7\n\n";
-    let hex20 = "[mesh_map]\nkind = \"rotate_z\"\nhex20 = true\n\n";
+    let hex20 = "[mesh_map]\nkind = \"rotate_z\"\nangle = 0.0\nhex20 = true\n\n";
     let hex8 = a_box("hex8");
     let cases = [
         ("Hex8", format!("{hex8}{modal}"), None),
@@ -298,7 +298,7 @@ fn s1_the_root_stress_of_a_slender_beam() {
     let mut c = Checks(Vec::new());
     let (l, h, d, e) = (0.4, 0.01, 1e-3, 2e11);
     let text = format!(
-        "[mesh]\nelement = \"hex8\"\nlengths = [0.4, 0.02, 0.01]\ndivisions = [40, 2, 2]\n\n[mesh_map]\nkind = \"rotate_z\"\n\
+        "[mesh]\nelement = \"hex8\"\nlengths = [0.4, 0.02, 0.01]\ndivisions = [40, 2, 2]\n\n[mesh_map]\nkind = \"rotate_z\"\nangle = 0.0\n\
          hex20 = true\n\n[materials.steel]\nyoungs_modulus = 2.0e11\npoisson_ratio = 0.0\ndensity = 7850.0\n\n{CLAMP}\
          [analysis]\ntype = \"modal\"\nmodes = 2\ntolerance = 1e-12\nresidual_test = \"backward\"\n\n{}",
         asked(1, TIP)
@@ -892,7 +892,7 @@ fn x1_the_refusals() {
     // after the solution: a loss of stiffness, a mode that grows; and the entry that writes no file
     let dir = scratch("x1");
     let file = dir.join("case.toml");
-    let lost = bar("[0.0, 9000.0]") + "\n" + &asked(1, &format!("speed = 9000.0\n{TIP}"));
+    let lost = bar("[0.0, 9000.0]") + "stress_stiffening = false\n\n" + &asked(1, &format!("speed = 9000.0\n{TIP}"));
     std::fs::write(&file, lost).unwrap();
     let d = run_solid_case_any(&file, None).err().unwrap_or_default();
     let ok = d.len() == 1 && d[0].path == "mode_stress.speed" && !dir.join("mode_stress.vtu").exists();

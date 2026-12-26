@@ -99,3 +99,7 @@ None.
 ## Amendment 1 (2026-12-26, before a run of what it adds)
 
 Found while reading the finished code: the files of a run are written one after the other, so a `mode_stress.vtu` with the name of `output.vtu`, `output.report`, `rotating.table` or `mass_properties.file` would replace that file without a word. X1 gets two more refusals, at `mode_stress.vtu`: the name of the result and the name of the Campbell table. No limit changes.
+
+## Amendment 2 (2026-12-26, after the first hosted run, 51905540763)
+
+Two case files of the new tests were wrong; the code and every limit stay. (1) The Hex20 cases of E1 and S1 left out `mesh_map.angle`, a required key, so the case was refused before a solve: E1 stopped after its Tet10 rows, and S1, S2 and E2 gave no number. They get `angle = 0.0`. MU3 therefore counted as caught in that run only because E1 failed anyway; it is judged again. (2) The refusal at a loss of stiffness used the radial bar with stress stiffening, which loses none at 9000 rad/s, so the run rightly went through. It gets `stress_stiffening = false`, where the loss is at `(pi/2) sqrt(E/rho)/L` = 7929 rad/s. The rows of E1 already measured, and all others, were met in that run.
