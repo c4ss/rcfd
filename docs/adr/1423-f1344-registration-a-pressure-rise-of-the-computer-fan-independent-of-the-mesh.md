@@ -299,3 +299,17 @@ The last value is an estimate; the agent has no counter.
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 4 (2026-12-24): where the false torque of step 3 comes from, read afterwards, not a registered row
+
+The balance torque is higher than the wall torque in every run; the difference is swirl that no wall supplies (row B1). The harness splits it into the pressure, the Coriolis source and a remainder, which is mostly the convection scheme (the budget of [ADR 1381](1381-f1312-registration-first-flow-of-the-computer-fan.md)). All in 1e-5 N m:
+
+| Run | Refined | False torque | Pressure | Coriolis | Remainder |
+|---|---|---|---|---|---|
+| N2 | | 18.8 | -0.2 | 9.0 | 10.0 |
+| NX | along the flow | 15.8 | -0.2 | 5.9 | 10.1 |
+| NY | across the passage | 16.1 | 0.3 | 8.0 | 7.8 |
+| NZ | along the span | 18.7 | -0.5 | 9.5 | 9.7 |
+| N3 | everything | 14.1 | -0.1 | 6.8 | 7.4 |
+
+Cells along the flow lower the Coriolis part, cells across the passage the remainder. This was seen after the runs, has no limit and changes no verdict. The false torque is not why G1 is missed: it falls from 2.07 to 0.71 % over N1 to N4 while the wall torque climbs by 1.6 % in each of the last two steps.

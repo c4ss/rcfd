@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_process_report_adr1550.py
+diff --git a/scripts/process_report.py b/scripts/process_report.py
+index d3d4b38c0..7470f8135 100644
+--- a/scripts/process_report.py
++++ b/scripts/process_report.py
+@@ -380,7 +380,7 @@ def index_drift(old, new):
+     have = {r[0] for r in rows}
+     missing = [n for n in dict.fromkeys(re.match(r"\[(\d+)\]", k).group(1) for k in fact if k not in have)]
+     named = f": {', '.join(missing[:12])}{' and more' if len(missing) > 12 else ''}" if missing else ""
+-    return wrong, [f"{INDEX} is behind, which the next roadmap step corrects (ADR 1550); records without a row: {len(missing)}{named}"]
++    return wrong + missing, [f"{INDEX} is behind, which the next roadmap step corrects (ADR 1550); records without a row: {len(missing)}{named}"]
+ 
+ 
+ def sec_b(root, adrs):

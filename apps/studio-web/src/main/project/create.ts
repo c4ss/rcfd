@@ -20,6 +20,12 @@ export const initArgv = (folder: string): string[] => ['project', 'init', folder
 
 /** Runs `<rcfd> project init <folder>` and resolves with its answer (never rejects). */
 export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000): Promise<InitResult> {
+  return projectCli(rcfd, initArgv(folder), timeoutMs);
+}
+
+/** Runs one `rcfd project <command>` that prints a JSON object, and resolves with it or the engine's words (never rejects). */
+export function projectCli(rcfd: string, argv: readonly string[], timeoutMs = 20_000): Promise<InitResult> {
+  const what = `rcfd ${argv.slice(0, 2).join(' ')}`;
   if (!existsSync(rcfd)) {
     return Promise.resolve({ ok: false, message: `there is no ${RCFD_EXE} beside the engine's project server (${rcfd}); build it with cargo build --release -p rcfd-cli` });
   }
@@ -33,7 +39,7 @@ export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000)
       clearTimeout(timer);
       resolve(r);
     };
-    const child = spawn(rcfd, initArgv(folder), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(rcfd, [...argv], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     child.stdout!.on('data', (d: Buffer) => {
       out = (out + d.toString('utf8')).slice(-65_536);
     });
@@ -43,7 +49,7 @@ export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000)
     child.once('error', (e) => finish({ ok: false, message: `${rcfd} could not be started (${e.message}); build it with cargo build --release -p rcfd-cli` }));
     child.once('close', (code) => {
       if (code !== 0) {
-        finish({ ok: false, message: err.trim().split(/\r?\n/).slice(-4).join(' ') || `rcfd project init ended with exit code ${code}` });
+        finish({ ok: false, message: err.trim().split(/\r?\n/).slice(-4).join(' ') || `${what} ended with exit code ${code}` });
         return;
       }
       try {
@@ -51,15 +57,15 @@ export function initProjectCli(rcfd: string, folder: string, timeoutMs = 20_000)
         finish(
           v !== null && typeof v === 'object' && !Array.isArray(v)
             ? { ok: true, result: v as Record<string, unknown> }
-            : { ok: false, message: 'rcfd project init printed no result object' },
+            : { ok: false, message: `${what} printed no result object` },
         );
       } catch {
-        finish({ ok: false, message: 'rcfd project init printed no JSON result' });
+        finish({ ok: false, message: `${what} printed no JSON result` });
       }
     });
     const timer = setTimeout(() => {
       child.kill();
-      finish({ ok: false, message: `rcfd project init did not end within ${timeoutMs / 1000} s` });
+      finish({ ok: false, message: `${what} did not end within ${timeoutMs / 1000} s` });
     }, timeoutMs);
   });
 }

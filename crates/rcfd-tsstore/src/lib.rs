@@ -26,6 +26,7 @@ use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -41,6 +42,12 @@ pub const TIME_UNIT: &str = "s";
 pub const LENGTH_UNIT: &str = "m";
 /// Name of the advisory JSON index written next to it by [`Writer::finish`].
 pub const INDEX_FILE: &str = "index.json";
+/// The unit a store records for a field whose unit its writer did not say.
+pub const UNKNOWN_UNIT: &str = "unknown";
+/// Name of the file in a run's output folder with the units its engine knows of the fields it stored (ADR 1561). It is
+/// not in the store, whose bytes stay as they are; [`Reader::known_fields`] reads it.
+pub const UNITS_FILE: &str = "field-units.json";
+const UNITS_FORMAT: &str = "rcfd-field-units";
 /// File magic.
 pub const MAGIC: [u8; 8] = *b"RCFDTSS\0";
 /// Format version written by this build (files with a larger version are refused).
@@ -635,6 +642,7 @@ impl Writer {
                 time,
                 fields: Vec::new(),
             },
+            first: None,
         })
     }
 
@@ -690,10 +698,40 @@ fn write_index(dir: &Path, m: &MeshPrefix, snaps: &[SnapInfo]) -> Result<()> {
     Ok(())
 }
 
+/// What [`UNITS_FILE`] holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct KnownUnits {
+    format: String,
+    version: u32,
+    /// The store these units belong to: the checksum of its first block of values.
+    store: String,
+    /// The first step they are true from.
+    from_step: u64,
+    units: BTreeMap<String, String>,
+}
+
+impl KnownUnits {
+    /// The file at `path`, if it reads and belongs to the store with this mark.
+    fn of(path: &Path, mark: u64) -> Option<Self> {
+        let k: Self = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+        (k.format == UNITS_FORMAT && k.version == 1 && k.store == format!("{mark:016x}")).then_some(k)
+    }
+}
+
+/// The mark of a store: the checksum of the first block of values of its first snapshot, whose directory is `d`.
+fn mark_of(f: &mut File, d: &SnapDir) -> Option<u64> {
+    let at = *d.fields.first()?.blocks.first()?;
+    let mut h = [0u8; FRAME_HEAD_LEN as usize];
+    read_at(f, at, &mut h).ok()?;
+    (h[..4] == K_DATA && fnv64(&h[..20]) == le64(&h[20..])).then(|| le64(&h[12..]))
+}
+
 /// One snapshot being written; nothing is visible to readers until [`SnapshotWriter::commit`].
 pub struct SnapshotWriter<'a> {
     w: &'a mut Writer,
     dir: SnapDir,
+    /// The checksum of its first block of values.
+    first: Option<u64>,
 }
 
 impl SnapshotWriter<'_> {
@@ -731,7 +769,9 @@ impl SnapshotWriter<'_> {
         let (bv, codec) = (self.w.opts.block_values, self.w.opts.codec);
         let mut blocks = Vec::with_capacity(values.len().div_ceil(bv));
         for chunk in values.chunks(bv) {
-            blocks.push(self.w.put_frame(K_DATA, &encode(chunk, precision, codec))?);
+            let b = encode(chunk, precision, codec);
+            self.first.get_or_insert_with(|| fnv64(&b));
+            blocks.push(self.w.put_frame(K_DATA, &b)?);
         }
         self.dir.fields.push(FieldInfo {
             name: name.into(),
@@ -749,6 +789,42 @@ impl SnapshotWriter<'_> {
     /// Hand the blocks written so far to the operating system (they stay invisible until the commit).
     pub fn flush(&mut self) -> Result<()> {
         self.w.flush()
+    }
+
+    /// Say in the run's output folder which units the engine knows, by field, from this snapshot on (ADR 1561 D2, D4):
+    /// call it before the commit of the first snapshot a writer adds. A store that is continued keeps what both parts
+    /// say alike, and units it did not have count from here.
+    pub fn say_units(&self, output: &Path, units: &BTreeMap<String, String>) -> Result<()> {
+        let path = output.join(UNITS_FILE);
+        let (mark, old) = match self.w.snaps.is_empty() {
+            true => (self.first, None),
+            false => {
+                let mark = Reader::open(&self.w.dir)?.mark();
+                (mark, mark.and_then(|m| KnownUnits::of(&path, m)))
+            }
+        };
+        let Some(mark) = mark else {
+            return bad("the store has no values yet, so nothing says whose units these are");
+        };
+        let mut k = KnownUnits {
+            format: UNITS_FORMAT.into(),
+            version: 1,
+            store: format!("{mark:016x}"),
+            from_step: self.dir.step,
+            units: units.clone(),
+        };
+        if let Some(old) = old {
+            k.units.retain(|n, u| old.units.get(n) == Some(u));
+            k.from_step = old.from_step;
+            if k == old {
+                return Ok(());
+            }
+        }
+        std::fs::create_dir_all(output)?;
+        let tmp = output.join(format!("{UNITS_FILE}.tmp"));
+        std::fs::write(&tmp, serde_json::to_vec(&k).expect("units serializable"))?;
+        std::fs::rename(&tmp, &path)?;
+        Ok(())
     }
 
     /// Make the snapshot visible (writes its directory frame and flushes).
@@ -805,6 +881,7 @@ pub struct Sample {
 
 /// Random-access reader (seek-based; holds no field data between calls).
 pub struct Reader {
+    dir: PathBuf,
     file: File,
     len: u64,
     mesh: MeshPrefix,
@@ -839,6 +916,7 @@ impl Reader {
             }
         };
         Ok(Reader {
+            dir: dir.to_path_buf(),
             file,
             len,
             mesh,
@@ -936,6 +1014,36 @@ impl Reader {
     /// Fields of snapshot `i`.
     pub fn fields(&mut self, i: usize) -> Result<Vec<FieldInfo>> {
         Ok(self.dir(i)?.fields)
+    }
+
+    /// As [`Reader::fields`], with the unit that the run's engine said beside the store where the store itself says
+    /// [`UNKNOWN_UNIT`] (ADR 1561 D3). Units of another store, or of later steps, are not taken.
+    pub fn known_fields(&mut self, i: usize) -> Result<Vec<FieldInfo>> {
+        let mut all = self.fields(i)?;
+        if all.iter().all(|f| f.unit != UNKNOWN_UNIT) {
+            return Ok(all);
+        }
+        let Some(mark) = self.mark() else {
+            return Ok(all);
+        };
+        let above = self.dir.parent().unwrap_or(Path::new(""));
+        let known = [above.join(UNITS_FILE), above.join("output").join(UNITS_FILE)]
+            .iter()
+            .find_map(|p| KnownUnits::of(p, mark));
+        if let Some(k) = known.filter(|k| self.snaps[i].step >= k.from_step) {
+            for f in all.iter_mut().filter(|f| f.unit == UNKNOWN_UNIT) {
+                if let Some(u) = k.units.get(&f.name) {
+                    f.unit.clone_from(u);
+                }
+            }
+        }
+        Ok(all)
+    }
+
+    /// What tells this store from another: [`mark_of`] its first snapshot.
+    fn mark(&mut self) -> Option<u64> {
+        let d = self.dir(0).ok()?;
+        mark_of(&mut self.file, &d)
     }
 
     fn info(&mut self, i: usize, name: &str) -> Result<FieldInfo> {
@@ -1109,6 +1217,7 @@ pub fn retain_every(src: &Path, dst: &Path, k: usize) -> Result<Vec<SnapInfo>> {
         }
         let s = w.snapshot(d.step, d.time)?;
         SnapshotWriter {
+            first: None,
             w: s.w,
             dir: SnapDir {
                 step: d.step,

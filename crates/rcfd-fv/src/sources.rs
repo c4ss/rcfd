@@ -169,7 +169,7 @@ impl MrfZone {
 
     /// With `cyclic_seams`: every cyclic boundary face whose owner and whose partner face's owner are in the zone, with that
     /// partner face.
-    fn seam_pairs(&self, geom: &FvGeometry, zone: &[bool]) -> Vec<(usize, usize)> {
+    pub(crate) fn seam_pairs(&self, geom: &FvGeometry, zone: &[bool]) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
         if !self.cyclic_seams {
             return out;

@@ -884,6 +884,9 @@ see = "case-schema.md#rheology-viscosity-laws-f-110"
 [keys."scalars"]
 see = "case-schema.md#scalars-species-and-properties-f-053"
 
+[keys."solid"]
+see = "case-schema.md#a-flow-case-coupled-with-a-solid-case-solid-f-404-adr-0307"
+
 [keys."solver"]
 label = "Solver"
 help = "How the equations are solved, and when the run stops."
@@ -1067,6 +1070,10 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 see = "case-schema.md#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318"
 advanced = "A variant of the transient loop; needed on a sector with few outer iterations or a light solved rotor."
 
+[keys."solver.periodic_scheme"]
+see = "case-schema.md#scheme-on-periodic-faces-solverperiodic_scheme-f-1411-adr-1544"
+advanced = "Only for a time-dependent run with periodic faces; the default keeps earlier results."
+
 [keys."solver.pressure_abs_tol"]
 advanced = "Inner linear-solver limits; 0 keeps the algorithm’s tested default."
 
@@ -1114,6 +1121,9 @@ advanced = "A SIMPLEC flux correction for skewed or sheared meshes; off suits mo
 [keys."solver.simplec_non_orthogonal_compensation"]
 advanced = "A SIMPLEC flux correction for skewed or sheared meshes; off suits most meshes."
 
+[keys."solver.simplec_wall_compensation"]
+see = "case-schema.md#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539"
+
 [keys."solver.steady_divergence_guard"]
 see = "case-schema.md#divergence-guard-of-the-steady-solvers-solversteady_divergence_guard"
 advanced = "A safety check of the solver; its default already watches for trouble."
@@ -1123,6 +1133,10 @@ advanced = "Fine control of adaptive time stepping; the Courant target alone is 
 
 [keys."solver.stop_when"]
 advanced = "Only matters with the stop conditions of the convergence section."
+
+[keys."solver.symmetry_coupling"]
+see = "case-schema.md#symmetry-planes-at-any-angle-solversymmetry_coupling-f-1249-adr-1573"
+advanced = "Needed only where a symmetry plane or slip wall lies oblique to the axes in a transient run."
 
 [keys."solver.time_advance"]
 advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits most runs."
@@ -1258,6 +1272,9 @@ advanced = "Rough walls only; walls are smooth by default."
 
 [keys."turbulence.sa.destruction"]
 advanced = "Numerics of the nuTilda equation; the converged solution is the same."
+
+[keys."turbulence.sa.wall_switch"]
+advanced = "Wall treatment of the nuTilda equation between y+ 5 and 30."
 
 [keys."turbulence.sst_variant"]
 advanced = "A model variant or wall treatment; the default is the standard form."

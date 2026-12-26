@@ -76,6 +76,7 @@ import type {
   ProvenanceRequest,
 } from '../shared/provenance.js';
 import type { CancelOptions } from '../shared/work.js';
+import type { ScenesBridge, WindowOutcome } from '../shared/windows.js';
 
 /**
  * F-832 (G21): hands the page the function that cancels one request, through the `onCancel` it passed (an AbortSignal
@@ -411,6 +412,18 @@ const runs: RunsBridge = {
 };
 
 contextBridge.exposeInMainWorld('studioRuns', runs);
+
+// `window.studioScenes` (F-1421, ADR 1533 D5): the person's pin of a named window, over the same project port (op
+// `window`), checked again in main. F-1423 (ADR 1552 D7): what the person does to the clock, the camera and the place selected
+// (op `stage`).
+const windowAnswer = (r: ProjectReply<WindowOutcome>): WindowOutcome =>
+  r.ok ? r.result : { ok: false, message: `The request did not reach the Studio's main process: ${r.error.message}` };
+const scenes: ScenesBridge = {
+  pin: async (name, on) => windowAnswer(await projectSend<WindowOutcome>({ op: 'window', id: nextProjectId++, what: on ? 'pin' : 'unpin', name })),
+  stage: async (name, command) => windowAnswer(await projectSend<WindowOutcome>({ op: 'stage', id: nextProjectId++, name, command })),
+};
+
+contextBridge.exposeInMainWorld('studioScenes', scenes);
 
 // `window.studioClaudeCode` (ADR 0801 Addendum 23): Claude Code's registration and its terminal, over the same project
 // port (op `claudeCode`), checked again in main (src/main/project/bridge.ts). A port that cannot answer gives the reason.

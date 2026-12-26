@@ -204,6 +204,11 @@ pub struct SimpleSettings {
     /// that is thin between two symmetry planes. It takes the place of [`SimpleSolver::component_diag_correction`]; not with a face jump
     /// or an immersed solid. Off by default (bit-identical).
     pub per_component_rau: bool,
+    /// `simplec` with a body force (F-1419, ADR 1539): the pressure gradient on faces of prescribed normal velocity is the force
+    /// itself, and their flux gets the compensation `(rAtU - rAU) f_n |S|` that internal faces have, so that the wall cells feel the
+    /// whole wall pressure and the fixed point is that of `simple`. `false` (default) takes `rAU/rAtU` of the force, lagged, and keeps
+    /// a false flow beside the walls. No effect with `simple` or with `wall_pressure_trapezoid`.
+    pub simplec_wall_compensation: bool,
 }
 
 impl SimpleSettings {
@@ -237,6 +242,7 @@ impl SimpleSettings {
             rounded_symmetry: false,
             component_diagonal: false,
             per_component_rau: false,
+            simplec_wall_compensation: false,
         }
     }
 }
@@ -308,7 +314,15 @@ pub enum ResidualNorm {
     /// Iterate-independent common scale (ADR 0023 addendum A2): momentum `max_k num_k / max_j S_j` over the
     /// active components; pressure `num / max(S, T)` with `T` half the total absolute face flux of `phiHbyA`.
     Scaled,
+    /// `Reference`, but an imbalance that rounding cannot resolve counts as zero (ADR 1565): at most
+    /// [`ROUNDING_SHARE`] of the terms that balance. These are, for the momentum, `max_k (S_k + sum_c V_c (|grad p|_k + |f_k|))`,
+    /// one threshold for all components, and for the pressure `norm_ref + T`.
+    Balance,
 }
+
+/// The share of the balancing terms below which [`ResidualNorm::Balance`] takes an imbalance for rounding: the pressure of a
+/// column of 1000 cells gives its gradient to `1000 eps = 2e-13` of the force; 1e-12 is five times that (ADR 1565).
+pub const ROUNDING_SHARE: f64 = 1e-12;
 
 /// Parts of a normalised residual (diagnostic, ADR 0023): `num = sum|b - A x|`, `norm_ref` the denominator of
 /// the reference residual and `scale = sum_i(sum_j |a_ij||x_j| + |b_i|)` (round-off size of `num` is `eps * scale`).
@@ -326,6 +340,15 @@ impl ResidualParts {
     /// Reference-normalised residual.
     pub fn res_ref(&self) -> f64 {
         self.num / (self.norm_ref + 1e-30)
+    }
+    /// Residual of [`ResidualNorm::Balance`] where the terms that balance have the size `terms`. Not finite stays not finite.
+    pub fn res_balance(&self, terms: f64) -> f64 {
+        let floor = ROUNDING_SHARE * terms;
+        if floor.is_finite() && self.num <= floor {
+            0.0
+        } else {
+            self.res_ref()
+        }
     }
     /// Backward-error residual.
     pub fn res_bwd(&self) -> f64 {
@@ -893,6 +916,8 @@ impl SimpleSolver {
                 Some(tot)
             }
         };
+        let wall_compensation =
+            s.simplec_wall_compensation && s.coupling == Coupling::Simplec && !self.wall_pressure_trapezoid;
         let mut pbc = pressure_bc(&g, &self.u, &self.p);
         let mut wall_prev = self.wall_grad.clone();
         if let Some(bf) = &body {
@@ -903,7 +928,9 @@ impl SimpleSolver {
             for i in 0..pbc.coeffs.len() {
                 if pbc.fixed_u[i] && pbc.coupled[i].is_none() {
                     let f = n_int + i;
-                    let ratio = if s.per_component_rau {
+                    let ratio = if wall_compensation {
+                        1.0
+                    } else if s.per_component_rau {
                         self.own_ratio.get(i).copied().unwrap_or(1.0)
                     } else {
                         self.body_ratio.get(mesh.owner()[f]).copied().unwrap_or(1.0)
@@ -955,6 +982,7 @@ impl SimpleSolver {
         let mut res_u: f64 = 0.0;
         let mut parts_now: Vec<ResidualParts> = Vec::new();
         let mut scaled_parts: Vec<ResidualParts> = Vec::new();
+        let mut balancing: f64 = 0.0;
         let mut comp_diag: Vec<Vec<f64>> = vec![Vec::new(); 3];
         let mut comp_x: Vec<Vec<f64>> = vec![Vec::new(); 3];
         // ADR 1506: rAU_k and rAtU_k of each component, zero for an inactive one
@@ -1147,6 +1175,12 @@ impl SimpleSolver {
                     ResidualNorm::Reference => normalised_residual(&sys, &cells),
                     ResidualNorm::Backward => parts.res_bwd(),
                     ResidualNorm::Scaled => 0.0,
+                    ResidualNorm::Balance => {
+                        let force = |c: usize| body.as_ref().map_or(0.0, |bf| bf.cell[c][k].abs());
+                        let held: f64 = (0..n).map(|c| vol[c] * (grad_p[c][k].abs() + force(c))).sum();
+                        balancing = nan_max(balancing, parts.scale + held);
+                        0.0
+                    }
                 }
             } else {
                 normalised_residual(&sys, &cells)
@@ -1183,6 +1217,11 @@ impl SimpleSolver {
             }
             each_entry(&mut h, |c, h| h[k] = hk[c]);
             each_entry(&mut self.u.values, |c, u| u[k] = x[c]);
+        }
+        if self.residual_norm == ResidualNorm::Balance {
+            res_u = (scaled_parts.iter())
+                .map(|p| p.res_balance(balancing))
+                .fold(0.0, nan_max);
         }
         if self.residual_norm == ResidualNorm::Scaled {
             let s_max = scaled_parts.iter().map(|p| p.scale).fold(0.0, nan_max);
@@ -1331,6 +1370,16 @@ impl SimpleSolver {
                 }
             }
         }
+        if let Some(bf) = body.as_ref().filter(|_| wall_compensation) {
+            // ADR 1539: the wall gradient is f_n, so the wall flux needs rAtU f_n |S| to stay zero
+            for i in 0..pbc.coeffs.len() {
+                let f = n_int + i;
+                if pbc.fixed_u[i] && pbc.coupled[i].is_none() && !g.empty[f] {
+                    let c = mesh.owner()[f];
+                    phi_hby_a[f] += own_dr.map_or(r_atu[c] - r_au[c], |d| d[f]) * bf.face[f];
+                }
+            }
+        }
         if s.coupling == Coupling::Simplec {
             let corr = self.simplec_flux_correction(&r_au, &r_atu, own_dr, &self.p.values);
             each_entry(&mut phi_hby_a[..n_int], |f, phi| *phi += corr[f]);
@@ -1369,7 +1418,8 @@ impl SimpleSolver {
             amg: self.amg_pressure,
             linear: s.linear,
         };
-        let want_parts = self.record_parts || self.residual_norm == ResidualNorm::Scaled;
+        let want_parts =
+            self.record_parts || matches!(self.residual_norm, ResidualNorm::Scaled | ResidualNorm::Balance);
         let implicit = self.implicit_non_orth_pressure && s.non_orth_correctors > 0;
         // ADR 0204 K3: the gradient options of the pressure equation (`None`: the equation as before)
         let gp = self.gradient_pressure;
@@ -1444,15 +1494,13 @@ impl SimpleSolver {
                 Some(o),
             ),
         };
+        let throughput = || {
+            let through = (0..mesh.n_faces()).filter(|&f| !g.empty[f]);
+            through.map(|f| phi_hby_a[f].abs()).sum::<f64>() * 0.5
+        };
         let res_p = match (self.residual_norm, p_parts) {
-            (ResidualNorm::Scaled, Some(pp)) => {
-                let t: f64 = (0..mesh.n_faces())
-                    .filter(|&f| !g.empty[f])
-                    .map(|f| phi_hby_a[f].abs())
-                    .sum::<f64>()
-                    * 0.5;
-                pp.num / (pp.scale.max(t) + 1e-30)
-            }
+            (ResidualNorm::Scaled, Some(pp)) => pp.num / (pp.scale.max(throughput()) + 1e-30),
+            (ResidualNorm::Balance, Some(pp)) => pp.res_balance(pp.norm_ref + throughput()),
             _ => res_p,
         };
         if self.record_parts {

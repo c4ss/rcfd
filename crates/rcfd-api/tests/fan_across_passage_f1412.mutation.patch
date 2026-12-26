@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_across_passage_f1412 p3_the_wall_layers_and_the_free_cells
+--- a/crates/rcfd-api/tests/fan_across_passage_f1412.rs
++++ b/crates/rcfd-api/tests/fan_across_passage_f1412.rs
+@@ -117,7 +117,7 @@
+             "C4" => across(14, 4),
+             "G" => ([14, 30, 20, 14, 4, 2, 30, 12, 4], 5e-5, 1.4),
+             // five layers in the height of four, one more cell at every wall
+-            "W" => ([14, 30, 20, 15, 4, 2, 32, 14, 5], 3.54e-5, 1.2095),
++            "W" => ([14, 30, 20, 14, 4, 2, 32, 14, 5], 3.54e-5, 1.2095),
+             // six layers in the same height, two more cells at every wall
+             "W2" => ([14, 30, 20, 16, 4, 2, 34, 16, 6], 2.5e-5, 1.2310),
+             "P0-28" => coarse(20),

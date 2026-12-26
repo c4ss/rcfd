@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test simplec_wall_force_f1419 w1_w5_the_box_is_warned_of_before_the_run
+diff --git a/crates/rcfd-api/src/wall_force.rs b/crates/rcfd-api/src/wall_force.rs
+index b873daf5b..31e9e54aa 100644
+--- a/crates/rcfd-api/src/wall_force.rs
++++ b/crates/rcfd-api/src/wall_force.rs
+@@ -76,7 +76,7 @@ impl WallPush {
+                     diag += nu * vec3::norm(sf[e]) * grad / active.len() as f64;
+                 }
+             }
+-            let r = 1.0 - s.settings.alpha_u * h1 / diag;
++            let r = 1.0;
+             let speed = g.dn[i] * push(f).abs() * (1.0 - r) / (diag - h1).max(1e-3 * diag);
+             if speed > worst.map_or(0.0, |w| w.0) {
+                 worst = Some((speed, f, push(f).abs() / vec3::norm(sf[f])));

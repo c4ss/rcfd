@@ -159,22 +159,31 @@ k, omega, epsilon or nuTilda can grow without bound while velocity and pressure 
 happened. Every steady iteration and every time step looks at them, for every model that solves for them. The upper limit is
 1000 times the largest of the quantity's start, its prescribed boundary values and what the speed of the flow explains:
 `U^2` for k, `U / y` for omega, `U^3 / y` for epsilon, `U L` for nuTilda (`U` the largest speed, `y` the smallest distance of a
-wall cell from its wall, `L` the diagonal of the mesh, each the largest limit seen so far in the run). For the stresses of the
-Reynolds stress model and the quantities of a plugin only a value that is not finite counts.
+wall cell from its wall, `L` the diagonal of the mesh, each the largest limit seen so far in the run). A stress of the Reynolds
+stress model is a covariance and cannot be larger than `2 k`, so its size may be 1000 times twice the reference of k, with the speed before the step (ADR 1534). For
+the quantities of a plugin only a value that is not finite counts.
 
 * During the run: one `warning` event, `kind = "turbulence_range"`, at the first step outside.
 * At the end: `reason` of the `finish` event ends with the same sentence, unless the run ended `diverged` or `failed`, whose
   own message stays as it is. The event has `turbulence_runaway`: `quantity`, `value`, `limit`, `cell`, `position`, `step` and
   `message`. The report page, `rcfd run` and `status_json` have it too.
 
+**`turbulence_runaway` is the one member to look for** (ADR 1534). It is there if and only if a quantity left its range, and the
+numbers of the run are then not a solution, whatever state and exit code say. It is also in the `outcome` of `run_headless`, the
+answer of `read_status_stream`, `stage_finish` and `chain_finish`, a session that finished (`converged` is `false` then), the rows of
+`session.list`, `run_status`, `wait_run`, `list_runs` and `compare_runs`, and `RunResult.turbulence_runaway` in Python. The tables of
+`rcfd study`, `rcfd map` and a design study have its sentence in `message`.
+
 The run is not stopped, and its state and exit code are what they were: **a script that looks only at the exit code does not
-see it**. With `turbulence.stop_on_runaway = true` (off by default; F-1349, ADR 1425) the run ends at that step instead, with state
+see it**. The same holds for `ok`, for the status words of a study and a map, and for a design study, which uses the numbers of
+such a candidate. Set the key below wherever a program decides by them. With `turbulence.stop_on_runaway = true` (off by default; F-1349, ADR 1425) the run ends at that step instead, with state
 `diverged`, exit code 6 and the sentence as its `reason`; there is no `warning` event then, and `divergence` has
 `kind = "turbulence_range"` with `quantity`, `iteration` or `step`, `cell`, `position`, `value`, `limit` and `last_good`. If the
 same step ends with a message of its own, such as that of a divergence guard, that message stays. A session of the service ends as
 `failed` with the sentence. The coarse pre-solve of `initial.method` ignores the key. A run in range gives the same results with
 and without it. The message names `turbulence.convection` when the case uses a scheme without a limiter there
 (rule [SV309](case-schema.md)). Low values are not reported: a cell at the model's floor is no runaway.
+A run that is continued or restarted from the file of a run that ran away takes the large values for its start and says nothing.
 
 ### A steady run whose pressure swings (ADR 1421)
 
@@ -184,11 +193,19 @@ iteration to the next on steep faces, and the swing can grow. `rcfd run` and the
 it is largest, its `position` and the nearest `patch`. `solver.velocity_correction = "face_flux"` (in `fix`) cures it and has the
 same converged solution.
 
+The same event tells of a second cause (ADR 1580). A steady `simplec` run whose boundary sets the pressure (`opening`,
+`pressure_outlet`, `vent`, `pressure = "fixed"`) can swing on any mesh, most of all an open room with a jet, because the flux
+correction is not complete at those faces. Then the message and `fix` name `solver.simplec_boundary_compensation = true`: start
+the run again with it ([an example](fan-flow.md)). It stopped the swing in the room and in every box that was tried (ADR 1570); a
+strong `vent` can need more ([the key](case-schema.md)). On a mesh with faces of 45 degrees and the gradient correction the event
+keeps to the first cause.
+
 The notice comes when the pressure change has flipped its sign in every one of the last 100 iterations and grown tenfold in
-them, or in the last 11 while it doubled and stands 10000 times above its lowest value. A swing that dies out or stands still
-is not reported, nor is any on a mesh without faces of 45 degrees, or with
-`solver.steady_divergence_guard = "residual_growth"`, whose stop names the same
-key. The run goes on, and its state, results and exit code are those it would have had.
+them, or in the last 11 while it doubled and stands 10000 times above its lowest value. For the second cause it also comes when the
+swing has doubled in ten iterations and stands 100 times above the largest one of iterations 3 to 12. A swing that dies out or
+stands still is not reported, nor is one that has neither cause, nor any with
+`solver.steady_divergence_guard = "residual_growth"`, whose stop has a sentence of
+its own. The run goes on, and its state, results and exit code are those it would have had.
 
 The MCP tool `read_status_stream` (service method `status.read`) summarises such a file; the
 tool `run_headless` (service method `run.headless`) produces the same stream through the service.
@@ -325,11 +342,13 @@ matched by the periodic transform".
 
 - `stage_start`: `stage`, `index`, `of`
 - `restart`: `stage`, `report`
-- `stage_finish`: `stage`, `exit_code`, `state`, `accepted`
-- `chain_finish` (closing): `ok`, `exit_code`, `state`, `stages_run`, `stages`
+- `stage_finish`: `stage`, `exit_code`, `state`, `accepted`, and `turbulence_runaway` if the stage ran away (above)
+- `chain_finish` (closing): `ok`, `exit_code`, `state`, `stages_run`, `stages`, and `turbulence_runaway` of the first stage that
+  ran away, with its `stage`: a later stage starts from that state and does not see it
 
 The exit code is that of the first stage that did not end with 0 (a steady stage at its iteration cap, exit 5, is accepted with
-`allow_unconverged`). `summarize_stream` is unchanged and reports the last `finish` event, which is that of the last stage run.
+`allow_unconverged`). `summarize_stream` reports the last `finish` event, which is that of the last stage run, and the
+`turbulence_runaway` of `chain_finish`.
 
 ## Setup check
 
@@ -381,7 +400,12 @@ steps (unlike `output.write_time_interval`).
   killed leaves every earlier snapshot readable.
 - Reader: the Rust reader is `rcfd_tsstore::Reader` (by step or time, nearest, floor or linear in time, one field or a cell
   subset).
-- Units: recorded for velocity (`m/s`) and `T` (`K`); other fields carry `unknown`.
+- Units: recorded for velocity (`m/s`) and `T` (`K`); other fields carry `unknown` in the store. What the engine knows of them
+  stands beside it, in `field-units.json` of the output folder (ADR 1561): the pressure is `m^2/s^2` (divided by the density) for the steady,
+  coupled and transient engines and `Pa` for the compressible, variable-density and free-surface engines; turbulence quantities, `rho`,
+  `mach` (`-`, no dimension) and the like have theirs. A passive scalar has none, since only you know what it stands for. The windows, the
+  probes, the curves, `sample_field` and `field_summary` show these units. A run computed before, or a store without that file, says
+  `unknown` as before. The Rust reader gives them with `Reader::known_fields`.
 - Precision: `output.store_precision` is `"f64"` (default: every value bit-exact) or `"f32"` (opt-in, ADR 0133: each value
   rounded to the nearest single precision, half the size, error at most `|x| 2^-24 + 2^-150`; the run itself is unchanged; a
   finite value beyond the single-precision range disables the store with a warning). The start plan (below) proposes

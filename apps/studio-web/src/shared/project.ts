@@ -15,6 +15,8 @@
 import type { RunnerPlan } from './runner-lifetime.js';
 import type { CancelOptions } from './work.js';
 import type { RunSite, SiteCheckResult, SiteOp, SitesState } from './sites.js';
+import type { Stage, StageCommand } from './stage.js';
+import type { SceneWindows, WindowOp } from './windows.js';
 
 /** The one IPC channel main uses to hand the preload script the project port (main -> renderer only). */
 export const PROJECT_PORT_CHANNEL = 'studio.project-port';
@@ -34,7 +36,7 @@ export const PROJECT_ANSWER_CHANNEL = 'studio.project-answer';
  * run-control server: BUDGETS_WRITE_TOOL). `hash_project_file` (F-828, ADR 0734 P4): the hash of the mesh a run names
  * now, against its run.json mesh_hash. `list_trash` (ADR 0736): the project trash. `read_view` (F-976, ADR 0805): the
  * view a client asked the canvas to show (show_view). */
-export const PROJECT_TOOLS = ['project_info', 'list_runs', 'list_meshes', 'read_feed', 'run_status', 'read_residuals', 'read_project_file', 'compare_runs', 'runner_config', 'hash_project_file', 'list_trash', 'read_view'] as const;
+export const PROJECT_TOOLS = ['project_info', 'list_runs', 'list_meshes', 'read_feed', 'run_status', 'read_residuals', 'read_project_file', 'compare_runs', 'runner_config', 'hash_project_file', 'list_trash', 'read_view', 'list_windows', 'sample_field'] as const;
 export type ProjectTool = (typeof PROJECT_TOOLS)[number];
 
 /** F-837 (ADR 0733): the one write tool of the runner's budgets, called on the run-control server only. */
@@ -171,6 +173,8 @@ export interface RunEntry {
   readonly state: string;
   /** F-1369 (ADR 1456): true for a failed run whose solver ended diverged (`list_runs` `diverged`); absent otherwise. */
   readonly diverged?: boolean;
+  /** ADR 1534: the engine's sentence on a turbulence quantity that ran away (`turbulence_runaway.message`); absent otherwise. */
+  readonly ranAway?: string;
   readonly step: number;
   /**
    * The simulated time of the last step as status.json holds it; null when the engine gives none (a `null` time, which
@@ -218,6 +222,8 @@ export interface RunDetail {
    */
   readonly steady: boolean | null;
   readonly finish: RunFinish | null;
+  /** ADR 1534: as RunEntry.ranAway, from `run_status`. */
+  readonly ranAway?: string;
   /** State changes among the last RUN_EVENTS events, oldest first. */
   readonly history: readonly RunStateChange[];
   /**
@@ -340,6 +346,10 @@ export interface ProjectView {
   readonly canvas?: CanvasView;
   /** F-976: why the last `read_view` after a `view_shown` entry failed (absent when it did not). */
   readonly canvasError?: string;
+  /** F-1421 (ADR 1533): the named windows of the project (`list_windows`); absent while the project has none. */
+  readonly sceneWindows?: SceneWindows;
+  /** F-1423 (ADR 1552): the windows' clock, the place selected and what the person holds; read with `sceneWindows`. */
+  readonly stage?: Stage;
 }
 
 /** F-976 (ADR 0805): the feed entry kind of a view shown by `show_view`. */
@@ -527,7 +537,10 @@ export type ProjectRequest =
    * `copy` puts the command on the system clipboard, `open` opens a terminal in the folder running `claude`. The reply's
    * result is a ClaudeCodeStatus (`status`, `register`, `copy`) or a ClaudeCodeOutcome (`open`).
    */
-  | { readonly op: 'claudeCode'; readonly id: number; readonly what: ClaudeCodeWhat };
+  | { readonly op: 'claudeCode'; readonly id: number; readonly what: ClaudeCodeWhat }
+  /** F-1421 (ADR 1533 D5): the person's pin of a named window, by `rcfd project window-pin`; the result is a WindowOutcome. */
+  | { readonly op: 'window'; readonly id: number; readonly what: WindowOp; readonly name: string }
+  | { readonly op: 'stage'; readonly id: number; readonly name: string; readonly command: StageCommand };
 
 /** F-835: where `create` makes the project. */
 export const CREATE_WHERE = ['pick', 'here'] as const;

@@ -78,7 +78,7 @@ pub struct RotationStep {
 }
 
 /// The solver at the start of a step.
-struct Start {
+pub(crate) struct Start {
     geom: Arc<FvGeometry>,
     u: VectorField,
     nu_face: Option<Vec<f64>>,
@@ -89,7 +89,7 @@ struct Start {
 }
 
 impl Start {
-    fn of(s: &mut PimpleSolver) -> Result<Start, String> {
+    pub(crate) fn of(s: &mut PimpleSolver) -> Result<Start, String> {
         s.closure.with(|c| c.save())?;
         Ok(Start {
             geom: s.geom.clone(),
@@ -111,7 +111,7 @@ impl Start {
     }
 
     /// Put the solver back, its velocity's boundary conditions and the state of a turbulence closure included.
-    fn restore(&self, s: &mut PimpleSolver) -> Result<(), String> {
+    pub(crate) fn restore(&self, s: &mut PimpleSolver) -> Result<(), String> {
         s.geom = self.geom.clone();
         s.u = self.u.clone();
         s.nu_face.clone_from(&self.nu_face);

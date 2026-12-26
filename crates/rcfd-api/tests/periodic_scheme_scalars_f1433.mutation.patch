@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test periodic_scheme_scalars_f1433 b1_
+--- a/crates/rcfd-fv/src/scalar.rs
++++ b/crates/rcfd-fv/src/scalar.rs
+@@ -134,7 +134,7 @@
+     m.relax(inp.relax, &cells);
+     let mut x = cells;
+     let links = cn.map_or_else(Vec::new, |cn| cn.links(geom, inp.phi, inp.gamma));
+-    if links.is_empty() {
++    if links.is_empty() || ext.coupled {
+         m.solve(&mut x, inp.solver);
+     } else {
+         solve_linked(m, &links, ext.fixed, &mut x, inp.solver);

@@ -16,7 +16,8 @@ pub const REVOLUTION_TOLERANCE: f64 = 1e-6;
 /// A zone of cells that turns about an axis.
 #[derive(Debug, Clone)]
 pub struct RotatingZone {
-    /// Axis and speed; `cyclic_seams` is not used.
+    /// Axis and speed. With `cyclic_seams` the faces of a periodic pair with both cells in the zone turn with it, as inner
+    /// faces do (F-1424, ADR 1540 D3).
     pub frame: MrfZone,
     /// The cells of the zone.
     pub cells: Vec<bool>,
@@ -67,21 +68,35 @@ impl RotatingZone {
         (owner || neighbour).then_some(owner && neighbour)
     }
 
+    /// `turning` with the faces of the zone's seams added ([`MrfZone::cyclic_seams`]).
+    fn with_seams(&self, geom: &FvGeometry, turning: &[bool]) -> Vec<bool> {
+        let mut out = turning.to_vec();
+        for (f, _) in self.frame.seam_pairs(geom, &self.cells) {
+            out[f - geom.n_internal] = true;
+        }
+        out
+    }
+
     /// The worst `|w.S| / (|Omega| r |S|)` over the faces at the edge of the zone that do not turn with it (interface to
-    /// other cells, open patches), with its face. Zero for surfaces of revolution about the axis.
+    /// other cells, open patches), with its face. Zero for surfaces of revolution about the axis. A seam face counts with the
+    /// sum of the frame fluxes of its pair, which is zero for a pair that turns about the axis of the zone.
     pub fn worst_non_axisymmetry(&self, geom: &FvGeometry, turning_patches: &[bool]) -> (f64, Option<usize>) {
-        let turning = by_face(geom, turning_patches);
+        let turning = self.with_seams(geom, &by_face(geom, turning_patches));
+        let mut pair = vec![None; geom.mesh.n_faces()];
+        for (f, g) in self.frame.seam_pairs(geom, &self.cells) {
+            pair[f] = Some(g);
+        }
         let (fc, sf) = (geom.mesh.face_centres(), geom.mesh.face_area_vectors());
         let mut worst = (0.0, None);
         for f in 0..geom.mesh.n_faces() {
-            if self.turns(geom, &turning, f) != Some(false) {
+            if self.turns(geom, &turning, f) != Some(false) && pair[f].is_none() {
                 continue;
             }
             let rel = vec3::sub(fc[f], self.frame.origin);
             let r = vec3::norm(vec3::cross(self.frame.axis, rel));
             let scale = self.frame.omega.abs() * r * vec3::norm(sf[f]);
             if scale > 0.0 {
-                let v = self.frame_flux(geom, f).abs() / scale;
+                let v = (self.frame_flux(geom, f) + pair[f].map_or(0.0, |g| self.frame_flux(geom, g))).abs() / scale;
                 if v > worst.0 {
                     worst = (v, Some(f));
                 }
@@ -134,6 +149,7 @@ impl FrameSpeeds {
                     format!("face {f} at the edge of the zone is not part of a surface of revolution about the axis ({worst:.2e}, limit {REVOLUTION_TOLERANCE:e})"),
                 );
             }
+            let turning = z.with_seams(geom, &turning);
             let spin = vec3::scale(z.frame.axis, z.frame.omega);
             for c in (0..mesh.n_cells()).filter(|&c| z.cells[c]) {
                 if std::mem::replace(&mut taken[c], true) {

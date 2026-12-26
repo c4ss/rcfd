@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test periodic_scheme_key_f1411 b1_
+diff --git a/crates/rcfd-api/src/periodic_scheme_opt.rs b/crates/rcfd-api/src/periodic_scheme_opt.rs
+index 4467edc15..376154a6f 100644
+--- a/crates/rcfd-api/src/periodic_scheme_opt.rs
++++ b/crates/rcfd-api/src/periodic_scheme_opt.rs
+@@ -27,7 +27,6 @@ pub(crate) fn apply(case: &Case, geom: &FvGeometry, s: &mut PimpleSettings) -> R
+             return Err(refused("needs a periodic pair, and the mesh has none"));
+         }
+         s.coupled_non_orth = true;
+-        s.coupled_convection = true;
+     }
+     Ok(())
+ }
