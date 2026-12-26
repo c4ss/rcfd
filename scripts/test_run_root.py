@@ -311,6 +311,17 @@ class Gate(Base):
         self.assertIn("to err", err)
 
 
+    def test_g1_playwright_prints_a_test_at_its_end(self):
+        path, log = os.path.join(self.d, "rcfd_x"), os.path.join(self.d, "log")
+        open(path, "w").close()
+        now = rr.created(path)
+        lines = (-3, "ok  1 [unit] a.spec.ts:1:1 before"), (-2, "said by the maker"), (1, "said later"), (2, "-  2 [unit] skipped"), \
+            (3, "ok  3 [unit] a.spec.ts:9:1 maker"), (4, "ok  4 [unit] a.spec.ts:12:1 next")
+        with open(log, "w") as fh:
+            fh.write("".join(f"{now + dt:.3f}   {text}\n" for dt, text in lines))
+        self.assertEqual(rr.blame(path, [], log), "made by 'ok  3 [unit] a.spec.ts:9:1 maker' (the next test that ended)")
+
+
 class Evidence(Base):
     def test_e1_after_a_failure_only_and_cut(self):
         big = "import os, sys; f = open(os.path.join(os.environ['TEMP'], 'big.log'), 'wb'); f.write(b'a' * 21_000_000 + b'end'); " \

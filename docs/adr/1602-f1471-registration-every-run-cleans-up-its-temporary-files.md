@@ -76,3 +76,45 @@ Size (agent): done; 0; 0; 0; 400000
 ## Not covered
 
 What an agent or a program starts without the wrapper: `begin` and `end` see its entries, they cannot delete them. The entries already in Temp today; nothing here deletes them. macOS. Bare clones. On Linux a wrapper killed by force leaves its children running until they end; the next sweep waits for them.
+
+## Addendum 1: results, 2026-12-26
+
+Hosted: pull request 1448, runs 51978828372 (CI) and 51978828474 (required check), all green; run 51977579751, the 381 test binaries whose sources name the temporary folder, on Windows. These ran before the last two changes named under "Found on the way"; the pull request's checks run again on the final commit.
+
+| Id | Result | |
+| --- | --- | --- |
+| R1 to R4 | no new entry; status 0, 3, 124; the grandchild gone. Windows and Linux; on Linux the children of a killed wrapper are ended by the test, the sweep then deletes the root | met |
+| R5 | the maintainer's machine: 2283 entries of Temp before and 2283 after each of the four scenarios, none new | met |
+| S1, T1, P1, G2, G3, E1, B1, K1, U1 | as registered. K1 against a recorded `docker`; beside it one labelled empty volume was made in a run on the real one and was gone afterwards | met |
+| G1 | a file planted in the real Temp by a unittest of three: status 122, `test_leaks` named | met, after two repairs |
+| X1 | script tests 709, Studio 1165 (Windows) and 1171 (Linux) passed. Of the 381 binaries 2173 tests passed and 1 failed: `cancel_solid_f1305::c2` | **open** |
+| Faults | the four are caught (required check, 34 of 34 patches) | met |
+
+**The failure of X1.** `c2` sends a cancel at a fraction of a run's measured time. The time of the case fell from 3.17 to 2.24 s while the test ran, and one of 24 cancels came after the answer. Nothing in it speaks for the path. It passed in the gate's own repeat, but that repeat runs without the changed path, so it does not decide; the repeat within the wrapper (run 51986972668) had not started when this was written.
+
+**What tests leave.** In the run of 381 binaries 1054 entries by 782 tests, in 37 minutes; 9 by the edit-lock step; 52 by the script tests; 192 and 197 by the Studio's tests. All went with their roots; Temp itself had as many entries after each run as before.
+
+**Found on the way, in the logs of the hosted runs.** The gate named a wrong test where only the output tells who it was: where tests last milliseconds, and with Playwright, which prints a test when it has ended. It now names every candidate within 0.05 s, and for Playwright the next test that ended. Each has a test.
+
+Differences from the registration:
+
+- D7: the edit-lock folders are saved as evidence of the failed run, and `gate_keep_edit_lock.py` looks there. A variable in `gate.yml` would have changed the plan that `test_gate_selection_f1186.py` pins.
+- D10: the two cache volumes of `make_example_projects.py` have limits too, 40 and 5 GB.
+- The linker's helper `mspdbsrv` gets an endpoint of its own for each run, so that ending a run cannot end the helper of another build. The variable is from memory, and its effect was not tested.
+- 19 existing script tests have the new cleanup call; each also needed one import line.
+
+**Not covered**, beside the list above: the two Docker starters were not run after the change, only their command lines are tested; test binaries that do not name the temporary folder ran only as far as the required check selects them; `npx playwright test` and `cargo test` called directly, as the mutation patches do, have no root of their own; `push_main.py --mutants --run` keeps its reports in the temporary folder, so within a run it needs `--keep`; a name without a prefix, as `tempfile.mkdtemp()` gives, counts as another program's.
+
+## Decision
+
+**partial**, by the registered rule: R1 to R5, G1 and S1 hold and the faults are caught; X1 is open by one test.
+
+Size (actual): partial; 0; 0; 0; about 400000
+
+## For the lead: roadmap entries
+
+Status of F-1471: partial.
+
+> ADR 1602, 2026-12-26, partial: scripts/run_root.py gives every run a temporary root of its own, stops what the run left, deletes the root on every end and fails when Temp holds a new entry of the project, naming the test. A passing, a failing, a timed-out and a force-killed run with the next sweep left 2283 entries of 2283 on the maintainer's machine. gate_test.py, the script tests, the Studio tests and the Docker starters use it; begin and end frame an iteration of the loop.
+
+> Open: cancel_solid_f1305 c2 failed once of one run within the new root, by its own timing as far as the log shows; a repeat within the root decides. The two Docker starters were not run after the change.

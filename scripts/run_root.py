@@ -42,6 +42,7 @@ NO_SPACE, LEFT, KEPT, TIMEOUT = 121, 122, 123, 124
 GB = 10**9
 MIN_FREE_GB = 0.0 if os.environ.get("GITHUB_ACTIONS") == "true" else 50.0  # a hosted machine is thrown away after the job
 NO_OWNER_S = 600  # a root without owner.json is being made, or its maker died
+PLAYWRIGHT = re.compile(r"[^\s-]+ +\d+ \[\w+\] ")  # a line of its list reporter; a skipped test has a dash
 SLACK = 0.05  # seconds between the clocks of a file and of a line of output that passes through a pipe
 KEEP_DAYS, KEEP_BYTES, KEEP_FILE = 7, 5 * GB, 20 * 10**6
 # The names the project's code gives to entries of the temporary folder. test_run_root.py finds a name that is missing here.
@@ -405,21 +406,29 @@ def blame(path, tests, log):
     hit = [x[1] for x in tests if x[3] - SLACK <= t <= x[4] + SLACK]
     if hit:
         return f"made by {hit[0]} (the only test that ran then)" if len(hit) == 1 else "candidates, they ran then: " + ", ".join(hit)
+    ended = []  # Playwright prints a test when it has ended: the maker's line is the next one, not the last
     then, after = [], ""  # the line that was the last one at t, and those that began within SLACK of t: tests can be that short
     try:
         with open(log, encoding="utf-8", errors="replace") as fh:
             for ln in fh:
                 at, _, text = ln.partition(" ")
                 text = text.strip()[:200]
+                if PLAYWRIGHT.match(text) and float(at) > t - SLACK:
+                    ended.append(text)
+                    if float(at) > t + SLACK:
+                        break
+                if after:
+                    continue
                 if text and float(at) <= t - SLACK:
                     then = [text]
                 elif text and float(at) <= t + SLACK:
                     then.append(text)
                 elif text:
                     after = text
-                    break
     except (OSError, ValueError):
         pass
+    if ended:
+        return f"made by {ended[0]!r} (the next test that ended)" if len(ended) == 1 else f"candidates, they ended then: {ended}"
     return (f"no test is known for that time; the output then{' (candidates)' if len(then) > 1 else ''}: "
             f"{'; '.join(map(repr, then[:20])) or 'none'}; after it: {after!r}")
 
