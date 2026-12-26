@@ -169,3 +169,31 @@ Every sliding case of the trial was refused before its first step: "max non-orth
 ## Amendment 4 (2026-12-26, after the first run of the tests on Linux; no disc case has run)
 
 **M1 missed** as first written: 1.64e-6 for the rotor and 3.28e-5 for the stator block, limit 1e-9. The test took the volumes from the mesh of the simulation, which is already joined: there the faces of the interface are the overlap of a ring of 2 chords and one of 3, so the narrow strips between the chords change sides. The closed form is that of the imported blocks, which is what M1 is registered for. The test now reads the file itself. The limit stays. The other rows of that run: W1 3.1e-5 with both schemes, W3 0.94, W2 equal bits, R1 all eight refusals.
+
+## Amendment 5 (2026-12-26, after the timing trials, before any registered run; no moment was read)
+
+Hosted Linux machine, 4 threads. The largest speed is over that of the rim; the start is 0.43 to 0.6.
+
+| Sliding case | Steps | Result | Seconds a step |
+|---|---|---|---|
+| L3, 0.36 degrees, 3 outer iterations, 2 correctors | 50 | diverged (SV301 had warned: factor 3.37) | |
+| the same, 0.27 | 50 | diverged | |
+| the same, 0.18 | 50 | not bounded, 22.8 | |
+| the same, 0.09 | 50 | bounded, 0.55 | 9.4 |
+| L3, 0.36, 3 outer, **3 correctors** | 50 | bounded, 0.63 | 11.8 |
+| L2, 0.36, 3 outer, 2 correctors | 20 | bounded, 0.57 | 3.0; 2.2 with looser linear solves |
+| L2, 0.36, **1 outer, 3 correctors**, looser linear solves, no non-orthogonal corrector | 20 | bounded, 0.58 | 1.7 |
+| L1, 0.36, 3 outer, 2 correctors | 20 | bounded, 0.57 | 0.45 |
+
+The control takes 0.1 seconds an iteration on L2 and 0.36 on L3.
+
+The step rule gives 0.36 degrees with 3 correctors. **But 10 turns on L3 are then 33 hours: not possible.** The solver settings hardly change the time: most of a step is the wall distance, which a sliding run computes anew in every step from every wall triangle and its two periodic images for every cell (`distance_to` in `rcfd-turb`), so that it grows with cells times wall faces. That is not this item's to change; it is named as a follow-up.
+
+What replaces the registered meshes and settings:
+
+- **The three meshes of the study are LC, L1 and L2.** LC is new and coarser by 1.5: 35 radial, 18 axial, 4 on the rim, 1 across half the tip gap, 3 / 2 round, cell at the rim 0.00258 with the growth 1.18; 2 000 cells. The wall cells are 6.5e-4 high as before. G1, G2, V1, V2, C1 are judged with L2 as the finest.
+- **L3 is run with the control alone**, reported and not judged: it shows whether the three coarser meshes gave a fair GCI.
+- **Sliding settings:** 0.36 degrees, `n_outer = 1`, `n_correctors = 3`, `non_orthogonal_correctors = 0`, `pressure_rel_tol = 1e-3`, `momentum_rel_tol = 1e-4`. The end state is steady, where neither the outer iterations nor a tolerance relative to the change of a step moves it; S2 and the continuity monitor show whether that holds. 50 steps on L2 with these settings are run first, with the control.
+- Length: 10 turns, 10 000 steps: about 5 hours on L2, 1 on L1, 0.3 on LC. If the clock ends a run before S1 holds, S1 is missed.
+
+Cost so far 1.8 job hours; to come about 8. Limits, multiples and the decision rule are unchanged.
