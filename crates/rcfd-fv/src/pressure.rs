@@ -258,6 +258,46 @@ pub fn apply_body_force_wall_gradient(geom: &FvGeometry, bf: &crate::simple::Bod
     }
 }
 
+/// The pressure slope `-K_c u_n` that a momentum sink `-K u` needs at the faces of prescribed velocity (F-1444, ADR 1582), as
+/// pairs of boundary-face index and slope; faces without a sink in their cell or without a velocity along the normal are left
+/// out. `ub` holds the boundary velocities; `sealed` marks faces that no fluid passes whatever their velocity.
+pub fn resistance_slopes(
+    geom: &FvGeometry,
+    sink: &[f64],
+    ub: &[Vec3],
+    sealed: Option<&[bool]>,
+    bc: &PressureBc,
+) -> Vec<(usize, f64)> {
+    let own = geom.mesh.owner();
+    (0..bc.coeffs.len())
+        .filter(|&i| {
+            let shut = geom.empty[geom.n_internal + i] || sealed.is_some_and(|s| s[i]);
+            bc.fixed_u[i] && bc.coupled[i].is_none() && !shut
+        })
+        .map(|i| {
+            let f = geom.n_internal + i;
+            (i, -sink[own[f]] * vec3::dot(ub[i], geom.normal(f)))
+        })
+        .filter(|&(_, slope)| slope != 0.0)
+        .collect()
+}
+
+/// Add the slopes to the pressure conditions of their faces.
+pub fn add_slopes(geom: &FvGeometry, slopes: &[(usize, f64)], bc: &mut PressureBc) {
+    for &(i, slope) in slopes {
+        bc.coeffs[i].b += geom.dn[i] * slope;
+        bc.coeffs[i].d += slope;
+    }
+}
+
+/// The part of `phiHbyA` that keeps the flux through those faces the prescribed one: `gamma |S| slope`.
+pub fn hold_flux(geom: &FvGeometry, slopes: &[(usize, f64)], gamma: &[f64], phi_hby_a: &mut [f64]) {
+    for &(i, slope) in slopes {
+        let f = geom.n_internal + i;
+        phi_hby_a[f] += gamma[f] * vec3::norm(geom.mesh.face_area_vectors()[f]) * slope;
+    }
+}
+
 /// Boundary face values of a cell field under the pressure conditions, with
 /// periodic faces using the *current* partner cell value (not a lagged copy).
 pub fn boundary_values_pbc(geom: &FvGeometry, bc: &PressureBc, cells: &[f64]) -> Vec<f64> {

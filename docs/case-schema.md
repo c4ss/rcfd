@@ -2956,6 +2956,9 @@ made this growth faster (ADR 1377).
 [the false flow beside it](#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539); it warns from 1 % of the largest speed. Before the run it knows `physics.body_force` and the buoyancy of the start temperature; a run looks once
 more at its end, with every force and the flow it has then.
 
+**SV314** (warning, `solver`, path and fix `solver.porous_inlet_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity whose cells [a porous zone slows](#an-inlet-into-a-porous-zone-solverporous_inlet_gradient-f-1444-adr-1582)
+by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
+
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
@@ -3967,6 +3970,28 @@ symmetry_coupling = "implicit"
   `mesh.overset`, `mesh.adapt`, `cosim`, `components`, `consistent_correctors`, `rhie_chow.step_consistent`,
   `periodic_partner = "implicit"`, and `component_diagonal` other than `corrected`.
 * No set-up warning names such a plane yet.
+
+## An inlet into a porous zone (`solver.porous_inlet_gradient`, F-1444, ADR 1582)
+
+Where a porous zone (`[sources]`, `type = "porous"`) begins at a patch with a prescribed velocity, the cells beside that patch come out too slow by default, and the pressure read on the patch is too low.
+The flow rate is right, and so is the rest of the zone.
+
+```toml
+[solver]
+algorithm = "simple"
+porous_inlet_gradient = true
+```
+
+* **How large**: about `(P/2)/(1+P)` with `P = K h / U`, the resistance `K = nu/k + C2 U/2` (1/s), the cell length `h` along the flow and the speed `U`. With `P = 25` the first cell has 54 to 57 % of the velocity. A finer mesh
+  helps only once `P` is well below 1. In `cases/packed_bed` the first cell has 57 %.
+* With `true` the pressure slope at the patch is that of the resistance, and the boundary pressure in reports follows it. A channel that is porous from its inlet on then has the same velocity in every cell. It works at any
+  angle to the axes, with linear and quadratic resistance, and where a prescribed velocity leaves the zone. Every porous zone of a case resists alike in all directions; the thin `porous_jump` lies inside the mesh and is not concerned.
+* **`simplec` beside a face of fixed pressure** needs `simplec_boundary_compensation = true` too. Without it the last cells before that face stay up to 1.5 % off; the cells at the inlet are right.
+* Cells at the edge of a porous zone that begins or ends **inside** the mesh are off too, by another fault that this key does not touch.
+* A mesh whose first cells are not at right angles to the patch keeps an error, since the pressure on the patch is read straight ahead of the cell centre.
+* `false` (default) keeps every earlier result bit for bit. The warning SV314 speaks where the estimate is above 5 %.
+* Not available (located errors): `coupled`, `compressible`, `fractional_step`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, `[dynamic_mesh]`, `[cosim]`, `[components]`, `[mixing_plane]`, sources other
+  than `porous` and `mrf`, `pressure_interpolation = "body_force_weighted"`, `consistent_correctors` and `rhie_chow.step_consistent`.
 
 ## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
 
