@@ -101,8 +101,9 @@ pub const RECORD: Setup = Setup {
     tolerance: 1e-6,
 };
 
-/// Impermeable moving wall without friction: the normal velocity of the wall, the tangential velocity of the cell. The
-/// other components enter with the lagged cell value, as in `rcfd_fv::bc::Symmetry`.
+/// Impermeable moving wall without friction: the normal velocity of the wall, the tangential velocity of the cell.
+/// The cell value enters explicitly: the pressure equation takes a face for impermeable only if its velocity has no implicit
+/// part (`pressure::pressure_bc`), and without viscosity the implicit part does nothing.
 #[derive(Debug, Clone)]
 struct MovingSlip(Vec<Vec3>);
 
@@ -112,8 +113,8 @@ impl Bc for MovingSlip {
     }
     fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
         let (n, w) = (ctx.normal, self.0[ctx.local_face]);
-        let others: f64 = (0..3).filter(|&j| j != comp).map(|j| n[j] * ctx.cell_value[j]).sum();
-        FaceCoeffs::from_value(1.0 - n[comp] * n[comp], n[comp] * (vec3::dot(n, w) - others), ctx.dn)
+        let through = vec3::dot(n, vec3::sub(ctx.cell_value, w));
+        FaceCoeffs::from_value(0.0, ctx.cell_value[comp] - n[comp] * through, ctx.dn)
     }
     fn clone_box(&self) -> Box<dyn Bc> {
         Box::new(self.clone())
