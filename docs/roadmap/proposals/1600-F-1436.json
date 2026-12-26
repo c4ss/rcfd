@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1600",
+  "item": "F-1436",
+  "base": "b51d64358a6f106c8382a08a16dc285fe5e957f2",
+  "status": "done",
+  "note": "ADR 1600, 2026-12-26, done: a steady run that continues from its restart file has the bits of the uninterrupted one also with the wall function non_equilibrium (vent, total-pressure inlet, area-averaged outlet, total backflow, rotating frame), with outflow under k_omega_sst or a power law, and with k_omega_sst for mass_flow from a source patch, normal backflow and prevent_reverse_flow; before, ten such cases differed by 5e-6 to 1.96 after one iteration. The file has up to four more sections, only where the case reads them; older files continue as before, with a warning, and baseline_hashes passes.",
+  "follow_ups": []
+}
