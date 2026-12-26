@@ -1,7 +1,7 @@
 // ADR 1570: the record of this file, the primary ADR of its tests.
 //! F-1438 (ADR 1570): why the steady room around a fan that stands free diverges. In the suite: the recorder that says where and
 //! when a run leaves its range, and the rule that says whether a run grows. The flow runs are one ignored test, `run_open_room`,
-//! chosen by the environment: `F1438_RUN` (`room1`, `room2`, `room5` for the room on a mesh coarser by that factor, `box`, `boxstatic`,
+//! chosen by the environment: `F1438_RUN` (`room1`, `room2` for the room on a mesh coarser by that factor, `box`, `box20` with its cells a side, `boxstatic`,
 //! with changes after `+`, see [`change`]), `F1438_CASE` (the case of the room, JSON), `F1438_START` (restart file, may be
 //! missing), `F1438_OUT` (folder), `F1438_MOST` (iterations).
 
@@ -227,11 +227,11 @@ fn room_mesh(coarser: usize) -> Mesh {
 }
 
 /// A plane box of 1 m with a jet and an equal suction of 1 m/s in one wall and three open sides, laminar.
-fn open_box(kind: &str) -> Value {
+fn open_box(kind: &str, n: usize) -> Value {
     let u = "if(y > 0.3 [m] && y < 0.4 [m], 1 [m/s], if(y > 0.6 [m] && y < 0.7 [m], -1 [m/s], 0 [m/s]))";
     json!({
         "title": "a box with three open sides, a jet and a suction (F-1438, not validated)",
-        "mesh": {"source": "generator", "generator": "box_2d", "nx": 40, "ny": 40, "lx": 1.0, "ly": 1.0},
+        "mesh": {"source": "generator", "generator": "box_2d", "nx": n, "ny": n, "lx": 1.0, "ly": 1.0},
         "physics": {"nu": 1e-3, "rho": RHO},
         "boundaries": {
             "xmin": {"velocity": "fixed", "velocity_expression_x": u},
@@ -245,6 +245,10 @@ fn open_box(kind: &str) -> Value {
 
 /// One change of a case: a patch that becomes a plain fixed pressure, or a key of the solver.
 fn change(case: &mut Value, what: &str) {
+    if what == "thin" {
+        case["physics"]["nu"] = json!(1e-4);
+        return;
+    }
     let solver = match what {
         "comp" => json!({"simplec_boundary_compensation": true}),
         "flux" => json!({"velocity_correction": "face_flux"}),
@@ -268,8 +272,8 @@ fn change(case: &mut Value, what: &str) {
 fn case_of(run: &str, room: Option<&Path>, out: &Path) -> Value {
     let mut parts = run.split('+');
     let mut case = match parts.next().unwrap() {
-        "box" => open_box("opening"),
-        "boxstatic" => open_box("pressure_outlet"),
+        "boxstatic" => open_box("pressure_outlet", 40),
+        name if name.starts_with("box") => open_box("opening", name[3..].parse().unwrap_or(40)),
         name => {
             let coarser: usize = name.strip_prefix("room").unwrap().parse().unwrap();
             let file = out.join(format!("{run}.rcfdmesh"));

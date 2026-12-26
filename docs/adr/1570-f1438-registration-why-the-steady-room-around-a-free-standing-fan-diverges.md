@@ -150,3 +150,29 @@ P1 and P2 are wrong: the opening is where it enters. My estimate left out the tu
 **The repair**, if `normal` or `relax` holds in the room: one key of the boundary, default as today, no new default. It gets its own amendment with its planted fault before its code.
 
 Hours: small runs 0.2, rooms 4 x 0.5.
+
+## Amendment 2 (2026-12-26, after the runs of amendment 1, before the runs named here)
+
+**Known when this was written** (run 51879580535, 0.7 job hours; together 2.6):
+
+| Run | Verdict | Swing [Pa], first 200 and last 200 iterations |
+|---|---|---|
+| `R-comp` | **holds**; no face of `outer` turns; the jet comes to rest at -2.53 Pa | 2.8e-4, 9e-9 |
+| `R-flux` | grows, in 576 iterations | |
+| `R-normal` | **grows** as `R-A`, 300 iterations later | |
+| `box` with `simple` | holds | |
+| `box` with `comp`, `normal`, `normal+relax`, `normal+comp`, `relax+comp` | holds, not quiet: 1.4 m/s, an unsteady flow | |
+| `box` with `flux`, `relax`, and with one side as plain pressure | grows within 66 to 168 iterations | |
+
+By the table the result is **program**: `R-comp` holds, and is quiet. P3 is right. P5 is wrong: the head along the turning face, which amendment 1 gave as the explanation, is not the cause in the room. It is enough in the box. So **the box is not yet the small case of the room**: another change cures it.
+
+**New runs**
+
+| Run | What it decides |
+|---|---|
+| `R-relax` | due by amendment 1, as `R-normal` grew: whether the half step alone is enough |
+| box with 20, 40 and 80 cells a side, viscosity 1e-3 and 1e-4 of `U L` (`thin`), each as it is, with `normal` and with `comp`; 6000 iterations | a small case that behaves as the room: **grows as it is, grows with `normal`, holds with `comp`** |
+
+If one of the six boxes does so, it is the small case of L4; the smallest one, then the more viscous one, is taken. If none does, L4 is counted as missed and the box is only called a relative. *Holds, not quiet* counts for the box if the fastest air of the last 200 iterations stays below 3 m/s (the jet has 1 m/s, the box 1.4 with `simple`): the flow of a jet in an open box moves by itself.
+
+**The repair.** The key exists and is opt-in: `solver.simplec_boundary_compensation` (ADR 0102, F-248). No solver code is changed by this item. A test with the small case goes into the suite, the pages that speak of this room are corrected, and a notice during the run is proposed, not made.
