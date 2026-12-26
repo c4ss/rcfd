@@ -4,7 +4,7 @@
 //! cell count before the build (G5), the refusals (G6) and a case without the keys (G7). Ignored: the other meshes, the answers
 //! from the results of the runs (`F880_RESULTS`, a folder), and the flow runs, one test that reads its run from the environment:
 //!
-//! `F880_RUN` (as `B-M1`), `F880_OUT` (folder of case, table, result and restart files), `F880_FROM` (folder of an earlier part of
+//! `F880_RUN` (as `B-M1`; `B-M1p` is the same with `alpha_p` 0.5), `F880_OUT` (folder of case, table, result and restart files), `F880_FROM` (folder of an earlier part of
 //! the same run, which then goes on), `F880_ITER` (the longest run, 6000), `F880_MINUTES` (the run stops itself).
 
 use rcfd_api::case::Case;
@@ -46,6 +46,8 @@ const LONGEST: usize = 6000;
 const START: usize = 1000;
 const SAVE: usize = 500;
 const RANGE: f64 = 5e-3;
+/// Pressure rise of B-M1 over its iterations 2001 to 6000 [Pa] (amendment 5).
+const RIG_M1_RANGE: std::ops::RangeInclusive<f64> = 93.84..=105.50;
 /// Ten times the tip speed.
 const FASTEST: f64 = 385.0;
 
@@ -77,6 +79,8 @@ fn sections() -> Vec<Vec<f64>> {
 struct Run<'a> {
     geometry: &'a str,
     mesh: &'a str,
+    /// `alpha_p` 0.5, without which the pressure of some runs swings from one iteration to the next until they fail (amendment 5).
+    eased: bool,
     start: bool,
 }
 
@@ -84,15 +88,18 @@ impl<'a> Run<'a> {
     fn of(name: &'a str) -> Run<'a> {
         let (geometry, mesh) = name.split_once('-').expect("a run as B-M1");
         assert!(["A", "B", "H", "L"].contains(&geometry), "{name}");
+        let plain = mesh.strip_suffix('p');
         Run {
             geometry,
-            mesh,
+            mesh: plain.unwrap_or(mesh),
+            eased: plain.is_some(),
             start: false,
         }
     }
 
     fn tag(&self) -> String {
-        format!("{}-{}{}", self.geometry, self.mesh, if self.start { "-U" } else { "" })
+        let (p, u) = (if self.eased { "p" } else { "" }, if self.start { "-U" } else { "" });
+        format!("{}-{}{p}{u}", self.geometry, self.mesh)
     }
 
     fn rig(&self) -> bool {
@@ -192,8 +199,7 @@ impl<'a> Run<'a> {
                 "yp_mean": {"type": "y_plus", "patch": "blade", "statistic": "average"}
             }
         });
-        if self.rig() && self.mesh == "M1y" {
-            // amendment 4: with 1.0 the pressure swings from one iteration to the next and the run blows up
+        if self.eased {
             case["solver"]["alpha_p"] = json!(0.5);
         }
         if self.rig() {
@@ -717,20 +723,38 @@ fn tell_the_answers() {
         Some(serde_json::from_str(&text).unwrap())
     };
     let of = |v: &Value, k: &str| v[k].as_f64().unwrap();
-    for run in ["A-M1", "A-M1y", "A-M2", "B-M1", "B-M1y", "B-M2", "H-M1", "L-M1"] {
+    for run in [
+        "A-M1", "A-M1p", "A-M1yp", "A-M2", "B-M1", "B-M1p", "B-M1yp", "B-M2p", "H-M1", "L-M1",
+    ] {
         match get(run) {
             Some(v) => println!("S1, A1 {run}: settled {}, mass {:.1e}", v["settled"], of(&v, "mass")),
             None => println!("S1 {run}: no result"),
         }
     }
-    if let Some(b) = get("B-M2") {
+    if let (Some(a), Some(b)) = (get("A-M1"), get("A-M1p")) {
+        let d = [
+            of(&b, "rise") - of(&a, "rise"),
+            of(&b, "torque") / of(&a, "torque") - 1.0,
+        ];
+        println!(
+            "C1: A-M1p less A-M1 {d:.5?}, met {}",
+            d[0].abs() <= RANGE * MEASURED[0] && d[1].abs() <= RANGE
+        );
+    }
+    // amendment 5, point 2; the range is that of B-M1 over the iterations 2001 to 6000
+    let rig_m1 = match get("B-M1p") {
+        Some(p) if p["settled"] == true && RIG_M1_RANGE.contains(&of(&p, "rise")) => "B-M1p",
+        _ => "B-M1",
+    };
+    println!("B on M1 is {rig_m1}");
+    if let Some(b) = get("B-M2p") {
         for (i, (id, key)) in [("P1", "rise"), ("P2", "power"), ("P3", "casing")]
             .into_iter()
             .enumerate()
         {
             let off = of(&b, key) - MEASURED[i];
             println!(
-                "{id} B-M2: {key} {:.3} against {} , distance {off:.3}, band {}, met {}",
+                "{id} B-M2p: {key} {:.3} against {} , distance {off:.3}, band {}, met {}",
                 of(&b, key),
                 MEASURED[i],
                 BANDS[i],
@@ -738,12 +762,16 @@ fn tell_the_answers() {
             );
         }
         println!(
-            "P4 B-M2 less the passage of ADR 0762: {:.3} Pa",
+            "P4 B-M2p less the passage of ADR 0762: {:.3} Pa",
             of(&b, "rise") - OLD_RISE
         );
     }
-    let change = |mesh: &str| Some(of(&get(&format!("B-{mesh}"))?, "rise") - of(&get(&format!("A-{mesh}"))?, "rise"));
-    let (m1, m1y, m2) = (change("M1"), change("M1y"), change("M2"));
+    let change = |rig: &str, rotor: &str| Some(of(&get(rig)?, "rise") - of(&get(rotor)?, "rise"));
+    let (m1, m1y, m2) = (
+        change(rig_m1, "A-M1"),
+        change("B-M1yp", "A-M1yp"),
+        change("B-M2p", "A-M2"),
+    );
     println!("P4 B less A on M1, M1y, M2: {m1:.3?} {m1y:.3?} {m2:.3?} Pa");
     if let (Some(a), Some(y), Some(b)) = (m1, m1y, m2) {
         let error = [3.0 * (b - a).abs(), 3.0 * (y - a).abs()];
@@ -753,10 +781,10 @@ fn tell_the_answers() {
         );
     }
     for run in ["H-M1", "L-M1"] {
-        if let (Some(v), Some(b)) = (get(run), get("B-M1")) {
+        if let (Some(v), Some(b)) = (get(run), get(rig_m1)) {
             let d = |k: &str| of(&v, k) - of(&b, k);
             println!(
-                "E2 {run} less B-M1: rise {:.3} Pa, power {:.3} W, casing {:.3} Pa",
+                "E2 {run} less {rig_m1}: rise {:.3} Pa, power {:.3} W, casing {:.3} Pa",
                 d("rise"),
                 d("power"),
                 d("casing")
