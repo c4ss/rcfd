@@ -11581,9 +11581,10 @@
       "F-386",
       "F-1028"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A build step of ADR 0942's mesh-build tools builds the blade of bladed-rotor-mesh-build-tool from the same parameters as a solid mesh file in meshes/ with a root set, a wetted set and an element set per blade, which a solid case imports like any other mesh. Checks: the wetted set and the flow mesh's blade patch built from the same parameters coincide within a registered distance and CP005 raises nothing on the pair; the equivalence check, a solid case (static centrifugal and modal) on the built mesh and on the same mesh written out and re-imported with its sets give equal results within 1e-12; the blade's mass and inertia by inertia-from-solid-region equal the volume integral of the section tables within a registered mesh limit; the call writes through the workspace write rule with one journal line. The tools-list golden changes only by added entries or fields; that golden edit is additive and needs the maintainer's approval.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key bladed-blade-solid-mesh-build-tool) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "gap": "The mapping check as registered missed on its first run (2 percent of the untwisted blade's area without a partner, from the bilinear map); its method was amended, the limit was not. CP005 does not exist yet (F-1078), so the clause that it raises nothing on the pair is not tested; its share was computed with the map and is 0.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key bladed-blade-solid-mesh-build-tool) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1564, 2026-12-25, partial: build_mesh has the solid family bladed_rotor_blade with the parameters of bladed_rotor_head; its elements fill the cells the flow mesh leaves out on the same nodes, so the set wetted and the flow patch blade coincide with distance 0. Volume and inertia are within 3e-4 of the section tables, the first flap frequency within 0.05 % of beam theory. The 1e-12 of the equivalence check holds for a native copy; a renumbered .msh agrees to 2e-11. CP005 itself is F-1078's; its share was computed with the map and is 0."
   },
   {
     "id": "F-1084",
@@ -15051,8 +15052,10 @@
     "deps": [
       "F-1374"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The free jet of ADR 1465 behind the small 120 mm fan has a pressure in its core that differs by 2.3 Pa with half the time step and by 2.9 Pa with linear_upwind. The fan that stands free (rest/body of ADR 1465) runs with three time steps, each a factor of two apart, until the pressure behind the fan stands still or repeats, and it is said whether the difference stays or was a start-up that had not ended. The same is done with a second-order scheme for convection. The exchange with the passage is then brought to rest for the fan that stands free by the rules of ADR 1435, with the time means of the room, and its static rise is given beside the 18.7 Pa of ADR 1435 and the 20.3 Pa of one round, with the part of the difference that comes from runs in time in place of steady rooms. The page on fan flow gets one static rise for a fan that stands free and by how much it can be off. No validation: no measured data of this fan exist."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The free jet of ADR 1465 behind the small 120 mm fan has a pressure in its core that differs by 2.3 Pa with half the time step and by 2.9 Pa with linear_upwind. The fan that stands free (rest/body of ADR 1465) runs with three time steps, each a factor of two apart, until the pressure behind the fan stands still or repeats, and it is said whether the difference stays or was a start-up that had not ended. The same is done with a second-order scheme for convection. The exchange with the passage is then brought to rest for the fan that stands free by the rules of ADR 1435, with the time means of the room, and its static rise is given beside the 18.7 Pa of ADR 1435 and the 20.3 Pa of one round, with the part of the difference that comes from runs in time in place of steady rooms. The page on fan flow gets one static rise for a fan that stands free and by how much it can be off. No validation: no measured data of this fan exist.",
+    "gap": "The pressure behind the free-standing fan wanders over seconds, so three of four runs in time did not end by the registered rule and no exchange was brought to rest. Second-order convection was not run. The passage's profile at rest (no backflow) is not the one that the rooms were given (11.7 percent), and the room's answer to it is not known.",
+    "note": "ADR 1548, 2026-12-26, partial: static rise of the small 120 mm fan that stands free: about 21 Pa, up to about 4 Pa lower and hardly higher; four pressures of the room in time give 17.4 to 21.8 Pa. The pressure behind the fan wanders by up to 4 Pa within seconds. Two runs from one state with 0.5 and 0.25 ms go the same way for 2 s within 0.06 Pa, so the step does not make that movement. Of the 2.4 Pa above the 18.7 Pa of ADR 1435, 2.5 come from runs in time and -0.1 from the missing plate. Missed: three of four runs did not end by the rule, second-order convection was not run, the exchange with a room in time was not made, the steady free-standing room diverged. No validation, no measured data, no default changed."
   },
   {
     "id": "F-1428",
@@ -15115,8 +15118,10 @@
     "deps": [
       "F-1411"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. With solver.periodic_scheme = \"internal\" the convection of k and omega of k_omega_sst, the temperature and the scalars takes the scheme's own value and gradient at periodic faces on a mesh at rest. With a convection scheme that uses a gradient, a box flow started half a box further and a sector against the full annulus differ by at most 1e-8 of each quantity's largest value. A quantity that does not take it gives a located error or is named on the case schema page; absent, bits and hashes stay."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With solver.periodic_scheme = \"internal\" the convection of k and omega of k_omega_sst, the temperature and the scalars takes the scheme's own value and gradient at periodic faces on a mesh at rest. With a convection scheme that uses a gradient, a box flow started half a box further and a sector against the full annulus differ by at most 1e-8 of each quantity's largest value. A quantity that does not take it gives a located error or is named on the case schema page; absent, bits and hashes stay.",
+    "gap": "One registered row missed: a sector against the annulus with linear_upwind for k and omega, 0.63 against 1e-8 after 40 steps (ignored test r2_linear_upwind_for_k_and_omega_known_miss). Omega runs away in the full annulus itself, which has no seam (F-1340, ADR 1415); until then the two agree to 1e-13. The row with tvd_van_leer was registered after the miss.",
+    "note": "ADR 1562, 2026-12-25, partial: solver.periodic_scheme = \"internal\" also gives the temperature, scalars and species the scheme, gradient, non-orthogonal part and new partner value of an internal face at periodic faces, and k and omega of k_omega_sst the scheme and gradient. A channel started half a box further and a 60 degree sector against the annulus differ by at most 6e-12 of each quantity's range (0.001 to 0.04 with \"central\") with linear_upwind and quick, for k and omega on the sector with quick and tvd_van_leer. Quantities of the other turbulence models keep their form and are named on the case schema page. Absent, bits stay."
   },
   {
     "id": "F-1434",
@@ -15125,8 +15130,10 @@
     "deps": [
       "F-1420"
     ],
-    "status": "todo",
-    "acceptance": "The committed steady Spalart-Allmaras cases and SA-a15 of ADR 0760 with turbulence.sa.wall_switch = \"blend\" are run with sa.destruction = \"lagged\" and \"newton\"; iterations to the residual targets, runs that do not converge and the change of every reported force are tabled. Where both converge the forces agree within a limit registered before the run. The table ends in a recommendation to the maintainer on the default; the default itself is not changed by this item."
+    "status": "partial",
+    "acceptance": "The committed steady Spalart-Allmaras cases and SA-a15 of ADR 0760 with turbulence.sa.wall_switch = \"blend\" are run with sa.destruction = \"lagged\" and \"newton\"; iterations to the residual targets, runs that do not converge and the change of every reported force are tabled. Where both converge the forces agree within a limit registered before the run. The table ends in a recommendation to the maintainer on the default; the default itself is not changed by this item.",
+    "gap": "The lifts of KS-a15 and KS-a17 (start from potential flow) differ by 2.9e-3 and 3.6e-3, limit 1e-4. In all four runs nuTilda ran away near step 950 and the solver says that the numbers are no solution; they still met the residual targets. The registered rule should have excluded such runs. newton in transient SA and DES is not judged. That such a run ends with exit code 0 is F-1340's open point.",
+    "note": "ADR 1558, 2026-12-25, partial: 51 pairs of steady Spalart-Allmaras runs with sa.destruction = \"lagged\" and \"newton\". At 0 to 14 degrees and in a fan passage newton converges in 31 of 32 cases, lagged in 25; near stall 10 and 5 of 19. Where both converge the forces agree within 8e-7 and the iterations within 3 percent in attached flow, but for two pairs. A changed default would fail 16 tests and change transient SA and DES. By the registered rule the default stays lagged. Hosted runs 51785372453 and 51791971226."
   },
   {
     "id": "F-1435",
@@ -15148,5 +15155,35 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1553 on a channel of 160 cells, continued against uninterrupted after 1 step: k_epsilon with wall_function non_equilibrium 1.7e-4 (vent) and 1.96 (total-pressure inlet), outflow with k_omega_sst 0.36, outflow with a power law 0.12, each over the largest value of the field. After the maintainer's word on ADR 1553 question 1 these four cases, and mass_flow with a source patch and pressure_outlet with normal backflow and with prevent_reverse_flow, each with a turbulence model, continue with the bits of the uninterrupted run. An older file is continued as before, with a warning that names what it lacks. Uninterrupted runs keep their bits."
+  },
+  {
+    "id": "F-1437",
+    "title": "The bilinear interface map keeps the foot it has found when rounding stops the last step",
+    "phase": 8,
+    "deps": [
+      "F-504"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. In the bilinear projection of F-504 a wall point on or near a small quadrilateral far from the origin is mapped to its foot inside the patch, not to the nearest edge, in every order of the corners. The failing case is the default bladed rotor head of ADR 1564: the centres of its blade faces, with the corners listed from each of the four corners in both directions, lie within a registered distance of the patch; today up to 55 of 768 are put 1e-2 m off. The registered checks of ADR 0414 hold as before, and the default projection gives the bytes it gave before."
+  },
+  {
+    "id": "F-1438",
+    "title": "Find why the steady room around a free-standing fan diverges",
+    "phase": 1,
+    "deps": [
+      "F-1427"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The steady run body/s1 of ADR 1548 goes on from the saved file of body/0 and diverges at iteration 4531, with a pressure level that swings from iteration to iteration. The cell and the patch where the growth starts are recorded, and the first iteration at which the pressure there leaves its range of before. The run is made again with each of the three openings in turn as a plain fixed pressure, to say whether an opening whose pressure follows the speed of the iteration before is the cause. The result says program or set-up. If it is the program, a small case shows the same growth and a repair is proposed that changes no default."
+  },
+  {
+    "id": "F-1439",
+    "title": "Give the free-standing fan's room its own profile and a mean over a long time",
+    "phase": 1,
+    "deps": [
+      "F-1427"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The room in time of ADR 1548 gets the profile that the passage has at rest against it (exit/quiet, no backflow) and goes on from a saved state until the standard error of the mean pressure of the jet, from blocks longer than its slowest movement, is at most 0.33 Pa, or the machine hours fixed before the run are used up; then the mean is given with its error. The passage is brought to rest against that mean, and the static rise is given beside the 21.1 Pa of ADR 1548. It is said by how much the room's answer differs from the one that the passage held before. The page on fan flow gets the result. No validation: no measured data of this fan exist."
   }
 ]
