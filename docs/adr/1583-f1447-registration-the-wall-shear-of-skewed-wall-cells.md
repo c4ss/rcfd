@@ -96,3 +96,41 @@ Diagnosis run 51929024593 (Linux). Largest error of the velocity in m/s after 20
 
 - The divergence belongs to the default linear tolerance on a mesh of one row of cells, also where nothing is skewed, and is older than this item. **S1 for `coupled` now sets the linear tolerance 1e-10**; limit unchanged.
 - **The option does not replace a non-orthogonal corrector.** With 2 and 4 rows the internal faces of the wedge are skewed as well; without a corrector their error stays, and it partly cancelled that of the walls: with 4 rows the flow is further from the exact one with the option than without. That was not foreseen in D3. D3 stays, as the acceptance asks for the term in the momentum equation; the documentation says to use a corrector on a skewed mesh, where the option then acts on the loads alone.
+
+## Addendum 1: results (2026-12-26)
+
+Hosted runs: 51915971050 (first, two rows missed by their set-up, amendment 1), 51929024593 (diagnosis and the fan, Linux), 51929718271 (all rows, Windows and Linux). The two systems printed the same digits. B2 for `baseline_hashes` and the other existing tests is the pull request's own check.
+
+| Id | Result | Limit | |
+|---|---|---|---|
+| T1 | 6.9e-15 | 1e-10 | met |
+| T2 | 1.2e-15 (first run 0.20 by its set-up) | 1e-10 | met after amendment 1 |
+| N1 | 0.16 to 0.64 | at least 1e-2 | met |
+| O1 | 1.1e-14; 5e-2 without the term | 1e-10 | met |
+| O2 | 2.4e-16 | 1e-12 | met |
+| V1 | 2.7e-14; 2.3 without the option | 1e-10 | met |
+| S1 | 1.7e-4 (`simplec`, `pimple`, `coupled`), 4.2e-4 (fractional step) | 1e-2 | met; `coupled` after amendment 2 |
+| S2 | equal bits of the flow, another force | exact | met |
+| R2 | force 3.6e-3, torque 7.4e-4 | 1e-2 | met |
+| R2n | 1.32e-2 without the option, 3.6 times R2 | at least 2 | met |
+| K1, B1 | exact | exact | met |
+| F1 | 2.8e-15 | 1e-8 | met |
+
+**Planted fault**, the sign of the offset reversed: caught on both systems by T1, T2, O1, O2, V1 and S1.
+
+**The fan** (record, 13 332 cells, laminar). Torque and axial force of blade and hub:
+
+| Flow | loads | torque | axial force |
+|---|---|---|---|
+| no corrector, as shipped | old | -4.9803e-2 | 3.3326e-2 |
+| no corrector, option in the momentum equation | corrected | -4.9852e-2 (+0.10 %) | 3.3390e-2 (+0.19 %) |
+| 1 corrector | old | -5.1386e-2 | 3.4635e-2 |
+| 1 corrector | corrected | -5.1558e-2 (+0.33 %) | 3.4764e-2 (+0.37 %) |
+| 1 corrector, velocities of the laboratory | old | -5.1354e-2 | 3.4839e-2 |
+| 1 corrector, velocities of the laboratory | corrected | -5.1558e-2 (+0.40 %) | 3.4764e-2 (-0.21 %) |
+
+The corrector changes the torque by 3.2 %, ten times what the option does. My guess of 1 % was three times too large. The blade is at rest in this frame, so its change is the first-order part; the shroud, which moves along itself, changes by -0.32 % in torque.
+
+**What is not proven.** That a turbulent fan, or a finer or more skewed mesh, changes by a like amount. That the flow gets better by the term in the momentum equation without a corrector: amendment 2 has a case where it gets worse. The wall functions' speed keeps the offset (follow-up in `docs/roadmap/proposals/1583-F-1447.json`). F-1410 is not explained by this: its meshes have no offset.
+
+**Found on the way, not changed:** `coupled` with its default linear tolerance of 1e-3 diverges on a closed box of one row of cells, also without skewness.
