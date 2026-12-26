@@ -127,3 +127,43 @@ N1 now asks for a changed bit from `turb.k.old` and `turb.omega.old` too, which 
 2. A new row of R3 with `wall_omega = "low_re"`, where the face value is read: the annulus of the thin row, SST, BDF2, 20 steps, stops at 7 and 13, with wall cells graded 20, 40, 60, 90, 130, 200, 300 and 500; equal bits. By an estimate of the rounding (a few 1e-16 on a height near 1e-3) the limit of 1e-12 lies inside this range, so that some steps renew the value and others do not.
 
 V-c must fail in at least one gradation of the new row. If it does not, the section is not shown to be needed, and the item is partial by the decision rule.
+
+## Addendum 1 (2026-12-26): results
+
+Hosted run 51946108957, ubuntu-24.04 and Windows, the code of amendment 2; E1, E2, R4 and V-b also in the first run. The results are the same on both systems unless stated.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1, R2 | equal bits | all 16 combinations, stops after 1, 13 and 47 of 55 steps: equal right after loading, after every further step, and in the file of the end | yes |
+| R3 | equal bits | all nine options, the named pair at three stops, and the eight gradations of the `low_re` row: equal | yes |
+| R4 | equal bytes, equal numbers | solution file, restart file and last monitor row equal; the refused case ends with exit code 1 | yes |
+| R5 | equal sections | equal, in every row | yes |
+| E1 | the reason's words | all cases of D5; for the motion in the `warning` event too | yes |
+| E2 | an error that names it; equal bits | all files, the simulation unchanged and able to go on | yes |
+| N1 | a changed bit for each level | missed as registered in the second run, for the three levels of amendment 2, which no step reads; with the corrected list every other level changes bits | **no**, then yes as amended |
+| O1 | pass, unedited | all pass, but for the two waiting tests: `k0_l0_the_optional_table` and `k_the_sector_generator_and_the_optional_table` | **waiting** |
+
+**Planted faults.** V-a (committed) and V-b: caught. V-c: missed by the registered row, caught by the row of amendment 2, on Linux, where it was planted: with grading 200 the continued run differs, with the seven others it does not. So omega on the wall has to be in the file, but it matters only in a narrow band of wall cells, and one row out of eight shows it.
+
+**Not run:** Q1 is the pull request's. The deforming, planar and motion cases are refused, not continued. A file that goes from one system to the other was not tried.
+
+Size, actual: partial; 1; 1; 2; about 300000. Hosted time before the pull request: 0.9 job hours of 10.
+
+**Decision by the registered rule:** every row of R1 to R5 holds on both systems and the three faults are caught, so the item is done **once** the maintainer has answered on the two waiting tests, they pass, and the hosted checks are green.
+
+## For the lead: roadmap entry
+
+If F-1452 is not on the roadmap when this is merged, the whole entry, in the form of `docs/roadmap.json`:
+
+```json
+{
+  "id": "F-1452",
+  "title": "A sliding run goes on from its restart file with the same bits",
+  "phase": 9,
+  "deps": ["F-1314"],
+  "status": "done",
+  "acceptance": "Every limit not stated here is registered in the ADR before the run. A sliding run (pimple and piso, laminar and SST) that is stopped, written and continued has the same bits in every field, in the moments and in the report's numbers as the run that was not stopped, on Windows and Linux; what cannot be continued is refused by name; in a draft pull request with green hosted checks.",
+  "note": "ADR 1591, 2026-12-26: annulus and sector, generated or named, Euler and BDF2, stopped after 1, 13 and 47 of 55 steps (40 a turn), equal bits in fields, reports, monitors and the file of the end on Windows and Linux; the options of mesh.sliding too. Same file and flags. Refused by name: a rotor driven by a motion, the planar slider, deforming rotor walls, time averages.",
+  "evidence": ["docs/adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md"]
+}
+```
