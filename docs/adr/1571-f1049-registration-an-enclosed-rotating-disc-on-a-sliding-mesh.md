@@ -215,3 +215,28 @@ The control stopped at the registered 8 000 iterations on every mesh, above the 
 - The sliding trial of 50 steps on L2 was bounded (0.67) at 1.4 seconds a step. **The sliding runs go to 16 turns**, or to the clock (5.5 hours) if that comes first, not fewer than 10: the slow fall of the control says that the core settles slowly.
 
 Cost so far 2.9 job hours, to come about 11.
+
+## Amendment 7 (2026-12-26, after the first sliding run on L2 diverged; no Cm of a sliding run was read)
+
+**The sliding run on L2 with the settings of amendment 5 diverged at step 147** (the guard: Courant number 1.7e6), after 50 bounded steps in the trial. ADR 1455 had the warning: with BDF2 and one outer iteration its case grew from a Courant number of 0.5 on, with 3 outer iterations from 2.2, and further pressure correctors did not help. Here the turning mesh passed fluid at 5.4 cells a step. The control of amendment 6 was stopped with it.
+
+The cells were narrow round because of the angle at the interface, not because of the flow, which does not change round the axis. With 60 degrees at the interface in place of 45 they can be twice as wide:
+
+- **Cells round, rotor / stator: 2/3 on LC and L1, 3/4 on L2, 5/6 on L3.** 1 370, 3 252, 10 899 and 40 450 cells. Everything along r and z stays, and so does the family of three. LC and L1 now have the same cells round; the ratio 1.5 is that of the r-z plane.
+
+A trial of seven settings on this L2, 400 steps each, no moment read. All stayed bounded:
+
+| Step, outer iterations, correctors | Largest speed at 400 steps | Courant number, still rising? | Seconds a step |
+|---|---|---|---|
+| 0.36, 1, 3 | 0.731 | 2.90, yes | 0.63 |
+| **0.36, 3, 2** | 0.732 | 2.49, levels off | 0.75 |
+| 0.36, 3, 3 | 0.732 | 2.49, levels off | 0.78 |
+| 0.36, 5, 2 | 0.733 | 2.48, levels off | 0.87 |
+| 0.18, 3, 2 | 0.703 (half the time) | 1.17 | 0.74 |
+| 0.18, 1, 3 | 0.696 (half the time) | 1.14 | 0.63 |
+| 0.36, 1, 3, Euler | 0.706 | 2.94, yes | 0.62 |
+
+- **The sliding runs take 0.36 degrees, 3 outer iterations and 2 correctors**; the rest is as in amendment 5, 16 turns as in amendment 6. If a run diverges, it is run again with 0.18 degrees and at least 10 turns; if that diverges too, the row is missed.
+- **The control is run again on the new meshes** with the residual limits of amendment 6, L3 for the report. V2, G2, C1 and S2 use these runs.
+
+Cost so far 4.2 job hours, to come about 7.
