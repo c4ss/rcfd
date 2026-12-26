@@ -7,6 +7,7 @@
 // - H1, the frame: moved, and given back by Follow Claude, before the main process has a state with the hold.
 // - H2: the person touches the camera again after the request and before the page has seen it: no camera but theirs is drawn.
 //
+// The move of the frame is the test's own event on every system; on Linux the system itself sends none.
 // Skipped only when out/packaged has no engine.
 import { expect, test, type Page } from '@playwright/test';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -247,7 +248,6 @@ test('H1: a second touch made before the request, and not sent yet, does not tak
 });
 
 test('H1: the frame moved by hand, and Follow Claude before the main process has seen the hold', async () => {
-  test.skip(process.platform === 'linux', 'the system sends no word of the frame');
   const holds = async () => Object.keys(((await client.ok('list_windows', {}))['stage'] as { held: object }).held);
   await turn();
   const follow = box.getByRole('button', { name: 'Follow Claude' });

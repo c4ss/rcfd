@@ -157,3 +157,9 @@ None. The trial itself is still to be done.
 > F-1423: partial, until the maintainer has tried the windows. ADR 1566, 2026-12-26: a hold on the camera that begins and is given back between two looks of the page no longer
 > keeps the camera: the page follows Claude again without a press. A touch after the request stays the person's, in every order of up to 7 events. The frame of a window
 > has the same rule; clock and selection wait for the state after the command.
+
+## Amendment 3 (2026-12-26, after the first checks of pull request 1378)
+
+In the first checks of the pull request all tests passed on both systems (1170 on Ubuntu), but the Ubuntu job failed, since it allows no skipped test outside its list
+and the case of the frame of H1 was skipped there. The skip was not needed: the test sends the event of the frame itself. The case now runs on Ubuntu too, with
+the same limit. Its result there is that of the pull request's Ubuntu job, which fails if the case fails or is skipped.
