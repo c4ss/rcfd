@@ -642,6 +642,7 @@ function openWindow(scene: { readonly name: string; readonly place: string } | n
 /** F-1421 (ADR 1533 D8): one window of a scene. A page that crashed is loaded again, at most once in SCENE_RELOAD_MS. */
 const SCENE_RELOAD_MS = 10_000;
 function openScene(name: string, place: string, closed: () => void): SceneNative {
+  projects.windowOpened(name);
   const win = openWindow({ name, place });
   // F-1423 (ADR 1552 D5): only a hand on the frame sends these, setBounds does not (Windows and macOS; Linux has neither)
   win.on('will-move', () => projects.windowTouched(name));
@@ -670,7 +671,7 @@ function openScene(name: string, place: string, closed: () => void): SceneNative
     },
   };
 }
-const scenes = new SceneWindowSet({ make: openScene, close: (name) => projects.window('close', name) });
+const scenes = new SceneWindowSet({ make: openScene, close: (name) => projects.window('close', name), follows: (name) => projects.windowFollows(name) });
 projects.onState((s) => scenes.update(s.project));
 
 void app.whenReady().then(() => {

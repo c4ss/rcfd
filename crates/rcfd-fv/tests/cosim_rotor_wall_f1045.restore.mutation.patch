@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test cosim_rotor_wall_f1045 f_a_folded_mesh_stops_the_step_and_restores_both
+diff --git a/crates/rcfd-fv/src/cosim/rotor_wall.rs b/crates/rcfd-fv/src/cosim/rotor_wall.rs
+index d41f0c4bc..487a2f7e9 100644
+--- a/crates/rcfd-fv/src/cosim/rotor_wall.rs
++++ b/crates/rcfd-fv/src/cosim/rotor_wall.rs
+@@ -134,7 +134,7 @@ impl Participant for RotorWall {
+         let (flow, dpdn, join) = self.saved.as_ref().ok_or("rotor wall: restore without a checkpoint")?;
+         flow.restore(&mut self.flow)?;
+         self.wall_dpdn.clone_from(dpdn);
+-        self.join.set_state(join);
++        let _ = join; // the join stays where it is
+         Ok(())
+     }
+ }

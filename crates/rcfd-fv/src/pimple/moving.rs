@@ -17,7 +17,7 @@ use crate::convection::face_flux;
 use crate::ddt::{History, TimeScheme};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::pressure::{boundary_hby_a, pressure_bc};
+use crate::pressure::{boundary_hby_a, pressure_bc_with};
 use rcfd_core::vec3::{self, Vec3};
 use std::sync::Arc;
 
@@ -585,7 +585,8 @@ impl PimpleSolver {
     fn seam_defects(&self, wrap: &[&str]) -> Vec<f64> {
         let g = &self.geom;
         let zero = vec![vec3::ZERO; g.mesh.n_boundary_faces()];
-        let ub = boundary_hby_a(g, &pressure_bc(g, &self.u, &self.p), &zero, &self.u.values);
+        let pbc = pressure_bc_with(g, &self.u, &self.p, self.settings.implicit_symmetry);
+        let ub = boundary_hby_a(g, &pbc, &zero, &self.u.values);
         let sf = g.mesh.face_area_vectors();
         (self.seams(g, wrap).iter())
             .map(|&(f, _)| self.phi[f] - vec3::dot(ub[f - g.n_internal], sf[f]))

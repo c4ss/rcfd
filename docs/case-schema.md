@@ -1584,6 +1584,12 @@ uses. Effects:
   a velocity inlet with a forward `vent` (K > 0) diverges unless the loop gain `0.5 (rAtU - rAU) (A/V) K |u|` of the vent cell
   is below 1 (A the vent face area, V the cell volume): plain SIMPLEC diverges from the first iteration, pseudo-time 0.02
   diverges at u = 2 m/s on the X7 duct. With the key that duct settles at every flow, with and without pseudo-time.
+* **Set it for a case with an `opening`** and steady `simplec`, in particular a jet or a fan in an open room. Without it the pressure
+  of the whole room can swing from one iteration to the next and grow: at once (a box of 20 x 20 cells) or slowly, by 0.5 % an
+  iteration after 2500 iterations of an even swing (a room of 88 000 cells). With it both come to rest
+  ([ADR 1570](adr/1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md)).
+  `velocity_correction = "face_flux"` does not help there. A plain fixed pressure in place of the opening stopped the swing too, but
+  a flow through the room then kept rising.
 
 Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 10) still fails through a transverse mode of
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
@@ -3936,6 +3942,31 @@ takes the forms without that choice; two such files then agree but for rounding.
 * Restart: a restart file has the entry `independent_of_numbering` when its run had the key on; a file without the entry, from an older version too, means off.
   A run continued from a file of the other value goes on with its own value, and the restart report has a field `independent_of_numbering` with `file` and
   `run`. The result then still depends on the numbering through the part computed without the key.
+
+## Symmetry planes at any angle (`solver.symmetry_coupling`, F-1249, ADR 1573)
+
+A symmetry plane or slip wall holds back the velocity normal to it. Where the plane lies along an axis this is one velocity
+component, and `piso` and `pimple` treat its force implicitly. Where the plane is oblique the force couples the components,
+and by default (`lagged`) the coupling part comes from the last iterate.
+
+```toml
+[solver]
+algorithm = "piso"
+symmetry_coupling = "implicit"
+```
+
+* **Which cases need it**: a transient run whose mesh has a symmetry plane or slip wall that is not along an axis, with few
+  outer iterations. The aligned mesh gives the right answer with the default; the turned one does not.
+  Measured with the default: 0.7 % of the velocity in a sliding annulus turned by 30 degrees, 2 % in a duct turned by 40
+  degrees. This lag falls with the time step and is gone once the flow has settled; that the plane is not closed can still
+  show then.
+* `implicit` makes the whole force implicit and closes the plane, so the same case gives the same result however the mesh is
+  turned. A mesh without an oblique plane keeps every bit, and so does every case without the key.
+* It costs one coupled solve of the velocity components in place of three separate ones.
+* Not available (located errors): `simple`, `simplec`, `coupled`, `compressible`, `fractional_step`, variable density, VOF,
+  `mesh.overset`, `mesh.adapt`, `cosim`, `components`, `consistent_correctors`, `rhie_chow.step_consistent`,
+  `periodic_partner = "implicit"`, and `component_diagonal` other than `corrected`.
+* No set-up warning names such a plane yet.
 
 ## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
 
