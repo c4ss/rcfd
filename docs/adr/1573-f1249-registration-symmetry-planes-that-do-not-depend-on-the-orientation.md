@@ -86,3 +86,19 @@ Size (agent): done; 0; 0; 1; 300000
 ## Not covered
 
 What D3 refuses. Steady and variable-density solvers. A set-up warning: whether one exists today is reported, none is built. The default stays.
+
+## Amendment 1 (2026-12-26): record M, and row BL
+
+Written after record M (run 51880070560) and the first run of the tests (51880971939), before the runs named here.
+
+**Record M**: with today's default keys T0 and G0 differ by 7.3e-3 in velocity and 6.4e-3 in pressure (sliding), 7.3e-3 and 4.5e-3 (at rest). The 6.5e-2 and 1.9e-1 of ADR 1262 come back with `averaged` alone. The solver lines of F-1333, applied to today's main, change none of these four numbers in the digits printed; they lower the face flux difference from 1.0e-2 to 3.1e-3 and from 3.5e-1 to 2.9e-2.
+
+**BL is missed: 2.6e-2 against 1e-6. Its set-up is defective.** `lag_amplification_n` starts its power iteration with a product of cosines over the box of the cell centres along the axes. A turned mesh has another box, so the two runs start with different vectors, and 20 iterations need not have forgotten that. This is code of ADR 0073 and has nothing to do with planes. The row stays as an ignored test. In its place:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| BL2 | BL with 2000 iterations in place of 20 | relative `<= 1e-6` | as BL | 1e-9, if one real mode leads | 1e3 | code verification |
+| BLW | control of the cause: the duct with no-slip walls in place of the planes, option off, 20 iterations, turned against upright | relative `> 1e-6` | the negation of BL | 1e-2 | 1e4 | code verification |
+| NB | negative control of B, left out of the registration: B `symmetry` with the option off | velocity `>= 1e-6` | the negation of B, two decades off | 1e-3 | 1e3 | code verification |
+
+If BL2 is missed too, the lag estimate at a turned plane is named as not shown, and the item is partial. **done** now needs BL2, BLW and NB in place of BL.
