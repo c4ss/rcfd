@@ -36,7 +36,7 @@ the Python functions, output formats or default numerical results; a patch versi
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 1247 roadmap items, 816 are done, 320 partly done and 111 not started; a partly done item works for some
+comes with no warranty. Of the 1262 roadmap items, 816 are done, 320 partly done and 126 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
 ### Added
