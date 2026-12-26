@@ -10,7 +10,7 @@ Size (agent): done; 0; 0; 0; 700000
 
 ## What was read
 
-The acceptance of F-1456 (ADR 1594). `queries.rs`, `runs.rs`, `derive.rs` and the window methods of `rcfd-workspace`, the tool list of `rcfd-mcp`,
+The acceptance of F-1456 (`docs/roadmap.json` of the replan of 2026-12-26). `queries.rs`, `runs.rs`, `derive.rs` and the window methods of `rcfd-workspace`, the tool list of `rcfd-mcp`,
 the runner's `finalize` and `drain`, `runctl::drive`, the end of a step in `sim.rs`; ADR 1534 (a runaway is said wherever the end of a run is read)
 and ADR 1579, addendum 1 (a run at rest with a residual of 1e-11 whose pressure rise was 2.7 Pa wrong).
 
