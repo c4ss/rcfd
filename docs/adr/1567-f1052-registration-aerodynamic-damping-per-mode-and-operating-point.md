@@ -142,4 +142,4 @@ At 40 steps per cycle the implicit Euler step makes about 80 % of the damping of
 
 > F-1052: partial, note and gap in `docs/roadmap/proposals/1567-F-1052.json`, with one follow-up: a flow case of `[cosim]` at a rotation speed.
 
-> F-1053 to F-1056 can use the driver as it stands; F-1056 and any rotor at speed need the follow-up. F-1053 should take the step extrapolation into its table, since one run's damping holds the step's share.
+> F-1053 and F-1055 can use the driver as it stands; a rotor at speed needs the follow-up, and a turbulent flow (likely F-1056) more than the laminar fluid of `[cosim]`. F-1053 should take the step extrapolation into its table, since one run's damping holds the step's share.
