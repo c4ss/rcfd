@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test small_fan_start_up_f1454 o1_o2
+diff --git a/crates/rcfd-api/src/bc_cat.rs b/crates/rcfd-api/src/bc_cat.rs
+index d16494481..ca6699399 100644
+--- a/crates/rcfd-api/src/bc_cat.rs
++++ b/crates/rcfd-api/src/bc_cat.rs
+@@ -742,7 +742,7 @@ impl Catalogue {
+     pub(crate) fn set_radial_frame_rate(&mut self, patch: &str, rate: f64) -> bool {
+         for e in &mut self.entries {
+             if let (true, Spec::Radial { frame_rate, .. }) = (e.data.name == patch, &mut e.spec) {
+-                *frame_rate = rate;
++                let _ = (frame_rate, rate);
+                 return true;
+             }
+         }
