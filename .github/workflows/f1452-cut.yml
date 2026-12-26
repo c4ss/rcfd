@@ -1,4 +1,4 @@
-name: F-1452 cut on one machine
+name: F-1452 resting walls
 on:
   push:
     branches: [gate/f1452-cut]
@@ -6,9 +6,9 @@ permissions:
   contents: read
   actions: read
 jobs:
-  cut:
+  ubuntu:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
@@ -16,37 +16,43 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for a in outer-4 first-4 second-1; do gh run download 51948015032 -R ${{ github.repository }} -n $a -D $a; done
-      - run: |
+          for a in outer-4 first-4; do gh run download 51948015032 -R ${{ github.repository }} -n $a -D $a; done
+      - name: X1a
+        run: |
           set +e
-          lscpu | grep -E "Model name|^CPU\(s\)|Flags" | cut -c1-2500; ldd --version | head -1; sha256sum target/release/rcfd
+          lscpu | grep -E "Model name|^CPU\(s\)"; ldd --version | head -1; sha256sum target/release/rcfd
           G=$GITHUB_WORKSPACE; S=$G/scripts/f1049_rotating_disc.py; X="python3 -I $G/scripts/x1_gate.py"
-          mkdir run; cd run; python3 $S mesh L1 L1.msh; python3 $S mesh L3 L3.msh; sha256sum *.msh
+          mkdir run; cd run; python3 $S mesh L1 L1.msh; python3 $S mesh L3 L3.msh
           go() { n=$1; c=$2; shift 2; $G/target/release/rcfd run $c --case-dir . --out out-$n --quiet --status-file $n.jsonl --status-every 1 --status-monitors --checkpoint $n.rcfd "$@" > $n.log 2>&1; echo "run $n: exit $?"; grep -v "^checkpoint\|^results\|^finished" $n.log; }
           same() { if cmp -s $1 $2; then echo "FILES $1 $2: equal"; else echo "FILES $1 $2: DIFFER"; fi; }
-          echo "== L1 from the start, whole against cut, one machine"
-          c=../outer-4/case.toml
-          go L1-whole $c --max-steps 30; go L1-p $c --max-steps 15; go L1-q $c --continue-from L1-p.rcfd --max-steps 15
-          same L1-whole.rcfd L1-q.rcfd; $X L1-whole.jsonl L1-q.jsonl
-          echo "== L1 from the start: against the machine of the earlier run"; $X ../outer-4/outer.jsonl L1-whole.jsonl
-          for l in L1 L3; do
-            if [ $l = L1 ]; then d=outer-4; j=outer; f=restart.rcfd.15000; else d=first-4; j=first; f=restart.rcfd.8000; fi
-            c=../$d/case.toml
-            go $l-a $c --continue-from ../$d/$f --max-steps 10
-            go $l-b $c --continue-from ../$d/$f --max-steps 10
-            go $l-one $c --continue-from ../$d/$f --max-steps 10 --threads 1
-            go $l-half $c --continue-from ../$d/$f --max-steps 5
-            go $l-rest $c --continue-from $l-half.rcfd --max-steps 5
-            same $l-a.rcfd $l-b.rcfd; same $l-a.rcfd $l-one.rcfd; same $l-a.rcfd $l-rest.rcfd
-            echo "== $l: whole against cut, one machine"; $X $l-a.jsonl $l-rest.jsonl
-            echo "== $l: against the machine that wrote the file and was not cut there"; $X ../$d/$j.jsonl $l-a.jsonl
+          for x in "L1 outer-4 15" "L3 first-4 5"; do
+            set -- $x; l=$1; c=../$2/case.toml; h=$3
+            go $l-whole $c --max-steps $((2*h)); go $l-p $c --max-steps $h; go $l-q $c --continue-from $l-p.rcfd --max-steps $h
+            same $l-whole.rcfd $l-q.rcfd; $X $l-whole.jsonl $l-q.jsonl
           done
-          echo "== L3: against the second job"; $X ../second-1/second.jsonl L3-a.jsonl
-          same ../first-4/restart.rcfd L3-a.rcfd
+          echo "== L1 against the earlier run"; $X ../outer-4/outer.jsonl L1-whole.jsonl | tail -1
+          echo "== an old file of a case with resting walls"; go L1-old ../outer-4/case.toml --continue-from ../outer-4/restart.rcfd.15000 --max-steps 1
+      - name: rows
+        if: always()
+        run: cargo test -p rcfd-api --release --test sliding_restart_f1452 -- --nocapture
+      - name: V-d
+        if: always()
+        run: |
+          sed -i '/\.chain(&self\.resting_walls)/d' crates/rcfd-fv/src/motion_mesh/restart.rs; git diff --stat
+          if cargo test -p rcfd-api --release --test sliding_restart_f1452 r3_resting_walls -- --nocapture; then echo "V-d NOT caught"; exit 1; else echo "V-d caught"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: cut
+          name: resting
           path: |
             run/*.rcfd
             run/*.jsonl
+  windows:
+    needs: ubuntu
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: cargo test -p rcfd-api --release --test sliding_restart_f1452 -- --nocapture
