@@ -116,3 +116,44 @@ Trial runs by D7: hosted runs 51888241203, 51888735887, 51889103327 and 51889579
 T1 to T3 are met (51888735887). In the run before it (51888241203) T1, T2 and T3 missed: `K1` was written with the inverse of a root. The limits found it before any flow run.
 
 Estimate of the job time: 5 hours on Linux for the records, 1 hour for F1 and the mutation on both systems.
+
+## Results of the registered runs (2026-12-26, hosted run 51890665857 on 43eb0f046)
+
+Records on Linux, F1 and the planted fault on Windows and Linux. "Low" is against the closed form, after the extrapolation in the time step.
+
+| Row | Measured | Limit | |
+| --- | --- | --- | --- |
+| T1 to T3 | as estimated; equal on Windows and Linux | | met |
+| L1 amplitude, k = 0.2; 0.5; 1 | -8.4 %; -14.8 %; -18.7 % | 10 % | met; **missed**; **missed** |
+| L1 phase | -1.18; -5.21; -1.47 deg | 5 deg | met; **missed**; met |
+| M1 amplitude | -2.0 %; -3.9 %; -5.0 % | 10 % | met |
+| M1 phase | +2.22; +4.56; +7.12 deg | 5 deg | met; met; **missed** |
+| X1 | 0.5747 for 0.6782; 0.5961 for 0.7892; 0.7148 for 1.0385: -15.3 %; -24.5 %; -31.2 % | 10 % | **missed** three times |
+| X1 sign | equal | equal | met |
+| X2 | largest 1.5e-4 | 1e-2 | met |
+| S1, the Euler step in the lift | 4.7e-3 | 1e-2 | met |
+| S2 | 5.4e-4; 8.3e-5; 1.6e-4 | 1e-2 | met |
+| E1 | the fluid gives energy, +1.3685 for +1.5627: -12.4 % | sign; 10 % | sign met; value **missed** |
+| I1, k = 0.2; 1 | 4.2e-4; 4.3e-5 | 1e-2 | met |
+| V3 amplitude | 2.9e-3 | 2e-2 | met |
+| V5 mesh | 1.5e-2 | 3e-2 | met |
+| F1 | lift -17.2 %, -1.5 deg; moment -4.3 %, +6.6 deg; `Xi` -28.6 % | 20 %, 10 deg; 20 % | lift and moment met; `Xi` **missed** |
+| Fault | F1: lift phase -12.8 deg (Windows and Linux) | caught | met |
+
+Recorded, change of the 64-step run (lift; `Xi`): V1, 10.6 percent thick with a rounder tail: 0.5816 to 0.5148; 0.5962 to 0.3882. V2, a quarter of the Reynolds number: to 0.5747; to 0.5641. V4, half the domain at `k = 0.2`: 0.6838 to 0.6741; 0.5742 to 0.5590.
+
+- **The misses are not numerical error** as far as these runs can tell: step, iterations and amplitude change the result by 0.3 percent at most, the mesh by 1.5 percent, all far below the misses, and the finer mesh is further from the closed form.
+- **Two of my estimates were wrong.** The thickness lowers the lift where I expected a rise of 3.9 percent, and the domain acts with 1.5 percent and not 4e-4, so of the 8.4 percent at `k = 0.2` one or two may be the domain.
+- X1 passes under the planted fault (+12 percent): the fault and the miss cancel there. The lift phase catches it.
+- X2 is registered for every run and was not judged in F1. It is now; it was 3.3e-4 without and 0.36 with the fault.
+
+## Amendment 2 (2026-12-26, before its runs): the tail
+
+These runs look for the cause. **They cannot turn a miss above into a pass**, whatever they give.
+
+Supposed cause: the tail is round. The closed form fixes the circulation by a smooth flow off a sharp edge. On a round tail the two separation points fix it and can move, which costs lift, more at a higher frequency, and more with V1, whose tail is twice as thick. The Reynolds number alone has little effect (V2), which speaks against a mere boundary-layer loss.
+
+- **V6**: `d = 0.005` in place of 0.02, `e` kept (3 percent thick, tail four times thinner), 64 steps, 40 outer iterations, `k = 0.2, 0.5, 1`.
+- **V7**: V6 at four times the Reynolds number, 1.6e5, first cell halved, `k = 0.5`.
+
+**Prediction:** the lift of V6 at `k = 0.5` is less than 7.4 percent low, half the miss. If it is not, the tail is not the main cause.
