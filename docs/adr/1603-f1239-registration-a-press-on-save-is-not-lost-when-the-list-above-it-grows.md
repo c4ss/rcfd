@@ -53,3 +53,25 @@ Decision: the repair is `done` if C1 to C6 are met. F-1239 itself stays `partial
 
 - With no change pending, Save is disabled, and a press on it while the first value is still being typed only commits the value.
 - Other buttons below lists that grow.
+
+## Addendum 1 (2026-12-26): results of the hosted run
+
+Run 51989827276, Ubuntu, packaged Studio with the engine of the same commit.
+
+| Check | Measured | Met |
+|---|---|---|
+| C1 | 3 of 3 pass on the branch | yes, on Ubuntu; both systems in the pull request |
+| C2 | fails 3 of 3 on the base: the list has grown, the press ends, no save within 20 s | yes |
+| C3 | the committed patch is the base's order; the mutations job of the pull request runs it | see there |
+| C4, branch | 20 of 20 saved | yes |
+| C4, base | **0 of 20 saved, and none of the 20 with a notice** | a count |
+| C5 | run by the checks of the pull request | see there |
+| C6 | the typecheck passes (part of the build); `process_report.py --check` has 0 failures | yes |
+
+On the base, a value typed and then saved with a press of 100 ms on Save, with another change already pending, was never saved in 20 tries. Ctrl+S saved it each time.
+
+**Follow live.** The text foreseen in the registration (the same condition, read in one task of the page every 10 ms) is no remedy. Both texts pass 15 of 15 on the free machine, and both fail 15 of 15 with four busy loops beside them: the mark "drawn" does not come at all in 20 s then. Reading in three parts is therefore not what fails the test; waiting for "drawn" while the run writes on is. That text is withdrawn. Whether the field is drawn soon after the run's end is measured before another is proposed.
+
+Correction: the helper `settled` stands in lines 75 to 89 of `workspace.spec.ts`, not 79 to 94.
+
+Existing tests, goldens and mutation patches edited: none. New F ids: none.
