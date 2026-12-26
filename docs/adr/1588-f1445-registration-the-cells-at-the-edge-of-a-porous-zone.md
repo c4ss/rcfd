@@ -93,3 +93,70 @@ First run, Linux: S1, A1 to A4, A6, A7, D2, D3, W1 and W2 hold. Not in order:
 | Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | B2 | not a plug flow | the set-up of B1, `simple`: root mean square of the velocity difference of 40 x 4 and of 80 x 8 cells from the averaged 320 x 32, with the key against without; against the fine run with the key and against the one without | each ratio `<= 1` | the repair must bring a flow with cross flow closer to the fine mesh | 0.8 | 1.25 | code verification |
+
+## Results, 2026-12-26
+
+Hosted runs 51929931554, 51931299436 and 51932655259, @@MIN@@ job minutes. Linux and Windows agree; the greater value is given.
+
+| Id | Result | Limit | |
+| --- | --- | --- | --- |
+| S1 | 0.409 `simple`, 0.438 `simplec`, 0.717 `piso` | `>= 0.1` | met |
+| S2 | 4.59 | `>= 1e-2` | met |
+| S3 | 4.07 | `>= 1e-2` | met |
+| A1 | velocity 1.1e-11, drop 5.9e-12, four algorithms | `<= 1e-6` | met |
+| A2 | 4.5e-11, 4.8e-12 | `<= 1e-6` | met |
+| A3 | 2.8e-11, 4.1e-12 | `<= 1e-6` | met |
+| A4 | 1.8e-11, 8.5e-12 | `<= 1e-6` | met |
+| A5 | 2.2e-11, 3.3e-12, library level: a case file has no zone at an angle | `<= 1e-6` | met |
+| A6 | 1.2e-11, 6.4e-12 | `<= 1e-6` | met |
+| A7 | 2.7e-11 `simple`, 4.7e-8 `simplec` | `<= 1e-6` | met |
+| B1 | ratio **1.004** `simple`, 0.990 `piso` | `<= 1` | **missed** for `simple` |
+| B2 | ratios 0.951, 0.946 (40 x 4), 0.909, 0.897 (80 x 8) | `<= 1` | met |
+| D1, D2, D3 | equal | equal | met |
+| R | equal bits | equal | met |
+| W1 | 1.18 `simple`, 1.10 `simplec` and `piso` | 0.7 to 1.4 | met |
+| W2 | silent | silent | met |
+| X | @@X@@ | 0 failed | @@XM@@ |
+
+The planted fault fails A1 with velocity errors of 7 to 10: @@FAULT@@.
+
+**Record.** At `P = 2.5` the estimate of SV314 at an edge is 1.56 to 1.68 times the measured shortfall: too high at a weak resistance, as at an inlet.
+
+## Why either half alone makes it worse
+
+The two cells at the entry, `simple`, deviation of the velocity from the plug flow:
+
+| | free cell, `P = 25` | porous cell | free cell, `P = 2.5` | porous cell |
+| --- | --- | --- | --- | --- |
+| nothing repaired | +0.404 | -0.402 | +0.210 | -0.189 |
+| face pressure alone (the flux error is left) | -3.667 | -0.264 | -0.192 | -0.093 |
+| flux alone (the face pressure error is left) | +4.071 | -0.138 | +0.403 | -0.096 |
+| sum of the two lines above | +0.404 | -0.402 | +0.211 | -0.189 |
+
+The errors of the two causes add up, in every column to the last digit but one. In the free cell they have opposite signs and nearly cancel; in the porous cell both slow the flow.
+
+By hand: with the linear face pressure the gradient of the free cell is that of a cell with a quarter of the resistance, `-K U / 4`, though the cell has none, and speeds it up. The flux error asks the pressure equation for a smaller step between the two cells, and that slows the free cell. Both grow with `P`, since the free cell answers a pressure error with `1/a` and has no resistance to hold it. The step of the pressure between the two cells shows it: 0.085 of the exact one with nothing repaired, 0.249 and 0.836 with one half, 1.000 with both.
+
+So a repair of one half is no step on the way, and the case file offers both or none. At `P = 2.5` the face pressure alone is a little better than nothing (0.194 against 0.212); the statement holds for strong resistances.
+
+## Differences from the registration
+
+- S2, S3 and A5, R and B1: see amendment 1. B1 is an ignored test with its limit.
+- SV314 is silent now where the key would be refused, at an inlet too; before, it named a key that could not be set.
+- `porous_jump`, a fan, `actuator_disk` and `acceleration` stay out by D6: they share no code with this.
+
+**Not covered, besides the registered list:** the estimate of the pressure lag and `corrector_control = "adaptive"` do not know the changed flux. Three dimensions, turbulence, a mesh from a file and a moving reference frame at the edge were not run.
+
+## Decision
+
+**partial**, by the registered rule: S1 to S3, A1 and D1 to D3 hold, B1 is missed for `simple`. The goal of the brief is met: the cause is named, shown by the controls, and the repair is exact. The key covers the inlet and the edges; its default stays `false`.
+
+Size (actual): done; 0; 0; 0; about 200000
+
+## For the lead: roadmap entries
+
+Status of F-1445: partial.
+
+> ADR 1588, 2026-12-26, partial: the key solver.porous_pressure_gradient (default false, bits kept) now also acts where a porous zone begins or ends inside the mesh and between two zones. The pressure has a kink at such a face. The linear face pressure of the cell gradients and the product of means in the Rhie-Chow flux each miss it; the two errors are of opposite sign and nearly cancel, so either repair alone is worse at K h / U = 25 (4.6 and 4.1 of the velocity against 0.41). With both, a zone inside a channel has the exact plug flow to 5e-11 with simple, simplec, piso and pimple, also between two resistances, on a graded mesh, with quadratic resistance, and in a turned channel (library level). SV314 names an edge too.
+
+> The goal is met. Missed: with a zone over half the width and simple, the largest difference between 40 x 4 and 80 x 8 cells is 1.004 times that without the key (limit 1); the root mean square distance from a mesh of 320 x 32 falls by 5 to 10 %. Not covered: an edge on a periodic seam and cells that are not at right angles to the edge.
