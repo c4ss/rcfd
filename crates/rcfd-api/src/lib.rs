@@ -2,6 +2,7 @@
 
 pub mod analysis_setup;
 pub mod bc_cat;
+pub mod aerodamp_case;
 pub mod built;
 pub mod case;
 pub mod case_save;
