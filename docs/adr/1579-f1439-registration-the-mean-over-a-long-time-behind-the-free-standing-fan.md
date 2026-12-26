@@ -1,0 +1,111 @@
+# ADR 1579: F-1439 registration: the mean over a long time behind the free-standing fan
+
+Status: **REGISTERED 2026-12-26, written before any code of F-1439 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1439-room-long-mean.md` ([the brief](briefs/f1439-room-long-mean.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 8. Branch `f1439-room-long-mean`, base 67bfd3144. Scratch folder `E:/projects/cfd/w49i-work/f1439-scratch`.
+
+Size (agent): partial; 1; 8; 0; 150000
+
+## The question
+
+[ADR 1548](1548-f1427-registration-the-static-rise-of-a-fan-that-stands-free-in-time.md) gave the small 120 mm fan that stands free a static rise of about 21 Pa, but the pressure behind it wanders by 4 Pa within seconds, and the rooms got the profile of a passage with backflow (`exit/6`), which the passage at rest against them no longer has (`exit/quiet`). So: what is the **mean** pressure of the jet over a long time with the profile of `exit/quiet`, how sure is it, and what is the static rise against it?
+
+[ADR 1570](1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md) found that the steady room comes to rest with `solver.simplec_boundary_compensation = true`. If its pressure is the mean in time, a user saves nearly all of the cost. This is asked beside the mean and does not replace it.
+
+## What is known, and what it costs
+
+Read again for this registration, no new run: `t1`, `t05/on`, `t05/more` of ADR 1548 follow each other; 12 s without their first second. The mean pressure of the jet has a standard deviation of 1.75 Pa and a correlation time of 1.5 s (the integral of its autocorrelation up to the first zero). These rest on about four independent values. A standard error of 0.33 Pa would need about 80 s of air. `t025`, from still air, was calmer (0.52 Pa, 0.5 s).
+
+`t05/more` took 0.48 job hours for a second of air at 0.5 ms. 80 s cost about 40 hours; the lead fixed **20 job hours in all** (2026-12-26). About 33 s fit, so I expect a standard error near 0.5 Pa and the answer "not enough", unless the new profile is calmer.
+
+## The runs
+
+All with the harness of ADR 1548 (`fan_free_standing_f1427.rs`, not edited): body, room, 88 260 cells, `pimple`, `bdf2`, `upwind`, three outer iterations, 0.5 ms.
+
+| Order | Run | What | Hours |
+|---|---|---|---|
+| 1 | `steady/key` | the steady room with the key and the profile of `exit/quiet` (its third passage), from the state of `body/0`; ends as the rooms of ADR 1548 do, at most 6000 iterations | 0.5 |
+| 2 | `plate/key` | the last room of the chain of ADR 1435 (18.72 Pa, made without the key), same profile, from its own state, with the key | 0.4 |
+| 3 | `exit/key` | the last passage of that chain (`exit/6`), same held pressure, from its own state, with the key | 0.15 |
+| 4 | `mean` | the room in time with the profile of `exit/quiet`, from the end of `t05/more` | at most 16 |
+| 5 | `exit/long` | the passage brought to rest against the mean of 4, from `exit/6`, by the chain of ADR 1548 (relaxation 1/3, E1, E3 in its sense, at most eight rounds) | 0.4 to 1 |
+
+Build, checks and mutations 1 hour. At 20 job hours in all everything stops.
+
+**The start of `mean`** does not favour agreement with the steady room: `t05/more` ended at about +0.8 Pa, more than 3 Pa above the steady rooms so far (-2.5 to -2.7 Pa) and above every mean of a run in time but `t1`. What is left of the start after the discarded part pulls the mean away from the steady value.
+
+## The rule of the mean
+
+Fixed now, applied by code to the series of the mean pressure of the jet:
+
+1. **Thrown away**: the first 4 s, whatever they show; more than two correlation times. The profile changes at the start of the run.
+2. **Blocks** of 3 s, two correlation times, one after the other from 4 s on.
+3. **Looks** only after 8, 10 and 12 blocks (28, 34 and 40 s of air). Never before 8.
+4. **The standard error** is `s/sqrt(n) * sqrt(1 + 2 max(rho, 0))`, `s` the standard deviation of the block means, `rho` the correlation of neighbouring blocks. The factor is there because blocks of two correlation times still know of each other. The half width of the 95 % interval is that times the t value for `n - 1`.
+5. **Are the blocks long enough?** The correlation time is measured again from the kept series. If twice that is more than 3 s, the blocks are too short: the blocks are then joined in pairs, and fewer than 8 pairs count as "not enough".
+6. **Enough** if at a look the standard error is at most 0.33 Pa. The run ends there.
+7. **Not enough** if the hours are used up. Then the mean of all whole blocks is given with its error and the words "the fixed hours were not enough". The run is not extended; what 0.33 Pa would still cost is told to the lead. With fewer than 8 blocks at the end the same holds, and it is said that the error itself is weak.
+
+The pressure over the radius that the passage gets is the mean over the same kept time, blocks and all.
+
+## Steady state against mean in time
+
+`D` is the distance of the mean pressure of the jet of `steady/key` from the mean in time, `h` the half width of the 95 % interval.
+
+The band is **2.0 Pa**. It is a tenth of the static rise and half of what the pressure wanders, and wider than the interval I expect (0.5 Pa x 2.3 = 1.2 Pa). A band of 0.33 Pa could not be answered with these hours.
+
+| Case | Said |
+|---|---|
+| `D + h <= 2.0` | they agree within 2 Pa; the steady room can stand for the mean to that accuracy at this fan and flow, and what it saves is given in hours |
+| `D - h > 2.0` | they do not agree; the steady room must not stand for the mean |
+| else, or `h > 2.0` | cannot be said |
+
+If `steady/key` diverges or its pressure ranges over more than 0.326 Pa in its last 1000 iterations, there is no steady value and no comparison. `D + h` is given too: it is the smallest band for which agreement could be claimed.
+
+## Is the 18.7 Pa of ADR 1435 touched?
+
+Its rooms and passages ran without the key. They did not swing, but the key also changes where a steady `simplec` run ends (ADR 0102: 0.3 to 0.5 % of the speed on two ducts). With the pressure of the jet of `plate/key` less that of the old room, `a`, and the rise of `exit/key` into the held pressure less that of `exit/6`, `b`: **not touched** if `|a| <= 0.326 Pa` and `|b| <= 0.326 Pa` (E1 and E3 of ADR 1435), else touched, with the size. One step each, no new exchange.
+
+## Checks
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| L1 the mean of the jet in time, by the rule | standard error `<= 0.33 Pa`, or the hours used up and "not enough" said | acceptance | 0.5 Pa, not enough | none | solution verification |
+| L2 `exit/long` at rest | E1 `<= 0.326 Pa`, `<= 1 %`; E3 `<= 0.326 Pa` | acceptance, ADR 1548 | 3 to 6 rounds | | solution verification |
+| L3 the static rise beside 21.1 Pa, with the part of the standard error in it | stated | acceptance | 19 to 21 Pa | none | solution verification |
+| L4 the room's answer against the pressure that `exit/quiet` held | stated, mean and mean distance over the jet | acceptance | 1 Pa | none | solution verification |
+| L5 the comparison by the table | one row | the lead | agree or cannot be said | none | solution verification |
+| L6 `a` and `b` | stated, touched or not | the lead | below 0.1 Pa | 3 | solution verification |
+| L7 mass balance of every run; the two factors of the profile | `<= 1e-3`; 0.98 to 1.02 | ADR 1548 | 1e-10; 1.003 | 5 | solution verification |
+| K1 the rule on made-up series: noise with a known correlation time gives the known error within 25 % (mean of 200 series); a series whose first two blocks are equal by chance does not end before 8 blocks; no look at 9 or 11; a slow wave gives "blocks too short"; a start 3 Pa off that dies within 3 s moves the mean by less than 0.05 Pa | as said | negative controls of L1 | as said | | code verification |
+| K2 the table of the comparison on made-up values, each row | as said | negative controls of L5 | as said | exact | code verification |
+| K3 a run cut into pieces of 1 s and put together again keeps every step of the series, in order; the pressure over the radius has the mean of the series | exact; 1e-9 Pa | exact by construction | 0 | exact | code verification |
+| K4 `rcfd-cli/docs_site` and the hosted checks of the pull request | pass | rule 7 | | | code verification |
+
+The run in time is made in pieces of 1 s, each from the state of the one before; K2 of ADR 1548 showed that a loaded state goes on bit for bit.
+
+No solver file changes, so `baseline_hashes` is not touched.
+
+**Planned mutations**, Windows and Linux: MU1 the error leaves out the factor for neighbouring blocks, K1 must fail (committed); MU2 a look after every block, K1 must fail; MU3 the table compares `D` alone, K2 must fail.
+
+## Decision
+
+- **Done**: L1 in either of its two forms, L2 and L7 met, L3 to L6 stated, K1 to K4 met, the page on fan flow has the result.
+- **Partial** otherwise, with the miss named.
+
+## What I expect, and the risks
+
+The mean near -1.5 Pa, wander as before or a little calmer. The steady room at -2.5 Pa. The static rise near 20 Pa. The 18.7 Pa not touched.
+
+1. The pressure may drift for longer than 28 s, or sit in two levels for many seconds each; then the blocks are too short and the error is not known well. Rule 5 is against that, but 28 s cannot show a movement of 20 s.
+2. The mean of the pressure is not the pressure of the mean flow: the passage gets a steady pressure, while the real one would follow a wander over seconds. In the five chains of ADR 1548 the rise falls by about 1.2 Pa for each Pa more, and not evenly.
+3. `steady/key` may settle at one of several steady states.
+4. The hosted machine may be slower than the one of `t05/more`; then fewer blocks fit.
+
+## Not covered
+
+What ADR 1548 names: three dimensions, blade wakes, square frame, struts, grille, a finer room in time, second-order convection, other volume flows. The answer of the room to the profile of `exit/long`, if that differs from `exit/quiet`. **No validation: no measured data of this fan exist.**
+
+## Open questions
+
+None for the maintainer.
