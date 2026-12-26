@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-turb --release --target-dir target/mutation --test channel_les_f1410 s2_every_run_changes_one_thing
+diff --git a/crates/rcfd-turb/tests/channel_les_f1410.rs b/crates/rcfd-turb/tests/channel_les_f1410.rs
+index 649233ed9..aca72d07c 100644
+--- a/crates/rcfd-turb/tests/channel_les_f1410.rs
++++ b/crates/rcfd-turb/tests/channel_les_f1410.rs
+@@ -189,7 +189,7 @@ fn build(r: &Run, coarse: [usize; 3]) -> Case {
+     st.central_implicit = true;
+     let s = PimpleSolver::new(geom.clone(), u, p, st);
+     let mut m = create_model("wale", &ctx(&geom, NU, &["ymin", "ymax"])).unwrap();
+-    m.set_coefficient("cw", r.cw).unwrap();
++    m.set_coefficient("cw", B.cw).unwrap();
+     let mut sp = spec(FULL[2] / coarse[2], 1);
+     sp.time_scale = r.t_in;
+     let gen = SyntheticInflow::new(&faces, &sp).unwrap();

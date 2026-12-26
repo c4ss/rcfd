@@ -40,7 +40,8 @@
 //! quasi-static time-stepping driver, ADR 0489), `[fatigue]` (a mean and an alternating case, ADR 0449), the option
 //! `coriolis` of `[rotating]` (the split modes, ADR 0472) and `[random_vibration]` (ADR 0477). F-533 (ADR 1271):
 //! `fatigue.fields` writes the life, damage rate and safety factor at the nodes into the `.vtu`. F-565 (ADR 1278): the
-//! tables and the correlated patterns of `[random_vibration]`, and `[analysis] type = "random"` beside it.
+//! tables and the correlated patterns of `[random_vibration]`, and `[analysis] type = "random"` beside it. F-605 (ADR 1537):
+//! `[fatigue]` with `method`, the spectral damage rate and life of the stress of `[random_vibration]`.
 //!
 //! F-1028 (ADR 0949): `node_sets.<name>.by` selects a node set by `box` (the default, `box_min` and `box_max`),
 //! `cylinder` (`origin`, `axis`, `radius`, `axial`), `radius_band` (`origin`, `axis`, `r_min`, `r_max`) or `surface` (the
@@ -127,6 +128,8 @@ pub use mode_stress::{
 mod nl_retry;
 pub use nl_retry::increment_warnings;
 mod load_only;
+mod random_fatigue;
+pub use random_fatigue::{SpectralFatigue, SpectralMethod, SpectralPoint, SpectralStress};
 mod random_keys;
 pub use load_only::load_only_schema;
 mod rigid_region;
@@ -964,6 +967,7 @@ impl SolidCase {
             errs.extend(case.advanced_errors());
             errs.extend(case.part2_errors());
             errs.extend(case.fatigue_fields_errors());
+            errs.extend(case.spectral_fatigue_errors());
         }
         errs.extend(case.random_key_errors());
         if case.nonlinear.is_some() {
@@ -2905,7 +2909,8 @@ fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
 
 /// The lists whose errors are told at the key and not at the item, which has no line of its own (ADR 1307 D3): the path, `*`
 /// for a name, and what the list holds.
-const TOLD_AT_THE_KEY: [(&str, &str); 6] = [
+const TOLD_AT_THE_KEY: [(&str, &str); 7] = [
+    ("fatigue.plane_normal", "3 numbers"),
     ("random_vibration.correlation", "rows of numbers"),
     ("random_vibration.patterns", "names of loads"),
     ("transient.speed_history.axis", "3 numbers"),
@@ -6008,8 +6013,8 @@ fn part2_fields(s: Schema) -> Schema {
             "design_life",
             Schema::float(0.0).doc("A design life in cycles for the safety factor (optional)"),
         )
-        .field("fields", fatigue_fields::key())
-        .optional();
+        .field("fields", fatigue_fields::key());
+    let fatigue = random_fatigue::fields(fatigue).optional();
     let random = Schema::object()
         .doc("Random vibration by modal superposition (ADR 0477, ADR 0872 D5)")
         .field("modes", Schema::int(6).range(1.0, 1.0e4).doc("The modes of the basis"))
@@ -6146,6 +6151,8 @@ pub enum Part2Analysis {
         table: Option<String>,
         /// `random_vibration.stress_table`: the file of the stresses at the integration points (F-565, ADR 1278 D1).
         stress_table: Option<String>,
+        /// `[fatigue]` with `method` (F-605, ADR 1537).
+        fatigue: Option<Box<SpectralFatigue>>,
     },
 }
 
@@ -6208,6 +6215,8 @@ pub struct Part2Run {
     pub report: Value,
     /// The files written.
     pub written: Vec<PathBuf>,
+    /// The damage rate and life per integration point of `[fatigue]` with `method` (F-605, ADR 1537).
+    pub spectral_fatigue: Option<Vec<SpectralPoint>>,
 }
 
 /// The tables taken out without `activation` of every `[creep_materials.<name>]` and without
@@ -6312,7 +6321,7 @@ impl SolidCase {
     fn part2_table(&self) -> Option<&'static str> {
         ["time_stepping", "fatigue", "random_vibration"]
             .into_iter()
-            .find(|k| self.given(k))
+            .find(|k| self.given(k) && !(*k == "fatigue" && self.spectral_fatigue()))
             .or_else(|| self.coriolis().then_some("rotating"))
     }
 
@@ -6457,7 +6466,8 @@ impl SolidCase {
             return out;
         };
         for other in ALL_ANALYSES {
-            if other != table && self.given(other) {
+            let spectral = other == "fatigue" && table == "random_vibration" && self.spectral_fatigue();
+            if other != table && self.given(other) && !spectral {
                 out.push(diag(t, table, format!("one analysis per case: [{other}] is given")));
             }
         }
@@ -6846,6 +6856,7 @@ impl SolidCase {
             outputs,
             table: self.random_table("table"),
             stress_table: self.random_table("stress_table"),
+            fatigue: self.spectral_fatigue_setup().map(Box::new),
         })
     }
 }
@@ -6947,12 +6958,23 @@ pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             }
         }
     };
-    let report = part2_report(&setup, &analysis, &outcome);
+    let mut report = part2_report(&setup, &analysis, &outcome);
+    let mut spectral_fatigue = None;
+    if let (Part2Outcome::Random { response, .. }, Part2Analysis::Random { fatigue: Some(f), .. }) =
+        (&outcome, &analysis)
+    {
+        if let Some(s) = &response.stress {
+            let points = f.evaluate(s).map_err(|m| vec![diag(t, "fatigue.method", m)])?;
+            report["fatigue"] = f.report(&points);
+            spectral_fatigue = Some(points);
+        }
+    }
     Ok(Part2Run {
         setup,
         outcome,
         report,
         written: Vec::new(),
+        spectral_fatigue,
     })
 }
 
@@ -7172,6 +7194,14 @@ fn write_part2(mut run: Part2Run, out: &mut Output) -> Result<Part2Run, Vec<Diag
         let p = out.path(&name);
         out.write(&p, &text, &t, &format!("random_vibration.{key}"))?;
         outputs.insert(key.into(), json!(p.to_string_lossy()));
+        run.written.push(p);
+    }
+    if let (Some(points), Some(Part2Analysis::Random { fatigue: Some(f), .. })) =
+        (&run.spectral_fatigue, &run.setup.time_random)
+    {
+        let p = out.path(&f.table);
+        out.write(&p, &random_fatigue::csv(points), &t, "fatigue.table")?;
+        outputs.insert("fatigue_table".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     let name = run.setup.report.clone();

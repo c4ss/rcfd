@@ -1,6 +1,6 @@
 # House rules for implementation agents
 
-Version 8 (2026-12-24). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
+Version 9 (2026-12-26). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
 stream and in the Studio stream alike. It replaces `w49i-work/AGENT_RULES.md` (2026-11-12) and `w49i-work/briefs/common.md`
 (2026-11-08) from the moment the lead's briefs point here; ADRs that cite "house rule N" of the earlier file mean the rule
 of the same number below. A change to a rule needs the maintainer's word, raises the version, and is dated in the list at
@@ -19,7 +19,9 @@ number, the branch, the worktree and your scratch folder.
 2. Limits are not changed after a run. A missed limit becomes an ignored test named `*_known_miss` with the limit intact and
    the measured number recorded; it is diagnosed, not tuned away. A defective set-up gets a corrected test by an amendment
    written and committed before the corrected run; the old test stays as an ignored record. Each registered run is made once.
-   Existing tests and ignored records are not edited. Parameters are fixed in the registration from a derivation, not searched
+   Existing tests and ignored records are not edited. One line is approved in advance (the maintainer, 2026-12-26): at a small
+   Electron update, the version in `apps/studio-web/tests/e2e/shell.spec.ts` that the test "packaged, on the pinned
+   Electron" expects is set to the new version. Parameters are fixed in the registration from a derivation, not searched
    for after seeing results. A Studio item records an amended acceptance and a miss in the same way.
 3. Defaults stay bit-identical: anything that does not ask for the new capability produces exactly the bytes it produced
    before; new behaviour is opt-in. Never edit or re-record `crates/rcfd-api/tests/baseline_hashes.rs`, the case and mesh hash
@@ -125,6 +127,8 @@ plainly anything that failed or was skipped.
 
 ## Changes
 
+- Version 9, 2026-12-26: rule 2 names the one line of an existing test that a small Electron update may change, approved in
+  advance by the maintainer.
 - Version 8, 2026-12-24: the route to main is a pull request and tests run on GitHub: rules 7, 11 and 16 (the maintainer's word of
   that day: "use MRs for tests from now on, don't do any tests locally and swarm the roadmap into chained MRs that merge in
   automatically when passing"; F-1197, ADR 1512).
