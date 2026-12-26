@@ -2468,7 +2468,7 @@ impl Workspace {
                     .unwrap_or(n.saturating_sub(1));
                 let (step, time) = (r.snapshots()[snap].step, r.snapshots()[snap].time);
                 let unit = r
-                    .fields(snap)
+                    .known_fields(snap)
                     .map_err(|x| tserr(&x))?
                     .into_iter()
                     .find(|f| f.name == field)

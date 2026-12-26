@@ -245,3 +245,46 @@ None.
 ### For the lead: roadmap entries
 
 `docs/roadmap/proposals/1501-F-1394.json`: F-1394 partial, and one follow-up, a run in time of the high-pressure flow.
+
+## Addendum 2 (2026-12-25): the run `K/Tj`, and what was still open
+
+**The finest mesh has two flows too.** Started from the jet of mesh B, K keeps the jet at the hub. So the statement "on K the air fills the duct" held for the starts tried, not for the mesh.
+
+Hosted run 51772426518 (jobs Kj-T-1 and Kj-T-2, 9.9 hours of computation), the program of ADR 1427, made once, 3000 iterations; means over the last 1000.
+
+| Run | Start | Verdict | Torque [N m] | Total [Pa] | Static [Pa] | Efficiency | Backflow | False part | y+ |
+|---|---|---|---|---|---|---|---|---|---|
+| `K/Tj` | `B/T`, the jet | **not settled** at 3000, no period found | 3.1018e-3 (2.989e-3 to 3.187e-3) | 28.793 | 15.180 (13.78 to 16.23) | 0.543 | 0.111 | 0.046 | 3.10 |
+| `K/T`, for comparison | `K/U` | not settled at 6000, period 94 | 3.0552e-3 (2.879e-3 to 3.179e-3) | 30.825 | 22.571 (20.45 to 24.17) | 0.590 | 0 | 0.020 | 3.04 |
+
+| Id | Limit | Result | Verdict |
+|---|---|---|---|
+| I3 | same end or two ends; the kind | torque +1.5 %, total rise -6.6 %, static rise **-7.39 Pa**; mean radius at 90 mm 30.2 mm, backflow over 37 % of the plane | **two ends**; jet at the hub |
+| A1 | `<= 1e-3`; 0 to 1 | 2.3e-9; 0.543 | met |
+| MU4 | P3 must fail | failed as it must | caught |
+
+The static rise crept up from 13.3 Pa at the start and then stood: 15.07, 15.23 and 15.13 Pa over the last three stretches of 500 iterations. Nothing in the run points to a change of the flow. That it would still change after more iterations is not excluded.
+
+At 90 mm the axial speed in five rings from hub to casing is 5.19, 5.46, 2.55, 0.05 and -0.66 m/s, the swirl 3.5, 4.0, 6.6, 7.3 and 7.0 m/s. The dynamic pressure at the outlet, averaged with the flow, is 17.3 Pa axial and 11.2 Pa swirl. These figures come from the script of addendum 1, not from the test.
+
+**What this changes.** The outcome of the registered table stays, and no fourth mesh is made. The difference between the two flows does not shrink with the mesh: 6.7 Pa on B, 7.4 Pa on K. Neither flow is therefore a fault of the middle mesh.
+
+**The test read all nine fields of the other runs** in the same hosted run. Mean radii, rings, kinds and pressures are those of addendum 1.
+
+**Correction to addendum 1.** It gave the miss of W3 as up to 22.3 %. That was the largest value of the `upwind` fields only. With the `tvd_minmod` fields it is **27.5 %** (`B/T`, S3). W4 stays at 5.0 %. Both limits were missed before and are missed now.
+
+**What I expected:** K leaves the jet, 60 %. Wrong.
+
+**Decision: partial**, as in addendum 1, for the misses of W3 and W4. Not proven: which flow stands in time (F-1431), and everything else named there except the start of K.
+
+Size (agent), actual: partial; 0; 0; 0; 30000
+
+The last value is an estimate for this addendum alone.
+
+### Open questions
+
+None.
+
+### For the lead: roadmap entries
+
+`docs/roadmap/proposals/1501-F-1394.json` is renewed: the note and the gap no longer say that the run is open. Its follow-up is in the roadmap as F-1431 and is left out.

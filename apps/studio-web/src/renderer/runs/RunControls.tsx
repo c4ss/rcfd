@@ -332,7 +332,7 @@ function QueueForm({
 // ---- the selected run
 
 /** The confirmation strip (G18): what is lost, in words; Escape or the keep button leaves everything as it is. */
-function Confirm({ words, onConfirm, onKeep }: { words: Confirmation; onConfirm: () => void; onKeep: () => void }) {
+export function Confirm({ words, onConfirm, onKeep }: { words: Confirmation; onConfirm: () => void; onKeep: () => void }) {
   const keep = useRef<HTMLDivElement>(null);
   useOverlayFocus(keep, (r) => r.querySelector<HTMLElement>('button[data-keep]'));
   return (

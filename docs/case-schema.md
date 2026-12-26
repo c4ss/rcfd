@@ -199,7 +199,7 @@ Extra keys:
 | `sa.wall_mode` | `auto` | `auto`: Spalding law of the wall for the wall shear, plus a wall-cell `nuTilda` matching the law for wall-cell y+ > 5 (works from y+ about 1 into the log layer); `resolved`: `nuTilda = 0` on the wall and no wall function (y+ of order 1); `auto_sa_law` (opt-in, ADR 0168): see below |
 | `sa.limiter` | `allmaras` | `S~` limiter: `allmaras` (Allmaras, Johnson and Spalart 2012, c2 0.7, c3 0.9), `min_0p3` (`S~ >= 0.3 Omega`), `positive` |
 | `sa.negative_nutilde` | true | SA-neg treatment of negative `nuTilda` (production `cb1 Omega nuTilda`, destruction `+cw1 (nuTilda/d)^2`, diffusion `nu + fn nuTilda`, `nut = 0`); off: clip at zero |
-| `sa.destruction` | `lagged` | Linearisation of the destruction term in the matrix (ADR 1484); the converged solution is the same. `lagged`: `fw` of the sweep before. `newton`: with the derivative of `fw`, never less on the diagonal than `lagged`; it ends the period-2 cycle that `lagged` can fall into on a coarse wall-normal grid, and needs about as many iterations elsewhere. Near stall neither form converges from every start |
+| `sa.destruction` | `lagged` | Linearisation of the destruction term in the matrix (ADR 1484); the converged solution is the same. `lagged`: `fw` of the sweep before. `newton`: with the derivative of `fw`, never less on the diagonal than `lagged`; it ends the period-2 cycle that `lagged` can fall into on a coarse wall-normal grid, and needs about as many iterations elsewhere. **Choose `newton`** when a steady run stops improving: the forces stand still, but the residual targets are not met and the run goes to its iteration limit. This happens most with `relax` above 0.7, with `relax_nut = 1.0`, close to stall and with `sa.wall_switch = "blend"`. Keep `lagged` when the run converges: `newton` gives the same forces and is not faster. Near stall neither form converges from every start, so if one fails, try the other or another `relax` (ADR 1558). `newton` has not been checked in transient or DES runs |
 | `sa.wall_switch` | `step` | How `sa.wall_mode = "auto"` passes from the transport equation to the `nuTilda` of Spalding's law in a wall cell (ADR 1541). `step`: at y+ 5. `blend`: continuously over y+ 5 to 30, so that a cell near y+ 5 does not go back and forth between two states; below 5 and from 30 on it is the same as `step`. Use it with `sa.destruction = "newton"`: with `lagged` a run can still end in a cycle of two iterations. It does not lower the error of the wall friction with the first cell between y+ 4 and 20, up to 20 % on a flat plate in either setting. An error with another model or wall mode |
 | `sa.des` | `off` | `off`: RANS length scale `d` (wall distance). `des`: detached-eddy simulation, `d~ = min(d, C_DES Delta)`. `ddes`: delayed DES, `d~ = d - f_d max(0, d - C_DES Delta)`, `f_d = 1 - tanh((8 r_d)^3)`, `r_d = (nu + nut)/(max(sqrt(U_ij U_ij), 1e-10) kappa^2 d^2)`. `des` and `ddes` run with the transient algorithms (`piso`, `pimple`) only and add an implicit-Euler time derivative on `nuTilda` (ADR 0032) |
 | `sa.des_delta` | `max_extent` | Grid scale `Delta`: `max_extent` (largest distance between two face centres of the cell, empty directions excluded: `max(dx, dy, dz)` on boxes) or `cbrt_volume` (`V^(1/3)`) |
@@ -636,6 +636,13 @@ faces the old Rhie-Chow defect of the faces they overlap. Together with `keep_in
 `[dynamic_mesh.wall_displacement]`, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`. What it does to the accuracy of a turning run:
 [the topic page](dynamic-mesh.md#the-defect-carried-over-a-turning-step-f-1258-adr-1340-the-case-key-f-1289-adr-1356).
 
+A wall at rest beside a turning one in the rotor block (F-1049, ADR 1571): `resting_walls` (a list of patch names of `[mesh.sliding]`, default empty). The interface
+is one cylinder, so the end walls of a housing around a disc belong to the rotor block: the disc then turns with `rotor_walls = "rotating"`, and
+`resting_walls = ["end_wall"]` holds the end wall at rest in the laboratory frame while the cells slide along it. Name surfaces of revolution about the pair's
+axis only; this is not checked. The wall stays a wall for the wall distance and for k-omega SST, whose wall treatment sees the speed relative to the wall at rest, and it does not load the
+motion. It runs on the annulus and sector pairs with `"euler"` and `"bdf2"`. A located error at the key: a name that is no patch, that holds no rotor faces or that is no
+no-slip wall (`velocity = "fixed"`, value 0), a name in the motion's `force_patches`, `rotor_walls = "rest"`, the planar slider and `[dynamic_mesh.wall_displacement]`.
+
 A sector that equals the full annulus (F-1293, ADR 1357, ADR 1350): `sector_as_annulus` (a boolean of `[mesh.sliding]`, default `false`). With `true`, the periodic faces of a sector
 pair get what the same faces have on the full annulus: the non-orthogonal correction, on the side seams the old Rhie-Chow defect, and the convection scheme's own value and gradient (F-1322, ADR 1394). It needs `solver.periodic_partner = "implicit"`, and the two runs
 agree with `solver.convection` `"linear_upwind"` (the default), `"quick"`, `"central"`, `"upwind"` or `"blended"`, with a pitch of 90 degrees also with the limited schemes, and, with k-omega SST, `turbulence.periodic_seam.diffusivity = "pair"`; the warning `SV304` names the settings with which they do not. A located error at the key: a pair that is no sector, the lagged partner, `solver.gradient_equations.momentum` and `.pressure`, the consistent correctors
@@ -856,7 +863,8 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
   smaller and does not grow as the mesh is refined. Options and refusals are those of `offset_seam`.
 - `offset_seam_settled` (F-1375, ADR 1466): `offset_seam_refinable` with its nodes placed to rounding, so that Windows and Linux make
   the same mesh. The nodes of the other two differ between the systems, those of `offset_seam` even in the largest angle. Options
-  and refusals are those of `offset_seam`. Take this one for a new study, and the other two to repeat a recorded result (ADR 1470).
+  and refusals are those of `offset_seam`. Take this one for a new study, and the other two to repeat a recorded result (ADR 1470). It also builds fine
+  meshes with a large `n_side` that the other two refuse as folded (ADR 1549).
 
 `mesh.fan.c_grid_grading` (experimental, ADR 0181, not accepted):
 
@@ -1583,6 +1591,12 @@ uses. Effects:
   a velocity inlet with a forward `vent` (K > 0) diverges unless the loop gain `0.5 (rAtU - rAU) (A/V) K |u|` of the vent cell
   is below 1 (A the vent face area, V the cell volume): plain SIMPLEC diverges from the first iteration, pseudo-time 0.02
   diverges at u = 2 m/s on the X7 duct. With the key that duct settles at every flow, with and without pseudo-time.
+* **Set it for a case with an `opening`** and steady `simplec`, in particular a jet or a fan in an open room. Without it the pressure
+  of the whole room can swing from one iteration to the next and grow: at once (a box of 20 x 20 cells) or slowly, by 0.5 % an
+  iteration after 2500 iterations of an even swing (a room of 88 000 cells). With it both come to rest
+  ([ADR 1570](adr/1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md)).
+  `velocity_correction = "face_flux"` does not help there. A plain fixed pressure in place of the opening stopped the swing too, but
+  a flow through the room then kept rising.
 
 Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 10) still fails through a transverse mode of
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
@@ -1596,7 +1610,14 @@ normal, `h` the cell size, `1 - r` about 0.5. A fluid at rest then never comes t
 
 With `true` the wall pressure balances the whole force and the converged flow is that of `simple` with the same `alpha_u`. The key does nothing without a body force, with a force along the walls, with `simple`, or with a `rotating_frame`, `acceleration`,
 `actuator_disk` or `lorentz` source, whose wall pressure the solver sets itself. Where the force varies across the wall cells, `simple` and this key keep a smaller error of their own; `solver.pressure_interpolation = "body_force_weighted"` beside the key
-removes it. Alone, that setting is no substitute. The key can take more iterations, and with a residual target far below the default it may not converge: in one rotating sector the momentum residual stood at 3e-7 (ADR 1539).
+removes it. Alone, that setting is no substitute. The key can take more iterations. With a residual target far below the default the momentum residual may stand although the flow has converged: in one rotating sector at 3e-7. There one velocity component
+is almost zero, and the default norm divides its rounding noise by its own size; without the key the false flow hides that. Set `solver.residual_norm = "scaled"` for such a target (ADR 1560).
+
+**When the flow is right but the run is never called converged: `solver.residual_norm = "balance"` (F-1428, ADR 1565).** The default norm `reference` divides the imbalance of each velocity component, and of the pressure equation, by the variation of
+that component. Where a component, or the whole fluid, is at rest under a force, that is noise divided by noise, and the run goes on to `max_iterations`: a fluid heated from above, a closed box under gravity, gravity across a channel. `balance` is `reference`
+with one difference: an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, because rounding cannot resolve it. A slow component is still judged by its own size, so a slow flow beside a large
+force is not called converged too early, unless the force that drives it is itself less than about 1e-9 of the other one (at 1e-10 the velocity was 3 % off); then put the large force into the pressure instead. A layer heated from below that does not move satisfies the equations; no residual
+norm tells that it is unstable. The norm changes the reported residuals and the end of the run, not the flow.
 
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
 
@@ -1879,7 +1900,8 @@ coefficients = [-9.4e-4, 1.1165476190476213e-4, -8.071428571428652e-8, 4.1666666
 `sources.<name>` adds a momentum source in a cell zone of a `simple`, `simplec`, `piso` or `pimple` run (ADR 0045: the
 transient algorithms use the same mechanism, evaluated at the start of every outer iteration, so the solution-dependent
 Lorentz force and porous sink follow the PIMPLE outer loop; with `piso` it is evaluated once per step from the old-time
-velocity). `rotating_frame` sources run with `pimple` on a static mesh (ADR 0183 P-C, below) and are rejected with `piso`;
+velocity). `rotating_frame` sources run with `pimple` on a static mesh (ADR 0183 P-C, below), or in a case with `[cosim]`,
+whose wall then moves in the frame (F-1440, [co-simulation](cosimulation-protocol.md)), and are rejected with `piso`;
 `mrf` sources, `solver.time_advance = fractional_step`, the `coupled` and compressible /
 variable-density algorithms are rejected with a located diagnostic at `sources.<name>.type`. The exception is an `mrf` zone
 with `compressible.mrf = true`, below.
@@ -2399,7 +2421,8 @@ Convergence controls (ADR 0023):
 * `solver.residual_norm` = `reference` (default) | `backward` | `scaled` selects the normalisation of the monitored
   residuals. `scaled` divides by sum(|A||x| + |b|) (momentum) and by the larger of the pressure-equation scale and half the
   sum of the flux magnitudes (pressure), which stays meaningful for uniform or exactly zero components and does not amplify
-  round-off. Use it when `reference` stalls at 1e-12 on a converged field.
+  round-off. Use it when `reference` stalls on a converged field: at 1e-12, or far higher where one velocity component is
+  almost zero (3e-7 in the sector of ADR 1560). The same target is reached earlier with `scaled`, so set it lower.
 * `solver.pseudo_control` = `off` (default) | `ser` | `ser2` scales the pseudo time step automatically (needs
   `solver.pseudo_mode` other than `off`, else a located error).
 * `solver.pseudo_scale_max` (default 1000) caps the scale.
@@ -3755,7 +3778,7 @@ What a cell at a periodic seam takes from its partner across the seam, in the tr
 
 | Value | Meaning |
 | --- | --- |
-| `"lagged"` (default) | the rotated velocity of a rotationally periodic partner, and k and omega of any periodic partner, come from the last iterate, so the seam is one outer iteration behind the internal faces |
+| `"lagged"` (default) | the rotated velocity of a rotationally periodic partner, and k and omega of any periodic partner, come from the last iterate, so the seam is one outer iteration behind the internal faces. With both values that is so for the temperature and scalars, unless [`periodic_scheme = "internal"`](#scheme-on-periodic-faces-solverperiodic_scheme-f-1411-adr-1544) |
 | `"implicit"` | they are unknowns of the same solve: the velocity as in ADR 0664 and, with `turbulence.model = "k_omega_sst"`, k and omega as in ADR 1302 |
 
 The velocity of a translational partner is implicit with both values (ADR 0046). Use `"implicit"` on a sector with few outer
@@ -3813,7 +3836,7 @@ shows in the flow ([ADR 1544](adr/1544-f1411-registration-a-key-for-the-scheme-a
 | Value | Meaning |
 | --- | --- |
 | `"central"` (default) | as described above |
-| `"internal"` | the momentum convection, its gradients and the non-orthogonal correction of momentum and pressure are those of a face inside the mesh |
+| `"internal"` | the momentum convection, its gradients and the non-orthogonal correction of momentum and pressure are those of a face inside the mesh; so are those of the quantities below |
 
 ```toml
 [solver]
@@ -3840,8 +3863,20 @@ periodic_ddt_correction = true
 * **Limited schemes** (`tvd_*`, `high_resolution` and the like, and `linear_upwind_limiter`) limit each velocity component by itself. On a
   rotational pair the seam then stays visible unless the pitch is 90 or 180 degrees about a coordinate axis; the full annulus is not
   periodic with them either (ADR 1394).
-* **What it does not change.** Turbulence quantities, temperature and scalars at the seam.
-* **What it sets.** The library's `coupled_non_orth` and `coupled_convection`.
+* **Quantities the flow carries** ([ADR 1562](adr/1562-f1433-registration-the-scheme-at-periodic-faces-for-transported-scalars.md)).
+
+  | Quantity | At periodic faces with `"internal"` |
+  | --- | --- |
+  | temperature, scalars, species | the scheme's own value, the gradient and the non-orthogonal part of a face inside the mesh; the partner's value is an unknown of the same solve, whatever `periodic_partner` says |
+  | k and omega of `k_omega_sst` | the same scheme, gradient and non-orthogonal part where `turbulence.convection` uses a gradient (its default `"upwind"` does not and needs nothing). Set `periodic_partner = "implicit"` for the partner's new value and `turbulence.periodic_seam.diffusivity = "pair"` for one diffusivity on both sides |
+  | k and epsilon of `k_epsilon`, k and omega of `k_omega_wilcox`, `nuTilda` of `spalart_allmaras`, the stresses and epsilon of `rsm`, the quantities of a plugin model | **unchanged**: the central value and the partner of the last iterate |
+
+  With these settings a channel flow started half a box further, and a 60 degree sector against the full annulus, differ by less than 1e-11
+  of each quantity's range, and by 0.001 to 0.04 with `"central"`. For k and omega take
+  `turbulence.convection = "tvd_van_leer"`: with `"linear_upwind"`, which has no limiter, omega ran away beside a wall in the full annulus
+  too. The warning `SV309` names the schemes without a limiter, `"quick"` among them.
+* **What it sets.** The library's `coupled_non_orth` and `coupled_convection`, the option `periodic_scheme` of the k-omega SST model, and
+  `coupled` of the temperature and scalar transport.
 * **Refused, at the key,** where nothing reads it: steady algorithms, `time_advance = "fractional_step"`, `frozen_flow`, variable density,
   VOF, `[mesh.overset]`, `gradient_equations.momentum` or `.pressure`, `"upwind"`, `"central"` or `"blended"` with
   `non_orthogonal_correctors = 0`, **a mesh without a periodic pair**, and every moving mesh: `[dynamic_mesh]`, and `[mesh.sliding]`, where
@@ -3914,6 +3949,31 @@ takes the forms without that choice; two such files then agree but for rounding.
 * Restart: a restart file has the entry `independent_of_numbering` when its run had the key on; a file without the entry, from an older version too, means off.
   A run continued from a file of the other value goes on with its own value, and the restart report has a field `independent_of_numbering` with `file` and
   `run`. The result then still depends on the numbering through the part computed without the key.
+
+## Symmetry planes at any angle (`solver.symmetry_coupling`, F-1249, ADR 1573)
+
+A symmetry plane or slip wall holds back the velocity normal to it. Where the plane lies along an axis this is one velocity
+component, and `piso` and `pimple` treat its force implicitly. Where the plane is oblique the force couples the components,
+and by default (`lagged`) the coupling part comes from the last iterate.
+
+```toml
+[solver]
+algorithm = "piso"
+symmetry_coupling = "implicit"
+```
+
+* **Which cases need it**: a transient run whose mesh has a symmetry plane or slip wall that is not along an axis, with few
+  outer iterations. The aligned mesh gives the right answer with the default; the turned one does not.
+  Measured with the default: 0.7 % of the velocity in a sliding annulus turned by 30 degrees, 2 % in a duct turned by 40
+  degrees. This lag falls with the time step and is gone once the flow has settled; that the plane is not closed can still
+  show then.
+* `implicit` makes the whole force implicit and closes the plane, so the same case gives the same result however the mesh is
+  turned. A mesh without an oblique plane keeps every bit, and so does every case without the key.
+* It costs one coupled solve of the velocity components in place of three separate ones.
+* Not available (located errors): `simple`, `simplec`, `coupled`, `compressible`, `fractional_step`, variable density, VOF,
+  `mesh.overset`, `mesh.adapt`, `cosim`, `components`, `consistent_correctors`, `rhie_chow.step_consistent`,
+  `periodic_partner = "implicit"`, and `component_diagonal` other than `corrected`.
+* No set-up warning names such a plane yet.
 
 ## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
 
@@ -4032,7 +4092,7 @@ The optional table `[cosim]` makes the case the fluid participant of a co-simula
 and a coupler drives it; `rcfd run` refuses the case. Keys: `patch` (the moving wall patch, required), `participant` (the
 name it is hosted under, default `"fluid"`), `fixed_patches` (patches whose points the smoothing keeps in place; every other
 patch except the moving one slides), `smoothing_method` (`laplacian`, `inverse_distance` or `inverse_volume`, as
-`dynamic_mesh.smoothing.method`), `smoothing_exponent` (default 1), `smoothing_tolerance` (relative, default `1e-12`; absolute
+`dynamic_mesh.smoothing.method`, or `channel`, below), `smoothing_exponent` (default 1), `smoothing_tolerance` (relative, default `1e-12`; absolute
 floor `1e-16`, at most 5000 iterations) and `initial_displacement` (three numbers per point of the patch, in ascending mesh
 point index, the order of `cosim.describe`, in m; empty = 0: the flow starts at rest on the mesh moved by it). The case must be
 an incompressible `piso` or `pimple` case with nothing else to advance: located errors at `cosim.patch`, `cosim.fixed_patches`,
@@ -4040,6 +4100,45 @@ an incompressible `piso` or `pimple` case with nothing else to advance: located 
 `mesh.adapt`, and an error at `cosim` naming any other model the simulation would advance (turbulence, energy, scalars, sources,
 time-step control and so on). The coupler gives the step; `solver.dt` and `solver.end_time` are not used. The table absent
 leaves every earlier result bit for bit, and it enters neither the case hash nor the written case text.
+
+`smoothing_method = "channel"` (F-404, ADR 0307) solves no equation: it is for a straight channel whose end face is the moving
+wall. Every point moves along the axis by the wall's displacement times its distance from the far end over the length, so a
+graded mesh keeps its proportions. The axis is the coordinate axis of the patch's normal; the wall's displacement across it is
+not followed by the mesh. `fixed_patches` is refused with it, `smoothing_exponent` and `smoothing_tolerance` are not used.
+
+## A flow case coupled with a solid case (`[solid]`, F-404, ADR 0307)
+
+The optional table `[solid]` names the solid a flow case is coupled with. `[cosim]` of the same case names the moving wall
+patch and its mesh motion, so `[solid]` needs it.
+
+    [cosim]
+    patch = "piston"
+
+    [solid]
+    case = "bar.toml"
+    surface_set = "tip"
+
+| Key | Default | Meaning |
+|---|---|---|
+| `case` | required | the solid case file, relative to this case; it needs a `[transient]` table |
+| `surface_set` | required | the surface set of the solid that lies on the patch |
+| `start` | `"file"` | `file`: the solid starts as `[transient]` says; `release`: at rest in the static solution of its loads, which fall linearly to zero over the first step |
+| `mapping` | `"projection"` | `projection`, `bilinear_projection` or `radial_basis` ([cosimulation-protocol.md](cosimulation-protocol.md)) |
+| `support_radius` | 0 | the radius of `radial_basis`, m; needed for it, refused without it |
+| `max_distance` | 1e-6 | the largest distance of a wall point from the surface set, m |
+| `update` | `"aitken"` | `aitken` or `least_squares` |
+| `relaxation` | 0.5 | the first relaxation factor |
+| `tolerance` | 1e-6 | the change of the interface force over its size at which a step is converged |
+| `max_iterations` | 20 | a step that does not converge in them stops the run |
+| `force_scale` | 0 | the least size of the interface force in that test, N |
+
+The case is run by the library entry `rcfd_api::solid_coupled::run_coupled_file`; `rcfd run` and `rcfd serve --cosim` refuse it
+at `solid`. The steps and the time step are those of the solid case's `[transient]`; `solver.dt` must be the same and
+`solver.end_time` is not used. Located errors, with the line: `cosim.patch`, `solid.surface_set`, `solid.case` (the file is
+missing or wrong, has no `[transient]`, or has a `[transient.speed_history]`), `solver.dt`, `solid.start`,
+`solid.support_radius` and `cosim.initial_displacement`, which the solid gives here. The output files named in the solid case
+are not written. The table absent leaves every earlier result bit for bit. In the feature registry the table
+is a part of the feature `cosim`: `set_feature` with `cosim` takes `solid.*`, and switching `cosim` off removes both tables.
 
 ## Least-squares velocity gradient on periodic faces (`solver.periodic_gradient`)
 

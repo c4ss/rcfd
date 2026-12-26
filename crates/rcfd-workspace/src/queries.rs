@@ -396,7 +396,7 @@ impl Workspace {
         field: &str,
     ) -> Result<rcfd_tsstore::FieldInfo, RpcError> {
         let fields = r
-            .fields(i)
+            .known_fields(i)
             .map_err(|e| err(INTERNAL, format!("runs/{id}/fields: {e}")))?;
         let names: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
         fields.into_iter().find(|f| f.name == field).ok_or_else(|| RpcError {
@@ -629,6 +629,11 @@ impl Workspace {
             v["next"] = last["n"].clone();
         }
         v["entries"] = json!(out);
+        // F-1422: progress is no entry; a reader that shows a run's fields reads them again
+        let grown = f.take_grown();
+        if !grown.is_empty() {
+            v["grown"] = json!(grown);
+        }
         Ok(v)
     }
 

@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1543",
+  "item": "F-1422",
+  "base": "71d8185221091fef0b3467d0f224a71d020c02d6",
+  "status": "done",
+  "note": "ADR 1543, 2026-12-25, done: sample_field (rcfd project sample) reads a stored field at points, along a line or over all snapshots, and place_probe (rcfd project window-probe) puts a named probe into a window's scene, by coordinates or by a side of a patch, on request as a report of the case and with a second window of its curves; a place outside the mesh is refused with the nearest one inside. In the packaged Studio, driven from rcfd-mcp, a probe stood in the picture 228 and 307 ms after the answer (limit 1.6 s); with the client ended, picture, values and curves followed each of 6 further snapshots of a computing run within 428 ms (limit 3 s), each value equal to the stored one. Not measured: one million cells while a run computes, on a quiet machine with a graphics card.",
+  "follow_ups": [
+    {
+      "key": "pressure-unit",
+      "title": "The field store says the unit of the pressure",
+      "deps": [
+        "F-1422"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A run stores the pressure and the other fields whose unit its engine knows with that unit (kinematic or static pressure, turbulence quantities) in place of 'unknown', the values and the layout of the store stay as they are, a store written before still reads, and a legend, a probe and a sample show the unit."
+    }
+  ]
+}
