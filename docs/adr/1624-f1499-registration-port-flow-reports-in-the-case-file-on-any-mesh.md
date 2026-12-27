@@ -71,3 +71,29 @@ The default of every key without a named default is "not set", and a report that
 **Decision rule.** Done, for the narrowed scope, if every row holds and the mutation is caught. A miss is reported and the item is partial.
 
 **Not covered.** No measured case: whether a computed coefficient agrees with a flow bench is not shown here. No shipped example: of the imported meshes in the repository none is like a port, and the lead ruled out one that needs a builder. The pressures are numbers that the user names, not reports of the same run. Nothing checks that the axis of a tumble is normal to the cylinder, or that the gas of the reference state is that of the run. The densities of the density-based solver's boundary flux are those of the adjacent cells, as in `mass_flow`. Mean values over a crank angle.
+
+## Addendum 1: state at the opening of the pull request (2026-12-27), without results
+
+The code, the tests of the table, the committed mutation patch and the section "Port-flow reports" of `docs/case-schema.md` stand. **No check of the table has run yet**: tests do not run on the machine of the work, so the pull request makes the first run. On the machine: `cargo clippy --all-targets -D warnings` of `rcfd-post` and `rcfd-api`, `cargo check --tests` of the three crates that use them, `rustfmt --check`, and `git apply --check` of the patch, all clean.
+
+No existing test, golden or patch is edited. The Studio inventory gets 13 rows and four values of the report types (additive, approved in advance).
+
+One thing of the table is wider than planned: E1 also refuses a report without `patch`.
+
+Size (agent), actual so far: open until the run; 0; 0; 1; about 900000.
+
+The brief is filed now, from the lead's two messages: `docs/adr/briefs/f1499-port-flow-reports.md` ([the brief](briefs/f1499-port-flow-reports.md)). The registration above says that there is none.
+
+## Open questions for the maintainer
+
+1. Whether an example of a port flow is to be shipped once there is an imported mesh for it. (a) Yes, as its own item with a mesh made outside of the builders. (b) No. I recommend (a); it is the follow-up below. Nothing here waits for the answer.
+
+## For the lead: roadmap entries
+
+These hold only if the checks of the pull request are green.
+
+Status: done, for the scope as narrowed by the lead.
+
+> ADR 1624, 2026-12-27, done: the report types discharge_coefficient (compressible and incompressible form), flow_coefficient, tumble_ratio and swirl_ratio run from a case file on a mesh of any source, by named patches and cell zones, equal to the library to 1e-12; every reference value is named by the user, and a set-up without a meaning is refused by name before the run. No mesh generator and no shipped example (the lead's word of that day). Not shown: agreement with a measured port.
+
+> Follow-up: An example of a port flow on an imported mesh. Deps: F-1499. Acceptance: A small mesh file of a port with a valve at a fixed lift, made outside of the mesh builders and with a licence that allows it in the repository, and a case file on it with the four port-flow reports. The case is offered to the assistant tools, runs in under two minutes, and says that it is a demonstration and not a validation. The limits are set by its registration.
