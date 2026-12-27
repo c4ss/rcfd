@@ -133,3 +133,35 @@ The next hosted run runs the five files of `rcfd-mcp` to check this. No shipped 
 **How the checks read their numbers.** The error of E1 to E4 is the largest error of the velocity vector over the cells outside the zone. Every case is also run wholly in the room's frame, without a limit, to tell an error of the plane from one of the mesh. C2 and E5 take the moment about the axis at the face centre; the cells of the sector are aligned across the plane, so the centres of both cells have the same `x` and `y` as the face. Where they are not aligned this holds to second order only, as it does for every inner face.
 
 **The record of T1** is replaced in the test file, since the case is now refused: with the key it is E1, without it part of N1.
+
+## Addendum 1 (2026-12-27): the exact checks
+
+Hosted run 52081426825 at 5551374e3, 0.61 job hours, 0.67 of 4 in all. Every limit is met. Errors are in parts of `Omega r` at the outer wall, largest over the cells outside the zone.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| C1 face value; normal gradient | 1e-12 | 3e-16; 4e-15 | yes |
+| C2 volume, axial and angular momentum, `upwind` and linear mean | 1e-12 | 1e-15 | yes |
+| E1 air at rest | 1 %; ratio 2.8 | 0.05 %; 3.9 | yes |
+| E2 solid vortex, to the room and from it | 1 %; 2.8 | 0.19 %; 3.9, both ways | yes |
+| E3 free vortex, both ways | 1 %; 2.8 | 0.36 %; 3.7 and 3.8 | yes |
+| E4 with backflow | 1 %; 2.8 | 0.22 %; 3.8 | yes |
+| E5 balances over the plane | 1e-10 | equal in the 13 digits printed | yes |
+| N1 fourteen refusals, the trap, three set-ups that stay allowed | each by name | all | yes |
+
+**The plane costs accuracy in the room, though within the limits.** The same flow wholly in the room's frame has 0.07 % in E2 and 0.11 % in E3, a third of the error with the plane. The zone itself has the same 0.19 % and 0.43 %, so the likely source is the relative form in the zone, whose error the air carries over. Both fall with the square of the cell size.
+
+The momentum equation comes to rest in every case, so the failure of ADR 0082 does not show. The runs ended at their 4000 iterations, since the pressure residual stays at 1e-10 to 6e-9, above the 1e-11 that was asked for. The same flows in one frame do that too.
+
+**Existing tests.** `rotor_rules_f1033`, `region_roles_f1117` and `setup_graph_f1076` pass unedited. `validate_case_f1032` and `validate_case_corrected_f1032` failed for a fault of the hosted job: it did not build the programs `rcfd` and `rcfd-runner` that these tests start ("rcfd missing", `common/mod.rs`, line 147). They say nothing about the change; the checks of the pull request run them.
+
+## Amendment 2 (2026-12-27): the fan passage of P1, P2 and X1, written before their run
+
+- **The fan** is `ComputerFan::default()` at its design flow of 0.065 m^3/s and 3000 rpm on mesh C of [ADR 1397](1397-f1324-registration-convection-scheme-of-the-computer-fan.md), cut at the end of the hub, with a duct of 60 mm behind it about a shaft of half the hub radius that turns with the rotor. The plane stands 10 mm behind the hub. This fan comes to rest with `upwind`, which the small fan does not do everywhere.
+- **About 50 000 cells and not 15 000**: this mesh is known to pass the quality gates, a new coarse one is not.
+- **The outlet** takes `radial_equilibrium_outlet`, which sees the absolute swirl in both cases, and `simplec` runs with `solver.simplec_boundary_compensation`.
+- **End of a run**: from 2000 iterations on, once torque and static rise range over at most 1e-4 of 0.0136 N m and of `rho (Omega r)^2 / 2` in the last 500; at the latest after 3000. The means over these 500 are compared. Limits as registered.
+- **Stop rule**: the residual of the momentum equation at 2000 iterations, below 1e-3, is asserted in every run.
+- **X1**: the run with two frames is stored at its end and 20 more iterations are compared bit by bit. Spalart-Allmaras has no restart file in any frame, so X1 is for SST and laminar flow.
+- **Hours**: at most 2.2 job hours, 2.9 in all, which leaves 1.1 for the mutations.
+- **Heavy tests**: E1 to E5 on two meshes took 29 minutes and are now records (`#[ignore]`, rule 7). `e1_e4_e5_on_the_coarser_mesh`, C1, C2 and N1 stay as fast tests on the same code.

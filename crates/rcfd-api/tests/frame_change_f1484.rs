@@ -8,6 +8,10 @@ use rcfd_api::sim::Simulation;
 use rcfd_api::validate_case::{validate, Input};
 use rcfd_core::vec3;
 use rcfd_fv::VectorField;
+use rcfd_mesh::fan::Station;
+use rcfd_mesh::fan_design::ComputerFan;
+use serde_json::json;
+use std::f64::consts::{PI, TAU};
 use std::path::Path;
 
 /// Inner and outer radius and length of the sector [m], speed of the zone [rad/s], `Omega r` at the outer wall [m/s].
@@ -143,12 +147,26 @@ fn exact(name: &str, nu: f64, vortex: Vortex) -> Simulation {
 /// Kinematic viscosity for the Reynolds number 20 of the largest axial speed on the gap.
 const NU: f64 = TIP * (R[1] - R[0]) / 20.0;
 
+/// E1 and E4 on the coarser mesh alone, held to the limit of the finer one, and E5: the fast tests of the records below.
 #[test]
+fn e1_e4_e5_on_the_coarser_mesh() {
+    for (name, nu, vortex) in [("E1", 0.02, REST), ("E4", NU, backflow())] {
+        let text =
+            sector(2, nu, vortex, EDGE, &frame(EDGE, KEY)).replace("max_iterations = 4000", "max_iterations = 1000");
+        let (sim, e) = solved(&format!("{name} mesh 2, fast"), &text, vortex, EDGE);
+        assert!(e[1] <= 0.01, "{name}: {e:?}");
+        balances(&sim, name, 1e-6);
+    }
+}
+
+#[test]
+#[ignore = "heavy record of ADR 1612, several minutes"]
 fn e1_air_at_rest_beside_the_turning_half_stays_at_rest() {
     exact("E1", 0.02, REST);
 }
 
 #[test]
+#[ignore = "heavy record of ADR 1612, several minutes"]
 fn e2_a_solid_vortex_passes_unchanged() {
     for d in [TIP, -TIP] {
         let v = Vortex {
@@ -161,6 +179,7 @@ fn e2_a_solid_vortex_passes_unchanged() {
 }
 
 #[test]
+#[ignore = "heavy record of ADR 1612, several minutes"]
 fn e3_a_free_vortex_passes_unchanged() {
     for d in [TIP, -TIP] {
         let v = Vortex {
@@ -172,24 +191,33 @@ fn e3_a_free_vortex_passes_unchanged() {
     }
 }
 
-/// E4 and E5: out at the inner and back at the outer wall; then mass and angular momentum over the plane.
-#[test]
-fn e4_e5_a_vortex_with_backflow_passes_and_the_plane_keeps_the_balances() {
+/// The vortex of E4: air goes to the room at the inner and comes back at the outer wall.
+fn backflow() -> Vortex {
     let span = (R[1] / R[0]).ln();
-    let v = Vortex {
+    Vortex {
         a: 0.25 * OMEGA,
         b: 0.25 * TIP * R[0],
         c: -2.0 * TIP / span,
         d: TIP + 2.0 * TIP * R[0].ln() / span,
-    };
-    let sim = exact("E4", NU, v);
-    let carried = carried(&sim, sim.velocity(), sim.flux(), false);
+    }
+}
+
+/// E5: mass, axial and angular momentum over the plane, seen from both sides.
+fn balances(sim: &Simulation, name: &str, limit: f64) {
+    let carried = carried(sim, sim.velocity(), sim.flux(), false);
     let gross = carried.gross;
     for (k, what) in ["volume", "axial momentum", "angular momentum"].iter().enumerate() {
         let [a, b] = [carried.sides[0][k], carried.sides[1][k]];
-        println!("E5 {what}: {a:.12e} and {b:.12e}, gross {:.3e}", gross[k]);
-        assert!((a + b).abs() <= 1e-10 * gross[k], "E5 {what}: {a} {b}");
+        println!("E5 {name} {what}: {a:.12e} and {b:.12e}, gross {:.3e}", gross[k]);
+        assert!((a + b).abs() <= limit * gross[k], "E5 {name} {what}: {a} {b}");
     }
+}
+
+#[test]
+#[ignore = "heavy record of ADR 1612, several minutes"]
+fn e4_e5_a_vortex_with_backflow_passes_and_the_plane_keeps_the_balances() {
+    let sim = exact("E4", NU, backflow());
+    balances(&sim, "E4", 1e-10);
 }
 
 struct Carried {
@@ -447,4 +475,233 @@ fn cylinder() -> String {
     format!(
         "[mesh]\ngenerator = \"annulus_3d_sector_cylindrical_interface\"\nnx = 24\nnx_right = 20\nsector_angle = 60.0\nny = 16\nnz = 1\nny_right = 8\nnz_right = 1\nr_in = 1.0\nr_interface = 1.5\nr_out = 2.0\nlz = 0.1\n[physics]\nnu = 1.0\n{walls}[sources.frame]\ntype = \"rotating_frame\"\nangular_velocity = 1.0\nzone = \"cell_zone\"\ncell_zone = \"rotor\"\n{KEY}[solver]\nalgorithm = \"simplec\"\n"
     )
+}
+
+// ---------------------------------------------------------------- P1, P2, X1: a fan passage with a duct behind the hub
+
+const RHO: f64 = 1.2;
+const SPEED: f64 = 3000.0 * TAU / 60.0;
+/// Design flow of `ComputerFan::default()` [m^3/s].
+const FLOW: f64 = 0.065;
+/// Length of the passage up to the end of the hub, distance of the plane behind it, and of the outlet [m].
+const PLANE: f64 = 0.01;
+const OUTLET: f64 = 0.06;
+
+/// One passage of the default fan on mesh C of ADR 1397 up to the end of the hub, then a duct about a turning shaft. All of it
+/// in the frame of the rotor, or with a plane [`PLANE`] behind the hub from where on it is solved in the room's frame.
+fn passage(two_frames: bool, algorithm: &str, model: &str) -> String {
+    let fan = ComputerFan::default();
+    let f = fan.axial_fan(0, 0.03, 0.0);
+    let casing = fan.r_tip + fan.tip_gap;
+    let (w, cz) = (SPEED, FLOW / (PI * (casing.powi(2) - fan.r_hub.powi(2))));
+    let list = |get: fn(&Station) -> f64| -> Vec<f64> { f.stations.iter().map(get).collect() };
+    let mut keys = json!({
+        "n_blades": f.n_blades, "r_hub": f.r_hub, "r_tip": f.r_tip, "tip_clearance": f.tip_clearance,
+        "axial_extent": f.axial_extent, "z_le_root": f.z_le_root,
+        "station_radius": list(|s| s.radius), "station_chord": list(|s| s.chord),
+        "station_stagger": list(|s| s.stagger.to_degrees()), "station_camber": list(|s| s.camber),
+        "station_camber_pos": list(|s| s.camber_pos), "station_thickness": list(|s| s.thickness),
+        "station_sweep": list(|s| s.sweep), "station_lean": list(|s| s.lean), "first_cell_height": 7e-5,
+        "topology": "c_grid", "c_grid_construction": "offset_seam", "growth": 1.2,
+        "rear_z": [PLANE, OUTLET], "rear_radius": [casing, casing], "shaft_radius": 0.5 * f.r_hub, "n_rear": 24, "n_shaft": 9
+    });
+    let names = [
+        "n_up", "n_chord", "n_down", "n_side", "n_nose", "n_core", "n_span", "n_gap", "n_bl",
+    ];
+    for (k, n) in names.iter().zip([10, 28, 14, 10, 3, 2, 21, 9, 3]) {
+        keys[*k] = json!(n);
+    }
+    let plane = f.axial_extent + PLANE;
+    // the speed of the frame where the point is, and a wall that turns with `rate`
+    let of_frame = if two_frames {
+        format!("if(z < {plane:?} [m], {w:?} [1/s], 0 [1/s])")
+    } else {
+        format!("{w:?} [1/s]")
+    };
+    let wall = |rate: f64| {
+        json!({
+            "velocity": "fixed", "turbulence": "wall",
+            "velocity_expression_x": format!("({of_frame} - {rate:?} [1/s]) * y"),
+            "velocity_expression_y": format!("({rate:?} [1/s] - {of_frame}) * x")
+        })
+    };
+    let k = 1.5 * (0.01 * cz).powi(2);
+    let length = 0.07 * 2.0 * (casing - f.r_hub);
+    let turning = json!({"velocity": "fixed", "turbulence": "wall"});
+    let mut inlet = json!({
+        "velocity": "fixed", "velocity_value": [0.0, 0.0, cz], "velocity_expression_x": format!("{w:?} [1/s] * y"),
+        "velocity_expression_y": format!("-{w:?} [1/s] * x"), "turbulence": "inlet", "turbulence_spec": "values"
+    });
+    if model == "k_omega_sst" {
+        inlet["k_value"] = json!(k);
+        inlet["omega_value"] = json!(k.sqrt() / (0.09f64.powf(0.25) * length));
+    } else {
+        inlet["nutilde_value"] = json!(4.5e-5);
+    }
+    let mut source = json!({"type": "rotating_frame", "angular_velocity": w});
+    if two_frames {
+        source["zone"] = json!("box");
+        source["box_min"] = json!([-1.0, -1.0, -1.0]);
+        source["box_max"] = json!([1.0, 1.0, plane]);
+        source["frame_change"] = json!(true);
+    }
+    let moment = |p: &str| json!({"type": "moment", "patch": p, "direction": [0.0, 0.0, 1.0]});
+    let case = json!({
+        "mesh": {"source": "generator", "generator": "axial_fan_sector", "fan": keys},
+        "physics": {"nu": 1.5e-5, "rho": RHO},
+        "turbulence": {"model": model},
+        "initial": {
+            "velocity": [0.0, 0.0, cz], "velocity_expression_x": format!("{of_frame} * y"),
+            "velocity_expression_y": format!("-{of_frame} * x")
+        },
+        "boundaries": {
+            "inlet": inlet,
+            "outlet": {
+                "bc_kind": "radial_equilibrium_outlet", "radial_reference": "area_average", "bc_pressure": 0.0,
+                "radial_frame_rate": if two_frames { 0.0 } else { w }
+            },
+            "hub": turning, "blade": turning, "hub_end": turning, "shaft": wall(w), "shroud": wall(0.0)
+        },
+        "sources": {"frame": source},
+        "solver": {
+            "algorithm": algorithm, "convection": "upwind", "simplec_boundary_compensation": algorithm == "simplec",
+            "max_iterations": 100_000, "tolerance_u": 1e-12, "tolerance_p": 1e-12
+        },
+        "reports": {
+            "m_blade": moment("blade"), "m_hub": moment("hub"), "p_in": {"type": "area_average", "patch": "inlet"},
+            "m_in": {"type": "mass_flow", "patch": "inlet"}, "m_out": {"type": "mass_flow", "patch": "outlet"}
+        }
+    });
+    Case::from_json(&case).unwrap_or_else(|e| panic!("{e:?}")).to_toml()
+}
+
+/// Torque on blade and hub [N m] of the whole rotor and static rise [Pa].
+fn values(sim: &Simulation) -> [f64; 2] {
+    let m = |k: &str| sim.monitors.last(k).expect("a report");
+    [-7.0 * (m("m_blade") + m("m_hub")), -RHO * m("p_in")]
+}
+
+/// At most `LONGEST` iterations, ended when both values range over at most 1e-4 of their scales in the last 500.
+const LONGEST: usize = 3000;
+
+fn run_passage(name: &str, two_frames: bool, algorithm: &str, model: &str) -> (Simulation, [f64; 2]) {
+    let start = std::time::Instant::now();
+    let mut sim = built(&passage(two_frames, algorithm, model));
+    println!("{name}: {} cells", sim.geom.n_cells());
+    let scale = [0.0136, dynamic()];
+    let mut rows: Vec<[f64; 2]> = Vec::new();
+    let mut at_2000 = f64::NAN;
+    for i in 1..=LONGEST {
+        sim.run(1);
+        assert!(sim.failure().is_none(), "{name}: {:?} at {i}", sim.failure());
+        rows.push(values(&sim));
+        let last = sim.last().expect("a step");
+        if i % 250 == 0 {
+            println!("{name} {i}: {:?} {:.2e} {:.2e}", values(&sim), last.res_u, last.res_p);
+        }
+        if i == 2000 {
+            at_2000 = last.res_u;
+        }
+        let still = i >= 2000
+            && (0..2).all(|k| {
+                let w = rows[i - 500..].iter().map(|r| r[k]);
+                w.clone().fold(f64::MIN, f64::max) - w.fold(f64::MAX, f64::min) <= 1e-4 * scale[k]
+            });
+        if still {
+            break;
+        }
+    }
+    let n = rows.len();
+    let tail = &rows[n - 500..];
+    let mean = [0, 1].map(|k| tail.iter().map(|r| r[k]).sum::<f64>() / 500.0);
+    let range = [0, 1].map(|k| {
+        let w = tail.iter().map(|r| r[k]);
+        w.clone().fold(f64::MIN, f64::max) - w.fold(f64::MAX, f64::min)
+    });
+    let m = |k: &str| sim.monitors.last(k).expect("a report");
+    println!(
+        "{name} VALUES: {n} iterations in {:.0} s, torque {:.5e} N m (range {:.1e}), static rise {:.4} Pa (range {:.1e}), mass in {:.6e} out {:.6e}, residual at 2000 {at_2000:.2e}",
+        start.elapsed().as_secs_f64(),
+        mean[0],
+        range[0],
+        mean[1],
+        range[1],
+        m("m_in"),
+        m("m_out")
+    );
+    assert!(at_2000 < 1e-3, "{name}: the stop rule of ADR 1612, residual {at_2000}");
+    (sim, mean)
+}
+
+/// `rho (Omega r)^2 / 2` at the casing [Pa].
+fn dynamic() -> f64 {
+    let fan = ComputerFan::default();
+    0.5 * RHO * (SPEED * (fan.r_tip + fan.tip_gap)).powi(2)
+}
+
+/// Differences of torque (relative) and of the static rise in parts of [`dynamic`].
+fn compared(name: &str, one: [f64; 2], two: [f64; 2]) -> [f64; 2] {
+    let d = [(two[0] / one[0] - 1.0).abs(), (two[1] - one[1]).abs() / dynamic()];
+    println!(
+        "{name}: torque differs by {:.3} %, static rise by {:.3} %",
+        100.0 * d[0],
+        100.0 * d[1]
+    );
+    d
+}
+
+/// X1: the run of the passage from its restart file goes on with the same bits.
+fn continued(sim: &mut Simulation) {
+    let dir = std::env::temp_dir().join(format!("rcfd-f1484-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("passage.rcfd");
+    sim.save_restart(&file).unwrap();
+    let mut other = built(&passage(true, "simplec", "k_omega_sst"));
+    other.load_restart(&file).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    sim.run(20);
+    other.run(20);
+    let same = sim.velocity().values == other.velocity().values
+        && sim.pressure().values == other.pressure().values
+        && sim.flux() == other.flux();
+    println!("X1: 20 iterations after the restart, same bits {same}");
+    assert!(same, "X1");
+}
+
+#[test]
+#[ignore = "heavy record of ADR 1612, about two hours"]
+fn p1_p2_x1_a_fan_passage_in_one_and_in_two_frames() {
+    let sst = "k_omega_sst";
+    let (_, one) = run_passage("P1 simplec, one frame", false, "simplec", sst);
+    let (mut sim, two) = run_passage("P1 simplec, two frames", true, "simplec", sst);
+    let mut missed = Vec::new();
+    let mut hold = |name: &'static str, d: [f64; 2]| {
+        if d.iter().any(|x| *x > 0.01) {
+            missed.push((name, d));
+        }
+    };
+    hold("P1 simplec", compared("P1 simplec", one, two));
+    continued(&mut sim);
+    let (_, one) = run_passage("P1 simple, one frame", false, "simple", sst);
+    let (_, two) = run_passage("P1 simple, two frames", true, "simple", sst);
+    hold("P1 simple", compared("P1 simple", one, two));
+    let sa = "spalart_allmaras";
+    let (_, one) = run_passage("P2, one frame", false, "simplec", sa);
+    let (_, two) = run_passage("P2, two frames", true, "simplec", sa);
+    // P2 may differ, and is then explained in the record
+    compared("P2", one, two);
+    assert!(missed.is_empty(), "{missed:?}");
+}
+
+/// The two set-ups of P1 are accepted and the plane lies on a layer of cells.
+#[test]
+fn p1_the_passage_is_accepted_with_the_plane() {
+    let case = Case::parse_toml(&passage(true, "simplec", "k_omega_sst")).unwrap();
+    let mesh = rcfd_api::sim::build_mesh(&case).unwrap_or_else(|e| panic!("{e:?}"));
+    let (a, b) = (
+        mesh.patch("frame_frame").unwrap().size,
+        mesh.patch("frame_room").unwrap().size,
+    );
+    println!("P1 mesh: {} cells, {a} and {b} faces on the plane", mesh.n_cells());
+    assert!(a == b && a > 0);
 }
