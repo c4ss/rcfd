@@ -388,9 +388,15 @@ export function SelectedRunControls({ view, row, onStarted }: { view: ProjectVie
   const latest = latestFor(view.runRequests, row.id);
   const shown = act.last ? current(view, act.last) : latest;
   const startRunner = () => void act.run('project.start_runner', {});
-  // focus goes back to the Stop or Cancel control when the confirmation closes
+  // focus goes back to the Stop or Cancel control when the confirmation closes; useOverlayFocus does it at once, this is for
+  // a control that was replaced meanwhile. It only takes a focus that nothing has: the strip can be open again by this
+  // frame, and hears no key without the focus (ADR 1604)
   const endRef = useRef<HTMLSpanElement>(null);
-  const refocus = () => requestAnimationFrame(() => endRef.current?.querySelector<HTMLElement>('button, [role="button"]')?.focus());
+  const refocus = () =>
+    requestAnimationFrame(() => {
+      const a = document.activeElement;
+      if (a === null || a === document.body) endRef.current?.querySelector<HTMLElement>('button, [role="button"]')?.focus();
+    });
   return (
     <section className="rv-block rc-run" aria-labelledby="rc-run-title">
       <h3 id="rc-run-title" className="rv-block-title sr-only">
