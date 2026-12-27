@@ -97,3 +97,37 @@ Status: done, for the scope as narrowed by the lead.
 > ADR 1624, 2026-12-27, done: the report types discharge_coefficient (compressible and incompressible form), flow_coefficient, tumble_ratio and swirl_ratio run from a case file on a mesh of any source, by named patches and cell zones, equal to the library to 1e-12; every reference value is named by the user, and a set-up without a meaning is refused by name before the run. No mesh generator and no shipped example (the lead's word of that day). Not shown: agreement with a measured port.
 
 > Follow-up: An example of a port flow on an imported mesh. Deps: F-1499. Acceptance: A small mesh file of a port with a valve at a fixed lift, made outside of the mesh builders and with a licence that allows it in the repository, and a case file on it with the four port-flow reports. The case is offered to the assistant tools, runs in under two minutes, and says that it is a demonstration and not a validation. The limits are set by its registration.
+
+## Amendment 1 (2026-12-27), registered before the code it asks for: any opening, any rotation
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). No check of this record had a known result when this was written. Nothing of F-1499 is on main, so no key has to live on.
+
+**Why.** The maintainer's word of 2026-12-27: rcfd gets only general features; what is built with it is an example project. The formulas above are general. The names and texts were those of one application.
+
+**What changes.**
+
+- D1: the types `tumble_ratio` and `swirl_ratio` are one formula and become one type, `angular_momentum`. There are three types: `discharge_coefficient`, `flow_coefficient`, `angular_momentum`. They still stand before `swirl_max`.
+- D2: the table `port_flow` becomes two. `[reports.<n>.opening]` has the keys of the two coefficients, with the same names and rules, for a flow through any opening: an orifice, a nozzle, a valve, a grille. `reference_area` is the area that the user refers the flow to. `discharge_coefficient` and `flow_coefficient` with `form = "incompressible"` are the same quotient; they differ in the area that is meant, the narrowest one of the opening and that of its connection.
+- `[reports.<n>.angular_momentum]` has `axis` and `centre`, both needed, and `reference_speed` [rad/s], which may be left out.
+- D3: `angular_momentum` is `L = sum m_c ((x_c - centre) x u_c) . axis`, the moment of momentum of the cells about the axis, in kg m^2/s, with `m_c` density times volume and `axis` of length one. With a `reference_speed` that is not zero the value is `L / (I reference_speed)` with `I = sum m_c |r_perp|^2`: the ratio to a body with the same mass distribution that turns at that speed. It has no unit. The library function `rotation_ratio` keeps its name and its bits; the sum moves to a function beside it.
+- D4: `reference_speed = 0` is no longer refused; it means that no ratio is asked for. The key `zone` goes. The cells of the sum are named by the table `region` of [ADR 1690](1690-f1605-registration-reports-over-a-part-of-the-volume.md); without it every cell counts.
+- D6 names `axis` in its new table.
+- The module is `crates/rcfd-api/src/opening.rs`, the test `crates/rcfd-api/tests/opening_reports_f1499.rs`. Mesh P has the cell zones `narrow` and `wide`.
+
+**What changes in the checks.** Limits stay.
+
+| Id | Now |
+|---|---|
+| R3, R4, R6 | the ratio over all cells against `rotation_ratio`, and over a zone against a sum written in the test; also `L` without a reference speed against the sum of the test |
+| R5 | the ratio is 1.5 as before; new: `L` over all cells is `3 I`, with `I` summed in the test, `<= 1e-12` |
+| E1 | without the row for `reference_speed = 0`; the rows for `zone` go to ADR 1690 |
+
+**Not covered**, added: the ratio compares with a body that turns as a whole. Two counter-rotating halves give zero.
+
+## Roadmap entry after amendment 1
+
+It replaces the entry above.
+
+> ADR 1624, done: the report types discharge_coefficient (compressible and incompressible form), flow_coefficient and angular_momentum (the moment of momentum of the gas about a given axis, or its ratio to a body turning at a given speed) run from a case file on a mesh of any source, equal to the library to 1e-12; every reference value is named by the user, and a set-up without a meaning is refused by name before the run. Not shown: agreement with a measured opening.
+
+The follow-up above is withdrawn: an example of one application belongs to an example project.
