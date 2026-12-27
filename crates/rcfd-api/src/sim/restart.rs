@@ -50,6 +50,9 @@ const BOUNDARY_PRESSURE: &str = "boundary_pressure";
 const NO_DIAGONAL: &str =
     "the file names no component diagonal: it was computed with \"averaged\", or it is older than \
                            this entry (ADR 1386) and does not record the value";
+/// A prescribed motion that has carried its points this far, over the size of the mesh, has left its place (ADR 1606 D2).
+const MOTION_AT_REST: f64 = 1e-12;
+const OVERSET: &str = "an overset component ([mesh.overset])";
 /// The kind of a file with the state of a two-equation model, and its version.
 const KIND_TURBULENT: &str = "rcfd-turbulent-checkpoint";
 const VERSION_TURBULENT: u64 = 1;
@@ -500,6 +503,54 @@ impl Simulation {
         Ok(())
     }
 
+    /// The motion of this run whose state no restart file holds (ADR 1606); a sliding mesh has its own way (ADR 1591).
+    fn motion_without_file(&self) -> Option<&'static str> {
+        let turning = self.sources.as_ref().is_some_and(|x| x.has_varying_frame());
+        [
+            (self.dynmesh.is_some(), "a dynamic mesh"),
+            (turning, "a motion that turns a frame"),
+            (self.overset.is_some(), OVERSET),
+        ]
+        .into_iter()
+        .find_map(|(has, what)| has.then_some(what))
+    }
+
+    /// Refuses the transient file of a run at rest for a run whose mesh or frame moves (ADR 1606 D1, D3, D4). Runs with `bc_kind`
+    /// patches are refused by [`check_boundary_kinds`](Self::check_boundary_kinds) before.
+    fn check_continues_motion(&self) -> Result<()> {
+        let Some(what) = self.motion_without_file() else {
+            return Ok(());
+        };
+        let instead = if self.dynmesh.is_some() {
+            "; restart.from (--restart-from) starts the motion anew from the fields and the time of the file"
+        } else {
+            ""
+        };
+        Err(Error::Other(format!(
+            "a run with {what} cannot continue from a transient restart file: the file lacks the state of the motion{instead}"
+        )))
+    }
+
+    /// What the report says of a run on a dynamic mesh that starts at the time `time` from the file of a run at rest (ADR 1606 D2);
+    /// `None` without a motion. An error for the other motions, and for a prescribed one that would jump in the first step.
+    fn start_motion_at(&self, time: f64) -> Result<Option<String>> {
+        let Some(m) = &self.dynmesh else {
+            return self.check_continues_motion().map(|()| None);
+        };
+        if let Some((far, share)) = m.carried_at(time) {
+            if share.is_nan() || share > MOTION_AT_REST {
+                return Err(Error::Other(format!(
+                    "the file holds a run at rest at the time {time} s, by which the prescribed motion of the dynamic mesh has moved \
+                     {far:.3e} m, all of it in the first step: start from a steady file (time 0), or write a motion that starts at \
+                     {time} s"
+                )));
+            }
+        }
+        Ok(Some(format!(
+            "the file holds a run at rest; the motion of the dynamic mesh starts anew at the time {time} s"
+        )))
+    }
+
     /// The outlet pressures of the steady file `c` for a run in time: patch and array, where both have the same kind on it (ADR 1601
     /// D3). Of a target mass flow only the pressure: the pair of its last update has no slope left once the run has converged.
     fn outlets_of_steady_file(&self, c: &Container, meta: &Value) -> Result<Vec<(String, Vec<f64>)>> {
@@ -795,12 +846,17 @@ impl Simulation {
                 }
             }
             _ => {
+                if let Some(what) = self.motion_without_file() {
+                    return Err(Error::Other(format!(
+                        "no restart file for this run: it would lack the state of {what}"
+                    )));
+                }
                 return Err(Error::Other(
                     "restart files are available for steady SIMPLE/SIMPLEC runs without a turbulence model and for \
                      transient laminar constant-density PISO/PIMPLE runs without energy, scalars, statistics, \
                      rheology or user functions"
                         .into(),
-                ))
+                ));
             }
         }
         if let (Some(state), Some(t)) = (turbulence, &self.turb) {
@@ -833,21 +889,30 @@ impl Simulation {
         if self.meets_sliding(&meta) {
             return self.load_sliding(&c, &meta).map(|_| ());
         }
+        if meta["engine"] == "transient" && self.motion_without_file().is_some() {
+            self.check_boundary_kinds(&meta)?;
+            self.check_continues_motion()?;
+        }
+        self.load_same_mesh(path, &c, &meta, turbulent)
+    }
+
+    /// [`load_restart`](Self::load_restart) for a file that is not of a sliding run, whatever moves in this one.
+    fn load_same_mesh(&mut self, path: &Path, c: &Container, meta: &Value, turbulent: bool) -> Result<()> {
         if turbulent {
-            return self.load_turbulent(&c, &meta);
+            return self.load_turbulent(c, meta);
         }
         match meta["engine"].as_str().unwrap_or("steady") {
             "steady" => self.load_checkpoint(path),
             "transient" => {
-                let rounding = self.check_mesh_of_file(&c, &meta)?;
+                let rounding = self.check_mesh_of_file(c, meta)?;
                 if !self.transient_restartable() {
                     return Err(Error::Other(
                         "this simulation cannot be restored from a transient restart file".into(),
                     ));
                 }
-                self.check_boundary_kinds(&meta)?;
-                let st = Self::transient_state(&c, &meta)?;
-                let lagged = self.read_lagged(&c)?;
+                self.check_boundary_kinds(meta)?;
+                let st = Self::transient_state(c, meta)?;
+                let lagged = self.read_lagged(c)?;
                 let Engine::Transient(s) = &mut self.engine else {
                     unreachable!("checked by transient_restartable")
                 };
@@ -1020,6 +1085,10 @@ impl Simulation {
     /// `bc_kind` with such a memory on a patch (`vent`, `total_pressure_inlet`, `radial_equilibrium_outlet`,
     /// `target_mass_flow_outlet`; ADR 1601 D3); the report names these patches in `boundary_pressure`.
     ///
+    /// The transient file of a run at rest starts a run on a dynamic mesh with its fields, old levels and time; the motion starts anew,
+    /// which the report says in `motion` (`initialised`, never `exact`), and a prescribed motion that has left its place at time 0
+    /// by then is an error. A frame of changing speed takes no transient file and an overset run no file at all (ADR 1606).
+    ///
     /// Returns a report (`restart`: `exact`, `initialised` or `transferred`, and details). It has the field
     /// `component_diagonal` when the file's state was computed with another `solver.component_diagonal` than this run's
     /// (`file` and `run`, with a `note` when the file has no entry; ADR 1386 D4), and in the same way
@@ -1039,6 +1108,11 @@ impl Simulation {
             }
             self.note_settings(&meta, &mut report);
             return Ok(report);
+        }
+        if self.overset.is_some() {
+            return Err(Error::Other(format!(
+                "a run with {OVERSET} does not start from a restart file: the file lacks the state of the motion"
+            )));
         }
         let (same_mesh, rounding) = match self.mesh_of_file(&c, &meta) {
             MeshOfFile::Same => (true, None),
@@ -1063,13 +1137,22 @@ impl Simulation {
                 "a transient restart file cannot start a steady run (use a steady file)".into(),
             ));
         }
-        if same_mesh && file_engine == target_kind(target_transient) {
-            if target_transient {
+        let mut motion = None;
+        if file_engine == "transient" {
+            if same_mesh {
                 self.check_boundary_kinds(&meta)?;
             }
+            motion = self.start_motion_at(c.get_f64s("time")?.first().copied().unwrap_or(0.0))?;
+        }
+        if same_mesh && file_engine == target_kind(target_transient) {
             let missing = names_of(&self.read_lagged(&c)?.missing);
-            self.load_restart(path)?;
+            self.load_same_mesh(path, &c, &meta, turbulent)?;
             let mut report = json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()});
+            if let (Some(says), Engine::Transient(s)) = (motion, &self.engine) {
+                report = json!({
+                    "restart": "initialised", "from": file_engine, "cells": self.geom.n_cells(), "time": s.time, "motion": says,
+                });
+            }
             if !missing.is_empty() {
                 report["missing"] = json!(missing);
             }
@@ -1148,6 +1231,9 @@ impl Simulation {
             )
         };
         let mut report = report;
+        if let Some(says) = motion {
+            report["motion"] = json!(says);
+        }
         let outlets = if same_mesh && target_transient {
             self.outlets_of_steady_file(&c, &meta)?
         } else {
