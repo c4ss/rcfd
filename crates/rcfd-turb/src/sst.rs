@@ -93,6 +93,158 @@ pub fn blend_f1(k: f64, omega: f64, d: f64, nu: f64, cd: f64) -> f64 {
     a.min(b).powi(4).tanh()
 }
 
+/// Probe: wall cells whose omega is solved, and those whose production is above the bound, in the last sweep.
+pub static ACTING: [std::sync::atomic::AtomicUsize; 2] = [const { std::sync::atomic::AtomicUsize::new(0) }; 2];
+
+/// F-1490 probe: the time derivative of one equation with the control `mode`, and the cells it acts on.
+/// F: implicit Euler where the old levels sum below zero; E: Euler everywhere; C: that sum clipped at zero; B: bdf2_bounded.
+fn ddt_control(
+    mode: Option<char>,
+    m: rcfd_fv::FvMatrix,
+    vol: &[f64],
+    t: &SstTime,
+    q: &History,
+    mv: Option<&moving::SstMoving>,
+) -> (rcfd_fv::FvMatrix, usize) {
+    let (b0, d0) = (m.b.clone(), m.a.diag.clone());
+    let scheme = match (mode, t.scheme) {
+        (Some('B'), TimeScheme::Bdf2) => TimeScheme::Bdf2Bounded,
+        (_, s) => s,
+    };
+    let mut m = add_ddt(scheme, m, vol, t.dt, q);
+    if let Some(mv) = mv {
+        mv.old_volumes(&mut m, vol, t, q);
+    }
+    let mut acts = 0;
+    for c in 0..vol.len() {
+        let below = m.b[c] - b0[c] < 0.0;
+        match mode {
+            Some('F') if !below => continue,
+            Some('F' | 'E') => {
+                m.a.diag[c] = d0[c] + vol[c] / t.dt;
+                m.b[c] = b0[c] + mv.map_or(vol[c], |mv| mv.vol_old[c]) / t.dt * q.old[c];
+            }
+            Some('C') if below => m.b[c] = b0[c],
+            _ if below => {}
+            _ => continue,
+        }
+        acts += 1;
+    }
+    (m, acts)
+}
+
+/// The control of the equation `eq` (k or w) from F1490, a list such as `wF,kF`.
+fn control(eq: char) -> Option<char> {
+    let v = std::env::var("F1490").unwrap_or_default();
+    v.split(',').find(|s| s.starts_with(eq)).and_then(|s| s.chars().nth(1))
+}
+
+/// One line on the lowest raw value of a solve: its cell, its old levels and what they give per volume.
+fn say_low(eq: char, raw: &[f64], t: &SstTime, q: &History, acts: usize) {
+    let lo = (0..raw.len()).fold(0, |a, c| if raw[c] < raw[a] { c } else { a });
+    let older = q.older.as_ref().map_or(f64::NAN, |o| o[lo]);
+    let r = q.dt_old.map_or(1.0, |d| t.dt / d);
+    let sum = ((1.0 + r) * q.old[lo] - r * r / (1.0 + r) * older) / t.dt;
+    println!(
+        "L {eq} step {} acts {acts} negative {} low {:.4e} cell {lo} older {older:.4e} old {:.4e} levels {sum:.4e}",
+        probe::STEP.load(std::sync::atomic::Ordering::Relaxed),
+        raw.iter().filter(|x| **x < 0.0).count(),
+        raw[lo],
+        q.old[lo]
+    );
+}
+
+/// F-1486 probe, not for the main branch.
+mod probe {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+    pub static STEP: AtomicUsize = AtomicUsize::new(0);
+    #[derive(Clone)]
+    pub struct Cell {
+        pub w0: f64,
+        pub w1: f64,
+        pub k: f64,
+        pub f1: f64,
+        pub nut: f64,
+        pub s: f64,
+        pub gk: [f64; 3],
+        pub gw: [f64; 3],
+        pub terms: [f64; 6],
+        pub sum: f64,
+        pub wall: bool,
+        pub fixed: bool,
+        pub y: f64,
+        pub x: [f64; 3],
+    }
+    struct Log {
+        q: f64,
+        sweeps: Vec<(usize, Vec<Cell>)>,
+        said: [bool; 3],
+    }
+    static LOG: Mutex<Log> = Mutex::new(Log {
+        q: 0.0,
+        sweeps: Vec::new(),
+        said: [false; 3],
+    });
+
+    fn line(step: usize, n: usize, c: usize, z: &Cell) {
+        let r = z.x[0].hypot(z.x[1]);
+        let dot = z.gk[0] * z.gw[0] + z.gk[1] * z.gw[1] + z.gk[2] * z.gw[2];
+        println!(
+            "P   step {step} sweep {n} cell {c} r {r:.4} y {:.4} wall {} fixed {} | w {:.4e} -> {:.4e} | k {:.4e} F1 {:.4} nut {:.4e} S {:.4e} gk.gw {dot:.4e} | time {:.4e} transport {:.4e} prod {:.4e} destr {:.4e} cross+ {:.4e} cross- {:.4e} | sum {:.2e}",
+            z.y, z.wall as u8, z.fixed as u8, z.w0, z.w1, z.k, z.f1, z.nut, z.s,
+            z.terms[0], z.terms[1], z.terms[2], z.terms[3], z.terms[4], z.terms[5], z.sum
+        );
+    }
+
+    pub fn sweep(cells: Vec<Cell>, nb: &[(usize, usize)], q: f64, yp: f64) {
+        let mut l = LOG.lock().unwrap();
+        l.q = l.q.max(q);
+        let q = l.q;
+        let step = STEP.load(Ordering::Relaxed);
+        let n = l.sweeps.len() + 1;
+        let (mut lo, mut hi) = (0, 0);
+        for c in 0..cells.len() {
+            if cells[c].w1 < cells[lo].w1 {
+                lo = c;
+            }
+            if cells[c].w1 > cells[hi].w1 {
+                hi = c;
+            }
+        }
+        let count = |a: f64| cells.iter().filter(|z| z.w1 < a).count();
+        println!(
+            "S step {step} sweep {n} Q {q:.4e} yplus {yp:.2} max {:.4e} cell {hi} r {:.4} min {:.4e} cell {lo} r {:.4} below0.05 {} floor {}",
+            cells[hi].w1, cells[hi].x[0].hypot(cells[hi].x[1]), cells[lo].w1, cells[lo].x[0].hypot(cells[lo].x[1]),
+            count(0.05), count(1.0001e-10)
+        );
+        l.sweeps.push((step, cells));
+        let last = l.sweeps.last().unwrap().1.clone();
+        for (i, (what, c, out)) in [
+            ("LOW", lo, last[lo].w1 < 0.05),
+            ("HIGH", hi, last[hi].w1 > 2.0 * q),
+            ("NOTPOSITIVE", lo, last[lo].w1 <= 0.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if !out || l.said[i] {
+                continue;
+            }
+            l.said[i] = true;
+            println!("P {what}: step {step} sweep {n} cell {c} at {:?}", last[c].x);
+            for (j, (st, cs)) in l.sweeps.iter().enumerate().skip(n.saturating_sub(12)) {
+                line(*st, j + 1, c, &cs[c]);
+            }
+            println!("P  its neighbours in that sweep");
+            for &(a, b) in nb.iter().filter(|(a, b)| *a == c || *b == c) {
+                let o = if a == c { b } else { a };
+                line(step, n, o, &last[o]);
+            }
+        }
+    }
+}
+
 /// Blending function `F2`.
 pub fn blend_f2(k: f64, omega: f64, d: f64, nu: f64) -> f64 {
     let a = (2.0 * k.sqrt() / (BETA_STAR * omega * d)).max(500.0 * nu / (d * d * omega));
@@ -273,7 +425,7 @@ impl KOmegaSst {
             variant: SstVariant::Sst,
             wall_mode: SstWallMode::Automatic,
             roughness: Roughness::SMOOTH,
-            bounded_wall_production: false,
+            bounded_wall_production: std::env::var("F1488_BOUND").is_ok_and(|v| v == "1"),
             gradient: None,
             wall_names: walls.iter().map(|w| w.to_string()).collect(),
             wall_dist,
@@ -296,6 +448,7 @@ impl KOmegaSst {
     /// step's size. Every [`KOmegaSst::update`] until the next call is a sweep of this step: the time derivative of `scheme`
     /// (Euler on the first step of either BDF2) replaces the implicit under-relaxation, and the eddy viscosity is not relaxed.
     pub fn begin_step(&mut self, dt: f64, scheme: TimeScheme) {
+        probe::STEP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         match &mut self.time {
             None => {
                 self.time = Some(SstTime {
@@ -503,6 +656,11 @@ impl KOmegaSst {
     /// One sweep: solve k and omega on the flux `phi` for the current velocity, then update `nut`
     /// and `wall_nut`. Returns the largest relative change of `nut`.
     pub fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
+        let sw = std::env::var("F1486_SWITCH").unwrap_or_default();
+        if sw == "N4" {
+            self.solver.tol_rel = 1e-12;
+            self.solver.tol_abs = 1e-16;
+        }
         let g = self.geom.clone();
         let n = g.n_cells();
         let nu = self.nu;
@@ -598,6 +756,7 @@ impl KOmegaSst {
         }
 
         // ---- k equation
+        let (mut k_acts, mut w_acts) = (0, 0);
         let mut mk = self.transport(&self.k, phi, &gk_f);
         for c in 0..n {
             mk.b[c] += ptil[c] * vol_src[c];
@@ -606,15 +765,15 @@ impl KOmegaSst {
         match &self.time {
             // ADR 0199 D1: the time derivative takes the place of the relaxation
             Some(t) => {
-                mk = add_ddt(t.scheme, mk, &vol, t.dt, &t.k);
-                if let Some(mv) = &self.moving {
-                    mv.old_volumes(&mut mk, &vol, t, &t.k);
-                }
+                (mk, k_acts) = ddt_control(control('k'), mk, &vol, t, &t.k, self.moving.as_ref());
             }
             None => mk.relax(self.relax_turb, &kv),
         }
         let mut knew = kv.clone();
         self.solve_paired(mk, &mut knew, phi, &gk_f);
+        if let Some(t) = &self.time {
+            say_low('k', &knew, t, &t.k, k_acts);
+        }
         knew.iter_mut().for_each(|x| *x = x.max(1e-12));
         if self.moving.is_some() {
             let start = self.k.clone();
@@ -624,30 +783,64 @@ impl KOmegaSst {
 
         // ---- omega equation
         let mut mw = self.transport(&self.omega, phi, &gw_f);
+        let mut srcs: Vec<[f64; 5]> = Vec::with_capacity(n);
+        let spatial = mw.clone();
+        let mut acting = (0usize, 0usize);
         for c in 0..n {
             let beta = mix(f1[c], c_beta);
             let gamma = mix(f1[c], c_gamma);
             let nut_c = nut_now[c].max(1e-30);
-            let mut production = gamma * ptil[c] / nut_c;
-            if self.bounded_wall_production && wall_g[c].is_some() {
-                production = production.min(gamma * s_mag[c] * s_mag[c]);
+            let mut prod = gamma * ptil[c] / nut_c;
+            if wall_g[c].is_some() {
+                let top = gamma * s_mag[c] * s_mag[c];
+                if wall_w[c].is_none() {
+                    acting.0 += 1;
+                    acting.1 += (prod > top) as usize;
+                }
+                if self.bounded_wall_production {
+                    prod = prod.min(top);
+                }
+                if sw == "C4" {
+                    prod = top;
+                }
             }
-            mw.b[c] += production * vol_src[c];
+            mw.b[c] += prod * vol_src[c];
             mw.a.diag[c] += beta * wv[c] * vol_src[c];
             let cdc = (1.0 - f1[c]) * cd[c];
-            let (src, coef) = cross_diffusion_split(cdc, wv[c]);
+            let (mut src, mut coef) = cross_diffusion_split(cdc, wv[c]);
+            if sw == "C1" || sw == "C3" {
+                src = 0.0;
+            }
+            if sw == "C1" || sw == "C2" {
+                coef = 0.0;
+            }
+            let mut dd = [beta * wv[c], 0.0];
+            if sw == "N1" {
+                mw.a.diag[c] += beta * wv[c] * vol_src[c];
+                mw.b[c] += beta * wv[c] * wv[c] * vol_src[c];
+                dd = [2.0 * beta * wv[c], beta * wv[c] * wv[c]];
+            }
+            srcs.push([prod, dd[0], src, coef, dd[1]]);
             mw.b[c] += src * vol_src[c];
             mw.a.diag[c] += coef * vol_src[c];
         }
+        ACTING[0].store(acting.0, std::sync::atomic::Ordering::Relaxed);
+        ACTING[1].store(acting.1, std::sync::atomic::Ordering::Relaxed);
+        let before = mw.b.clone();
+        let diag0 = mw.a.diag.clone();
         match &self.time {
             Some(t) => {
-                mw = add_ddt(t.scheme, mw, &vol, t.dt, &t.w);
-                if let Some(mv) = &self.moving {
-                    mv.old_volumes(&mut mw, &vol, t, &t.w);
-                }
+                (mw, w_acts) = ddt_control(control('w'), mw, &vol, t, &t.w, self.moving.as_ref());
             }
             None => mw.relax(self.relax_turb, &wv),
         }
+        if sw == "N2" {
+            // the old levels bring nothing below zero
+            for c in 0..n {
+                mw.b[c] = mw.b[c].max(before[c]);
+            }
+        }
+        let whole = mw.clone();
         for &c in &wall_cells {
             if let Some(w) = wall_w[c] {
                 let big = 1e8 * mw.a.diag[c].abs().max(1e-30);
@@ -657,7 +850,66 @@ impl KOmegaSst {
         }
         let mut wnew = wv.clone();
         self.solve_paired(mw, &mut wnew, phi, &gw_f);
+        let raw = wnew.clone();
+        if let Some(t) = &self.time {
+            say_low('w', &raw, t, &t.w, w_acts);
+        }
         wnew.iter_mut().for_each(|x| *x = x.max(1e-10));
+        if self.time.is_some() {
+            // per unit volume: time, transport, production, destruction, cross diffusion +, cross diffusion -
+            let mut tr = spatial.residual(&raw);
+            let mut all = whole.residual(&raw);
+            if let Some(mv) = &self.moving {
+                for (r, c, a) in self.pair_links(&mv.implicit, phi, &gw_f) {
+                    tr[r] -= a * (raw[c] - wv[c]);
+                    all[r] -= a * (raw[c] - wv[c]);
+                }
+            }
+            let mut cells = Vec::with_capacity(n);
+            for c in 0..n {
+                let (v, vs) = (vol[c], vol_src[c] / vol[c]);
+                let [p, d, sp, sm, de] = srcs[c];
+                let t = [tr[c] / v, p * vs, (de - d * raw[c]) * vs, sp * vs, -sm * raw[c] * vs];
+                let time = (whole.b[c] - before[c] - (whole.a.diag[c] - diag0[c]) * raw[c]) / v;
+                cells.push(probe::Cell {
+                    w0: wv[c],
+                    w1: raw[c],
+                    k: kv[c],
+                    f1: f1[c],
+                    nut: nut_now[c],
+                    s: s_mag[c],
+                    gk: gk[c],
+                    gw: gw[c],
+                    terms: [time, t[0], t[1], t[2], t[3], t[4]],
+                    sum: all[c] / v,
+                    wall: self.cell_wall_face[c] != usize::MAX,
+                    fixed: wall_w[c].is_some(),
+                    y: self.wall_dist[c],
+                    x: g.mesh.cell_centres()[c],
+                });
+            }
+            let speed = u
+                .values
+                .iter()
+                .chain(ub.iter())
+                .map(|v| vec3::norm(*v))
+                .fold(0.0, f64::max);
+            let y = self
+                .wall_faces
+                .iter()
+                .map(|&f| g.dn[f - g.n_internal])
+                .fold(f64::INFINITY, f64::min);
+            let wall = self
+                .wall_faces
+                .iter()
+                .map(|&f| wb[f - g.n_internal])
+                .fold(0.0, f64::max);
+            let nb: Vec<(usize, usize)> = (0..g.n_internal)
+                .map(|f| (g.mesh.owner()[f], g.mesh.neighbour()[f]))
+                .collect();
+            let yp = self.y_plus.iter().copied().fold(0.0, f64::max);
+            probe::sweep(cells, &nb, (speed / y).max(wall).max(5.0), yp);
+        }
         self.omega.values = wnew;
 
         // ---- eddy viscosity

@@ -30,13 +30,13 @@ use rcfd_mesh::PatchKind;
 #[derive(Clone)]
 pub(super) struct SstMoving {
     /// Cell volumes of the start of the step.
-    vol_old: Vec<f64>,
+    pub(super) vol_old: Vec<f64>,
     /// Cell volumes of the start of the step before, on a BDF2 step (ADR 1286 D6).
     vol_older: Option<Vec<f64>>,
     /// The volumes of the source terms.
     vol_src: Vec<f64>,
     /// The pairs whose partner is taken at the new level: the wrap pairs, and the true seams with `implicit_pairs`.
-    implicit: Vec<PeriodicPair>,
+    pub(super) implicit: Vec<PeriodicPair>,
     /// The pairs that take one diffusivity: the wrap pairs, and the true seams when the model is set to pair them.
     pub(super) paired: Vec<PeriodicPair>,
     /// Whether a cell is one of the rotor's.
@@ -247,7 +247,7 @@ impl KOmegaSst {
 
     /// The implicit couplings of `pairs` for the relative flux `phi` and the diffusivity `gamma`: what the periodic condition
     /// puts on the right side with the partner's last value.
-    fn pair_links(&self, pairs: &[PeriodicPair], phi: &[f64], gamma: &[f64]) -> Vec<Link> {
+    pub(super) fn pair_links(&self, pairs: &[PeriodicPair], phi: &[f64], gamma: &[f64]) -> Vec<Link> {
         let g = &self.geom;
         let own = g.mesh.owner();
         let mut links = Vec::with_capacity(2 * pairs.len());
