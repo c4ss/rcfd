@@ -481,16 +481,24 @@ fn cylinder() -> String {
 
 const RHO: f64 = 1.2;
 const SPEED: f64 = 3000.0 * TAU / 60.0;
-/// Design flow of `ComputerFan::default()` [m^3/s].
-const FLOW: f64 = 0.065;
+/// Flow of the settled run A/U of ADR 1590, addendum 4 [m^3/s].
+const FLOW: f64 = 0.018_368_35;
 /// Length of the passage up to the end of the hub, distance of the plane behind it, and of the outlet [m].
 const PLANE: f64 = 0.01;
-const OUTLET: f64 = 0.06;
+const OUTLET: f64 = 0.04;
+/// The shaft goes on with this part of the hub radius: a step of 0.65 mm, the smallest that holds the wall cells.
+const SHAFT: f64 = 0.97;
 
-/// One passage of the default fan on mesh C of ADR 1397 up to the end of the hub, then a duct about a turning shaft. All of it
-/// in the frame of the rotor, or with a plane [`PLANE`] behind the hub from where on it is solved in the room's frame.
+/// The fan of the settled run (ADR 1612, amendment 3; the default fan of amendment 2 does not come to rest here).
+fn fan() -> ComputerFan {
+    ComputerFan::rom_reference()
+}
+
+/// One passage of [`fan`] with the counts of mesh A of ADR 1427 up to the end of the hub, then a duct about a shaft that turns
+/// with it. All of it in the frame of the rotor, or with a plane [`PLANE`] behind the hub from where on it is solved in the
+/// room's frame.
 fn passage(two_frames: bool, algorithm: &str, model: &str) -> String {
-    let fan = ComputerFan::default();
+    let fan = fan();
     let f = fan.axial_fan(0, 0.03, 0.0);
     let casing = fan.r_tip + fan.tip_gap;
     let (w, cz) = (SPEED, FLOW / (PI * (casing.powi(2) - fan.r_hub.powi(2))));
@@ -501,14 +509,14 @@ fn passage(two_frames: bool, algorithm: &str, model: &str) -> String {
         "station_radius": list(|s| s.radius), "station_chord": list(|s| s.chord),
         "station_stagger": list(|s| s.stagger.to_degrees()), "station_camber": list(|s| s.camber),
         "station_camber_pos": list(|s| s.camber_pos), "station_thickness": list(|s| s.thickness),
-        "station_sweep": list(|s| s.sweep), "station_lean": list(|s| s.lean), "first_cell_height": 7e-5,
-        "topology": "c_grid", "c_grid_construction": "offset_seam", "growth": 1.2,
-        "rear_z": [PLANE, OUTLET], "rear_radius": [casing, casing], "shaft_radius": 0.5 * f.r_hub, "n_rear": 24, "n_shaft": 9
+        "station_sweep": list(|s| s.sweep), "station_lean": list(|s| s.lean), "first_cell_height": 5e-5,
+        "topology": "c_grid", "c_grid_construction": "offset_seam_refinable", "c_grid_grading": "capped", "growth": 1.2,
+        "rear_z": [PLANE, OUTLET], "rear_radius": [casing, casing], "shaft_radius": SHAFT * f.r_hub, "n_rear": 20, "n_shaft": 9
     });
     let names = [
         "n_up", "n_chord", "n_down", "n_side", "n_nose", "n_core", "n_span", "n_gap", "n_bl",
     ];
-    for (k, n) in names.iter().zip([10, 28, 14, 10, 3, 2, 21, 9, 3]) {
+    for (k, n) in names.iter().zip([8, 28, 16, 8, 4, 2, 20, 12, 4]) {
         keys[*k] = json!(n);
     }
     let plane = f.axial_extent + PLANE;
@@ -581,16 +589,17 @@ fn values(sim: &Simulation) -> [f64; 2] {
     [-7.0 * (m("m_blade") + m("m_hub")), -RHO * m("p_in")]
 }
 
-/// At most `LONGEST` iterations, ended when both values range over at most 1e-4 of their scales in the last 500.
 const LONGEST: usize = 3000;
 
-fn run_passage(name: &str, two_frames: bool, algorithm: &str, model: &str) -> (Simulation, [f64; 2]) {
+/// At most [`LONGEST`] iterations, ended when both values range over at most 1e-4 of their scales in the last 500. The means
+/// over these 500, and whether the run came to rest: that range, and a residual below 1e-3 at 2000 iterations.
+fn run_passage(name: &str, two_frames: bool, algorithm: &str, model: &str) -> (Simulation, [f64; 2], bool) {
     let start = std::time::Instant::now();
     let mut sim = built(&passage(two_frames, algorithm, model));
     println!("{name}: {} cells", sim.geom.n_cells());
-    let scale = [0.0136, dynamic()];
+    let scale = [0.0029, dynamic()];
     let mut rows: Vec<[f64; 2]> = Vec::new();
-    let mut at_2000 = f64::NAN;
+    let (mut at_2000, mut rest) = (f64::NAN, false);
     for i in 1..=LONGEST {
         sim.run(1);
         assert!(sim.failure().is_none(), "{name}: {:?} at {i}", sim.failure());
@@ -602,12 +611,12 @@ fn run_passage(name: &str, two_frames: bool, algorithm: &str, model: &str) -> (S
         if i == 2000 {
             at_2000 = last.res_u;
         }
-        let still = i >= 2000
+        rest = i >= 2000
             && (0..2).all(|k| {
                 let w = rows[i - 500..].iter().map(|r| r[k]);
                 w.clone().fold(f64::MIN, f64::max) - w.fold(f64::MAX, f64::min) <= 1e-4 * scale[k]
             });
-        if still {
+        if rest {
             break;
         }
     }
@@ -620,7 +629,7 @@ fn run_passage(name: &str, two_frames: bool, algorithm: &str, model: &str) -> (S
     });
     let m = |k: &str| sim.monitors.last(k).expect("a report");
     println!(
-        "{name} VALUES: {n} iterations in {:.0} s, torque {:.5e} N m (range {:.1e}), static rise {:.4} Pa (range {:.1e}), mass in {:.6e} out {:.6e}, residual at 2000 {at_2000:.2e}",
+        "{name} VALUES: {n} iterations in {:.0} s, torque {:.5e} N m (range {:.1e}), static rise {:.4} Pa (range {:.1e}), mass in {:.6e} out {:.6e}, residual at 2000 {at_2000:.2e}, at rest {rest}",
         start.elapsed().as_secs_f64(),
         mean[0],
         range[0],
@@ -629,13 +638,29 @@ fn run_passage(name: &str, two_frames: bool, algorithm: &str, model: &str) -> (S
         m("m_in"),
         m("m_out")
     );
-    assert!(at_2000 < 1e-3, "{name}: the stop rule of ADR 1612, residual {at_2000}");
-    (sim, mean)
+    (sim, mean, rest && at_2000 < 1e-3)
+}
+
+/// Both frames, one after the other. `None` if the control in one frame does not come to rest: then nothing is said about the
+/// plane. If only the case with the plane does not, that is the failure of ADR 0082, and the test ends.
+fn pair(name: &str, algorithm: &str, model: &str) -> Option<(Simulation, [f64; 2])> {
+    let (_, one, rest) = run_passage(&format!("{name}, one frame"), false, algorithm, model);
+    if !rest {
+        println!("{name}: NO CONTROL, the case in one frame does not come to rest");
+        return None;
+    }
+    let (sim, two, rest) = run_passage(&format!("{name}, two frames"), true, algorithm, model);
+    let d = compared(name, one, two);
+    assert!(
+        rest,
+        "{name}: the stop rule of ADR 1612, only the case with the plane does not come to rest"
+    );
+    Some((sim, d))
 }
 
 /// `rho (Omega r)^2 / 2` at the casing [Pa].
 fn dynamic() -> f64 {
-    let fan = ComputerFan::default();
+    let fan = fan();
     0.5 * RHO * (SPEED * (fan.r_tip + fan.tip_gap)).powi(2)
 }
 
@@ -669,28 +694,23 @@ fn continued(sim: &mut Simulation) {
 }
 
 #[test]
-#[ignore = "heavy record of ADR 1612, about two hours"]
-fn p1_p2_x1_a_fan_passage_in_one_and_in_two_frames() {
-    let sst = "k_omega_sst";
-    let (_, one) = run_passage("P1 simplec, one frame", false, "simplec", sst);
-    let (mut sim, two) = run_passage("P1 simplec, two frames", true, "simplec", sst);
-    let mut missed = Vec::new();
-    let mut hold = |name: &'static str, d: [f64; 2]| {
-        if d.iter().any(|x| *x > 0.01) {
-            missed.push((name, d));
-        }
-    };
-    hold("P1 simplec", compared("P1 simplec", one, two));
+#[ignore = "heavy record of ADR 1612, about an hour"]
+fn p1_x1_a_fan_passage_in_one_and_in_two_frames() {
+    let (mut sim, simplec) = pair("P1 simplec", "simplec", "k_omega_sst").expect("a control that comes to rest");
     continued(&mut sim);
-    let (_, one) = run_passage("P1 simple, one frame", false, "simple", sst);
-    let (_, two) = run_passage("P1 simple, two frames", true, "simple", sst);
-    hold("P1 simple", compared("P1 simple", one, two));
-    let sa = "spalart_allmaras";
-    let (_, one) = run_passage("P2, one frame", false, "simplec", sa);
-    let (_, two) = run_passage("P2, two frames", true, "simplec", sa);
-    // P2 may differ, and is then explained in the record
-    compared("P2", one, two);
-    assert!(missed.is_empty(), "{missed:?}");
+    let simple = pair("P1 simple", "simple", "k_omega_sst")
+        .expect("a control that comes to rest")
+        .1;
+    for (name, d) in [("simplec", simplec), ("simple", simple)] {
+        assert!(d.iter().all(|x| *x <= 0.01), "P1 {name}: {d:?}");
+    }
+}
+
+/// P2 may differ, and is then explained in the record; so only the plane's failure to come to rest is asserted.
+#[test]
+#[ignore = "heavy record of ADR 1612, about half an hour"]
+fn p2_the_passage_with_spalart_allmaras() {
+    pair("P2", "simplec", "spalart_allmaras");
 }
 
 /// The two set-ups of P1 are accepted and the plane lies on a layer of cells.

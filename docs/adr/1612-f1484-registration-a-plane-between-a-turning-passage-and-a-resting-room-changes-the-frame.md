@@ -165,3 +165,39 @@ The momentum equation comes to rest in every case, so the failure of ADR 0082 do
 - **X1**: the run with two frames is stored at its end and 20 more iterations are compared bit by bit. Spalart-Allmaras has no restart file in any frame, so X1 is for SST and laminar flow.
 - **Hours**: at most 2.2 job hours, 2.9 in all, which leaves 1.1 for the mutations.
 - **Heavy tests**: E1 to E5 on two meshes took 29 minutes and are now records (`#[ignore]`, rule 7). `e1_e4_e5_on_the_coarser_mesh`, C1, C2 and N1 stay as fast tests on the same code.
+
+## Addendum 2 (2026-12-27): the first passage says nothing about the plane
+
+Hosted run 52086807007 at 90dda0b37, 0.50 job hours, 1.17 of 4 in all. The fast tests pass. The heavy test ended at the stop rule of amendment 2, but **in the control**, the case in one frame without the plane. The case with the plane did not run.
+
+| P1 `simplec`, one frame | Value |
+|---|---|
+| cells | 72 243; amendment 2 said about 50 000, which was a wrong estimate |
+| iterations, time | 3000 in 1545 s |
+| residual of the momentum equation from iteration 250 on | 1.3e-3 to 3.3e-3, not falling; 1.68e-3 at 2000, limit 1e-3 |
+| torque, mean over the last 500 and range | 1.23973e-2 N m, 2.1e-6 |
+| static rise, the same | 36.83 Pa, 0.35 |
+
+**The control was unsuited; the method has not failed.** Amendment 2 took the default fan because it comes to rest with `upwind`. That is on record for a hub that runs through the outlet, not for a hub that ends in front of a thin shaft. The air behind a blunt hub can swing, as [ADR 1563](1563-f880-registration-fan01-with-the-hub-end-and-the-diffuser-of-the-rig.md) saw. Nothing is known yet about a passage with the plane.
+
+## Amendment 3 (2026-12-27): a control that is known to come to rest, written before its run
+
+**The record.** Run A/U with the key, hosted run 52048589632 of item F-1451 (its ADR 1590, addendum 4, still on its own branch): `ComputerFan::rom_reference()` at 0.01836835 m^3/s and 3000 rpm in one frame, mesh A of ADR 1427 with 41 108 cells, `upwind`, `simplec` with `solver.simplec_boundary_compensation`, SST. It comes to rest at residuals below 1e-10, with 2.91493e-3 N m on the wall, 15.471 Pa static and no backflow at the outlet.
+
+**What is taken over, and what is not.** Fan, operating point, fluid, inlet, outlet, scheme and the counts of the mesh are those of the record. Its mesh has no layer of cells on a plane between the blade and the outlet, so the set-up cannot be identical:
+
+- The passage ends at the end of the frame, 40 mm in front of the record's outlet, and `mesh.fan.rear_z` goes on from there with plane layers to the same outlet. The plane stands 10 mm behind that end, as before.
+- `rear_z` asks for a shaft thinner than the hub. It gets 0.97 of the hub radius, a step of 0.65 mm in place of 10.75 mm, the smallest that holds the wall cells.
+
+So **the record is a reason to expect rest, not the control itself**. The control is still the same case in one frame, run in the same job. Its distance from the numbers of the record is printed and stated, without a limit.
+
+**Limits and rules.**
+
+- P1, P2 and X1 keep their limits. The residual limit stays at 1e-3 at 2000 iterations, and the end of a run stays as in amendment 2; the scale of the torque is now 0.0029 N m, that of this fan.
+- One rule is stricter: a run that reaches 3000 iterations with a range above 1e-4 of the scales does not count as at rest either.
+- A control that does not come to rest ends its pair: nothing is said about the plane there. If the control rests and the case with the plane does not, that is the failure of ADR 0082 and the item stops, as registered.
+- P2 is a test of its own, runs last, and starts only if the job is less than 75 minutes old.
+
+**If this control swings too**, the two frames are compared by means and ranges, on the set-up of run 52086807007 taken unchanged from 90dda0b37, so that its numbers can serve as the control. The case with the plane then runs 3000 iterations and the means over the last 500 are compared. A difference within the control's own swing, 0.35 Pa and 2.1e-6 N m, **cannot be seen**: that reads "no difference larger than the swing", not "equal". A larger one is a visible difference and is stated as such. P1 then counts as not met, since its case never came to rest, and the item ends as partial.
+
+**Hours.** This job: about 1.3 to 1.8, ended by the clock at 1.83, so at most 3.0 of 4 in all. The mutations get the remaining 1.0.
