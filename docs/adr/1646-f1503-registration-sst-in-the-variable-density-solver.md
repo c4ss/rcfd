@@ -193,3 +193,15 @@ It belongs to the decision rule beside B1, and to the first pull request.
 **Corrected estimates of B1 and B2.** My script had integrated k and omega themselves. The solver differences `rho^n (q - q^n)`, the form of ADR 0009, and that has a larger error. Repeated in that form: at most 1.9e-4 for B1 (margin 5, not 18), orders 1.86 to 1.99 for BDF2 and 0.99 to 1.08 for Euler, 7.9e-4 for B5 with 800 steps. That last number is why B5 takes 1600: it was chosen before any run of the code. The limits stay.
 
 **M1 and M2.** The order that is judged is that of the two finest meshes, 80 and 160, in the root mean square; the others are printed.
+
+## Amendment 3 (2026-12-27, after two runs of the first pull request, before the run that judges M1)
+
+**A mismatch between the test and this record.** The decision rule says when a run has settled: the last ten changes below 1e-9 of the largest value, within 20000 iterations. The test of M1 asked for something else: one change below 1e-10, `mu_t` included, within 2000 sweeps. In run 52132723899 the mesh of 160 by 160 did not get there, and the test stopped without printing an error. **That run did not meet M1.** The other rows of the first pull request met their limits in it, and the planted fault was caught.
+
+**The cause**, from the diagnostic run 52139625913: slow, steady decay. On 160 by 160 the changes of k, omega and T fall by a constant factor per sweep, T slowest, by 0.22 percent, until they are exactly zero after 9930 sweeps. There is no stall and no cycle. The sweeps needed by the registered rule are 148, 482, 1692 and 6049 on the four meshes: under-relaxation by 0.9 acts like a time step, and it shrinks with the square of the cell size.
+
+**What changes.** The test now uses the registered rule and prints the errors of every mesh before it can stop. No limit, no mesh and no registered number changes.
+
+**Known before the judging run.** The diagnostic run printed the errors too, so M1 is no longer judged blind. Orders of the two finest meshes with everything settled: k 1.97, omega 1.96, T 1.98. At the point where the registered rule stops, T still lacks 5 percent of its error on the finest mesh (4.40e-6 against 4.64e-6), which makes its order 2.05 there. Both are far from the limit of 1.5.
+
+**What this item is for.** Turbulence in a gas whose density varies is a general capability: heated and cooled flows, gas that is compressed or expands. Where this record speaks of an engine or of E9 to E11, that is an example of use, not the purpose.

@@ -312,8 +312,9 @@ fn source_t(x: P2) -> f64 {
     transport(&temp, &|y| mu(y) / PR + mu_t(y) / PR_T, x)
 }
 
-/// Root mean square errors of k, omega and T over their mean values on `n` by `n` cells.
-fn manufactured(n: usize) -> [f64; 3] {
+/// Root mean square errors of k, omega and T over their mean values on `n` by `n` cells, and whether the sweeps settled by the
+/// rule of ADR 1646: the last ten changes of every field below 1e-9 of its largest value, within 20000 sweeps.
+fn manufactured(n: usize) -> ([f64; 3], bool) {
     let g = Arc::new(FvGeometry::new(Arc::new(box_2d(n, n, 1.0, 1.0, false, false).unwrap())).unwrap());
     let h = 1.0 / n as f64;
     let xy = |p: &[f64; 3]| [p[0], p[1]];
@@ -376,12 +377,24 @@ fn manufactured(n: usize) -> [f64; 3] {
         s.convection = ConvScheme::LinearUpwind;
         s.relax = 0.9;
     }
-    let settled = (0..2000).any(|_| {
-        let a = model.update(&gas);
+    let (mut quiet, mut sweeps, mut change) = (0, 0, [f64::NAN; 3]);
+    while quiet < 10 && sweeps < 20_000 {
+        let old = [&model.k, &model.omega, &t].map(|s| s.field.values.clone());
+        model.update(&gas);
         let gamma = model.scalar_diffusivity(&mu_f, PR, PR_T);
-        a.max(t.sweep(&g, &flux, &gamma, |_| 0.0, |_| 0.0, 0.0)) < 1e-10
-    });
-    assert!(settled, "{n}: the sweeps did not settle");
+        t.sweep(&g, &flux, &gamma, |_| 0.0, |_| 0.0, 0.0);
+        let new = [&model.k, &model.omega, &t].map(|s| &s.field.values);
+        change = [0, 1, 2].map(|i| {
+            let largest = new[i].iter().fold(0.0f64, |a, x| a.max(x.abs()));
+            let step = new[i]
+                .iter()
+                .zip(&old[i])
+                .fold(0.0f64, |a, (x, y)| a.max((x - y).abs()));
+            step / largest
+        });
+        quiet = if change.iter().all(|&c| c < 1e-9) { quiet + 1 } else { 0 };
+        sweeps += 1;
+    }
     let error = |s: &CarriedScalar, f: &dyn Fn(P2) -> f64, scale: f64| {
         let sum: f64 = s
             .field
@@ -392,11 +405,13 @@ fn manufactured(n: usize) -> [f64; 3] {
             .sum();
         (sum / cells.len() as f64).sqrt() / scale
     };
-    [
+    let e = [
         error(&model.k, &k, 1.0),
         error(&model.omega, &w, 8.0),
         error(&t, &temp, 1.0),
-    ]
+    ];
+    println!("M1 {n}: {sweeps} sweeps, last change of k, omega, T {change:?}, errors {e:?}");
+    (e, quiet == 10)
 }
 
 /// The solution stays on one branch of every `min` and `max` of the model, and away from it.
@@ -425,11 +440,12 @@ fn m1_the_manufactured_solution_stays_on_one_branch() {
 #[test]
 #[cfg_attr(debug_assertions, ignore = "heavy: four meshes up to 160 by 160, run in release")]
 fn m1_manufactured_solution_with_variable_density_is_second_order() {
-    let e: Vec<[f64; 3]> = [20, 40, 80, 160].iter().map(|&n| manufactured(n)).collect();
+    let (e, settled): (Vec<[f64; 3]>, Vec<bool>) = [20, 40, 80, 160].iter().map(|&n| manufactured(n)).unzip();
     let orders: Vec<[f64; 3]> = e
         .windows(2)
         .map(|p| [0, 1, 2].map(|i| (p[0][i] / p[1][i]).log2()))
         .collect();
-    println!("M1 errors k, omega, T {e:.3?}\nM1 orders {orders:.2?}, limit 1.5 for the last");
+    println!("M1 orders of k, omega, T {orders:.2?}, limit 1.5 for the last; settled {settled:?}");
+    assert!(settled.iter().all(|&s| s), "not settled: {settled:?}");
     assert!(orders[2].iter().all(|&p| p >= 1.5), "{orders:?}");
 }
