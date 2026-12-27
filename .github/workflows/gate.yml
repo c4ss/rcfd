@@ -312,6 +312,24 @@ jobs:
           export PYTHONUNBUFFERED=1
           set -o pipefail
           { python scripts/gate_test.py --limits scripts/gate_limits.tsv --tsv gate-out/times.tsv --heartbeat 300 "${bins[@]}" "${args[@]}" > gate-out/test.log; } 2>&1 | tee gate-out/progress.log
+      - name: numbers and planted faults of F-1490
+        if: always() && steps.tests.outcome != 'skipped'
+        timeout-minutes: 90
+        run: |
+          mkdir -p gate-out; rc=0
+          run() { cargo test --release --locked -p "$1" --test "$2" -- ${3:-} --nocapture; }
+          { run rcfd-turb sst_time_fallback_f1490; run rcfd-api turbulence_time_fallback_f1490; } 2>&1 | tee gate-out/numbers.log
+          fault() {
+            f=crates/$1/tests/$2.mutation.patch
+            git apply "$f" || { echo "FAULT $2 does not apply"; rc=1; return; }
+            run "$1" "$2" "$3" > gate-out/fault-$2.log 2>&1 || true
+            if grep -q "^test .*FAILED\|^test result: FAILED" gate-out/fault-$2.log; then echo "FAULT $2 caught"; else echo "FAULT $2 NOT caught"; rc=1; fi
+            grep "panicked\|^test " -A2 gate-out/fault-$2.log || true
+            git apply -R "$f"
+          }
+          fault rcfd-turb sst_time_fallback_f1490 l1_the_step_after_a_steep_fall_is_implicit_euler
+          fault rcfd-api turbulence_time_fallback_f1490 p6_at_its_default_the_key_changes_nothing
+          exit $rc
       - name: tests with the test-hooks feature (scripts/gate_test.py, ADR 0681)
         id: hooks
         # The feature-gated controls of the edit lock (ADR 0676, crates/rcfd-project/tests/edit_lock_f755.rs), built in this
