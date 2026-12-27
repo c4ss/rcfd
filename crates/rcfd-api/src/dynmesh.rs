@@ -43,7 +43,8 @@ use rcfd_mesh::motion::{moved_mesh, patch_points};
 use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
 use rcfd_mesh::surface::box_surface;
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
-use rcfd_mesh::Mesh;
+use rcfd_mesh::wall_shape::{ShapeGeometry, ShapeKind, WallDistance, WallShapes};
+use rcfd_mesh::{Mesh, PatchKind};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -185,6 +186,9 @@ pub const REGION_COUPLING: &str = "dynamic_mesh.region_coupling";
 
 /// Path of the optional table of walls with motions of their own (F-1554, ADR 1662).
 pub const WALL_MOTIONS: &str = "dynamic_mesh.wall_motions";
+
+/// Path of the optional table of the walls that points slide along (F-1593, ADR 1678).
+pub const SLIDE: &str = "dynamic_mesh.slide";
 
 /// The keys that give a prescribed motion.
 const MOTION_KEYS: [&str; 4] = [
@@ -574,6 +578,36 @@ pub fn schema() -> Schema {
             .optional()
             .doc("Several walls, each with its own prescribed motion, on one stretched mesh (F-1554, ADR 1662): named entries, in place of moving_patches and the displacement and rotation keys of the section. deformation = \"smoothing\" only. The run records the monitors worst_cell_ratio and worst_cell and ends before a cell turns over. Absent = one motion"),
         )
+        // F-1593, ADR 1678: an optional table, absent from every case that does not write it
+        .field(
+            "slide",
+            Schema::object()
+                .optional()
+                .doc("How the points of a wall that neither moves nor is fixed slide along it while deformation = \"smoothing\" stretches the mesh (F-1593, ADR 1678). With the table the run records the monitor wall_distance, the largest distance of a point from its wall. Absent = faces")
+                .field(
+                    "on",
+                    Schema::enumeration("shape", &["shape", "faces"])
+                        .doc("shape = on the true shape of the wall: plane, cylinder or cone, recognised from the first points or named in walls, else on the first triangles; faces = across the normals of the first faces, which leaves a curved wall (the way of a case without the table)"),
+                )
+                .field(
+                    "walls",
+                    Schema::named(
+                        Schema::object()
+                            .doc("The shape of the patch with this name")
+                            .field(
+                                "shape",
+                                Schema::enumeration("auto", &["auto", "plane", "cylinder", "cone", "surface"])
+                                    .doc("Shape of the whole patch; auto = recognised piece by piece; surface = the first triangles"),
+                            )
+                            .field("point", nums("A point on the plane or on the axis (empty, with axis and radius = fitted to the first points)"))
+                            .field("axis", nums("Normal of the plane, or axis"))
+                            .field("radius", Schema::float(0.0).doc("Radius at point [m]"))
+                            .field("half_angle", Schema::float(0.0).doc("cone: half angle [rad]; the cone opens along axis")),
+                    )
+                    .optional()
+                    .doc("Shapes of walls by the name of their patch, where the recognised one is not the right one"),
+                ),
+        )
         // F-440, ADR 0342 D1: an optional table, absent from every case that does not write it
         .field("force_reports", force_reports_schema())
         // F-305, ADR 1165 D1: an optional table, absent from every case that does not write it
@@ -894,6 +928,117 @@ fn check_wall_motions(case: &Case, out: &mut Vec<Diagnostic>) {
     }
 }
 
+/// Whether the case writes `[dynamic_mesh.slide]`.
+fn slides(case: &Case) -> bool {
+    case.tree
+        .get("dynamic_mesh")
+        .ok()
+        .is_some_and(|m| m.get("slide").is_some())
+}
+
+/// The shapes of `[dynamic_mesh.slide.walls]`: patch, kind and the geometry when the case gives it.
+fn slide_walls(case: &Case) -> Vec<(String, ShapeKind, Option<ShapeGeometry>)> {
+    let names = case.tree.names(&format!("{SLIDE}.walls")).unwrap_or_default();
+    let one = |n: String| {
+        let at = format!("{SLIDE}.walls.{n}");
+        let kind = match get_s(case, &format!("{at}.shape")).as_str() {
+            "plane" => ShapeKind::Plane,
+            "cylinder" => ShapeKind::Cylinder,
+            "cone" => ShapeKind::Cone,
+            "surface" => ShapeKind::Surface,
+            _ => ShapeKind::Auto,
+        };
+        let given = !floats(case, &format!("{at}.axis")).is_empty();
+        let geometry = given.then(|| ShapeGeometry {
+            point: vec_or(case, &format!("{at}.point"), vec3::ZERO),
+            axis: vec_or(case, &format!("{at}.axis"), [0.0, 0.0, 1.0]),
+            radius: get_f(case, &format!("{at}.radius")),
+            half_angle: get_f(case, &format!("{at}.half_angle")),
+        });
+        (n, kind, geometry)
+    };
+    names.into_iter().map(one).collect()
+}
+
+/// F-1593, ADR 1678: the static checks of `[dynamic_mesh.slide]` (the section is enabled).
+fn check_slide(case: &Case, out: &mut Vec<Diagnostic>) {
+    if !slides(case) {
+        return;
+    }
+    if get_s(case, "dynamic_mesh.deformation") != "smoothing" {
+        out.push(d(SLIDE, "only deformation = \"smoothing\" slides points along walls"));
+    }
+    if crate::sim::has_mesh_sliding(case) {
+        out.push(d(SLIDE, "not available with [mesh.sliding]"));
+    }
+    for (name, kind, _) in slide_walls(case) {
+        let at = format!("{SLIDE}.walls.{name}");
+        let [point, axis] = ["point", "axis"].map(|k| floats(case, &format!("{at}.{k}")));
+        for (k, v) in [("point", &point), ("axis", &axis)] {
+            if !matches!(v.len(), 0 | 3) {
+                out.push(d(&format!("{at}.{k}"), "needs three components"));
+            }
+        }
+        if !axis.is_empty() && axis.iter().all(|a| *a == 0.0) {
+            out.push(d(&format!("{at}.axis"), "the axis must have non-zero length"));
+        }
+        let [radius, angle] = ["radius", "half_angle"].map(|k| get_f(case, &format!("{at}.{k}")));
+        let round = matches!(kind, ShapeKind::Cylinder | ShapeKind::Cone);
+        let given = !point.is_empty() || !axis.is_empty() || radius != 0.0 || angle != 0.0;
+        let whole = !point.is_empty() && !axis.is_empty() && (radius > 0.0) == round;
+        if given && matches!(kind, ShapeKind::Auto | ShapeKind::Surface) {
+            out.push(d(
+                &format!("{at}.shape"),
+                "point, axis, radius and half_angle belong to a plane, a cylinder or a cone",
+            ));
+        } else if given && !whole {
+            out.push(d(
+                &at,
+                "give point and axis together, and with a cylinder or a cone a positive radius; or none of them, to fit the shape to the first points",
+            ));
+        }
+        if angle != 0.0 && (kind != ShapeKind::Cone || angle.abs() >= std::f64::consts::FRAC_PI_2) {
+            out.push(d(&format!("{at}.half_angle"), "the half angle of a cone, below pi / 2"));
+        }
+    }
+}
+
+/// F-1593, ADR 1678: the shapes of the patches that are neither moving nor fixed.
+fn wall_shapes(case: &Case, mesh: &Mesh, classes: &[PatchClass]) -> Result<WallShapes, Vec<Diagnostic>> {
+    let named = slide_walls(case);
+    let bounds = |k: &PatchKind| !matches!(k, PatchKind::Empty | PatchKind::Cyclic);
+    let mut errs = Vec::new();
+    for (n, ..) in &named {
+        let at = format!("{SLIDE}.walls.{n}");
+        match mesh.patches().iter().zip(classes).find(|(p, _)| p.name == *n) {
+            None => errs.push(d(&at, format!("unknown patch '{n}'"))),
+            Some((p, c)) if *c != PatchClass::Slip || !bounds(&p.kind) => {
+                errs.push(d(
+                    &at,
+                    format!("no point slides along '{n}': it moves, is fixed or does not bound the flow"),
+                ));
+            }
+            _ => {}
+        }
+    }
+    if !errs.is_empty() {
+        return Err(errs);
+    }
+    let mut held = vec![false; mesh.n_points()];
+    let mut walls = Vec::new();
+    for (p, c) in mesh.patches().iter().zip(classes).filter(|(p, _)| bounds(&p.kind)) {
+        if *c == PatchClass::Slip {
+            let wall = named.iter().find(|(n, ..)| *n == p.name).cloned();
+            walls.push(wall.unwrap_or((p.name.clone(), ShapeKind::Auto, None)));
+        } else {
+            p.faces()
+                .flat_map(|f| mesh.face_points(f))
+                .for_each(|&q| held[q] = true);
+        }
+    }
+    WallShapes::new(mesh, &walls, &held).map_err(|(n, e)| vec![d(&format!("{SLIDE}.walls.{n}"), e)])
+}
+
 /// The prescribed motion of the table `at`: the section itself or an entry of [`WALL_MOTIONS`].
 fn prescribed(case: &Case, at: &str) -> Result<Prescribed, Vec<Diagnostic>> {
     let c = |k: &str, dim| compile_t(case, &format!("{at}.{k}"), dim).map_err(|e| vec![e]);
@@ -1000,6 +1145,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     check_expressions(case, "dynamic_mesh", &mut out);
     // F-1554, ADR 1662 (nothing without the table)
     check_wall_motions(case, &mut out);
+    // F-1593, ADR 1678 (nothing without the table)
+    check_slide(case, &mut out);
     if get_f(case, "dynamic_mesh.smoothing.exponent") < 0.0 {
         out.push(d("dynamic_mesh.smoothing.exponent", "must not be negative"));
     }
@@ -1456,6 +1603,10 @@ pub struct DynMesh {
     walls: Vec<(Vec<String>, Prescribed)>,
     /// The latest time the mesh was placed at.
     placed: f64,
+    /// The distance from a wall that the run has last warned of (F-1593, ADR 1678).
+    warned: f64,
+    /// The distance is a monitor of the run.
+    report_walls: bool,
     /// The layer stack of `deformation = "layering"` (ADR 0191; with piso / pimple the extruded stack, ADR 0257 D3).
     layers: Option<Layers>,
     /// ADR 0257 D4: the moving compressible step takes the mesh-speed step `max_dt_ale()`.
@@ -1804,12 +1955,20 @@ impl DynMesh {
             drive,
             walls,
             placed: f64::NEG_INFINITY,
+            warned: 0.0,
+            report_walls: false,
             layers,
             remeshing,
             mesh_speed_step: compressible && get_s(case, TIME_STEP) == "mesh_speed",
         };
         if !own.is_empty() {
             dm.tech.watch_cells();
+        }
+        if get_s(case, "dynamic_mesh.deformation") == "smoothing" {
+            // F-1593, ADR 1678: measured in every case, held with the table
+            dm.tech.shapes = Some(wall_shapes(case, mesh, &dm.tech.classes)?);
+            dm.tech.hold = slides(case) && get_s(case, &format!("{SLIDE}.on")) == "shape";
+            dm.report_walls = slides(case);
         }
         Ok(Some(dm))
     }
@@ -1822,6 +1981,40 @@ impl DynMesh {
     /// The worst cell of the mesh of the last step (F-1554, ADR 1662); `None` without `[dynamic_mesh.wall_motions]`.
     pub fn worst_cell(&self) -> Option<&WorstCell> {
         self.tech.worst.as_ref()
+    }
+
+    /// The wall point that is farthest off its wall in the mesh of the last step (F-1593, ADR 1678).
+    pub fn wall_distance(&self) -> Option<&WallDistance> {
+        self.tech.wall_distance.as_ref()
+    }
+
+    /// The value of the monitor `wall_distance`: with `[dynamic_mesh.slide]` only.
+    pub(crate) fn wall_monitor(&self) -> Option<f64> {
+        self.wall_distance().filter(|_| self.report_walls).map(|w| w.distance)
+    }
+
+    /// The warning of points that have left their wall: above the limit, and again each time the distance has doubled.
+    pub(crate) fn take_wall_warning(&mut self) -> Option<Value> {
+        let w = self.tech.wall_distance.as_ref()?;
+        if w.distance <= w.limit || w.distance < 2.0 * self.warned {
+            return None;
+        }
+        self.warned = w.distance;
+        let [x, y, z] = w.position;
+        let cure = if self.tech.hold {
+            "its points meet another wall there without an edge".to_string()
+        } else {
+            format!("write [{SLIDE}] on = \"shape\" to keep the points on it")
+        };
+        Some(serde_json::json!({
+            "message": format!(
+                "dynamic_mesh: t = {:.6e}: the points of the wall '{}' ({}) have left it: one at ({x:.4e}, {y:.4e}, {z:.4e}) is \
+                 {:.3e} m off (the limit is {:.3e} m), so the volume of the mesh is wrong; {cure}",
+                self.placed, w.patch, w.shape, w.distance, w.limit
+            ),
+            "kind": "wall_off_shape", "time": self.placed, "patch": w.patch, "shape": w.shape, "position": w.position,
+            "distance": w.distance, "limit": w.limit,
+        }))
     }
 
     /// The rigid map at `t_new` (F-1065, ADR 1232): the prescribed source's map, or the body's.
@@ -1839,11 +2032,11 @@ impl DynMesh {
     fn new_points(&mut self, t_new: f64) -> Result<Vec<Vec3>, String> {
         self.place_walls(t_new);
         let map = self.map_at(t_new);
-        let before = self.tech.worst.clone();
+        let before = (self.tech.worst.clone(), self.tech.wall_distance.clone());
         let points = self.tech.watched_points(&map)?;
         // a look at a time within the step (ADR 1469 DR2) is not the mesh of the step
         if t_new < self.placed {
-            self.tech.worst = before;
+            (self.tech.worst, self.tech.wall_distance) = before;
         }
         self.placed = self.placed.max(t_new);
         Ok(points)
@@ -1985,6 +2178,7 @@ impl DynMesh {
         if self.layers.is_some() {
             return self.step_layered(s, dt);
         }
+        self.placed = s.time + dt;
         if self.strong.is_some() {
             return self.step_strong(s, dt);
         }

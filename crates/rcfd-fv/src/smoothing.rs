@@ -64,7 +64,7 @@ pub fn smooth_displacement(
     method: SmoothingMethod,
     control: &SolveControl,
 ) -> Result<SmoothingResult, String> {
-    smooth(geom, classes, prescribed, method, control, false)
+    smooth(geom, classes, prescribed, method, control, false, false)
 }
 
 /// [`smooth_displacement`] whose result does not depend on where the loops of the faces start: on a slip patch the coefficient
@@ -76,7 +76,20 @@ pub fn smooth_displacement_rounded(
     method: SmoothingMethod,
     control: &SolveControl,
 ) -> Result<SmoothingResult, String> {
-    smooth(geom, classes, prescribed, method, control, true)
+    smooth(geom, classes, prescribed, method, control, true, false)
+}
+
+/// [`smooth_displacement`] (or with `rounded` [`smooth_displacement_rounded`]) that leaves the points of slip patches where the
+/// fit puts them: the caller puts them back on their walls ([`rcfd_mesh::wall_shape::WallShapes::hold`], F-1593, ADR 1678).
+pub fn smooth_displacement_free(
+    geom: &FvGeometry,
+    classes: &[PatchClass],
+    prescribed: &[Vec3],
+    method: SmoothingMethod,
+    control: &SolveControl,
+    rounded: bool,
+) -> Result<SmoothingResult, String> {
+    smooth(geom, classes, prescribed, method, control, rounded, true)
 }
 
 fn smooth(
@@ -86,6 +99,7 @@ fn smooth(
     method: SmoothingMethod,
     control: &SolveControl,
     rounded: bool,
+    free: bool,
 ) -> Result<SmoothingResult, String> {
     let mesh = &geom.mesh;
     let patches = mesh.patches();
@@ -199,7 +213,7 @@ fn smooth(
             d.values[c][k] = x[c];
         }
     }
-    let displacement = reconstruct_points(geom, &d, classes, prescribed)?;
+    let displacement = reconstruct_points(geom, &d, classes, prescribed, free)?;
     Ok(SmoothingResult {
         displacement,
         iterations,
@@ -242,6 +256,7 @@ fn reconstruct_points(
     d: &VectorField,
     classes: &[PatchClass],
     prescribed: &[Vec3],
+    free: bool,
 ) -> Result<Vec<Vec3>, String> {
     let mesh = &geom.mesh;
     let np = mesh.n_points();
@@ -367,7 +382,7 @@ fn reconstruct_points(
                 val[k] = 0.0;
             }
         }
-        if level[q] == 1 {
+        if level[q] == 1 && !free {
             for nrm in &slip_normals[q] {
                 let s = vec3::dot(val, *nrm);
                 val = vec3::sub(val, vec3::scale(*nrm, s));

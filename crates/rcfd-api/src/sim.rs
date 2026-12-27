@@ -3716,6 +3716,17 @@ impl Simulation {
         self.dynmesh.as_ref().and_then(|d| d.worst_cell())
     }
 
+    /// The wall point that is farthest off the wall it slides along, in the mesh of the last step of a `dynamic_mesh` run with
+    /// `deformation = "smoothing"` (F-1593, ADR 1678).
+    pub fn wall_distance(&self) -> Option<&rcfd_mesh::wall_shape::WallDistance> {
+        self.dynmesh.as_ref().and_then(|d| d.wall_distance())
+    }
+
+    /// The warning `wall_off_shape` when the points have gone farther off a wall (F-1593, ADR 1678), once.
+    pub(crate) fn take_wall_warning(&mut self) -> Option<serde_json::Value> {
+        self.dynmesh.as_mut().and_then(|d| d.take_wall_warning())
+    }
+
     /// The fixed-flux pressure gradient of the moving walls of the last step of a `dynamic_mesh` run (ADR 0269 D2): one
     /// entry per boundary face, `NaN` off the following and resting walls; empty without a moving mesh or before a step.
     pub fn dynamic_wall_gradients(&self) -> &[f64] {
@@ -3852,6 +3863,7 @@ impl Simulation {
         if let Some(w) = self.dynmesh.as_mut().and_then(|d| d.take_cap_warning()) {
             out.push(w);
         }
+        out.extend(self.take_wall_warning());
         let Engine::Transient(s) = &self.engine else {
             return out;
         };
@@ -5602,6 +5614,15 @@ impl Simulation {
         }
         self.done = summary.done;
         self.converged = summary.converged;
+        // F-1593, ADR 1678: how far the points are off the walls they slide along, with [dynamic_mesh.slide]
+        let off = self.dynmesh.as_ref().and_then(|d| d.wall_monitor());
+        if let Some(off) = off.filter(|_| self.failure.is_none()) {
+            let x = match &self.engine {
+                Engine::Compressible(_) => summary.index as f64,
+                _ => summary.time,
+            };
+            self.monitors.push("wall_distance", "m", x, off);
+        }
         self.watch_growth(&summary);
         self.watch_range(&mut summary);
         self.watch_pressure_mode(&summary);

@@ -267,6 +267,34 @@ of a gap may thus go to a hundredth. The measure says that the cells are sound, 
 
 Not covered: a solved motion or a body beside such walls, layering, remeshing, `[mesh.sliding]`, a gap that closes.
 
+## Walls that points slide along (F-1593, ADR 1678)
+
+While the mesh stretches, the points of a wall that neither moves nor is fixed slide. In a case that says nothing they move across the
+normals of the first faces. That is right for a flat wall. On a curved wall with irregular triangles, or when the points go round it, they
+leave it, and the volume of the mesh becomes wrong. Every run with `deformation = "smoothing"` measures this and warns
+(`wall_off_shape`) with wall, place, distance and limit. The cure:
+
+```toml
+[dynamic_mesh.slide]
+on = "shape"
+```
+
+The points then stay on the true shape of the wall. A patch is cut at edges sharper than 40 degrees, and each piece is recognised as a
+plane, a cylinder or a cone from its first points; any other piece keeps its first triangles. A point on the edge of two pieces stays on
+both, a corner of three stays where it is. With the table the run records the monitor `wall_distance`. It is not the default because it
+changes the results of such cases. A round wall of few flat sides needs its shape by name:
+
+```toml
+[dynamic_mesh.slide.walls.liner]
+shape = "cylinder"
+```
+
+The limit of the warning is the smaller of what would change the volume of the mesh by 0.1 percent if the whole piece were off by it, and
+of what its flat faces are off a smooth shape anyway.
+
+Not covered: the rim of a moving patch goes where its motion takes it, also off the wall beside it. A CAD surface cannot be named.
+`[mesh.sliding]` does not use the table.
+
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 
 `rcfd_fv::pimple::closure` lets a turbulence model travel with the solver through a sliding step: `SlidingClosure::install`

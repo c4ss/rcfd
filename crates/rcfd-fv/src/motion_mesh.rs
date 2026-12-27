@@ -22,13 +22,16 @@ use crate::sliding_defect::{annulus_defect, sector_defect, InterfaceDefect};
 use crate::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep,
 };
-use crate::smoothing::{smooth_displacement, smooth_displacement_rounded, PatchClass, SmoothingMethod};
+use crate::smoothing::{
+    smooth_displacement, smooth_displacement_free, smooth_displacement_rounded, PatchClass, SmoothingMethod,
+};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::motion::{face_pyramids, mat_vec, patch_points, rotation_matrix, worst_cell};
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, Periodicity};
+use rcfd_mesh::wall_shape::{WallDistance, WallShapes};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
 
@@ -1211,6 +1214,12 @@ pub struct MovingMesh {
     pub worst: Option<WorstCell>,
     /// The pyramids of the initial mesh when its cells are watched.
     first: Option<Vec<[f64; 2]>>,
+    /// The shapes of the walls that points slide along (F-1593, ADR 1678); the distance of the points from them is measured.
+    pub shapes: Option<WallShapes>,
+    /// The sliding points are put back on those shapes.
+    pub hold: bool,
+    /// The sliding point that is farthest off its wall in the last points.
+    pub wall_distance: Option<WallDistance>,
 }
 
 impl MovingMesh {
@@ -1250,6 +1259,9 @@ impl MovingMesh {
             own: Vec::new(),
             worst: None,
             first: None,
+            shapes: None,
+            hold: false,
+            wall_distance: None,
         }
     }
 
@@ -1258,9 +1270,10 @@ impl MovingMesh {
         self.first = Some(face_pyramids(&self.mesh0, self.mesh0.points()));
     }
 
-    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`].
+    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`] and that of the walls ([`MovingMesh::shapes`]).
     pub fn watched_points(&mut self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
         let points = self.points(map)?;
+        self.wall_distance = self.shapes.as_ref().and_then(|s| s.measure(&points));
         let Some(first) = &self.first else {
             return Ok(points);
         };
@@ -1324,6 +1337,18 @@ impl MovingMesh {
                 for q in patch_points(&self.mesh0, n).unwrap_or_default() {
                     presc[q] = vec3::sub(map.map_point(p0[q]), p0[q]);
                 }
+            }
+            // F-1593, ADR 1678: the wall points slide on the shape of their wall
+            if let Some(shapes) = self.shapes.as_ref().filter(|_| self.hold) {
+                let (g, how) = (&self.geom0, self.independent);
+                let sm = smooth_displacement_free(g, &self.classes, &presc, self.method, &self.control, how)?;
+                let mut points: Vec<Vec3> = p0
+                    .iter()
+                    .zip(&sm.displacement)
+                    .map(|(p, d)| vec3::add(*p, *d))
+                    .collect();
+                shapes.hold(p0, &mut points, g.active);
+                return Ok(points);
             }
             let smooth = if self.independent {
                 smooth_displacement_rounded
