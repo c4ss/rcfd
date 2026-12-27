@@ -128,3 +128,32 @@ The engine plan (ADR 1628, not on main yet) asks that a pipe end takes a flow of
 **Speed.** The plan assumes 0.1 microseconds per cell and stage. V1 reports the number in this unit as well.
 
 **The place of the request (2026-12-27, added before any result was read):** the engine plan (ADR 1628, section 2, "Estimate", for the speed, and section 6, row 2 and the last paragraph, for the given flow), read on the branch `engine-programme-plan`.
+
+## Amendment 2 (2026-12-27, before any code of part 2 and before any result of part 1 or 2 was read)
+
+**Order.** The lead has answered the open question with (a): the network first, then gas properties by composition and temperature as the item F-1536, registered under the number 1641. Until then every text or result that shows exhaust waves says that they run about 3 to 4 % too fast.
+
+**D7 made exact.** Module `crates/rcfd-fv/src/pipe_network.rs`. All pipes and plenums go through the two stages together.
+
+- *Junction.* The unknown is the one static pressure `p`. A pipe whose closed-end pressure is above `p` gives gas: the outflow of D5 without a restriction, sonic at most. The others take gas at the pressure `p` with the mean total enthalpy and composition of the gas given, sonic at most. The mass balance changes sign between the lowest and the highest closed-end pressure. **Changed from D7:** the pipes that take gas share what was given in proportion to their mass flows, instead of one of them getting the remainder; the sum is then exact to rounding for mass, enthalpy and every species, and no flow can get the wrong sign.
+- *Throttle between two pipes.* The unknown is the velocity of the gas leaving the pipe with the higher closed-end pressure. Its mass flow, given to the other pipe (D10), sets the pressure behind the opening; the flow through the opening between the total state before it and that pressure must be the same. Both pipes get the same numbers with opposite sign.
+- *An end for a cylinder.* A node of the network whose end the caller gives at each stage, as in D11.
+
+**D12, recovery factor.** `Pipe::set_recovery(r)`: the wall drives heat with `T + r u^2/(2 cp)`. The default is 1, as registered in D3, and gives the same bits as before.
+
+**V2 is measured where the checks run.** The pull request's tests run on hosted Windows, not on ubuntu-24.04 as the row says. The limit stays and holds on either. A timing takes the best of at most three tries, since other tests share the runner; it applies to optimised builds.
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| J1b | 2 | J1 with two equal pipes, which a wave must not notice: reflected and transmitted against 0 and 1 | `<= 5e-3` absolute | as J1 | 1e-3 | 5 | code verification |
+| P1 | 2 | plenum of 2 litres on a pipe with an open end, first mode of amplitude 1e-3: frequency against linear acoustics, `x tan x = A L/V`, `x = 2 pi f L/c` | `<= 1 %` | the acceptance, resonance; the relation follows from `(V/(rho c^2)) dp/dt` = volume flow into the plenum | 0.1 % | 10 | code verification |
+| J5 | 2 | the network of J2 at rest, 1000 steps: largest velocity over the speed of sound | `<= 1e-12` | tolerances, only rounding | 1e-14 | 100 | code verification |
+| J6 | 2 | the network of J2 twice: bits | equal | the acceptance | equal | exact | code verification |
+| H1 | 2 | recovery factor 0.9: a wall at `T + 0.9 u^2/(2 cp)` gives no heat to a uniform flow in one step, energy against the pipe without a wall; with the factor 1 the same wall cools it | `<= 1e-12` relative; energy lower | D12; tolerances, only rounding | 1e-16 | 1e4 | code verification |
+| V3 | 2 | the three-cylinder pipes in 20 mm cells (300 cells), one cycle at 1000 rpm, one thread | `<= 2.2 s` | ADR 1628, section 6, row 12: 144 points in 10 minutes on 16 threads, with 30 cycles each: `600 x 16/(144 x 30)` s | 0.7 s | 3 | unchanged default output |
+
+V3 takes the slowest speed of the map for all points and leaves nothing for the cylinders, whose time is not known here; the measured number says what is left for them.
+
+**Mutation of part 2,** committed: a plenum loses internal energy in place of enthalpy. J2 must fail.
+
+**The numbers** of the tests of part 2 are also written to the folder that the check uploads (`pr-out` or `gate-out`), if it exists.
