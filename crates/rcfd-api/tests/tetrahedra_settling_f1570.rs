@@ -1,8 +1,9 @@
 //! F-1570, ADR 1670: which part of the steady solver keeps the flow around a body on tetrahedra from settling. One arm on one
 //! mesh per call; an arm changes one thing against `base`, the settings of the run that showed the fault. Arms that use a
-//! hook of the library (`vertex`, `node`, `lag_half`, `implicit`, `worst_cells`) are controls: no case file reaches them.
+//! hook of the library (`vertex`, `node`, `lag_half`, `implicit`, `worst_cells`, `point_bounds`) are controls: no case file reaches
+//! them. `point` is the key `solver.linear_upwind_gradient` (amendment 4); mesh B, a turbulent bend, has a set-up of its own.
 //!
-//! The meshes come from the two Gmsh scripts in `tetrahedra_f1570/` (`S1.msh`, `S2.msh`, `S3.msh`, `X.msh`):
+//! The meshes come from the three Gmsh scripts in `tetrahedra_f1570/` (`S1.msh`, `S2.msh`, `S3.msh`, `X.msh`, `B.msh`):
 //! `F1570_MESHES=<dir> F1570_ARMS="S2:base" cargo test --release -p rcfd-api --test tetrahedra_settling_f1570 -- --ignored --nocapture`.
 
 use rcfd_api::case::Case;
@@ -24,9 +25,16 @@ const DYNAMIC_AREA: f64 = 0.125 * std::f64::consts::PI;
 fn case_text(mesh: &str, arm: &str) -> String {
     let (mut alg, mut conv, mut nu, mut sides) = ("simplec", "linear_upwind", 0.01, "velocity = \"symmetry\"");
     let mut more: Vec<&str> = Vec::new();
+    let mut turbulence = "upwind";
     for part in arm.split('+') {
         match part {
             "base" | "vertex" | "node" | "lag_half" | "worst_cells" => {}
+            "point" => more.push("linear_upwind_gradient = \"point_neighbours\""),
+            "point_bounds" => {
+                more.push("linear_upwind_gradient = \"point_neighbours\"");
+                more.push("linear_upwind_limiter = \"barth_jespersen\"");
+            }
+            "turb_lu" => turbulence = "linear_upwind",
             "upwind" => conv = "upwind",
             "van_leer" => conv = "tvd_van_leer",
             "limited" => more.push("linear_upwind_limiter = \"barth_jespersen\""),
@@ -61,6 +69,19 @@ fn case_text(mesh: &str, arm: &str) -> String {
     }
     if !arm.starts_with("time") {
         more.push("max_iterations = 100000\ntolerance_u = 1e-6\ntolerance_p = 1e-6");
+    }
+    if std::path::Path::new(mesh).file_stem().is_some_and(|m| m == "B") {
+        return format!(
+            "[mesh]\nsource = \"file\"\nfile = {mesh:?}\n[physics]\nnu = 2e-5\nrho = 1.0\n\
+             [boundaries.inlet]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
+             turbulence_intensity = 0.05\nturbulence_length = 0.07\n\
+             [boundaries.outlet]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n\
+             [boundaries.sides]\nvelocity = \"symmetry\"\n[boundaries.body]\nvelocity = \"fixed\"\n\
+             [initial]\nvelocity = [1.0, 0.0, 0.0]\n[turbulence]\nmodel = \"k_omega_sst\"\nconvection = \"{turbulence}\"\n\
+             [solver]\nalgorithm = \"{alg}\"\nconvection = \"{conv}\"\nalpha_u = 0.8\n{}\n\
+             [reports.drag]\ntype = \"force\"\npatch = \"body\"\ndirection = [1.0, 0.0, 0.0]\n",
+            more.join("\n")
+        );
     }
     format!(
         "[mesh]\nsource = \"file\"\nfile = {mesh:?}\n[physics]\nnu = {nu:?}\nrho = 1.0\n\
@@ -174,6 +195,32 @@ fn hook(part: &str, g: &Arc<FvGeometry>) -> Option<ConvGradientHook> {
                 vertex_gradient(&fit, cells, bvals, v)
             }))
         }
+        // ADR 1670 amendment 4: the limiter with its bounds from the point neighbours, on the gradient of the key
+        "point_bounds" => {
+            let g = g.clone();
+            Some(Box::new(move |_, cells, bvals, v| {
+                let fit = g.point_fit.as_ref().unwrap();
+                v.copy_from_slice(&fit.gradient(&g, cells, bvals, &[]));
+                let mesh = &g.mesh;
+                for (c, v) in v.iter_mut().enumerate() {
+                    let near = fit.of(c).iter().map(|&o| cells[o as usize]);
+                    let walls = mesh.cell_faces(c).iter().filter(|&&f| f >= g.n_internal);
+                    let (lo, hi) = (near.chain(walls.map(|&f| bvals[f - g.n_internal])))
+                        .fold((cells[c], cells[c]), |(l, h), x| (l.min(x), h.max(x)));
+                    let bound = |&f: &usize| {
+                        let d = vec3::dot(*v, vec3::sub(mesh.face_centres()[f], mesh.cell_centres()[c]));
+                        let room = if d > 0.0 { hi - cells[c] } else { lo - cells[c] };
+                        if d == 0.0 {
+                            1.0
+                        } else {
+                            (room / d).min(1.0)
+                        }
+                    };
+                    let psi = mesh.cell_faces(c).iter().map(bound).fold(1.0, f64::min);
+                    *v = vec3::scale(*v, psi);
+                }
+            }))
+        }
         "node" => {
             let (stencil, g) = (NodeStencil::new(g), g.clone());
             Some(Box::new(move |_, cells, bvals, v| {
@@ -220,8 +267,9 @@ fn run(name: &str, budget: f64) {
     }
     let n = g.mesh.n_cells();
     println!(
-        "F1570 {name} start: {n} cells, steepest face {:.1} degrees",
-        largest(&steep)
+        "F1570 {name} start: {n} cells, steepest face {:.1} degrees, {} bytes of the fit per cell",
+        largest(&steep),
+        g.point_fit.as_ref().map_or(0, |f| f.bytes() / n)
     );
     let in_time = arm.starts_with("time");
     let cap = match arm {

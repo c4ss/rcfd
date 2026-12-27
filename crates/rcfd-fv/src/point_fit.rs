@@ -7,13 +7,20 @@ use crate::gradient::{faces_ascending, solve_masked};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::vecops::map_indexed;
 use rcfd_mesh::Mesh;
+use std::sync::Arc;
+
+/// The point neighbours of every cell.
+#[derive(Debug)]
+struct Neighbours {
+    /// Where those of cell `c` start in `cells`; one entry more than cells.
+    start: Vec<usize>,
+    cells: Vec<u32>,
+}
 
 /// The point neighbours of every cell and the inverse matrix of its fit.
 #[derive(Debug, Clone)]
 pub struct PointFit {
-    /// Where the neighbours of cell `c` start in `cells`; one entry more than cells.
-    start: Vec<usize>,
-    cells: Vec<u32>,
+    near: Arc<Neighbours>,
     /// `xx, xy, xz, yy, yz, zz` of the inverse of `sum w d d^T`, neighbours and own boundary faces with their face values.
     inverse: Vec<[f64; 6]>,
 }
@@ -87,12 +94,21 @@ impl PointFit {
             cells.extend_from_slice(l);
             start.push(cells.len());
         }
+        Self::form(geom, Arc::new(Neighbours { start, cells }))
+    }
+
+    /// The fit for `geom`, whose mesh is that of this fit with its points moved.
+    pub fn moved(&self, geom: &FvGeometry) -> Self {
+        Self::form(geom, self.near.clone())
+    }
+
+    fn form(geom: &FvGeometry, near: Arc<Neighbours>) -> Self {
+        let mesh = &geom.mesh;
         let mut fit = PointFit {
-            start,
-            cells,
+            near,
             inverse: Vec::new(),
         };
-        fit.inverse = map_indexed(n, |c| {
+        fit.inverse = map_indexed(mesh.n_cells(), |c| {
             let x = mesh.cell_centres();
             let mut s = Sums::default();
             for &o in fit.of(c) {
@@ -115,7 +131,12 @@ impl PointFit {
 
     /// The point neighbours of cell `c`, ascending.
     pub fn of(&self, c: usize) -> &[u32] {
-        &self.cells[self.start[c]..self.start[c + 1]]
+        &self.near.cells[self.near.start[c]..self.near.start[c + 1]]
+    }
+
+    /// The memory of the fit in bytes.
+    pub fn bytes(&self) -> usize {
+        size_of_val(&self.near.start[..]) + size_of_val(&self.near.cells[..]) + size_of_val(&self.inverse[..])
     }
 
     /// The gradient of `cells` with the boundary values `bvals`; `partner` as in [`crate::gradient::least_squares_partner`].

@@ -70,7 +70,7 @@ pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools
 pub(crate) use sliding::{
     check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, late_stop, schema as sliding_schema,
-    sector_not_annulus,
+    sector_as_annulus, sector_not_annulus,
 };
 pub use sliding::{
     is_planar as has_planar_sliding, planar_cells as planar_sliding_cells, planar_mesh as planar_sliding_mesh,

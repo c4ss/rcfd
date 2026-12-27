@@ -1,8 +1,11 @@
 //! `solver.linear_upwind_gradient` (F-1570, ADR 1670 amendment 3): the cells that the gradient of `linear_upwind` is fitted to.
 
 use crate::case::{Case, Diagnostic};
+use crate::rules::{RuleDiagnostic, Severity};
 use crate::sim::get_s;
 use rcfd_fv::FvGeometry;
+use rcfd_mesh::Mesh;
+use serde_json::json;
 use std::sync::Arc;
 
 pub(crate) const KEY: &str = "solver.linear_upwind_gradient";
@@ -21,32 +24,65 @@ pub(crate) fn geometry(case: &Case, geom: Arc<FvGeometry>) -> Arc<FvGeometry> {
     }
 }
 
-/// The key where nothing reads it, or where it is not served.
-pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
-    if !on(case) {
-        return Vec::new();
-    }
+/// Why the case cannot take the key, if it cannot: nothing reads it, or it is not served (ADR 1670 amendment 4).
+fn refusal(case: &Case) -> Option<String> {
     let algorithm = get_s(case, "solver.algorithm");
-    let mesh_has = |k: &str| case.tree.get("mesh").is_ok_and(|m| m.get(k).is_some());
     let linear_upwind = |k: &str| get_s(case, k) == "linear_upwind";
-    let refused = if !matches!(algorithm.as_str(), "simple" | "simplec") {
-        format!("needs solver.algorithm = \"simple\" or \"simplec\", not \"{algorithm}\"")
+    let why = if algorithm == "compressible" {
+        "is not available with solver.algorithm = \"compressible\""
     } else if crate::vd::enabled(case) {
-        "is not available with variable density (fluid.density)".into()
+        "is not available with variable density (fluid.density)"
     } else if crate::vof::enabled(case) {
-        "is not available with VOF (multiphase.enabled)".into()
-    } else if mesh_has("overset") {
-        "is not available with mesh.overset".into()
+        "is not available with VOF (multiphase.enabled)"
+    } else if crate::sim::has_mesh_overset(case) {
+        "is not available with mesh.overset"
     } else if !crate::cht::solid_names(case).is_empty() {
-        "is not available with solids: the fit would reach across the surface of a solid".into()
+        "is not available with solids: the fit would reach across the surface of a solid"
+    } else if crate::periodic_scheme_opt::internal(case) {
+        "is not available with solver.periodic_scheme = \"internal\""
+    } else if crate::sim::sector_as_annulus(case) {
+        "is not available with mesh.sliding.sector_as_annulus"
     } else if !linear_upwind("solver.convection") && !linear_upwind("turbulence.convection") {
-        "changes nothing without solver.convection or turbulence.convection = \"linear_upwind\"".into()
+        "changes nothing without solver.convection or turbulence.convection = \"linear_upwind\""
     } else {
-        return Vec::new();
+        return None;
     };
-    vec![Diagnostic {
+    Some(why.into())
+}
+
+pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
+    let refused = refusal(case).filter(|_| on(case));
+    let diagnostic = |why| Diagnostic {
         path: KEY.into(),
         line: None,
-        message: format!("point_neighbours {refused} (ADR 1670)"),
-    }]
+        message: format!("point_neighbours {why} (ADR 1670)"),
+    };
+    refused.map(diagnostic).into_iter().collect()
+}
+
+/// Share of tetrahedra among the cells from which SV320 warns.
+const SHARE: f64 = 0.5;
+
+/// The set-up rule SV320 (ADR 1670 amendment 4): `linear_upwind` with the gradient of four neighbours on a mesh mostly of
+/// tetrahedra. It counts faces and forms no fit.
+pub(crate) fn rule(case: &Case, mesh: &Mesh) -> Option<RuleDiagnostic> {
+    if on(case) || get_s(case, "solver.convection") != "linear_upwind" || refusal(case).is_some() {
+        return None;
+    }
+    let n = mesh.n_cells();
+    let tetrahedra = (0..n).filter(|&c| mesh.cell_faces(c).len() == 4).count();
+    let share = tetrahedra as f64 / n as f64;
+    (share >= SHARE).then(|| RuleDiagnostic {
+        id: "SV320".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "{:.0} % of the cells are tetrahedra, and solver.convection = \"linear_upwind\" fits its gradient to the cells across \
+             the faces, only four there: the run can run away, or with solver.linear_upwind_limiter = \"barth_jespersen\" stand at \
+             residuals near 1e-3 (ADR 1670). Lower relaxation factors do not help. Set {KEY} = \"point_neighbours\"",
+            100.0 * share
+        ),
+        fix: Some(json!({"path": KEY, "value": "point_neighbours"})),
+    })
 }

@@ -236,6 +236,7 @@ impl PimpleSolver {
         {
             return Err("moving-mesh step: the new mesh does not have the topology of the current one".into());
         }
+        old.same_fit(&new_geom)?;
         for (f, m) in mesh_flux.iter_mut().enumerate() {
             if old.empty[f] {
                 *m = 0.0;
@@ -717,6 +718,7 @@ impl PimpleSolver {
         if !same_patches {
             return Err("replace_mesh: the new mesh must have the patches of the current one".into());
         }
+        self.geom.same_fit(&geom)?;
         if u.len() != geom.n_cells() || p.len() != geom.n_cells() || phi.len() != geom.mesh.n_faces() {
             return Err("replace_mesh: one velocity and pressure per cell and one flux per face are required".into());
         }

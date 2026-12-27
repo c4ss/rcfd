@@ -2555,24 +2555,29 @@ impl PimpleSolver {
                 } else {
                     None
                 };
+                // ADR 1670 amendment 4 (opt-in): the convection's gradient over the point neighbours
+                let fitted =
+                    |b: &[f64]| crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, b, &[]);
+                let wide = fitted(&bv);
                 // F-885 (ADR 0824, opt-in): the convection gradient with the extrapolated field's boundary values
                 let grad_e: Option<Vec<Vec3>> = match (&grad, &ub_extrapolated) {
                     (Some(_), Some(ue)) => {
                         let bve: Vec<f64> = ue.iter().map(|v| v[k]).collect();
-                        Some(least_squares(&g, &conv_cells, &bve))
+                        Some(fitted(&bve).unwrap_or_else(|| least_squares(&g, &conv_cells, &bve)))
                     }
                     _ => None,
                 };
                 // F-885 (ADR 0820, opt-in): the convection's gradient of the step's first outer iteration kept for the later
                 // ones (ADR 0824: of the second with `outer_frozen_convection_gradient_second`)
                 let keep = !(s.outer_frozen_convection_gradient_second && outer == 0);
-                let grad_c: Option<&[Vec3]> = match (&grad, s.outer_frozen_convection_gradient) {
+                let own_c = wide.as_ref().or(grad.as_ref());
+                let grad_c: Option<&[Vec3]> = match (own_c, s.outer_frozen_convection_gradient) {
                     (Some(gr), true) if keep => Some(
                         frozen_grad_conv[k]
                             .get_or_insert_with(|| grad_e.unwrap_or_else(|| gr.clone()))
                             .as_slice(),
                     ),
-                    _ => grad.as_deref(),
+                    _ => own_c.map(|v| v.as_slice()),
                 };
                 // ADR 0183 P-A (opt-in): the limited gradient in the convection term only
                 let limited: Option<Vec<Vec3>> = match (s.linear_upwind_limiter, grad_c) {

@@ -4364,8 +4364,12 @@ Not checked: smooth flows with interior extrema of a velocity component, where t
 
 It acts on the convection of the momentum and of each quantity whose own scheme is `linear_upwind`; `turbulence.convection` is
 `upwind` by default and then stays as it is. The diffusion, the pressure gradient, the sources of the turbulence model and the
-neighbour values that bound the limiter do not change. It needs `solver.algorithm = "simple"` or `"simplec"` with constant density
-and is refused with every other algorithm, `solids`, `mesh.overset` and `multiphase`.
+neighbour values that bound the limiter do not change. Every algorithm but `compressible` takes it, on a moving mesh too, where
+the fit follows the cells. It is refused with variable density, `multiphase`, `mesh.overset`, `solids`,
+`periodic_scheme = "internal"` and `mesh.sliding.sector_as_annulus`.
+
+The set-up rule SV320 names this key before a run with `convection = "linear_upwind"` when at least half of the cells are
+tetrahedra.
 
 ## Gradient options of the energy and scalar diffusion term (`solver.gradient_*`)
 
