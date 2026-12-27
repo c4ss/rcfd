@@ -40,6 +40,7 @@ pub mod sliding_periodic;
 pub mod stacked_blade;
 pub mod subset;
 pub mod surface;
+pub mod surface_cut;
 pub mod surface_remesh;
 pub mod surface_volume;
 pub mod sweep;

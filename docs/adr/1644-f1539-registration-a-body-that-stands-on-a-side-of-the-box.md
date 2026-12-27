@@ -79,3 +79,9 @@ The hosted checks run these tests on Windows. C1 to C4 need no mesh and take bel
 ## Cost
 
 Within the checks of the pull request, below 10 minutes of tests; my own bound, the lead gave none.
+
+## Amendment 1 (2026-12-27, while the code is written, before any run)
+
+Row N1, "two blocks that meet at a corner on the ground": such a file is refused before any cut, at `/params/file`, since its sheets touch (ADR 1623 D2). In its place stands a torus of radii 1 and 0.3 cut at 0.7 from its axis, where the rim is a figure of eight through one vertex: 1003 at `/params/box`, the side named. The limit is the same.
+
+Row C4, added: the centre of every triangle lies in that triangle only. Without it the committed mutation would pass, because triangles that overlap still have the right number and the right sum of signed areas.

@@ -9,10 +9,11 @@ use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_io::{gltf, obj, stl};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface::{box_surface, TriSurface};
+use rcfd_mesh::surface_cut::{box_less_body, CutFault, CutReport};
 use rcfd_mesh::surface_remesh::{SizeBox, SizeField};
 use rcfd_mesh::surface_volume::{
     extent, fewest_cells, fewest_cells_in, join_vertices, orient_shells, surface_faults, volume_mesh, FaultKind,
-    SurfaceFault, VolumeOptions,
+    Shells, SurfaceFault, VolumeOptions,
 };
 use rcfd_mesh::Mesh;
 use rcfd_project::records::hash_bytes;
@@ -70,8 +71,8 @@ type Corners = ([f64; 3], [f64; 3]);
 /// The options of a build.
 struct Options {
     volume: VolumeOptions,
-    /// The box around the surface.
-    around: Option<Corners>,
+    /// The box around the surface, and whether its sides may cut the surface.
+    around: Option<(Corners, bool)>,
     /// Vertices nearer than this are joined.
     join: Option<f64>,
     /// The parameters as the recipe records them.
@@ -101,6 +102,19 @@ fn corners(p: &str, v: &Value, more: &[&str]) -> Result<Corners, Refusal> {
         return Err((p.into(), "min must be below max in x, y and z".into()));
     }
     Ok((lo, hi))
+}
+
+/// `box`: its corners, and `cut` (ADR 1644 D1).
+fn box_of(v: &Value) -> Result<(Corners, bool), Refusal> {
+    let c = corners(&at("box"), v, &["cut"])?;
+    match v.get("cut") {
+        None => Ok((c, false)),
+        Some(Value::Bool(b)) => Ok((c, *b)),
+        Some(_) => Err((
+            at("box/cut"),
+            "cut: true or false, whether the sides of the box may cut the surface".into(),
+        )),
+    }
 }
 
 /// `regions`: sizes in boxes.
@@ -200,9 +214,7 @@ fn options(params: &Map<String, Value>) -> Result<Options, Vec<Refusal>> {
         ));
     }
     let mut take = |r: Refusal| bad.push(r);
-    let around = params
-        .get("box")
-        .and_then(|v| corners(&at("box"), v, &[]).map_err(&mut take).ok());
+    let around = params.get("box").and_then(|v| box_of(v).map_err(&mut take).ok());
     let regions = params
         .get("regions")
         .and_then(|v| regions_of(v).map_err(&mut take).ok());
@@ -264,7 +276,7 @@ fn put_in_box(
     let (a, b) = extent(&s.points);
     if (0..3).any(|k| a[k] - lo[k] < gap || hi[k] - b[k] < gap) {
         let (a, b) = (place(a), place(b));
-        let m = format!("the surface, from {a} to {b} m, must lie inside with a gap of at least size_min, {gap} m");
+        let m = format!("the surface, from {a} to {b} m, must lie inside with a gap of at least size_min, {gap} m; a body that stands on a side or goes through it needs \"cut\": true in box");
         return Err((at("box"), m));
     }
     // the remesher splits what is still too long
@@ -317,6 +329,66 @@ fn say(f: &SurfaceFault, names: &[String]) -> String {
             format!("two sheets touch in {n} vertices, the first at {first} m, {within}, in {beside}")
         }
     }
+}
+
+/// What the sides of the box did to the surface.
+struct Cut {
+    report: CutReport,
+    /// Regions that lie outside the box.
+    outside: Vec<String>,
+    /// The regions of each shell that was turned before.
+    turned: Vec<Vec<String>>,
+}
+
+/// Put `s` into the box as [`put_in_box`] does, but cut it at the sides that it meets (ADR 1644); the regions `names` that
+/// lie outside go. None if the surface keeps its distance from every side.
+fn cut_by_box(
+    s: &mut TriSurface,
+    names: &mut Vec<String>,
+    (lo, hi): Corners,
+    size: f64,
+    gap: f64,
+) -> Result<Option<Cut>, Refusal> {
+    let (a, b) = extent(&s.points);
+    if (0..3).all(|k| a[k] - lo[k] >= gap && hi[k] - b[k] >= gap) || names.iter().any(|n| SIDES.contains(&n.as_str())) {
+        put_in_box(s, names, (lo, hi), size, gap)?;
+        return Ok(None);
+    }
+    let turned = turned_regions(&orient_shells(s), names);
+    let (mut all, report) = box_less_body(s, (lo, hi), names.len() as u32, size, gap).map_err(|f| {
+        let m = match f {
+            CutFault::Gap { side, gap: g } => format!(
+                "the surface ends {g} m from {}, nearer than size_min, {gap} m: let it meet the side or keep the distance",
+                SIDES[side]
+            ),
+            CutFault::Touches { side, at } => format!(
+                "the surface touches {} in a point or along a line only, at {} m: move the side a little",
+                SIDES[side],
+                place(at)
+            ),
+            CutFault::Rim { side, at } => format!(
+                "where {} cuts the surface, the rim meets itself, at {} m: move the side a little, or the surface cuts itself there",
+                SIDES[side],
+                place(at)
+            ),
+            CutFault::Covered { side } => format!("the surface covers the whole side {}", SIDES[side]),
+        };
+        (at("box"), m)
+    })?;
+    names.extend(SIDES.map(String::from));
+    let left: BTreeSet<u32> = all.tags.iter().copied().collect();
+    let gone = |i: &usize| !left.contains(&(*i as u32));
+    let outside = (0..names.len()).filter(gone).map(|i| names[i].clone()).collect();
+    *names = left.iter().map(|&i| names[i as usize].clone()).collect();
+    for t in &mut all.tags {
+        *t = left.range(..*t).count() as u32;
+    }
+    *s = all;
+    Ok(Some(Cut {
+        report,
+        outside,
+        turned,
+    }))
 }
 
 fn faults(list: &[SurfaceFault], names: &[String]) -> Vec<Refusal> {
@@ -396,6 +468,12 @@ fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
     }))
 }
 
+/// The regions of each shell that was turned.
+fn turned_regions(shells: &Shells, names: &[String]) -> Vec<Vec<String>> {
+    let of = |t: &BTreeSet<u32>| t.iter().map(|&k| names[k as usize].clone()).collect();
+    shells.turned.iter().map(of).collect()
+}
+
 /// Build the family with `params`; the cell limit of `ws` is judged before the mesh is made and on the mesh (D7).
 pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> Result<SurfaceBuild, RpcError> {
     let refused = |l| super::refused("refused", l);
@@ -423,11 +501,27 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     }
     let value = |k: &str| recorded[k]["value"].as_f64().unwrap_or(f64::NAN);
     let (size, size_min) = (value("size"), value("size_min"));
-    if let Some(corners) = around {
-        put_in_box(&mut s, &mut names, corners, size, size_min).map_err(|r| refused(vec![r]))?;
+    let mut cut = None;
+    if let Some((corners, may_cut)) = around {
+        let done = match may_cut {
+            true => cut_by_box(&mut s, &mut names, corners, size, size_min),
+            false => put_in_box(&mut s, &mut names, corners, size, size_min).map(|_| None),
+        };
+        cut = done.map_err(|r| refused(vec![r]))?;
+    }
+    if cut.is_some() {
+        let found = faults(&surface_faults(&s), &names);
+        if !found.is_empty() {
+            let after = |(_, m)| (at("box"), format!("after the cut: {m}"));
+            return Err(refused(found.into_iter().map(after).collect()));
+        }
     }
     let names = &names;
     let shells = orient_shells(&mut s);
+    let turned = match &cut {
+        Some(c) => c.turned.clone(),
+        None => turned_regions(&shells, names),
+    };
     let fewest = fewest_cells(s.area(), size).max(fewest_cells_in(&s, &opt.regions));
     ws.within_limit(&format!("{what}: the sizes asked for need at least this"), Some(fewest))?;
     let patches = names.iter().enumerate().map(|(i, n)| (i as u32, n.clone())).collect();
@@ -447,16 +541,18 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     });
     let bytes = native_bytes(&made.mesh, &recipe).map_err(refused)?;
     let (lo, hi) = extent(&s.points);
-    let turned: Vec<Value> = shells
-        .turned
-        .iter()
-        .map(|t| json!(t.iter().map(|&k| names[k as usize].clone()).collect::<Vec<_>>()))
-        .collect();
     let mut told = json!({
             "sources": sources, "unit": unit, "triangles": s.n_tris(), "triangles_meshed": made.surface.n_tris(),
             "area": s.area(), "volume": s.enclosed_volume(), "bounds": {"min": lo, "max": hi},
             "shells": shells.count, "volumes": shells.volumes, "turned": turned, "notes": read.notes,
     });
+    if let Some(c) = cut {
+        let sides: Vec<&str> = c.report.sides.iter().map(|&i| SIDES[i]).collect();
+        told["cut"] = json!({
+            "sides": sides, "vertices_moved": c.report.moved, "largest_move": c.report.largest,
+            "regions_outside": c.outside,
+        });
+    }
     if let Some(j) = joined {
         told["joined"] = json!({"vertices": j.vertices, "triangles_dropped": j.triangles, "largest_move": j.largest});
     }
