@@ -4,6 +4,6 @@
   "item": "F-1546",
   "base": "22f532716969c38748f24b0ae49ceea02a6a23e7",
   "status": "done",
-  "note": "ADR 1625, 2026-12-27, addendum 2, done if the hosted checks of its pull request pass: rcfd-studio <PROJECT_DIR> shows the open windows of the project and no home; rcfd-studio --pages <PROJECT_DIR> is the start of before, and a start without a folder shows the home until the pages go. Started by hand on a project with no open window, the Studio says so before it ends. The maintainer approved the switch --pages in tests/support/studio.ts and five test files; no other existing test was edited. scripts/windows-trial.mjs starts with --pages, as the trial has to wait for Claude. How the message looks is not checked.",
+  "note": "ADR 1625, 2026-12-27, addenda 2 and 3, done if the hosted checks of its pull request pass: rcfd-studio <PROJECT_DIR> shows the open windows of the project and no home. With none open, and at a start without a folder, one small window says what the program is and how Claude opens something; it goes when Claude opens a window, and its close ends the program. rcfd-studio --pages is the start of before, with or without a folder. The maintainer approved the switch --pages in tests/support/studio.ts and five test files; no other existing test was edited. The scripts that need the home start with --pages.",
   "follow_ups": []
 }

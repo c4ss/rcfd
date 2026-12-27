@@ -16,9 +16,9 @@
 //   --keep-runner            G7 as amended 2026-11-17: the project's runner keeps going after the Studio closes, as
 //                            the setting "Keep the runner going after the Studio closes" does (either one is enough)
 //
-//   --pages                  with the project folder, the home and its pages (ADR 1625, addendum 2). Without it a folder
-//                            shows only the windows of the project that Claude has opened, and the Studio ends by
-//                            itself without one (src/main/screens.ts)
+//   --pages                  the home and its pages (ADR 1625, addendum 2). Without it a folder shows only the windows of
+//                            the project that Claude has opened, or one small window that says how Claude opens one, as
+//                            a start without a folder does (addendum 3, src/main/screens.ts)
 //   --screens                the same as a folder without --pages, as a tool starts it (F-1521)
 //
 // Each with a value also takes the `--name=value` form. The arguments after the program (packaged) or after the app's path

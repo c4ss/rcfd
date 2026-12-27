@@ -31,7 +31,8 @@
 //   shows no white ground before the page paints.
 //
 // - Screens only (F-1521, ADR 1625): with a project folder and without --pages there is no main window, only the windows of
-//   the project that Claude has opened, and the Studio ends by itself without one (src/main/screens.ts).
+//   the project that Claude has opened, and the Studio ends by itself without one (src/main/screens.ts). With nothing to
+//   show, a person who started it sees one small window that says what this is and how Claude opens something (F-1546).
 //
 // Service and file I/O live in this process, never in the renderer.
 import {
@@ -84,10 +85,10 @@ import { serviceConfig } from './service/config.js';
 import type { KeepRunner, RunnerChoice } from '../shared/runner-lifetime.js';
 import { deriveEngine } from './data/derive.js';
 import { DataPorts } from './data/port.js';
-import { NOTHING_OPEN, ScreensLife, screensOnly, showsScreens, type Listed } from './screens.js';
+import { ScreensLife, screensOnly, showsScreens, showsSmall, type Listed } from './screens.js';
 import { WindowPlaces, windowTitle } from './places.js';
 import { placeRect, SceneWindowSet, type SceneNative } from './windows.js';
-import { WINDOW_HASH } from '../shared/windows.js';
+import { SMALL_HASH, WINDOW_HASH } from '../shared/windows.js';
 import { DataRoots } from './data/roots.js';
 import { StudioData } from './data/studio-data.js';
 import {
@@ -566,12 +567,18 @@ function themeBackground(): string {
   return backgroundOf(theme.setting, nativeTheme.shouldUseDarkColors);
 }
 
-/** `scene`: the window of a scene (F-1421), with the same settings, preload and ports as the main window. */
-function openWindow(scene: { readonly name: string; readonly place: string; readonly step: number } | null = null): BrowserWindow {
+/** The small window's size. */
+const SMALL = { width: 460, height: 340, useContentSize: true, resizable: false, maximizable: false, fullscreenable: false, autoHideMenuBar: true };
+
+/** `small`: the page of the small window (F-1546). `scene`: the window of a scene (F-1421), with the same settings, preload and ports as the main window. */
+function openWindow(scene: { readonly name: string; readonly place: string; readonly step: number } | null = null, small: string | null = null): BrowserWindow {
+  /** Not a main window: it has nothing to save, and is not asked before a close. */
+  const aside = scene !== null || small !== null;
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
     ...(scene ? { ...placeRect(scene.place, screen.getPrimaryDisplay().workArea, scene.step), autoHideMenuBar: true } : {}),
+    ...(small === null ? {} : SMALL),
     show: false,
     // F-818: the theme's ground, so the window is never white before a dark page paints
     backgroundColor: themeBackground(),
@@ -618,15 +625,15 @@ function openWindow(scene: { readonly name: string; readonly place: string; read
     provenancePorts.get(id)?.dispose();
     provenancePorts.delete(id);
   });
-  if (scene) sceneNatives.add(win);
+  if (aside) sceneNatives.add(win);
   // F-837: a close of the window (its close button, Alt+F4, the system's Close) asks the page first, which asks the user
   // when a case has unsaved changes; the quit below asks the same way before anything is stopped
   win.on('close', (e) => {
-    if (scene || closeAllowed.has(win)) return;
+    if (aside || closeAllowed.has(win)) return;
     e.preventDefault();
     void askToClose(win).then((ok) => closeAnsweredWindow(win, ok));
   });
-  if (!scene) {
+  if (!aside) {
     watchForCrash(win);
     // F-1421: the last main window takes the scenes' windows with it, and the Studio quits as it did before them
     win.once('closed', () => {
@@ -647,7 +654,14 @@ function openWindow(scene: { readonly name: string; readonly place: string; read
       // another debugger client is attached already: the page runs without focus emulation
     }
   });
-  void win.loadURL(scene ? `${APP_ENTRY}${WINDOW_HASH}${scene.name}` : APP_ENTRY);
+  void win.loadURL(scene ? `${APP_ENTRY}${WINDOW_HASH}${scene.name}` : `${APP_ENTRY}${small ?? ''}`);
+  return win;
+}
+
+/** F-1546 (ADR 1625, addendum 3): the one small window where there is nothing to show; `project`: the open one's name. */
+function openSmall(project: string | null): BrowserWindow {
+  const win = openWindow(null, project === null ? SMALL_HASH : `${SMALL_HASH}/${encodeURIComponent(project)}`);
+  win.once('closed', () => sceneNatives.delete(win));
   return win;
 }
 
@@ -733,28 +747,24 @@ function showScreens(folder: string | null): void {
     const r = await projectCli(rcfdBeside(engine.path), ['project', 'window-list', folder]);
     return r.ok ? { open: Number(r.result['open']), studios: Number(r.result['studios']) } : null;
   };
-  // a person who started it sees why there was nothing (ADR 1625, addendum 2, E2); a tool has its own answer
-  let silent = screensOnly(process.argv);
-  const leave = async (): Promise<void> => {
-    const l = silent ? null : await list();
-    if (l && l.open === 0 && l.studios === 0) {
-      console.error(`rcfd Studio: ${NOTHING_OPEN}`);
-      const options = { type: 'info' as const, title: 'rcfd Studio', message: NOTHING_OPEN, signal: AbortSignal.timeout(SCREENS_FAILED_MS) };
-      if (!HEADLESS) await dialog.showMessageBox(options).catch(() => undefined);
-    }
-    quitWithoutAsking();
+  // a tool has its own answer and starts it for a window; a person sees why there is none (addendum 3, G2)
+  let small: BrowserWindow | null = null;
+  const smallWindow = {
+    show: () => {
+      small = openSmall(projectName);
+      small.once('closed', () => life.smallClosed());
+    },
+    hide: () => small?.destroy(),
   };
   const life = new ScreensLife({
     open: () => projects.open(folder),
     close: () => projects.close(),
     reconnect: () => projects.refresh(),
     list,
-    end: (why) => void (why === null ? leave() : failed(why)),
+    ...(screensOnly(process.argv) ? {} : { small: smallWindow }),
+    end: (why) => (why === null ? quitWithoutAsking() : void failed(why)),
   });
-  projects.onState((s) => {
-    silent ||= (s.project?.sceneWindows?.windows ?? []).some((w) => w.open);
-    life.update(s);
-  });
+  projects.onState((s) => life.update(s));
   void projects.init().then(() => projects.open(folder));
 }
 
@@ -768,6 +778,8 @@ void app.whenReady().then(() => {
     if (theme.setting === 'system') themeTargets.setBackground(themeBackground());
   });
   if (SCREENS) return showScreens(asked);
+  // its close is the close of the last window, which ends the program
+  if (showsSmall(process.argv, asked)) return void openSmall(null);
   // F-820: the engine's own rcfd starts with the first project; at launch only a service left running is found again (G7)
   if (serviceSetup.mode === 'spawn' && serviceSetup.start === 'project') void service.findRunning();
   else service.start();

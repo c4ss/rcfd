@@ -1,6 +1,7 @@
-// ADR 1625, addendum 2: the packaged Studio started by hand on a project folder shows the project's windows only.
+// ADR 1625, addenda 2 and 3 (F-1546): the packaged Studio started by hand shows the project's windows only.
 //
-// - S3: with no open window none is ever made; it says so and ends.
+// - S6: without a folder, one small window that says what this is; its close ends the program.
+// - S3: with no open window, the same small window with the project's name, until Claude opens one.
 // - S2: with one, that one and nothing else, and it ends after its close.
 // - S4: with --pages, the home of the project as before.
 //
@@ -86,12 +87,10 @@ async function launch(...args: string[]) {
   apps.push(app);
   const seen = new Set(app.windows());
   app.on('window', (p) => seen.add(p));
-  let said = '';
-  app.process().stderr?.on('data', (b: Buffer) => (said += b.toString('utf8')));
   const p = app.process();
   const ended = new Promise<number | null>((done) => (p.exitCode !== null ? done(p.exitCode) : p.once('exit', (code) => done(code))));
   const end = (ms: number) => Promise.race([ended, new Promise<never>((_, no) => setTimeout(() => no(new Error(`no end in ${ms} ms`)), ms).unref())]);
-  return { app, seen, end, said: () => said };
+  return { app, seen, end };
 }
 
 test.beforeAll(async () => {
@@ -118,11 +117,37 @@ test.afterAll(async () => {
   }
 });
 
-test('S3: with no open window it says so and ends, and none was ever there', async () => {
-  const s = await launch(project);
+/** The one page of a Studio that shows the small window. */
+async function small(s: Awaited<ReturnType<typeof launch>>, title: string) {
+  const page = await s.app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title, { timeout: 30_000 });
+  await expect(page.getByText('This program shows them, in windows that Claude opens while it works.')).toBeVisible();
+  await expect(page.getByRole('link')).toHaveCount(0);
+  await expect(page.getByRole('button')).toHaveCount(0);
+  // everything is in view without scrolling
+  expect(await page.locator('main').evaluate((e) => e.scrollHeight <= e.clientHeight)).toBe(true);
+  expect(s.seen.size).toBe(1);
+  return page;
+}
+
+test('S6: without a folder, the small window and no page; its close ends the program', async () => {
+  const s = await launch();
+  await small(s, 'rcfd Studio');
+  await s.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
   expect(await s.end(ALONE_MS)).toBe(0);
-  expect(s.seen.size).toBe(0);
-  expect(s.said()).toContain('No window of this project is open.');
+  expect(s.seen.size).toBe(1);
+});
+
+test('S3: with no open window, the small window until Claude opens one', async () => {
+  const s = await launch(project);
+  await small(s, 'Wing');
+  const c = await McpClient.start();
+  const w = await c.ok('open_window', { window: 'mesh', scene: { version: 1, mesh: 'meshes/wing-block.msh', follow: false, objects: { body: { show: 'surface' } } } });
+  expect(w['studios']).toBe(1);
+  await expect.poll(() => s.app.windows().map((p) => p.url().split('#')[1]), { timeout: 30_000 }).toEqual(['/window/mesh']);
+  expect(s.seen.size).toBe(2);
+  await c.ok('close_window', { window: 'mesh' });
+  expect(await s.end(ALONE_MS)).toBe(0);
 });
 
 test('S2: with an open window, that one and nothing else, until it is closed', async () => {
@@ -141,8 +166,6 @@ test('S2: with an open window, that one and nothing else, until it is closed', a
   await client.ok('close_window', { window: 'wing' });
   expect(await s.end(ALONE_MS)).toBe(0);
   expect(s.seen.size).toBe(1);
-  // it had something to show
-  expect(s.said()).not.toContain('No window of this project is open.');
 });
 
 test('S4: with --pages, the home of the project', async () => {
