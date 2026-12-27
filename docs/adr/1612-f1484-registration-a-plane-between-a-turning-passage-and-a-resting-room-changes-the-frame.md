@@ -352,3 +352,23 @@ The flow of X1 with `simplec` and with `simple` at 0.7 and 0.3, same mesh and st
 | anything else | stated as found, no decision |
 
 X1 is not changed before the lead has read the result. The miss stays recorded in every case.
+
+## Amendment 8 (2026-12-27): how the control of X1 is read, written before its run
+
+This replaces the table of amendment 7 and adds a fourth set-up.
+
+**Runs**, each with `simplec` and with `simple` at 0.7 and 0.3, up to 4000 iterations, in one hosted run: wholly in the room's frame; wholly in the turning frame; a cut pair whose frame stands still; with the plane. The first two are the control. The third tells the pair from the change of frame.
+
+**Printed** every 5 iterations up to 100, every 50 up to 500, then every 500: the largest speed in parts of `Omega r`, its radius and `z`, its distance from the plane in cells, and both residuals. At the end: the peak of all iterations and where it was, the largest speed of the last 500 iterations, and the largest error against the vortex.
+
+**Words.** The speed is that of the stored field, as X1 reads it; the exact one is 0.5 `Omega r` in every frame. "Alike": the peak with the plane is at most 1.25 times the larger peak of the two controls with the same algorithm. "Stays": the largest speed of the last 500 iterations with the plane is more than 0.1 `Omega r` above the larger one of the two controls, or the run diverges and the controls do not. Both numbers are my choice, for reading only; no check rests on them.
+
+| Outcome, for each algorithm | Meaning |
+|---|---|
+| alike, and does not stay | start-up of the case, not of F-1484. The guard of 2 `Omega r` had no basis; the miss stays recorded, and the lead decides about the assertion |
+| larger with the plane, and stays | a fault of F-1484, to be corrected before a merge. If the pair at rest does the same it lies in the pair, otherwise in the change of frame. A peak within two cells of the plane supports this; one elsewhere is stated |
+| larger with the plane, but dies out | start-up that the plane makes stronger. The solution is not wrong; the peak and its place are recorded as a limit of the plane, and the lead decides |
+| alike, but stays | the plane keeps a higher speed at the end: a fault, as in the second row |
+| a control diverges, or its own last 500 iterations stay above 1 `Omega r` | the flow has no steady solution to be compared with. It says nothing for or against the plane, and X1 needs another flow |
+
+If the two algorithms fall in different rows, each is stated for itself and the worse one decides about the merge.
