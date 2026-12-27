@@ -51,3 +51,7 @@ A bearing load that is larger in the middle than at the edge (cosine over the ar
 For the lead: roadmap entries
 
 - F-1619: the proposal is `docs/roadmap/proposals/1700-F-1619.json`; its status holds only after A to K and the mutation have run in the pull request.
+
+## Amendment 1 (2026-12-27, before any run of a check)
+
+Reading the analyses showed that D5 is not complete: three of them leave a load out without a word today. `[analysis] type = "modal"` and `[cyclic_modal]` use no load, and `[fatigue]` passes over a load that is in neither of its cases. For the other kinds this stays, because a change could refuse a case that runs today. A `surface_force` is refused there, at `loads.<name>`. Check I has these three beside its other rows.

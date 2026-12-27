@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_surface_force_f1619 a_the_nodal_forces
+--- a/crates/rcfd-api/src/solid_case/surface_force.rs
++++ b/crates/rcfd-api/src/solid_case/surface_force.rs
+@@ -71,7 +71,7 @@ impl SolidCase {
+ pub(super) fn traction(mesh: &SolidMesh, set: &str, force: Vec3) -> Result<(Load, Value), String> {
+     let of = |t: Vec3| traction_forces(mesh, set, t).map_err(|e| e.to_string());
+     let unit = of([1.0, 0.0, 0.0])?;
+-    let area: f64 = unit.iter().map(|f| f.force[0]).sum();
++    let area = unit.iter().map(|f| f.force[0]).sum::<f64>() / mesh.surface_set(set).map_or(1, <[_]>::len) as f64;
+     let t = force.map(|c| c / area);
+     if !(area > 0.0 && area.is_finite() && t.iter().all(|c| c.is_finite())) {
+         return Err(format!(

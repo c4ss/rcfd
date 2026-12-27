@@ -968,7 +968,7 @@ fn solid(input: &Input) -> Report {
             };
         }
     };
-    let settings = case.tree.to_json();
+    let settings = case.settings();
     let atts = attachments("solid", &settings);
     let spec = spec_of(&settings, raw.as_ref(), &|p| {
         case.tree.schema_at(p).ok().map(|s| s.default_value())

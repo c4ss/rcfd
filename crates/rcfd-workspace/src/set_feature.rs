@@ -67,10 +67,7 @@ impl CaseFile<'_> {
     /// The text as a case, refused as `edit_case` refuses one that is not valid.
     fn read(&self, text: &str) -> Result<Read, Vec<Value>> {
         let resolved = if self.solid {
-            SolidCase::parse_toml_in(text, self.base())
-                .map_err(located)?
-                .tree
-                .to_json()
+            SolidCase::parse_toml_in(text, self.base()).map_err(located)?.settings()
         } else {
             let case = check::read_flow(text, self.is_json, self.base(), Some(self.root)).map_err(located)?;
             let sem = case.semantic_errors();
