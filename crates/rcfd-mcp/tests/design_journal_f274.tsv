@@ -1,6 +1,6 @@
-reply 00 design_create_study	fnv64:a04a4c1cf6b88009
-reply 01 design_create_study	fnv64:ed2391c8c94d8003
-reply 02 design_create_study	fnv64:bfb73ef29c22b025
+reply 00 design_create_study	fnv64:98d05cdc77e934b0
+reply 01 design_create_study	fnv64:a017c6e107e91ccd
+reply 02 design_create_study	fnv64:993d40ff59406d5d
 reply 03 design_run_study	fnv64:9d373012efedf80d
 reply 04 design_run_study	fnv64:b0ed5bc7922e1884
 reply 05 design_run_study	fnv64:af3c84c26942064d
@@ -9,16 +9,16 @@ reply 07 design_evaluate	fnv64:edf220b92b7ff09a
 reply 08 design_record	fnv64:ac87fb95e6c2c5ee
 reply 09 design_run_operating_map	fnv64:68e8e5d8288cb430
 reply 10 design_run_operating_map	fnv64:fe4dd07f624dca6c
-reply 11 design_create_variant	fnv64:b4124848e034ca7f
-designs/nu3/study.json	fnv64:96d0c1584d7ecaa7
-designs/nu3/evaluations.jsonl	fnv64:7cf62e2417429cec
-designs/two/study.json	fnv64:dea0f0a194c741a3
-designs/two/evaluations.jsonl	fnv64:b385c75219b2d214
-designs/cap/study.json	fnv64:89e985c9a383e4d7
-designs/cap/evaluations.jsonl	fnv64:1fe25f43f2266d75
+reply 11 design_create_variant	fnv64:100c6a007ac7515f
+designs/nu3/study.json	fnv64:ced940357a5b6b09
+designs/nu3/evaluations.jsonl	fnv64:e29a4addb76699a9
+designs/two/study.json	fnv64:b74a89fedf36b3cd
+designs/two/evaluations.jsonl	fnv64:7127bb150cfd4230
+designs/cap/study.json	fnv64:cdeb00e38cf91fb9
+designs/cap/evaluations.jsonl	fnv64:6f970041b725b193
 designs/map/map.csv	fnv64:c0224f9869c5b5b7
 designs/map/map.json	fnv64:a28169d01571d950
-designs/map/map.meta.json	fnv64:63f40cf1c1bb3ddc
+designs/map/map.meta.json	fnv64:5ef7ad78e7a8dd74
 designs/v.toml	fnv64:9834dc9b77bc79e7
 <run "designs/cap"|"nu=0.01"|"base"|["physics.nu=0.01"]> run.json	fnv64:42cf6db17ddb1e59
 <run "designs/cap"|"nu=0.01"|"base"|["physics.nu=0.01"]> metrics.json	fnv64:15dbe226a9c7503e
