@@ -110,7 +110,7 @@ The maintainer has approved that switch in these six files on 2026-12-27: "yes t
 
 ## Addendum 2 (2026-12-27): step 1 registered, screens are the usual start
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`) before its code and before any run of its checks. It is the follow-up `screens-only-start`.
+Written by Claude Opus 5.6 (`claude-opus-5-6`) before its code and before any run of its checks. It is F-1546, the follow-up `screens-only-start`.
 
 **E1, the start.** `rcfd-studio <PROJECT_DIR>` shows the open windows of the project and no home, as `--screens` does. `rcfd-studio --pages <PROJECT_DIR>` is the start of before. `--screens` stays, and wins over `--pages`. A start without a folder shows the home, with or without `--pages`, until the pages go: there is no project whose windows could be shown.
 
