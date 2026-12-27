@@ -816,6 +816,11 @@ Mesh keys:
   up to mid-span; `capped` stops them at 1.5 times their mean. The default passage then goes from skewness 7.57 and 73.4 degrees
   to inside the limits of SV102 and SV101 with the same cell count, wall layers and smallest cell (docs/meshing.md). Refused with `c_grid`.
   It does not cure the angle of a strongly staggered blade: a 120 mm fan with 40 to 78 degrees of stagger stays near 80 degrees
+- `rear_z` (ADR 1563, off by default): the hub ends at z = `axial_extent`, and a duct goes on behind it. Each entry is a distance
+  [m] behind that plane, growing; `rear_radius` is the casing radius there, for example of a diffuser, and the last point is the
+  new outlet. Needs also `shaft_radius` (between 0 and `r_hub`), `n_rear` (axial cells) and `n_shaft` (radial cells from the hub
+  radius to the shaft, at least `2 n_bl + 1`). Works with every `topology` and adds the wall patches `hub_end` and `shaft`, which
+  need a `[boundaries]` entry like `hub`. A casing steeper than 45 degrees is refused
 
 Patches: `inlet` (z = 0), `outlet`, `hub`, `shroud`, `blade`, and the cyclic rotational pair `seam_lo` / `seam_hi` (no boundary
 entry is needed for the pair). Cell zone: `rotor` (all cells).
