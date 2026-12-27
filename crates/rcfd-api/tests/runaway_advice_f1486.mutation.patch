@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test runaway_advice_f1486 m1_the_message_says_what_kept_omega_in_its_range
+diff --git a/crates/rcfd-api/src/turbulence_range.rs b/crates/rcfd-api/src/turbulence_range.rs
+index 472e8c8b4..71a7311cc 100644
+--- a/crates/rcfd-api/src/turbulence_range.rs
++++ b/crates/rcfd-api/src/turbulence_range.rs
+@@ -71,7 +71,7 @@ impl Runaway {
+                 "; turbulence.convection = \"{s}\" has no limiter: use \"tvd_van_leer\", or \"upwind\", the default (ADR 1415); \
+                  ADR 1614: \"upwind\" is no guarantee, omega of k_omega_sst ran away with it too"
+             ),
+-            None if self.wall_omega => "; ADR 1614: k_omega_sst with turbulence.wall_omega = \"automatic\" can do this with \
++            None if false && self.wall_omega => "; ADR 1614: k_omega_sst with turbulence.wall_omega = \"automatic\" can do this with \
+                  any turbulence.convection, from the cells at the wall; in a sliding ring with 4 cells across each side a quarter \
+                  of the time step, or wall_omega = \"low_re\", kept omega in its range"
+                 .to_string(),

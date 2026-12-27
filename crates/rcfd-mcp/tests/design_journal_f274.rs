@@ -208,7 +208,12 @@ fn items_of_main(name: &str, whole: bool) -> Vec<(String, String)> {
         ),
     ];
     for (i, (tool, args)) in calls.iter().enumerate() {
-        replies.push((format!("reply {i:02} {tool}"), ok(&m.call(tool, args.clone()))));
+        let mut v = ok(&m.call(tool, args.clone()));
+        // ADR 1610: members added after main was recorded; every other one is compared
+        for k in ["value_runs", "value_states"] {
+            v.as_object_mut().unwrap().remove(k);
+        }
+        replies.push((format!("reply {i:02} {tool}"), v));
     }
     drop(m);
     let n = Norm::new(&dir);

@@ -422,6 +422,11 @@ With the treatment before F-1322 it was `1.92e-3` and `4.45e-4`: 7 % and 4 % mor
 and reached 1e80 by step 32. Such a run now says so (F-1340, ADR 1415), and the check of a case warns of the scheme (`SV309`). The cause: the extrapolated face value of omega falls below zero beside the steep fall off the wall, the cell drops to the floor of 1e-10,
 and the cross-diffusion source, which is divided by omega, becomes 1e10 there. Until step 23 the sector and the annulus agreed; after it they did not. Use `upwind`, the default there, or `tvd_van_leer`, which stayed bounded for all 60 steps of the same run.
 
+**`upwind` is no guarantee** (F-1486, ADR 1614). On a coarse sliding ring and a 60 degree sector, with 4 cells across each side, `time_scheme = "bdf2"` and `wall_omega = "automatic"`, omega ran away with `upwind` too, to 7e7 and more within 5 to 11 steps, with `pimple`
+on both and with `piso` on the sector. It starts in a cell at the outer wall: k falls to its lower limit there, and the production of omega, which divides the production of the law of the wall by the eddy viscosity of that cell, then multiplies omega by up to 6 in every sweep.
+On that mesh implicit Euler, a quarter of the time step, or `wall_omega = "low_re"` kept omega in its range. `low_re` needs `y+` near 1. **A finer mesh did not help**: with 2 and 4 times the cells it ran away at the same time step, and at a time step made smaller in step with the cells.
+The run says so at the first step outside; look for `turbulence_runaway`.
+
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
 `motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,
