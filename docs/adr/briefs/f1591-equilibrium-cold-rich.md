@@ -17,6 +17,7 @@ The lead gave this work by message. The agent put it on record here, so that the
 
 ## Reading list
 
-- `crates/rcfd-reactor/src/equil.rs`, `mixfrac.rs`, `case.rs`, `toy.rs`
-- `docs/adr/0053-wave28b-chemistry-acceleration-combustion.md`, the addendum on the HP equilibrium
-- `docs/process/agent-rules.md`, `docs/process/tolerances.md`
+- crates/rcfd-reactor/src/equil.rs 10026
+- crates/rcfd-reactor/src/mixfrac.rs 21378
+- docs/process/agent-rules.md 16513
+- docs/process/tolerances.md 2978
