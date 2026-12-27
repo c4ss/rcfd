@@ -1,0 +1,101 @@
+# ADR 1612: F-1484 registration: a plane between a turning passage and a resting room changes the frame
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1484 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1484-frame-change-plane.md` ([the brief](briefs/f1484-frame-change-plane.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 10. Branch `f1484-frame-change-plane`, base 46b761a97. Scratch folder `E:/projects/cfd/w49i-work/f1484-scratch`.
+
+Size (agent): done; 0; 4; 0; 300000
+
+## The question
+
+A `rotating_frame` source solves its zone for the velocity seen by the rotor. Nothing joins such a zone to cells at rest. F-1483 needs that: the passage of a fan, turning, and the room behind it, at rest, in one mesh.
+
+## The trap, first
+
+The code gives the frame's forces to the cells of the zone, and to a face only if both its cells are in the zone (`face_mask` in `crates/rcfd-fv/src/sources.rs`). Convection, diffusion and gradients read the cell across the edge as it is. So where a zone ends inside the mesh, the relative velocity of one side should pass as the absolute velocity of the other. By reading only; one run shows whether it is so:
+
+**T1.** An empty 40 degree sector between two walls (radius 0.05 to 0.1 m, length 0.1 m, 16 x 10 x 20 cells), closed at both ends, laminar, `Omega r^2/nu` = 10 at the outer wall. The front half is the zone and turns with 20 rad/s. Every wall is at rest in the room: 0 in the back half, `-Omega x r` in the zone. **The right answer is air at rest everywhere.** 1000 iterations of `simplec` from rest, and the same case wholly in the room's frame and wholly in the zone as controls.
+
+- The trap is shown if the largest speed in the back half is above 5 % of `Omega r` at the outer wall and the program says nothing: no error and no warning when the case is built or checked. The two controls have to stay below 5 %.
+- Then a zone whose edge lies inside the mesh is refused or warned of in this pull request, and the message names the new key. Which of the two is fixed in an amendment, after the cases below are read.
+
+**Cases and tests with such a zone** (search of `cases`, `crates` and `docs` at the base for `rotating_frame` with a zone other than `all`): no shipped case. Tests: the project files of `crates/rcfd-mcp/tests/rotor_rules_f1033` (`a0`, `a1`, `a2`, `t1` to `t4`, zone `rotor`), the case `r06` of `crates/rcfd-mcp/tests/region_roles_f1117.rs` (zone `b`), and two graph checks in `crates/rcfd-mcp/tests/setup_graph_f1076.rs`. As far as read they check the set-up and run nothing. No existing test is edited here; one that would need a line goes to the lead.
+
+## Design
+
+**D1, the key.** `sources.<name>.frame_change = true` on a `rotating_frame` source. Absent or false: nothing is done, and it is then neither written nor part of the settings hash.
+
+**D2, the plane.** The faces between the zone and the rest are cut into two patches, `<name>_frame` on the zone's side and `<name>_room` on the other, that are coupled as a periodic pair without shift or turn. The seams of a passage are such pairs today: the pressure equation reads across them implicitly, the momentum equation with the values of the iteration before.
+
+**D3, the change of the velocity.** The boundary condition of the velocity on these two patches is that of a periodic pair, but the value of the cell across is first brought into the frame of the reader:
+
+- read from the zone: `u - Omega x (x_c - o)`
+- read from the room: `u + Omega x (x_c - o)`
+
+with `x_c` the centre of the cell that is read. All other quantities pass as they are: pressure, `k`, `omega`, `nuTilda`. Convection, diffusion, the gradients of the momentum equation and those of the turbulence models all read the velocity through this one condition, so nothing else in the solver is touched.
+
+**Why the centre of the cell that is read.** For a field that is linear in space, as air at rest is when seen from the zone, the condition then gives exactly what an ordinary inner face would. And with `upwind` as with the linear mean both sides use the same absolute velocity on the face, so what leaves one side enters the other.
+
+**D4, only planes across the axis.** Every cut face must stand across the axis: `|S . a| >= (1 - 1e-10) |S|`. There `(Omega x r) . S = 0`, so the volume flux is the same in both frames; the centrifugal and the Coriolis force have no part through the face either, so the interpolated flux needs no term. A cylinder has these properties only in the mean of its flat faces, so it is refused.
+
+**D5, what is refused by name** with the key: any algorithm but `simple` and `simplec`; the compressible solver; any turbulence model but none, `k_omega_sst` and `spalart_allmaras`; `solver.periodic_gradient_partner` and the like, which read the partner past the condition; a frame driven by a motion; energy, scalars, particles, more than one phase, solids, moving or sliding meshes, `mesh.adapt`; a zone that is not `cell_zone` or `box`; a zone without an edge; an edge that is not made of planes across the axis; two frames that touch. A restart is supported if X1 passes, and refused otherwise.
+
+## Why this one should converge, where that of ADR 0082 did not
+
+[ADR 0082](0082-wave36c-rotating-frame-angular-momentum-source.md), "Verdict on the fix", solved the **whole passage** for the absolute velocity. That brought a new force `-Omega x c` into every cell, taken from the iteration before and as large as the terms it balances, and a frame flux through seams and blades that had to close face by face. It converged on one mesh of three.
+
+Here the passage is solved as it is today, in the form that converges. The change on the plane is a **constant** for every face: it does not depend on the solution, so it cannot feed back into the iteration. For small errors the iteration is that of an ordinary periodic seam.
+
+**Stop early.** If in E2 or P1 the residual of the momentum equation is not below 1e-3 after 2000 iterations while the same case in one frame is, or if it diverges, no further run is made; the failure is reported and the item ends as partial.
+
+## Checks
+
+The sector of T1 has an exact solution of the full equations, laminar, between walls that turn and slide along the axis: `u_theta = a r + b/r`, `u_z = A ln r + B`, the pressure from the radial balance. All walls and ends carry it. The plane is in the middle. `Omega r` at the outer wall equals the largest axial speed, the Reynolds number on the gap is 20, `linear_upwind`; two meshes, 16 x 10 x 20 and 32 x 20 x 40.
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| T1 the trap | 5 % of `Omega r`, as above | acceptance: "wrong velocity across its edge"; two controls | 30 % | 6 | code verification |
+| C1 on the plane, for a made-up field that is linear in each half: face velocity and its normal gradient of both sides in one frame | equal within 1e-12 of `Omega r` | acceptance, "to rounding"; the condition is exact for it | 1e-15 | 1000 | code verification |
+| C2 for a random field: volume flux, axial momentum and absolute angular momentum carried over the plane, from both sides, with air going either way; `upwind` and linear mean | 1e-12 relative | acceptance, "to rounding" | 1e-14 | 100 | code verification |
+| E1 air at rest beside the turning half, closed (as T1, with the key): largest speed in the back half | at most 1 % of `Omega r` on the finer mesh, and at least 2.8 times smaller than on the coarser | the turning half errs by `d^2/8` of `Omega^2 r` in the radial balance, `d` the cell angle; second order less the usual half | 0.2 %; 4 | 5; 1.4 | code verification |
+| E2 a solid-body vortex with axial flow, towards the room and from it | speed error in the back half at most 1 % of `Omega r` on the finer mesh, 2.8 times smaller than on the coarser | acceptance, "unchanged"; second order | 0.3 %; 4 | 3; 1.4 | code verification |
+| E3 a free vortex, both ways | as E2 | as E2 | 0.4 %; 4 | 2.5; 1.4 | code verification |
+| E4 a vortex `a r + b/r` with air going to the room at the inner and back at the outer wall | as E2 | acceptance, backflow and swirl | 0.4 %; 4 | 2.5; 1.4 | code verification |
+| E5 E4 converged: mass and absolute angular momentum over the plane, both sides | 1e-10 relative at residuals of 1e-11 | acceptance; the residual | 1e-11 | 10 | code verification |
+| P1 a fan passage of about 15 000 cells with a duct behind the hub, turbulent: the plane behind the hub end, against the whole in the rotating frame; `simplec` and `simple`, SST | torque 1 %, static rise 1 % of `rho (Omega r)^2 / 2` | E1 of [ADR 1435](1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md) | 0.5 %; 0.7 % | 2; 1.4 | solution verification |
+| P2 as P1 with Spalart-Allmaras, `simplec` | the same limits, or the difference explained | as P1 | above 1 %: see below | | solution verification |
+| X1 P1 continued from its restart file against one piece | bit-identical | the rule of [run control](../run-control.md) for steady runs | equal | exact | code verification |
+| N1 every refusal of D5 and the trap's message | each at its key, by name | acceptance | all | exact | code verification |
+| B1 cases without the key | `baseline_hashes` passes untouched; schema golden differs by added entries only | rule 3 | equal | exact | unchanged default output |
+| D1 `docs_site` and the hosted checks of the pull request | pass | rule 7 | | | code verification |
+
+**What the two frames do not share.** In the zone `upwind` pushes air at rest around the axis, a known fault of the relative form (ADR 0082, H1), which is why the exact checks use a second-order scheme. E1 is not zero to rounding for the same kind of reason: the turning half is not exact on flat cells. C1 and C2 are what is exact, and they test the plane alone. P1 also compares two discretisations of the duct, so its limits are not limits on the plane.
+
+**Spalart-Allmaras** takes its production from the vorticity. In the rotating frame that is, as far as read, the relative one, which is `2 Omega` for air at rest. If so, the model answers differently on the two sides of the plane, and P2 will show it. That is a fault of the frame with this model and older than this item; it is reported and not repaired here.
+
+**Planned mutations**, Windows and Linux: MU1 the sign of `Omega x r` is turned on both sides, C1 and E1 must fail (committed); MU2 it is left out on the room's side, C1 and C2 must fail; MU3 the edge inside the mesh is not reported, N1 must fail; MU4 a cylinder is accepted, N1 must fail.
+
+## The hours
+
+| Step | Job hours |
+|---|---|
+| T1 with its build | 0.4 |
+| C1, C2, E1 to E5, N1 | 0.8 |
+| P1, P2, X1: about 9 runs of 2000 to 4000 iterations | 1.5 |
+| mutations, `baseline_hashes`, `docs_site`, two systems | 1.0 |
+| **together**, of 4 | **3.7** |
+
+If the hours run out, P2 falls first and `simple` in P1 second, and both are said to be missing. The checks of the pull request itself are not counted.
+
+## Decision
+
+- **Done**: T1 answered and its message in place, C1, C2, E1 to E5, P1, N1, B1 and D1 met, P2 met or explained, X1 met or restart refused, MU1 to MU4 caught.
+- **Partial** otherwise, with what is missing named.
+
+## Not covered
+
+Runs in time, sliding, a cylinder as interface, more than one frame, the averaging of the wakes. The room sees the wakes stand still. Whether passage and room then come to rest is the question of F-1483. **No validation.**
+
+## Open questions
+
+None.
