@@ -176,3 +176,23 @@ An exchange is not a time step: a swing here does not show that the air swings. 
 **What I expect**: 55 to 45 that both starts meet at one flow, with 5 to 20 % backflow and 14 to 19 Pa; else a swing. The two answers of ADR 1579 lie on opposite sides, which a relaxation of 1/3 damps only while the reaction is weaker than fivefold.
 
 **T3** ("about 21 Pa, up to 4 Pa lower") is turned round already by ADR 1579, whatever these runs give.
+
+## Addendum 2 (2026-12-27): job 2, the wall jet, the three rooms in time, the middle mesh
+
+Hosted run 52018515078, 3.6 job hours. "Change" is key on against key off; the limit is 0.33 Pa.
+
+| Run | Without the key | With the key | Change | Backflow, off and on | Largest residual | By the rule |
+|---|---|---|---|---|---|---|
+| `mean`, round 3 | 21.21 Pa | 21.18 Pa | -0.03 Pa | 0; 0 | 2e-11 | at rest, **not changed** |
+| `low`, round 3 | 21.75 Pa | 21.72 Pa | -0.03 Pa | 0; 0 | 1e-11 | at rest, **not changed** |
+| `high`, round 6 | 17.36 Pa | 17.25 Pa | -0.11 Pa | 4.1; 3.6 % | 8e-11 | at rest, **not changed** |
+| `M/old` | 15.88 Pa | 16.10 Pa | +0.22 Pa | 5.5; 5.3 % | 1.7e-6 | still in the rise (1e-4 Pa), residual above 1e-7; **not changed** |
+| `wall`, passage of round 1 | 15.26 Pa | 14.41 Pa | -0.85 Pa | 13.9; 15.6 % | 5e-8 | at rest, **changed** |
+| `wall`, room of round 1 | wall jet | **free jet**, 3.1 m/s forward | | | 3e-5 | the exchange ends |
+
+- **The wall jet**: the passage changes by 0.85 Pa, of which about 0.1 Pa can come from the pressure, which moved by a third of the 0.28 Pa that the old exchange had left. The room started from the wall jet, got the profile of that passage and, with the key, left the wall jet for the free jet. So there is no steady exchange in the wall jet to give a number for. Whether the key or the slightly changed profile makes the room leave was not separated. The runs in time of ADR 1465, which showed that the jet stays at the wall after a disturbance, are not touched.
+- **T2 is not known**: the 15.3 Pa is taken back, and with it "3.5 Pa lower than the free jet".
+- **T3**: `high` is not within 0.98 Pa of 21.0 Pa, so by this table T3 is not turned round here; ADR 1579, addendum 2, has turned it round for another reason.
+- **Expectation**: right for `mean` and `low`; wrong for `high` (19 to 20.5 Pa expected), `M` (17 to 20 Pa) and `wall` (up expected, it went down).
+
+So far the key changed the rise only where 12 % or more of the air flows back. That is what was seen in the ten passages of this record and of ADR 1579, not a rule.
