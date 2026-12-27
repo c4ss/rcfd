@@ -912,6 +912,19 @@ pub(crate) fn add_native(whole: &mut Value, nm: &NativeMesh) {
     whole["provided"] = provided_json(nm);
 }
 
+/// `offset` and `limit` of a paged answer.
+pub(crate) fn page_args(args: &Value) -> Result<(usize, usize), RpcError> {
+    let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let limit = match args.get("limit") {
+        None | Some(Value::Null) => DEFAULT_LIMIT,
+        Some(v) => match v.as_u64() {
+            Some(n) if (1..=MAX_LIMIT as u64).contains(&n) => n as usize,
+            _ => return Err(err(PARAMS, format!("limit: an integer from 1 to {MAX_LIMIT}"))),
+        },
+    };
+    Ok((offset, limit))
+}
+
 fn vec3_arg(args: &Value, key: &str, default: V3) -> Result<V3, RpcError> {
     match args.get(key) {
         None | Some(Value::Null) => Ok(default),
@@ -942,19 +955,16 @@ impl Workspace {
     /// `inspect_mesh` (ADR 0938 D6): the region inventory of a case's mesh or of a mesh under `meshes/`, paged.
     /// Reads only.
     pub fn inspect_mesh(&self, args: &Value) -> Result<Value, RpcError> {
+        // F-1571 (ADR 1675 D14): the shape of a closed surface in place of the inventory
+        if let Some(shape) = args.get("shape").filter(|v| !v.is_null()) {
+            return self.inspect_shape(args, shape);
+        }
         let case = args.get("case").and_then(Value::as_str);
         let path = args.get("path").and_then(Value::as_str);
         let axis = vec3_arg(args, "axis", [0.0, 0.0, 1.0])?;
         let origin = vec3_arg(args, "origin", [0.0; 3])?;
         let fr = Frame::new(axis, origin).ok_or_else(|| err(PARAMS, "axis: a non-zero vector"))?;
-        let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
-        let limit = match args.get("limit") {
-            None | Some(Value::Null) => DEFAULT_LIMIT,
-            Some(v) => match v.as_u64() {
-                Some(n) if (1..=MAX_LIMIT as u64).contains(&n) => n as usize,
-                _ => return Err(err(PARAMS, format!("limit: an integer from 1 to {MAX_LIMIT}"))),
-            },
-        };
+        let (offset, limit) = page_args(args)?;
         let Inspected {
             mesh,
             source,
@@ -1019,6 +1029,17 @@ impl Workspace {
         whole["regions"] = json!(list);
         whole["next_offset"] = json!(next);
         Ok(whole)
+    }
+
+    /// The flow mesh or the solid mesh of a case, as [`Workspace::inspect_mesh`] takes it.
+    pub(crate) fn case_meshes(&self, given: &str) -> Result<(Option<Mesh>, Option<SolidMesh>), RpcError> {
+        self.inspect_case(given).map(|i| (i.mesh, i.solid))
+    }
+
+    /// The flow mesh or the solid mesh of a mesh under `meshes/`, as [`Workspace::inspect_mesh`] takes it.
+    pub(crate) fn path_meshes(&self, given: &str) -> Result<(Option<Mesh>, Option<SolidMesh>), RpcError> {
+        self.inspect_path(given)
+            .map(|(m, _, _, native)| (m, native.and_then(|n| n.solid)))
     }
 
     fn inspect_case(&self, given: &str) -> Result<Inspected, RpcError> {
