@@ -122,5 +122,5 @@ Written before any check has run: the lead read the pull request and cancelled t
 | the same, 1000 K | 0.06877 W/m/K | 0.06536 | +5.2 % (+4.9 % with B as printed) |
 | Diffusion of H2O in N2, 300 K, 1 atm | 2.27e-5 m2/s | 2.54e-5, for water in **air** (Marrero and Mason, as given by Hudson and others) | -11 % |
 
-Signs and sizes are right. Nitrogen does not decide between the two forms of B. For water the reference is air: Marrero's thesis (NASA 19700033758) takes the equation of nitrogen for air at low temperature, because the direct data for nitrogen scatter too much.
+The equation for water in air was seen in a search result that quotes Hudson and others, not in their text. Signs and sizes are right. Nitrogen does not decide between the two forms of B. For water the reference is air: Marrero's thesis (NASA 19700033758) takes the equation of nitrogen for air at low temperature, because the direct data for nitrogen scatter too much.
 The 11 percent is not explained here.

@@ -2975,4 +2975,4 @@ Recorded 2026-12-27 for [ADR 1668](adr/1668-f1556-registration-flat-flame-with-f
 | Collision integral for diffusion | secondary | the same paper, as shown on a page by Binous and Bellagi |
 | Speed of the cubic front, `sqrt(rho D K/2)` | computed | derived in ADR 1668, C1 |
 | Nitrogen at 1 atm, 300 and 1000 K: viscosity 17.890 and 41.543 uPa s, conductivity 0.025969 and 0.065363 W/m/K | cited, compared in amendment 1 without a limit | NIST Chemistry WebBook, SRD 69, isobaric data of nitrogen |
-| Water in air, 1 atm: `1.87e-10 T^2.072` m2/s, 282 to 373 K | secondary, compared without a limit | Marrero and Mason, as given by Hudson and others, doi 10.1029/2006je002815 |
+| Water in air, 1 atm: `1.87e-10 T^2.072` m2/s, 282 to 373 K | secondary, compared without a limit | Marrero and Mason, as a search result quotes it from Hudson and others, doi 10.1029/2006je002815 |
