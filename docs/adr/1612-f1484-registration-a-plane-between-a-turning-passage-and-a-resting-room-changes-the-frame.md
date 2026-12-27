@@ -293,3 +293,9 @@ each with the relaxation 0.9 and 1.0 (as run) and 0.7 and 0.3 (the value of the 
 | anything else | stated as found, no decision |
 
 No limit is changed. The test is not changed before the lead has read the result.
+
+## Addendum 6 (2026-12-27): one existing test file edited, with the maintainer's approval
+
+`crates/rcfd-api/tests/motion_diagnostics_f1077.rs` has three frames that end inside the mesh: the seed "MO005 a frame" of `n1_each_new_code_fires_on_its_seed_which_runs`, which failed in the checks of pull request 1472, and two cases of `n2_the_clean_neighbours_give_no_mo_code`. The search of amendment 1 missed them.
+
+The maintainer approved the edit on 2026-12-27 (point 42 of the lead's list; patch with sha256 60d856d2647d6a90ea8897131278f90470f7b30edbb78a3d978dc108817a133a, applied unchanged). The three frames now cover a whole mesh of the same box. In the seed the axis stands at [2, 0, 0], outside that mesh, and the expected region is "whole" in place of "rotor". MO005 is still tested for a frame. No other expectation changes. This replaces "Existing tests edited: none" in addendum 4. The edit was compiled; it runs first in the checks of the pull request.
