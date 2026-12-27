@@ -99,3 +99,25 @@ P1 is read by its growth: if the time per cell at 500 000 is more than twice tha
 **Decision rule.** Part 1 is met if V1 to F1 hold; the item then is partial. A missed row becomes a `*_known_miss`.
 
 **Not covered.** Regions beside bare ones; more than one direction per point; the tools; friction; triangles of a poor wall surface (they are kept, not remeshed); a size field in the volume; equal bits between Windows and Linux for surfaces made with sine and cosine.
+
+## Amendment 1 (2026-12-27, after the first run, before the second): two faults of the design and one of a test
+
+Hosted run 52126241372, on the merge of a8708a0c3, on Windows; shards 1 to 3 were finished, shard 4 was not. Three tests failed. No limit is moved.
+
+| Test | Measured | Cause |
+|---|---|---|
+| `v_wedge`, V2 | a wall face at 88.8 degrees, limit 85; no inner face above 70; volume off 3e-15 | the design, D4 |
+| `h2_the_first_height_gives_way_last` | no layers at all | the design, D3 |
+| `f1_refused_with_the_cause` | refused as asked; the text names 'high' and the test wants 'sides' | the test |
+
+**D4, next to a stopped point.** D4 looked at the faces between the cells and forgot the face on the wall. A wall triangle with a corner without layers has a wedge above it, whose centre lies to the side of the middle of its base. With the height falling in a line to 0 the offset is a twelfth of the triangle's altitude `a` for one stopped corner and a sixth for two; the centre is `0.375 h` or `0.25 h` high. The wall face then has the angle `atan(0.22 a/h)` or `atan(0.67 a/h)`. Here `a` = 0.26 and `h` = 0.004 give 88.7 degrees. Every thin first cell fails so.
+
+*Changed:* over such a triangle all levels are **one cell**, as high as all layers together, so `h` becomes `H`. For the wedge the same formula gives 77 degrees. Two such cells share one face, and beside a full column the cell keeps one face for each layer. For two stopped corners 85 degrees hold where `a` is at most 17 `H`; a flatter one is refused by the check of the mesh, as before. Points, volumes and walls stay as they were.
+
+*What it costs:* **the wall cell in this one row of triangles is as high as all layers.** The first height and the count asked hold only over triangles without a stopped corner. `area_full` never counted this row, so the report shows its share. Row H3 therefore reads: the count asked over each wall face without a stopped corner, one cell over each other. That departs from the acceptance "next to a stopped point included" of that row, and the lead should know it.
+
+**D3, when a point stops.** Layers stopped below `H/64`. With 40 layers of growth 1.2, `H` is 734 mm for a first height of 0.1 mm, so `H/64` = 11.5 mm is more than the whole gap. The bound is a guard against useless layers and must not depend on a growth that gives way. *Changed:* they stop below `n h/64`, the height without growth, that is where the first cell would be thinner than a 64th of the one asked.
+
+**F1.** The message names the first region without layers, which is 'high'. The test expects that now.
+
+**Results of the first run otherwise:** the other tests of this file on shards 1 to 3 and the case of 100 000 cells passed. The gap (c) of `v_gap_c` had no layers in that run and tests something only from now on; its angles are not known.
