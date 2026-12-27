@@ -122,3 +122,39 @@ After closing, the two walls are ordinary walls of the new mesh, and no face joi
 - "Cells with bent faces" above is wrong. The volume that the mesh gives a cell is exactly the sum of the tetrahedra about its centre and its face centres. A uniform state therefore stays uniform with bent faces too. What is only near is the centre of such a cell, so a linear field is kept exactly with flat faces only.
 - The uniform pressure of the low-Mach mode keeps `P V` in a closed space. In an open one it is given and stays.
 - V2 is measured over the sum of the sizes of the cell totals, because the test fields have both signs.
+
+## Amendment 2 (2026-12-27, before the code of it and before any run)
+
+On the lead's message. **What changes:** two files of the same round wall need not have the same points on it. When a mesh is left, stretching has moved its points along the wall, and a new file never has them. With cells of 2 mm on a radius of 40 mm two such files differ by about 4e-4 of the volume, and the rule above refused that. V1 to V9 and their limits stay.
+
+**1. The allowed difference.** `1e-6` of the volume stays the default. A change may state more, `wall_difference` in the case (A2), up to `4e-3`. A round wall of `n` flat faces, each turned by `a = 2 pi/n` against the next, holds `sin(a)/a` of the circle and so lacks `a^2/6`. That is 4e-3 for 41 faces around. A coarser wall is refused.
+
+**2. Where it may lie.** The volume alone could hide a missing piece. So with an allowance the difference itself is cut out: from each old cell that is not fully covered the new cells are taken away, and the same the other way round. What is left is a set of convex pieces. Every corner and the centre of each piece must lie near an old wall face `f` and a new wall face `g`, both within
+
+    h_f + h_g,     h_f = max over its edges of (width of f from that edge) x (turn of the wall across the edge) / 3
+
+The depth of a chord is 1/8 of width times turn on a cylinder with even faces and up to 1/4 with uneven ones, 1/4 on a sphere of squares and 1/3 on one of equal triangles. A turn above 30 degrees is a corner, not a round wall, and counts as none; so a flat wall allows nothing. This test was taken instead of face size times angle alone, because a long face on a cylinder is flat along its length. If a corner fails, the change is refused with its place, its depth and the depth allowed. A difference as thin as the bound, along a round wall, cannot be told from a chord and passes. Rounding: a cell that lacks less than 1e-9 of its volume is not cut, and the bound has a slack of 1e-6 of the cell size.
+
+**3. What density and pressure do.** Handing out by `W_o` keeps the totals but is uneven. A cell of 1 mm at the wall that is filled to 99 percent would get 1 percent less density and pressure, about 1 kPa at 1 bar, next to one that gets more. That is noise of some 2 m/s (`dp/(rho c)`). So with an allowance the carried state is evened out after `W_o`:
+
+- Each new cell takes the mean over its filled part: the carried density over the carried density of a field that is 1 everywhere.
+- A new cell that nothing fills takes the state of a neighbour. An old cell that nothing covers gives nothing directly.
+- All densities are multiplied by `V_old/V_new`. What then lacks in a total, from states that are not uniform and from uncovered cells, is spread evenly over the volume. Every total is exact again.
+
+A uniform gas stays uniform. In a closed space pressure and density step by `V_old/V_new - 1` at constant temperature, 4e-4 or 40 Pa at 1 bar in the example. In low-Mach mode with a given pressure the pressure stays and the temperature takes the step. In the incompressible solver the velocity takes it, because momentum is what is kept, and the next step corrects it; its pressure is a mean and takes none. Each change reports `V_old/V_new - 1` and the measured step of the mean pressure. In `p V^gamma` a change leaves `(gamma - 1)` times the step, 1.6e-4 in the example.
+
+Without an allowance the formula above is used unchanged.
+
+**4. Checks added.**
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| V10a | A1 | round closed cylinder, 48 faces around against 56 turned by a third of a face: totals of eight fields | 1e-10 | acc. | 1e-14 | 1e4 | code verification |
+| V10b | A1 | the same, gas at rest with uniform pressure and uneven temperature, both modes: pressure step in every cell against `V_old/V_new - 1` (7.6e-4) | 1e-9 of the pressure | tol. closed form, exact for the discrete problem | 1e-13 | 1e4 | code verification |
+| V11 | A1 | a missing piece in one place, smaller than the allowance: inside, at the round wall, and as a layer on the flat end | refused, with a place and a depth | point 2 | refused | none | code verification |
+| V12 | A1 | an allowance above 4e-3; the pair of V10 without an allowance | refused | points 1 and 2 | refused | none | code verification |
+| N3 | A1 | planted fault: the place of the difference is not tested. V11 must fail | accepted | control of V11 | accepted | none | code verification |
+
+V8 is run with other wall points in each of its files: 48, 52, 56 and 60 faces around, turned against each other.
+
+**5. "Not covered"** changes: "Walls whose points differ between files" is now covered, up to 4e-3 of the volume, which is 41 faces around. Not covered: coarser round walls, a thin body with much wall and little volume that exceeds the 4e-3, and a missing layer along a round wall that is thinner than the bound of point 2.
