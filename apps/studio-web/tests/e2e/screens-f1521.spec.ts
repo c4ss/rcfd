@@ -268,6 +268,10 @@ test('K14: turn, zoom, pan, slider, play and pause, pin, and back to Claude', as
 
   await follow.click();
   await expect(follow).toHaveCount(0, { timeout: 15_000 });
+  // the button goes as the camera sets out; it has arrived when it is the engine's, to the last digit
+  const { eye, target } = (await windowOf('wing')).view!;
+  await expect.poll(() => wing.locator('.sc-frame').evaluate((e) => JSON.parse((e as HTMLElement).dataset['view']!)), { message: 'the camera of Claude', timeout: 15_000 }).toEqual({ eye, target });
+  await expect(wing.locator('.sc-frame')).toHaveAttribute('data-gliding', 'false');
 });
 
 test('K3: one closed by hand, the other stays as it is', async () => {

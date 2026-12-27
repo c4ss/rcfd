@@ -1,0 +1,16 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test study_defaults_f1428 a_study_of_an_earlier_version_is_not_continued_under_another_default
+diff --git a/crates/rcfd-api/src/study.rs b/crates/rcfd-api/src/study.rs
+index a8dfb7ba1..63b2c0c6b 100644
+--- a/crates/rcfd-api/src/study.rs
++++ b/crates/rcfd-api/src/study.rs
+@@ -510,10 +510,6 @@ pub fn fingerprint(case: &Case) -> String {
+     let mut j = case.tree.to_json();
+     if let Some(o) = j.as_object_mut() {
+         o.remove("study");
+-        o.insert(
+-            "numeric_defaults".into(),
+-            rcfd_project::records::NUMERIC_DEFAULTS.into(),
+-        );
+     }
+     let text = j.to_string();
+     let mut h: u64 = 0xcbf2_9ce4_8422_2325;

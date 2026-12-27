@@ -199,7 +199,7 @@ fn fnv(bytes: impl IntoIterator<Item = u8>) -> u64 {
 
 /// Content hash, text, fields: a build of the registration commit 684f1e909; hash and text again with ADR 1386, whose default they
 /// hold.
-const BASE: [u64; 3] = [0x24752be2b57f2086, 0x9528a01836261b1c, 0xdb244a6c0c48ecca];
+const BASE: [u64; 3] = [0x24752be2b57f2086, 0x562b51b8458f5e5a, 0xdb244a6c0c48ecca];
 
 /// B0: what the base gives for a case with `enabled = true` alone: content hash, FNV of the written TOML and of the bits of the
 /// fields after 16 steps. Printed by this function in a build of the registration commit.

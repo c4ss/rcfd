@@ -6,12 +6,12 @@ index c1a25d594..4f3cc8363 100644
 @@ -1219,9 +1219,8 @@ impl SimpleSolver {
              each_entry(&mut self.u.values, |c, u| u[k] = x[c]);
          }
-         if self.residual_norm == ResidualNorm::Balance {
+         if norm == ResidualNorm::Balance {
 -            res_u = (scaled_parts.iter())
 -                .map(|p| p.res_balance(balancing))
 -                .fold(0.0, nan_max);
 +            let num = scaled_parts.iter().map(|p| p.num).fold(0.0, nan_max);
 +            res_u = num / (balancing + 1e-30);
          }
-         if self.residual_norm == ResidualNorm::Scaled {
+         if norm == ResidualNorm::Scaled {
              let s_max = scaled_parts.iter().map(|p| p.scale).fold(0.0, nan_max);
