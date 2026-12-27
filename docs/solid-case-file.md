@@ -49,14 +49,17 @@ file together.
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
-| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`) |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`); or, beside `[random_vibration]`, `method` = `narrow-band` / `dirlik` with `stress`, `plane_normal`, `fatigue_strength`, `fatigue_exponent` and `table` ([below](#damage-rate-and-life-of-a-random-stress)) |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix) |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
+| `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
+
+`validate_case` warns (SD103, ADR 1597) of a material whose `sqrt(youngs_modulus / density)` is above 3e4 m/s, faster than sound in any solid: a density of 7.85 for steel is g/cm^3, not kg/m^3.
 
 ## Example
 
@@ -397,6 +400,46 @@ modes = 2
 
 This is the radial bar of ADR 0403; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.
 
+## Stress of a mode at a stated amplitude
+
+**This is not the stress of a real vibration.** A mode has no size and no sign of its own. `[mode_stress]` (F-1054,
+[ADR 1581](adr/1581-f1054-registration-stress-of-a-mode-at-a-stated-amplitude.md)) gives the stress and strain of a free
+vibration in one mode *if* it had the amplitude you state. The amplitude is your input. For the response to a load with
+damping use `[harmonic]`, `[random_vibration]` or `[fatigue]`.
+
+```toml
+[mode_stress]
+mode = 1                 # from 1; with [rotating] the track of the Campbell table
+speed = 200.0            # with [rotating] only: one of rotating.speeds, a plain number in rad/s
+displacement = "1 mm"    # the largest displacement on `set`, or instead: modal_coordinate = 0.01
+set = "xmax"
+```
+
+It goes with `[analysis] type = "modal"`, `[prestressed_modal]` and `[rotating]`, with or without `coriolis`. The run writes
+its other files as without the table, and `mode_stress.vtu` and the entry `mode_stress` of the report.
+
+- **Amplitude and sign.** The report gives the amplitude as stated, the modal coordinate that follows from it, and the node
+  and component taken as positive (the largest displacement component on the set). For a complex mode that component is
+  real, so phase 0 is the moment at which it peaks. The largest displacement of a node of a complex mode is the longest
+  half axis of its ellipse.
+- **`alternating_von_mises`** is the von Mises stress of the stress *amplitudes* alone. **`mean_von_mises`** is that of the
+  mean state alone: the static stress of the loads with `[prestressed_modal]`, the centrifugal stress at the speed with
+  `[rotating]` (also with `stress_stiffening = false`), and none (`null`) for a plain modal analysis. The two are reported
+  side by side. Do not add them: the von Mises stress of the sum is another number.
+- **Arrays of a real mode:** `displacement`, `strain` (engineering shear), `stress`, `principal_strain`, `principal_stress`
+  with their directions, `equivalent_strain`. **Of a complex mode:** `displacement_re` and `displacement_im`,
+  `stress_amplitude`, `stress_phase` (degrees), `strain_amplitude`, `strain_phase`, and the largest principal stress over the
+  cycle with its direction. Component `k` at time `t` is `amplitude cos(w t + phase)`. With a mean state also `mean_stress`.
+  Tensors are in the order xx, yy, zz, xy, yz, zx.
+- **`energy`** in the report compares the strain energy, with the parts of springs, pre-stress and speed, against
+  `w^2 a^2 / 2`. `relative_difference` rises with the ratio of the largest to the asked eigenvalue: small for a stocky part,
+  larger for a very slender one.
+- **Refused:** a sector, shells, every other analysis, a temperature field, a mode that grows or decays, a missing, zero or
+  second amplitude. The nodal stress at a clamped edge or a sharp corner grows with the mesh.
+
+A project run of a case with this table is refused; `rcfd solid` and `solid_run` run it. The table has a schema of its own
+(`mode_stress_schema`), outside the schema of the file.
+
 ## The nonlinear static analysis
 
 The table `[nonlinear]` (F-973, [ADR 0867](adr/0867-f973-registration-solid-case-nonlinear-static-analysis.md)) runs the
@@ -725,7 +768,8 @@ The tables of the second part of F-435 ([ADR 0872](adr/0872-f435-registration-so
 checked by `intermediate_schema()` beside `schema()`; a case without them runs as before, bit for bit. `[time_stepping]`,
 `[fatigue]`, `[random_vibration]` and `[rotating]` with `coriolis = true` are each one analysis per case: with another
 analysis table, `[analysis]`, `[reduction]` or `[superelements.<name>]` they are refused, and they are run by
-`run_solid_case_any` (`run_solid_case_file` refuses them and names that function).
+`run_solid_case_any` (`run_solid_case_file` refuses them and names that function). The one pair is `[fatigue]` with `method`
+beside `[random_vibration]`.
 
 **`[viscoelastic_materials.<name>]`** is a Prony series on an isotropic elastic base (F-410,
 [ADR 0485](adr/0485-f410-registration-linear-viscoelasticity-prony-series.md)): one term per entry of `shear_weights`,
@@ -817,7 +861,39 @@ components = ["x"]
 This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of the checks (`visco_relaxation_cube.toml`,
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
 `crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
-shift of the Prony material, counted and spectral fatigue, complex cross-spectra and a spectrum of its own per pattern.
+shift of the Prony material, counted fatigue, complex cross-spectra and a spectrum of its own per pattern.
+
+### Damage rate and life of a random stress
+
+`[fatigue]` with `method` (F-605, [ADR 1537](adr/1537-f605-registration-spectral-fatigue-in-the-solid-case-file.md)) computes the
+damage per second and the life at every integration point from the stress of `[random_vibration]`, which it needs in the same
+file with `stress = true`:
+
+```text
+[fatigue]
+method = "dirlik"
+stress = "normal"
+plane_normal = [0.0, 1.0, 1.0]
+fatigue_strength = "900 MPa"
+fatigue_exponent = -0.09
+```
+
+- `method`: `"narrow-band"`, every cycle an up-crossing with a Rayleigh amplitude, or `"dirlik"`, Dirlik's amplitude density
+  from the moments `m0`, `m1`, `m2`, `m4` of the stress, for a response of several modes.
+- `stress`: a component (`xx`, `yy`, `zz`, `xy`, `yz`, `zx`) or `normal`, the normal stress on the plane with the normal
+  `plane_normal` (any length). `von-mises` is refused: the equivalent stress is not Gaussian, and both methods hold for a
+  Gaussian stress only ([ADR 0516](adr/0516-f589-registration-first-and-fourth-spectral-moments-of-a-random-stress-component-for-broadband-fatigue.md)).
+- `fatigue_strength` and `fatigue_exponent`: `sigma_f` and `b` of the Basquin curve `sigma_a = sigma_f (2 N)^b` of your
+  material, both required. There is no default.
+- `table`: the CSV file, `fatigue.csv` without the key, one row per integration point with the columns
+  `point,x,y,z,rms,zero_crossing_rate,damage_rate,life` (m, Pa, Hz, 1/s, s) of the chosen stress. `life` is `1/damage_rate`; a
+  point where this stress is zero has the rate 0, the life `inf` and no zero-crossing rate.
+
+The report says under `fatigue` what the life rests on: `method`, `stress`, `plane_normal` at unit length, the `curve` as given and
+as `N = c S^-m`, the `assumptions`, the number of points, of points without stress, and `largest_damage`. The stress has a zero mean:
+there is no mean-stress correction and no endurance limit, so the keys of the two load cases above (`mean_loads`, `mean_stress`,
+`endurance`, `equivalent`, `design_life` and the others) are refused beside `method`. The plane is the one given; the file does not look for the
+worst one.
 
 ## Mass, centre of mass and inertia of element sets
 

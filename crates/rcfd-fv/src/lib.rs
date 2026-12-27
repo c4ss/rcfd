@@ -41,6 +41,7 @@ mod own_rau;
 pub mod pimple;
 mod plane_coupling;
 pub mod popbal;
+pub mod porous_edge;
 pub mod potential;
 pub mod pressure;
 pub mod pressure_interp;

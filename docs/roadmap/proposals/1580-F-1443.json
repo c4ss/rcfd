@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1580",
+  "item": "F-1443",
+  "base": "75a66eb9afa969caa45eeedb31422d66fe22999c",
+  "status": "done",
+  "note": "ADR 1580, 2026-12-26, done: a steady simplec run whose boundary sets the pressure is warned once when its pressure swings and grows, on any mesh, and the warning names solver.simplec_boundary_compensation = true. The box of 400 cells is warned at iteration 44 and breaks at 100, the room of the free-standing fan at 3008 and 4531. Silent with the key, and in 25 cases that come to rest (19 shipped, 6 channels). On steep faces the notice keeps its words and iteration. No result, default or hash changed.",
+  "follow_ups": []
+}

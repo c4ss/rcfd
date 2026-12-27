@@ -257,11 +257,19 @@ test('S1, E1 to E3: the mesh grid, a derived picture and a fixed range chosen in
     const now = async () => (await page.evaluate(panelsNow))!;
     for (const i of [0, 1]) {
       const before = (await now())[i]!;
-      // the shown view is the panel's first; a locator is found again at each action, so a swap between two is followed
-      const shownView = page.locator(`[data-canvas-panel="${i}"] > section.fv`).first();
-      await shownView.getByRole('button', { name: 'Mesh grid' }).click();
-      await shownView.getByRole('button', { name: 'Fixed colour range' }).click();
-      await shownView.locator(`.fv-derived-on[data-derived="${DERIVED[i]!.kind}"]`).click();
+      // each choice is made on the view shown at that moment, found and clicked in one task of the page: a locator's click
+      // waits for one element, which a swap puts out of sight about half of the time; see ADR 1545, failure A
+      const choose = (control: string) =>
+        page.evaluate(
+          (a) => {
+            const buttons = [...document.querySelector(`[data-canvas-panel="${a.i}"] > section.fv`)!.querySelectorAll<HTMLElement>('.fv-tools button')];
+            buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === a.control)!.click();
+          },
+          { i, control },
+        );
+      await choose('Mesh grid');
+      await choose('Fixed colour range');
+      await choose(i === 0 ? 'Vectors' : 'Streamlines');
       // just after: the shown view shows the three choices (its derived picture drawn for its snapshot)
       await page.waitForFunction(
         (a) => {

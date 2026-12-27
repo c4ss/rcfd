@@ -219,6 +219,9 @@ pub(crate) fn run(svc: &Service, args: &Value) -> Result<Value, RpcError> {
     if let Some(Part2Analysis::Coriolis { table, .. }) = &setup.time_random {
         names.push(("rotating.table", table));
     }
+    if let Some(m) = &setup.mode_stress {
+        names.push(("mode_stress.vtu", &m.vtu));
+    }
     for (key, name) in names.iter().filter(|(_, n)| !n.is_empty()) {
         in_sandbox(svc, key, &out.join(name))?;
     }

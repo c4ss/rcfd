@@ -149,3 +149,6 @@ had started still used the program. In run 51617712802 the same two patches pass
 `pr_check.py` now runs a patch's build or test again when cargo says that it cannot replace such a file: after 15, 30, 60, 120
 and 120 s. No program is stopped, and no other failure is repeated. If the file is still held after that, the patch counts as not
 caught, as before. The self-test is `scripts/test_pr_check_held_f1406.py`, its planted fault the patch beside it (no waiting).
+
+Addendum to amendment 5 (2026-12-25): in pull request 94 (run 51658853685) the waiting was needed and `cancel_headless_f1304` was caught,
+but the file was free only after the fourth of five waits. The last two waits are 240 s each now, 705 s in all.
