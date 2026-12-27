@@ -269,3 +269,25 @@ The two edited tests that are ignored (`r2` of F-1433 and `g2` of F-1322) were c
 **Deviation.** (4) The first form of the default changed the coarse case of laminar runs in one key, without effect on a result; amendment 4 takes that back.
 
 Decision by the rule: **done**, if the checks catch MP. The roadmap entries of addendum 2 stay.
+
+## Addendum 4 (2026-12-27): seven tests of F-1452, and results stored before the change
+
+**The checks of pull request 1443** (run 52064516511) failed in seven tests of `sliding_restart_f1452`, all with `k_omega_sst`: in `rcfd-api` `n1_every_old_level_counts`, `r1_r2_annulus_sst`, `r1_r2_sector_sst`, `r3_resting_walls`, `r3_the_options` and `r3_a_named_pair`, in `rcfd-cli` `r4_the_command_line_goes_on_with_a_sliding_run`. They came to main with F-1452 after the list of E6 was made. Nothing else failed in the 4197 tests of both parts.
+
+**Cause.** In these small sliding cases omega does run away (steps 3 to 11 with `bdf2`, 1.5e7 to 1.4e9), so the runs now end where the watch finds it. The tests ask whether a continued run has the bits of the uninterrupted one, over 55 steps; that needs a run that goes on. Why omega runs away there is the subject of F-1486.
+
+**The edit.** `stop_on_runaway = false` in the one constant `SST` of `crates/rcfd-api/tests/f1452/mod.rs`, which both test files use. Approved by the maintainer on 2026-12-27, 10:28 UTC (point 35), with `f1340-item123.patch` (point 28). No limit and no stored value changes.
+
+**Measured before the approval**, on a throwaway branch with this line: run 52080623009, ten test files on Windows, 0 failed, both files of F-1452 among them. The planted fault **MP** of amendment 4 is caught in the checks of the pull request: `e7_a_coarse_pre_solve_ignores_the_stop_where_it_can_act` fails with it.
+
+### Results stored before the change
+
+`NUMERIC_DEFAULTS` ([ADR 1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) D4) tells results made under other defaults apart, because the case text and the version string can be equal. This record had not looked at it. The change belongs to it: a run whose turbulence ran away ended before as `finished`, with numbers, and ends now as `diverged`. The text of a case leaves the key out at its default, so nothing but the counter tells the two apart, and a design study could take the old numbers for its own. A run that stayed in its range has the same bits under both.
+
+Pull request 1450 (F-1428) raises the counter from 1 to 2 for two other defaults. **That one raise covers this change as well, if 1450 reaches main first and no version is published between the two.** No run made before either change carries a 2, so none of them is adopted or used on. This pull request therefore names its default beside the constant and does not raise it.
+
+- **If this one landed first**, the counter would stay at 1 while a default changed, and old runs would pass for new ones. So it lands after 1450.
+- **What the one raise leaves open:** a run made by a build that has 1450 and not this change carries a 2 too. If its turbulence ran away, a later study can adopt it as finished; its record still says so in `turbulence_runaway`. This concerns only those who build main between the two merges.
+- **A raise to 3** would close that. It would change the checksums of `design_journal_f274.tsv` again and mark the stored runs of `quick-start`, made under 2, as older. Those values are approved for 2 only, so 3 would be a new question to the maintainer. I do not recommend it.
+
+Decision by the rule: **done**, as before. The roadmap entries of addendum 2 stay.
