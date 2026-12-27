@@ -193,6 +193,24 @@ impl SmoothingPlan {
         }
     }
 
+    /// Whether the point `q` takes its prescribed displacement.
+    pub(crate) fn is_prescribed(&self, q: usize) -> bool {
+        self.level[q] == 3
+    }
+
+    /// The plan in `kept` if it is for these, else a new one put there.
+    pub(crate) fn of<'a>(
+        kept: &'a mut Option<SmoothingPlan>,
+        geom: &FvGeometry,
+        classes: &[PatchClass],
+        method: SmoothingMethod,
+    ) -> &'a SmoothingPlan {
+        match kept.take() {
+            Some(plan) if plan.is_for(geom, classes, method) => kept.insert(plan),
+            _ => kept.insert(SmoothingPlan::new(geom, classes, method)),
+        }
+    }
+
     fn is_for(&self, geom: &FvGeometry, classes: &[PatchClass], method: SmoothingMethod) -> bool {
         Arc::ptr_eq(&self.mesh, &geom.mesh) && self.classes == classes && self.method == method
     }
@@ -294,10 +312,7 @@ fn smooth(
             PatchClass::Slip => d.set_bc(geom, &p.name, Box::new(Symmetry)).map_err(|e| e.to_string())?,
         }
     }
-    let plan = match kept.take() {
-        Some(plan) if plan.is_for(geom, classes, method) => kept.insert(plan),
-        _ => kept.insert(SmoothingPlan::new(geom, classes, method)),
-    };
+    let plan = SmoothingPlan::of(kept, geom, classes, method);
     // solve each active component (non-orthogonal passes re-using the least-squares gradient)
     let mut iterations = 0;
     for k in 0..3 {

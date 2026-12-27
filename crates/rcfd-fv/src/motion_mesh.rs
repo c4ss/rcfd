@@ -36,6 +36,8 @@ mod deforming;
 pub mod restart;
 pub(crate) use deforming::RotorState;
 pub use deforming::{DeformingRotorJoin, WallDisplacement};
+mod unit_solves;
+use unit_solves::UnitSolves;
 
 /// The force of the fluid on a motion's wall patches and its moment about the source's [`MotionSource::moment_point`].
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -1190,6 +1192,8 @@ pub struct MovingMesh {
     independent: bool,
     /// What the smoothing keeps between calls (F-1594, ADR 1679 D2).
     plan: Mutex<Option<SmoothingPlan>>,
+    /// The displacements of unit motions, with one solve for each in a run (F-1600, ADR 1685); `None` = a solve each step.
+    units: Option<Mutex<UnitSolves>>,
 }
 
 impl MovingMesh {
@@ -1227,6 +1231,7 @@ impl MovingMesh {
             pending_dpdn: None,
             independent: false,
             plan: Mutex::new(None),
+            units: None,
         }
     }
 
@@ -1234,6 +1239,19 @@ impl MovingMesh {
     /// 1353); off for a new technique. The flow step needs [`PimpleSettings::set_independent_of_numbering`] beside it.
     pub fn set_independent_of_numbering(&mut self, on: bool) {
         self.independent = on;
+    }
+
+    /// Solve the smoothing once for each direction of the motion and add the solutions up at every pose, instead of a solve at
+    /// every pose (F-1600, ADR 1685); off for a new technique. The points agree to the tolerance of the solve, those on the moving
+    /// walls to the bit. A body's map is refused.
+    pub fn set_one_solve_per_motion(&mut self, on: bool) {
+        self.units = on.then(Mutex::default);
+    }
+
+    /// How many unit motions have been solved since [`MovingMesh::set_one_solve_per_motion`].
+    pub fn unit_solves(&self) -> usize {
+        let units = self.units.as_ref();
+        units.map_or(0, |u| u.lock().unwrap_or_else(|e| e.into_inner()).solved())
     }
 
     /// The points of the mesh at `map`: the initial points mapped (rigid), or the initial points plus the smoothed
@@ -1251,20 +1269,22 @@ impl MovingMesh {
             }
             // F-1594 (ADR 1679 D2): what does not depend on the displacements is kept from the last call
             let mut plan = self.plan.lock().unwrap_or_else(|e| e.into_inner());
-            let (geom, classes) = (&self.geom0, &self.classes);
-            let sm = smooth_displacement_kept(
-                geom,
-                classes,
-                &presc,
-                self.method,
-                &self.control,
-                self.independent,
-                &mut plan,
-            )?;
-            p0.iter()
-                .zip(&sm.displacement)
-                .map(|(p, dd)| vec3::add(*p, *dd))
-                .collect()
+            let displacement = if let Some(units) = &self.units {
+                let mut units = units.lock().unwrap_or_else(|e| e.into_inner());
+                units.displacement(self, &[(&self.moving, map)], &presc, &mut plan)?
+            } else {
+                smooth_displacement_kept(
+                    &self.geom0,
+                    &self.classes,
+                    &presc,
+                    self.method,
+                    &self.control,
+                    self.independent,
+                    &mut plan,
+                )?
+                .displacement
+            };
+            p0.iter().zip(&displacement).map(|(p, dd)| vec3::add(*p, *dd)).collect()
         })
     }
 }
