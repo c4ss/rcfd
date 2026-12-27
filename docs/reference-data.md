@@ -2960,3 +2960,12 @@ Recorded 2026-12-26 for ADR 1571, read from the report, not from memory. `Cm = M
 | `Cm` at `s/a = 0.0690` (gap 0.625 in, radius 9.0625 in, tip clearance 1/16 in), `R` 1.75e6 to 8.4e6 | J. W. Daily, W. D. Ernst and V. V. Asbedian, MIT Hydrodynamics Laboratory Report No. 64 (April 1964), hdl.handle.net/1721.1/142983, Fig. 48, p. 86; rig pp. 21 and 22 and Table 3; read as 12 points in `docs/investigations/f1049-rotating-disc/fig48.csv`, reading error 0.4 % in `Cm` | 4.0 % above `0.0793 R^(-1/5)` in the mean, standard deviation 5.8 %, range -7.6 to +11.4 %; the text says 4.5 % (p. 51). At `R = 4.6e6`: **0.003836** |
 | The same relation, regime IV | the same report, p. 9 and Fig. 48, after J. W. Daily and R. E. Nece, J. Basic Eng. 82 (1960), 217 to 232, **not read** | `Cm = 0.0793 R^(-1/5)` at `s/a = 0.0690` |
 | Points at `s/a = 0.1241` | the same figure | not used: the text says 1 % above the relation, the figure gives 3.6 % |
+
+
+## F-1537 burnt gas in chemical equilibrium (ADR 1642, `crates/rcfd-engine/tests/burnt_equilibrium_f1537.rs`)
+
+| Value | Source | Status |
+|---|---|---|
+| Nine coefficients from 200 to 1000 K and from 1000 to 6000 K, and heats of formation, of Ar, CO, CO2, H, H2, H2O, N, NO, N2, O, OH, O2 | B. J. McBride, M. J. Zehe and S. Gordon, NASA/TP-2002-211556, pp. 55, 84, 85, 126, 130, 131, 152, 155, 156, 164, 165, 166, ntrs.nasa.gov/citations/20020085330 | read; taken from the text of the PDF by a script; each enthalpy at 298.15 K gives the printed heat of formation |
+| Composition, molar mass, heat capacity, isentropic exponent and enthalpy of the burnt gas of Example 3 (17 kg air per kg of 0.4 toluene and 0.6 octane) at 100, 10 and 1 bar and 2419.334, 2391.604, 2340.157 K | B. J. McBride and S. Gordon, NASA RP-1311, part II (1996), pp. 121 to 124, ntrs.nasa.gov/citations/19960044559 | read from the page images; calculated values of another program with older data, not measurements |
+| Heat of formation of OH in the 1996 data, about 2 kJ/mol above that of 2002 | - | inferred from the difference in the share of OH; not read |
