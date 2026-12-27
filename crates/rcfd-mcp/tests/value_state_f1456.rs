@@ -31,8 +31,21 @@ const SAY: [&str; 13] = [
     "seek",
 ];
 
+/// The tools that `value_state_study_f1479.rs` checks (ADR 1610).
+const STUDIES_AND_PAGE: [&str; 9] = [
+    "design_run_operating_map",
+    "design_run_study",
+    "design_evaluate",
+    "design_get_metrics",
+    "design_compare_variants",
+    "design_list_study",
+    "design_ledger_query",
+    "design_ledger_rerun_check",
+    "export_view",
+];
+
 /// The other tools, by the reason why they say nothing of a run's worth.
-const QUIET: [(&str, &[&str]); 5] = [
+const QUIET: [(&str, &[&str]); 4] = [
     (
         "carries no value of a run",
         &[
@@ -86,24 +99,15 @@ const QUIET: [(&str, &[&str]); 5] = [
         "a run that is no run of a project",
         &["read_status_stream", "solid_run"],
     ),
-    ("a picture written to a file", &["export_view"]),
     (
-        "an evaluation of a study",
+        "a study without a value of a run: its definition, what the caller said, a file, or the reduced-order model",
         &[
             "design_create_study",
             "design_create_variant",
-            "design_run_operating_map",
-            "design_run_study",
-            "design_evaluate",
             "design_record",
-            "design_get_metrics",
-            "design_compare_variants",
             "design_propose",
-            "design_list_study",
             "design_ledger_append",
-            "design_ledger_query",
             "design_ledger_export",
-            "design_ledger_rerun_check",
             "design_uq",
             "design_sobol",
         ],
@@ -114,6 +118,7 @@ const QUIET: [(&str, &[&str]); 5] = [
 fn unlisted(live: &BTreeSet<String>) -> Vec<String> {
     let known: BTreeSet<&str> = SAY
         .into_iter()
+        .chain(STUDIES_AND_PAGE)
         .chain(QUIET.iter().flat_map(|q| q.1.iter().copied()))
         .chain(project_golden::HIDDEN)
         .collect();
@@ -133,7 +138,7 @@ fn v5_a_tool_that_is_in_no_list_fails() {
         Vec::<String>::new(),
         "put each into SAY, with its answer checked below, or into QUIET with the reason"
     );
-    for t in SAY {
+    for t in SAY.into_iter().chain(STUDIES_AND_PAGE) {
         assert!(live.contains(t), "{t} is no tool");
     }
     live.insert("read_a_new_value".into());

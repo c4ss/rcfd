@@ -276,6 +276,12 @@ Every answer that carries a value of a run says what became of that run ([ADR 15
 row of `list_runs` and `compare_runs`; `value_states` by run id in `read_metrics`, `list_windows`, `sample_field` with `window`, `place_probe` and `seek`.
 The same record from the command line: `rcfd project run-state <dir> <run>`.
 
+The answers of the design tools that carry values of runs say it too ([ADR 1610](adr/1610-f1479-registration-evaluations-and-pages-say-what-became-of-their-runs.md)): `design_run_study`, `design_evaluate`,
+`design_get_metrics`, `design_compare_variants`, `design_list_study`, `design_run_operating_map`, `design_ledger_query` and `design_ledger_rerun_check`. `value_runs` has
+one row for each evaluation at a condition whose values the answer has: `index` or `point`, `condition`, `run`, `state`. `value_states` has the records by run id, for at most 5 runs. An
+evaluation that no run of the project is known for (made before 2026-12-27, in the server, or given to `design_record`) has `run` null and `not_known`. A page of
+`export_view` has a line under each panel for a run that did not meet its own rule, and the record in the panel's provenance.
+
 - `state`: `running`; `stopped_early` (cancelled, failed, a time or step limit); `own_rule_not_met` (at its iteration limit or by an interrupt
   condition); `own_rule_met` (its residual targets, a stop condition of the case, its end time, or a solid case solved); `ran_away`; `not_known`.
   **`own_rule_met` does not say that the value is right**: a run can stand still and be wrong.

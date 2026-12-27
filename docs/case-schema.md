@@ -81,6 +81,7 @@ Example cases (all run in seconds to a minute in a debug build):
 | `wall_epsilon_rows` | `penalty` | how the epsilon of the wall cells is imposed: `penalty` (a diagonal 1e8 times larger, every earlier result) or `exact` (the imposed value alone). `enhanced` needs `exact` to converge on a wall-resolved mesh (ADR 1481); k_epsilon only |
 | `roughness_height`, `roughness_constant` | 0, 0 | sand-grain roughness k_s (0: smooth) and constant C_s (0: Nikuradse value derived from `kappa`, `e_wall`); k_epsilon (standard or scalable) and k_omega_sst (`wall_omega = automatic`) |
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
+| `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step. Opt-in; not with `low_re` |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
 | `kappa`, `e_wall` | 0.41, 9.8 | log-law constants |
 | `convection` | `upwind` | scheme for k and epsilon transport |
@@ -170,8 +171,8 @@ between about 3 and 20, and `validate_case` of the assistant warns with a y+ est
 
 Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
 limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
-`turbulence.stop_on_runaway = true`, for every model with transport equations, ends such a run with exit code 6
-([what counts](run-control.md#a-run-whose-turbulence-quantities-ran-away-adr-1415), ADR 1425).
+Such a run ends at once with exit code 6, for every model with transport equations
+([what counts, and how to switch it off](run-control.md#a-run-whose-turbulence-quantities-ran-away-adr-1415)).
 
 Boundary values: `turbulence_spec = values` takes `k_value` and `omega_value`; the other inlet specifications derive
 `omega = epsilon/(beta* k)`.
@@ -1613,16 +1614,17 @@ non-finite at iteration 2767); use pseudo-time there. `false` keeps every earlie
 
 ### simplec with a body force against a wall (`solver.simplec_wall_compensation`, F-1419, ADR 1539)
 
-`solver.simplec_wall_compensation` (bool, default `false`; an error with a non-steady algorithm). Where a body force pushes against a wall, an inlet or another face of prescribed velocity (gravity on a floor, buoyancy under a ceiling, a momentum user
-function, the frame force of an `mrf` zone at a turning wall), `simplec` without the key gives the cells beside it only a part of the pressure that holds the force. They keep a false flow of about `(1 - r) f h^2 / (4 nu)`, `f` the force along the
+`solver.simplec_wall_compensation` (`auto` (default), `true` or `false`; `true` is an error with a non-steady algorithm; the default was `false` before). Where a body force pushes against a wall, an inlet or another face of prescribed velocity (gravity on a floor, buoyancy under a ceiling, a momentum user
+function, the frame force of an `mrf` zone at a turning wall), `simplec` with `false` gives the cells beside it only a part of the pressure that holds the force. They keep a false flow of about `(1 - r) f h^2 / (4 nu)`, `f` the force along the
 normal, `h` the cell size, `1 - r` about 0.5. A fluid at rest then never comes to rest, however long the run. On coarse cells (`f h^3 / nu^2` of 20) the false flow was several times larger.
 
-With `true` the wall pressure balances the whole force and the converged flow is that of `simple` with the same `alpha_u`. The key does nothing without a body force, with a force along the walls, with `simple`, or with a `rotating_frame`, `acceleration`,
+With `true` the wall pressure balances the whole force and the converged flow is that of `simple` with the same `alpha_u`; `false` gives the results of earlier versions bit for bit. `auto` is `true` except in a case with a face of fixed pressure and without
+`solver.simplec_boundary_compensation`: there `simplec` keeps a second false flow, and repairing the walls alone can bring a run that never settled to a false flow that is called converged (a box open at the top, 8 x 8 cells: 0.27 m/s where rest is right). SV313 then names both keys. The key does nothing without a body force, with a force along the walls, with `simple`, or with a `rotating_frame`, `acceleration`,
 `actuator_disk` or `lorentz` source, whose wall pressure the solver sets itself. Where the force varies across the wall cells, `simple` and this key keep a smaller error of their own; `solver.pressure_interpolation = "body_force_weighted"` beside the key
 removes it. Alone, that setting is no substitute. The key can take more iterations. With a residual target far below the default the momentum residual may stand although the flow has converged: in one rotating sector at 3e-7. There one velocity component
-is almost zero, and the default norm divides its rounding noise by its own size; without the key the false flow hides that. Set `solver.residual_norm = "scaled"` for such a target (ADR 1560).
+is almost zero, and the default norm divides its rounding noise by its own size; without the key the false flow hides that. The default `solver.residual_norm = "auto"` takes the norm `balance` where this key acts, which removes that stall.
 
-**When the flow is right but the run is never called converged: `solver.residual_norm = "balance"` (F-1428, ADR 1565).** The default norm `reference` divides the imbalance of each velocity component, and of the pressure equation, by the variation of
+**When the flow is right but the run is never called converged: `solver.residual_norm = "balance"` (F-1428, ADR 1565).** The default `auto` uses it by itself where `simplec_wall_compensation` acts, that is where a body force pushes on a wall, an inlet or another face of prescribed velocity in steady `simplec`; a written value always wins, `reference` too. The norm `reference` divides the imbalance of each velocity component, and of the pressure equation, by the variation of
 that component. Where a component, or the whole fluid, is at rest under a force, that is noise divided by noise, and the run goes on to `max_iterations`: a fluid heated from above, a closed box under gravity, gravity across a channel. `balance` is `reference`
 with one difference: an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, because rounding cannot resolve it. A slow component is still judged by its own size, so a slow flow beside a large
 force is not called converged too early, unless the force that drives it is itself less than about 1e-9 of the other one (at 1e-10 the velocity was 3 % off); then put the large force into the pressure instead. A layer heated from below that does not move satisfies the equations; no residual
@@ -1816,6 +1818,15 @@ Keys:
   0.95). There is no pressure relaxation.
 * `solver.pressure_rel_tol` and `solver.pressure_max_iter` control the Krylov solve (defaults 1e-3, 400).
 * `solver.pressure_abs_tol` controls the absolute residual floor.
+
+**A mesh one cell deep** (F-1482, [ADR 1608](adr/1608-f1482-registration-the-coupled-solver-on-a-mesh-one-cell-deep.md)). The linear
+solve stops when one norm over the momentum and the continuity equations has fallen by `pressure_rel_tol`. On one row of cells with a
+large viscosity the momentum equations alone can bring it down, and the mass balance stays unsolved: such a box diverged at the default
+1e-3. Set `solver.pressure_rel_tol = 1e-10` there. When three solves in a row have made the mass balance worse and more than a tenth of
+the flow is missing, the run gives one `warning` with `kind = "mass_balance_unsolved"` that says so (see
+[run-control.md](run-control.md)). The warning changes nothing in the run. A smaller error
+that does not grow this far gives none: with one side of such a box moving and `nu = 100` the flow ends 4e-3 of the wall speed from the
+solution, and the run does not say so.
 
 Wave 19A (ADR 0029) added open boundaries, body forces, the energy equation and solid zones.
 
@@ -2454,7 +2465,7 @@ and the initial epsilon / omega.
 Practical notes:
 
 * Dynamic-head conditions (total backflow, `total_pressure_inlet`, `vent`, `radial_equilibrium_outlet`) are lagged with a
-  fixed relaxation weight 0.5.
+  fixed relaxation weight 0.5. A `vent` of high `loss_coefficient` can therefore diverge with `simplec`; the warning SV318 says when.
 * A frictionless duct driven by two pressure ends does not start from rest with plain under-relaxation (the first iterations
   diverge); use `solver.pseudo_mode = "physical"` with a small `pseudo_dt`.
 * Walls that behave as symmetry planes need `solver.component_diagonal = "corrected"` (the default).
@@ -2473,7 +2484,7 @@ Not delivered:
 
 Convergence controls (ADR 0023):
 
-* `solver.residual_norm` = `reference` (default) | `backward` | `scaled` selects the normalisation of the monitored
+* `solver.residual_norm` = `auto` (default: `balance` where `simplec_wall_compensation` acts, else `reference`) | `reference` | `backward` | `scaled` | `balance` selects the normalisation of the monitored
   residuals. `scaled` divides by sum(|A||x| + |b|) (momentum) and by the larger of the pressure-equation scale and half the
   sum of the flux magnitudes (pressure), which stays meaningful for uniform or exactly zero components and does not amplify
   round-off. Use it when `reference` stalls on a converged field: at 1e-12, or far higher where one velocity component is
@@ -3035,9 +3046,15 @@ of a fixed `solver.dt`. The run starts and would stop there; the message names t
 **SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
 below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
 channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
+`upwind` is no guarantee either: with `bdf2` omega of `k_omega_sst` ran away in a sliding ring with it, from the cells at the wall ([dynamic-mesh.md](dynamic-mesh.md), F-1486).
 
 **SV312** (warning, `solver`, at `boundaries.<patch>.sponge_form`; ADR 1452) needs the case only: a `matched` sponge layer of the compressible solver on a patch that turns with `dynamic_mesh.rotation_angle_expression` (`deformation = "rigid"`, or `smoothing` with
 the patch in `moving_patches`). The matched layer keeps the normal it has at the start, so after a turn it is no longer matched. The fix sets `plain`. An angle that is a plain number gives no warning.
+
+**SV318** (warning, `solver`, at `boundaries.<patch>.loss_coefficient`; [ADR 1609](adr/1609-f1477-registration-why-a-strong-vent-fails-with-simplec.md)) needs the case only: a `vent` with `loss_coefficient` K above `3 / solver.alpha_u`
+(3.33 at the default) in a `simplec` case with `pseudo_mode = "off"`. Every face of a vent takes its pressure from the velocity of its own cell, lagged with the weight 0.5; above the limit neighbouring rows of cells can overshoot in
+turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
+`pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
 #### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
 

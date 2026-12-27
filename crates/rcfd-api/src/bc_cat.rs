@@ -101,6 +101,31 @@ pub fn any_active(case: &Case) -> bool {
         .any(|n| kind(case, n) != "none")
 }
 
+/// Largest `alpha_u K` for which the lagged law of a vent cannot drive neighbouring rows of cells apart under steady `simplec`
+/// (ADR 1609): one iteration multiplies a difference between rows by `1 - LAG_WEIGHT (1 + s K)` with `0 <= s <= alpha_u`.
+const VENT_GAIN: f64 = 3.0;
+
+/// The vents of a steady `simplec` case without pseudo-time whose loss coefficient is above the safe limit `VENT_GAIN / alpha_u`:
+/// patch, K and the limit (SV318, ADR 1609).
+pub fn strong_vents(case: &Case) -> Vec<(String, f64, f64)> {
+    if get_s(case, "solver.algorithm") != "simplec" || get_s(case, "solver.pseudo_mode") != "off" {
+        return Vec::new();
+    }
+    let limit = VENT_GAIN / get_f(case, "solver.alpha_u");
+    let names = case.tree.names("boundaries").unwrap_or_default();
+    let vents = names.iter().filter(|n| kind(case, n) == "vent");
+    vents
+        .map(|n| {
+            (
+                n.to_string(),
+                get_f(case, &format!("boundaries.{n}.loss_coefficient")),
+                limit,
+            )
+        })
+        .filter(|(_, k, _)| *k > limit)
+        .collect()
+}
+
 /// Turbulence role of a catalogue patch (`turbulence = auto`), `None` for `bc_kind = none` (ADR 0022 D6b).
 pub fn role(case: &Case, patch: &str) -> Option<Role> {
     let b = format!("boundaries.{patch}");

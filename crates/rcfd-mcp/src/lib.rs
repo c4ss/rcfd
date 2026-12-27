@@ -18,6 +18,7 @@ mod solid;
 use policy::{Access, Policy, ToolCall};
 use rcfd_api::requests::{self, Requests};
 use rcfd_api::service::{RpcError, Service};
+use rcfd_workspace::design::{JOURNALED, OF_RUNS};
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -1136,7 +1137,9 @@ impl McpServer {
                 }
                 // ADR 0189 S1, ADR 0200 S8: in project mode a study's candidates and a map's points are evaluated on the
                 // project's runner; ADR 0794: what the design tools store has its journal lines
-                if let Some(proj) = self.project.as_ref().filter(|_| rcfd_workspace::design::JOURNALED.contains(&method)) {
+                // ADR 1610: an answer with values of runs says what became of them
+                let of_project = [&JOURNALED[..], &OF_RUNS].concat().contains(&method);
+                if let Some(proj) = self.project.as_ref().filter(|_| of_project) {
                     return Ok(ok_result(proj.workspace().design_call(svc, method, &p)?));
                 }
                 Ok(ok_result(svc.call(method, &p)?))
