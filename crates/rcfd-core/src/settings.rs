@@ -91,6 +91,8 @@ pub struct Schema {
     /// As a field of an object: left out of [`SettingsTree::content_hash`] while its value equals its default, so that adding
     /// the field to a schema leaves the hash of all earlier data unchanged (ADR 0156 D6). Default `false`.
     pub hash_omit_default: bool,
+    /// See [`Schema::hash_default_as`].
+    pub hash_default_as: Option<Value>,
     /// As a field of an object: left out of the written text ([`SettingsTree::to_json`], [`SettingsTree::to_json_string`])
     /// while its value equals its default, so that adding the field leaves the written text of earlier data unchanged (F-126,
     /// ADR 1109 amendment 3). Default `false`.
@@ -105,6 +107,7 @@ impl Schema {
             optional: false,
             unit: None,
             hash_omit_default: false,
+            hash_default_as: None,
             write_omit_default: false,
         }
     }
@@ -182,6 +185,12 @@ impl Schema {
     /// to an existing schema, so that every earlier case keeps its hash.
     pub fn hash_omit_default(mut self) -> Self {
         self.hash_omit_default = true;
+        self
+    }
+    /// For a changed default: [`SettingsTree::content_hash`] takes the new default for `old` and `old` for the new default, so
+    /// that a case that holds the default keeps its hash and two different cases never get the same one.
+    pub fn hash_default_as(mut self, old: Value) -> Self {
+        self.hash_default_as = Some(old);
         self
     }
     /// Leave this field out of the written text while it holds its default value (F-126, ADR 1109 amendment 3).
@@ -444,6 +453,8 @@ pub fn coerce(schema: &Schema, value: &Value, path: &str) -> Result<Value> {
         Kind::Enum { allowed, .. } => match value.as_str() {
             Some(s) if allowed.iter().any(|a| a == s) => Ok(value.clone()),
             Some(s) => Err(invalid(path, format!("'{s}' is not one of {:?}", allowed))),
+            // a setting that was a boolean and got a third value: `true` in a case is still "true"
+            None if value.is_boolean() && allowed.contains(&value.to_string()) => Ok(json!(value.to_string())),
             None => Err(invalid(path, format!("expected one of {:?}", allowed))),
         },
         Kind::List(item) => {
@@ -578,10 +589,8 @@ impl SettingsTree {
     /// [`Schema::hash_omit_default`] are left out while they hold their default (ADR 0156 D6); with no such field in the schema
     /// the hashed text is the serialised data itself.
     pub fn content_hash(&self) -> u64 {
-        if !has_omitted(&self.schema, hash_flag) {
-            return fnv64(serde_json::to_string(&self.data).expect("serializable").as_bytes());
-        }
-        let pruned = omit_view(&self.schema, &self.data, hash_flag);
+        let mut pruned = omit_view(&self.schema, &self.data, hash_flag);
+        exchange_defaults(&self.schema, &mut pruned);
         fnv64(serde_json::to_string(&pruned).expect("serializable").as_bytes())
     }
 
@@ -776,6 +785,31 @@ fn defaults_at(s: &Schema, rest: &[&str], path: &str) -> Result<Value> {
 
 fn hash_flag(s: &Schema) -> bool {
     s.hash_omit_default
+}
+
+/// Exchanges the default and the old default of every field with [`Schema::hash_default_as`].
+fn exchange_defaults(s: &Schema, v: &mut Value) {
+    if let Some(old) = &s.hash_default_as {
+        let new = s.default_value();
+        if *v == new {
+            *v = old.clone();
+        } else if v == old {
+            *v = new;
+        }
+        return;
+    }
+    match (&s.kind, v) {
+        (Kind::Object(fields), Value::Object(m)) => {
+            for f in fields {
+                if let Some(x) = m.get_mut(&f.name) {
+                    exchange_defaults(&f.schema, x);
+                }
+            }
+        }
+        (Kind::Named(item), Value::Object(m)) => m.values_mut().for_each(|x| exchange_defaults(item, x)),
+        (Kind::List(item), Value::Array(a)) => a.iter_mut().for_each(|x| exchange_defaults(item, x)),
+        _ => {}
+    }
 }
 
 fn write_flag(s: &Schema) -> bool {
@@ -1034,6 +1068,38 @@ mod tests {
         bad = parsed;
         bad["extra"] = json!(1);
         assert!(SettingsTree::from_json(sample_schema(), &bad).is_err());
+    }
+
+    /// A changed default with `hash_default_as`: data that holds the default keeps its hash, the old default written out gets
+    /// another one, and no two values share a hash.
+    #[test]
+    fn a_changed_default_keeps_the_hash() {
+        let schema = |s: Schema| Schema::object().field("norm", s);
+        let names = ["auto", "reference", "scaled"];
+        let old = SettingsTree::new(schema(Schema::enumeration("reference", &names)));
+        let mut new = SettingsTree::new(schema(
+            Schema::enumeration("auto", &names).hash_default_as("reference".into()),
+        ));
+        assert_eq!(new.content_hash(), old.content_hash());
+        let mut seen = vec![new.content_hash()];
+        for name in &names[1..] {
+            new.set("norm", json!(name)).unwrap();
+            assert!(!seen.contains(&new.content_hash()), "{name}");
+            seen.push(new.content_hash());
+        }
+    }
+
+    /// An enumeration that names "true" and "false" takes the booleans of older data.
+    #[test]
+    fn a_boolean_is_accepted_where_its_name_is_allowed() {
+        let mut t = SettingsTree::new(
+            Schema::object()
+                .field("key", Schema::enumeration("auto", &["auto", "true", "false"]))
+                .field("other", Schema::enumeration("a", &["a", "b"])),
+        );
+        t.set("key", json!(false)).unwrap();
+        assert_eq!(t.get("key").unwrap(), json!("false"));
+        assert!(t.set("other", json!(true)).is_err());
     }
 
     /// ADR 0156 D6: a field added with `hash_omit_default` leaves the hash of data without it unchanged while it holds its

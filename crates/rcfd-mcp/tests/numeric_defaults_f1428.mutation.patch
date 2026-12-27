@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test numeric_defaults_f1428 a_study_takes_no_run_made_under_the_old_default
+diff --git a/crates/rcfd-project/src/records.rs b/crates/rcfd-project/src/records.rs
+index 0251e0a96..b166734a6 100644
+--- a/crates/rcfd-project/src/records.rs
++++ b/crates/rcfd-project/src/records.rs
+@@ -69,7 +69,7 @@ pub const UNKNOWN_SOLVER_VERSION: &str = "unknown";
+ /// not write such a key gives another result after each change, with the same text and possibly the same `rcfd <version>`.
+ /// 1: `solver.component_diagonal` from `averaged` to `corrected` (ADR 1386).
+ /// 2: `solver.simplec_wall_compensation` from `false` and `solver.residual_norm` from `reference` to `auto` (ADR 1565).
+-pub const NUMERIC_DEFAULTS: u64 = 2;
++pub const NUMERIC_DEFAULTS: u64 = 1;
+ 
+ /// Key of `settings` in `run.json` with the [`NUMERIC_DEFAULTS`] the run was made under; absent = 0.
+ const NUMERIC_DEFAULTS_KEY: &str = "numeric_defaults";

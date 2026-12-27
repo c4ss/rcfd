@@ -810,7 +810,7 @@ fn inventory() -> Vec<(String, Case)> {
     for alg in ["simple", "simplec", "piso"] {
         keep(
             format!("baseline_hashes inline heated {alg}"),
-            Case::parse_toml(&HEATED.replace("ALG", alg)),
+            Case::parse_toml(&HEATED.replace("\"ALG\"", &format!("\"{alg}\"\nsimplec_wall_compensation = false"))),
         );
     }
     for i in 1..=N_REG {
