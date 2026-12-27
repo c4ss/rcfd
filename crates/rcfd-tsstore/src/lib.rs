@@ -630,7 +630,7 @@ fn next_mesh(p: &[u8]) -> Result<Mesh> {
 }
 
 /// A hash of everything in a mesh but the places of its points: equal for a mesh that was only moved.
-fn joins(mesh: &Mesh) -> u64 {
+pub fn connectivity(mesh: &Mesh) -> u64 {
     let t = mesh.topology();
     let mut h = rcfd_core::hash::Fnv64::new();
     h.write_u64(t.points.len() as u64);
@@ -676,7 +676,7 @@ pub struct Writer {
     opts: WriteOptions,
     mesh: MeshPrefix,
     snaps: Vec<SnapInfo>,
-    /// In a moving store: [`joins`] of the mesh written last and the offset of its frame.
+    /// In a moving store: [`connectivity`] of the mesh written last and the offset of its frame.
     joins: Option<(u64, u64)>,
 }
 
@@ -689,7 +689,7 @@ impl Writer {
     /// As [`Writer::create`], for a run whose mesh moves: every snapshot says its mesh by [`SnapshotWriter::mesh`].
     pub fn create_moving(dir: &Path, mesh: &Mesh, opts: WriteOptions) -> Result<Self> {
         let mut w = Self::create_with_mesh_payload(dir, K_MOVE, Self::first_payload(mesh), opts)?;
-        w.joins = Some((joins(mesh), HEADER_LEN));
+        w.joins = Some((connectivity(mesh), HEADER_LEN));
         Ok(w)
     }
 
@@ -897,7 +897,7 @@ impl SnapshotWriter<'_> {
         if self.dir.mesh.is_some() || !self.dir.fields.is_empty() {
             return bad("the mesh of a snapshot is said once, before its fields");
         }
-        let now = joins(mesh);
+        let now = connectivity(mesh);
         let (at, points) = match self.w.joins {
             Some((j, at)) if j == now => {
                 let v: Vec<f64> = mesh.points().iter().flatten().copied().collect();
@@ -1096,6 +1096,8 @@ pub struct Reader {
     source: IndexSource,
     /// Why the footer was not used (empty with a footer index).
     footer_reason: String,
+    /// [`connectivity`] of the mesh frames read for [`Reader::same_connectivity`], by offset.
+    joined: BTreeMap<u64, u64>,
 }
 
 /// The `reason` of a scanned index: why the footer was not used, and where a damaged frame head stopped the scan.
@@ -1130,6 +1132,7 @@ impl Reader {
             snaps,
             source,
             footer_reason,
+            joined: BTreeMap::new(),
         })
     }
 
@@ -1207,11 +1210,7 @@ impl Reader {
         let Some(g) = self.dir(i)?.mesh else {
             return self.mesh();
         };
-        let mut mesh = if g.at == HEADER_LEN {
-            self.first_mesh()?
-        } else {
-            next_mesh(&payload_at(&mut self.file, g.at, self.len, K_NEXT, u64::MAX)?)?
-        };
+        let mut mesh = self.frame_mesh(g.at)?;
         if let Some(p) = &g.points {
             let mut v = Vec::with_capacity(p.n);
             for b in 0..p.blocks.len() {
@@ -1225,6 +1224,33 @@ impl Reader {
             return bad(format!("the mesh of snapshot {i} does not match its recorded hash"));
         }
         Ok(mesh)
+    }
+
+    /// Whether the cells, faces and points of snapshots `i` and `j` have the same numbers: the mesh was at most moved between
+    /// them. A continued run writes an unchanged mesh whole again, so two frames are compared.
+    pub fn same_connectivity(&mut self, i: usize, j: usize) -> Result<bool> {
+        let (Some(a), Some(b)) = (self.dir(i)?.mesh, self.dir(j)?.mesh) else {
+            return Ok(true);
+        };
+        Ok(a.at == b.at || self.joined_at(a.at)? == self.joined_at(b.at)?)
+    }
+
+    fn joined_at(&mut self, at: u64) -> Result<u64> {
+        if let Some(h) = self.joined.get(&at) {
+            return Ok(*h);
+        }
+        let h = connectivity(&self.frame_mesh(at)?);
+        self.joined.insert(at, h);
+        Ok(h)
+    }
+
+    /// The mesh of the frame at `at`, with the points written there.
+    fn frame_mesh(&mut self, at: u64) -> Result<Mesh> {
+        if at == HEADER_LEN {
+            self.first_mesh()
+        } else {
+            next_mesh(&payload_at(&mut self.file, at, self.len, K_NEXT, u64::MAX)?)
+        }
     }
 
     fn first_mesh(&mut self) -> Result<Mesh> {

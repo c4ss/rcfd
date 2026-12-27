@@ -30,8 +30,10 @@ pub(crate) struct Live {
     meshes: BTreeMap<String, (u64, Arc<Mesh>)>,
     /// By scene run and object: the snapshot and `draw`.
     drawn: BTreeMap<String, (usize, Value)>,
-    /// By run, field and cell.
-    series: BTreeMap<(String, String, usize), Series>,
+    /// By run, field, cell and the connectivity the cell's number belongs to (0 for a mesh at rest).
+    series: BTreeMap<(String, String, usize, u64), Series>,
+    /// By the mesh's hash: its connectivity.
+    joined: BTreeMap<u64, u64>,
 }
 
 /// `map` with `key`, emptied first when it has grown too long.
@@ -118,6 +120,18 @@ impl Workspace {
         let m = Arc::new(r.mesh_at(i).map_err(said)?);
         keep(&mut lock().meshes, 4, run.to_string(), (hash, m.clone()));
         Ok(m)
+    }
+
+    /// What the cell numbers of `run` at snapshot `i` belong to, for a mesh that moves (F-1581, ADR 1667 amendment 2).
+    fn joined(&self, r: &mut Reader, i: usize, m: &Mesh) -> Result<u64, String> {
+        let hash = r.mesh_hash_at(i).map_err(said)?;
+        let lock = || self.live.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(j) = lock().joined.get(&hash) {
+            return Ok(*j);
+        }
+        let j = rcfd_tsstore::connectivity(m);
+        keep(&mut lock().joined, KEPT, hash, j);
+        Ok(j)
     }
 
     /// The snapshot of `run` that is shown at `m` (F-1423): the clock's own, or the nearest in time or step; `None` when it has none.
@@ -227,19 +241,24 @@ impl Workspace {
         v
     }
 
-    /// Where a probe of a run whose mesh moves stands at snapshot `i`: its point and cell (F-1581, ADR 1667 D3). On a patch it
-    /// goes with its cell; elsewhere it stays at its point, in whatever cell is there then.
-    fn stands_at(&self, run: &str, r: &mut Reader, i: usize, p: &Value) -> Result<(V3, usize), String> {
+    /// Where a probe of a run whose mesh moves stands at snapshot `i`: its point and cell, and for a
+    /// probe on a patch the connectivity that the cell's number belongs to (F-1581, ADR 1667 D3 and amendment 2). On a patch
+    /// it goes with its cell; elsewhere it stays at its point, in whatever cell is there then.
+    fn stands_at(&self, run: &str, r: &mut Reader, i: usize, p: &Value) -> Result<(V3, usize, Option<u64>), String> {
         let m = self.stored_mesh(run, r, i)?;
         let Some(patch) = p["patch"].as_str() else {
             let q = point(p.get("point")).ok_or("has no point")?;
             let c = cell_at(&m, q).ok_or_else(|| format!("the mesh of {run} has left this point at the time shown"))?;
-            return Ok((q, c));
+            return Ok((q, c, None));
         };
         let c = p["cell"].as_u64().ok_or("has no cell")? as usize;
-        if p["cells"].as_u64().is_some_and(|n| n != m.n_cells() as u64) {
+        let placed = p["connectivity"].as_str().ok_or_else(|| {
+            format!("the mesh of {run} moves and the probe does not say in which mesh it was placed: place it again")
+        })?;
+        let joined = self.joined(r, i, &m)?;
+        if placed != format!("{joined:016x}") {
             return Err(format!(
-                "the mesh of {run} has another number of cells at the time shown than where the probe was placed"
+                "the cells of {run} are joined otherwise at the time shown than where the probe was placed, so its cell is not known there"
             ));
         }
         let was = point(p.get("point")).unwrap_or_default();
@@ -249,7 +268,7 @@ impl Workspace {
             .filter(|&f| m.owner()[f] == c)
             .min_by(|&a, &b| far(a).total_cmp(&far(b)))
             .ok_or("its cell is no longer at the patch")?;
-        Ok((m.face_centres()[f], c))
+        Ok((m.face_centres()[f], c, Some(joined)))
     }
 
     /// What a probe says at snapshot `i` of its run: `{run, unit, snapshot, snapshots, step, time, state, value}` and with
@@ -277,18 +296,20 @@ impl Workspace {
             let s = r.snapshots()[i];
             let mut v = json!({"run": id, "unit": unit, "snapshot": i, "snapshots": n, "step": s.step, "time": s.time,
                 "state": self.state_of(id), "value": value});
-            if let Some((q, c)) = moved {
+            if let Some((q, c, _)) = moved {
                 v["point"] = json!(q);
                 v["cell"] = json!(c);
             }
             if let Some((most, live)) = history {
-                if moved.is_some() && !p["patch"].is_string() {
-                    return Err(no_course(id));
-                }
+                let joined = match moved {
+                    None => None,
+                    Some((_, _, None)) => return Err(no_course(id)),
+                    Some((_, _, Some(joined))) => Some((i, joined)),
+                };
                 // of all there is, wherever the clock stands; live it ends where the clock is, also when the run has stored
                 // one more since the clock was read
                 let last = if live { i } else { n - 1 };
-                v["history"] = self.history(id, &mut r, last, field, cell, most)?;
+                v["history"] = self.history(id, &mut r, last, field, (cell, joined), most)?;
             }
             Ok(v)
         };
@@ -304,17 +325,18 @@ impl Workspace {
     }
 
     /// The value of `cell` at each snapshot up to `last`: `{x: "time" or "step", step, time, value, of}`, at most `most`,
-    /// then the first, the last and every bucket's least and greatest.
+    /// then the first, the last and every bucket's least and greatest. For a mesh that moves, `cell` has a snapshot with its
+    /// connectivity: a course over another one is refused.
     fn history(
         &self,
         run: &str,
         r: &mut Reader,
         last: usize,
         field: &str,
-        cell: usize,
+        (cell, joined): (usize, Option<(usize, u64)>),
         most: usize,
     ) -> Result<Value, String> {
-        let key = (run.to_string(), field.to_string(), cell);
+        let key = (run.to_string(), field.to_string(), cell, joined.map_or(0, |j| j.1));
         let hash = r.mesh_hash();
         let lock = || self.live.lock().unwrap_or_else(|e| e.into_inner());
         let steps: Vec<u64> = r.snapshots().iter().map(|s| s.step).collect();
@@ -327,6 +349,13 @@ impl Workspace {
         };
         let had = all.len();
         for (i, step) in steps.iter().enumerate().take(last + 1).skip(had) {
+            if let Some((own, _)) = joined {
+                if !r.same_connectivity(own, i).map_err(said)? {
+                    return Err(format!(
+                        "the cells of {run} are joined otherwise at step {step}, so a cell number means another cell there and the probe has no course over time"
+                    ));
+                }
+            }
             all.push((*step, cell_values(r, i, field, &[cell])?[0]));
         }
         if all.len() > had {
@@ -513,7 +542,9 @@ impl Workspace {
                 v["nearest"] = json!(nearest_inside(&st.mesh, *p).map(|n| n.0));
             }
             if let (Some(c), Some(most)) = (c, most) {
-                v["history"] = self.history(id, &mut st.reader, i, &field, *c, most).map_err(read)?;
+                v["history"] = self
+                    .history(id, &mut st.reader, i, &field, (*c, None), most)
+                    .map_err(read)?;
             }
             samples.push(v);
         }
@@ -539,8 +570,8 @@ impl Workspace {
         }
     }
 
-    /// Where probe `name`, asked as `p`, stands in the scene of `scene_run`: `point` and `cell`, and `cells`, the mesh's
-    /// number of cells, when the mesh moves; or an issue.
+    /// Where probe `name`, asked as `p`, stands in the scene of `scene_run`: `point` and `cell`, and when the mesh moves
+    /// `connectivity`, what the cell's number belongs to; or an issue.
     fn stand(
         &self,
         scene_run: Option<&Value>,
@@ -635,7 +666,8 @@ impl Workspace {
         let (q, c) = place.filter(|_| out.len() == before)?;
         let mut v = Map::from_iter([("point".to_string(), json!(q)), ("cell".to_string(), json!(c))]);
         if st.reader.moves() {
-            v.insert("cells".into(), json!(st.mesh.n_cells()));
+            let joined = rcfd_tsstore::connectivity(&st.mesh);
+            v.insert("connectivity".into(), json!(format!("{joined:016x}")));
         }
         Some(v)
     }
@@ -657,7 +689,7 @@ impl Workspace {
             match self.stand(run.as_ref(), &n, &p, &mut out) {
                 Some(place) => {
                     if let Some(p) = probes[&n].as_object_mut() {
-                        p.remove("cells");
+                        p.remove("connectivity");
                         p.extend(place);
                     }
                 }
@@ -854,7 +886,7 @@ impl Workspace {
                     return Err(refused(&out));
                 };
                 let c = place["cell"].as_u64().unwrap_or(0) as usize;
-                p.remove("cells");
+                p.remove("connectivity");
                 p.extend(place);
                 let run = p.get("run").cloned().or(scene_run).unwrap_or(Value::Null);
                 if is(&p, "monitor") {
