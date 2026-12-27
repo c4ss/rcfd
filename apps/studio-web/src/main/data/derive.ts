@@ -43,6 +43,9 @@ export function deriveFlags(snapshot: number, a: DeriveArgs): string[] {
   if (a.rake) f.push('--rake', [...a.rake.p0, ...a.rake.p1, a.rake.n].map(String).join(','));
   if (a.direction) f.push('--direction', a.direction);
   if (a.maxSteps !== undefined) f.push('--max-steps', String(a.maxSteps));
+  if (a.whole) f.push('--whole');
+  if (a.edges) f.push('--edges');
+  if (a.patch !== undefined) f.push('--patch', a.patch);
   return f;
 }
 

@@ -377,6 +377,15 @@ high] and `opacity`? (above 0 to 1), with by `show`: `surface` {`patch`?}, `cut`
 error is 1003 with `data.errors` [{`key`, `reason`, `possible`?}]: `possible` is the list, or the interval {`above`,
 `below`}, of what would be taken.
 
+A scene with `mesh` in place of `run` ([ADR 1681](adr/1681-f1596-registration-a-window-shows-a-mesh-and-its-making.md),
+F-1596) shows a mesh file `meshes/<name>` or the mesh of a case, also one that is not there yet. Its objects are `surface`
+and `cut` (whole cells), coloured by `patch` (surface only), `non_orthogonality`, `skewness` or `aspect_ratio`; `iso`,
+`streamlines` and probes are refused. `edges` (true for a mesh, false for a run when it is not given; also on the surface
+and the cut of a run) draws the sides of the cells. `list_windows` then has `mesh` {`of`, `showing` (`waiting`, `surface`,
+`mesh` or `run`), `says`, `stages`?, `making`?, `run`?}, and `view` is `{}` until the first picture. The window goes on with
+the first stored snapshot of a later run on that mesh; `follow: false` keeps the mesh. How a script outside rcfd reports its
+stages is in [Mesh import](mesh-import.md).
+
 A probe is kept beside the scene, in `probes` of the window's file, without its value; a window opened by `curve` has
 `curve: {of}` and shows the values over time of all probes of that window. `list_windows` gives `draw` and the values of
 the newest snapshot of each run, so they go on while a run computes; an object that cannot be made from it keeps the last

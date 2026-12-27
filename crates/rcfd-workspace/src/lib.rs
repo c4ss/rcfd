@@ -48,6 +48,7 @@ pub mod import_report;
 mod init;
 pub mod inventory;
 pub mod journal;
+pub mod making;
 pub mod meshes;
 pub mod person;
 pub mod plan;
@@ -209,6 +210,8 @@ pub struct Workspace {
     studio: Option<PathBuf>,
     /// Whether what is read at a place is kept for the windows (F-1597, ADR 1682 D2).
     traces: bool,
+    /// The server only reads the project: no picture of a mesh is made or removed (F-1596, ADR 1681 R1).
+    read_only: bool,
 }
 
 impl std::fmt::Debug for Workspace {
@@ -235,7 +238,14 @@ impl Workspace {
             max_cells: usize::MAX,
             studio: std::env::current_exe().ok().and_then(|p| studio::beside(&p)),
             traces: true,
+            read_only: false,
         })
+    }
+
+    /// Only read the project: what a window needs and is not there is said, not made (ADR 1681 R1).
+    pub fn with_read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
     }
 
     /// Start runs with the runner executable `exe` instead.

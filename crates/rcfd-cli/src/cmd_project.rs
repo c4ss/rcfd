@@ -17,6 +17,9 @@
 //!
 //! `rcfd project migrate-case <dir> <case> [--name <name>] [--reason <text>]` (ADR 1555 D1, F-1102): the CLI twin of
 //! `migrate_case`.
+//!
+//! `rcfd project mesh-making <dir> <mesh> ...` (ADR 1681 amendment 1, F-1596): how a script outside rcfd tells the windows
+//! what it is doing with a mesh. It is no tool.
 
 use crate::{usage_error, FAIL, OK};
 use std::path::Path;
@@ -34,8 +37,9 @@ pub(crate) fn cmd_project(args: &[String]) -> u8 {
         Some(c @ ("budget" | "requests" | "release" | "refuse" | "estimate")) => cmd_person(c, &args[1..]),
         Some("run-state") => cmd_run_state(&args[1..]),
         Some("migrate-case") => cmd_migrate(&args[1..]),
+        Some("mesh-making") => cmd_mesh_making(&args[1..]),
         Some(other) => usage_error(&format!(
-            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample|migrate-case|run-state; see rcfd --help)"
+            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample|migrate-case|mesh-making|run-state; see rcfd --help)"
         )),
         None => usage_error("project needs a command: project init <dir> [--name <name>], project hash <path>"),
     }
@@ -64,6 +68,61 @@ fn cmd_run_state(args: &[String]) -> u8 {
                 "{}",
                 serde_json::json!({"code": e.code, "message": e.message, "data": e.data})
             );
+            FAIL
+        }
+    }
+}
+
+const MAKING_USAGE: &str = "project mesh-making <dir> <mesh> --stage <surface|inside|layers|quality> --state <now|done|failed|not-made> [--surface <file.stl>] [--triangles <n>] [--cells <n>] [--points <n>] [--tool <text>] [--pid <n>] [--reason <text>]; project mesh-making <dir> <mesh> --end <done|failed> [--reason <text>]";
+
+/// `project mesh-making`: the record of the making as one JSON line, exit 0. What the workspace refuses is exit 1 with
+/// `{code, message, data}` on stderr, also a wrong value, so that a script can go on; a call of another form is exit 2.
+fn cmd_mesh_making(args: &[String]) -> u8 {
+    use serde_json::{json, Map};
+    const TEXTS: [&str; 6] = ["stage", "state", "end", "surface", "tool", "reason"];
+    const NUMBERS: [&str; 4] = ["triangles", "cells", "points", "pid"];
+    let mut pos: Vec<&str> = Vec::new();
+    let mut a = Map::new();
+    let mut it = args.iter();
+    while let Some(x) = it.next() {
+        let Some(key) = x.strip_prefix("--") else {
+            pos.push(x);
+            continue;
+        };
+        if !TEXTS.contains(&key) && !NUMBERS.contains(&key) {
+            return usage_error(&format!("unknown option '{x}' ({MAKING_USAGE})"));
+        }
+        let Some(v) = it.next() else {
+            return usage_error(&format!("{x} needs a value"));
+        };
+        let value = match v.parse::<u64>() {
+            Ok(n) if NUMBERS.contains(&key) => json!(n),
+            _ => json!(v),
+        };
+        if a.insert(key.to_string(), value).is_some() {
+            return usage_error(&format!("{x} given twice"));
+        }
+    }
+    let [dir, mesh] = pos[..] else {
+        return usage_error(&format!(
+            "project mesh-making takes a folder and the name of the mesh ({MAKING_USAGE})"
+        ));
+    };
+    a.insert("mesh".into(), json!(mesh));
+    let ws = match rcfd_workspace::Workspace::open(Path::new(dir)) {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return FAIL;
+        }
+    };
+    match ws.mesh_making(&a.into()) {
+        Ok(v) => {
+            println!("{v}");
+            OK
+        }
+        Err(e) => {
+            eprintln!("{}", json!({"code": e.code, "message": e.message, "data": e.data}));
             FAIL
         }
     }

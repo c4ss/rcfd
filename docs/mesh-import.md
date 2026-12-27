@@ -232,6 +232,50 @@ reads the sidecar, so a mesh without one behaves as before. A sidecar is written
 not listed by `list_meshes`. The decisions and checks are in
 [ADR 0990](adr/0990-f1024-registration-import-mesh-length-unit-sidecar-and-warnings.md).
 
+## Watching a mesh being made (F-1596)
+
+A window of the Studio can show a mesh: `open_window` with a scene that has `mesh` in place of `run`, `meshes/<name>` or a
+case, also before that mesh is there. `import_mesh` and `build_mesh` then say their stages in it by themselves. A script
+outside rcfd says them with `rcfd project mesh-making <dir> <mesh>`, where `<mesh>` is the name the mesh will have in
+`meshes/`, with its extension:
+
+```python
+import os, subprocess, gmsh
+
+PROJECT = "C:/work/duct"   # the project folder
+
+def say(*what):
+    # a refusal is exit code 1 and changes nothing: the script goes on
+    subprocess.run(["rcfd", "project", "mesh-making", PROJECT, "duct.msh", *what, "--pid", str(os.getpid())])
+
+say("--stage", "surface", "--state", "now", "--tool", "gmsh")
+gmsh.option.setNumber("Mesh.StlOneSolidPerSurface", 2)   # one solid for each physical surface
+gmsh.model.mesh.generate(2)
+os.makedirs(os.path.join(PROJECT, "imports"), exist_ok=True)
+gmsh.write(os.path.join(PROJECT, "imports", "duct.stl"))
+say("--stage", "surface", "--state", "done", "--surface", "imports/duct.stl")
+say("--stage", "inside", "--state", "now")
+gmsh.model.mesh.generate(3)
+gmsh.write(os.path.join(PROJECT, "imports", "duct.msh"))
+say("--end", "done")
+```
+
+- The stages are `surface`, `inside`, `layers` and `quality`, the states `now`, `done`, `failed` and `not-made`.
+  `--triangles`, `--cells` and `--points` give numbers, `--reason` says why something failed.
+- `--surface` is an STL file inside the project, given as a path from the project folder: at most 128 MiB, 2 000 000
+  triangles and 256 solids. Its solids are the regions. The window shows it with its edges while the inside is filled; a
+  picture of a half-filled inside does not exist, and the window says so.
+- `--pid` is the number the operating system gives the script (in Git Bash that is not `$$`). With it, a script that dies
+  is shown as "ended without a result". Without it the window only says when the last word came.
+- `import_mesh` on the finished file goes on with the same record. The same window then shows the mesh, and after that the
+  first run on it that has stored a snapshot; `"follow": false` in the scene keeps the mesh.
+
+What a script gives is not trusted: names, sizes and paths are checked, and nothing is written outside `.rcfd/making` and
+`.rcfd/scenes` ([ADR 1681](adr/1681-f1596-registration-a-window-shows-a-mesh-and-its-making.md)). The pictures in
+`.rcfd/scenes` are made by a server that may write, after each of its writing calls and when it lists the windows; the
+oldest of no window are removed. A server started with `--read-only`, as the Studio's own is, shows what is there and says
+when a picture is missing.
+
 ## Where to go next
 
 - [Mesh quality](mesh-quality.md): the quality report that the mesh check prints for an imported mesh.

@@ -443,6 +443,26 @@ interface OfProject {
 
 const NO_BUDGET_UNIT = 'runner_config names no unit of its keys';
 
+/** F-1596: a tick of the legend of a mesh's measure in a window: of the mesh, so of no run. */
+export function meshTick(o: OfProject & { mesh: string; quantity: string; shown: string; value: number; index: number; ticks: number; lo: number; hi: number; unit: string; asked: boolean }): ProjectNumberSource {
+  return {
+    quantity: `legend of ${o.quantity}`,
+    shown: o.shown,
+    exact: String(o.value),
+    unit: o.unit === '' ? { kind: 'none', why: 'the measure is a ratio' } : { kind: 'engine', unit: o.unit, from: 'the engine’s unit of this measure' },
+    folder: o.folder,
+    file: `.rcfd/scenes/${o.mesh}/store.rts`,
+    readBy: 'list_windows (rcfd-mcp), the window’s draw',
+    readAt: null,
+    engine: o.engine,
+    more: [
+      ['Tick', `${o.index + 1} of ${o.ticks}: ${o.index === 0 ? 'the bottom' : o.index === o.ticks - 1 ? 'the top' : 'an even division'} of the range`],
+      ['Range', `${o.lo} to ${o.hi}, ${o.asked ? 'given in the scene' : 'the least and the greatest of the object’s values, found by the engine'}`],
+      ['Rounded', 'by the Studio, to 5 significant figures'],
+    ],
+  };
+}
+
 /** A budget of the runner as the budgets file sets it, or as typed and not written. */
 export function budgetValue(o: OfProject & { key: string; path: string; hash: string | null; exists: boolean; inFile: number | undefined; typed: number }): ProjectNumberSource {
   const empty = Number.isNaN(o.typed);

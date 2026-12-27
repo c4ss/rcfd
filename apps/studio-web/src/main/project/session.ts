@@ -48,7 +48,7 @@ import type { ProjectServerLike } from './server.js';
 import type { Grip } from '../../shared/grip.js';
 import type { RunSite } from '../../shared/sites.js';
 import type { StageState } from '../../shared/stage.js';
-import { shownRuns, WINDOW_ENTRY, type Chart, type SceneWindow, type SceneWindows, type WindowOutcome } from '../../shared/windows.js';
+import { shownRuns, watchesMesh, WINDOW_ENTRY, type Chart, type SceneWindow, type SceneWindows, type WindowOutcome } from '../../shared/windows.js';
 import { Together } from './together.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
@@ -434,6 +434,11 @@ export class ProjectSession {
           this.cursor = Math.max(this.cursor, latest);
         }
         break;
+      }
+      // F-1596 (ADR 1681 D5): a window of a mesh is read each time, since no entry says that a stage has ended
+      if (watchesMesh(this.view.sceneWindows?.windows ?? []) && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) {
+        await this.readWindows();
+        grown.clear();
       }
       if (server !== this.server || this.closed) return;
       if (!this.view.liveness.live) this.set({ liveness: { live: true, since: this.deps.now() } });
