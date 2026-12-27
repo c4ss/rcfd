@@ -282,3 +282,38 @@ A1 and A3 count only when the key is shown to do the same as the hook (amendment
 - About 3.6 % is left without a cause. The box (inlet 6 and sides 5 diameters from the centre) and the accuracy of the drag law itself were not tested.
 
 This was the last run of the study. With A2 missed the decision rule gives **partial**.
+
+## Addendum 3 (2026-12-27): the trial on curved ducts, reported
+
+**Not evidence of this record.** These numbers were measured by the coordinator with a program built from the first commit of the key, on another machine, outside the hosted checks, and are reported here as given. They meet or miss no limit, and no limit or choice above was changed for them. The cases are the ducts of amendment 3: turbulent (k-omega SST, wall functions), 57 000 to 59 000 tetrahedra, `simplec`, `alpha_u` 0.8, 800 iterations; `turbulence.convection` at its default, `upwind`.
+
+| Duct | Settings | Velocity residual at the end | Swing of the inlet pressure, last 100 iterations |
+|---|---|---|---|
+| P | old gradient, limiter, 350 iterations | 1.0e-3 | 0.627 % |
+| P | `point_neighbours`, limiter | 2.9e-4 | 0.047 % |
+| P | `point_neighbours`, no limiter (called W below) | 8.0e-5 | 0.016 % |
+| P | W, `relax_nut` 0.1 | 8.1e-5 | 0.030 % |
+| P | W, `wall_omega_production = "bounded"` | 8.0e-5; the monitors are the same file as without it, so the setting never acted and tests nothing | 0.016 % |
+| P | W, `velocity_correction = "face_flux"` | 3.6e-5 | 0.107 % |
+| P | W, `face_flux`, `pressure_rel_tol` 1e-5 | 4.8e-5 | 0.033 % |
+| P | `upwind` | 2.2e-5 | 0.001 % |
+| P | `upwind`, `face_flux` | 3.1e-5 | 0.005 % |
+| Q | old gradient, limiter | diverged at 166 | |
+| Q | W | diverged; the guard names the pressure mode of steep faces (ADR 0084) | |
+| Q | W, `alpha_u` 0.6 | ran away by 77 | |
+| Q | W, `face_flux` | 8.3e-5 | 0.009 % |
+
+What they suggest:
+
+- The key lowers the level by about a factor of ten without the limiter, and by three to four with it. It does not bring these runs to 1e-5.
+- On Q there is a second fault, the pressure mode of ADR 0084, which `face_flux` removes and less relaxation does not.
+- **What holds the residual at 2e-5 to 8e-5 is open.** Neither the scheme of the convection, nor the correction of the velocity, nor the tolerance of the pressure solve, nor the relaxation of the eddy viscosity takes it away. I had named the switch of omega at y+ 5 in wall cells as the likeliest cause, since the eddy viscosity of some cell there goes back and forth from one iteration to the next. `relax_nut` 0.1 made that change about six times smaller and left the velocity residual where it was, which speaks against it. No trial removed the switch itself.
+- The flow through P is the same within 0.02 % in all runs with W; with `upwind` it is 1.8 % lower.
+
+**Follow-up, F-1612** (number given by the lead; the text goes into the proposal file of this item):
+
+> Title: Find what keeps the residuals of steady turbulent flow on tetrahedra from reaching their tolerance.
+>
+> Depends on: F-1570.
+>
+> Acceptance: A round duct with a bend of 90 degrees and a symmetry plane, k-omega SST with wall functions, Reynolds number 50 000, on two meshes of tetrahedra read from Gmsh files, the finer with at least 150 000 cells, with `linear_upwind_gradient = "point_neighbours"`. If the runs reach 1e-6 there, the case is first changed, in a registered step, until one stands above 1e-5 for 500 iterations. The cause is named by runs that change one thing each: the turbulence held fixed, the switch of omega at y+ 5 removed, the limiting functions of the model frozen, the pressure correction on steep faces, the tolerance of the linear solves, single against double precision where it is used, and a run in time that shows whether the flow itself moves. Each run prints the cell with the largest residual and what changes in it. With the settings or the option that follow, reachable from a case file, both residuals fall below 1e-6 within 3000 iterations on both meshes; if the flow itself moves, the run says so in one message in place of a level without a reason. Existing cases keep every bit; a new default is a question to the maintainer.
