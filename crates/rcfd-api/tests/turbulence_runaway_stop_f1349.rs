@@ -199,8 +199,8 @@ fn s1_the_annulus_ends_at_step_23() {
     let text = annulus("linear_upwind", 30, "");
     let (out, events, s) = drive(sim(&keyed(&text)));
     ended(&out, &events, &s, "omega", 23);
-    // the state is that of the run without the key after the same steps
-    let mut free = sim(&text);
+    // the state is that of the run with `false` after the same steps
+    let mut free = sim(&keyed(&text).replace("stop_on_runaway = true", "stop_on_runaway = false"));
     assert_eq!(free.run(23), 23);
     assert!(!free.is_done() && free.failure().is_none() && !free.diverged());
     assert_eq!(bits(&free), bits(&s));
@@ -372,12 +372,13 @@ fn h_hash_and_text_at_the_default() {
     // that build had the averaged component diagonal as the default (ADR 1386)
     let averaged = of(&text.replace("[solver]\n", "[solver]\ncomponent_diagonal = \"averaged\"\n"));
     assert_eq!(averaged.tree.content_hash(), BASE_HASH);
-    assert_eq!(none.tree.content_hash(), off.tree.content_hash());
-    assert_eq!(none.to_toml(), off.to_toml());
-    assert_eq!(none.to_json_string(), off.to_json_string());
+    // `true` is the default (ADR 1534, amendment 3)
+    assert_eq!(none.tree.content_hash(), on.tree.content_hash());
+    assert_eq!(none.to_toml(), on.to_toml());
+    assert_eq!(none.to_json_string(), on.to_json_string());
     assert!(!none.to_toml().contains("stop_on_runaway"));
-    assert_ne!(none.tree.content_hash(), on.tree.content_hash());
-    let read = of(&on.to_toml());
-    assert_eq!(read.tree.content_hash(), on.tree.content_hash());
-    assert_eq!(read.tree.get(KEY).unwrap(), json!(true));
+    assert_ne!(none.tree.content_hash(), off.tree.content_hash());
+    let read = of(&off.to_toml());
+    assert_eq!(read.tree.content_hash(), off.tree.content_hash());
+    assert_eq!(read.tree.get(KEY).unwrap(), json!(false));
 }

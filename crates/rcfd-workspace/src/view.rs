@@ -1450,7 +1450,7 @@ const PIC_W: f64 = 480.0;
 const PIC_H: f64 = 360.0;
 
 /// Text for HTML: `&`, `<`, `>`, `"` and `'` escaped.
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -2249,6 +2249,8 @@ impl Workspace {
                 h.push_str(&format!("<h3 class=\"cv-panel-title\">{}</h3>\n", esc(t)));
             }
             h.push_str(&panel.glance);
+            let (lines, folded) = self.said_on_page(p, &panel.sources, &runs);
+            h.push_str(&lines);
             let listed: Vec<String> = panel
                 .sources
                 .iter()
@@ -2260,7 +2262,7 @@ impl Workspace {
                 .map(|f| format!("<p class=\"xv-facts\">{f}</p>"))
                 .unwrap_or_default();
             h.push_str(&format!(
-                "<details class=\"xv-audit xv-panel-audit\"><summary aria-label=\"Panel provenance\">ⓘ</summary>{facts_html}<p class=\"xv-sources\">From {}; rcfd {version}.</p></details>\n</div>\n",
+                "<details class=\"xv-audit xv-panel-audit\"><summary aria-label=\"Panel provenance\">ⓘ</summary>{facts_html}<p class=\"xv-sources\">From {}; rcfd {version}.</p>{folded}</details>\n</div>\n",
                 listed.join(", ")
             ));
         }

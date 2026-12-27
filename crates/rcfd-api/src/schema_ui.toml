@@ -1094,6 +1094,9 @@ advanced = "Only for a time-dependent run with periodic faces; the default keeps
 see = "case-schema.md#least-squares-velocity-gradient-on-periodic-faces-solverperiodic_gradient"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
+[keys."solver.oblique_symmetry"]
+see = "case-schema.md#symmetry-planes-at-any-angle-solveroblique_symmetry-f-1333-adr-1406"
+
 [keys."solver.periodic_partner"]
 see = "case-schema.md#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318"
 advanced = "A variant of the transient loop; needed on a sector with few outer iterations or a light solved rotor."
@@ -1311,7 +1314,7 @@ advanced = "Wall treatment of the nuTilda equation between y+ 5 and 30."
 advanced = "A model variant or wall treatment; the default is the standard form."
 
 [keys."turbulence.stop_on_runaway"]
-advanced = "Ends a run whose turbulence quantities ran away; without it the run goes on and says so."
+advanced = "Switch it off only to look at a run whose turbulence quantities ran away; its numbers are not a solution."
 
 [keys."turbulence.variant"]
 label = "k-epsilon variant"
@@ -1326,6 +1329,9 @@ help = "How k-epsilon treats the cells next to a wall."
 
 [keys."turbulence.wall_omega"]
 advanced = "A model variant or wall treatment; the default is the standard form."
+
+[keys."turbulence.wall_omega_production"]
+advanced = "Keeps omega from running away in wall cells below y+ 5; the default is every earlier result."
 
 [keys."turbulence.wall_treatment"]
 advanced = "A model variant or wall treatment; the default is the standard form."

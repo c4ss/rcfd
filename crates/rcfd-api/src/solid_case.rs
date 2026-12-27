@@ -761,6 +761,26 @@ pub enum CaseRun {
     Part2(Box<Part2Run>),
 }
 
+impl CaseRun {
+    /// The name of the analysis, from the report where it has one, and the report. A project run takes every run through
+    /// here, and without a wildcard a new variant does not compile until it has its place (F-1472, ADR 1605 D3).
+    pub fn analysis(&self) -> (String, &Value) {
+        let (name, report) = match self {
+            CaseRun::Solid(r) => ("solid", &r.report),
+            CaseRun::Superelements(r) => ("superelements", &r.report),
+            CaseRun::Reduction(r) => ("reduction", &r.report),
+            CaseRun::Intermediate(r) => ("intermediate", &r.report),
+            CaseRun::Dynamic(r) => ("dynamic", &r.report),
+            CaseRun::Nonlinear(r) => ("nonlinear", &r.report),
+            CaseRun::NlTransient(r) => ("nonlinear_transient", &r.report),
+            CaseRun::Advanced(r) => ("direct_harmonic", &r.report),
+            CaseRun::Part2(r) => ("time_or_random", &r.report),
+        };
+        let name = report["analysis"].as_str().unwrap_or(name).replace('_', " ");
+        (name, report)
+    }
+}
+
 /// The outcome of a run.
 #[derive(Debug, Clone)]
 pub enum SolidOutcome {
@@ -2555,6 +2575,8 @@ struct Output<'a> {
     dir: Option<PathBuf>,
     before: Option<&'a mut dyn FnMut() -> Result<(), Vec<Diagnostic>>>,
     first: Option<Waiting>,
+    /// For a project run (F-1472, ADR 1605 D5, D6): each file is written whole or not at all, and lies in `dir`.
+    whole: bool,
 }
 
 impl Output<'_> {
@@ -2564,7 +2586,24 @@ impl Output<'_> {
             dir: dir.map(Path::to_path_buf),
             before: None,
             first: None,
+            whole: false,
         }
+    }
+
+    /// One file, which nothing holds back; an error names `key` of the case `t`.
+    fn put(&self, path: &Path, text: &str, t: &str, key: &str) -> Result<(), Vec<Diagnostic>> {
+        let done = if self.whole {
+            let dir = self.dir.as_deref().unwrap_or(Path::new(""));
+            let up = |c| c == std::path::Component::ParentDir;
+            if !path.strip_prefix(dir).is_ok_and(|p| !p.components().any(up)) {
+                let m = "the name leads out of the output folder of the run".to_string();
+                return Err(vec![diag(t, key, m)]);
+            }
+            write_whole(path, text)
+        } else {
+            std::fs::write(path, text)
+        };
+        done.map_err(|e| vec![diag(t, key, format!("{}: {e}", path.display()))])
     }
 
     fn or_in(&mut self, base: &Path) {
@@ -2593,8 +2632,7 @@ impl Output<'_> {
             }
         }
         match self.first.take() {
-            Some(f) => std::fs::write(&f.path, &f.text)
-                .map_err(|e| vec![diag(&f.case, f.key, format!("{}: {e}", f.path.display()))]),
+            Some(f) => self.put(&f.path, &f.text, &f.case, f.key),
             None => Ok(()),
         }
     }
@@ -2602,8 +2640,21 @@ impl Output<'_> {
     /// Write `text`, which is complete, to `path`; an error names `key` of the case `t`.
     fn write(&mut self, path: &Path, text: &str, t: &str, key: &str) -> Result<(), Vec<Diagnostic>> {
         self.open()?;
-        std::fs::write(path, text).map_err(|e| vec![diag(t, key, format!("{}: {e}", path.display()))])
+        self.put(path, text, t, key)
     }
+}
+
+/// Writes `text` as `<path>.part` and gives it its name when it is complete (F-1472, ADR 1605 D5): under `path` there is a
+/// whole file or what was there before.
+pub fn write_whole(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut part = path.as_os_str().to_owned();
+    part.push(".part");
+    let done = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, path));
+    if done.is_err() {
+        // the error is the answer; a part that cannot be removed either stays under its own name
+        let _ = std::fs::remove_file(&part);
+    }
+    done
 }
 
 /// Reads, builds and runs a solid case file and writes its `.vtu` and JSON report (ADR 0438 D7), into `out_dir` when given,
@@ -2615,6 +2666,10 @@ pub fn run_solid_case_file(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Re
 fn run_file(path: &Path, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> {
     let case = SolidCase::load(path)?;
     let setup = case.build()?;
+    run_plain(&case, setup, out)
+}
+
+fn run_plain(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> {
     let mut run = run_setup(setup)?;
     out.or_in(&case.base_dir);
     let t = case.text.as_str();
@@ -2711,6 +2766,7 @@ pub fn run_solid_case_late(
 ) -> Result<CaseRun, Vec<Diagnostic>> {
     let mut out = Output {
         dir: Some(out_dir.to_path_buf()),
+        whole: false,
         before: Some(before),
         first: None,
     };
@@ -2719,12 +2775,48 @@ pub fn run_solid_case_late(
     run
 }
 
+/// [`run_solid_case_any`] for a case that is read and built, as a project run has it (F-1472, ADR 1605 D1): `before` is
+/// called once, before the first file. Each file is written whole or not at all, and one whose name leads out of `out_dir`
+/// is refused. A run that fails writes nothing.
+pub fn run_solid_case_read(
+    case: &SolidCase,
+    setup: SolidSetup,
+    out_dir: &Path,
+    before: &mut dyn FnMut() -> Result<(), Vec<Diagnostic>>,
+) -> Result<CaseRun, Vec<Diagnostic>> {
+    let mut out = Output {
+        dir: Some(out_dir.to_path_buf()),
+        before: Some(before),
+        first: None,
+        whole: true,
+    };
+    let run = run_built(case, setup, &mut out)?;
+    out.open()?;
+    Ok(run)
+}
+
+/// Whether [`run`] solves this case: a static or a modal analysis of the model alone (F-1472, ADR 1605 D1).
+pub fn is_plain(setup: &SolidSetup) -> bool {
+    setup.mode_stress.is_none() && setup.nl_transient.is_none() && other_entry(setup).is_none()
+}
+
+/// Writes the file of `[mass_properties]` into `dir`, whole or not at all; nothing without the table (ADR 1605 D2).
+pub fn write_mass_properties(case: &SolidCase, setup: &SolidSetup, dir: &Path) -> Result<(), Vec<Diagnostic>> {
+    let mut out = Output::open_in(Some(dir));
+    out.whole = true;
+    mass_props::write(case, setup, &mut out)
+}
+
 fn run_any(path: &Path, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
     let case = SolidCase::load(path)?;
     let setup = case.build()?;
+    run_built(&case, setup, out)
+}
+
+fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
     out.or_in(&case.base_dir);
     let t = case.text.as_str();
-    mass_props::write(&case, &setup, out)?;
+    mass_props::write(case, &setup, out)?;
     if let Some(reduction) = setup.reduction.clone() {
         let part =
             reduce(&setup.model, &reduction.interface, &reduction.options).map_err(|e| vec![reduction_diag(t, &e)])?;
@@ -2734,7 +2826,11 @@ fn run_any(path: &Path, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
         let p = out.path(&reduction.file);
         let text = part.to_text();
         out.open()?;
-        ReducedPart::write_text(&p, &text).map_err(|e| vec![diag(t, "reduction.file", e.to_string())])?;
+        if out.whole {
+            out.put(&p, &text, t, "reduction.file")?;
+        } else {
+            ReducedPart::write_text(&p, &text).map_err(|e| vec![diag(t, "reduction.file", e.to_string())])?;
+        }
         outputs.insert("part".into(), json!(p.to_string_lossy()));
         written.push(p);
         write_report_any(&mut report, outputs, &setup.report, out, t, &mut written)?;
@@ -2779,7 +2875,7 @@ fn run_any(path: &Path, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
     if setup.nonlinear.is_some() {
         return write_nonlinear(run_nonlinear(setup)?, out).map(|r| CaseRun::Nonlinear(Box::new(r)));
     }
-    run_file(path, out).map(|r| CaseRun::Solid(Box::new(r)))
+    run_plain(case, setup, out).map(|r| CaseRun::Solid(Box::new(r)))
 }
 
 // ------------------------------------------------------------------------------------------------------------------------

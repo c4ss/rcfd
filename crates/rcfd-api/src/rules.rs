@@ -683,7 +683,8 @@ fn unlimited_turbulence_rule(scheme: String) -> RuleDiagnostic {
              away. Omega of k_omega_sst did so with linear_upwind in a sliding annulus and in a steady channel (ADR 1415). Set \
              turbulence.convection = \"tvd_van_leer\", which changed the wall drag of that channel by 1.0 % and 3.5 % on two \
              meshes on which linear_upwind converged, or \"upwind\", the default (1.5 % and 4.3 %); from the one mesh to the \
-             other the drag changed by 48 %"
+             other the drag changed by 48 %. ADR 1614: \"upwind\" is no guarantee either, with bdf2 omega ran away in a \
+             sliding ring with it"
         ),
         fix: Some(json!({"path": "turbulence.convection", "value": "tvd_van_leer"})),
     }
@@ -938,7 +939,42 @@ pub fn symmetry_sink_rule(s: &crate::sim::SymmetrySink) -> Option<RuleDiagnostic
     })
 }
 
-/// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV313 to SV317) need from a built simulation, taken while the simulation is at hand
+/// The computed setup rule SV308 (F-1333, ADR 1406): symmetry and slip planes oblique to the axes let fluid through.
+pub fn oblique_plane_rule(planes: &[(String, String, rcfd_fv::pressure::ObliqueOpen)]) -> Option<RuleDiagnostic> {
+    const KEY: &str = "solver.oblique_symmetry";
+    if planes.is_empty() {
+        return None;
+    }
+    let list: Vec<String> = planes
+        .iter()
+        .map(|(name, kind, o)| {
+            let tilt = if o.tilt < 0.01 {
+                format!("{:.1e}", o.tilt)
+            } else {
+                format!("{:.2}", o.tilt)
+            };
+            format!(
+                "'{name}' ({kind}: {} of {} faces, up to {tilt} degrees off an axis)",
+                o.open, o.faces
+            )
+        })
+        .collect();
+    Some(RuleDiagnostic {
+        id: "SV308".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "fluid can leave or enter through {}: the pressure equation closes a symmetry or slip plane only where it lies along an \
+             axis, and {KEY} = \"open\" keeps it so. A run can lose flow this way and still converge, or run away (ADR 1403: 1.9 % \
+             of the flow of a channel turned by 45 degrees). Set {KEY} = \"closed\", which closes these planes at any angle",
+            list.join(", ")
+        ),
+        fix: Some(json!({"path": KEY, "value": "closed"})),
+    })
+}
+
+/// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV308, SV313 to SV317) need from a built simulation, taken while the simulation is at hand
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
 #[derive(Debug, Clone)]
 pub struct SimFacts {
@@ -957,6 +993,8 @@ pub struct SimFacts {
     pub slow_inlet: Option<crate::porous_inlet::SlowInlet>,
     /// Set-ups that cannot be meant (SV315, SV316, SV317, ADR 1597).
     pub slips: Vec<RuleDiagnostic>,
+    /// The symmetry and slip planes that the solver leaves open (SV308, ADR 1406).
+    pub open_planes: Vec<(String, String, rcfd_fv::pressure::ObliqueOpen)>,
 }
 
 impl SimFacts {
@@ -970,12 +1008,13 @@ impl SimFacts {
             wall_push: sim.wall_push(),
             slow_inlet: sim.slow_inlet(),
             slips: sim.setup_slips(),
+            open_planes: sim.oblique_open_planes(),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, then SV314 to SV317 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597): they need a built simulation or its
-/// mesh.
+/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, SV314 to SV317, then SV308 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597,
+/// ADR 1406): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     if let Some(p) = &facts.lag {
@@ -989,6 +1028,7 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
     out.extend(facts.wall_push.as_ref().and_then(|w| w.rule()));
     out.extend(facts.slow_inlet.as_ref().and_then(|w| w.rule()));
     out.extend(facts.slips.iter().cloned());
+    out.extend(oblique_plane_rule(&facts.open_planes));
     out
 }
 
