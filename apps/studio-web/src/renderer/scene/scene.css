@@ -112,6 +112,31 @@
 .sc-clock > .rc-confirm {
   flex-basis: 100%;
 }
+/* F-1599: the simulated time, to be read at a glance, on a line of its own. */
+.sc-now {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-md);
+  margin: 0;
+  font-size: var(--type-body-size);
+}
+.sc-now-main {
+  font-size: var(--type-headline-size);
+  font-weight: var(--type-headline-weight);
+}
+.sc-now-of {
+  font-size: var(--type-title-size);
+}
+.sc-goto {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.sc-goto .ui-input {
+  width: calc(3 * var(--space-xxl));
+}
 /* ADR 1556: the words that gave a control back, until the person has answered. */
 .sc-taken {
   flex: none;

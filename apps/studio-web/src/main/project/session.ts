@@ -42,6 +42,7 @@ import { join } from 'node:path';
 import { RpcError } from '../service/rpc.js';
 import { RunControl, settle, type ControlDeps } from './control.js';
 import { entriesOf, type Names } from './listing.js';
+import { RunEnds } from './runEnd.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { Grip } from '../../shared/grip.js';
@@ -322,6 +323,8 @@ export class ProjectSession {
   private windowsAgain = false;
   /** The next snapshot of a replay. */
   private tick: NodeJS.Timeout | null = null;
+  /** F-1599: where the runs shown will end. */
+  private readonly ends = new RunEnds();
   private due = 0;
 
   private constructor(
@@ -575,9 +578,10 @@ export class ProjectSession {
       const state = r['stage'] as StageState | undefined;
       const listed = Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [];
       const windows = await this.readCharts(server, await this.readCurves(server, listed, state, tick), tick);
+      const ends = await this.ends.of((tool, args) => server.call(tool, args), shownRuns(windows));
       if (this.closed || server !== this.server) return null;
       const states = r['value_states'] as SceneWindows['states'];
-      const sceneWindows = { windows, raised, error: null, ...(states ? { states } : {}) };
+      const sceneWindows = { windows, raised, error: null, ...(states ? { states } : {}), ...(ends ? { ends } : {}) };
       if (!state) {
         this.set({ sceneWindows });
         return null;
