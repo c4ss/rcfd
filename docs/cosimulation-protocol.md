@@ -372,7 +372,8 @@ command for it.
   takes the velocity gradient along the wall from the wall's points; the default takes it from the wall cell, an error of first
   order in that cell. The flow is the same. On a curved wall that translates or rests keep the default: on a coarse mesh its
   errors partly cancel. The case key is `solver.wall_loads.stress = "wall_velocity"` (F-1271, [case-schema.md](case-schema.md)); it
-  also acts on body motions, force reports and the wall shear of the output files.
+  also acts on body motions, force reports and the wall shear of the output files. On a mesh whose wall cells the motion skews, add
+  `solver.wall_loads.cell_offset = "corrected"` (F-1447): without it a wall that turns gets a false shear that no finer mesh takes away.
 
 ## Aerodynamic damping per mode and operating point
 
