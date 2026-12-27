@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test surface_tree_f1527 b1_the_tree_gives_the_bits_of_a_pass_over_all
+diff --git a/crates/rcfd-mesh/src/tri_tree.rs b/crates/rcfd-mesh/src/tri_tree.rs
+index 39d17b826..fde1a101c 100644
+--- a/crates/rcfd-mesh/src/tri_tree.rs
++++ b/crates/rcfd-mesh/src/tri_tree.rs
+@@ -143,7 +143,7 @@ impl TriTree {
+                 let (q, w) = closest_on_triangle(p, a, b, c);
+                 let d = sub(p, q);
+                 let d2 = dot(d, d);
+-                if d2 < best.0 || (d2 == best.0 && i < best.2) {
++                if d2 < best.0 {
+                     best = (d2, q, i, w);
+                 }
+             }

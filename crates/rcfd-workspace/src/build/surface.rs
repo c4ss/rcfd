@@ -8,9 +8,11 @@ use rcfd_io::common::SurfaceImport;
 use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_io::{gltf, obj, stl};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
-use rcfd_mesh::surface_remesh::SizeField;
+use rcfd_mesh::surface::{box_surface, TriSurface};
+use rcfd_mesh::surface_remesh::{SizeBox, SizeField};
 use rcfd_mesh::surface_volume::{
-    extent, fewest_cells, orient_shells, surface_faults, volume_mesh, FaultKind, SurfaceFault, VolumeOptions,
+    extent, fewest_cells, fewest_cells_in, join_vertices, orient_shells, surface_faults, volume_mesh, FaultKind,
+    SurfaceFault, VolumeOptions,
 };
 use rcfd_mesh::Mesh;
 use rcfd_project::records::hash_bytes;
@@ -22,6 +24,16 @@ pub(super) const NAME: &str = "surface";
 
 /// The parameters in the order of ADR 1623 D1; the first three are required.
 const PARAMS: [&str; 6] = ["file", "unit", "size", "size_min", "curvature_angle", "feature_angle"];
+
+/// The parameters that a recipe records only when they are given: sizes inside the volume, a box around the surface, and the
+/// distance within which vertices are joined (F-1527, ADR 1631).
+const LATER: [&str; 3] = ["regions", "box", "join"];
+
+/// The patches of `box`, those of the family `box_3d`.
+const SIDES: [&str; 6] = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
+
+/// Growth of a size for each metre away from its region: that of the remesher (ADR 1631 D2).
+const GROWTH: f64 = 0.5;
 
 /// The file types of `file`.
 pub(crate) const EXTENSIONS: [&str; 4] = ["stl", "obj", "gltf", "glb"];
@@ -52,14 +64,78 @@ fn at(p: &str) -> String {
     format!("/params/{p}")
 }
 
+/// Two corners of a box.
+type Corners = ([f64; 3], [f64; 3]);
+
+/// The options of a build.
+struct Options {
+    volume: VolumeOptions,
+    /// The box around the surface.
+    around: Option<Corners>,
+    /// Vertices nearer than this are joined.
+    join: Option<f64>,
+    /// The parameters as the recipe records them.
+    recorded: Map<String, Value>,
+}
+
+/// The corners `min` and `max` of `v` at `p`, an object with these keys and `more`.
+fn corners(p: &str, v: &Value, more: &[&str]) -> Result<Corners, Refusal> {
+    let keys = [&["min", "max"], more].concat();
+    let what = format!("an object with {}, in metres", keys.join(", "));
+    let Some(o) = v.as_object() else {
+        return Err((p.into(), format!("{what}, not {v}")));
+    };
+    if let Some(k) = o.keys().find(|k| !keys.contains(&k.as_str())) {
+        return Err((format!("{p}/{k}"), format!("unknown key '{k}': {what}")));
+    }
+    let point = |k: &str| -> Result<[f64; 3], Refusal> {
+        let list = o.get(k).and_then(Value::as_array);
+        let numbers: Option<Vec<f64>> = list.and_then(|a| a.iter().map(Value::as_f64).collect());
+        match numbers.as_deref() {
+            Some(&[x, y, z]) => Ok([x, y, z]),
+            _ => Err((format!("{p}/{k}"), format!("{k}: [x, y, z] in metres"))),
+        }
+    };
+    let (lo, hi) = (point("min")?, point("max")?);
+    if (0..3).any(|k| lo[k] >= hi[k]) {
+        return Err((p.into(), "min must be below max in x, y and z".into()));
+    }
+    Ok((lo, hi))
+}
+
+/// `regions`: sizes in boxes.
+fn regions_of(v: &Value) -> Result<Vec<SizeBox>, Refusal> {
+    let Some(list) = v.as_array().filter(|l| !l.is_empty()) else {
+        return Err((at("regions"), "regions: a list of {min, max, size}, in metres".into()));
+    };
+    let region = |(i, r): (usize, &Value)| {
+        let p = format!("/params/regions/{i}");
+        let (lo, hi) = corners(&p, r, &["size"])?;
+        match r["size"].as_f64() {
+            Some(h) if h > 0.0 => Ok(SizeBox {
+                lo,
+                hi,
+                h,
+                growth: GROWTH,
+            }),
+            _ => Err((
+                format!("{p}/size"),
+                "size: the edge length inside, in metres, above 0".into(),
+            )),
+        }
+    };
+    list.iter().enumerate().map(region).collect()
+}
+
 /// The options with every default filled in, and the parameters as the recipe records them. An option that is added later
 /// is recorded only when it is given, so that the files of today keep their bytes (ADR 1623, "The interface").
-fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Value>), Vec<Refusal>> {
+fn options(params: &Map<String, Value>) -> Result<Options, Vec<Refusal>> {
     let mut bad: Vec<Refusal> = params
         .keys()
-        .filter(|k| !PARAMS.contains(&k.as_str()))
+        .filter(|k| !PARAMS.contains(&k.as_str()) && !LATER.contains(&k.as_str()))
         .map(|k| {
-            let m = format!("unknown parameter '{k}' of family {NAME}; valid: {}", PARAMS.join(", "));
+            let valid = [&PARAMS[..], &LATER[..]].concat().join(", ");
+            let m = format!("unknown parameter '{k}' of family {NAME}; valid: {valid}");
             (at(k), m)
         })
         .collect();
@@ -123,6 +199,21 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
             format!("size_min {size_min} is larger than size {size}"),
         ));
     }
+    let mut take = |r: Refusal| bad.push(r);
+    let around = params
+        .get("box")
+        .and_then(|v| corners(&at("box"), v, &[]).map_err(&mut take).ok());
+    let regions = params
+        .get("regions")
+        .and_then(|v| regions_of(v).map_err(&mut take).ok());
+    let join = params.get("join").and_then(Value::as_f64);
+    // without a size_min its own refusal is enough
+    if params.contains_key("join") && !join.is_some_and(|j| j > 0.0 && (j < size_min || size_min.is_nan())) {
+        take((
+            at("join"),
+            format!("join: vertices nearer than this become one, in metres, above 0 and below size_min {size_min}"),
+        ));
+    }
     if !bad.is_empty() {
         return Err(bad);
     }
@@ -132,6 +223,7 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
         h_max: size,
     });
     opt.remesh.feature_angle_deg = feature;
+    opt.regions = regions.unwrap_or_default();
     let values = [
         params["file"].clone(),
         params["unit"].clone(),
@@ -140,12 +232,57 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
         json!(theta),
         json!(feature),
     ];
+    let given = LATER
+        .iter()
+        .filter_map(|k| Some((k.to_string(), json!({"value": params.get(*k)?, "default": false}))));
     let recorded = PARAMS
         .iter()
         .zip(values)
         .map(|(k, v)| (k.to_string(), json!({"value": v, "default": !params.contains_key(*k)})))
+        .chain(given)
         .collect();
-    Ok((opt, recorded))
+    Ok(Options {
+        volume: opt,
+        around,
+        join,
+        recorded,
+    })
+}
+
+/// Put `s`, with the regions `names`, into the box `(lo, hi)`, whose sides become six more regions (ADR 1631 D4).
+fn put_in_box(
+    s: &mut TriSurface,
+    names: &mut Vec<String>,
+    (lo, hi): Corners,
+    size: f64,
+    gap: f64,
+) -> Result<(), Refusal> {
+    if let Some(n) = names.iter().find(|n| SIDES.contains(&n.as_str())) {
+        let m = format!("the file has a region '{n}', which is the name of a side of the box");
+        return Err((at("box"), m));
+    }
+    let (a, b) = extent(&s.points);
+    if (0..3).any(|k| a[k] - lo[k] < gap || hi[k] - b[k] < gap) {
+        let (a, b) = (place(a), place(b));
+        let m = format!("the surface, from {a} to {b} m, must lie inside with a gap of at least size_min, {gap} m");
+        return Err((at("box"), m));
+    }
+    // the remesher splits what is still too long
+    let n = [0, 1, 2].map(|k| ((hi[k] - lo[k]) / size).ceil().clamp(1.0, 64.0) as usize);
+    let mut sides = box_surface(lo, hi, n);
+    for i in 0..sides.n_tris() {
+        let t = sides.tri_points(i);
+        // the side whose plane is nearest to all three points
+        let off = |d: usize| {
+            let plane = if d % 2 == 0 { lo[d / 2] } else { hi[d / 2] };
+            t.iter().map(|p| (p[d / 2] - plane).abs()).fold(0.0, f64::max)
+        };
+        let side = (1..6).fold(0, |a, d| if off(d) < off(a) { d } else { a });
+        sides.tags[i] = (names.len() + side) as u32;
+    }
+    names.extend(SIDES.map(String::from));
+    s.append(&sides);
+    Ok(())
 }
 
 /// `[x, y, z]` with 7 digits: a place for a reader, in metres.
@@ -262,27 +399,40 @@ fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
 /// Build the family with `params`; the cell limit of `ws` is judged before the mesh is made and on the mesh (D7).
 pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> Result<SurfaceBuild, RpcError> {
     let refused = |l| super::refused("refused", l);
-    let (opt, recorded) = options(params).map_err(refused)?;
+    let Options {
+        volume: opt,
+        around,
+        join,
+        recorded,
+    } = options(params).map_err(refused)?;
     let text = |k: &str| recorded[k]["value"].as_str().unwrap_or_default().to_string();
     let (file, unit) = (text("file"), text("unit"));
     let (read, sources) = read(ws, &file, &unit).map_err(refused)?;
-    let names = &read.patches;
-    let mut s = read.surface.clone();
+    let (mut s, mut names) = (read.surface, read.patches);
+    let joined = join.map(|tol| join_vertices(&mut s, tol));
     let found = surface_faults(&s);
     if !found.is_empty() {
-        return Err(refused(faults(&found, names)));
+        let mut list = faults(&found, &names);
+        let open = |f: &SurfaceFault| matches!(f.kind, FaultKind::Hole | FaultKind::OpenEdges);
+        if join.is_none() && found.iter().any(open) {
+            list[0]
+                .1
+                .push_str("; where vertices nearly touch, give join, a distance in metres");
+        }
+        return Err(refused(list));
     }
+    let value = |k: &str| recorded[k]["value"].as_f64().unwrap_or(f64::NAN);
+    let (size, size_min) = (value("size"), value("size_min"));
+    if let Some(corners) = around {
+        put_in_box(&mut s, &mut names, corners, size, size_min).map_err(|r| refused(vec![r]))?;
+    }
+    let names = &names;
     let shells = orient_shells(&mut s);
-    let size = recorded["size"]["value"].as_f64().unwrap_or(f64::NAN);
-    ws.within_limit(
-        &format!(
-            "{what}: a surface of {:.4e} m2 with edges of {size} m needs at least this",
-            s.area()
-        ),
-        Some(fewest_cells(s.area(), size)),
-    )?;
-    let made = volume_mesh(&s, &read.patch_names(), &opt)
-        .map_err(|e| refused(vec![("/params".into(), format!("the mesher: {e}"))]))?;
+    let fewest = fewest_cells(s.area(), size).max(fewest_cells_in(&s, &opt.regions));
+    ws.within_limit(&format!("{what}: the sizes asked for need at least this"), Some(fewest))?;
+    let patches = names.iter().enumerate().map(|(i, n)| (i as u32, n.clone())).collect();
+    let made =
+        volume_mesh(&s, &patches, &opt).map_err(|e| refused(vec![("/params".into(), format!("the mesher: {e}"))]))?;
     ws.within_limit(what, Some(made.mesh.n_cells() as u64))?;
     let quality = quality(&made.mesh).map_err(refused)?;
     let recipe = json!({
@@ -302,12 +452,16 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         .iter()
         .map(|t| json!(t.iter().map(|&k| names[k as usize].clone()).collect::<Vec<_>>()))
         .collect();
-    Ok(SurfaceBuild {
-        surface: json!({
+    let mut told = json!({
             "sources": sources, "unit": unit, "triangles": s.n_tris(), "triangles_meshed": made.surface.n_tris(),
             "area": s.area(), "volume": s.enclosed_volume(), "bounds": {"min": lo, "max": hi},
             "shells": shells.count, "volumes": shells.volumes, "turned": turned, "notes": read.notes,
-        }),
+    });
+    if let Some(j) = joined {
+        told["joined"] = json!({"vertices": j.vertices, "triangles_dropped": j.triangles, "largest_move": j.largest});
+    }
+    Ok(SurfaceBuild {
+        surface: told,
         quality,
         built: Built {
             mesh: made.mesh,
