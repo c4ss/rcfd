@@ -1471,6 +1471,7 @@
     {"id":"case:sources.*.disk_axis","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:sources.*.disk_centre","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:sources.*.distribution","kind":"case_key","source":"settings.schema","type":"string","enum":["smooth","cell"]},
+    {"id":"case:sources.*.frame_change","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:sources.*.inertial_resistance","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:sources.*.laboratory_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:sources.*.magnetic_field","kind":"case_key","source":"settings.schema","type":"array"},

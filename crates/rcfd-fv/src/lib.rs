@@ -73,8 +73,8 @@ pub mod waves;
 pub mod wetsteam;
 
 pub use bc::{
-    Bc, BcCtx, Directed, Empty, FaceCoeffs, FixedGradient, FixedValue, Freestream, Mixed, Periodic, Profile, Switched,
-    Symmetry, ZeroGradient,
+    Bc, BcCtx, Directed, Empty, FaceCoeffs, FixedGradient, FixedValue, FrameChange, Freestream, Mixed, Periodic,
+    Profile, Switched, Symmetry, ZeroGradient,
 };
 pub use field::{ScalarField, VectorField};
 pub use fvmatrix::FvMatrix;

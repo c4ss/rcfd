@@ -711,7 +711,8 @@ pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     cancel::point();
     let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
     cancel::point();
-    crate::mesh_transform::apply(case, mesh)
+    let mesh = crate::mesh_transform::apply(case, mesh)?;
+    crate::frame_change::cut(case, mesh)
 }
 
 /// True for a file whose first bytes are the netCDF magic `CDF` (F-1127, ADR 0958 D1); false where it cannot be read.
@@ -2014,6 +2015,7 @@ impl Simulation {
         if let Some(c) = &mut catalogue {
             c.refresh(&geom, &mut u, &mut p, &vec![0.0; geom.mesh.n_faces()]);
         }
+        crate::frame_change::set_velocity(case, &geom, &mut u);
         if let Ok(names) = case.tree.names("boundaries") {
             for n in names {
                 if geom.mesh.patch(&n).is_none() {
@@ -2676,6 +2678,11 @@ impl Simulation {
         } else {
             Sources::from_case(case, &geom, init_fields.as_ref())?
         };
+        // F-1484, ADR 1612: a rotating_frame zone that ends inside the mesh without a change of the frame
+        let edges = crate::frame_change::open_edges(case, &geom, init_fields.as_ref());
+        if !edges.is_empty() {
+            return Err(edges);
+        }
         // ADR 0183 P-C: a rotating frame on the transient engine (pimple; sources::check refuses it with piso) gets the seam
         // body-force pair mean of rAU (ADR 0080); other sources leave it off
         if let (Engine::Transient(s), Some(src)) = (&mut engine, &sources) {
