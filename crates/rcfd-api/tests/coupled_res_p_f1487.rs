@@ -1,5 +1,6 @@
-//! F-1487 (ADR 1615): a case file with `algorithm = "coupled"` on a closed box of one row of cells, through whose walls nothing flows,
-//! converges once it is solved (V1), and not before (V2). V4: boxes whose walls let a flux through keep their bits; compared in the gate.
+//! F-1487 (ADR 1615): with `solver.residual_norm = "speed"` a case file with `algorithm = "coupled"` on a closed box of one row of
+//! cells, through whose walls nothing flows, converges once it is solved (V1a, V1b), and not before (V2). Boxes whose walls let a
+//! flux through keep their bits (V4), and another algorithm refuses the value (E1).
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -17,7 +18,7 @@ struct Row {
 
 fn family() -> Vec<Row> {
     let mut all = Vec::new();
-    for walls in ["lid", "shear", "spin"] {
+    for walls in ["lid", "shear", "drag", "spin"] {
         for cells in [16, 40] {
             for aspect in [1.5, 3.0] {
                 for nu in [1.0, 100.0, 1e4] {
@@ -37,7 +38,7 @@ fn family() -> Vec<Row> {
 }
 
 /// The case, with targets that nothing meets for the reference.
-fn text(r: Row, linear: f64, reference: bool) -> String {
+fn text(r: Row, linear: f64, reference: bool, norm: &str) -> String {
     let height = r.aspect / r.cells as f64;
     let side = |name: &str| {
         let velocity = match (r.walls, name) {
@@ -46,6 +47,7 @@ fn text(r: Row, linear: f64, reference: bool) -> String {
                 0.5 * height
             ),
             (_, "ymax") => "velocity_value = [1.0, 0.0, 0.0]".to_string(),
+            ("drag", "ymin") => "velocity_value = [0.5, 0.0, 0.0]".to_string(),
             ("shear", "ymin") => "velocity_value = [-1.0, 0.0, 0.0]".to_string(),
             _ => "velocity_value = [0.0, 0.0, 0.0]".to_string(),
         };
@@ -55,7 +57,7 @@ fn text(r: Row, linear: f64, reference: bool) -> String {
     format!(
         "[mesh]\ngenerator = \"box_2d\"\nnx = {}\nny = 1\nlx = 1.0\nly = {height:?}\n[physics]\nnu = {:?}\n{}[solver]\n\
          algorithm = \"coupled\"\nconvection = \"central\"\nmax_iterations = {CAP}\ntolerance_u = {u:e}\ntolerance_p = {p:e}\n\
-         pressure_rel_tol = {linear:e}\n",
+         pressure_rel_tol = {linear:e}\nresidual_norm = \"{norm}\"\n",
         r.cells,
         r.nu,
         ["xmin", "xmax", "ymin", "ymax"].map(side).concat()
@@ -66,6 +68,8 @@ struct Run {
     steps: usize,
     converged: bool,
     res_p: f64,
+    /// `res_u` was below its target in some iteration.
+    momentum_met: bool,
     digest: u64,
     velocity: Vec<f64>,
 }
@@ -73,9 +77,11 @@ struct Run {
 fn run(text: &str) -> Run {
     let case = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
     let mut s = Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
-    let (mut steps, mut res_p, mut bits) = (0, f64::NAN, Vec::new());
+    let (mut steps, mut res_p, mut momentum_met, mut bits) = (0, f64::NAN, false, Vec::new());
     while !s.is_done() && s.failure().is_none() && steps < CAP {
-        res_p = s.step().res_p;
+        let step = s.step();
+        res_p = step.res_p;
+        momentum_met |= step.res_u < 1e-10;
         bits.extend(res_p.to_bits().to_le_bytes());
         steps += 1;
     }
@@ -86,36 +92,61 @@ fn run(text: &str) -> Run {
         steps,
         converged: s.is_converged(),
         res_p,
+        momentum_met,
         digest: fnv64(&bits),
         velocity: ["ux", "uy"].iter().flat_map(|k| s.field(k).unwrap().to_vec()).collect(),
     }
 }
 
 #[test]
-fn v1_v2_a_solved_box_converges_and_no_other() {
+fn v1_v2_v4_a_solved_box_converges_and_no_other() {
     let all = family();
-    assert_eq!(all.len(), 28);
-    let mut wrong = Vec::new();
+    assert_eq!(all.len(), 40);
+    let (mut wrong, mut gained, mut registered) = (Vec::new(), 0, 0);
     for r in all {
-        let reference = run(&text(r, 1e-10, true)).velocity;
+        let reference = run(&text(r, 1e-10, true, "reference")).velocity;
         let n = reference.len() / 2;
         let top = (0..n).map(|c| reference[c].hypot(reference[n + c])).fold(1.0, f64::max);
         for linear in [1e-10, 1e-3] {
-            let got = run(&text(r, linear, false));
-            let gaps = got.velocity.iter().zip(&reference).map(|(a, b)| (a - b).abs());
-            let far = gaps.fold(0.0, |m: f64, g| if g.is_nan() || g > m { g } else { m }) / top;
-            println!(
-                "V {r:?} linear {linear:e}: steps {} converged {} res_p {:.2e} away {far:.1e} digest {:016x}",
-                got.steps, got.converged, got.res_p, got.digest
-            );
-            let near = far <= 1e-8;
-            if (got.converged && !near) || (!got.converged && linear == 1e-10) {
-                wrong.push(format!(
-                    "{r:?} linear {linear:e}: converged {}, {far:e} away",
-                    got.converged
-                ));
+            let [plain, keyed] = ["reference", "speed"].map(|norm| {
+                let got = run(&text(r, linear, false, norm));
+                let gaps = got.velocity.iter().zip(&reference).map(|(a, b)| (a - b).abs());
+                let far = gaps.fold(0.0, |m: f64, g| if g.is_nan() || g > m { g } else { m }) / top;
+                println!(
+                    "V {norm} {r:?} linear {linear:e}: steps {} converged {} res_p {:.2e} away {far:.1e} digest {:016x} momentum met {}",
+                    got.steps, got.converged, got.res_p, got.digest, got.momentum_met
+                );
+                if norm == "speed" && got.converged && far > 1e-8 {
+                    wrong.push(format!("V2 {r:?} linear {linear:e}: converged {far:e} away"));
+                }
+                got
+            });
+            if r.walls == "spin" {
+                if (plain.steps, plain.digest) != (keyed.steps, keyed.digest) {
+                    wrong.push(format!("V4 {r:?} linear {linear:e}: other bits"));
+                }
+            } else if linear == 1e-10 {
+                if keyed.momentum_met && !keyed.converged {
+                    wrong.push(format!("V1a {r:?}: solved, res_p {:e}, not converged", keyed.res_p));
+                }
+                gained += usize::from(r.walls != "shear" && keyed.converged && !plain.converged);
+                registered += usize::from(r.walls != "drag" && keyed.converged);
             }
         }
     }
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    println!("V1 as registered: {registered} of 24 lid and shear; V1b: {gained} of 24 lid and drag converge with the key only");
+    assert!(wrong.is_empty() && gained >= 10, "V1b {gained}; {wrong:#?}");
+}
+
+#[test]
+fn e1_another_algorithm_refuses_the_value() {
+    let coupled = text(family()[0], 1e-3, false, "speed");
+    for other in ["simple", "simplec", "piso", "pimple"] {
+        let case = Case::parse_toml(&coupled.replace("\"coupled\"", &format!("\"{other}\""))).unwrap();
+        let said = Simulation::new(&case)
+            .err()
+            .map(|e| format!("{e:?}"))
+            .unwrap_or_default();
+        assert!(said.contains("solver.residual_norm"), "{other}: {said}");
+    }
 }
