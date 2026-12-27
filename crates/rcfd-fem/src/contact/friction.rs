@@ -1,0 +1,565 @@
+//! Coulomb friction of the contact solve (F-1615, ADR 1698), small displacements.
+//!
+//! Each contactor point keeps a tangential multiplier `l_T` from load step to load step. With the slip `g_T` since the start
+//! of the step, the area `A` and the tangential penalty `e_T`, the trial force `t* = l_T - e_T A g_T` holds while
+//! `|t*| <= b`, and is `b t*/|t*|` beyond. The bound `b` is `mu` times the normal multiplier, held during a Newton solve, so
+//! the tangent is symmetric; the updates after each solve carry the current normal force into it. With
+//! [`ContactOptions::coupled_friction`] the bound follows the normal force inside the Newton solve, and the tangent is not
+//! symmetric.
+
+use super::*;
+
+/// The bound of a point agrees with `mu` times its normal force within this share of the pair's largest normal force.
+const BOUND_TOLERANCE: f64 = 1e-10;
+
+/// A stage of a loading ([`solve_stages`]): in `steps` equal steps the loads and the prescribed values go linearly from
+/// those of the stage before to those of `model`, `prescribed` and `forces`.
+#[derive(Debug, Clone)]
+pub struct Stage<'a> {
+    /// The body with its loads and constraints at the end of the stage. All stages of a call have the same mesh, materials
+    /// and constrained unknowns.
+    pub model: &'a SolidModel,
+    /// Prescribed values at the end of the stage, besides those of the model.
+    pub prescribed: Vec<Prescribed>,
+    /// Nodal forces at the end of the stage, besides those of the model.
+    pub forces: Vec<NodalForceAt>,
+    /// The load steps of the stage, at least 1.
+    pub steps: usize,
+}
+
+impl<'a> Stage<'a> {
+    /// A stage to the loads and constraints of `model`.
+    pub fn new(model: &'a SolidModel, steps: usize) -> Stage<'a> {
+        Stage {
+            model,
+            prescribed: Vec::new(),
+            forces: Vec::new(),
+            steps,
+        }
+    }
+    /// The same stage with prescribed values besides those of the model.
+    pub fn prescribed(mut self, prescribed: Vec<Prescribed>) -> Stage<'a> {
+        self.prescribed = prescribed;
+        self
+    }
+    /// The same stage with nodal forces besides those of the model.
+    pub fn forces(mut self, forces: Vec<NodalForceAt>) -> Stage<'a> {
+        self.forces = forces;
+        self
+    }
+}
+
+/// Where a contact solve ends, and where another one can start.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ContactState {
+    /// The displacement of every unknown.
+    pub displacement: Vec<f64>,
+    /// The nodal loads that the state bears, one per unknown. A stage that starts here goes from these to its own.
+    pub load: Vec<f64>,
+    /// The normal multipliers, pair by pair in the order of [`ContactSet::nodes`], N.
+    pub normal: Vec<Vec<f64>>,
+    /// The tangential forces on the contactor in the same order, N; zero for a pair without friction.
+    pub tangential: Vec<Vec<Vec3>>,
+}
+
+/// The friction at one contactor point at the end of a load step.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FrictionNode {
+    /// The pair index.
+    pub pair: usize,
+    /// The node, or the id of the Gauss point ([`ContactNode::node`]).
+    pub node: usize,
+    /// The tangential force on the contactor, N; the target bears the opposite one.
+    pub force: Vec3,
+    /// The largest force the point can bear: the coefficient times the normal force, N.
+    pub limit: f64,
+    /// Whether the point slides.
+    pub sliding: bool,
+    /// The slip of the contactor over the target in this load step, m.
+    pub step_slip: Vec3,
+    /// The slip over the whole call while the point was closed, the vector sum of the steps, m.
+    pub slip: Vec3,
+    /// The work that friction has taken up over the whole call, J.
+    pub dissipated: f64,
+}
+
+/// The nodes and weights that give the relative displacement of a point, from the state at the start of the step.
+struct Anchor {
+    nodes: Vec<usize>,
+    weights: Vec<f64>,
+    normal: Vec3,
+}
+
+/// The tangential state of a contact set.
+pub(super) struct Track {
+    coupled: bool,
+    start: Vec<f64>,
+    anchors: Vec<Vec<Option<Anchor>>>,
+    tangential: Vec<Vec<Vec3>>,
+    slip: Vec<Vec<Vec3>>,
+    work: Vec<Vec<f64>>,
+    /// Per pair: no normal force is known yet, so the closed points stick in the first solve of the step.
+    unknown: Vec<bool>,
+    /// Per pair: every closed point slid at the last evaluation of the Newton solve.
+    adrift: Vec<bool>,
+}
+
+/// The tangential state of a point at one displacement.
+pub(super) struct Slide {
+    force: Vec3,
+    slip: Vec3,
+    /// `t*/|t*|`.
+    direction: Vec3,
+    /// 1 while the point sticks, `b/|t*|` while it slides.
+    share: f64,
+    sliding: bool,
+}
+
+fn tangential(v: Vec3, n: Vec3) -> Vec3 {
+    let a = dot(v, n);
+    [v[0] - a * n[0], v[1] - a * n[1], v[2] - a * n[2]]
+}
+
+/// The gradient of the gap without the normal: one weight for each node, +1 in sum over the contactor and -1 over the target.
+fn weights(kin: &Kin) -> impl Iterator<Item = (usize, f64)> + '_ {
+    let blocks = kin.grad.chunks_exact(3);
+    kin.nodes
+        .iter()
+        .zip(blocks)
+        .map(|(&v, g)| (v, dot([g[0], g[1], g[2]], kin.normal)))
+}
+
+fn sorted(slot: BTreeMap<usize, f64>, normal: Vec3) -> Anchor {
+    Anchor {
+        nodes: slot.keys().copied().collect(),
+        weights: slot.values().copied().collect(),
+        normal,
+    }
+}
+
+impl Track {
+    /// The state without any slip; `None` when no pair has friction.
+    pub(super) fn new(pairs: &[PairData], unknowns: usize, coupled: bool) -> Option<Track> {
+        pairs.iter().any(|p| p.friction > 0.0).then(|| Track {
+            coupled,
+            start: vec![0.0; unknowns],
+            anchors: pairs.iter().map(|p| p.nodes.iter().map(|_| None).collect()).collect(),
+            tangential: pairs.iter().map(|p| vec![[0.0; 3]; p.nodes.len()]).collect(),
+            slip: pairs.iter().map(|p| vec![[0.0; 3]; p.nodes.len()]).collect(),
+            work: pairs.iter().map(|p| vec![0.0; p.nodes.len()]).collect(),
+            unknown: vec![false; pairs.len()],
+            adrift: vec![false; pairs.len()],
+        })
+    }
+}
+
+/// Refuses a coefficient or a tangential penalty that is no number of its kind, and friction where it does not exist.
+pub(super) fn check_pair(k: usize, pair: &ContactPair, options: &ContactOptions) -> Result<()> {
+    let refuse = |key: &'static str, reason: String| {
+        Err(FemError::InvalidValue {
+            key,
+            reason: format!("pair {k}: {reason}"),
+        })
+    };
+    if !(pair.friction >= 0.0 && pair.friction.is_finite()) {
+        return refuse(
+            "friction",
+            format!("{:e}: must be finite and not negative", pair.friction),
+        );
+    }
+    if let Some(e) = pair.tangential_penalty {
+        if !(e > 0.0 && e.is_finite()) {
+            return refuse("tangential_penalty", format!("{e:e}: must be positive and finite"));
+        }
+    }
+    if pair.friction == 0.0 {
+        return Ok(());
+    }
+    if !matches!(pair.target, Target::Surface(_)) {
+        return refuse(
+            "friction",
+            "a rigid target has no friction; give the target as a surface".into(),
+        );
+    }
+    if options.kinematics != Kinematics::Linear {
+        return refuse(
+            "friction",
+            "friction needs the linear body (small displacements)".into(),
+        );
+    }
+    if options.max_augmentations == 0 {
+        return refuse("max_augmentations", "0: friction needs updates of its forces".into());
+    }
+    Ok(())
+}
+
+impl ContactSet {
+    /// Whether a pair has friction and its Newton steps have an energy to search along.
+    pub(super) fn searches(&self) -> bool {
+        self.friction.as_ref().is_some_and(|t| !t.borrow().coupled)
+    }
+
+    /// Starts a load step at the converged displacement `u`: the slip counts from here, over the faces opposite here.
+    pub(super) fn begin_step(&self, u: &[f64]) {
+        let Some(track) = &self.friction else { return };
+        let track = &mut *track.borrow_mut();
+        let normal = self.multipliers.borrow();
+        track.start = u.to_vec();
+        for (k, p) in self.pairs.iter().enumerate().filter(|(_, p)| p.friction > 0.0) {
+            track.unknown[k] = !track.coupled && normal[k].iter().all(|&l| l == 0.0);
+            let grid = self.grid(p, u);
+            let points: Vec<Option<Kin>> = match &p.points {
+                Some(points) => points
+                    .iter()
+                    .map(|g| self.kin(p, u, At::Point(g), grid.as_ref()))
+                    .collect(),
+                None => p
+                    .nodes
+                    .iter()
+                    .map(|&v| self.kin(p, u, At::Node(v), grid.as_ref()))
+                    .collect(),
+            };
+            for i in 0..p.nodes.len() {
+                let mut slot = BTreeMap::new();
+                let anchor = match &p.mortar {
+                    None => points[i].as_ref().map(|kin| {
+                        for (v, w) in weights(kin) {
+                            *slot.entry(v).or_insert(0.0) += w;
+                        }
+                        sorted(slot, kin.normal)
+                    }),
+                    Some(coefficients) => mortar_kin(&points, &coefficients[i]).map(|mean| {
+                        for &(g, c) in &coefficients[i] {
+                            for (v, w) in points[g].iter().flat_map(weights) {
+                                *slot.entry(v).or_insert(0.0) += c * w;
+                            }
+                        }
+                        sorted(slot, mean.normal)
+                    }),
+                };
+                let l = &mut track.tangential[k][i];
+                *l = anchor.as_ref().map_or([0.0; 3], |a| tangential(*l, a.normal));
+                track.anchors[k][i] = anchor;
+            }
+        }
+    }
+
+    /// The tangential state of point `i` of pair `k` at `u`, with the normal state `active` and `force`. `None` where the
+    /// point bears nothing along the surface.
+    pub(super) fn slide(&self, k: usize, i: usize, u: &[f64], active: bool, force: f64) -> Option<Slide> {
+        let p = &self.pairs[k];
+        if p.friction == 0.0 {
+            return None;
+        }
+        let track = self.friction.as_ref()?.borrow();
+        let anchor = track.anchors[k][i].as_ref()?;
+        let bound = if track.coupled || track.unknown[k] {
+            if !active {
+                return None;
+            }
+            if track.coupled {
+                p.friction * force
+            } else {
+                f64::INFINITY
+            }
+        } else {
+            p.friction * self.multipliers.borrow()[k][i]
+        };
+        if bound == 0.0 && !track.coupled {
+            return None;
+        }
+        let mut d = [0.0; 3];
+        for (&v, &w) in anchor.nodes.iter().zip(&anchor.weights) {
+            let change = sub(self.displacement(u, v), self.displacement(&track.start, v));
+            for (a, b) in d.iter_mut().zip(change) {
+                *a += w * b;
+            }
+        }
+        let slip = tangential(d, anchor.normal);
+        let stiffness = p.tangential_penalty * p.areas[i];
+        let l = track.tangential[k][i];
+        let trial: Vec3 = std::array::from_fn(|j| l[j] - stiffness * slip[j]);
+        let size = norm(trial);
+        let sliding = size > bound;
+        let share = if sliding { bound / size } else { 1.0 };
+        Some(Slide {
+            force: trial.map(|t| share * t),
+            slip,
+            direction: if size > 0.0 { trial.map(|t| t / size) } else { [0.0; 3] },
+            share,
+            sliding,
+        })
+    }
+
+    /// Adds the friction of the state `all` to the force and the triplets, by the sign rule of the normal force.
+    pub(super) fn friction_force(
+        &self,
+        all: &[Vec<Eval>],
+        force: &mut [f64],
+        mut tangent: Option<&mut Vec<(usize, usize, f64)>>,
+    ) {
+        let Some(track) = &self.friction else { return };
+        let track = track.borrow();
+        for (k, (p, states)) in self.pairs.iter().zip(all).enumerate() {
+            for (i, state) in states.iter().enumerate() {
+                let (Some(slide), Some(anchor)) = (&state.slide, &track.anchors[k][i]) else {
+                    continue;
+                };
+                let first = |v: usize| self.dofs.equation(v, 0).expect("checked node");
+                for (&v, &w) in anchor.nodes.iter().zip(&anchor.weights) {
+                    for j in 0..3 {
+                        force[first(v) + j] -= w * slide.force[j];
+                    }
+                }
+                let Some(out) = tangent.as_deref_mut() else { continue };
+                let mut push = |r: usize, c: usize, v: f64| {
+                    if v != 0.0 {
+                        out.push((r, c, v));
+                    }
+                };
+                let (n, s) = (anchor.normal, slide.direction);
+                let stiffness = p.tangential_penalty * p.areas[i] * slide.share;
+                let block: [[f64; 3]; 3] = std::array::from_fn(|a| {
+                    std::array::from_fn(|b| {
+                        let unit = if a == b { 1.0 } else { 0.0 };
+                        let along = if slide.sliding { s[a] * s[b] } else { 0.0 };
+                        stiffness * (unit - n[a] * n[b] - along)
+                    })
+                });
+                for (&va, &wa) in anchor.nodes.iter().zip(&anchor.weights) {
+                    for (&vb, &wb) in anchor.nodes.iter().zip(&anchor.weights) {
+                        for (a, row) in block.iter().enumerate() {
+                            for (b, value) in row.iter().enumerate() {
+                                push(first(va) + a, first(vb) + b, (wa * wb) * value);
+                            }
+                        }
+                    }
+                }
+                // The bound follows the normal force: `d t = mu s d t_N`, and `d t_N = -eps grad(g) . du`.
+                let Some(kin) = state.kin.as_ref().filter(|_| track.coupled && slide.sliding) else {
+                    continue;
+                };
+                for (&va, &wa) in anchor.nodes.iter().zip(&anchor.weights) {
+                    for (a, sa) in s.iter().enumerate() {
+                        for (b, g) in kin.grad.iter().enumerate() {
+                            let column = first(kin.nodes[b / 3]) + b % 3;
+                            push(first(va) + a, column, wa * p.friction * sa * p.eps[i] * g);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Notes for each pair whether all its closed points slide.
+    pub(super) fn note_sliding(&self, all: &[Vec<Eval>]) {
+        let Some(track) = &self.friction else { return };
+        let adrift = &mut track.borrow_mut().adrift;
+        for (flag, states) in adrift.iter_mut().zip(all) {
+            let mut closed = states.iter().filter(|e| e.active && e.force > 0.0).peekable();
+            *flag = closed.peek().is_some() && closed.all(|e| e.slide.as_ref().is_some_and(|s| s.sliding));
+        }
+    }
+
+    /// What to add to the error of a failed solve: the pairs that slid as a whole.
+    pub(super) fn sliding_pairs(&self) -> String {
+        let Some(track) = &self.friction else {
+            return String::new();
+        };
+        let track = track.borrow();
+        let pairs: Vec<usize> = (0..track.adrift.len()).filter(|&k| track.adrift[k]).collect();
+        if pairs.is_empty() {
+            String::new()
+        } else {
+            format!("; every closed point of the pairs {pairs:?} slides, so friction does not stop the bodies")
+        }
+    }
+
+    /// The points whose friction is not settled at the state `all`, each with what it misses by: the slip of a point that
+    /// sticks, m, or the bound against the normal force, N.
+    pub(super) fn unsettled(&self, all: &[Vec<Eval>], slip_tolerance: f64) -> Vec<(usize, f64)> {
+        let Some(track) = &self.friction else {
+            return Vec::new();
+        };
+        let track = track.borrow();
+        let normal = self.multipliers.borrow();
+        let mut out = Vec::new();
+        for (k, (p, states)) in self.pairs.iter().zip(all).enumerate() {
+            if p.friction == 0.0 {
+                continue;
+            }
+            let largest = states.iter().map(|e| e.force).fold(0.0, f64::max);
+            for (i, e) in states.iter().enumerate() {
+                if track.anchors[k][i].is_none() {
+                    continue;
+                }
+                let off = p.friction * (normal[k][i] - e.force).abs();
+                let stuck = e.slide.as_ref().filter(|s| !s.sliding).map_or(0.0, |s| norm(s.slip));
+                if (track.unknown[k] && e.active) || (!track.coupled && off > BOUND_TOLERANCE * largest) {
+                    out.push((p.nodes[i], off));
+                } else if stuck > slip_tolerance {
+                    out.push((p.nodes[i], stuck));
+                }
+            }
+        }
+        out
+    }
+
+    /// Takes the tangential forces of the state `all` as the multipliers, inside the bound of the current normal force
+    /// where the solve had none.
+    pub(super) fn update_friction(&self, all: &[Vec<Eval>]) {
+        let Some(track) = &self.friction else { return };
+        let track = &mut *track.borrow_mut();
+        for (k, (p, states)) in self.pairs.iter().zip(all).enumerate() {
+            for (l, e) in track.tangential[k].iter_mut().zip(states) {
+                *l = e.slide.as_ref().map_or([0.0; 3], |s| {
+                    let (size, limit) = (norm(s.force), p.friction * e.force);
+                    if track.unknown[k] && size > limit {
+                        s.force.map(|t| t * limit / size)
+                    } else {
+                        s.force
+                    }
+                });
+            }
+            track.unknown[k] = false;
+        }
+    }
+
+    /// Ends a load step at the accepted state `all`: adds its slip and work and gives the friction of every point of the
+    /// pairs that have it.
+    pub(super) fn commit_friction(&self, all: &[Vec<Eval>]) -> Vec<FrictionNode> {
+        let Some(track) = &self.friction else {
+            return Vec::new();
+        };
+        let track = &mut *track.borrow_mut();
+        let mut out = Vec::new();
+        for (k, (p, states)) in self.pairs.iter().zip(all).enumerate() {
+            if p.friction == 0.0 {
+                continue;
+            }
+            for (i, e) in states.iter().enumerate() {
+                let (force, step_slip, sliding) = match &e.slide {
+                    Some(s) => (s.force, s.slip, s.sliding),
+                    None => ([0.0; 3], [0.0; 3], false),
+                };
+                track.slip[k][i] = add(track.slip[k][i], step_slip);
+                if sliding {
+                    track.work[k][i] -= dot(force, step_slip);
+                }
+                out.push(FrictionNode {
+                    pair: k,
+                    node: p.nodes[i],
+                    force,
+                    limit: p.friction * e.force,
+                    sliding,
+                    step_slip,
+                    slip: track.slip[k][i],
+                    dissipated: track.work[k][i],
+                });
+            }
+        }
+        out
+    }
+
+    /// The multipliers of the set with the displacement and the load they balance.
+    pub(super) fn state(&self, displacement: Vec<f64>, load: Vec<f64>) -> ContactState {
+        ContactState {
+            displacement,
+            load,
+            normal: self.multipliers(),
+            tangential: match &self.friction {
+                Some(track) => track.borrow().tangential.clone(),
+                None => self.pairs.iter().map(|p| vec![[0.0; 3]; p.nodes.len()]).collect(),
+            },
+        }
+    }
+
+    /// Takes the multipliers of `state`; refuses a state of another model or other pairs.
+    pub(super) fn resume(&self, state: &ContactState) -> Result<()> {
+        let length = |key: &'static str, expected: usize, found: usize| {
+            if expected == found {
+                Ok(())
+            } else {
+                Err(FemError::FieldLength { key, expected, found })
+            }
+        };
+        let unknowns = self.dofs.n_equations();
+        length("start displacement", unknowns, state.displacement.len())?;
+        length("start load", unknowns, state.load.len())?;
+        length("start multipliers", self.pairs.len(), state.normal.len())?;
+        length("start tangential forces", self.pairs.len(), state.tangential.len())?;
+        let numbers = state.displacement.iter().chain(&state.load);
+        if !numbers
+            .chain(state.tangential.iter().flatten().flatten())
+            .all(|v| v.is_finite())
+        {
+            return Err(FemError::InvalidValue {
+                key: "start",
+                reason: "the start state holds a value that is not finite".to_string(),
+            });
+        }
+        for (k, p) in self.pairs.iter().enumerate() {
+            self.set_multipliers(k, &state.normal[k])?;
+            length("start tangential forces", p.nodes.len(), state.tangential[k].len())?;
+        }
+        if let Some(track) = &self.friction {
+            track.borrow_mut().tangential.clone_from(&state.tangential);
+        }
+        Ok(())
+    }
+}
+
+/// The share of a Newton step to take, from the slope of the energy along it: `at_start` at the start of the step and
+/// `slope(s)` at the share `s`, both positive while the energy still falls. With the bound held the energy is convex. A
+/// whole step that ends well beyond the lowest point is cut back to near it.
+pub(super) fn step_share(at_start: f64, mut slope: impl FnMut(f64) -> Result<f64>) -> Result<f64> {
+    if at_start <= 0.0 || at_start.is_nan() {
+        return Ok(1.0);
+    }
+    let (mut low, mut high) = ((0.0, at_start), (1.0, slope(1.0)?));
+    if high.1 >= -0.5 * at_start || high.1.is_nan() {
+        return Ok(1.0);
+    }
+    for _ in 0..40 {
+        let part = (low.1 / (low.1 - high.1)).clamp(0.1, 0.9);
+        let s = low.0 + part * (high.0 - low.0);
+        let g = slope(s)?;
+        if g.abs() <= 0.1 * at_start {
+            return Ok(s);
+        }
+        if g > 0.0 {
+            low = (s, g);
+        } else {
+            high = (s, g);
+        }
+    }
+    Ok(if low.0 > 0.0 { low.0 } else { high.0 })
+}
+
+/// The contact solve over a path of loads: the stages in order, each in its own load steps, from `start` or from the body
+/// without load. With friction the result depends on the path. The linear body alone. Refuses no stage at all, a stage
+/// without a step, stages that differ in more than their loads and values, and a `start` of another model.
+pub fn solve_stages(
+    stages: &[Stage],
+    pairs: &[ContactPair],
+    options: &ContactOptions,
+    start: Option<&ContactState>,
+) -> Result<ContactResult> {
+    let refuse = |reason: String| Err(FemError::InvalidValue { key: "stages", reason });
+    let Some(first) = stages.first() else {
+        return refuse("no stage: at least 1".to_string());
+    };
+    if options.kinematics != Kinematics::Linear {
+        return refuse("stages need the linear body (small displacements)".to_string());
+    }
+    for (i, s) in stages.iter().enumerate() {
+        if s.steps == 0 {
+            return refuse(format!("stage {}: 0 load steps: at least 1", i + 1));
+        }
+        s.model.validate()?;
+        if i > 0 && (s.model.mesh() != first.model.mesh() || s.model.materials() != first.model.materials()) {
+            return refuse(format!("stage {}: another mesh or other materials than stage 1", i + 1));
+        }
+    }
+    drive(stages, pairs, options, start, &[])
+}

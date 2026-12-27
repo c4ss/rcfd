@@ -35,6 +35,7 @@
 //! * ADR 0607 (F-608): with `NewtonOptions::line_search` (opt-in, the total Lagrangian body only) each Newton correction is
 //!   damped by a line search on the energy; the contact set's trial forces ([`Contribution::add_trial_force`]) record
 //!   nothing. With `curvature_fallback` it converges the punch whose contactor starts lifted (ADR 0607 diagnosis).
+//! * F-1615 (ADR 1698): Coulomb friction ([`ContactPair::friction`]) and loads in stages, [`friction`].
 
 use crate::assemble::{stiffness, stiffness_with_materials};
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
@@ -48,12 +49,16 @@ use crate::nonlinear::{add_triplets, initial_states, solve_from_reusing, Contrib
 use crate::solve::DirectFactor;
 use rcfd_core::vec3::{add, cross, dot, norm, sub, Vec3};
 use rcfd_linalg::skyline::SkylineError;
+use rcfd_linalg::skyline_lu::EnvelopeLu;
 use rcfd_linalg::sparse_chol::{SparseLdlt, SupernodalLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 pub mod fields;
+pub mod friction;
+
+use friction::{ContactState, FrictionNode, Slide, Stage, Track};
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -126,6 +131,10 @@ pub struct ContactPair {
     pub initial_gaps: Vec<(usize, f64)>,
     /// Added to every gap of the pair, on every kind of face (F-1576, ADR 1677; default 0): below 0 an interference.
     pub offset: f64,
+    /// The coefficient of Coulomb friction (F-1615, ADR 1698; default 0: none). Needs a deformable target and the linear body.
+    pub friction: f64,
+    /// The tangential penalty per unit area, N/m^3 (`None`: [`ContactPair::penalty`]); read with friction only.
+    pub tangential_penalty: Option<f64>,
 }
 
 impl ContactPair {
@@ -137,7 +146,19 @@ impl ContactPair {
             penalty,
             initial_gaps: Vec::new(),
             offset: 0.0,
+            friction: 0.0,
+            tangential_penalty: None,
         }
+    }
+    /// The same pair with the coefficient of friction `friction`.
+    pub fn friction(mut self, friction: f64) -> ContactPair {
+        self.friction = friction;
+        self
+    }
+    /// The same pair with another tangential penalty than the normal one.
+    pub fn tangential_penalty(mut self, penalty: f64) -> ContactPair {
+        self.tangential_penalty = Some(penalty);
+        self
     }
     /// The same pair with `offset` added to all its gaps: an interference `d` is the offset `-d` (ADR 1677).
     pub fn offset(mut self, offset: f64) -> ContactPair {
@@ -197,6 +218,10 @@ pub struct ContactOptions {
     /// matrix without its curvature part, `eps G G^T` (ADR 0570 D3; `false`, the default, keeps the refusal). The linear
     /// body always does this (ADR 0507 amendment 2) and does not read the option.
     pub curvature_fallback: bool,
+    /// With friction: the bound of the tangential force follows the normal force inside a Newton solve (F-1615, ADR 1698;
+    /// `false`, the default, holds it during the solve and moves it between solves). The tangent is then not symmetric and
+    /// is factored by [`EnvelopeLu`] whatever [`ContactOptions::factor`] says: for a check on small meshes.
+    pub coupled_friction: bool,
 }
 
 impl ContactOptions {
@@ -215,7 +240,13 @@ impl ContactOptions {
             search_method: SearchMethod::Buckets,
             quadratic_contactor: QuadraticContactor::GaussPoints,
             curvature_fallback: false,
+            coupled_friction: false,
         }
+    }
+    /// The same options with the bound of friction coupled to the normal force inside a Newton solve, or not.
+    pub fn coupled_friction(mut self, on: bool) -> ContactOptions {
+        self.coupled_friction = on;
+        self
     }
     /// The same options with the curvature-free fallback of the total Lagrangian body on or off (ADR 0570 D3).
     pub fn curvature_fallback(mut self, on: bool) -> ContactOptions {
@@ -390,6 +421,10 @@ pub struct ContactStep {
     pub reactions: Vec<f64>,
     /// The contactor nodes at the end of the step, with the forces of the accepted solve.
     pub nodes: Vec<ContactNode>,
+    /// The stage of the step (1-based; F-1615).
+    pub stage: usize,
+    /// The friction of the points of the pairs that have it, at the end of the step (F-1615).
+    pub friction: Vec<FrictionNode>,
 }
 
 /// The result of [`solve`].
@@ -403,6 +438,8 @@ pub struct ContactResult {
     pub nodes: Vec<ContactNode>,
     /// The committed element states (total Lagrangian; empty states for the linear body).
     pub states: Vec<ElementState>,
+    /// The end of the path, from which [`friction::solve_stages`] can go on (F-1615).
+    pub end: ContactState,
 }
 
 /// ADR 0571 (F-638): the traction of a mortar pair recovered at one load-rule point of a contactor face.
@@ -487,6 +524,9 @@ struct PairData {
     areas: Vec<f64>,
     offsets: Vec<f64>,
     eps: Vec<f64>,
+    /// The coefficient of friction and the tangential penalty per unit area (F-1615).
+    friction: f64,
+    tangential_penalty: f64,
     /// The Gauss points (one per entry of `nodes`, whose entries are then their ids); `None` for node contactors. For a
     /// mortar pair every point of the contactor faces (`nodes` are then mesh nodes).
     points: Option<Vec<GaussPoint>>,
@@ -520,6 +560,8 @@ struct Eval {
     gap: f64,
     force: f64,
     active: bool,
+    /// The tangential state, with friction (F-1615).
+    slide: Option<Slide>,
 }
 
 #[derive(Default)]
@@ -544,6 +586,8 @@ pub struct ContactSet {
     history: RefCell<History>,
     /// ADR 0570 D3: whether the set offers the driver its tangent without the curvature part.
     fallback: bool,
+    /// The tangential state of the pairs with friction (F-1615); `None` without one.
+    friction: Option<RefCell<Track>>,
 }
 
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
@@ -1259,6 +1303,7 @@ impl ContactSet {
                     reason: format!("pair {k}: {:e}: must be positive and finite", p.penalty),
                 });
             }
+            friction::check_pair(k, p, options)?;
             let contactor = surface_faces(model, &p.contactor)?;
             let by_points = contactor.first().is_some_and(|f| f.shape.by_points());
             if contactor.iter().any(|f| f.shape.by_points() != by_points) {
@@ -1496,13 +1541,17 @@ impl ContactSet {
                 areas,
                 offsets,
                 eps,
+                friction: p.friction,
+                tangential_penalty: p.tangential_penalty.unwrap_or(p.penalty),
                 points,
                 mortar,
             });
         }
         let multipliers = out.iter().map(|p| vec![0.0; p.nodes.len()]).collect();
+        let friction = Track::new(&out, dofs.n_equations(), options.coupled_friction).map(RefCell::new);
         Ok(ContactSet {
             pairs: out,
+            friction,
             dofs,
             reference,
             search: options.search_distance,
@@ -1864,11 +1913,13 @@ impl ContactSet {
                         (g, trial.max(0.0), trial >= 0.0)
                     }
                 };
+                let slide = self.slide(k, i, u, active, force);
                 v.push(Eval {
                     kin,
                     gap,
                     force,
                     active,
+                    slide,
                 });
             }
             out.push(v);
@@ -1978,6 +2029,7 @@ impl ContactSet {
         pattern: bool,
     ) {
         let mut trip = tangent;
+        self.friction_force(all, force, trip.as_deref_mut());
         for (p, ev) in self.pairs.iter().zip(all) {
             for (i, e) in ev.iter().enumerate() {
                 if !e.active {
@@ -2018,6 +2070,7 @@ impl ContactSet {
 
     /// Records the active set of an evaluation and returns the cycle error when the events exceed the count (D6).
     fn record(&self, all: &[Vec<Eval>]) -> Result<()> {
+        self.note_sliding(all);
         let flags: Vec<bool> = all.iter().flat_map(|v| v.iter().map(|e| e.active)).collect();
         let mut h = self.history.borrow_mut();
         let k = h.sets.len();
@@ -2052,6 +2105,7 @@ impl ContactSet {
                 m[k][i] = if e.active { e.force } else { 0.0 };
             }
         }
+        self.update_friction(all);
     }
 }
 
@@ -2109,6 +2163,8 @@ struct Solved {
 enum Factored {
     Sparse(SparseLdlt),
     Supernodal(SupernodalLdlt),
+    /// The unsymmetric tangent of [`ContactOptions::coupled_friction`] (F-1615).
+    Envelope(EnvelopeLu),
 }
 
 impl Factored {
@@ -2116,6 +2172,7 @@ impl Factored {
         match self {
             Factored::Sparse(l) => l.solve(b),
             Factored::Supernodal(l) => l.solve(b),
+            Factored::Envelope(l) => l.solve(b),
         }
     }
 }
@@ -2130,7 +2187,9 @@ fn factor_cached(
         c.row_ptr == a.row_ptr && c.col == a.col && c.val.iter().zip(&a.val).all(|(x, y)| x.to_bits() == y.to_bits())
     });
     if !same {
-        let l = if factor == DirectFactor::SupernodalNestedDissection {
+        let l = if factor == DirectFactor::Envelope {
+            Factored::Envelope(EnvelopeLu::factor(a)?)
+        } else if factor == DirectFactor::SupernodalNestedDissection {
             Factored::Supernodal(SupernodalLdlt::factor(a)?)
         } else {
             Factored::Sparse(SparseLdlt::factor(a)?)
@@ -2242,7 +2301,7 @@ fn linear_solve(
             }
         };
         let (matrix, rhs) = build(&trip)?;
-        let du = if rhs.is_empty() {
+        let mut du = if rhs.is_empty() {
             Vec::new()
         } else {
             match factor_cached(&matrix, factor, cache) {
@@ -2274,6 +2333,28 @@ fn linear_solve(
         }
         e_last = e;
         energies.push(e);
+        if set.searches() && r > o.residual_tolerance {
+            // F-1615: the energy of the state is convex while the bound of friction is held; no step beyond its lowest point.
+            let mut step = vec![0.0; n];
+            match ties {
+                None => free.iter().zip(&du).for_each(|(&q, d)| step[q] = *d),
+                Some(tr) => tr.t().matvec(&du, &mut step),
+            }
+            let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
+            let share = friction::step_share(along(&rfull), |s| {
+                let x: Vec<f64> = u.iter().zip(&step).map(|(a, d)| a + s * d).collect();
+                let mut inner = vec![0.0; n];
+                k.matvec(&x, &mut inner);
+                set.add_trial_force(&x, 1.0, &mut inner)?;
+                for c in extra {
+                    let mut fx = vec![0.0; n];
+                    c.add(&x, 1.0, &mut fx, &mut Vec::new())?;
+                    inner.iter_mut().zip(&fx).for_each(|(a, b)| *a += b);
+                }
+                Ok(along(f) - along(&inner))
+            })?;
+            du.iter_mut().for_each(|d| *d *= share);
+        }
         match ties {
             None => {
                 for (&q, d) in free.iter().zip(&du) {
@@ -2337,12 +2418,32 @@ pub fn solve_with(
     extra: &[&dyn Contribution],
 ) -> Result<ContactResult> {
     model.validate()?;
+    let stage = Stage::new(model, options.steps)
+        .prescribed(prescribed.to_vec())
+        .forces(forces.to_vec());
+    drive(&[stage], pairs, options, None, extra)
+}
+
+/// The loads and prescribed values at the end of a stage.
+struct StageEnd {
+    f: Vec<f64>,
+    fixed: Vec<(usize, f64)>,
+    ties: Option<Transformation>,
+}
+
+/// The driver of [`solve_with`] and [`friction::solve_stages`]: at least one stage, on one mesh.
+fn drive(
+    stages: &[Stage],
+    pairs: &[ContactPair],
+    options: &ContactOptions,
+    start: Option<&ContactState>,
+    extra: &[&dyn Contribution],
+) -> Result<ContactResult> {
+    let model = stages[0].model;
     options.check()?;
     let set = ContactSet::new(model, pairs, options)?;
     let dofs = model.dof_map();
     let n = dofs.n_equations();
-    let f = nodal_load_vector(model, forces)?;
-    let fixed = prescribed_equations(model, prescribed)?;
     let tl = options.kinematics == Kinematics::TotalLagrangian;
     if tl {
         for (i, c) in model.constraints().iter().enumerate() {
@@ -2362,8 +2463,30 @@ pub fn solve_with(
             }
         }
     }
-    // ADR 1677: the linear body takes ties; the other constraints of the transformation path were passed over before.
-    let ties = if tl { None } else { ties_of(model, prescribed)? };
+    let mut ends = Vec::with_capacity(stages.len());
+    for s in stages {
+        ends.push(StageEnd {
+            f: nodal_load_vector(s.model, &s.forces)?,
+            fixed: prescribed_equations(s.model, &s.prescribed)?,
+            // ADR 1677: the linear body takes ties; the other constraints of the transformation path were passed over before.
+            ties: if tl { None } else { ties_of(s.model, &s.prescribed)? },
+        });
+    }
+    for (i, end) in ends.iter().enumerate().skip(1) {
+        let equations = |e: &StageEnd| e.fixed.iter().map(|&(eq, _)| eq).collect::<Vec<_>>();
+        let same = equations(end) == equations(&ends[0])
+            && match (&end.ties, &ends[0].ties) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.t() == b.t() && a.independent() == b.independent(),
+                _ => false,
+            };
+        if !same {
+            return Err(FemError::InvalidValue {
+                key: "stages",
+                reason: format!("stage {}: other constrained unknowns than stage 1", i + 1),
+            });
+        }
+    }
     let k_lin = if tl {
         None
     } else if model
@@ -2389,22 +2512,68 @@ pub fn solve_with(
     let reuse = FactorReuse::new();
     let mut cache = None;
     let mut run_reference = 0.0f64;
+    // F-1615: the unsymmetric tangent takes the envelope.
+    let factor = if options.coupled_friction && set.friction.is_some() {
+        DirectFactor::Envelope
+    } else {
+        options.factor
+    };
     let mut u = vec![0.0; n];
-    let ns = options.steps;
-    let mut steps = Vec::with_capacity(ns);
+    // What a stage starts from; `None` for the body without load.
+    let mut from: Option<(Vec<f64>, Vec<f64>)> = None;
+    if let Some(s) = start {
+        set.resume(s)?;
+        u.clone_from(&s.displacement);
+        from = Some((s.load.clone(), Vec::new()));
+    }
+    let plan: Vec<(usize, usize)> = stages
+        .iter()
+        .enumerate()
+        .flat_map(|(i, s)| (1..=s.steps).map(move |k| (i, k)))
+        .collect();
+    let mut steps = Vec::with_capacity(plan.len());
     let mut nodes = Vec::new();
+    let mut friction = Vec::new();
     let mut reactions = vec![0.0; n];
     let mut iterations = 0;
     let mut last_residual = 0.0;
-    for step in 1..=ns {
+    for (at, step) in plan {
+        let (stage, StageEnd { f, fixed, ties }) = (&stages[at], &ends[at]);
+        let prescribed = &stage.prescribed;
+        let ns = stage.steps;
         let lf = step as f64 / ns as f64;
-        let fstep: Vec<f64> = f.iter().map(|v| lf * v).collect();
-        let fixed_step: Vec<(usize, f64)> = fixed.iter().map(|&(eq, v)| (eq, lf * v)).collect();
+        if let (Some((_, values)), 1) = (from.as_mut(), step) {
+            // The prescribed values, or with ties `g`, as the displacement at the start of the stage has them.
+            *values = match ties {
+                None => fixed.iter().map(|&(eq, _)| u[eq]).collect(),
+                Some(tr) => {
+                    let q: Vec<f64> = tr.independent().iter().map(|&i| u[i]).collect();
+                    let mut tq = vec![0.0; n];
+                    tr.t().matvec(&q, &mut tq);
+                    u.iter().zip(&tq).map(|(a, b)| a - b).collect()
+                }
+            };
+        }
+        // A value on the way from the one at the start of the stage to its end.
+        let between = |a: f64, b: f64| if step == ns { b } else { a + lf * (b - a) };
+        let fstep: Vec<f64> = match &from {
+            None => f.iter().map(|v| lf * v).collect(),
+            Some((loads, _)) => loads.iter().zip(f).map(|(&a, &b)| between(a, b)).collect(),
+        };
+        let fixed_step: Vec<(usize, f64)> = match &from {
+            None => fixed.iter().map(|&(eq, v)| (eq, lf * v)).collect(),
+            Some((_, values)) if ties.is_none() => {
+                let pairs = fixed.iter().zip(values);
+                pairs.map(|(&(eq, b), &a)| (eq, between(a, b))).collect()
+            }
+            Some(_) => fixed.clone(),
+        };
+        set.begin_step(&u);
         let pres_step: Vec<Prescribed> = prescribed
             .iter()
             .map(|p| Prescribed::new(p.node, p.component, lf * p.value))
             .collect();
-        match &ties {
+        match ties {
             None => {
                 for &(eq, v) in &fixed_step {
                     u[eq] = v;
@@ -2413,14 +2582,27 @@ pub fn solve_with(
             Some(tr) => {
                 let q: Vec<f64> = tr.independent().iter().map(|&i| u[i]).collect();
                 tr.t().matvec(&q, &mut u);
-                for (a, g) in u.iter_mut().zip(tr.g()) {
-                    *a += lf * g;
+                match &from {
+                    None => {
+                        for (a, g) in u.iter_mut().zip(tr.g()) {
+                            *a += lf * g;
+                        }
+                    }
+                    Some((_, values)) => {
+                        for ((a, &g), &g0) in u.iter_mut().zip(tr.g()).zip(values) {
+                            *a += between(g0, g);
+                        }
+                    }
                 }
             }
         }
         let mut solves = Vec::new();
         for aug in 0..=options.max_augmentations {
-            let label = format!("load step {step} of {ns}, augmentation {aug}");
+            let label = if stages.len() == 1 {
+                format!("load step {step} of {ns}, augmentation {aug}")
+            } else {
+                format!("stage {}, load step {step} of {ns}, augmentation {aug}", at + 1)
+            };
             set.begin(&label);
             let out = if tl {
                 let mut list: Vec<&dyn Contribution> = vec![&set];
@@ -2446,7 +2628,7 @@ pub fn solve_with(
                     &set,
                     extra,
                     &options.newton,
-                    options.factor,
+                    factor,
                     &mut cache,
                     run_reference,
                 )
@@ -2460,7 +2642,7 @@ pub fn solve_with(
                     return Err(match e {
                         FemError::Solver { solver, reason } if solver == SOLVER_NAME => FemError::Solver {
                             solver,
-                            reason: format!("{label}: {reason}"),
+                            reason: format!("{label}: {reason}{}", set.sliding_pairs()),
                         },
                         other => FemError::Solver {
                             solver: SOLVER_NAME,
@@ -2496,7 +2678,8 @@ pub fn solve_with(
                 convex_iterations: out.convex,
                 step_lengths: out.step_lengths,
             });
-            let accepted = options.max_augmentations == 0 || over.is_empty();
+            let unsettled = set.unsettled(&all, options.penetration_tolerance);
+            let accepted = options.max_augmentations == 0 || (over.is_empty() && unsettled.is_empty());
             if accepted {
                 if let Some(s) = out.states {
                     states = s;
@@ -2517,9 +2700,9 @@ pub fn solve_with(
                         }
                     }
                     reactions = vec![0.0; n];
-                    match &ties {
+                    match ties {
                         None => {
-                            for &(eq, _) in &fixed {
+                            for &(eq, _) in fixed {
                                 reactions[eq] = total[eq] - fstep[eq];
                             }
                         }
@@ -2532,10 +2715,22 @@ pub fn solve_with(
                     }
                     nodes = set.evaluate(&u)?;
                 }
+                friction = set.commit_friction(&all);
                 set.update(&all);
                 break;
             }
             if aug == options.max_augmentations {
+                if over.is_empty() {
+                    return Err(FemError::Solver {
+                        solver: SOLVER_NAME,
+                        reason: format!(
+                            "{label}: friction not settled after {} augmentations; points and what they miss by (the slip \
+                             of a point that sticks, m, or its bound against the normal force, N): {unsettled:?}{}",
+                            options.max_augmentations,
+                            set.sliding_pairs()
+                        ),
+                    });
+                }
                 over.sort_by_key(|a| a.0);
                 return Err(FemError::Solver {
                     solver: SOLVER_NAME,
@@ -2555,8 +2750,15 @@ pub fn solve_with(
             displacement: u.clone(),
             reactions: reactions.clone(),
             nodes: nodes.clone(),
+            stage: at + 1,
+            friction: std::mem::take(&mut friction),
         });
+        if step == ns {
+            from = Some((f.clone(), Vec::new()));
+        }
     }
+    let StageEnd { f, fixed, ties } = ends.pop().expect("one stage at least");
+    let end = set.state(u.clone(), f);
     let nf = ties.as_ref().map_or(n - fixed.len(), |tr| tr.independent().len());
     let result = SolidResult::new(dofs, u)?
         .with_reactions(reactions)?
@@ -2566,5 +2768,6 @@ pub fn solve_with(
         steps,
         nodes,
         states,
+        end,
     })
 }

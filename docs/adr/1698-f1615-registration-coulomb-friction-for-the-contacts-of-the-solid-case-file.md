@@ -118,3 +118,19 @@ Large sliding across many faces, large rotations, rigid targets, different stati
 
 1. **No existing test changes.** The two rows on `friction` left X1 of F-1576 before that test ever ran (amendment 2 of [ADR 1677](1677-f1576-registration-several-bodies-ties-and-contact-in-the-solid-case-file.md)). The paragraph "An existing test changes" and question 1 above no longer hold, and D1 reads: the existing tests, unedited.
 2. **M2 is printed and decides nothing.** The tolerance table has no row for a nodal traction beside the edge of a contact zone, and the lead approves no limit that the table lacks. The proposed 10 % of question 2 is not a limit. In the decision, a miss of M1's half-width alone gives "partial"; M2 has no part in it.
+
+## Amendment 2, 2026-12-27: details that part 1 settles (before any run)
+
+**The first solve of a contact that is not closed yet.** The bound is `mu` times the last normal multiplier, which is 0 before the first solve. A body that friction alone holds along the surface would have a singular matrix there. While every normal multiplier of a pair is 0 at the start of a step, its closed points therefore stick in the first solve of that step, without a bound. That solve is never accepted; its tangential forces are cut to `mu` times the normal force found, and the updates go on as registered.
+
+**The length of a Newton step.** With the bound held, the forces are the slope of a convex energy. A whole step that ends well beyond the lowest point along it (slope there below -0.5 times the one at the start) is cut back to near that point. This is only done with friction and the held bound.
+
+**An interference** enters with the first load step, with friction. To put it on without friction, as the section "Path dependence" says, solve once without friction and start the path from the end of that solve. Part 2 does this for the case file.
+
+**R1.** The bar is one half of a bar squeezed between two floors: height `H` = 1 from the floor to the plane of symmetry, whose `u_z` is 0. An interference of 1e-5 `H` gives the pressure, not a line load. A bar on one floor carries the moment of the friction about its axis to its ends, and that moves the pressure there by an amount of the order of `mu H/L`, above the estimate. The same happens to a smaller degree here at the loaded end, so `mu` is 0.02 (shift of the end displacement about `2 mu/L` times a factor below 1, 2e-4 to 4e-4 at the most). Poisson's ratio is 0, the cross-section has 2 cells over the height, and the reading is the mean of `u_x` over the end face. The formulas and the limits stay.
+
+**T1.** The drum has flat facets of 1 degree, each touching the circle at a node of the belt, so the contact normal at the node is the radius. With facet edges at the nodes the normal would be half a degree off, which is 3 percent of the friction.
+
+**K1** has Poisson's ratio 0 and the shear traction on the two end faces that a uniform shear stress needs; its floor, like all floors here, has its nodes held. **K2** presses in two steps, so that MU2 sees a first step with half of the force.
+
+**Added checks of the library**, beside the table: a path cut in two at the end of a stage and started again gives the displacements of the whole path within 1e-8 (table, one problem by two routes); the refusals of the library calls (X0). N1 is read in R1, in part 1 already.
