@@ -87,3 +87,37 @@ About 1 of 4 job hours, my own bound; the lead gave none.
 **What the first run showed** (52057965393): all rows held on both systems. The second planted fault did not run: the check of my workflow that the fault is in place counted the files against the wrong tree. And one refusal was less than the acceptance asks: a run with one of the three motions that is told to *continue* from a **steady** file was refused by the words for its solver ("checkpoints are available for steady SIMPLE/SIMPLEC runs only", or "written for a different mesh" for the overset run), without the motion.
 
 **D1, wider.** `load_restart` refuses the steady file too with the words of D1. Nothing that was accepted is refused by this. M1 now asks for the words in every pair but one, a sliding run that is told to continue from a steady file, which keeps its words (D6). No limit is changed. All rows are run again on this code.
+
+## Addendum 1 (2026-12-27): results
+
+Hosted run 52059049174, the code of amendment 1, ubuntu-24.04 and Windows. The faults F and the "before" of T2 come from the code of the parent commit 82fdf8677, in the same jobs. The registration was committed before any code; the change itself was already written when the faults ran, and no limit was changed after a run.
+
+| Id | Measured, the same on both systems | Met |
+|---|---|---|
+| F1 | the wall that had moved 2.9 mm, report `exact`: velocity 0.286 and pressure 5.3 times the largest value away after one step, 1.5e-3 and 9.1e-4 after 12; the same through `load_restart` | shown (above 1e-2) |
+| F2 | the sector with SST in a frame that speeds up, report `exact`: velocity 3.6e-2 away after one step, 4.6e-2 after 12: it does not go away | shown (above 1e-3) |
+| F3 | an overset run from a file, report `transferred`: its first step has the bits of the run without a file, for a steady and a transient file | shown |
+| M1 | 21 pairs. To start (`restart_from`): 12 refused by name with the state unchanged, 9 taken over, 4 of them from a transient and 5 from a steady file, none as `exact`; each of the 9 then takes two steps. To continue (`load_restart`): all 21 refused with the state unchanged, 20 with the name of the motion, and the sliding run with a steady file by its solver, as before | yes |
+| M2 | no pair is `exact` | yes |
+| T1 | wall laminar, wall SST, body: equal bits with the run at rest at the cut | yes |
+| T2 | six runs, 5 steps each: the 30 digests of the code before | yes |
+| T3 | 0 after 1 and after 12 steps: the start equals the run that had the (resting) moving mesh from the beginning | reported |
+| W | six runs write no file and name the motion | yes |
+| O1 | the twelve files pass, unedited (ubuntu) | yes |
+| Mutation, planted fault | without the condition of D2, M1 fails at the three moved walls; with `exact` in the report again, M2 fails | both caught |
+
+**The verdict is done,** once the hosted checks of the pull request pass.
+
+**What changes for a user.** Refused now and accepted before: `--continue-from` a file at rest for a dynamic mesh, or for a frame of changing speed with SST; `--restart-from` for a dynamic mesh whose prescribed wall has moved by then, and for an overset run. The first and third gave wrong first steps, the second a lasting error, and the overset run did not use the file. A script that reads `exact` for a dynamic mesh now reads `initialised`.
+
+**Not proven.** Layering, a rigid motion of the whole mesh and a solved motion of a region take the same way and are not run here. For a frame of changing speed with the file of another mesh the refusal is read, not run. The size of the fault is that of two small cases.
+
+**Existing tests edited:** none, and none would need it. Hosted time: 0.7 of 4 job hours.
+
+Size (actual): done; 0; 0; 0; not measured
+
+## For the lead: roadmap entries
+
+Status of F-1473: done.
+
+> ADR 1606, 2026-12-27, done: a run with a dynamic mesh, a frame of changing speed or an overset component no longer continues from the file of a run at rest as if it were its own; each pair of run and file is refused by name or taken as a start that the report names. A run at rest still starts a run on a dynamic mesh, with the digests of before, unless the prescribed motion has already moved by the time of the file. Layered, rigid and solved region motions are untested.
