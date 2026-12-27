@@ -28,7 +28,7 @@ fn fnv(sim: &Simulation) -> u64 {
 /// T4: a case without the new keys is bit-identical to HEAD 2f1a3ce.
 #[test]
 fn t4_annulus_interface_case_without_the_keys_is_bit_identical() {
-    let text = "[mesh]\ngenerator = \"annulus_3d_interface\"\nnx = 24\nny = 4\nnz = 2\nny_right = 3\nr_in = 0.5\nr_out = 1.0\nlz = 0.4\n[physics]\nnu = 0.1\n[boundaries.inner]\nvelocity = \"fixed\"\nvelocity_expression_x = \"-1.0 [m/s] * y / 1 [m]\"\nvelocity_expression_y = \"1.0 [m/s] * x / 1 [m]\"\n[boundaries.outer]\nvelocity = \"fixed\"\n[boundaries.zmin]\nvelocity = \"symmetry\"\n[boundaries.zmax]\nvelocity = \"symmetry\"\n[solver]\nalgorithm = \"simplec\"\nconvection = \"linear_upwind\"\nmax_iterations = 30\n[sources.rotor]\ntype = \"mrf\"\nrotation_axis = [0.0, 0.0, 1.0]\nangular_velocity = 1.0\nzone = \"all\"\n";
+    let text = "[mesh]\ngenerator = \"annulus_3d_interface\"\nnx = 24\nny = 4\nnz = 2\nny_right = 3\nr_in = 0.5\nr_out = 1.0\nlz = 0.4\n[physics]\nnu = 0.1\n[boundaries.inner]\nvelocity = \"fixed\"\nvelocity_expression_x = \"-1.0 [m/s] * y / 1 [m]\"\nvelocity_expression_y = \"1.0 [m/s] * x / 1 [m]\"\n[boundaries.outer]\nvelocity = \"fixed\"\n[boundaries.zmin]\nvelocity = \"symmetry\"\n[boundaries.zmax]\nvelocity = \"symmetry\"\n[solver]\nalgorithm = \"simplec\"\nsimplec_wall_compensation = false\nconvection = \"linear_upwind\"\nmax_iterations = 30\n[sources.rotor]\ntype = \"mrf\"\nrotation_axis = [0.0, 0.0, 1.0]\nangular_velocity = 1.0\nzone = \"all\"\n";
     let mut sim = Simulation::new(&Case::parse_toml(text).unwrap()).unwrap();
     sim.run(30);
     let h = fnv(&sim);

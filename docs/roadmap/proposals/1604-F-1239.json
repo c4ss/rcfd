@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1604",
+  "item": "F-1239",
+  "base": "4c1ec2f0abcf4a8f502f8d6b7fc1299888f96246",
+  "status": "partial",
+  "note": "ADR 1604, 2026-12-27, status: partial: overlay-first-key:310 failed in a container run because of a defect: when the strip that asks before a run is stopped was opened again before the next animation frame, the focus of the earlier closing was given back late and taken out of the strip, so Tab and Escape did nothing (base 0 of 20 kept, repaired 20 of 20; the test itself under load 5 of 10 failed on the base, 0 of 10 repaired).",
+  "gap": "Missing: causes for canvas-f1008:162 (1 of 280 jobs, no trace) and, on frozen pages, run-control:268/:324/:372, responsiveness:260, a11y:299/:326/:403/:427, provenance:252/:379; claude-code:177, provenance-stall-f1000:66, structural-run-f990:146; a text for workspace:450 (ADR 1603); landing of 8f614715f (command palette); 200/200 of the repaired tests; 30/30 local suites and 10/10 hosted runs on both systems.",
+  "follow_ups": []
+}

@@ -692,7 +692,7 @@ fn load_study(svc: &Service, p: &Value) -> Rpc<Loaded> {
     let now = crate::study::fingerprint(&base);
     if now != fp {
         return Err(bad(format!(
-            "base case {} changed since the study was created (fingerprint {now}, study {fp}); create a new study",
+            "base case {} or a default of the solver changed since the study was created (fingerprint {now}, study {fp}); create a new study",
             base_path.display()
         )));
     }

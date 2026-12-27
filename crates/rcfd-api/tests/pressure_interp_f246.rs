@@ -215,6 +215,7 @@ fn library(geom: &Arc<FvGeometry>, correctors: usize, v: PressureInterpolation) 
     s.alpha_u = 0.9;
     s.alpha_p = 1.0;
     s.non_orth_correctors = correctors;
+    s.simplec_wall_compensation = true;
     let mut sol = SimpleSolver::new(geom.clone(), u, p, s);
     sol.body_force = Some(BodyForce::uniform(geom, BODY));
     sol.pressure_interpolation = v;

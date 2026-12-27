@@ -1,0 +1,12 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/strip-focus-adr1604.spec.ts --project=electron
+--- a/apps/studio-web/src/renderer/runs/RunControls.tsx
++++ b/apps/studio-web/src/renderer/runs/RunControls.tsx
+@@ -395,7 +395,7 @@
+   const refocus = () =>
+     requestAnimationFrame(() => {
+       const a = document.activeElement;
+-      if (a === null || a === document.body) endRef.current?.querySelector<HTMLElement>('button, [role="button"]')?.focus();
++      if (a === null || a !== endRef.current) endRef.current?.querySelector<HTMLElement>('button, [role="button"]')?.focus();
+     });
+   return (
+     <section className="rv-block rc-run" aria-labelledby="rc-run-title">
