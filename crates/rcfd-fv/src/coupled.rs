@@ -102,6 +102,26 @@ pub const BAD_SHARE: f64 = 0.1;
 /// A continuity residual below this share of the terms of its row is rounding, not an unsolved equation (ADR 1608, amendment 1).
 const ROUNDING_SHARE: f64 = 1e-8;
 
+/// Watches for linear solves that leave the mass balance unsolved (F-1482, ADR 1608 D1).
+#[derive(Default)]
+struct MassWatch {
+    /// Solves in a row that made the mass balance worse.
+    bad_solves: usize,
+    /// The largest speed of the cells and the boundary so far.
+    top_speed: f64,
+}
+
+impl MassWatch {
+    /// One solve: the worst continuity residual `before` it and `left` by it, the largest speed after it, the largest face
+    /// area, and the largest terms of a continuity row. True at the last of [`BAD_SOLVES`] bad ones in a row.
+    fn sees(&mut self, before: f64, left: f64, speed: f64, area: f64, terms: impl FnOnce() -> f64) -> bool {
+        self.top_speed = self.top_speed.max(speed);
+        let bad = left > before && left > BAD_SHARE * self.top_speed * area && left > ROUNDING_SHARE * terms();
+        self.bad_solves = if bad { self.bad_solves + 1 } else { 0 };
+        self.bad_solves == BAD_SOLVES
+    }
+}
+
 /// The largest continuity residual of a cell; the row of the reference cell is not one.
 fn worst_continuity(rhs: &[f64], applied: &[f64], from: usize, reference: Option<usize>) -> f64 {
     let left = |c: usize| (rhs[from + c] - applied[from + c]).abs();
@@ -510,10 +530,7 @@ pub struct CoupledSolver {
     kept: Option<KeptPrecond>,
     anderson: Anderson,
     iteration: usize,
-    /// Solves in a row that made the mass balance worse (F-1482, ADR 1608 D1).
-    bad_solves: usize,
-    /// The largest speed of the cells and the boundary so far.
-    top_speed: f64,
+    mass_watch: MassWatch,
     /// The control C1 of ADR 1608: gives the continuity rows the unit of the momentum rows.
     #[cfg(test)]
     same_units: bool,
@@ -756,8 +773,7 @@ impl CoupledSolver {
             kept: None,
             anderson: Anderson::default(),
             iteration: 0,
-            bad_solves: 0,
-            top_speed: 0.0,
+            mass_watch: MassWatch::default(),
             #[cfg(test)]
             same_units: false,
             mass_unsolved_at: None,
@@ -1214,12 +1230,9 @@ impl CoupledSolver {
         if seg.is_none() && self.mass_unsolved_at.is_none() {
             // F-1482, ADR 1608 D1: `cont` is what the solve left in the continuity rows
             let speeds = self.u.values.iter().chain(&ub).map(|v| vec3::norm(*v));
-            self.top_speed = speeds.fold(self.top_speed, f64::max);
-            let bad = cont > missing_before
-                && cont > BAD_SHARE * self.top_speed * area_scale
-                && cont > ROUNDING_SHARE * blocks.largest_continuity_terms(&x);
-            self.bad_solves = if bad { self.bad_solves + 1 } else { 0 };
-            if self.bad_solves == BAD_SOLVES {
+            let speed = speeds.fold(0.0, f64::max);
+            let terms = || blocks.largest_continuity_terms(&x);
+            if self.mass_watch.sees(missing_before, cont, speed, area_scale, terms) {
                 self.mass_unsolved_at = Some(self.iteration);
             }
         }

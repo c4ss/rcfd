@@ -155,3 +155,14 @@ Size (actual): done; 0; 0; 0; not measured
 Status of F-1482: done. Follow-up F-1485, ADR 1613 (both reserved by the lead), in the proposal.
 
 > ADR 1608, 2026-12-27, done by a warning: on a closed mesh one cell deep with a large viscosity the coupled solve met its default tolerance by the momentum rows alone, and the run diverged. It now gives one warning that names solver.pressure_rel_tol; no run changes a bit. A repair of the solve settled these boxes but also acted on fluid at rest, against the registration, and is F-1485. Not covered: a box that ends 4e-3 from its solution without growing gets no warning.
+
+## Amendment 4 (2026-12-27, before the checks of the pull request that it describes): the tests state the lasting property
+
+The tests of W1, W2 and W4 said that these boxes go wrong today. F-1485 is to repair them, and would then have to edit tests that pin a defect. The files are new and not merged, so they now state what has to hold with and without that repair. The lead asked for this. **No limit moves,** and nothing new is allowed: the two outcomes below are the two that S1 to S3 and W1 to W4 already registered.
+
+- **W2, four boxes:** a box either settles within 1e-8 of the run at 1e-10 (the limit of S1 and S2) and is not told, or it is told and is more than 1e-3 away, or no number (the limit of W2). Anything else fails, also a box between the two limits. The test prints which of the two happened. At 1e-10 it is never told.
+- **W1, the case file:** it either converges within 1e-6 of the run at 1e-10 (the limit of S3) without the warning, or it does not converge and gives exactly one, naming the setting. It prints which.
+- **W4, one row at rest at `nu` 1000:** it is told if and only if it moves (more than 1e-3 m/s). The other three boxes stay at rest and are not told, as before.
+- **That the detection works at all** is now also a unit test of its own, `the_watch_tells_at_the_third_bad_solve`: a given sequence of solves with a mass balance that gets worse is told at the third, and sequences that miss one condition each are not. It does not depend on how any box behaves. For it the three conditions of D1 move, unchanged, from the iteration into a small structure; the solve is not touched.
+
+**What is lost.** That these boxes are told today is no longer asserted in them, but it follows: today they do not settle, and a box that does not settle has to be told. With the planted fault they are not told, and W2 fails as before.

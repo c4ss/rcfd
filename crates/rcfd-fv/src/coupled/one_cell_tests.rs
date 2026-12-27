@@ -69,11 +69,41 @@ fn runs_that_converge_have_no_bad_solves_in_a_row() {
         let longest = (0..200)
             .map(|_| {
                 s.iterate();
-                s.bad_solves
+                s.mass_watch.bad_solves
             })
             .max()
             .unwrap();
         println!("B1 {ny} rows, nu {nu}, turns {turns}: {longest} in a row");
         assert!(longest <= 1, "{ny} rows, nu {nu}: {longest}");
     }
+}
+
+/// The detection on given solves, each `(before, left, speed, terms)` on faces of 1 m^2: when it tells, counted from 1.
+#[test]
+fn the_watch_tells_at_the_third_bad_solve() {
+    let told = |solves: &[(f64, f64, f64, f64)]| {
+        let mut watch = MassWatch::default();
+        let mut each = solves.iter();
+        each.position(|&(before, left, speed, terms)| watch.sees(before, left, speed, 1.0, || terms))
+            .map(|i| i + 1)
+    };
+    let (a, b, c) = ((0.20, 0.23, 1.0, 1.0), (0.23, 0.26, 1.0, 1.0), (0.26, 0.30, 1.0, 1.0));
+    assert_eq!(told(&[a, b, c]), Some(3), "a mass balance that gets worse three times");
+    assert_eq!(told(&[a, b]), None, "twice");
+    let better = (0.26, 0.25, 1.0, 1.0);
+    assert_eq!(told(&[a, b, better, a, b, c]), Some(6), "the count starts again");
+    assert_eq!(told(&[a, b, better, a, b]), None, "never three in a row");
+    let fast = |s: (f64, f64, f64, f64)| (s.0, s.1, 4.0, s.3);
+    assert_eq!(
+        told(&[fast(a), fast(b), fast(c)]),
+        None,
+        "less than a tenth of the flow"
+    );
+    assert_eq!(told(&[fast(better), a, b, c]), None, "of the fastest flow so far");
+    let rounding = |s: (f64, f64, f64, f64)| (s.0, s.1, s.2, 1e8);
+    assert_eq!(
+        told(&[rounding(a), rounding(b), rounding(c)]),
+        None,
+        "rounding of large terms"
+    );
 }
