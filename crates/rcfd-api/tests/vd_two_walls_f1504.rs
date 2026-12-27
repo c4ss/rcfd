@@ -3,6 +3,7 @@
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
+use rcfd_post::integrals::volume_average;
 
 const GAMMA: f64 = 1.4;
 const STEPS: usize = 50;
@@ -67,9 +68,6 @@ displacement_expression_x = "-{half} [m] * (1 - cos(3.141592653589793 * t / {END
 [reports.mass]
 type = "volume_integral"
 field = "rho"
-[reports.pressure]
-type = "volume_average"
-field = "p_abs"
 "#,
         dt = END / STEPS as f64,
         half = 0.5 * RIGHT,
@@ -81,9 +79,14 @@ fn report(sim: &Simulation, name: &str) -> f64 {
     value.unwrap().value
 }
 
+/// The volume average of the absolute pressure, a field that a report cannot name.
+fn pressure(sim: &Simulation) -> f64 {
+    volume_average(&sim.geom, &sim.field("p_abs").unwrap())
+}
+
 fn squeeze(mode: &str) {
     let mut sim = Simulation::new(&Case::parse_toml(&case_text(mode)).unwrap()).unwrap();
-    let (p0, mut mass) = (report(&sim, "pressure"), report(&sim, "mass"));
+    let (p0, mut mass) = (pressure(&sim), report(&sim, "mass"));
     let (mut law, mut drift, mut place) = (0.0f64, 0.0f64, 0.0f64);
     for n in 1..=STEPS {
         sim.step();
@@ -102,7 +105,7 @@ fn squeeze(mode: &str) {
             }
         }
         let volume = (ends[1] - ends[0]) / LENGTH;
-        law = law.max((report(&sim, "pressure") / p0 * volume.powf(GAMMA) - 1.0).abs());
+        law = law.max((pressure(&sim) / p0 * volume.powf(GAMMA) - 1.0).abs());
         let m = report(&sim, "mass");
         drift = drift.max((m / mass - 1.0).abs());
         mass = m;

@@ -10,6 +10,7 @@ use rcfd_core::settings::SettingsTree;
 use rcfd_io::native_mesh::{write_file, NativeMesh};
 use rcfd_mesh::surface::cylinder;
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
+use rcfd_post::integrals::volume_average;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -97,9 +98,6 @@ displacement_expression_z = "-{half} [m] * (1 - cos(2 * 3.141592653589793 * t / 
 [reports.mass]
 type = "volume_integral"
 field = "rho"
-[reports.pressure]
-type = "volume_average"
-field = "p_abs"
 {extra}
 "#,
         file.0.display().to_string().replace('\\', "/"),
@@ -113,11 +111,16 @@ fn report(sim: &Simulation, name: &str) -> f64 {
     value.unwrap().value
 }
 
+/// The volume average of the absolute pressure, a field that a report cannot name.
+fn pressure(sim: &Simulation) -> f64 {
+    volume_average(&sim.geom, &sim.field("p_abs").unwrap())
+}
+
 fn squeeze(mode: &str) {
     let file = cylinder_file(mode);
     let case = Case::parse_toml(&case_text(&file, mode, "")).unwrap();
     let mut sim = Simulation::new(&case).unwrap();
-    let (p0, mut mass) = (report(&sim, "pressure"), report(&sim, "mass"));
+    let (p0, mut mass) = (pressure(&sim), report(&sim, "mass"));
     let (mut worst, mut drift, mut peak) = (0.0f64, 0.0f64, 0.0);
     let mut n = 0;
     while !sim.is_done() {
@@ -126,7 +129,7 @@ fn squeeze(mode: &str) {
         assert_eq!(sim.failure(), None, "step {n}");
         let t = n as f64 / STEPS as f64;
         let volume = 1.0 - 0.5 * STROKE / LENGTH * (1.0 - (2.0 * std::f64::consts::PI * t).cos());
-        let ratio = report(&sim, "pressure") / p0;
+        let ratio = pressure(&sim) / p0;
         worst = worst.max((ratio * volume.powf(GAMMA) - 1.0).abs());
         let m = report(&sim, "mass");
         drift = drift.max((m / mass - 1.0).abs());
@@ -160,7 +163,9 @@ fn c_gas_pushed_together_in_a_closed_cylinder_low_mach() {
 fn r1_what_stays_refused_says_so() {
     let file = cylinder_file("refused");
     let base = case_text(&file, "compressible", "");
-    assert!(Case::parse_toml(&base).is_ok());
+    if let Err(e) = Case::parse_toml(&base) {
+        panic!("the case that the others are made from is refused: {e:?}");
+    }
     let registry = FeatureRegistry::builtin();
     // (what is changed in the text, the key of the message, words of it, a condition of the registry)
     let changes: [(&str, &str, &str, &str, bool); 9] = [
