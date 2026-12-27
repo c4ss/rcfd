@@ -1088,6 +1088,9 @@ advanced = "Only for a time-dependent run with periodic faces; the default keeps
 see = "case-schema.md#least-squares-velocity-gradient-on-periodic-faces-solverperiodic_gradient"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
+[keys."solver.oblique_symmetry"]
+see = "case-schema.md#symmetry-planes-at-any-angle-solveroblique_symmetry-f-1333-adr-1406"
+
 [keys."solver.periodic_partner"]
 see = "case-schema.md#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318"
 advanced = "A variant of the transient loop; needed on a sector with few outer iterations or a light solved rotor."
