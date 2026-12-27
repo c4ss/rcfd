@@ -63,6 +63,7 @@ const QUIET: [(&str, &[&str]); 5] = [
             "validate_case",
             "refine_case_mesh",
             "set_feature",
+            "migrate_case",
             "list_sites",
             "open_window",
             "change_scene",
