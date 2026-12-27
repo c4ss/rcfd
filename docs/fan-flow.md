@@ -204,7 +204,20 @@ rotor ([ADR 1554](adr/1554-f1431-registration-the-small-fan-in-time.md)):
 | the filled duct | fills the duct, steady | 23.2 Pa, within 0.01 Pa | 3.13e-3 N m | the same flow, 23.2 Pa |
 | the jet | jet at the hub, swings every 3 ms | 16.7 Pa, 16.3 to 17.1 Pa | 3.15e-3 N m | the same flow, 16.8 Pa |
 
-So a run in time does not choose for you either: this case has no single pressure rise. Only one passage was computed, so nothing here
+**Every start tried so far leads to the filled duct** ([ADR 1593](adr/1593-f1454-registration-which-flow-the-small-fan-reaches-by-itself.md)). None of these runs came to rest, so they name the kind of flow and
+no pressure rise:
+
+| Start in time | Flow at the end | Static rise over the last 130 ms |
+|---|---|---|
+| speed and flow grow together in 65 ms, then 390 ms at full speed | fills the duct, still moves | between 22.7 and 23.8 Pa |
+| the same in 390 ms, then 390 ms | fills the duct, still moves | between 21.3 and 24.0 Pa |
+| full speed and flow at once, 520 ms | fills the duct, still moves | between 20.7 and 24.1 Pa |
+
+The jet was also taken to 120 % of the flow and back once. It outlived the detour, then left the hub, and the duct was full when the run
+ended 195 ms after the return. The flow was still changing, so by the rule set before the run this is not decided. The way to a lower flow
+rate, and what a detour does to the filled duct, were not computed.
+
+So a run in time gives no single pressure rise for this case. Only one passage was computed, so nothing here
 shows what a full wheel does.
 
 **What a designer can take from this:**
@@ -220,8 +233,8 @@ shows what a full wheel does.
   35 mm for the jet, between a hub of 21.5 and a casing of 59 mm. Two designs with different flows there cannot be ranked by their
   pressure rise. Flow back through the outlet alone is not a safe mark: on the coarsest mesh the jet had none.
 
-Which flow a real fan of this kind has is not known. Both stand once they are there; which one the fan reaches when it starts up was not
-computed. The two flows of the jet in a free room (above) and
+Which flow a real fan of this kind has is not known, because this fan was never measured. The calculation reaches the filled duct from
+every start tried. The longest of them brings the fan to speed in 0.39 s; a real one needs some 1 to 5 s, by estimate. The two flows of the jet in a free room (above) and
 the climb of the default fan with the mesh (below) are other findings. Whether they have a cause in common with this one was not
 examined.
 
@@ -238,6 +251,10 @@ time step tried, 5e-5 to 2e-4 s, because the cells at the walls are thin. With i
 and 5e-4 s gave jumps in the torque. On 138 168 cells one turn of the rotor took about 20 to 25 minutes on a hosted runner with 4 threads.
 
 A run in time with `radial_equilibrium_outlet` writes no restart file yet, so it has to finish in one go.
+
+**A rotor that speeds up and `radial_equilibrium_outlet` do not go together in a case file.** The outlet takes the frame's speed from the
+constant `radial_frame_rate`, which is then wrong at every other speed, and no check warns you. From Rust,
+`Simulation::set_radial_frame_rate` sets it before each step ([ADR 1593](adr/1593-f1454-registration-which-flow-the-small-fan-reaches-by-itself.md)).
 
 ### The warning RP106
 
