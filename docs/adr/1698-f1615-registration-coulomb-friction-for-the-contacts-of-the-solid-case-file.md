@@ -113,3 +113,8 @@ Two pull requests.
 ## Not covered
 
 Large sliding across many faces, large rotations, rigid targets, different static and sliding coefficients, friction that depends on speed or temperature, wear, heat from friction, contact in time and in modes.
+
+## Amendment 1, 2026-12-27: the answers of the lead (before any code)
+
+1. **No existing test changes.** The two rows on `friction` left X1 of F-1576 before that test ever ran (amendment 2 of [ADR 1677](1677-f1576-registration-several-bodies-ties-and-contact-in-the-solid-case-file.md)). The paragraph "An existing test changes" and question 1 above no longer hold, and D1 reads: the existing tests, unedited.
+2. **M2 is printed and decides nothing.** The tolerance table has no row for a nodal traction beside the edge of a contact zone, and the lead approves no limit that the table lacks. The proposed 10 % of question 2 is not a limit. In the decision, a miss of M1's half-width alone gives "partial"; M2 has no part in it.
