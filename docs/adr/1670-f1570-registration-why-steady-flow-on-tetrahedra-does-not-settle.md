@@ -93,3 +93,11 @@ Turbulence, wall layers of prisms, runs in time beyond the control, variable den
 ## Open questions for the maintainer
 
 None yet. If the cause is a default (scheme, limiter or gradient), a changed default will be asked here.
+
+## Amendment 1 (2026-12-27): the study as built, and the order of its arms
+
+Written before any run. No limit is changed. The study is the ignored test `crates/rcfd-api/tests/tetrahedra_settling_f1570.rs`. `vertex` keeps the weights of the kernel's own fit (one over the distance squared), so the number of neighbours is all it changes; a plain test checks that fit on a linear field.
+
+Run 1 is one hosted job, 90 minutes, four arms at a time on one thread each, in this order until 78 minutes have passed: `time`, `base` on S2 and X; `vertex`, `upwind`, `face_flux` on both; `implicit`, `lag_half` on S2; `limited` on both; `alpha_u_07`, `alpha_p_07`, `simple`, `sides`, `outlet`, `tight`, `worst_cells`, `re10` on S2; `face_flux+vertex` on both; `time_upwind`, `face_flux+limited`, `face_flux+upwind`, `corrector`, `van_leer`, `node` on S2; `lag_half`, `implicit`, `alpha_u_07`, `simple` on X; `coupled` on S2; `base`, `vertex` on S1. An arm that the clock cuts off below 500 iterations is "not readable" and counts as not run.
+
+An arm of the iteration that removes the fault on S2 and was not run on X is run on X in run 2, before a cause is named.
