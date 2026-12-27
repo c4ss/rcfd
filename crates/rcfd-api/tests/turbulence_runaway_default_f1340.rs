@@ -1,9 +1,10 @@
 //! F-1340 (ADR 1534, amendment 3): a run whose turbulence quantities run away ends by default, and `stop_on_runaway = false` lets it
-//! go on as before. Rows E2 to E4, with the limits registered there before this file existed; E1 is in
+//! go on as before. Rows E2 to E4, with the limits registered there before this file existed, and E7 of amendment 4; E1 is in
 //! `turbulence_range_f1340.rs`. The annulus of ADR 1415 runs away at step 23 with `linear_upwind` for the turbulence.
 
 use rcfd_api::case::Case;
 use rcfd_api::design::case_eval::{run_case, RunLimits};
+use rcfd_api::init::coarse_case;
 use rcfd_api::runctl::{self, exit, RunOptions, RunOutcome};
 use rcfd_api::sim::Simulation;
 use rcfd_api::{chain, study};
@@ -103,4 +104,64 @@ fn e4_only_false_is_in_the_text_and_in_the_hash() {
     let read = case(&off.to_toml());
     assert_eq!(read.tree.get(KEY).unwrap(), json!(false));
     assert_eq!(read.tree.content_hash(), off.tree.content_hash());
+}
+
+/// A duct that asks for a coarse pre-solve, with the lines `turbulence` in `[turbulence]`.
+fn duct(turbulence: &str) -> Case {
+    let inlet = if turbulence.contains("k_") || turbulence.contains("spalart") {
+        "turbulence_spec = \"intensity_length\"\nturbulence_intensity = 0.05\nturbulence_length = 0.007\n"
+    } else {
+        ""
+    };
+    case(&format!(
+        r#"[mesh]
+generator = "channel_2d"
+nx = 40
+ny = 16
+lx = 2.0
+ly = 0.1
+depth = 0.1
+[physics]
+nu = 1.5e-5
+[initial]
+method = "coarse"
+coarse_factor = 2
+coarse_iterations = 5
+velocity = [10.0, 0.0, 0.0]
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [10.0, 0.0, 0.0]
+{inlet}[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+[boundaries.walls]
+velocity = "fixed"
+[solver]
+algorithm = "simplec"
+max_iterations = 5
+[turbulence]
+{turbulence}"#
+    ))
+}
+
+/// ADR 1425 D6 under the new default: the pre-solve of a model with transport equations ignores the stop, whether the case says
+/// `true`, `false` or nothing. Where the key does nothing the pre-solve leaves it as it is.
+#[test]
+fn e7_a_coarse_pre_solve_ignores_the_stop_where_it_can_act() {
+    let coarse = |t: &str| coarse_case(&duct(t)).unwrap_or_else(|e| panic!("{e:?}"));
+    for model in ["k_epsilon", "k_omega_sst", "k_omega_wilcox", "spalart_allmaras"] {
+        let model = format!("model = \"{model}\"\n");
+        let said = ["", "stop_on_runaway = true\n", OFF].map(|key| coarse(&format!("{model}{key}")));
+        for c in &said {
+            assert_eq!(c.tree.get("mesh.nx").unwrap(), json!(20));
+            assert_eq!(c.tree.get(KEY).unwrap(), json!(false), "{model}");
+            assert_eq!(c.tree.content_hash(), said[0].tree.content_hash(), "{model}");
+        }
+    }
+    for model in ["", "model = \"mixing_length\"\nlength_scale = 0.1\n"] {
+        let c = coarse(model);
+        assert_eq!(c.tree.get("mesh.nx").unwrap(), json!(20));
+        assert_eq!(c.tree.get(KEY).unwrap(), json!(true), "{model}");
+        assert!(!c.to_toml().contains("stop_on_runaway"), "{model}");
+    }
 }
