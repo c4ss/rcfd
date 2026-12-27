@@ -51,7 +51,7 @@ fn r1_a_stiff_block_on_a_bar_is_solved_to_the_closed_form() {
         let result = result.unwrap_or_else(|e| panic!("ratio {ratio:e}: {e}"));
         for (i, s) in result.steps[0].solves.iter().enumerate() {
             println!(
-                "R1 ratio {ratio:e}, solve {i}: penetration {:.2e}, rounding {:?}, residuals {:.1e?}, energies {:.1e?}",
+                "R1 ratio {ratio:e}, solve {i}: penetration {:.2e}, rounding {:?}, residuals {:?}, energies {:?}",
                 s.penetration, s.rounding, s.residuals, s.energies
             );
         }
