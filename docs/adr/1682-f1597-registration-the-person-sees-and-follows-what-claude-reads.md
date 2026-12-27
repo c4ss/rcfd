@@ -155,3 +155,4 @@ The code comes in two parts. The first does not touch the windows: D2, D5, D9 an
 - **D3, `kept`:** `kept: false` is said only in a project that has `.rcfd/windows`. In any other nothing was to be kept.
 - **G9** uses one ring in place of two boxes: across its axis the plane cuts it in two separate rectangles, along it in rings.
 - **`reason` of the tool** is read by the engine. The tool list refuses it until the text of D10 is approved, so G1 checks it through the command.
+- **A third existing file must change,** found while writing: `apps/studio-web/capabilities/inventory.json`, line 209, the usage of `rcfd project sample` as its help gives it. At its end, after `[--max-points <n>]`, comes ` [--reason <text>]`. It changes a row and adds none, so it waits for the maintainer's word like the other two; until then the inventory check fails.
