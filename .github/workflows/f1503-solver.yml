@@ -1,0 +1,78 @@
+# One run of the solver checks of F-1503 (ADR 1646: A1, B3, D1 to D4, H1, M2), of three scratch faults (F2) and of the paths that
+# must keep every bit (U). On this gate branch only.
+name: F-1503 solver
+on:
+  push:
+    branches: [gate-f1503-solver]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  solver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checks
+        shell: bash
+        run: |
+          set -o pipefail
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          cargo test --release -p rcfd-turb --test varden_sst_f1503 --test varden_sst_solver_f1503 --no-fail-fast -- --nocapture --test-threads 1 2>&1 | tee checks.txt
+
+  faults:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Three planted faults, one at a time
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          cat > plant.py <<'P'
+          import sys
+          p = "crates/rcfd-turb/src/sst/variable_density.rs"
+          a, b = {
+              "c_D_gamma": ("(made + squeeze(c) * wv[c] + cross[c].0)", "(made + blend_constant(f1[c], GAMMA) * squeeze(c) * wv[c] + cross[c].0)"),
+              "no_volume_part_in_k": ("(production[c] + squeeze(c) * kv[c])", "(production[c] + 0.0 * squeeze(c) * kv[c])"),
+              "no_turbulent_heat": ("self.turbulent_part(|f| prandtl[f], self.prandtl_t)", "vec![0.0; prandtl.len()]"),
+          }[sys.argv[1]]
+          s = open(p, encoding="utf-8").read()
+          assert s.count(a) == 1, (s.count(a), a)
+          open(p, "w", encoding="utf-8").write(s.replace(a, b))
+          P
+          missed=0
+          while read -r fault file test row; do
+            git checkout -q crates
+            python3 plant.py "$fault" || exit 1
+            cargo test --release -p rcfd-turb --test "$file" --no-run || exit 1
+            echo "== $fault, $test"
+            if cargo test --release -p rcfd-turb --test "$file" "$test" -- --nocapture > out.txt 2>&1 < /dev/null; then
+              echo "FAULT $fault: NOT caught"; missed=1
+            elif grep -q "$row" out.txt; then
+              echo "FAULT $fault: $test fails"
+            else
+              echo "FAULT $fault: failed without its row"; missed=1
+            fi
+            cat out.txt
+          done <<'L'
+          c_D_gamma varden_sst_f1503 b1_compressed_turbulence_follows_the_closed_form B1.worst
+          no_volume_part_in_k varden_sst_f1503 b1_compressed_turbulence_follows_the_closed_form B1.worst
+          no_turbulent_heat varden_sst_solver_f1503 d_the_heated_channel_keeps_mass_energy_and_species D.channel..row
+          L
+          exit $missed
+
+  unchanged:
+    # The hashes are judged on Windows, as in pr-check.yml.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Paths that must keep every bit
+        shell: bash
+        run: |
+          set -o pipefail
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          cargo test --release -p rcfd-api --test baseline_hashes 2>&1 | tee hashes.txt
+          cargo test --release -p rcfd-fv --test varden_ideal_hash --test varden_limits --test varden_transient 2>&1 | tee -a hashes.txt
