@@ -75,3 +75,9 @@ Cases: a piston in a box of 40 cells (`smoothing`, laminar, piso); the same box 
 ## Not covered
 
 The windows, the pictures and the Studio's own reader (F-1581): until then they refuse a moving store by name. For sliding runs that is a loss against today, when they showed the fields on the mesh of the start; the two items should reach main together. The start plan, which proposes no store for a dynamic mesh (`plan.rs`), changes with F-1581. Continuing a run with a dynamic mesh (F-1582).
+
+## Amendment 1 (2026-12-27, after the code, before any run)
+
+The lead's message is filed as `docs/adr/briefs/f1580-moving-mesh-store.md` ([the brief](briefs/f1580-moving-mesh-store.md)), which the process check asks for. Nothing else changes.
+
+The patch of D6 is `case.rs` (the refusal goes), four lines of `h3_located_errors_and_warnings` (the key is accepted with a dynamic mesh) and two sentences of `docs/run-control.md`.
