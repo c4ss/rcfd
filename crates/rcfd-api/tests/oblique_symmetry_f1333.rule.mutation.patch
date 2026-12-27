@@ -1,3 +1,4 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test oblique_symmetry_f1333 s1_an_open_plane_is_named_before_the_run
 diff --git a/crates/rcfd-api/src/rules.rs b/crates/rcfd-api/src/rules.rs
 index fec167364..55cca100c 100644
 --- a/crates/rcfd-api/src/rules.rs

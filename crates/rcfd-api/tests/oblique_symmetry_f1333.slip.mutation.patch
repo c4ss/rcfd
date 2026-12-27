@@ -1,3 +1,4 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test oblique_symmetry_f1333 t1_shear
 diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
 index d18db9113..1ea80eeae 100644
 --- a/crates/rcfd-fv/src/pressure.rs
