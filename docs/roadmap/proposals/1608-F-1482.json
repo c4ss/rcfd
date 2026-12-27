@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1608",
+  "item": "F-1482",
+  "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
+  "status": "done",
+  "note": "ADR 1608, 2026-12-27, done by a warning: on a closed mesh one cell deep with a large viscosity the coupled solve met its default tolerance by the momentum rows alone, and the run diverged. It now gives one warning that names solver.pressure_rel_tol; no run changes a bit. A repair of the solve settled these boxes but also acted on fluid at rest, against the registration, and is F-1485. Not covered: a box that ends 4e-3 from its solution without growing gets no warning.",
+  "follow_ups": [
+    {
+      "title": "The coupled solver holds the mass balance on meshes one cell deep",
+      "deps": [
+        "F-1482"
+      ],
+      "acceptance": "Every limit is registered in ADR 1613 before any new run; it says that it starts from commit 0161f4665 and from the numbers of ADR 1608. Every case that settles today keeps every bit. Every case that does not settle today may change, and then settles or says that it did not. New cases decide it: other viscosities, aspect ratios and numbers of rows, a stretched mesh, the three boxes at rest that B4 did not reach, one with turbulence. C3 of ADR 1608 (one row, one side moving, nu 100, 3.9e-3 from its solution without a word) reaches its solution or is reported."
+    }
+  ]
+}
