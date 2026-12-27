@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1616",
+  "item": "F-1488",
+  "base": "e404ddc6c57f6a687f6363eaabff3b7f8f4ec856",
+  "status": "partial",
+  "note": "ADR 1616, 2026-12-27, partial. turbulence.wall_omega_production = bounded keeps the production of omega in the wall cells of k-omega SST below y+ 5 at or below gamma S^2, as the published production does by itself; opt-in, the default keeps every bit. It keeps omega in range on the four cases of ADR 1614, three of which ran away. It does not cure every finer mesh: of sixteen refined bdf2 runs seven still run away and one is only reduced, because omega falls below zero away from the wall first. The friction coefficient moves by 0.1 % at y+ 1, 1.1 % (plate) and 2.2 % (channel) at 3, 0.3 and 0.7 % near 5, and by nothing at 30. On a passage of the 120 mm fan with 98 % of the wall cells below y+ 5 the torque moves by 0.015 % and the static rise by 0.02 Pa, while the mean omega of the wall cells falls by 18 to 29 %.",
+  "gap": "The tests K1 to K7 have not run yet. Refined bdf2 meshes can still run away by the second way in, which has its own follow-up. Whether bounded becomes the default is for the maintainer.",
+  "follow_ups": [
+    {
+      "key": "sst-bdf2-omega-below-zero",
+      "title": "Omega and k do not fall below zero from the old levels of bdf2",
+      "deps": [
+        "F-1488"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1616, with turbulence.wall_omega_production = \"bounded\": of the sixteen refined bdf2 rows (ring and 60 degree sector of crates/rcfd-api/tests/f1452/mod.rs, pimple and piso, cells x 2 and x 4 at dt 0.1553 and with the step refined alike) seven run away (1.6e5 to 1.4e10 times the explained value Q for the sector, 8.8e4 to 1.7e7 for the ring) and one is reduced (113 Q). In all eight omega first falls below zero in a cell off the wall at step 2 to 4, and the time term is the only term of the balance that pulls it down; it is negative once omega falls to less than a quarter in one step. (1) The cause: a control that changes only the old levels of bdf2 in the equation of omega, and one that does it in that of k, each on the eight rows: named by which omega stays at or above zero in every sweep. The known control N2 of ADR 1614 (no old level brings a cell below zero) is one of them. (2) The repair, opt-in, with a published source: a second-order time term for k and omega that falls back to implicit Euler in a cell where the old levels would give a negative right side; bdf2_bounded (ADR 0016), which [mesh.sliding] refuses today, is the first candidate. With it and the bounded wall production all sixteen refined rows and the four bases stay at or below 2 Q in every sweep to t = 3.106, and no cell goes below zero before it is clipped. (3) The order in time: on a smooth case without a cell in the fallback the observed order of k and omega is at least 1.8 over three steps, and the bits are those of bdf2. (4) How many cells fall back is reported per run. Restart gives the bits of the uninterrupted run, on a sliding and on a resting mesh. A planted fault is caught. Without the key every bit stays, and no recorded baseline moves. At most 4 job hours."
+    }
+  ]
+}

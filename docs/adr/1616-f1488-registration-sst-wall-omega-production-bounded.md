@@ -106,3 +106,94 @@ None before the runs. After them: whether `"bounded"` becomes the default.
 **Refused with any turbulence model already**: VOF, variable density, conjugate heat, compressible (Euler). The key is refused there with the model.
 
 **The start of K5 and K6.** In a cell that starts with an eddy viscosity larger than that of the law the bound does nothing. These cases therefore start with k = 1e-6 and omega = 200, on a mesh whose wall cells lie near `y+` 3 to 4. By hand the term of today is then `0.9 gamma 200^2 = 3.6e4 gamma` and the bound about `600 gamma`. No limit is moved.
+
+## Addendum 1 (2026-12-27): the measured runs
+
+Run [52092876751](https://github.com/c4ss/rcfd/actions/runs/52092876751), Linux, four jobs, 28 minutes in all, 21 of them for the fan. The instrumented code is on no branch that will be merged. K1 to K7 are tests of this branch and had not run when this was written.
+
+**In short.** The key cures the runaway of ADR 1614 on its own mesh. **It does not cure every finer mesh**: at the same step seven of sixteen finer rows still run away and one is only reduced. There omega itself falls below zero first, and the key does not act on that. On the fan the key moves the torque by 0.015 %.
+
+### R, the runaway
+
+| Row | Without the key | With the key | With C4 |
+| --- | --- | --- | --- |
+| ring, `pimple` | runs away, 8.689e9 `Q` | cured, 0.19 | - |
+| ring, `piso` | reduced, 2.289 | cured, 0.19 | - |
+| sector, `pimple` | runs away, 1.732e5 | cured, 0.16 | - |
+| sector, `piso` | runs away, 5.132e5 | cured, 0.16 | - |
+
+The finer meshes, with the key; the verdict with C4 is the same in every row:
+
+| Row | cells x 2 | cells x 4 | x 2, step / 2 | x 4, step / 4 |
+| --- | --- | --- | --- | --- |
+| ring, `pimple` | reduced, 113 `Q` | **runs away**, 1.7e7 | cured, 0.29 | cured, 0.43 |
+| ring, `piso` | **runs away**, 1.9e6 | **runs away**, 8.8e4 | cured, 0.29 | **runs away**, 1.4e7 |
+| sector, `pimple` | cured, 0.39 | **runs away**, 1.4e10 | cured, 0.26 | cured, 0.39 |
+| sector, `piso` | **runs away**, 3.3e5 | **runs away**, 1.6e5 | cured, 0.26 | cured, 0.39 |
+
+**The second way in.** In each of the eight rows that are not cured, the first value out of range is an omega below zero in a cell off the wall, at step 2, 3 or 4; the value above `2 Q` comes later. In the balance of that cell in that sweep the time term is the only one that pulls omega down. All others push it up:
+
+| Row | cell, step | omega, step before to this one | time term | transport | the rest |
+| --- | --- | --- | --- | --- | --- |
+| ring, `piso`, x 2 | 925, 3 | 135.5 to -24.9 | -536 | +283 | +253 |
+| ring, `piso`, x 4 | 3708, 3 | 152.8 to -743 | -11968 | +3455 | +8512 |
+| ring, `piso`, x 4 and / 4 | 3725, 3 | 535.6 to -87.8 | -6047 | +2519 | +3527 |
+| sector, `piso`, x 2 | 188, 4 | 20.2 to -0.95 | -102.8 | +97.1 | +5.7 |
+| sector, `piso`, x 4 | 748, 3 | 151.6 to -459 | -8123 | +2891 | +5232 |
+| ring, `pimple`, x 2 | 931, 2 | 0.857 to -0.229 | -2.86 | +2.75 | +0.10 |
+| ring, `pimple`, x 4 | 4996, 2 | 0.283 to -1.05 | -2.29 | +2.04 | +0.25 |
+| sector, `pimple`, x 4 | 726, 2 | 0.577 to -0.430 | -4.51 | +1.04 | +3.48 |
+
+The time term of `bdf2` is `(2 w_1 - w_0 / 2 - 3 w / 2) / dt`. With `w` below zero its last part pushes up, so what pulls down is `2 w_1 - w_0 / 2`: it is negative as soon as omega fell to less than a quarter in one step, as it did in all eight cells. That is read from the balance. A control that changes only this term has not been run, so the cure is open.
+
+### V, the walls
+
+Change of the friction coefficient by the key, and the distance from the references without and with it:
+
+| First cell, `y+` | Plate, x = 0.97 | from the page | from the power law | Channel | `U_b+` | `U_c+` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | +0.07 % | -2.74, -2.67 % | -1.54, -1.46 % | +0.14 % | +4.41, +4.33 % | +1.63, +1.56 % |
+| 3 | +1.12 % | -3.89, -2.81 % | -2.70, -1.61 % | +2.16 % | +5.13, +4.01 % | +2.23, +1.21 % |
+| 4.6; 4.8 | +0.26 % | +0.96, +1.22 % | +2.21, +2.47 % | +0.71 % | +0.34, -0.02 % | -2.03, -2.35 % |
+| 30; 28 | equal bits | +3.80 % | +5.09 % | equal bits | -2.76 % | -6.74 % |
+
+All sixteen runs converged. **Two of my estimates were wrong**: I expected less than 1 % at `y+` 3, and the channel gives 2.2 %; and I expected the bound to act rarely in a settled flow. It acts in every wall cell of these runs that solves omega, but for one on the plate at 4.6.
+
+**A band of the existing case that is missed with and without the key:** `flat_plate_sst.rs` also asks for 5 % from the power law at x = 0.4. At `y+` 1 the plate here is 5.86 % below it there, 5.77 % with the key. That case has a finer first cell (0.5). The registered place of V2 is x = 0.97.
+
+### F, the fan
+
+| | Without the key | With the key | Change | Spread between the meshes of ADR 1381 |
+| --- | --- | --- | --- | --- |
+| rotor torque | 0.0124015 N m | 0.0123997 N m | -0.015 % | 1.2 % |
+| total rise | 46.942 Pa | 46.932 Pa | -0.02 % | 1.8 % |
+| static rise | 3.231 Pa | 3.252 Pa | +0.022 Pa | 0.85 Pa |
+| efficiency | 0.7835 | 0.7834 | | |
+
+Both runs settled, residuals below 2e-11. Wall cells with `y+` below 5: blade 1175 of 1231, hub 1206 of 1206, shroud 1261 of 1261; so 98 % of 3698. Largest `y+` on the blade 6.13.
+
+**The fan moves far less than the plate and the channel at `y+` 3, but not because the key does little there.** It acts in all but two of the wall cells that solve omega. The mean omega of the wall cells falls by 29 % on the blade, 25 % at the hub and 18 % at the shroud, and the mean k rises by 15, 58 and 26 %. The torque hardly follows. Why was not examined. The flow scheme is `upwind`; a finer scheme, a stalled point or a loss at the wall may show more.
+
+### The rows
+
+| Id | Measured | Verdict |
+| --- | --- | --- |
+| K1 to K7 | not run yet | open |
+| R1 | at most 0.19 `Q` | met |
+| R2 | 8.689e9, 2.289, 1.732e5, 5.132e5 | met |
+| R3 | 7 run away, 1 reduced, 8 cured | reported |
+| R4 | the same verdict in 16 of 16 | met |
+| V1 | 0.07 % and 0.14 % | met |
+| V2 | 2.7 and 1.5 %; 4.3 and 1.6 % | met |
+| V3 | at most 0.33 points farther (`U_c+` at 4.8), closer in five of eight | met |
+| V4 | equal bits | met |
+| F1 | both settled | met |
+| F2 | table above, inside the spread between meshes | reported |
+
+### What this means for the key
+
+- It is a repair of one formula and no promise of a run in range. The page of the key says so.
+- With `bdf2` a step refined with the mesh and the key together kept seven of eight finer rows in range.
+- The message of a runaway (F-1486) still names the cells at the wall as the start, also when the key is set. On the finer meshes that is then not the cause. Not changed here.
+
+Job use: 28 minutes of 6 hours, the fan 21 minutes of 2.
