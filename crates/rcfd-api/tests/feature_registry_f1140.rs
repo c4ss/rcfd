@@ -371,7 +371,7 @@ fn seeds() -> Vec<Seed> {
     v.push(sd(
         "bp_mp_velocity",
         &mp,
-        b(json!({"velocity": "symmetry"})),
+        b(json!({"velocity": "partial_slip"})),
         b(json!({"velocity": "zero_gradient"})),
         "boundaries.b.velocity",
         "is not supported with multiphase.enabled",
