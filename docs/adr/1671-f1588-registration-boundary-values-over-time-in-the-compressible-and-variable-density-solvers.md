@@ -99,3 +99,23 @@ Test file `crates/rcfd-api/tests/boundary_values_over_time_f1588.rs`, unit tests
 - A time step that follows the steps of a table: a corner inside a step is averaged by the middle of the step.
 - The limit of the total inlet named above.
 - No comparison with a measurement.
+
+## Addendum 1, 2026-12-27: built, not run
+
+The brief is filed as [docs/adr/briefs/f1588-boundary-values-over-time.md](briefs/f1588-boundary-values-over-time.md).
+
+**No check of the table has run.** The rules forbid tests on the maintainer's machine. `cargo check` and `clippy` with warnings as errors are clean on the three crates. F1 to F10 and the planted faults wait for the hosted checks of the pull request; M2 and M3 are not in them and still need a gate branch.
+
+Choices made while building, before any run; no limit changed:
+
+- D2, compressible: the values are asked for at the end of the step first and then at its middle. Otherwise a step could reach half its length beyond a table before the run ends.
+- D3, variable density: the flux of a mass flow inlet leaves out the implicit part that follows the pressure (ADR 0009 has it for a given velocity), so the flux is `G` in every inner iteration.
+- F2 and F9: the table of F1 goes on to twice the run time on the same line, so that the rounding of the last time does not meet its edge; the pressure of F9 falls below zero in one step, since a slow fall to zero would test the flow solver.
+- F7v starts at the first inlet velocity; the page of the case schema says that a start against an imposed velocity diverges.
+- A `profile` table of a compressible `fixed` patch now gives `ux`, `uy`, `uz` and `T`; it was read and not used before.
+
+**Open, one point for the maintainer.** The feature registry repeats two refusals for stagnation inlets, `bp_vd_stagnation_pressure` and `bp_vd_stagnation_temperature`. With an expression and no positive constant the case is accepted and runs, but `validate_case` still reports these two entries. Their
+lines are context of the existing `feature_registry_f1140.mutation.patch`, which I may not edit. The exact change of both files is written as a patch for the maintainer (`f1588-registry-stagnation-expressions.patch`). Until then a positive `total_pressure_value` beside the expression silences the report; it has no effect on the run.
+The six entries of the compressible conditions are adapted here; no committed mutation patch holds their lines.
+
+Not tested by any row: `inlet = "mass_flow"` in the low-Mach mode and with a real gas, values over time on a moving mesh, and a mass flow inlet in a steady run. The limit of the total inlet named under "Closed forms" stays.
