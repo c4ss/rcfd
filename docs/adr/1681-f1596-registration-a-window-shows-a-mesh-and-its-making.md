@@ -133,3 +133,7 @@ Gmsh is not used in hosted tests. The two files are recorded once from a box wit
 ## Answer of the maintainer (2026-12-27)
 
 Question 1: yes, exactly as written. The lead relayed it with its record (points 50 to 52, approved 2026-12-27 18:16 UTC). The three changes are a commit of their own, before the code. Amendment 1 adds no words to the tool list.
+
+## Amendment 2 (2026-12-27, before any code): when a tool writes a making
+
+Existing tests list every file that `build_mesh` changes (`build_bladed_rotor_blade_f1083.rs` line 187 among them), and a record for a project that has never had a window helps nobody. So `import_mesh` and `build_mesh` write the record of D5 only in a project that has a folder `.rcfd/windows`; it is looked for at each stage, so a window opened during a build finds the record at the next stage. Until then that window says that it waits, which is what it knows. The command of A1 always writes, because a script calls it for this purpose. A refused build in a project with windows leaves a record "failed" with the refusal, and no other file.
