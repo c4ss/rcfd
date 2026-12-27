@@ -1026,7 +1026,7 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 
 [keys."solver.linear_upwind_gradient"]
 see = "case-schema.md#neighbours-of-the-linear-upwind-gradient-solverlinear_upwind_gradient-f-1570-adr-1670"
-advanced = "Only for a mesh of tetrahedra whose steady run does not settle; the default keeps earlier results."
+advanced = "Only for a mesh of tetrahedra, where it takes away one cause of a run that does not settle; the default keeps earlier results."
 
 [keys."solver.max_courant"]
 label = "Courant target"

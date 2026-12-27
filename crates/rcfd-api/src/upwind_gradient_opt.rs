@@ -80,7 +80,9 @@ pub(crate) fn rule(case: &Case, mesh: &Mesh) -> Option<RuleDiagnostic> {
         message: format!(
             "{:.0} % of the cells are tetrahedra, and solver.convection = \"linear_upwind\" fits its gradient to the cells across \
              the faces, only four there: the run can run away, or with solver.linear_upwind_limiter = \"barth_jespersen\" stand at \
-             residuals near 1e-3 (ADR 1670). Lower relaxation factors do not help. Set {KEY} = \"point_neighbours\"",
+             residuals near 1e-3 (ADR 1670). Set {KEY} = \"point_neighbours\", which takes \
+             this cause away. It does not promise that the run settles: other causes can hold the residuals up, so watch them and \
+             the results you need",
             100.0 * share
         ),
         fix: Some(json!({"path": KEY, "value": "point_neighbours"})),
