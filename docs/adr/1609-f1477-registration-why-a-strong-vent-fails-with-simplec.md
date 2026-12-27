@@ -184,3 +184,46 @@ Written after the second run (52077260027, ubuntu-24.04, throwaway branch `gate-
 **Mutation,** committed: the limit 3 becomes 30; M1 must fail.
 
 **Decision, in place of the one above** (which did not foresee this case and would have forbidden the message that the design and the acceptance allow): **done** if M1 to M6 and Q1 pass and the mutation is caught; if A misses, the message leaves out the step and the item is **partial**. The unexplained start from rest is proposed as a follow-up in either case.
+
+## Addendum 1, 2026-12-27: results
+
+Runs, all on ubuntu-24.04: 52078714399 (selected gate, commit 6062a9874: the new tests, `baseline_hashes` and ten existing binaries; 0 failed) and 52080333142 (the new tests with their numbers and the planted fault, throwaway branch).
+
+**To be read first.** The registered repair failed: P2 missed in one of four channels, and so did its corrected form P2b. The decision rule registered at the start allowed no message in that case. Amendment 2 replaced that rule **after P2 and P2b had been read**, before the code of the message and its runs. The item is met by the second way of the acceptance, the warning that names `K`, and not by a cure: a vent of `K = 10` with `simplec` fails as before.
+
+| Id | Measured | Limit | Result |
+|---|---|---|---|
+| M1 | one SV318 with and without the key, at `boundaries.outlet.loss_coefficient`, with `K = 10`; one in the list that a run shows | exactly one | pass |
+| M2 | silent and speaking as registered, all rows | as stated | pass |
+| M3 | the difference to main holds no line of `rcfd-fv` and none of `Catalogue::refresh`; `baseline_hashes` passes | none; pass | pass |
+| M4 | `K = 1`: change 1.5e-13, velocity off by 2.5e-13; `K = 2.5`: 3.0e-13, 3.1e-13 | 1e-9; 1e-6 | pass |
+| M5 | `K = 10` with the key: change 0.89 after 1000 iterations | above 1e-9 | pass |
+| A | change: walls u 3.8e-14, walls p 8.0e-14, symmetry u 4.4e-16, symmetry p 8.7e-14; velocity and pressure with symmetry walls off by 1.5e-13 (u) and 8.7e-15 (p) | 1e-9; 1e-6 | pass |
+| M6 | ten existing binaries, unedited | pass | pass |
+| Q1 | `process_report.py --check`: 0 failures; the hosted checks of the pull request follow | pass | open until they end |
+
+**Mutation:** caught, by M1 and also by M2.
+
+**Digests.** R3 and R4 asked for equal digests before and after a repair. There is no repair, so there is no code before and after to compare; M3 stands in for them.
+
+**Deviations.** (1) P1 had a defective set-up; P1b replaced it with the same limits. (2) The decision rule, as said above. (3) The model of amendment 1 expected `K = 40` to settle with the corrected control, and it does not. (4) The channel with walls has no closed solution, so row A checks there only that it settles.
+
+**Where the code is named.** SV318 is in `docs/case-schema.md`, beside the other rules. Searched for lists of the set-up codes in the Studio, the clients, the scripts and the pages: there is no other; the Studio shows what the rules return.
+
+**What the cause is, and what is open.** Shown: the lagged law of the vent, face by face with the weight 0.5, drives neighbouring rows apart at 3.057 per iteration for `K = 10` (model 3.058) and 1.188 for `K = 5` (model 1.187). With the smaller weight on the row difference, three of four channels of `K = 10` settle from rest. Open: the channel with symmetry walls between two pressures, which then still fails from rest (1e73 m/s after 1000 iterations at `K = 10`), and `K = 40`, which fails with a given flow (iteration 150) and between two pressures (iteration 327). A pseudo-time step cures the first of these (row A).
+
+**Size (agent), actual:** done; 2; 0; 0; 420000.
+
+**Not run.** Windows, before the checks of the pull request. Meshes of three dimensions. `K = 40` with a pseudo-time step.
+
+**Decision: done**, by the rule of amendment 2, if Q1 holds.
+
+### Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> F-1477 done, ADR 1609: the cause is measured and the set-up warns. Every face of a vent takes its pressure from the velocity of its own cell with a fixed weight of 0.5, and with `simplec` neighbouring rows can then drift apart once `alpha_u K` is above 3; 3.057 per iteration measured at `K = 10`, 3.058 by hand. The registered repair cured three of four channels only and was not built. The warning SV318 names `K` and the pseudo-time step with which all four channels settle on the right values. No solver line changed.
+
+> New: why a strong vent still fails from rest once its rows are held together (follow-up `strong-vent-from-rest`).
