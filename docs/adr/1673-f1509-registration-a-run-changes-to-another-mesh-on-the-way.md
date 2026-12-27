@@ -307,3 +307,27 @@ G6 is the check that says something about physics: how much the choice of the he
 **10. Not covered.** Contact, a gap of real height zero, walls that slide while shut, flow through a gap too narrow for the mesh (a leak model), two gaps in one change, turbulence, and what A leaves out. A shut gap is exactly tight; a real seat is not.
 
 **11. Size.** One pull request: the spaces and the search for the gap in `rcfd-mesh`; the carrying per side and the pressure per space in `rcfd-fv`; keys, rehearsal and records in `rcfd-api`. If the pressure per space changes a bit of a run with one space (G7), it is cut out as its own item first.
+
+## Amendment 6 (2026-12-27, what the base of part B brought with it, before its code and before any run)
+
+Part B is built on F-1593 (walls that keep their shape, ADR 1678) and F-1600 (one smoothing solve per motion, ADR 1685). Neither knew a wall without faces or a strip that touches two walls. Points 1 to 3 say what holds there, points 4 to 7 fix what amendment 5 left open.
+
+**1. A wall without faces keeps its place in every list and has no shape.** `watch_walls` leaves it out: nothing slides on it, nothing is measured on it, and a shape that `[dynamic_mesh.slide.walls]` names for it is not judged. When the gap opens, the new file has its faces again; `start_from` calls `watch_walls`, which finds the shape from the points of that file and judges the named one, as ADR 1678 amendment 2 says for every change. The distance is then measured from the new file.
+
+**2. `solves = "once"` when a gap closes or opens.** New solves with the new mesh, as at every change of mesh; nothing is refused. The fields belong to one mesh, and the mesh of a shut valve is another one. While the valve rests on its seat its motion adds nothing, so a direction is solved when it is first needed. One thing must change: a point of a strip lies on walls of two motions, and the sum of the two fields would move the cells beside it twice. Such a point belongs to the first motion alone; by point 2 of amendment 5 both would put it in the same place.
+
+**3. Where a file may lie.** The files of `[dynamic_mesh.meshes]` are confined by amendment 4. F-1603 (ADR 1688) has one rule for all such keys, in another pull request. When both are in the main branch, the key joins its table and the rule of amendment 4 goes. Part B adds no file key.
+
+**4. How the mouths are found.** A strip face is a face of one of the two walls in the shut file that lies on no wall of the open one. Strip faces that share a point are one mouth. There must be two mouths; another number is refused with the number found.
+
+**5. When the spaces are counted.** Only in a run with `[dynamic_mesh.meshes]`, and a solver is told of them only when a mesh has more than one. Every other run takes the present lines of code. This is how G7 is meant to hold; the check is still made.
+
+**6. Which walls may be without faces.** Those that the last `closes` names, until an `opens`; before the first change, those that the first `opens` names, if the run starts shut.
+
+**7. Which key a refusal names.** `closes` or `opens`: wrong walls, not two mouths, walls that slide while shut, a closed incompressible space that changes its volume. `gap_volume`: another volume, or more than 1 percent of a side. `separates`: the number of spaces. `file`: everything else, such as an empty patch that is not named or a gap that is not declared; the message then names `closes`.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| H1 | a cylinder wall without faces in the first mesh and with faces in the second: `watch_walls` and `start_from` accept it; afterwards the found radius over the true one; a wrong named radius is accepted before and refused after the change | 1e-12; refused | points 1; as C1 of ADR 1678 | 1e-15 | 1000 | code verification |
+| H2 | strips between two walls that move together by two motions of the same law, `once` against `every_step`: largest difference of a point over the size of the mesh | 1e-8 | point 2; tolerance of the solve 1e-10 | 1e-10 | 100 | code verification |
+| N10 | planted fault: the points of a strip count for both motions. H2 must fail | above 1e-4 | control of H2 | 1e-2 | 100 | code verification |
