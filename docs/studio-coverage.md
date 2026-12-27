@@ -206,6 +206,7 @@ option is listed under its command.
 - `rcfd post`
 - `rcfd post derive`
 - `rcfd project budget`
+- `rcfd project build-mesh`
 - `rcfd project empty-trash`
 - `rcfd project estimate`
 - `rcfd project hash`
@@ -284,6 +285,7 @@ The commands with options:
 - `rcfd post`
 - `rcfd post derive`
 - `rcfd project budget`
+- `rcfd project build-mesh`
 - `rcfd project empty-trash`
 - `rcfd project estimate`
 - `rcfd project init`

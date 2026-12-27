@@ -30,6 +30,7 @@ mod registry;
 mod rotor_blade;
 mod rotor_head;
 mod solid;
+pub(crate) mod surface;
 pub mod variant;
 
 /// A mesh-build family: its name, its parameter names (sorted) and the generator it drives (ADR 0988 D1).
@@ -206,6 +207,7 @@ fn family_names() -> String {
         .chain(fan::names())
         .chain(rotor_head::names())
         .chain(rotor_blade::names())
+        .chain(std::iter::once(surface::NAME))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -580,14 +582,22 @@ impl Workspace {
             let built = built.map_err(|l| refused("refused", l))?;
             return self.build_solid(&built, reason, (&mesh_rel, &recipe_rel, &mesh_path, &recipe_path));
         }
-        self.within_limit("build_mesh", cells_of(fam, params))?;
-        let built = match registry::family(fam) {
-            Some(f) => registry::build(f, params),
-            None if fan::is_family(fam) => fan::build(params),
-            None if rotor_head::is_family(fam) => rotor_head::build(params),
-            None => build_family(fam, params),
-        }
-        .map_err(|l| refused("refused", l))?;
+        let mut from_surface = Map::new();
+        let built = if fam == surface::NAME {
+            let b = surface::build(self, "build_mesh", params)?;
+            from_surface.insert("surface".into(), b.surface);
+            from_surface.insert("quality".into(), b.quality);
+            b.built
+        } else {
+            self.within_limit("build_mesh", cells_of(fam, params))?;
+            match registry::family(fam) {
+                Some(f) => registry::build(f, params),
+                None if fan::is_family(fam) => fan::build(params),
+                None if rotor_head::is_family(fam) => rotor_head::build(params),
+                None => build_family(fam, params),
+            }
+            .map_err(|l| refused("refused", l))?
+        };
         let paths = (&*mesh_rel, &*recipe_rel, &*mesh_path, &*recipe_path);
         let sidecar = match rotor_head::is_family(fam) {
             true => Some(rotor_head::sidecar(&built, &mesh_rel)?),
@@ -638,6 +648,9 @@ impl Workspace {
         }
         if let Some((rel, _)) = &sidecar {
             rotor_head::add_to_reply(&mut v, &built, rel);
+        }
+        for (k, x) in from_surface {
+            v[k] = x;
         }
         for k in ["sets", "zones", "patches"] {
             cut_to(&mut v, k);
@@ -758,6 +771,9 @@ impl Workspace {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
         if let Some(rebuilt) = rotor_blade::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
+            return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
+        }
+        if let Some(rebuilt) = surface::rebuilt(self, &fam, &values, &recipe)? {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
         self.within_limit("build_mesh: verify", cells_of(&fam, &values))?;

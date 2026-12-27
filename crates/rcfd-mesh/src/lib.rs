@@ -43,6 +43,7 @@ pub mod stacked_blade;
 pub mod subset;
 pub mod surface;
 pub mod surface_remesh;
+pub mod surface_volume;
 pub mod sweep;
 pub mod tetmesh;
 pub mod transform;

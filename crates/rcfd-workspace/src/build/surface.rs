@@ -1,0 +1,361 @@
+//! F-1497 (ADR 1623): the family `surface` of `build_mesh`: a closed surface file of the project (STL, OBJ, glTF) whose
+//! named regions become the patches of a mesh of tetrahedra. The chain is `rcfd_mesh::surface_volume::volume_mesh`; here
+//! are its parameters, the files read with their hashes, the refusals with their places and the answer.
+
+use super::{Built, Refusal, RCFD_VERSION};
+use crate::{RpcError, Workspace};
+use rcfd_io::common::SurfaceImport;
+use rcfd_io::native_mesh::{self, NativeMesh};
+use rcfd_io::{gltf, obj, stl};
+use rcfd_mesh::quality::{check_mesh, compute_metrics};
+use rcfd_mesh::surface_remesh::SizeField;
+use rcfd_mesh::surface_volume::{
+    extent, fewest_cells, orient_shells, surface_faults, volume_mesh, FaultKind, SurfaceFault, VolumeOptions,
+};
+use rcfd_mesh::Mesh;
+use rcfd_project::records::hash_bytes;
+use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+
+/// The family's name.
+pub(super) const NAME: &str = "surface";
+
+/// The parameters in the order of ADR 1623 D1; the first three are required.
+const PARAMS: [&str; 6] = ["file", "unit", "size", "size_min", "curvature_angle", "feature_angle"];
+
+/// The file types of `file`.
+pub(crate) const EXTENSIONS: [&str; 4] = ["stl", "obj", "gltf", "glb"];
+
+/// Faults named in one refusal.
+const MAX_FAULTS: usize = 20;
+
+/// The angle whose share of faces the answer gives, degrees (ADR 1623 D5).
+const REPORTED_ANGLE: f64 = 70.0;
+
+/// A build and what the answer says beyond the other families.
+pub(super) struct SurfaceBuild {
+    /// The build.
+    pub built: Built,
+    /// The surface as it was read.
+    pub surface: Value,
+    /// The quality of the mesh.
+    pub quality: Value,
+}
+
+/// The surface file type of `path`, or None.
+pub(crate) fn file_type(path: &str) -> Option<&'static str> {
+    let ext = path.rsplit_once('.')?.1.to_ascii_lowercase();
+    EXTENSIONS.into_iter().find(|e| *e == ext)
+}
+
+fn at(p: &str) -> String {
+    format!("/params/{p}")
+}
+
+/// The options with every default filled in, and the parameters as the recipe records them. An option that is added later
+/// is recorded only when it is given, so that the files of today keep their bytes (ADR 1623, "The interface").
+fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Value>), Vec<Refusal>> {
+    let mut bad: Vec<Refusal> = params
+        .keys()
+        .filter(|k| !PARAMS.contains(&k.as_str()))
+        .map(|k| {
+            let m = format!("unknown parameter '{k}' of family {NAME}; valid: {}", PARAMS.join(", "));
+            (at(k), m)
+        })
+        .collect();
+    for (k, what) in [
+        ("file", "a surface file of the project (.stl, .obj, .gltf, .glb)"),
+        ("unit", "the length unit of the file (m, mm, cm, in, ft)"),
+    ] {
+        match params.get(k) {
+            Some(Value::String(s)) if !s.trim().is_empty() => {}
+            Some(v) => bad.push((at(k), format!("{k}: {what}, not {v}"))),
+            None => bad.push((at(k), format!("{k} is required: {what}"))),
+        }
+    }
+    if let Some(u) = params
+        .get("unit")
+        .and_then(Value::as_str)
+        .filter(|u| !u.trim().is_empty())
+    {
+        if let Err(e) = rcfd_io::common::length_factor(u) {
+            bad.push((at("unit"), e.to_string()));
+        }
+    }
+    let mut number = |k: &str, default: Option<f64>, most: f64, what: &str| -> f64 {
+        let given = match params.get(k) {
+            None => default,
+            Some(v) => v.as_f64(),
+        };
+        match given {
+            Some(x) if x > 0.0 && x <= most => x,
+            _ => {
+                let range = match most.is_finite() {
+                    true => format!("above 0 and at most {most}"),
+                    false => "above 0".to_string(),
+                };
+                let m = match params.get(k) {
+                    None => format!("{k} is required: {what}"),
+                    Some(v) => format!("{k}: {what}, a number {range}, not {v}"),
+                };
+                bad.push((at(k), m));
+                f64::NAN
+            }
+        }
+    };
+    let size = number("size", None, f64::INFINITY, "the longest edge wanted, in metres");
+    let shortest = "the shortest edge that a curved part may ask for, in metres";
+    // without a size its own refusal is enough
+    let size_min = match size.is_nan() && !params.contains_key("size_min") {
+        true => f64::NAN,
+        false => number("size_min", Some(size / 10.0), f64::INFINITY, shortest),
+    };
+    let theta = number(
+        "curvature_angle",
+        Some(0.5),
+        3.0,
+        "the angle one edge spans on a curved part, in rad",
+    );
+    let feature = number("feature_angle", Some(40.0), 180.0, "sharper edges are kept, in degrees");
+    if size_min > size {
+        bad.push((
+            at("size_min"),
+            format!("size_min {size_min} is larger than size {size}"),
+        ));
+    }
+    if !bad.is_empty() {
+        return Err(bad);
+    }
+    let mut opt = VolumeOptions::new(SizeField::Curvature {
+        theta,
+        h_min: size_min,
+        h_max: size,
+    });
+    opt.remesh.feature_angle_deg = feature;
+    let values = [
+        params["file"].clone(),
+        params["unit"].clone(),
+        json!(size),
+        json!(size_min),
+        json!(theta),
+        json!(feature),
+    ];
+    let recorded = PARAMS
+        .iter()
+        .zip(values)
+        .map(|(k, v)| (k.to_string(), json!({"value": v, "default": !params.contains_key(*k)})))
+        .collect();
+    Ok((opt, recorded))
+}
+
+/// `[x, y, z]` with 7 digits: a place for a reader, in metres.
+fn place(p: [f64; 3]) -> String {
+    let c = p.map(|x| format!("{}", format!("{x:.6e}").parse::<f64>().unwrap_or(x)));
+    format!("[{}]", c.join(", "))
+}
+
+fn regions(tags: &BTreeSet<u32>, names: &[String]) -> String {
+    let n: Vec<String> = tags.iter().map(|&t| format!("'{}'", names[t as usize])).collect();
+    n.join(", ")
+}
+
+fn say(f: &SurfaceFault, names: &[String]) -> String {
+    let beside = regions(&f.tags, names);
+    let within = format!("within {} to {} m", place(f.lo), place(f.hi));
+    let (n, first) = (f.count, place(f.at));
+    match f.kind {
+        FaultKind::Hole => format!("the surface is open: a hole of {n} edges around {first} m, {within}, in {beside}"),
+        FaultKind::OpenEdges => {
+            format!("the surface is open: {n} edges with one triangle, the first at {first} m, {within}, in {beside}")
+        }
+        FaultKind::SharedEdges => {
+            format!("{n} edges have more than two triangles, the first at {first} m, {within}, in {beside}")
+        }
+        FaultKind::TurnedTriangles => {
+            format!(
+                "{n} edges lie between triangles that point to different sides, the first at {first} m, {within}, in {beside}"
+            )
+        }
+        FaultKind::TouchingSheets => {
+            format!("two sheets touch in {n} vertices, the first at {first} m, {within}, in {beside}")
+        }
+    }
+}
+
+fn faults(list: &[SurfaceFault], names: &[String]) -> Vec<Refusal> {
+    let mut out: Vec<Refusal> = list
+        .iter()
+        .take(MAX_FAULTS)
+        .map(|f| (at("file"), say(f, names)))
+        .collect();
+    if list.len() > MAX_FAULTS {
+        out[0]
+            .1
+            .push_str(&format!(" ({} faults, {MAX_FAULTS} listed)", list.len()));
+    }
+    out
+}
+
+/// Read `file` and the files it names: the surface and `[{path, hash}]`.
+fn read(ws: &Workspace, file: &str, unit: &str) -> Result<(SurfaceImport, Vec<Value>), Vec<Refusal>> {
+    let no = |m: String| vec![(at("file"), m)];
+    let Some(kind) = file_type(file) else {
+        return Err(no(format!(
+            "file '{file}' is not a surface file; valid: .{}",
+            EXTENSIONS.join(", .")
+        )));
+    };
+    let path = ws.project.resolve(file).map_err(|e| no(e.to_string()))?;
+    let bytes = std::fs::read(&path).map_err(|e| no(format!("{file}: {e}")))?;
+    let mut sources = vec![json!({"path": file, "hash": hash_bytes(&bytes)})];
+    let read = match kind {
+        "stl" => stl::read_surface(&bytes, unit),
+        "obj" => obj::read_bytes(&bytes, unit, &obj::ObjOptions::default()),
+        _ => gltf::read_bytes(&bytes, unit, |rel| {
+            let beside = match file.rfind(['/', '\\']) {
+                Some(i) => format!("{}/{rel}", &file[..i]),
+                None => rel.to_string(),
+            };
+            let p = ws
+                .project
+                .resolve(&beside)
+                .map_err(|e| std::io::Error::other(e.to_string()))?;
+            let b = std::fs::read(p).map_err(|e| std::io::Error::other(format!("{beside}: {e}")))?;
+            sources.push(json!({"path": beside, "hash": hash_bytes(&b)}));
+            Ok(b)
+        }),
+    };
+    let s = read.map_err(|e| no(format!("{file}: {e}")))?;
+    Ok((s, sources))
+}
+
+/// The native file of a mesh with its recipe.
+fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<Refusal>> {
+    let nm = NativeMesh {
+        mesh: Some(mesh.clone()),
+        recipe: Some(recipe.clone()),
+        ..NativeMesh::default()
+    };
+    native_mesh::to_bytes(&nm).map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
+}
+
+fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
+    let q = check_mesh(mesh);
+    if !q.is_ok() {
+        return Err(vec![(
+            "/params".into(),
+            format!("the mesh is not usable: {}", q.errors.join("; ")),
+        )]);
+    }
+    let inner = mesh.n_internal_faces();
+    let above = compute_metrics(mesh).non_orthogonality[..inner]
+        .iter()
+        .filter(|&&a| a > REPORTED_ANGLE)
+        .count();
+    Ok(json!({
+        "max_non_orthogonality": q.max_non_orthogonality, "mean_non_orthogonality": q.mean_non_orthogonality,
+        "faces_above_70": above, "share_above_70": above as f64 / inner.max(1) as f64,
+        "max_skewness": q.max_skewness, "min_volume": q.min_volume,
+    }))
+}
+
+/// Build the family with `params`; the cell limit of `ws` is judged before the mesh is made and on the mesh (D7).
+pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> Result<SurfaceBuild, RpcError> {
+    let refused = |l| super::refused("refused", l);
+    let (opt, recorded) = options(params).map_err(refused)?;
+    let text = |k: &str| recorded[k]["value"].as_str().unwrap_or_default().to_string();
+    let (file, unit) = (text("file"), text("unit"));
+    let (read, sources) = read(ws, &file, &unit).map_err(refused)?;
+    let names = &read.patches;
+    let mut s = read.surface.clone();
+    let found = surface_faults(&s);
+    if !found.is_empty() {
+        return Err(refused(faults(&found, names)));
+    }
+    let shells = orient_shells(&mut s);
+    let size = recorded["size"]["value"].as_f64().unwrap_or(f64::NAN);
+    ws.within_limit(
+        &format!(
+            "{what}: a surface of {:.4e} m2 with edges of {size} m needs at least this",
+            s.area()
+        ),
+        Some(fewest_cells(s.area(), size)),
+    )?;
+    let made = volume_mesh(&s, &read.patch_names(), &opt)
+        .map_err(|e| refused(vec![("/params".into(), format!("the mesher: {e}"))]))?;
+    ws.within_limit(what, Some(made.mesh.n_cells() as u64))?;
+    let quality = quality(&made.mesh).map_err(refused)?;
+    let recipe = json!({
+        "form": 1,
+        "steps": [{
+            "kind": "build",
+            "family": NAME,
+            "params": Value::Object(recorded.clone()),
+            "sources": sources,
+            "rcfd_version": RCFD_VERSION,
+        }],
+    });
+    let bytes = native_bytes(&made.mesh, &recipe).map_err(refused)?;
+    let (lo, hi) = extent(&s.points);
+    let turned: Vec<Value> = shells
+        .turned
+        .iter()
+        .map(|t| json!(t.iter().map(|&k| names[k as usize].clone()).collect::<Vec<_>>()))
+        .collect();
+    Ok(SurfaceBuild {
+        surface: json!({
+            "sources": sources, "unit": unit, "triangles": s.n_tris(), "triangles_meshed": made.surface.n_tris(),
+            "area": s.area(), "volume": s.enclosed_volume(), "bounds": {"min": lo, "max": hi},
+            "shells": shells.count, "volumes": shells.volumes, "turned": turned, "notes": read.notes,
+        }),
+        quality,
+        built: Built {
+            mesh: made.mesh,
+            params: recorded,
+            recipe,
+            bytes,
+        },
+    })
+}
+
+/// The bytes of a recorded build, made again from the surface in the project (D8); None for another family.
+pub(super) fn rebuilt(
+    ws: &Workspace,
+    fam: &str,
+    params: &Map<String, Value>,
+    recipe: &Value,
+) -> Result<Option<Vec<u8>>, RpcError> {
+    if fam != NAME {
+        return Ok(None);
+    }
+    let changed: Vec<Refusal> = recipe["steps"][0]["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            let path = s["path"].as_str().unwrap_or_default();
+            let now = ws.project.resolve(path).map_err(|e| e.to_string()).and_then(|p| {
+                let b = std::fs::read(p).map_err(|e| e.to_string())?;
+                Ok(hash_bytes(&b))
+            });
+            let m = match now {
+                Ok(h) if s["hash"] == h => return None,
+                Ok(h) => format!(
+                    "{path} is not the file this mesh was made from: {h}, recorded {}",
+                    s["hash"]
+                ),
+                Err(e) => format!("{path}: {e}"),
+            };
+            Some((format!("/steps/0/sources/{i}"), m))
+        })
+        .collect();
+    if !changed.is_empty() {
+        return Err(super::refused("verify", changed));
+    }
+    let b = build(ws, "build_mesh: verify", params)?;
+    // the recorded recipe, as the file holds it
+    native_bytes(&b.built.mesh, recipe)
+        .map(Some)
+        .map_err(|l| super::refused("verify", l))
+}
