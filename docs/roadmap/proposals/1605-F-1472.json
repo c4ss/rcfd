@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1605",
   "item": "F-1472",
-  "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
+  "base": "10a0076ccccc8eee8ee048f8e533c632a7e19c27",
   "status": "done",
   "note": "ADR 1605, 2026-12-27, status: done: a project run solves a solid case of every analysis that rcfd solid runs, with the same files and bytes but for the paths; a cancel stops the solve and leaves no file or whole ones; static and modal project runs keep their bytes. A static or modal run now also writes its [mass_properties] file.",
   "follow_ups": []
