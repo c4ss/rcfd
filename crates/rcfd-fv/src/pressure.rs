@@ -174,6 +174,39 @@ impl PressureBc {
     }
 }
 
+/// Of every separate space of `geom` ([`FvGeometry::spaces`], else the whole mesh), whether no condition of `bc` gives its
+/// pressure level (F-1509, ADR 1673 amendment 5).
+pub fn closed_spaces(geom: &FvGeometry, bc: &PressureBc) -> Vec<bool> {
+    let Some(spaces) = &geom.spaces else {
+        return vec![!bc.has_dirichlet()];
+    };
+    let mut closed = vec![true; spaces.count()];
+    for (i, (c, cp)) in bc.coeffs.iter().zip(&bc.coupled).enumerate() {
+        if c.c != 0.0 && cp.is_none() {
+            closed[spaces.of[geom.mesh.owner()[geom.n_internal + i]]] = false;
+        }
+    }
+    closed
+}
+
+/// The cells at which the pressure is held where no condition gives its level: `cell` in its space and the first cell of every
+/// other such space.
+pub fn level_cells(geom: &FvGeometry, bc: &PressureBc, cell: usize) -> Vec<usize> {
+    let closed = closed_spaces(geom, bc);
+    let Some(spaces) = &geom.spaces else {
+        return if closed[0] { vec![cell] } else { Vec::new() };
+    };
+    let first = |s: usize| {
+        let own = spaces.of.get(cell) == Some(&s);
+        if own {
+            cell
+        } else {
+            spaces.of.iter().position(|&x| x == s).unwrap_or(0)
+        }
+    };
+    (0..closed.len()).filter(|&s| closed[s]).map(first).collect()
+}
+
 /// Build the effective pressure conditions from the velocity and pressure fields.
 pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> PressureBc {
     pressure_bc_with(geom, u, p, false)
@@ -625,11 +658,10 @@ fn solve_pressure_inner(
         if let (Some(cn), Some(gr)) = (coupled_no, grad) {
             cn.add_scalar_rhs(&mut pm.b, &gamma_eff, gr);
         }
-        if !bc.has_dirichlet() {
-            let (cell, value) = ctl.p_ref;
+        for cell in level_cells(geom, bc, ctl.p_ref.0) {
             let d = pm.a.diag[cell];
             pm.a.diag[cell] += d;
-            pm.b[cell] += d * value;
+            pm.b[cell] += d * ctl.p_ref.1;
         }
         (pm, extras)
     };
@@ -755,11 +787,10 @@ pub fn pressure_system_src(
     for (b, d) in pm.b.iter_mut().zip(&div) {
         *b -= d;
     }
-    if !bc.has_dirichlet() {
-        let (cell, value) = ctl.p_ref;
+    for cell in level_cells(geom, bc, ctl.p_ref.0) {
         let d = pm.a.diag[cell];
         pm.a.diag[cell] += d;
-        pm.b[cell] += d * value;
+        pm.b[cell] += d * ctl.p_ref.1;
     }
     Some(pm)
 }
@@ -795,11 +826,10 @@ pub fn solve_pressure_implicit_non_orth(
     let assemble = |gr: Option<&[Vec3]>| -> FvMatrix {
         let mut pm: FvMatrix = laplacian(geom, &gamma_eff, &bc.coeffs, gr);
         each_entry(&mut pm.b, |c, b| *b -= div[c]);
-        if !bc.has_dirichlet() {
-            let (cell, value) = ctl.p_ref;
+        for cell in level_cells(geom, bc, ctl.p_ref.0) {
             let d = pm.a.diag[cell];
             pm.a.diag[cell] += d;
-            pm.b[cell] += d * value;
+            pm.b[cell] += d * ctl.p_ref.1;
         }
         pm
     };

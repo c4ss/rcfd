@@ -9,13 +9,16 @@ use crate::diffusion::laplacian;
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use crate::pimple::PimpleSolver;
-use crate::pressure::{boundary_values_pbc, divergence, pressure_bc_with, PressureBc};
+use crate::pressure::{boundary_values_pbc, closed_spaces, divergence, level_cells, pressure_bc_with, PressureBc};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
-use rcfd_mesh::overlap::{nearest_faces, Overlap};
+use rcfd_mesh::overlap::{nearest_faces, Fault, Gap, GapSpec, Overlap, Spaces};
 use rcfd_mesh::{Mesh, PatchKind};
 use std::sync::Arc;
+
+mod sides;
+use sides::Sides;
 
 /// Part of the whole volume by which the space of the two meshes may differ (ADR 1673).
 pub const SPACE_TOLERANCE: f64 = 1e-6;
@@ -37,6 +40,10 @@ pub struct MeshChange {
     faces: Vec<Vec<usize>>,
     /// With an allowed difference of the walls: how the carried state is evened out.
     even: Option<Even>,
+    /// The gap that shuts or opens (amendment 5).
+    gap: Option<Gap>,
+    /// With a gap or several spaces: which space every volume comes from and goes to.
+    sides: Option<Sides>,
 }
 
 /// Evening out where the walls of the two meshes differ (ADR 1673, amendment 2).
@@ -109,6 +116,77 @@ impl MeshChange {
     /// [`Self::new`] for round walls whose points differ: the volumes may differ by `allowed` of the whole, up to
     /// [`LARGEST_WALL_DIFFERENCE`], where the chords of the wall faces explain it ([`Overlap::check_round`]).
     pub fn with_wall_difference(old: Arc<FvGeometry>, new: Arc<FvGeometry>, allowed: f64) -> Result<MeshChange> {
+        Self::with_gap(old, new, allowed, None).map_err(|(_, e)| e)
+    }
+
+    /// [`Self::with_wall_difference`] for two meshes of which one leaves out the gap `gap` between two walls (amendment 5):
+    /// what the gap holds stays on the side of its mouth. The error says what in the description of the gap it disagrees with.
+    pub fn with_gap(
+        old: Arc<FvGeometry>,
+        new: Arc<FvGeometry>,
+        allowed: f64,
+        gap: Option<&GapSpec>,
+    ) -> std::result::Result<MeshChange, (Fault, Error)> {
+        let of_mesh = |e: Error| (Fault::Mesh, e);
+        let overlap = Self::compare(&old, &new, allowed).map_err(of_mesh)?;
+        let round = allowed > SPACE_TOLERANCE;
+        let mut overlap = overlap;
+        let gap = match gap {
+            Some(spec) => {
+                let allowed = round.then_some(allowed);
+                Some(Gap::find(&mut overlap, &old.mesh, &new.mesh, spec, allowed)?)
+            }
+            None => {
+                let fits = if round {
+                    overlap.check_round(&old.mesh, &new.mesh, allowed)
+                } else {
+                    overlap.check(SPACE_TOLERANCE)
+                };
+                fits.map_err(of_mesh)?;
+                None
+            }
+        };
+        let (a, b) = (Spaces::new(&old.mesh), Spaces::new(&new.mesh));
+        if gap.is_none() && a.count() != b.count() {
+            return Err((
+                Fault::Mesh,
+                Error::Mesh(format!(
+                    "the new mesh has {} separate spaces and the old one {}: a gap that shuts or opens is declared by closes or opens",
+                    b.count(),
+                    a.count()
+                )),
+            ));
+        }
+        let even = if round {
+            Some(Even::new(&old, &new, &overlap).map_err(of_mesh)?)
+        } else {
+            None
+        };
+        let sides =
+            (gap.is_some() || a.count() > 1).then(|| Sides::new(&old.mesh, &new.mesh, a, b, &overlap, gap.as_ref()));
+        let faces = (old.mesh.patches().iter())
+            .map(|p| {
+                if p.size == 0 {
+                    // nothing was given for single faces of a wall without faces
+                    return Ok(vec![0; new.mesh.patch(&p.name).map_or(0, |q| q.size)]);
+                }
+                nearest_faces(&old.mesh, &new.mesh, &p.name)
+            })
+            .collect::<Result<Vec<_>>>()
+            .map_err(of_mesh)?;
+        Ok(MeshChange {
+            old,
+            new,
+            overlap,
+            faces,
+            even,
+            gap,
+            sides,
+        })
+    }
+
+    /// The common volumes of two meshes whose patches agree.
+    fn compare(old: &FvGeometry, new: &FvGeometry, allowed: f64) -> Result<Overlap> {
         if !(0.0..=LARGEST_WALL_DIFFERENCE).contains(&allowed) {
             return Err(Error::InvalidValue {
                 path: "dynamic_mesh.wall_difference".into(),
@@ -140,25 +218,12 @@ impl MeshChange {
                 p.name
             )));
         }
-        let overlap = Overlap::between(&old.mesh, &new.mesh)?;
-        let even = if allowed > SPACE_TOLERANCE {
-            overlap.check_round(&old.mesh, &new.mesh, allowed)?;
-            Some(Even::new(&old, &new, &overlap)?)
-        } else {
-            overlap.check(SPACE_TOLERANCE)?;
-            None
-        };
-        let faces = a
-            .iter()
-            .map(|p| nearest_faces(&old.mesh, &new.mesh, &p.name))
-            .collect::<Result<Vec<_>>>()?;
-        Ok(MeshChange {
-            old,
-            new,
-            overlap,
-            faces,
-            even,
-        })
+        Overlap::between(&old.mesh, &new.mesh)
+    }
+
+    /// The gap that shuts or opens.
+    pub fn gap(&self) -> Option<&Gap> {
+        self.gap.as_ref()
     }
 
     /// `V_old/V_new - 1`: the relative step of a uniform density in a closed space.
@@ -216,8 +281,13 @@ impl MeshChange {
 
     /// A cell density (per volume) on the new mesh, with limited gradients; its total is kept to rounding.
     pub fn carry(&self, q: &[f64], bvals: &[f64]) -> Vec<f64> {
-        let mut r = self.carry_mean(q, bvals);
-        if self.even.is_some() {
+        let mut r = self.filled(q, bvals);
+        if let Some(sides) = &self.sides {
+            if self.even.is_some() {
+                sides.even_out(q, &mut r);
+            }
+            self.hand_over(q, &mut r);
+        } else if self.even.is_some() {
             let (old, new) = (&self.old.mesh, &self.new.mesh);
             let total = |q: &[f64], m: &Mesh| q.iter().zip(m.cell_volumes()).map(|(q, v)| q * v).sum::<f64>();
             let step = old.total_volume() / new.total_volume();
@@ -230,12 +300,34 @@ impl MeshChange {
 
     /// As [`Self::carry`], for a quantity that is not conserved: where the walls differ nothing makes up for the volume.
     pub fn carry_mean(&self, q: &[f64], bvals: &[f64]) -> Vec<f64> {
+        let mut r = self.filled(q, bvals);
+        if self.gap.as_ref().is_some_and(|g| g.opens) {
+            self.hand_over(q, &mut r);
+            // a mean is not thinned by the volume that opens
+            if let Some(gap) = &self.gap {
+                sides::undo_thinning(gap, self.new.mesh.cell_volumes(), &mut r);
+            }
+        }
+        r
+    }
+
+    /// The old state in the part of every new cell that the old mesh fills.
+    fn filled(&self, q: &[f64], bvals: &[f64]) -> Vec<f64> {
         let grad = self.limited_gradient(q, bvals);
         let mut r = self.overlap.carry(&self.old.mesh, &self.new.mesh, q, &grad);
         if let Some(even) = &self.even {
             even.mean(&mut r);
+        } else if let Some(gap) = self.gap.as_ref().filter(|g| g.opens) {
+            sides::of_filled_part(gap, self.new.mesh.cell_volumes(), &mut r);
         }
         r
+    }
+
+    /// What the gap holds goes to the cells next to its mouths, or comes from them.
+    fn hand_over(&self, q: &[f64], r: &mut [f64]) {
+        if let Some(gap) = &self.gap {
+            sides::hand_over(gap, self.new.mesh.cell_volumes(), q, r);
+        }
     }
 
     /// As [`Self::carry`], for a vector.
@@ -256,7 +348,13 @@ impl MeshChange {
             .map(|(t, v)| t / v)
             .collect();
         let flat = vec![[0.0; 3]; q.len()];
-        let density = self.overlap.carry(&self.old.mesh, &self.new.mesh, &q, &flat);
+        let mut density = self.overlap.carry(&self.old.mesh, &self.new.mesh, &q, &flat);
+        if let Some(gap) = &self.gap {
+            if gap.opens {
+                sides::of_filled_part(gap, self.new.mesh.cell_volumes(), &mut density);
+            }
+            self.hand_over(&q, &mut density);
+        }
         density
             .iter()
             .zip(self.new.mesh.cell_volumes())
@@ -267,7 +365,7 @@ impl MeshChange {
 
 /// Corrects the face flux `phi` so that the flux out of every cell is `rate`: `phi -= |S|/d (psi_n - psi_c)`, where `psi` is
 /// zero on faces with given pressure and has no gradient on the others. Without a given pressure anywhere `rate` is shifted
-/// evenly to what goes through the boundary. Returns the largest departure left over the largest flux; one above `1e-10` is an
+/// evenly to what goes through the boundary, in every separate space for itself. Returns the largest departure left over the largest flux; one above `1e-10` is an
 /// error.
 pub fn balance_flux(geom: &FvGeometry, pbc: &PressureBc, phi: &mut [f64], mut rate: Vec<f64>) -> Result<f64> {
     let (mesh, ni) = (&geom.mesh, geom.n_internal);
@@ -293,17 +391,29 @@ pub fn balance_flux(geom: &FvGeometry, pbc: &PressureBc, phi: &mut [f64], mut ra
             }
         })
         .collect();
-    let closed = !pbc.has_dirichlet();
-    if closed {
-        let out: f64 = (ni..mesh.n_faces()).filter(|&f| !geom.empty[f]).map(|f| phi[f]).sum();
-        let shift = (out - rate.iter().sum::<f64>()) / mesh.total_volume();
-        for (r, v) in rate.iter_mut().zip(mesh.cell_volumes()) {
-            *r += shift * v;
+    let space_of = |c: usize| geom.spaces.as_ref().map_or(0, |s| s.of[c]);
+    for (s, _) in closed_spaces(geom, pbc)
+        .iter()
+        .enumerate()
+        .filter(|(_, closed)| **closed)
+    {
+        let outer = (ni..mesh.n_faces()).filter(|&f| !geom.empty[f] && space_of(mesh.owner()[f]) == s);
+        let out: f64 = outer.map(|f| phi[f]).sum();
+        let all = || (0..rate.len()).filter(|&c| space_of(c) == s);
+        let volume = match &geom.spaces {
+            Some(_) => all().map(|c| mesh.cell_volumes()[c]).sum(),
+            None => mesh.total_volume(),
+        };
+        let shift = (out - all().map(|c| rate[c]).sum::<f64>()) / volume;
+        for (c, (r, v)) in rate.iter_mut().zip(mesh.cell_volumes()).enumerate() {
+            if space_of(c) == s {
+                *r += shift * v;
+            }
         }
     }
     let mut m = laplacian(geom, &vec![1.0; mesh.n_faces()], &coeffs, None);
-    if closed {
-        m.a.diag[0] *= 2.0;
+    for c in level_cells(geom, pbc, 0) {
+        m.a.diag[c] *= 2.0;
     }
     let ctl = SolveControl {
         tol_abs: 0.0,

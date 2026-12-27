@@ -31,7 +31,8 @@ pub fn move_mesh_cut(geom: &FvGeometry, new_points: Vec<Vec3>, dt: f64, cut: Edg
     let w = swept_volumes_cut(&geom.mesh, &new_points, None, cut);
     let mesh = moved_mesh(&geom.mesh, new_points).map_err(|e| e.to_string())?;
     let ratio = min_volume_ratio(&geom.mesh, &mesh);
-    let new_geom = FvGeometry::new(Arc::new(mesh)).map_err(|e| e.to_string())?;
+    let mut new_geom = FvGeometry::new(Arc::new(mesh)).map_err(|e| e.to_string())?;
+    new_geom.spaces = geom.spaces.clone();
     Ok(MeshStep {
         geom: Arc::new(new_geom),
         mesh_flux: w.iter().map(|x| x / dt).collect(),

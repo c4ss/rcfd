@@ -2,12 +2,12 @@
 //!
 //! Compressible mode: mass, momentum and `rho e + rho u^2/2` are carried; the velocity follows from the momentum, the
 //! temperature from the inner energy and the pressure from the equation of state. Low-Mach mode: mass and momentum are
-//! carried, the uniform pressure keeps `P V`. The flux through the new faces fits the rate of change that the last step had.
+//! carried, the uniform pressure of every space keeps `P V`. The flux through the new faces fits the rate of change that the last step had.
 
 use super::{mismatch, DensityMode, VarDensitySolver};
 use crate::ddt::TimeScheme;
 use crate::mesh_change::{balance_flux, Changed, MeshChange};
-use crate::pressure::{boundary_values_pbc, divergence};
+use crate::pressure::{boundary_values_pbc, closed_spaces, divergence};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::Result;
 use std::sync::Arc;
@@ -53,6 +53,7 @@ impl VarDensitySolver {
         }
         let u: Vec<Vec3> = m.iter().zip(&rho).map(|(m, r)| vec3::scale(*m, 1.0 / r)).collect();
         let mut settings = self.settings.clone();
+        let mut levels = vec![settings.reference_pressure; new.spaces.as_ref().map_or(1, |s| s.count())];
         let p = if compressible {
             let e: Vec<f64> = (0..n)
                 .map(|c| energy(self.p.values[c], self.rho[c], self.u.values[c]))
@@ -64,12 +65,8 @@ impl VarDensitySolver {
                 .collect()
         } else {
             // the uniform pressure keeps `P V` in a closed space and is given in an open one
-            let ratio = if self.is_closed() {
-                g.mesh.total_volume() / new.mesh.total_volume()
-            } else {
-                1.0
-            };
-            settings.reference_pressure = self.p_th * ratio;
+            let closed = closed_spaces(g, &pbc);
+            levels = change.uniform_pressure(&self.p_levels(), &closed)?;
             change.carry_mean(&self.p.values, &pb)
         };
         let t = (0..rho.len())
@@ -77,7 +74,7 @@ impl VarDensitySolver {
                 let pa = if compressible {
                     p[c]
                 } else {
-                    settings.reference_pressure
+                    levels[new.spaces.as_ref().map_or(0, |s| s.of[c])]
                 };
                 pa / (gas.r * rho[c])
             })
@@ -93,14 +90,14 @@ impl VarDensitySolver {
         settings.p_ref.0 = change.overlap.heir(settings.p_ref.0).unwrap_or(0);
         let faces = change.faces();
         // `new` refuses a pressure or temperature that is not positive and gives the flux of the carried velocity
-        let mut next = VarDensitySolver::new(
+        let mut next = VarDensitySolver::with_levels(
             new.clone(),
             self.u.on_mesh(u, faces),
             self.p.on_mesh(p, faces),
             self.t.on_mesh(t, faces),
             settings,
+            levels,
         )?;
-        next.settings.reference_pressure = self.settings.reference_pressure;
         next.rho = rho;
         next.mass = next.total_mass();
         let pbc = next.effective_pbc();

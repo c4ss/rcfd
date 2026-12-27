@@ -4,6 +4,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{cancel, Error, Result};
 use rcfd_linalg::LduAddressing;
+use rcfd_mesh::overlap::Spaces;
 use rcfd_mesh::{Mesh, PatchKind};
 use std::sync::Arc;
 
@@ -39,6 +40,9 @@ pub struct FvGeometry {
     pub coupled_face: Vec<bool>,
     /// Shared matrix addressing.
     pub addressing: Arc<LduAddressing>,
+    /// The separate spaces of the mesh, each with a pressure level of its own; `None` = one level for the whole mesh. Set for a
+    /// run that changes its mesh, where a gap that shuts parts the flow (F-1509, ADR 1673 amendment 5).
+    pub spaces: Option<Arc<Spaces>>,
 }
 
 impl FvGeometry {
@@ -130,7 +134,15 @@ impl FvGeometry {
             periodic_rot,
             coupled_face,
             addressing,
+            spaces: None,
         })
+    }
+
+    /// This geometry with its separate spaces, if it has more than one.
+    pub fn with_spaces(mut self) -> Self {
+        let spaces = Spaces::new(&self.mesh);
+        self.spaces = (spaces.count() > 1).then(|| Arc::new(spaces));
+        self
     }
 
     /// Number of cells.

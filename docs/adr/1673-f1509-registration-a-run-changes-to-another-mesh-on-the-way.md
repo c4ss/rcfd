@@ -316,7 +316,7 @@ Part B is built on F-1593 (walls that keep their shape, ADR 1678) and F-1600 (on
 
 **2. `solves = "once"` when a gap closes or opens.** New solves with the new mesh, as at every change of mesh; nothing is refused. The fields belong to one mesh, and the mesh of a shut valve is another one. While the valve rests on its seat its motion adds nothing, so a direction is solved when it is first needed. One thing must change: a point of a strip lies on walls of two motions, and the sum of the two fields would move the cells beside it twice. Such a point belongs to the first motion alone; by point 2 of amendment 5 both would put it in the same place.
 
-**3. Where a file may lie.** The files of `[dynamic_mesh.meshes]` are confined by amendment 4. F-1603 (ADR 1688) has one rule for all such keys, in another pull request. When both are in the main branch, the key joins its table and the rule of amendment 4 goes. Part B adds no file key.
+**3. Where a file may lie.** The files of `[dynamic_mesh.meshes]` are confined by amendment 4. F-1603 has one rule for all such keys, in another pull request. When both are in the main branch, the key joins its table and the rule of amendment 4 goes. Part B adds no file key.
 
 **4. How the mouths are found.** A strip face is a face of one of the two walls in the shut file that lies on no wall of the open one. Strip faces that share a point are one mouth. There must be two mouths; another number is refused with the number found.
 
