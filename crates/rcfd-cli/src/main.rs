@@ -199,6 +199,9 @@ COMMANDS:
     project empty-trash <dir> [--token <token>]... [--older-than-days <n>] [--reason <text>]
                                remove trashed items for good
     project hash <path>        the fnv64 hash of a mesh file or OpenFOAM mesh folder, as run.json mesh_hash (JSON)
+    project build-mesh <dir> <name> (--family <family> [--param <key=value>]... | --verify) [--reason <text>]
+                               build meshes/<name>.rcfdmesh by a family of build_mesh, or check it against its recipe;
+                               family surface: a closed STL, OBJ or glTF file (--param file=, unit=, size= in m) (JSON)
     project migrate-case <dir> <case> [--name <name>] [--reason <text>]
                                a new case on a built mesh file from a case with a mesh generator, comments kept (JSON)
     project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]

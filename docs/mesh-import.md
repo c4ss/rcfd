@@ -232,6 +232,11 @@ reads the sidecar, so a mesh without one behaves as before. A sidecar is written
 not listed by `list_meshes`. The decisions and checks are in
 [ADR 0990](adr/0990-f1024-registration-import-mesh-length-unit-sidecar-and-warnings.md).
 
+## Surface files (F-1497)
+
+An STL, OBJ or glTF file is a surface and has no cells. `import_mesh` refuses it and names the call that makes a mesh of it: `build_mesh` with the family `surface`
+([meshing](meshing.md), "A volume mesh from any closed surface"; [ADR 1623](adr/1623-f1497-registration-a-closed-surface-becomes-a-volume-mesh-from-the-project-tools.md)).
+
 ## Where to go next
 
 - [Mesh quality](mesh-quality.md): the quality report that the mesh check prints for an imported mesh.

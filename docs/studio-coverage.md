@@ -205,6 +205,7 @@ option is listed under its command.
 - `rcfd partition`
 - `rcfd post`
 - `rcfd post derive`
+- `rcfd project build-mesh`
 - `rcfd project empty-trash`
 - `rcfd project hash`
 - `rcfd project init`
@@ -278,6 +279,7 @@ The commands with options:
 - `rcfd partition`
 - `rcfd post`
 - `rcfd post derive`
+- `rcfd project build-mesh`
 - `rcfd project empty-trash`
 - `rcfd project init`
 - `rcfd project migrate-case`
