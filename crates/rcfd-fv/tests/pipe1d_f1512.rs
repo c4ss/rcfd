@@ -455,6 +455,118 @@ fn t1_t2_fresh_gas_drives_burnt_gas_without_mixing_it() {
 }
 
 #[test]
+fn g1_a_flow_worked_out_by_the_caller_gives_the_same_pipe() {
+    let ends = blow_down();
+    let (mut own, mut given) = (burst(), burst());
+    let areas = own.end_areas();
+    for _ in 0..1000 {
+        let dt = own.max_dt(CFL, &ends);
+        own.step(dt, &ends).unwrap();
+        given
+            .step_with(dt, |_, inside| {
+                [0, 1].map(|k| {
+                    let EndFlow {
+                        mass,
+                        enthalpy,
+                        species,
+                        ..
+                    } = end_flow(AIR, &inside[k], areas[k], &ends[k]).unwrap();
+                    End::Flow {
+                        mass,
+                        enthalpy,
+                        species,
+                    }
+                })
+            })
+            .unwrap();
+    }
+    let mut worst = 0.0f64;
+    for i in 0..own.cells() {
+        let (a, b) = (own.state(i), given.state(i));
+        worst = worst
+            .max(relative(b.p, a.p))
+            .max(relative(b.t, a.t))
+            .max((b.u - a.u).abs() / AIR.sound_speed(a.t))
+            .max((b.y[0] - a.y[0]).abs());
+    }
+    println!("largest difference {worst:.2e}");
+    assert!(worst <= 1e-8);
+}
+
+#[test]
+fn g2_the_pipe_gains_the_flow_it_is_given() {
+    let mut pipe = Pipe::new(AIR, waisted(), 200, 1, |_| GasState {
+        p: PA,
+        t: 300.0,
+        u: 0.0,
+        y: vec![0.2],
+    })
+    .unwrap();
+    let (mut t, mut worst) = (0.0f64, 0.0f64);
+    let mut before = pipe.totals();
+    for _ in 0..1000 {
+        // hot burnt gas in half sines of 2 ms, a steady small flow out
+        let into = 0.05 * (PI * t / 2e-3).sin().max(0.0);
+        let ends = [(into, 900.0, 1.0), (-0.01, 300.0, 0.2)].map(|(mass, t0, y)| End::Flow {
+            mass,
+            enthalpy: mass * AIR.cp() * t0,
+            species: vec![mass * y],
+        });
+        let dt = 0.5 * pipe.max_dt(CFL, &ends);
+        pipe.step(dt, &ends).unwrap();
+        t += dt;
+        let after = pipe.totals();
+        let mass = into - 0.01;
+        let enthalpy = AIR.cp() * (into * 900.0 - 0.01 * 300.0);
+        let burnt = into - 0.01 * 0.2;
+        let part = |new: f64, old: f64, flow: f64| ((new - old - dt * flow) / old).abs();
+        worst = worst
+            .max(part(after.mass, before.mass, mass))
+            .max(part(after.energy, before.energy, enthalpy))
+            .max(part(after.species[0], before.species[0], burnt));
+        before = after;
+    }
+    println!("largest imbalance in a step {worst:.2e}");
+    assert!(worst <= 1e-12);
+}
+
+#[test]
+fn g3_a_flow_that_cannot_be_is_refused() {
+    let mut pipe = Pipe::new(AIR, waisted(), 20, 1, |_| GasState {
+        p: PA,
+        t: 300.0,
+        u: 0.0,
+        y: vec![0.0],
+    })
+    .unwrap();
+    let held = pipe.totals();
+    // from rest the sonic state behind the wave has 2/(gamma + 1) of the speed of sound
+    let s: f64 = 2.0 / 2.4;
+    let sonic = PA / (AIR.r * 300.0) * s.powi(5) * AIR.sound_speed(300.0) * s * pipe.end_areas()[1];
+    let flow = |mass: f64, enthalpy: f64, species: f64| End::Flow {
+        mass,
+        enthalpy,
+        species: vec![species],
+    };
+    let h = AIR.cp() * 300.0;
+    let error = pipe
+        .step(1e-6, &[End::Closed, flow(-2.0 * sonic, -2.0 * sonic * h, 0.0)])
+        .unwrap_err();
+    assert!(error.to_string().contains("can leave"), "{error}");
+    for bad in [
+        flow(0.0, 1.0, 0.0),
+        flow(1e-3, -1.0, 0.0),
+        flow(1e-3, 1e-3 * h, 2e-3),
+        flow(f64::NAN, 1.0, 0.0),
+    ] {
+        assert!(pipe.step(1e-6, &[bad.clone(), End::Closed]).is_err(), "{bad:?}");
+    }
+    assert_eq!(held, pipe.totals());
+    pipe.step(1e-6, &[End::Closed, flow(-0.99 * sonic, -0.99 * sonic * h, 0.0)])
+        .unwrap();
+}
+
+#[test]
 fn b1_the_same_input_gives_the_same_bits() {
     let bits = || {
         let mut pipe = burst();
@@ -483,33 +595,35 @@ fn v1_time_of_a_step_is_reported() {
     for _ in 0..1000 {
         pipe.step(pipe.max_dt(CFL, &ends), &ends).unwrap();
     }
+    let step = start.elapsed().as_secs_f64() / 1000.0;
     println!(
-        "{:.3e} s for a step of 1500 cells, one thread",
-        start.elapsed().as_secs_f64() / 1000.0
+        "{step:.3e} s for a step of 1500 cells, one thread; {:.3} microseconds per cell and stage",
+        step / 3000.0 * 1e6
     );
 }
 
 /// Not in the table of ADR 1629: the limits of the end that follow from its equations.
 #[test]
 fn the_end_reaches_its_limits() {
+    let flow = |g, inside: &GasState, area, end: &End| end_flow(g, inside, area, end).unwrap();
     let area = 1e-3;
     let inside = gas(1.2e5, 400.0, 30.0);
     // fully open and subsonic: the pressure outside; closed or shut: a wall
-    let open = end_flow(AIR, &inside, area, &End::open(outside(PA, 300.0)));
+    let open = flow(AIR, &inside, area, &End::open(outside(PA, 300.0)));
     assert!(relative(open.pressure, PA) <= 1e-12 && open.mass < 0.0);
-    let wall = end_flow(AIR, &inside, area, &End::Closed);
-    assert_eq!(wall, end_flow(AIR, &inside, area, &restricted(0.0, PA, 300.0)));
+    let wall = flow(AIR, &inside, area, &End::Closed);
+    assert_eq!(wall, flow(AIR, &inside, area, &restricted(0.0, PA, 300.0)));
     assert_eq!((wall.mass, wall.enthalpy), (0.0, 0.0));
     assert!(wall.pressure > inside.p);
     // choked: less pressure outside changes nothing
-    let choked = |p: f64| end_flow(AIR, &gas(4e5, 400.0, 0.0), area, &restricted(0.5 * area, p, 300.0));
+    let choked = |p: f64| flow(AIR, &gas(4e5, 400.0, 0.0), area, &restricted(0.5 * area, p, 300.0));
     assert!(relative(choked(1e5).mass, choked(2e4).mass) <= 1e-12);
     // a supersonic outflow does not know what is outside
     let fast = gas(2e5, 300.0, 700.0);
-    let swept = end_flow(AIR, &fast, area, &End::open(outside(PA, 300.0)));
+    let swept = flow(AIR, &fast, area, &End::open(outside(PA, 300.0)));
     assert!(relative(-swept.mass, 2e5 / (AIR.r * 300.0) * 700.0 * area) <= 1e-12);
     // an inflow into an almost empty pipe is sonic with the choked mass flow
-    let sonic = end_flow(AIR, &gas(1e3, 300.0, 0.0), area, &End::open(outside(PA, 300.0)));
+    let sonic = flow(AIR, &gas(1e3, 300.0, 0.0), area, &End::open(outside(PA, 300.0)));
     assert!(relative(sonic.mass, nasa_mass_flow(area, PA, 300.0, 1e3)) <= 1e-12);
 }
 
