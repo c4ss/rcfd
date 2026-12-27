@@ -37,3 +37,19 @@ Decision: the repair is `done` if C1 to C6 are met. If C2 passes on the base, th
 ## Not covered
 
 - Other places of the Studio that give the focus in a later frame (`project/ProjectHome.tsx`, `project/claudeCode.tsx`, `case/closeGuard.tsx`).
+
+## Addendum 1, 2026-12-27: results
+
+One hosted run (Ubuntu, 52046791584) built both versions; the base is main's `RunControls.tsx` with everything else equal.
+
+| Check | Result |
+|---|---|
+| C1 | branch: 3 of 3 pass |
+| C2 | base: 3 of 3 fail; the keep button has lost the focus after the held frames ran |
+| C4 | branch: 20 of 20 on "Stop the run"; base: 0 of 20, each time on "Stop…" with the strip open |
+| C6 | both pass |
+| C3, C5 | run in the pull request |
+
+Not registered, and measured in the same run: `overlay-first-key-f1381.spec.ts`, O5, ten times on a machine with four busy loops. Base: 5 of 10 fail, four of them with the words of the container run (expected `/^Stop the run/`, received "Stop…"), one because Escape no longer closed the strip. Branch: 10 of 10 pass. Without load it passes once on each.
+
+So the program is at fault and not the test. A person who closes the strip and opens it again within one frame, or before a busy machine has drawn, finds that Tab and Escape do nothing in it.
