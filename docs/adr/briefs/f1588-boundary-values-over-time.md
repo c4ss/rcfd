@@ -6,7 +6,7 @@ ADR: 1671
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-27
-Size (lead): done; 0; 0; 0; 250000
+Size (lead): done; 0; 0; 0; 66683
 
 The lead gave this work in a message; the agent filed it here, because no brief file was issued. The message gave no size: the Size (lead) line is the agent's.
 
