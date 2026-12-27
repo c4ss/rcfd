@@ -260,8 +260,8 @@ export interface MeshPreviewBridge {
 /** The pictures the Studio asks the engine for (`rcfd post derive --kind`). */
 // ADR 0854 D2: `slice` appended (F-984), drawn by the field view in its iso layer
 export const DERIVE_KINDS = ['cut_surface', 'iso', 'streamlines', 'slice'] as const;
-/** F-1596 (ADR 1681): the two that only a window of a scene asks for; the field view offers DERIVE_KINDS. */
-export const WINDOW_DERIVE_KINDS = ['edges', 'surface'] as const;
+/** F-1596 (ADR 1681), F-1616 (ADR 1699): those that only a window of a scene asks for; the field view offers DERIVE_KINDS. */
+export const WINDOW_DERIVE_KINDS = ['edges', 'surface', 'patch'] as const;
 export type DeriveKind = (typeof DERIVE_KINDS)[number] | (typeof WINDOW_DERIVE_KINDS)[number];
 
 /**
@@ -289,9 +289,9 @@ export interface DeriveArgs {
   readonly maxSteps?: number;
   /** F-1596: `slice` only, the cells that the plane meets, whole. */
   readonly whole?: boolean;
-  /** F-1596: `slice` only, the sides of the cells too. */
+  /** F-1596: `slice` and `patch` (F-1616), the sides of the cells too. */
   readonly edges?: boolean;
-  /** F-1596: `edges` only, one patch by its name. */
+  /** F-1596: `edges` and `patch` (F-1616): one surface by its name. */
   readonly patch?: string;
 }
 

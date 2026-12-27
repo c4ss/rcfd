@@ -19,7 +19,7 @@ pub mod readings;
 pub mod stage;
 
 use crate::view::{live_canvases, MAX_ERRORS};
-use crate::{derive, err, journal, project_error, RpcError, Workspace};
+use crate::{derive, err, journal, project_error, surfaces, RpcError, Workspace};
 use crate::{BAD_STATE, CONFLICT, INTERNAL, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
 use rcfd_mesh::Mesh;
 use rcfd_project::records::hash_bytes;
@@ -1241,12 +1241,12 @@ impl Workspace {
                     Some(_) => stored_field("field", &st, &[], out),
                 };
                 if let Some(p) = o.get("patch") {
-                    let names: Vec<&str> = st.mesh.patches().iter().map(|p| p.name.as_str()).collect();
+                    let names = surfaces::names(&st.mesh);
                     if !p.as_str().is_some_and(|p| names.contains(&p)) {
                         issue(
                             out,
                             k("patch"),
-                            format!("{p} is not a patch of the run's mesh"),
+                            format!("{p} is not a patch of the run's mesh{}", self.no_names(run)),
                             Some(json!(names)),
                         );
                     }
@@ -1388,20 +1388,17 @@ impl Workspace {
         out: &mut Issues,
     ) -> Option<Value> {
         let patch = o.get("patch").and_then(Value::as_str);
-        let faces = match patch.and_then(|p| st.mesh.patch(p)) {
-            Some(p) => p.start..p.start + p.size,
-            None => st.mesh.patches().iter().map(|p| p.start).min().unwrap_or(0)..st.mesh.n_faces(),
-        };
+        let faces = surfaces::faces_or_all(&st.mesh, patch).unwrap_or_default();
         let mesh = &st.mesh;
         let corners = faces
-            .clone()
-            .flat_map(|f| mesh.face_points(f).iter().map(|&p| mesh.points()[p]));
+            .iter()
+            .flat_map(|&f| mesh.face_points(f).iter().map(|&p| mesh.points()[p]));
         let Some((lo, hi)) = box_of(corners) else {
             issue(out, format!("{at}.patch"), "has no faces", None);
             return None;
         };
-        let triangles: usize = faces.clone().map(|f| mesh.face_points(f).len().saturating_sub(2)).sum();
-        let owners: Vec<usize> = faces.map(|f| mesh.owner()[f]).collect();
+        let triangles: usize = faces.iter().map(|&f| mesh.face_points(f).len().saturating_sub(2)).sum();
+        let owners: Vec<usize> = faces.iter().map(|&f| mesh.owner()[f]).collect();
         let values = match &field {
             None => None,
             Some(f) => match st.values(f) {
@@ -1414,10 +1411,16 @@ impl Workspace {
         };
         let range = range.or(values.map(|(lo, hi)| [lo, hi])).filter(|_| field.is_some());
         let unit = field.as_ref().map(|f| st.unit(f));
+        let index = patch.and_then(|p| st.mesh.patches().iter().position(|q| q.name == p));
         let mut v = json!({"run": run, "snapshot": st.last, "show": "surface", "box": {"min": lo, "max": hi},
             "field": field, "unit": unit, "range": range, "triangles": triangles, "patch": patch,
-            "patch_index": patch.and_then(|p| st.mesh.patches().iter().position(|q| q.name == p))});
-        if o.get("edges") == Some(&json!(true)) {
+            "patch_index": index});
+        let edges = o.get("edges") == Some(&json!(true));
+        if let (Some(p), None) = (patch, index) {
+            // a surface that is no patch of the store: the engine makes its picture (F-1616, ADR 1699 D5)
+            v["derive"] = json!({"kind": derive::PATCH, "patch": p, "field": field, "edges": edges});
+        }
+        if edges {
             say_edges(&mut v, derive::surface_sides(&st.mesh, patch).map_or(0, |s| s.len()));
         }
         Some(v)

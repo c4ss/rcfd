@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1699",
+  "item": "F-1616",
+  "base": "8121d74903b7d6c8c57f64259bf7b5df8795c17a",
+  "status": "done",
+  "note": "ADR 1699, 2026-12-27, done if the hosted checks of its pull request pass: the surfaces of a solid run have the names of its mesh wherever a flow run's patches have them: a surface of a window alone, coloured, shown or hidden, a probe or a mean on it, and the lists in refusals. The names were lost when the field store was written without a boundary. A set that meets another one is kept in full beside the patches, so a name always means all of its faces; faces in no set stay in defaultFaces; second-order faces count by their corners. A run that is there already gains the names from its case and mesh when the mesh file has the hash recorded at the start and the mesh is the stored one; otherwise it says why it has none. result.vtu, report.json and flow runs do not change.",
+  "follow_ups": []
+}

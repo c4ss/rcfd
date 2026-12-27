@@ -86,6 +86,8 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
     slice: ['field', 'axis', 'at', 'whole', 'edges'],
     edges: ['patch'],
     surface: [],
+    // F-1616 (ADR 1699 D5): a surface of a solid run that is no patch of its store
+    patch: ['patch', 'field', 'edges'],
   };
   const k = exactKeys(v, ['kind'], allowed[kind as DeriveKind]);
   if (k) return `args: ${k}`;
@@ -104,6 +106,7 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   for (const k of ['whole', 'edges']) if (v[k] !== undefined && typeof v[k] !== 'boolean') return `args.${k} must be a boolean`;
   const patch = v['patch'];
   if (patch !== undefined && (typeof patch !== 'string' || patch.length === 0 || patch.length > MAX_FIELD_NAME || patch.startsWith('-'))) return `args.patch must be a patch name of 1 to ${MAX_FIELD_NAME} characters`;
+  if (kind === 'patch' && patch === undefined) return 'args: a surface needs patch';
   const rake = v['rake'];
   if (kind === 'streamlines') {
     if (!isPlainObject(rake)) return 'args.rake must be {p0, p1, n}';

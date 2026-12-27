@@ -385,6 +385,13 @@ high] and `opacity`? (above 0 to 1), with by `show`: `surface` {`patch`?}, `cut`
 error is 1003 with `data.errors` [{`key`, `reason`, `possible`?}]: `possible` is the list, or the interval {`above`,
 `below`}, of what would be taken.
 
+The surfaces of a solid run have the names of the surface sets of its mesh
+([ADR 1699](adr/1699-f1616-registration-the-surfaces-of-a-solid-run-have-their-names.md), F-1616), in `patch` of an object, of
+a probe and of a mean. A name always means all outer faces of its set, also when sets overlap. Outer faces in no set, or only
+in a set that overlaps a smaller one, are `defaultFaces`. A run made before F-1616 gets the names from its case and its mesh
+file, if that file lies in the project and still has the hash of `run.json`; its `defaultFaces` is the whole outer surface.
+Without the names the refusal of one says why.
+
 A scene with `mesh` in place of `run` ([ADR 1681](adr/1681-f1596-registration-a-window-shows-a-mesh-and-its-making.md),
 F-1596) shows a mesh file `meshes/<name>` or the mesh of a case, also one that is not there yet. Its objects are `surface`
 and `cut` (whole cells), coloured by `patch` (surface only), `non_orthogonality`, `skewness` or `aspect_ratio`; `iso`,

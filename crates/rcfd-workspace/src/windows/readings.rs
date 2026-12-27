@@ -539,29 +539,30 @@ impl Workspace {
     ) -> Result<Averaged, RpcError> {
         let read = |e: String| err(INTERNAL, format!("run {id}: {e}"));
         let mesh = st.mesh.clone();
-        let faces = patch.as_str().and_then(|p| mesh.patch(p)).map(|p| p.faces());
+        let faces = patch.as_str().and_then(|p| surfaces::faces(&mesh, p));
         let Some(faces) = faces.filter(|f| !f.is_empty()) else {
-            let names: Vec<&str> = mesh
-                .patches()
-                .iter()
-                .filter(|p| p.size > 0)
-                .map(|p| p.name.as_str())
-                .collect();
+            let full = |n: &&str| surfaces::faces(&mesh, n).is_some_and(|f| !f.is_empty());
+            let names: Vec<&str> = surfaces::names(&mesh).into_iter().filter(full).collect();
             let mut out = Issues::new();
-            let m = format!("{patch} is not a patch with faces of the run's mesh");
+            let why = self.no_names(&json!(id));
+            let m = format!("{patch} is not a patch with faces of the run's mesh{why}");
             issue(&mut out, "line.patch", m, Some(json!(names)));
             return Err(refused(&out));
         };
         let name = patch.as_str().unwrap_or_default();
-        let cells: Vec<usize> = faces.clone().map(|f| mesh.owner()[f]).collect();
+        let cells: Vec<usize> = faces.iter().map(|&f| mesh.owner()[f]).collect();
         let values = probes::cell_values(&mut st.reader, i, field, &cells).map_err(read)?;
-        let areas: Vec<f64> = faces.clone().map(|f| norm(mesh.face_area_vectors()[f])).collect();
+        let areas: Vec<f64> = faces.iter().map(|&f| norm(mesh.face_area_vectors()[f])).collect();
         // the label stands on the face nearest to the middle
         let total: f64 = areas.iter().sum();
         let c = mesh.face_centres();
-        let middle = [0, 1, 2].map(|k| faces.clone().zip(&areas).map(|(f, a)| c[f][k] * a).sum::<f64>() / total);
+        let middle = [0, 1, 2].map(|k| faces.iter().zip(&areas).map(|(&f, a)| c[f][k] * a).sum::<f64>() / total);
         let far = |f: usize| norm(sub(c[f], middle));
-        let label = faces.min_by(|&a, &b| far(a).total_cmp(&far(b))).map(|f| c[f]);
+        let label = faces
+            .iter()
+            .copied()
+            .min_by(|&a, &b| far(a).total_cmp(&far(b)))
+            .map(|f| c[f]);
         let mut v = json!({"patch": name, "point": label});
         if let Ok(m) = means(&values, &areas) {
             v = merged(v, numbers_of(&m));

@@ -410,40 +410,9 @@ fn element_kind_corners(mesh: &rcfd_fem::SolidMesh, e: usize) -> usize {
 }
 
 /// ADR 0840 D3: the FE mesh of `r` as a finite-volume mesh: one cell per element, its faces the kind's local faces by
-/// their corner nodes, its points the corner nodes in node order.
+/// their corner nodes, its points the corner nodes in node order; its outer faces by the surface sets (ADR 1699).
 pub fn cell_mesh(r: &SolidRun) -> Result<rcfd_mesh::Mesh, String> {
-    let mesh = r.setup.model.mesh();
-    let n = mesh.nodes().len();
-    let mut used = vec![false; n];
-    for e in 0..mesh.n_elements() {
-        for &a in &mesh.element_nodes(e)[..element_kind_corners(mesh, e)] {
-            used[a] = true;
-        }
-    }
-    let mut map = vec![usize::MAX; n];
-    let mut points = Vec::new();
-    for a in 0..n {
-        if used[a] {
-            map[a] = points.len();
-            points.push(mesh.nodes()[a]);
-        }
-    }
-    let mut cells = Vec::with_capacity(mesh.n_elements());
-    for e in 0..mesh.n_elements() {
-        let kind = mesh.element_kind(e);
-        let nodes = mesh.element_nodes(e);
-        let corners = kind.face_corners();
-        if corners == 0 {
-            return Err(format!("element {e} is a {} (not a volume element)", kind.name()));
-        }
-        cells.push(
-            kind.faces()
-                .iter()
-                .map(|f| f[..corners].iter().map(|&l| map[nodes[l]]).collect())
-                .collect::<Vec<Vec<usize>>>(),
-        );
-    }
-    rcfd_mesh::Mesh::from_cell_faces(points, &cells, &[]).map_err(|e| e.to_string())
+    crate::surfaces::named_mesh(r.setup.model.mesh())
 }
 
 /// The field store of a static result `r` at `dir`: the mesh of [`cell_mesh`], one snapshot (step 1, time 0) of the cell

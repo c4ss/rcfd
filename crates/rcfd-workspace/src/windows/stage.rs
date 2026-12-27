@@ -892,11 +892,15 @@ impl Workspace {
         let cells: Vec<usize> = match object {
             None => (0..st.mesh.n_cells()).collect(),
             Some(d) if d["show"] == "surface" => {
-                let p = d["patch"].as_str().and_then(|p| st.mesh.patch(p));
-                let faces = p.map_or(0..0, |p| p.start..p.start + p.size);
-                let all = st.mesh.patches().iter().map(|p| p.start).min().unwrap_or(0)..st.mesh.n_faces();
-                let faces = if faces.is_empty() { all } else { faces };
-                faces.map(|f| st.mesh.owner()[f]).collect()
+                let own = d["patch"].as_str().and_then(|p| surfaces::faces(&st.mesh, p));
+                let faces = own
+                    .filter(|f| !f.is_empty())
+                    .or_else(|| surfaces::faces_or_all(&st.mesh, None));
+                faces
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|f| st.mesh.owner()[f])
+                    .collect()
             }
             Some(_) => {
                 return no(

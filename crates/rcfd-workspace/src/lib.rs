@@ -62,6 +62,7 @@ pub mod series;
 pub mod set_feature;
 pub mod solid_run;
 pub mod studio;
+pub mod surfaces;
 pub mod templates;
 pub mod trash;
 pub mod value_state;

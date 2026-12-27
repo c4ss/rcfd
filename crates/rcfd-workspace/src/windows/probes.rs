@@ -28,6 +28,8 @@ type Series = (u64, Vec<(u64, f64)>);
 #[derive(Default)]
 pub(crate) struct Live {
     meshes: BTreeMap<String, (u64, Arc<Mesh>)>,
+    /// F-1616: by solid run: why its surfaces have no names, and the mesh file that hangs on as it was then.
+    unnamed: BTreeMap<String, (Option<(mesh::Stamp, std::path::PathBuf)>, String)>,
     /// By scene run and object: the snapshot and `draw`.
     pub(super) drawn: BTreeMap<String, (usize, Value)>,
     /// By run, field, cell and the connectivity the cell's number belongs to (0 for a mesh at rest).
@@ -94,8 +96,8 @@ fn cell_field_names(st: &Stored) -> Vec<String> {
 
 /// The patch, its face furthest to the side `dir` or nearest to `near`.
 fn face_of(mesh: &Mesh, patch: &str, dir: Option<V3>, near: Option<V3>) -> Option<usize> {
-    let p = mesh.patch(patch)?;
-    let faces = p.start..p.start + p.size;
+    let own = surfaces::faces(mesh, patch)?;
+    let faces = own.iter().copied();
     let c = mesh.face_centres();
     let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let closest = |to: V3, among: &mut dyn Iterator<Item = usize>| {
@@ -124,14 +126,39 @@ impl Workspace {
     pub(super) fn stored_mesh(&self, run: &str, r: &mut Reader, i: usize) -> Result<Arc<Mesh>, String> {
         let hash = r.mesh_hash_at(i).map_err(said)?;
         let lock = || self.live.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((h, m)) = lock().meshes.get(run) {
-            if *h == hash {
+        {
+            let live = lock();
+            // a run without names is looked at again when its mesh file is another one now
+            let waits = |f: &(mesh::Stamp, std::path::PathBuf)| mesh::stamp(&f.1) != f.0;
+            let again = live
+                .unnamed
+                .get(run)
+                .is_some_and(|(f, _)| f.as_ref().is_some_and(waits));
+            if let Some((_, m)) = live.meshes.get(run).filter(|(h, _)| *h == hash && !again) {
                 return Ok(m.clone());
             }
         }
-        let m = Arc::new(r.mesh_at(i).map_err(said)?);
-        keep(&mut lock().meshes, 4, run.to_string(), (hash, m.clone()));
+        let mut m = r.mesh_at(i).map_err(said)?;
+        let dir = self.project().run_dir(run).map_err(said)?;
+        let named = crate::surfaces::recall(&dir, &mut m);
+        let m = Arc::new(m);
+        let mut live = lock();
+        keep(&mut live.meshes, 4, run.to_string(), (hash, m.clone()));
+        live.unnamed.remove(run);
+        if let Err(e) = named {
+            let file = e.file.map(|f| (mesh::stamp(&f), f));
+            keep(&mut live.unnamed, KEPT, run.to_string(), (file, e.why));
+        }
         Ok(m)
+    }
+
+    /// What a refusal of a surface's name adds when the surfaces of the solid run `run` have no names (F-1616, ADR 1699 D6).
+    pub(super) fn no_names(&self, run: &Value) -> String {
+        let live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        let why = run.as_str().and_then(|r| live.unnamed.get(r));
+        why.map_or_else(String::new, |(_, why)| {
+            format!("; the surfaces of this run have no names: {why}")
+        })
     }
 
     /// What the cell numbers of `run` at snapshot `i` belong to, for a mesh that moves (F-1581, ADR 1667 amendment 2).
@@ -278,8 +305,9 @@ impl Workspace {
         }
         let was = point(p.get("point")).unwrap_or_default();
         let far = |f: usize| norm(sub(m.face_centres()[f], was));
-        let faces = m.patch(patch).ok_or("names no patch of the mesh")?.faces();
+        let faces = surfaces::faces(&m, patch).ok_or("names no patch of the mesh")?;
         let f = faces
+            .into_iter()
             .filter(|&f| m.owner()[f] == c)
             .min_by(|&a, &b| far(a).total_cmp(&far(b)))
             .ok_or("its cell is no longer at the patch")?;
@@ -737,13 +765,13 @@ impl Workspace {
                 },
             }
         } else if let Some(patch) = p.get("patch") {
-            let names: Vec<&str> = st.mesh.patches().iter().map(|p| p.name.as_str()).collect();
+            let names = surfaces::names(&st.mesh);
             let known = patch.as_str().filter(|n| names.contains(n));
             if known.is_none() {
                 issue(
                     out,
                     k("patch"),
-                    format!("{patch} is not a patch of the run's mesh"),
+                    format!("{patch} is not a patch of the run's mesh{}", self.no_names(run)),
                     Some(json!(names)),
                 );
             }

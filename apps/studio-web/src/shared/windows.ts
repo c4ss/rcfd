@@ -40,7 +40,7 @@ export interface DrawnObject {
   /** The sides of cells drawn on it; or how many there are when they are too many to draw. */
   readonly edges?: number;
   readonly edges_over?: number;
-  /** The other kinds: the arguments of the engine's `derive_picture`. */
+  /** The other kinds, and a surface that is no patch of the store (F-1616): the arguments of the engine's `derive_picture`. */
   readonly derive?: Readonly<Record<string, unknown>>;
   /** F-1422: it cannot be made from this later snapshot of its run, and why: the picture is an earlier one. */
   readonly behind?: { readonly snapshot: number; readonly reason: string | null };
