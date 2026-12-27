@@ -133,3 +133,46 @@ Hosted run 52000581207, 1.9 job hours. Values over the last 1000 iterations; "ch
 - **Expectation wrong**: 16 to 18 Pa for `C`. The 15.6 Pa of the short duct was right.
 
 So a little backflow does not by itself make a number wrong. This does not answer the rest: the runs still to come had 3 to 14 % backflow or swing.
+
+## Amendment 2 (2026-12-27, asked for by the lead, before the runs named here): one common flow of the free-standing fan and its room
+
+Known when this was written: ADR 1579, addendum 2 (pull request 1458). With the key the passage gives 21.0 Pa without backflow against the room that got a jet with 11.7 % backflow, and 9.8 Pa with 33 % backflow against the room that got the jet without; its residuals stood at 7e-4. Job 2 of this record was running, nothing of it was read. No limit of the table above is changed; the runs come between rows 4 and 5, with at most **5 of the 25 job hours**.
+
+**Method.** The steady exchange of the harness of ADR 1548 (its room, its passage, relaxation 1/3 of the pressure in each exchange), with the text changes 1 and 2 above and these: a passage makes at most 2000 iterations per exchange and goes on from its last state; a room at most 4500; the exchange is not stopped when it looks at rest but makes always **seven exchanges**, or as many as fit in 145 minutes per start. One exchange is one passage and one room.
+
+| Run | First pressure and profile |
+|---|---|
+| `common/free` | the third passage of `exit/quiet`: no backflow, 21.0 Pa |
+| `common/back` | `exit/long/key/free` of ADR 1579: 33 % backflow, 9.8 Pa. Its state was not kept; its pressure and profile were, and the iteration starts from the state `exit/6` |
+
+**A common flow** is reached if all of these hold between the last two exchanges, and the room's answer has the third against what the passage held:
+
+| Quantity | Limit | Source |
+|---|---|---|
+| static rise into the room | 0.326 Pa | E1 of ADR 1435 |
+| torque | 1 % | E1 of ADR 1435 |
+| pressure over the whole jet, mean distance, room against passage | 0.326 Pa | E3 of ADR 1435 |
+| pressure near the hub, mean over 21.5 to 28 mm, room against passage | 0.326 Pa | the same size; ADR 1579 showed that the hub decides and that a mean over the jet hides it |
+| axial speed over the radius, root of the mean square of the change | 2 % of the mean axial speed | 0.04 m/s; the profile of the two flows differs by much more |
+| backflow | 1 percentage point | a thirtieth of the 33 points between the two flows |
+
+**Residuals.** 1e-7 would refuse flows that stand still in every quantity; and small residuals alone are no sign of the right state, as addendum 1 of ADR 1579 shows. So:
+
+- at most 1e-5 over the last 1000 iterations of the last passage, with the rise ranging over at most 0.01 Pa: the rise may be quoted. (The short duct without the key stood at 6e-6 and lay 0.07 Pa from its value at 1e-11.)
+- above 1e-5 but standing still in the rise: the flow is described, its rise is given as "about", and it is not quoted as a result.
+
+**What is said**
+
+| Found | Said |
+|---|---|
+| both starts reach a common flow, rises within 0.326 Pa and backflow within 1 point | one common flow |
+| both reach one, but different ones | two flows; the start decides |
+| **they swing**: in the exchanges from the third on the change of the rise turns its sign at least twice, each change above 0.326 Pa | the steady exchange has no common flow at this relaxation. Range of the rise, of the backflow and of the pressure near the hub, and the period in exchanges are given; **no number is quoted** |
+| a room or passage swings by itself above 0.326 Pa, or diverges | the same, with the domain that does it |
+| else, still moving one way | not decided; the last value, its change per exchange and the direction |
+
+An exchange is not a time step: a swing here does not show that the air swings. If it swings, a run in time of fan and room together is proposed with its cost and not started.
+
+**What I expect**: 55 to 45 that both starts meet at one flow, with 5 to 20 % backflow and 14 to 19 Pa; else a swing. The two answers of ADR 1579 lie on opposite sides, which a relaxation of 1/3 damps only while the reaction is weaker than fivefold.
+
+**T3** ("about 21 Pa, up to 4 Pa lower") is turned round already by ADR 1579, whatever these runs give.
