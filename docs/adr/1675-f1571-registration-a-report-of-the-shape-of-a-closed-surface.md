@@ -136,3 +136,31 @@ By the calculation of ADR 1599, addendum 2, whose 97 796 bytes the goldens of ma
 - **V15.** Of a quarter circle of two facets only the middle edge turns by more than 30 degrees (45; the ends turn by 22.5), so the sharp length is 40, not 120, and the ends give another radius, which must be 3 or more. A chamfer, one facet, has two edges of 45 degrees: length 80 and no other radius. All three are tested.
 - **V13.** The place of a round inner radius is a corner of a facet, which lies on the circle.
 - **D14 and V21.** With `shape`, `path` is a surface file anywhere in the project, or a mesh under `meshes/` as before. A glTF that names a file by `..` or an absolute path is refused by its reader before anything is resolved, with error 1003; a symbolic link there is refused by the project, 1004. Everything else that leads out is 1004.
+
+## Addendum 1: results of part one (draft of 2026-12-27, the Windows run is open)
+
+Selected hosted runs of the tests of part one at 96efaf02b: 52147706059 (Linux), ended with success, 14 tests passed, none failed, none ignored; 52147703140 (Windows), not ended when this was written. Part two (V13 to V22) has not been run.
+
+**No measured number was kept.** The tests print them, but the gate drops the output of a test that passes; the artifact of the Linux run holds names, outcomes and times only. A test fails if a value is above its limit, so "met" says that and no more. The estimates and margins of the table are not confirmed.
+
+| Id | Limit | Measured | Linux | Windows |
+| --- | --- | --- | --- | --- |
+| V1 shell: least, greatest; places | 1 percent; 6 mm (amendment 1) | not kept | met | open |
+| V2 gap of two spheres | 1 percent | not kept | met | open |
+| V3 frustum: draft; undercut; foot for one tool (amendment 2) | 0.01 degrees; 0; 1 percent | not kept; 0; not kept | met | open |
+| V4 stepped plate: ratio, least, greatest | 1 percent | not kept | met | open |
+| V5 area and volume, moved | 1e-9 | not kept | met | open |
+| V6 ball where two walls meet | 1 percent | not kept | met | open |
+| V7 least way in the frustum | 1 percent | not kept | met | open |
+| V8 undercut of a channel, two halves; one tool | 1 percent | not kept | met | open |
+| V9 moved and turned | 1 percent; 0.01 degrees | not kept | met | open |
+| V10 open or turned triangle; cube inside out | exact: 3 edges and the place; volume 1e-9, one note | exact; not kept | met | open |
+| V11 formats; case; table against JSON | 1e-6; names exact, volume 1e-9; 1e-6 | not kept | met | open |
+| V12 refusals of the command | exit codes 2, 2, 2, 3, 2 and the words | exact | met | open |
+| Controls of V4 and V7 | V4: way at the end 120, more than 10; V7: below 1 | not kept | met | open |
+| Q the other tests that the check of the pull request selects | 0 failed | | not run | not run |
+| Planted fault | V4 fails | | not run | not run |
+
+Q and the planted fault are in the list of the check of pull request 1534. The Linux run also had the 8 tests of `cli.rs`, all passed.
+
+**Deviation: V2 takes 441 s** on the Linux runner, all other tests of the file 36 s together. Rule 7 asks for `#[ignore]` above about two minutes, with a fast test of the same path. The cause has not been measured. A likely one: from near the centre of a sphere every facet is about equally far, so the search for the nearest one cannot leave any out. If so, the command is slow for round solid parts and not only this test.
