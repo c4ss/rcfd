@@ -106,3 +106,7 @@ Each report has a list of its own, so two regions cannot be mixed. The list has 
 | A8 | unit test in `region_report.rs`: on the same mesh the second list is the same object; on another mesh with as many cells, and back on the first, the list is made again; a copy of the report shares it | exact | this amendment | as stated | exact | code verification |
 
 **Mutation**, committed beside the others: the list is never made again; A6 must fail.
+
+## Addendum 2: state after amendment 1 (2026-12-27), without results
+
+The kept cells, the rows A6 to A8 and the mutation patch `region_reports_f1605.kept.mutation.patch` stand. **No check of either table has run yet.**

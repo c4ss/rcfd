@@ -11,6 +11,7 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::Result;
 use rcfd_mesh::Mesh;
 use rcfd_post::region::{Cells, Region};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 /// The report types that take a region.
 pub const TYPES: [&str; 3] = ["volume_average", "mass_average", "angular_momentum"];
@@ -206,7 +207,7 @@ pub(crate) fn check_mesh(case: &Case, mesh: &Mesh, cht: Option<&ChtModel>) -> Ve
             continue;
         }
         let part = Part::from_case(case, &n);
-        let cells = match part.cells(mesh) {
+        let cells = match part.make_cells(mesh) {
             Ok(c) => c,
             Err(e) => {
                 let key = match part.region {
@@ -268,7 +269,13 @@ pub struct Part {
     axis: Vec3,
     centre: Vec3,
     speed: f64,
+    /// The cells of the last evaluation and the mesh they were made on (ADR 1690 amendment 1). Copies of the report share it.
+    kept: Arc<Mutex<Option<Kept>>>,
 }
+
+/// A run never changes its mesh in place: a step of a moving mesh, a refinement and a restart put a new one there. The weak
+/// reference holds the address of the old one, so another address means another mesh.
+type Kept = (Weak<Mesh>, Arc<Cells>);
 
 impl Part {
     /// The tables of the report `name`.
@@ -279,6 +286,7 @@ impl Part {
             axis: get_v(case, &at("axis"), [0.0; 3]),
             centre: get_v(case, &at("centre"), [0.0; 3]),
             speed: get_f(case, &at("reference_speed")),
+            kept: Arc::default(),
         }
     }
 
@@ -292,16 +300,28 @@ impl Part {
         self.speed != 0.0
     }
 
-    /// The cells of the report on the points that `mesh` has now, each with the volume it counts with.
-    pub(crate) fn cells(&self, mesh: &Mesh) -> Result<Cells> {
+    fn make_cells(&self, mesh: &Mesh) -> Result<Cells> {
         match &self.region {
             Some(r) => r.cells(mesh),
             None => Ok(Cells::all(mesh)),
         }
     }
 
+    /// The cells of the report on `mesh`, each with the volume it counts with; made again when `mesh` is another one than last time.
+    pub(crate) fn cells(&self, mesh: &Arc<Mesh>) -> Result<Arc<Cells>> {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((at, cells)) = &*kept {
+            if Weak::as_ptr(at) == Arc::as_ptr(mesh) {
+                return Ok(cells.clone());
+            }
+        }
+        let cells = Arc::new(self.make_cells(mesh)?);
+        *kept = Some((Arc::downgrade(mesh), cells.clone()));
+        Ok(cells)
+    }
+
     /// The angular momentum of the cell fields `rho` and `u`, or its ratio to the reference speed.
-    pub(crate) fn angular_momentum(&self, mesh: &Mesh, rho: &[f64], u: &[Vec3]) -> Result<f64> {
+    pub(crate) fn angular_momentum(&self, mesh: &Arc<Mesh>, rho: &[f64], u: &[Vec3]) -> Result<f64> {
         let sum = self
             .cells(mesh)?
             .angular_momentum(mesh, rho, u, self.centre, self.axis)?;
@@ -310,5 +330,42 @@ impl Part {
         } else {
             Ok(sum.momentum)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rcfd_mesh::gen::{box_mesh, Grading};
+    use rcfd_mesh::motion::moved_mesh;
+
+    /// A8 of ADR 1690 amendment 1.
+    #[test]
+    fn a8_the_cells_are_kept_until_the_mesh_is_another_one() {
+        let first = Arc::new(box_mesh([4; 3], [1.0; 3], [Grading::Uniform; 3]).unwrap());
+        let points = first.points().iter().map(|&x| vec3::add(x, [0.1, 0.0, 0.0])).collect();
+        let moved = Arc::new(moved_mesh(&first, points).unwrap());
+        let part = Part {
+            region: Some(Region::Box {
+                min: [0.3; 3],
+                max: [0.9; 3],
+            }),
+            axis: [0.0; 3],
+            centre: [0.0; 3],
+            speed: 0.0,
+            kept: Arc::default(),
+        };
+        let one = part.cells(&first).unwrap();
+        assert!(Arc::ptr_eq(&one, &part.cells(&first).unwrap()), "kept");
+        assert!(
+            Arc::ptr_eq(&one, &part.clone().cells(&first).unwrap()),
+            "shared by a copy"
+        );
+        let two = part.cells(&moved).unwrap();
+        assert_eq!(*two, part.make_cells(&moved).unwrap());
+        assert_ne!(*one, *two);
+        let back = part.cells(&first).unwrap();
+        assert!(!Arc::ptr_eq(&one, &back));
+        assert_eq!(*one, *back);
     }
 }

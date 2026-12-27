@@ -1,14 +1,15 @@
 //! ADR 1690, F-1605: the reports `volume_average`, `mass_average` and `angular_momentum` with the table `[reports.<n>.region]`,
 //! against sums that this test makes itself from the overlaps of the cells with the box (A1, A2), on a moving mesh (A3), as the
-//! monitor of a stop condition (A4), with parts and threads (A5); the refusals (E1); a case without the table (K1). Every case
+//! monitor of a stop condition (A4), with parts and threads (A5), and with the cells kept between evaluations (A6, A7); the refusals (E1); a case without the table (K1). Every case
 //! text is made by `format!`.
 
 use rcfd_api::case::{Case, Diagnostic};
-use rcfd_api::sim::Simulation;
+use rcfd_api::sim::{ReportDef, Simulation};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_io::native_mesh::{write_file, NativeMesh};
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::{subset, Mesh};
+use rcfd_post::region::Region;
 use std::path::PathBuf;
 
 const LIMIT: f64 = 1e-12;
@@ -341,11 +342,8 @@ fn of_layer(m: &Mesh, lo: [f64; 2], hi: [f64; 2]) -> Vec<f64> {
     (0..m.n_cells()).map(part).collect()
 }
 
-/// A wall that moves into the box, which stands still, and pushes the cells before it.
-#[test]
-fn a3_a_moving_mesh() {
-    let (lo, hi) = ([0.13, 0.03], [0.62, 0.17]);
-    let text = r#"[mesh]
+/// A wall that moves along x and pushes the cells before it.
+const MOVING: &str = r#"[mesh]
 generator = "box_2d"
 nx = 20
 ny = 2
@@ -374,8 +372,13 @@ moving_patches = ["xmin"]
 deformation = "smoothing"
 displacement_expression_x = "1 [m/s^2] * t^2"
 fixed_patches = ["xmax"]
-"#
-    .to_string()
+"#;
+
+/// The wall of [`MOVING`] goes into the box, which stands still.
+#[test]
+fn a3_a_moving_mesh() {
+    let (lo, hi) = ([0.13, 0.03], [0.62, 0.17]);
+    let text = MOVING.to_string()
         + &mean("p", "volume_average", "p")
         + &in_box("p", [lo[0], lo[1], -10.0], [hi[0], hi[1], 10.0])
         + &mean("speed", "mass_average", "speed")
@@ -452,6 +455,90 @@ fn a5_parts_and_threads() {
     }
     let parts = text + "[decomposition]\nmethod = \"bisection\"\nparts = 4\n";
     assert_eq!(one, bits(&parts), "parts");
+}
+
+fn in_cylinder(name: &str, start: Vec3, end: Vec3, radius: f64) -> String {
+    format!("[reports.{name}.region]\nshape = \"cylinder\"\nstart = {start:?}\nend = {end:?}\nradius = {radius:?}\n")
+}
+
+/// The volume mean of `field` with cells that are made anew on the mesh of now.
+fn anew(sim: &Simulation, region: &Region, field: &str) -> f64 {
+    let cells = region.cells(&sim.geom.mesh).unwrap();
+    cells.mean(&sim.field(field).unwrap())
+}
+
+#[test]
+fn a6_the_kept_cells_follow_a_moving_mesh() {
+    let (min, max) = ([0.13, 0.03, -10.0], [0.62, 0.17, 10.0]);
+    let (start, end, radius) = ([0.4, 0.1, -10.0], [0.4, 0.1, 10.0], 0.08);
+    let regions = [
+        ("boxed", Region::Box { min, max }),
+        ("round", Region::Cylinder { start, end, radius }),
+    ];
+    let text = MOVING.to_string()
+        + &mean("boxed", "volume_average", "speed")
+        + &in_box("boxed", min, max)
+        + &mean("round", "volume_average", "speed")
+        + &in_cylinder("round", start, end, radius);
+    let mut sim = sim_of(&text);
+    let first = regions.each_ref().map(|(_, r)| r.cells(&sim.geom.mesh).unwrap());
+    let mut rows = Rows::default();
+    for k in 1..=50 {
+        sim.step();
+        for (name, region) in &regions {
+            let (got, want) = (report(&sim, name), anew(&sim, region, "speed"));
+            rows.holds(&format!("A6 {name} step {k}"), got.to_bits() == want.to_bits());
+        }
+    }
+    let speed = sim.field("speed").unwrap();
+    for ((name, _), old) in regions.iter().zip(&first) {
+        let (now, stale) = (report(&sim, name), old.mean(&speed));
+        println!("A6 {name}: {now:.6e}, with the cells of the start {stale:.6e}");
+        rows.holds(&format!("A6 {name} control"), (stale - now).abs() > 1e-6 * now.abs());
+    }
+    rows.end();
+}
+
+#[test]
+fn a7_reports_over_different_regions_do_not_mix() {
+    let file = MeshFile::new("a7");
+    let (start, end, radius) = ([0.055, 0.03, 0.03], [0.1, 0.05, 0.045], 0.012);
+    let (lo, hi) = ([0.061, 0.022, 0.014], [0.098, 0.041, 0.037]);
+    let regions = [
+        ("a", Region::Box { min: LO, max: HI }),
+        ("b", Region::Box { min: lo, max: hi }),
+        ("c", Region::Cylinder { start, end, radius }),
+        ("d", Region::Zone("narrow".into())),
+    ];
+    let mut text = constant(&file, 5);
+    for (name, table) in [
+        ("a", in_box("a", LO, HI)),
+        ("b", in_box("b", lo, hi)),
+        ("c", in_cylinder("c", start, end, radius)),
+        ("d", in_zone("d", "narrow")),
+    ] {
+        text += &(mean(name, "volume_average", "speed") + &table);
+    }
+    // definitions that live as long as the run, as its own do
+    let defs = ReportDef::from_case(&Case::parse_toml(&text).unwrap());
+    let mut sim = sim_of(&text);
+    let mut rows = Rows::default();
+    for k in 1..=5 {
+        sim.step();
+        for (name, region) in regions.iter().chain(regions.iter().rev()) {
+            let r = defs.iter().find(|r| r.name == *name).unwrap();
+            let (got, want) = (sim.eval_report(r).unwrap(), anew(&sim, region, "speed"));
+            rows.holds(&format!("A7 {name} iteration {k}"), got.to_bits() == want.to_bits());
+        }
+    }
+    let v = regions.each_ref().map(|(name, _)| report(&sim, name));
+    println!("A7: {v:?}");
+    for i in 0..4 {
+        for j in 0..i {
+            rows.holds("A7 the values differ", (v[i] - v[j]).abs() > 1e-9 * v[i].abs());
+        }
+    }
+    rows.end();
 }
 
 fn refusals(text: &str) -> Vec<Diagnostic> {
