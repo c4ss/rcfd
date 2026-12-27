@@ -99,3 +99,28 @@ This branch has F-1554 beside F-1600, so `MovingMesh` now passes one entry for e
 | C11 | several laws | the box of 4374 cells, `xmax` with a shift and a turn, `xmin` with a shift of its own, three poses: distance as in C1; wall points; fields solved | 1e-9; the same bits; 6 | as C1 to C3 | 1e-11 | 100 | code verification |
 
 Planted fault: every moving wall is given the law of the pose; C11 must fail.
+
+## Amendment 2 (2026-12-27, before its code and before any run): curved walls and a mesh swap
+
+The lead asked whether `solves = "once"` can serve `slide.on = "shape"` too, which the table above refuses until it has code. Read on `curved-wall-slide` (911b979f7) and `slide-and-swaps` (3799b20d3):
+
+**The argument holds.**
+
+1. With the shapes held, `smooth_displacement_free` solves the same equation and leaves out the projection onto the normals. The condition on the sliding wall still uses the normals of the first mesh. Every part is linear in the wall displacements, as above.
+2. `WallShapes::hold` runs after that, on finished points. It reads and writes the sliding points alone, one by one, from their first place, their place now and the shapes of the first mesh.
+3. **The inner points do not depend on the held wall points.** Their displacement comes from the cells and faces of the solve. Nothing is solved again after the holding, and the next step starts from the first mesh, not from held points. So nothing of step 2 comes back into step 1.
+
+So the fields are solved once **without the projection**, added up, and the wall points put on their shapes at every step. The row "points on a curved wall" of the table is replaced by this: `"once"` is allowed with `"shape"`. Newton's steps are the ones of today and end at rounding, so the points stand on the shape as exactly as with a solve each step. Along the wall they differ by the tolerance of the solve.
+
+**A mesh swap** (ADR 1673) gives `MovingMesh` another first mesh. The fields belong to a mesh, so all are solved anew at the first pose on it. The law starts anew from the time of the swap, again a turn about a fixed axis and a shift. The rehearsal before the run solves for each file too, and those fields are not kept.
+
+What the fields are compared for (D1) gains whether the wall points are projected or held.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| C12 | curved wall | vessel C of ADR 1678, `lid` goes 0.3 m down and turns 0.4 rad about the axis in 0.5 s, compressible, `on = "shape"`, `"once"` against `"every_step"`: all points of the last mesh, over the largest displacement; not all bits equal | 1e-9 | as C1 | 1e-11 | 100 | code verification |
+| C13 | on the shape | C12 with `"once"`, every step: the radius of every point of `liner` | 1e-12 m | C1 of ADR 1678 | 1e-15 | 1000 | code verification |
+| C14 | mesh swap | the case G1 of ADR 1678 with a swap at 0.04 s, once against every step, after every step: points as in C12, `liner` as in C13, the same number of points | 1e-9; 1e-12 m; equal | as C12, C13 | 1e-11; 1e-15 | 100; 1000 | code verification |
+| C15 | made anew | a technique that has fields: `start_from` with another mesh, and `hold` switched, each against a new technique with that state | 0 values with other bits | as C6 | 0 | exact | code verification |
+
+Planted faults: the wall points are not put back on their shapes when the fields are added up, C13 must fail; the fields are kept when the mesh is another, C15 must fail.
