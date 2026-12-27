@@ -1,0 +1,48 @@
+commit read: 22f532716969c38748f24b0ae49ceea02a6a23e7
+test functions: 11624 in 2025 files; use a builder: 7911 in 1457 files
+  through a case text, a case file or build_mesh: 3418 in 635 files
+  only through a library function: 4493 in 857 files (some files hold both kinds)
+  with a recorded 16-digit value in reach: 554 in 235 files
+  ignored records among them: 1895
+code lines, class block: 1788 in 3 files, unit test lines 185
+code lines, class parametric: 5890 in 9 files, unit test lines 319
+code lines, class geometry: 1532 in 2 files, unit test lines 17
+code lines, class case hook: 777 in 3 files, unit test lines 0
+code lines, class build_mesh: 2607 in 10 files, unit test lines 48
+kept meshing code: 8815 lines in 11 files
+tests that use a parametric family: 770 in 141 files, with a recorded value 87
+tests that use blocks only: 7141 in 1356 files
+code lines of the box functions (box_2d box_2d_coords box_2d_graded box_mesh cavity_2d cavity_2d_rect channel hex_box rectilinear_2d tet_box upgrade_to_tet10 warp): 325
+group 1 through build_mesh, migrate_case or refine_case_mesh: 168 tests in 28 files, ignored 27, with a recorded value 23 in 2 files
+group 2 a parametric family (fan, fan blade, impeller, rotor head, valve): 734 tests in 136 files, ignored 323, with a recorded value 87 in 23 files
+group 3 a block family by a case text or case file: 2689 tests in 535 files, ignored 359, with a recorded value 194 in 67 files
+group 4 library blocks other than boxes: 613 tests in 137 files, ignored 158, with a recorded value 11 in 7 files
+group 5 library boxes only: 3707 tests in 736 files, ignored 1028, with a recorded value 239 in 138 files
+distinct [mesh] blocks in the TOML texts of test sources: 229, of them with every value written out 163, the rest are templates that build one or more meshes each
+  cells of 154 written-out blocks (nx ny nz, second blocks not counted): median 192, largest 1000000, sum 2188839
+  boxes: 117 blocks, 88103 cells without the 2 above 100 000 cells
+  other shapes: 37 blocks, 100736 cells without the 0 above 100 000 cells
+native file, one cell deep, 64 x 64, uniform points: 259 bytes per cell, 41 after zlib
+native file, one cell deep, 64 x 64, irregular points: 259 bytes per cell, 82 after zlib
+native file, 3-D, 24 x 24 x 24, uniform points: 200 bytes per cell, 31 after zlib
+native file, 3-D, 24 x 24 x 24, irregular points: 200 bytes per cell, 54 after zlib
+tests that use a builder, by crate: rcfd-api 2971 in 491 files, rcfd-fv 1776 in 271 files, rcfd-fem 1368 in 315 files, rcfd-mcp 494 in 109 files, rcfd-post 306 in 56 files, rcfd-turb 271 in 56 files, rcfd-mesh 250 in 39 files, rcfd-cli 140 in 50 files, rcfd-workspace 126 in 31 files, rcfd-particles 91 in 12 files, rcfd-runner 58 in 12 files, rcfd-io 31 in 9 files, rcfd-tsstore 18 in 3 files, rcfd-dist 11 in 3 files
+  of them unit tests under src/: 218 in 53 files
+case files on a builder: 115: crates/rcfd-api/tests 62, cases 16, example-projects-linux 10, example-projects 10, bench 9, crates/rcfd-mcp/tests 6, crates/rcfd-project/tests 1, docs 1
+cells of the shipped case files where the counts give them: adapt_re100.toml 576, kepsilon_channel.toml 56, kepsilon_inlet.toml 288, profile_inlet.toml 480, sst_channel.toml 240, packed_bed.toml 320, rotating_channel.toml 160, sod.toml 100, wedge.toml 1200, cavity-re100.toml 1024, cavity-re400.toml 1024, heated-cavity-ra1e3.toml 1600, heated-cavity-ra1e4.toml 1600, cylinder-re100.toml 3072, cylinder-re200.toml 3072, step-re400.toml 8000, step-re800.toml 8000, naca0012-ogrid.recipe.toml 6144
+files that name a builder, Studio source: 3
+files that name a builder, Studio tests: 12
+files that name a builder, Python: 2
+files that name a builder, scripts and benches: 13
+files that name a builder, shipped cases: 14
+files that name a builder, example projects: 48
+files that name a builder, test goldens and fixtures: 79
+files that name a builder, mutation patches: 4
+files that name a builder, schema and rule data: 2
+files that name a builder, pages of docs: 27
+files that name a builder, ADRs (append-only): 359
+files that name a builder, wiki: 37
+mutation patches that change a builder file: 28
+case_hashes_6867e40.txt: 41 rows, 30 of them valid cases, 28 of these on a builder; 21 distinct meshes with 63816 cells
+keys of [mesh] that only a builder reads (schema.rs, fan_case.rs), in the Studio inventory: 90 rows
+milestones: vortex-shedding: 5 of 5 entries on a builder; fan: 9 of 11 entries on a builder; aerofoil-lift: 0 of 5 entries on a builder; lid-driven-cavity: 4 of 4 entries on a builder; backward-facing-step: 5 of 5 entries on a builder; flat-plate: 7 of 7 entries on a builder; heated-cavity: 3 of 3 entries on a builder; shock-tube-and-wedge: 5 of 6 entries on a builder; packed-bed: 2 of 2 entries on a builder; fan-structure: 3 of 3 entries on a builder
