@@ -81,7 +81,7 @@ fn k7_the_key_reaches_every_served_equation() {
         "algorithm = \"pimple\"",
         "algorithm = \"piso\"\ntime_advance = \"fractional_step\"",
     ] {
-        assert!(change(&f, solver, "", true, "u") > 1e-5, "{solver}");
+        assert!(change(&f, solver, "", true, "ux") > 1e-5, "{solver}");
     }
     // momentum with upwind: only k and omega take the gradient
     let sst = "[turbulence]\nmodel = \"k_omega_sst\"\nconvection = \"linear_upwind\"";
@@ -109,7 +109,7 @@ fn k7_the_key_reaches_every_served_equation() {
         for _ in 0..5 {
             s.step();
         }
-        (s.field("T").unwrap(), s.field("u").unwrap())
+        (s.field("T").unwrap(), s.field("ux").unwrap())
     };
     let ((t0, u0), (t1, u1)) = (run(""), run(WIDE));
     let far = |a: &[f64], b: &[f64]| a.iter().zip(b).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
