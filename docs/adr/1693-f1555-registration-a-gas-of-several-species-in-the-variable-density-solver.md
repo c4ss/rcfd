@@ -1,0 +1,159 @@
+# ADR 1693: F-1555 registration: a gas of several species in the variable-density solver
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1555 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1555-gas-species.md` ([the brief](briefs/f1555-gas-species.md)). Rules: `docs/process/agent-rules.md`, version 10. Parent: item 1 of [ADR 1664](1664-f1524-plan-fuel-flame-and-emissions.md). The solver is that of [ADR 0005](0005-variable-density-pressure-based.md) and [ADR 0009](0009-transient-variable-density.md).
+
+Size (agent): done; 0; 0; 0; 400000
+
+## In short
+
+- The gas of this solver has one gas constant and one heat capacity. With species it takes both from the local composition and temperature.
+- Mass fractions are carried by the solver's own mass flux, inside its inner loop, so that density, temperature and composition of a step belong together.
+- Two pull requests. The first does mixing in closed vessels, from library and case file; it covers the whole acceptance of the item. The second lets gas in and out with a composition of its own and adds viscosity and conductivity of the mixture.
+- Compressible mode only. No reaction, no moving mesh.
+
+## Equations
+
+`Y_k` mass fraction, `W_k` molar mass, `R0 = 8.31446261815324 J/(mol K)`, `m` mass flux, `K = |u|^2/2`.
+
+**Gas.** `1/W = sum Y_k/W_k`, `rho = p W/(R0 T)`, `h = sum Y_k h_k(T)`, `cp = sum Y_k cp_k(T)`, `gamma = cp/(cp - R0/W)`. `h_k` and `cp_k` are the polynomials of `rcfd-reactor` (`mech.rs`; form: S4), with the enthalpy of formation in them. `T` follows from `h` by Newton's method; `h` rises with `T`, so the root is unique. Outside the range of a polynomial its `cp` is held at the value of the end and `h` goes on as a straight line; the run says so once, with species, cell and temperature.
+
+**Species.** `d(rho Y_k)/dt + div(m Y_k) + div(J_k) = 0` for all but one. The last, the balance species, is `1 - sum` of the others, in cells and on faces.
+
+**Diffusion.** `J_k = -rho D_k grad Y_k`, and the flux of the balance species is minus the sum of the others (S1, text before Eq. 6). For two species this is Fick's law without approximation. For three or more it is a model, and the balance species should be the most abundant one. The form with mole fractions and a correction velocity (S2, Eqs. 7 to 9) needs a diffusivity for every pair and is left for later. `D_k` is given, or `mu/(rho Sc_k)`.
+
+**Energy.** The total enthalpy `h0 = h + K`, as in ADR 0009, with the flux
+
+    q = -k grad T + sum_k h_k(T) J_k
+
+which is S1, Eq. 2 written out: `grad h = cp grad T + sum h_k grad Y_k`. The solver's operator `(k/cp) grad h` stays as the implicit part; the difference to `q` on each face goes to the right-hand side with the values of the last inner iteration. At convergence the face carries exactly `q`.
+
+**Convection of enthalpy.** The face value is `h0_f = sum Y_kf h_k(T_f) + K_f`, with `Y_kf`, `T_f` and `K_f` from their own schemes; the implicit part is upwind and the rest is explicit. Reason: at one temperature, gases of different heat capacity must stay at one temperature whichever scheme carries the species. S3 (section 3 and conclusion) shows that this holds when `h`, `Y` and `T` are kept consistent and fails when the heat capacity is frozen, and that a jump of `T` **and** composition still gives pressure waves of numerical origin. Those are not removed here.
+
+**Pressure.** `psi = W/(R0 T)` replaces `1/(R T)`; the balance of mass in a closed domain uses it too.
+
+**Order in one inner iteration:** momentum, pressure, species, energy, density. The change that ends the inner loop then includes the largest change of a mass fraction. Euler and BDF2 as today. The accumulation has the form of the other equations of the solver, with the error of continuity taken out, so a uniform composition stays uniform at any tolerance, and mass of a species and energy are kept as well as the inner loop has converged.
+
+**Scheme of the species:** the solver's limited linear scheme (van Leer) by default, since a mass fraction must not leave 0 to 1; the other schemes can be chosen. No clipping: it would make mass.
+
+## Where the code goes
+
+- `rcfd-fv` gets a type for a mixture (molar masses, polynomials as plain numbers) and `VdSettings::mixture`, `None` by default. Every formula with `gas.r` or `gas.cp` goes through one function that knows the cell or face. `rcfd-fv` does not depend on `rcfd-reactor`: `rcfd-api` reads the file with `rcfd-reactor` and hands the numbers over, and G1 compares the two.
+- With `None` the present code runs, line by line.
+- The feature registry has the entry `vd_scalars`, which reports species with this solver as a conflict. It is narrowed to passive `scalars`; the existing test of it uses a scalar. No committed mutation patch holds that line.
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `species.<name>` | exists. With `fluid.density = "ideal_gas"` the listed species make up the gas; `initial`, `initial_expression`, `diffusivity`, `schmidt`, `remainder` and `boundaries` keep their meaning. One species alone is allowed here |
+| `fluid.thermo`, `fluid.thermo_text` | new: thermodynamic data in CHEMKIN layout, as a file or as text; every species must be found in it. Molar masses follow from the elements of the record |
+| `initial.temperature_expression` | new: temperature over x, y, z at the start; refused with other solvers. Without it no case file can hold two gases at two temperatures |
+| `species.<name>.viscosity`, `species.<name>.conductivity` | new, second pull request |
+
+Fields `<name>` are written like the species of the other solvers. `fluid.gas_constant` and `fluid.gamma` are refused beside species, because they would be ignored.
+
+## The cut
+
+| | First pull request | Second pull request |
+|---|---|---|
+| Physics | gas, species, energy as above; diffusivity or Schmidt number; viscosity and conductivity as today, the same for every composition | viscosity by Wilke's rule, conductivity by the mean of the two averages (S3, Eqs. 2.15 and 2.16), from one constant value per species |
+| Boundaries | walls and symmetry | velocity, mass-flow and stagnation inlets with a composition; pressure outlets with a composition for gas that comes back |
+| Runs | transient | transient and steady |
+| Of use alone for | two gases that mix in a closed vessel, with heated walls | through-flow |
+| Checks | G1 to G12 | G13 to G18 |
+
+## Refused at first
+
+Each with its key and a sentence that names the reason.
+
+| Refused with species | Until |
+|---|---|
+| moving mesh, sliding mesh, mixing plane, periodic pairs | moving mesh: F-1514; the others are not planned. The refusal names them with species, whatever the solver takes without |
+| `fluid.mode = "low_mach"` | a follow-up. Its equation is one for `T`, which does not keep `sum h_k J_k` and a varying `cp` in balance form; it needs an equation of its own |
+| `real_gas` | not planned |
+| turbulence | the solver refuses it today. F-1503 (branch, not merged) brings eddy diffusivity for a fraction; the later of the two joins them |
+| `chemistry.model`, particles, passive `scalars`, `restart` | F-1514; F-1560; not planned; a follow-up |
+| an implicit coupling of species, energy and pressure in one matrix | not planned: the inner loop couples them |
+| inlets, outlets and steady runs | the second pull request |
+
+## Seams
+
+**Reactions (F-1514): between two time steps.** A reaction acts in each cell at fixed `rho` and fixed internal energy `h - p/rho`. It gives new `Y`, and from them `T`, `p` and `h`. The stored time level is replaced by these values. The accumulation of the energy equation is `rho h0 - p`, which the reaction leaves unchanged, so nothing is lost at the seam, and the heat of reaction is already in `h_k`. No source term is needed. This holds for Euler; BDF2 has two stored levels and needs a thought of its own. The function that replaces the state of a cell is what F-1514 adds.
+
+**Droplets (F-1560): inside the inner iteration.** Per cell a mass rate `S_k` of each species, a force and an enthalpy rate. `sum S_k` enters the pressure equation and the target mass of a closed domain. Because the equations have the error of continuity taken out, each of them gets its source minus its own value times `sum S_k`. The solver has one place per equation where the accumulation is added; the sources belong there. What droplets read is there after a step: `rho`, `T`, `p`, `Y`, viscosity.
+
+Neither gets code here.
+
+## Closed forms
+
+**Box, constant heat capacities.** Two gases, each in half the volume at the same `p0`, `cv_1 = 1.5 R0`, `cv_2 = 3.5 R0` per mole, 300 K and 600 K, molar masses 4 and 44. Equal internal energy: `T = sum n cv T / sum n cv = 5/(1.5/300 + 3.5/600) = 461.538 K`, and `p/p0 = 1/2 (1/300 + 1/600) T = 1.153846`. The pressure rises by 15 percent, so a wrong heat capacity or gas constant shows.
+
+**Box, polynomials.** The same with nitrogen and carbon dioxide records: one equation in `T`, `sum m_k (h_k(T) - R0 T/W_k) = U`, solved in the test by bisection with the functions of `rcfd-reactor`.
+
+**Interdiffusion.** Two gases of any molar masses at one `T` and `p` in a closed tube: the molar density is uniform and the molar mean velocity zero, so `dX/dt = D d2X/dx2` without approximation when `D` is constant, although the mass mean velocity is not zero. `X = 1/2 + a cos(pi x/L) exp(-D pi^2 t/L^2)`. This is my derivation; it needs a uniform pressure, and here `rho u^2/p` is about 1e-7.
+
+**Through-flow.** `m dY/dx = d/dx(rho D dY/dx)` with constant `rho D` (constant `mu/Sc`): `Y = (exp(m x/(rho D)) - 1)/(exp(m L/(rho D)) - 1)`, whatever the density does.
+
+## Checks
+
+"Relative" for enthalpy and energy means divided by `sum m cv T` of the start, since the enthalpy of formation moves the zero. Inner tolerance 1e-12 where a limit is below 1e-7; the tolerance reached is printed.
+
+First pull request:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| G1 | density; cp and h | 1000 random compositions of five species, 250 to 3500 K, 0.1 to 100 bar: `rho` against `p W/(R0 T)`; `cp`, `h` against `Mechanism::cp_mass`, `h_mass`; `T` from `h` | 1e-12 relative (`h`: to `cp T`) | item | 1e-15; `T` 1e-14 | 100 | code verification |
+| G2 | box | constant heat capacities, 2D, 20 x 4 cells, 30 times the longest decay time: `T` and `p` of every cell | 1e-6 relative | item | 1e-9 | 1000 | code verification |
+| G3 | box | the same with polynomials of nitrogen and carbon dioxide | 1e-6 relative | item | 1e-9 | 1000 | code verification |
+| G4 | mass, energy | G2 and G3, largest over all steps: mass of each species; energy `sum V (rho h0 - p)` | 1e-10; 1e-8 relative | item | 1e-12; 1e-10 | 100 | code verification |
+| G5 | uniform | uniform mixture of three species at rest, 50 steps, Euler and BDF2: `Y`, `T`, `p` | 1e-12 relative | item | 1e-14 | 100 | code verification |
+| G6 | one species | heated box and a cavity with one hot wall, 40 steps: one species of constant `cp` against today's gas, enthalpy of formation 0 and -13 MJ/kg: `u` (to the sound speed), `T`, `p`, `rho` | 1e-10 relative | item | 1e-12; with -13 MJ/kg 1e-11 | 10 | code verification |
+| G7 | keeps every bit | hash of all fields of six short runs without species (compressible, low Mach, real gas; steady, Euler, BDF2), printed on the base commit and on the branch in one hosted run; all existing tests, none edited | equal | item, rule 3 | equal | none | unchanged default output |
+| G8 | right, not only conserving | interdiffusion, molar masses 4 and 44, 20, 40 and 80 cells, step with the square of the width | finest 1e-3 of the amplitude; order 2 within 0.5 | tolerance table, closed form of the continuum and order | 5e-4; 2.0 | 2; 0.5 | solution verification |
+| G9 | enthalpy carried by diffusion | nitrogen-like gases of equal molar mass and different polynomials, one temperature, composition step in the middle, three species schemes: `T` and `p` stay | 1e-9 relative | tolerance table, closed form exact for the discrete problem | 1e-11 | 100 | code verification |
+| G10 | bounds | G2 with van Leer, all steps: every `Y`; their sum | `>= -1e-10`, `<= 1 + 1e-10`; 1e-14 | item, mass of a species; rounding | 0; 1e-16 | | code verification |
+| G11 | case file | G2 from a case file against the library; field and unit of each species | 1e-8 relative | tolerance table, two routes | 1e-10 | 100 | code verification |
+| G12 | refusals | each row of the refusal table, a species that is not in the data, a gas constant beside species: refused at the named key | all | rule 3 | all | none | code verification |
+
+Second pull request:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| G13 | through-flow | closed form above, molar masses 4 and 44, 20, 40 and 80 cells, steady | finest 1e-3; order 2 within 0.5 | tolerance table | 4e-4; 2.0 | 2.5; 0.5 | solution verification |
+| G14 | uniform | uniform mixture blown through a channel with slip walls: `Y`, `T`, `u`, `p` | 1e-12 relative | item | 1e-14 | 100 | code verification |
+| G15 | mass, energy | filling a vessel from an inlet with another gas: change of each species and of the energy against the sum of the boundary fluxes | 1e-10; 1e-8 relative | item | 1e-12; 1e-10 | 100 | code verification |
+| G16 | stagnation inlet | static `T`, `p` and speed against `h(T0) = h(T) + K` and `s(T0, p0) = s(T, p)` of `rcfd-reactor`, Mach 0.1 to 0.8 | 1e-9 relative | tolerance table, exact closed form | 1e-12 | 1000 | code verification |
+| G17 | mixture rules | viscosity: against `rcfd_core::fluids::wilke`; both: one species alone, and equal species | 1e-12 relative | tolerance table, rounding | 1e-15 | 1000 | code verification |
+| G18 | one species, every bit | G6 with inlet and outlet; G7 again | as G6, G7 | item | as G6 | 10 | as G6, G7 |
+
+**Planted fault** (one committed patch per pull request). First: `sum h_k J_k` is left out of the energy flux; G9 must fail. Second: the stagnation inlet uses the constant-`cp` relation; G16 must fail. Two more are run once on a gate branch: the gas constant of the mixture taken with mole for mass fractions (G2 must fail), and the balance species given its own Fickian flux (G4 must fail).
+
+**Cost.** All meshes are small. I expect every test under a minute on a hosted runner; the gate run for G7 and the two extra faults takes about half an hour, most of it building. No test runs on the maintainer's machine.
+
+## Decision
+
+`done` when both pull requests meet every row. After the first the item is `partial`, with inlets and mixture properties open. A row that is missed stays as an ignored test named `known_miss` with its limit unchanged, and the item stays `partial`.
+
+## Sources, each read for what is cited
+
+- S1: Hamon, Day, Minion, arXiv:1801.01201, https://arxiv.org/abs/1801.01201, Eqs. 1 to 6: enthalpy with formation, its equation, the state equation, the species that closes the sum.
+- S2: Fillo and others, arXiv:1808.05463, https://arxiv.org/abs/1808.05463, Eqs. 1 to 10: `W` of the mixture, flux by mole fractions, correction velocity.
+- S3: Johnson and Kercher, arXiv:1910.10544, https://arxiv.org/abs/1910.10544, Eqs. 2.15, 2.16, 4.3, 4.4, section 4.1, conclusion. It names Wilke and Mathur as the origin of the two rules; I did not read those two papers. The print of 2.15 has the term `i = j` apart, as `wilke` in `rcfd-core` has it with `phi_ii = 1`.
+- S4: McBride, Zehe, Gordon, NASA/TP-2002-211556, https://ntrs.nasa.gov/citations/20020085330: only the summary page was read. The polynomials themselves are in `rcfd-reactor` since ADR 0027 and are not changed.
+
+## Not covered
+
+- Thermal diffusion, diffusion by pressure, different diffusivities for every pair, radiation, condensation.
+- Diffusivities that change with temperature and pressure. A given `D_k` is a constant; a Schmidt number follows the viscosity. Values from molecular data are in F-1556, which is not merged.
+- The numerical pressure waves at a jump of temperature and composition. G2 prints the largest one; no limit.
+- Comparison with a measurement. The parts that decide here have closed forms.
+
+## Questions for the lead
+
+1. Compressible mode only: `low_mach` becomes a follow-up. I recommend it; doing both would make a third pull request.
+2. Two new keys that the item does not name: `fluid.thermo` (with `fluid.thermo_text`) and `initial.temperature_expression`. I recommend them; the data could instead be read from the keys of `[chemistry]`, but then a case without reactions would need that section.
+3. F-1503 changes the energy equation of the same file and is not in this base. I assume F-1555 goes on without it, and the later of the two joins eddy diffusion and species.
+
+Existing tests, goldens and mutation patches edited: none.
