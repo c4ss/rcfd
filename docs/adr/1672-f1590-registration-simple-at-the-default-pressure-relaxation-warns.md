@@ -88,3 +88,7 @@ Found by reading, before any run: `e2_no_error_level_false_positives_and_warning
 The change it needs lets SV319 stand in those four files and nowhere else. It is written as a patch for the maintainer and is not applied (sha256 41f9254b65adbbbf72ee4ca6b01b1ba06b033e58f6047a7c265b7246dcb0f73e). Two ways around it were not taken: a hint in place of a warning, since no healthy case asks for it, and a rule that needs a built simulation, since that would only hide the finding from this test and from `rcfd validate`.
 
 **Open question for the maintainer:** may this one test allow SV319 in those four files? Recommended: yes. Nothing is pushed and no check has run until then.
+
+## Addendum 2 (2026-12-27): the edit of `rules_w19c.rs` is approved
+
+The maintainer approved the patch of addendum 1 on 2026-12-27 (point 47 of the lead's list, sha256 41f9254b65adbbbf72ee4ca6b01b1ba06b033e58f6047a7c265b7246dcb0f73e); it is applied unchanged. This answers the open question. All checks run first in the pull request.
