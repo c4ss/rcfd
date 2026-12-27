@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gate_test as gt  # noqa: E402
 from test_gate_order_dir_f1201 import GATE_YML, log, write  # noqa: E402
+import run_root  # noqa: E402
 
 SKIPPED = "gate_test: 7 test binaries from target/release/gate-binaries.json, build skipped\n"
 
@@ -20,7 +21,7 @@ SKIPPED = "gate_test: 7 test binaries from target/release/gate-binaries.json, bu
 class Scale(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="f1212_")
-        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.addCleanup(run_root.remove_tree, self.root)
 
     def shard(self, name, rows, clippy, progress=SKIPPED):
         write(self.root, name, rows, progress)

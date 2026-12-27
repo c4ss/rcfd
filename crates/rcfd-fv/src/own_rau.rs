@@ -19,6 +19,11 @@ pub(crate) fn on_faces(g: &FvGeometry, r: &[Vec3]) -> Vec<f64> {
     out
 }
 
+/// `sum_k n_k^2 r_k` of one cell along the normal `n`.
+pub(crate) fn along(r: &Vec3, n: Vec3) -> f64 {
+    (0..3).map(|k| n[k] * n[k] * r[k]).sum()
+}
+
 /// `V / a_kk` in every cell; zero for a component without a matrix (an empty list).
 pub(crate) fn in_cells(vol: &[f64], diag: &[Vec<f64>; 3]) -> Vec<Vec3> {
     (0..vol.len())

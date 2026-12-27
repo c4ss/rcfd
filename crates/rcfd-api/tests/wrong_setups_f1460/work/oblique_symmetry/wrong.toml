@@ -1,0 +1,36 @@
+title = "half a duct with its plane of symmetry, turned by 40 degrees, from the start"
+
+[mesh]
+generator = "box_2d"
+nx = 20
+ny = 10
+lx = 2.0
+ly = 1.0
+
+[mesh.transform]
+rotate_z_deg = 40.0
+
+[physics]
+nu = 0.05
+rho = 1.0
+
+[boundaries.xmin]
+velocity = "fixed"
+velocity_value = [0.7660444431, 0.6427876097, 0.0]
+
+[boundaries.xmax]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.ymin]
+velocity = "symmetry"
+
+[boundaries.ymax]
+velocity = "fixed"
+
+[solver]
+algorithm = "piso"
+convection = "upwind"
+time_scheme = "euler"
+dt = 0.02
+end_time = 1.0

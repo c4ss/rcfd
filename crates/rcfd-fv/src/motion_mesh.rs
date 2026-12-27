@@ -16,7 +16,7 @@ use crate::geometry::FvGeometry;
 use crate::pimple::sliding_bdf2::{OlderLevel, SlidingHistory};
 use crate::pimple::{PimpleSettings, PimpleSolver, StepInfo};
 use crate::region_dof::DofSystem;
-use crate::sixdof::{patch_force_moment_with, Body, BodyState, Integrator, Placement, WallLoad, QUAT_IDENTITY};
+use crate::sixdof::{patch_force_moment_offset, Body, BodyState, Integrator, Placement, WallLoad, QUAT_IDENTITY};
 use crate::sliding::{rotor_wall_conditions, sliding_step, turning_surface_gradients, PartCoupling, SlidingStep};
 use crate::sliding_defect::{annulus_defect, sector_defect, InterfaceDefect};
 use crate::sliding_periodic::{
@@ -1126,7 +1126,8 @@ impl MeshTechnique for SlidingJoin {
             wall_dpdn: None,
             wall_stress: s.settings.wall_stress,
         };
-        let (force, moment) = patch_force_moment_with(&s.geom, &s.u, &s.p, &load, patches, about)?;
+        let (force, moment) =
+            patch_force_moment_offset(&s.geom, &s.u, &s.p, &load, patches, about, s.settings.wall_cell_offset)?;
         Ok(FluidLoad { force, moment })
     }
 
@@ -1283,7 +1284,15 @@ impl MeshTechnique for MovingMesh {
             wall_dpdn: corrected.then_some(self.wall_dpdn.as_slice()),
             wall_stress: s.settings.wall_stress,
         };
-        let (force, moment) = patch_force_moment_with(&s.geom, &s.u, &s.p, &load, &self.force_patches, about)?;
+        let (force, moment) = patch_force_moment_offset(
+            &s.geom,
+            &s.u,
+            &s.p,
+            &load,
+            &self.force_patches,
+            about,
+            s.settings.wall_cell_offset,
+        )?;
         Ok(FluidLoad { force, moment })
     }
 

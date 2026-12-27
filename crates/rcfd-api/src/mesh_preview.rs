@@ -222,10 +222,14 @@ fn other_generator_cells(case: &Case) -> Option<u64> {
                 right("mesh.nz_right", nz),
             ))
         }
-        "axial_fan_sector" if crate::fan_case::offset_seam(&text(case, "mesh.fan.c_grid_construction")) => {
-            return offset_seam_cells(case)
+        "axial_fan_sector" => {
+            let passage = if crate::fan_case::offset_seam(&text(case, "mesh.fan.c_grid_construction")) {
+                offset_seam_cells(case)?
+            } else {
+                fan_cells(case)
+            };
+            passage.saturating_add(rear_duct_cells(case)?)
         }
-        "axial_fan_sector" => fan_cells(case),
         _ => return None,
     })
 }
@@ -240,6 +244,24 @@ fn offset_seam_cells(case: &Case) -> Option<u64> {
     // both later constructions choose the offset in the same way
     let refinable = text(case, "mesh.fan.c_grid_construction") != "offset_seam";
     rcfd_mesh::fan_offset::offset_seam_cells_of(&fan, &spec, refinable).map(|n| n as u64)
+}
+
+/// The cells `mesh.fan.rear_z` puts behind the passage (F-880, ADR 1563), none without it.
+fn rear_duct_cells(case: &Case) -> Option<u64> {
+    let Some(duct) = crate::fan_case::rear_duct_of(case) else {
+        return Some(0);
+    };
+    let f = |k: &str| int(case, &format!("mesh.fan.{k}")) as usize;
+    let construction = text(case, "mesh.fan.c_grid_construction");
+    let pitch = if text(case, "mesh.fan.topology") != "c_grid" {
+        (2 * f("n_side")).saturating_add(f("n_mid"))
+    } else if crate::fan_case::offset_seam(&construction) {
+        let (fan, spec) = (crate::fan_case::fan_of(case), crate::fan_case::cgrid_spec_of(case));
+        rcfd_mesh::fan_offset::offset_seam_outlet_faces(&fan, &spec, construction != "offset_seam")?
+    } else {
+        2 * f("n_side")
+    };
+    Some(duct.cells(pitch, f("n_span").saturating_add(f("n_gap"))) as u64)
 }
 
 /// `axial_fan_sector`: the H-grid of `rcfd_mesh::fan_mesh::build_sector_mesh` or the C-grid of `fan_cgrid`.
