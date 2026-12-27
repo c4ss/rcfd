@@ -269,6 +269,36 @@ of a gap may thus go to a hundredth. The measure says that the cells are sound, 
 
 Not covered: a solved motion or a body beside such walls, layering, remeshing, `[mesh.sliding]`, a gap that closes.
 
+## Other meshes on the way (F-1509, ADR 1673)
+
+When the walls move far, one stretched mesh gets too thin somewhere. `[dynamic_mesh.meshes.<name>]` gives the run further mesh files:
+
+```toml
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+moving_patches = ["piston"]
+displacement_expression_x = "0.1 [m/s] * t"
+wall_difference = 1e-4
+
+[dynamic_mesh.meshes.half_way]
+file = "half_way.msh"
+time = 0.2
+```
+
+A file holds the mesh as it is at its time: every wall must stand where its motion has brought it by then. From there on it is
+stretched as the first mesh was. It needs the patches of the first mesh in the same order; cells and points may differ. The step before
+ends on the time of the change. Mass, momentum and energy go over by the common volumes of the cells and are kept to rounding; the
+pressure of the incompressible solver goes over as a mean.
+
+Every change is tried before the first step, on the mesh that the motion will leave, so a file that does not fit ends the case at the
+start with its name. Round walls with other points enclose slightly another volume. `wall_difference` is the part of the whole volume
+that may differ there, up to 4e-3, which is 41 faces around. In a closed space density and pressure then step by that much. The run records
+this as `mesh_volume_step` and `mesh_pressure_step`, and `worst_cell_ratio` at every step, which shows when the next mesh is due.
+
+Not covered: turbulence, a real gas, the explicit compressible solver, `bdf2`, a body or solved motion, `[mesh.sliding]`, periodic patches, the
+adaptive time step, velocity expressions and user functions, a gap that closes.
+
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 
 `rcfd_fv::pimple::closure` lets a turbulence model travel with the solver through a sliding step: `SlidingClosure::install`

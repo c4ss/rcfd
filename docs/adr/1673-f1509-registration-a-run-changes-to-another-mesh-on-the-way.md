@@ -158,3 +158,33 @@ Without an allowance the formula above is used unchanged.
 V8 is run with other wall points in each of its files: 48, 52, 56 and 60 faces around, turned against each other.
 
 **5. "Not covered"** changes: "Walls whose points differ between files" is now covered, up to 4e-3 of the volume, which is 41 faces around. Not covered: coarser round walls, a thin body with much wall and little volume that exceeds the 4e-3, and a missing layer along a round wall that is thinner than the bound of point 2.
+
+## Amendment 3 (2026-12-27, before the code of A2 and before any run)
+
+**1. The keys.** The list is a table of named entries, like the wall motions; the order is that of the times.
+
+    [dynamic_mesh]
+    wall_difference = 1e-4
+    [dynamic_mesh.meshes.second]
+    file = "second.msh"
+    time = 0.4
+
+A file is read as `mesh.file` is, with `mesh.scale` and `mesh.transform`. The first mesh may come from a generator. Times lie after 0 and before `solver.end_time`, and at least `solver.dt/1000` from both and from each other. A case without the table keeps its text, its hash and its result.
+
+**2. Before the run.** The motion is prescribed, so the mesh that each change leaves is known. It is built at the start and compared in full with the mesh that takes over. A change that would be refused is thus refused before the first step, at the key of its file. This doubles the time of the overlap.
+
+**3. The step.** `solver.dt` stays the step; the one before a change ends on it, longer by at most 1e-6 of itself or shorter. The change is made when the next step begins, so what is reported at `t_k` still belongs to the mesh that is left. A step shorter than 0.05 `dt` gives the warning `short_step_before_change`, as the last step of a run does (ADR 0145). The run records `mesh_volume_step` and `mesh_pressure_step` at each change, and `worst_cell_ratio` at each step, against the first size of the mesh in use.
+
+**4. The motion.** With `M(t) x = o + R(a(t)) (x - o) + d(t)`, the map after a change is `o + R(a - a_k) (x - o) + d - R(a - a_k) d_k`: the same form, so nothing is composed step by step.
+
+**5. Refused beside the table,** besides what a moving mesh refuses already: a deformation other than smoothing, a body or a motion of `[motions]`, `[mesh.sliding]`, turbulence, the explicit compressible solver, a real gas, the adaptive step (ADR 0050), and what is sized to the mesh and refused for layers (ADR 0257 D5): velocity expressions, catalogue conditions, lumped components, Marangoni stress, user functions.
+
+**6. W1 and W2 in numbers.** Cylinder of diameter 1 at `y = 0.125 (1 - cos(pi t))` in a channel from -3 to 4 and from -3 to 3, inflow 1, Reynolds number 100, `dt` 0.01, end at 2; one layer of cells, 96 around and 28 out. Changes at 0.4, 0.805, 1.2 and 1.605; two of them are not on a multiple of `dt`. Each new mesh has its points on the cylinder turned by a third or two thirds of a face and another spacing outwards, with `wall_difference = 1e-4`. Both runs come from case files, so one test holds W1 and W2. The force is the total on the cylinder, both components. It is compared from 0.2 on, because the start of the flow gives a force of order `1/dt` that would set the peak; the peak is that of the run without changes after 0.2. Where the steps differ the run without changes is interpolated.
+
+**7. Check added.**
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| W3 | A2 | gas in the box of ADR 1663 C4, both ends moving, two changes to boxes with other numbers of cells, both modes: `p V^gamma`; mass per step and per change; ends in place | 2 percent; 1e-10; 1e-9 of the length | acc.; V2; C4 | 0.4 percent; 1e-13; 1e-15 | 5; 1000; 1e6 | code verification |
+| W4 | A2 | each refusal of points 1 and 5, a file that lacks a patch, a file that does not fit its time: before the first step, at its key | all | design | all | none | code verification |
+| N4 | A2 | planted fault: the motion after a change starts from its value at 0. W3 must fail | above the limit | control of W3 | refused or 0.1 | none | code verification |

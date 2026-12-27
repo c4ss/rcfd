@@ -144,6 +144,8 @@ pub struct Prescribed {
     axis: Vec3,
     angle: TimeFn<f64>,
     translation: TimeFn<Vec3>,
+    /// The angle and the translation at the time of the mesh that is mapped, when that is not the time 0 of the motion.
+    start: Option<(f64, Vec3)>,
     constant_speed: Option<f64>,
     trial_speed: f64,
     accepted_speed: Option<f64>,
@@ -157,6 +159,7 @@ impl Prescribed {
             axis,
             angle,
             translation,
+            start: None,
             constant_speed: None,
             trial_speed: 0.0,
             accepted_speed: None,
@@ -171,13 +174,24 @@ impl Prescribed {
         }
     }
 
+    /// From now on the maps are of the points as they stand at the time `t` (F-1509, ADR 1673); `None`: as the motion gives them.
+    pub fn start_at(&mut self, t: Option<f64>) {
+        self.start = t.map(|t| ((self.angle)(t), (self.translation)(t)));
+    }
+
     /// The rigid map at the time `t`.
     pub fn map_at(&self, t: f64) -> RigidMap {
+        let (mut angle, mut translation) = ((self.angle)(t), (self.translation)(t));
+        if let Some((a, d)) = self.start {
+            // M(t) M(t_k)^-1 with M x = o + R (x - o) + d (ADR 1673, amendment 3)
+            angle -= a;
+            translation = vec3::sub(translation, mat_vec(&rotation_matrix(self.axis, angle), d));
+        }
         RigidMap::AxisAngle {
             origin: self.origin,
             axis: self.axis,
-            angle: (self.angle)(t),
-            translation: (self.translation)(t),
+            angle,
+            translation,
         }
     }
 
@@ -202,6 +216,8 @@ impl MotionSource for Prescribed {
         let RigidMap::AxisAngle { angle, .. } = map else {
             unreachable!("a prescribed map is AxisAngle")
         };
+        // the turn of the motion, also where the map starts from a later mesh (F-1509, ADR 1673)
+        let angle = self.start.map_or(angle, |_| (self.angle)(t1));
         let (speed, acceleration) = match self.constant_speed {
             Some(omega) => (omega, 0.0),
             None => {
@@ -1256,6 +1272,18 @@ impl MovingMesh {
     /// Measure the worst cell of every mesh to come, and refuse a mesh in which it is down to [`WORST_CELL_LIMIT`].
     pub fn watch_cells(&mut self) {
         self.first = Some(face_pyramids(&self.mesh0, self.mesh0.points()));
+    }
+
+    /// Go on from another mesh with the same patches (F-1509, ADR 1673): the wall gradients and the worst cell start anew.
+    pub fn start_from(&mut self, geom: FvGeometry) {
+        self.mesh0 = (*geom.mesh).clone();
+        self.geom0 = geom;
+        self.wall_dpdn = Vec::new();
+        self.pending_dpdn = None;
+        self.worst = None;
+        if self.first.is_some() {
+            self.watch_cells();
+        }
     }
 
     /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`].
