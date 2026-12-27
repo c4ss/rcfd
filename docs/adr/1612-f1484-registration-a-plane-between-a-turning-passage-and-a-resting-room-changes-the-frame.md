@@ -327,3 +327,28 @@ All six runs at 0.7 and 0.3 went to 4000 iterations without divergence, with res
 - `docs/case-schema.md` says that `simple` needs `alpha_p` below its default. The default itself stays; it belongs to every case with `simple` and not to this item.
 
 The corrected tests run first in the checks of the pull request.
+
+## Addendum 8 (2026-12-27): X1 is missed with `simple`
+
+Run 52144327031, tests shard 1, Windows, 80 iterations from rest.
+
+| Algorithm | Same bits after the restart | Diverged | Largest speed, limit 2 `Omega r` |
+|---|---|---|---|
+| `simplec` | yes | no | 1.62 |
+| `simple` | yes | no | **2.08: missed** |
+
+**The limit stays and the row is a miss.** Amendment 4 set the 2 as a guard, so that equal bits of a run that blows up do not count. It gave no source for the number, and none exists: it says nothing about a restart.
+
+**The number is not explained.** The exact flow is a solid vortex with a largest speed of 0.5 `Omega r`, so both runs are three to four times above it at iteration 80. That can be the way from rest to the solution at a low viscosity, or a fault at the plane. The control that amendment 5 planned for this flow never ran (addendum 7), so neither is shown.
+
+## Amendment 7 (2026-12-27): the control of X1, written before its run
+
+The flow of X1 with `simplec` and with `simple` at 0.7 and 0.3, same mesh and start: wholly in the room's frame, wholly in the turning frame, and with the plane. At most 4000 iterations; the largest speed is printed at 80 iterations, over the run and at the end, with the residuals and the error against the vortex.
+
+| Found | Said |
+|---|---|
+| a run without the plane also passes 2 `Omega r` with `simple`, and with the plane the speed at the end is at most 0.1 `Omega r` above the larger one of the two without it | the way from rest, not the plane; the guard had no basis |
+| only the run with the plane passes 2 `Omega r`, or its end lies further off | a fault or a weakness of the plane with SST: cause to be found, no merge before |
+| anything else | stated as found, no decision |
+
+X1 is not changed before the lead has read the result. The miss stays recorded in every case.
