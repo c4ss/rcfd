@@ -91,3 +91,41 @@ Validation; a real start with its lag of the flow; differences from passage to p
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-27): one detour, from the jet to a higher flow rate and back
+
+Written before the code and before the run of the detour. The lead decided for one detour from `J` instead of the two of `J` and the two of `D`, with what is left of the 40 job hours after `U`. Known when this was written: `S1` and `S6` had ended, both with the duct filled; the first part of `U` (4.2 `F`) filled the duct too; `U` was still running. Nothing above is changed.
+
+**The question.** Every start so far leads to the filled duct. Does the jet at the hub survive a disturbance, or does it go over too?
+
+**Run `JH`.** Case, mesh and step of ADR 1554 at full speed, from the last state of `J` (t = 0.325 s).
+
+| Part | Length | Flow rate |
+|---|---|---|
+| up | 0.2 F = 13 ms | evenly from 100 % to 120 % of the design flow |
+| hold | 0.8 F = 52 ms | 120 % |
+| down | 0.2 F = 13 ms | evenly back to 100 % |
+| after the return | 2 F to 3 F | 100 % |
+
+120 % is a disturbance that a user makes when going from one point of a fan curve to the next. That it is a higher and not a lower flow rate is the lead's choice on my proposal, which was a guess. In the 1.2 F of the detour the air of the duct is changed about 1.4 times. Speed and the turbulence at the inlet stay as they are.
+
+**The end.** The run ends 3 F after the return. It ends earlier, cleanly and with its state, rows and fields kept, when its time is up; the time is what is left of the 40 job hours less 15 minutes for building and saving, at most 310 minutes. **It is one job and is not carried on.** If less than 5 job hours are left after `U`, it is not made, and that is said.
+
+**What counts** (V4, stated; no limit to meet). `R1` is the mean radius of the flow at 90 mm over the last 1 F, `R0` the one over the 1 F before it, from readings every 0.1 F; the kinds are those of ADR 1554.
+
+| Verdict | Rule |
+|---|---|
+| not decided at the end of the hours | less than 2 F after the return |
+| jet kept | all readings of the last 1 F are "jet at the hub", and `R1` and `R0` differ by at most 2 mm |
+| duct filled | the same with "fills the duct" |
+| not decided | anything else |
+
+"Jet kept" says that it outlived this detour and 2 to 3 F after it, not that it stands for ever. No static rise is confirmed by a run this short; it is stated with its range.
+
+**Checks.** P3, in the suite: the flow rate at the start, half way up, in the hold, half way down and after, against the closed form, `<= 1e-9`; the inflow of the coarse passage at each step of a shortened detour against it, `<= 1e-9`; the four verdicts on made-up readings, just inside and outside. Kind: code verification. A1 as before. Mutation MU3: the detour stays at the design flow, P3 must fail.
+
+**Cost.** 2080 to 2730 steps, 3.9 to 5.2 hours at 6.8 s per step. A slow runner (8.6 s) reaches 2160 steps in 310 minutes, just past the 2 F.
+
+**What I expect.** Jet kept: 60 %. Duct filled: 25 %. Not decided: 15 %.
+
+**Outcome.** The item ends as **partial** whatever `JH` gives. The other three detours (`J` to a lower flow rate, `D` to a lower and to a higher one) stay in the acceptance and go to a follow-up.
