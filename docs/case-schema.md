@@ -1978,6 +1978,9 @@ beside it. Where the zone ends at planes across the axis, one key changes the ve
 | --- | --- |
 | `sources.<n>.frame_change` | `true`: the faces between the zone (`box` or `cell_zone`) and the rest become the patches `<n>_frame` and `<n>_room`, joined as a periodic pair, over which the velocity changes its frame and everything else passes. They need no `boundaries` entry. With `simple` and `simplec`, laminar, `k_omega_sst` or `spalart_allmaras`. Velocities given or read are relative in the zone and absolute outside: a casing that rests is `-Omega x r` as far as the zone reaches and 0 behind it. Refused by name: an edge that is not made of planes across the axis (a cylinder), a second frame or `mrf` zone, motions, energy, scalars, particles, more than one phase, solids, moving, sliding or adapted meshes. `false` (default): no change, and the zone must not end inside the mesh |
 
+**What is shown for the key:** laminar vortices with an exact answer, air at rest and backflow among them, on a sector without
+blades. **Not shown:** any passage with blades and any accuracy of a turbulent flow over the plane.
+
 Not refused without the key, because nothing is wrong there: a zone whose edge is made of boundary patches, a frame at rest,
 two zones of the same frame side by side, an edge at a solid, a frozen flow.
 
