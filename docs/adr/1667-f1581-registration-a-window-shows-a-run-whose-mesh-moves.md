@@ -62,3 +62,10 @@ A window has a clock. For each object it draws, the engine works out a `draw` at
 ## Not covered
 
 Mesh lines in a scene, W7 and W8, courses over time at a fixed point, the run page, the difference of two runs, the remote service.
+
+## Amendment 1 (2026-12-27, before any run of the checks)
+
+1. The maintainer approved the edits of `case.rs`, `plan.rs`, `docs/run-control.md` and of the tests `fieldstore_w47c.rs` (`h3`) and `store_plan_f834.rs` ("dynamic mesh"). They are applied as approved. A case with a dynamic mesh started in a project so has a field store, and its plan gives no size, because the estimate counts no points.
+2. W7 is written: `apps/studio-web/tests/e2e/moving-window-f1581.spec.ts`. A piston runs in a project; at the first, the middle and the last saved time the wall in the picture is compared with the prescribed place (limit: one pixel, as registered) and the wall in the engine's words with the same place (limit: 1e-12 m). A replay must draw every saved time in order. The wall moves by far more than a pixel between them, so the planted fault would be seen here too.
+3. The Studio makes no films: there is no code that writes a video. The film of the acceptance is therefore shown only by the replay, and stays open with the mesh lines.
+4. W8 is met for the wall's place by the run of W7; its 100 values stay open.

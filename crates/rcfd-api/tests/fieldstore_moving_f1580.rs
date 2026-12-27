@@ -1,6 +1,6 @@
 //! F-1580 (ADR 1666), checks P1 to P5 on the run path: the field store of a run whose mesh moves, against a second simulation
 //! of the same case that is stepped beside it without a store. The store keys are set after the case is read, since the case
-//! check still refuses them with `dynamic_mesh.enabled` (D6).
+//! check refused them with `dynamic_mesh.enabled` when this was written (D6).
 
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
