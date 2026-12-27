@@ -343,3 +343,5 @@ Part B is built on F-1593 (walls that keep their shape, ADR 1678) and F-1600 (on
 |---|---|---|---|---|---|---|
 | G1d | low Mach, shut, the wall of the other side at 600 K instead of 300 K, 20 steps: change on this side of velocity over the speed of sound, pressure and temperature; the pressure of the other side must rise by more than 1 percent | 1e-8 | as G1c | 1e-10 | 100 | code verification |
 | N9 | planted fault: no separate spaces are given to the solver. G1d must fail | above 1e-4 | control of G1d | 1e-2 | 100 | code verification |
+
+- *N7* changes only the mesh of the test: the slit is one cell high. With the change of mesh before it, the count of the mouths would refuse that mesh, and the run would not show the leak. G1b therefore starts on the shut mesh, and N7 must fail there. In G1a the refusal itself is the failure.

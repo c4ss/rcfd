@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test closing_gap_f1509 g1d_the_uniform_pressure_beyond_a_shut_gap_has_no_influence
+--- a/crates/rcfd-fv/src/geometry.rs
++++ b/crates/rcfd-fv/src/geometry.rs
+@@ -141,7 +141,7 @@ impl FvGeometry {
+     /// This geometry with its separate spaces, if it has more than one.
+     pub fn with_spaces(mut self) -> Self {
+         let spaces = Spaces::new(&self.mesh);
+-        self.spaces = (spaces.count() > 1).then(|| Arc::new(spaces));
++        self.spaces = (spaces.count() > usize::MAX - 1).then(|| Arc::new(spaces));
+         self
+     }
+ 
