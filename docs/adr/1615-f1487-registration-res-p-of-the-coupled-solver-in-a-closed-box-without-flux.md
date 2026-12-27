@@ -132,3 +132,39 @@ P2. **18 of the 24 do not converge, at least 10 were asked: met.** The parts dif
 B1 stands as registered, with the program `rcfd` built first.
 
 **Decision rule.** Done if V1a, V1b, V2, V4, D1, E1 and B1 hold and the mutation, which takes the bound away, is caught by V1a or V1b. If V2 misses, the change is dropped. Making the rule the default is not part of this item; it is a decision of the maintainer.
+
+## Addendum 1 (2026-12-27): results of the second run
+
+[Run 52119677699](https://github.com/c4ss/rcfd/actions/runs/52119677699) on ubuntu-24.04, on the code of `6a7f7f1bb`, 64 minutes, ended with success.
+
+| Row | Measured | Limit | Met |
+|---|---|---|---|
+| P2 (first run) | 18 of 24 do not converge | at least 10 | yes |
+| V1a | every closed box whose `res_u` meets its target converges with the key; of the 36, 30 have such a `res_u` | all | yes |
+| V1b | 24 of 24 `lid` and `drag` boxes converge with the key and not without it, all at step 10 | at least 10 | yes |
+| V2 | the farthest converged run is 3.1e-11 from its reference | 1e-8 | yes |
+| V3 | at the default linear tolerance 17 of 40 converge with the key, 7 without | reported | - |
+| V4 | the four controls, at both tolerances: equal bits | equal | yes |
+| D1 | the 56 digests of the first run, without the key | equal | yes |
+| E1 | `simple`, `simplec`, `piso`, `pimple`: an error that names the key | exact | yes |
+| B1 | the existing coupled tests and `baseline_hashes`, unedited, pass; now with `coupled_solids_start_f1275` | pass | yes |
+| Mutation | without the bound V1b is 0 of 24 | caught | yes |
+| **V1 as registered** | **18 of 24 `lid` and `shear` boxes converge** | all | **missed** |
+
+**The miss of V1.** All six are the `shear` boxes of 40 cells. Amendment 1 foresaw four. In the other two, at `nu` 1e4, the key does bring `res_p` from 0.15 and 0.20 to about 1e-8, but `res_u` never meets 1e-10 there either. The fluid stands still in all six, and `res_u` divides rounding by rounding.
+
+**What V3 says.** At the default linear tolerance the key helps where the solve is good enough: ten boxes more converge. 14 of the 24 `lid` and `drag` boxes still blow up (about 1e78 times the speed of the lid). That is the fault of F-1482, and it needs `solver.pressure_rel_tol` or the repair of F-1491.
+
+**Verdict: done, as an option,** by the decision rule of amendment 1. The default keeps every bit, so a closed box of one row still never converges unless the case sets `solver.residual_norm = "speed"`.
+
+**Not proven.** Turbulent flow, solids and three-dimensional boxes one cell deep were not run with the key. V2 was measured with `tolerance_u` 1e-10 only, not at the default of 1e-6. The runs were on Linux; Windows is left to the checks of the pull request.
+
+**Existing tests edited:** none. Hosted time: 1.4 of 2 job hours.
+
+Size (actual): done; 0; 0; 0; not measured
+
+## For the lead: roadmap entries
+
+Status of F-1487: done. No follow-up; whether `speed` becomes the default of `coupled` is a decision of the maintainer.
+
+> ADR 1615, 2026-12-27, done as an option: in a closed box one cell deep no face has a flux, so res_p of the coupled solver stayed near 0.1 to 1 and the run never converged. With solver.residual_norm = speed all 24 lid and drag boxes converge at step 10, at most 3.1e-11 from their solution; without it none does and no bit changes. Missed: 6 boxes at rest stay open by res_u. At the default linear tolerance 14 of 24 still blow up, which is F-1491. A default is a decision of the maintainer.

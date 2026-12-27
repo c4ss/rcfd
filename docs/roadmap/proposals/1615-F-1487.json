@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1615",
+  "item": "F-1487",
+  "base": "22f532716969c38748f24b0ae49ceea02a6a23e7",
+  "status": "done",
+  "note": "ADR 1615, 2026-12-27, done as an option: in a closed box one cell deep no face has a flux, so res_p of the coupled solver stayed near 0.1 to 1 and the run never converged. With solver.residual_norm = speed all 24 lid and drag boxes converge at step 10, at most 3.1e-11 from their solution; without it none does and no bit changes. Missed: 6 boxes at rest stay open by res_u. At the default linear tolerance 14 of 24 still blow up, which is F-1491. A default is a decision of the maintainer.",
+  "follow_ups": []
+}
