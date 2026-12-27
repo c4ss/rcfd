@@ -55,3 +55,21 @@ Known beforehand for O: `person_release_f1458.rs` of pull requests 1446 and 1463
 Committed mutation: a rise is no longer a finding; B1 must fail.
 
 Done if every row holds. Not covered: a builder under a new name, a name put together at run time, a shipped case without any `[mesh]` table, and case texts in the docs.
+
+## Addendum 1: results (2026-12-27)
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| B1 to B7 | exact | 8 tests: 7 pass; the one for a pull request on GitHub was skipped here and runs there | yes, but for that test |
+| O | none fails | all 14 merged with this branch without a conflict; no new use fails. 1446 and 1463 use the line in the list | yes |
+| T | at most 5 s | 0.2 s on this branch, at most 1.0 s on the fourteen (106 changed files) | yes |
+
+The other tests of the process report pass (66 with these, one skipped). The mutation fails B1, B4 and B5 and is committed as
+`scripts/test_process_report_f1533.mutation.patch`. Without its line in the list, `person_release_f1458.rs` would turn pull requests 1446 and 1463 red. An
+open pull request that is changed later is read again and may then fail. Run on Windows only; no Rust test ran, none is touched.
+
+Decision by the registered rule: **done**, when the pull request's own run has passed the skipped test. Size (agent), actual: done; 0; 0; 0; about 70000.
+
+For the lead: roadmap entries.
+
+> ADR 1638, 2026-12-27, done: section v of the process report names each new use of a shape builder in tests and of mesh.generator in shipped cases against the merge base, with a written list as the way out; none of the fourteen open pull requests fails by it.
