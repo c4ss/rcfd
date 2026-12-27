@@ -144,3 +144,12 @@ The maintainer approved the edit of `crates/rcfd-api/tests/errors_catalogue_adr0
 This replaces, in the gap proposed in addendum 1, the sentence on the two lines that wait:
 
 > F-1458, gap: Emptying the trash, overwriting unread changes and sending to a site are part 2. A client with a shell can go around the question. Runs of hours were not timed.
+
+## Amendment 5: the tests leave nothing running (2026-12-27)
+
+(Amendments 3 and 4 belong to part 2 and come with it.) No limit changes. The guard of `person_release_f1458.rs` stopped the runner only, and a runner that is stopped leaves its solver running. With a planted fault a long run could have outlived the test. The guard now cancels each run that has not ended, waits for it and then stops the runner, also after a failed check.
+
+* **B3:** the long case has 20 000 steps in place of 1 000 000.
+* **D1:** the Studio's long run has 40 000 steps in place of 10 000 000.
+
+At the 515 steps a second that the hosted Windows trial reached, they end by themselves after about 40 s and 80 s.

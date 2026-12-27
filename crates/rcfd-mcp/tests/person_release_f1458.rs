@@ -35,7 +35,8 @@ fn server(dir: &Path, client: &str) -> McpServer {
     McpServer::new(Service::new(cfg), Policy::default()).with_project(tools)
 }
 
-/// A project with a cavity of 30 quick iterations; its runner is stopped at the end.
+/// A project with a cavity of 30 quick iterations. At its end, also after a failed check, its runs and its runner are
+/// stopped: a program that stays holds its file, and the next build cannot replace it.
 struct Proj(PathBuf);
 
 impl Proj {
@@ -69,7 +70,16 @@ impl Proj {
 
 impl Drop for Proj {
     fn drop(&mut self) {
-        let _ = rcfd_runner::client::Client::new(&self.0, runner()).shutdown(Duration::from_secs(20));
+        let c = rcfd_runner::client::Client::new(&self.0, runner());
+        // `shutdown` alone leaves a solver running
+        let runs = c.list().unwrap_or_default();
+        let open: Vec<_> = runs.iter().filter(|r| !r.1.state.is_terminal()).collect();
+        open.iter().for_each(|r| drop(c.cancel(&r.0)));
+        let ended = open.iter().map(|r| c.wait(&r.0, Duration::from_secs(20)).map(drop));
+        let ended = ended.collect::<Result<(), String>>();
+        if let Err(e) = ended.and(c.shutdown(Duration::from_secs(20))) {
+            eprintln!("left running in {}: {e}", self.0.display());
+        }
     }
 }
 
@@ -184,7 +194,7 @@ fn b2_a_run_within_the_budget_starts_at_once() {
 fn b3_a_run_above_the_budget_starts_once_after_the_release() {
     let p = Proj::new("b3");
     p.budget(Some(1.0), None);
-    p.write("cases/long.toml", &cavity(48, 1_000_000));
+    p.write("cases/long.toml", &cavity(48, 20_000));
     let s = server(&p.0, "mcp");
     let before = std::fs::read(p.0.join("cases/long.toml")).unwrap();
     let go = || call(&s, "start_run", json!({"case": "cases/long.toml"}));
@@ -194,7 +204,7 @@ fn b3_a_run_above_the_budget_starts_once_after_the_release() {
     eprintln!("{text}");
     for part in [
         "2304 cells",
-        "at most 1000000 steps",
+        "at most 20000 steps",
         "from a trial of",
         "about",
         "the budget for one run is 1 s",
@@ -216,7 +226,7 @@ fn b3_a_run_above_the_budget_starts_once_after_the_release() {
     call(&s, "cancel_run", json!({"run": id}));
     wait(&s, &id);
     // a new case above the budget is not written either
-    let new = json!({"new_case": {"name": "made", "toml": cavity(48, 1_000_000)}});
+    let new = json!({"new_case": {"name": "made", "toml": cavity(48, 20_000)}});
     asked(&call(&s, "start_run", new));
     assert!(!p.0.join("cases/made.toml").exists());
     assert_eq!(
@@ -427,7 +437,7 @@ fn d1_the_day_is_one_for_all_clients() {
     let first = started(&call(&a, "start_run", json!({"case": CASE})));
     assert_eq!(wait(&a, &first)["state"], "finished");
     // the Studio's long run takes the whole day (it has no estimate, so it counts as one full run)
-    p.write("cases/long.toml", &cavity(48, 10_000_000));
+    p.write("cases/long.toml", &cavity(48, 40_000));
     let long = started(&call(&studio, "start_run", json!({"case": "cases/long.toml"})));
     let r = call(&b, "start_run", json!({"case": CASE}));
     let text = r["structuredContent"]["error"]["message"].as_str().unwrap_or_default();
