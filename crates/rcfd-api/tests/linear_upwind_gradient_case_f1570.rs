@@ -176,7 +176,8 @@ fn k8_the_warning_names_the_key() {
     assert!(found(&case(&f, &format!("{simplec}\n{WIDE}"), "", true)).is_none());
     assert!(found(&case(&f, &format!("{simplec}\nconvection = \"upwind\""), "", true)).is_none());
     let bricks = format!(
-        "[mesh]\ngenerator = \"{}\"\nn = 8\n[physics]\nnu = 0.01\n[solver]\n{simplec}\n",
+        "[mesh]\ngenerator = \"{}\"\nnx = 8\nny = 8\n[physics]\nnu = 0.01\n[boundaries.lid]\nvelocity = \"fixed\"\n\
+         velocity_value = [1.0, 0.0, 0.0]\n[boundaries.walls]\nvelocity = \"fixed\"\n[solver]\n{simplec}\n",
         "cavity_2d"
     );
     assert!(found(&bricks).is_none());
