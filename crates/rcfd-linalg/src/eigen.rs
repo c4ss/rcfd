@@ -19,6 +19,7 @@ use rcfd_core::cancel::point;
 use crate::sparse_chol::{
     nested_dissection_order_with_points, SparseLdlt, SparseOptions, SparseOrdering, SupernodalLdlt,
 };
+use std::cell::RefCell;
 use std::fmt;
 
 /// Cap on the number of Jacobi sweeps (ADR 0283 D1).
@@ -110,8 +111,8 @@ pub enum EigenError {
         /// (default `||A x - mu M x|| / ||A x||`).
         residuals: Vec<f64>,
     },
-    /// The relative residuals of the wanted pairs are at the rounding of the matrix products, and too large to be taken
-    /// for converged (ADR 1607 D3).
+    /// The relative residuals of the wanted pairs are above the tolerance at the rounding of the matrix products, and the
+    /// caller does not take them so ([`taking_at_floor`]), or they are too large for it (ADR 1607 D3).
     AtRoundingFloor {
         /// Iterations made.
         iterations: usize,
@@ -609,7 +610,8 @@ pub enum Shift {
 pub enum ResidualTest {
     /// `||A x - mu M x|| / ||A x||` (ADR 0283 D6). Its rounding floor is about `c eps ||A|| / mu`, which a slender model
     /// with a large `lambda_max / lambda_1` may not reach below the tolerance. At the iteration cap pairs whose residual is
-    /// not above the rounding of its own products are taken up to 100 times the tolerance (ADR 1607 D2).
+    /// not above the rounding of its own products are taken up to 100 times the tolerance where the caller says so
+    /// ([`taking_at_floor`], ADR 1607 D2).
     #[default]
     Relative,
     /// The normwise backward error `||A x - mu M x|| / ((||A||_inf + |mu| ||M||_inf) ||x||)` (ADR 0354 D1, D2): the pair
@@ -873,6 +875,37 @@ fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     y
 }
 
+/// A solve of [`lowest_eigenpairs`] whose pairs were taken at the rounding floor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AtFloor {
+    /// The largest relative residual of the wanted pairs.
+    pub residual: f64,
+    /// The tolerance asked, which it is above.
+    pub tolerance: f64,
+    /// Iterations made.
+    pub iterations: usize,
+}
+
+thread_local! {
+    /// The solves taken at the floor within the running [`taking_at_floor`] of this thread; `None` outside of one.
+    static TAKEN: RefCell<Option<Vec<AtFloor>>> = const { RefCell::new(None) };
+}
+
+/// Runs `work` with leave for [`lowest_eigenpairs`] on this thread to take pairs at the rounding floor (ADR 1607 D2), and
+/// returns each solve that did: the caller has to tell it. Without this no solve does, so none does so silently.
+pub fn taking_at_floor<T>(work: impl FnOnce() -> T) -> (T, Vec<AtFloor>) {
+    /// Puts back what was there, also when `work` unwinds as a cancelled request does.
+    struct Back(Option<Vec<AtFloor>>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            TAKEN.with(|t| *t.borrow_mut() = self.0.take());
+        }
+    }
+    let _back = Back(TAKEN.with(|t| t.borrow_mut().replace(Vec::new())));
+    let done = work();
+    (done, TAKEN.with(|t| t.borrow_mut().take()).unwrap_or_default())
+}
+
 /// Whether the residual of each pair `(mu, x)` is at most `(p + 2) eps (||A||_inf + |mu| ||M||_inf) ||x||`, `p` the most
 /// entries in a row: the rounding of its own products, which no further iteration reduces (ADR 1607 D1).
 fn at_rounding_floor(a: &CsrMatrix, m: &CsrMatrix, mu: &[f64], x: &[Vec<f64>], mx: &[Vec<f64>]) -> bool {
@@ -1020,7 +1053,14 @@ pub fn lowest_eigenpairs(
             && opts.residual_test == ResidualTest::Relative
             && at_rounding_floor(&a, m, &mu[..mp], &x[..mp], &mx[..mp])
         {
-            converged = last_res.iter().all(|&r| r <= FLOOR_ALLOWANCE * opts.tolerance);
+            let residual = last_res.iter().fold(0.0f64, |a, &b| a.max(b));
+            let taken = AtFloor {
+                residual,
+                tolerance: opts.tolerance,
+                iterations: it,
+            };
+            converged = residual <= FLOOR_ALLOWANCE * opts.tolerance
+                && TAKEN.with(|t| t.borrow_mut().as_mut().map(|l| l.push(taken)).is_some());
             if !converged {
                 return Err(EigenError::AtRoundingFloor {
                     iterations: it,

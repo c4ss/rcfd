@@ -12,8 +12,8 @@ runs every solid case file.
 
 The modes of a slender model may not reach the default `tolerance` with `residual_test` = `relative`, because the rounding of
 its large stiffnesses is in the residual. After the 200 iterations they are then taken as they are if nothing but rounding is
-left and the residual is at most 100 times the tolerance; the report shows `iterations` = 200 and the residuals. Above that the
-run ends with a message that names `residual_test = "backward"`, which measures the residual against the size of the matrices
+left and the residual is at most 100 times the tolerance, also a tolerance the case gives. The report then has a sentence under
+`warnings`, which `rcfd solid` prints too, with the residual reached and the tolerance asked. Above that the run ends with a message that names `residual_test = "backward"`, which measures the residual against the size of the matrices
 ([ADR 1607](adr/1607-f1481-registration-a-sound-beam-at-the-rounding-floor-of-the-eigensolver.md)).
 
 Values are SI numbers or unit strings (`"200 GPa"`, `"1 MPa"`, `"7850 kg/m^3"`) checked against the dimension of the key. Named

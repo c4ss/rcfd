@@ -55,3 +55,24 @@ Fewer iterations: such a run still makes all 200. The default residual test itse
 ## Sources
 
 ADR 0283, 0284, 0354, 1120, 1597, read in the repository. The rounding bound of a product is the standard one and was derived here; no outside source.
+
+## Amendment 1 (2026-12-27, after run 1, 52074383942, before run 2)
+
+No limit changes.
+
+**Read from run 1, the same on both systems.** K0: the base ends with the error, largest residual 2.7e-10. K1: with four modes, so that no pair is cut, it ends with the error too, 2.9e-10. K2: without an equal pair as well, 2.0e-10. The cut pair is not the cause, and the repair of D2 stands. In the test F was met (its message comes after the limit is asked), and N and X were met. That rounding is the cause is not shown yet: K3 stopped on a fault of the test.
+
+**Two faults of the checks.**
+
+- K3: the reduced matrices, symmetric but for rounding, were given to the dense solver, which refuses them. The solver itself takes the mean of the two triangles; the test now does so too.
+- S and W compared the base with itself. Both programs were built in one target folder, and cargo took the crates `rcfd-linalg` and `rcfd-fem` of the base for up to date. S of run 1 proves nothing, and W missed. Now each program has its own target folder, the job stops if the two are the same file, and S also compares what the program prints.
+
+**D4, a condition of the lead.** A result taken at the floor says so in words, with the residual reached and the tolerance asked, in the `warnings` of the report and on the command line; no other run gets a byte more. To hold this by construction, `lowest_eigenpairs` takes such pairs only within `taking_at_floor`, whose caller receives each solve that did. The solid case file is the only caller. Any other use of the library ends with the error of D3, which names the setting. A tolerance that the case gives is treated alike: taken only with the sentence.
+
+| Check | Limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- |
+| L the beam of F: one warning with the residual reached and the tolerance; with `backward` none; the solver called without `taking_at_floor` | as stated; the error of D3 | met | exact | code verification |
+| L with `tolerance = 5e-11`, and with 1e-12, whose hundredfold is under the floor | the sentence names 5e-11; the error names `residual_test = "backward"` | met | exact | code verification |
+| L on the command line: K0, K1, K2 and the three files of W by the program of the branch | exit 0, the sentence printed and in the report; on no case of S that ends without an error on the base | met | exact | code verification |
+
+- MU4 the sentence left out of the report: L.

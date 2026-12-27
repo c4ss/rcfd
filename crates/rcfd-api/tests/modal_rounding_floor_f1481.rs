@@ -5,9 +5,12 @@
 use rcfd_api::solid_case::{run, SolidCase, SolidOutcome, SolidSetup};
 use rcfd_fem::constraint::{prescribed_equations, reduce};
 use rcfd_fem::modal::{frequency, ModalResult};
-use rcfd_linalg::eigen::{generalized_eigen_dense, lowest_eigenpairs, EigenError, Shift, SubspaceOptions};
+use rcfd_linalg::eigen::{
+    generalized_eigen_dense, lowest_eigenpairs, taking_at_floor, EigenError, Shift, SubspaceOptions,
+};
 use rcfd_linalg::matrix::CsrMatrix;
 use rcfd_linalg::skyline::SkylineLdlt;
+use serde_json::Value;
 
 fn setup(length: f64, analysis: &str) -> SolidSetup {
     let text = format!(
@@ -19,14 +22,22 @@ fn setup(length: f64, analysis: &str) -> SolidSetup {
     SolidCase::parse_toml_in(&text, dir).unwrap().build().unwrap()
 }
 
-fn modal(length: f64, analysis: &str) -> Result<ModalResult, String> {
+/// The modes and the `warnings` of the report.
+fn told(length: f64, analysis: &str) -> Result<(ModalResult, Vec<String>), String> {
     match run(setup(length, analysis)) {
         Ok(r) => match r.outcome {
-            SolidOutcome::Modal(m) => Ok(m),
+            SolidOutcome::Modal(m) => {
+                let list = r.report["warnings"].as_array().into_iter().flatten();
+                Ok((m, list.filter_map(Value::as_str).map(String::from).collect()))
+            }
             _ => panic!("a static result"),
         },
         Err(d) => Err(d[0].message.clone()),
     }
+}
+
+fn modal(length: f64, analysis: &str) -> Result<ModalResult, String> {
+    told(length, analysis).map(|r| r.0)
 }
 
 fn largest(v: &[f64]) -> f64 {
@@ -103,7 +114,13 @@ fn iterate(k: &CsrMatrix, m: &CsrMatrix, start: &[Vec<f64>], wanted: usize) -> (
             x.iter_mut().chain(y.iter_mut()).for_each(|v| *v = mul(*v, (s, 0.0)));
         }
         let mb: Vec<Vec<Dd>> = xb.iter().map(|c| product(m, c)).collect();
-        let small = |right: &[Vec<Dd>]| -> Vec<f64> { (0..q * q).map(|e| dot(&xb[e / q], &right[e % q]).0).collect() };
+        // symmetric but for rounding: the mean of the two triangles, as the solver takes it
+        let small = |right: &[Vec<Dd>]| -> Vec<f64> {
+            let at = |i: usize, j: usize| dot(&xb[i], &right[j]).0;
+            (0..q * q)
+                .map(|e| 0.5 * (at(e / q, e % q) + at(e % q, e / q)))
+                .collect()
+        };
         let red = generalized_eigen_dense(&small(&y), &small(&mb), q).unwrap();
         x = red
             .vectors
@@ -131,8 +148,8 @@ fn iterate(k: &CsrMatrix, m: &CsrMatrix, start: &[Vec<f64>], wanted: usize) -> (
 /// F and K3.
 #[test]
 fn f_three_modes_at_the_default_settings() {
-    let got = modal(2.0, "modes = 3\n").unwrap_or_else(|e| panic!("F: {e}"));
-    let want = modal(2.0, "modes = 4\nresidual_test = \"backward\"\n").unwrap();
+    let (got, says) = told(2.0, "modes = 3\n").unwrap_or_else(|e| panic!("F: {e}"));
+    let (want, silent) = told(2.0, "modes = 4\nresidual_test = \"backward\"\n").unwrap();
     let d = apart(&got.frequencies, &want.frequencies);
     println!(
         "F: {:?} Hz, {} iterations, residuals {:?}",
@@ -140,6 +157,13 @@ fn f_three_modes_at_the_default_settings() {
     );
     println!("F: {:?} Hz with backward; largest difference {d:e}", want.frequencies);
     assert!(d <= 1e-8, "F");
+    println!("L: {says:?}; with backward {silent:?}");
+    let reached = format!("{:e}", largest(&got.residuals));
+    assert!(
+        says.len() == 1 && says[0].contains(&reached) && says[0].contains("1e-10"),
+        "L"
+    );
+    assert!(silent.is_empty(), "L: a converged run has a warning");
 
     // K3: the matrices of the modal analysis, one start for both
     let model = setup(2.0, "modes = 3\n").model;
@@ -158,7 +182,13 @@ fn f_three_modes_at_the_default_settings() {
         start: Some(start.clone()),
         ..SubspaceOptions::default()
     };
-    let own = lowest_eigenpairs(&k, &m, 3, &opts).unwrap();
+    let alone = lowest_eigenpairs(&k, &m, 3, &opts);
+    assert!(
+        matches!(alone, Err(EigenError::AtRoundingFloor { .. })),
+        "L: taken without a caller that tells it"
+    );
+    let (own, taken) = taking_at_floor(|| lowest_eigenpairs(&k, &m, 3, &opts).unwrap());
+    assert_eq!(taken.len(), 1, "L");
     let (values, residual, iterations) = iterate(&k, &m, &start, own.sturm.expected);
     println!(
         "K3: the solver: {} iterations, residuals {:?}",
@@ -177,6 +207,17 @@ fn f_three_modes_at_the_default_settings() {
         "K3: the solver is not at its floor"
     );
     assert!(d <= 1e-8, "F against K3");
+}
+
+/// L: a tolerance that the case gives is not loosened without the sentence.
+#[test]
+fn l_a_given_tolerance_is_named() {
+    let (m, says) = told(2.0, "modes = 3\ntolerance = 5e-11\n").unwrap();
+    println!("L: tolerance 5e-11: residuals {:?}, {says:?}", m.residuals);
+    assert!(says.len() == 1 && says[0].contains("5e-11"), "L");
+    let e = modal(2.0, "modes = 3\ntolerance = 1e-12\n").expect_err("L: 1e-12 is more than 100 times finer");
+    println!("L: tolerance 1e-12: {e}");
+    assert!(e.contains("residual_test = \"backward\""), "L");
 }
 
 /// N: a residual under the allowance that more iterations would reduce.
