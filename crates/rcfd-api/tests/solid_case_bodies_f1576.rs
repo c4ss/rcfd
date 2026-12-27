@@ -1,7 +1,8 @@
 //! F-1576 (ADR 1677): several bodies in the solid case file against closed forms. T1: two tied blocks from two Gmsh files;
-//! P1, P2, P3, N1: a ring pressed on a shaft, by interference and by heat; B1, B2: a bar against a stop across a gap, and
-//! the same with the bar made of two tied blocks; L1: the bits of the library; V1: the `.vtu` and the report; H1: bodies
-//! that nothing holds; X1: the refusals. Every value is printed.
+//! P1, P2, P3, N1: a ring pressed on a shaft, by interference and by heat; P4, N2: interference and heat together in two
+//! bars between walls; B1, B2: a bar against a stop across a gap, and the same with the bar made of two tied blocks; L1:
+//! the bits of the library; V1: the `.vtu` and the report; H1: bodies that nothing holds; X1: the refusals. Every value is
+//! printed.
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidOutcome, SolidRun};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
@@ -470,6 +471,74 @@ fn bar_against_the_stop(c: &mut Checks, name: &str, tied: bool) {
         let found = r.report["contacts"]["stop"]["force"][0].as_f64().unwrap();
         c.at_most(&format!("{name} force at {times}"), (found + push).abs() / force, 1e-8);
     }
+}
+
+/// Two bars between walls pressed together by an interference `d`, warmer than the reference by `t1` and `t2`: they take up
+/// `d + a1 t1 L1 + a2 t2 L2` (amendment 1 of ADR 1677).
+#[test]
+fn p4_n2_interference_and_heat_in_two_bars_between_walls() {
+    let mut c = Checks(Vec::new());
+    let dir = scratch("warm-bars");
+    let (length, expansion, d) = ([1.0, 0.5], [1.2e-5, 2.3e-5], 1.0e-4);
+    let sets = [
+        ("bar.xmin", 0),
+        ("bar.ymin", 1),
+        ("bar.ymax", 1),
+        ("bar.zmin", 2),
+        ("bar.zmax", 2),
+        ("stop.xmax", 0),
+        ("stop.ymin", 1),
+        ("stop.ymax", 1),
+        ("stop.zmin", 2),
+        ("stop.zmax", 2),
+    ];
+    let text = format!(
+        "[bodies.bar]\nlengths = [1.0, 0.1, 0.1]\ndivisions = [4, 3, 3]\n\n\
+         [bodies.stop]\norigin = [1.0, 0.0, 0.0]\nlengths = [0.5, 0.1, 0.1]\ndivisions = [2, 3, 3]\n\n\
+         {}{}{}[contacts.stop]\nsurfaces = [\"bar.xmax\", \"stop.xmin\"]\ninterference = {d:?}\n\n\
+         [contact_solver]\ntolerance = 1.0e-13\n\n[temperature]\nreference = 300.0\nfile = \"t.csv\"\n",
+        material("bar.all", E[0], 0.0, expansion[0]),
+        material("stop.all", E[1], 0.0, expansion[1]),
+        held(&sets)
+    );
+    let give = (length[0] / E[0] + length[1] / E[1]) / AREA;
+    for (i, warmer) in [[50.0, -20.0], [40.0, 40.0], [-20.0, -20.0]].into_iter().enumerate() {
+        let mesh = SolidCase::parse_toml_in(&text, &dir).unwrap().mesh_with_sets().unwrap();
+        let mut csv = String::from("node,temperature\n");
+        // the bodies share no node: at x = 1 each has its own
+        let stop = mesh.element_set("stop.all").unwrap();
+        let in_stop: std::collections::BTreeSet<usize> =
+            stop.iter().flat_map(|&e| mesh.element_nodes(e)).copied().collect();
+        for n in 0..mesh.nodes().len() {
+            let t = 300.0 + warmer[usize::from(in_stop.contains(&n))];
+            writeln!(csv, "{n},{t:?}").unwrap();
+        }
+        std::fs::write(dir.join("t.csv"), csv).unwrap();
+        let r = run(&dir, &text);
+        let free = expansion[0] * warmer[0] * length[0];
+        let overlap = d + free + expansion[1] * warmer[1] * length[1];
+        let force = overlap.max(0.0) / give;
+        let found = r.report["contacts"]["stop"]["normal_force"].as_f64().unwrap();
+        let nodes = mesh.surface_set_nodes("bar.xmax").unwrap();
+        let end = free - force * length[0] / (E[0] * AREA);
+        let u = displacement(&r);
+        let off = worst(nodes.iter().map(|&n| (u[3 * n] - end).abs() / overlap.abs()));
+        c.at_most(&format!("P4 displacement, case {i}"), off, 1e-6);
+        if overlap > 0.0 {
+            c.at_most(&format!("P4 force, case {i}"), (found - force).abs() / force, 1e-6);
+        } else {
+            c.holds("P4 no force", found == 0.0, &format!("{found:e}"));
+            let vtu = std::fs::read_to_string(dir.join("result.vtu")).unwrap();
+            let gap = array(&vtu, "contact_gap");
+            let off = worst(nodes.iter().map(|&n| (gap[n] + overlap).abs() / overlap.abs()));
+            c.at_most("P4 gap", off, 1e-6);
+        }
+        if i == 0 {
+            let away = (found - d / give).abs() / force;
+            c.holds("N2", away > 0.1, &format!("{away:.3e} from no heat (limit > 0.1)"));
+        }
+    }
+    c.finish();
 }
 
 #[test]
