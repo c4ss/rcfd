@@ -405,7 +405,7 @@ test('a project folder given on the command line opens at start', async () => {
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('RCFD_STUDIO_')) env[k] = v;
   const app = await electron.launch({
     executablePath: executable,
-    ...launchArgs([quick]),
+    ...launchArgs(['--pages', quick]),
     env: {
       ...env,
       RCFD_STUDIO_MCP: mcp!,
