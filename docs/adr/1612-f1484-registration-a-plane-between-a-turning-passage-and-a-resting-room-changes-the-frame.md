@@ -263,3 +263,33 @@ Follow-up: a passage with a hub that ends and a control at rest, then P1 and P2.
 ## Addendum 5 (2026-12-27): where the edge is cut
 
 The job `plan` of pull request 1472 was red: the change of the last line of `mesh_in_place` took away the context of an existing patch, `refine_built_mesh_f1099.mutation.patch`. `built.rs` and `build_mesh` are again as on main, and the cut is the last step inside `mesh_transform::apply`. By reading, not by a run: that function has two callers, `build_mesh` (generated and file meshes, also refined ones) and `mesh_in_place` (the coarse mesh in the place of a built file), and both called the cut directly after it before, so the order is the same. In `mesh_in_place` the recipe is built first, but it holds the mesh section and `nu` alone, so nothing is cut there and the edge is cut once.
+
+## Amendment 5 (2026-12-27): `simple` runs away in E1; the control, written before its run
+
+In the checks of pull request 1472 (Windows, tests shard 3) E1, E4 and E5 on the coarser mesh hold with `simplec`. With `simple` E1 ends at 1e95 after 1000 iterations; E4 with `simple` was not reached.
+
+**By reading.**
+
+- The cut faces are a periodic pair for the pressure equation: one coefficient for both sides (`coupled_gamma`), implicit, the same under `simple` and `simplec`. The added velocity is a constant per face and does not depend on the algorithm. Nothing in the code of the plane asks which algorithm runs.
+- The relaxation does not follow the algorithm either: `solver.alpha_u` is 0.9 and `solver.alpha_p` is 1.0 unless the case sets them, and the schema itself says "SIMPLE: ~0.3, SIMPLEC: 1.0". Amendment 4 only changed the word `simplec` to `simple`, so `simple` ran with the pressure relaxation of `simplec`. `simple` without relaxation of the pressure is known to run away.
+
+So the suspicion is the set-up and not the plane. That is not shown until the same flow without a plane has been run.
+
+**The control**, coarser mesh, `simple`, at most 4000 iterations, ended when `diverged()` says so:
+
+| Flow | Set-ups |
+|---|---|
+| E1 | wholly in the turning frame; with the plane |
+| E4 | wholly in the room's frame; wholly in the turning frame; a cut pair whose frame stands still; with the plane |
+
+each with the relaxation 0.9 and 1.0 (as run) and 0.7 and 0.3 (the value of the schema for the pressure). The flow of X1 with `simple` is run without and with the plane at 0.9 and 1.0.
+
+**Reading.**
+
+| Found | Said |
+|---|---|
+| without a plane it runs away too at 0.9 and 1.0, and at 0.7 and 0.3 the plane holds the limits of the fast tests | not the plane; the set-up of amendment 4 was wrong |
+| only the set-ups with a pair run away, at either relaxation | the pair, or the change of frame if the pair at rest holds: cause to be found, else `simple` is refused by name |
+| anything else | stated as found, no decision |
+
+No limit is changed. The test is not changed before the lead has read the result.
