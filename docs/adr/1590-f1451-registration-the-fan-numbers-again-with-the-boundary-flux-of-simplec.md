@@ -250,3 +250,22 @@ Fan and room exchange profile and pressure in every step of the passage. No case
 - Row 7, `Y40`, runs after row 5. Row 8 is unchanged.
 - Passage and room in one mesh is an item of its own, F-1483, registered in ADR 1611 on its own branch.
 - So A1 can no longer be met in full, and this item ends as partial at most.
+
+## Addendum 4 (2026-12-27): row 5, the pair of F-1394 on the meshes A and B
+
+Hosted run 52048589632, 4.6 job hours, about 15.1 of the 25 in all. "Change" is key on against key off.
+
+| Run | Static rise without the key | With the key | Change | Total rise, torque | Backflow, with the key | Largest residual | By the rule |
+|---|---|---|---|---|---|---|---|
+| `A/U` | 15.80 Pa | 15.47 Pa | -0.33 Pa (0.326) | -1.3 %; -0.3 % | 0 | 4e-11 | at rest, **changed**, by the total rise |
+| `A/T` | 25.61 Pa | 25.60 Pa | -0.01 Pa | 0; 0 | 0 | 1e-5 | still in the rise, residual above 1e-7; not changed |
+| `B/U` | 16.92 Pa | 16.77 Pa | -0.15 Pa | -0.7 %; -0.1 % | 3.5 % | 2e-11 | at rest, **not changed** |
+| `B/T`, from the jet at the hub | 16.3 Pa, swinging | 16.49 Pa, 16.16 to 16.79 | ranges overlap | | 10.9 % | 3e-3 | **swings**, not changed |
+| `B/T*`, from the filled duct | 23.0 Pa, swinging | 22.97 Pa, 22.70 to 23.20 | ranges overlap | | 0 | 2e-3 | **swings**, not changed |
+
+- **T4 stands**: with the key too the start decides on the middle mesh, 16.5 against 23.0 Pa, 6.5 Pa apart. Neither value is a result, since both runs swing.
+- **T6 stands**: with `tvd_minmod` the steady run on B swings, from both starts.
+- **T5 stays open**: it needs `K/U`. The step from A to B is 1.3 Pa with the key and was 1.1 Pa.
+- **`A/U` changed although no air flows back.** So the sentence at the end of addendum 2, that the rise moved only where 12 % or more flows back, does not hold for the total rise. The key also acts on the seams of the passage; and the default of `component_diagonal` changed on main between the two runs, which did nothing in `C/none` but was not tested on this mesh. Which of the two moved `A/U` was not separated.
+- **Expectation**: right for `A/T`, `B/T*` and, against 60 to 40, wrong for `B/T`, which keeps the jet; wrong for `A/U` (no change expected) and `B/U` (up expected).
+- `B/T` and `B/T*` were cut by their clocks at 10508 and 10231 iterations, more than 4000 after the start.

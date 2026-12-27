@@ -10,13 +10,12 @@ design from.
 > still with residuals of 1e-11.
 >
 > * **Wrong:** 18.7 Pa, the small fan blowing into a room.
-> * **Not known, most in doubt, because air flows back through the outlet:** the short duct on the mesh of 138 000 cells
->   (16.9 Pa), the jet along the hub and so how much the start decides, the points of the default fan near stall.
-> * **Not known, no air flowing back:** the filled duct (15.8, 22.2 and 25.6 Pa) and the default fan (54.2 Pa total,
+> * **Not known, most in doubt, because air flows back through the outlet:** the points of the default fan near stall.
+> * **Not known, no air flowing back:** the short duct on the mesh of 460 000 cells (22.2 Pa) and the default fan (54.2 Pa total,
 >   13.6 Pa static).
 > * **Repeated with the key and taken back:** the wall jet (15.3 Pa) and "3.5 Pa lower than the free jet". They are not known.
-> * **Repeated with the key and changed by less than 0.3 Pa:** the short duct (15.6 and 15.9 Pa) and the outlet 80 mm behind the frame
->   (18.2 Pa). The table is [below](#the-numbers-repeated-with-the-key).
+> * **Repeated with the key and changed by less than 0.3 Pa:** the short duct (15.6, 15.9, 16.9 and 25.6 Pa; 15.8 Pa changed by 0.33 Pa)
+>   and the outlet 80 mm behind the frame (18.2 Pa). The table is [below](#the-numbers-repeated-with-the-key).
 > * **Not known for another reason:** the static rise of the fan that stands free
 >   ([below](#the-fan-that-stands-free-has-no-static-rise-to-quote-yet)).
 >
@@ -43,6 +42,10 @@ less than 0.33 Pa counts as none.
 | short duct, 43 000 cells | 15.60 Pa | 15.66 Pa, the same from two starts | stands |
 | short duct, 122 000 cells | 15.88 Pa | 16.10 Pa | stands |
 | outlet 80 mm behind the frame | 18.16 Pa | 17.90 Pa | stands, and so does "the place of the outlet moves the result" |
+| short duct, 41 000 cells of the second family | 15.80 Pa | 15.47 Pa; total rise 1.3 percent lower | changed a little |
+| the same with `tvd_minmod` | 25.61 Pa | 25.60 Pa | stands |
+| short duct, 138 000 cells | 16.92 Pa | 16.77 Pa | stands |
+| the same with `tvd_minmod`, from the jet and from the filled duct | 16.3 and 23.0 Pa, both swinging | 16.5 and 23.0 Pa, both swinging | "the start decides" stands; neither is a result |
 | jet along a large plate | 15.3 Pa | 14.4 Pa against almost the same pressure; then the steady room lost this jet | **not known**, and so is "3.5 Pa lower than the free jet" |
 | fan in a plate, free jet | 18.7 Pa, wrong | the exchange with the room was not repeated, because the same method did not settle for the free fan | **not known** |
 | fan that stands free, fan and room in exchange | 21 Pa, taken back | no common flow after five exchanges | **not known** |
