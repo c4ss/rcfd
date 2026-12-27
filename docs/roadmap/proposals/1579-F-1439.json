@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1579",
+  "item": "F-1439",
+  "base": "4c1ec2f0abcf4a8f502f8d6b7fc1299888f96246",
+  "status": "partial",
+  "note": "ADR 1579, 2026-12-27, partial: the static rise of the small 120 mm fan that stands free is not known, between about 10 and 21 Pa; \"about 21 Pa, up to 4 Pa lower\" is taken back. Given the jet of the 21 Pa flow (no backflow), the room loses its suction at the hub, and against that pressure the passage has 33 percent backflow and about 10 Pa (with the key, two starts, residuals 7e-4). Mean pressure of the jet in 22 s: -1.50 Pa, standard error 0.53 against 0.33, not enough. The 18.7 Pa of ADR 1435 was the fault of simplec without solver.simplec_boundary_compensation: 21.4 Pa at the same pressure with simple from two starts. No validation, no default changed.",
+  "gap": "No static rise of the free-standing fan can be quoted. Passage and room do not agree on one flow: without backflow the room gives a pressure that causes 33 percent backflow (about 10 Pa), with 12 percent backflow one that causes none (21 Pa). The exchange with solver.simplec_boundary_compensation = true was not made. The mean in time has a standard error of 0.53 Pa against 0.33.",
+  "follow_ups": [
+    {
+      "title": "Bring the free-standing fan and its room to one common flow, with the key",
+      "deps": [
+        "F-1439",
+        "F-1438"
+      ],
+      "key": "free-fan-exchange-with-key",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The passage of the small 120 mm fan and the steady free-standing room of ADR 1548 exchange profile and pressure in rounds, both with solver.simplec_boundary_compensation = true, from two starts: the flow without backflow (21 Pa) and the flow with 33 percent backflow (about 10 Pa). It is said whether both starts reach rest at one common flow, at two, or swing. At rest means the limits E1 and E3 of ADR 1435 and residuals of at most 1e-7 or, where they stand still higher, the same rise with a second solver (simple). The static rise is then given with the pressure at the hub, or it is said that none exists in a steady computation. The page on fan flow gets the result in place of 'not known'. No validation: no measured data of this fan exist."
+    }
+  ]
+}

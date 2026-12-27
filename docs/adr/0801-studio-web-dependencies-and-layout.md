@@ -3774,3 +3774,10 @@ journalled as `studio` and does not show on the line. Rust: `c5f_client_switch_n
   ("three columns (runs, field, Claude Code)"), the primary button example "Send" and the reference chip "in chat"
   were left as they are, since they describe more than the panel. `.impeccable/design.json` and the panel's surface
   brief `.impeccable/surfaces/web-src-renderer-claude-claudepanel-tsx.md` were not edited.
+
+## Addendum 25: the wait of "events reach a subscriber" in service-security.spec.ts (2026-12-26)
+
+The test sends one event of session `s1` and one of `s2` to two subscribers: one of all sessions, one of `s2` only. It waited until
+the first subscriber had both events and then read both lists. Each subscriber gets its events in a call of its own, so the second
+list could still be empty at that moment. The wait (line 201) now also asks for one event in the second list. The assertion after it
+and the limit of 10 s are unchanged. The maintainer approved the edit of this existing test on 2026-12-26.

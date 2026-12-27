@@ -54,7 +54,7 @@ if (process.argv.includes('--report-only')) {
   }
   inventory = readEngine(bins);
   writeFileSync(inventoryPath, inventoryText(inventory));
-  console.log(`wrote ${path.relative(process.cwd(), inventoryPath)} from ${rcfd}: ${JSON.stringify(inventory.counts)}`);
+  console.log(`wrote ${path.relative(process.cwd(), inventoryPath)} from ${rcfd}: ${inventory.capabilities.length} capabilities`);
 }
 
 writeFileSync(reportPath, inventoryReport(inventory));

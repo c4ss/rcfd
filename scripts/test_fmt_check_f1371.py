@@ -15,6 +15,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fmt_check as fc  # noqa: E402
+import run_root  # noqa: E402
 
 WINDOWS_LIMIT = 32767
 GOOD, BAD = "fn f() {}\n", "fn f( ) { }\n"
@@ -29,7 +30,7 @@ def rustfmt_runs():
 class RealRustfmt(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="f1371_")
-        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.addCleanup(run_root.remove_tree, self.root)
         self.put("Cargo.toml", '[workspace.package]\nedition = "2021"\n')
         self.lines = []
 

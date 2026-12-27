@@ -132,3 +132,17 @@
   flex: 1 1 280px;
   overflow-wrap: anywhere;
 }
+/* F-1456: the runs whose values are not at the end that their case asked for. */
+.sc-worth {
+  flex: none;
+  max-height: 25%;
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  overflow: auto;
+  list-style: none;
+  border-top: var(--line-rule);
+  font-size: var(--type-label-size);
+  /* whole pixels, as the clock */
+  height: calc-size(auto, round(up, size, 1px));
+  box-sizing: border-box;
+}

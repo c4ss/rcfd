@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test resistance_outlet_f1446 q5_the_duct_with_the_key_meets_the_operating_point
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index a0877318a..3110927bc 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -4569,9 +4569,6 @@ impl Simulation {
+                 };
+                 if let Some(cm) = &mut self.components {
+                     s.face_jump = cm.face_jump(&self.geom, &s.phi);
+-                    if s.simplec_boundary_compensation {
+-                        s.lagged_outlet_pressure = cm.lagged_outlets(&self.geom);
+-                    }
+                     for (patch, pk) in cm.network_pressures(&self.geom, &s.phi) {
+                         let _ = s.p.set_bc(&self.geom, &patch, Box::new(FixedValue::scalar(pk)));
+                     }

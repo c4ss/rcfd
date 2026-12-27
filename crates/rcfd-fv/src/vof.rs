@@ -557,6 +557,10 @@ pub struct VofSettings {
     /// Make every symmetry and slip-wall face fixed-flux in the pressure equation whatever its normal (ADR 1194, F-127,
     /// `pressure::pressure_bc_with`); `false` (the default) keeps the axis-aligned classification of `pressure_bc`.
     pub oblique_symmetry_flux: bool,
+    /// Take the flow beyond a symmetry plane as its mirror image where the solver otherwise stops at the plane (ADR 1538, F-1414):
+    /// the height-function columns go on in the mirrored cells, and the transposed viscous stress gets the share of the plane.
+    /// `false` by default.
+    pub symmetry_mirror: bool,
     /// Per-component pressure coupling `rAU_k = V/a_kk` (ADR 1196, F-127): the pressure equation's face coefficient
     /// `sum_k n_k^2 interp(V/a_kk)`, `HbyA_k = H_k/a_kk` and the cell correction with `rAU_k`; it subsumes
     /// `component_diagonal`. `false` (the default) keeps the component-averaged diagonal.
@@ -640,6 +644,7 @@ impl VofSettings {
             height_function: true,
             height_function_csf_fallback: true,
             oblique_symmetry_flux: false,
+            symmetry_mirror: false,
             per_component_rau: false,
             plane_tensor_rau: false,
             inlet_force_one_sided: false,
@@ -724,10 +729,52 @@ impl HfGrid {
         Some(self.cell[q[0] + self.n[0] * (q[1] + self.n[1] * q[2])])
     }
 
+    /// The faces of every cell on a symmetry plane, as `[axis][lower, upper side]` (ADR 1538).
+    fn planes(&self, geom: &FvGeometry, u: &VectorField) -> Vec<[[bool; 2]; 3]> {
+        let mut out = vec![[[false; 2]; 3]; self.cell.len()];
+        for (pi, patch) in geom.mesh.patches().iter().enumerate() {
+            if u.bc(pi).type_name() != "symmetry" {
+                continue;
+            }
+            for f in patch.faces().filter(|&f| !geom.empty[f]) {
+                let n = geom.normal(f);
+                for d in (0..3).filter(|&d| n[d].abs() > 0.5) {
+                    out[geom.mesh.owner()[f]][d][usize::from(n[d] > 0.0)] = true;
+                }
+            }
+        }
+        out
+    }
+
+    /// [`HfGrid::at`], where a position beyond a face of `planes` is that of its mirror image (ADR 1538).
+    fn at_mirrored(&self, mut q: [isize; 3], planes: Option<&[[[bool; 2]; 3]]>) -> Option<usize> {
+        if let Some(planes) = planes {
+            let n = self.n.map(|x| x as isize);
+            for d in 0..3 {
+                if (0..n[d]).contains(&q[d]) {
+                    continue;
+                }
+                let edge = self.at([0, 1, 2].map(|k| q[k].clamp(0, n[k] - 1)))?;
+                let upper = q[d] >= n[d];
+                if planes[edge][d][usize::from(upper)] {
+                    q[d] = if upper { 2 * n[d] - 1 - q[d] } else { -1 - q[d] };
+                }
+            }
+        }
+        self.at(q)
+    }
+
     /// Height-function curvature `-div(grad alpha / |grad alpha|)` of cell `c` from the first direction (in order of decreasing
     /// `|grad alpha|` component) and half-length K = 3, 4, 5 whose 3 (2-D) or 3 x 3 (3-D) columns all bracket the interface;
     /// `None` if none does.
-    fn column_curvature(&self, a: &[f64], c: usize, grad: Vec3, axes: &[usize]) -> Option<f64> {
+    fn column_curvature(
+        &self,
+        a: &[f64],
+        c: usize,
+        grad: Vec3,
+        axes: &[usize],
+        planes: Option<&[[[bool; 2]; 3]]>,
+    ) -> Option<f64> {
         const PURE: f64 = 1e-3;
         let mut dirs = axes.to_vec();
         dirs.sort_by(|&p, &q| grad[q].abs().total_cmp(&grad[p].abs()));
@@ -755,7 +802,9 @@ impl HfGrid {
                         for m in -k..=k {
                             let mut p = q;
                             p[d] += m;
-                            let Some(cell) = self.at(p) else { continue 'k };
+                            let Some(cell) = self.at_mirrored(p, planes) else {
+                                continue 'k;
+                            };
                             if m == -k {
                                 first = a[cell];
                             }
@@ -1757,10 +1806,11 @@ impl VofSolver {
         let bv: Vec<f64> = (0..mesh.n_boundary_faces()).map(|i| a[own[g.n_internal + i]]).collect();
         let grad = green_gauss(g, a, &bv, 0);
         let axes: Vec<usize> = (0..3).filter(|&d| grid.n[d] > 1).collect();
+        let planes = self.settings.symmetry_mirror.then(|| grid.planes(g, &self.u));
         let mut val: Vec<Option<f64>> = (0..n)
             .map(|c| {
                 if active[c] {
-                    grid.column_curvature(a, c, grad[c], &axes)
+                    grid.column_curvature(a, c, grad[c], &axes, planes.as_deref())
                 } else {
                     None
                 }
@@ -2054,7 +2104,13 @@ impl VofSolver {
             let src = self.reconstruct(&q_pred, recon);
             let transposed = s
                 .full_viscous_stress
-                .then(|| crate::pimple::transposed_stress_source(&g, &self.u, &mu_f));
+                .then(|| crate::pimple::transposed_stress_source(&g, &self.u, &mu_f))
+                .map(|mut t| {
+                    if s.symmetry_mirror {
+                        add_plane_transposed_stress(&g, &self.u, &mu_f, &mut t);
+                    }
+                    t
+                });
 
             // ADR 1542: `(rho - rho_old) V/dt + div rho_phi = rhobar div phi`, what the momentum equation holds beyond its mass
             let imbalance = (s.cavitation_momentum_balance && s.cavitation.is_some()).then(|| {
@@ -2353,6 +2409,35 @@ impl VofSolver {
     pub fn boundary_p_rgh(&self) -> Vec<f64> {
         let pbc = pressure_bc_with(&self.geom, &self.u, &self.p_rgh, self.settings.oblique_symmetry_flux);
         boundary_values_pbc(&self.geom, &pbc, &self.p_rgh.values)
+    }
+}
+
+/// Add the share of the symmetry planes to the transposed viscous stress per unit volume, `mu |S| (n . grad(u . n)) n / V` (ADR
+/// 1538): `u . n` is zero on the plane, so of its gradient only the normal part is left there. The gradient is the cell's, which
+/// on the mirrored domain is what the interpolation to the face gives.
+fn add_plane_transposed_stress(geom: &FvGeometry, u: &VectorField, mu_f: &[f64], out: &mut [Vec3]) {
+    let mesh = &geom.mesh;
+    let planes: Vec<usize> = (0..mesh.patches().len())
+        .filter(|&pi| u.bc(pi).type_name() == "symmetry")
+        .flat_map(|pi| mesh.patches()[pi].faces())
+        .filter(|&f| !geom.empty[f])
+        .collect();
+    if planes.is_empty() {
+        return;
+    }
+    let ub = u.boundary_values(geom);
+    let grads: Vec<Vec<Vec3>> = (0..3)
+        .map(|j| {
+            let cells: Vec<f64> = u.values.iter().map(|v| v[j]).collect();
+            let bv: Vec<f64> = ub.iter().map(|v| v[j]).collect();
+            green_gauss(geom, &cells, &bv, 0)
+        })
+        .collect();
+    for f in planes {
+        let (c, n) = (mesh.owner()[f], geom.normal(f));
+        let dn_un: f64 = (0..3).map(|j| n[j] * vec3::dot(grads[j][c], n)).sum();
+        let share = mu_f[f] * mesh.face_area(f) * dn_un / mesh.cell_volumes()[c];
+        vec3::axpy(&mut out[c], share, n);
     }
 }
 

@@ -1103,7 +1103,7 @@ def docker_command(io_dir, image, inner, copy_out, cpus, memory):
         steps.append("tar -cf /io/out.tar %s" % os.path.basename(LINUX_EXAMPLES))
     if os.name != "nt" and hasattr(os, "getuid"):
         steps.append("chown -R %d:%d /io" % (os.getuid(), os.getgid()))
-    cmd = ["docker", "run", "--rm", "--init", "--cpuset-cpus", cpus, "--memory", memory,
+    cmd = ["docker", "run", "--rm", "--init", "--label", "rcfd.run=" + os.environ.get("RCFD_RUN_ID", ""), "--cpuset-cpus", cpus, "--memory", memory,
            "-e", "CARGO_TARGET_DIR=/target", "-e", "RCFD_EXAMPLES_IMAGE=" + image, "-v", "%s:/io" % io_dir]
     for vol, mount in DOCKER_VOLUMES:
         cmd += ["-v", "%s:%s" % (vol, mount)]
@@ -1198,6 +1198,9 @@ def main(argv=None):
             print("PROBLEM:", p)
         print("check: %d problem(s)" % len(problems))
         return 1 if problems else 0
+    if a.docker and not os.environ.get("RCFD_RUN_DOCKER"):  # first in a run root: its end removes the container (ADR 1602)
+        import run_root
+        return run_root.run([sys.executable, os.path.abspath(__file__), *sys.argv[1:]], lane="examples", with_docker=True)
     if a.docker:
         if a.root or (a.tree and a.tree != "linux") or a.summarise_only:
             sys.exit("--docker builds the Linux tree; --root, another --tree and --summarise-only do not apply")

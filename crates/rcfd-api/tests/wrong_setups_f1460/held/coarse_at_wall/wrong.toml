@@ -1,0 +1,59 @@
+title = "turbulent channel at friction Reynolds number 395 with k-omega SST"
+
+[mesh]
+generator = "box_2d"
+nx = 4
+ny = 14
+lx = 1.0
+ly = 2.0
+periodic_x = true
+
+[physics]
+nu = 0.002531645569620253
+body_force = [1.0, 0.0, 0.0]
+
+[initial]
+velocity = [17.0, 0.0, 0.0]
+
+[boundaries.ymin]
+velocity = "fixed"
+
+[boundaries.ymax]
+velocity = "fixed"
+
+[solver]
+algorithm = "simplec"
+convection = "upwind"
+alpha_u = 0.9
+max_iterations = 9000
+tolerance_u = 1e-12
+tolerance_p = 1e-12
+
+[turbulence]
+model = "k_omega_sst"
+k_initial = 1.0
+omega_initial = 39.5
+
+[reports.yplus_lower]
+type = "y_plus"
+patch = "ymin"
+statistic = "average"
+
+[reports.yplus_upper]
+type = "y_plus"
+patch = "ymax"
+statistic = "max"
+
+[reports.u_mean]
+type = "volume_average"
+field = "ux"
+
+[convergence.yplus_settled]
+monitor = "yplus_lower"
+type = "window_range"
+window = 20
+tolerance = 1e-9
+relative = true
+
+[output]
+directory = "results"

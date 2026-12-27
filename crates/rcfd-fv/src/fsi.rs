@@ -16,7 +16,7 @@
 
 use crate::ale::{move_mesh_cut, set_follow_conditions};
 use crate::pimple::{PimpleSolver, StepInfo};
-use crate::sixdof::{patch_force_moment_with, Body, Integrator, WallLoad};
+use crate::sixdof::{patch_force_moment_offset, Body, Integrator, WallLoad};
 use rcfd_core::vec3::{self, Vec3};
 
 /// Relaxation of the sub-iteration.
@@ -348,7 +348,16 @@ pub fn strong_step_motion(
             wall_dpdn: dpdn,
             wall_stress: flow.settings.wall_stress,
         };
-        patch_force_moment_with(&flow.geom, &flow.u, &flow.p, &load, &coupling.force_patches, about)
+        let offset = flow.settings.wall_cell_offset;
+        patch_force_moment_offset(
+            &flow.geom,
+            &flow.u,
+            &flow.p,
+            &load,
+            &coupling.force_patches,
+            about,
+            offset,
+        )
     };
     let start = (prescribed && !wall_dpdn.is_empty()).then_some(wall_dpdn.as_slice());
     let (mut f, mut m) = load(flow, about, start)?;

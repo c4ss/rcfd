@@ -171,3 +171,30 @@ None from this ADR.
 > F-1305: done.
 
 > Note: ADR 1416, 2026-12-23, done: a cancel of solid_run before its first write leaves the folder byte for byte as before and stops within 1 s (18 cases of up to 500 000 elements, 144 cancels spread over the time to the first write: the longest stop 0.48 s). The matrix factorisations look for the cancel themselves, so the exception the acceptance allows is not used. The output folder and the mass properties file are now written after the solve. Replies and files of uncancelled runs have the bytes of the base (59 cases each through rcfd-mcp and rcfd solid), 510 unedited tests pass, baseline_hashes among them, and looking costs at most 0.4 % of the time.
+
+## Addendum 2: why C2 failed now and then (2026-12-26)
+
+`c2_a_cancel_ends_a_small_solid_run_and_leaves_the_folder` failed with 23 of 24 in two hosted runs (51712464900 and 51750068102)
+of pull requests that do not touch this code. In both it was `reduction`, the last of the eight places, with every retake used up.
+
+**The test was at fault, not the program.** When a call answers before its cancel could stop it, the same place is tried again with
+the new time to the first write. "Checks" defines that time as the time until `out_dir` appears; the function `cuts` took the time
+of the answer. The last cancel goes out at 15/16 of the time used. `reduction` writes a large part file: 14 to 19 % of its call lies
+between the first write and the answer (10 calls, hosted Windows). So 15/16 of the time of the answer is still after the first
+write, every retake comes too late, and the call answers with complete files, as D1 says it must. It begins when the call gets
+faster after the first measurement, for example because a neighbouring test has ended.
+
+**The change**, on the maintainer's answer of 2026-12-26 (item 103), as the lead passed it on: `cuts` looks for `out_dir` while it
+waits, sends the cancel when the folder appears or the place is reached, and takes the time of the folder for the retake. If the
+folder is not there when the cancel goes out, the time of the answer is used as before. The eight places, the three retakes, the
+limits and the 24 of 24 are the same.
+
+| Before this change was made, hosted Windows (run 51763883051) | Old test | New test |
+|---|---|---|
+| `reduction`, first time set 10 % too long, 5 repeats | 4 missed | 0 missed |
+| the other two cases, the same, 10 repeats | 0 missed | 0 missed |
+| the whole of C2 under a changing load, 20 repeats | 1 missed | 0 missed |
+| planted faults, one run each: Z1, Z3, a write begun before the part file's text, one begun before the reduction | 4 of 4 caught | 4 of 4 caught |
+
+**Not proven.** The test still measures time; 0 of 20 does not show that it can never miss. Z2 was not run with the new test, and
+neither was C1, which uses `cuts` too and stays out of the suite.
