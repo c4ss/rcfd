@@ -920,6 +920,12 @@ impl ProjectTools {
         self
     }
 
+    /// Only read the project (`rcfd-mcp --read-only`, ADR 1681 R1).
+    pub fn with_read_only(mut self, read_only: bool) -> Self {
+        self.ws = self.ws.with_read_only(read_only);
+        self
+    }
+
     /// Canonical project root.
     pub fn root(&self) -> &Path {
         self.ws.root()

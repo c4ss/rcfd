@@ -183,6 +183,8 @@ test('M8: the mesh, and then a run on it, in the same window with the camera as 
   const w = await listed();
   expect(w.mesh?.run).toBe(run);
   expect(w.draw!['body']).toMatchObject({ run, edges: 104 });
+  // the time comes with the run
+  await expect(page.locator('.sc-clock')).toHaveAttribute('data-run', run);
   await page.screenshot({ path: test.info().outputPath('run.png') });
   expect(await frame().getAttribute('data-view')).toBe(view);
   expect(studio.app.windows().filter((p) => p.url().includes('#/window/'))).toHaveLength(1);
@@ -190,4 +192,11 @@ test('M8: the mesh, and then a run on it, in the same window with the camera as 
   let end: Record<string, unknown> = {};
   for (let i = 0; i < 10 && end['terminal'] !== true; i++) end = await client.ok('wait_run', { run, timeout_s: 60 });
   expect(['finished', 'converged']).toContain(end['state']);
+
+  // a window that keeps the mesh has no time, though the one beside it has
+  await client.ok('open_window', { window: 'still', scene: { version: 1, mesh: MESH, follow: false, objects: { body: { show: 'surface' } } } });
+  const still = await until(() => studio.app.windows().find((p) => p.url().endsWith('#/window/still')) ?? null, 15_000, 'the page of the second window');
+  await expect(still.locator('.sc-frame')).toHaveAttribute('data-shown', 'body:patch:104', { timeout: LIMIT_MS });
+  await expect(page.locator('.sc-clock')).toBeVisible();
+  await expect(still.locator('.sc-clock')).toHaveCount(0);
 });

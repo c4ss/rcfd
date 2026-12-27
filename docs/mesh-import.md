@@ -272,8 +272,9 @@ say("--end", "done")
 
 What a script gives is not trusted: names, sizes and paths are checked, and nothing is written outside `.rcfd/making` and
 `.rcfd/scenes` ([ADR 1681](adr/1681-f1596-registration-a-window-shows-a-mesh-and-its-making.md)). The pictures in
-`.rcfd/scenes` are made when the windows are listed, also by a server started with `--read-only`; the oldest
-of no window are removed.
+`.rcfd/scenes` are made by a server that may write, after each of its writing calls and when it lists the windows; the
+oldest of no window are removed. A server started with `--read-only`, as the Studio's own is, shows what is there and says
+when a picture is missing.
 
 ## Where to go next
 

@@ -378,7 +378,8 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
       ))}
       <RunMarks win={shown.win} states={project?.sceneWindows?.states} />
       <TakenBack stage={stage} send={send} />
-      <ClockBar shown={shown.stage} stage={stage} project={project} hand={clock} />
+      {/* a window of a mesh has no time until it shows a run: the clock would be another window's */}
+      {(shown.win?.mesh === undefined || shown.win.mesh.showing === 'run') && <ClockBar shown={shown.stage} stage={stage} project={project} hand={clock} />}
       {coloured.length + patched.length > 0 && (
         <div className="sc-legends">
           {patched.map(({ n, o }) => (

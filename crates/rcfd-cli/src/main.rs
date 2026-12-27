@@ -141,9 +141,11 @@ COMMANDS:
     post derive <store dir> --kind iso|streamlines|slice|cut_surface --out <file.glb> [--field f] [--level v]
         [--colour-by f] [--rake x0,y0,z0,x1,y1,z1,n | --seeds <json>] [--direction forward|backward|both]
         [--max-steps n] [--max-length l] [--min-speed s] [--step-fraction f] [--axis x|y|z --at v [--keep below|above]]
-        [--vectors] [--snapshot i | --step s | --time t]
+        [--vectors] [--whole] [--edges] [--patch <patch>] [--snapshot i | --step s | --time t]
                                a derived picture of a stored field (runs/<id>/fields) as a GLB in metres, the file of the
                                project tool derive_picture (ADR 0738); prints its reply as JSON
+                               also --kind edges: the sides of the faces, of one --patch when given; a slice takes
+                               --whole (whole cells) and --edges (their sides)
     serve [--addr <host:port>] [--root <dir>] [--stdio] [--cosim <case>] [--ui] [--journal-dir <dir>]
         [--allow-unauthenticated-remote]
                                start the solver service (JSON-RPC 2.0, newline-delimited); it has no authentication,

@@ -1,4 +1,4 @@
-//! ADR 1681 (F-1596), checks M1 to M7, M10 and M14 to M16, and the engine's half of M8: a window that shows a mesh, its
+//! ADR 1681 (F-1596), checks M1 to M7, M10 and M14 to M18, and the engine's half of M8: a window that shows a mesh, its
 //! making and then a run on it, through the `rcfd-mcp` and `rcfd` binaries. The numbers of the box of 4 x 3 x 2 cells are
 //! counted by hand in the registration; those of the recorded Gmsh files (`data/gmsh_box_f1596`) are counted here from
 //! their text.
@@ -729,6 +729,90 @@ fn regions() -> Vec<(String, usize)> {
         }
     }
     all
+}
+
+/// Every folder and file of `.rcfd/scenes` with the time it was changed.
+fn scenes(p: &Proj) -> Vec<(PathBuf, std::time::SystemTime)> {
+    let mut out = Vec::new();
+    let mut at = vec![p.dir.join(".rcfd/scenes")];
+    while let Some(d) = at.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            if e.path().is_dir() {
+                at.push(e.path());
+            }
+            out.push((e.path(), e.metadata().unwrap().modified().unwrap()));
+        }
+    }
+    out.sort();
+    out
+}
+
+fn listed(c: &mut Mcp, name: &str) -> Value {
+    let l = ok(&c.call("list_windows", json!({})));
+    let w = l["windows"].as_array().unwrap().iter().find(|w| w["name"] == name);
+    w.unwrap().clone()
+}
+
+#[test]
+fn m17_a_read_only_server_makes_no_picture_and_says_so() {
+    let mut p = proj("m17");
+    p.open("a", on("meshes/hand.rcfdmesh", both()));
+    // the files of two meshes, not made for the window
+    for (name, nx) in [("one", 4), ("two", 5)] {
+        let params = json!({"nx": nx, "ny": 3, "nz": 2, "lx": 0.4, "ly": 0.3, "lz": 0.2});
+        let r = p.c.call(
+            "build_mesh",
+            json!({"name": name, "family": "box_3d", "params": params}),
+        );
+        ok(&r);
+    }
+    assert!(scenes(&p).is_empty(), "no window shows these");
+    let file = |n: &str| p.dir.join(format!("meshes/{n}.rcfdmesh"));
+    let (one, two, hand) = (file("one"), file("two"), file("hand"));
+    for (from, faces) in [(&one, 52), (&two, 62)] {
+        std::fs::copy(from, &hand).unwrap();
+        let before = (p.files(true), scenes(&p));
+        let w = listed(&mut p._studio, "a");
+        let w2 = listed(&mut p._studio, "a");
+        for w in [&w, &w2] {
+            assert_eq!(w["mesh"]["showing"], "waiting", "{w}");
+            assert_eq!(w["draw"], json!({}), "{w}");
+            assert!(says(w).contains("this server only reads the project"), "{w}");
+        }
+        assert_eq!((p.files(true), scenes(&p)), before, "a read writes nothing");
+        // any write of the other server makes it
+        ok(&p.c.call(
+            "change_scene",
+            json!({"window": "a", "place": if faces == 52 { "top-left" } else { "top-right" }}),
+        ));
+        let w = listed(&mut p._studio, "a");
+        assert_eq!(w["mesh"]["showing"], "mesh", "{w}");
+        assert_eq!(w["draw"]["body"]["triangles"], 2 * faces, "{w}");
+        assert!(!says(&w).contains("only reads"), "{w}");
+    }
+    // a build for the window: the reader shows it with no call between
+    p.open("b", on("meshes/box.rcfdmesh", surface()));
+    ok(&p.build("box"));
+    let w = listed(&mut p._studio, "b");
+    assert_eq!(w["mesh"]["showing"], "mesh", "{w}");
+    // more pictures than are kept: the reader removes none
+    for i in 0..12 {
+        std::fs::create_dir_all(p.dir.join(format!(".rcfd/scenes/{i:016x}"))).unwrap();
+    }
+    let before = scenes(&p);
+    listed(&mut p._studio, "a");
+    assert_eq!(scenes(&p), before);
+}
+
+#[test]
+fn m18_a_chart_and_a_mesh_are_not_in_one_scene() {
+    let mut p = proj("m18");
+    let before = p.files(true);
+    let scene = json!({"version": 1, "mesh": "cases/box.toml", "chart": {"of": "progress", "run": "r-none"}});
+    let r = p.c.call("open_window", json!({"window": "a", "scene": scene}));
+    let e = r.to_string();
+    assert!(e.contains("scene.mesh"), "{e}");
+    assert_eq!(p.files(true), before);
 }
 
 #[test]

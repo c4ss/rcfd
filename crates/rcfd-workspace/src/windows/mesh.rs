@@ -45,6 +45,8 @@ pub(super) struct Target {
     file: Option<String>,
     /// `None` when the file is not there yet.
     mesh: Option<Arc<Drawn>>,
+    /// Its store is there to draw from; always, but for a server that only reads (ADR 1681 R1).
+    drawn: bool,
 }
 
 fn stamp(p: &Path) -> Stamp {
@@ -118,6 +120,7 @@ impl Workspace {
             rel,
             case,
             mesh: None,
+            drawn: false,
         };
         if !case && !path.exists() {
             let name = t.rel.trim_start_matches("meshes/");
@@ -130,7 +133,7 @@ impl Workspace {
             Ok(d) => making::scene_dir(self.root(), &d.hash).join(STORE_FILE).is_file(),
             Err(_) => true,
         };
-        let same = |k: &Kept| k.files.iter().all(|(p, s)| stamp(p) == *s) && there(k);
+        let same = |k: &Kept| k.files.iter().all(|(p, s)| stamp(p) == *s) && (self.read_only || there(k));
         let kept = match kept.filter(|k| same(k)) {
             Some(k) => k,
             None => {
@@ -141,6 +144,7 @@ impl Workspace {
         };
         t.file.clone_from(&kept.file);
         t.mesh = Some(kept.got.clone()?);
+        t.drawn = there(&kept);
         Ok(t)
     }
 
@@ -175,7 +179,10 @@ impl Workspace {
             };
             // also where the cells could not be counted before
             self.within_limit(&t.rel, Some(mesh.n_cells() as u64)).map_err(said)?;
-            let hash = making::mesh_scene(self.root(), &mesh).map_err(said)?;
+            let hash = match self.read_only {
+                true => making::scene_hash(&mesh),
+                false => making::mesh_scene(self.root(), &mesh).map_err(said)?,
+            };
             let of_file = (!t.case).then(|| rcfd_runner::mesh::mesh_hash(path)).flatten();
             Ok(Arc::new(Drawn { mesh, hash, of_file }))
         })();
@@ -438,16 +445,23 @@ impl Workspace {
             started.zip(written).is_none_or(|(s, w)| s > w.as_secs_f64())
         };
         let there = target.as_ref().ok().and_then(|t| t.mesh.clone());
+        let undrawn = there.is_some() && target.as_ref().is_ok_and(|t| !t.drawn);
         if shown.is_none() {
             let hash = made
                 .as_ref()
-                .filter(|m| there.is_none() || newer(m))
+                .filter(|m| there.is_none() || undrawn || newer(m))
                 .and_then(|m| m["stages"]["surface"]["picture"].as_str());
             if let Some(draw) = hash.and_then(|h| self.on_surface(h, &objects, &mut says)) {
                 shown = Some(("surface", draw));
             }
         }
-        if let (None, Some(d)) = (&shown, &there) {
+        if shown.as_ref().is_none_or(|s| s.0 == "surface") && undrawn {
+            let of = target.as_ref().map(|t| t.rel.as_str()).unwrap_or_default();
+            says.push(format!(
+                "the picture of {of} is not made yet, and this server only reads the project: list_windows or open_window of a server that may write makes it"
+            ));
+        }
+        if let (None, Some(d), false) = (&shown, &there, undrawn) {
             let mut draw = Map::new();
             for (n, v) in &objects {
                 let mut i = Issues::new();
@@ -661,8 +675,25 @@ impl Workspace {
         Ok(b)
     }
 
+    /// Make what the open windows of meshes draw from (ADR 1681 R2): cheap when it is there. What cannot be made is said by
+    /// `list_windows`.
+    pub fn draw_windows(&self) {
+        let files = self.window_files().unwrap_or_default();
+        let shown: BTreeMap<String, Map<String, Value>> = open_ones(&files)
+            .into_iter()
+            .filter(|(_, o)| o["scene"].get("mesh").is_some())
+            .map(|(n, o)| (n.to_string(), self.as_shown(&n, &o)))
+            .collect();
+        if !shown.is_empty() {
+            self.tidy_scenes(&shown);
+        }
+    }
+
     /// Take old stores away, but not those that the windows in `shown` draw from.
     pub(super) fn tidy_scenes(&self, shown: &BTreeMap<String, Map<String, Value>>) {
+        if self.read_only {
+            return;
+        }
         let used: Vec<String> = shown
             .values()
             .flat_map(|o| o["draw"].as_object().into_iter().flat_map(|d| d.values()))

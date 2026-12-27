@@ -334,9 +334,14 @@ pub(crate) fn unit_of(m: &str) -> &'static str {
     }
 }
 
+/// The name of the folder of `mesh` in [`SCENES`].
+pub(crate) fn scene_hash(mesh: &Mesh) -> String {
+    format!("{:016x}", mesh.content_hash())
+}
+
 /// The store of `mesh` with one snapshot, its cells' measures as fields (ADR 1681 D1): its hash.
 pub(crate) fn mesh_scene(root: &Path, mesh: &Mesh) -> Result<String, RpcError> {
-    let hash = format!("{:016x}", mesh.content_hash());
+    let hash = scene_hash(mesh);
     scene(root, &hash, STORE_FILE, |dir| {
         let mut w = Writer::create(dir, mesh, WriteOptions::default()).map_err(|e| e.to_string())?;
         let mut s = w.snapshot(0, 0.0).map_err(|e| e.to_string())?;
@@ -589,6 +594,9 @@ impl Workspace {
             }
         }
         write(self.root(), mesh, &now)?;
+        if o.get("end").is_some_and(|e| e == "done") {
+            self.draw_windows();
+        }
         Ok(Value::Object(now))
     }
 
