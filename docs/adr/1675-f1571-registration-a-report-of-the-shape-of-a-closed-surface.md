@@ -164,3 +164,45 @@ Selected hosted runs of the tests of part one at 96efaf02b: 52147706059 (Linux),
 Q and the planted fault are in the list of the check of pull request 1534. The Linux run also had the 8 tests of `cli.rs`, all passed.
 
 **Deviation: V2 takes 441 s** on the Linux runner, all other tests of the file 36 s together. Rule 7 asks for `#[ignore]` above about two minutes, with a fast test of the same path. The cause has not been measured. A likely one: from near the centre of a sphere every facet is about equally far, so the search for the nearest one cannot leave any out. If so, the command is slow for round solid parts and not only this test.
+
+## Amendment 5, 2026-12-27, before any code of it and any run of it: a faster search for the nearest facet
+
+A follow-up of addendum 1, whose V2 took 441 s, on branch `shape-report-round`. The definitions of D1 to D14 and all limits stay.
+
+### The cause, by reading and counting
+
+V2 is two spheres of 20 480 facets each. By the rule of D3 they get 153 600 and 20 480 surface points. At each point `ball` (D5) starts with the centre half way to the opposite wall, which in a sphere is close to its centre, and asks for the nearest facet about ten times. `BoxTree::nearest` leaves a branch out only if its box is farther than the best facet so far. Seen from there all facets are equally far to about 0.02 percent, while the box of a tilted facet or group reaches inwards by up to its own size, some percent. So hardly any branch can be left out.
+
+A model of the same tree and the same loop, in a script on ten points per row, counted the facets measured per query ("other" is a point away from the middle of its facet, as most of the 153 600 are):
+
+| Sphere, facets | Point | Queries per point | Facets per query, today | with the fix below |
+| --- | --- | --- | --- | --- |
+| 1 280 | middle; other | 7.2; 9.4 | 1 020; 576 | 323; 110 |
+| 5 120 | middle; other | 8.6; 10.3 | 3 611; 2 112 | 669; 251 |
+| 20 480 | middle; other | 9.4; 11.5 | 12 382; 7 264 | 1 317; 455 |
+
+Today the count grows by 3.4 to 3.5 for four times the facets, nearly in proportion; with the fix by 1.8 to 2, like the square root. For a round bar of 1 248, 4 800 and 18 816 facets it is 81, 236, 508 today and 35, 84, 139 with the fix.
+
+For V2 that makes 153 600 x 11.5 x 7 264 + 20 480 x 9.4 x 12 382 = 1.5e10 facets measured, 29 ns each if they take all of the 441 s, a plausible price. A thickness ray, one per point, meets only the boxes along a line. The balls moved uphill, at most 96 of them, ask at least 260 times each, 1 to 2 percent of the queries by that lowest count. **So the nearest search in `ball` is the slow part. This is a calculation, unproven until a run shows it.** V1 has twice the facets of one sphere and took 5 s because its balls lie between two walls, away from the centre.
+
+### D15, the fix
+
+The trees that exist: `box_tree.rs` (this item's); `tri_tree.rs` (F-1527, not on main yet) has boxes only, so the same weakness, and takes the lowest number among equal distances, which would move results here; `sliding_overlap.rs` searches nothing, and `octree.rs` is a mesh. So `BoxTree` stays and gets one more bound; no new tree.
+
+Each node also keeps the mean direction u of its facets by area, and the least and greatest x.u of their corners. No point of the node is nearer to p than the distance from p.u to that range. Around a sphere it falls short by the square of the group's angle, where the box falls short by the angle itself. The range is widened by what rounding can move a computed nearest point: 1e-9 of the part's size, as the boxes are, and for a thin facet of length l and height h by l (l/h)^2 1e-13.
+
+**The result is the same, ties included.** The order of the walk stays that of the boxes. A node is left out in addition only if this bound is not below the best distance so far. An item there could not have replaced the best, because only a strictly smaller distance does. So the best goes through the same values and ends at the same facet.
+
+### Checks
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| V23 | the search with the new bound against the old one, which is kept in the test only: on the two spheres of V2, a round bar, and a plate whose facets tie, turned and not turned; from the centres that D5 visits and from points inside and outside; with and without a limit | the same facet, the bits of the distance and of the point | the lead's task; D15 | equal | exact | unchanged result |
+| V24 | facets measured per query on a sphere of 5 120 and of 20 480 facets, both searches | the new count grows by less than 3, and is at most a quarter of the old at 20 480 | the lead's task ("so that the growth is visible"); the count above | 2; a ninth | 1.5; 2.3 | cost |
+| V25 | V2 unedited, on hosted runners with Windows and Linux; the time per facet of a report of a sphere at both sizes is printed | 120 s for V2; the time per facet is a record | rule 7 | 35 to 60 s | 2 | cost |
+
+V1 to V12 keep their limits, unedited. **Planted fault, a second patch**: a node is left out already when the new bound is above half of the best distance. V23 must fail.
+
+### How the numbers become readable
+
+`gate_test.py --skip-pattern <regex>` runs each test with its output shown and writes the matching lines of passing tests into the last column of `times.tsv`, which is in the artifact. `gate.yml` has no input for it. After 1534 is in main: a branch made for the run only, never merged, whose `gate.yml` passes `--skip-pattern "^(V|C|S|J|T|B|F|L|N|X)[0-9]"`, and one selected run on it for each system with the tests of F-1571 and F-1575. V11 prints no number; its test is not edited here.
