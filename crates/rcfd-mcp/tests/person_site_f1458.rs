@@ -8,8 +8,10 @@ use common::*;
 use rcfd_workspace::person::{self, Budget};
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::time::Duration;
 
-/// Shuts down the runners this test made (the project's and the site mirror's), also when it fails.
+/// Stops the runs and the runners this test made (the project's and the site mirror's), also when it fails: `shutdown`
+/// alone leaves a solver running, and a program that stays holds its file for the next build.
 struct Cleanup(Vec<PathBuf>);
 
 impl Drop for Cleanup {
@@ -19,15 +21,17 @@ impl Drop for Cleanup {
         if let Ok(rd) = std::fs::read_dir(self.0[1].join("projects")) {
             dirs.extend(rd.flatten().map(|e| e.path()));
         }
+        let limit = Duration::from_secs(20);
         for d in dirs {
-            let out = std::fs::File::create(self.0[0].join("shutdown.txt")).unwrap();
-            let _ = std::process::Command::new(&runner)
-                .args(["shutdown", "--quiet", "--project"])
-                .arg(&d)
-                .stdin(std::process::Stdio::null())
-                .stdout(out.try_clone().unwrap())
-                .stderr(out)
-                .status();
+            let c = rcfd_runner::client::Client::new(&d, runner.clone());
+            let runs = c.list().unwrap_or_default();
+            let open: Vec<_> = runs.iter().filter(|r| !r.1.state.is_terminal()).collect();
+            open.iter().for_each(|r| drop(c.cancel(&r.0)));
+            let ended = open.iter().map(|r| c.wait(&r.0, limit).map(drop));
+            let ended = ended.collect::<Result<(), String>>();
+            if let Err(e) = ended.and(c.shutdown(limit)) {
+                eprintln!("left running in {}: {e}", d.display());
+            }
         }
     }
 }

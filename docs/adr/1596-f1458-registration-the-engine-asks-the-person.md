@@ -217,3 +217,7 @@ Hosted runs on `ubuntu-24.04`: 51973638522 at 5e0c6bded and, after amendment 4, 
 ### For the lead: roadmap entries
 
 > F-1458, note: ADR 1596, 2026-12-26, done: a client's run above the project's budget, the emptying of the trash, the overwriting of a change of the person that it has not read and a run on a site are numbered requests that only `rcfd project release` in a terminal lets through, once. start_run gives cells, steps, time and disk; eight cases ran in 0.57 to 1.00 times the estimated time (limit 0.5 to 2). 17 ways to start a run, 12 to overwrite and those to delete or send did nothing. A client with a shell can go around it; a change by another program to a file that neither the journal nor the client knew is not recognised.
+
+## Amendment 6: the test of G5 leaves nothing running (2026-12-27)
+
+(Amendment 5 and addendum 4 belong to part 1.) No limit and no case changes. The guard of `person_site_f1458.rs` now cancels each run that has not ended, in the project and on the site's mirror, waits for it and then stops the runners, as amendment 5 does for part 1. It has not run in this form yet.
