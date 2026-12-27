@@ -87,3 +87,15 @@ A real turbulence model, solids and open boundaries on one row of cells; a run t
 ## Cost
 
 About 1.5 of 4 job hours, in two runs: P, then the decision. My own bound; the lead gave none.
+
+## Amendment 1 (2026-12-27, before any code and any run)
+
+**Turbulence.** The lead has answered: the fixed eddy viscosities of G5 and the check of the refusal (row T) are enough for "one with turbulence", since `coupled` refuses every turbulence model. G5 has `H` 0.2 m.
+
+**The question for the maintainer falls away.** Amendment 4 of ADR 1608 changed the tests of F-1482, which are new and not merged, so that they state what has to hold with and without this repair: a box settles to its solution without the warning, or does not settle and gives exactly one. F-1485 edits none of them, and R2 has no expected failure.
+
+**The start of the hold is silent.** The registration kept the warning `mass_balance_unsolved` at the start of the hold. By the property above a run that settles must not give it. So the hold is only recorded in the solver, and the one warning of this kind is that of D3, at the end of a run that has not settled; it says from which iteration the solver held the mass balance, if it did. A run that the divergence guard ends has the guard's error.
+
+**The first run (row P)** is on ubuntu-24.04, on the code of commit `c9aa5a998`. For C3 and the boxes of ADR 1608 it prints what D3 looks at. For the 41 new cases it prints only whether the run and its reference settle, so that D3 cannot be fitted to them. A largest change of the velocity is that of any component, as the solver records it.
+
+No limit is changed.
