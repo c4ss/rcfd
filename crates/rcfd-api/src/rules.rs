@@ -611,6 +611,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(
         crate::sponge_opts::turning_matched(case)
             .into_iter()
+            .chain(crate::sponge_opts::turning_matched_walls(case))
             .map(turning_sponge_rule),
     );
     mt.extend(crate::bc_cat::strong_vents(case).into_iter().map(strong_vent_rule));

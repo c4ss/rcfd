@@ -25,7 +25,7 @@ use crate::sliding_periodic::{
 use crate::smoothing::{smooth_displacement, smooth_displacement_rounded, PatchClass, SmoothingMethod};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
-use rcfd_mesh::motion::{mat_vec, patch_points, rotation_matrix, EdgeCut};
+use rcfd_mesh::motion::{face_pyramids, mat_vec, patch_points, rotation_matrix, worst_cell, EdgeCut};
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, Periodicity};
@@ -1153,6 +1153,23 @@ impl MeshTechnique for SlidingJoin {
     }
 }
 
+/// A mesh whose walls have motions of their own ends its run when a pyramid of a cell is down to this share of its first size
+/// (F-1554, ADR 1662): above 0, where the cell turns over, and low enough for an even squeeze to a hundredth.
+pub const WORST_CELL_LIMIT: f64 = 0.01;
+
+/// The worst cell of a stretched mesh (F-1554, ADR 1662).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorstCell {
+    /// Its number.
+    pub cell: usize,
+    /// Its smallest pyramid over a face, as a share of the same one in the first mesh.
+    pub ratio: f64,
+    /// Its centre.
+    pub position: Vec3,
+    /// The moving patch nearest to it.
+    pub wall: String,
+}
+
 /// The rigid and smoothed dynamic mesh as a mesh technique (F-063, F-290; ADR 0033 D4, D5): the initial mesh mapped by the
 /// pose, or its moving patches mapped and the rest smoothed, the following and resting walls' conditions, the force on the
 /// force patches with the wall pressure of F-358 and the face viscosity of the solver when one is set (F-1260).
@@ -1188,6 +1205,12 @@ pub struct MovingMesh {
     pending_dpdn: Option<Vec<f64>>,
     /// The smoothing does not depend on the numbering (ADR 1353 D5).
     independent: bool,
+    /// Moving patches that another map than the pose moves, with that map (F-1554, ADR 1662).
+    pub own: Vec<(Vec<String>, RigidMap)>,
+    /// The worst cell of the last points, once [`MovingMesh::watch_cells`] is called.
+    pub worst: Option<WorstCell>,
+    /// The pyramids of the initial mesh when its cells are watched.
+    first: Option<Vec<[f64; 2]>>,
 }
 
 impl MovingMesh {
@@ -1224,7 +1247,61 @@ impl MovingMesh {
             wall_dpdn: Vec::new(),
             pending_dpdn: None,
             independent: false,
+            own: Vec::new(),
+            worst: None,
+            first: None,
         }
+    }
+
+    /// Measure the worst cell of every mesh to come, and refuse a mesh in which it is down to [`WORST_CELL_LIMIT`].
+    pub fn watch_cells(&mut self) {
+        self.first = Some(face_pyramids(&self.mesh0, self.mesh0.points()));
+    }
+
+    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`].
+    pub fn watched_points(&mut self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
+        let points = self.points(map)?;
+        let Some(first) = &self.first else {
+            return Ok(points);
+        };
+        let mesh = &self.mesh0;
+        let (cell, ratio) = worst_cell(mesh, first, &face_pyramids(mesh, &points));
+        let mean = |ids: &[usize]| {
+            let sum = ids.iter().fold(vec3::ZERO, |s, &q| vec3::add(s, points[q]));
+            vec3::scale(sum, 1.0 / ids.len() as f64)
+        };
+        let corners: Vec<usize> = mesh
+            .cell_faces(cell)
+            .iter()
+            .flat_map(|&f| mesh.face_points(f))
+            .copied()
+            .collect();
+        let position = mean(&corners);
+        let mut wall = (f64::INFINITY, "");
+        for p in mesh.patches().iter().filter(|p| self.moving.contains(&p.name)) {
+            for f in p.faces() {
+                let far = vec3::norm(vec3::sub(mean(mesh.face_points(f)), position));
+                if far < wall.0 {
+                    wall = (far, &p.name);
+                }
+            }
+        }
+        let wall = wall.1.to_string();
+        if ratio <= WORST_CELL_LIMIT {
+            let [x, y, z] = position;
+            return Err(format!(
+                "cell {cell} at ({x:.4e}, {y:.4e}, {z:.4e}), next to the moving wall '{wall}', is down to {ratio:.3e} of its first \
+                 size (the limit is {WORST_CELL_LIMIT}). The run ends here, before the cell turns over, and keeps the mesh of the \
+                 step before. Let the walls move less far, or start from a mesh with more room between them"
+            ));
+        }
+        self.worst = Some(WorstCell {
+            cell,
+            ratio,
+            position,
+            wall,
+        });
+        Ok(points)
     }
 
     /// Smooth by [`smooth_displacement_rounded`], so that the points do not depend on how the mesh is numbered (F-1268, ADR
@@ -1242,6 +1319,8 @@ impl MovingMesh {
         } else {
             let mut presc = vec![vec3::ZERO; p0.len()];
             for n in &self.moving {
+                // F-1554, ADR 1662: a wall with a motion of its own
+                let map = self.own.iter().find(|(p, _)| p.contains(n)).map_or(map, |(_, m)| m);
                 for q in patch_points(&self.mesh0, n).unwrap_or_default() {
                     presc[q] = vec3::sub(map.map_point(p0[q]), p0[q]);
                 }
@@ -1287,7 +1366,7 @@ impl MovingMesh {
 
 impl MeshTechnique for MovingMesh {
     fn step_data(&mut self, s: &mut PimpleSolver, pose: &Pose, dt: f64) -> Result<StepData, String> {
-        let points = self.points(&pose.map)?;
+        let points = self.watched_points(&pose.map)?;
         let (st, walls) = self.moved(&s.geom, &mut s.u, points, dt, s.settings.edge_cut)?;
         // ADR 0269 D2: kept for the force of the next step
         self.pending_dpdn = Some(walls.clone());
