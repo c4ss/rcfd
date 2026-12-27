@@ -80,3 +80,11 @@ Pseudo-time, variable density, `alpha_u` below 0.9, and values of `alpha_p` betw
 ## Open questions for the maintainer
 
 See the addendum on the existing test, if one pins the rule list.
+
+## Addendum 1 (2026-12-27): an existing test pins the list; stopped before the push
+
+Found by reading, before any run: `e2_no_error_level_false_positives_and_warnings_are_only_sv103` in `rules_w19c.rs` evaluates every complete case text in the test sources and allows only the warnings SV103 and SV101. Four of these files hold lid cavities with `simple` at `alpha_p` 1: `w35b_steady_guard`, `w36b_limiter`, `w37a_velocity_correction`, `heat_exchanger`. They are the runaway cases of ADR 0077 and ADR 0105, so SV319 is right there and the test would fail.
+
+The change it needs lets SV319 stand in those four files and nowhere else. It is written as a patch for the maintainer and is not applied (sha256 41f9254b65adbbbf72ee4ca6b01b1ba06b033e58f6047a7c265b7246dcb0f73e). Two ways around it were not taken: a hint in place of a warning, since no healthy case asks for it, and a rule that needs a built simulation, since that would only hide the finding from this test and from `rcfd validate`.
+
+**Open question for the maintainer:** may this one test allow SV319 in those four files? Recommended: yes. Nothing is pushed and no check has run until then.
