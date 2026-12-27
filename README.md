@@ -45,7 +45,7 @@ Each milestone tracks the roadmap items needed to set up, run and trust a named 
 | Turbulent backward-facing step (Driver & Seegmiller) | 88% | Not met |
 | Structure & vibration of a fan rotor | 85% | Not met *(not yet validated against measured blades)* |
 | Turbulent flat plate skin friction (NASA TMR) | 83% | Not met |
-| Assistant-driven fan design (FAN-01) | 74% | Not met *(steady MRF stalls / under-predicts pressure rise)* |
+| Assistant-driven fan design (FAN-01) | 77% | Not met *(steady MRF stalls / under-predicts pressure rise)* |
 
 ![NACA 0012 lift curve comparing rcfd Spalart-Allmaras and k-omega SST runs against Ladson 1988 wind-tunnel data and NASA CFL3D](docs/images/naca0012-lift-validation.svg)
 
