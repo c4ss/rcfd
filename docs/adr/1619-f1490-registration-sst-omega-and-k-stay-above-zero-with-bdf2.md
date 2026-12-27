@@ -109,6 +109,8 @@ The eight rows, all with the bounded production; the number is the largest omega
 | sector, `piso`, x 2 | 3.3e5 | 0.39 | 3.3e5 | 0.39 | 0.39 |
 | sector, `piso`, x 4 | 1.6e5 | 0.65 | 7.6e22 | 0.65 | 0.65 |
 
+**These rows are not blind evidence for the repair.** The rule that chose it was changed after this run (amendment 1), so the twenty rows chose it and cannot also confirm it. The blind rows are in amendment 2.
+
 `wC`, `wE`, `wE kE` and T cure all eight as well. `kC`, `kE` and N4 cure none.
 
 | Id | Measured | Verdict |
@@ -142,7 +144,7 @@ This text and the code were written in one sitting, so the key is registered bef
 
 - *The remedy.* K. Duraisamy, J. D. Baeder, J.-G. Liu, "Concepts and Application of Time-Limiters to High Resolution Schemes", J. Sci. Comput. 19 (2003) 139-162, doi:10.1023/A:1025395707090: the order in time is dropped locally where the solution does not change smoothly in time. Read: the abstract only. J. Lu, "High Resolution Time-Limiter Schemes for Conservation Laws", MSc thesis, University of Maryland, 2022, read in the parts on this idea: the scheme is switched locally to an unconditionally TVD first-order method, implicit Euler.
 - *The condition.* M. Sayyari, N. K. Yamaleev, arXiv:2608.20103 (2026), equation 8 and section 4.3: their proof that a `bdf2` step keeps the density positive assumes that the current iterate plus a multiple of `2 u_n - u_(n-1) / 2` is itself admissible. The iterate makes their condition weaker than the one here. Read: sections 3 and 4.3.
-- *What is mine.* No source found puts the two together, or uses them for k and omega. Their limiters blend by the smoothness of the solution; this one switches by the sign of the sum alone, so it says nothing about oscillations.
+- *What has no source.* The local drop to implicit Euler is published. **The switch, the sign of the sum of the old levels, for k and for omega, is ours and has no source.** Their limiters blend by the smoothness of the solution; this one switches by the sign of the sum alone, so it says nothing about oscillations.
 
 **The checks, as cases.**
 
@@ -160,3 +162,41 @@ This text and the code were written in one sitting, so the key is registered bef
 ## State on 2026-12-27
 
 The code, its two test files and two patches are on the branch. **P1 to P8 have not run.** The decision waits for them.
+
+## Amendment 2 (2026-12-27, before any run of the checks): the order where the switch acts, blind rows, and a message
+
+Asked for by the lead. Written before the code of these checks. Two estimates come from a one-dimensional calculation by script: eight cells, no flow, no production, F1 = 1. It is no run of rcfd.
+
+### The order in time
+
+**Where the switch never acts** P3 stays: bits of `bdf2`, order at least 1.8.
+
+**Where it acts.** It acts only when a value falls to less than a quarter in one step. With a finer step a smooth fall is spread over more steps and the switch stops acting, so a smooth case has no series of steps in which it acts in all of them. A real jump has one. P3b therefore multiplies k and omega by 0.2 in half of the cells of the closed box, once, halfway through the run, and leaves the other half alone. The switch then acts in that half, in exactly one step, at every step size.
+
+*The limit, by hand.* The one Euler step costs an error of order `dt^2` and does not lower the order. The other half does. Its cells do not jump, so they keep `bdf2`, but their slope jumps with their neighbours, and `bdf2` carries the old slope over: an error of `dt / 3` times the change of the slope, once. So the case is of **first order**, not second. The limit is 0.8, the same 0.2 below the expected order as in P3. Plain `bdf2` carries the jump itself over, `(q0 - q00) / 3`, which no step size makes smaller: order 0. By script: 0.9 and 1.0 with the switch, 0.1 to 0.2 without. The same script gives plain implicit Euler about half the error of the switch here, so no gain over Euler is claimed for such a case.
+
+### The blind rows
+
+The twenty rows have cells x 1, x 2 and x 4, steps of 0.1553 over 1, 2 and 4, and the start k = 0.01, omega = 5. These five have not been run in any form. Both keys are on; the limits are those of P1 and P2, read after every step to t = 3.106 or the first step after it. If one fails, it is reported as a miss and the switch is not changed for it.
+
+| Row | Case | Cells | Step | Start k, omega |
+| --- | --- | --- | --- | --- |
+| B1 | ring, `pimple` | x 3 | 0.1553 | 0.01, 5 |
+| B2 | sector, `piso` | x 5 | 0.1553 / 2 | 0.01, 5 |
+| B3 | ring, `piso` | x 2 | 0.1553 x 1.5 | 0.01, 5 |
+| B4 | sector, `pimple` | x 4 | 0.1553 | 0.05, 50 |
+| B5 | ring, `piso` | x 2 | 0.1553 | 0.001, 2 |
+
+Each is also run without `time_fallback`, to say whether the row needs it. A row that stays in range without it is weak evidence, and is named so.
+
+### The message
+
+At the first step in which a cell takes the Euler step the run gives one warning, `kind = "time_fallback"`: the step, the cells for k and for omega, and that these cells are of first order in time in that step. It is given once in a run; a continued run gives its own. Later steps can have more cells, and the message says that too. This replaces D3: the model gives the cells of its last solve of each equation, not a sum.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| P3b | the order where the switch acts | the case above, 80, 160 and 320 steps against 2560; the mean error of k and of omega | switch in half of the cells, in one step; order at least 0.8 at the finest pair; without the option at most 0.5 | by hand | 1.0; 0.1 to 0.2 | 0.2; 0.3 | solution verification |
+| P9 | blind rows | B1 to B5 | P1 and P2 | acceptance | in range | 2 | code verification |
+| P10 | the message | the sliding ring with the key, six steps | one warning, at the first step with such a cell, with the counts of the model; none without the key | the lead | step 2 | exact | code verification |
+
+P1 to P10 run in one hosted run on a throwaway branch, because its log keeps the numbers that a passing test prints. The two planted faults run there too.
