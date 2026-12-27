@@ -67,3 +67,7 @@ Done if A1 to A6 are met. Partial if one is missed, with its cause. The two thin
 ## Open questions for the maintainer
 
 Should a restart file record the fluid (viscosity, density) so that a start with another one can be told? It changes the bytes of every new file. Recommendation: record it and report a difference, without refusing. Not done here.
+
+## Amendment 1 (2026-12-27): the brief
+
+Written before any run. The brief is now a file: [docs/adr/briefs/f1620-steady-start-in-time.md](briefs/f1620-steady-start-in-time.md). No limit is changed.
