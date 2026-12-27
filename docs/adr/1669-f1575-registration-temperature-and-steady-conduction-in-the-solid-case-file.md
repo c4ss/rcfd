@@ -91,3 +91,45 @@ Decision: all met: done. A miss of J1, or of a check that the acceptance does no
 ## Not covered
 
 Heat in time, radiation, heat sources in the volume, a resistance that depends on pressure or gap, direction-dependent conductivity, a film that varies over a surface, transfer of temperatures from a flow solution, temperature in modes, fatigue, contact or nonlinear analyses. The contact joins the heat only: the two parts are not joined mechanically. The tables are those of the user; none are supplied.
+
+## Addendum 1: results of the first run (2026-12-27)
+
+Two selected hosted runs of the three new test files at 274b9df7b: 52145731069 (Windows) and 52145733842 (Linux). In each, 10 tests passed, none failed, none was ignored. fmt and clippy passed in both.
+
+**The measured numbers were not kept.** The tests print them, but the gate drops the output of a test that passes, and the logs and artifacts of both runs hold only the names, outcomes and times. Each test fails if any of its values is above its limit, so "met" below says that and no more. The estimates and margins of the table are not confirmed, least of all the 2 of J1.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 cylinder of two materials: temperatures; heat at the bore, the joint and the outside | 0.5 %; 0.5 % | not kept | yes, both systems |
+| C2 heat in and out in C1, S1, S2, J1 | 1e-10 | not kept | yes, both |
+| N1 the closed form without the joint is off by more than | 0.5 % | not kept | yes, both |
+| S1 slab, `k` linear in T: temperatures; heat | 0.5 %; 0.5 % | not kept | yes, both |
+| S2 slab with a flux and a film | 1e-9 | not kept | yes, both; in the library only |
+| J1 blocks whose nodes do not meet: temperatures; heat | 0.5 %; 0.5 % | not kept | yes, both |
+| T1 thick cylinder: three stresses | 2 % | not kept | yes, both |
+| B1 clamped bar with tables | 1e-9 | not kept | yes, both |
+| F1 linear field from a file | 1e-9 | not kept | yes, both |
+| L1 bits of the library | equal | equal | yes, both |
+| V1 `.vtu` and report | equal | equal | yes, both |
+| X1 the refusals | all | all that the tests name | **in part**, see below |
+| X2 sandbox | refused | refused, 1004 | yes, both |
+| D1 existing solid case tests, unedited | 0 failed | | **not run** |
+| MU1 the planted fault | C1 fails | | **not run** |
+
+**X1 was tested less widely than registered.** The code refuses each analysis and table in one loop, but the test names only `modal`, `buckling`, `transient`, `nonlinear`, `fatigue`, `cyclic`, `reduction`, `mode_stress` and `load_only`. It left out `prestressed_modal`, `rotating`, `cyclic_modal`, `harmonic`, `direct_harmonic`, `time_stepping`, `random_vibration`, `radiated_sound`, `superelements`, `shell_sections`, `mesh.excluded_sets` and a shell. A flux was solved in the library but not from a case file. `solid_case_temperature_more_f1575.rs` is new and adds these, with the limits registered above (X1: all; S2: 1e-9 of the span, for the closed form and for the difference from the library). It has been compiled, not run.
+
+Other deviation: S2 also runs on Tet4, which was not registered.
+
+D1 and MU1 are in the list of the check of pull request 1534, which contains this work.
+
+Decision by the registered rule: no limit was missed, but clauses of the acceptance have not been run ("cases without the new keys keep every byte", and part of the refusals), so **partial** (rule 8). It is done when D1, MU1 and the new test file have passed.
+
+Size (actual): partial; 0; 0; 0; not measured
+
+For the lead: roadmap entries. Status: partial.
+
+> ADR 1669, 2026-12-27, partial: the solid case file takes a temperature field (uniform, from a file, or from its own steady heat solution) as a load of the static analysis, with tables of stiffness, expansion and conductivity over temperature, films, fluxes, given temperatures and a contact resistance. The closed forms (cylinder of two materials, slab, thick cylinder), the heat balance and the equal bits of the library passed on Windows and Linux at the limits of the acceptance; the measured values were not kept.
+
+Gap:
+
+> Not run yet: the existing solid case tests, which show that a case without the new table keeps every byte; the planted fault; and a new test file with the refusals that the first run left out (ten more analyses and tables, mesh.excluded_sets, a shell) and a flux given in the case file. No limit was missed.
