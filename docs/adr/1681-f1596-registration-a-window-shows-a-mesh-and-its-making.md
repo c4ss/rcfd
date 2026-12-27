@@ -129,3 +129,7 @@ rcfd project mesh-making <dir> <mesh> --end <done|failed> [--reason <text>]
 | M16 | a script that is ended after "inside: now" | "ended without a result", and the surface still shown; without `--pid` no claim that it works | A3 | as stated | exact | code verification |
 
 Gmsh is not used in hosted tests. The two files are recorded once from a box with three named surfaces and kept beside the test, with the script that made them. The decision rule is as before, with M14 to M16 among the rows.
+
+## Answer of the maintainer (2026-12-27)
+
+Question 1: yes, exactly as written. The lead relayed it with its record (points 50 to 52, approved 2026-12-27 18:16 UTC). The three changes are a commit of their own, before the code. Amendment 1 adds no words to the tool list.
