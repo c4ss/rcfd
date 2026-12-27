@@ -73,3 +73,8 @@ Decision by the registered rule: **done**, when the pull request's own run has p
 For the lead: roadmap entries.
 
 > ADR 1638, 2026-12-27, done: section v of the process report names each new use of a shape builder in tests and of mesh.generator in shipped cases against the merge base, with a written list as the way out; none of the fourteen open pull requests fails by it.
+
+## Addendum 2: pull requests opened since (2026-12-27)
+
+1495, 1496 and 1498 to 1502 were read as well, each against its own merge base. Only 1500 has a new use, `axial_fan_sector` in
+`small_fan_start_up_f1454.rs`. It was written before the check and gets a line in the list.
