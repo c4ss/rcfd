@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1590",
+  "item": "F-1451",
+  "base": "22f532716969c38748f24b0ae49ceea02a6a23e7",
+  "status": "partial",
+  "note": "ADR 1590, 2026-12-27, partial: the fan numbers repeated with solver.simplec_boundary_compensation = true hold their static rise within 0.33 Pa: short duct on five meshes (15.5 to 25.6 Pa), outlet 80 mm behind, default fan (54.2 Pa total). Taken back: the wall jet (15.3 Pa) and \"3.5 Pa lower\". The jump from 16.8 to 22.2 Pa between the meshes and the choice by the start stay. No validation, no default changed.",
+  "gap": "The free-standing fan and its room reach no common flow in five exchanges (15 to 22 Pa is the range visited, not an error band), and the fan in a plate was not run, so neither has a static rise to quote. Not repeated: tvd_minmod on the finest mesh, stall points, one outlet pressure, h_slit, the default fan off its advised mesh.",
+  "follow_ups": []
+}
