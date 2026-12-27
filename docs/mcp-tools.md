@@ -418,6 +418,19 @@ and `PATH` is not searched. With no such program, or one that does not open the 
 to do, and no window is written. `show_view` needs a Studio with its main window: beside a Studio of screens only it
 answers 1002 and names `open_window`.
 
+**The progress of a run in a window** ([ADR 1637](adr/1637-f1532-registration-the-screen-that-shows-a-run-while-it-computes.md)):
+`open_window` takes as `scene` also `{version: 1, chart: {of: "progress", run, watch?: [1 to 8 names of watched values]}}`,
+for a run with or without stored fields. The window shows the residuals with their targets and each watched value (without
+`watch` the first four by name) over the iteration or the time, and follows the run while it computes. `list_windows` gives
+such an open window `chart`: `state`, `says` (the state, the step, the time so far and the time left in a sentence),
+`unusual` (sentences of the solver and of `value_states`; empty when there is nothing), `step`, `time`, `elapsed_s`, `left`
+{`seconds`, `to`, `at_most`} or null, `x` {`name`, `unit`}, `plots` [{`name`, `unit`, `log`, `limits` [{`name`, `value`}],
+`series` [{`name`, `x`, `value`}]}] and `left_out` (the names not shown). `sample_field` with `window` and `history: true`
+gives the same chart with the `points` {`x`, `y`, `of`} of each series. The time left takes the mean speed so far to last. It
+is null before ten further steps are recorded, for a run that is not running and for one with several stages; for a steady
+run it is the time to `solver.max_iterations`, so the most it can be. `change_scene` changes only the place of such a
+window, and `place_probe` does not take it (1004). The clock of the other windows does not follow it.
+
 Which Studios have the project open: the Studio starts its reading server with `--canvas` (with `--project` only; without
 `--project` the server exits 2), which registers the process in `<temp>/rcfd-canvas/<hash of the project root>/<pid>.json`
 while it runs; `show_view` counts the files whose process is alive (`rcfd-mcp`) and removes the others. Nothing of this is

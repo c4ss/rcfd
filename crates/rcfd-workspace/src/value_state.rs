@@ -37,16 +37,16 @@ pub(crate) struct Known {
 }
 
 #[derive(Clone)]
-struct Of {
+pub(crate) struct Of {
     /// `None` for a case that does not read.
     case: Option<String>,
     cells: u64,
     /// Of `u` and `p`; `None` for a run in time.
-    targets: Option<[f64; 2]>,
+    pub(crate) targets: Option<[f64; 2]>,
 }
 
 /// The stored value that an answer shows.
-struct Shown {
+pub(crate) struct Shown {
     field: String,
     snapshot: usize,
     /// `None`: the whole field.
@@ -142,7 +142,7 @@ impl Workspace {
     }
 
     /// What run `id` computes; `None` before its solver has said how many cells it has.
-    fn case_of(&self, id: &str, dir: &Path) -> Option<Of> {
+    pub(crate) fn case_of(&self, id: &str, dir: &Path) -> Option<Of> {
         let lock = || self.known.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(of) = lock().cases.get(id) {
             return Some(of.clone());
@@ -172,7 +172,7 @@ impl Workspace {
     }
 
     /// The case of run `id` as it ran: its snapshot with the run's overrides.
-    fn settings_of(&self, id: &str, dir: &Path) -> Option<Case> {
+    pub(crate) fn settings_of(&self, id: &str, dir: &Path) -> Option<Case> {
         let rec = self.project().read_run(id).ok()?;
         let text = std::fs::read_to_string(dir.join("case.snapshot")).ok()?;
         let root = self.project().root();
@@ -265,7 +265,7 @@ impl Workspace {
     }
 
     /// The whole record of run `id`; `shown` where the answer is of stored values.
-    fn value_state(&self, id: &str, shown: &[Shown]) -> Value {
+    pub(crate) fn value_state(&self, id: &str, shown: &[Shown]) -> Value {
         let Ok(dir) = self.project().run_dir(id) else {
             return json!({"state": "not_known", "says": says("not_known", &Value::Null)});
         };

@@ -1233,7 +1233,8 @@ impl ReportDef {
             .collect()
     }
 
-    fn unit(&self) -> String {
+    /// The unit its values are recorded with; empty for a kind without one.
+    pub fn unit(&self) -> String {
         match self.kind {
             ReportKind::Force => "N".into(),
             ReportKind::Moment => "N m".into(),
