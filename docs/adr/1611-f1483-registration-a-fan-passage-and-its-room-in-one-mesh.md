@@ -143,3 +143,9 @@ A finer mesh, `tvd_minmod`, a second solver, runs in time, a fan in a plate, FAN
 ## Open questions
 
 For the lead: may the change of frame be written as solver code (order, point 2)? Without it there is no sound way to one mesh, and the item ends with P0.
+
+## Amendment 1 (2026-12-27, decision of the lead, before any code or run)
+
+- The change of frame is an item of its own, F-1484, registered in ADR 1612 on its own branch, with its checks and at most 4 job hours before its pull request. S1 to S5 and MU1 to MU3 of this record are replaced by the checks there. **F-1483 waits for it.**
+- The control in P0, air at rest in a room that turns, is dropped: the reason above is clear enough without it. P0 is the meshes alone.
+- The rules in force at the base are version 10, not 8 as written above and in the brief.
