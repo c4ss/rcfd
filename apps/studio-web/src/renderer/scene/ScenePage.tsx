@@ -24,6 +24,7 @@ import { prefersReducedMotion } from '../ui/motion.js';
 import { SlotException } from '../ui/slots.js';
 import { GLIDE_MS } from './camera.js';
 import { ClockBar, FollowClaude, TakenBack, useShown } from './Clock.js';
+import { ChartPage } from './ChartPage.js';
 import { CurvePage } from './CurvePage.js';
 import { loadPart, partKey, type Part } from './load.js';
 import { spread } from './marks.js';
@@ -100,7 +101,7 @@ interface Want {
 const asProbe = (p: StagePlace): SceneProbe => ({ ...p, field: p.field ?? '', cell: p.cell ?? 0, value: p.value ?? null });
 const placeName = (p: StagePlace): string => (p.extreme ? `${p.extreme} ${p.field}` : (p.probe ?? p.object ?? p.field ?? ''));
 
-/** The page of a window: its scene, or the curves of another window's probes. */
+/** The page of a window: its scene, the curves of another window's probes, or a chart. */
 export default function WindowPage({ name }: { readonly name: string }) {
   const [state, setState] = useState<ProjectState | null>(null);
   useEffect(() => watchProjectState(setState), []);
@@ -109,6 +110,7 @@ export default function WindowPage({ name }: { readonly name: string }) {
   }, [name]);
   const win = state?.project?.sceneWindows?.windows.find((w) => w.name === name);
   if (win?.curve) return <CurvePage win={win} project={state?.project ?? null} />;
+  if (win?.chart) return <ChartPage win={win} project={state?.project ?? null} />;
   return <ScenePage name={name} state={state} />;
 }
 

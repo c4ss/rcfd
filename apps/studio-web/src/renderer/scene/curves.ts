@@ -6,7 +6,7 @@ import type { LineStyle } from '../plots/style.js';
 
 /** The lines in the order the probes were first seen: ink, then the second ink, each with its own dashes (G8). */
 const DASHES = [[], [6, 3], [2, 3], [10, 3], [4, 4], [1, 3], [8, 6], [12, 4]] as const;
-const STYLES: readonly LineStyle[] = (['text', 'text-2'] as const).flatMap((role) => DASHES.map((dash): LineStyle => ({ role, width: 1.75, dash })));
+export const STYLES: readonly LineStyle[] = (['text', 'text-2'] as const).flatMap((role) => DASHES.map((dash): LineStyle => ({ role, width: 1.75, dash })));
 
 export interface Curve {
   readonly name: string;

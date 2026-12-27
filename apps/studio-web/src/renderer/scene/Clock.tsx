@@ -104,11 +104,37 @@ export function TakenBack({ stage, send }: { readonly stage: Stage | undefined; 
   );
 }
 
+/** Stop, with its question, for a run that can be stopped: in the clock and in a chart (F-1532). */
+export function StopRun({ run, project }: { readonly run: string; readonly project: ProjectView | null }) {
+  const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const stoppable = project !== null && runActionAvailability('project.stop_run', { run }, project).available && project.runs.items.some((r) => r.id === run);
+  const words = asking && project ? runActionConfirmation('project.stop_run', { run }, project) : null;
+  return (
+    <>
+      {stoppable && (
+        <Button icon="close" onPress={() => setAsking(true)}>
+          Stop…
+        </Button>
+      )}
+      {refused !== null && <SlotException text={refused} />}
+      {words && (
+        <Confirm
+          words={words}
+          onKeep={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            void runAction('project.stop_run', { run }).then((r) => setRefused(r.ok ? null : r.failure.problem));
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 export function ClockBar({ shown, stage, project, hand }: { readonly shown: Stage | undefined; readonly stage: Stage | undefined; readonly project: ProjectView | null; readonly hand: Hand<ClockAt> }) {
   const [rate, setRate] = useState<number | null>(null);
   const [loop, setLoop] = useState<boolean | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
   const c = shown?.clock;
   const { run, snapshots } = c ?? {};
   if (!c || run === undefined || snapshots === undefined || c.snapshot === undefined) return null;
@@ -123,9 +149,6 @@ export function ClockBar({ shown, stage, project, hand }: { readonly shown: Stag
   const say = (m: { readonly time: number; readonly step: number }) => (c.x === 'time' ? `t = ${fmtGlance(m.time)} s` : `it ${m.step}`);
   const own = at.snapshot === c.snapshot && c.step !== undefined && c.time !== undefined;
   const asked = c.asked?.time !== undefined ? `t = ${fmtGlance(c.asked.time)} s` : `it ${c.asked?.step}`;
-  const view = project;
-  const stoppable = view !== null && runActionAvailability('project.stop_run', { run }, view).available && view.runs.items.some((r) => r.id === run);
-  const words = asking && view ? runActionConfirmation('project.stop_run', { run }, view) : null;
   const rates = [...new Set([...SPEEDS, speed])].sort((a, b) => a - b);
   return (
     <div className="sc-clock" role="group" aria-label="Time" data-mode={at.mode} data-snapshot={at.snapshot} data-of={snapshots} data-run={run} data-time={own ? c.time : undefined} data-step={own ? c.step : undefined} data-hand={hand.at !== null}>
@@ -163,22 +186,8 @@ export function ClockBar({ shown, stage, project, hand }: { readonly shown: Stag
       <Toggle isSelected={at.mode === 'live'} onChange={(on) => (on ? hand.touch({ what: 'live', run }, { snapshot: snapshots - 1, mode: 'live' }) : seek(at.snapshot))}>
         Live
       </Toggle>
-      {stoppable && (
-        <Button icon="close" onPress={() => setAsking(true)}>
-          Stop…
-        </Button>
-      )}
-      {(refused ?? hand.refused) !== null && <SlotException text={(refused ?? hand.refused)!} />}
-      {words && (
-        <Confirm
-          words={words}
-          onKeep={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false);
-            void runAction('project.stop_run', { run }).then((r) => setRefused(r.ok ? null : (r.failure.problem)));
-          }}
-        />
-      )}
+      {hand.refused !== null && <SlotException text={hand.refused} />}
+      <StopRun run={run} project={project} />
     </div>
   );
 }

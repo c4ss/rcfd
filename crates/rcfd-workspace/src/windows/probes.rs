@@ -32,10 +32,12 @@ pub(crate) struct Live {
     drawn: BTreeMap<String, (usize, Value)>,
     /// By run, field and cell.
     series: BTreeMap<(String, String, usize), Series>,
+    /// By run: the lines of its residuals (F-1532).
+    pub(super) lines: BTreeMap<String, chart::Lines>,
 }
 
 /// `map` with `key`, emptied first when it has grown too long.
-fn keep<K: Ord, V>(map: &mut BTreeMap<K, V>, most: usize, key: K, value: V) {
+pub(super) fn keep<K: Ord, V>(map: &mut BTreeMap<K, V>, most: usize, key: K, value: V) {
     if map.len() >= most && !map.contains_key(&key) {
         map.clear();
     }
@@ -170,6 +172,9 @@ impl Workspace {
             .collect();
         for (name, o) in windows {
             let open = is(o, "open");
+            if let Some(c) = chart::chart_of(o).filter(|_| open).cloned() {
+                o.insert("chart".into(), self.chart_now(&c, None));
+            }
             if open {
                 let scene = o["scene"].clone();
                 for (n, d) in o.get_mut("draw").and_then(Value::as_object_mut).into_iter().flatten() {
@@ -360,6 +365,11 @@ impl Workspace {
             }
             let name = window_arg(args)?;
             let o = self.window_of(&self.window_files()?, &name)?;
+            if let Some(c) = chart::chart_of(&o) {
+                // the three residuals and the watched values, so that an answer without max_points keeps its size
+                let n = 3 + c["watch"].as_array().map_or(4, Vec::len);
+                return Ok(json!({"window": name, "chart": self.chart_now(c, most(n)?)}));
+            }
             let of = o
                 .get("curve")
                 .and_then(|c| c["of"].as_str())
@@ -730,6 +740,12 @@ impl Workspace {
                 let m = format!(
                     "window '{window}' shows the curves of {}, and a probe stands in a scene: name that window",
                     of["of"]
+                );
+                return Err(err(REFUSED, m));
+            }
+            if chart::chart_of(&file).is_some() {
+                let m = format!(
+                    "window '{window}' shows a chart, and a probe stands in a scene of objects: name that window"
                 );
                 return Err(err(REFUSED, m));
             }

@@ -9,8 +9,10 @@
 //! without the lock and written under it if the folder is as it was, otherwise worked out again ([`Workspace::commit`]).
 //!
 //! Probes, the window of their curves and what is shown while a run computes are in [`probes`] (F-1422, ADR 1543); the
-//! clock, the place selected and the controls the person holds in [`stage`] (F-1423, ADR 1552).
+//! clock, the place selected and the controls the person holds in [`stage`] (F-1423, ADR 1552); the window of a chart, which
+//! shows a run while it computes, in [`chart`] (F-1532, ADR 1637).
 
+pub mod chart;
 pub mod probes;
 pub mod stage;
 
@@ -546,9 +548,22 @@ impl Workspace {
                 file.extend(c.clone());
                 file.remove("curve");
                 gone = self.place_again(&mut file);
+                if chart::chart_of(&file).is_some() {
+                    // no scene, no probes: also not those with a run of their own
+                    if let Some(Value::Object(probes)) = file.remove("probes") {
+                        gone.extend(
+                            probes
+                                .into_iter()
+                                .map(|(n, _)| (n, json!("the window shows a chart now"))),
+                        );
+                    }
+                }
             } else if !was_open {
                 // it comes back as it was, if its runs still are there
                 let s = &file["scene"];
+                if let Some(s) = s.as_object().filter(|s| s.contains_key("chart")) {
+                    self.check_chart(s)?;
+                }
                 let mut i = Issues::new();
                 for (n, o) in s["objects"].as_object().into_iter().flatten() {
                     self.check_object(s.get("run"), n, o, None, &mut i);
@@ -669,6 +684,10 @@ impl Workspace {
                         of["of"]
                     ),
                 ));
+            }
+            if chart::chart_of(&old).is_some() && place.is_none() {
+                let m = format!("window '{name}' shows a chart; it has a place, but no object and no camera (open_window with another scene shows that)");
+                return Err(err(REFUSED, m));
             }
             let mut file = old.clone();
             let (stage, _) = self.stage()?;
@@ -904,7 +923,10 @@ impl Workspace {
             );
             return Err(refused(&i));
         };
-        known_keys(o, &["version", "run", "objects", "camera"], "scene", &mut i);
+        if o.contains_key("chart") {
+            return self.check_chart(o);
+        }
+        known_keys(o, &["version", "run", "objects", "camera", "chart"], "scene", &mut i);
         if o.get("version") != Some(&json!(VERSION)) {
             let v = o.get("version").cloned().unwrap_or(Value::Null);
             issue(

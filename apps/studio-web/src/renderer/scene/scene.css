@@ -146,3 +146,47 @@
   height: calc-size(auto, round(up, size, 1px));
   box-sizing: border-box;
 }
+/* F-1532: the window of a chart: the state in a sentence, the plots, and the part of the axis that is drawn over. */
+.sc-says {
+  flex: none;
+  max-height: 35%;
+  overflow: auto;
+  /* room for the pin */
+  padding: var(--space-lg) calc(2 * var(--space-xxl)) var(--space-sm) var(--space-lg);
+  border-bottom: var(--line-rule);
+}
+.sc-says > p {
+  margin: 0;
+}
+.sc-unusual {
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+  font-weight: var(--font-weight-bold);
+}
+.sc-zoom {
+  position: relative;
+  touch-action: none;
+}
+.sc-zoom:focus-visible {
+  outline: var(--focus-width) solid var(--role-focus-ring);
+  outline-offset: var(--focus-offset-inset);
+}
+.sc-zoom .plot-area {
+  cursor: crosshair;
+}
+.sc-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border-left: var(--line-rule);
+  border-right: var(--line-rule);
+  pointer-events: none;
+}
+.sc-stop:not(:empty) {
+  flex: none;
+  padding: var(--space-sm) var(--space-lg);
+  border-top: var(--line-rule);
+}
