@@ -201,3 +201,95 @@ So **the record is a reason to expect rest, not the control itself**. The contro
 **If this control swings too**, the two frames are compared by means and ranges, on the set-up of run 52086807007 taken unchanged from 90dda0b37, so that its numbers can serve as the control. The case with the plane then runs 3000 iterations and the means over the last 500 are compared. A difference within the control's own swing, 0.35 Pa and 2.1e-6 N m, **cannot be seen**: that reads "no difference larger than the swing", not "equal". A larger one is a visible difference and is stated as such. P1 then counts as not met, since its case never came to rest, and the item ends as partial.
 
 **Hours.** This job: about 1.3 to 1.8, ended by the clock at 1.83, so at most 3.0 of 4 in all. The mutations get the remaining 1.0.
+
+## Addendum 3 (2026-12-27): the second control blew up; P1 and P2 have no answer
+
+Hosted run 52094520740 at be57a7522, 1.84 job hours, 3.0 of 4 in all; stopped by the clock. The fast tests pass. The heavy test never got past its **control**, one frame and no plane:
+
+| P1 `simplec`, one frame | Value |
+|---|---|
+| cells | 79 648 (41 108 in front of the end of the hub and 38 540 behind it); expected were about as many as the record's 41 108 |
+| at 250 iterations | torque 3e75 N m, static rise -5e81 Pa, residual 0.76 |
+| at 500 iterations | torque 9e176 N m, static rise -2e184 Pa, residual 0.81 |
+| after that | no further line in about 100 minutes |
+| case with the plane, X1, `simple`, P2 | not run |
+
+**The control neither settled nor swung: it blew up within 250 iterations.** The estimate of 1.3 to 1.8 hours is not what failed, since there was no solution to time; the cell count behind it was wrong as well, by a factor of two.
+
+**Two faults of the test, mine.** It asked `failure()`, which reports user functions, and not `diverged()`; and it printed values of 1e75 and went on. The guard of a steady run is on by default, so by its description the right question would have ended the run early and saved most of the 1.84 job hours; that is read, not tried.
+
+**Not known:** why this case blows up. It differs from the settled record by the end of the hub with its step of 0.65 mm, by the mesh behind it, and by starting without a stored state. None of these was tested alone. Nothing is said about the plane: it was not in the case.
+
+## Amendment 4 (2026-12-27): the passage leaves this item, written before the checks of the pull request
+
+- **P1 and P2 are not run again here.** About one job hour is left. The comparison by means that amendment 3 holds ready needs about 0.55 of it, would leave too little for the mutations and could by its own rule not end better than "not met". Two set-ups without a control at rest are a reason to find the control first. P1 and P2 become a follow-up. By the decision rule the item ends as **partial**.
+- **The code of P1, P2 and the old X1 is taken out of the test file.** A record that cannot pass is no record; it stays readable at be57a7522.
+- **X1 anew, small**: a solid vortex between turning walls over the plane, 16 x 10 x 20 cells, SST, `simplec` and `simple`; 60 iterations, stored, 20 more against 20 from the file. Limit: the same bits in velocity, pressure and flux; the largest speed below 2 `Omega r`. It is a test of the restart and no evidence for turbulent accuracy.
+- **`simple`**, which only P1 would have covered: E1 and E4 on the coarser mesh and E5 also run with it, with the limits of the fast tests, 1 % of `Omega r` and 1e-6.
+- **Mutations**: MU1 is committed and runs in the checks of the pull request. MU2 to MU4 need one more hosted run and are not run yet.
+
+## Addendum 4 (2026-12-27): the state at the draft pull request
+
+| Check | Result |
+|---|---|
+| T1 the trap; its refusal, VC120 at `sources.<n>.zone`, names the key | shown; in place |
+| C1, C2, E1 to E5, N1 | met (addendum 1, run 52081426825, `simplec`, laminar) |
+| `simple` in E1, E4, E5 on the coarser mesh; X1 anew | with the checks of the pull request |
+| P1, P2 | **not met: no control came to rest**; nothing known about a passage |
+| B1, D1, the two files of `rcfd-mcp` | with the checks of the pull request |
+| MU1 | with the checks of the pull request |
+| MU2, MU3, MU4 | not run |
+
+**Deviations.** Three times the set-up of P1 was wrong in what I expected of it: the cell count twice, the rest of the default fan with a hub that ends, and the divergence question of addendum 3. Together the two passages cost 2.3 of the 3.0 job hours and gave no answer. E1 to E5 are ignored records; fast forms of E1, E4 and E5 stay in the suite. X1 changed its case, E1 and E4 gained `simple` (amendment 4).
+
+**Not run:** any passage with the plane; any turbulent accuracy check over the plane; MU2 to MU4; Windows before the checks of the pull request.
+
+**Decision by the rule: partial.** P1 is not met. The refusal of the trap stands on its own.
+
+**Existing tests edited:** none. **Clean room:** open sources only.
+
+Actual size: partial; 4; 4; 0; 420000
+
+### For the lead: roadmap entries
+
+Status: partial
+
+> ADR 1612, 2026-12-27, partial: a `rotating_frame` zone that ends inside the mesh ran silently wrong (36.6 % of `Omega r` in air at rest) and is now refused. With `sources.<n>.frame_change = true` the plane changes the frame: laminar vortices, air at rest and backflow pass within 0.4 % at second order, mass and angular momentum in equals out to rounding. No passage with blades was solved: both controls without the plane failed.
+
+Gap: no passage with blades has been solved over the plane, with `simplec` or `simple`, SST or Spalart-Allmaras. The two controls in one frame failed: one swings, one blows up. Turbulent accuracy over the plane is not shown.
+
+Follow-up: a passage with a hub that ends and a control at rest, then P1 and P2. F-1483 needs it first.
+
+## Addendum 5 (2026-12-27): where the edge is cut
+
+The job `plan` of pull request 1472 was red: the change of the last line of `mesh_in_place` took away the context of an existing patch, `refine_built_mesh_f1099.mutation.patch`. `built.rs` and `build_mesh` are again as on main, and the cut is the last step inside `mesh_transform::apply`. By reading, not by a run: that function has two callers, `build_mesh` (generated and file meshes, also refined ones) and `mesh_in_place` (the coarse mesh in the place of a built file), and both called the cut directly after it before, so the order is the same. In `mesh_in_place` the recipe is built first, but it holds the mesh section and `nu` alone, so nothing is cut there and the edge is cut once.
+
+## Amendment 5 (2026-12-27): `simple` runs away in E1; the control, written before its run
+
+In the checks of pull request 1472 (Windows, tests shard 3) E1, E4 and E5 on the coarser mesh hold with `simplec`. With `simple` E1 ends at 1e95 after 1000 iterations; E4 with `simple` was not reached.
+
+**By reading.**
+
+- The cut faces are a periodic pair for the pressure equation: one coefficient for both sides (`coupled_gamma`), implicit, the same under `simple` and `simplec`. The added velocity is a constant per face and does not depend on the algorithm. Nothing in the code of the plane asks which algorithm runs.
+- The relaxation does not follow the algorithm either: `solver.alpha_u` is 0.9 and `solver.alpha_p` is 1.0 unless the case sets them, and the schema itself says "SIMPLE: ~0.3, SIMPLEC: 1.0". Amendment 4 only changed the word `simplec` to `simple`, so `simple` ran with the pressure relaxation of `simplec`. `simple` without relaxation of the pressure is known to run away.
+
+So the suspicion is the set-up and not the plane. That is not shown until the same flow without a plane has been run.
+
+**The control**, coarser mesh, `simple`, at most 4000 iterations, ended when `diverged()` says so:
+
+| Flow | Set-ups |
+|---|---|
+| E1 | wholly in the turning frame; with the plane |
+| E4 | wholly in the room's frame; wholly in the turning frame; a cut pair whose frame stands still; with the plane |
+
+each with the relaxation 0.9 and 1.0 (as run) and 0.7 and 0.3 (the value of the schema for the pressure). The flow of X1 with `simple` is run without and with the plane at 0.9 and 1.0.
+
+**Reading.**
+
+| Found | Said |
+|---|---|
+| without a plane it runs away too at 0.9 and 1.0, and at 0.7 and 0.3 the plane holds the limits of the fast tests | not the plane; the set-up of amendment 4 was wrong |
+| only the set-ups with a pair run away, at either relaxation | the pair, or the change of frame if the pair at rest holds: cause to be found, else `simple` is refused by name |
+| anything else | stated as found, no decision |
+
+No limit is changed. The test is not changed before the lead has read the result.

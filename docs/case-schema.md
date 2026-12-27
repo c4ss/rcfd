@@ -1978,6 +1978,9 @@ beside it. Where the zone ends at planes across the axis, one key changes the ve
 | --- | --- |
 | `sources.<n>.frame_change` | `true`: the faces between the zone (`box` or `cell_zone`) and the rest become the patches `<n>_frame` and `<n>_room`, joined as a periodic pair, over which the velocity changes its frame and everything else passes. They need no `boundaries` entry. With `simple` and `simplec`, laminar, `k_omega_sst` or `spalart_allmaras`. Velocities given or read are relative in the zone and absolute outside: a casing that rests is `-Omega x r` as far as the zone reaches and 0 behind it. Refused by name: an edge that is not made of planes across the axis (a cylinder), a second frame or `mrf` zone, motions, energy, scalars, particles, more than one phase, solids, moving, sliding or adapted meshes. `false` (default): no change, and the zone must not end inside the mesh |
 
+**What is shown for the key:** laminar vortices with an exact answer, air at rest and backflow among them, on a sector without
+blades. **Not shown:** any passage with blades and any accuracy of a turbulent flow over the plane.
+
 Not refused without the key, because nothing is wrong there: a zone whose edge is made of boundary patches, a frame at rest,
 two zones of the same frame side by side, an edge at a solid, a frozen flow.
 
@@ -2465,7 +2468,7 @@ and the initial epsilon / omega.
 Practical notes:
 
 * Dynamic-head conditions (total backflow, `total_pressure_inlet`, `vent`, `radial_equilibrium_outlet`) are lagged with a
-  fixed relaxation weight 0.5.
+  fixed relaxation weight 0.5. A `vent` of high `loss_coefficient` can therefore diverge with `simplec`; the warning SV318 says when.
 * A frictionless duct driven by two pressure ends does not start from rest with plain under-relaxation (the first iterations
   diverge); use `solver.pseudo_mode = "physical"` with a small `pseudo_dt`.
 * Walls that behave as symmetry planes need `solver.component_diagonal = "corrected"` (the default).
@@ -3049,6 +3052,11 @@ channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`u
 
 **SV312** (warning, `solver`, at `boundaries.<patch>.sponge_form`; ADR 1452) needs the case only: a `matched` sponge layer of the compressible solver on a patch that turns with `dynamic_mesh.rotation_angle_expression` (`deformation = "rigid"`, or `smoothing` with
 the patch in `moving_patches`). The matched layer keeps the normal it has at the start, so after a turn it is no longer matched. The fix sets `plain`. An angle that is a plain number gives no warning.
+
+**SV318** (warning, `solver`, at `boundaries.<patch>.loss_coefficient`; [ADR 1609](adr/1609-f1477-registration-why-a-strong-vent-fails-with-simplec.md)) needs the case only: a `vent` with `loss_coefficient` K above `3 / solver.alpha_u`
+(3.33 at the default) in a `simplec` case with `pseudo_mode = "off"`. Every face of a vent takes its pressure from the velocity of its own cell, lagged with the weight 0.5; above the limit neighbouring rows of cells can overshoot in
+turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
+`pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
 #### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
 
