@@ -145,7 +145,7 @@ The job is red because its last command compares the two restart files of step 1
 
 ### The values
 
-Run 51948015032: job `outer` (L1, 5 outer iterations) and the jobs `first` and `second` (L3, 5 outer iterations, turns 1 to 8 and 9 to 16). T is 16. The records are in `docs/investigations/f1450-disc-mesh-study/results.json`. The rows with 3 outer iterations are the records of F-1049 (`docs/investigations/f1049-rotating-disc/results.json`; ADR 1571, first table of addendum 1, that is table 1 there).
+Run 51948015032: job `outer` (L1, 5 outer iterations) and the jobs `first` and `second` (L3, 5 outer iterations, turns 1 to 8 and 9 to 16). T is 16. The records are in `docs/investigations/f1450-disc-mesh-study/results.json`. The rows with 3 outer iterations are the records of F-1049 in `docs/investigations/f1049-rotating-disc/results.json` (ADR 1571, table 1 of its addendum 1).
 
 | Cm at turn | 12 | 13 | 14 | 15 | 16 |
 |---|---|---|---|---|---|
