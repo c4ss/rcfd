@@ -1,0 +1,85 @@
+# ADR 1668: F-1556 registration: a flat premixed flame with full chemistry, and a table of flame speeds
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1556 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under version 10 of the [agent rules](../process/agent-rules.md). F-1556 is planned in ADR 1664, which is not on main yet, so its text is repeated here.
+
+Size (agent): partial; 1; 0; 1; 600000
+
+## The brief
+
+F-1556: `rcfd-reactor` computes the steady flat flame that travels freely into a premixed gas, with a mechanism file and transport data read from a file. It gives speed, thickness and burnt state, and a table of
+them over pressure, unburnt temperature, equivalence ratio and share of burnt gas in the fresh mixture. The later flame models read that table. No new crate, no new tool, no edit of an existing test, golden or mutation patch.
+Every limit against a measurement comes from a source that was read and may be used, with the uncertainty it states.
+
+## What is built
+
+- `transport.rs`: reads a transport file in the CHEMKIN layout (name, shape, well depth, diameter, dipole, polarizability, collision number). Viscosity and pair diffusion by Chapman and Enskog, conductivity by the
+  split into translation, rotation and vibration, mixture conductivity by the mean of the two averages, mixture-averaged diffusion. The temperature dependence is fitted once by polynomials in `ln T`.
+- `flame.rs`: with mass flux `m`, for each species `d/dx (m Y_k + J_k) = W_k wdot_k`, and for the energy `d/dx (m h + sum h_k J_k - lambda dT/dx) = 0`. `J_k = -rho D_k (W_k/W) dX_k/dx` with a correction that makes
+  the `J_k` sum to zero. Finite volumes on nodes, face values as means, so species, elements and enthalpy leave one cell as they enter the next. Inlet: the flux is that of the fresh gas. Outlet: no gradient.
+  `m` is unknown; one temperature is held at one node to fix the place of the flame. Damped Newton with block elimination as in `flamelet.rs`, with implicit time steps when Newton fails, and a grid refined by differences of value and slope.
+- `flame_table.rs`: the table, its lookup by cubic interpolation in the logarithm of speed and thickness, a text file for it.
+- `rcfd reactor`: a new `reactor.type`, `flame`, and a key `mechanism.transport`. Nothing else in the case file changes.
+
+Sources of the formulas, read by me: Danciu and others, arXiv:2411.02640v2, appendix A.3 (viscosity A.35, pair diffusion A.38 to A.50, conductivity A.51 to A.67, averages A.73 and A.74); arXiv:1808.05463, Eqs. 7 to 9 (flux with the
+gradient of the mole fraction, correction); collision integral for viscosity, NISTIR 6650, Eq. 7, valid from 0.3 to 100 in reduced temperature, after Neufeld and others (1972), doi 10.1063/1.1678363; the one for diffusion, from the same
+paper as shown on a page of the Wolfram Demonstrations authors (Binous and Bellagi). I did not read the paper of 1972 itself.
+
+Two deviations, both known now. The dipole's effect on the collision integral is left out, since I found no source I could read; it touches water most. In A.56 the source prints `5/3 - (C_rot/R)(rho D/eta)`, which can become negative for
+bent molecules; this code uses `5/3 (C_rot/R) + rho D/eta`, the form I know, **not confirmed in a second source**. With a collision number of 4 the two differ by a few percent of a molecule's own conductivity.
+
+## The measured flame
+
+Han, Lubrano Lavadera, Brackmann and others, Combust. Flame 223 (2021) 349, doi 10.1016/j.combustflame.2020.10.010, CC BY 4.0: methane with 21 percent oxygen in nitrogen, 1 atm, 298 K, burner with known heat flux. Read: the text and the figures. The
+tables are in a supplement that I could not fetch, so the values are read off the picture of Fig. 3 by the row of the error bar, checked by eye against Fig. 2; the two agree within 0.2 cm/s.
+
+The paper states less than 0.6 cm/s for the speed (p. 351). It states the uncertainty of the equivalence ratio only as error bars; I read them off Fig. 2. Its effect is the bar times the slope between the neighbouring points
+(at 0.7 and 1.3 the values are 17.0 and 26.5). The limit is the root of the sum of squares of the three.
+
+| Equivalence ratio | Speed, cm/s | Bar of the ratio | Slope, cm/s per 1 | Limit, cm/s |
+|---|---|---|---|---|
+| 0.8 | 25.3 | 0.014 | 75 | 1.23 |
+| 0.9 | 32.0 | 0.015 | 57 | 1.06 |
+| 1.0 | 36.7 | 0.0165 | 30 | 0.80 |
+| 1.1 | 38.0 | 0.018 | 10 | 0.66 |
+| 1.2 | 34.7 | 0.019 | 57 | 1.25 |
+
+**A miss is expected, and not from the solver.** The page of GRI-Mech 3.0 says that newer, lower measured speeds "remain overpredicted by the optimized mechanism", and its own target F1 gives 37.92 cm/s at 0.98 and 300 K where the measurement gave 35.55.
+So C5 judges solver and mechanism together, and C6 separates them.
+
+C6: Mitu, Movileanu, Giurcan, Energies 15 (2022) 5058, doi 10.3390/en15145058, CC BY, Table 3 lists speeds that different groups computed with GRI-Mech 3.0 for the stoichiometric mixture at 1 bar and 298 K:
+37.8, 37.0, 38.5, 36.8, 38.0, 37.7, 37.8, 37.6, 41.5, 37.9, 37.5, 38.0 cm/s. The authors themselves set 41.5 apart. The rest runs from 36.8 to 38.5.
+
+## Checks
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| C1 | `A + 2 B => 3 B` with rate `k T^3`, equal molar masses, constant `rho D` and Lewis number 1. Then the source is exactly `K c^2 (1 - c)` with `K = k W (p/R)^3`, and the travelling front `c' = s c (1 - c)` gives `m = sqrt(rho D K/2)` although the density falls fourfold | relative 1e-3 | item; tolerance table, closed form of the continuum | 2e-4 | 5 | code verification |
+| C2 | the same on four uniform grids, each halved | order within 0.5 of 2 | tolerance table | 2.0 | 0.5 | solution verification |
+| C3 | mass flux at every node equal; flux of each element and of enthalpy at every face against the fresh gas: two one-step flames with file transport, and C5's flame at 1.0 | 1e-10; 1e-8 relative | item | 1e-12; 1e-10 | 100 | code verification |
+| C4 | every interval of the finished grid halved: change of speed, same flames | below 1 percent | item | 0.4 percent | 2.5 | solution verification |
+| C5 | methane and air with GRI-Mech 3.0 against the table above | the table above | Han and others, as derived above | 27.5, 34, 38, 38.5, 34 cm/s | misses expected at 0.8, 0.9 and 1.0 | validation |
+| C6 | GRI-Mech 3.0, ratio 1, 1 bar, 298 K | 36.8 to 38.5 cm/s | Mitu and others, Table 3 | 37.9 | 0.6 | solution verification |
+| C7 | table over the four quantities with a one-step methane flame; ten points between the nodes, spread by a fixed rule, against direct solutions | speed within 2 percent | item; tolerance table, known front | 0.7 percent | 3 | solution verification |
+| C8 | the table's file, written and read | equal bits; a damaged file is refused with its line | rule 3 | equal | none | code verification |
+| C9 | fitted viscosity, conductivity and diffusion against the formulas at temperatures between the fitted ones, 300 to 3000 K | relative 1e-3 | tolerance table, closed form of the continuum | 1e-5 | 100 | code verification |
+| C10 | `rcfd reactor` with type `flame`: speed as from the library; a missing transport file, a missing species and a mixture that does not burn are each refused by name | equal; three refusals | rule 3 | equal | none | code verification |
+| C11 | existing tests of the crate, no file of them edited; `process_report.py --check` | pass | rules 3 and 7 | pass | none | unchanged default output |
+
+**Negative control and planted fault.** Without the correction of the diffusion fluxes the elements no longer balance. The committed mutation takes it out; C3 must fail.
+
+**Where they run.** Hosted, Ubuntu. The pull request's checks do not fetch the mechanism, so there C5, C6 and the GRI part of C3 and C4 skip, as the other tests on this data do. They run on a branch of mine with a workflow that fetches it; the addendum
+names the run or says that there was none.
+
+## Decision
+
+`done` if C1 to C11 are met. A miss in C5 with C1 to C4 and C6 met has the mechanism as its likely cause: the rows missed stay as ignored tests named `known_miss` with their limits unchanged, and `partial` is proposed. A miss in C6 or in C1 to C4 is a fault of the
+solver until shown otherwise. No limit, reaction rate or transport number is changed after a run.
+
+## Not covered
+
+- Thermal diffusion, radiation, stretch and curvature. Han and others extrapolate to a flat flame without heat loss.
+- Other fuels and pressures against measurements. GRI-Mech 3.0 covers hydrogen and methane; a petrol mechanism is an open question of ADR 1664.
+- Real-gas effects, and flames that ignite by themselves in the hot fresh gas: the speed then depends on the length of the domain.
+- The table's use in a flow (F-1515, F-1557, F-1558).
