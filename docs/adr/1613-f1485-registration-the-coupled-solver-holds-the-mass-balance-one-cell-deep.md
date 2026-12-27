@@ -149,3 +149,71 @@ Second run 52086428218, today's code, ubuntu-24.04.
 | C3c | C3 as a case file with `pressure_rel_tol = 1e-10` on today's code, and with the default on the new code: `res_p` and whether it converges | reported | the reading above | not converged, `res_p` of order 1, the velocity at rest | none (reported) | code verification |
 
 No limit is changed.
+
+## Addendum 1 (2026-12-27): results, O1 is missed as registered
+
+Hosted run 52091137439, the code of commit `55d0fc635` against that of `c9aa5a998`, on ubuntu-24.04 and Windows, R2 on ubuntu. The two systems agree in every verdict.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| **O1** | 144 of the 149 cases "settle" on the code before by the definition of this record; **14 of them have other bits on the new code**, the other 130 the same. All 149 references have the same bits | equal bits | **no** |
+| O2 | the 5 cases that do not settle on the code before all settle | every one | yes |
+| O3 | all settled cases with a reference: none above the limit; the 18 held ones that move, at most 5.5e-12 | 1e-8 | yes |
+| O4 | no settled case gets the warning | none | yes |
+| C3a | 1.4e-13, held from iteration 233 | 1e-8 | yes |
+| R1 | S1 1.1e-13; S2 at most 2.6e-11; S3 7.5e-9; C1, the unit tests and all tests of F-1482 pass, unedited; B3 the same bits | as in ADR 1608 | yes |
+| R2 | the existing coupled tests and `baseline_hashes`: 65 solvers, none held, none told; pass | pass; none | yes |
+| T | refused, with the path `turbulence.model` and the name of the algorithm | refused | yes |
+| C3b | see amendment 3 | one warning | the part cut short yes; "the first converges" **no** |
+| C3c | the new code: the residual of the velocity falls to 5.5e-16, `res_p` stands at 0.616, not converged; at 1e-10 likewise. Today's code at 1e-10, which amendment 3 also names, was not run | reported | - |
+| G | the held runs need 1.0 to 2.0 times the GMRES iterations of the reference | reported | - |
+| Mutations | the hold without its effect: S1 fails. That of F-1482: W2 fails | caught | yes |
+
+**By the decision rule the hold is dropped in this form, and F-1485 is not done.** The rule is applied as it was registered.
+
+**What the 14 cases are.** On the code before, their velocity after 400 iterations is 3e77 to 4e78 times the largest speed of the reference away from it, and each of them is warned (`mass_balance_unsolved`). They have blown up. They pass for settled because my definition looks only at the change in the last ten iterations, and that is zero: the run is frozen. Read from the code, not run: at about 1e77 m/s the momentum residual is near 1e154 and its square is beyond the largest number, so the norm is infinite. `gmres` then compares an infinite residual with an infinite allowed one, finds the tolerance met, and returns after 0 iterations with the old state. The size at which the runs stand still agrees with this.
+
+So no case is known that reached its solution before and has other bits now. The definition of "settles" was wrong, and that was found after the run, so it cannot rescue O1 here.
+
+**Every held case,** ubuntu; the last column is the larger of the two systems. The 14 are the "settled" ones, one row each.
+
+| Case | On the code before, after 400 iterations | Held from | On the new code, away from the reference |
+|---|---|---|---|
+| G2: 8 cells, `H` 0.2 m, `nu` 300, spin, stretched | "settled", 2.2e+78 times away | 19 | 3.1e-13 |
+| G2: 8 cells, `H` 0.2 m, `nu` 300, lid, stretched | "settled", 1.1e+78 times away | 5 | 1.7e-13 |
+| G1: 8 cells, `H` 1 m, `nu` 1e+04, spin | "settled", 3.3e+77 times away | 10 | 5.3e-14 |
+| G2: 8 cells, `H` 0.2 m, `nu` 1e+04, spin, stretched | "settled", 8.4e+77 times away | 23 | 4.2e-14 |
+| G1: 8 cells, `H` 1 m, `nu` 1e+04, lid | "settled", 7.6e+77 times away | 4 | 3.0e-13 |
+| G2: 8 cells, `H` 0.2 m, `nu` 1e+04, lid, stretched | "settled", 1.9e+78 times away | 5 | 2.2e-13 |
+| G3: 8 cells, `H` 1 m, `nu` 1e+04, at rest | did not settle | 4 | at rest |
+| G6: 12 cells, `H` 0.1667 m, `nu` 200, spin | did not settle | 20 | 1.0e-12 |
+| G6: 12 cells, `H` 0.1667 m, `nu` 200, lid | "settled", 1.2e+78 times away | 4 | 5.7e-13 |
+| G6: 12 cells, `H` 0.1667 m, `nu` 2000, spin | did not settle | 24 | 9.1e-13 |
+| G6: 12 cells, `H` 0.1667 m, `nu` 2000, lid | did not settle | 4 | 4.7e-13 |
+| G6: 12 cells, `H` 0.1667 m, `nu` 2e+04, spin | did not settle | 28 | 1.7e-12 |
+| G6: 12 cells, `H` 0.1667 m, `nu` 2e+04, lid | "settled", 1.2e+78 times away | 4 | 2.4e-13 |
+| G6: 24 cells, `H` 0.08333 m, `nu` 200, spin | "settled", 1.6e+78 times away | 21 | 3.5e-12 |
+| G6: 24 cells, `H` 0.08333 m, `nu` 200, lid | "settled", 1.9e+78 times away | 4 | 5.5e-12 |
+| G6: 24 cells, `H` 0.08333 m, `nu` 2000, spin | "settled", 3.5e+78 times away | 24 | 4.1e-12 |
+| G6: 24 cells, `H` 0.08333 m, `nu` 2000, lid | "settled", 1.6e+78 times away | 4 | 1.5e-12 |
+| G6: 24 cells, `H` 0.08333 m, `nu` 2e+04, spin | "settled", 1.9e+78 times away | 28 | 2.4e-12 |
+| G6: 24 cells, `H` 0.08333 m, `nu` 2e+04, lid | "settled", 2.0e+78 times away | 4 | 2.1e-12 |
+
+**Corrections that follow.** Row P and row P2 used the same definition. "One of 41" and "four of 108" are the cases still moving at iteration 400; those that did not reach their solution are 7 of 41 and 12 of 108, all with one row of cells. The other 130 cases reach it on both codes with the same bits.
+
+**Two other faults seen here,** neither touched:
+
+- `res_p` cannot fall in a closed box of one row without flux (amendment 3), so such a case file does not converge although its velocity stands still. C3c supports the reading.
+- `gmres` reports an infinite residual as converged, so a run that has blown up can look as if it stood still.
+
+**For the lead to decide.** The code stays on this branch, not merged, without a pull request. Either the item ends with the warning of F-1482, or the same code is judged again by a new registration. That would say that a run settles only if it also ends within 1e-8 of a reference that settles, would name these 149 cases as seen, and would decide on new ones only. Taking the hold on the evidence above, by reading O1 differently after the run, is not proposed.
+
+Hosted time: 0.7 of 4 job hours.
+
+Size (actual): partial; 0; 0; 0; not measured
+
+## For the lead: roadmap entries
+
+Status of F-1485: partial, not merged. No proposal is filed before the lead has decided.
+
+> ADR 1613, 2026-12-27, partial: with the hold all 19 boxes one cell deep that had not reached their solution (of 149) settle to it, and the 130 others keep their bits. The registered check of equal bits is missed all the same: 14 of the 19 had blown up to 1e78 m/s and stood still there, which the registered definition counts as settled. By the rule the hold is dropped in this form; a new registration with a right definition and new cases would have to decide.
