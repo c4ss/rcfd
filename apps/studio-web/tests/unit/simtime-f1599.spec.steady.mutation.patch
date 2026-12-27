@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/simtime-f1599.spec.ts --project=unit --grep "T3:"
+diff --git a/apps/studio-web/src/renderer/scene/simtime.ts b/apps/studio-web/src/renderer/scene/simtime.ts
+index c12e0b653..a8903401f 100644
+--- a/apps/studio-web/src/renderer/scene/simtime.ts
++++ b/apps/studio-web/src/renderer/scene/simtime.ts
+@@ -27,7 +27,7 @@ export const inUnit = (seconds: number, u: TimeUnit): string => `${fmtGlance(sec
+ export type RunKind = 'time' | 'steady' | 'unknown';
+ 
+ export function kindOf(axis: string | undefined, time: number | null, row: Pick<RunRow, 'state' | 'step' | 'time' | 'detail'> | null): RunKind {
+-  if (axis === 'time' || (time !== null && simulatedTime(time, row?.detail?.steady ?? null) !== null)) return 'time';
++  if (axis === 'time' || time !== null) return 'time';
+   return row !== null && timeNote({ ...row, time: row.time ?? 0 }) === 'none, steady' ? 'steady' : 'unknown';
+ }
+ 
