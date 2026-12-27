@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test mesh_change_f1509 v11_a_missing_piece_within_the_allowance_is_refused
+--- a/crates/rcfd-mesh/src/overlap.rs
++++ b/crates/rcfd-mesh/src/overlap.rs
+@@ -536,7 +536,7 @@
+     what: &str,
+ ) -> Result<()> {
+     let volume = mesh.cell_volumes()[c];
+-    if lack <= LACK * volume {
++    if lack <= volume / LACK {
+         return Ok(());
+     }
+     let (mut own, mut taken) = (Vec::new(), Vec::new());

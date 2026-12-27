@@ -14,11 +14,13 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::overlap::{nearest_faces, Overlap};
-use rcfd_mesh::PatchKind;
+use rcfd_mesh::{Mesh, PatchKind};
 use std::sync::Arc;
 
 /// Part of the whole volume by which the space of the two meshes may differ (ADR 1673).
 pub const SPACE_TOLERANCE: f64 = 1e-6;
+/// Largest difference that a change may allow: a round wall of 41 flat faces lacks `(2 pi/41)^2/6` of its volume (amendment 2).
+pub const LARGEST_WALL_DIFFERENCE: f64 = 4e-3;
 /// Mass balance that a new flux must meet, over its largest face value (ADR 1673, V7).
 const BALANCE: f64 = 1e-10;
 
@@ -33,12 +35,88 @@ pub struct MeshChange {
     pub overlap: Overlap,
     /// Per patch, of every new face the nearest old face (places in the patch).
     faces: Vec<Vec<usize>>,
+    /// With an allowed difference of the walls: how the carried state is evened out.
+    even: Option<Even>,
+}
+
+/// Evening out where the walls of the two meshes differ (ADR 1673, amendment 2).
+#[derive(Debug, Clone)]
+struct Even {
+    /// Carried density of a field that is 1 everywhere.
+    share: Vec<f64>,
+    /// New cells that nothing fills, each with the neighbour whose state it takes.
+    empty: Vec<(usize, usize)>,
+}
+
+impl Even {
+    fn new(old: &FvGeometry, new: &FvGeometry, overlap: &Overlap) -> Result<Even> {
+        let n = old.n_cells();
+        let share = overlap.carry(&old.mesh, &new.mesh, &vec![1.0; n], &vec![[0.0; 3]; n]);
+        let mut done: Vec<bool> = share.iter().map(|&s| s > 0.0).collect();
+        let mut empty = Vec::new();
+        while done.contains(&false) {
+            let next: Vec<(usize, usize)> = (0..done.len())
+                .filter(|&c| !done[c])
+                .filter_map(|c| {
+                    let near = new.mesh.cell_neighbours(c).into_iter().find(|&d| done[d]);
+                    near.map(|d| (c, d))
+                })
+                .collect();
+            if next.is_empty() {
+                return Err(Error::Mesh(
+                    "a part of the new mesh has nothing in common with the old one".into(),
+                ));
+            }
+            for &(c, _) in &next {
+                done[c] = true;
+            }
+            empty.extend(next);
+        }
+        Ok(Even { share, empty })
+    }
+
+    /// The mean of every new cell over its filled part.
+    fn mean(&self, q: &mut [f64]) {
+        for (q, s) in q.iter_mut().zip(&self.share) {
+            if *s > 0.0 {
+                *q /= s;
+            }
+        }
+        for &(c, d) in &self.empty {
+            q[c] = q[d];
+        }
+    }
+}
+
+/// What a change of mesh did.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Changed {
+    /// What is left of the mass balance of the new flux over its largest face value.
+    pub left: f64,
+    /// `V_old/V_new - 1`, the step that a uniform density takes.
+    pub volume_step: f64,
+    /// Relative step of the mean absolute pressure; 0 in the incompressible solver.
+    pub pressure_step: f64,
 }
 
 impl MeshChange {
     /// Compares the two meshes. Refused: patches that differ in name, kind or order, periodic patches, and meshes that do not
     /// fill the same space to [`SPACE_TOLERANCE`].
     pub fn new(old: Arc<FvGeometry>, new: Arc<FvGeometry>) -> Result<MeshChange> {
+        Self::with_wall_difference(old, new, SPACE_TOLERANCE)
+    }
+
+    /// [`Self::new`] for round walls whose points differ: the volumes may differ by `allowed` of the whole, up to
+    /// [`LARGEST_WALL_DIFFERENCE`], where the chords of the wall faces explain it ([`Overlap::check_round`]).
+    pub fn with_wall_difference(old: Arc<FvGeometry>, new: Arc<FvGeometry>, allowed: f64) -> Result<MeshChange> {
+        if !(0.0..=LARGEST_WALL_DIFFERENCE).contains(&allowed) {
+            return Err(Error::InvalidValue {
+                path: "dynamic_mesh.wall_difference".into(),
+                reason: format!(
+                    "{allowed} of the volume is outside 0 to {LARGEST_WALL_DIFFERENCE}, which a round wall of 41 faces needs"
+                ),
+            });
+        }
         let (a, b) = (old.mesh.patches(), new.mesh.patches());
         if a.len() != b.len() || a.iter().zip(b).any(|(x, y)| x.name != y.name || x.kind != y.kind) {
             let names = |p: &[rcfd_mesh::mesh::Patch]| {
@@ -63,7 +141,13 @@ impl MeshChange {
             )));
         }
         let overlap = Overlap::between(&old.mesh, &new.mesh)?;
-        overlap.check(SPACE_TOLERANCE)?;
+        let even = if allowed > SPACE_TOLERANCE {
+            overlap.check_round(&old.mesh, &new.mesh, allowed)?;
+            Some(Even::new(&old, &new, &overlap)?)
+        } else {
+            overlap.check(SPACE_TOLERANCE)?;
+            None
+        };
         let faces = a
             .iter()
             .map(|p| nearest_faces(&old.mesh, &new.mesh, &p.name))
@@ -73,7 +157,13 @@ impl MeshChange {
             new,
             overlap,
             faces,
+            even,
         })
+    }
+
+    /// `V_old/V_new - 1`: the relative step of a uniform density in a closed space.
+    pub fn volume_step(&self) -> f64 {
+        self.old.mesh.total_volume() / self.new.mesh.total_volume() - 1.0
     }
 
     /// Per patch, of every new face the nearest old face (places in the patch), for `on_mesh` of a field.
@@ -126,8 +216,26 @@ impl MeshChange {
 
     /// A cell density (per volume) on the new mesh, with limited gradients; its total is kept to rounding.
     pub fn carry(&self, q: &[f64], bvals: &[f64]) -> Vec<f64> {
+        let mut r = self.carry_mean(q, bvals);
+        if self.even.is_some() {
+            let (old, new) = (&self.old.mesh, &self.new.mesh);
+            let total = |q: &[f64], m: &Mesh| q.iter().zip(m.cell_volumes()).map(|(q, v)| q * v).sum::<f64>();
+            let step = old.total_volume() / new.total_volume();
+            r.iter_mut().for_each(|x| *x *= step);
+            let lacking = (total(q, old) - total(&r, new)) / new.total_volume();
+            r.iter_mut().for_each(|x| *x += lacking);
+        }
+        r
+    }
+
+    /// As [`Self::carry`], for a quantity that is not conserved: where the walls differ nothing makes up for the volume.
+    pub fn carry_mean(&self, q: &[f64], bvals: &[f64]) -> Vec<f64> {
         let grad = self.limited_gradient(q, bvals);
-        self.overlap.carry(&self.old.mesh, &self.new.mesh, q, &grad)
+        let mut r = self.overlap.carry(&self.old.mesh, &self.new.mesh, q, &grad);
+        if let Some(even) = &self.even {
+            even.mean(&mut r);
+        }
+        r
     }
 
     /// As [`Self::carry`], for a vector.
@@ -248,8 +356,8 @@ pub fn balance_flux(geom: &FvGeometry, pbc: &PressureBc, phi: &mut [f64], mut ra
 impl PimpleSolver {
     /// Changes to the mesh of `change` between two steps (F-1509, ADR 1673): the momentum is carried by the common volumes, the
     /// pressure as a volume mean, and the flux is made divergence-free. What [`Self::replace_mesh`] refuses is refused here; the
-    /// solver is then unchanged. Returns what is left of the mass balance over the largest flux.
-    pub fn change_mesh(&mut self, change: &MeshChange) -> Result<f64> {
+    /// solver is then unchanged.
+    pub fn change_mesh(&mut self, change: &MeshChange) -> Result<Changed> {
         let (old, new) = (&self.geom, change.new.clone());
         if !Arc::ptr_eq(old, &change.old) {
             return Err(Error::Numerical(
@@ -259,7 +367,7 @@ impl PimpleSolver {
         let pbc = pressure_bc_with(old, &self.u, &self.p, true);
         let pb = boundary_values_pbc(old, &pbc, &self.p.values);
         let u = change.carry_vector(&self.u.values, &self.u.boundary_values(old));
-        let p = change.carry(&self.p.values, &pb);
+        let p = change.carry_mean(&self.p.values, &pb);
         let u_field = self.u.on_mesh(u.clone(), change.faces());
         let p_field = self.p.on_mesh(p.clone(), change.faces());
         let mut phi = face_flux(&new, &u, &u_field.boundary_values(&new));
@@ -270,6 +378,10 @@ impl PimpleSolver {
         self.u = u_field;
         self.p = p_field;
         self.settings.p_ref.0 = cell;
-        Ok(left)
+        Ok(Changed {
+            left,
+            volume_step: change.volume_step(),
+            pressure_step: 0.0,
+        })
     }
 }

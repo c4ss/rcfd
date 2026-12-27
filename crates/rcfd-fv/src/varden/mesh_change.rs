@@ -6,7 +6,7 @@
 
 use super::{mismatch, DensityMode, VarDensitySolver};
 use crate::ddt::TimeScheme;
-use crate::mesh_change::{balance_flux, MeshChange};
+use crate::mesh_change::{balance_flux, Changed, MeshChange};
 use crate::pressure::{boundary_values_pbc, divergence};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::Result;
@@ -14,9 +14,8 @@ use std::sync::Arc;
 
 impl VarDensitySolver {
     /// Changes to the mesh of `change` between two steps; the carried state is the old time level of the next one. Implicit
-    /// Euler and an ideal gas. On an error the solver is unchanged. Returns what is left of the mass balance over the largest
-    /// flux.
-    pub fn change_mesh(&mut self, change: &MeshChange) -> Result<f64> {
+    /// Euler and an ideal gas. On an error the solver is unchanged.
+    pub fn change_mesh(&mut self, change: &MeshChange) -> Result<Changed> {
         let refuse = |reason: &str| Err(mismatch("dynamic_mesh.meshes", reason));
         if !Arc::ptr_eq(&self.geom, &change.old) {
             return refuse("the change was made for another mesh than that of the solver");
@@ -71,7 +70,7 @@ impl VarDensitySolver {
                 1.0
             };
             settings.reference_pressure = self.p_th * ratio;
-            change.carry(&self.p.values, &pb)
+            change.carry_mean(&self.p.values, &pb)
         };
         let t = (0..rho.len())
             .map(|c| {
@@ -125,7 +124,16 @@ impl VarDensitySolver {
         next.iteration = self.iteration;
         next.wall_work = self.wall_work;
         next.history = std::mem::take(&mut self.history);
+        let mean = |s: &VarDensitySolver| {
+            let vol = s.geom.mesh.cell_volumes();
+            s.absolute_pressure().iter().zip(vol).map(|(p, v)| p * v).sum::<f64>() / vol.iter().sum::<f64>()
+        };
+        let pressure_step = mean(&next) / mean(self) - 1.0;
         *self = next;
-        Ok(left)
+        Ok(Changed {
+            left,
+            volume_step: change.volume_step(),
+            pressure_step,
+        })
     }
 }

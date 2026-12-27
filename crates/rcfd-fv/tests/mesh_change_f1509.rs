@@ -1,11 +1,12 @@
 //! F-1509, ADR 1673, part A1: a state is carried to another mesh by the common volumes of the cells. Checks V1 (the common
 //! volumes fill every cell), V2 (totals), V3 (a linear field), V4 (order), V5 (no new extremes), V6 (uniform flow through a
-//! change and the moving steps after it), V7 (the corrected flux) and V9 (a mesh that lacks a piece). Limits as registered in the
-//! ADR before any code. The negative controls N1 and N2 are the mutation patches beside this file.
+//! change and the moving steps after it), V7 (the corrected flux), V8 (a gas pushed together through three changes), V9 (a mesh
+//! that lacks a piece) and, of amendment 2, V10 (round walls with other points), V11 (a missing piece within the allowance) and
+//! V12 (what an allowance is limited to). Limits as registered in the ADR before any run. The negative controls N1 to N3 are the mutation patches beside this file.
 
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::ale::{move_mesh, MeshStep};
-use rcfd_fv::bc::FixedValue;
+use rcfd_fv::ale::{move_mesh, set_follow_conditions, MeshStep};
+use rcfd_fv::bc::{FixedValue, Symmetry};
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::mesh_change::{balance_flux, MeshChange};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
@@ -17,7 +18,7 @@ use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::moved_mesh;
 use rcfd_mesh::overlap::Overlap;
-use rcfd_mesh::surface::box_surface;
+use rcfd_mesh::surface::{box_surface, cylinder};
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
 use rcfd_mesh::Mesh;
 use std::collections::BTreeMap;
@@ -215,32 +216,37 @@ fn off(u: &VectorField) -> f64 {
     largest(u.values.iter().map(|u| vec3::norm(vec3::sub(*u, FLOW)))) / vec3::norm(FLOW)
 }
 
+fn gas_settings(mode: DensityMode) -> VdSettings {
+    let gas = IdealGas {
+        r: 287.0,
+        cp: 1.4 * 287.0 / 0.4,
+    };
+    let mu = Property::Constant(1.8e-5);
+    let mut s = VdSettings::new(gas, mu, Property::Constant(0.025), Coupling::Simplec);
+    s.mode = mode;
+    s.reference_pressure = P0;
+    s.alpha_h = 1.0;
+    s.component_diag_correction = true;
+    s.transient = Some(TransientSettings {
+        scheme: TimeScheme::ImplicitEuler,
+        max_inner: 200,
+        tol: 1e-10,
+    });
+    for (c, iter) in [
+        (&mut s.momentum_solver, 2000),
+        (&mut s.pressure_solver, 20000),
+        (&mut s.energy_solver, 2000),
+    ] {
+        c.tol_rel = 1e-11;
+        c.max_iter = iter;
+    }
+    s
+}
+
 #[test]
 fn v6_a_uniform_flow_stays_uniform_with_variable_density() {
     for mode in [DensityMode::Compressible, DensityMode::LowMach] {
-        let gas = IdealGas {
-            r: 287.0,
-            cp: 1.4 * 287.0 / 0.4,
-        };
-        let mu = Property::Constant(1.8e-5);
-        let mut s = VdSettings::new(gas, mu, Property::Constant(0.025), Coupling::Simplec);
-        s.mode = mode;
-        s.reference_pressure = P0;
-        s.alpha_h = 1.0;
-        s.component_diag_correction = true;
-        s.transient = Some(TransientSettings {
-            scheme: TimeScheme::ImplicitEuler,
-            max_inner: 200,
-            tol: 1e-10,
-        });
-        for (c, iter) in [
-            (&mut s.momentum_solver, 2000),
-            (&mut s.pressure_solver, 20000),
-            (&mut s.energy_solver, 2000),
-        ] {
-            c.tol_rel = 1e-11;
-            c.max_iter = iter;
-        }
+        let s = gas_settings(mode);
         let g = geometry(tets(3, 0.25));
         let p_out = if mode == DensityMode::Compressible { P0 } else { 0.0 };
         let (u, p) = uniform_fields(&g, p_out);
@@ -253,7 +259,7 @@ fn v6_a_uniform_flow_stays_uniform_with_variable_density() {
                 s.advance_moving(DT, m, Vec::new()).unwrap();
             },
             |s, c| {
-                let left = s.change_mesh(c).unwrap();
+                let left = s.change_mesh(c).unwrap().left;
                 println!("V7 in the change: {left:.2e}");
             },
         );
@@ -344,4 +350,219 @@ fn v9_a_mesh_that_lacks_a_piece_is_refused_with_the_volume() {
         let e = MeshChange::new(geometry(a), geometry(b)).unwrap_err().to_string();
         assert!(e.contains("does not fill the same space") && e.contains(text), "{e}");
     }
+}
+
+// ---- round walls (amendment 2) ----------------------------------------------------------------------------------------
+
+/// A closed cylinder of radius 1 and the given height: `n` flat faces around, turned by `turn` of a face, in 8 rings and 8
+/// layers of prisms, without the cells `(ring, sector, layer)` of `lacking`.
+fn drum(n: usize, turn: f64, height: f64, lacking: &[(usize, usize, usize)]) -> Mesh {
+    let (rings, layers) = (8, 8);
+    let mut points = Vec::new();
+    for k in 0..=layers {
+        let z = height * k as f64 / layers as f64;
+        points.push([0.0, 0.0, z]);
+        for ring in 1..=rings {
+            for i in 0..n {
+                let (r, a) = (ring as f64 / rings as f64, 2.0 * PI * (i as f64 + turn) / n as f64);
+                points.push([r * a.cos(), r * a.sin(), z]);
+            }
+        }
+    }
+    let id = |k: usize, ring: usize, i: usize| {
+        let plane = k * (1 + rings * n);
+        if ring == 0 {
+            plane
+        } else {
+            plane + 1 + (ring - 1) * n + i % n
+        }
+    };
+    let mut cells = Vec::new();
+    for k in 0..layers {
+        for ring in 0..rings {
+            for i in 0..n {
+                if lacking.contains(&(ring, i, k)) {
+                    continue;
+                }
+                let foot = |k: usize| {
+                    let mut l = vec![id(k, ring, i), id(k, ring + 1, i), id(k, ring + 1, i + 1)];
+                    if ring > 0 {
+                        l.push(id(k, ring, i + 1));
+                    }
+                    l
+                };
+                let (a, b) = (foot(k), foot(k + 1));
+                let mut faces = vec![a.clone(), b.clone()];
+                for j in 0..a.len() {
+                    let m = (j + 1) % a.len();
+                    faces.push(vec![a[j], a[m], b[m], b[j]]);
+                }
+                cells.push(faces);
+            }
+        }
+    }
+    // the corners of a lacking cell stay: they belong to its neighbours
+    Mesh::from_cell_faces(points, &cells, &[]).unwrap()
+}
+
+/// Two files of the same round cylinder: 48 faces around, and 56 turned by a third of a face.
+fn round_pair() -> (Mesh, Mesh) {
+    (drum(48, 0.0, 1.0, &[]), drum(56, 1.0 / 3.0, 1.0, &[]))
+}
+
+#[test]
+fn v10_totals_are_kept_where_the_points_of_a_round_wall_differ() {
+    let (a, b) = round_pair();
+    let change = MeshChange::with_wall_difference(geometry(a), geometry(b), 4e-3).unwrap();
+    let (a, b) = (&change.old.mesh, &change.new.mesh);
+    println!(
+        "V10a: {:.2e} of the volume is not covered, {:.2e} is new",
+        change.overlap.missing / a.total_volume(),
+        change.overlap.extra / a.total_volume()
+    );
+    for k in 0..8 {
+        let q = rough(a.n_cells(), 1.7 + k as f64);
+        let bvals: Vec<f64> = a.owner()[a.n_internal_faces()..].iter().map(|&c| q[c]).collect();
+        let r = change.carry(&q, &bvals);
+        let total = |q: &[f64], m: &Mesh| q.iter().zip(m.cell_volumes()).map(|(q, v)| q * v).sum::<f64>();
+        let size: f64 = q.iter().zip(a.cell_volumes()).map(|(q, v)| (q * v).abs()).sum();
+        let e = (total(&r, b) - total(&q, a)).abs() / size;
+        println!("V10a {k}: {e:.2e} (limit 1e-10)");
+        assert!(e <= 1e-10, "{e:e}");
+    }
+}
+
+#[test]
+fn v10_the_pressure_of_a_closed_space_takes_the_step_of_the_volume() {
+    for mode in [DensityMode::Compressible, DensityMode::LowMach] {
+        let (a, b) = round_pair();
+        let (a, b) = (geometry(a), geometry(b));
+        let mut u = VectorField::uniform("U", &a, [0.0; 3]);
+        for p in a.mesh.patches() {
+            u.set_bc(&a, &p.name, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        }
+        let p = ScalarField::uniform("p", &a, if mode == DensityMode::Compressible { P0 } else { 0.0 });
+        let t = ScalarField::from_fn("T", &a, |x| T0 * (1.0 + 0.2 * x[0] - 0.1 * x[2]));
+        let mut sol = VarDensitySolver::new(a.clone(), u, p, t, gas_settings(mode)).unwrap();
+        let want = a.mesh.total_volume() / b.mesh.total_volume() - 1.0;
+        let change = MeshChange::with_wall_difference(a, b, 4e-3).unwrap();
+        // the low-Mach mode starts from the reference pressure
+        let before = sol.absolute_pressure()[0];
+        let did = sol.change_mesh(&change).unwrap();
+        let e = largest(sol.absolute_pressure().iter().map(|p| p / before - 1.0 - want));
+        println!(
+            "V10b {mode:?}: step {:.6e}, by the volume {want:.6e}, off {e:.2e} (limit 1e-9)",
+            did.pressure_step
+        );
+        assert!(want.abs() > 1e-4, "the volumes do not differ: {want:e}");
+        assert!(e <= 1e-9 && (did.pressure_step - want).abs() <= 1e-9, "{mode:?}: {e:e}");
+        assert_eq!(did.volume_step, want);
+    }
+}
+
+#[test]
+fn v11_a_missing_piece_within_the_allowance_is_refused() {
+    let old = geometry(drum(56, 1.0 / 3.0, 1.0, &[]));
+    for (name, new) in [
+        ("inside", drum(48, 0.0, 1.0, &[(3, 5, 4)])),
+        ("at the round wall", drum(48, 0.0, 1.0, &[(7, 5, 4)])),
+        ("a layer on the flat end", drum(48, 0.0, 0.999, &[])),
+    ] {
+        let o = Overlap::between(&old.mesh, &new).unwrap();
+        let part = o.missing.max(o.extra) / o.total;
+        // the volume alone would let it pass
+        assert!(part <= 4e-3, "{name}: {part:e}");
+        let new = geometry(new);
+        for (a, b) in [(old.clone(), new.clone()), (new, old.clone())] {
+            let e = MeshChange::with_wall_difference(a, b, 4e-3).unwrap_err().to_string();
+            println!("V11 {name} ({part:.2e} of the volume): {e}");
+            assert!(
+                e.contains("round wall does not explain it: at (") && e.contains("m from a wall"),
+                "{e}"
+            );
+        }
+    }
+}
+
+#[test]
+fn v12_an_allowance_is_asked_for_and_limited() {
+    let (a, b) = round_pair();
+    let (a, b) = (geometry(a), geometry(b));
+    let e = MeshChange::new(a.clone(), b.clone()).unwrap_err().to_string();
+    assert!(e.contains("does not fill the same space"), "{e}");
+    let e = MeshChange::with_wall_difference(a, b, 4.1e-3).unwrap_err().to_string();
+    assert!(e.contains("wall_difference") && e.contains("41 faces"), "{e}");
+}
+
+const RADIUS: f64 = 0.05;
+const LENGTH: f64 = 0.05;
+
+/// A closed cylinder of tetrahedra about z from 0 to `length`, `n` faces around, turned by `turn` radian.
+fn tet_drum(n: usize, turn: f64, length: f64) -> Mesh {
+    let mut surface = cylinder(RADIUS, length, n, 5);
+    for q in surface.points.iter_mut() {
+        let (s, c) = turn.sin_cos();
+        *q = [c * q[0] - s * q[1], s * q[0] + c * q[1], q[2] + 0.5 * length];
+    }
+    for (tri, tag) in surface.tris.iter().zip(surface.tags.iter_mut()) {
+        let at = |z: f64| tri.iter().all(|&q| (surface.points[q][2] - z).abs() < 1e-12);
+        *tag = u32::from(at(0.0)) + 2 * u32::from(at(length));
+    }
+    let options = TetOptions {
+        size: Some(0.012),
+        ..TetOptions::default()
+    };
+    let names = BTreeMap::from([(0, "side".into()), (1, "bottom".into()), (2, "top".into())]);
+    tetrahedralize(&surface, &options).unwrap().to_mesh(&names).unwrap()
+}
+
+#[test]
+fn v8_a_gas_is_pushed_together_through_three_changes() {
+    let steps = 32;
+    let dt = 5e-3 / steps as f64;
+    let length = |n: usize| LENGTH * (1.0 - 0.2 * (1.0 - (PI * n as f64 / steps as f64).cos()));
+    let g = geometry(tet_drum(48, 0.0, LENGTH));
+    println!("V8: {} cells", g.n_cells());
+    let mut u = VectorField::uniform("U", &g, [0.0; 3]);
+    for name in ["side", "bottom", "top"] {
+        u.set_bc(&g, name, Box::new(Symmetry)).unwrap();
+    }
+    let p = ScalarField::uniform("p", &g, P0);
+    let t = ScalarField::uniform("T", &g, T0);
+    let mut settings = gas_settings(DensityMode::Compressible);
+    settings.k = Property::Constant(0.0);
+    let mut sol = VarDensitySolver::new(g, u, p, t, settings).unwrap();
+    let law = |s: &VarDensitySolver| {
+        let vol = s.geom.mesh.cell_volumes();
+        let v = vol.iter().sum::<f64>();
+        s.p.values.iter().zip(vol).map(|(p, v)| p * v).sum::<f64>() / v * v.powf(1.4)
+    };
+    let (first, mut worst) = (law(&sol), 0.0f64);
+    for n in 1..=steps {
+        let before = sol.total_mass();
+        let old = sol.geom.mesh.clone();
+        let points = old
+            .points()
+            .iter()
+            .map(|q| [q[0], q[1], q[2] * length(n) / length(n - 1)])
+            .collect();
+        let step = move_mesh(&sol.geom, points, dt).unwrap();
+        let walls = set_follow_conditions(&mut sol.u, &step, &old, &["top".to_string()], dt).unwrap();
+        sol.advance_moving(dt, step, walls).unwrap();
+        let e = (sol.total_mass() / before - 1.0).abs();
+        assert!(e <= 1e-12, "mass in step {n}: {e:e}");
+        if n % 8 == 0 && n < steps {
+            let k = n / 8;
+            let before = sol.total_mass();
+            let new = geometry(tet_drum(48 + 4 * k, 0.04 * k as f64, length(n)));
+            let change = MeshChange::with_wall_difference(sol.geom.clone(), new, 4e-3).unwrap();
+            let did = sol.change_mesh(&change).unwrap();
+            let e = (sol.total_mass() / before - 1.0).abs();
+            println!("V8 change {k}: mass {e:.2e} (limit 1e-10), {did:?}");
+            assert!(e <= 1e-10, "mass in change {k}: {e:e}");
+        }
+        worst = worst.max((law(&sol) / first - 1.0).abs());
+    }
+    println!("V8: p V^gamma off by {:.3} percent (limit 2)", 100.0 * worst);
+    assert!(worst <= 0.02, "{worst:e}");
 }

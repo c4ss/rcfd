@@ -1,7 +1,7 @@
 # expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test mesh_change_f1509 v7_the_corrected_flux_fits_the_mass_balance
 --- a/crates/rcfd-fv/src/mesh_change.rs
 +++ b/crates/rcfd-fv/src/mesh_change.rs
-@@ -228,7 +228,7 @@
+@@ -336,7 +336,7 @@
          for f in 0..mesh.n_faces() {
              let o = mesh.owner()[f];
              if f < ni {

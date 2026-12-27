@@ -6,15 +6,22 @@
 //!
 //! shortcut: one thread; the pieces of both meshes are held in memory while the volumes are computed.
 
-use crate::mesh::Mesh;
+use crate::mesh::{Mesh, PatchKind};
 use crate::remesh::clip;
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{cancel, Error, Result};
+use std::collections::HashMap;
 
 /// Distance from a face plane, over the diagonal of the cell, up to which a face is flat and a cell convex.
 const FLAT: f64 = 1e-13;
 /// Volume of a common part, over the smaller cell, below which it is rounding and is left out.
 const SLIVER: f64 = 1e-15;
+
+/// Turn between two neighbouring wall faces above which their edge is a corner and not part of a round wall (30 degrees).
+const CORNER: f64 = std::f64::consts::FRAC_PI_6;
+/// Lacking part of a cell below which it is not looked into, and slack of a depth over the size of the cell.
+const LACK: f64 = 1e-9;
+const SLACK: f64 = 1e-6;
 
 /// The part that a new cell shares with one old cell.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -223,6 +230,141 @@ impl BoxTree {
     }
 }
 
+/// The outer faces of a mesh and how deep the chord of a round wall can lie at each of them (ADR 1673, amendment 2).
+struct Wall {
+    faces: Vec<usize>,
+    bound: Vec<f64>,
+    deepest: f64,
+    tree: BoxTree,
+}
+
+impl Wall {
+    fn new(mesh: &Mesh) -> Wall {
+        let faces: Vec<usize> = mesh
+            .patches()
+            .iter()
+            .filter(|p| p.kind != PatchKind::Empty)
+            .flat_map(|p| p.faces())
+            .collect();
+        let x = mesh.points();
+        let edges = |f: usize| {
+            let l = mesh.face_points(f);
+            (0..l.len()).map(move |i| (l[i], l[(i + 1) % l.len()]))
+        };
+        let mut at: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+        for &f in &faces {
+            for (a, b) in edges(f) {
+                at.entry((a.min(b), a.max(b))).or_default().push(f);
+            }
+        }
+        let s = mesh.face_area_vectors();
+        let bound: Vec<f64> = faces
+            .iter()
+            .map(|&f| {
+                edges(f).fold(0.0, |deep: f64, (a, b)| {
+                    let turn = at[&(a.min(b), a.max(b))]
+                        .iter()
+                        .filter(|&&g| g != f)
+                        .map(|&g| norm(cross(s[f], s[g])).atan2(dot(s[f], s[g])))
+                        .filter(|&t| t <= CORNER)
+                        .fold(0.0, f64::max);
+                    let e = sub(x[b], x[a]);
+                    let width = mesh
+                        .face_points(f)
+                        .iter()
+                        .map(|&p| norm(cross(e, sub(x[p], x[a]))) / norm(e).max(1e-300))
+                        .fold(0.0, f64::max);
+                    deep.max(width * turn / 3.0)
+                })
+            })
+            .collect();
+        let boxes: Vec<(Vec3, Vec3)> = faces
+            .iter()
+            .map(|&f| bounds(mesh.face_points(f).iter().map(|&p| &x[p])))
+            .collect();
+        Wall {
+            tree: BoxTree::new(&boxes),
+            deepest: bound.iter().fold(0.0, |a, &b| a.max(b)),
+            faces,
+            bound,
+        }
+    }
+
+    /// Distance and bound of the faces no farther from `p` than `reach`.
+    fn near(&self, mesh: &Mesh, p: Vec3, reach: f64) -> Vec<(f64, f64)> {
+        let mut out = Vec::new();
+        self.tree.query(p.map(|v| v - reach), p.map(|v| v + reach), &mut |i| {
+            let d = face_distance(mesh, self.faces[i], p);
+            if d <= reach {
+                out.push((d, self.bound[i]));
+            }
+        });
+        out
+    }
+}
+
+/// Distance of `p` to face `f`, taken as triangles about its centre.
+fn face_distance(mesh: &Mesh, f: usize, p: Vec3) -> f64 {
+    let l = mesh.face_points(f);
+    let (x, m) = (mesh.points(), mesh.face_centres()[f]);
+    (0..l.len())
+        .map(|i| triangle_distance(p, [m, x[l[i]], x[l[(i + 1) % l.len()]]]))
+        .fold(f64::INFINITY, f64::min)
+}
+
+fn triangle_distance(p: Vec3, t: [Vec3; 3]) -> f64 {
+    let side = |i: usize| (t[i], sub(t[(i + 1) % 3], t[i]));
+    if let Some((n, d)) = plane(t[0], t[1], t[2]) {
+        // straight above or below the triangle
+        if (0..3).all(|i| dot(cross(n, side(i).1), sub(p, side(i).0)) >= 0.0) {
+            return (dot(n, p) - d).abs();
+        }
+    }
+    (0..3)
+        .map(|i| {
+            let (a, e) = side(i);
+            let r = sub(p, a);
+            let along = (dot(r, e) / dot(e, e).max(1e-300)).clamp(0.0, 1.0);
+            norm(sub(r, scale(e, along)))
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// What is left of the piece `p` without the pieces `cover`, as convex polyhedra; those below the volume `least` are dropped.
+fn without(p: &Piece, cover: &[Piece], least: f64) -> Vec<Vec<Vec<Vec3>>> {
+    let mut left = vec![p.faces.clone()];
+    for q in cover {
+        if (0..3).any(|d| p.hi[d] <= q.lo[d] || q.hi[d] <= p.lo[d]) {
+            continue;
+        }
+        let mut next = Vec::new();
+        for whole in left {
+            let (lo, hi) = bounds(whole.iter().flatten());
+            let tol = 1e-13 * norm(sub(hi, lo));
+            let mut rest = whole.clone();
+            let mut outside = Vec::new();
+            for &(n, d) in &q.planes {
+                let part = clip(rest.clone(), scale(n, -1.0), -d, tol);
+                if !part.is_empty() && volume_and_centre(&part).0 > least {
+                    outside.push(part);
+                }
+                rest = clip(rest, n, d, tol);
+                if rest.is_empty() {
+                    break;
+                }
+            }
+            if rest.is_empty() || volume_and_centre(&rest).0 <= least {
+                // `q` takes nothing of it: it stays in one piece
+                next.push(whole);
+            } else {
+                next.append(&mut outside);
+            }
+        }
+        left = next;
+    }
+    left
+}
+
 /// Common volume and centre of two convex pieces.
 fn common(a: &Piece, b: &Piece) -> Option<(f64, Vec3)> {
     if (0..3).any(|d| a.hi[d] <= b.lo[d] || b.hi[d] <= a.lo[d]) {
@@ -318,6 +460,38 @@ impl Overlap {
         )))
     }
 
+    /// For two meshes whose round walls have different points (ADR 1673, amendment 2): refuses a difference in volume above
+    /// `allowed` of the whole, and one that does not lie at a round wall within the depth that chords of its faces can have.
+    pub fn check_round(&self, old: &Mesh, new: &Mesh, allowed: f64) -> Result<()> {
+        if self.missing.max(self.extra) > allowed * self.total {
+            return self.check(allowed);
+        }
+        let (a, b) = (Wall::new(old), Wall::new(new));
+        let mut heirs: Vec<Vec<usize>> = vec![Vec::new(); old.n_cells()];
+        for (c, list) in self.parts.iter().enumerate() {
+            for p in list {
+                heirs[p.old].push(c);
+            }
+        }
+        for (o, cover) in heirs.iter().enumerate() {
+            let lack = old.cell_volumes()[o] - self.covered[o];
+            place(o, lack, cover, (old, &a), (new, &b), "of the old mesh is not covered")?;
+        }
+        for (c, list) in self.parts.iter().enumerate() {
+            let lack = new.cell_volumes()[c] - list.iter().map(|p| p.volume).sum::<f64>();
+            let cover: Vec<usize> = list.iter().map(|p| p.old).collect();
+            place(
+                c,
+                lack,
+                &cover,
+                (new, &b),
+                (old, &a),
+                "of the new mesh was not there before",
+            )?;
+        }
+        Ok(())
+    }
+
     /// Carries a cell density (per volume) with the cell gradients `grad` to the new mesh:
     /// `Q_new = sum_o (V_o/W_o) w (q_o + g_o . (x - X_o))` over the parts. The total is kept to rounding.
     pub fn carry(&self, old: &Mesh, new: &Mesh, q: &[f64], grad: &[Vec3]) -> Vec<f64> {
@@ -350,6 +524,56 @@ impl Overlap {
         }
         best.map(|b| b.1)
     }
+}
+
+/// Refuses what cell `c` of `mesh` has beyond the cells `cover` of `other` where the chords of a round wall do not explain it.
+fn place(
+    c: usize,
+    lack: f64,
+    cover: &[usize],
+    (mesh, wall): (&Mesh, &Wall),
+    (other, other_wall): (&Mesh, &Wall),
+    what: &str,
+) -> Result<()> {
+    let volume = mesh.cell_volumes()[c];
+    if lack <= LACK * volume {
+        return Ok(());
+    }
+    let (mut own, mut taken) = (Vec::new(), Vec::new());
+    pieces(mesh, c, &mut own)?;
+    for &q in cover {
+        pieces(other, q, &mut taken)?;
+    }
+    let slack = SLACK * volume.cbrt();
+    let reach = wall.deepest + other_wall.deepest + slack;
+    for part in own.iter().flat_map(|p| without(p, &taken, 1e-3 * LACK * volume)) {
+        let centre = volume_and_centre(&part).1;
+        for &x in part.iter().flatten().chain([&centre]) {
+            let (f, g) = (wall.near(mesh, x, reach), other_wall.near(other, x, reach));
+            let chord = f
+                .iter()
+                .any(|(df, hf)| g.iter().any(|(dg, hg)| df.max(*dg) <= hf + hg + slack));
+            if !chord {
+                let to = |m: &Mesh, w: &Wall| {
+                    w.faces
+                        .iter()
+                        .map(|&f| face_distance(m, f, x))
+                        .fold(f64::INFINITY, f64::min)
+                };
+                return Err(Error::Mesh(format!(
+                    "the two meshes do not fill the same space, and the shape of a round wall does not explain it: at ({:.4e}, \
+                     {:.4e}, {:.4e}) a piece {what}, {:.3e} m from a wall; faces of this size on a round wall explain at most \
+                     {:.3e} m anywhere on these meshes and nothing on a flat wall",
+                    x[0],
+                    x[1],
+                    x[2],
+                    to(mesh, wall).max(to(other, other_wall)),
+                    wall.deepest + other_wall.deepest
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Of every face of the patch `patch` of `new`, the place in the same patch of `old` of the face with the nearest centre.
