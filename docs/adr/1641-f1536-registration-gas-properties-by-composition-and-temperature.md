@@ -102,3 +102,15 @@ Nothing has been run. `cargo clippy` with warnings as errors and `cargo fmt` pas
 - **E2** shares the arithmetic of the ends with the new code. That the ends give the numbers of pull request 1507 is therefore checked by the limits of ADR 1629 and not by a comparison of numbers; E1 compares the inside of a pipe only.
 - **The planted fault of ADR 1629, part 2,** (`pipe_network_f1512.mutation.patch`) applies but no longer compiles, because it divides by `self.gas.gamma`. A build error would pass for a caught fault. The patch divides by 1.4 in the change given to the lead; it is not made here, since existing mutation patches are not edited without approval. That of part 1 applies and compiles as before.
 - **Added without a row:** `the_test_gases_are_those_of_the_registration`, `wrong_gases_are_refused` and the unit tests of `gas.rs`.
+
+## Addendum 2 (2026-12-27, before any result was read): the old acceptance, and the planted fault of part 2
+
+**The acceptance that this record replaces.** The follow-up in the proposal of F-1512, as it stands on the branch of pull request 1507, reads in the parts that changed:
+
+> The speed of sound of burnt gas at 900 K agrees with rcfd-reactor to 1e-10 relative. [...] A contact between fresh air at 300 K and burnt gas at 1200 K, carried at uniform pressure and velocity, keeps both within a limit the registration fixes from a published scheme. Mass, energy and species of a closed network stay conserved to 1e-12 relative per step. With one constant pair of properties every bit is as before.
+
+- *The contact and the energy cannot both hold.* A cell that holds two gases after a step at one pressure p needs the energy `rho e` of the mixture at p. The two gases brought the sum of their own energies at p. These differ, because `1/(gamma - 1)` and the zero of the energy are not linear in the masses of the mixture (Ma, Lv and Ihme, Eq. 8). By "Arithmetic" the difference is up to 0.24 p per volume. If the energy is kept, the pressure is wrong by up to 8.6 %; if the pressure is kept, the energy is not. The record keeps the pressure and counts the energy (B1 to B4).
+- *Every bit as before* became "to rounding" at the lead's word: a second code path for the constant gas would have to be kept only for that.
+- *The comparison with rcfd-reactor* fell away because the gas is that of the cylinder in `rcfd-core`, with coefficients as input. W1 compares with the closed form.
+
+**The planted fault.** `crates/rcfd-fv/tests/pipe_network_f1512.mutation.patch` now divides by 1.4 in place of `self.gas.gamma`. It plants the same fault, enthalpy over gamma in a plenum, since gamma of the gas in J2 is 1.4. The change was approved by the lead under the maintainer's approval of 2026-12-24 for planted faults that do not compile (item 88), which asks that the fault stays the same, that its test is proven to catch it, and that it is listed to the maintainer. Item 88 speaks of faults on main; this one is not on main yet. **Not proven yet:** the hosted check has to show that J2 catches it. This replaces what addendum 1 says about this patch.

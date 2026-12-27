@@ -8,7 +8,7 @@ index b39b9d75c..4fd119a81 100644
                  let flow = &flows[pipe][side];
                  store.mass -= dt * flow.mass;
 -                store.energy -= dt * flow.enthalpy;
-+                store.energy -= dt * flow.enthalpy / self.gas.gamma;
++                store.energy -= dt * flow.enthalpy / 1.4;
                  for (a, b) in store.species.iter_mut().zip(&flow.species) {
                      *a -= dt * b;
                  }
