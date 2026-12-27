@@ -98,3 +98,30 @@ R2 for `SimpleSolver` is reported, not asserted: its pressure step may leave a s
 **Not covered, in addition.** The solve of the pressure in `SimpleSolver` and the transient solvers do not pass the mark on. The momentum residual overflows long before that of the pressure, near 1e77 m/s against 1e154.
 
 **The mutations** follow the design. Beside the tests of `rcfd-linalg` the old expression comes back into `SolveControl::met`, and L1 has to fail. Beside that of `rcfd-fv` the guard ignores the mark, and R1 has to fail; for the state that is the code before.
+
+## Addendum 1 (2026-12-27): results of the second run, all rows met
+
+Hosted run 52101867762, commit `4b6d8c530`, ubuntu-24.04, 8 minutes.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| L1 | at 1e200 none of `cg`, `bicgstab`, `gmres`, `Amg::solve`, and none of the two distributed solvers on one and two ranks, reports convergence | none | yes |
+| L2 | the same solves: 0 iterations, the state as it was in every bit | as stated | yes |
+| L3 | a right side that is not a number: none reports convergence; the Krylov solvers run to their cap as before, `Amg::solve` stops at once as before | none | yes |
+| L4 | at 1e100 all converge | all | yes |
+| R1 | `CoupledSolver` and `SimpleSolver` from 1e90 m/s, the guard on: both trip at iteration 1, `non_finite`, `linear residual` | trips | yes |
+| R2 | the runaway checks off: the coupled run does not trip and its largest change is 0. Reported for `SimpleSolver`: no trip either; its pressure step changes the velocity by 1.2e90 m/s, finite | no trip, finite | yes |
+| B1, in this run | all tests of `rcfd-linalg` and `rcfd-dist` but the one below, the chosen ones of `rcfd-fv` and `rcfd-api`: pass, unedited, `a6_off_lets_the_finite_runaway_run_to_its_cap` among them | pass | yes |
+| Mutations | the old expression: L1 fails. The guard without the mark: R1 fails for both solvers. That of F-1482: W2 fails | caught | yes |
+
+**The test of F-624** prints the same four numbers on the code of `c9aa5a998` and on this one (`0xe6af3ca3fba62e75 0xe67e63a5212de961 0x2d867322dd35f626`; `0xb223a27de772a22e`). It fails on Linux with both, and not from this change.
+
+`baseline_hashes` and the other selected tests are decided by the checks of the pull request. No existing test is edited, and none is known that would have to change.
+
+Size (actual): done; 0; 0; 0; not measured
+
+## For the lead: roadmap entries
+
+Status of F-1489: done, once the checks of the pull request are green. Proposal: `docs/roadmap/proposals/1618-F-1489.json`, with one follow-up for what is not covered.
+
+> ADR 1618, 2026-12-27, done: a linear solve whose initial residual is infinite, as at speeds near 1e77 m/s, was reported as converged, and the run stood still as if it had settled. Such a solve now returns at once, marked not converged, with the state as before, and the steady guard ends the run as diverged. With the guard off a run goes on as before. Finite solves are unchanged. Not covered: the pressure solve of SIMPLE, transient runs; the CUDA change was compiled but not run.
