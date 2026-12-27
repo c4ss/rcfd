@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import gate_test as gt  # noqa: E402
+import run_root  # noqa: E402
 
 GATE = os.path.join(HERE, "gate_test.py")
 GATE_YML = os.path.join(ROOT, ".github", "workflows", "gate.yml")
@@ -64,7 +65,7 @@ class OnlyFile(unittest.TestCase):
         self.d = tempfile.mkdtemp(prefix="f1186_")
 
     def tearDown(self):
-        shutil.rmtree(self.d, ignore_errors=True)
+        run_root.remove_tree(self.d)
 
     def names(self, *lines):
         p = os.path.join(self.d, "only.txt")
@@ -274,7 +275,7 @@ class Resolve(unittest.TestCase):
                 h.write(body)
 
     def tearDown(self):
-        shutil.rmtree(self.d, ignore_errors=True)
+        run_root.remove_tree(self.d)
 
     def sel(self, name, base="B", head="H"):
         return dict(gt.resolve_selection("", base, head, os.path.join(self.d, name + ".py")))
@@ -434,7 +435,7 @@ class Render(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="f1186_render_").replace("\\", "/")
 
     def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
+        run_root.remove_tree(self.tmp)
 
     def gate(self, text, ctx):
         d = tempfile.mkdtemp(dir=self.tmp).replace("\\", "/")
@@ -552,7 +553,7 @@ class EndToEnd(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.dir, ignore_errors=True)
+        run_root.remove_tree(cls.dir)
 
     def gate(self, *flags):
         tsv = os.path.join(self.dir, "times.tsv")

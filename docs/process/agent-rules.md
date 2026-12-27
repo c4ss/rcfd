@@ -1,6 +1,6 @@
 # House rules for implementation agents
 
-Version 9 (2026-12-26). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
+Version 10 (2026-12-26). This file is the governing copy of the rules for every agent that works on rcfd, in the campaign
 stream and in the Studio stream alike. It replaces `w49i-work/AGENT_RULES.md` (2026-11-12) and `w49i-work/briefs/common.md`
 (2026-11-08) from the moment the lead's briefs point here; ADRs that cite "house rule N" of the earlier file mean the rule
 of the same number below. A change to a rule needs the maintainer's word, raises the version, and is dated in the list at
@@ -81,7 +81,14 @@ number, the branch, the worktree and your scratch folder.
    `python scripts/roadmap_proposals.py check`; this one path under the roadmap's name is yours to commit. The lead applies
    it as you wrote it and adds his own entry after it. You may update the topic page under `docs/` of your
    subject, except its generated sections.
-10. Scratch files (mutation scripts, logs, copies) go in your scratch folder named in the brief and nowhere else.
+10. Scratch files (mutation scripts, logs, copies) go in your scratch folder named in the brief and nowhere else. What you start
+    on the maintainer's machine, a test, a script, a build, runs as `python scripts/run_root.py run -- <command>`: it gives the
+    command a temporary folder of its own, stops what it leaves running, deletes the folder on every end, and fails when an entry
+    is left in Temp itself. Such a failure is a fault of the change: repair the test it names. `scripts/gate_test.py`, `npm test`
+    of the Studio and the two Docker starters do this themselves. New code deletes what it writes to the temporary folder and
+    never hides a failed deletion (`run_root.remove_tree`, not `ignore_errors=True`); a new name of a temporary folder is added
+    to `OWN` in that script. A container gets `--rm` and the label `rcfd.run=$RCFD_RUN_ID`, a volume the label; never run a
+    `docker ... prune`. How it works: [test process](../test-process.md), section 9.
 11. Commits: plain messages in the repository's style, unsigned, with no Co-Authored-By or other trailers. Commit on your
     branch only. The route to main is a pull request ([pull-requests.md](pull-requests.md)): when registration, code and tests stand,
     push your branch and open one draft against the branch you started from. Do not remove the draft mark, set automatic
@@ -127,6 +134,8 @@ plainly anything that failed or was skipped.
 
 ## Changes
 
+- Version 10, 2026-12-26: rule 10 asks for a temporary root of its own for every run, which is deleted at its end, with a gate that
+  fails on what is left (the maintainer's request of that day; F-1471, ADR 1602).
 - Version 9, 2026-12-26: rule 2 names the one line of an existing test that a small Electron update may change, approved in
   advance by the maintainer.
 - Version 8, 2026-12-24: the route to main is a pull request and tests run on GitHub: rules 7, 11 and 16 (the maintainer's word of
