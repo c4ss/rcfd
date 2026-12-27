@@ -99,3 +99,37 @@ Runs in time, sliding, a cylinder as interface, more than one frame, the averagi
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-27): T1 answered; refuse, not warn; written before any run of the new code
+
+**T1** (hosted run 52078847216 at e801177fd, 0.06 job hours). No error and no warning in any of the three cases.
+
+| Case | Largest speed in the zone | Outside | Limit |
+|---|---|---|---|
+| wholly in the room's frame | none | 0 | 5 % |
+| wholly in the zone | 0.8 % of `Omega r` | none | 5 % |
+| zone ends inside the mesh | 36.6 % | **36.6 %** | 5 % |
+
+Both controls hold and **the trap is shown**: air that should rest moves with more than a third of the speed of the rotor, the residuals fall to 1e-9, and the program says nothing.
+
+**Decision: refuse.** The result is wrong however long the case runs, and it looks converged; a warning would be one line above a wrong answer. The refusal is made where the simulation is built (`open_edges` in `crates/rcfd-api/src/frame_change.rs`), so `validate_case` reports it as well, as VC120 at `sources.<name>.zone`, and names the key.
+
+**What is right today and stays allowed**: a zone whose edge is made of boundary patches; a frame at rest; two zones of the same frame side by side; an edge at a solid, which turns with the frame; a frozen flow, which solves no velocity. An `mrf` zone solves the absolute velocity and is not concerned.
+
+**Correction of the list of tests.** The search of the registration missed two that write a zone beside a frame. A second search took every file with `rotating_frame` and every form of `zone`. By reading, all stay green **without an edit**:
+
+| Test | Why |
+|---|---|
+| `a0`, `a1`, `a2`, `t1` to `t4` of `rotor_rules_f1033` | the mesh `rotor_stator_360` has no inner face between rotor and stator (counted in its files: 0 of the inner faces); the zone ends at patches, so nothing is refused |
+| `r06` of `region_roles_f1117` | its zone `b` does end inside the mesh, so the case gets one more diagnostic, VC120. It really has the fault. The test compares the roles, and of the diagnostics only VC260 |
+| `b05` and `g5` of `setup_graph_f1076` | `b05` names a zone that does not exist and is refused for that, as before; `g5` has no mesh |
+| `b05`, `b06` of `validate_case_f1032` and `validate_case_corrected_f1032` (missed before) | the zone does not exist, as above |
+| `m7` of `mrf` | the frame covers the whole mesh |
+
+The next hosted run runs the five files of `rcfd-mcp` to check this. No shipped case is concerned.
+
+**D5 is wider than registered.** Also refused with the key: any second frame or `mrf` zone, not only one that touches; user functions, non-Newtonian and variable viscosity, electric fields, radiation, chemistry, lumped components, a mixing plane, `cosim`, a frozen flow; `solver.viscous_stress`, `solver.periodic_partner`, `solver.periodic_scheme` and the seam of the turbulence model other than their defaults. None of them was going to be tested.
+
+**How the checks read their numbers.** The error of E1 to E4 is the largest error of the velocity vector over the cells outside the zone. Every case is also run wholly in the room's frame, without a limit, to tell an error of the plane from one of the mesh. C2 and E5 take the moment about the axis at the face centre; the cells of the sector are aligned across the plane, so the centres of both cells have the same `x` and `y` as the face. Where they are not aligned this holds to second order only, as it does for every inner face.
+
+**The record of T1** is replaced in the test file, since the case is now refused: with the key it is E1, without it part of N1.
