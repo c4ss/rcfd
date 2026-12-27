@@ -114,3 +114,12 @@ Short edges in the family `surface` of `build_mesh` before the mesh is made; thi
 ## Cost
 
 No run above a minute but C1 and the hosted checks.
+
+## Amendment 1 (2026-12-27, written before any code and before any run)
+
+- **D6, what a refusal says.** Besides edge, place and reason it names the length that would have been needed, or the edge that stopped the call, and what the person can do instead: move the shape a little, a larger length, or, for a wall layer or a fine place, a smaller one.
+- **D6, two more rows,** found while the code was planned. *No edge is below the length:* refused, with the length of the shortest edge; a file with nothing closed would look like a repair. *Both ends lie on the boundary and the edge does not* (it crosses a thin gap of the shape): refused as "the mesh would not be whole", since the two walls would touch in one point. R1 has both.
+- **D2, which message gets the sentence.** The first one, in the order angle, skewness, aspect ratio, volume ratio, of which a bad cell has a short edge, so that "hangs on it" is true. SV011 is about the angle and gets it only from the angle.
+- **D5, order.** `Mesh::validate` asks for faces inside in the order of their two cells. A joined face stands where its new cells put it; all others keep their order.
+- **D9** is approved by the maintainer as written (point 57). Its commit is separate and the last, after the merge with main.
+- **The two meshes of the design project** are read as copies in a scratch folder.
