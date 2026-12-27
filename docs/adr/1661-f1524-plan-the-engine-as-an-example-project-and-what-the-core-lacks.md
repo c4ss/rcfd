@@ -89,7 +89,7 @@ be looked at before the run, and most pieces exist.
 
 ### Waits for a complaint
 
-Listed so that nobody starts them early. Weight and count in `rcfd-wishes.md` decide the order.
+Weight and count in `rcfd-wishes.md` decide the order. Later on 2026-12-27 the maintainer asked to "scope those items missing or partial above for the roadmap": they follow in a pull request of their own, and the complaints still decide which comes first.
 
 | If the project complains that | Then |
 |---|---|
