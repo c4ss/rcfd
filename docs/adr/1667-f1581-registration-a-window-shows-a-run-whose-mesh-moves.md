@@ -69,3 +69,20 @@ Mesh lines in a scene, W7 and W8, courses over time at a fixed point, the run pa
 2. W7 is written: `apps/studio-web/tests/e2e/moving-window-f1581.spec.ts`. A piston runs in a project; at the first, the middle and the last saved time the wall in the picture is compared with the prescribed place (limit: one pixel, as registered) and the wall in the engine's words with the same place (limit: 1e-12 m). A replay must draw every saved time in order. The wall moves by far more than a pixel between them, so the planted fault would be seen here too.
 3. The Studio makes no films: there is no code that writes a video. The film of the acceptance is therefore shown only by the replay, and stays open with the mesh lines.
 4. W8 is met for the wall's place by the run of W7; its 100 values stay open.
+
+## Amendment 2 (2026-12-27, before the code it describes and before any run of the checks)
+
+A fault the lead found by reading. D3 compared only the number of cells, and the course over time read one cell number at every saved time. After remeshing (F-305) or a change of mesh (F-1509) the same number is another cell, also when the count is equal, and a wrong value would be shown. It takes the place of what D3 says of the number of cells:
+
+1. A cell number means the same cell only where the connectivity is the same: number of points, faces, owners, neighbours, patches and zones, everything but the places of the points. `Reader::same_connectivity(i, j)` answers for two saved times. The same mesh frame is a yes; for two frames the connectivity is compared, because a continued run writes an unchanged mesh whole again.
+2. A probe placed on a patch of a run whose mesh moves keeps a hash of the connectivity it was placed in, `connectivity`, in its window's file, in place of the number of cells. At a time with another connectivity it has no value and says so. A probe saved without it says that it has to be placed again. The file still opens.
+3. **The course over time is refused** when the connectivity changes at any of its times; the refusal names the first such step. Placing the probe again at each time by its nearest face is not done: on a wall that moves, the nearest face to the old place is another part of the wall, so the course would join values of different places without saying so. The cost: a run with a sliding mesh joins its cells anew at every time, so a probe on a patch there has a value only at times with the connectivity it was placed in. A probe at a point has one at every time.
+4. The course kept in memory is kept by run, field, cell and that connectivity, so a kept value was always read in the same connectivity. For a mesh at rest nothing changes.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| W9 | equal count, other cells | a store that goes from 8 x 4 x 4 to 4 x 8 x 4 cells: the wall's probe has the stored value before the change, none after it, and its course is refused; the same with another number of cells | no wrong value | points 2 and 3 | exact | exact | code verification |
+| W10 | a continued run | a store closed and opened again, whose connectivity stays: the course has the stored value at all five times | equal bits | point 1 | equal | exact | code verification |
+| W11 | older window files | the probe's `connectivity` taken out of the file: the window opens, the probe has no value and says that it has to be placed again | exact | point 2 | exact | exact | code verification |
+
+**Second mutation,** committed: both places compare the number of cells again. W9 must fail.
