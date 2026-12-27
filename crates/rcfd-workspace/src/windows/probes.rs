@@ -340,22 +340,26 @@ impl Workspace {
         let hash = r.mesh_hash();
         let lock = || self.live.lock().unwrap_or_else(|e| e.into_inner());
         let steps: Vec<u64> = r.snapshots().iter().map(|s| s.step).collect();
-        let mut all = match lock().series.get(&key) {
-            // the same store, only longer
-            Some((h, v)) if *h == hash && v.len() <= steps.len() && v.iter().zip(&steps).all(|(a, s)| a.0 == *s) => {
-                v.clone()
-            }
-            _ => Vec::new(),
-        };
-        let had = all.len();
-        for (i, step) in steps.iter().enumerate().take(last + 1).skip(had) {
-            if let Some((own, _)) = joined {
+        // the same store, only longer
+        let same =
+            |(h, v): &Series| *h == hash && v.len() <= steps.len() && v.iter().zip(&steps).all(|(a, s)| a.0 == *s);
+        if let Some((own, _)) = joined {
+            // what is kept was looked at when it was read
+            let known = lock().series.get(&key).filter(|s| same(s)).map_or(0, |s| s.1.len());
+            for (i, step) in steps.iter().enumerate().take(last + 1).skip(known) {
                 if !r.same_connectivity(own, i).map_err(said)? {
                     return Err(format!(
                         "the cells of {run} are joined otherwise at step {step}, so a cell number means another cell there and the probe has no course over time"
                     ));
                 }
             }
+        }
+        let mut all = match lock().series.get(&key) {
+            Some(s) if same(s) => s.1.clone(),
+            _ => Vec::new(),
+        };
+        let had = all.len();
+        for (i, step) in steps.iter().enumerate().take(last + 1).skip(had) {
             all.push((*step, cell_values(r, i, field, &[cell])?[0]));
         }
         if all.len() > had {
