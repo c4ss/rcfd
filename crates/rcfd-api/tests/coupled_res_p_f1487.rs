@@ -138,6 +138,18 @@ fn v1_v2_v4_a_solved_box_converges_and_no_other() {
     assert!(wrong.is_empty() && gained >= 10, "V1b {gained}; {wrong:#?}");
 }
 
+/// V1 as registered. Six boxes of 40 cells whose two long sides move against each other hold a fluid at rest, where `res_u` divides
+/// rounding by rounding: 18 of 24 converge (addendum 1).
+#[test]
+#[ignore = "KNOWN MISS (ADR 1615 addendum 1): res_u of a fluid at rest never meets its target; 18 of 24 converge"]
+fn v1_every_registered_box_converges_known_miss() {
+    let boxes = family().into_iter().filter(|r| matches!(r.walls, "lid" | "shear"));
+    let done = boxes.map(|r| run(&text(r, 1e-10, false, "speed")).converged);
+    let done: Vec<bool> = done.collect();
+    let converged = done.iter().filter(|c| **c).count();
+    assert!(done.len() == 24 && converged == 24, "{converged} of {}", done.len());
+}
+
 #[test]
 fn e1_another_algorithm_refuses_the_value() {
     let coupled = text(family()[0], 1e-3, false, "speed");
