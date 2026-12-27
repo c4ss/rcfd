@@ -320,17 +320,6 @@ pub fn translate(src: &Source, file: &str) -> Result<Translation, RpcError> {
     })
 }
 
-/// Whether a TOML text is a solid case: it has a table of materials of any kind, which no flow case has.
-fn is_solid(text: &str) -> bool {
-    const TABLES: [&str; 4] = [
-        "materials",
-        "orthotropic_materials",
-        "viscoelastic_materials",
-        "creep_materials",
-    ];
-    document(text, false).is_some_and(|d| TABLES.iter().any(|t| d.get(t).is_some()))
-}
-
 /// The first file of `dir` whose name is one of `names` but for the letter case.
 fn taken(dir: &Path, names: &[String]) -> Option<String> {
     std::fs::read_dir(dir)
@@ -378,7 +367,7 @@ impl Workspace {
         let src = Source {
             text,
             is_json,
-            solid: !is_json && is_solid(text),
+            solid: !is_json && rcfd_runner::mesh::solid_case(text.as_bytes(), &path),
             base,
             sandbox: Some(root),
             max_cells: self.max_cells,
