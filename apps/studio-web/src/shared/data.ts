@@ -65,6 +65,8 @@ export interface StoreInfo {
    * `null` for `local`: store.rts does not write it (the engine's derived pictures name it, `length_unit` of their reply).
    */
   readonly lengthUnit: string | null;
+  /** F-1581: the mesh moves, so a surface belongs to one snapshot (`local` only; absent for a mesh at rest). */
+  readonly moves?: true;
 }
 
 /** One field of one snapshot, as `f32` (a field stored as `f64` is rounded to the nearest single, as `as f32` does). */
@@ -174,6 +176,7 @@ export type DataRequest =
   | ({ readonly op: 'surface'; readonly store: StoreRef } & Common)
   | ({ readonly op: 'surfaceField'; readonly store: StoreRef; readonly snapshot: number; readonly field: string } & Common)
   | ({ readonly op: 'patchSurface'; readonly store: StoreRef } & Common)
+  | ({ readonly op: 'patchSurfaceAt'; readonly store: StoreRef; readonly snapshot: number } & Common)
   | ({
       readonly op: 'difference';
       readonly store: StoreRef;
@@ -248,6 +251,8 @@ export interface SurfaceValuesBridge {
 export interface MeshPreviewBridge {
   /** The boundary surface of the store's mesh with the patch of each triangle (route `local` only). */
   surface(store: StoreRef, options?: DataOptions): Promise<DataReply<PatchSurfaceData>>;
+  /** F-1581: the same at one snapshot of a run whose mesh moves. */
+  surfaceAt(store: StoreRef, snapshot: number, options?: DataOptions): Promise<DataReply<PatchSurfaceData>>;
 }
 
 // ---- ADR 0738 (F-809, E-809d): derived pictures made by the engine ------------------------------------------------------

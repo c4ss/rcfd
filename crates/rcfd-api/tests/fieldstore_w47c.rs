@@ -151,8 +151,9 @@ fn h3_located_errors_and_warnings() {
         "{}[dynamic_mesh]\nenabled = true\n",
         cavity("piso", "store_interval = 5")
     );
-    let e = Case::parse_toml(&dyn_text).err().unwrap();
-    assert!(e.iter().any(|d| d.path == "output.store_interval"), "{e:?}");
+    // F-1580 (ADR 1666 D6): the store keeps a moving mesh, so the key is accepted with a dynamic mesh
+    let e = Case::parse_toml(&dyn_text).err().unwrap_or_default();
+    assert!(e.iter().all(|d| d.path != "output.store_interval"), "{e:?}");
     // an unknown field name: a warning, no store, the run itself unchanged
     let dir = tmp("h3");
     let (sim, ev) = drive(

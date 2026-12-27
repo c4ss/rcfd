@@ -1001,7 +1001,7 @@ impl Workspace {
             return no(format!("{id} has stored no snapshot yet"));
         };
         let last = at.map_or(last, |i| i.min(last));
-        let mesh = match self.stored_mesh(id, &mut reader) {
+        let mesh = match self.stored_mesh(id, &mut reader, last) {
             Ok(m) => m,
             Err(e) => return no(format!("the mesh of {id} does not read: {e}")),
         };
