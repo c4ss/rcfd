@@ -1,0 +1,76 @@
+# ADR 1620: F-1491 registration: the rows of the coupled solver get one unit
+
+Status: **REGISTERED 2026-12-27, before any code and any run of F-1491.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1491-row-units.md` ([the brief](briefs/f1491-row-units.md)). Rules: `docs/process/agent-rules.md`, version 10. The branch is based on that of F-1487 ([ADR 1615](1615-f1487-registration-res-p-of-the-coupled-solver-in-a-closed-box-without-flux.md)).
+
+Size (agent): done; 0; 0; 0; 80000
+
+## The fault
+
+Of the 24 closed boxes of one row (`lid`, `drag`) in ADR 1615, addendum 1, 14 blow up to about 1e78 times the speed of the lid at the default linear tolerance of 1e-3. At 1e-10 all 24 reach their solution. Today the user gets a warning that names `solver.pressure_rel_tol` ([ADR 1608](1608-f1482-registration-the-coupled-solver-on-a-mesh-one-cell-deep.md)).
+
+## The cause
+
+**What is measured.** Row C1 of ADR 1608: with the continuity rows multiplied by one number and nothing else changed, the box of that record settles, 1.3e-13 from its solution. Row D there: one GMRES iteration removes the momentum residual and leaves the continuity rows unsolved.
+
+**Why, by derivation.** GMRES stops when one norm over all rows has fallen by the tolerance. A momentum row has the unit m^4/s^2, and a change `du` of the velocity makes a residual `a_P du` in it. A continuity row has the unit m^3/s and gets `A du`. The norm adds the two, although the ratio `q = a_P / A` is a **speed**, not a number. So the point at which the solve stops depends on the units in which the case is written. If `tol * q` is large against 1 m/s, the solve may stop as soon as the momentum rows are solved, with the whole mass balance open.
+
+**This orders the boxes of ADR 1615.** For a row of square-section depth one, with cells `h` long and `a h` high, `a_P = nu (2 a + 4 / a) / 0.9` and `A = a h`. No run was needed for this table, but the outcomes were known when it was written.
+
+| Cells | `a` | `q / nu`, 1/m | `1e-3 q` at `nu` 1 | at 100 | at 1e4 |
+|---|---|---|---|---|---|
+| 16 | 1.5 | 67 | 0.07, settles | 6.7, blows up | 670, blows up |
+| 16 | 3 | 43 | 0.04, settles | 4.3, settles slowly (93 and 127 steps) | 430, blows up |
+| 40 | 1.5 | 168 | 0.2, settles | 17, blows up | 1700, blows up |
+| 40 | 3 | 109 | 0.1, settles | 11, blows up | 1100, blows up |
+
+All 24 outcomes, 10 that settle and 14 that do not, lie on the right sides of one limit between 4.3 and 6.7. The limit is no constant: the turning box of ADR 1608 diverges at 3.2.
+
+**What would show that the cause is wrong,** and has not been run: the same flow in other units. `nu` 500 with a lid at 1 m/s, `nu` 5 with 0.01 m/s, and `nu` 5e4 with 100 m/s are one flow. In exact arithmetic a solver whose stop does not depend on units does the same on all three. By the derivation today's solver blows up at `nu` 500 and settles at `nu` 5 (row U1).
+
+**Where a user meets it.** `q` is about `7 nu / h`, plus a share of the speed. It is large for very viscous fluids and for very small cells: air (1.5e-5 m2/s) in cells of 0.1 um has `q` near 1000 m/s. Several rows of cells hide the fault so far, because the preconditioner is then not exact for the momentum rows, and the solve goes on for longer; no divergence with two rows or more is on record.
+
+## Design
+
+Before the solve, the continuity rows and their right side are multiplied by `mean(a_P) / A`, with `A` the largest face area. That is the number of C1. All residuals in the norm then have one unit. The solution of the system is the same; only the point at which GMRES stops moves. `res_p`, the flux and the watch of F-1482 are computed from the rows as they are without it.
+
+**It is a key, with the default unchanged,** as the lead asks: `solver.coupled_rows = "as_assembled"` (default) or `"one_unit"`. With any algorithm but `coupled` the second value is an error that names the key. The key is left out of the case hash at its default. The library-only mode of ADR 1097 has a linear tolerance of its own and refuses to be combined with it.
+
+One number for all cells is used because it is the one that was measured. On a strongly stretched mesh `a_P / A` differs from cell to cell; group N2 tests that.
+
+**The risk.** Where `q` is below 1 m/s, as in slow flow of a thin fluid, the continuity rows now count for less than today, and the solve may stop earlier. The flows with `nu` 5e-4 and 0.01 m/s are in the family for that.
+
+## The family
+
+88 closed boxes 1 m long, none run before, `central`, from rest, 400 iterations at the default linear tolerance. The reference is the solver without the key at 1e-10.
+
+- N1, 80: `lid` (upper side at speed `U`) and `drag` (also the lower side, at `U / 2`); 10 and 32 cells; cells 0.8 and 2.5 times as high as long; 1 and 4 rows; `(nu, U)` = (500, 1), (5, 0.01), (5e4, 100), (0.05, 1), (5e-4, 0.01). The first three are one flow, and so are the last two.
+- N2, 8: the one-row boxes with (500, 1) on a mesh whose last cell is 8 times as long as its first.
+
+A case is judged if its reference stands still: in its last 10 iterations the velocity changes by at most 1e-10 of `U`, and it was not told (as in ADR 1617).
+
+## Checks
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| U1 | **the cause**, without the key: of the 8 one-row boxes of N1, how many are more than 1e-3 from their reference (or no number) at (500, 1) and within 1e-8 at (5, 0.01) | at least 6, else the cause is not shown and there is no repair | the derivation; 1e-3 is the linear tolerance | 8 | 1.3 | code verification |
+| S1 | with the key, every judged case of the 88: velocity from the reference, over `U` | `<= 1e-8` | [tolerances.md](../process/tolerances.md), same discrete problem by two routes | 1e-11 | 1000 | code verification |
+| S2 | of the 88, how many are judged | at least 80, else the evidence is thin and the item is partial | 90 % | 88 | 1.1 | code verification |
+| R1 | the 84 shapes and 149 boxes of F-1485, its test unedited, on a scratch copy whose default is `one_unit`: each settles within 1e-8 or is told | all; how many are told is reported | the lead's message | none told | exact | code verification |
+| A1 | the 24 `lid` and `drag` case files of ADR 1615 at the default linear tolerance, with `coupled_rows = "one_unit"` and `residual_norm = "speed"`: converge, velocity from the reference | all 24; `<= 1e-8` | the lead's message; as S1 | 24; 1e-11 | exact; 1000 | code verification |
+| E1 | the key with `simple`, `simplec`, `piso`, `pimple` | an error at `solver.coupled_rows` | the message must name the key | error | exact | code verification |
+| B1 | the existing coupled tests and `baseline_hashes`, unedited | pass | rule 3 | pass | exact | unchanged default output |
+| D1 | for a later decision on the default: the same tests on the scratch copy of R1; which fail, and the GMRES iterations of the 88 with the key and without | reported | - | a digest or a count fails | none (reported) | code verification |
+
+**Mutation,** committed: the factor is 1. S1 must fail.
+
+**Decision rule.** Done if U1, S1, S2, R1, A1, E1 and B1 hold and the mutation is caught. If U1 misses, the cause is not shown and the key is not delivered. If S1 or R1 misses, the item is at most partial, and the cases are named. Making `one_unit` the default changes bits and is a decision of the maintainer; D1 gives the numbers for it.
+
+**Runs.** One, on ubuntu-24.04, after the lead allows it. Windows is left to the checks of the pull request.
+
+**Not covered.** Fluid at rest, where `res_u` stays open (the follow-up of F-1487). Turbulent flow and solids. The mode of ADR 1097. Why a solve that leaves the mass balance open makes the next one worse instead of only no better: ADR 1608 records it, and the repair does not need it.
+
+## Cost
+
+One job of at most 90 minutes, 1.5 job hours.
