@@ -317,3 +317,62 @@ What they suggest:
 > Depends on: F-1570.
 >
 > Acceptance: A round duct with a bend of 90 degrees and a symmetry plane, k-omega SST with wall functions, Reynolds number 50 000, on two meshes of tetrahedra read from Gmsh files, the finer with at least 150 000 cells, with `linear_upwind_gradient = "point_neighbours"`. If the runs reach 1e-6 there, the case is first changed, in a registered step, until one stands above 1e-5 for 500 iterations. The cause is named by runs that change one thing each: the turbulence held fixed, the switch of omega at y+ 5 removed, the limiting functions of the model frozen, the pressure correction on steep faces, the tolerance of the linear solves, single against double precision where it is used, and a run in time that shows whether the flow itself moves. Each run prints the cell with the largest residual and what changes in it. With the settings or the option that follow, reachable from a case file, both residuals fall below 1e-6 within 3000 iterations on both meshes; if the flow itself moves, the run says so in one message in place of a level without a reason. Existing cases keep every bit; a new default is a question to the maintainer.
+
+## Addendum 4 (2026-12-27): run 3, the key itself, and the state of the item
+
+Run 52160687689 (`ubuntu-24.04`, 33 minutes, code of c2e745614): all 17 arms and the cost ran. Mesh B has 41 946 cells, steepest face 65.8 degrees. The number of B in the column of the drag is the force coefficient the arm prints.
+
+| Arm | Limit | End | Residual | Drag | Met |
+|---|---|---|---|---|---|
+| `point` on S2 | settled; drag within 0.01 % of `vertex` | settled, 156 | 9.992e-7 | 1.22763 (`vertex` 1.22763) | yes |
+| `point` on X | the same | settled, 157 | 9.152e-7 | 0.66775 (`vertex` 0.66775) | yes |
+| `point` on B | settled within 2000 | settled, 318 | 2.2e-10 | 1.14136 | yes |
+| `base` on B | printed | does not settle; speed up to 10.1 at an inlet speed of 1 | 3.9e-2 | 1.13925 | |
+| `limited` on B | printed | stands | 1.9e-3 | 1.12260 | |
+| `point+limited` on B | printed | stands; one cell changes sign every iteration | 7.5e-5 | 1.13890 | |
+| `point+limited` on S2 | printed | stands | 3.0e-4 | 1.24160 | |
+| `point+limited` on X | printed | stands | 1.5e-4 | 0.67294 | |
+| `point_bounds`* on B | printed | settled, 318 | 1.4e-9 | 1.14100 | |
+| `point_bounds`* on S2 | printed | stands | 6.0e-6 | 1.22789 | |
+| `upwind` on B | printed | settled, 305 | 2.6e-10 | 1.16225 | |
+| `limited`, `point`, `point+limited`, each with `turb_lu`, on B | printed | **diverged at iteration 3, 4, 4** | | | |
+| `coupled+point` on S2 | printed | settled, 101 | 9.9e-7 | 1.26655 | |
+| `time+point` on S2 | reading rule for `time` | rests, 0.0012 % | | 1.22428 | |
+| `time+point` on X | reading rule for `time` | rests, 0.0000 % | | 0.66617 | |
+
+**Range of the values on B at the end**, no limits:
+
+| | `point` | `point+limited` | `point_bounds`* | `upwind` |
+|---|---|---|---|---|
+| Greatest speed | 1.369 | 1.356 | 1.371 | 1.340 |
+| Least speed | 0.508 | 0.525 | 0.508 | 0.662 |
+| Least k | 1.48e-3 | 1.23e-3 | 1.46e-3 | 9.4e-4 |
+| Least omega | 1.4545 | 1.4544 | 1.4545 | 1.4545 |
+
+Leaving the limiter out raises the greatest speed by 1.0 % on B (0.4 % on S2, 0.1 % on X). This bend is smooth, without a corner or a strong separation, so it does not show what the limiter saves there.
+
+**Cost**, 100 iterations on S2, whole seconds: one thread 13 s and 16 s, four threads 11 s and 12 s (`base`, `point`), so about 23 % and 9 %. The fit takes 340 (S2), 346 (X) and 313 (B) bytes per cell.
+
+**Where I expected something else:**
+
+- `turb_lu` "as without it": all three diverged, omega at its floor. The arm with the old gradient does it too, so the key is not the cause, but the key does not help either. `turbulence.convection = "linear_upwind"` is not usable on B; why is open.
+- `point+limited` between 1e-6 and 1e-4: right on B, too low for S2 and X.
+- `point_bounds` settles on B and stands at 6.0e-6 on S2. Amendment 4 proposes wide bounds as an item when it settles; it does on one mesh of two, so the item is proposed with that said.
+- `coupled+point` gives a drag 3.2 % above `simplec` with the same gradient. Not explained and not looked into.
+
+**H11 on X**: the run in time rests, so the flow itself does not move there and H11 is refuted on X as well.
+
+**SV320.** The condition of amendment 5 holds: `point+limited` stands on S2, X and B, and `point` settles on all three. The text has to say that the limiter is left out as well, and what that can cost. It does not yet; what it says is not false. The change is proposed to the lead and comes before the merge.
+
+**State of the acceptance:**
+
+| Id | Result |
+|---|---|
+| A1 | met: through the hook on S1, S2 and S3 (addendum 2); the key itself repeats S2 with the same iterations and drag |
+| A2 | **missed**: +9.2 % against 5 % |
+| A3 | met with the key: 157 iterations |
+| A4 | the message is in the code; its test (K8) has not been seen to run |
+| A5 | no golden or hash was edited; `baseline_hashes` has not been seen to run on this branch |
+| K1 to K8, the planted fault | not seen to run; they are integration tests, which the job of unit tests leaves out |
+
+**Final status: partial.** The cause is named and A2 is missed. A4, A5 and the K rows still have to pass; a failure there is a fault of the code and is recorded here in a further addendum.
