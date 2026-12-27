@@ -140,6 +140,15 @@ fn exact(name: &str, nu: f64, vortex: Vortex) -> Simulation {
     fine.expect("two meshes")
 }
 
+/// The algorithm with its relaxation. `simple` runs away at the default `alpha_p` of 1, also without a plane (ADR 1612,
+/// addendum 7).
+fn relaxed(algorithm: &str) -> &'static str {
+    match algorithm {
+        "simplec" => "algorithm = \"simplec\"",
+        _ => "algorithm = \"simple\"\nalpha_u = 0.7\nalpha_p = 0.3",
+    }
+}
+
 /// Kinematic viscosity for the Reynolds number 20 of the largest axial speed on the gap.
 const NU: f64 = TIP * (R[1] - R[0]) / 20.0;
 
@@ -155,7 +164,7 @@ fn e1_e4_e5_on_the_coarser_mesh() {
     for (name, nu, vortex, algorithm) in cases {
         let text = sector(2, nu, vortex, EDGE, &frame(EDGE, KEY))
             .replace("max_iterations = 4000", "max_iterations = 1000")
-            .replace("algorithm = \"simplec\"", &format!("algorithm = \"{algorithm}\""));
+            .replace("algorithm = \"simplec\"", relaxed(algorithm));
         let (sim, e) = solved(&format!("{name} mesh 2, fast"), &text, vortex, EDGE);
         assert!(e[1] <= 0.01, "{name}: {e:?}");
         balances(&sim, name, 1e-6);
@@ -489,8 +498,11 @@ fn x1_a_restart_goes_on_with_the_same_bits() {
     for algorithm in ["simplec", "simple"] {
         let text = sector(2, 1e-4, vortex, EDGE, &frame(EDGE, KEY))
             .replace("velocity = \"fixed\"", "velocity = \"fixed\"\nturbulence = \"wall\"")
-            .replace("[solver]", "[turbulence]\nmodel = \"k_omega_sst\"\n[solver]")
-            .replace("algorithm = \"simplec\"", &format!("algorithm = \"{algorithm}\""));
+            .replace(
+                "[solver]",
+                "[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.015\nomega_initial = 15.0\n[solver]",
+            )
+            .replace("algorithm = \"simplec\"", relaxed(algorithm));
         let file = dir.join(format!("{algorithm}.rcfd"));
         let mut one = built(&text);
         one.run(60);

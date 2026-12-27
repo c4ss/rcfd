@@ -299,3 +299,31 @@ No limit is changed. The test is not changed before the lead has read the result
 `crates/rcfd-api/tests/motion_diagnostics_f1077.rs` has three frames that end inside the mesh: the seed "MO005 a frame" of `n1_each_new_code_fires_on_its_seed_which_runs`, which failed in the checks of pull request 1472, and two cases of `n2_the_clean_neighbours_give_no_mo_code`. The search of amendment 1 missed them.
 
 The maintainer approved the edit on 2026-12-27 (point 42 of the lead's list; patch with sha256 60d856d2647d6a90ea8897131278f90470f7b30edbb78a3d978dc108817a133a, applied unchanged). The three frames now cover a whole mesh of the same box. In the seed the axis stands at [2, 0, 0], outside that mesh, and the expected region is "whole" in place of "rotor". MO005 is still tested for a frame. No other expectation changes. This replaces "Existing tests edited: none" in addendum 4. The edit was compiled; it runs first in the checks of the pull request.
+
+## Addendum 7 (2026-12-27): `simple` runs away without the plane too
+
+Run 52135994447, the control of amendment 5, coarser mesh. The errors are the largest ones in parts of `Omega r`; the limit of the fast tests is 1 % outside the zone.
+
+| Flow | Set-up | 0.9 and 1.0 | 0.7 and 0.3: error in the zone, outside |
+|---|---|---|---|
+| E1 | wholly in the turning frame | diverged, iteration 12 | 0.74 %, no room |
+| E1 | with the plane | diverged, iteration 12 | 0.76 %, 0.21 % |
+| E4 | wholly in the room's frame | diverged, iteration 13 | no zone, 0.36 % |
+| E4 | wholly in the turning frame | diverged, iteration 13 | 1.12 %, no room |
+| E4 | a pair at rest | diverged, iteration 14 | no turning zone, 0.83 % |
+| E4 | with the plane | diverged, iteration 15 | 1.13 %, 0.82 % |
+
+All six runs at 0.7 and 0.3 went to 4000 iterations without divergence, with residuals of 7e-8 and below; they did not reach the tolerance of 1e-11.
+
+**By the first row of the reading rule: not the plane; the set-up of amendment 4 was wrong.** `simple` at the default pressure relaxation of 1.0 runs away in these flows in one frame as well. In the zone E4 has 1.1 % with and without the plane, so that error is not made by the plane; the limit has always been read outside the zone.
+
+**Not answered: the flow of X1.** The run ended with a failure there: the case has no speed from which the start value of k could be derived, and is refused at `turbulence.k_initial`. The test X1 in the pull request leaves out the same line, so it cannot pass as it stands. That is a second mistake of amendment 4. The balances of E5 were not evaluated in the control.
+
+## Amendment 6 (2026-12-27): the set-up of `simple` and of X1, written before their next run
+
+- `simple` runs with `alpha_u = 0.7` and `alpha_p = 0.3` in E1, E4, E5 and X1. `simplec` keeps its defaults.
+- X1 gets `k_initial = 0.015` and `omega_initial = 15`: 5 % of `Omega r` as turbulence, and ten times the viscosity as eddy viscosity.
+- No limit, mesh, number of iterations or row changes: 1 % outside the zone and 1e-6 for the balances after 1000 iterations; the same bits, no divergence and a speed below 2 `Omega r` in X1.
+- `docs/case-schema.md` says that `simple` needs `alpha_p` below its default. The default itself stays; it belongs to every case with `simple` and not to this item.
+
+The corrected tests run first in the checks of the pull request.
