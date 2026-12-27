@@ -84,9 +84,9 @@ Per point the table holds:
 * `state` (run-control state)
 * `iterations`
 * one column per report of the case (all reports that evaluate to a finite number, sorted by name)
-* `message`; if it says that a turbulence quantity "has run away", the numbers of that point are not a solution although its status is
-  `converged` ([run control](run-control.md), ADR 1534). `turbulence.stop_on_runaway = true` in the base case gives `diverged` instead,
-  in a map and for a candidate of a study
+* `message`; if it says that a turbulence quantity "has run away", the numbers of that point are not a solution
+  ([run control](run-control.md), ADR 1534). Its status is `diverged`, in a map and for a candidate of a study, or `converged` if the
+  base case has `turbulence.stop_on_runaway = false`
 
 The table goes to the files `map.csv` and `map.json`, rewritten atomically after every point. They contain no wall-clock times,
 so two runs of the same map are byte-identical. Numbers are printed with the shortest text that parses back to the same bits.
@@ -369,7 +369,8 @@ Chained conditions and step caps ([ADR 0200](adr/0200-f287-registration-runner-r
 Adopting runs ([ADR 0201](adr/0201-f288-registration-adopt-matching-runs-after-an-mcp-server-restart.md)): a server stopped during
 a study leaves its runs in the runner and no record of them in the store. Before a study's run is submitted, the call looks for a
 run of the project with the same `study`, `variant`, `condition`, `case`, case bytes (`case_snapshot_hash`), `settings.set`,
-`settings.continue_from`, `settings.max_steps` and `solver_version`; one that is not `failed` or `cancelled` is adopted (the newest
+`settings.continue_from`, `settings.max_steps` and `solver_version`, made under the present numerical defaults (`settings.numeric_defaults`: an
+update that changes a default can give the same case another result); one that is not `failed` or `cancelled` is adopted (the newest
 `finished` one, else the newest of the others), waited for or read from its `metrics.json`. A resumed study so makes no second run
 for a candidate that has one, and its records equal those of a study that was not interrupted. Operating maps adopt nothing (an
 identical map call returns its stored table).

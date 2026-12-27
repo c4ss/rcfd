@@ -164,7 +164,7 @@ fn default_value(json: &str) -> serde_json::Value {
 
 /// ADR 0163 S1 (extended by the ADR 0181 addendum F2): the case's settings value without each of [`DEFAULT_KEYS`] when
 /// (and only when) it holds its default. This is the one normalisation of the text columns; a non-default value is kept
-/// and so differs from R0.
+/// and so differs from R0. The default of `solver.residual_norm` was `"reference"` at R0 and is `"auto"` now.
 fn without_default_keys(c: &Case) -> serde_json::Value {
     let mut v = c.tree.to_json();
     for (parent, key, default) in DEFAULT_KEYS {
@@ -173,6 +173,10 @@ fn without_default_keys(c: &Case) -> serde_json::Value {
                 s.remove(key);
             }
         }
+    }
+    let norm = v.pointer_mut("/solver/residual_norm").expect("a key of every case");
+    if *norm == "auto" {
+        *norm = "reference".into();
     }
     v
 }
@@ -385,6 +389,7 @@ fn h1_case_files_are_unchanged_against_the_base_record() {
         ("solver.gradient_limiter_k", serde_json::json!(1.0)),
         ("solver.gradient_boundary", serde_json::json!("corrected")),
         ("solver.pressure_interpolation", serde_json::json!("skew_corrected")),
+        ("solver.residual_norm", serde_json::json!("balance")),
     ] {
         let mut c = Case::load(repo().join(src_of(w))).expect("C4 case loads");
         c.set(path, value.clone()).expect("C4 set");

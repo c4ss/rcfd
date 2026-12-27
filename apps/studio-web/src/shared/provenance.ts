@@ -40,7 +40,7 @@ export const RUNNER_START_OPTIONS = {
  * How often the numerical defaults of a case have changed (crates/rcfd-project, NUMERIC_DEFAULTS; ADR 1386). The runner writes
  * the number into `settings.numeric_defaults` of run.json. It is no option of a command: the engine always runs under its own.
  */
-export const NUMERIC_DEFAULTS = 1;
+export const NUMERIC_DEFAULTS = 2;
 
 /** Labels of a run record that name a design study's run; they do not change what the solver computes. */
 export const RECORD_LABELS = ['study', 'variant', 'condition'] as const;

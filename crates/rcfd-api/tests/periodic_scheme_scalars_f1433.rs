@@ -26,7 +26,7 @@ const SAME: [Scheme; 2] = [("linear_upwind", "linear_upwind"), ("quick", "quick"
 fn physics(sst: bool, scheme: Scheme, faces: &str) -> String {
     let (scheme, carried) = scheme;
     let models = if sst {
-        format!("[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 10.0\nconvection = \"{carried}\"\n[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n")
+        format!("[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 10.0\nstop_on_runaway = false\nconvection = \"{carried}\"\n[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n")
     } else {
         "[energy]\nenabled = true\n[species.a]\ndiffusivity = 0.01\ninitial = 0.2\n[species.b]\ninitial = 0.8\nremainder = true\n".into()
     };
