@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --test coupled_one_cell_f1482 s1_
+diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
+index 36b8d789e..114ad1157 100644
+--- a/crates/rcfd-fv/src/coupled.rs
++++ b/crates/rcfd-fv/src/coupled.rs
+@@ -1209,7 +1209,7 @@ impl CoupledSolver {
+             let speed = speeds.fold(0.0, f64::max);
+             let bad = cont > missing_before && cont > BAD_SHARE * speed * area_scale;
+             self.bad_solves = if bad { self.bad_solves + 1 } else { 0 };
+-            if self.bad_solves == BAD_SOLVES {
++            if self.bad_solves == usize::MAX {
+                 self.continuity_held_from = Some(self.iteration + 1);
+             }
+         }

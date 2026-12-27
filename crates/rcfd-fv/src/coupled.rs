@@ -95,6 +95,19 @@ pub struct SegregatedFixedPoint {
     pub coupling: Coupling,
 }
 
+/// Solves in a row that make the mass balance worse, after which the solver holds the continuity rows (F-1482, ADR 1608 D1).
+pub const BAD_SOLVES: usize = 3;
+/// The missing mass flux per area, over the largest speed, above which such a solve counts (ADR 1608 D1).
+pub const BAD_SHARE: f64 = 0.1;
+
+/// The largest continuity residual of a cell; the row of the reference cell is not one.
+fn worst_continuity(rhs: &[f64], applied: &[f64], from: usize, reference: Option<usize>) -> f64 {
+    let left = |c: usize| (rhs[from + c] - applied[from + c]).abs();
+    (0..rhs.len() - from)
+        .filter(|&c| Some(c) != reference)
+        .fold(0.0, |m, c| crate::simple::nan_max(m, left(c)))
+}
+
 /// Role of a face in the coupled system (ADR 0029 D1, D3).
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum FaceClass {
@@ -480,6 +493,12 @@ pub struct CoupledSolver {
     kept: Option<KeptPrecond>,
     anderson: Anderson,
     iteration: usize,
+    /// Solves in a row that made the mass balance worse (F-1482, ADR 1608 D1).
+    bad_solves: usize,
+    /// The outer iteration from which the linear solve also has to reduce the continuity rows by themselves (F-1482, ADR 1608):
+    /// after [`BAD_SOLVES`] solves in a row that left more mass missing than before, and more than [`BAD_SHARE`] of the flow. `None`
+    /// in every run without them, which this leaves unchanged; never with `segregated` set.
+    pub continuity_held_from: Option<usize>,
     /// Solid cell mask (ADR 0029 D3); `None` = no solids.
     solid: Option<Vec<bool>>,
     class: Vec<FaceClass>,
@@ -715,6 +734,8 @@ impl CoupledSolver {
             kept: None,
             anderson: Anderson::default(),
             iteration: 0,
+            bad_solves: 0,
+            continuity_held_from: None,
             solid,
             class,
             use_ref,
@@ -1049,7 +1070,35 @@ impl CoupledSolver {
             (None, None) => unreachable!("a preconditioner is kept only when one exists"),
         };
         let pre = BlockPrecond { blocks: &blocks, parts };
-        let stats = gmres(&blocks, &rhs, &mut x, &pre, s.restart, &s.linear);
+        let mut stats = gmres(&blocks, &rhs, &mut x, &pre, s.restart, &s.linear);
+        let area_scale = sf.iter().map(|v| vec3::norm(*v)).fold(0.0, f64::max).max(1e-300);
+        let reference = use_ref.then_some(s.p_ref.0);
+        let missing_before = worst_continuity(&rhs, &r0, nk * n, reference);
+        if self.continuity_held_from.is_some() {
+            // F-1482, ADR 1608 D2: one norm over rows of two units can fall by the momentum rows alone; go on until the
+            // continuity rows have the tolerance by themselves
+            while stats.iterations < s.linear.max_iter {
+                blocks.apply(&x, &mut r0);
+                let du = (self.comps.iter().enumerate())
+                    .flat_map(|(ci, &k)| (0..n).map(move |c| (ci * n + c, c, k)))
+                    .fold(0.0, |m: f64, (i, c, k)| m.max((x[i] - u_old[c][k]).abs()));
+                let allowed = s.linear.tol_rel * missing_before.max(area_scale * du);
+                if worst_continuity(&rhs, &r0, nk * n, reference) <= allowed {
+                    break;
+                }
+                let control = SolveControl {
+                    max_iter: s.linear.max_iter - stats.iterations,
+                    ..s.linear
+                };
+                let more = gmres(&blocks, &rhs, &mut x, &pre, s.restart, &control);
+                stats.iterations += more.iterations;
+                stats.final_residual = more.final_residual;
+                stats.converged = more.converged;
+                if more.iterations == 0 {
+                    break; // at the absolute floor
+                }
+            }
+        }
         self.linear_iterations += stats.iterations;
         match (seg, fresh) {
             (Some(_), Some(parts)) => {
@@ -1154,11 +1203,20 @@ impl CoupledSolver {
                 cont = crate::simple::nan_max(cont, sum.abs());
             }
         }
-        let area_scale = sf.iter().map(|v| vec3::norm(*v)).fold(0.0, f64::max);
+        if seg.is_none() && self.continuity_held_from.is_none() {
+            // F-1482, ADR 1608 D1: `cont` is what the solve left in the continuity rows
+            let speeds = self.u.values.iter().chain(&ub).map(|v| vec3::norm(*v));
+            let speed = speeds.fold(0.0, f64::max);
+            let bad = cont > missing_before && cont > BAD_SHARE * speed * area_scale;
+            self.bad_solves = if bad { self.bad_solves + 1 } else { 0 };
+            if self.bad_solves == BAD_SOLVES {
+                self.continuity_held_from = Some(self.iteration + 1);
+            }
+        }
         let info = IterationInfo {
             iteration: self.iteration,
             max_du,
-            continuity: cont / area_scale.max(1e-300),
+            continuity: cont / area_scale,
             p_iters: stats.iterations,
             res_u,
             res_p,
