@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test mesh_change_f1509 v3_a_linear_field_is_carried_exactly
+--- a/crates/rcfd-mesh/src/overlap.rs
++++ b/crates/rcfd-mesh/src/overlap.rs
+@@ -330,7 +330,7 @@
+                     .map(|p| {
+                         let o = p.old;
+                         let slope = dot(grad[o], sub(p.centre, self.centre[o]));
+-                        vo[o] / self.covered[o] * p.volume * (q[o] + slope)
++                        vo[o] / self.covered[o] * p.volume * (q[o] - slope)
+                     })
+                     .sum::<f64>()
+                     / v

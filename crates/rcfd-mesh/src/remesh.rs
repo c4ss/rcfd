@@ -303,7 +303,7 @@ pub fn mean_ratio(p: &[Vec3; 4]) -> f64 {
 }
 
 /// Clip a convex polyhedron (outward-oriented face loops) to the half-space `n . x <= d` (`n` a unit vector).
-fn clip(faces: Vec<Vec<Vec3>>, n: Vec3, d: f64, tol: f64) -> Vec<Vec<Vec3>> {
+pub(crate) fn clip(faces: Vec<Vec<Vec3>>, n: Vec3, d: f64, tol: f64) -> Vec<Vec<Vec3>> {
     let s = |p: Vec3| dot(n, p) - d;
     let (mut any_out, mut any_in) = (false, false);
     for f in &faces {

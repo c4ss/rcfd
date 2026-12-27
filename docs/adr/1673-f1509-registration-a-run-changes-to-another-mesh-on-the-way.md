@@ -116,3 +116,9 @@ After closing, the two walls are ordinary walls of the new mesh, and no face joi
 - Walls whose points differ between files. They must match within the tolerance.
 - Making the meshes. They come from files.
 - Speed: the overlap runs on one thread. No limit is set; the time for the meshes of the checks is reported.
+
+## Amendment 1 (2026-12-27, with the code of A1, before any run)
+
+- "Cells with bent faces" above is wrong. The volume that the mesh gives a cell is exactly the sum of the tetrahedra about its centre and its face centres. A uniform state therefore stays uniform with bent faces too. What is only near is the centre of such a cell, so a linear field is kept exactly with flat faces only.
+- The uniform pressure of the low-Mach mode keeps `P V` in a closed space. In an open one it is given and stays.
+- V2 is measured over the sum of the sizes of the cell totals, because the test fields have both signs.
