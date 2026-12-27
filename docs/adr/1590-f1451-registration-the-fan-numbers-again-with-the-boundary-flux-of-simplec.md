@@ -269,3 +269,19 @@ Hosted run 52048589632, 4.6 job hours, about 15.1 of the 25 in all. "Change" is 
 - **`A/U` changed although no air flows back.** So the sentence at the end of addendum 2, that the rise moved only where 12 % or more flows back, does not hold for the total rise. The key also acts on the seams of the passage; and the default of `component_diagonal` changed on main between the two runs, which did nothing in `C/none` but was not tested on this mesh. Which of the two moved `A/U` was not separated.
 - **Expectation**: right for `A/T`, `B/T*` and, against 60 to 40, wrong for `B/T`, which keeps the jet; wrong for `A/U` (no change expected) and `B/U` (up expected).
 - `B/T` and `B/T*` were cut by their clocks at 10508 and 10231 iterations, more than 4000 after the start.
+
+## Addendum 5 (2026-12-27): row 7, the default fan
+
+Hosted run 52080329232, 0.6 job hours, about 15.7 of the 25 in all. 3000 iterations from the old state, no air flowing back.
+
+| Quantity | Without the key | With the key | Change |
+|---|---|---|---|
+| static rise | 13.616 Pa | 13.660 Pa | +0.04 Pa |
+| total rise | 54.179 Pa | 54.209 Pa | +0.05 % |
+| torque | 1.35698e-2 N m | 1.35759e-2 N m | +0.05 % |
+
+**Not changed, and T8 stands.** The rise ranges over 1e-4 Pa in the last 1000 iterations, but the larger residual stays at 2.3e-5, as it did without the key; by the rule that is "still moving" and not "at rest".
+
+## Amendment 4 (2026-12-27): row 8, written before the run
+
+Only `K/U` is run, since it decides T5. It gets up to **4000** iterations in place of 2000 and a clock of 290 minutes. `B/U` needed 0.86 s for an iteration and was at rest well within 4000, so 2000 iterations on the finest mesh might end before the run is at rest. The most it can cost is 5 job hours, as planned, 20.7 in all. `K/T` and `K/Tj` do not fit after it and stay "not known".
