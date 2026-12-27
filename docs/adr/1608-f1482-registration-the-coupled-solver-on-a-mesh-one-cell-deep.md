@@ -69,3 +69,30 @@ First run 52074440831: every row with a limit holds on both systems (numbers in 
 | C3 | F with one moving side at `nu` 100, which does not blow up on the code before but stays 4e-3 away: what the new code does | reported | C2 of the first run | - | none (reported) | code verification |
 
 C1 and the rule of B1 (at most one bad solve in a row, here for the cases of B3 and B4) become assertions of the unit tests of `coupled.rs`. All rows run again, with the GMRES iterations of S1 and S2 reported. No limit is changed.
+
+## Amendment 2 (2026-12-27, after the second run, before the run it describes): the repair is dropped for the warning
+
+Second run 52077301240. S1, S2, S3, C1, B1, B2, B3 and W1 hold on both systems and the mutation is caught. **B4 misses** in its first case, fluid at rest in one row of cells at `nu` 1000: the solver holds from iteration 6, on both systems. The test stopped there, so the other three cases of B4 were not measured on the new code.
+
+**What B4 shows.** The check compared what was registered, and the repair did act on fluid at rest. The check is not at fault, so its limit and its text stay. What was wrong is my premise that no solve is at fault there: on the code before, this box does not stay at rest. Its largest speed after 200 iterations is 3.3e30 m/s, from rounding alone, which is the fault of this item; with the repair it was 1.6e-13 m/s. The other three stay below 2e-12 m/s on the code before. So the miss does not show a case that converges today and lost its bits. It does show that the repair acts in a case I had registered as one where it must not, and it is not accepted. D1 is not tuned to pass B4.
+
+**The fallback.** D2 is removed: no solve, setting or default differs from the code before in any run. D1 stays, with its numbers of amendment 1, and only decides about a message. At the third bad solve in a row the run gives one `warning` with `kind = "mass_balance_unsolved"`, the `iteration`, the `tolerance`, and a message that names `solver.pressure_rel_tol` and the value 1e-10.
+
+**What a warning needs elsewhere.**
+
+- Catalogue: none. The error catalogue (`help.errors`) has a line for each JSON-RPC error code; a run's `warning` event has a kind and its own text, and the kinds `pressure_mode`, `residual_growth` and `restart_state_missing` have no line in it either. The error walk of the Studio goes through those codes and is not touched. No case key is new, so the Studio inventory stays.
+- Existing tests: none needs a line. The probe of B1 found no bad solve in a row in any of the 49 coupled solvers of the existing tests, so none of them gets the warning.
+- Documents: `docs/case-schema.md` and `docs/run-control.md`.
+
+**Checks of the fallback.** C1, B1, B2 and B3 stay as registered. S1, S2 and S3 fall away with the repair; their boxes are used in W1 and W2.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W1 | the case file of S3: exactly one such warning, naming `solver.pressure_rel_tol`; at 1e-10 it converges and gives none | exact | the acceptance | as stated | exact | code verification |
+| W2 | the four boxes of S1 and S2: warned at the default tolerance, and rightly: after 200 iterations the velocity is more than 1e-3 from that at 1e-10, relative (or no number); at 1e-10 no warning | exact; `> 1e-3` | the acceptance; 1e-3 is the default tolerance | warned at 85, 6, 17 and 9; above 1 | 1000 | code verification |
+| W3 | no false warning: the cases of B3, and the three boxes of B4 that stay at rest | none | the acceptance | none | exact | code verification |
+| W4 | the box of B4 that does not stay at rest (one row, `nu` 1000) is warned | exact | the evidence above | iteration 5 | exact | code verification |
+| B5 | bits of all cases of B3 and B4 against the code before | equal | the acceptance | equal, by construction | exact | unchanged default output |
+| C3 | as in amendment 1: the box at `nu` 100 that stays 4e-3 away | reported | - | no warning | none (reported) | code verification |
+
+**Mutation:** the warning is never recorded; W2 must fail. **Decision rule:** done by the warning if C1, B1, B2, B3, B5 and W1 to W4 hold and the mutation is caught; a miss is reported and the item stays open. This is the last run of this step.
