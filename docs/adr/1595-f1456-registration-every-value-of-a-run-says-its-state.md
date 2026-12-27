@@ -192,4 +192,4 @@ place where it cancels R1 and R2, and `shutdown` of the runner leaves its solver
 now cancels every run that is not at its end before it stops the runner, also when the test fails. MB was caught on Linux before (addendum 1); on Windows
 the next checks have to show it. No limit and no run is changed.
 
-Note of 2026-12-27: `migrate_case` (ADR 1555) came to main while this pull request was open, and V5 failed on it as it is meant to. The tool builds a mesh and writes files, its answer has names, hashes and mesh counts and no value of a run, so it stands in `QUIET` beside `set_feature`.
+Note of 2026-12-27: `migrate_case` (ADR 1555 D1) came to main while this pull request was open, and V5 failed on it as it is meant to. The tool builds a mesh and writes files, its answer has names, hashes and mesh counts and no value of a run, so it stands in `QUIET` beside `set_feature`.
