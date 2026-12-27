@@ -141,11 +141,11 @@ Run 52086548079 is read in full in addendum 1. What it decides for the texts: th
 
 **D1, the message of the runaway.**
 
-- With a scheme without a limiter the advice stays word for word, and gets: `; "upwind" is no guarantee: omega of k_omega_sst ran away with it too (ADR 1614)`.
-- With any other scheme, when omega ran away in a transient `k_omega_sst` run with `wall_omega = "automatic"`, there was no advice. New: `; k_omega_sst with turbulence.wall_omega = "automatic" can do this with any turbulence.convection, from the cells at the wall: in a sliding ring with 4 cells across each side a quarter of the time step, or wall_omega = "low_re", kept omega in its range (ADR 1614)`.
+- With a scheme without a limiter the advice stays word for word, and gets: `; ADR 1614: "upwind" is no guarantee, omega of k_omega_sst ran away with it too`.
+- With any other scheme, when omega ran away in a transient `k_omega_sst` run with `wall_omega = "automatic"`, there was no advice. New: `; ADR 1614: k_omega_sst with turbulence.wall_omega = "automatic" can do this with any turbulence.convection, from the cells at the wall; in a sliding ring with 4 cells across each side a quarter of the time step, or wall_omega = "low_re", kept omega in its range`.
 - Every other run keeps its message, byte for byte.
 
-**D2, SV309** gets at its end: `. "upwind" is no guarantee either: with bdf2 omega ran away in a sliding ring with it (ADR 1614)`. When it is given and its fix stay.
+**D2, SV309** gets at its end: `. ADR 1614: "upwind" is no guarantee either, with bdf2 omega ran away in a sliding ring with it`. When it is given and its fix stay.
 
 **D3**, the same in `docs/case-schema.md` (SV309) and `docs/dynamic-mesh.md`.
 
