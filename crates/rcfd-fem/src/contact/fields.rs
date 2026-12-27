@@ -1,0 +1,190 @@
+//! What a contact solve says of its surfaces and bodies (F-1576, ADR 1677): the pressure at the nodes of the contactor
+//! surfaces, the force of each pair, and the bodies that neither a constraint, a tie nor a closed contact holds.
+
+use super::*;
+use crate::constraint::{parts, rigid_row, RIGID_TOLERANCE};
+use rcfd_linalg::eigen::symmetric_eigen;
+
+impl ContactSet {
+    /// The pressure at each of `nodes` ([`ContactResult::nodes`]). A node contactor, and a Gauss point: its force over its
+    /// area. A mortar pair, whose multipliers are not nodal pressures (ADR 0551): `int Phi_a t dA / int Phi_a dA` of the
+    /// recovered traction `t` ([`ContactSet::recovered_tractions`]), an average over the faces of the node, exact for a
+    /// uniform pressure.
+    pub fn nodal_pressures(&self, nodes: &[ContactNode]) -> Result<Vec<f64>> {
+        self.check_nodes(nodes)?;
+        let recovered = self.recovered_tractions(nodes)?;
+        let mut out: Vec<f64> = nodes.iter().map(|n| n.pressure).collect();
+        let (mut entry, mut point) = (0, 0);
+        for p in &self.pairs {
+            if let (Some(coefficients), Some(points)) = (&p.mortar, &p.points) {
+                for (value, list) in out[entry..].iter_mut().zip(coefficients) {
+                    *value = list.iter().map(|&(g, c)| c * recovered[point + g].pressure).sum();
+                }
+                point += points.len();
+            }
+            entry += p.nodes.len();
+        }
+        Ok(out)
+    }
+
+    /// The force of each pair on its contactor surface at the displacement `u`, N, with the forces of `nodes`
+    /// ([`ContactResult::nodes`]); the target bears the opposite one.
+    pub fn resultants(&self, u: &[f64], nodes: &[ContactNode]) -> Result<Vec<Vec3>> {
+        self.check_nodes(nodes)?;
+        let mut out = Vec::with_capacity(self.pairs.len());
+        let mut entries = nodes.iter();
+        for (p, states) in self.pairs.iter().zip(self.evaluate_all(u)?) {
+            let mut own: Vec<usize> = match &p.points {
+                Some(points) => points.iter().flat_map(|g| g.nodes.iter().copied()).collect(),
+                None => p.nodes.clone(),
+            };
+            own.sort_unstable();
+            own.dedup();
+            let mut sum = [0.0; 3];
+            for (node, state) in entries.by_ref().zip(states) {
+                let Some(kin) = state.kin.filter(|_| node.force > 0.0) else {
+                    continue;
+                };
+                for (a, v) in kin.nodes.iter().enumerate() {
+                    if own.binary_search(v).is_ok() {
+                        for (k, s) in sum.iter_mut().enumerate() {
+                            *s += node.force * kin.grad[3 * a + k];
+                        }
+                    }
+                }
+            }
+            out.push(sum);
+        }
+        Ok(out)
+    }
+
+    fn check_nodes(&self, nodes: &[ContactNode]) -> Result<()> {
+        let own = self.pairs.iter().flat_map(|p| &p.nodes);
+        if nodes.iter().map(|n| &n.node).eq(own) {
+            return Ok(());
+        }
+        Err(FemError::InvalidValue {
+            key: "contact nodes",
+            reason: "the node states are not those of this contact set".to_string(),
+        })
+    }
+}
+
+/// The bodies (the parts of the mesh that elements join, each by its smallest node) that keep a rigid motion under the
+/// prescribed displacements, the linear constraints (ties) and the contacts closed at the start (ADR 1677). A model with a
+/// rigid set, a cyclic constraint, an elastic support or nodes that turn gives none: the solve judges it.
+pub fn loose_bodies(model: &SolidModel, pairs: &[ContactPair], options: &ContactOptions) -> Result<Vec<usize>> {
+    let nodes = model.mesh().nodes();
+    let dofs = model.dof_map();
+    let judged = |c: &Constraint| matches!(c, Constraint::Displacement { .. } | Constraint::Linear { .. });
+    if !model.supports().is_empty()
+        || !model.constraints().iter().all(judged)
+        || (0..nodes.len()).any(|n| dofs.components(n) != 3)
+    {
+        return Ok(Vec::new());
+    }
+    let part_of = parts(model);
+    let mut roots: Vec<usize> = part_of.iter().flatten().copied().collect();
+    roots.sort_unstable();
+    roots.dedup();
+    let n = 6 * roots.len();
+    let index = |node: usize| part_of[node].and_then(|r| roots.binary_search(&r).ok());
+    let mut frames = vec![([0.0; 3], 0.0f64, 0usize); roots.len()];
+    for (node, x) in nodes.iter().enumerate() {
+        if let Some(b) = index(node) {
+            frames[b].0 = add(frames[b].0, *x);
+            frames[b].2 += 1;
+        }
+    }
+    for f in &mut frames {
+        f.0 = f.0.map(|c| c / f.2 as f64);
+    }
+    for (node, x) in nodes.iter().enumerate() {
+        if let Some(b) = index(node) {
+            frames[b].1 = frames[b].1.max(norm(sub(*x, frames[b].0)));
+        }
+    }
+
+    let mut g = vec![0.0; n * n];
+    // The row `sum c_k u_k` in the rigid motions of the bodies, of unit length in the unknowns.
+    let mut hold = |row: &[(usize, f64)]| {
+        let length = row.iter().map(|(_, c)| c * c).sum::<f64>().sqrt();
+        let mut r: BTreeMap<usize, f64> = BTreeMap::new();
+        for &(equation, c) in row {
+            let Some((node, component)) = dofs.node_component(equation) else {
+                continue;
+            };
+            let Some(b) = index(node) else { continue };
+            let (centre, radius, _) = frames[b];
+            let y = sub(nodes[node], centre).map(|d| d / radius);
+            for (k, v) in rigid_row(component, y).into_iter().enumerate() {
+                *r.entry(6 * b + k).or_insert(0.0) += c / length * v;
+            }
+        }
+        for (&i, a) in &r {
+            for (&j, b) in &r {
+                g[i * n + j] += a * b;
+            }
+        }
+    };
+    for (equation, _) in prescribed_equations(model, &[])? {
+        hold(&[(equation, 1.0)]);
+    }
+    for c in model.constraints() {
+        if let Constraint::Linear { terms, .. } = c {
+            let row: Vec<(usize, f64)> = terms
+                .iter()
+                .filter_map(|t| Some((dofs.equation(t.node, t.component)?, t.coefficient)))
+                .collect();
+            hold(&row);
+        }
+    }
+    if !pairs.is_empty() {
+        let set = ContactSet::new(model, pairs, options)?;
+        for state in set.evaluate_all(&vec![0.0; dofs.n_equations()])?.iter().flatten() {
+            let Some(kin) = state.kin.as_ref().filter(|_| state.active) else {
+                continue;
+            };
+            let equations = kin.nodes.iter().flat_map(|&v| (0..3).map(move |k| (v, k)));
+            let row: Vec<(usize, f64)> = equations
+                .zip(&kin.grad)
+                .filter_map(|((v, k), c)| Some((dofs.equation(v, k)?, *c)))
+                .collect();
+            hold(&row);
+        }
+    }
+
+    let scale: Vec<f64> = (0..n)
+        .map(|i| {
+            let first = i / 6 * 6;
+            let trace: f64 = (first..first + 6).map(|k| g[k * n + k]).sum();
+            if trace > 0.0 {
+                1.0 / trace.sqrt()
+            } else {
+                1.0
+            }
+        })
+        .collect();
+    for i in 0..n {
+        for j in 0..n {
+            g[i * n + j] *= scale[i] * scale[j];
+        }
+    }
+    let eigen = symmetric_eigen(&g, n).map_err(|e| FemError::Solver {
+        solver: "symmetric_eigen",
+        reason: e.to_string(),
+    })?;
+    let largest = eigen.values.last().copied().unwrap_or(0.0);
+    let free: Vec<&Vec<f64>> = eigen
+        .values
+        .iter()
+        .zip(&eigen.vectors)
+        .filter(|(v, _)| largest <= 0.0 || **v <= RIGID_TOLERANCE * largest)
+        .map(|(_, vector)| vector)
+        .collect();
+    let moves = |b: usize| {
+        let share = |v: &[f64]| v[6 * b..6 * b + 6].iter().map(|x| x * x).sum::<f64>();
+        free.iter().any(|v| share(v) > 1e-6)
+    };
+    Ok((0..roots.len()).filter(|&b| moves(b)).map(|b| roots[b]).collect())
+}
