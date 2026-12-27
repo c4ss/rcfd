@@ -87,3 +87,46 @@ The lead's message is now kept as `docs/adr/briefs/f1571-shape-report.md`, writt
 V11 reads "a case's box mesh": the case is the square cavity generator, whose volume is the area of its lid times its side of 1. V10 also turns a whole cube inside out and asks for its volume and one note (D2). V3 also asks for the area that one tool cannot leave, the foot, within 1 percent.
 
 D10, the text for the entry of `inspect_mesh`: `,"shape":{"description":"walls, draft, volume of a closed surface instead (docs/mcp-tools.md)","type":"object"}`, 111 bytes of compact JSON by count. The list has about 176 bytes left by the lead's figure, which was not measured again here. So it fits; what stops it is the changed entry in the project golden.
+
+## Amendment 3, 2026-12-27, before any code of it and any run: inner radius, roundness, the argument of the tool
+
+This registers part two, on branch `shape-report-round`, stacked on `shape-report`. Rules version 10. The lead allowed the entry of `inspect_mesh` in the project golden as an additive golden edit.
+
+Size (agent): done; 0; 0; 0; 120000
+
+### Design
+
+**D11, inner radius.** Two facets that turn against each other by up to 30 degrees belong to one round face; by more, they meet in a sharp edge. The corner of a facet gets a normal from the facets of the same round face about that point, each with the weight (e1 x e2) / (|e1|^2 |e2|^2), e1 and e2 the two edges at the point. This is exact for points on a sphere: with P = e / |e|^2 the points P lie in the plane P.c = 1/2, c the way to the centre, and the sum of P_i x P_(i+1) is twice the area vector of a polygon in that plane. It is exact for strips along a cylinder too, however uneven they are: facets of width 2 R sin a and 2 R sin b have weights 1/sin a and 1/sin b and tangential parts -sin a and sin b, which cancel. An edge whose end normals turn by t about r = n1 x n2 then has the radius |x2 - x1 without its part along r| / (2 sin(t/2)), exact on both. It is an inner one where (x2 - x1).(n2 - n1) < 0, n outward. Turns below 0.1 degrees are flat.
+
+**What facets it needs.** An edge between two points that both lie inside the round face, so at least three facets across it, and a turn of at most 30 degrees from each to the next: three facets for a quarter circle. With them the radius is exact when their corners lie on the circle, and it does not get better with more. A point at the end of the round face has a normal between it and the wall, which gives a larger radius, never a smaller one, so it does not count against the least. Triangles that do not lie in rows give an estimate, not a bound.
+
+**A sharp inner edge has the radius 0, with its place.** One sharp edge would hide every fillet, so the report has three things: the least inner radius (0 if there is a sharp inner edge), the length of the sharp inner edges, and the least radius that is not 0, with its place. A quarter circle of one or two facets counts as sharp.
+
+**D12, roundness**, `--round <region>`, with `--sections n` (5). The start of the axis is the direction in which the normals of the region vary least about their mean, by area: for a cylinder and for a cone they do not vary along it at all. Then least squares, in the distance from the axis, of a cone with free place, direction, radius and taper, over the points of the region, each with a third of the areas beside it; Gauss-Newton. Harmonics of second and higher order do not shift it. The length along the axis is cut into n equal bands. In each the least squares circle is fitted to its points, with a taper if they lie at different heights, and the roundness is the largest minus the smallest distance left, peak to valley. A band gives the centre, diameter, roundness with both places, the number of points and the largest gap in angle. A band with fewer than 8 points is left out with a note. Only the corners of the triangles are used: between them a facet is off by its chord, which is not the part's. The corners must sample the harmonics: with m points in a turn the peak of order k is missed by at most (k pi/m)^2 / 2 of itself.
+
+**D13, a solid case and its result.** The file may be a solid case: the outer faces of its elements, a region for each surface set; a face in several sets goes to the smallest, a face in none to `rest`; faces with mid-edge nodes are cut at them. `--result <file.vtu>` adds the point array `displacement` of a run of that case. A count of points other than the nodes of the mesh is refused.
+
+**D14, the tool.** `inspect_mesh` with `shape` {`unit` (required), `within`, `pull`, `between` [[a, b]], `spacing`, `weld`, `round` [names], `sections`, `result`} answers with the report of the command, the regions paged by `offset` and `limit` under the size budget. `case` and `path` as before, exactly one; with `shape`, `path` is any mesh or surface file in the project. Every file named is resolved by the project: `path`, `result`, the mesh file of a case, and the files that a glTF names beside it. An unknown key is refused. Without `shape` the answer is what it was.
+
+### The size of the list
+
+By the calculation of ADR 1599, addendum 2, whose 97 796 bytes the goldens of main still give, since neither the tool list nor the golden has changed there since: pull request 1505 adds 217 bytes, 1511 adds 295, the argument here 111. Together 98 419 of 99 200. If the 22 sentences of ADR 1599 (1 228 bytes) land too, it would be 99 647: that is their question, not this one's.
+
+### Checks
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| V13 | an angle with an inner radius of 3, of 3, 12 and 12 uneven facets: the radius; its place 3 from the centre of the arc; no sharp edge | 2 percent | acceptance | 1e-9 | 1e7 | code verification |
+| V14 | the shell of V1: the least inner radius, that of the hollow, 40 | 2 percent | acceptance | 1e-9 | 1e7 | code verification |
+| V15 | the angle with a sharp corner, and with two facets for the radius: 0, its place on a sharp edge; the length 40 and 120; no other radius | 0 exact; place and length 1e-9 | D11 | exact | exact | code verification |
+| V16 | a bore of 20 in a block, 180 points in a turn, r = 20 + 0.05 cos 2a + 0.03 cos 3a at 5 heights: roundness of each band against the closed form; diameter 40; axis | 1 percent; 1 percent; axis within 0.01 degrees and 0.01 mm | acceptance | 0.14 percent; 1e-6; 1e-9 | 7 | code verification |
+| V17 | V16 moved and turned | as V16, and equal to V16 within 1 percent | acceptance | 1e-9 | 1e7 | code verification |
+| V18 | a round bore of a solid mesh whose result displaces it by the harmonics of V16, through the `.vtu` writer: roundness | 1 percent | acceptance | 0.2 percent | 5 | code verification |
+| V19 | `rcfd solid` runs a ring under pressure in its bore; `rcfd shape` with the result: the growth of each diameter against the mean radial displacement of the bore's nodes in the `.vtu` | 1 percent | acceptance | 1e-4 | 100 | code verification |
+| V20 | the tool's answer for a surface, a case and a solid result is the command's `--json`, but for the paging and the file's name | equal | D14 | equal | exact | code verification |
+| V21 | the tool refuses: `path`, `result` and a file beside a glTF that lead out of the project, by `..` and on Linux by a symbolic link; no unit; an unknown key; an unknown region | error 1004 for what leads out; an error that names the key else; nothing of the outer file in the text | D14 | exact | exact | code verification |
+| V22 | without `shape` the existing tests of `inspect_mesh`, and `project_list_f270`, `golden_every_tool_f1001`, `tool_list_size_f1463`, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+**Planted fault, committed as a patch**: the weights of D11 are left out. V13 with uneven facets must fail.
+
+**Decision rule.** V1 to V22 met: F-1571 is done. A miss is recorded as before.
