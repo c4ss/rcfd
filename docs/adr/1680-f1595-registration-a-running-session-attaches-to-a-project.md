@@ -148,3 +148,19 @@ For a person with a Claude account, once the snapshot in use has the waiting ser
 3. Ask for a project outside the workspace: refused, with the words that Claude is to be started there.
 4. `claude -p "open projects/<name> with open_project"` in the workspace: the call is denied.
 5. Start a session by `start.ps1 <name>` and list the servers with `/mcp`: is the workspace's server there too (B3)?
+
+## Amendment 2 (2026-12-27, nothing of B is written yet): the server beside the Studio, and the start script
+
+**A5 was wrong about B1.** The project server starts the Studio only when it lies in one, at `<studio>/resources/bin` (ADR 1625 D5). The snapshot has the programs twice: in `bin/`, where the server finds no Studio, so `open_window` is refused when none is open, and in `studio/resources/bin/`, where it does. B1 and B2 therefore name the second:
+
+- B1: `"command": "<workspace>/rcfd/snapshots/<id>/studio/resources/bin/rcfd-mcp.exe"`
+- B2: `$server = Join-Path $store "$id\studio\resources\bin\rcfd-mcp.exe"`
+
+**The start script** `start.ps1` changes with F-1546 (ADR 1625 G2), for the same reason and because the main window it hides is no longer there: what it would minimise now is a window of Claude or the small one.
+
+- The line of the search path becomes `$env:PATH = "$snap\studio\resources\bin;$env:PATH"`, so that the plugin's server and hook are those beside the Studio.
+- Everything from the comment "Only the screens that Claude opens" to the end of the `foreach` goes. In its place: `if ($StudioOnly) { Start-Process "$snap\studio\rcfd-studio.exe" -ArgumentList "`"$folder`""; return }`. With Claude no Studio is started: the first `open_window` does it.
+- The last line loses its `if (-not $StudioOnly)`.
+- The comments at the top: `-StudioOnly` shows the windows that Claude has left open, or how it opens one.
+
+`watch.ps1` uses `tools\watch.py` alone, starts no Studio and stays as it is.
