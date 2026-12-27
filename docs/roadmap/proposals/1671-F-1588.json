@@ -5,6 +5,6 @@
   "base": "56ed41d3992d545fd09bef8dedba8dd0f1f09f14",
   "status": "partial",
   "note": "ADR 1671, 2026-12-27, partial: built, checks not run yet. Pressure, total pressure, temperature, velocity and mass flow of a boundary can be an expression of x, y, z and t, in which a table is called, in the compressible and the variable-density solver; both have a new mass flow inlet; tables can be periodic along t; a time outside a table ends the run before the step.",
-  "gap": "No check has run: the hosted checks of the pull request decide F1 to F10, and the planted faults M2 and M3 need a gate branch. Two feature registry entries for stagnation inlets still report a missing constant beside an expression; the change is written for the maintainer.",
+  "gap": "No check has run: the hosted checks of the pull request decide F1 to F11, and the planted faults M2 and M3 need a gate branch.",
   "follow_ups": []
 }

@@ -119,3 +119,12 @@ lines are context of the existing `feature_registry_f1140.mutation.patch`, which
 The six entries of the compressible conditions are adapted here; no committed mutation patch holds their lines.
 
 Not tested by any row: `inlet = "mass_flow"` in the low-Mach mode and with a real gas, values over time on a moving mesh, and a mass flow inlet in a steady run. The limit of the total inlet named under "Closed forms" stays.
+
+## Addendum 2, 2026-12-27: the two registry entries, before any run
+
+The maintainer approved the patch `f1588-registry-stagnation-expressions.patch` (sha256 `43fd97a84dfe72df9b79b36e8a8c0c4d0cf7c53366b6541d2310259505760694`) on 2026-12-27; the lead passed the approval on. It is applied exactly: `bp_vd_stagnation_pressure` and
+`bp_vd_stagnation_temperature` fire only without an expression, and the same two context lines of `feature_registry_f1140.mutation.patch` follow. That patch and every other committed mutation patch still apply (`git apply --check`). The open point of addendum 1 is closed.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| F11 | `validate_case` on a stagnation inlet with only expressions gives none of the two reports, and the case is accepted; with neither constant nor expression it gives one at least | yes | D1 | yes | | code verification |

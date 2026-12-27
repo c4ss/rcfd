@@ -495,3 +495,46 @@ fn f9_refusals_name_the_key() {
         assert!(sim.time() <= 0.001 * (1.0 + 1e-9), "{}", sim.time());
     }
 }
+
+/// The text of every diagnostic of `validate_case` that names a stagnation rule of the feature registry.
+fn stagnation_reports(text: &str) -> Vec<String> {
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let report = rcfd_api::validate_case::validate(&rcfd_api::validate_case::Input {
+        text,
+        is_json: false,
+        solid: false,
+        base_dir: here,
+        root: here,
+        confine: &|_, _| Ok(()),
+    });
+    report
+        .diagnostics
+        .iter()
+        .map(|d| d.to_string())
+        .filter(|d| d.contains("bp_vd_stagnation") || d.contains("stagnation inlet needs"))
+        .collect()
+}
+
+/// Row F11 of addendum 2.
+#[test]
+fn f11_validate_case_accepts_a_stagnation_inlet_with_only_expressions() {
+    let inlet = |values: &str| {
+        case(
+            VariableDensity,
+            BOX,
+            TAU,
+            400,
+            &format!("inlet = \"stagnation\"\n{values}"),
+            "",
+        )
+    };
+    let constants = "total_pressure_value = 0.0\ntemperature_value = 0.0\n";
+    let refused = stagnation_reports(&inlet(constants));
+    assert!(!refused.is_empty(), "the constants alone are refused");
+    let expressions =
+        format!("{constants}total_pressure_expression = \"{P0:?} [Pa]\"\ntemperature_expression = \"{T0:?} [K]\"\n");
+    let text = inlet(&expressions);
+    let left = stagnation_reports(&text);
+    assert!(left.is_empty(), "{left:?}");
+    assert!(Case::parse_toml(&text).is_ok());
+}
