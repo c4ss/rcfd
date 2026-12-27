@@ -12,21 +12,3 @@ index d80e34fc1..e5a55225a 100644
                  shapes.hold(p0, &mut points, self.geom0.active);
              }
              points
-diff --git a/crates/rcfd-fv/tests/one_solve_several_walls_f1600.mutation.patch b/crates/rcfd-fv/tests/one_solve_several_walls_f1600.mutation.patch
-index d163f650a..a290de62d 100644
---- a/crates/rcfd-fv/tests/one_solve_several_walls_f1600.mutation.patch
-+++ b/crates/rcfd-fv/tests/one_solve_several_walls_f1600.mutation.patch
-@@ -1,10 +1,10 @@
- # expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test one_solve_several_walls_f1600 c11_the_laws_of_two_walls_add_up
- diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
--index 270e49e3f..5bb0d08d9 100644
-+index d80e34fc1..2a1ef4ef3 100644
- --- a/crates/rcfd-fv/src/motion_mesh.rs
- +++ b/crates/rcfd-fv/src/motion_mesh.rs
--@@ -1359,7 +1359,7 @@ impl MovingMesh {
--             let mut plan = self.plan.lock().unwrap_or_else(|e| e.into_inner());
-+@@ -1451,7 +1451,7 @@ impl MovingMesh {
-+             let shapes = self.shapes.as_ref().filter(|_| self.holds());
-              let displacement = if let Some(units) = &self.units {
-                  let mut units = units.lock().unwrap_or_else(|e| e.into_inner());
- -                units.displacement(self, &self.laws(map), &presc, &mut plan)?

@@ -30,7 +30,7 @@ So **at most five fields serve any such law, for any angle**: three unit shifts 
 |---|---|
 | a prescribed translation, rotation about a fixed axis, or both (also from `[motions]`) | one set of fields |
 | several laws at once (F-1554, ADR 1662) | the fields of the laws add up, one set for each law, solved with the other walls held. F-1554 is not in this branch: the function takes a list of laws, and the merge passes them |
-| a mesh swap (F-1509, ADR 1673) | the matrix is another: all fields are solved anew on the new mesh. There a law reads `M(t) M(t_k)^-1`, again a turn about a fixed axis and a shift |
+| a mesh swap (F-1509, ADR 1673 amendment 3) | the matrix is another: all fields are solved anew on the new mesh. There a law reads `M(t) M(t_k)^-1`, again a turn about a fixed axis and a shift |
 | points on a curved wall (F-1593, ADR 1678, `slide.on = "shape"`) | **not linear**: the points are put back on the wall. That happens after the solve, point by point, so the fields before it could serve and the points be put back each step. Until that has code and a check of its own, whichever branch comes second **refuses it at the key**. `slide.on = "faces"` holds |
 | a six-degree-of-freedom body, a solved motion | **refused at the key**: a free turn needs twelve fields, and such runs solve few steps against their cost. Not covered |
 | `deformation` `rigid`, `layering`, `remeshing`; `[mesh.sliding]` | **refused at the key**: they do not solve this equation, or not from here |
@@ -112,7 +112,7 @@ The lead asked whether `solves = "once"` can serve `slide.on = "shape"` too, whi
 
 So the fields are solved once **without the projection**, added up, and the wall points put on their shapes at every step. The row "points on a curved wall" of the table is replaced by this: `"once"` is allowed with `"shape"`. Newton's steps are the ones of today and end at rounding, so the points stand on the shape as exactly as with a solve each step. Along the wall they differ by the tolerance of the solve.
 
-**A mesh swap** (ADR 1673, amendment 3) gives `MovingMesh` another first mesh. The fields belong to a mesh, so all are solved anew at the first pose on it. The law starts anew from the time of the swap, again a turn about a fixed axis and a shift. The rehearsal before the run solves for each file too, and those fields are not kept.
+**A mesh swap** (ADR 1673 amendment 3) gives `MovingMesh` another first mesh. The fields belong to a mesh, so all are solved anew at the first pose on it. The law starts anew from the time of the swap, again a turn about a fixed axis and a shift. The rehearsal before the run solves for each file too, and those fields are not kept.
 
 What the fields are compared for (D1) gains whether the wall points are projected or held.
 
