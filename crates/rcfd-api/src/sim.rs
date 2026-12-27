@@ -5660,7 +5660,7 @@ impl Simulation {
         let mut range = std::mem::take(&mut self.range);
         if let Some(t) = &self.turb {
             if range.observe(&self.geom, self.velocity(), &t.model.scalars(), step.index) {
-                range.advise(crate::turbulence_range::unlimited_scheme(&self.case));
+                range.advise(&self.case);
                 let own =
                     self.failure.is_some() || self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
                 if let (Some(r), true) = (range.found(), !own && get_b(&self.case, "turbulence.stop_on_runaway")) {

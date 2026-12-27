@@ -81,6 +81,7 @@ Example cases (all run in seconds to a minute in a debug build):
 | `wall_epsilon_rows` | `penalty` | how the epsilon of the wall cells is imposed: `penalty` (a diagonal 1e8 times larger, every earlier result) or `exact` (the imposed value alone). `enhanced` needs `exact` to converge on a wall-resolved mesh (ADR 1481); k_epsilon only |
 | `roughness_height`, `roughness_constant` | 0, 0 | sand-grain roughness k_s (0: smooth) and constant C_s (0: Nikuradse value derived from `kappa`, `e_wall`); k_epsilon (standard or scalable) and k_omega_sst (`wall_omega = automatic`) |
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
+| `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step. Opt-in; not with `low_re` |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
 | `kappa`, `e_wall` | 0.41, 9.8 | log-law constants |
 | `convection` | `upwind` | scheme for k and epsilon transport |
@@ -3088,6 +3089,7 @@ of a fixed `solver.dt`. The run starts and would stop there; the message names t
 **SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
 below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
 channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
+`upwind` is no guarantee either: with `bdf2` omega of `k_omega_sst` ran away in a sliding ring with it, from the cells at the wall ([dynamic-mesh.md](dynamic-mesh.md), F-1486).
 
 **SV312** (warning, `solver`, at `boundaries.<patch>.sponge_form`; ADR 1452) needs the case only: a `matched` sponge layer of the compressible solver on a patch that turns with `dynamic_mesh.rotation_angle_expression` (`deformation = "rigid"`, or `smoothing` with
 the patch in `moving_patches`). The matched layer keeps the normal it has at the start, so after a turn it is no longer matched. The fix sets `plain`. An angle that is a plain number gives no warning.

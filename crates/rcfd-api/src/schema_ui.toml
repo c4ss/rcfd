@@ -1330,6 +1330,9 @@ help = "How k-epsilon treats the cells next to a wall."
 [keys."turbulence.wall_omega"]
 advanced = "A model variant or wall treatment; the default is the standard form."
 
+[keys."turbulence.wall_omega_production"]
+advanced = "Keeps omega from running away in wall cells below y+ 5; the default is every earlier result."
+
 [keys."turbulence.wall_treatment"]
 advanced = "A model variant or wall treatment; the default is the standard form."
 

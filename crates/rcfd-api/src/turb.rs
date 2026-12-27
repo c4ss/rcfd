@@ -1033,6 +1033,13 @@ impl TurbState {
                 .map_err(|e| vec![diag("turbulence.wall_epsilon_rows", e)])?;
         }
 
+        // F-1488, ADR 1616 D2
+        if get_s(case, "turbulence.wall_omega_production") == "bounded" {
+            model
+                .set_option("wall_omega_production", "bounded")
+                .map_err(|e| vec![diag("turbulence.wall_omega_production", e)])?;
+        }
+
         // ADR 0205 D3: one diffusivity per periodic pair (k_omega_sst only, R1); an error of the pairing is located at the key (R3)
         let seam_pairs = if get_s(case, PERIODIC_SEAM_KEY) == "pair" {
             model

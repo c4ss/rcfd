@@ -3,6 +3,7 @@
 //! right, because a run that did what its case asked can still be wrong (ADR 1579).
 
 use crate::queries::tail_lines;
+use crate::view::esc;
 use crate::windows::probes::cell_values;
 use crate::{text_len, Answer, RpcError, Workspace};
 use rcfd_api::case::Case;
@@ -10,7 +11,7 @@ use rcfd_project::atomic;
 use rcfd_project::records::{hash_bytes, RunState};
 use rcfd_tsstore::Reader;
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
@@ -19,9 +20,9 @@ pub const KEY: &str = "value_state";
 /// The member of an answer about several runs: the records by run id.
 pub const KEYS: &str = "value_states";
 /// The most bytes of an answer with its records; past it each record is its `state` alone.
-const LIMIT: usize = 39_500;
+pub(crate) const LIMIT: usize = 39_500;
 /// The most runs of an answer whose records are whole.
-const WHOLE: usize = 5;
+pub(crate) const WHOLE: usize = 5;
 /// What is read of the end of `residuals.jsonl`, and of the start of `events.jsonl`.
 const TAIL: u64 = 1 << 20;
 /// The fewest recorded steps a drift is worked out from.
@@ -46,7 +47,7 @@ struct Of {
 }
 
 /// The stored value that an answer shows.
-struct Shown {
+pub(crate) struct Shown {
     field: String,
     snapshot: usize,
     /// `None`: the whole field.
@@ -265,7 +266,7 @@ impl Workspace {
     }
 
     /// The whole record of run `id`; `shown` where the answer is of stored values.
-    fn value_state(&self, id: &str, shown: &[Shown]) -> Value {
+    pub(crate) fn value_state(&self, id: &str, shown: &[Shown]) -> Value {
         let Ok(dir) = self.project().run_dir(id) else {
             return json!({"state": "not_known", "says": says("not_known", &Value::Null)});
         };
@@ -303,7 +304,7 @@ impl Workspace {
         v
     }
 
-    fn state_alone(&self, id: &str) -> Value {
+    pub(crate) fn state_alone(&self, id: &str) -> Value {
         json!({"state": self.project().run_dir(id).map_or("not_known", |d| self.became(id, &d).0)})
     }
 
@@ -319,6 +320,81 @@ impl Workspace {
             (id.clone(), v)
         };
         runs.iter().map(one).collect()
+    }
+
+    /// ADR 1610 D4: what became of the runs whose files `sources` panel `p` of an exported page shows: the lines that stand under
+    /// the panel, one for each run that did not meet its own rule, and the part of its folded provenance. `rows` are the
+    /// project's runs.
+    pub(crate) fn said_on_page(&self, p: &Value, sources: &[String], rows: &[Value]) -> (String, String) {
+        let ids = sources
+            .iter()
+            .filter_map(|s| s.strip_prefix("runs/")?.split('/').next());
+        let ids: BTreeSet<&str> = ids.collect();
+        let whole = ids.len() <= WHOLE;
+        let (mut lines, mut folded) = (String::new(), String::new());
+        for id in &ids {
+            let record = if whole {
+                self.value_state(id, self.on_panel(p, id).as_slice())
+            } else {
+                self.state_alone(id)
+            };
+            let state = record["state"].as_str().unwrap_or("not_known");
+            let short = match state {
+                "running" => "still running",
+                "stopped_early" => "stopped early",
+                "own_rule_not_met" => "ended without meeting its own stopping rule",
+                "own_rule_met" => "",
+                "ran_away" => "ran away: not a solution",
+                _ => "state not known",
+            };
+            if !short.is_empty() {
+                // as the panel's table names its runs
+                let row = rows.iter().find(|r| r["id"] == **id).filter(|_| ids.len() > 1);
+                let of = row.map_or(String::new(), |r| {
+                    let case = r["case"].as_str().unwrap_or_default();
+                    let case = case.strip_prefix("cases/").unwrap_or(case);
+                    format!("{}, step {}: ", case.strip_suffix(".toml").unwrap_or(case), r["step"])
+                });
+                lines.push_str(&format!(
+                    "<div class=\"xv-keys\" data-worth-run=\"{id}\" data-value-state=\"{state}\">{}</div>\n",
+                    esc(&format!("{of}{short}"))
+                ));
+            }
+            let words = record["says"].as_str().unwrap_or(short);
+            let words = if words.is_empty() {
+                "met its own stopping rule"
+            } else {
+                words
+            };
+            folded.push_str(&format!(
+                "<p class=\"xv-note\">Run {id}: {}</p><pre data-value-record=\"{id}\">{}</pre>",
+                esc(words),
+                esc(&record.to_string())
+            ));
+        }
+        (lines, folded)
+    }
+
+    /// The stored field of run `id` that panel `p` draws.
+    fn on_panel(&self, p: &Value, id: &str) -> Option<Shown> {
+        let field = p["field"].as_str()?;
+        let last = || {
+            Some(
+                Reader::open(&self.project().run_dir(id).ok()?.join("fields"))
+                    .ok()?
+                    .snapshots()
+                    .len(),
+            )
+        };
+        let snapshot = match p["snapshot"].as_u64() {
+            Some(i) => i as usize,
+            None => last()?.checked_sub(1)?,
+        };
+        Some(Shown {
+            field: field.into(),
+            snapshot,
+            cells: None,
+        })
     }
 
     /// `rcfd project run-state` (D6): `{run, value_state}`.
