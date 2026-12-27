@@ -232,6 +232,26 @@ reads the sidecar, so a mesh without one behaves as before. A sidecar is written
 not listed by `list_meshes`. The decisions and checks are in
 [ADR 0990](adr/0990-f1024-registration-import-mesh-length-unit-sidecar-and-warnings.md).
 
+## Close single short edges (F-1606)
+
+`import_mesh` with `close_edges_below`, a length in metres, makes the two points of a single short edge one point. Use it when
+the check of a mesh says that a bad cell hangs on such an edge ([mesh-quality.md](mesh-quality.md)), with a length a little
+above the one it names. `length_unit` must be given too, since the coordinates of the file may be in millimetres.
+
+- Closed are only edges below the length that are also below a tenth of the next shortest edge around them. If another edge is
+  below the length, a wall layer for instance, the call is refused: the length is too large.
+- A corner stays before a point on a sharp line, that before a point on a smooth face, and that before one inside. No point
+  gets a new place, and none moves further than the length.
+- The source file is not changed. The new mesh is `meshes/<name>.rcfdmesh`, in the unit of the source. The answer and the
+  sidecar have `closed_edges`: `below`, `edges`, `cells_removed`, `largest_movement`, `volume` and `area` as `[before, after]`,
+  and `places` (at most 10), all in metres.
+- Nothing is written when one edge cannot be closed: a corner or sharp edge would be torn, a cell would fold, a patch would
+  lose its last face, two walls would touch, or the patch is periodic. The message names the edge, its place, the reason and
+  what to do instead. CalculiX decks are refused.
+
+Every import, also without the option, warns with the code `short_edge` when a bad cell hangs on such an edge
+([ADR 1691](adr/1691-f1606-registration-single-short-edges-in-an-imported-mesh.md)).
+
 ## Where to go next
 
 - [Mesh quality](mesh-quality.md): the quality report that the mesh check prints for an imported mesh.

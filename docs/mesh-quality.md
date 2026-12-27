@@ -54,6 +54,20 @@ the message names the first fault. `Mesh::faults` gives the number of faulty cel
 by the same checks; the readers' `*_keeping` functions hand the topology over, and `validate_case` reports it as `MG007`
 ([ADR 1298](adr/1298-f1248-registration-validate-case-counts-every-faulty-cell.md)).
 
+### A single short edge (F-1606)
+
+Where two seams or corners of a shape nearly meet, a mesher puts two points almost on top of each other, and the cells there
+are bad however fine the mesh is. When a cell above a limit (angle, skewness, aspect ratio or volume ratio) hangs on such an
+edge, the error or warning ends with one sentence that gives its length, place and patches, and the report has the field
+`short_edge`: `length`, `ratio`, `centre`, `points`, `patches`, `on_boundary`, `others`, `measure`. A report without one does
+not have the field.
+
+An edge counts as short below a tenth of the shortest other edge of all cells that touch one of its ends. The thin cells of a
+wall layer are not told, since edges of the same length stand beside each other. A shape can be moved a little so that the two
+points meet or stand further apart; an imported mesh can be repaired with `close_edges_below`
+([mesh-import.md](mesh-import.md)). In code these are `rcfd_mesh::short_edges::close_edges` and `ShortEdge`
+([ADR 1691](adr/1691-f1606-registration-single-short-edges-in-an-imported-mesh.md)).
+
 Not done: GUI display of the new measures; case-level limits for the poor-mesh list (library `Thresholds` only).
 
 ## Mesh editing (library, `rcfd_mesh::edit`)

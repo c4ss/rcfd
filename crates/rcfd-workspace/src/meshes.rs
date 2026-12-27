@@ -16,6 +16,9 @@
 //! warnings ([`crate::import_report`]); the result gains five keys after the old ones, and `list_meshes` does not list
 //! sidecars. Nothing reads the sidecar and nothing writes `mesh.scale` from the unit.
 //!
+//! F-1606 (ADR 1691): with `close_edges_below` the import makes the two points of each single short edge one and writes
+//! the mesh as `meshes/<name>.rcfdmesh`; a bad cell on such an edge is a warning of every import.
+//!
 //! F-1089 (ADR 1003 D4): a `list_meshes` row of a `.rcfdmesh` file gains `origin` (`built`, `recipe`, `imported`, or
 //! null for a file that does not read as a native mesh file); every other row is as before.
 
@@ -29,7 +32,9 @@ use crate::{
 };
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::service::base64;
+use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_mesh::quality::{check_mesh, compute_metrics, QualityReport};
+use rcfd_mesh::short_edges::close_edges;
 use rcfd_mesh::Mesh;
 use rcfd_project::atomic;
 use rcfd_project::records::hash_bytes;
@@ -416,6 +421,7 @@ impl Workspace {
                 None => return Err(err(PARAMS, format!("length_unit: one of {LENGTH_UNITS:?}, not {v}"))),
             },
         };
+        let close_below = close_below(args, length_unit)?;
         let given = str_arg(args, "path");
         let src = self.project.resolve(given).map_err(perr)?;
         let src_rel = self.rel(&src);
@@ -431,7 +437,7 @@ impl Workspace {
         };
         // read first: nothing is written for a source no reader reads
         let mut dropped = Vec::new(); // ADR 1339: what the Fluent, CGNS and Exodus II readers leave out, by kind
-        let (mesh, notes, format, files, folder, tags) = if meta.is_dir() {
+        let (mut mesh, notes, format, mut files, mut folder, tags) = if meta.is_dir() {
             let sub = format!("{src_rel}/polyMesh");
             let dir = match self.project.resolve(&sub) {
                 Ok(p) if p.is_dir() => p,
@@ -522,6 +528,34 @@ impl Workspace {
                 tags,
             )
         };
+        // ADR 0990 D4: counted in the file as it was read
+        let census = (format == "gmsh").then(|| import_report::census(&files[0].1));
+        // ADR 1691 D3, D7: a changed mesh is a native file of its own
+        let closed_edges = match close_below {
+            None => None,
+            Some((below, unit)) => {
+                let refused = |m: String| err(VALIDATION, format!("import_mesh: {src_rel}: close_edges_below: {m}"));
+                if format == "calculix" {
+                    return Err(refused("not possible in a solid deck".into()));
+                }
+                let (closed, report) = close_edges(&mesh, below, unit).map_err(refused)?;
+                let node_sets = closed.node_sets().iter();
+                let native = NativeMesh {
+                    node_sets: node_sets.map(|z| (z.name.clone(), z.ids.clone())).collect(),
+                    mesh: Some(closed.clone()),
+                    ..NativeMesh::default()
+                };
+                let bytes = native_mesh::to_bytes(&native)
+                    .map_err(|e| err(INTERNAL, format!("import_mesh: the native mesh file: {e}")))?;
+                let from = src.file_name().map(PathBuf::from).unwrap_or_default();
+                let stem = if folder { from.file_name() } else { from.file_stem() };
+                let stem = stem.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                files = vec![(format!("{stem}.rcfdmesh"), bytes)];
+                folder = false;
+                mesh = closed;
+                Some(json!(report))
+            }
+        };
         let name = match args.get("name").and_then(Value::as_str) {
             Some(n) => n.to_string(),
             None if folder => Path::new(&src_rel)
@@ -559,9 +593,13 @@ impl Workspace {
         let target_rel = format!("meshes/{name}");
         let target = self.project.resolve(&target_rel).map_err(perr)?;
         // ADR 0990 D2 to D5: the warnings and the sidecar, made before anything is written
-        let census = (format == "gmsh").then(|| import_report::census(&files[0].1));
         let mut warnings = import_report::warnings(census.as_ref(), &mesh, format == "gmsh");
         warnings.extend(import_report::dropped_elements(&dropped));
+        // ADR 1691 D2: a bad cell that hangs on a single short edge
+        warnings.extend(check_mesh(&mesh).short_edge.map(|e| {
+            let message = format!("a cell of the mesh is bad ({}); {}", e.measure, e.text());
+            json!({"code": "short_edge", "edge": e, "message": message})
+        }));
         let sidecar_rel = format!("{target_rel}{SIDECAR_SUFFIX}");
         let sidecar_path = self.project.resolve(&sidecar_rel).map_err(perr)?;
         // a hash that cannot be made (over the caps of `filehash`) is recorded as null; the import goes on as before
@@ -584,9 +622,12 @@ impl Workspace {
                     json!({"path": path, "bytes": b.len(), "hash": hash_bytes(b)})
                 })
                 .collect();
-            let doc = json!({"form": 1, "mesh": target_rel, "length_unit": length_unit, "source": src_rel,
+            let mut doc = json!({"form": 1, "mesh": target_rel, "length_unit": length_unit, "source": src_rel,
                 "source_hash": source_hash, "format": format, "files": file_list, "inventory": inv,
                 "warnings": warnings, "notes": notes});
+            if let Some(c) = &closed_edges {
+                doc["closed_edges"] = c.clone();
+            }
             let mut t = serde_json::to_string_pretty(&doc).map_err(|e| err(INTERNAL, e.to_string()))?;
             t.push('\n');
             t.into_bytes()
@@ -665,6 +706,9 @@ impl Workspace {
             "bounds": bounds(&mesh).map(|(lo, hi)| json!({"min": lo, "max": hi})),
             "notes": notes, "mesh_file": format!("../{target_rel}"),
         });
+        if let Some(c) = closed_edges {
+            v["closed_edges"] = c;
+        }
         cut_to(&mut v, "zones", TEXT_BUDGET);
         cut_to(&mut v, "patches", TEXT_BUDGET);
         let sidecar = sidecar_path.is_file().then_some(sidecar_rel.as_str());
@@ -778,6 +822,30 @@ impl Workspace {
         }
         Ok(v)
     }
+}
+
+/// `close_edges_below` of an import in metres and the length of its unit in metres (ADR 1691 D3); `None` without it.
+fn close_below(args: &Value, length_unit: &str) -> Result<Option<(f64, f64)>, RpcError> {
+    let v = match args.get("close_edges_below") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(v) => v,
+    };
+    let refused = |m: String| Err(err(PARAMS, format!("close_edges_below: {m}")));
+    let Some(below) = v.as_f64().filter(|l| l.is_finite() && *l > 0.0) else {
+        return refused(format!("a length in metres above 0, not {v}"));
+    };
+    let unit =
+        match length_unit {
+            "m" => 1.0,
+            "cm" => 0.01,
+            "mm" => 0.001,
+            "in" => 0.0254,
+            _ => return refused(
+                "it is in metres, so say with length_unit (m, cm, mm or in) what the coordinates of the file are in"
+                    .into(),
+            ),
+        };
+    Ok(Some((below, unit)))
 }
 
 /// The name rule of an imported mesh (ADR 0187 M5): one path component of letters, digits, `-`, `_` and `.`, starting

@@ -17,7 +17,7 @@
 //! (or that has none) gives the value. A message's last entry has no condition (ADR 0196 C).
 
 use crate::case::Case;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 /// The built-in rule set.
@@ -600,6 +600,16 @@ fn compare_count(n: f64, op: &str, b: &Option<Value>) -> bool {
 /// quality report).
 pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     let mut out = RuleSet::builtin().evaluate(&case.tree.to_json(), mesh);
+    // ADR 1691 D2: the text of SV011 is fixed in the rule file; the edge its face hangs on is said here
+    if let Some(e) = mesh
+        .and_then(|m| m.get("short_edge"))
+        .and_then(|e| rcfd_mesh::short_edges::ShortEdge::deserialize(e).ok())
+        .filter(|e| e.measure == "non_orthogonality")
+    {
+        for d in out.iter_mut().filter(|d| d.id == "SV011") {
+            d.message.push_str(&format!("; {}", e.text()));
+        }
+    }
     // ADR 0155 D6: MT101, emitted by code (not a data rule), only while the case rotates its mesh
     let mut mt = crate::mesh_transform::world_coordinate_warnings(case);
     mt.extend(crate::sim::lagged_sector_motion(case).map(|m| lagged_partner_rule(&m)));

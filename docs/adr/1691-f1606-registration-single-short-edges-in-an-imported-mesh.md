@@ -123,3 +123,22 @@ No run above a minute but C1 and the hosted checks.
 - **D5, order.** `Mesh::validate` asks for faces inside in the order of their two cells. A joined face stands where its new cells put it; all others keep their order.
 - **D9** is approved by the maintainer as written (point 57). Its commit is separate and the last, after the merge with main.
 - **The two meshes of the design project** are read as copies in a scratch folder.
+
+## Amendment 2 (2026-12-27, with the tests, before any run of them)
+
+- **The split.** The one that gave 168 degrees has a face *inside* above 90 degrees, and `Mesh::validate` refuses such a mesh, so no file of it can be read. Found while writing the fixture, by the script. The split used is along (0, 0.2, 1), the cells divided by the plane of elevation 30 and azimuth 315 degrees: worst angle 89.6, on a boundary face as in the two meshes of the design project, none above 69.2 inside, two cells added. The estimate of J3 is so 89.6 before; its limits stay.
+- **J4, two more shapes.** *One end on the boundary, the other inside:* in J1 no face that becomes one is on the boundary, so only this shape sees the planted fault "the joined face stays inside", and J4, not J1, must fail for it. *A flat heap of three points* under one top. Where a point of the body was split, the body itself is the limit, which is stricter than the one registered.
+- **R1.** Each row of D6 has a shape of its own, mostly a fan of tetrahedra over a flat base. Not built: two faces with the same points, two cells with two common faces, and a cell of which `Mesh::validate` says that it is not whole. The code refuses them; no test shows it. The solid deck is refused in `import_mesh` by the file's format, also without a test.
+- **E1 to E3** ask with a limit of one degree as well, so that nearly all cells are bad and all edges are asked.
+- **E4** for `rcfd check-mesh` is `crates/rcfd-cli/tests/short_edge_f1606.rs`, since only that crate has the program. The shapes are shared: `crates/rcfd-mesh/tests/f1606/mod.rs`.
+- **N1** compares the source's copy byte for byte and the keys of the answer and of the sidecar with those of main; the values are held by the unedited tests of `mesh_f272` and `import_units_f1024`.
+- **Cost of D2 in an import:** `import_mesh` now makes the mesh check once, about a second for 70 000 cells in a debug build.
+
+## Addendum 1: the two meshes of the design project (2026-12-27, one run on the lead's word, debug build, copies in a scratch folder)
+
+| Mesh | Cells | Worst angle | Accepted | Edges closed | Movement | Volume, relative |
+|---|---|---|---|---|---|---|
+| first | 59 293 to 59 291 | 89.67 to 70.59 | no, then yes | 1 | 9.92e-6 m | +5e-9 |
+| second | 72 579 to 72 577 | 89.64 to 72.07 | no, then yes | 1 | 9.92e-6 m | +4e-9 |
+
+As expected before the run: one edge, at most 70.6 and 72.1 degrees. The report of each names this edge and the patch before. With 5e-6 m both are refused and the edge's length is named; with 5e-3 m both are refused at an ordinary edge of 0.74 mm. No test of this item has run yet.
