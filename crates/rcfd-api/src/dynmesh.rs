@@ -474,7 +474,14 @@ pub fn schema() -> Schema {
         )
         .field("exponent", Schema::float(1.0).range(0.0, 10.0).doc("Exponent of the inverse-distance or inverse-volume diffusivity"))
         .field("substeps", Schema::int(1).range(1.0, 1000.0).doc("Reserved; only 1 is implemented (the displacement from the initial mesh is solved once per step)"))
-        .field("tolerance", Schema::float(1e-12).range(0.0, 1.0).doc("Relative tolerance of the displacement solve"));
+        .field("tolerance", Schema::float(1e-12).range(0.0, 1.0).doc("Relative tolerance of the displacement solve"))
+        .field(
+            "solves",
+            Schema::enumeration("every_step", &["every_step", "once"])
+                .doc("How often the displacement is solved (F-1600, ADR 1685): every_step (default, every earlier result), or once for each direction of a prescribed motion, at most five in a run (three shifts, two for a turn about a fixed axis), which are added up at every step. The points agree to the tolerance of the solve. Refused for bodies and solved motions and for every deformation but smoothing")
+                .hash_omit_default()
+                .write_omit_default(),
+        );
     let six = Schema::object()
         .doc("Rigid body of motion = six_dof; the flow force on force_patches drives it (loose explicit coupling)")
         .field("mass", Schema::float(0.0).doc("Mass [kg] (> 0 required; 0 = unset)"))
@@ -933,6 +940,32 @@ fn check_shared_points(mesh: &Mesh, walls: &[(String, Vec<String>)]) -> Result<(
     Ok(())
 }
 
+/// Path of the key for one smoothing solve per direction of motion (F-1600, ADR 1685).
+const SOLVES: &str = "dynamic_mesh.smoothing.solves";
+
+/// Whether the case solves its smoothing once per direction of motion.
+fn solves_once(case: &Case) -> bool {
+    get_s(case, SOLVES) == "once"
+}
+
+/// F-1600, ADR 1685: why a case with one solve per direction of motion is refused, if it is.
+fn no_single_solve(case: &Case) -> Option<&'static str> {
+    if crate::sim::has_mesh_sliding(case) {
+        Some("[mesh.sliding] solves its own smoothing at every step: leave the key at \"every_step\"")
+    } else if !enabled(case) {
+        None
+    } else if get_s(case, "dynamic_mesh.deformation") != "smoothing" {
+        Some("one solve per direction of motion belongs to dynamic_mesh.deformation = \"smoothing\"")
+    } else if solved_drive(case) {
+        Some(
+            "one solve per direction of motion needs a prescribed motion (shifts and a turn about a fixed axis), not a body or a \
+             solved motion: leave the key at \"every_step\"",
+        )
+    } else {
+        None
+    }
+}
+
 /// Static checks of the `dynamic_mesh` section.
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     // F-342, ADR 0262 D5: the static checks of [mesh.adapt] (empty without the table), with the other mesh-changing tables
@@ -967,6 +1000,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         if !(h0.is_finite() && h0 > 0.0) {
             out.push(d(&format!("{REMESHING}.h0"), format!("h0 must be positive, got {h0}")));
         }
+    }
+    if let Some(why) = no_single_solve(case).filter(|_| solves_once(case)) {
+        out.push(d(SOLVES, why));
     }
     if !enabled(case) {
         return out;
@@ -1776,31 +1812,34 @@ impl DynMesh {
             }
             _ => None,
         };
+        let mut tech = MovingMesh::new(
+            (*geom.mesh).clone(),
+            FvGeometry::new(geom.mesh.clone()).map_err(|e| vec![d("dynamic_mesh", e.to_string())])?,
+            rigid,
+            moving,
+            follow,
+            rest,
+            classes,
+            method,
+            SolveControl {
+                tol_abs: 1e-16,
+                tol_rel: tol.max(1e-14),
+                max_iter: 5000,
+            },
+            force_patches,
+            get_f(case, "physics.rho"),
+            get_f(case, "physics.nu"),
+            wall_pressure(case),
+        );
+        // F-1600, ADR 1685: off without the key
+        tech.set_one_solve_per_motion(solves_once(case));
         let mut dm = DynMesh {
             report_wall_gradient: report_wall_gradient(case),
             strong,
             records: Vec::new(),
             stop: None,
             cap_warning: None,
-            tech: MovingMesh::new(
-                (*geom.mesh).clone(),
-                FvGeometry::new(geom.mesh.clone()).map_err(|e| vec![d("dynamic_mesh", e.to_string())])?,
-                rigid,
-                moving,
-                follow,
-                rest,
-                classes,
-                method,
-                SolveControl {
-                    tol_abs: 1e-16,
-                    tol_rel: tol.max(1e-14),
-                    max_iter: 5000,
-                },
-                force_patches,
-                get_f(case, "physics.rho"),
-                get_f(case, "physics.nu"),
-                wall_pressure(case),
-            ),
+            tech,
             drive,
             walls,
             placed: f64::NEG_INFINITY,

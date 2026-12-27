@@ -36,6 +36,8 @@ mod deforming;
 pub mod restart;
 pub(crate) use deforming::RotorState;
 pub use deforming::{DeformingRotorJoin, WallDisplacement};
+mod unit_solves;
+use unit_solves::UnitSolves;
 
 /// The force of the fluid on a motion's wall patches and its moment about the source's [`MotionSource::moment_point`].
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -1213,6 +1215,8 @@ pub struct MovingMesh {
     pub worst: Option<WorstCell>,
     /// The pyramids of the initial mesh when its cells are watched.
     first: Option<Vec<[f64; 2]>>,
+    /// The displacements of unit motions, with one solve for each in a run (F-1600, ADR 1685); `None` = a solve each step.
+    units: Option<Mutex<UnitSolves>>,
 }
 
 impl MovingMesh {
@@ -1253,6 +1257,7 @@ impl MovingMesh {
             own: Vec::new(),
             worst: None,
             first: None,
+            units: None,
         }
     }
 
@@ -1313,6 +1318,28 @@ impl MovingMesh {
         self.independent = on;
     }
 
+    /// Solve the smoothing once for each direction of the motion and add the solutions up at every pose, instead of a solve at
+    /// every pose (F-1600, ADR 1685); off for a new technique. The points agree to the tolerance of the solve, those on the moving
+    /// walls to the bit. A body's map is refused.
+    pub fn set_one_solve_per_motion(&mut self, on: bool) {
+        self.units = on.then(Mutex::default);
+    }
+
+    /// How many unit motions have been solved since [`MovingMesh::set_one_solve_per_motion`].
+    pub fn unit_solves(&self) -> usize {
+        let units = self.units.as_ref();
+        units.map_or(0, |u| u.lock().unwrap_or_else(|e| e.into_inner()).solved())
+    }
+
+    /// The walls that move by one law, with its map: those of `map`, then those with a motion of their own (F-1554, ADR 1662).
+    fn laws(&self, map: &RigidMap) -> Vec<(Vec<String>, RigidMap)> {
+        let of_map = |n: &&String| !self.own.iter().any(|(p, _)| p.contains(n));
+        let mut laws = vec![(self.moving.iter().filter(of_map).cloned().collect(), *map)];
+        laws.extend(self.own.iter().cloned());
+        laws.retain(|(walls, _): &(Vec<String>, _)| !walls.is_empty());
+        laws
+    }
+
     /// The points of the mesh at `map`: the initial points mapped (rigid), or the initial points plus the smoothed
     /// displacement with the moving patches' points mapped.
     pub fn points(&self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
@@ -1330,20 +1357,22 @@ impl MovingMesh {
             }
             // F-1594 (ADR 1679 D2): what does not depend on the displacements is kept from the last call
             let mut plan = self.plan.lock().unwrap_or_else(|e| e.into_inner());
-            let (geom, classes) = (&self.geom0, &self.classes);
-            let sm = smooth_displacement_kept(
-                geom,
-                classes,
-                &presc,
-                self.method,
-                &self.control,
-                self.independent,
-                &mut plan,
-            )?;
-            p0.iter()
-                .zip(&sm.displacement)
-                .map(|(p, dd)| vec3::add(*p, *dd))
-                .collect()
+            let displacement = if let Some(units) = &self.units {
+                let mut units = units.lock().unwrap_or_else(|e| e.into_inner());
+                units.displacement(self, &self.laws(map), &presc, &mut plan)?
+            } else {
+                smooth_displacement_kept(
+                    &self.geom0,
+                    &self.classes,
+                    &presc,
+                    self.method,
+                    &self.control,
+                    self.independent,
+                    &mut plan,
+                )?
+                .displacement
+            };
+            p0.iter().zip(&displacement).map(|(p, dd)| vec3::add(*p, *dd)).collect()
         })
     }
 }

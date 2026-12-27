@@ -23,6 +23,10 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
 * Threads with the compressible solver (F-1594, ADR 1679): the flow step uses several threads from 32 768 cells on; below that it
   runs on one, whatever `--threads` says. The result does not depend on the number of threads.
+* One smoothing solve per direction of motion (F-1600, ADR 1685): `[dynamic_mesh.smoothing] solves = "once"` solves the stretching once for
+  each direction of a prescribed motion, at most five in a run, and adds the solutions up at every step. The points agree with a solve
+  at every step to the tolerance of the solve; those of the moving walls are the same to the bit. A run shorter than its directions gets
+  slower. Refused at the key for bodies, solved motions, `[mesh.sliding]` and every `deformation` but `smoothing`.
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`, and `resting_walls` for walls at rest in the turning block, F-1049, ADR 1571) on
