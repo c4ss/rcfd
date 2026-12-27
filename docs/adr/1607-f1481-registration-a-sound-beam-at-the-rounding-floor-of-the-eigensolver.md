@@ -111,3 +111,27 @@ Size (actual): done; 135 added lines of program, 270 of new tests and the commit
 
 > F-1481: done with ADR 1607, when the pull request is merged. Studio inventory and coverage: no change.
 > The follow-up `modal-default-tolerance` of ADR 1597 is this item.
+
+## Addendum 2 (2026-12-27): an existing test that the selection missed
+
+T was not met in the pull request. Its run [52083954003](https://github.com/c4ss/rcfd/actions/runs/52083954003) failed in one existing test: `k_kt_kr_the_exclusion_corrected` of `crates/rcfd-api/tests/solid_case_load_only_combined_f1122.rs`, row KR of ADR 1285. The other shards are green.
+
+**What it expects.** KR runs a Tet10 bar with a mass at its end at the default settings, once with `excluded_sets` and once on the mesh made by hand. Both had to be refused by the eigensolver with the same message, which showed that the refusal came from the set-up and not from the exclusion. D2 now takes these modes.
+
+**Why it was missed.** The 14 files of T were chosen by name, as neighbours of the solver. Nobody searched for tests that expect a refusal. That search is now made over the tests of api, fem, linalg, mcp, workspace and cli and over the mutation patches. By reading, KR is the only active test whose expectation changes: the other refusals are of the reader, the build or the static solve, or come from a run stopped after 3 iterations or a singular matrix.
+
+**Is the accepted result right?** Run [52097903696](https://github.com/c4ss/rcfd/actions/runs/52097903696), Linux and Windows, both green with the same numbers. The first two residuals are 1.88e-10 and 1.42e-10 after 200 iterations. The limit 1e-8 is that of F and was set before the run. This check (KC) was a program of the gate branch and is not kept.
+
+| KC: the four frequencies of KR at the default settings against | Limit | Largest relative difference |
+| --- | --- | --- |
+| `residual_test = "backward"` | 1e-8 | 8.3e-14 |
+| `backward` with tolerance 1e-14 | 1e-8 | 6.7e-16 |
+| the iteration of K3 in twice the digits (7 iterations, residual 5.2e-12) | 1e-8 | 1.2e-12 |
+
+The report has the warning of D4 at the default settings and none with `backward`. The acceptance is right, and the source stays as it is.
+
+**The edit asked of the maintainer.** KR compares both runs as K does: equal `.vtu` bytes and equal reports, with the residuals and the warning in them. In the same run this gave 211881 equal bytes and equal reports. A refusal by the eigensolver is then no longer compared; L1 still compares one of the static solver. When this was written the edit was not approved and not applied.
+
+**The same run also had** 24 existing test files, 169 passed and 0 failed, 29 ignored; and the ignored record `k_kt_the_exclusion_gives_the_bits_of_the_mesh_by_hand` of ADR 1285, which now passes with 24 of 24 members. The reason in its `#[ignore]` is out of date. It is left as it is.
+
+The statement of addendum 1 that the item is done waits for this edit and a green run of the pull request.
