@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test vof_symmetry_f1414 h4_f2_half_against_full_at_an_oblique_plane
+diff --git a/crates/rcfd-api/src/vof.rs b/crates/rcfd-api/src/vof.rs
+index 937078a70..f875b51c3 100644
+--- a/crates/rcfd-api/src/vof.rs
++++ b/crates/rcfd-api/src/vof.rs
+@@ -880,7 +880,7 @@ impl VofState {
+         s.full_viscous_stress = get_s(case, "multiphase.viscous_stress") == "full";
+         // ADR 1538: planes closed at any angle, and mirrored where the solver would stop at them
+         let symmetry = (0..geom.mesh.patches().len()).any(|i| u.bc(i).type_name() == "symmetry");
+-        s.oblique_symmetry_flux = symmetry;
++        s.oblique_symmetry_flux = false;
+         s.symmetry_mirror = symmetry;
+         s.height_function = get_s(case, "multiphase.curvature") == "height_function";
+         s.height_function_csf_fallback = s.height_function;

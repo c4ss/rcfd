@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test vof_symmetry_f1414 h1_half_a_rising_bubble_is_half_of_the_whole
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index 0f8a5d3bb..e01a8ba9b 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -777,7 +777,7 @@ impl HfGrid {
+                         for m in -k..=k {
+                             let mut p = q;
+                             p[d] += m;
+-                            let Some(cell) = self.at_mirrored(p, planes) else {
++                            let Some(cell) = self.at_mirrored(p, planes.filter(|_| false)) else {
+                                 continue 'k;
+                             };
+                             if m == -k {

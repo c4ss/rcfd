@@ -236,7 +236,7 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
 | Run | File | Continued run |
 | --- | --- | --- |
 | steady, also with a rotating frame, `solver.bulk_velocity`, `physics.body_force`, buoyancy, `solver.pseudo_control`, `bc_kind` boundaries, components, a mixing plane, `rheology`, solids in a prescribed flow, Rosseland radiation | holds the whole state | the bits of the uninterrupted run |
-| transient, also with components, a mixing plane and `solver.corrector_control = "adaptive"` | holds the whole state | the bits of the uninterrupted run |
+| transient, also with `bc_kind` boundaries, components, a mixing plane and `solver.corrector_control = "adaptive"` | holds the whole state | the bits of the uninterrupted run |
 | steady with scalars or species (chemistry too), P1 radiation, an electric potential or two-way particles | written; lacks that state and names it in `meta.not_held` | the same converged solution, after some more iterations |
 | the same, where a species with chemistry or a scalar with `source_udf` has no fixed value on any boundary or in any zone and no zone source with a `linear_coefficient` above 0 | written, with the same note | the level is only kept if the source of the chemistry or user function sets it; the messages say so |
 | steady with a scalar or species that has none of these: only its start sets its level | none | - |
@@ -251,6 +251,14 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
   [ADR 1600](adr/1600-f1436-registration-continued-runs-with-the-bits-of-the-uninterrupted-one.md)): the boundary velocity of `outflow` and of `mass_flow` with a source patch, and the faces with
   backflow of a `pressure_outlet`; for `turbulence.wall_function = "non_equilibrium"` also its boundary pressure and the body force of a
   rotating frame. An older file lacks them and is continued as before, with the same warning.
+- A transient run with `bc_kind` boundaries (F-1455, [ADR 1601](adr/1601-f1455-registration-restart-files-for-runs-in-time-with-an-outlet-that-follows-the-flow.md)) writes a file
+  too: all kinds, laminar or with `k_omega_sst`. The file names the kind of each patch in `meta.boundary_kinds`, and a run continues
+  from it only with the same kinds; otherwise the error names the patch. With a dynamic mesh or a rotating frame that a motion turns
+  at a changing speed it writes no file and continues from no transient file, since the state of the motion is in none.
+- **A transient run that starts from a steady file** on the same mesh also takes the pressure of the outlets that relax it (`vent`,
+  `total_pressure_inlet`, `radial_equilibrium_outlet`, `target_mass_flow_outlet`), where the patch has the same kind in both. The
+  report of `--restart-from` names these patches in `boundary_pressure`. A steady file from before F-1455 does not name the kinds: the
+  outlets then start from the initial field, as before, and need some steps to find their pressure again.
 - **A file from another system** (F-1353, [ADR 1431](adr/1431-f1353-registration-a-restart-file-goes-from-one-system-to-the-other.md)).
   The points of a generated mesh can differ in their last digits between Windows and Linux. The run continues from such a file when the
   mesh in it has the same topology and no point is further off than 1e-10 of the largest coordinate and 1e-6 of the shortest edge at
@@ -322,6 +330,24 @@ steps. `--threads 1` and `--threads 4` give byte-identical solution files. The r
 normalisation history restarts at the restore, so for runs that are restored in the middle of a
 transient phase the stopping iteration is not guaranteed to be identical.
 
+### A run whose mesh or frame moves
+
+(F-1473, [ADR 1606](adr/1606-f1473-registration-a-moving-run-does-not-continue-silently-from-a-file-without-its-motion.md).) A run with `[dynamic_mesh]`, with a rotating frame of changing speed or with
+`[mesh.overset]` writes no restart file, so a file it is given is always of another run. It never continues one as if it were its own:
+
+| The run has | Steady file, `--restart-from` | Transient file of a run at rest, `--restart-from` | Any file, `--continue-from` |
+|---|---|---|---|
+| a dynamic mesh | starts at time 0 | starts at the time of the file, see below | error that names the motion |
+| a frame of changing speed | `restart.from` is refused; a chain starts at time 0 | error that names the motion | error that names the motion |
+| an overset component | error that names it | error that names it | error that names it |
+
+To let a flow settle at rest and then move a wall or let a body go, start the run with the dynamic mesh by `--restart-from` from the
+transient file. It takes the fields, the old levels and the time of the file; the report says `initialised` (`transferred` from another
+mesh), and in `motion` that the motion starts anew. A body starts from the state in its case. A prescribed motion is a function of
+the time, so its expression must not have moved the wall by the time of the file, for example
+`"0.05 [m/s^2] * max(t - 0.24 [s], 0 [s])^2"` for a file at 0.24 s; otherwise the whole way would fall into the first step, and the
+error says how long it is. With `bc_kind` boundaries only a steady file starts such a run on the same mesh.
+
 ### A run on a sliding mesh
 
 (F-1452, [ADR 1591](adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md).) The options and the file are those of every other run: `--checkpoint`, `--checkpoint-every`,
@@ -334,6 +360,7 @@ uninterrupted run. It works for the full annulus and the sector, from a generato
   (`mesh.sliding.motion`), the planar slider, rotor walls that deform, a run whose last step diverged.
 - The equal bits are checked with the options of `[mesh.sliding]` in the table of the record, amendment 3, `resting_walls` among them,
   and not with `mesh.sliding.pressure.turning_walls`.
+- A case with `[mesh.sliding]` takes no `bc_kind` boundary at all, so no file of a sliding run holds one.
 - A file continues the same case only. Another mesh, another `angular_velocity` and a case without `[mesh.sliding]` are errors; nothing
   is transferred to another mesh. Reports, `dt` and the end time may change.
 - A transient file of a run at rest does not start a sliding run. A steady file of the frozen join does, at angle 0, as before.
