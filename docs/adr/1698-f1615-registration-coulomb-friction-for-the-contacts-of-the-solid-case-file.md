@@ -134,3 +134,23 @@ Large sliding across many faces, large rotations, rigid targets, different stati
 **K1** has Poisson's ratio 0 and the shear traction on the two end faces that a uniform shear stress needs; its floor, like all floors here, has its nodes held. **K2** presses in two steps, so that MU2 sees a first step with half of the force.
 
 **Added checks of the library**, beside the table: a path cut in two at the end of a stage and started again gives the displacements of the whole path within 1e-8 (table, one problem by two routes); the refusals of the library calls (X0). N1 is read in R1, in part 1 already.
+
+## Amendment 3, 2026-12-27: details that part 2 settles (before any run)
+
+**A point that closes with nothing opposite at the start of the step** has no start for its slip, so it bears no friction in that step, and the test for a settled step passes over it. The library marks it (`FrictionNode::skipped`), the report counts it for each contact (`closed_without_friction`), and the user's text names smaller steps or a larger search distance.
+
+**An interference goes on with the first load step, with friction.** The section "Path dependence" and amendment 2 promised a solve without friction first. That solve has no loads, so a body that only the loads press onto another would leave it without any contact force, and the matrix would be singular. The promise is withdrawn. The text for the user says what happens.
+
+**Stages.** An empty inner list is allowed: it takes all loads away. An empty `stages` is refused, as registered. Two more refusals: a load that no stage names, since it would never act, and a name that a load and a constraint share. A constraint whose value is 0 is no load.
+
+**Defaults with friction:** `max_iterations` 200, 400 updates and 200 repeated active sets, in the place of 30, 20 and 3. Without friction nothing changes.
+
+**A body that runs away.** A Newton step with friction that moves a node farther than the diagonal of the model ends the solve with an error. Without this a very large rigid motion could make the relative residual small.
+
+**The report** has the entries as registered, those of each stage under `stages`, the tightening as the first of them. The slip and the work add up over the tightening and the stages. The loads and the constraint values that the rest of the report and the `.vtu` use are those at the end of the last stage.
+
+**M1.** Both bodies are parts of a cylinder of radius 0.05 with the half-width of contact 1e-3, meshed to 8 half-widths, Tet10, 8 elements to the half-width. The push is a uniform shear stress with its share on the two sides, so that it has no moment about the contact. A small interference closes a strip at the start; it does not change the pressure under a given force. The half-width at rest is the mean over both sides of the middle between the last node at rest and the first that slides. **N2** takes ten steps with press and push together: in the limit of small steps nothing slides before the edge of the contact, so the zone at rest is about the whole contact, more than two elements from the closed form.
+
+**P1.** The plate stands between a base and a cap, which two bolts beside it pull down. The surfaces of the contact are held along the axis across the push, so that all slips have one direction, and the push is 3 times the friction of the preload. The shear of the bolts is the sum of the constraint forces on the upper sides of their sections.
+
+**U1 for M1** runs through library calls on the model the case file builds, with 4 elements to the half-width. **L1** is K2 with a move to one side and back to 0, as a stage can only take a value away, not turn it round. **D1** in the file compares `friction = 0.0` with no key.

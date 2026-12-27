@@ -118,6 +118,7 @@ mod nl_transient;
 pub use nl_transient::{nl_transient_vtu_string, run_nl_transient, NlTransientRun, NlTransientSetup};
 mod motion_reference;
 mod speed_history;
+mod stages;
 pub(crate) use motion_reference::CP007;
 pub use speed_history::{speed_history_loads, SpeedHistory};
 mod excluded_sets;

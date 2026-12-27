@@ -1598,11 +1598,17 @@ impl ContactSet {
         &self.pairs[pair].nodes
     }
 
+    /// The number of nodes of the mesh of this set.
+    pub fn n_nodes(&self) -> usize {
+        self.reference.len()
+    }
+
     /// Starts a Newton solve: clears the record of active sets (D6); `label` locates its errors.
     pub fn begin(&self, label: &str) {
         let mut h = self.history.borrow_mut();
         *h = History::default();
         h.label = label.to_string();
+        self.forget_sliding();
     }
 
     /// The active sets recorded since [`ContactSet::begin`] (active contactor nodes, ascending, all pairs).
@@ -2369,6 +2375,11 @@ fn linear_solve(
                 }
             }
         }
+        if set.runs_away(&u) {
+            return Err(fail(format!(
+                "a displacement larger than the model at Newton iteration {it}: a body moves freely"
+            )));
+        }
     }
     unreachable!("the loop returns at max_iterations")
 }
@@ -2636,13 +2647,26 @@ fn drive(
             let out = match out {
                 Ok(o) => o,
                 Err(e) => {
+                    let sliding = set.sliding_pairs();
+                    let sliding = if sliding.is_empty() {
+                        sliding
+                    } else {
+                        let done = (step - 1) as f64 / ns as f64;
+                        format!("{sliding}; the load share {done} of the stage was reached")
+                    };
                     if let Some(cycle) = set.take_failure() {
-                        return Err(cycle);
+                        return Err(match cycle {
+                            FemError::Solver { solver, reason } => FemError::Solver {
+                                solver,
+                                reason: format!("{reason}{sliding}"),
+                            },
+                            other => other,
+                        });
                     }
                     return Err(match e {
                         FemError::Solver { solver, reason } if solver == SOLVER_NAME => FemError::Solver {
                             solver,
-                            reason: format!("{label}: {reason}{}", set.sliding_pairs()),
+                            reason: format!("{label}: {reason}{sliding}"),
                         },
                         other => FemError::Solver {
                             solver: SOLVER_NAME,

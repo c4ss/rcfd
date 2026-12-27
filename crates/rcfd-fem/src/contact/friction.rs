@@ -9,6 +9,24 @@
 
 use super::*;
 
+/// The model with those of its loads that `loads` keeps, by their index, and with 0 for the prescribed values that `values`
+/// drops, by node set and component: the end of a [`Stage`] on which only a part of the loading acts. Linear constraints
+/// keep their values.
+pub fn part_of(model: &SolidModel, loads: impl Fn(usize) -> bool, values: impl Fn(&str, usize) -> bool) -> SolidModel {
+    let constraints = model.constraints().iter().map(|c| match c {
+        Constraint::Displacement { set, component, .. } if !values(set, *component) => {
+            Constraint::displacement(set, *component, 0.0)
+        }
+        c => c.clone(),
+    });
+    let kept = model.loads().iter().enumerate().filter(|(i, _)| loads(*i));
+    model.on_mesh(
+        model.mesh().clone(),
+        constraints.collect(),
+        kept.map(|(_, l)| l.clone()).collect(),
+    )
+}
+
 /// The bound of a point agrees with `mu` times its normal force within this share of the pair's largest normal force.
 const BOUND_TOLERANCE: f64 = 1e-10;
 
@@ -81,9 +99,14 @@ pub struct FrictionNode {
     pub slip: Vec3,
     /// The work that friction has taken up over the whole call, J.
     pub dissipated: f64,
+    /// The point closed in this load step and bears no friction in it, since nothing lay opposite within the search
+    /// distance at its start. Smaller load steps or a larger search distance avoid this.
+    pub skipped: bool,
 }
 
-/// The nodes and weights that give the relative displacement of a point, from the state at the start of the step.
+/// The nodes and weights that give the relative displacement of a point, from the state at the start of the step. A point
+/// with nothing opposite within the search distance there has none: if it closes during the step it bears no friction until
+/// the next one ([`FrictionNode::skipped`]).
 struct Anchor {
     nodes: Vec<usize>,
     weights: Vec<f64>,
@@ -100,7 +123,7 @@ pub(super) struct Track {
     work: Vec<Vec<f64>>,
     /// Per pair: no normal force is known yet, so the closed points stick in the first solve of the step.
     unknown: Vec<bool>,
-    /// Per pair: every closed point slid at the last evaluation of the Newton solve.
+    /// Per pair: at some evaluation of the Newton solve every closed point slid.
     adrift: Vec<bool>,
 }
 
@@ -121,7 +144,7 @@ fn tangential(v: Vec3, n: Vec3) -> Vec3 {
 }
 
 /// The gradient of the gap without the normal: one weight for each node, +1 in sum over the contactor and -1 over the target.
-fn weights(kin: &Kin) -> impl Iterator<Item = (usize, f64)> + '_ {
+pub(super) fn weights(kin: &Kin) -> impl Iterator<Item = (usize, f64)> + '_ {
     let blocks = kin.grad.chunks_exact(3);
     kin.nodes
         .iter()
@@ -351,13 +374,20 @@ impl ContactSet {
         }
     }
 
+    /// Forgets which pairs slid as a whole: a new Newton solve.
+    pub(super) fn forget_sliding(&self) {
+        if let Some(track) = &self.friction {
+            track.borrow_mut().adrift.fill(false);
+        }
+    }
+
     /// Notes for each pair whether all its closed points slide.
     pub(super) fn note_sliding(&self, all: &[Vec<Eval>]) {
         let Some(track) = &self.friction else { return };
         let adrift = &mut track.borrow_mut().adrift;
         for (flag, states) in adrift.iter_mut().zip(all) {
             let mut closed = states.iter().filter(|e| e.active && e.force > 0.0).peekable();
-            *flag = closed.peek().is_some() && closed.all(|e| e.slide.as_ref().is_some_and(|s| s.sliding));
+            *flag |= closed.peek().is_some() && closed.all(|e| e.slide.as_ref().is_some_and(|s| s.sliding));
         }
     }
 
@@ -367,12 +397,32 @@ impl ContactSet {
             return String::new();
         };
         let track = track.borrow();
-        let pairs: Vec<usize> = (0..track.adrift.len()).filter(|&k| track.adrift[k]).collect();
-        if pairs.is_empty() {
-            String::new()
-        } else {
-            format!("; every closed point of the pairs {pairs:?} slides, so friction does not stop the bodies")
+        let told = |(k, _)| format!("; pair {k}: all its closed points slide, so friction may not stop the body");
+        track
+            .adrift
+            .iter()
+            .enumerate()
+            .filter(|(_, &slid)| slid)
+            .map(told)
+            .collect()
+    }
+
+    /// With friction: whether `u` is larger than the model, as it becomes when nothing stops a body.
+    pub(super) fn runs_away(&self, u: &[f64]) -> bool {
+        if self.friction.is_none() {
+            return false;
         }
+        let span = |c: usize| {
+            let ends = self.reference.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |e, x| {
+                (e.0.min(x[c]), e.1.max(x[c]))
+            });
+            ends.1 - ends.0
+        };
+        let size = norm([span(0), span(1), span(2)]);
+        (0..self.reference.len()).any(|v| {
+            let e = self.dofs.equation(v, 0);
+            e.is_some_and(|e| self.dofs.components(v) >= 3 && norm([u[e], u[e + 1], u[e + 2]]) > size)
+        })
     }
 
     /// The points whose friction is not settled at the state `all`, each with what it misses by: the slip of a point that
@@ -391,6 +441,7 @@ impl ContactSet {
             let largest = states.iter().map(|e| e.force).fold(0.0, f64::max);
             for (i, e) in states.iter().enumerate() {
                 if track.anchors[k][i].is_none() {
+                    // it bears no friction in this step: told by `FrictionNode::skipped`
                     continue;
                 }
                 let off = p.friction * (normal[k][i] - e.force).abs();
@@ -455,6 +506,7 @@ impl ContactSet {
                     step_slip,
                     slip: track.slip[k][i],
                     dissipated: track.work[k][i],
+                    skipped: track.anchors[k][i].is_none() && e.force > 0.0,
                 });
             }
         }
