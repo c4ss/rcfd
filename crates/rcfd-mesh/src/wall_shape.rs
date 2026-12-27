@@ -368,6 +368,8 @@ pub struct WallDistance {
 pub struct WallShapes {
     pieces: Vec<Piece>,
     sliders: Vec<Slider>,
+    /// Points, faces and cells of the mesh they were found in.
+    mesh: [usize; 3],
 }
 
 impl WallShapes {
@@ -438,7 +440,16 @@ impl WallShapes {
                 }
             })
             .collect();
-        Ok(WallShapes { pieces, sliders })
+        Ok(WallShapes {
+            pieces,
+            sliders,
+            mesh: [mesh.n_points(), mesh.n_faces(), mesh.n_cells()],
+        })
+    }
+
+    /// Whether `mesh` has as many points, faces and cells as the mesh they were found in.
+    pub fn belongs_to(&self, mesh: &Mesh) -> bool {
+        self.mesh == [mesh.n_points(), mesh.n_faces(), mesh.n_cells()]
     }
 
     /// The pieces: patch, kind of shape, and for a cylinder or a cone its radius at `point`, axis and half angle.

@@ -31,8 +31,8 @@ use rcfd_mesh::motion::{face_pyramids, mat_vec, patch_points, rotation_matrix, w
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, Periodicity};
-use rcfd_mesh::wall_shape::{WallDistance, WallShapes};
-use rcfd_mesh::Mesh;
+use rcfd_mesh::wall_shape::{ShapeGeometry, ShapeKind, WallDistance, WallShapes};
+use rcfd_mesh::{Mesh, PatchKind};
 use std::sync::Arc;
 
 mod deforming;
@@ -1215,7 +1215,9 @@ pub struct MovingMesh {
     /// The pyramids of the initial mesh when its cells are watched.
     first: Option<Vec<[f64; 2]>>,
     /// The shapes of the walls that points slide along (F-1593, ADR 1678); the distance of the points from them is measured.
-    pub shapes: Option<WallShapes>,
+    shapes: Option<WallShapes>,
+    /// The shapes that the case names.
+    named: Vec<(String, ShapeKind, Option<ShapeGeometry>)>,
     /// The sliding points are put back on those shapes.
     pub hold: bool,
     /// The sliding point that is farthest off its wall in the last points.
@@ -1260,6 +1262,7 @@ impl MovingMesh {
             worst: None,
             first: None,
             shapes: None,
+            named: Vec::new(),
             hold: false,
             wall_distance: None,
         }
@@ -1270,8 +1273,45 @@ impl MovingMesh {
         self.first = Some(face_pyramids(&self.mesh0, self.mesh0.points()));
     }
 
-    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`] and that of the walls ([`MovingMesh::shapes`]).
+    /// Find the shapes of the walls that points of the first mesh slide along (F-1593, ADR 1678), with those that the case names,
+    /// and measure from now on how far the points are off; with [`MovingMesh::hold`] they are put back. A mesh that takes the
+    /// place of the first one needs the call again. An error names the patch and what is wrong with its named shape.
+    pub fn watch_walls(
+        &mut self,
+        named: Vec<(String, ShapeKind, Option<ShapeGeometry>)>,
+    ) -> Result<(), (String, String)> {
+        let mesh = &self.mesh0;
+        let mut held = vec![false; mesh.n_points()];
+        let mut walls = Vec::new();
+        for (p, c) in mesh.patches().iter().zip(&self.classes) {
+            if matches!(p.kind, PatchKind::Empty | PatchKind::Cyclic) {
+                continue;
+            }
+            if *c == PatchClass::Slip {
+                let wall = named.iter().find(|(n, ..)| *n == p.name).cloned();
+                walls.push(wall.unwrap_or((p.name.clone(), ShapeKind::Auto, None)));
+            } else {
+                p.faces()
+                    .flat_map(|f| mesh.face_points(f))
+                    .for_each(|&q| held[q] = true);
+            }
+        }
+        self.shapes = Some(WallShapes::new(mesh, &walls, &held)?);
+        self.named = named;
+        Ok(())
+    }
+
+    /// The shapes named in the last [`MovingMesh::watch_walls`].
+    pub fn named_walls(&self) -> &[(String, ShapeKind, Option<ShapeGeometry>)] {
+        &self.named
+    }
+
+    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`] and
+    /// [`MovingMesh::watch_walls`].
     pub fn watched_points(&mut self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
+        if self.shapes.as_ref().is_some_and(|s| !s.belongs_to(&self.mesh0)) {
+            return Err("the shapes of the walls belong to another mesh: call watch_walls again".into());
+        }
         let points = self.points(map)?;
         self.wall_distance = self.shapes.as_ref().and_then(|s| s.measure(&points));
         let Some(first) = &self.first else {

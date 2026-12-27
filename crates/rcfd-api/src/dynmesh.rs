@@ -43,7 +43,7 @@ use rcfd_mesh::motion::{moved_mesh, patch_points};
 use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
 use rcfd_mesh::surface::box_surface;
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
-use rcfd_mesh::wall_shape::{ShapeGeometry, ShapeKind, WallDistance, WallShapes};
+use rcfd_mesh::wall_shape::{ShapeGeometry, ShapeKind, WallDistance};
 use rcfd_mesh::{Mesh, PatchKind};
 use serde_json::Value;
 use std::sync::Arc;
@@ -1003,16 +1003,18 @@ fn check_slide(case: &Case, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// F-1593, ADR 1678: the shapes of the patches that are neither moving nor fixed.
-fn wall_shapes(case: &Case, mesh: &Mesh, classes: &[PatchClass]) -> Result<WallShapes, Vec<Diagnostic>> {
-    let named = slide_walls(case);
-    let bounds = |k: &PatchKind| !matches!(k, PatchKind::Empty | PatchKind::Cyclic);
+/// F-1593, ADR 1678: the patches of `[dynamic_mesh.slide.walls]` are walls along which points of `mesh` slide.
+fn check_slide_walls(
+    mesh: &Mesh,
+    classes: &[PatchClass],
+    named: &[(String, ShapeKind, Option<ShapeGeometry>)],
+) -> Result<(), Vec<Diagnostic>> {
     let mut errs = Vec::new();
-    for (n, ..) in &named {
+    for (n, ..) in named {
         let at = format!("{SLIDE}.walls.{n}");
         match mesh.patches().iter().zip(classes).find(|(p, _)| p.name == *n) {
             None => errs.push(d(&at, format!("unknown patch '{n}'"))),
-            Some((p, c)) if *c != PatchClass::Slip || !bounds(&p.kind) => {
+            Some((p, c)) if *c != PatchClass::Slip || matches!(p.kind, PatchKind::Empty | PatchKind::Cyclic) => {
                 errs.push(d(
                     &at,
                     format!("no point slides along '{n}': it moves, is fixed or does not bound the flow"),
@@ -1021,22 +1023,11 @@ fn wall_shapes(case: &Case, mesh: &Mesh, classes: &[PatchClass]) -> Result<WallS
             _ => {}
         }
     }
-    if !errs.is_empty() {
-        return Err(errs);
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs)
     }
-    let mut held = vec![false; mesh.n_points()];
-    let mut walls = Vec::new();
-    for (p, c) in mesh.patches().iter().zip(classes).filter(|(p, _)| bounds(&p.kind)) {
-        if *c == PatchClass::Slip {
-            let wall = named.iter().find(|(n, ..)| *n == p.name).cloned();
-            walls.push(wall.unwrap_or((p.name.clone(), ShapeKind::Auto, None)));
-        } else {
-            p.faces()
-                .flat_map(|f| mesh.face_points(f))
-                .for_each(|&q| held[q] = true);
-        }
-    }
-    WallShapes::new(mesh, &walls, &held).map_err(|(n, e)| vec![d(&format!("{SLIDE}.walls.{n}"), e)])
 }
 
 /// The prescribed motion of the table `at`: the section itself or an entry of [`WALL_MOTIONS`].
@@ -1966,7 +1957,11 @@ impl DynMesh {
         }
         if get_s(case, "dynamic_mesh.deformation") == "smoothing" {
             // F-1593, ADR 1678: measured in every case, held with the table
-            dm.tech.shapes = Some(wall_shapes(case, mesh, &dm.tech.classes)?);
+            let named = slide_walls(case);
+            check_slide_walls(mesh, &dm.tech.classes, &named)?;
+            dm.tech
+                .watch_walls(named)
+                .map_err(|(n, e)| vec![d(&format!("{SLIDE}.walls.{n}"), e)])?;
             dm.tech.hold = slides(case) && get_s(case, &format!("{SLIDE}.on")) == "shape";
             dm.report_walls = slides(case);
         }
