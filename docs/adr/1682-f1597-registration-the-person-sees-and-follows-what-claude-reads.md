@@ -133,3 +133,18 @@ Numbers that a script takes from result files without rcfd: nothing can show the
 ## Open question for the maintainer
 
 May the two changes above be made? (a) Yes, exactly as written (recommended). (b) Only the second: people see readings, but Claude is not told of `reason` and of the means. (c) No: F-1597 cannot land with D8 and D10, and is cut down to the rest.
+
+## Amendment 1 (2026-12-27, before any code): following is on at first
+
+By the lead, who accepted this registration with this change, from the maintainer's words of 2026-12-24: "the user is automatically seeing the probes being placed the results being generated and can seek or claude can seek to a certain location ... but can be overwritten by the user". It takes the place of what D7 says of the switch; its rules for the moves stay.
+
+- **On at first.** A new reading moves the view unless the person has done something against it.
+- **Paused** in a window as soon as the person moves its camera or looks at an older reading there. A window the person has touched since it was opened is paused. One plain button, "Resume following", ends the pause and gives the camera back.
+- **Switched off** by the person it stays off for the project, in `.rcfd/stage.json`, until they switch it on. Only that is written: no entry means on.
+- **D3:** `followed` is always there when `windows` is not empty: `true` when at least one of these windows goes to the reading, `false` when all of them are paused or following is off. The engine knows of a pause by the held camera; looking at an older reading is known to the page only and does not count here.
+- **G16** also: on without an entry; paused by a touch and by an older reading; resumed; off stays off in a new window.
+- **G17** becomes: a window nobody has touched, then `sample_field` with a reason for a place out of view: marks, value, unit and reason in the page within 15 s, and the place in the middle six tenths. The same in a window the person has touched, and with following switched off: the marks are there and the camera is equal bit for bit.
+- **G18** becomes: nothing is switched on; a reading behind a body, seen free. The person turns the camera and two more are made: the camera is the person's, bit for bit, and both are listed. After "Resume following" the view goes to the newest.
+- **G6** also: `followed` in each of its cases, with the camera held and with following off.
+
+The code comes in two parts. The first does not touch the windows: D2, D5, D9 and their checks. What needs `windows.rs`, `stage.rs` or the Studio follows on the branch of F-1596.
