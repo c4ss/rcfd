@@ -926,7 +926,7 @@ impl Workspace {
         if o.contains_key("chart") {
             return self.check_chart(o);
         }
-        known_keys(o, &["version", "run", "objects", "camera"], "scene", &mut i);
+        known_keys(o, &["version", "run", "objects", "camera", "chart"], "scene", &mut i);
         if o.get("version") != Some(&json!(VERSION)) {
             let v = o.get("version").cloned().unwrap_or(Value::Null);
             issue(
