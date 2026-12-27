@@ -1,6 +1,10 @@
 //! Unsteady flow of a perfect gas in one pipe, one dimension along its axis (F-1512, ADR 1629,
 //! part 1): area change, wall friction, wall heat and carried species, with an end that attaches to a volume through an
 //! opening. The open end, the closed end, a throttle and the valve of a cylinder are all that one end.
+//! [`crate::pipe_network`] joins pipes.
+//!
+//! The gas has one gamma and one R, for fresh air and burnt gas alike: exhaust waves run about 3 to 4 percent too fast
+//! (ADR 1629, D9; F-1536).
 //!
 //! Finite volumes with van Leer limited linear reconstruction, the HLLC flux of [`crate::riemann`] and the two-stage
 //! strong-stability-preserving Runge-Kutta scheme. ADR 1629 derives the equations of the pipe (D1 to D4) and of the end (D5)
@@ -17,14 +21,14 @@ pub const UNFLANGED_END_CORRECTION: f64 = 0.612701;
 /// End correction of an open end in a wide flange, in radii of the pipe (arXiv:2612.01816, the text after Eq. (8)).
 pub const FLANGED_END_CORRECTION: f64 = 0.8216;
 
-fn invalid(path: &str, reason: impl Into<String>) -> Error {
+pub(crate) fn invalid(path: &str, reason: impl Into<String>) -> Error {
     Error::InvalidValue {
         path: path.into(),
         reason: reason.into(),
     }
 }
 
-fn positive(path: &str, v: f64) -> Result<()> {
+pub(crate) fn positive(path: &str, v: f64) -> Result<()> {
     if v.is_finite() && v > 0.0 {
         Ok(())
     } else {
@@ -221,7 +225,7 @@ impl End {
     }
 
     /// Refuse what has no meaning, for a pipe with this number of carried species.
-    fn check(&self, count: usize) -> Result<()> {
+    pub(crate) fn check(&self, count: usize) -> Result<()> {
         match self {
             End::Closed => Ok(()),
             End::Opening { area, outside } => {
@@ -270,17 +274,49 @@ pub struct EndFlow {
 }
 
 /// The wave that runs from the end into the pipe, and the state it leaves behind. Velocities are positive **out of the pipe**.
-struct Wave {
+pub(crate) struct Wave {
     g: f64,
     rho: f64,
-    u: f64,
+    pub(crate) u: f64,
     p: f64,
     c: f64,
 }
 
 impl Wave {
+    pub(crate) fn new(gas: PipeGas, inside: &GasState) -> Self {
+        Self {
+            g: gas.gamma,
+            rho: inside.p / (gas.r * inside.t),
+            u: inside.u,
+            p: inside.p,
+            c: gas.sound_speed(inside.t),
+        }
+    }
+
+    /// The fastest outflow against the pressure `back`: that pressure is reached, or the gas is sonic. Gas that comes
+    /// supersonic can only be slowed by a shock.
+    pub(crate) fn fastest(&self, back: f64) -> f64 {
+        if self.u >= self.c {
+            self.u - self.change(back.max(self.p))
+        } else {
+            (self.u - self.change(back)).min(((self.g - 1.0) * self.u + 2.0 * self.c) / (self.g + 1.0))
+        }
+    }
+
+    /// The outflow through the whole section against the pressure `back`: the fastest one, unless the gas comes supersonic
+    /// and no wave can run into the pipe.
+    pub(crate) fn unrestricted(&self, back: f64) -> f64 {
+        let fastest = self.fastest(back);
+        let (p1, rho1) = self.behind(fastest);
+        if self.u >= self.c && fastest * fastest >= self.g * p1 / rho1 {
+            self.u
+        } else {
+            fastest
+        }
+    }
+
     /// Velocity change over the wave to the pressure `p1` (the pressure function of the exact Riemann solution).
-    fn change(&self, p1: f64) -> f64 {
+    pub(crate) fn change(&self, p1: f64) -> f64 {
         let g = self.g;
         if p1 > self.p {
             let a = 2.0 / ((g + 1.0) * self.rho);
@@ -292,7 +328,7 @@ impl Wave {
     }
 
     /// Pressure and density behind the wave where the velocity out of the pipe is `u1`; the inverse of [`Self::change`].
-    fn behind(&self, u1: f64) -> (f64, f64) {
+    pub(crate) fn behind(&self, u1: f64) -> (f64, f64) {
         let g = self.g;
         let v = self.u - u1;
         if v > 0.0 {
@@ -314,8 +350,19 @@ impl Wave {
 
 /// The zero of `f` between `lo` and `hi`, where `f(lo) < 0 < f(hi)`: false position with the Illinois weight, which keeps the
 /// bracket, to 1e-15 of the bracket.
-fn bracketed(f: impl Fn(f64) -> f64, mut lo: f64, mut flo: f64, mut hi: f64, mut fhi: f64) -> f64 {
-    let tol = 1e-15 * (hi - lo);
+fn bracketed(f: impl Fn(f64) -> f64, lo: f64, flo: f64, hi: f64, fhi: f64) -> f64 {
+    bracketed_to(1e-15 * (hi - lo), f, lo, flo, hi, fhi)
+}
+
+/// [`bracketed`] to a tolerance of the unknown.
+pub(crate) fn bracketed_to(
+    tol: f64,
+    f: impl Fn(f64) -> f64,
+    mut lo: f64,
+    mut flo: f64,
+    mut hi: f64,
+    mut fhi: f64,
+) -> f64 {
     let mut x = lo;
     let mut side = 0;
     for _ in 0..200 {
@@ -354,13 +401,7 @@ fn bracketed(f: impl Fn(f64) -> f64, mut lo: f64, mut flo: f64, mut hi: f64, mut
 pub fn end_flow(gas: PipeGas, inside: &GasState, area: f64, end: &End) -> Result<EndFlow> {
     let g = gas.gamma;
     let cp = gas.cp();
-    let wave = Wave {
-        g,
-        rho: inside.p / (gas.r * inside.t),
-        u: inside.u,
-        p: inside.p,
-        c: gas.sound_speed(inside.t),
-    };
+    let wave = Wave::new(gas, inside);
     let (p_closed, _) = wave.behind(0.0);
     let wall = || EndFlow {
         mass: 0.0,
@@ -415,19 +456,11 @@ pub fn end_flow(gas: PipeGas, inside: &GasState, area: f64, end: &End) -> Result
             let (p1, rho1) = wave.behind(u1);
             result(p1, rho1, u1, g / (g - 1.0) * p1 / rho1 + 0.5 * u1 * u1, &inside.y)
         };
-        let supersonic = wave.u >= wave.c;
-        // the fastest state: the pressure outside is reached, or the gas is sonic
-        let fastest = if supersonic {
-            wave.u - wave.change(outside.p.max(wave.p))
-        } else {
-            (wave.u - wave.change(outside.p)).min(((g - 1.0) * wave.u + 2.0 * wave.c) / (g + 1.0))
-        };
-        let (p1, rho1) = wave.behind(fastest);
         if open >= area {
-            // Without a restriction the fastest state is the solution, unless no wave can run into the supersonic pipe.
-            let swept = supersonic && fastest * fastest >= g * p1 / rho1;
-            return Ok(out(if swept { wave.u } else { fastest }));
+            return Ok(out(wave.unrestricted(outside.p)));
         }
+        let supersonic = wave.u >= wave.c;
+        let fastest = wave.fastest(outside.p);
         let at_fastest = balance(fastest);
         if at_fastest <= 0.0 {
             return Ok(out(if supersonic { wave.u } else { fastest }));
@@ -465,7 +498,7 @@ pub fn end_flow(gas: PipeGas, inside: &GasState, area: f64, end: &End) -> Result
 
 /// Pressure, density and velocity out of the pipe at an end that passes the mass flux `flux` (into the pipe) with the total
 /// enthalpy `h` (ADR 1629, D10).
-fn given_flow(gas: PipeGas, wave: &Wave, flux: f64, h: f64) -> Result<(f64, f64, f64)> {
+pub(crate) fn given_flow(gas: PipeGas, wave: &Wave, flux: f64, h: f64) -> Result<(f64, f64, f64)> {
     let g = gas.gamma;
     if flux > 0.0 {
         let inflow = |w: f64| {
@@ -529,7 +562,7 @@ pub struct Totals {
 
 /// The unknowns of a pipe: mass, momentum and energy of each cell, and the species masses cell by cell.
 #[derive(Debug, Clone, PartialEq)]
-struct Content {
+pub(crate) struct Content {
     q: Vec<[f64; 3]>,
     s: Vec<f64>,
 }
@@ -548,6 +581,7 @@ pub struct Pipe {
     species: usize,
     friction: f64,
     wall: Option<WarmWall>,
+    recovery: f64,
     now: Content,
     // work arrays: state and slopes of each cell, fractions and their slopes
     prim: Vec<Prim>,
@@ -615,6 +649,7 @@ impl Pipe {
             species,
             friction: 0.0,
             wall: None,
+            recovery: 1.0,
             now,
             prim: vec![
                 Prim {
@@ -653,6 +688,29 @@ impl Pipe {
         }
         self.wall = wall;
         Ok(())
+    }
+
+    /// Set the recovery factor `r` of the wall: heat flows with `Tw - (T + r u^2/(2 cp))`. The default is 1, the total
+    /// temperature; turbulent air has about 0.9 (ADR 1629, D12).
+    pub fn set_recovery(&mut self, r: f64) -> Result<()> {
+        if !(0.0..=1.0).contains(&r) {
+            return Err(invalid(
+                "pipe.wall.recovery",
+                format!("must lie between 0 and 1, got {r}"),
+            ));
+        }
+        self.recovery = r;
+        Ok(())
+    }
+
+    /// The gas the pipe was made for.
+    pub fn gas(&self) -> PipeGas {
+        self.gas
+    }
+
+    /// Number of carried species.
+    pub fn species(&self) -> usize {
+        self.species
     }
 
     /// Number of cells.
@@ -706,16 +764,24 @@ impl Pipe {
     /// The largest time step at the Courant number `cfl` (at most 1; 0.8 is a good choice) with these ends. For an
     /// [`End::Flow`] only the gas in the pipe counts: give the volume behind it as an [`End::Opening`] if it is much hotter.
     pub fn max_dt(&self, cfl: f64, ends: &[End; 2]) -> f64 {
+        let beside = [&ends[0], &ends[1]].map(|end| match end {
+            End::Opening { area, outside } if *area > 0.0 => self.gas.sound_speed(outside.t),
+            _ => 0.0,
+        });
+        self.max_dt_beside(cfl, beside)
+    }
+
+    /// The largest time step where gas with these speeds of sound may enter at the two ends.
+    pub(crate) fn max_dt_beside(&self, cfl: f64, beside: [f64; 2]) -> f64 {
         let last = self.cells() - 1;
         let mut dt = f64::INFINITY;
         for (i, q) in self.prim.iter().enumerate() {
             let mut c = q.sound_speed(self.gas.euler());
-            for (cell, end) in [(0, &ends[0]), (last, &ends[1])] {
-                if let End::Opening { area, outside } = end {
-                    if cell == i && *area > 0.0 {
-                        c = c.max(self.gas.sound_speed(outside.t));
-                    }
-                }
+            if i == 0 {
+                c = c.max(beside[0]);
+            }
+            if i == last {
+                c = c.max(beside[1]);
             }
             dt = dt.min(self.volume[i] / (self.area[i].max(self.area[i + 1]) * (q.u[0].abs() + c)));
         }
@@ -741,8 +807,7 @@ impl Pipe {
         let old = self.now.clone();
         let result = self.two_stages(dt, &mut ends, &old);
         if result.is_err() {
-            self.now = old.clone();
-            self.read(&old)?;
+            self.restore(old)?;
         }
         result
     }
@@ -759,9 +824,59 @@ impl Pipe {
         old: &Content,
     ) -> Result<[EndFlow; 2]> {
         let mut next = old.clone();
-        let [a0, a1] = self.add_rate(dt, |inside| ends(0, inside), &mut next)?;
+        let [a0, a1] = self.stage(dt, |inside| ends(0, inside), &mut next)?;
         self.read(&next)?;
-        let [b0, b1] = self.add_rate(dt, |inside| ends(1, inside), &mut next)?;
+        let [b0, b1] = self.stage(dt, |inside| ends(1, inside), &mut next)?;
+        self.finish(next, old)?;
+        Ok([mean(a0, b0), mean(a1, b1)])
+    }
+
+    fn stage(
+        &self,
+        dt: f64,
+        ends: impl FnOnce(&[GasState; 2]) -> [End; 2],
+        next: &mut Content,
+    ) -> Result<[EndFlow; 2]> {
+        let inside = self.inside();
+        let ends = ends(&inside);
+        let areas = self.end_areas();
+        let flow = |k: usize| {
+            ends[k].check(self.species)?;
+            end_flow(self.gas, &inside[k], areas[k], &ends[k])
+        };
+        let flows = [flow(0)?, flow(1)?];
+        self.add_rate(dt, &flows, next);
+        Ok(flows)
+    }
+
+    /// The gas at the start and at the end of the pipe, with its velocity positive **out of the pipe**.
+    pub(crate) fn inside(&self) -> [GasState; 2] {
+        let ns = self.species;
+        [(0, -1.0), (self.cells() - 1, 1.0)].map(|(cell, out)| {
+            let w = self.at_face(cell, out);
+            GasState {
+                p: w.p,
+                t: w.p / (self.gas.r * w.rho),
+                u: out * w.u[0],
+                y: self.y[cell * ns..(cell + 1) * ns].to_vec(),
+            }
+        })
+    }
+
+    /// What the pipe holds, for a network that steps several pipes together.
+    pub(crate) fn content(&self) -> &Content {
+        &self.now
+    }
+
+    /// Go back to a content held before.
+    pub(crate) fn restore(&mut self, old: Content) -> Result<()> {
+        self.read(&old)?;
+        self.now = old;
+        Ok(())
+    }
+
+    /// End a step: the mean of the content before it and after its two stages.
+    pub(crate) fn finish(&mut self, mut next: Content, old: &Content) -> Result<()> {
         for (a, b) in next.q.iter_mut().zip(&old.q) {
             for (a, b) in a.iter_mut().zip(b) {
                 *a = 0.5 * (*a + b);
@@ -772,11 +887,11 @@ impl Pipe {
         }
         self.read(&next)?;
         self.now = next;
-        Ok([mean(a0, b0), mean(a1, b1)])
+        Ok(())
     }
 
     /// Work out states and limited slopes from a content.
-    fn read(&mut self, c: &Content) -> Result<()> {
+    pub(crate) fn read(&mut self, c: &Content) -> Result<()> {
         let (n, ns) = (self.cells(), self.species);
         for i in 0..n {
             let v = self.volume[i];
@@ -836,13 +951,8 @@ impl Pipe {
         }
     }
 
-    /// Add `dt` times the rate of change of the state last read to `next`; returns the flows at the ends.
-    fn add_rate(
-        &self,
-        dt: f64,
-        ends: impl FnOnce(&[GasState; 2]) -> [End; 2],
-        next: &mut Content,
-    ) -> Result<[EndFlow; 2]> {
+    /// Add `dt` times the rate of change of the state last read, with these flows at the ends, to `next`.
+    pub(crate) fn add_rate(&self, dt: f64, flows: &[EndFlow; 2], next: &mut Content) {
         let (n, ns) = (self.cells(), self.species);
         let gas = self.gas.euler();
         for face in 1..n {
@@ -872,28 +982,12 @@ impl Pipe {
             if self.friction > 0.0 {
                 next.q[i][1] -= dt * self.friction / d * 0.5 * w.rho * u * u.abs() * v;
                 if let Some((wall, coefficient)) = warm {
-                    let total = w.p / (self.gas.r * w.rho) + 0.5 * u * u / cp;
+                    let total = w.p / (self.gas.r * w.rho) + self.recovery * 0.5 * u * u / cp;
                     next.q[i][2] += dt * coefficient * w.rho * u.abs() * (wall - total) * 4.0 * v / d;
                 }
             }
         }
-        let inside = [(0, -1.0), (n - 1, 1.0)].map(|(cell, out)| {
-            let w = self.at_face(cell, out);
-            GasState {
-                p: w.p,
-                t: w.p / (self.gas.r * w.rho),
-                u: out * w.u[0],
-                y: self.y[cell * ns..(cell + 1) * ns].to_vec(),
-            }
-        });
-        let ends = ends(&inside);
-        let areas = self.end_areas();
-        let flow = |k: usize| {
-            ends[k].check(ns)?;
-            end_flow(self.gas, &inside[k], areas[k], &ends[k])
-        };
-        let flows = [flow(0)?, flow(1)?];
-        for ((cell, out), flow) in [(0, -1.0), (n - 1, 1.0)].into_iter().zip(&flows) {
+        for ((cell, out), flow) in [(0, -1.0), (n - 1, 1.0)].into_iter().zip(flows) {
             next.q[cell][0] += dt * flow.mass;
             next.q[cell][1] -= dt * out * flow.force;
             next.q[cell][2] += dt * flow.enthalpy;
@@ -901,12 +995,11 @@ impl Pipe {
                 next.s[cell * ns + s] += dt * flow.species[s];
             }
         }
-        Ok(flows)
     }
 }
 
 /// Refuse a list of mass fractions of the wrong length, outside 0 to 1 or with a sum above 1.
-fn fractions(path: &str, y: &[f64], species: usize) -> Result<()> {
+pub(crate) fn fractions(path: &str, y: &[f64], species: usize) -> Result<()> {
     if y.len() != species {
         return Err(invalid(
             path,
@@ -922,7 +1015,7 @@ fn fractions(path: &str, y: &[f64], species: usize) -> Result<()> {
 }
 
 /// The mean of the flows of the two stages.
-fn mean(a: EndFlow, b: EndFlow) -> EndFlow {
+pub(crate) fn mean(a: EndFlow, b: EndFlow) -> EndFlow {
     let m = |a: f64, b: f64| 0.5 * (a + b);
     EndFlow {
         mass: m(a.mass, b.mass),
