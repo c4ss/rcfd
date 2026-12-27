@@ -3060,6 +3060,10 @@ the patch in `moving_patches`). The matched layer keeps the normal it has at the
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
 `pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
+**SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
+`alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
+silent for a frozen flow, with pseudo-time, with variable density, and where the start is already the flow (air at rest, or a uniform stream that every patch repeats). A lower `alpha_u` with `alpha_p` 1 was not measured, and the rule does not speak there.
+
 #### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
 
 **SV305** (warning, `solver`, path `solver.component_diagonal`, fix `corrected`) says that the flow along some patches is slowed

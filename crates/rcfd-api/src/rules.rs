@@ -17,6 +17,7 @@
 //! (or that has none) gives the value. A message's last entry has no condition (ADR 0196 C).
 
 use crate::case::Case;
+use crate::sim::{get_b, get_f, get_s, get_v};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -614,6 +615,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
             .map(turning_sponge_rule),
     );
     mt.extend(crate::bc_cat::strong_vents(case).into_iter().map(strong_vent_rule));
+    mt.extend(unrelaxed_simple_rule(case));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -724,6 +726,64 @@ fn strong_vent_rule((patch, k, limit): (String, f64, f64)) -> RuleDiagnostic {
         ),
         fix: None,
     }
+}
+
+/// Smallest `solver.alpha_u` at which `simple` with `alpha_p` = 1 is known to run away (ADR 1672); below it nothing was measured.
+const UNRELAXED_FROM: f64 = 0.9;
+
+/// SV319 (F-1590, ADR 1672), emitted by code from the case alone: steady `simple` with the pressure relaxation of `simplec`. No fix:
+/// the pair to try is two keys.
+fn unrelaxed_simple_rule(case: &Case) -> Option<RuleDiagnostic> {
+    const KEY: &str = "solver.alpha_p";
+    let alpha_u = get_f(case, "solver.alpha_u");
+    let known = get_s(case, "solver.algorithm") == "simple"
+        && get_f(case, KEY) >= 1.0
+        && alpha_u >= UNRELAXED_FROM
+        && !get_b(case, "solver.frozen_flow")
+        && get_s(case, "solver.pseudo_mode") == "off"
+        && !crate::vd::enabled(case);
+    (known && !start_is_the_flow(case)).then(|| RuleDiagnostic {
+        id: "SV319".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "algorithm = \"simple\" with {KEY} = 1 (the default, which suits simplec) and solver.alpha_u = {alpha_u}: every flow \
+             on record that had to develop with it ran away, most within 15 iterations (ADR 1672). Try solver.alpha_u = 0.7 with \
+             {KEY} = 0.3, or algorithm = \"simplec\""
+        ),
+        fix: None,
+    })
+}
+
+/// Whether the patches only repeat the start velocity and nothing listed here drives the flow: then there is nothing to solve.
+fn start_is_the_flow(case: &Case) -> bool {
+    let start = get_v(case, "initial.velocity", [0.0; 3]);
+    let plain = |at: &str| {
+        let axes = ["x", "y", "z"].iter();
+        axes.map(|c| get_s(case, &format!("{at}.velocity_expression_{c}")))
+            .all(|e| e.trim().is_empty())
+    };
+    let none = |table: &str| case.tree.names(table).unwrap_or_default().is_empty();
+    let undriven = none("sources")
+        && none("zone_sources")
+        && get_v(case, "physics.body_force", [0.0; 3]) == [0.0; 3]
+        && get_f(case, "solver.bulk_velocity") == 0.0
+        && !(get_b(case, "energy.enabled") && get_b(case, "energy.buoyancy"))
+        && !(get_b(case, "particles.enabled") && get_b(case, "particles.two_way"));
+    let patches = case.tree.names("boundaries").unwrap_or_default();
+    undriven
+        && plain("initial")
+        && patches.iter().map(|n| format!("boundaries.{n}")).all(|b| {
+            get_s(case, &format!("{b}.bc_kind")) == "none"
+                && plain(&b)
+                && match get_s(case, &format!("{b}.velocity")).as_str() {
+                    "fixed" => get_v(case, &format!("{b}.velocity_value"), [0.0; 3]) == start,
+                    "zero_gradient" => get_f(case, &format!("{b}.pressure_value")) == 0.0,
+                    "symmetry" => start == [0.0; 3],
+                    _ => false,
+                }
+        })
 }
 
 /// Level of the computed setup rule SV301 (ADR 0156 D7): a pre-run pressure-lag estimate at or above it warns. It lies between
