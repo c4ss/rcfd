@@ -167,7 +167,8 @@ fn face_value(
 /// cell, the upwind cell's gradient `g`, the vectors from the upwind centre to the face centre and to the downwind centre, and
 /// the interpolation weight `lambda` of the downwind cell.
 ///
-/// Only the coupled faces of a sliding sector take it (ADR 1394). It repeats the formulas of [`face_value`] on purpose, so that the
+/// Only coupled faces take it: those of a sliding sector (ADR 1394) and, with `PimpleSettings::coupled_convection`, those of a
+/// mesh at rest (ADR 1544). It repeats the formulas of [`face_value`] on purpose, so that the
 /// interior path stays as it was; the test `the_coupled_faces_take_the_interior_formulas` holds the two together, bit for bit.
 pub(crate) fn gradient_scheme_value(
     scheme: ConvScheme,

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-turb --release --target-dir target/mutation --test channel_les_f1410 c1_the_comparison_on_numbers_worked_out_by_hand
+diff --git a/crates/rcfd-turb/tests/channel_les_f1410.rs b/crates/rcfd-turb/tests/channel_les_f1410.rs
+index 649233ed9..42809bf7f 100644
+--- a/crates/rcfd-turb/tests/channel_les_f1410.rs
++++ b/crates/rcfd-turb/tests/channel_les_f1410.rs
+@@ -368,7 +368,7 @@ const T99: [f64; 20] = [
+ fn compare(a: &[f64], b: &[f64]) -> [f64; 4] {
+     let ((ma, sa), (mb, sb)) = (mean_sd(a), mean_sd(b));
+     let (na, nb) = (a.len() as f64, b.len() as f64);
+-    let (va, vb) = (sa * sa / na, sb * sb / nb);
++    let (va, vb) = (sa * sa / na / na, sb * sb / nb / nb);
+     let se = (va + vb).sqrt();
+     let dof = (va + vb).powi(2) / (va * va / (na - 1.0) + vb * vb / (nb - 1.0));
+     [ma - mb, se, dof, T99[(dof as usize).clamp(1, 20) - 1] * se]

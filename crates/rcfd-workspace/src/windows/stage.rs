@@ -625,6 +625,10 @@ impl Workspace {
     /// `seek {to, window?, run?, request?, reason?}` (ADR 1552 D3): the clock to a moment, or a window to a place.
     /// `by_hand`: the person's, which takes the control.
     pub fn seek(&self, args: &Value, by_hand: bool) -> Result<Value, RpcError> {
+        Ok(self.said("seek", self.sought(args, by_hand)?))
+    }
+
+    fn sought(&self, args: &Value, by_hand: bool) -> Result<Value, RpcError> {
         args_known(args, &["to", "window", "run", "request", "reason"])?;
         const MOMENTS: [&str; 6] = ["snapshot", "step", "time", "event", "monitor", "extreme"];
         const PLACES: [&str; 6] = ["object", "probe", "patch", "at", "field", "extreme"];

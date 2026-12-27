@@ -196,3 +196,76 @@ Hosted run 52018515078, 3.6 job hours. "Change" is key on against key off; the l
 - **Expectation**: right for `mean` and `low`; wrong for `high` (19 to 20.5 Pa expected), `M` (17 to 20 Pa) and `wall` (up expected, it went down).
 
 So far the key changed the rise only where 12 % or more of the air flows back. That is what was seen in the ten passages of this record and of ADR 1579, not a rule.
+
+## Addendum 3 (2026-12-27): the common flow of the free-standing fan and its room (amendment 2)
+
+Hosted run 52042540987, 4.9 job hours of the 5 allowed. The 145 minutes per start were enough for four exchanges and a fifth passage, not for seven exchanges. "Hub" is the mean pressure over 21.5 to 28 mm: what the passage held, and what the room answered to the jet of that passage. "Jet" is the mean distance of the two pressures over the whole jet.
+
+| Start | Exchange | Static rise | Change | Backflow | Hub held, answered | Jet | Speed profile, change | Largest residual | Range of the rise |
+|---|---|---|---|---|---|---|---|---|---|
+| `common/free` | start | 21.04 Pa | | 0 | | | | | |
+| | 1 | 20.52 Pa | -0.52 Pa | 0.1 % | -6.6, -3.3 Pa | 0.7 Pa | 16 % | 2e-9 | 4e-6 Pa |
+| | 2 | 15.13 Pa | -5.40 Pa | 19.2 % | -5.5, -11.8 Pa | 2.5 Pa | 64 % | 1e-6 | 0.005 Pa |
+| | 3 | 17.50 Pa | +2.38 Pa | 14.8 % | -7.7, -9.6 Pa | 0.8 Pa | 20 % | 2e-4 | 0.25 Pa |
+| | 4 | 21.14 Pa | +3.64 Pa | 2.7 % | -8.4, -3.8 Pa | 1.4 Pa | 43 % | 3e-4 | 0.12 Pa |
+| | 5, room cut | 20.26 Pa | -0.89 Pa | 4.1 % | -6.9, none | | 11 % | 6e-6 | 0.13 Pa |
+| `common/back` | start | 9.81 Pa | | 33.4 % | | | | | |
+| | 1 | 20.26 Pa | +10.45 Pa | 2.8 % | -8.3, -3.7 Pa | 1.3 Pa | 106 % | 4e-9 | 9e-6 Pa |
+| | 2 | 19.79 Pa | -0.47 Pa | 3.0 % | -6.8, -4.1 Pa | 0.7 Pa | 13 % | 6e-9 | 7e-6 Pa |
+| | 3 | 18.86 Pa | -0.94 Pa | 7.0 % | -5.9, -5.5 Pa | 0.6 Pa | 15 % | 3e-6 | 0.04 Pa |
+| | 4 | 15.04 Pa | -3.82 Pa | 20.1 % | -5.8, -14.3 Pa | 2.5 Pa | 42 % | 6e-7 | 0.004 Pa |
+| | 5, no room, passage cut at 1904 of 2000 | 21.93 Pa | +6.89 Pa | 0 | -8.8, none | | not computed | 2e-10 | 2e-8 Pa |
+
+The rise of the last row is worked out from the monitor file and the pressure held; the same way gives the row before it within 0.001 Pa.
+
+**Reading by the rule of amendment 2**
+
+- **A common flow: no, from neither start.** In the last whole exchange (4) none of the six limits is met in either start. The nearest was exchange 3 of `back` (hub 0.55 Pa, jet 0.56 Pa, limit 0.326 Pa); the next step left it again.
+- **"They swing": not shown for both, so not said.** The rule asks for two turns of the sign from the third exchange on. `free` has two, at exchanges 3 and 5, if the turn between the changes of exchanges 2 and 3 counts, and one if it does not; the rule did not say which. `back` has one, at exchange 5. The rule was written for seven exchanges and five were not enough for it.
+- **"Still moving one way" does not fit either.** By the remaining row the case is **not decided**. The last values are 20.3 and 21.9 Pa with changes of -0.9 and +6.9 Pa; no direction can be given.
+- **The static rise stays not known.** No number of this table is a result.
+
+**Seen, and not a registered measure.** After the first exchange both starts move in the same range: 15.0 to 21.9 Pa, 0 to 20 % backflow, -3.3 to -14.3 Pa answered at the hub. Twice the rise crept down and then fell by 4 to 5 Pa in one exchange. The room answers evenly: about -3.5 Pa at the hub without backflow and some 0.5 Pa less for each percent that flows back. The passage does not: with -5.9 Pa at the hub 7 % flowed back, one exchange later with -5.8 Pa 20 %. So the jump is in the passage, at a pressure near the hub of about -6 Pa. That looks like a swing of the exchange with a period of about three to four exchanges; one period is too little to say so.
+
+**What it says about ADR 1579**: the 10 Pa with 33 % backflow does not last. The first exchange left it by 10.5 Pa and no later one came back to it. So "between about 10 and 21 Pa" is the span of two answers to pressures that do not go together. The exchanges from the first on lie between 15 and 22 Pa; that is the range they visited, not an error band.
+
+**Expectation**: wrong. One common flow was expected at 55 to 45.
+
+**Deviations**: five and four exchanges in place of seven. The residuals of the rooms stood near 1e-2 while the pressures over the jet stood still within 0.04 Pa; only the first room of `back` had not settled (5.8 Pa). No limit was registered for the rooms.
+
+**Not run:** exchanges 6 and 7; another relaxation; the run in time.
+
+### The run in time, proposed and not started
+
+Fan and room exchange profile and pressure in every step of the passage. No case file can do this; the harness would have to be extended for it, without a change of the product. All costs are estimates.
+
+- The passage on mesh B took about 1.4 job hours per 65 ms of air at a step of 0.1 ms ([ADR 1554](1554-f1431-registration-the-small-fan-in-time.md)); on mesh C (43 000 cells, by the ratio of the cells) about 7 hours per second of air. The room at 0.5 ms takes 0.7 hours per second.
+- So **about 8 job hours per second of air and start**. The room alone took 10 s to come down and stood still for the 12 s after that. A first look of 3 s from both starts costs **about 50 hours** and shows whether the flow at the hub changes over in time, not a mean. 10 s from both starts cost **about 160 hours**, and a mean needs more.
+- Cheaper and to be asked first: the steady exchange with a relaxation of 1/10 in place of 1/3, from both starts, 20 exchanges each, **about 22 job hours** at the pace of this run. If a common flow exists and only the relaxation misses it, that can find it; it cannot say whether the air stays there.
+
+## Amendment 3 (2026-12-27, decision of the lead after addendum 3, before the runs concerned)
+
+- **The run in time is not made**: too expensive for now (about 50 job hours for a first look, 160 for 10 s, as above). **The exchange with a relaxation of 1/10 is not made**: a flow held by strong damping would not show that the air stays there.
+- **Row 6, `plate`, is not run.** The same exchange has just failed to settle for the free-standing fan. The static rise in the plate with the free jet stays not known: 18.72 Pa is wrong, as addendum 1 of ADR 1579 shows, and 21.37 Pa holds only against the pressure of the old room. T7 stays not known.
+- Row 7, `Y40`, runs after row 5. Row 8 is unchanged.
+- Passage and room in one mesh is an item of its own, F-1483, registered in ADR 1611 on its own branch.
+- So A1 can no longer be met in full, and this item ends as partial at most.
+
+## Addendum 4 (2026-12-27): row 5, the pair of F-1394 on the meshes A and B
+
+Hosted run 52048589632, 4.6 job hours, about 15.1 of the 25 in all. "Change" is key on against key off.
+
+| Run | Static rise without the key | With the key | Change | Total rise, torque | Backflow, with the key | Largest residual | By the rule |
+|---|---|---|---|---|---|---|---|
+| `A/U` | 15.80 Pa | 15.47 Pa | -0.33 Pa (0.326) | -1.3 %; -0.3 % | 0 | 4e-11 | at rest, **changed**, by the total rise |
+| `A/T` | 25.61 Pa | 25.60 Pa | -0.01 Pa | 0; 0 | 0 | 1e-5 | still in the rise, residual above 1e-7; not changed |
+| `B/U` | 16.92 Pa | 16.77 Pa | -0.15 Pa | -0.7 %; -0.1 % | 3.5 % | 2e-11 | at rest, **not changed** |
+| `B/T`, from the jet at the hub | 16.3 Pa, swinging | 16.49 Pa, 16.16 to 16.79 | ranges overlap | | 10.9 % | 3e-3 | **swings**, not changed |
+| `B/T*`, from the filled duct | 23.0 Pa, swinging | 22.97 Pa, 22.70 to 23.20 | ranges overlap | | 0 | 2e-3 | **swings**, not changed |
+
+- **T4 stands**: with the key too the start decides on the middle mesh, 16.5 against 23.0 Pa, 6.5 Pa apart. Neither value is a result, since both runs swing.
+- **T6 stands**: with `tvd_minmod` the steady run on B swings, from both starts.
+- **T5 stays open**: it needs `K/U`. The step from A to B is 1.3 Pa with the key and was 1.1 Pa.
+- **`A/U` changed although no air flows back.** So the sentence at the end of addendum 2, that the rise moved only where 12 % or more flows back, does not hold for the total rise. The key also acts on the seams of the passage; and the default of `component_diagonal` changed on main between the two runs, which did nothing in `C/none` but was not tested on this mesh. Which of the two moved `A/U` was not separated.
+- **Expectation**: right for `A/T`, `B/T*` and, against 60 to 40, wrong for `B/T`, which keeps the jet; wrong for `A/U` (no change expected) and `B/U` (up expected).
+- `B/T` and `B/T*` were cut by their clocks at 10508 and 10231 iterations, more than 4000 after the start.

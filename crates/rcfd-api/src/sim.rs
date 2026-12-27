@@ -1477,6 +1477,8 @@ pub struct Simulation {
     engine: Engine,
     /// Where wall loads and the wall shear take the gradient along the wall from (F-1271, ADR 1313).
     wall_stress: WallStress,
+    /// `solver.wall_loads.cell_offset = "corrected"` (F-1447, ADR 1583).
+    wall_cell_offset: bool,
     /// Recorded residuals, courant numbers and report histories.
     pub monitors: MonitorStore,
     reports: Vec<ReportDef>,
@@ -2266,6 +2268,7 @@ impl Simulation {
             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;
             s.simplec_non_orth_compensation = get_b(case, "solver.simplec_non_orthogonal_compensation");
             s.resistance_at_inlets = crate::porous_inlet::on(case);
+            s.resistance_at_edges = crate::porous_inlet::edges(case);
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
             match get_s(case, "solver.h_operator").as_str() {
                 "from_solution" => s.h_from_solution = true,
@@ -2379,6 +2382,7 @@ impl Simulation {
             // ADR 1573: symmetry planes and slip walls at any angle
             s.implicit_symmetry = crate::symmetry_opt::implicit(case);
             s.resistance_at_inlets = crate::porous_inlet::on(case);
+            s.resistance_at_edges = crate::porous_inlet::edges(case);
             // ADR 0156: the adaptive corrector count (validated with the other engines below)
             let adaptive = get_s(case, "solver.corrector_control") == "adaptive";
             if adaptive {
@@ -2844,6 +2848,14 @@ impl Simulation {
                 }
                 _ => {}
             }
+            // F-1447, ADR 1583
+            let offset = crate::wall_opts::wall_cell_offset(case);
+            match &mut engine {
+                Engine::Steady(s) => s.wall_cell_offset = offset,
+                Engine::Coupled(s) => s.wall_cell_offset = offset,
+                Engine::Transient(s) => s.settings.wall_cell_offset = offset,
+                _ => {}
+            }
             // ADR 0193 K3 R2 to R4
             check_pressure_interpolation(
                 case,
@@ -2876,6 +2888,7 @@ impl Simulation {
             dynmesh,
             engine,
             wall_stress: crate::wall_opts::wall_stress(case),
+            wall_cell_offset: crate::wall_opts::wall_cell_offset(case),
             monitors: MonitorStore::new(if steady { "iteration" } else { "time" }),
             reports,
             expr_bcs,
@@ -3393,6 +3406,34 @@ impl Simulation {
         }
         self.wall_stress = wall_stress;
         Ok(())
+    }
+
+    /// Take the offset of the wall cells' centres from the normals of their wall faces into account, or not (the default; F-1447,
+    /// ADR 1583): in every load and wall array of [`Simulation::set_wall_stress`], and from the next step on in the momentum
+    /// equation where it leaves the term out. The case key is `solver.wall_loads.cell_offset`. Refused, with the run unchanged,
+    /// for the compressible, multiphase and variable-density solvers and for a case with `[mesh.overset]`.
+    pub fn set_wall_cell_offset(&mut self, on: bool) -> std::result::Result<(), String> {
+        if self.overset.is_some() {
+            return Err("wall cell offset: not available with [mesh.overset]".into());
+        }
+        match &mut self.engine {
+            Engine::Steady(s) => s.wall_cell_offset = on,
+            Engine::Coupled(s) => s.wall_cell_offset = on,
+            Engine::Transient(s) => s.settings.wall_cell_offset = on,
+            Engine::Compressible(_) | Engine::VarDensity(_) | Engine::Vof(_) => {
+                return Err(
+                    "wall cell offset: not available with the compressible, multiphase and variable-density solvers"
+                        .into(),
+                );
+            }
+        }
+        self.wall_cell_offset = on;
+        Ok(())
+    }
+
+    /// The choice of [`Simulation::set_wall_cell_offset`].
+    pub fn wall_cell_offset(&self) -> bool {
+        self.wall_cell_offset
     }
 
     /// The choice of [`Simulation::set_wall_stress`].
@@ -4166,10 +4207,19 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
+    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand.
+    pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
+        match &self.engine {
+            Engine::Steady(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
+            Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
+            _ => Vec::new(),
+        }
+    }
+
     /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.
     pub fn slow_inlet(&self) -> Option<crate::porous_inlet::SlowInlet> {
         let held = crate::porous_inlet::on(&self.case)
-            || get_s(&self.case, "solver.time_advance") == "fractional_step"
+            || !crate::porous_inlet::refusals(&self.case).is_empty()
             || self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some());
         let sources = self.sources.as_ref().filter(|_| !held)?;
         match &self.engine {
@@ -4577,6 +4627,9 @@ impl Simulation {
                 };
                 if let Some(cm) = &mut self.components {
                     s.face_jump = cm.face_jump(&self.geom, &s.phi);
+                    if s.simplec_boundary_compensation {
+                        s.lagged_outlet_pressure = cm.lagged_outlets(&self.geom);
+                    }
                     for (patch, pk) in cm.network_pressures(&self.geom, &s.phi) {
                         let _ = s.p.set_bc(&self.geom, &patch, Box::new(FixedValue::scalar(pk)));
                     }
@@ -6019,6 +6072,22 @@ impl Simulation {
                 .0
             }
         };
+        // F-1447, ADR 1583
+        let f = if self.wall_cell_offset {
+            ig::wall_force_and_moment_second_order_offset(
+                &self.geom,
+                &r.patch,
+                self.velocity(),
+                &self.pressure().values,
+                self.nu,
+                self.rho,
+                r.origin,
+                self.wall_stress == WallStress::WallVelocity,
+            )?
+            .0
+        } else {
+            f
+        };
         Ok(match r.kind {
             ReportKind::ForceCoefficient => ig::force_coefficient(f.total(), r.direction, self.rho, r.u_ref, r.a_ref),
             _ => vec3::dot(f.total(), vec3::unit(r.direction)),
@@ -6086,6 +6155,20 @@ impl Simulation {
         };
         // F-440, ADR 0342 D2: `pressure_face_values` itself without `[dynamic_mesh.force_reports]`
         let wall = |origin: Vec3| {
+            // F-1447, ADR 1583: the normal derivative corrected for the offset of the wall cells
+            if self.wall_cell_offset {
+                return ig::wall_force_and_moment_offset(
+                    g,
+                    &r.patch,
+                    self.velocity(),
+                    &self.report_pressure_face_values(),
+                    self.nu,
+                    effective.then(|| self.momentum_face_viscosity()).flatten().as_deref(),
+                    self.rho,
+                    origin,
+                    self.wall_stress == WallStress::WallVelocity,
+                );
+            }
             // F-1271, ADR 1313: the gradient along the wall from the wall's own velocity
             if self.wall_stress == WallStress::WallVelocity {
                 return ig::wall_force_and_moment_wall_velocity(

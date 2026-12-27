@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1606",
+  "item": "F-1473",
+  "base": "6159f903b0c7a2e076928003c63ede632c5e8640",
+  "status": "done",
+  "note": "ADR 1606, 2026-12-27, done: a run with a dynamic mesh, a frame of changing speed or an overset component no longer continues from the file of a run at rest as if it were its own; each pair of run and file is refused by name or taken as a start that the report names. A run at rest still starts a run on a dynamic mesh, with the digests of before, unless the prescribed motion has already moved by the time of the file. Layered, rigid and solved region motions are untested.",
+  "follow_ups": []
+}

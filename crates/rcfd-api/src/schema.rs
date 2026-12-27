@@ -515,7 +515,7 @@ pub fn case_schema() -> Schema {
         .field(
             "velocity",
             Schema::enumeration("fixed", &["fixed", "zero_gradient", "symmetry", "freestream", "moving_wall", "shear", "partial_slip", "marangoni"])
-                .doc("Velocity condition (fixed with value 0 is a no-slip wall). moving_wall: impermeable wall moving with velocity_value (tangential) plus an optional rotation (wall_rotation_*); shear: specified tangential traction shear_stress; partial_slip: Navier slip (slip_length, or specularity with mean_free_path); marangoni: thermocapillary stress marangoni_coefficient * tangential temperature gradient (needs the energy equation). All four are walls for the turbulence model (ADR 0016)"),
+                .doc("Velocity condition (fixed with value 0 is a no-slip wall). With multiphase.enabled only fixed, zero_gradient and symmetry (F-1414, ADR 1538). moving_wall: impermeable wall moving with velocity_value (tangential) plus an optional rotation (wall_rotation_*); shear: specified tangential traction shear_stress; partial_slip: Navier slip (slip_length, or specularity with mean_free_path); marangoni: thermocapillary stress marangoni_coefficient * tangential temperature gradient (needs the energy equation). All four are walls for the turbulence model (ADR 0016)"),
         )
         .field(
             "velocity_value",
@@ -1111,6 +1111,13 @@ pub fn case_schema() -> Schema {
                 .field(
                     "stress",
                     Schema::enumeration("owner_cell", &["owner_cell", "wall_velocity"]).doc("Where the velocity gradient along the wall is taken from. owner_cell: the wall cell; wall_shear then has no transposed part of the stress. wall_velocity: the velocity of the wall itself, for a curved wall that moves along itself, such as a turning shaft or a casing in the rotating frame. The flow is the same, unless a solved motion follows the load"),
+                )
+                .field(
+                    "cell_offset",
+                    Schema::enumeration("ignored", &["ignored", "corrected"])
+                        .hash_omit_default()
+                        .write_omit_default()
+                        .doc("What is done where the centre of a wall cell does not lie on the normal through the centre of its wall face, as on a skewed mesh (F-1447, ADR 1583). ignored: the velocity gradient at the wall is the difference between wall and cell over the normal distance, which then holds the change of the velocity along the wall too. corrected: that part is taken out, in the loads and the wall shear, and in the momentum equation where it leaves the part in (no non-orthogonal corrector and no gradient-based convection scheme); it does not replace a corrector. For walls that move along themselves in the frame of the run: turning shafts and blades on a turning mesh, a casing in the rotating frame"),
                 ),
         )
         .field(
@@ -1153,7 +1160,7 @@ pub fn case_schema() -> Schema {
         .field(
             "porous_pressure_gradient",
             Schema::boolean(false)
-                .doc("Hold the resistance of a porous zone at the faces of prescribed velocity beside it (F-1444, ADR 1582): the pressure slope there is that of the resistance, -K u_n, and the boundary pressure in reports follows it. false (default, kept so that earlier results do not change) = the slope is zero, and the cell beside an inlet into a porous zone is too slow by about (P/2)/(1+P), P = K h / U with the resistance K (1/s), the cell length h and the inlet speed U: up to half, on any mesh with P above 1 (warning SV314). For simple, simplec, piso and pimple; simplec needs simplec_boundary_compensation = true too beside a face of fixed pressure. Not with coupled, compressible, fractional_step, variable density, VOF, mesh.overset, mesh.adapt, mesh.sliding, dynamic_mesh, cosim, components, mixing_plane, sources other than porous and mrf, pressure_interpolation = body_force_weighted, consistent_correctors or rhie_chow.step_consistent (located errors)")
+                .doc("Hold the resistance of a porous zone in the pressure at the faces where the zone begins or ends. At a face of prescribed velocity (F-1444, ADR 1582): the pressure slope there is that of the resistance, -K u_n, and the boundary pressure in reports follows it. false (default, kept so that earlier results do not change) = the slope is zero, and the cell beside an inlet into a porous zone is too slow by about (P/2)/(1+P), P = K h / U with the resistance K (1/s), the cell length h and the inlet speed U: up to half, on any mesh with P above 1 (warning SV314). At an edge inside the mesh, also between two zones (F-1445, ADR 1588): the face pressure and the flux of the pressure equation follow the kink of the pressure; with false the two cells there are up to half too slow or too fast. For simple, simplec, piso and pimple; simplec needs simplec_boundary_compensation = true too beside a face of fixed pressure. Not with coupled, compressible, fractional_step, variable density, VOF, mesh.overset, mesh.adapt, mesh.sliding, dynamic_mesh, cosim, components, mixing_plane, sources other than porous and mrf, pressure_interpolation = body_force_weighted, consistent_correctors or rhie_chow.step_consistent (located errors)")
                 .hash_omit_default()
                 .write_omit_default(),
         )

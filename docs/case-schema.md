@@ -616,8 +616,9 @@ conservation law of the interface slivers, the old flux projected onto the new i
 faces, `velocity = "fixed"` with value 0 is a rotor wall (its stator faces stay at rest), a non-zero uniform fixed value,
 `symmetry` and `zero_gradient` are kept as written; other conditions there are refused. The run must be transient,
 `piso` / `pimple` with `time_scheme = "euler"` or, on the annulus and sector pairs, `"bdf2"` (below), laminar or with k-omega SST (below), without energy, scalars, sources, components, particles, body
-forces, expression boundary values, a dynamic mesh (other than rotor walls that deform by `[dynamic_mesh.wall_displacement]`), a mesh rotation, adaptive step control or restart files; each is a
-located error. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
+forces, expression boundary values, a dynamic mesh (other than rotor walls that deform by `[dynamic_mesh.wall_displacement]`), a mesh rotation or adaptive step control; each is a
+located error. A run at constant speed can be stopped and continued ([run control](run-control.md#a-run-on-a-sliding-mesh)); one with a motion, the
+planar slider or deforming walls writes no restart file and says why. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
 written every step, except for a step that diverged (ADR 1410), and a step whose interface faces exceed 70 deg stops the run. Without the table the case is unchanged.
 
 BDF2 on the sliding mesh (F-1047, ADR 1286, ADR 1308): `solver.time_scheme = "bdf2"` runs with `[mesh.sliding]` on the annulus and
@@ -816,6 +817,11 @@ Mesh keys:
   up to mid-span; `capped` stops them at 1.5 times their mean. The default passage then goes from skewness 7.57 and 73.4 degrees
   to inside the limits of SV102 and SV101 with the same cell count, wall layers and smallest cell (docs/meshing.md). Refused with `c_grid`.
   It does not cure the angle of a strongly staggered blade: a 120 mm fan with 40 to 78 degrees of stagger stays near 80 degrees
+- `rear_z` (ADR 1563, off by default): the hub ends at z = `axial_extent`, and a duct goes on behind it. Each entry is a distance
+  [m] behind that plane, growing; `rear_radius` is the casing radius there, for example of a diffuser, and the last point is the
+  new outlet. Needs also `shaft_radius` (between 0 and `r_hub`), `n_rear` (axial cells) and `n_shaft` (radial cells from the hub
+  radius to the shaft, at least `2 n_bl + 1`). Works with every `topology` and adds the wall patches `hub_end` and `shaft`, which
+  need a `[boundaries]` entry like `hub`. A casing steeper than 45 degrees is refused
 
 Patches: `inlet` (z = 0), `outlet`, `hub`, `shroud`, `blade`, and the cyclic rotational pair `seam_lo` / `seam_hi` (no boundary
 entry is needed for the pair). Cell zone: `rotor` (all cells).
@@ -1597,6 +1603,9 @@ uses. Effects:
   ([ADR 1570](adr/1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md)).
   `velocity_correction = "face_flux"` does not help there. A plain fixed pressure in place of the opening stopped the swing too, but
   a flow through the room then kept rising.
+* At the patch of a `network_outlet` the compensation takes the outlet pressure of the iteration before. With the new one the loop of
+  outlet pressure and flow has almost no damping, and a duct without a loss of its own blows up
+  ([ADR 1587](adr/1587-f1446-registration-the-duct-with-a-resistance-outlet-under-the-boundary-key.md)).
 
 Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 10) still fails through a transverse mode of
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
@@ -1647,8 +1656,8 @@ history stays large there, since it divides by the variation of the field.
 
 ### Wall loads (`[solver.wall_loads]`)
 
-The optional table `[solver.wall_loads]` (F-1271, ADR 1313) has one key, `stress`: where the loads and the shear of a wall take the
-velocity gradient **along** the wall from.
+The optional table `[solver.wall_loads]` has two keys. `stress` (F-1271, ADR 1313) says where the loads and the shear of a wall take
+the velocity gradient **along** the wall from; `cell_offset` (F-1447, ADR 1583) what the gradient **across** it does on skewed cells.
 
 | `solver.wall_loads.stress` | meaning |
 | --- | --- |
@@ -1666,6 +1675,47 @@ an error of first order in the wall cell (1.6 % there on 128 x 32 cells). A wall
 `wall_velocity_projection = "tangential"` the facets of an irregular surface mesh do not move rigidly, and single faces are less exact.
 
 `wall_velocity` is a located error with the compressible, multiphase and variable-density solvers.
+
+| `solver.wall_loads.cell_offset` | meaning |
+| --- | --- |
+| `ignored` (default, also without the table) | the gradient across the wall is the difference between wall and wall cell over the normal distance |
+| `corrected` | the same without the change of the velocity along the wall, where the centre of the wall cell lies aside of the normal through the centre of the wall face |
+
+On a mesh whose wall cells are not skewed both give the same values up to rounding. On a skewed one the centre lies aside by `e`, at the
+normal distance `dn`, and the default's gradient holds `(e/dn) . grad u` too:
+
+- A wall that **moves along itself in the frame of the run** gets the false stress `mu Omega e/dn`, which no finer mesh takes away: a
+  shaft or blade on a turning mesh, a casing seen from the rotating frame. Use `corrected` there.
+- A wall **at rest**, or in translation, has an error of first order in the cell size only.
+
+`corrected` acts on everything `stress` acts on, together with either of its values, and with a turbulence model as well. It also
+completes the **momentum equation** where that leaves the same term out at walls and other faces with a fixed velocity: with
+`non_orthogonal_correctors = 0` and `convection = "upwind"`, `"central"` or another scheme without a gradient, and with
+`algorithm = "coupled"`. The flow then changes. With a corrector or a gradient scheme the equation has the term already, and only the
+default's loads and wall shear lack it: with `corrected` they are the ones that the equation applies.
+
+The speed that a wall function reads at the centre of the wall cell is not corrected.
+
+`corrected` does **not** replace a non-orthogonal corrector, and without one it can make the flow worse. Use
+`non_orthogonal_correctors = 1` or more with it on a skewed mesh: without one the internal faces keep an error of the same kind, and
+the term at the walls alone can bring the flow nearer to the true one or further from it. In a skewed wedge of four rows of cells it
+raised the largest error of the velocity from 1.26e-3 to 1.90e-3 m/s (ADR 1583, amendment 2).
+
+How much it is on a fan: the passage of `cases/axial_fan_sector` (13 332 cells, laminar, solved in the rotating frame with one
+corrector, so that the flow is the same with both values).
+
+| | torque | axial force |
+| --- | --- | --- |
+| blade and hub, `corrected` against `ignored` | +0.33 % | +0.37 % |
+| the blade alone | +0.36 % | +2.5 % (it is 6 % of the axial force of both) |
+| blade and hub, against `ignored` with the same flow in the velocities of the laboratory, as a run with a turning mesh has them | +0.40 % | -0.21 % |
+
+With `corrected` the loads from the velocities of the frame and of the laboratory are equal to rounding. As shipped, without a
+corrector, the option changes the torque of blade and hub by +0.10 % and the corrector by +3.2 %. The case is laminar and
+predicts no real fan; the change grows with the skewness of the wall cells and with the speed of the wall.
+
+`corrected` is a located error with the compressible, multiphase and variable-density solvers, with `[mesh.overset]`, and with
+`gradient_boundary = "dropped"` for the momentum equation.
 
 ## Landing on `solver.end_time` (ADR 0145)
 
@@ -1933,7 +1983,7 @@ run of `sources.<n>.angular_velocity` bit for bit. The monitors `frame_angle_<n>
 motion at the end of each step. An `mrf` zone with a motion is refused (MO006: a frozen rotor), and so is a motion with
 `simple` or `simplec`. A solved motion turns one frame, needs `centrifugal = true`, laminar flow and a constant viscosity;
 on a sector mesh the torque is multiplied by the number of sectors. A run whose frame speed varies writes no restart file
-and refuses `restart.from`. An inflow or outflow that is steady in the laboratory must be written in the frame by the user.
+and refuses `restart.from`; `--continue-from` a transient file is an error that names the motion (F-1473, ADR 1606). An inflow or outflow that is steady in the laboratory must be written in the frame by the user.
 
 MRF validation errors (path `sources.<name>...`):
 
@@ -2372,6 +2422,11 @@ value, is a located error that names the kinds. Pressures of the new kinds are i
 | `radial_reference` `hub` or `area_average` | hub | radial_equilibrium_outlet |
 | `radial_frame_rate` [rad/s] | 0 | radial_equilibrium_outlet: in a `rotating_frame` case (with `centrifugal = true`, so `p` is the static pressure) set it to the frame's angular velocity about `swirl_axis`; the balance then uses the absolute swirl `w_theta + rate r` (ADR 0078 X1). The default balances the solved (relative) swirl, which is wrong in a rotating frame (47 % pressure error on the X1 check). |
 | `target_mass_flow` [kg/s, positive OUT], `pressure_update` `bernoulli`, `secant` or `guarded_secant`, `pressure_relax` [0.01, 1] | 0, bernoulli, 0.5 | target_mass_flow_outlet |
+
+Restart: steady and transient runs with any of these kinds write restart files and continue with the same bits (not with a dynamic mesh
+or a frame whose speed changes; `[mesh.sliding]` takes none of these kinds), and a transient run that
+starts from a steady file takes the outlet pressure of the four kinds that relax it; see [run control](run-control.md#checkpoints)
+(F-1455, [ADR 1601](adr/1601-f1455-registration-restart-files-for-runs-in-time-with-an-outlet-that-follows-the-flow.md)).
 
 Signs: `mass_flow_value` is positive into the domain, `target_mass_flow` positive out of the domain, and the `mass_flow` report
 positive out.
@@ -2964,8 +3019,15 @@ made this growth faster (ADR 1377).
 [the false flow beside it](#simplec-with-a-body-force-against-a-wall-solversimplec_wall_compensation-f-1419-adr-1539); it warns from 1 % of the largest speed. Before the run it knows `physics.body_force` and the buoyancy of the start temperature; a run looks once
 more at its end, with every force and the flow it has then.
 
-**SV314** (warning, `solver`, path and fix `solver.porous_pressure_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity whose cells [a porous zone slows](#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582)
+**SV314** (warning, `solver`, path and fix `solver.porous_pressure_gradient = true`; ADR 1582) needs a built simulation. It names the patch of prescribed velocity, or the edge inside the mesh, whose cells [a porous zone disturbs](#the-pressure-gradient-of-a-porous-zone-solverporous_pressure_gradient-f-1444-adr-1582)
 by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
+
+**SV315, SV316, SV317** (warnings, no key turns them on; ADR 1597) name set-ups that run and give numbers but cannot be meant. They need a built simulation.
+
+* **SV315** (`boundary`, path `boundaries.<patch>`): every patch prescribes its velocity, a wall included, and more flows in than out. An outlet left as a wall is the usual cause; the run can end as converged all the same.
+* **SV316** (`solver`, path and fix `solver.symmetry_coupling = "implicit"`): a `piso` or `pimple` run has a [symmetry plane or slip wall that lies along no axis](#symmetry-planes-at-any-angle-solversymmetry_coupling-f-1249-adr-1573).
+  It is silent where the key is not available.
+* **SV317** (`rotor`, path `sources.<name>.angular_velocity`): on the mesh of `axial_fan_sector` the frame turns the blades with their trailing edge first. A mesh file does not carry the stagger, so there the rule is silent.
 
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
@@ -3542,11 +3604,26 @@ Located errors (path in the tree) when `multiphase.enabled = true`:
 * `physics.body_force`
 * `mesh.periodic_x/y`
 * non-default `physics.rho` / `physics.nu`
-* a boundary velocity other than `fixed` (no-slip: value 0) or `zero_gradient` (so no `symmetry`, `partial_slip`,
+* a boundary velocity other than `fixed` (no-slip: value 0), `zero_gradient` or `symmetry` (so no `partial_slip`,
   `marangoni`, `freestream`, `moving_wall`, `shear`)
-* a pressure other than `fixed` or `zero_gradient`
+* a pressure other than `fixed` or `zero_gradient`; `fixed` on a `symmetry` patch, which is closed
+* `multiphase.component_diagonal = "averaged"` with a `symmetry` patch: it slows the flow along the plane (ADR 0103)
 * a catalogue boundary kind
 * unset required keys
+
+Symmetry planes (F-1414, ADR 1538). `velocity = "symmetry"` stands for the mirror image of the flow and of the interface:
+
+* no fluid passes through the plane at any angle to the axes, unlike in the constant-density solvers, which close only planes
+  along the axes
+* the interface meets it at 90 degrees, and curvature and viscous stress beside it are those of the mirrored domain
+* gravity should lie in the plane; across it the patch acts as a frictionless wall
+
+On a thin wedge (a few degrees) with a large viscous time step (`nu dt` far above the square of the cell width) the solver can
+run away beside the planes (ADR 1529). Use a smaller `solver.dt` there.
+
+Beside a plane oblique to the axes, a start out of balance leaves a small lasting speed along the plane: water at rest under air
+kept 8e-5 m/s in a box 1 m high. Put `multiphase.reference_point` on the still surface, or use `pimple` with `solver.n_outer`
+of 2 or more (3e-9 m/s) and `alpha_u = alpha_p = 1`.
 
 Reports that assume one density (force, moment, y_plus, heat_flow, mass_flow, mass_weighted_average, vector_flux) are
 refused.
@@ -3785,8 +3862,9 @@ What a cell at a periodic seam takes from its partner across the seam, in the tr
 | `"implicit"` | they are unknowns of the same solve: the velocity as in ADR 0664 and, with `turbulence.model = "k_omega_sst"`, k and omega as in ADR 1302 |
 
 The velocity of a translational partner is implicit with both values (ADR 0046). Use `"implicit"` on a sector with few outer
-iterations, and for a light solved rotor on a sector pair with an implicit coupling. Without a periodic pair the key changes
-nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a located error with steady algorithms,
+iterations, and for a light solved rotor on a sector pair with an implicit coupling. It also holds for a cell that is its own partner,
+at the axis of a sector or in a sector of one cell around ([ADR 1557](adr/1557-f1432-registration-a-cell-that-is-its-own-rotational-partner.md)).
+Without a periodic pair the key changes nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a located error with steady algorithms,
 `compressible`, variable density, VOF, `time_advance = "fractional_step"` and the models `k_epsilon`, `spalart_allmaras`,
 `rsm` and `plugin`. The key at its default does not enter the case hash.
 
@@ -3862,8 +3940,6 @@ periodic_ddt_correction = true
 * **When to use it.** For a time-dependent run with periodic faces and `"linear_upwind"` or `"quick"`, together with
   [`periodic_ddt_correction = true`](#time-term-on-periodic-faces-solverperiodic_ddt_correction-f-1397-adr-1505): each removes another part
   of the seam's error, and one alone leaves the other. On a sector set `periodic_partner = "implicit"` too.
-* **A sector that reaches its axis** has a cell there that is its own partner. It keeps the velocity of the last iterate also with
-  `periodic_partner = "implicit"`: 1.5e-6 on a quarter of a box with one outer iteration, less with more.
 * **Limited schemes** (`tvd_*`, `high_resolution` and the like, and `linear_upwind_limiter`) limit each velocity component by itself. On a
   rotational pair the seam then stays visible unless the pitch is 90 or 180 degrees about a coordinate axis; the full annulus is not
   periodic with them either (ADR 1394).
@@ -3977,12 +4053,12 @@ symmetry_coupling = "implicit"
 * Not available (located errors): `simple`, `simplec`, `coupled`, `compressible`, `fractional_step`, variable density, VOF,
   `mesh.overset`, `mesh.adapt`, `cosim`, `components`, `consistent_correctors`, `rhie_chow.step_consistent`,
   `periodic_partner = "implicit"`, and `component_diagonal` other than `corrected`.
-* No set-up warning names such a plane yet.
+* The warning SV316 names such a plane.
 
 ## The pressure gradient of a porous zone (`solver.porous_pressure_gradient`, F-1444, ADR 1582)
 
 Where a porous zone (`[sources]`, `type = "porous"`) begins at a patch with a prescribed velocity, the cells beside that patch come out too slow by default, and the pressure read on the patch is too low.
-The flow rate is right, and so is the rest of the zone.
+The flow rate is right. Where a zone begins or ends **inside** the mesh, or two zones of different resistance meet, the cells on both sides of that edge are off as well (F-1445, ADR 1588).
 
 ```toml
 [solver]
@@ -3995,7 +4071,10 @@ porous_pressure_gradient = true
 * With `true` the pressure slope at the patch is that of the resistance, and the boundary pressure in reports follows it. A channel that is porous from its inlet on then has the same velocity in every cell. It works at any
   angle to the axes, with linear and quadratic resistance, and where a prescribed velocity leaves the zone. Every porous zone of a case resists alike in all directions; the thin `porous_jump` lies inside the mesh and is not concerned.
 * **`simplec` beside a face of fixed pressure** needs `simplec_boundary_compensation = true` too. Without it the last cells before that face stay up to 1.5 % off; the cells at the inlet are right.
-* Cells at the edge of a porous zone that begins or ends **inside** the mesh are off too, by another fault that this key does not touch.
+* **At an edge inside the mesh** the two cells have between 0.56 and 1.44 of the velocity with `P = 25` (`piso` up to 1.72), and the pressure drop of a zone 0.4 m long with cells of 25 mm comes out about 5 % low. With `true` a uniform flow through
+  such an edge is exact: the pressure has a kink there, and both the face pressure and the flux of the pressure equation then take it into account. Where the flow also turns, as at a zone over half the width, the key brings no exact result.
+* Not repaired: an edge that lies on a periodic seam, and an edge between cells that are not at right angles to it.
+* The key needs `component_diagonal = "corrected"` (its default) beside symmetry planes.
 * A mesh whose first cells are not at right angles to the patch keeps an error, since the pressure on the patch is read straight ahead of the cell centre.
 * `false` (default) keeps every earlier result bit for bit. The warning SV314 speaks where the estimate is above 5 %.
 * Not available (located errors): `coupled`, `compressible`, `fractional_step`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, `[dynamic_mesh]`, `[cosim]`, `[components]`, `[mixing_plane]`, sources other

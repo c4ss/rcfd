@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test transient_outlet_restart_f1455 r1_r4_the_four_kinds
+diff --git a/crates/rcfd-api/src/sim/restart.rs b/crates/rcfd-api/src/sim/restart.rs
+index 752c7ac97..9bf21d0c3 100644
+--- a/crates/rcfd-api/src/sim/restart.rs
++++ b/crates/rcfd-api/src/sim/restart.rs
+@@ -595,7 +595,7 @@ impl Simulation {
+                 Engine::Transient(s) => {
+                     if let Some(name) = section.strip_prefix("bc.") {
+                         if let Some(cat) = &mut self.catalogue {
+-                            cat.restore_state(&self.geom, &mut s.u, name, &v);
++                            cat.restore_state(&self.geom, &mut s.u, &name.replace(".p", ".none"), &v);
+                         }
+                         continue;
+                     }

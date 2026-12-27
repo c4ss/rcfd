@@ -182,3 +182,13 @@ Status: partial.
 > ADR 1246, 2026-12-20, partial: the eight tests that failed in the workflow's five runs are named with the runs they failed in, all left to F-1239 with no cause shown; of the three of d265e05c0, quiet-f995:371 fails on demand in four spec files alone (page.screenshot of the exported page, 4 of 4), runs:231 and canvas-f1151:193 passed alone; run.mjs now writes summary.txt with its source line on a hosted runner (confirmed in runs 50623868162 and 50623894692); no green run was made.
 
 > gap: No cause in the code or the container is shown for any failing test (quiet-f995:371 fails on demand; runs:231 at 2 of 7, canvas-f1151:193 at 1 of 4, responsiveness:260 at 5 of 6, all F-1239's). Not run: 10 of 10 hosted runs of one commit and 3 of 3 local docker runs, which wait for F-1239's fixes.
+
+## Addendum (2026-12-26): the run with 58 failures had no Chromium switches
+
+Run 52007987948 (dispatched on `f1471-run-roots`, `gpu_blocklist` left at its default "keep") ended with 293 passed, 58 failed and 143 skipped. Read from its reports, no new run:
+
+- **The switches explain the 58.** The run says "chromium switches for the tests: none". 44 of the 58 passed in this container in the scheduled run 50610499441, which had `--ignore-gpu-blocklist`; one more, `canvas-f1151.spec.ts:193`, failed there by a race of the test, whose text was changed since (F-1239, pull request 1442). The other 13 are newer than that run. All 58 pass in `ci.yml`'s Ubuntu job (job 160651942895) with `--ignore-gpu-blocklist --enable-unsafe-webgpu`. For the 13 newer ones this rests on that job alone, not on the container.
+- **Nothing points to the container.** No test reports a crash of the Studio or a lack of memory or space; the two "browser has been closed" follow the tests' own time-outs. There is no limit of one hour: the suite ran to its end in 3605 s, of which the failing tests waited 2710 s.
+- **The temporary folder of PR 1448 plays no part.** `run.mjs` does not pass `TMPDIR` into the container, so the tests use the container's own `/tmp`.
+
+Changed: `run.mjs` passes both switches of `ci.yml` unless `--gpu-blocklist=keep` is given, and a dispatched run has "ignore" as its default. The scheduled run gets the second switch with it. The hosted run that checks this is recorded in the pull request.

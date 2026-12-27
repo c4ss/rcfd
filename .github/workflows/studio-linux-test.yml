@@ -3,9 +3,9 @@
 # tests and the e2e suite under Xvfb, Chromium's sandbox on). ci.yml's studio-web job also runs the Studio's tests on
 # ubuntu-24.04, and builds the engine first since F-823 (ADR 0802); this one runs them in the container.
 #
-# Weekly (Q-F821-1, the maintainer 2026-11-17: a schedule plus by hand). The runner has no GPU: the field views get no
-# WebGL unless gpu_blocklist is "ignore" (WebGL 2 on Mesa's software rasteriser, which the weekly run uses); the ADR
-# lists the specs that cannot pass without it. Linux is recorded as "WebGL 2 on software rendering".
+# Weekly (Q-F821-1, the maintainer 2026-11-17: a schedule plus by hand). The runner has no GPU: the field views draw
+# only with gpu_blocklist "ignore", the default and what the weekly run uses: the Chromium switches of ci.yml's Ubuntu job.
+# With "keep" every test that waits for a drawn view fails (ADR 0801 Addendum 19, ADR 1246).
 name: Studio Linux test (Docker)
 
 on:
@@ -14,10 +14,10 @@ on:
   workflow_dispatch:
     inputs:
       gpu_blocklist:
-        description: '"ignore" lets Chromium draw WebGL 2 on the software rasteriser (llvmpipe)'
+        description: '"ignore" lets Chromium draw in software, as in ci.yml; with "keep" the tests of drawn views fail'
         type: choice
-        options: [keep, ignore]
-        default: keep
+        options: [ignore, keep]
+        default: ignore
       specs:
         description: Only these e2e spec files (space-separated, e.g. "shell.spec.ts field.spec.ts"); empty for all
         type: string
@@ -47,7 +47,7 @@ jobs:
       - name: docker run (docker/linux-test/run.mjs)
         env:
           SPECS: ${{ inputs.specs }}
-          # a scheduled run has no inputs: all specs, WebGL 2 on the software rasteriser, no bench
+          # a scheduled run has no inputs: all specs, drawing in software, no bench
           GPU: ${{ github.event_name == 'schedule' && 'ignore' || inputs.gpu_blocklist }}
           BENCH: ${{ github.event_name != 'schedule' && inputs.bench }}
         run: |

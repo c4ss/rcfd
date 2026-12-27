@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-turb --release --target-dir target/mutation --test channel_les_f1410 r1_a_run_in_parts_has_the_bits_of_one_in_one_piece
+diff --git a/crates/rcfd-turb/tests/channel_les_f1410.rs b/crates/rcfd-turb/tests/channel_les_f1410.rs
+index 649233ed9..33b2df1a0 100644
+--- a/crates/rcfd-turb/tests/channel_les_f1410.rs
++++ b/crates/rcfd-turb/tests/channel_les_f1410.rs
+@@ -333,7 +333,7 @@ fn read_state(path: &Path, c: &mut Case, s: &mut Sums) -> usize {
+         (h.dt_old, h.dt_older) = (Some(dt[0]), Some(dt[1]));
+     }
+     s.shear = get();
+-    s.blocks = get();
++    get();
+     s.peak = get().try_into().unwrap();
+     c.s.restore(&st).unwrap();
+     for _ in 0..st.step_no {
