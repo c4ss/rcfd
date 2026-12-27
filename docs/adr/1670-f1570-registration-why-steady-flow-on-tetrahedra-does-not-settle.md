@@ -167,3 +167,32 @@ Written after run 1 and before run 2. No limit is changed.
 **A2 is judged on `vertex` alone on S3**, not on the best of these arms. If it misses and D2 or D3 brings the drag within 5 % on S3, that is reported as a diagnosis with its cause.
 
 Arms of run 2, cap 2000, one job, 90 minutes: `vertex`, `upwind`, `vertex+wall_offset`, `vertex+corrector`, `vertex+wall_offset+corrector` on S3; `upwind` on S1; the three `vertex+` arms on S2; `node` on X; `vertex` and `vertex+wall_offset` on S4. S2 and X with `vertex` and `upwind` stand from run 1. This is the last of the two runs of the study.
+
+## Amendment 3 (2026-12-27): the key, first part, steady `simple` and `simplec`
+
+Written before any code of the key and before run 2 was read. No limit is changed.
+
+**The key**: `solver.linear_upwind_gradient`, `face_neighbours` (default, today's fit) or `point_neighbours`. It stands beside `solver.linear_upwind_limiter`. No existing key fits: `periodic_gradient` chooses the point of a periodic face, `gradient_face_correction` and its companions act on the diffusion only.
+
+**What it does.** Wherever an equation takes `linear_upwind`, the gradient of the extrapolation is fitted to all cells that share a point with the cell, and to the cell's own boundary faces, with the weights of today's fit (one over the distance squared). Two rules the study's hook did not have:
+
+- A cell counts at a point only if it is reached from the fitted cell through faces that hold the point. So the fit does not look through a thin wall between two cells.
+- With `periodic_gradient = "partner_cell"` a periodic face gives the partner cell, as in today's fit.
+
+**What it leaves**: the gradient in the diffusion terms, of the pressure, of the strain and of the sources of the turbulence model. The limiter takes the new gradient; the smallest and largest neighbour values that bound it stay those across the faces.
+
+**Order.** First the plain path: `simple` and `simplec`, constant density, momentum and the quantities of the turbulence model, with and without the limiter, any number of threads. Every other algorithm refuses the key until it is served. The other algorithms, the moving mesh, the full list of refusals, the warning before the run and the arms of run 3 are registered in the next amendment.
+
+**Checks** (`crates/rcfd-fv/tests/linear_upwind_gradient_f1570.rs`, tetrahedra from a box):
+
+| | Check | Limit |
+|---|---|---|
+| K1 | a linear field is met in every cell, the ones at walls included | 1e-10 of its slope |
+| K2 | one thread and four give the same bits, on a mesh above the size where work is shared | equal |
+| K3 | the key's gradient is the study's `vertex` on a mesh without thin walls | 1e-10 relative; the sums are formed in another order, so not bits |
+| K4 | without the key every recorded hash stays | equal, by the existing tests |
+| K5 | cells on the two sides of a thin wall do not see each other through it | none in the fit |
+
+**Planned mutation**: the fit takes the cells across the faces only; K3 must fail.
+
+**A trial outside this ADR.** The coordinator builds the first commit of the key and runs copies of a user's port cases with it (`simplec`, k-omega SST, limited `linear_upwind`, tetrahedra). That is a diagnosis for the user and no check of this ADR. No limit and no choice registered here is changed because of it.
