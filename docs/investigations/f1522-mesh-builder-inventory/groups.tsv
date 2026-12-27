@@ -1,0 +1,6 @@
+group	tests	files	ignored	with a recorded value	files with one
+1 through build_mesh, migrate_case or refine_case_mesh	168	28	27	23	2
+2 a parametric family (fan, fan blade, impeller, rotor head, valve)	734	136	323	87	23
+3 a block family by a case text or case file	2689	535	359	194	67
+4 library blocks other than boxes	613	137	158	11	7
+5 library boxes only	3707	736	1028	239	138
