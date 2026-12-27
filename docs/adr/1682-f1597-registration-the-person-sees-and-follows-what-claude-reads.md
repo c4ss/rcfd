@@ -49,7 +49,7 @@ Values are the stored ones of the cells, as in ADR 1543 D1, and so is the veloci
 - A mark has the value with its unit; the reason is written once for the reading, or "no reason given". More than 8 places are dots, with labels at the least and the greatest. A line is drawn as a line, a section as its outline, lightly filled, a patch as that surface.
 - Times are said as in ADR 1684: `at 2.13 ms`, `iteration 700`, in the run's one unit.
 - **The clock.** A value belongs to the time it was read at and always says it. When the clock shows another time, the mark stays with "read at 2.13 ms". It is never given as the value of the time shown.
-- **A mesh that moves** (ADR 1667, amendment 2): a point stays at its place in space, and the engine says when that place is outside the mesh at the time shown; the mark says it too. A patch is drawn where it is at the time shown. The outline of a section is drawn only at the time it was read; at others its label is left. A probe on a patch goes the way of that amendment.
+- **A mesh that moves**, by amendment 2 of ADR 1667: a point stays at its place in space, and the engine says when that place is outside the mesh at the time shown; the mark says it too. A patch is drawn where it is at the time shown. The outline of a section is drawn only at the time it was read; at others its label is left. A probe on a patch goes the way of that amendment.
 
 **D7, following.** A switch in the window, "Follow readings", there as soon as there is a reading. It is the person's: it is kept in `.rcfd/stage.json`, set by the Studio through `rcfd project window-follow <dir> --on|--off`, off at first, and no tool has it. Claude sees `followed` missing and can propose it in words.
 
