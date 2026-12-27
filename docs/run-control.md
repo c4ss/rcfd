@@ -465,7 +465,6 @@ steps (unlike `output.write_time_interval`).
   mesh a snapshot (at most about 100 bytes a cell). Read it with `Reader::mesh_at(i)`; `Reader::mesh` refuses such a store, and
   so do versions of rcfd before this one. Stores of runs at rest are unchanged. Windows, pictures, cuts, probes and
   `sample_field` read the mesh of the time shown (F-1581, ADR 1667); a value between two saved times is refused.
-  The case check still refuses the store keys with `dynamic_mesh.enabled`.
 - Reader: the Rust reader is `rcfd_tsstore::Reader` (by step or time, nearest, floor or linear in time, one field or a cell
   subset).
 - Units: recorded for velocity (`m/s`) and `T` (`K`); other fields carry `unknown` in the store. What the engine knows of them
@@ -479,7 +478,7 @@ steps (unlike `output.write_time_interval`).
   finite value beyond the single-precision range disables the store with a warning). The start plan (below) proposes
   `"f32"`.
 - Existing store: a fresh run replaces a store left in the same output directory; a continued run appends.
-- Located errors: `store_time_interval` on a steady algorithm, either key with `dynamic_mesh.enabled`. An unknown field name
+- Located errors: `store_time_interval` on a steady algorithm. An unknown field name
   gives a warning and no store.
 - Library callers that step a `Simulation` themselves are not covered.
 
