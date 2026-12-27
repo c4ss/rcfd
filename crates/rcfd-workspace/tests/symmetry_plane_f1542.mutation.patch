@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test symmetry_plane_f1542 k3_a_quarter_of_a_cylinder
+diff --git a/crates/rcfd-workspace/src/build/surface.rs b/crates/rcfd-workspace/src/build/surface.rs
+index 612bc4f7e..8346b04bc 100644
+--- a/crates/rcfd-workspace/src/build/surface.rs
++++ b/crates/rcfd-workspace/src/build/surface.rs
+@@ -136,8 +136,8 @@ fn planes_of(v: &Value) -> Result<Vec<(usize, f64)>, Refusal> {
+         let p = at(&format!("symmetry/{axis}"));
+         let only = e.as_object().is_some_and(|e| e.len() == 2);
+         let side = match e["keep"].as_str() {
+-            Some("above") => 2 * k,
+-            Some("below") => 2 * k + 1,
++            Some("below") => 2 * k,
++            Some("above") => 2 * k + 1,
+             _ => return Some(Err((p, format!("symmetry: {what}")))),
+         };
+         Some(match e["at"].as_f64() {

@@ -9,7 +9,7 @@ use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_io::{gltf, obj, stl};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface::{box_surface, TriSurface};
-use rcfd_mesh::surface_cut::{box_less_body, CutFault, CutReport};
+use rcfd_mesh::surface_cut::{box_less_body, cut_at_planes, CutFault, CutReport};
 use rcfd_mesh::surface_remesh::{SizeBox, SizeField};
 use rcfd_mesh::surface_volume::{
     extent, fewest_cells, fewest_cells_in, join_vertices, orient_shells, surface_faults, volume_mesh, FaultKind,
@@ -28,10 +28,13 @@ const PARAMS: [&str; 6] = ["file", "unit", "size", "size_min", "curvature_angle"
 
 /// The parameters that a recipe records only when they are given: sizes inside the volume, a box around the surface, and the
 /// distance within which vertices are joined (F-1527, ADR 1631).
-const LATER: [&str; 3] = ["regions", "box", "join"];
+const LATER: [&str; 4] = ["regions", "box", "join", "symmetry"];
 
 /// The patches of `box`, those of the family `box_3d`.
 const SIDES: [&str; 6] = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
+
+/// The patches of `symmetry`, one for each axis (ADR 1648 D2).
+const PLANES: [&str; 3] = ["symmetry_x", "symmetry_y", "symmetry_z"];
 
 /// Growth of a size for each metre away from its region: that of the remesher (ADR 1631 D2).
 const GROWTH: f64 = 0.5;
@@ -78,6 +81,8 @@ struct Options {
     volume: VolumeOptions,
     /// The box around the surface, and whether its sides may cut the surface.
     around: Option<(Corners, bool)>,
+    /// Planes that cut the volume: the side as in [`CutFault`], and the place.
+    planes: Vec<(usize, f64)>,
     /// Vertices nearer than this are joined.
     join: Option<f64>,
     /// The parameters as the recipe records them.
@@ -120,6 +125,32 @@ fn box_of(v: &Value) -> Result<(Corners, bool), Refusal> {
             "cut: true or false, whether the sides of the box may cut the surface".into(),
         )),
     }
+}
+
+/// `symmetry`: planes along the axes and the side of each that is kept (ADR 1648 D1).
+fn planes_of(v: &Value) -> Result<Vec<(usize, f64)>, Refusal> {
+    let what = "an object with an entry {at, keep} for one or more of x, y and z: at in metres, keep above or below";
+    let Some(o) = v.as_object().filter(|o| !o.is_empty()) else {
+        return Err((at("symmetry"), format!("symmetry: {what}")));
+    };
+    if let Some(k) = o.keys().find(|k| !["x", "y", "z"].contains(&k.as_str())) {
+        return Err((at(&format!("symmetry/{k}")), format!("unknown axis '{k}': {what}")));
+    }
+    let plane = |(k, axis): (usize, &str)| {
+        let e = o.get(axis)?;
+        let p = at(&format!("symmetry/{axis}"));
+        let only = e.as_object().is_some_and(|e| e.len() == 2);
+        let side = match e["keep"].as_str() {
+            Some("above") => 2 * k,
+            Some("below") => 2 * k + 1,
+            _ => return Some(Err((p, format!("symmetry: {what}")))),
+        };
+        Some(match e["at"].as_f64() {
+            Some(x) if only => Ok((side, x)),
+            _ => Err((p, format!("symmetry: {what}"))),
+        })
+    };
+    ["x", "y", "z"].into_iter().enumerate().filter_map(plane).collect()
 }
 
 /// `regions`: sizes in boxes.
@@ -232,6 +263,13 @@ fn options(params: &Map<String, Value>) -> Result<Options, Vec<Refusal>> {
     let regions = params
         .get("regions")
         .and_then(|v| regions_of(v).map_err(&mut take).ok());
+    let planes = params
+        .get("symmetry")
+        .and_then(|v| planes_of(v).map_err(&mut take).ok());
+    if planes.is_some() && params.contains_key("box") {
+        let m = "symmetry does not go with box: a side of the box with \"cut\": true is the plane";
+        take((at("symmetry"), m.into()));
+    }
     let join = params.get("join").and_then(Value::as_f64);
     // without a size_min its own refusal is enough
     if params.contains_key("join") && !join.is_some_and(|j| j > 0.0 && (j < size_min || size_min.is_nan())) {
@@ -271,6 +309,7 @@ fn options(params: &Map<String, Value>) -> Result<Options, Vec<Refusal>> {
     Ok(Options {
         volume: opt,
         around,
+        planes: planes.unwrap_or_default(),
         join,
         recorded,
     })
@@ -346,10 +385,14 @@ fn say(f: &SurfaceFault, names: &[String]) -> String {
     }
 }
 
-/// What the sides of the box did to the surface.
+/// What the sides of the box, or the planes of symmetry, did to the surface.
 struct Cut {
     report: CutReport,
-    /// Regions that lie outside the box.
+    /// The names of the sides or planes that cut.
+    by: Vec<&'static str>,
+    /// The volume before planes of symmetry cut it.
+    before: Option<f64>,
+    /// Regions that lie outside.
     outside: Vec<String>,
     /// The regions of each shell that was turned before.
     turned: Vec<Vec<String>>,
@@ -370,28 +413,17 @@ fn cut_by_box(
         return Ok(None);
     }
     let turned = turned_regions(&orient_shells(s), names);
-    let (mut all, report) = box_less_body(s, (lo, hi), names.len() as u32, size, gap).map_err(|f| {
+    let (all, report) = box_less_body(s, (lo, hi), names.len() as u32, size, gap).map_err(|f| {
         let m = match f {
             CutFault::Gap { side, gap: g } => format!(
                 "the surface ends {g} m from {}, nearer than size_min, {gap} m: let it meet the side or keep the distance",
                 SIDES[side]
             ),
-            CutFault::Touches { side, at } => format!(
-                "the surface touches {} in a point or along a line only, at {} m: move the side a little",
-                SIDES[side],
-                place(at)
-            ),
-            CutFault::Rim { side, at } => format!(
-                "where {} cuts the surface, the rim meets itself, at {} m: move the side a little, or the surface cuts itself there",
-                SIDES[side],
-                place(at)
-            ),
-            CutFault::Covered { side } => format!("the surface covers the whole side {}", SIDES[side]),
+            _ => cut_fault(f, |side| SIDES[side]),
         };
         (at("box"), m)
     })?;
-    let left: BTreeSet<u32> = all.tags.iter().copied().collect();
-    if left.range(..names.len() as u32).next().is_none() {
+    if all.tags.iter().all(|&t| t as usize >= names.len()) {
         let [a, b, lo, hi] = [a, b, lo, hi].map(place);
         let m = format!(
             "nothing of the surface, from {a} to {b} m, lies inside the box, from {lo} to {hi} m: is the unit right?"
@@ -399,18 +431,86 @@ fn cut_by_box(
         return Err((at("box"), m));
     }
     names.extend(SIDES.map(String::from));
+    *s = all;
+    Ok(Some(Cut {
+        by: report.sides.iter().map(|&i| SIDES[i]).collect(),
+        before: None,
+        report,
+        outside: only_left(s, names),
+        turned,
+    }))
+}
+
+/// Why a cut is refused, but for a gap; `name` names the sides.
+fn cut_fault(f: CutFault, name: impl Fn(usize) -> &'static str) -> String {
+    match f {
+        CutFault::Gap { side, gap } => format!("{gap} m between the surface and {}", name(side)),
+        CutFault::Touches { side, at } => format!(
+            "the surface touches {} in a point or along a line only, at {} m: move the side a little",
+            name(side),
+            place(at)
+        ),
+        CutFault::Rim { side, at } => format!(
+            "where {} cuts the surface, the rim meets itself, at {} m: move the side a little, or the surface cuts itself there",
+            name(side),
+            place(at)
+        ),
+        CutFault::Covered { side } => format!("the surface covers the whole side {}", name(side)),
+    }
+}
+
+/// Number the tags of `s` anew without the names that have no triangle, which are given back.
+fn only_left(s: &mut TriSurface, names: &mut Vec<String>) -> Vec<String> {
+    let left: BTreeSet<u32> = s.tags.iter().copied().collect();
     let gone = |i: &usize| !left.contains(&(*i as u32));
     let outside = (0..names.len()).filter(gone).map(|i| names[i].clone()).collect();
     *names = left.iter().map(|&i| names[i as usize].clone()).collect();
-    for t in &mut all.tags {
+    for t in &mut s.tags {
         *t = left.range(..*t).count() as u32;
     }
+    outside
+}
+
+/// Keep one side of each of `planes` of the volume in `s`, closed by the patches [`PLANES`] (ADR 1648 D3).
+fn cut_by_planes(
+    s: &mut TriSurface,
+    names: &mut Vec<String>,
+    planes: &[(usize, f64)],
+    size: f64,
+    gap: f64,
+) -> Result<Cut, Refusal> {
+    if let Some(n) = names.iter().find(|n| PLANES.contains(&n.as_str())) {
+        let m = format!("the file has a region '{n}', which is the name of a plane of symmetry");
+        return Err((at("symmetry"), m));
+    }
+    let turned = turned_regions(&orient_shells(s), names);
+    let before = Some(s.enclosed_volume());
+    let (a, b) = extent(&s.points);
+    let (all, report) = cut_at_planes(s, planes, names.len() as u32, size, gap).map_err(|f| {
+        let (CutFault::Gap { side, .. }
+        | CutFault::Touches { side, .. }
+        | CutFault::Rim { side, .. }
+        | CutFault::Covered { side }) = f;
+        let m = match f {
+            CutFault::Gap { .. } => format!(
+                "the plane must leave at least size_min, {gap} m, of the volume on both sides; the surface goes from {} to {} m",
+                place(a),
+                place(b)
+            ),
+            _ => cut_fault(f, |side| PLANES[side / 2]),
+        };
+        (at(&format!("symmetry/{}", ["x", "y", "z"][side / 2])), m)
+    })?;
+    let by: Vec<&str> = planes.iter().map(|p| PLANES[p.0 / 2]).collect();
+    names.extend(by.iter().map(|n| n.to_string()));
     *s = all;
-    Ok(Some(Cut {
+    Ok(Cut {
+        by,
+        before,
         report,
-        outside,
+        outside: only_left(s, names),
         turned,
-    }))
+    })
 }
 
 fn faults(list: &[SurfaceFault], names: &[String]) -> Vec<Refusal> {
@@ -530,6 +630,7 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     let Options {
         volume: opt,
         around,
+        planes,
         join,
         recorded,
     } = options(params).map_err(refused)?;
@@ -564,10 +665,14 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         };
         cut = done.map_err(|r| refused(vec![r]))?;
     }
+    if !planes.is_empty() {
+        cut = Some(cut_by_planes(&mut s, &mut names, &planes, size, size_min).map_err(|r| refused(vec![r]))?);
+    }
     if cut.is_some() {
         let found = faults(&surface_faults(&s), &names);
         if !found.is_empty() {
-            let after = |(_, m)| (at("box"), format!("after the cut: {m}"));
+            let by = if around.is_some() { "box" } else { "symmetry" };
+            let after = |(_, m)| (at(by), format!("after the cut: {m}"));
             return Err(refused(found.into_iter().map(after).collect()));
         }
     }
@@ -607,11 +712,13 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
             "shells": shells.count, "volumes": shells.volumes, "turned": turned, "notes": read.notes,
     });
     if let Some(c) = cut {
-        let sides: Vec<&str> = c.report.sides.iter().map(|&i| SIDES[i]).collect();
         told["cut"] = json!({
-            "sides": sides, "vertices_moved": c.report.moved, "largest_move": c.report.largest,
+            "sides": c.by, "vertices_moved": c.report.moved, "largest_move": c.report.largest,
             "regions_outside": c.outside,
         });
+        if let Some(v) = c.before {
+            told["cut"]["volume_before"] = json!(v);
+        }
     }
     if let Some(j) = joined {
         told["joined"] = json!({"vertices": j.vertices, "triangles_dropped": j.triangles, "largest_move": j.largest});
