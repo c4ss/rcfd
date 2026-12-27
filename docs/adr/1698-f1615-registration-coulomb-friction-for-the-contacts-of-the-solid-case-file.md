@@ -1,0 +1,115 @@
+# ADR 1698: F-1615 registration: Coulomb friction for the contacts of the solid case file
+
+Status: **REGISTERED 2026-12-27 as a plan, before any code of F-1615 and before any run of its checks.** The lead reads it before the code starts. Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief [f1615-contact-friction](briefs/f1615-contact-friction.md) and under [the rules](../process/agent-rules.md), version 10. Branch `contact-friction`, on top of F-1614, because a tightened section is the first stage of a loading.
+
+Size (agent): done; 0; 0; 2; 350000
+
+Acceptance (F-1615, from the message of the lead): "Coulomb friction for contacts of the case file", with closed forms for a block on a plane at and past the slip limit, a belt on a drum or a similar curved case, and partial slip after Cattaneo and Mindlin if the Hertz mesh allows it.
+
+## What is there
+
+`contact.rs` holds one gap, one multiplier and one penalty for each contactor point: a node, or one weighted gap for each node of a mortar face. The linear body has Newton steps with a symmetric supernodal factor, and multiplier updates until the overlap is within the tolerance. Load steps are proportional, start from zero and carry the normal multipliers. No tangential quantity exists.
+
+## Method
+
+**Tangential slip.** For a contactor point, `g_T = (1 - n n^T) d`, with `d` the change of the relative displacement of the two sides since the last converged load step. It uses the weights of the gap: `d = sum_a w_a u_a`, where `w` are the entries of the gap's gradient without `n`. A mortar pair weights the points of its faces as it does for the gap. The point opposite is the one at the start of the step. Displacements are small, as in F-1576.
+
+**Stick and slip.** Each point carries a tangential multiplier `l_T` (N, a vector), kept from step to step. With the area `A`, the tangential penalty `e_T` and the normal force bound `b = mu l_N`:
+
+- trial force `t* = l_T - e_T A g_T`;
+- stick if `|t*| <= b`: `t = t*`;
+- slip otherwise: `t = b t*/|t*|`.
+
+After each converged Newton solve `l_T <- t` and `l_N <- t_N`, beside the update that exists. A step is done when the overlap is within the tolerance, the slip of every sticking point is within the same tolerance, and `|b - mu t_N|` is below 1e-10 of the largest normal force of the pair.
+
+This is the augmented Lagrangian with a return to the friction cone of Simo and Laursen, *Computers & Structures* 42 (1992) 97-116. An alternative is one system for displacements and multipliers: Alart and Curnier, *Computer Methods in Applied Mechanics and Engineering* 92 (1991) 353-375. The agent knows both by their abstracts and by later papers that describe them, not by their full text; the equations above are derived here.
+
+**The tangent.** With the bound tied to the current normal force, `t = mu t_N(u) t*/|t*|`, the tangent has the block `mu e_N A (t*/|t*|) n^T`, which has no mirror image: the matrix is not symmetric. The one factor for such a matrix in the project is the envelope `L D U` (`EnvelopeLu`). Its fill grows with the band of the mesh, so it does not serve parts of the size F-1576 is for. The choice:
+
+- **Default: the bound is held during a Newton solve** at `mu` times the last normal multiplier, as defined above. Then the tangent is symmetric and not negative: `e_T A (1 - n n^T)` in stick, `e_T A (b/|t*|) (1 - n n^T - s s^T)` in slip, with `s = t*/|t*|`. The supernodal `L D L^T` takes it with no change. The coupling moves into the updates that run anyway. The price is more updates; they contract by about `mu` times the ratio of the tangential to the normal compliance, so a large `mu` is slow, and the solve ends with an error that says so instead of a wrong answer. Laursen and Simo published a symmetrised form on the same idea (1993; not read).
+- **Check only: the full tangent with `EnvelopeLu`**, as a library option and not a key of the file. Both ways solve the same equations, so they must agree (check U1).
+
+A new unsymmetric supernodal factor is not needed for this and is not part of the item.
+
+**Bits.** A pair with `mu = 0` takes the operations of today, one for one.
+
+## Path dependence
+
+The result depends on the order of the loads, so the file must say it.
+
+```text
+[contacts.seat]
+friction = 0.15                      # the coefficient; absent = 0, no friction
+
+[contact_solver]
+stages = [["press"], ["press", "push"]]   # names of [loads]; absent = one stage with all loads
+steps = 10                           # equal load steps in each stage
+```
+
+- From stage to stage each load goes linearly from its old share (0 or 1) to its new one. A load that a stage leaves out goes back to 0, so loading and unloading can be told. `"temperature"` and the names of `[constraints]` with a value other than 0 are names of loads too.
+- With `[preloads]` the tightening is a stage of its own before the first one. The locked solve then starts from its state: displacements, both multipliers. Today it starts from zero, which only holds without friction. F-1614 without friction keeps its bits.
+- An interference is put on in the first step without friction, and the tangential state starts there. A real press fit has slipped on assembly, and the file does not know how.
+- The report gives the largest change of the contact forces when the steps are halved only if the user runs both; the documentation says to do that.
+
+## The result
+
+- Report, per contact with friction: `friction_force` on the first surface (vector, N), `friction_share` (its size over `mu` times the normal force), `sliding_share` (area of slipping over area of closed points), `largest_slip` (m, with its node), `dissipated` (J, over the path). Per stage the same, with the normal force.
+- `.vtu`: `contact_traction` (Pa, 3 components, tangential) and `contact_slip` (m, 3 components); `contact_status` gains no value, so its meaning stays: a new array `contact_sliding` is 1 where a closed point slips.
+
+## Refusals
+
+- `friction` below 0 or not finite; `stages` with an unknown or a repeated name, an empty list, or without a contact.
+- A contact that slides as a whole with nothing to stop it: the matrix is singular, or the step does not converge with all closed points slipping. The error names the contact, the stage and the load share reached.
+- `loose_bodies` counts a closed contact with friction as held along the surface too. It cannot know whether the friction suffices; the refusal above does.
+
+Rigid targets, large rotations and different static and sliding coefficients: not covered, and refused where a key exists.
+
+**An existing test changes.** `x1_every_refusal_at_its_key` of `solid_case_bodies_f1576.rs` expects `friction = 0.1` and `friction = 0.0` to be refused. Both rows must go when the key begins to work. The exact lines are in the question below.
+
+## Closed forms, from first principles
+
+- **Block, shear below the limit.** A block under uniform pressure `p` and uniform shear `s < mu p` on its faces: uniform stress, no slip, `t = s` at every point.
+- **Block past the limit.** A block pressed by `N` and moved by a prescribed displacement: once all slides, the friction force is `mu N` against the motion, whatever the pressure distribution. It turns round with the motion.
+- **Bar on a floor.** A bar with `E A`, pressed with the line load `q` on a rigid floor and pulled by `F` at its end: friction `mu q` over the length `F/(mu q)`, end displacement `F^2/(2 E A mu q)`. After taking `F` away the end stays at half of that, because the friction turns round over half the length at twice the size. This holds the path: a solver without memory gives 0. The floor is a body whose nodes are all held.
+- **Belt on a drum.** Tension `T1` at one end, full slip over the angle `a`: `T2 = T1 exp(mu a)`.
+- **Partial slip of a cylinder on a cylinder** (Cattaneo 1938, Mindlin 1949; Johnson, *Contact Mechanics*, Cambridge 1985, section 7.2). Pressed by `P`, then pushed by `Q < mu P`, both per length, equal materials: the half-width of the stick zone is `c = a (1 - Q/(mu P))^(1/2)`, and the shear traction is `mu p0 ((1 - x^2/a^2)^(1/2) - (c/a)(1 - x^2/c^2)^(1/2))` inside it. The plane case is chosen because the form is exact there for equal materials; for spheres it is an approximation, since the slip is not quite parallel to `Q`.
+
+## Checks
+
+"Table" is the [tolerance table](../process/tolerances.md): closed form exact for the discrete problem 1e-6, exact for the continuum 1e-3, one problem by two routes 1e-8.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K1 block below the limit, Hex8 and Tet10: traction at every node; slip over the shear displacement | 1e-6; 1e-6 | table | 1e-9 | 1e3 | closed form |
+| K2 block past the limit, there and back: friction force over `mu N` at the end of each stage | 1e-6 | table | 1e-9 | 1e3 | closed form |
+| R1 bar on a floor, slip length 100 heights, 200 elements in it: end displacement after pulling; after release | 1e-3; 1e-3 | table | 3e-4 | 3 | closed form |
+| T1 belt on a quarter drum, thickness 1e-3 of the radius, 90 elements, mu 0.3: `T2/T1` | 1e-3 | table | 3e-4 | 3 | closed form |
+| M1 cylinder on cylinder, `Q/(mu P)` = 0.5: friction force over `Q`; half-width of the stick zone | 1e-6; one element | equilibrium, table; the mesh gives no more | 1e-9; half an element | 1e3; 2 | closed form |
+| M2 shear traction of M1 at every node of the stick zone over `mu p0` | see question 2 | | 5 % | | closed form |
+| P1 two plates held by a bolt of F-1614 with preload `P`, one plate pushed across until all slides: friction force over `mu` times the normal force found; that force and the shear in the bolt's section together over the push | 1e-6; 1e-6 | table (equilibrium) | 1e-9 | 1e3 | closed form |
+| U1 K2, R1 and M1 with the full tangent and `EnvelopeLu` against the default: displacements | 1e-8 relative | table | 1e-10 | 100 | code verification |
+| L1 the file against the library on K2: displacements | equal bits | acceptance of F-1576 | equal | exact | code verification |
+| X1 every refusal at its key; a block pushed by a load beyond its grip, named with the load share | all | acceptance | all | exact | input refusal |
+| D1 the existing tests of contact, solid cases and preloads, unedited but for the two rows; a pair with `friction = 0` against one without the key | 0 failed; equal bits | rule 3 | 0 | exact | unchanged default output |
+
+Negative controls: N1, R1 in one stage without the release must not give the residual displacement (more than 1e-2 away). N2, M1 with `P` and `Q` put on together must differ from the stick zone of M1 by more than its limit, or the check does not see the path. Planted faults: MU1, the tangential multiplier not kept between steps, R1 must fail; MU2, the bound with the normal force of the first step, K2 must fail.
+
+Decision: all met: done. A miss of M1's half-width or of M2 alone: partial, with the miss as an ignored `*_known_miss`; the Hertz edge on quadratic faces has registered misses already (F-601, F-623). Any other miss: not merged as done, no limit changed.
+
+## Size
+
+Two pull requests.
+
+1. Library: tangential state, stick and slip, the held bound, the start from a given state, the full tangent as an option. K1, K2, R1, T1, U1, D1, MU1, MU2 through library calls.
+2. Case file: `friction`, `stages`, the state from tightening to service, report and `.vtu`, refusals, documentation. M1, M2, P1, L1, X1, N1, N2.
+
+## Questions for the lead
+
+1. The two rows of the existing test. The first pull request leaves them alone. Recommendation: take them out in the second, with approval of the exact lines, `(contact("friction = 0.1"), format!("{k}.friction")),` and `(contact("friction = 0.0"), format!("{k}.friction")),`, no replacement.
+2. The limit of M2. The tolerance table has no row for a nodal traction beside the edge of a contact zone. Recommendation: 10 % of `mu p0`, approved as the limit of this check before the code; without an approval M2 is printed and decides nothing.
+
+## Not covered
+
+Large sliding across many faces, large rotations, rigid targets, different static and sliding coefficients, friction that depends on speed or temperature, wear, heat from friction, contact in time and in modes.
