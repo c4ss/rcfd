@@ -18,7 +18,7 @@
       "key": "screens-only-start",
       "title": "Screens become the usual start of the Studio, the pages need a switch",
       "deps": [
-        "progress-screen"
+        "new:progress-screen"
       ],
       "acceptance": "Only after the maintainer has approved the list of tests in ADR 1625, step 1. The start without a switch, with a project folder, shows the project's windows only; --pages brings the home back while pages are left. launchStudio in tests/support/studio.ts passes that switch, and the starts that do not use it are changed as listed; no other existing test is edited. docs/windows-trial.md, its script and the README say the new start. What a start without a project folder does is decided and registered."
     }
