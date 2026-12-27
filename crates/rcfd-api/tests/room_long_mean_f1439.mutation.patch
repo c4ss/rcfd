@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test room_long_mean_f1439 k1_the_error_of_a_known_noise
+diff --git a/crates/rcfd-api/tests/room_long_mean_f1439.rs b/crates/rcfd-api/tests/room_long_mean_f1439.rs
+--- a/crates/rcfd-api/tests/room_long_mean_f1439.rs
++++ b/crates/rcfd-api/tests/room_long_mean_f1439.rs
+@@ -79,7 +79,7 @@
+     let (n, m) = (b.len() as f64, mean(b));
+     let square = b.iter().map(|x| (x - m).powi(2)).sum::<f64>();
+     let rho = b.windows(2).map(|w| (w[0] - m) * (w[1] - m)).sum::<f64>() / square;
+-    (square / (n - 1.0) / n * (1.0 + 2.0 * rho.max(0.0))).sqrt()
++    (square / (n - 1.0) / n * (1.0 + 0.0 * rho.max(0.0))).sqrt()
+ }
+ 
+ /// Whole blocks in a run of `steps` steps.
