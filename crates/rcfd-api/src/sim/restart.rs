@@ -960,6 +960,7 @@ impl Simulation {
         if meta["engine"] == "transient" && matches!(self.engine, Engine::Transient(_)) {
             self.check_boundary_kinds(meta)?;
         }
+        self.check_means_window(meta)?;
         let lagged = self.read_lagged(c)?;
         let Some(t) = &mut self.turb else {
             return Err(io("the case has no turbulence model"));
@@ -1029,6 +1030,15 @@ impl Simulation {
         self.note_rounding(rounding);
         self.reset_run_state();
         Ok(())
+    }
+
+    /// F-1622, ADR 1703 D5: the sums of `[iteration_means]` are not in a file, so a window that began before it is refused.
+    pub(super) fn check_means_window(&self, meta: &Value) -> Result<()> {
+        let at = meta["iteration"].as_u64().unwrap_or(0) as usize;
+        match self.means.as_ref().and_then(|m| m.restart_refusal(at)) {
+            Some(why) => Err(Error::Other(why)),
+            None => Ok(()),
+        }
     }
 
     fn reset_run_state(&mut self) {

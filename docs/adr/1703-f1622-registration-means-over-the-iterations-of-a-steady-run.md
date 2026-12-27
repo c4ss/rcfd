@@ -90,3 +90,7 @@ Done if V1 to V9 pass and the hashes of the present cases are unchanged. Partial
 - Sums in a restart file.
 - Runs in time.
 - A stop condition on such a mean.
+
+## Addendum 1 (2026-12-27): the state without results
+
+The code, the guide, the tests and the mutation patch are written; they compile. No check has been run. Before the registration was committed, a script outside the repository computed r of D3 for the series of V1, V2, V4 and V5; it agreed with the estimates (0.45 for the fourth series of V4, 0.051 for V5), and nothing was changed after it.

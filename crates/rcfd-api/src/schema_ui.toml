@@ -407,6 +407,11 @@ label = "Start velocity z formula"
 help = "A formula of x, y, z for the start velocity in z."
 advanced = "A varying start from a formula; a uniform start is the usual one."
 
+[keys."iteration_means"]
+label = "Means over iterations"
+help = "Averages reports and fields over the iterations of a steady run that keeps cycling. Not a time average."
+see = "case-schema.md#iteration_means-f-1622-adr-1703"
+
 [keys."linear_solver"]
 see = "case-schema.md#wave-22-linear_solver-f-101-adr-0038"
 
