@@ -135,3 +135,9 @@ The report has the warning of D4 at the default settings and none with `backward
 **The same run also had** 24 existing test files, 169 passed and 0 failed, 29 ignored; and the ignored record `k_kt_the_exclusion_gives_the_bits_of_the_mesh_by_hand` of ADR 1285, which now passes with 24 of 24 members. The reason in its `#[ignore]` is out of date. It is left as it is.
 
 The statement of addendum 1 that the item is done waits for this edit and a green run of the pull request.
+
+## Addendum 3 (2026-12-27): the edit of KR is approved
+
+The maintainer approved the edit of `crates/rcfd-api/tests/solid_case_load_only_combined_f1122.rs` on 2026-12-27 14:42 UTC (point 38 of the lead's list, patch `eb8a9e31da3cee7d`). It is applied as a commit of its own, word for word the edit that run 52097903696 had.
+
+Existing tests edited: this one. Goldens and mutation patches: none.
