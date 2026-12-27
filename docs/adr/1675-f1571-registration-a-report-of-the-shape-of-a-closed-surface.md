@@ -75,3 +75,7 @@ The inner radius and roundness (second pull request); the surface of a deformed 
 ## Question for the lead
 
 May the entry of `inspect_mesh` in the project golden get the argument `shape`? Recommended: yes, as an additive golden edit of rule 3, once this is merged.
+
+## Amendment 1, 2026-12-27, before any code and any run: the places of V1
+
+"Within 2 mm of the line of centres" is wrong by its own estimate. Near the line the thickness is 5 + 2.5 a^2 mm, a the angle seen from the centre; the facets make 0.013 mm of noise, so the least point may lie at a = 0.07, 3.6 mm from the line on the outer sphere. The limit for both places is 6 mm. The limits on the thicknesses stay.
