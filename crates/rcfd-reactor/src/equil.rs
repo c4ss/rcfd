@@ -67,7 +67,8 @@ fn from_hotter(mech: &Mechanism, x0: &[f64], t: f64, p: f64) -> Option<Equilibri
     (hot == t).then_some(state)
 }
 
-fn equilibrium_tp_guess(
+/// [`equilibrium_tp`] without its fallback, from the amounts `guess` or from the fixed start.
+pub(crate) fn equilibrium_tp_guess(
     mech: &Mechanism,
     x0: &[f64],
     t: f64,
@@ -252,6 +253,38 @@ pub enum Constraint {
     UV,
 }
 
+/// Equilibrium at the enthalpy of `x0` at `t0` and the pressure `p0`. With `fallback` a composition that is not found from the
+/// usual start is reached by cooling, as in [`equilibrium_tp`]; without it the search fails as it always did, which
+/// `mixfrac` relies on (ADR 1674, D5 and D6).
+pub(crate) fn equilibrium_hp(
+    mech: &Mechanism,
+    x0: &[f64],
+    t0: f64,
+    p0: f64,
+    fallback: bool,
+) -> Result<Equilibrium, EquilError> {
+    let at = |t: f64, guess: Option<&[f64]>| match equilibrium_tp_guess(mech, x0, t, p0, guess) {
+        Err(e) if fallback => equilibrium_tp(mech, x0, t, p0).map_err(|_| e),
+        r => r,
+    };
+    let h0 = enthalpy_molar(mech, x0, t0);
+    let scale = h0.abs() + 3.5 * R_GAS * t0;
+    let mut last = None;
+    let tmax = mech
+        .species
+        .iter()
+        .map(|s| s.t_high)
+        .fold(f64::INFINITY, f64::min)
+        .min(6000.0);
+    let t = illinois(250.0, tmax, 1e-9, &mut |t| {
+        let eq = at(t, last.as_ref().map(|e: &Equilibrium| e.n.as_slice()))?;
+        let r = (enthalpy_molar(mech, &eq.n, t) - h0) / scale;
+        last = Some(eq);
+        Ok(r)
+    })?;
+    at(t, None)
+}
+
 /// Equilibrium of the mixture with mole fractions `x0` initially at `t0`, `p0`, under the constraint.
 pub fn equilibrium(
     mech: &Mechanism,
@@ -262,24 +295,7 @@ pub fn equilibrium(
 ) -> Result<Equilibrium, EquilError> {
     match constraint {
         Constraint::TP => equilibrium_tp(mech, x0, t0, p0),
-        Constraint::HP => {
-            let h0 = enthalpy_molar(mech, x0, t0);
-            let scale = h0.abs() + 3.5 * R_GAS * t0;
-            let mut last = None;
-            let tmax = mech
-                .species
-                .iter()
-                .map(|s| s.t_high)
-                .fold(f64::INFINITY, f64::min)
-                .min(6000.0);
-            let t = illinois(250.0, tmax, 1e-9, &mut |t| {
-                let eq = equilibrium_tp_guess(mech, x0, t, p0, last.as_ref().map(|e: &Equilibrium| e.n.as_slice()))?;
-                let r = (enthalpy_molar(mech, &eq.n, t) - h0) / scale;
-                last = Some(eq);
-                Ok(r)
-            })?;
-            equilibrium_tp(mech, x0, t, p0)
-        }
+        Constraint::HP => equilibrium_hp(mech, x0, t0, p0, true),
         Constraint::UV => {
             let u0: f64 = mech
                 .species
@@ -356,6 +372,27 @@ mod tests {
         }
         println!("C3: {worst:.2e}; C4: the fixed start fails in {failed} states");
         assert!(worst <= 1e-8, "{worst:e}");
+        assert!(failed >= 1);
+    }
+
+    /// ADR 1674 C9 (F-1591).
+    #[test]
+    fn fixed_enthalpy_keeps_the_bits_of_the_search_without_fallback() {
+        let m = toy::burnt_gas();
+        let mut failed = 0;
+        for air in toy::BURNT_AIR_RATIOS {
+            let x0 = toy::burnt_gas_mix(&m, air);
+            for p in toy::BURNT_PRESSURES {
+                for t0 in [300.0, 600.0] {
+                    let got = equilibrium(&m, &x0, t0, p, Constraint::HP).unwrap();
+                    match equilibrium_hp(&m, &x0, t0, p, false) {
+                        Ok(s) => assert_eq!(s, got, "air ratio {air}, {t0} K, {p} Pa"),
+                        Err(_) => failed += 1,
+                    }
+                }
+            }
+        }
+        println!("C9: the search without fallback fails in {failed} of 104 states");
         assert!(failed >= 1);
     }
 }
