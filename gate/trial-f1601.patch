@@ -1,0 +1,82 @@
+diff --git a/crates/rcfd-fv/src/compressible.rs b/crates/rcfd-fv/src/compressible.rs
+index b653d481f..e42331e15 100644
+--- a/crates/rcfd-fv/src/compressible.rs
++++ b/crates/rcfd-fv/src/compressible.rs
+@@ -18,7 +18,7 @@ use crate::rotating_zone::{FrameSpeeds, RotatingZone};
+ use crate::sponge::{self, MatchedOptions, Sponge, SpongeForm, SpongeFrame, SpongeMemories};
+ use rcfd_core::vec3::{self, Vec3};
+ use rcfd_core::{Error, Result};
+-use rcfd_linalg::vecops::{each_entry, map_indexed, run_serial};
++use rcfd_linalg::vecops::{each_entry, map_costly, map_indexed, SERIAL_LEN};
+ use rcfd_mesh::motion::{cell_swept_sum, swept_volume, EdgeCut};
+ use rcfd_mesh::{Mesh, PatchKind};
+ 
+@@ -958,7 +958,7 @@ impl CompressibleSolver {
+             };
+             Some([lam(&prim[own[f]]), there])
+         };
+-        let sum = face_sums(mesh, 0.0, signals, |sum, l, owner| {
++        let sum = face_sums(SERIAL_LEN, mesh, 0.0, signals, |sum, l, owner| {
+             *sum += if owner { l[0] } else { l[1] };
+         });
+         let vol = mesh.cell_volumes();
+@@ -1033,6 +1033,7 @@ impl CompressibleSolver {
+             }
+         };
+         let rhs = face_sums(
++            FLUX_SERIAL,
+             mesh,
+             [[0.0; 3]; 5],
+             differences,
+@@ -1227,7 +1228,7 @@ impl CompressibleSolver {
+             };
+             Some((a, flux))
+         };
+-        let mut res = face_sums(mesh, [0.0; 5], through, |res: &mut Cons, (a, flux), owner| {
++        let mut res = face_sums(FLUX_SERIAL, mesh, [0.0; 5], through, |res: &mut Cons, (a, flux), owner| {
+             for k in 0..5 {
+                 if owner {
+                     res[k] -= flux[k] * a;
+@@ -1923,17 +1924,21 @@ impl CompressibleSolver {
+     }
+ }
+ 
++/// The trial of F-1601 (ADR 1686): the cells up to which the gradients, the fluxes and the least-squares matrices stay on one thread.
++const FLUX_SERIAL: usize = 0;
++
+ /// Per cell the sum of `add(sum, value(f), whether the cell owns f)` over its faces `f` in ascending order, from `zero`; a face
+ /// without a value is passed over. On one thread, and for a short loop, by a loop over the faces; else the values on the
+ /// threads of the pool and then cell by cell, which adds the same terms in the same order (F-1594, ADR 1679 D3).
+ fn face_sums<T: Copy + Send + Sync, V: Send + Sync>(
++    serial: usize,
+     mesh: &Mesh,
+     zero: T,
+     value: impl Fn(usize) -> Option<V> + Sync + Send,
+     add: impl Fn(&mut T, &V, bool) + Sync + Send,
+ ) -> Vec<T> {
+     let (own, nei) = (mesh.owner(), mesh.neighbour());
+-    if run_serial(mesh.n_cells()) {
++    if mesh.n_cells() <= serial || rayon::current_num_threads() <= 1 {
+         let mut sums = vec![zero; mesh.n_cells()];
+         for f in 0..mesh.n_faces() {
+             if let Some(v) = value(f) {
+@@ -1945,8 +1950,8 @@ fn face_sums<T: Copy + Send + Sync, V: Send + Sync>(
+         }
+         return sums;
+     }
+-    let values = map_indexed(mesh.n_faces(), value);
+-    map_indexed(mesh.n_cells(), |c| {
++    let values = map_costly(mesh.n_faces(), value);
++    map_costly(mesh.n_cells(), |c| {
+         let mut sum = zero;
+         for f in faces_ascending(mesh, c) {
+             if let Some(v) = &values[f] {
+@@ -2075,7 +2080,7 @@ pub fn characteristic_face_state(gas: Gas, bc: &CompBc, interior: &Prim, n: Vec3
+ pub(crate) fn ls_inverse(geom: &FvGeometry) -> Vec<[[f64; 3]; 3]> {
+     let mesh = &geom.mesh;
+     let delta = |f: usize| (!geom.empty[f]).then(|| geom.delta[f]);
+-    let mat = face_sums(mesh, [[0.0; 3]; 3], delta, |mat: &mut [[f64; 3]; 3], dr, _| {
++    let mat = face_sums(FLUX_SERIAL, mesh, [[0.0; 3]; 3], delta, |mat: &mut [[f64; 3]; 3], dr, _| {
+         let w = 1.0 / vec3::dot(*dr, *dr);
+         for i in 0..3 {
+             for j in 0..3 {

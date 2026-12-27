@@ -1,0 +1,41 @@
+# The timing of ADRs 1679 (F-1594), 1685 (F-1600) and 1686 (F-1601), in the form of ADR 1473. On this gate branch only; a push
+# starts it, once.
+name: compressible times
+on:
+  push:
+    branches: [gate-compressible-times]
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: bash gate/build.sh "$RUNNER_TEMP/arms"
+      - run: python3 gate/times.py run "$RUNNER_TEMP/arms" times-${{ matrix.job }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: times-${{ matrix.job }}
+          path: times-${{ matrix.job }}.json
+  judge:
+    needs: time
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: gh run download ${{ github.run_id }} --pattern 'times-*' --dir all && python3 gate/times.py judge all/*/*.json
