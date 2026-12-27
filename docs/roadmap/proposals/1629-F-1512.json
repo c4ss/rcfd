@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1629",
+  "item": "F-1512",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1629, 2026-12-27, partial: part 1 of 3, one gas-exchange pipe with its two ends, as a library (rcfd_fv::pipe1d): area change, wall friction and heat, carried species, second order, and one end that is an open end, a wall, a throttle to a volume or later the valve of a cylinder. The limits of all three parts are registered.",
+  "gap": "Part 2: junctions, plenums, a throttle between pipes, and the time of a three-cylinder network. Part 3: the case form and a command that writes pressure over time. gamma and R are one constant pair for fresh air and burnt gas, so exhaust waves run about 3 to 4 percent too fast."
+}

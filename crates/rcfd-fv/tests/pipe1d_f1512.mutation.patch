@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test pipe1d_f1512 n2_outflow_through_a_restriction_is_the_isentropic_orifice
+diff --git a/crates/rcfd-fv/src/pipe1d.rs b/crates/rcfd-fv/src/pipe1d.rs
+index 557dcf314..f6f56afa5 100644
+--- a/crates/rcfd-fv/src/pipe1d.rs
++++ b/crates/rcfd-fv/src/pipe1d.rs
+@@ -350,7 +350,7 @@ pub fn end_flow(gas: PipeGas, inside: &GasState, area: f64, end: &End) -> EndFlo
+             let (p1, rho1) = wave.behind(u1);
+             let t1 = p1 / (gas.r * rho1);
+             let t0 = t1 + 0.5 * u1 * u1 / cp;
+-            let p0 = p1 * (t0 / t1).powf(g / (g - 1.0));
++            let p0 = p1;
+             (rho1 * u1 * area).powi(2) - (open * gas.nozzle_flux(p0, t0, outside.p)).powi(2)
+         };
+         let out = |u1: f64| {

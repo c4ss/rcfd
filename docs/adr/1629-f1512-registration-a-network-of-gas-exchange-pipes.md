@@ -101,3 +101,12 @@ No measured engine or pipe: all rows are verification, none is validation. Losse
 ## Open questions for the maintainer
 
 1. gamma of burnt gas is about 1.3 at exhaust temperatures and 1.4 in fresh air. One value makes the exhaust waves about 3 to 4 % too fast (the speed goes with the square root). (a) Keep one gas per network through part 2, then add gas properties by temperature and composition from `rcfd-reactor` as an item of its own, with a scheme that keeps the pressure at a contact; (b) do it before the network. Recommended: (a), since the ends and the balances do not depend on it. It has to be done before exhaust tuning is trusted.
+
+## Addendum 1 (2026-12-27): part 1 as built, before its first run
+
+Nothing has been run. `cargo clippy` with warnings as errors and `cargo fmt` pass for the new files; the tests run for the first time in the checks of the pull request, and their results go in the next addendum.
+
+- **Interface for a cylinder:** `end_flow(gas, inside, area, end) -> EndFlow` in `crates/rcfd-fv/src/pipe1d.rs`, with `End::Opening { area, outside: Volume { p, t, y } }`. `Pipe::step(dt, ends)` returns the `EndFlow` of both ends, averaged over the step: mass, total enthalpy and species, positive into the pipe. A cylinder that subtracts `dt` times these balances to rounding. Its pressure is held during a step, which is of first order in time; the network of part 2 advances its volumes in both stages.
+- **Added to the table:** two tests without a row, `the_end_reaches_its_limits` and `bad_input_is_refused`.
+- **Deviation:** in D5 the balance of the two mass flows is solved in squares and in the velocity, not in the pressure, because the pressure follows from the velocity in closed form and the squares are smooth at rest. The equations are those of D5. An outflow without restriction needs no iteration.
+- **A supersonic outflow** that no wave can enter leaves the pipe unchanged, also through a restriction it passes; D5 did not say this.
