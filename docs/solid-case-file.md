@@ -1005,6 +1005,37 @@ interference = 2.0e-5          # m
 Not covered: friction, large rotations in contact, rigid targets, ties in modes. On curved faces with 6 or 8 nodes the edge of a
 small contact spot is less exact than the pressure (ADR 0551). The tables have a schema of their own (`bodies_schema`).
 
+## Preload on a section
+
+**`[preloads.<name>]`** (F-1614, [ADR 1697](adr/1697-f1614-registration-a-preload-on-a-section-of-a-body-in-the-solid-case-file.md))
+cuts a body, a bolt for example, at a section and pulls the two sides together with a given force.
+
+```text
+[preloads.left]
+element_set = "bolt.all"        # the body that is cut
+origin = [0.0, 0.0, 0.02]       # m, a point of the plane
+normal = [0.0, 0.0, 1.0]        # along the pull
+force = 1.0e4                   # N
+```
+
+- **Two solves.** First all sections are tightened together, each to its force, without the loads of the case and at the reference
+  temperature; an `interference` acts already. Then each section is locked at the length found, and the loads act. The force in
+  the body now follows from the stiffness of the parts, and it changes with the load.
+- **The section** is a plane, or with `surface` a named surface between elements of the body, as a physical surface inside a volume
+  of a `.msh` file. The plane need not follow the mesh: the faces nearest to it are taken, and the choice does not change the
+  result. It must cut the body once, into two pieces. The force acts along the normal, so give the plane the direction of the bolt.
+- **What must hold the pieces.** While the section is open, each piece needs a tie, a constraint or a contact that is closed at the
+  start; else the case is refused by the name of the body. Give a head that should just touch a small `interference`: it does not
+  change the preload.
+- **Half a bolt**: on a model cut by a symmetry plane, `force` is that of the part in the model.
+- **The report** has `preloads`: per name the `preload` found after tightening (N), the `force` under the loads of the case (N), the
+  `shortening` of the body (m), and the number of `faces` and the `area` of the section (m^2). All other results are those under load.
+- **The `.vtu`** and the node count of the report have the nodes of each section twice, the copies behind all other nodes.
+- **Refused:** what `[contacts]` refuses, and a section that shares nodes with a tie, a nodal force, another section or a constraint
+  along the normal.
+
+Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, friction, creep and settling.
+
 ## Mass, centre of mass and inertia of element sets
 
 **`[mass_properties]`** (F-1068, [ADR 1028](adr/1028-f1068-registration-set-mass-properties-and-inertia-from.md)) asks for
