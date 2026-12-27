@@ -9,6 +9,7 @@
 //!   with the normal pointing out of the domain.
 
 pub mod adapt;
+pub mod box_tree;
 pub mod edit;
 pub mod fan;
 pub mod fan_cgrid;
@@ -34,6 +35,7 @@ pub mod radial_impeller;
 pub mod rear_duct;
 pub mod remesh;
 pub mod rotor_head;
+pub mod shape_report;
 pub mod sliding;
 pub mod sliding_overlap;
 pub mod sliding_periodic;
