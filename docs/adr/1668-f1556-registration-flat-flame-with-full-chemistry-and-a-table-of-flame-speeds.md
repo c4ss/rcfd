@@ -162,3 +162,8 @@ For the lead: the next step is a check of the solver away from ratio 1, register
 Agreement at 1.43 would point to the mechanism for 1.2 as well; disagreement would point to our transport. The page states no uncertainty for the computed values, so the limit needs a source first.
 
 Size, actual: partial; 1; 0; 1; about 600000 (not measured).
+
+## Addendum 3 (2026-12-27): how far the cause is known
+
+Correction to addendum 2, which calls the mechanism as the cause at 0.8 and 0.9 "well supported". It is **a likely explanation and not shown**: no run here separates the reaction rates from the transport at these ratios.
+At 1.2 no cause is named. A separate proposal compares this code with speeds that others computed with the same mechanism. The results, the limits and the state `partial` stay as they are.
