@@ -4840,7 +4840,19 @@ impl Simulation {
                         }
                     }
                 }
+                let held = s.continuity_held_from;
                 let i = s.iterate();
+                if let (None, Some(from)) = (held, s.continuity_held_from) {
+                    let tol = s.settings.linear.tol_rel;
+                    self.landing_warnings.push(serde_json::json!({
+                        "kind": "continuity_held", "iteration": from, "tolerance": tol,
+                        "message": format!(
+                            "the coupled linear solve met solver.pressure_rel_tol = {tol:e} by the momentum equations alone and left a growing \
+                             part of the mass balance unsolved, as it can on a mesh one cell deep: from iteration {from} it has to meet the \
+                             tolerance in the mass balance too. A smaller solver.pressure_rel_tol, for example 1e-10, avoids this"
+                        ),
+                    }));
+                }
                 if self.steady_diverged.is_none() {
                     // ADR 0077 amendment 1: recorded here, the run-control driver ends the run
                     self.steady_diverged = self

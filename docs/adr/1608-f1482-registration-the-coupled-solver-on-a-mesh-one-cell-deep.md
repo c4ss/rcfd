@@ -51,3 +51,21 @@ S and B3 run on ubuntu-24.04 and Windows, the others on ubuntu-24.04.
 ## Cost
 
 About 1.5 of 4 job hours, my own bound; the lead gave none.
+
+## Amendment 1 (2026-12-27, after the first run, before the run it describes)
+
+First run 52074440831: every row with a limit holds on both systems (numbers in the addendum). C1 1.3e-13; no existing test has a bad solve. Two things in it are not good enough, and one wish of the lead is added.
+
+**D1 acts later still.** B1 found one test, `b1_hydrostatic`, with 412 solves that made the mass balance worse and left between 0.1 % and 10 % of the "flow" missing: there the fluid is at rest and the flow is rounding. The limit of 10 % was not reached, but another case at rest could reach it, and would lose its bits. Two conditions are added, so the solver can only hold later than before: `U` is the largest speed **so far** in the run, not the present one; and `c1` must be above `1e-8` of the largest sum of the absolute terms in a continuity row, below which it is rounding and not an unsolved equation (1e-8 is about the square root of the machine precision).
+
+**D2 stops at rounding.** In S2 the held solver spent 70 000 GMRES iterations in 200 outer ones: once the flow had settled, `du` was rounding and the condition could not be met. The solve now also ends when `c1` is at most `1e-14 U A`, or when a further GMRES solve does not halve it.
+
+**The user is told.** At the iteration from which the solver holds, the run gives one `warning` with `kind = "continuity_held"`, the iteration, and the setting that makes it unnecessary, `solver.pressure_rel_tol`. A run that does not hold gives none, so no byte of it changes.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B4 | fluid at rest under a body force, in a closed box of 1 and of 8 rows, `nu` 1000 and 0.01: the solver never holds; bits against the code before | none; equal | the acceptance | as stated | exact | unchanged default output |
+| W1 | the case of S3 gives exactly one such warning, which names `solver.pressure_rel_tol`; the same case at 1e-10 gives none | exact | the lead's message | as stated | exact | code verification |
+| C3 | F with one moving side at `nu` 100, which does not blow up on the code before but stays 4e-3 away: what the new code does | reported | C2 of the first run | - | none (reported) | code verification |
+
+C1 and the rule of B1 (at most one bad solve in a row, here for the cases of B3 and B4) become assertions of the unit tests of `coupled.rs`. All rows run again, with the GMRES iterations of S1 and S2 reported. No limit is changed.
