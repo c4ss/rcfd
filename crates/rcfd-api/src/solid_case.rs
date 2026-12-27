@@ -2766,9 +2766,9 @@ pub fn run_solid_case_late(
 ) -> Result<CaseRun, Vec<Diagnostic>> {
     let mut out = Output {
         dir: Some(out_dir.to_path_buf()),
+        whole: false,
         before: Some(before),
         first: None,
-        whole: false,
     };
     let run = run_any(path.as_ref(), &mut out);
     out.open()?;

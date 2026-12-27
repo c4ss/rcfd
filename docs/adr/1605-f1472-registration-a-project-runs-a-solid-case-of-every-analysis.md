@@ -72,3 +72,11 @@ ADR 0438, 0785, 0840, 0873, 1028, 1288, 1370, 1416, 1559, 1581, read in the repo
 ## Open questions for the maintainer
 
 1. May M5 of `solid_case_recognition_f1102.rs` be edited as listed by the lead? Recommendation: yes, the acceptance cannot be met otherwise.
+
+## Amendment 1 (2026-12-27, before any run)
+
+Found while writing the code; no limit changes.
+
+- T1: four of the case files end with an error in the library too (seen in the runs of ADR 1581: `coriolis_whirl`, `tet10`, `tet10_flat`, `cantilever_tet10_amg`). For such a file the driver must end as failed with the library's words and write nothing. The two flow cases of `mode_wall_f1051` are not cases of the driver and are left out. The files without an analysis of their own in the repository, a reduction, a superelement and a nonlinear transient, are made by the test.
+- D2: a static or modal case whose `[mass_properties]` cannot be given (its report is refused) finished before, silently without the file. It now ends as failed with the words of `rcfd solid`. This is a change for such a case, and the acceptance asks for it: "every file the case names".
+- D5 and D6 hold for the files. The names of the plain path are refused by nothing, as before.

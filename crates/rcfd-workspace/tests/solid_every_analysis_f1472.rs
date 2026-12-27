@@ -144,8 +144,21 @@ fn t1_every_solid_case_file_as_the_library_runs_it() {
         let dir = top.join(&name);
         std::fs::create_dir_all(dir.join("own")).unwrap();
         let want = run_solid_case_any(&path, Some(&dir.join("own")));
-        let want = want.unwrap_or_else(|d| panic!("{name}: {d:?}"));
         let (code, fin) = end(launch(&dir, case_dir, &text), &dir);
+        let want = match want {
+            Ok(r) => r,
+            Err(d) => {
+                // a case that the library ends with an error ends as failed with the same words
+                let same = d
+                    .first()
+                    .is_some_and(|d| fin["reason"].as_str().unwrap().contains(&d.message));
+                println!("T1 {name}: the library ends with an error; exit {code}, {fin}, the same words {same}");
+                if code != 1 || !same || !files(&dir.join("output")).is_empty() {
+                    bad.push(format!("{name}: exit {code}, {fin}, the library: {d:?}"));
+                }
+                continue;
+            }
+        };
         let (a, b) = (files(&dir.join("own")), files(&dir.join("output")));
         let ok = code == 0 && fin["state"] == "finished" && a == b && !b.is_empty();
         let list: Vec<&String> = b.keys().collect();
