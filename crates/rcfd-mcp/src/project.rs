@@ -332,6 +332,8 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "name": {"type": "string", "description": "name in meshes/ (default the source's name; a file keeps its extension)"},
                         // ADR 0990 D8 (F-1024): recorded in the sidecar meshes/<name>.import.json; mesh.scale is not set from it
                         "length_unit": {"type": "string", "enum": ["m", "cm", "mm", "in", "unknown"], "description": "length unit of the mesh file's coordinates, recorded with the import warnings and the region inventory in meshes/<name>.import.json (default unknown); mesh.scale is not set from it"},
+                        // ADR 1691 (F-1606) D9
+                        "close_edges_below": {"type": "number", "description": "joins edges shorter than this (m) into one point"},
                         "reason": reason_schema()
                     }),
                     &["path"],
