@@ -319,7 +319,7 @@ Hosted run 52086329391, 4.8 job hours, about **20.6 of the 25 in all**. `K/U`, 4
 ### What this says about the default, and what not
 
 - Without backflow, on the finest mesh, the setting of the key does not move the result: 0.001 Pa in the static and 0.02 % in the total rise and the torque.
-- It does **not** show that the default is safe. The error of 2.65 Pa (ADR 1579, addendum 1) came in a passage with 11.7 % backflow and the 0.85 Pa of the wall jet in one with 13.9 %. `K/U` has none, so it cannot test that.
+- It does **not** show that the default is safe. The error of 2.65 Pa in addendum 1 of ADR 1579 came in a passage with 11.7 % backflow and the 0.85 Pa of the wall jet in one with 13.9 %. `K/U` has none, so it cannot test that.
 - Nor does it show that the key is free of side effects: see the wave above.
 - Whether the default should change stays the maintainer's question. Nothing is prepared.
 
@@ -329,7 +329,7 @@ Hosted run 52086329391, 4.8 job hours, about **20.6 of the 25 in all**. `K/U`, 4
 |---|---|---|
 | T1 | the place of the outlet matters | stands: 2.23 Pa |
 | T2 | the wall jet costs 3.5 Pa | **taken back, not known** |
-| T3 | the free-standing fan gives 21 Pa, up to 4 Pa lower | **taken back** (ADR 1579, addendum 2); no common flow found, not known |
+| T3 | the free-standing fan gives 21 Pa, up to 4 Pa lower | **taken back** by addendum 2 of ADR 1579; no common flow found, not known |
 | T4 | the start decides on the middle mesh | stands: 6.5 Pa |
 | T5 | the rise jumps from B to K | stands: 5.45 Pa |
 | T6 | `tvd_minmod` swings on B | stands |
