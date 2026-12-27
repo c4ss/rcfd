@@ -1983,7 +1983,7 @@ run of `sources.<n>.angular_velocity` bit for bit. The monitors `frame_angle_<n>
 motion at the end of each step. An `mrf` zone with a motion is refused (MO006: a frozen rotor), and so is a motion with
 `simple` or `simplec`. A solved motion turns one frame, needs `centrifugal = true`, laminar flow and a constant viscosity;
 on a sector mesh the torque is multiplied by the number of sectors. A run whose frame speed varies writes no restart file
-and refuses `restart.from`. An inflow or outflow that is steady in the laboratory must be written in the frame by the user.
+and refuses `restart.from`; `--continue-from` a transient file is an error that names the motion (F-1473, ADR 1606). An inflow or outflow that is steady in the laboratory must be written in the frame by the user.
 
 MRF validation errors (path `sources.<name>...`):
 
@@ -2422,6 +2422,11 @@ value, is a located error that names the kinds. Pressures of the new kinds are i
 | `radial_reference` `hub` or `area_average` | hub | radial_equilibrium_outlet |
 | `radial_frame_rate` [rad/s] | 0 | radial_equilibrium_outlet: in a `rotating_frame` case (with `centrifugal = true`, so `p` is the static pressure) set it to the frame's angular velocity about `swirl_axis`; the balance then uses the absolute swirl `w_theta + rate r` (ADR 0078 X1). The default balances the solved (relative) swirl, which is wrong in a rotating frame (47 % pressure error on the X1 check). |
 | `target_mass_flow` [kg/s, positive OUT], `pressure_update` `bernoulli`, `secant` or `guarded_secant`, `pressure_relax` [0.01, 1] | 0, bernoulli, 0.5 | target_mass_flow_outlet |
+
+Restart: steady and transient runs with any of these kinds write restart files and continue with the same bits (not with a dynamic mesh
+or a frame whose speed changes; `[mesh.sliding]` takes none of these kinds), and a transient run that
+starts from a steady file takes the outlet pressure of the four kinds that relax it; see [run control](run-control.md#checkpoints)
+(F-1455, [ADR 1601](adr/1601-f1455-registration-restart-files-for-runs-in-time-with-an-outlet-that-follows-the-flow.md)).
 
 Signs: `mass_flow_value` is positive into the domain, `target_mass_flow` positive out of the domain, and the `mass_flow` report
 positive out.
@@ -3599,11 +3604,26 @@ Located errors (path in the tree) when `multiphase.enabled = true`:
 * `physics.body_force`
 * `mesh.periodic_x/y`
 * non-default `physics.rho` / `physics.nu`
-* a boundary velocity other than `fixed` (no-slip: value 0) or `zero_gradient` (so no `symmetry`, `partial_slip`,
+* a boundary velocity other than `fixed` (no-slip: value 0), `zero_gradient` or `symmetry` (so no `partial_slip`,
   `marangoni`, `freestream`, `moving_wall`, `shear`)
-* a pressure other than `fixed` or `zero_gradient`
+* a pressure other than `fixed` or `zero_gradient`; `fixed` on a `symmetry` patch, which is closed
+* `multiphase.component_diagonal = "averaged"` with a `symmetry` patch: it slows the flow along the plane (ADR 0103)
 * a catalogue boundary kind
 * unset required keys
+
+Symmetry planes (F-1414, ADR 1538). `velocity = "symmetry"` stands for the mirror image of the flow and of the interface:
+
+* no fluid passes through the plane at any angle to the axes, unlike in the constant-density solvers, which close only planes
+  along the axes
+* the interface meets it at 90 degrees, and curvature and viscous stress beside it are those of the mirrored domain
+* gravity should lie in the plane; across it the patch acts as a frictionless wall
+
+On a thin wedge (a few degrees) with a large viscous time step (`nu dt` far above the square of the cell width) the solver can
+run away beside the planes (ADR 1529). Use a smaller `solver.dt` there.
+
+Beside a plane oblique to the axes, a start out of balance leaves a small lasting speed along the plane: water at rest under air
+kept 8e-5 m/s in a box 1 m high. Put `multiphase.reference_point` on the still surface, or use `pimple` with `solver.n_outer`
+of 2 or more (3e-9 m/s) and `alpha_u = alpha_p = 1`.
 
 Reports that assume one density (force, moment, y_plus, heat_flow, mass_flow, mass_weighted_average, vector_flux) are
 refused.

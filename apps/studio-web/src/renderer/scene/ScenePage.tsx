@@ -28,7 +28,7 @@ import { CurvePage } from './CurvePage.js';
 import { loadPart, partKey, type Part } from './load.js';
 import { spread } from './marks.js';
 import { ScenePicture, type Style } from './picture.js';
-import { ProbeValue, usePin } from './Probe.js';
+import { ProbeValue, RunMarks, usePin } from './Probe.js';
 import '../field/field.css';
 import './scene.css';
 
@@ -364,6 +364,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
           {toggle}
         </div>
       </div>
+      <RunMarks win={shown.win} states={project?.sceneWindows?.states} />
       <TakenBack stage={stage} send={send} />
       <ClockBar shown={shown.stage} stage={stage} project={project} hand={clock} />
       {coloured.length > 0 && (

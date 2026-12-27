@@ -58,6 +58,7 @@ pub mod set_feature;
 pub mod solid_run;
 pub mod templates;
 pub mod trash;
+pub mod value_state;
 pub mod view;
 pub mod windows;
 pub mod write;
@@ -194,6 +195,8 @@ pub struct Workspace {
     feed: Mutex<Option<feed::Feed>>,
     /// F-1422: what the windows show of a run, by snapshot.
     live: Mutex<windows::probes::Live>,
+    /// F-1456: what is known of a run's case and series.
+    known: Mutex<value_state::Known>,
     actor: Option<journal::Actor>,
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); `usize::MAX` = no limit.
     max_cells: usize,
@@ -218,6 +221,7 @@ impl Workspace {
             watcher: Mutex::new(None),
             feed: Mutex::new(None),
             live: Mutex::default(),
+            known: Mutex::default(),
             actor: None,
             max_cells: usize::MAX,
         })
@@ -290,7 +294,23 @@ impl Workspace {
 
     /// Run command or query `name` (one of [`COMMANDS`]) with the arguments of its MCP project tool, which the caller
     /// has checked against that tool's input schema; `None` if `name` is not one.
+    ///
+    /// An answer that carries a value of a run says what became of that run (`value_state`, F-1456, ADR 1595).
     pub fn call(&self, name: &str, args: &Value) -> Option<Result<Answer, RpcError>> {
+        Some(self.command(name, args)?.map(|a| self.said_answer(name, a)))
+    }
+
+    /// [`Workspace::call`] and [`Workspace::window_tool`] of the tools that only read, without `value_state`: what they
+    /// answered before F-1456, for the check that nothing else has changed.
+    #[doc(hidden)]
+    pub fn unmarked(&self, name: &str, args: &Value) -> Option<Result<Answer, RpcError>> {
+        match self.unmarked_window(name, args) {
+            Some(r) => Some(r.map(Answer::Value)),
+            None => self.command(name, args),
+        }
+    }
+
+    fn command(&self, name: &str, args: &Value) -> Option<Result<Answer, RpcError>> {
         let value = |r: Result<Value, RpcError>| r.map(Answer::Value);
         Some(match name {
             "project_info" => value(self.project_info()),
