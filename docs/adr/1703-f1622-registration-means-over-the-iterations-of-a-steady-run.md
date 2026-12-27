@@ -94,3 +94,7 @@ Done if V1 to V9 pass and the hashes of the present cases are unchanged. Partial
 ## Addendum 1 (2026-12-27): the state without results
 
 The code, the guide, the tests and the mutation patch are written; they compile. No check has been run. Before the registration was committed, a script outside the repository computed r of D3 for the series of V1, V2, V4 and V5; it agreed with the estimates (0.45 for the fourth series of V4, 0.051 for V5), and nothing was changed after it.
+
+## Addendum 2 (2026-12-27): a row in the feature registry
+
+Reading the tests that go through the case schema showed that `feature_registry_f1108` (its row A2) asks every top-level table to be a feature or to be listed as none. `[iteration_means]` is listed as none, with the reason "outputs", as `reports` and `output` are. No existing test changes. Still nothing has been run.
