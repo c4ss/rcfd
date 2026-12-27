@@ -192,6 +192,48 @@ pub fn cell_swept_sum(mesh: &Mesh, w: &[f64]) -> Vec<f64> {
     out
 }
 
+/// The volumes of the two pyramids that every face spans with the centre of its owner and of its neighbour (0 on a boundary
+/// face) when the points of `mesh` are at `points`; a centre is the mean of the face centres of the cell. A cell is sound while
+/// all of its pyramids are positive; those of a tetrahedron are a quarter of its volume each (F-1554, ADR 1662).
+pub fn face_pyramids(mesh: &Mesh, points: &[Vec3]) -> Vec<[f64; 2]> {
+    let faces: Vec<(Vec3, Vec3)> = (0..mesh.n_faces())
+        .map(|f| polygon_geometry(points, mesh.face_points(f)))
+        .collect();
+    let centres: Vec<Vec3> = (0..mesh.n_cells())
+        .map(|c| {
+            let of = mesh.cell_faces(c);
+            let sum = of.iter().fold(vec3::ZERO, |s, &f| vec3::add(s, faces[f].0));
+            vec3::scale(sum, 1.0 / of.len() as f64)
+        })
+        .collect();
+    faces
+        .iter()
+        .enumerate()
+        .map(|(f, (fc, s))| {
+            let owner = vec3::dot(*s, vec3::sub(*fc, centres[mesh.owner()[f]])) / 3.0;
+            let other = mesh.neighbour().get(f);
+            [
+                owner,
+                other.map_or(0.0, |&n| vec3::dot(*s, vec3::sub(centres[n], *fc)) / 3.0),
+            ]
+        })
+        .collect()
+}
+
+/// The cell with the smallest ratio of a pyramid of `now` to the same one of `first` ([`face_pyramids`]), and that ratio.
+pub fn worst_cell(mesh: &Mesh, first: &[[f64; 2]], now: &[[f64; 2]]) -> (usize, f64) {
+    let mut worst = (0, f64::INFINITY);
+    for (f, (a, b)) in first.iter().zip(now).enumerate() {
+        let cells = [Some(&mesh.owner()[f]), mesh.neighbour().get(f)];
+        for (k, c) in cells.into_iter().enumerate() {
+            if let Some(&c) = c.filter(|_| a[k] > 0.0 && b[k] / a[k] < worst.1) {
+                worst = (c, b[k] / a[k]);
+            }
+        }
+    }
+    worst
+}
+
 /// Smallest ratio `V_new / V_old` over the cells.
 pub fn min_volume_ratio(old: &Mesh, new: &Mesh) -> f64 {
     old.cell_volumes()

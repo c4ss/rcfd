@@ -10,7 +10,7 @@ Size (agent): partial; 0; 0; 1; 200000
 
 > Read the whole step and list where the time can go. Say what is serial and why, and what is computed again each step though it need not be. Results stay bit for bit the same for every thread count and against today's (baseline hashes never change). Use the pattern the pressure-based solvers already have, with the same serial limit for small meshes. Judge honestly which part of the step can gain at 4 threads and at about 100,000 cells. Checks: equal bits for 1, 2 and 4 threads with and without motion, plus a timing in the project's own timing form (F-1128 to F-1134, ADRs 1096 to 1100). Timing on hosted machines is noisy, so register a limit that this protocol can judge. Planted fault.
 
-The complaint: 4658 tetrahedra, `deformation = "smoothing"`, 28 ms a step (6 microseconds a cell), 1.0 core with 4 threads given.
+The complaint, in general words: a compressible run on a small mesh of tetrahedra with `deformation = "smoothing"` is slow and keeps one core busy with 4 threads given.
 
 ## The step, as read
 
@@ -31,7 +31,7 @@ The complaint: 4658 tetrahedra, `deformation = "smoothing"`, 28 ms a step (6 mic
 | changes, mass, shadow fields, monitors | `advance_moving`, `refresh` | serial | - | 10 |
 | reports and writing | the case's own | serial | - | not counted |
 
-So two things hold for the complaint. The compressible solver has no parallel loop at all, since F-1185 took up the pressure-based path only. And at 4658 cells every loop of the project, the pressure-based ones included, stays on one thread by its limit (32 768 entries, 99 000 faces): **with the same limits that mesh and the one of 14 712 cells will still use one core**, and gain by less work alone.
+So two things hold for the complaint. The compressible solver has no parallel loop at all, since F-1185 took up the pressure-based path only. And at a few thousand cells every loop of the project, the pressure-based ones included, stays on one thread by its limit (32 768 entries, 99 000 faces): **with the same limits a mesh of some thousand to some ten thousand cells will still use one core**, and gain by less work alone.
 
 ## Design
 

@@ -241,6 +241,34 @@ solver's own moment at fixed angles, to `2e-6`. Below the stiffness `dM/dtheta` 
 it returns. This checks the coupling, not the moment, which on the finest of the three meshes is still several percent from converged. The run writes this history and its outcomes itself, `motions/<name>.csv` and
 `motions/summary.json` (F-1298, ADR 1363), for a solved motion; a flap that comes to rest gets no outcome.
 
+## Several walls, each with its own motion (F-1554, ADR 1662)
+
+`[dynamic_mesh.wall_motions.<name>]` gives some patches a prescribed motion of their own. The smoothing stretches the one mesh between
+all of them, with PISO/PIMPLE and with the compressible solver, on any mesh, tetrahedra from a file included:
+
+```toml
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+
+[dynamic_mesh.wall_motions.left]
+patches = ["sphere_a"]
+displacement_expression_x = "0.1 [m/s] * t"
+
+[dynamic_mesh.wall_motions.right]
+patches = ["sphere_b"]
+rotation_angle_expression = "2 [1/s] * t"
+rotation_origin = [1.0, 0.0, 0.0]
+rotation_axis = [0.0, 0.0, 1.0]
+```
+
+One motion may be written in either form. The run records `worst_cell_ratio`, the smallest share of its first size that a cell has left,
+and `worst_cell`, its number. The size of a cell is that of its smallest pyramid over a face, so a cell turns over at 0. At 0.01 the run
+ends with a message that names step, time, cell, place and the nearest moving wall, and keeps the mesh of the step before. An even squeeze
+of a gap may thus go to a hundredth. The measure says that the cells are sound, not that the mesh is fine enough for the flow.
+
+Not covered: a solved motion or a body beside such walls, layering, remeshing, `[mesh.sliding]`, a gap that closes.
+
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 
 `rcfd_fv::pimple::closure` lets a turbulence model travel with the solver through a sliding step: `SlidingClosure::install`
