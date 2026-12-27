@@ -236,6 +236,7 @@ option is listed under its command.
 - `rcfd sample`
 - `rcfd schema`
 - `rcfd serve`
+- `rcfd shape`
 - `rcfd site check`
 - `rcfd site list`
 - `rcfd solid`
@@ -308,6 +309,7 @@ The commands with options:
 - `rcfd sample`
 - `rcfd schema`
 - `rcfd serve`
+- `rcfd shape`
 - `rcfd site check`
 - `rcfd site list`
 - `rcfd solid`
