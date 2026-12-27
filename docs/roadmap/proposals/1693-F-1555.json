@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1693",
+  "item": "F-1555",
+  "base": "53439a7793507efa34a5220e4b5caec6e4687704",
+  "status": "partial",
+  "note": "ADR 1693, 2026-12-27, partial: a gas of several species in the variable-density solver, compressible mode, transient, on a fixed mesh in a closed vessel. The gas constant, heat capacity and enthalpy come from the species polynomials of rcfd-reactor, and the energy equation carries the enthalpy that diffuses with the species.",
+  "gap": "Inlets and outlets with a composition, steady runs, and a viscosity and conductivity of the mixture (second pull request, checks G13 to G18).",
+  "follow_ups": [
+    {
+      "key": "species-low-mach",
+      "title": "A gas of several species in the low-Mach mode of the variable-density solver",
+      "deps": [
+        "F-1555"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. fluid.mode = low_mach takes species. The closed box of two gases at two temperatures ends at the temperature and pressure of the closed form to 1e-6 relative; the mass of each species is kept to 1e-10 relative and the energy to 1e-8. Gases of one temperature, equal molar mass and different polynomials keep that temperature to 1e-9 relative while they mix. A low_mach case without species keeps every bit. A planted fault is caught.",
+      "phase": 5
+    }
+  ]
+}
