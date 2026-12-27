@@ -269,6 +269,9 @@ pub struct IterationInfo {
     pub res_u: f64,
     /// Normalised initial pressure-equation residual.
     pub res_p: f64,
+    /// A momentum solve began with an infinite residual, the numbers being too large for its norm, and left the state as it was
+    /// (F-1489, ADR 1618).
+    pub overflow: bool,
 }
 
 /// `a.max(b)` that keeps NaN (`f64::max` drops it, so a NaN state read as 0 in the reported maxima; ADR 0081 part N).
@@ -1037,6 +1040,7 @@ impl SimpleSolver {
         let mut h1 = vec![0.0; n];
         let mut n_active = 0.0;
         let mut res_u: f64 = 0.0;
+        let mut overflow = false;
         let mut parts_now: Vec<ResidualParts> = Vec::new();
         let mut scaled_parts: Vec<ResidualParts> = Vec::new();
         let mut balancing: f64 = 0.0;
@@ -1248,7 +1252,7 @@ impl SimpleSolver {
             res_u = nan_max(res_u, r_k);
             let mut x = cells;
             let a = if sys.a.is_symmetric() {
-                sys.solve(&mut x, &s.momentum_solver);
+                overflow |= sys.solve(&mut x, &s.momentum_solver).initial_residual.is_infinite();
                 &sys.a
             } else {
                 // F-1376 (ADR 1467 D4): one CSR and ILU(0) for the components whose matrices have the same bits
@@ -1261,7 +1265,8 @@ impl SimpleSolver {
                         factored.insert((sys.a, csr, ilu))
                     }
                 };
-                bicgstab(csr, &sys.b, &mut x, ilu, &s.momentum_solver);
+                let stats = bicgstab(csr, &sys.b, &mut x, ilu, &s.momentum_solver);
+                overflow |= stats.initial_residual.is_infinite();
                 &factored.as_ref().expect("kept above").0
             };
             if s.h_from_solution && self.driver.is_none() {
@@ -1711,6 +1716,7 @@ impl SimpleSolver {
             p_iters,
             res_u,
             res_p,
+            overflow,
         };
         if self.record_parts {
             self.parts_history.push(parts_now);
@@ -1923,6 +1929,7 @@ impl SimpleSolver {
             p_iters: 0,
             res_u: f64::INFINITY,
             res_p: f64::INFINITY,
+            overflow: false,
         };
         for _ in 0..c.max_iter {
             last = self.iterate();
@@ -1951,6 +1958,7 @@ impl SimpleSolver {
             p_iters: 0,
             res_u: f64::INFINITY,
             res_p: f64::INFINITY,
+            overflow: false,
         };
         for _ in 0..max_iter {
             last = self.iterate();
@@ -1988,7 +1996,7 @@ pub struct SteadyDivergence {
     pub iteration: usize,
     /// `non_finite`, `continuity_growth`, `velocity_runaway` or `pressure_runaway`.
     pub kind: &'static str,
-    /// `res_u`, `res_p`, `continuity`, `velocity`, `pressure` or `flux`.
+    /// `res_u`, `res_p`, `continuity`, `velocity`, `pressure`, `flux` or `linear residual`.
     pub quantity: &'static str,
     /// Cell holding the offending value (owner cell of a face), if any.
     pub cell: Option<usize>,
@@ -2048,7 +2056,8 @@ impl SteadyDivergence {
 /// the second iteration on, with `runaway` set: K2 the continuity exceeds [`STEADY_GROWTH_FACTOR`] times the larger of its smallest
 /// value over the last [`STEADY_GROWTH_WINDOW`] iterations and [`STEADY_GROWTH_FLOOR`] `U_ref`; K3 the largest cell speed exceeds
 /// [`STEADY_SPEED_FACTOR`] `U_ref`; K4 the pressure range exceeds [`STEADY_PRESSURE_FACTOR`] `P_ref`. A zero reference switches its
-/// criteria off.
+/// criteria off. Also with `runaway` set, from the first iteration: a momentum solve whose residual was infinite
+/// ([`IterationInfo::overflow`]).
 #[derive(Debug, Clone)]
 pub struct SteadyGuard {
     /// K2 to K4 active.
@@ -2200,6 +2209,10 @@ impl SteadyGuard {
                 }
             }
             Some(_) => {}
+        }
+        // last, so that a run that trips on its state keeps that record (F-1489, ADR 1618)
+        if self.runaway && info.overflow {
+            return trip("non_finite", "linear residual", None, f64::INFINITY, f64::NAN);
         }
         self.recent.push_back(cont);
         if self.recent.len() > STEADY_GROWTH_WINDOW {

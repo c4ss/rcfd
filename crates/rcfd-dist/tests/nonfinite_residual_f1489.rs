@@ -1,4 +1,4 @@
-//! F-1489 (ADR 1618), L1, L3 and L4 for the distributed solvers: an infinite residual is not converged.
+//! F-1489 (ADR 1618), L1 to L4 for the distributed solvers: an infinite residual is not converged and leaves the state untouched.
 
 mod common;
 
@@ -26,6 +26,12 @@ fn l1_an_infinite_residual_is_not_converged() {
                     out.stats.iter().all(|s| s.converged == converges),
                     "{method:?}, {ranks} ranks, {value:e}"
                 );
+                if value == 1e200 {
+                    assert!(
+                        out.stats.iter().all(|s| s.iterations == 0) && out.x == x0,
+                        "{method:?}, {ranks} ranks"
+                    );
+                }
             }
         }
     }

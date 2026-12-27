@@ -3820,6 +3820,10 @@ pressure or face flux (always, also with `off`). With `on`, from the second iter
 * the largest cell speed exceeding 1e6 `U_ref`, or
 * the pressure range exceeding 1e12 `P_ref`.
 
+With `on` it also ends a run, from the first iteration, whose velocities are so large (about 1e77 m/s) that the residual of a momentum
+solve is infinite: the solve is then skipped and the flow would stand still as if it had settled (kind `non_finite`, quantity
+`linear residual`, F-1489).
+
 `U_ref` is the largest cell or boundary-face speed after the first iteration, and
 `P_ref = max(U_ref^2, pressure range after the first iteration)`. A zero reference switches its criteria off.
 

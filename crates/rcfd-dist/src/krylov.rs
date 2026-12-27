@@ -39,12 +39,12 @@ pub fn cg(
     residual(op, b, x, &mut r)?;
     let res0 = gnorm2(comm, &r)?;
     let mut res = res0;
-    if c.met(res, res0) {
+    if c.met(res, res0) || res.is_infinite() {
         return Ok(SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         });
     }
     m.apply(&r, &mut z);
@@ -98,12 +98,12 @@ pub fn bicgstab(
     residual(op, b, x, &mut r)?;
     let res0 = gnorm2(comm, &r)?;
     let mut res = res0;
-    if c.met(res, res0) {
+    if c.met(res, res0) || res.is_infinite() {
         return Ok(SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         });
     }
     let r0 = r.clone();

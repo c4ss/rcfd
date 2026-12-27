@@ -1,5 +1,5 @@
-//! F-1489 (ADR 1618), L1 to L4: a linear solve whose residual is infinite or not a number is not converged, and the Krylov solvers
-//! do not hand back the old state as a finite one. A large finite system still converges.
+//! F-1489 (ADR 1618), L1 to L4: a linear solve whose residual is infinite or not a number is not converged. From an infinite one
+//! the solvers return at once with the state untouched. A large finite system still converges.
 
 use rcfd_linalg::{bicgstab, cg, gmres, Amg, AmgSettings, CsrMatrix, Jacobi, SolveControl, SolveStats};
 
@@ -53,11 +53,8 @@ fn l1_l2_an_infinite_residual_is_not_converged() {
             "{name}: the case is not what it should be"
         );
         assert!(!stats.converged, "{name}: {stats:?}");
-        // the cycles of `Amg::solve` use no norm and may well keep a finite state
-        assert!(
-            name == "amg" || x.iter().any(|v| !v.is_finite()),
-            "{name}: the old state"
-        );
+        assert_eq!(stats.iterations, 0, "{name}");
+        assert!(x.iter().all(|v| v.to_bits() == 0), "{name}: the state has changed");
     }
 }
 

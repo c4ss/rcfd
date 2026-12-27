@@ -640,7 +640,7 @@ impl Amg {
         let res0 = norm2(&r);
         let mut res = res0;
         let mut it = 0;
-        while it < ctl.max_iter && !ctl.met(res, res0) && !res.is_nan() {
+        while it < ctl.max_iter && res0.is_finite() && !ctl.met(res, res0) && !res.is_nan() {
             self.vcycle(b, x);
             a.residual(b, x, &mut r);
             res = norm2(&r);

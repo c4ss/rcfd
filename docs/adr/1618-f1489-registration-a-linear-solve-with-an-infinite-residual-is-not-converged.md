@@ -63,3 +63,38 @@ The rows L1 to L4 and R1, both mutations and the existing tests of divergence ru
 There are two mutation patches with the same change, one beside the tests of `rcfd-linalg` (L1) and one beside that of `rcfd-fv` (R1). The second shows that R1 fails on the code before.
 
 The branch stands on that of F-1482 (pull request 1465), since the correction of C3 edits text that is not on main yet.
+
+## Amendment 2 (2026-12-27, after the first run): an infinite residual returns at once, and the guard acts on the mark
+
+First run 52096840514 (ubuntu-24.04, commit `ea7df699d`). **The change as registered misses B1:**
+
+| Id | Measured | Met |
+|---|---|---|
+| L1, L3, L4 | no solver reports convergence at 1e200 or for a residual that is not a number; all converge at 1e100 | yes |
+| L2 | `cg`, `bicgstab`, `gmres` return a state that is not a number, after all 200 iterations | yes, as registered |
+| R1 | the guard trips with `non_finite` at iteration 1; on the code before it does not trip | yes |
+| Mutations | all three caught (L1, R1, W2 of F-1482) | yes |
+| **B1** | `a6_off_lets_the_finite_runaway_run_to_its_cap` (`crates/rcfd-api/tests/w35b_steady_guard.rs`, line 213): with the guard off the run has to reach its 3000 iterations as `not_converged`. **It ends as `diverged` at iteration 48, the velocity is not a number** | **no** |
+| B1 | `f624_b_g1_g2_supernodal_bits` (`crates/rcfd-linalg/tests/sa_supernodal_f624_bits.rs`) fails | not from this change, see below |
+
+**The change of design.** The registered way let the Krylov loops iterate on an infinite residual until the state was no number. That is the cause of the miss: with the guard off a finite run, however large, is to go to its cap (ADR 0077). Now:
+
+- **The solvers.** If the initial residual is infinite, `cg`, `bicgstab`, `gmres` and `Amg::solve` return at once, with the state untouched and 0 iterations, and not converged. The state is then that of the code before in every bit; only the mark differs. The two distributed solvers do the same. The device solvers do this already with the change of the verdict.
+- **A residual that is not a number stays as it is today:** the Krylov loops run to their cap and the state is no number. To return at once there too would leave a finite state standing where a run ends as diverged today, which is the fault this item removes. This differs from the lead's proposal, which names every residual that is not finite.
+- **The mark reaches the guard.** `IterationInfo` gets a field `overflow`: a momentum solve of `SimpleSolver`, or the solve of `CoupledSolver`, began with an infinite residual. With the runaway checks on, the guard trips on it with the kind `non_finite` and the quantity `linear residual`. It looks at this last, so a run that trips today trips with the same record. With `off` it does not look at it.
+
+**The rows that change,** all others stay:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L2 | L1 for all six solvers: the state and the iterations returned | the state of before in every bit; 0 iterations | the acceptance (bit identity) | as stated | exact | code verification |
+| R1 | one iteration from a uniform velocity of 1e90 m/s, `CoupledSolver` and `SimpleSolver`, the guard on | trips with `non_finite` | the acceptance | as stated | exact | code verification |
+| R2 | the same with the runaway checks off | no trip, the state finite | ADR 0077, test A6 | as stated | exact | code verification |
+
+R2 for `SimpleSolver` is reported, not asserted: its pressure step may leave a state of its own.
+
+**The test of F-624** compares bits recorded on Windows. It is in the list of tests that hold on Windows only (`docs/investigations/f1311-linux-gate/skip-list.tsv`, row `sa_supernodal_f624_bits`; class "recorded hash differs" in ADR 1143), and its direct factorisation uses none of the changed functions. The second run shows it: the test runs there on the code of `c9aa5a998` too, and has to print the same numbers as on the new code.
+
+**Not covered, in addition.** The solve of the pressure in `SimpleSolver` and the transient solvers do not pass the mark on. The momentum residual overflows long before that of the pressure, near 1e77 m/s against 1e154.
+
+**The mutations** follow the design. Beside the tests of `rcfd-linalg` the old expression comes back into `SolveControl::met`, and L1 has to fail. Beside that of `rcfd-fv` the guard ignores the mark, and R1 has to fail; for the state that is the code before.

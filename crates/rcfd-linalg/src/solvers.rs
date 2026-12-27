@@ -62,7 +62,8 @@ pub struct SolveControl {
 
 impl SolveControl {
     /// Whether the residual norm `res` meets a tolerance, `res0` being the initial one. An infinite residual meets none, nor does one
-    /// that is not a number, and an infinite `res0` is no measure (F-1489, ADR 1618).
+    /// that is not a number, and an infinite `res0` is no measure (F-1489, ADR 1618). The solvers return at once from an infinite
+    /// initial residual, with the state untouched and not converged.
     pub fn met(&self, res: f64, res0: f64) -> bool {
         res.is_finite() && (res <= self.tol_abs || (res0.is_finite() && res <= self.tol_rel * res0))
     }
@@ -119,12 +120,12 @@ pub fn cg<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditi
     residual(a, b, x, &mut r);
     let res0 = norm2(&r);
     let mut res = res0;
-    if c.met(res, res0) {
+    if c.met(res, res0) || res.is_infinite() {
         return SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         };
     }
     m.apply(&r, &mut z);
@@ -176,12 +177,12 @@ pub fn bicgstab<A: LinearOperator>(
     residual(a, b, x, &mut r);
     let res0 = norm2(&r);
     let mut res = res0;
-    if c.met(res, res0) {
+    if c.met(res, res0) || res.is_infinite() {
         return SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         };
     }
     let r0 = r.clone();
@@ -260,12 +261,12 @@ pub fn gmres<A: LinearOperator>(
     residual(a, b, x, &mut r);
     let res0 = norm2(&r);
     let mut res = res0;
-    if c.met(res, res0) {
+    if c.met(res, res0) || res.is_infinite() {
         return SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         };
     }
     let mut it = 0;
