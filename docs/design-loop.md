@@ -349,6 +349,8 @@ the server process. Their arguments, the study folder and the store are the same
   it submitted) and `runs_adopted`. A continued run whose start file lacks a state between iterations that its case reads (a file
   of an rcfd from before F-1317, or scalars) has the names in `start_lacks`, and its condition says it in its message; the
   `solver_version` that identifies a run does not tell such runs apart, so an adopted one says it too (ADR 1395).
+* Every answer with values of runs, also of the tools that only read, names in `value_runs` the run behind each evaluation and what became of it
+  ([ADR 1610](adr/1610-f1479-registration-evaluations-and-pages-say-what-became-of-their-runs.md)). The project keeps these links in `.rcfd/evaluation_runs.jsonl`; without its line an evaluation is `not_known`.
 
 Chained conditions and step caps ([ADR 0200](adr/0200-f287-registration-runner-runs-that-continue-from-a-previous-run-with-a-step-cap.md)):
 

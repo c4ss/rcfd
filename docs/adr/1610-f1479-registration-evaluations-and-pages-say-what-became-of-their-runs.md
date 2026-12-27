@@ -94,3 +94,14 @@ Done when E1 to E9 are met and both faults are caught, once the golden is approv
 
 Whether a value is right. Studies that ran before this change, and those of the command line (`rcfd study`), have no links. A study folder that is moved loses them.
 The ledger's exported table and the files of a study do not have the state.
+
+## Amendment 1 (2026-12-27, with the code written and before any run)
+
+1. **E1.** `design_run_study` and `design_list_study` give the values of the best record alone, and a study without a usable candidate has none. So
+   their answers have rows only for the states that a usable evaluation can have; the other tools are checked on all six. An answer without any evaluation
+   gets neither member.
+2. **E1, the state `running`.** An evaluation is stored when its run has ended, so a stored one is `running` only when the status of its run says so. The test
+   writes that status. The page is checked on a run that really computes.
+3. **E1 for a map** covers four states (`own_rule_met`, `own_rule_not_met`, `stopped_early`, `ran_away`): the way from a run to its state is the same code as for a study.
+4. **E5 for a map** compares the points with `map.json`, because the service without the project would compute the map anew.
+5. **The record on the page** is the JSON of the record in the folded provenance; a panel of more than 5 runs has the state alone there.
