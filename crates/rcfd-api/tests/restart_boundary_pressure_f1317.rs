@@ -188,7 +188,6 @@ const KE_IN: &str = "turbulence_spec = \"values\"\nk_value = 0.01\nepsilon_value
 const SST_IN: &str = "turbulence_spec = \"values\"\nk_value = 0.01\nomega_value = 10.0";
 
 #[test]
-#[ignore = "known miss, ADR 1553 N1: the first sweep of the non-equilibrium wall function reads the boundary pressure of the initial field"]
 fn n1_the_non_equilibrium_wall_function_known_miss() {
     let nu = "nu = 1e-4";
     let vent = channel(&format!("{V_IN}\n{KE_IN}"), VENT, nu, &simplec(), KE);
@@ -198,7 +197,6 @@ fn n1_the_non_equilibrium_wall_function_known_miss() {
 }
 
 #[test]
-#[ignore = "known miss, ADR 1553 N2: the first sweep reads the outlet velocity of the initial field"]
 fn n2_an_outflow_with_a_viscosity_from_the_strain_rate_known_miss() {
     let out = "bc_kind = \"outflow\"";
     let sst = channel(&format!("{V_IN}\n{SST_IN}"), out, "nu = 1e-3", &simplec(), SST);

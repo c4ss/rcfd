@@ -75,3 +75,11 @@ On the base, a value typed and then saved with a press of 100 ms on Save, with a
 Correction: the helper `settled` stands in lines 75 to 89 of `workspace.spec.ts`, not 79 to 94.
 
 Existing tests, goldens and mutation patches edited: none. New F ids: none.
+
+## Addendum 2 (2026-12-27): Follow live, a text that holds
+
+The checks of pull request 1453 passed on both systems (Ubuntu 1172, Windows 1166 passed, none failed), and its mutations job caught the mutation: C1, C3 and C5 are met, and the repair is **done**.
+
+A second text for `workspace.spec.ts:450` waits, while the run goes on, for the line and the field to show the same snapshot, drawn or not, and after the run's end for the last snapshot to be drawn. Run 52025627508, Ubuntu: 20 of 20 on the free machine and 20 of 20 with four busy loops, where the present text fails 15 of 15. The last snapshot was drawn 0.3 to 1.1 s after the cancel on the free machine and 0.6 to 3.9 s on the loaded one, so the field does not stay wrong. In the text now proposed the helper stands after line 448, not where it stood in these runs, since `ci.yml` names the skipped test by its line 389.
+
+Not kept: a live run's picture is no longer required to be reported as drawn before the run ends.

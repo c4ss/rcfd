@@ -613,6 +613,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
             .into_iter()
             .map(turning_sponge_rule),
     );
+    mt.extend(crate::bc_cat::strong_vents(case).into_iter().map(strong_vent_rule));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -703,6 +704,25 @@ fn turning_sponge_rule(patch: String) -> RuleDiagnostic {
              whether it stays stable, was not measured (ADR 0344); set {path} = \"plain\", which has no direction"
         ),
         fix: Some(json!({"path": path, "value": "plain"})),
+    }
+}
+
+/// SV318 (F-1477, ADR 1609), emitted by code from the case alone: a vent of high loss under steady `simplec`. No fix: the step
+/// depends on the flow.
+fn strong_vent_rule((patch, k, limit): (String, f64, f64)) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV318".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: format!("boundaries.{patch}.loss_coefficient"),
+        message: format!(
+            "the vent '{patch}' has a loss coefficient K = {k}, and with algorithm = \"simplec\" a vent above K = {limit:.3} \
+             (3 / alpha_u) can drive neighbouring rows of cells apart until the run is not finite, also with \
+             solver.simplec_boundary_compensation = true (ADR 1609). Set solver.pseudo_mode = \"physical\" with solver.pseudo_dt \
+             of at most {:.2} h / U, with the cell length h along the flow and the speed U at the vent",
+            3.0 / (k - limit)
+        ),
+        fix: None,
     }
 }
 
