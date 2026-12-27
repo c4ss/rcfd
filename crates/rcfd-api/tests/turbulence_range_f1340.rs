@@ -160,16 +160,16 @@ fn said(place: &str, text: &str) {
 fn r1_a_runaway_of_omega_is_one_warning_and_part_of_the_reason() {
     let (out, events, s) = drive(sim(&annulus("linear_upwind", 30, "")));
     println!("R1 {} after {}: {}", out.state, out.iterations, out.reason);
-    // the state and the exit code are those of a run that reached its end time
-    assert_eq!((out.state, out.exit_code, out.iterations), ("finished", exit::OK, 30));
+    // the run ends at that step (ADR 1534, amendment 3), and its reason says it, so there is no warning beside it
+    assert_eq!(
+        (out.state, out.exit_code, out.iterations),
+        ("diverged", exit::DIVERGED, 23)
+    );
     said("reason", &out.reason);
-    let w = warned(&events);
-    assert_eq!(w.len(), 1);
-    assert_eq!((&w[0]["event"], &w[0]["step"]), (&json!("warning"), &json!(23)));
-    said("warning", w[0]["message"].as_str().unwrap());
+    assert!(warned(&events).is_empty());
     let fin = events.last().unwrap();
     assert_eq!(fin["reason"], json!(out.reason));
-    assert_eq!(fin["turbulence_runaway"]["cell"], w[0]["cell"]);
+    assert_eq!(fin["turbulence_runaway"]["cell"], fin["divergence"]["cell"]);
     said("report page", &s.html_report().replace("&quot;", "\""));
     said(
         "status",
@@ -259,6 +259,7 @@ fn r3_a_value_that_is_not_finite_is_outside_and_the_limit_is_the_largest_so_far(
 fn r4_a_run_that_ends_with_its_own_message_keeps_it() {
     // from step 26 on the rotor turns faster and faster, and the Courant guard ends the run (Euler, which such a motion needs)
     let text = annulus("linear_upwind", 40, "divergence_courant_limit = 20.0\n")
+        .replace("[turbulence]\n", "[turbulence]\nstop_on_runaway = false\n")
         .replace("\"bdf2\"", "\"euler\"")
         .replace(
             "angular_velocity = 2.0\n",
@@ -286,22 +287,17 @@ fn r5_the_service_says_it_once() {
     let s = call("session.create", json!({ "toml": toml }))["session"].clone();
     call("run.start", json!({ "session": s }));
     let r = call("run.wait", json!({"session": s, "timeout_ms": 600_000}));
-    assert_eq!(r["state"], "finished", "{r}");
-    said(
-        "run_status",
-        r["simulation"]["turbulence_runaway"]["message"].as_str().unwrap(),
-    );
-    let log = call("log.tail", json!({"session": s, "lines": 2000})).to_string();
-    assert_eq!(log.matches("omega has run away").count(), 1, "{log}");
+    assert_eq!((&r["state"], &r["diverged"]), (&json!("failed"), &json!(true)), "{r}");
+    said("run_status", r["error"].as_str().unwrap());
     let polled = call("events.poll", json!({"after": 0, "session": s, "limit": 5000}));
     let events = polled["events"].as_array().unwrap();
-    let w: Vec<_> = events
-        .iter()
-        .filter(|e| e["data"]["kind"] == "turbulence_range")
-        .collect();
+    let w: Vec<_> = events.iter().filter(|e| e["kind"] == "error").collect();
     assert_eq!(w.len(), 1, "{polled}");
-    assert_eq!(w[0]["kind"], "warning");
     said("event", w[0]["data"]["message"].as_str().unwrap());
+    assert!(
+        events.iter().all(|e| e["data"]["kind"] != "turbulence_range"),
+        "said twice: {polled}"
+    );
 }
 
 #[test]
@@ -311,16 +307,12 @@ fn r6_a_steady_channel_can_run_away_too() {
     println!("R6 {} after {}: {}", out.state, out.iterations, out.reason);
     assert_eq!(
         (out.state, out.exit_code, out.iterations),
-        ("not_converged", exit::NOT_CONVERGED, 5)
+        ("diverged", exit::DIVERGED, 3)
     );
-    let w = warned(&events);
-    assert_eq!(w.len(), 1);
-    assert_eq!((&w[0]["quantity"], &w[0]["step"]), (&json!("omega"), &json!(3)));
-    assert!(
-        out.reason.ends_with(w[0]["message"].as_str().unwrap()),
-        "{}",
-        out.reason
-    );
+    assert!(warned(&events).is_empty());
+    let r = &events.last().unwrap()["turbulence_runaway"];
+    assert_eq!((&r["quantity"], &r["step"]), (&json!("omega"), &json!(3)));
+    assert_eq!(json!(out.reason), r["message"]);
 }
 
 #[test]

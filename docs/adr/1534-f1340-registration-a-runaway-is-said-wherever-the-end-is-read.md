@@ -152,3 +152,142 @@ Why (a): the limit is 1000 times what the case explains, and the largest value i
 > Gap: A run that ran away still ends with exit code 0 (state finished; 5 for a steady run at its cap) and ok = true unless turbulence.stop_on_runaway is set; its record says it, the code does not, and studies and design searches still use its numbers. Low values have no limit. A run restarted by hand from the file of a run that ran away says nothing. linear_upwind for the turbulence has no limiter of its own; its accuracy against tvd_van_leer on the finest mesh of row A is not known.
 
 > No follow-ups.
+
+## Amendment 3 (2026-12-26): the answer to open question 1, before any code of it
+
+The maintainer said yes on 2026-12-26: (a), `turbulence.stop_on_runaway = true` is the default. Branch `f1340-stop-by-default` from main ec01c02fa. D2 above no longer holds; the rest does.
+
+Size (agent): done; 0; 0; 1; 300000
+
+**D5, the default.** The key is `true` when it is not written, for every model with transport equations. The run ends at the first iteration or step outside the range, with state `diverged`, exit code 6, `ok: false` and the sentence as its reason; its results up to there are written as those of any diverged run. A project run is `failed`, a study point `failed` with 6, a map point `diverged`, a candidate of a design study rejected, and a chain stops at that stage. **To switch it off: `stop_on_runaway = false` under `[turbulence]`, or `--set turbulence.stop_on_runaway=false`**; the run then goes on and says so, as before this amendment.
+
+**D6, hash and text.** The key stays out of the hash and of the written text at its default, which is now `true`. So a case without the key keeps its hash and its text. A case that says `false` now has it in both; one that says `true` no longer has. No case in the repository says either, outside the tests.
+
+**D7, the tests that change by the answer.** `r1`, `r5` and `r6` of `turbulence_range_f1340.rs` pin the new end. The tests of this record are about a run that goes on, so their two case texts get the line `stop_on_runaway = false`, and nothing else in them changes.
+
+**D8, what the answer did not name.** `turbulence_runaway_stop_f1349.rs` (ADR 1425) pins the old default in `s1` (a run without the key goes on) and `h` (the text and the hash of `false` are those of the default), and its patch `turbulence_runaway_stop_f1349_hash.mutation.patch` has the old line in its context. The question of addendum 1 left them out. They are not edited here; the lines go to the maintainer.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| E1 | the annulus and the channel without the key: outcome and `finish` event; a session (`r1`, `r5`, `r6`) | `diverged`, 6, at step 23 and iteration 3; no `warning` event; session `failed` with the sentence | the answer; D5 | as stated | exact | code verification |
+| E2 | the same with `false`: the end, the one `warning` event, the reason; every test of this record | `finished` 0 after 30 steps and `not_converged` 5 after 5 iterations, as before | D5 | as stated | exact | code verification |
+| E3 | without the key: a study, a map, a design point and a chain; the program `rcfd run`, with and without `--set turbulence.stop_on_runaway=false` | the first point `failed` with 6, the second `ok`; the study ends with 6, the map with 5; the design point `diverged`; the chain ends with 6 after one stage; the program 6 and 0 | addendum 1, (a) | as stated | exact | code verification |
+| E4 | hash and text of a case without the key, with `true` and with `false` | without: the text has no such key and the hash is that of `true`; `false` differs and survives writing and reading | D6 | as stated | exact | code verification |
+| E5 | every case file under `cases/` and in the example projects that solves for a turbulence quantity, run as it is, in a hosted job | none ends by a runaway; a run cut by the job's time says so | the answer: no shipped case may end differently | none | exact | solution verification |
+| E6 | what the check of the pull request selects | 0 failed, but for `s1` and `h` of D8 and the patch named there | rule 3 | as stated | exact | unchanged default output |
+
+Planted faults, each a patch: **MJ** the default is `false` again: E3. **MK** the written text leaves `false` out: E4.
+
+If E5 finds a case that ends differently, the work stops and the list goes to the lead. The item is **done** when E1 to E6 are met and D8 is answered.
+
+## Addendum 2 (2026-12-27): results of amendment 3
+
+Pull request 1443. On 2026-12-26 the maintainer said yes to the last list of existing tests as well (D8 and what the runs below found). All runs are on Ubuntu 24.04. Runs 51977104077 and 51977077456 were made on the code before main was merged and before the last correction below.
+
+| Id | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| E1 | `diverged`, 6, at step 23 and iteration 3; session `failed` | `r1`, `r5` and `r6` pass (51977104077) | met |
+| E2 | the end and the one warning as before with `false` | the 8 tests of this record pass (51977104077) | met |
+| E3 | study, map, design point, chain, program | the three library tests pass. The program gave the codes 6, 0, 6 and 5, but `rcfd map` did not print the sentence: **missed at first**, corrected (deviation 2) | the corrected test runs in the checks of the pull request: open when this was written |
+| E4 | hash and text | as stated | met |
+| E5 | no shipped case ends by a runaway | none of the 13 that solve for turbulence; 11 converge, the two copies of `fan01-passage-upwind` stop at their cap of 1500 with 5, as in their stored runs | met |
+| E6 | 0 failed but for D8 | 361 binaries of the api, cli, mcp and workspace crates (51977077456): 2203 passed, 23 failed, 568 ignored; see below | the edited tests run in the checks of the pull request: open when this was written |
+| MJ, MK | caught | in the checks of the pull request | open when this was written |
+
+**The 23 failures of E6.** Five come from the default: `s1`, `h`, `r4`, `f884_ft_s` and `d1_the_annulus_itself_leaves_its_pitch`. One is the missing sentence of `rcfd map`. Two (`f884_ft_g`, `f884_ft_t`) have the Linux values that [ADR 1142](1142-f1191-registration-why-three-flow-results-differ-on-linux.md) records for main. **The other 15 failed with the same output, digit for digit, on main ec01c02fa without the default** (control run 51995670987), so none of them comes from it.
+
+**The existing tests edited, beyond D7, as the maintainer allowed: seven places in six files.** No limit and no expected value of a flow changes; the runs that are to go on past a runaway now say `stop_on_runaway = false`.
+
+| Place | Edit |
+| --- | --- |
+| `turbulence_runaway_stop_f1349.rs`, `s1` | the comparison run says `false` |
+| the same, `h` | `true` and `false` exchanged |
+| `turbulence_runaway_stop_f1349_hash.mutation.patch` | its context |
+| `turbulence_range_f1340.rs`, `r4` | `false` |
+| `naca0012_17_degrees_steady_f884.rs`, `fast_case` | `false` |
+| `periodic_scheme_scalars_f1433.rs`, the text with SST | `false`; it serves `d1` and the ignored `r2` |
+| `gradient_schemes_sector_f1322.rs`, the ignored `g2_linear_upwind_for_k_and_omega_known_miss` | `false`, in the text of this test only |
+
+**The slow tests, which no check runs.** A search of the sources found 220 ignored tests that name a turbulence model and seem to run something; reading added a few that take their model from a file. 45 slow tests, 41 of them known misses, were run with the new default (52001122003). **43 were not ended by it.** The two that were are the last two rows of the table.
+
+**Not checked:**
+
+- **171 slow turbulent tests** of those 220, none of them a known miss. 75 of them state no time, the others about 14 hours together. One of them may end earlier now and then fail or record something else.
+- Eight known misses that take an hour or more, or need a mesh that is not in the repository. Their records name no runaway and no divergence, by reading; those of the FAN-01 runs are older than the watch and could not have named one.
+- The record of the diverged B0 of [ADR 0768](0768-f882-registration-fan01-rotor-loss-budget-and-a-finer-mesh.md) (`f882_b0_loss_state_record` and `f882_acceptance`), which the velocity guard stopped at iteration 106. If a turbulence quantity left its range before that, the run ends earlier now, with another message. Both tests fail in either case.
+
+**Recorded runs that would end differently**: the four of KS-a15 and KS-a17 in [ADR 1558](1558-f1434-registration-sa-newton-as-the-default-linearisation.md), where nuTilda ran away at steps 921 to 951 and the run then met its residual targets with code 0. That record already calls them spoiled. Its files stay as they are.
+
+**Deviations.** (1) MK was registered as "the written text leaves `false` out"; it is built as "the text has the key at its default". (2) `rcfd map` named only a point that had finished; it now names each point whose turbulence ran away. (3) The question of addendum 1 named three existing tests; seven more places were needed and went to the maintainer as a second list.
+
+Size (actual): done; 0; 1 amendment; 1; not measured
+
+Decision by the rule: **done**, if the checks of the pull request pass E3, E6, MJ and MK. The answer closes open question 1; there is no other.
+
+## For the lead: roadmap entries (addendum 2)
+
+> Proposed status of F-1340: done.
+
+> ADR 1534, 2026-12-27, done: a run whose turbulence quantities ran away now ends there by default (turbulence.stop_on_runaway = true), with state diverged, exit code 6 and a sentence that names the quantity, the step and the cell; stop_on_runaway = false lets it go on and only say so. The record turbulence_runaway is in the outcome, the stream, sessions, run lists, run_status, wait_run, compare_runs, chains and Python's RunResult; studies, maps and design studies have the sentence. None of the 13 shipped cases that solve for turbulence runs away; 43 of 45 slow tests run with the new default were unaffected, 171 slow turbulent tests were not checked. Low values have no limit, and a run restarted by hand from the file of a run that ran away says nothing.
+
+> No follow-ups.
+
+## Amendment 4 (2026-12-27): the coarse pre-solve writes the key only where it can act; before any run of it
+
+The first checks of pull request 1443 (run 52026251053, Windows, shard 1) failed in one test, `a2_the_three_counts_are_divided` of `crates/rcfd-mcp/tests/coarse_pipe_sweep_f1285.rs`. It compares a case with its coarse one key by key. Its own output names the cause for all three pipes: `other keys changed ["turbulence.stop_on_runaway"]`.
+
+**Cause.** By [ADR 1425](1425-f1349-registration-a-runaway-of-the-turbulence-quantities-can-end-the-run.md) D6 the pre-solve of `initial.method = "coarse"` ignores the stop: `pre_solve` in `crates/rcfd-api/src/init.rs` wrote `false` wherever the key was true. With the default `true` that was every case, laminar ones too. The three pipes are laminar.
+
+**D9.** The pre-solve writes `false` only for a model with transport equations. Without a model, or with an algebraic one (`smagorinsky`, `wale`, `mixing_length`), the watch has no quantity to look at, so the key ends nothing and stays at its default. D6 of ADR 1425 holds as before for every model that can run away. No result changes: the start of a laminar or algebraic case is the same with both values. The test is not edited.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| E7 | the coarse case of a duct with `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and `spalart_allmaras`, with the key unwritten, `true` and `false`; and without a model and with `mixing_length` | the key is `false` and the content hash the same in all three; without transport equations the key is `true` and not in the text | D9; ADR 1425 D6 | as stated | exact | code verification |
+| E8 | `coarse_pipe_sweep_f1285`, unedited; `s7_the_coarse_pre_solve_ignores_the_key` of ADR 1425 | 0 failed | rule 3 | as stated | exact | unchanged default output |
+
+Planted fault **MP**: the pre-solve obeys the stop where it can act: E7.
+
+`s7` already holds D6 of ADR 1425 for one channel with SST; it had no planted fault of its own.
+
+**The same effect elsewhere, by search:** `init.rs` is the only place of the program that sets this key. Hash and written text leave it out at its default (D6 above), so the texts of `migrate_case`, stored cases and golden texts have no new line.
+
+## Addendum 3 (2026-12-27): the open rows of addendum 2, and amendment 4
+
+Hosted runs: 52026251053, the checks of pull request 1443 before amendment 4 (Windows, two parts), and 52058337042, six test files on the code of amendment 4 (Ubuntu 24.04).
+
+| Id | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| E3 | the program: 6, 0, 6 and 5, and the sentence in each that ran away | as stated, `rcfd map` too | met |
+| E6 | 0 failed | one failure, `a2_the_three_counts_are_divided`, the subject of amendment 4; every edited test that is not ignored passes | met after amendment 4 |
+| MJ, MK | caught | both, and the patch of `turbulence_runaway_stop_f1349_hash` with its new context | met |
+| E7 | the pre-solve with and without transport equations | as stated | met |
+| E8 | `coarse_pipe_sweep_f1285` and `s7`, unedited | 0 failed; so do `init_methods`, `w39c_coarse_step` and `refine_built_mesh_f1099` | met |
+| MP | caught | in the checks of the pull request | open when this was written; the result stands in the pull request |
+
+The two edited tests that are ignored (`r2` of F-1433 and `g2` of F-1322) were compiled and not run again.
+
+**Deviation.** (4) The first form of the default changed the coarse case of laminar runs in one key, without effect on a result; amendment 4 takes that back.
+
+Decision by the rule: **done**, if the checks catch MP. The roadmap entries of addendum 2 stay.
+
+## Addendum 4 (2026-12-27): seven tests of F-1452, and results stored before the change
+
+**The checks of pull request 1443** (run 52064516511) failed in seven tests of `sliding_restart_f1452`, all with `k_omega_sst`: in `rcfd-api` `n1_every_old_level_counts`, `r1_r2_annulus_sst`, `r1_r2_sector_sst`, `r3_resting_walls`, `r3_the_options` and `r3_a_named_pair`, in `rcfd-cli` `r4_the_command_line_goes_on_with_a_sliding_run`. They came to main with F-1452 after the list of E6 was made. Nothing else failed in the 4197 tests of both parts.
+
+**Cause.** In these small sliding cases omega does run away (steps 3 to 11 with `bdf2`, 1.5e7 to 1.4e9), so the runs now end where the watch finds it. The tests ask whether a continued run has the bits of the uninterrupted one, over 55 steps; that needs a run that goes on. Why omega runs away there is the subject of F-1486.
+
+**The edit.** `stop_on_runaway = false` in the one constant `SST` of `crates/rcfd-api/tests/f1452/mod.rs`, which both test files use. Approved by the maintainer on 2026-12-27, 10:28 UTC (point 35), with `f1340-item123.patch` (point 28). No limit and no stored value changes.
+
+**Measured before the approval**, on a throwaway branch with this line: run 52080623009, ten test files on Windows, 0 failed, both files of F-1452 among them. The planted fault **MP** of amendment 4 is caught in the checks of the pull request: `e7_a_coarse_pre_solve_ignores_the_stop_where_it_can_act` fails with it.
+
+### Results stored before the change
+
+`NUMERIC_DEFAULTS` ([ADR 1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) D4) tells results made under other defaults apart, because the case text and the version string can be equal. This record had not looked at it. The change belongs to it: a run whose turbulence ran away ended before as `finished`, with numbers, and ends now as `diverged`. The text of a case leaves the key out at its default, so nothing but the counter tells the two apart, and a design study could take the old numbers for its own. A run that stayed in its range has the same bits under both.
+
+Pull request 1450 (F-1428) raises the counter from 1 to 2 for two other defaults. **That one raise covers this change as well, if 1450 reaches main first and no version is published between the two.** No run made before either change carries a 2, so none of them is adopted or used on. This pull request therefore names its default beside the constant and does not raise it.
+
+- **If this one landed first**, the counter would stay at 1 while a default changed, and old runs would pass for new ones. So it lands after 1450.
+- **What the one raise leaves open:** a run made by a build that has 1450 and not this change carries a 2 too. If its turbulence ran away, a later study can adopt it as finished; its record still says so in `turbulence_runaway`. This concerns only those who build main between the two merges.
+- **A raise to 3** would close that. It would change the checksums of `design_journal_f274.tsv` again and mark the stored runs of `quick-start`, made under 2, as older. Those values are approved for 2 only, so 3 would be a new question to the maintainer. I do not recommend it.
+
+Decision by the rule: **done**, as before. The roadmap entries of addendum 2 stay.
