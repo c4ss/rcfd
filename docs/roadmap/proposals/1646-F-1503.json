@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1646",
+  "item": "F-1503",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1646, 2026-12-27, partial: registered, no check has run yet. SST turbulence in the variable-density solver: Menter 2003 on density-weighted averages, its own terms under compression, heat and species through turbulent Prandtl and Schmidt numbers.",
+  "gap": "The code and every check of ADR 1646.",
+  "follow_ups": [
+    {
+      "title": "The full stress in the momentum equation of the constant-density and the variable-density solver with turbulence",
+      "deps": [
+        "F-1503"
+      ],
+      "acceptance": "Issued by the lead as F-1547 with ADR 1653; needed before the motored cylinder (F-1505). The momentum equation takes div(mu_eff (grad u + grad u^T - 2/3 div u I)), with turbulence and in steady and transient runs, as an option; without it every bit stays. A manufactured solution with a viscosity that varies in space keeps its observed order within 0.5 of the formal one, in both solvers. With uniform density and viscosity the full and the present form agree to 1e-8. The work of the stress equals what the k equation takes from the mean flow, to 1e-8, in a closed box. Every limit is registered before the run."
+    }
+  ]
+}

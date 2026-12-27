@@ -170,3 +170,26 @@ Looked for and not obtained: the simulations of evenly compressed turbulence by 
 2. **The full stress in the momentum equation.** Left out here, as in both solvers today. Recommended: a follow-up before E11, because swirl and tumble in a squeezed cylinder feel it, and it changes nothing in the checks above.
 
 3. **The limits of C1, C2 and C4** are for agreement with measurements. The tolerance table has no number for that; it says the maintainer sets one per case. I took the uncertainty the source itself states, 11 and 20 percent. Recommended: let them stand.
+
+## Amendment 1 (2026-12-27, before any code and before any run)
+
+**The questions are answered.**
+
+1. By the lead: yes. "The low-Mach heated case equals the incompressible SST result within 1 percent" is judged on friction and velocity. **Heat is not compared code to code, because the incompressible path has no turbulent temperature.**
+2. By the lead: yes, as an item of its own, F-1547 with ADR 1653, for both solvers and before E11. It is a follow-up in `docs/roadmap/proposals/1646-F-1503.json`.
+3. By the maintainer, 2026-12-27: "yes, set the heat transfer limits to 11% and 20%". The limits of C1 and C2 (11 percent) and of C4 (20 percent) stand as registered. Their runs wait for the lead's word.
+
+**A new row, at the lead's request.** B1 and B3 switch the shear part off when the gas is squeezed from one side, so nothing with a limit checked what it makes there.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B5 | B1 from one side with the shear part on, `omega0 t_c` 1, 10, 100, BDF2 with 1600 steps: k and omega at the end against the equations below, integrated in the test by the classical Runge-Kutta method, whose results with 40000 and 80000 steps agree to 1e-10 | `<= 1e-3` | tolerances.md, closed form of the continuum, as B1 | 2e-4 | 5 | code verification |
+
+    d omega/dt = -2/3 D omega - beta omega^2 + gamma Q,   dk/dt = k (-2/3 D - beta* omega + Q/omega)
+    D = -1/(t_c - t),   Q = min(4/3 D^2, 10 beta* omega^2),   beta = 0.0828, gamma = 0.44 (F1 = 0, F2 = 0)
+
+It belongs to the decision rule beside B1, and to the first pull request.
+
+**Corrected estimates of B1 and B2.** My script had integrated k and omega themselves. The solver differences `rho^n (q - q^n)`, the form of ADR 0009, and that has a larger error. Repeated in that form: at most 1.9e-4 for B1 (margin 5, not 18), orders 1.86 to 1.99 for BDF2 and 0.99 to 1.08 for Euler, 7.9e-4 for B5 with 800 steps. That last number is why B5 takes 1600: it was chosen before any run of the code. The limits stay.
+
+**M1 and M2.** The order that is judged is that of the two finest meshes, 80 and 160, in the root mean square; the others are printed.
