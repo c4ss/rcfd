@@ -2262,7 +2262,9 @@ impl Simulation {
             };
             let mut s = SimpleSettings::new(nu, coupling);
             s.per_component_rau = crate::component_opt::per_component(case);
-            s.simplec_wall_compensation = get_b(case, crate::wall_force::KEY);
+            let wall = get_s(case, crate::wall_force::KEY);
+            s.simplec_wall_compensation = wall != "false";
+            s.wall_compensation_if_closed = wall == "auto";
             s.convection = conv;
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
@@ -2345,6 +2347,7 @@ impl Simulation {
                 "backward" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Backward,
                 "scaled" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Scaled,
                 "balance" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Balance,
+                "auto" => solver.residual_norm = rcfd_fv::simple::ResidualNorm::Auto,
                 _ => {}
             }
             Engine::Steady(Box::new(solver))
@@ -2455,7 +2458,7 @@ impl Simulation {
                 "face_flux applies only to the steady incompressible solver (solver.algorithm = \"simple\" or \"simplec\", constant density)",
             ));
         }
-        if get_b(case, crate::wall_force::KEY) && !matches!(engine, Engine::Steady(_)) {
+        if get_s(case, crate::wall_force::KEY) == "true" && !matches!(engine, Engine::Steady(_)) {
             return Err(diag(
                 crate::wall_force::KEY,
                 format!("acts on the steady incompressible solver only (solver.algorithm = \"simplec\" with constant density), not on \"{alg}\" as set up here (ADR 1539)"),
@@ -4846,7 +4849,19 @@ impl Simulation {
                         }
                     }
                 }
+                let known = s.mass_unsolved_at;
                 let i = s.iterate();
+                if let (None, Some(at)) = (known, s.mass_unsolved_at) {
+                    let tol = s.settings.linear.tol_rel;
+                    self.landing_warnings.push(serde_json::json!({
+                        "kind": "mass_balance_unsolved", "iteration": at, "tolerance": tol,
+                        "message": format!(
+                            "iteration {at}: the coupled linear solve meets solver.pressure_rel_tol = {tol:e} by the momentum equations \
+                             alone and leaves a growing part of the mass balance unsolved, as it can on a mesh one cell deep; the run may \
+                             diverge or settle on a wrong flow. Set a smaller solver.pressure_rel_tol, for example 1e-10"
+                        ),
+                    }));
+                }
                 if self.steady_diverged.is_none() {
                     // ADR 0077 amendment 1: recorded here, the run-control driver ends the run
                     self.steady_diverged = self
@@ -5625,7 +5640,7 @@ impl Simulation {
     }
 
     /// F-1340, ADR 1415: looks at the turbulence quantities after an iteration or step and hands out one warning when one of them
-    /// has left its range. Nothing is changed in the run, unless `turbulence.stop_on_runaway` ends it here (F-1349, ADR 1425);
+    /// has left its range. `turbulence.stop_on_runaway` ends the run here, unless it is false (F-1349, ADR 1425, ADR 1534);
     /// a step that already ends with a message of its own keeps it.
     fn watch_range(&mut self, step: &mut StepSummary) {
         let mut range = std::mem::take(&mut self.range);

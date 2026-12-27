@@ -206,3 +206,7 @@ Q2. The shipped `heated-cavity-ra1e4.toml` now ends with SV313, though its Nusse
 ## For the lead: roadmap entries
 
 > Note, status and one follow-up: `docs/roadmap/proposals/1539-F-1419.json`.
+
+## Addendum (2026-12-26): Q1 answered
+
+The key is on by default through the value `auto`, except in cases with a face of fixed pressure. What a user sees and how to get the old behaviour: [ADR 1565](1565-f1428-registration-a-residual-norm-that-knows-what-rounding-can-resolve.md), addendum 2.

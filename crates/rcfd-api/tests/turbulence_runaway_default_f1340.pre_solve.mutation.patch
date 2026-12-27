@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_default_f1340 e7_a_coarse_pre_solve_ignores_the_stop_where_it_can_act
+diff --git a/crates/rcfd-api/src/init.rs b/crates/rcfd-api/src/init.rs
+index 8ef176efa..0604ce30f 100644
+--- a/crates/rcfd-api/src/init.rs
++++ b/crates/rcfd-api/src/init.rs
+@@ -190,7 +190,7 @@ fn pre_solve(case: &Case, mut out: Case) -> Result<Case, Vec<Diagnostic>> {
+     // F-1349, ADR 1425 D6: the start must not depend on a key that only ends runs; without transport equations it ends none
+     let k = "turbulence.stop_on_runaway";
+     let watched = crate::turb::enabled(&out) && !crate::turb::is_algebraic(&out);
+-    if watched && crate::sim::get_b(&out, k) {
++    if !watched && crate::sim::get_b(&out, k) {
+         out.set(k, json!(false)).map_err(|e| vec![d(k, e.to_string())])?;
+     }
+     Ok(out)

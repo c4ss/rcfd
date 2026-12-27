@@ -293,3 +293,82 @@ each with the relaxation 0.9 and 1.0 (as run) and 0.7 and 0.3 (the value of the 
 | anything else | stated as found, no decision |
 
 No limit is changed. The test is not changed before the lead has read the result.
+
+## Addendum 6 (2026-12-27): one existing test file edited, with the maintainer's approval
+
+`crates/rcfd-api/tests/motion_diagnostics_f1077.rs` has three frames that end inside the mesh: the seed "MO005 a frame" of `n1_each_new_code_fires_on_its_seed_which_runs`, which failed in the checks of pull request 1472, and two cases of `n2_the_clean_neighbours_give_no_mo_code`. The search of amendment 1 missed them.
+
+The maintainer approved the edit on 2026-12-27 (point 42 of the lead's list; patch with sha256 60d856d2647d6a90ea8897131278f90470f7b30edbb78a3d978dc108817a133a, applied unchanged). The three frames now cover a whole mesh of the same box. In the seed the axis stands at [2, 0, 0], outside that mesh, and the expected region is "whole" in place of "rotor". MO005 is still tested for a frame. No other expectation changes. This replaces "Existing tests edited: none" in addendum 4. The edit was compiled; it runs first in the checks of the pull request.
+
+## Addendum 7 (2026-12-27): `simple` runs away without the plane too
+
+Run 52135994447, the control of amendment 5, coarser mesh. The errors are the largest ones in parts of `Omega r`; the limit of the fast tests is 1 % outside the zone.
+
+| Flow | Set-up | 0.9 and 1.0 | 0.7 and 0.3: error in the zone, outside |
+|---|---|---|---|
+| E1 | wholly in the turning frame | diverged, iteration 12 | 0.74 %, no room |
+| E1 | with the plane | diverged, iteration 12 | 0.76 %, 0.21 % |
+| E4 | wholly in the room's frame | diverged, iteration 13 | no zone, 0.36 % |
+| E4 | wholly in the turning frame | diverged, iteration 13 | 1.12 %, no room |
+| E4 | a pair at rest | diverged, iteration 14 | no turning zone, 0.83 % |
+| E4 | with the plane | diverged, iteration 15 | 1.13 %, 0.82 % |
+
+All six runs at 0.7 and 0.3 went to 4000 iterations without divergence, with residuals of 7e-8 and below; they did not reach the tolerance of 1e-11.
+
+**By the first row of the reading rule: not the plane; the set-up of amendment 4 was wrong.** `simple` at the default pressure relaxation of 1.0 runs away in these flows in one frame as well. In the zone E4 has 1.1 % with and without the plane, so that error is not made by the plane; the limit has always been read outside the zone.
+
+**Not answered: the flow of X1.** The run ended with a failure there: the case has no speed from which the start value of k could be derived, and is refused at `turbulence.k_initial`. The test X1 in the pull request leaves out the same line, so it cannot pass as it stands. That is a second mistake of amendment 4. The balances of E5 were not evaluated in the control.
+
+## Amendment 6 (2026-12-27): the set-up of `simple` and of X1, written before their next run
+
+- `simple` runs with `alpha_u = 0.7` and `alpha_p = 0.3` in E1, E4, E5 and X1. `simplec` keeps its defaults.
+- X1 gets `k_initial = 0.015` and `omega_initial = 15`: 5 % of `Omega r` as turbulence, and ten times the viscosity as eddy viscosity.
+- No limit, mesh, number of iterations or row changes: 1 % outside the zone and 1e-6 for the balances after 1000 iterations; the same bits, no divergence and a speed below 2 `Omega r` in X1.
+- `docs/case-schema.md` says that `simple` needs `alpha_p` below its default. The default itself stays; it belongs to every case with `simple` and not to this item.
+
+The corrected tests run first in the checks of the pull request.
+
+## Addendum 8 (2026-12-27): X1 is missed with `simple`
+
+Run 52144327031, tests shard 1, Windows, 80 iterations from rest.
+
+| Algorithm | Same bits after the restart | Diverged | Largest speed, limit 2 `Omega r` |
+|---|---|---|---|
+| `simplec` | yes | no | 1.62 |
+| `simple` | yes | no | **2.08: missed** |
+
+**The limit stays and the row is a miss.** Amendment 4 set the 2 as a guard, so that equal bits of a run that blows up do not count. It gave no source for the number, and none exists: it says nothing about a restart.
+
+**The number is not explained.** The exact flow is a solid vortex with a largest speed of 0.5 `Omega r`, so both runs are three to four times above it at iteration 80. That can be the way from rest to the solution at a low viscosity, or a fault at the plane. The control that amendment 5 planned for this flow never ran (addendum 7), so neither is shown.
+
+## Amendment 7 (2026-12-27): the control of X1, written before its run
+
+The flow of X1 with `simplec` and with `simple` at 0.7 and 0.3, same mesh and start: wholly in the room's frame, wholly in the turning frame, and with the plane. At most 4000 iterations; the largest speed is printed at 80 iterations, over the run and at the end, with the residuals and the error against the vortex.
+
+| Found | Said |
+|---|---|
+| a run without the plane also passes 2 `Omega r` with `simple`, and with the plane the speed at the end is at most 0.1 `Omega r` above the larger one of the two without it | the way from rest, not the plane; the guard had no basis |
+| only the run with the plane passes 2 `Omega r`, or its end lies further off | a fault or a weakness of the plane with SST: cause to be found, no merge before |
+| anything else | stated as found, no decision |
+
+X1 is not changed before the lead has read the result. The miss stays recorded in every case.
+
+## Amendment 8 (2026-12-27): how the control of X1 is read, written before its run
+
+This replaces the table of amendment 7 and adds a fourth set-up.
+
+**Runs**, each with `simplec` and with `simple` at 0.7 and 0.3, up to 4000 iterations, in one hosted run: wholly in the room's frame; wholly in the turning frame; a cut pair whose frame stands still; with the plane. The first two are the control. The third tells the pair from the change of frame.
+
+**Printed** every 5 iterations up to 100, every 50 up to 500, then every 500: the largest speed in parts of `Omega r`, its radius and `z`, its distance from the plane in cells, and both residuals. At the end: the peak of all iterations and where it was, the largest speed of the last 500 iterations, and the largest error against the vortex.
+
+**Words.** The speed is that of the stored field, as X1 reads it; the exact one is 0.5 `Omega r` in every frame. "Alike": the peak with the plane is at most 1.25 times the larger peak of the two controls with the same algorithm. "Stays": the largest speed of the last 500 iterations with the plane is more than 0.1 `Omega r` above the larger one of the two controls, or the run diverges and the controls do not. Both numbers are my choice, for reading only; no check rests on them.
+
+| Outcome, for each algorithm | Meaning |
+|---|---|
+| alike, and does not stay | start-up of the case, not of F-1484. The guard of 2 `Omega r` had no basis; the miss stays recorded, and the lead decides about the assertion |
+| larger with the plane, and stays | a fault of F-1484, to be corrected before a merge. If the pair at rest does the same it lies in the pair, otherwise in the change of frame. A peak within two cells of the plane supports this; one elsewhere is stated |
+| larger with the plane, but dies out | start-up that the plane makes stronger. The solution is not wrong; the peak and its place are recorded as a limit of the plane, and the lead decides |
+| alike, but stays | the plane keeps a higher speed at the end: a fault, as in the second row |
+| a control diverges, or its own last 500 iterations stay above 1 `Omega r` | the flow has no steady solution to be compared with. It says nothing for or against the plane, and X1 needs another flow |
+
+If the two algorithms fall in different rows, each is stated for itself and the worse one decides about the merge.
