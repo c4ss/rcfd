@@ -4,22 +4,26 @@ This page is for you if you run the flow through one blade passage of a fan. It 
 with swirl, how to see from the monitors that a run cycles because of its outlet, and which results are not yet good enough to
 design from.
 
-> **Warning, 2026-12-27: many steady pressure rises on this page are not known until they are repeated.** `simplec` leaves out a part of
-> the flux at an outlet with a given pressure unless `solver.simplec_boundary_compensation = true` is set. In one passage
-> with air flowing back the static rise was 18.7 in place of 21.4 Pa. **Small residuals do not show this error:** that run stood
-> still with residuals of 1e-11.
+> **Warning, 2026-12-27: set `solver.simplec_boundary_compensation = true` in a new case of this kind.** Without it `simplec` leaves out a
+> part of the flux at an outlet with a given pressure. In one passage with air flowing back the static rise was 18.7 in place of
+> 21.4 Pa. **Small residuals do not show this error:** that run stood still with residuals of 1e-11. Most numbers of this page were
+> made without the key. The most used ones have been repeated with it; the table is [below](#the-numbers-repeated-with-the-key).
 >
 > * **Wrong:** 18.7 Pa, the small fan blowing into a room.
-> * **Not known, most in doubt, because air flows back through the outlet:** the points of the default fan near stall.
-> * **Not known, no air flowing back:** the short duct on the mesh of 460 000 cells (22.2 Pa).
-> * **Repeated with the key and taken back:** the wall jet (15.3 Pa) and "3.5 Pa lower than the free jet". They are not known.
-> * **Repeated with the key and changed by less than 0.3 Pa:** the short duct (15.6, 15.9, 16.9 and 25.6 Pa; 15.8 Pa changed by 0.33 Pa)
->   and the outlet 80 mm behind the frame (18.2 Pa); also the default fan (54.2 Pa total, 13.7 Pa static).
->   The table is [below](#the-numbers-repeated-with-the-key).
+> * **Taken back, now not known:** the wall jet (15.3 Pa) and "3.5 Pa lower than the free jet".
+> * **Repeated and changed by less than 0.3 Pa:** the short duct (15.6, 15.9, 16.9, 22.2 and 25.6 Pa; 15.8 Pa changed by 0.33 Pa), the
+>   outlet 80 mm behind the frame (18.2 Pa) and the default fan on the advised mesh (54.2 Pa total, 13.7 Pa static).
+> * **Not repeated, so not known, and most in doubt because air flows back through the outlet:** the points of the default fan near stall
+>   and everything with one outlet pressure in the small fan.
+> * **Not repeated, so not known:** the short duct on 342 000 cells (21.2 Pa); the small fan near stall (24.0 and 27.6 Pa);
+>   `tvd_minmod` on the finest mesh (22.6 and 15.2 Pa, swinging); the default fan on its other meshes, with one outlet pressure and
+>   at other flows; the mesh type `h_slit`.
 > * **Not known for another reason:** the static rise of the fan that stands free
 >   ([below](#the-fan-that-stands-free-has-no-static-rise-to-quote-yet)).
 >
-> Set the key to true in a new case of this kind. Some runs break down with it, which is being looked into; then use `simple`. The whole list and the runs are in
+> An outlet with a strong pressure loss can break down with `simplec`; the check of the case warns of it
+> ([ADR 1609](adr/1609-f1477-registration-why-a-strong-vent-fails-with-simplec.md)). The runs are in
+> [ADR 1590](adr/1590-f1451-registration-the-fan-numbers-again-with-the-boundary-flux-of-simplec.md), the list in
 > [ADR 1579](adr/1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md), addendum 1.
 
 Everything here was measured on two 120 mm fans of the library, `ComputerFan::rom_reference()` (small hub, small flow) and
@@ -45,13 +49,18 @@ less than 0.33 Pa counts as none.
 | short duct, 41 000 cells of the second family | 15.80 Pa | 15.47 Pa; total rise 1.3 percent lower | changed a little |
 | the same with `tvd_minmod` | 25.61 Pa | 25.60 Pa | stands |
 | short duct, 138 000 cells | 16.92 Pa | 16.77 Pa | stands |
-| the same with `tvd_minmod`, from the jet and from the filled duct | 16.3 and 23.0 Pa, both swinging | 16.5 and 23.0 Pa, both swinging | "the start decides" stands; neither is a result |
+| short duct, 460 000 cells | 22.22 Pa | 22.22 Pa; total rise 33.17 and 33.16 Pa | stands, and so does the jump from 16.9 to 22.2 Pa between the meshes |
+| 138 000 cells with `tvd_minmod`, from the jet and from the filled duct | 16.3 and 23.0 Pa, both swinging | 16.5 and 23.0 Pa, both swinging | "the start decides" stands; neither is a result |
 | the default fan, `n_side` 40 | 13.62 Pa; total rise 54.18 Pa | 13.66 Pa; total rise 54.21 Pa | stands |
 | jet along a large plate | 15.3 Pa | 14.4 Pa against almost the same pressure; then the steady room lost this jet | **not known**, and so is "3.5 Pa lower than the free jet" |
 | fan in a plate, free jet | 18.7 Pa, wrong | the exchange with the room was not repeated, because the same method did not settle for the free fan | **not known** |
 | fan that stands free, fan and room in exchange | 21 Pa, taken back | no common flow after five exchanges | **not known** |
 
-"Stands" speaks of this one error only. The mesh moves these numbers by more, as shown below.
+"Stands" speaks of this one error only. The mesh moves these numbers by more, as shown below: with the key the short duct gives 15.5, 16.8
+and 22.2 Pa on three meshes, each 1.5 times as fine as the one before. So 22.2 Pa is not the pressure rise of this fan either.
+
+The run on 460 000 cells did not come fully to rest. Its static rise stands still within 0.004 Pa, but the pressure residual rose slowly
+to 4e-5 until the time was up. It was started from the flow that fills the duct, and no second start was tried with the key.
 
 ## Use `tvd_minmod`, not `upwind`
 

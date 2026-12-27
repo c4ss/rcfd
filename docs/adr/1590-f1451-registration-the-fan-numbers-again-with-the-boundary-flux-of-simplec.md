@@ -285,3 +285,83 @@ Hosted run 52080329232, 0.6 job hours, about 15.7 of the 25 in all. 3000 iterati
 ## Amendment 4 (2026-12-27): row 8, written before the run
 
 Only `K/U` is run, since it decides T5. It gets up to **4000** iterations in place of 2000 and a clock of 290 minutes. `B/U` needed 0.86 s for an iteration and was at rest well within 4000, so 2000 iterations on the finest mesh might end before the run is at rest. The most it can cost is 5 job hours, as planned, 20.7 in all. `K/T` and `K/Tj` do not fit after it and stay "not known".
+
+## Addendum 6 (2026-12-27): row 8, the finest mesh, and the end of F-1451
+
+Hosted run 52086329391, 4.8 job hours, about **20.6 of the 25 in all**. `K/U`, 460 323 cells, `upwind`, 2977 iterations from the old state at 5.8 s each, ended by its clock. Means over the last 1000 iterations; the old run is read over its own last 1000 from the same monitor file.
+
+| Quantity | Without the key | With the key | Change | Range with the key |
+|---|---|---|---|---|
+| static rise | 22.2187 Pa | 22.2173 Pa | -0.001 Pa | 0.0034 Pa |
+| total rise | 33.1652 Pa | 33.1572 Pa | -0.008 Pa, -0.02 % | 0.0034 Pa |
+| torque | 3.10930e-3 N m | 3.10875e-3 N m | -0.02 % | 2.7e-7 N m |
+| backflow | 2e-7 | 0 | | 0 |
+| largest residual | 4.7e-6 | 3.7e-5 | | |
+
+**Not changed.** By the rule of this record neither run is at rest: the rise meets its limit of 0.01 Pa, the residual does not meet 1e-7. It is "still moving". The word "settled" that the harness prints follows the looser rule of ADR 1427.
+
+**A slow wave grows in the run with the key.** The larger residual fell to about 3e-6 near iteration 3700 and then rose without a break to 3.7e-5. The range of the torque over 250 iterations went from 3e-8 to 2.7e-7 N m, by a factor of 1.4 at first and of 1.1 at the end. In the run without the key residual and range were still falling at its end, at 3000 iterations; it was not carried on, so it is not known whether the key makes the wave. Whether it stops growing is not known either. At its end it is a hundredth of the limit of 0.33 Pa.
+
+**R1**: the case files differ in the key, the two tolerances and `component_diagonal`, as in addendum 1. **R2**: mass balance 8e-13.
+
+### The three meshes of the second family, `upwind`
+
+| Mesh | Cells | Static rise, off and on | Total rise, off and on | Torque, off and on |
+|---|---|---|---|---|
+| A | 41 108 | 15.80, 15.47 Pa | 30.5, 30.07 Pa | 2.92e-3, 2.915e-3 N m |
+| B | 138 168 | 16.92, 16.77 Pa | 30.3, 30.12 Pa | 3.05e-3, 3.050e-3 N m |
+| K | 460 323 | 22.22, 22.22 Pa | 33.17, 33.16 Pa | 3.109e-3, 3.109e-3 N m |
+
+**T5 stands.** The step from B to K is 5.45 Pa with the key and was 5.30 Pa; below 2.66 Pa it would have been turned round. So the jump is no product of the missing flux. The pressure rise does not converge on these meshes with the key either.
+
+**Expectation**: right.
+
+### What this says about the default, and what not
+
+- Without backflow, on the finest mesh, the setting of the key does not move the result: 0.001 Pa in the static and 0.02 % in the total rise and the torque.
+- It does **not** show that the default is safe. The error of 2.65 Pa of ADR 1579 came in a passage with 11.7 % backflow and the 0.85 Pa of the wall jet in one with 13.9 %. `K/U` has none, so it cannot test that.
+- Nor does it show that the key is free of side effects: see the wave above.
+- Whether the default should change stays the maintainer's question. Nothing is prepared.
+
+### The conclusions
+
+| | Conclusion | With the key |
+|---|---|---|
+| T1 | the place of the outlet matters | stands: 2.23 Pa |
+| T2 | the wall jet costs 3.5 Pa | **taken back, not known** |
+| T3 | the free-standing fan gives 21 Pa, up to 4 Pa lower | **taken back** (ADR 1579, addendum 2); no common flow found, not known |
+| T4 | the start decides on the middle mesh | stands: 6.5 Pa |
+| T5 | the rise jumps from B to K | stands: 5.45 Pa |
+| T6 | `tvd_minmod` swings on B | stands |
+| T7 | a free room gives 3.1 Pa more | **not known**: `plate` was not run |
+| T8 | the numbers of the default fan can be used | stands for the advised mesh |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| A1 rows 1 to 7 complete | **not met**: `plate` was not run (amendment 3) and the wall jet has no steady number. The rest stands in one table on `docs/fan-flow.md`; what was not repeated is named there |
+| A2 one answer for each of T1 to T8 | met |
+| A3 at rest, swings or moving | stated for every run. At rest: `C`, `far`, `mean`, `low`, `high`, the passage of `wall`, `A/U`, `B/U`. Moving: `M`, `A/T`, `Y40`, `K/U`. Swinging: `B/T` from both starts |
+| A4 two starts | `C` agrees; `B/T` has two flows |
+| R0, R2 | met |
+| R1 | one line more than registered, `component_diagonal`, from a changed default on main |
+| D1 | with the checks of the pull request |
+
+**Deviations.** `plate` and `K/T`, `K/Tj` not run; four to five exchanges of amendment 2 in place of seven; `K/U` ended by its clock at 2977 of 4000 iterations; the fourth line in R1, whose effect was tested for `C` only.
+
+**Not run:** `plate`; `K/T`, `K/Tj`; the short duct on 342 000 cells; the stall points; every passage with one outlet pressure; `h_slit`; the other meshes, flows and the designs of the default fan; a run in time; a second start of `K/U`; FAN-01, which belongs to F-880.
+
+**Decision by the rule: partial.** No existing test, no solver code and no default is changed. **No validation.** Clean room: open sources only.
+
+Actual size: partial; 0; 20.6; 0; 420000
+
+### For the lead: roadmap entries
+
+Status: partial
+
+> ADR 1590, 2026-12-27, partial: the fan numbers repeated with `solver.simplec_boundary_compensation = true` hold their static rise within 0.33 Pa: short duct on five meshes (15.5 to 25.6 Pa), outlet 80 mm behind, default fan (54.2 Pa total). Taken back: the wall jet (15.3 Pa) and "3.5 Pa lower". The jump from 16.8 to 22.2 Pa between the meshes and the choice by the start stay. No validation, no default changed.
+
+Gap: The free-standing fan and its room reach no common flow in five exchanges (15 to 22 Pa is the range visited, not an error band), and the fan in a plate was not run, so neither has a static rise to quote. Not repeated: `tvd_minmod` on the finest mesh, stall points, one outlet pressure, `h_slit`, the default fan off its advised mesh.
+
+Follow-up: none of its own; passage and room in one mesh is F-1483, which is not in the roadmap yet.
