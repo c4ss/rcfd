@@ -920,6 +920,20 @@ fn flow(input: &Input) -> Report {
             .map(|p| p.name.clone())
             .collect();
         unassigned(&regions, &named, &skip, &mut out);
+        // F-1509, ADR 1673 amendment 5: what is not known before the run
+        out.extend(crate::dynmesh::low_mach_openings(&case).into_iter().map(|key| {
+            diag(
+                "VC270",
+                "info",
+                "solver",
+                &key,
+                None,
+                "when this gap opens, the low-Mach mode has one uniform pressure for the two spaces that join: the run stops there if \
+                 they differ by more than 1 percent"
+                    .to_string(),
+                "use fluid.mode = \"compressible\" if the two sides may have different pressures by then".into(),
+            )
+        }));
         pairs(m, &mut out);
         cancel::point();
         topology_flow(m, &settings, crate::sim::join_patches(&case), &mut out);

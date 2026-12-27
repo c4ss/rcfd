@@ -340,7 +340,40 @@ In a project every file must lie inside it. `run.json` holds the hash of each fi
 a design study runs the case again and does not take over an older result.
 
 Not covered: turbulence, a real gas, the explicit compressible solver, `bdf2`, a body or solved motion, `[mesh.sliding]`, periodic patches, the
-adaptive time step, velocity expressions and user functions, a gap that closes.
+adaptive time step, velocity expressions and user functions.
+
+### A gap that shuts or opens
+
+Walls never touch in the mesh. When the gap between two walls is narrow, the run changes to a mesh that leaves the space between them
+out; narrow strips of wall, as high as the gap was, shut its two mouths. Opening is the same the other way round:
+
+```toml
+[dynamic_mesh.meshes.shut]
+file = "shut.msh"
+time = 0.4
+closes = ["plate", "seat"]
+gap_volume = 2.5e-7
+
+[dynamic_mesh.meshes.open_again]
+file = "open.msh"
+time = 0.7
+opens = ["plate", "seat"]
+gap_volume = 2.5e-7
+```
+
+A strip belongs to either wall, as the file has it. A wall named in `closes` may have no faces until it opens again. While the gap is
+shut the two walls rest on each other or move together. The gap may hold at most 1 percent of the space at each mouth. What it holds
+goes to the cells next to that mouth, so each side keeps its mass, momentum and energy. In the incompressible solver the mass of the gap
+is lost, because volume is mass there. With `separates = false` there is another way round the gap; otherwise a second way is refused.
+
+A shut gap is exactly tight. Each space then has a pressure level of its own. The run records `space_mass_error`, the largest
+difference between the change of mass of a space and the flux through its boundary in a step, over that mass, and `mesh_spaces`, their
+number. A closed space of an incompressible fluid must keep its volume, and its pressure level is not known (warning
+`pressure_level_not_known`). In the low-Mach mode two spaces that join may differ in pressure by 1 percent; the compressible mode takes
+any difference, but the shock that follows needs a small enough `solver.dt`.
+
+Not covered: contact, walls that slide on each other while the gap is shut, leaks through a gap too narrow for the mesh, two gaps in one
+change.
 
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 

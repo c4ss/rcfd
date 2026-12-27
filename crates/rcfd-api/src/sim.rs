@@ -1482,6 +1482,15 @@ fn short_step_before_change(step: usize, time: f64, d: f64, dt: f64) -> Option<s
     })
 }
 
+/// F-1509, ADR 1673 amendment 5: how well every separate space kept its mass in the last step, and their number, in a run that
+/// closes or opens a gap.
+fn push_spaces(monitors: &mut MonitorStore, dynmesh: Option<&crate::dynmesh::DynMesh>, time: f64) {
+    if let Some((error, spaces)) = dynmesh.and_then(|d| d.space_monitors()) {
+        monitors.push("space_mass_error", "", time, error);
+        monitors.push("mesh_spaces", "", time, spaces as f64);
+    }
+}
+
 /// F-1509, ADR 1673: changes the mesh of the solver `s` when its time has come. The new mesh becomes `geom`; the steps of
 /// volume and pressure go into the monitors.
 fn change_mesh_when_due(
@@ -1673,7 +1682,12 @@ impl Simulation {
             return Err(open);
         }
         cancel::point();
-        let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| diag("mesh", e.to_string()))?);
+        let mut geom = FvGeometry::new(Arc::new(mesh)).map_err(|e| diag("mesh", e.to_string()))?;
+        if !crate::dynmesh::later_mesh_files(case).is_empty() {
+            // F-1509, ADR 1673 amendment 5: a run may start with a gap shut
+            geom = geom.with_spaces();
+        }
+        let geom = Arc::new(geom);
         cancel::point();
         Self::from_geometry(case, geom)
     }
@@ -5068,6 +5082,7 @@ impl Simulation {
                             self.monitors.push("worst_cell_ratio", "", si.time, w.ratio);
                             self.monitors.push("worst_cell", "", si.time, w.cell as f64);
                         }
+                        push_spaces(&mut self.monitors, self.dynmesh.as_ref(), si.time);
                         StepSummary {
                             index: v.steps,
                             time: si.time,
@@ -5364,6 +5379,7 @@ impl Simulation {
                                     self.monitors.push("worst_cell_ratio", "", i.time, w.ratio);
                                     self.monitors.push("worst_cell", "", i.time, w.cell as f64);
                                 }
+                                push_spaces(&mut self.monitors, Some(dm), i.time);
                                 i
                             }
                             // F-1336, ADR 1410 D6: the guard's message below, on the mesh of the failed step
