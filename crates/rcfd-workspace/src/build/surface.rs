@@ -28,7 +28,7 @@ const PARAMS: [&str; 6] = ["file", "unit", "size", "size_min", "curvature_angle"
 
 /// The parameters that a recipe records only when they are given: sizes inside the volume, a box around the surface, and the
 /// distance within which vertices are joined (F-1527, ADR 1631).
-const LATER: [&str; 4] = ["regions", "box", "join", "symmetry"];
+const LATER: [&str; 5] = ["regions", "box", "join", "symmetry", "add"];
 
 /// The patches of `box`, those of the family `box_3d`.
 const SIDES: [&str; 6] = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
@@ -83,6 +83,8 @@ struct Options {
     around: Option<(Corners, bool)>,
     /// Planes that cut the volume: the side as in [`CutFault`], and the place.
     planes: Vec<(usize, f64)>,
+    /// The files beside `file`.
+    add: Vec<Added>,
     /// Vertices nearer than this are joined.
     join: Option<f64>,
     /// The parameters as the recipe records them.
@@ -151,6 +153,39 @@ fn planes_of(v: &Value) -> Result<Vec<(usize, f64)>, Refusal> {
         })
     };
     ["x", "y", "z"].into_iter().enumerate().filter_map(plane).collect()
+}
+
+/// A further file of the surface (ADR 1643 D1).
+struct Added {
+    file: String,
+    unit: String,
+    name: Option<String>,
+}
+
+/// `add`: more files of the same surface.
+fn added(v: &Value) -> Result<Vec<Added>, Refusal> {
+    let what = "a list of {file, unit, name}, each a text, where name may be left out";
+    let Some(list) = v.as_array().filter(|l| !l.is_empty()) else {
+        return Err((at("add"), format!("add: {what}")));
+    };
+    let one = |(i, e): (usize, &Value)| {
+        let p = format!("/params/add/{i}");
+        let Some(o) = e.as_object() else {
+            return Err((p, format!("add: {what}")));
+        };
+        if let Some(k) = o.keys().find(|k| !["file", "unit", "name"].contains(&k.as_str())) {
+            return Err((format!("{p}/{k}"), format!("unknown key '{k}': {what}")));
+        }
+        let text = |k: &str| match o.get(k).and_then(Value::as_str) {
+            Some(t) if !t.trim().is_empty() => Ok(t.to_string()),
+            _ => Err((format!("{p}/{k}"), format!("{k} is required and a text: {what}"))),
+        };
+        let (file, unit) = (text("file")?, text("unit")?);
+        rcfd_io::common::length_factor(&unit).map_err(|e| (format!("{p}/unit"), e.to_string()))?;
+        let name = o.contains_key("name").then(|| text("name")).transpose()?;
+        Ok(Added { file, unit, name })
+    };
+    list.iter().enumerate().map(one).collect()
 }
 
 /// `regions`: sizes in boxes.
@@ -270,6 +305,7 @@ fn options(params: &Map<String, Value>) -> Result<Options, Vec<Refusal>> {
         let m = "symmetry does not go with box: a side of the box with \"cut\": true is the plane";
         take((at("symmetry"), m.into()));
     }
+    let add = params.get("add").and_then(|v| added(v).map_err(&mut take).ok());
     let join = params.get("join").and_then(Value::as_f64);
     // without a size_min its own refusal is enough
     if params.contains_key("join") && !join.is_some_and(|j| j > 0.0 && (j < size_min || size_min.is_nan())) {
@@ -310,6 +346,7 @@ fn options(params: &Map<String, Value>) -> Result<Options, Vec<Refusal>> {
         volume: opt,
         around,
         planes: planes.unwrap_or_default(),
+        add: add.unwrap_or_default(),
         join,
         recorded,
     })
@@ -588,6 +625,83 @@ fn read(ws: &Workspace, file: &str, unit: &str, (size, angle): (f64, f64)) -> Re
     Ok((s, sources, None))
 }
 
+/// The surface of `first`, read already, and of the files `add`, as one (ADR 1643 D2, D3); `sources` gets their files.
+fn read_more(
+    ws: &Workspace,
+    file: &str,
+    first: SurfaceImport,
+    add: &[Added],
+    sources: &mut Vec<Value>,
+) -> Result<SurfaceImport, Vec<Refusal>> {
+    let mut parts = vec![(file, None, at("file"), first)];
+    for (i, a) in add.iter().enumerate() {
+        let p = format!("/params/add/{i}");
+        // the places of `read` are those of the first file
+        let here = |(at, m): Refusal| (at.replacen("/params", &p, 1), m);
+        // a recipe records one converter, that of `file` (ADR 1639)
+        if is_cad_file(&a.file) {
+            let m = format!(
+                "{}: a STEP or IGES file cannot be added: give it as file, or export it as STL",
+                a.file
+            );
+            return Err(vec![(format!("{p}/file"), m)]);
+        }
+        let none = (f64::NAN, f64::NAN);
+        let (part, more, _) =
+            read(ws, &a.file, &a.unit, none).map_err(|l| l.into_iter().map(here).collect::<Vec<_>>())?;
+        sources.extend(more);
+        parts.push((&a.file, a.name.as_ref(), p, part));
+    }
+    let mut all = SurfaceImport {
+        surface: TriSurface::new(Vec::new(), Vec::new()),
+        patches: Vec::new(),
+        notes: Vec::new(),
+    };
+    let mut soup = Vec::new();
+    let mut tags = Vec::new();
+    for (file, name, p, mut part) in parts {
+        if let Some(n) = name {
+            let [one] = &mut part.patches[..] else {
+                let m = format!(
+                    "{file} has the regions '{}': name is for a file with one",
+                    part.patches.join("', '")
+                );
+                return Err(vec![(format!("{p}/name"), m)]);
+            };
+            one.clone_from(n);
+        } else {
+            let path = std::path::Path::new(file);
+            let stem = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let without = if file_type(file) == Some("obj") {
+                "default"
+            } else {
+                stl::UNNAMED
+            };
+            for n in part.patches.iter_mut().filter(|n| *n == without) {
+                n.clone_from(&stem);
+            }
+        }
+        let from = all.patches.len() as u32;
+        for n in part.patches {
+            if all.patches.contains(&n) {
+                let m =
+                    format!("{file}: another file, or this one, has a region '{n}' already; give name, or rename it");
+                return Err(vec![(p, m)]);
+            }
+            all.patches.push(n);
+        }
+        soup.extend((0..part.surface.n_tris()).map(|i| part.surface.tri_points(i)));
+        tags.extend(part.surface.tags.iter().map(|t| t + from));
+        all.notes.extend(part.notes.iter().map(|n| format!("{file}: {n}")));
+    }
+    all.surface = TriSurface::from_soup(&soup, 0.0);
+    all.surface.tags = tags;
+    Ok(all)
+}
+
 /// The native file of a mesh with its recipe.
 fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<Refusal>> {
     let nm = NativeMesh {
@@ -631,6 +745,7 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         volume: opt,
         around,
         planes,
+        add,
         join,
         recorded,
     } = options(params).map_err(refused)?;
@@ -639,8 +754,11 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     let value = |k: &str| recorded[k]["value"].as_f64().unwrap_or(f64::NAN);
     let (size, size_min) = (value("size"), value("size_min"));
     let fine = (size, value("curvature_angle"));
-    let (read, sources, from_cad) = read(ws, &file, &unit, fine).map_err(refused)?;
+    let (mut read, mut sources, from_cad) = read(ws, &file, &unit, fine).map_err(refused)?;
     let unit = from_cad.as_ref().map_or(unit, |c| c.unit.clone());
+    if !add.is_empty() {
+        read = read_more(ws, &file, read, &add, &mut sources).map_err(refused)?;
+    }
     let (mut s, mut names) = (read.surface, read.patches);
     let joined = join.map(|tol| join_vertices(&mut s, tol));
     let found = surface_faults(&s);
