@@ -316,7 +316,7 @@ jobs:
         if: always() && steps.tests.outcome != 'skipped'
         timeout-minutes: 90
         run: |
-          mkdir -p gate-out; rc=0
+          mkdir -p gate-out; rc=0; set +e
           run() { cargo test --release --locked -p "$1" --test "$2" -- ${3:-} --nocapture; }
           { run rcfd-turb sst_time_fallback_f1490; run rcfd-api turbulence_time_fallback_f1490; } 2>&1 | tee gate-out/numbers.log
           fault() {
