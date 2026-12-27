@@ -908,6 +908,12 @@ impl ProjectTools {
         self
     }
 
+    /// The Studio program the window tools may start (`rcfd-mcp --studio`, ADR 1625 D5), or why it may not be started.
+    pub fn with_studio(mut self, program: PathBuf) -> Result<Self, String> {
+        self.ws = self.ws.with_studio(program)?;
+        Ok(self)
+    }
+
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); none without this call.
     pub fn with_max_cells(mut self, max_cells: usize) -> Self {
         self.ws = self.ws.with_max_cells(max_cells);

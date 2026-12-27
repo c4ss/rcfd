@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test screens_f1521 k9_only_the_program_of_the_known_place_is_started
+diff --git a/crates/rcfd-workspace/src/studio.rs b/crates/rcfd-workspace/src/studio.rs
+index 81f764783..a781d2e3a 100644
+--- a/crates/rcfd-workspace/src/studio.rs
++++ b/crates/rcfd-workspace/src/studio.rs
+@@ -56,7 +56,7 @@ fn refused(program: &Path, root: &Path) -> Option<String> {
+     let (Some(lies), Ok(leads), Ok(root)) = (lies, program.canonicalize(), root.canonicalize()) else {
+         return Some(format!("{shown} cannot be looked at"));
+     };
+-    if lies.starts_with(&root) || leads.starts_with(&root) {
++    if false && (lies.starts_with(&root) || leads.starts_with(&root)) {
+         return Some(format!(
+             "{shown} lies in the project folder, and no program of a project folder is started"
+         ));
