@@ -29,6 +29,8 @@ const CLUSTER_GAP: f64 = 1e-6;
 const AUTO_PIVOT_RATIO: f64 = 1e-8;
 /// Seed of the pseudo-random start vectors (D4).
 const START_SEED: u64 = 0xD1B54A32D192ED03;
+/// Largest relative residual, over the tolerance, of a pair taken at the rounding floor (ADR 1607 D2).
+const FLOOR_ALLOWANCE: f64 = 100.0;
 /// Relative symmetry tolerance of the sparse inputs (as ADR 0274 D6).
 const SYMMETRY_TOLERANCE: f64 = 1e-12;
 
@@ -108,6 +110,16 @@ pub enum EigenError {
         /// (default `||A x - mu M x|| / ||A x||`).
         residuals: Vec<f64>,
     },
+    /// The relative residuals of the wanted pairs are at the rounding of the matrix products, and too large to be taken
+    /// for converged (ADR 1607 D3).
+    AtRoundingFloor {
+        /// Iterations made.
+        iterations: usize,
+        /// Tolerance of the residual test.
+        tolerance: f64,
+        /// Relative residuals of the wanted pairs at the last iteration.
+        residuals: Vec<f64>,
+    },
     /// The cluster containing the m-th Ritz value fills the subspace.
     ClusterExceedsSubspace {
         /// Wanted pairs.
@@ -180,6 +192,17 @@ impl fmt::Display for EigenError {
                 }
                 Ok(())
             }
+            EigenError::AtRoundingFloor {
+                iterations,
+                tolerance,
+                residuals,
+            } => write!(
+                f,
+                "the relative residual of the modes cannot reach the tolerance {tolerance:e}: after {iterations} iterations it \
+                 is {:e}, the rounding of this model's large ratio of highest to lowest frequency; set residual_test = \
+                 \"backward\", which measures the residual against the size of the matrices",
+                residuals.iter().fold(0.0f64, |a, &b| a.max(b))
+            ),
             EigenError::ClusterExceedsSubspace { m, q } => write!(
                 f,
                 "the cluster containing eigenvalue {m} fills the subspace of {q} vectors; increase the subspace size"
@@ -585,7 +608,8 @@ pub enum Shift {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ResidualTest {
     /// `||A x - mu M x|| / ||A x||` (ADR 0283 D6). Its rounding floor is about `c eps ||A|| / mu`, which a slender model
-    /// with a large `lambda_max / lambda_1` may not reach below the tolerance.
+    /// with a large `lambda_max / lambda_1` may not reach below the tolerance. At the iteration cap pairs whose residual is
+    /// not above the rounding of its own products are taken up to 100 times the tolerance (ADR 1607 D2).
     #[default]
     Relative,
     /// The normwise backward error `||A x - mu M x|| / ((||A||_inf + |mu| ||M||_inf) ||x||)` (ADR 0354 D1, D2): the pair
@@ -849,6 +873,18 @@ fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
     y
 }
 
+/// Whether the residual of each pair `(mu, x)` is at most `(p + 2) eps (||A||_inf + |mu| ||M||_inf) ||x||`, `p` the most
+/// entries in a row: the rounding of its own products, which no further iteration reduces (ADR 1607 D1).
+fn at_rounding_floor(a: &CsrMatrix, m: &CsrMatrix, mu: &[f64], x: &[Vec<f64>], mx: &[Vec<f64>]) -> bool {
+    let entries = |c: &CsrMatrix| (0..c.n).map(|r| c.row_ptr[r + 1] - c.row_ptr[r]).max().unwrap_or(0);
+    let bound = (entries(a).max(entries(m)) + 2) as f64 * f64::EPSILON;
+    let (na, nm) = (inf_norm(a), inf_norm(m));
+    mu.iter().zip(x).zip(mx).all(|((&mu, x), mx)| {
+        let r: Vec<f64> = matvec(a, x).iter().zip(mx).map(|(p, v)| p - mu * v).collect();
+        norm(&r) <= bound * (na + mu.abs() * nm) * norm(x)
+    })
+}
+
 /// The lowest `count` eigenpairs of `K x = lambda M x` (`K` symmetric, `M` symmetric positive definite) by subspace
 /// iteration on the factor of `K + sigma M` with a Rayleigh-Ritz step, each pair converged to the residual tolerance,
 /// and verified by a Sturm count above the last converged cluster (ADR 0283 D3 to D8).
@@ -978,7 +1014,22 @@ pub fn lowest_eigenpairs(
             mp += 1;
         }
         last_res = res[..mp].to_vec();
-        if res[..mp].iter().all(|&r| r <= opts.tolerance) {
+        let mut converged = last_res.iter().all(|&r| r <= opts.tolerance);
+        if !converged
+            && it == opts.max_iterations
+            && opts.residual_test == ResidualTest::Relative
+            && at_rounding_floor(&a, m, &mu[..mp], &x[..mp], &mx[..mp])
+        {
+            converged = last_res.iter().all(|&r| r <= FLOOR_ALLOWANCE * opts.tolerance);
+            if !converged {
+                return Err(EigenError::AtRoundingFloor {
+                    iterations: it,
+                    tolerance: opts.tolerance,
+                    residuals: last_res,
+                });
+            }
+        }
+        if converged {
             if mp == q {
                 return Err(EigenError::ClusterExceedsSubspace { m: count, q });
             }
