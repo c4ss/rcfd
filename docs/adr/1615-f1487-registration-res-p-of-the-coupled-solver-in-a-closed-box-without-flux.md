@@ -1,6 +1,6 @@
 # ADR 1615: F-1487 registration: `res_p` of the coupled solver in a closed box without flux
 
-Status: **REGISTERED 2026-12-27, before any code and any run of F-1487.** Results go in addenda at the end; nothing above them is changed after a run.
+Status: **PARTIAL 2026-12-27** (addendum 1); registered on the same day before any code and any run of F-1487. Results go in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1487-res-p-closed-box.md` ([the brief](briefs/f1487-res-p-closed-box.md)). Rules: `docs/process/agent-rules.md`, version 10. The branch is based on that of F-1482 ([ADR 1608](1608-f1482-registration-the-coupled-solver-on-a-mesh-one-cell-deep.md)).
 
@@ -155,16 +155,18 @@ B1 stands as registered, with the program `rcfd` built first.
 
 **What V3 says.** At the default linear tolerance the key helps where the solve is good enough: ten boxes more converge. 14 of the 24 `lid` and `drag` boxes still blow up (about 1e78 times the speed of the lid). That is the fault of F-1482, and it needs `solver.pressure_rel_tol` or the repair of F-1491.
 
-**Verdict: done, as an option,** by the decision rule of amendment 1. The default keeps every bit, so a closed box of one row still never converges unless the case sets `solver.residual_norm = "speed"`.
+**Verdict: partial.** The option works on every row that amendment 1 made deciding. But that amendment replaced the deciding rows after the first run, and V1 as registered is missed, so the item is not done. (The first version of this addendum said done; the lead corrected it, and no result changed.) The gap: six boxes at rest stay open by `res_u`, because it divides rounding by rounding. It is a follow-up; F-1491 is about the linear solve and does not cover it.
+
+The default keeps every bit, so a closed box of one row still never converges unless the case sets `solver.residual_norm = "speed"`.
 
 **Not proven.** Turbulent flow, solids and three-dimensional boxes one cell deep were not run with the key. V2 was measured with `tolerance_u` 1e-10 only, not at the default of 1e-6. The runs were on Linux; Windows is left to the checks of the pull request.
 
 **Existing tests edited:** none. Hosted time: 1.4 of 2 job hours.
 
-Size (actual): done; 0; 0; 0; not measured
+Size (actual): partial; 0; 0; 0; not measured
 
 ## For the lead: roadmap entries
 
-Status of F-1487: done. No follow-up; whether `speed` becomes the default of `coupled` is a decision of the maintainer.
+Status of F-1487: partial. One follow-up, in the proposal: `res_u` of a fluid at rest. Its number is for the lead to give. Whether `speed` becomes the default of `coupled` is a decision of the maintainer.
 
-> ADR 1615, 2026-12-27, done as an option: in a closed box one cell deep no face has a flux, so res_p of the coupled solver stayed near 0.1 to 1 and the run never converged. With solver.residual_norm = speed all 24 lid and drag boxes converge at step 10, at most 3.1e-11 from their solution; without it none does and no bit changes. Missed: 6 boxes at rest stay open by res_u. At the default linear tolerance 14 of 24 still blow up, which is F-1491. A default is a decision of the maintainer.
+> ADR 1615, 2026-12-27, partial: in a closed box one cell deep no face has a flux, so res_p of the coupled solver stayed near 0.1 to 1 and the run never converged. With the option solver.residual_norm = speed all 24 lid and drag boxes converge, at most 3.1e-11 from their solution; without it no bit changes. Missed: V1 as registered, 18 of 24. Six boxes at rest stay open by res_u, which divides rounding by rounding. At the default linear tolerance 14 of 24 still blow up (F-1491).
