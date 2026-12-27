@@ -8,6 +8,7 @@ use rcfd_api::sim::{build_mesh, Simulation};
 use rcfd_mesh::gen::warp;
 use rcfd_mesh::mesh::BoundarySpec;
 use rcfd_mesh::{Mesh, PatchKind};
+use rcfd_post::integrals::volume_average;
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 
@@ -319,9 +320,6 @@ displacement_expression_x = "-{half} [m] * (1 - cos(3.141592653589793 * t / {GAS
 [reports.mass]
 type = "volume_integral"
 field = "rho"
-[reports.pressure]
-type = "volume_average"
-field = "p_abs"
 "#,
         half = 0.5 * RIGHT,
     )
@@ -339,13 +337,18 @@ fn report(sim: &Simulation, name: &str) -> f64 {
     value.unwrap().value
 }
 
+/// The volume average of the absolute pressure, a field that a report cannot name.
+fn pressure(sim: &Simulation) -> f64 {
+    volume_average(&sim.geom, &sim.field("p_abs").unwrap())
+}
+
 fn squeeze(mode: &str) {
     let dir = Folder::new(mode);
     dir.write("a.rcfdmesh", gas_mesh([9, 4, 3], GAS_CHANGES[0]));
     dir.write("b.rcfdmesh", gas_mesh([7, 3, 5], GAS_CHANGES[1]));
     let list = later(&[("a.rcfdmesh", GAS_CHANGES[0]), ("b.rcfdmesh", GAS_CHANGES[1])]);
     let mut sim = start(&gas_case(mode, [12, 3, 3], &list), &dir.0).unwrap_or_else(|e| panic!("{e:?}"));
-    let (p0, mut mass) = (report(&sim, "pressure"), report(&sim, "mass"));
+    let (p0, mut mass) = (pressure(&sim), report(&sim, "mass"));
     let (mut law, mut drift, mut place) = (0.0f64, 0.0f64, 0.0f64);
     let mut cells = vec![sim.geom.n_cells()];
     while !sim.is_done() {
@@ -364,7 +367,7 @@ fn squeeze(mode: &str) {
             cells.push(mesh.n_cells());
         }
         let volume = (ends[1] - ends[0]) / LENGTH;
-        law = law.max((report(&sim, "pressure") / p0 * volume.powf(GAMMA) - 1.0).abs());
+        law = law.max((pressure(&sim) / p0 * volume.powf(GAMMA) - 1.0).abs());
         let m = report(&sim, "mass");
         drift = drift.max((m / mass - 1.0).abs());
         mass = m;
