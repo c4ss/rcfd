@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_gate_selection_f1186 as t  # noqa: E402
+import run_root  # noqa: E402
 
 # the upstream stand-in late by more than a process start: without the fix its line is recorded second
 LATE = 'cargo() { sleep 0.3; echo "cargo $*" >> "$PLAN"; }\n'
@@ -18,7 +19,7 @@ LATE = 'cargo() { sleep 0.3; echo "cargo $*" >> "$PLAN"; }\n'
 class Order(unittest.TestCase):
     def test_a_pipeline_is_recorded_upstream_first(self):
         tmp = tempfile.mkdtemp(prefix="f1243_").replace("\\", "/")
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        self.addCleanup(run_root.remove_tree, tmp)
         os.makedirs(tmp + "/ws")
         for stubs in (t.GATE_STUBS, t.GATE_STUBS + LATE):
             plan, code = t.bash_step("x=$(cargo a | python b)\npython c\n", {}, stubs, tmp, tmp + "/ws")[:2]

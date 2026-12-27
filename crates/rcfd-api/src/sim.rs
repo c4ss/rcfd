@@ -4168,6 +4168,15 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
+    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand.
+    pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
+        match &self.engine {
+            Engine::Steady(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
+            Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
+            _ => Vec::new(),
+        }
+    }
+
     /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.
     pub fn slow_inlet(&self) -> Option<crate::porous_inlet::SlowInlet> {
         let held = crate::porous_inlet::on(&self.case)
@@ -4579,6 +4588,9 @@ impl Simulation {
                 };
                 if let Some(cm) = &mut self.components {
                     s.face_jump = cm.face_jump(&self.geom, &s.phi);
+                    if s.simplec_boundary_compensation {
+                        s.lagged_outlet_pressure = cm.lagged_outlets(&self.geom);
+                    }
                     for (patch, pk) in cm.network_pressures(&self.geom, &s.phi) {
                         let _ = s.p.set_bc(&self.geom, &patch, Box::new(FixedValue::scalar(pk)));
                     }
