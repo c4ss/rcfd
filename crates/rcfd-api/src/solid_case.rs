@@ -65,6 +65,9 @@
 //!
 //! F-1054 (ADR 1581): `[mode_stress]` writes the stress and strain of one mode at a stated amplitude, beside the mean state
 //! ([`mode_stress_schema`]).
+//!
+//! F-1575 (ADR 1669): `[temperature]` is a temperature field as a load of the static analysis, given or from the case's own
+//! steady heat solution, with tables of the materials over temperature ([`temperature_schema`]).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::cancel::point;
@@ -135,6 +138,8 @@ pub use load_only::load_only_schema;
 mod rigid_region;
 mod shell_sections;
 pub use shell_sections::shell_sections_schema;
+mod temperature;
+pub use temperature::{temperature_schema, TemperatureSetup};
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -615,6 +620,8 @@ pub struct SolidCase {
     ply_strengths: Value,
     /// F-1054 (ADR 1581): `[mode_stress]` with its defaults and units read; `None` without it.
     mode_stress: Option<Value>,
+    /// F-1575 (ADR 1669): `[temperature]` with its defaults and units read; `None` without it.
+    temperature: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -667,6 +674,8 @@ pub struct SolidSetup {
     pub shell_sections: Option<Value>,
     /// The stress of a mode asked by `[mode_stress]` (ADR 1581); `None` without the table.
     pub mode_stress: Option<ModeStressSetup>,
+    /// The temperature of `[temperature]` (ADR 1669); `None` without the table.
+    pub temperature: Option<TemperatureSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     text: String,
@@ -880,8 +889,11 @@ impl SolidCase {
         // F-1122 (ADR 1282 D1): `[load_only]` likewise, before all.
         // F-1040 (ADR 1288 D1, D5): `[shell_sections]` and `constraints.<name>.rotations` likewise.
         // F-1054 (ADR 1581): `[mode_stress]` likewise, first.
-        let (without_ms, ms) = mode_stress::split(&raw);
-        let rest = without_ms.as_ref().unwrap_or(&raw);
+        // F-1575 (ADR 1669): `[temperature]` before it.
+        let (without_te, te) = temperature::split(&raw);
+        let rest = without_te.as_ref().unwrap_or(&raw);
+        let (without_ms, ms) = mode_stress::split(rest);
+        let rest = without_ms.as_ref().unwrap_or(rest);
         let (without_ss, ss) = shell_sections::split(rest);
         let rest = without_ss.as_ref().unwrap_or(rest);
         let (without_lo, lo) = load_only::split(rest);
@@ -925,6 +937,9 @@ impl SolidCase {
         if let Some(ms) = &ms {
             collect_errors(&mode_stress_schema(), ms, "", &mut errs);
         }
+        if let Some(te) = &te {
+            collect_errors(&temperature_schema(), te, "", &mut errs);
+        }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
             let mut errs = at_the_keys(&raw, errs);
@@ -964,6 +979,14 @@ impl SolidCase {
             }
             None => None,
         };
+        let temperature = match &te {
+            Some(v) => {
+                let v = SettingsTree::from_json(temperature_schema(), v)
+                    .map_err(|e| vec![diag(text, "temperature", e.to_string())])?;
+                Some(v.to_json()["temperature"].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -975,12 +998,14 @@ impl SolidCase {
             shell_sections,
             ply_strengths,
             mode_stress,
+            temperature,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.excluded_sets_errors());
         errs.extend(case.load_only_errors());
         errs.extend(case.shell_section_errors());
         errs.extend(case.mode_stress_errors());
+        errs.extend(case.temperature_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -1668,6 +1693,15 @@ impl SolidCase {
             } else {
                 isotropic_material(v)
             };
+            // F-1575 (ADR 1669): the tables of `[temperature.materials.<name>]`.
+            let mat = match mat.map(|m| self.with_tables(&name, m)) {
+                Ok(Err(e)) => {
+                    errs.push(e);
+                    continue;
+                }
+                Ok(Ok(m)) => Ok(m),
+                Err(e) => Err(e),
+            };
             match mat.and_then(|m| model.add_material(set, m)) {
                 Ok(()) => {}
                 // ADR 0864 D1: a refusal of the energy at the key the library names.
@@ -1933,6 +1967,7 @@ impl SolidCase {
         }
         let shell_sections = self.shell_sections_report(model.mesh());
         let mode_stress = self.mode_stress_setup(&model)?;
+        let temperature = self.temperature_setup(&mut model)?;
         let o = &d["output"];
         Ok(SolidSetup {
             model,
@@ -1954,6 +1989,7 @@ impl SolidCase {
             load_only: load_only.map(|l| l.report),
             shell_sections,
             mode_stress,
+            temperature,
             ply_request: self.ply_request(),
             text: self.text.clone(),
         })
@@ -2340,14 +2376,15 @@ pub fn run(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
     run_setup(setup)
 }
 
-fn run_setup(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
+fn run_setup(mut setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
     if let Some(d) = other_entry(&setup) {
         return Err(vec![d]);
     }
+    temperature::solve_heat(&mut setup)?;
     let outcome = match &setup.analysis {
         SolidAnalysis::Static(o) => {
             let (result, report) = solve_static_report(&setup.model, &[], &[], o)
-                .map_err(|e| vec![diag(&setup.text, "solver", e.to_string())])?;
+                .map_err(|e| vec![diag(&setup.text, temperature::key_of(&setup, &e), e.to_string())])?;
             SolidOutcome::Static { result, report }
         }
         SolidAnalysis::Modal(o) => SolidOutcome::Modal(
@@ -2386,6 +2423,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     );
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
+    temperature::add_to_report(&mut r, setup);
     match outcome {
         SolidOutcome::Static { result, report } => {
             r.insert("analysis".into(), json!("static"));
@@ -2469,9 +2507,10 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     Ok(Value::Object(r))
 }
 
-/// The `.vtu` text of a static result, as [`run_solid_case_file`] writes it (with shell sections: ADR 1288 D7).
+/// The `.vtu` text of a static result, as [`run_solid_case_file`] writes it (with shell sections: ADR 1288 D7; with a
+/// temperature: ADR 1669).
 pub fn static_vtu_string(setup: &SolidSetup, result: &SolidResult) -> rcfd_core::Result<String> {
-    shell_sections::static_vtu(setup, result)
+    temperature::static_vtu(setup, result).unwrap_or_else(|| shell_sections::static_vtu(setup, result))
 }
 
 /// The `.vtu` text of a modal result: the mesh with one point array `mode_<k>` (3 per node) per mode (ADR 0438 D6).

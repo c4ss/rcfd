@@ -337,6 +337,59 @@ fn faces_of(mesh: &SolidMesh, set: &str, map: &dyn Fn(Vec3) -> Vec3) -> Result<V
     Ok(faces.iter().map(|&f| Face::new(mesh, f, map)).collect())
 }
 
+/// A face point of one surface and the nearest point of another: the nodes and their functions on each side, and the area
+/// of the point (F-1575, ADR 1669).
+pub(crate) struct FacingPoint {
+    pub(crate) first: Vec<(usize, f64)>,
+    pub(crate) second: Vec<(usize, f64)>,
+    pub(crate) weight: f64,
+}
+
+/// The points of the face rule on `first`, each with the nearest point of `second`. Refuses surfaces that share a node and
+/// a point farther from `second` than [`GAP_FACTOR`] times its mean face size.
+pub(crate) fn facing_points(mesh: &SolidMesh, first: &str, second: &str) -> Result<Vec<FacingPoint>> {
+    let faces = faces_of(mesh, first, &|x| x)?;
+    let others = faces_of(mesh, second, &|x| x)?;
+    let nodes: BTreeSet<usize> = others.iter().flat_map(|f| f.nodes.iter().copied()).collect();
+    if let Some(p) = faces.iter().flat_map(|f| &f.nodes).find(|p| nodes.contains(p)) {
+        return Err(tie_error(format!(
+            "node {p} is on both surfaces '{first}' and '{second}'"
+        )));
+    }
+    let mut size = 0.0;
+    for f in &others {
+        size += norm(f.area_vector()?).sqrt();
+    }
+    let size = size / others.len() as f64;
+    let tolerance = GAP_FACTOR * size;
+    let buckets = Buckets::new(&others, size, tolerance);
+    let terms = |f: &Face, n: Vec<f64>| f.nodes.iter().copied().zip(n).collect();
+    let mut out = Vec::new();
+    for f in &faces {
+        for (uv, w) in crate::loads::face_rule(f.n())? {
+            let (x, xu, xv, n) = f.eval(uv)?;
+            let mut best: Option<(f64, usize, [f64; 2])> = None;
+            for &k in buckets.near(x) {
+                let (at, d, _) = others[k].project(x)?;
+                if best.map_or(true, |b| d < b.0) {
+                    best = Some((d, k, at));
+                }
+            }
+            let Some((_, k, at)) = best.filter(|b| b.0 <= tolerance) else {
+                return Err(tie_error(format!(
+                    "the point {x:?} of surface '{first}' is farther than {tolerance:e} m from surface '{second}'"
+                )));
+            };
+            out.push(FacingPoint {
+                first: terms(f, n),
+                second: terms(&others[k], others[k].eval(at)?.3),
+                weight: w * norm(cross(xu, xv)),
+            });
+        }
+    }
+    Ok(out)
+}
+
 // ------------------------------------------------------------------------------------------------------------ weights
 
 /// One row of a tie: slave node, component, terms `(node, coefficient)` of `u_s = sum c u` on that component.
