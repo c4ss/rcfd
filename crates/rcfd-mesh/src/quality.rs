@@ -16,6 +16,7 @@
 
 use crate::measures::{compute_measures, REPORT_INF};
 use crate::mesh::Mesh;
+use crate::short_edges::{hanging, PointCells, ShortEdge};
 use rcfd_core::cancel;
 use rcfd_core::vec3;
 use serde::{Deserialize, Serialize};
@@ -161,6 +162,9 @@ pub struct QualityReport {
     /// One line per measure that has offenders (separate from `warnings`).
     #[serde(default)]
     pub poor_warnings: Vec<String>,
+    /// A single short edge that a bad cell hangs on (ADR 1691); absent in a mesh without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_edge: Option<ShortEdge>,
 }
 
 impl QualityReport {
@@ -275,17 +279,29 @@ pub fn check_mesh_with(mesh: &Mesh, th: &Thresholds) -> QualityReport {
         poor_counts: BTreeMap::new(),
         poor_list: vec![],
         poor_warnings: vec![],
+        short_edge: None,
     };
     poor_mesh_report(mesh, th, &mut r);
     if let Err(e) = mesh.validate() {
         r.errors.push(e.to_string());
     }
+    let mut tell = Teller {
+        mesh,
+        around: None,
+        told: None,
+    };
     if r.max_non_orthogonality > th.non_orthogonality_error {
-        r.errors.push(format!(
+        let said = format!(
             "max non-orthogonality {:.1} deg exceeds {:.1}: {}",
             r.max_non_orthogonality,
             th.non_orthogonality_error,
             worst_face(mesh, &m.non_orthogonality)
+        );
+        r.errors.push(tell.faces(
+            said,
+            "non_orthogonality",
+            &m.non_orthogonality,
+            th.non_orthogonality_error,
         ));
     } else if r.max_non_orthogonality > th.non_orthogonality_warn {
         let n = m
@@ -293,30 +309,78 @@ pub fn check_mesh_with(mesh: &Mesh, th: &Thresholds) -> QualityReport {
             .iter()
             .filter(|&&a| a > th.non_orthogonality_warn)
             .count();
-        r.warnings.push(format!(
+        let said = format!(
             "{n} faces with non-orthogonality above {:.0} deg (max {:.1})",
             th.non_orthogonality_warn, r.max_non_orthogonality
+        );
+        r.warnings.push(tell.faces(
+            said,
+            "non_orthogonality",
+            &m.non_orthogonality,
+            th.non_orthogonality_warn,
         ));
     }
     if r.max_skewness > th.skewness_warn {
-        r.warnings.push(format!(
-            "max skewness {:.2} exceeds {:.1}",
-            r.max_skewness, th.skewness_warn
-        ));
+        let said = format!("max skewness {:.2} exceeds {:.1}", r.max_skewness, th.skewness_warn);
+        r.warnings
+            .push(tell.faces(said, "skewness", &m.skewness, th.skewness_warn));
     }
     if r.max_aspect_ratio > th.aspect_ratio_warn {
-        r.warnings.push(format!(
+        let said = format!(
             "max aspect ratio {:.0} exceeds {:.0}",
             r.max_aspect_ratio, th.aspect_ratio_warn
-        ));
+        );
+        r.warnings
+            .push(tell.cells(said, "aspect_ratio", &m.aspect_ratio, th.aspect_ratio_warn));
     }
     if r.max_volume_ratio > th.volume_ratio_warn {
-        r.warnings.push(format!(
+        let said = format!(
             "max volume ratio {:.1} exceeds {:.0}",
             r.max_volume_ratio, th.volume_ratio_warn
-        ));
+        );
+        r.warnings
+            .push(tell.faces(said, "volume_ratio", &m.volume_ratio, th.volume_ratio_warn));
     }
+    r.short_edge = tell.told;
     r
+}
+
+/// Adds the sentence about a single short edge to the first message whose bad cells have one (ADR 1691 D2).
+struct Teller<'a> {
+    mesh: &'a Mesh,
+    around: Option<PointCells>,
+    told: Option<ShortEdge>,
+}
+
+impl Teller<'_> {
+    /// `said`, for the cells beside the faces with one of `values` above `limit`.
+    fn faces(&mut self, said: String, measure: &str, values: &[f64], limit: f64) -> String {
+        let (o, n) = (self.mesh.owner(), self.mesh.neighbour());
+        let bad = (0..values.len()).filter(|&f| values[f] > limit);
+        self.tell(
+            said,
+            measure,
+            bad.flat_map(|f| std::iter::once(o[f]).chain(n.get(f).copied())),
+        )
+    }
+
+    /// `said`, for the cells with one of `values` above `limit`.
+    fn cells(&mut self, said: String, measure: &str, values: &[f64], limit: f64) -> String {
+        self.tell(said, measure, (0..values.len()).filter(|&c| values[c] > limit))
+    }
+
+    fn tell(&mut self, said: String, measure: &str, cells: impl Iterator<Item = usize>) -> String {
+        if self.told.is_some() {
+            return said;
+        }
+        let mesh = self.mesh;
+        let around = self.around.get_or_insert_with(|| PointCells::new(mesh));
+        self.told = hanging(mesh, around, cells, measure);
+        match &self.told {
+            Some(e) => format!("{said}; {}", e.text()),
+            None => said,
+        }
+    }
 }
 
 /// The face with the largest of `values` (the first of equals): its number, its cells or patch, its centre (ADR 1405).
