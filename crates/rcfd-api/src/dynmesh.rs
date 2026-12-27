@@ -30,7 +30,7 @@ use rcfd_fv::fsi::{
 };
 use rcfd_fv::motion_mesh::{
     step_explicit, BodyMotion, DofState, FluidLoad, MotionSource, MovingMesh, Prescribed, RigidMap, SolvedSource,
-    TimeFn,
+    TimeFn, WorstCell,
 };
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sixdof::{quat_from_axis_angle, quat_matrix, Body, BodySpec, BodyState, Integrator, Rotation};
@@ -182,6 +182,17 @@ pub const REGION_MOTION: &str = "dynamic_mesh.region_motion";
 
 /// Path of the optional table of its coupling (F-1070, ADR 1258): the keys of [`COUPLING`].
 pub const REGION_COUPLING: &str = "dynamic_mesh.region_coupling";
+
+/// Path of the optional table of walls with motions of their own (F-1554, ADR 1662).
+pub const WALL_MOTIONS: &str = "dynamic_mesh.wall_motions";
+
+/// The keys that give a prescribed motion.
+const MOTION_KEYS: [&str; 4] = [
+    "displacement_expression_x",
+    "displacement_expression_y",
+    "displacement_expression_z",
+    "rotation_angle_expression",
+];
 
 /// The motion that moves the moving patches (F-1070, ADR 1258), when the case names one.
 fn region_motion(case: &Case) -> Option<String> {
@@ -546,6 +557,23 @@ pub fn schema() -> Schema {
         )
         // F-1044, ADR 1294 D1: an optional table, absent from every case that does not write it
         .field("wall_displacement", crate::sim::sliding_deforming::schema())
+        // F-1554, ADR 1662: an optional table, absent from every case that does not write it
+        .field(
+            "wall_motions",
+            Schema::named(
+                Schema::object()
+                    .doc("A prescribed motion and the walls it moves (F-1554, ADR 1662)")
+                    .field("patches", lst("The patches this motion moves (required); a patch has one motion"))
+                    .field("displacement_expression_x", expr("Displacement of the x direction from the first mesh, expression of t with unit m (empty = 0)"))
+                    .field("displacement_expression_y", expr("As displacement_expression_x, y direction"))
+                    .field("displacement_expression_z", expr("As displacement_expression_x, z direction"))
+                    .field("rotation_angle_expression", expr("Rotation angle (dimensionless, radian) as an expression of t (empty = 0); the displacement is added after the rotation"))
+                    .field("rotation_origin", nums("Point on the rotation axis (empty = the origin)"))
+                    .field("rotation_axis", nums("Rotation axis (empty = z)")),
+            )
+            .optional()
+            .doc("Several walls, each with its own prescribed motion, on one stretched mesh (F-1554, ADR 1662): named entries, in place of moving_patches and the displacement and rotation keys of the section. deformation = \"smoothing\" only. The run records the monitors worst_cell_ratio and worst_cell and ends before a cell turns over. Absent = one motion"),
+        )
         // F-440, ADR 0342 D1: an optional table, absent from every case that does not write it
         .field("force_reports", force_reports_schema())
         // F-305, ADR 1165 D1: an optional table, absent from every case that does not write it
@@ -618,9 +646,9 @@ fn floats(case: &Case, path: &str) -> Vec<f64> {
         .collect()
 }
 
-/// The three numbers of `dynamic_mesh.{k}`, or `def`.
-fn vec_or(case: &Case, k: &str, def: Vec3) -> Vec3 {
-    let v = floats(case, &format!("dynamic_mesh.{k}"));
+/// The three numbers at `path`, or `def`.
+fn vec_or(case: &Case, path: &str, def: Vec3) -> Vec3 {
+    let v = floats(case, path);
     if v.len() == 3 {
         [v[0], v[1], v[2]]
     } else {
@@ -630,7 +658,7 @@ fn vec_or(case: &Case, k: &str, def: Vec3) -> Vec3 {
 
 /// The body of `motion = "six_dof"` at its start.
 fn six_dof_body(case: &Case) -> Result<Body, Vec<Diagnostic>> {
-    let v3 = |k: &str, def: Vec3| vec_or(case, k, def);
+    let v3 = |k: &str, def: Vec3| vec_or(case, &format!("dynamic_mesh.{k}"), def);
     let p = |k: &str| format!("dynamic_mesh.six_dof.{k}");
     let inertia = floats(case, &p("inertia"));
     let mut spec = BodySpec::new(get_f(case, &p("mass")), [inertia[0], inertia[1], inertia[2]]);
@@ -754,6 +782,157 @@ pub(crate) fn compile_t(case: &Case, path: &str, dim: Dimension) -> Result<Optio
     Ok(Some(c))
 }
 
+/// The checks of the displacement and rotation keys of the table `at`: the section itself or an entry of [`WALL_MOTIONS`].
+fn check_expressions(case: &Case, at: &str, out: &mut Vec<Diagnostic>) {
+    for k in ["x", "y", "z"] {
+        if let Err(e) = compile_t(case, &format!("{at}.displacement_expression_{k}"), Dimension::LENGTH) {
+            out.push(e);
+        }
+    }
+    let rot = compile_t(case, &format!("{at}.rotation_angle_expression"), Dimension::NONE);
+    let has_rot = match &rot {
+        Ok(c) => c.is_some(),
+        Err(e) => {
+            out.push(e.clone());
+            false
+        }
+    };
+    let axis = floats(case, &format!("{at}.rotation_axis"));
+    if !axis.is_empty() && axis.len() != 3 {
+        out.push(d(&format!("{at}.rotation_axis"), "needs three components"));
+    }
+    if has_rot && axis.len() == 3 && vec3::norm([axis[0], axis[1], axis[2]]) == 0.0 {
+        out.push(d(
+            &format!("{at}.rotation_axis"),
+            "the rotation axis must have non-zero length",
+        ));
+    }
+    let origin = format!("{at}.rotation_origin");
+    if !matches!(floats(case, &origin).len(), 0 | 3) {
+        out.push(d(&origin, "needs three components"));
+    }
+}
+
+/// The names of the entries of [`WALL_MOTIONS`].
+pub(crate) fn wall_motions(case: &Case) -> Vec<String> {
+    case.tree.names(WALL_MOTIONS).unwrap_or_default()
+}
+
+/// F-1554, ADR 1662: the static checks of `[dynamic_mesh.wall_motions]` (the section is enabled).
+fn check_wall_motions(case: &Case, out: &mut Vec<Diagnostic>) {
+    let names = wall_motions(case);
+    if names.is_empty() {
+        return;
+    }
+    if get_s(case, "dynamic_mesh.deformation") != "smoothing" {
+        out.push(d(
+            WALL_MOTIONS,
+            "walls with motions of their own stretch the mesh between them: set deformation = \"smoothing\" (rigid moves every point by one motion, layering and remeshing move one piston)",
+        ));
+    }
+    if crate::sim::has_mesh_sliding(case) {
+        out.push(d(
+            WALL_MOTIONS,
+            "not available with [mesh.sliding], whose rotor walls move by [dynamic_mesh.wall_displacement]",
+        ));
+    }
+    if get_s(case, "dynamic_mesh.motion") == "six_dof" || region_motion(case).is_some() {
+        out.push(d(
+            WALL_MOTIONS,
+            "a body (motion = \"six_dof\") or a motion of [motions] (region_motion) is not available beside walls with prescribed motions of their own",
+        ));
+    }
+    if !strings(case, "dynamic_mesh.moving_patches").is_empty() {
+        out.push(d(
+            "dynamic_mesh.moving_patches",
+            "every entry of [dynamic_mesh.wall_motions] names its own patches: remove moving_patches",
+        ));
+    }
+    let given = |at: &str| {
+        MOTION_KEYS
+            .map(|k| format!("{at}.{k}"))
+            .into_iter()
+            .filter(|k| !get_s(case, k).trim().is_empty())
+    };
+    for key in given("dynamic_mesh") {
+        out.push(d(
+            &key,
+            "the walls move by the entries of [dynamic_mesh.wall_motions]: write the expression there",
+        ));
+    }
+    let fixed = strings(case, "dynamic_mesh.fixed_patches");
+    let mut seen: Vec<(String, &str)> = Vec::new();
+    for name in &names {
+        let at = format!("{WALL_MOTIONS}.{name}");
+        let key = format!("{at}.patches");
+        let patches = strings(case, &key);
+        if patches.is_empty() {
+            out.push(d(&key, "name at least one patch that this motion moves"));
+        }
+        for p in patches {
+            if let Some((_, other)) = seen.iter().find(|(q, _)| *q == p) {
+                out.push(d(
+                    &key,
+                    format!("patch '{p}' is also moved by '{other}'; a wall has one motion"),
+                ));
+            } else if fixed.contains(&p) {
+                out.push(d(
+                    &key,
+                    format!("patch '{p}' is also in fixed_patches, whose points do not move"),
+                ));
+            } else {
+                seen.push((p, name));
+            }
+        }
+        if given(&at).next().is_none() {
+            out.push(d(
+                &at,
+                "this motion moves nothing: give it a displacement or a rotation, or list its patches in fixed_patches",
+            ));
+        }
+        check_expressions(case, &at, out);
+    }
+}
+
+/// The prescribed motion of the table `at`: the section itself or an entry of [`WALL_MOTIONS`].
+fn prescribed(case: &Case, at: &str) -> Result<Prescribed, Vec<Diagnostic>> {
+    let c = |k: &str, dim| compile_t(case, &format!("{at}.{k}"), dim).map_err(|e| vec![e]);
+    let disp = [
+        c("displacement_expression_x", Dimension::LENGTH)?,
+        c("displacement_expression_y", Dimension::LENGTH)?,
+        c("displacement_expression_z", Dimension::LENGTH)?,
+    ];
+    let an = c("rotation_angle_expression", Dimension::NONE)?;
+    // F-1065, ADR 1232: the expressions at [0, 0, 0, t] as the prescribed source's angle and translation
+    let angle: TimeFn<f64> = Box::new(move |t| an.as_ref().map_or(0.0, |c| c.eval(&[0.0, 0.0, 0.0, t])));
+    let translation: TimeFn<Vec3> = Box::new(move |t| {
+        let slots = [0.0, 0.0, 0.0, t];
+        [0, 1, 2].map(|i| disp[i].as_ref().map_or(0.0, |c| c.eval(&slots)))
+    });
+    let origin = vec_or(case, &format!("{at}.rotation_origin"), vec3::ZERO);
+    let axis = vec_or(case, &format!("{at}.rotation_axis"), [0.0, 0.0, 1.0]);
+    Ok(Prescribed::new(origin, axis, angle, translation))
+}
+
+/// F-1554, ADR 1662: a mesh point on walls of two entries would have two places.
+fn check_shared_points(mesh: &Mesh, walls: &[(String, Vec<String>)]) -> Result<(), Vec<Diagnostic>> {
+    let mut of = vec![usize::MAX; mesh.n_points()];
+    for (i, (name, patches)) in walls.iter().enumerate() {
+        for q in patches.iter().filter_map(|p| patch_points(mesh, p)).flatten() {
+            if of[q] != usize::MAX && of[q] != i {
+                let [x, y, z] = mesh.points()[q];
+                let other = &walls[of[q]].0;
+                return Err(vec![d(
+                    &format!("{WALL_MOTIONS}.{name}.patches"),
+                    format!("the walls of '{name}' and '{other}' touch at ({x:.4e}, {y:.4e}, {z:.4e}), and a point has one motion: move them by one entry, or leave a gap between them"),
+                )]);
+            }
+            of[q] = i;
+        }
+    }
+    Ok(())
+}
+
 /// Static checks of the `dynamic_mesh` section.
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     // F-342, ADR 0262 D5: the static checks of [mesh.adapt] (empty without the table), with the other mesh-changing tables
@@ -800,6 +979,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     // ADR 0183 P-B: a rigid prescribed motion moves every point and may have no moving (following) patch
     // (a solved region motion needs them for its load, ADR 1258)
     if strings(case, "dynamic_mesh.moving_patches").is_empty()
+        && wall_motions(case).is_empty()
         && !(rigid && motion == "prescribed" && !(region_motion(case).is_some() && solved_drive(case)))
     {
         out.push(d("dynamic_mesh.moving_patches", "name at least one moving patch"));
@@ -817,38 +997,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "walls at rest are available with deformation = \"rigid\" only (ADR 0183 P-B)",
         ));
     }
-    for k in ["x", "y", "z"] {
-        if let Err(e) = compile_t(
-            case,
-            &format!("dynamic_mesh.displacement_expression_{k}"),
-            Dimension::LENGTH,
-        ) {
-            out.push(e);
-        }
-    }
-    let rot = compile_t(case, "dynamic_mesh.rotation_angle_expression", Dimension::NONE);
-    let has_rot = match &rot {
-        Ok(c) => c.is_some(),
-        Err(e) => {
-            out.push(e.clone());
-            false
-        }
-    };
-    let axis = floats(case, "dynamic_mesh.rotation_axis");
-    if !axis.is_empty() && axis.len() != 3 {
-        out.push(d("dynamic_mesh.rotation_axis", "needs three components"));
-    }
-    if has_rot && axis.len() == 3 && vec3::norm([axis[0], axis[1], axis[2]]) == 0.0 {
-        out.push(d(
-            "dynamic_mesh.rotation_axis",
-            "the rotation axis must have non-zero length",
-        ));
-    }
-    if !floats(case, "dynamic_mesh.rotation_origin").is_empty()
-        && floats(case, "dynamic_mesh.rotation_origin").len() != 3
-    {
-        out.push(d("dynamic_mesh.rotation_origin", "needs three components"));
-    }
+    check_expressions(case, "dynamic_mesh", &mut out);
+    // F-1554, ADR 1662 (nothing without the table)
+    check_wall_motions(case, &mut out);
     if get_f(case, "dynamic_mesh.smoothing.exponent") < 0.0 {
         out.push(d("dynamic_mesh.smoothing.exponent", "must not be negative"));
     }
@@ -1301,6 +1452,10 @@ pub struct DynMesh {
     /// smoothing, the wall pressure of F-358 and the wall gradients of the last step.
     tech: MovingMesh,
     drive: Drive,
+    /// The walls that another motion than `drive` moves (F-1554, ADR 1662).
+    walls: Vec<(Vec<String>, Prescribed)>,
+    /// The latest time the mesh was placed at.
+    placed: f64,
     /// The layer stack of `deformation = "layering"` (ADR 0191; with piso / pimple the extruded stack, ADR 0257 D3).
     layers: Option<Layers>,
     /// ADR 0257 D4: the moving compressible step takes the mesh-speed step `max_dt_ale()`.
@@ -1361,7 +1516,13 @@ impl DynMesh {
             }
             v
         };
-        let moving = list("moving_patches");
+        let mut moving = list("moving_patches");
+        // F-1554, ADR 1662: the walls with motions of their own
+        let own: Vec<(String, Vec<String>)> = wall_motions(case)
+            .into_iter()
+            .map(|n| (n.clone(), list(&format!("wall_motions.{n}.patches"))))
+            .collect();
+        moving.extend(own.iter().flat_map(|(_, p)| p).cloned());
         let mut follow = list("follow_patches");
         let fixed = list("fixed_patches");
         let force_patches = list("six_dof.force_patches");
@@ -1468,6 +1629,7 @@ impl DynMesh {
         if !errs.is_empty() {
             return Err(errs);
         }
+        check_shared_points(mesh, &own)?;
         let rigid = get_s(case, "dynamic_mesh.deformation") == "rigid";
         let classes = mesh
             .patches()
@@ -1490,7 +1652,6 @@ impl DynMesh {
             _ => SmoothingMethod::Laplacian,
         };
         let tol = get_f(case, "dynamic_mesh.smoothing.tolerance");
-        let v3 = |k: &str, def: Vec3| vec_or(case, k, def);
         let integrator = if get_s(case, "dynamic_mesh.six_dof.integrator") == "newmark" {
             Integrator::Newmark
         } else {
@@ -1517,37 +1678,15 @@ impl DynMesh {
             };
             (drive, fp)
         } else {
-            let c = |k: &str| {
-                compile_t(
-                    case,
-                    &format!("dynamic_mesh.{k}"),
-                    if k.starts_with("rot") {
-                        Dimension::NONE
-                    } else {
-                        Dimension::LENGTH
-                    },
-                )
-            };
-            let (dx, dy, dz, an) = (
-                c("displacement_expression_x").map_err(|e| vec![e])?,
-                c("displacement_expression_y").map_err(|e| vec![e])?,
-                c("displacement_expression_z").map_err(|e| vec![e])?,
-                c("rotation_angle_expression").map_err(|e| vec![e])?,
-            );
-            // F-1065, ADR 1232: the expressions at [0, 0, 0, t] as the prescribed source's angle and translation
-            let angle: TimeFn<f64> = Box::new(move |t| an.as_ref().map_or(0.0, |c| c.eval(&[0.0, 0.0, 0.0, t])));
-            let disp = [dx, dy, dz];
-            let translation: TimeFn<Vec3> = Box::new(move |t| {
-                let slots = [0.0, 0.0, 0.0, t];
-                [0, 1, 2].map(|i| disp[i].as_ref().map_or(0.0, |c| c.eval(&slots)))
-            });
-            let origin = v3("rotation_origin", vec3::ZERO);
-            let axis = v3("rotation_axis", [0.0, 0.0, 1.0]);
-            (
-                Drive::Prescribed(Prescribed::new(origin, axis, angle, translation)),
-                Vec::new(),
-            )
+            // F-1554, ADR 1662: the first entry of the table is the motion, the others go into `walls`
+            let at = own.first().map(|(n, _)| format!("{WALL_MOTIONS}.{n}"));
+            let motion = prescribed(case, at.as_deref().unwrap_or("dynamic_mesh"))?;
+            (Drive::Prescribed(motion), Vec::new())
         };
+        let mut walls = Vec::new();
+        for (n, patches) in own.iter().skip(1) {
+            walls.push((patches.clone(), prescribed(case, &format!("{WALL_MOTIONS}.{n}"))?));
+        }
         // the moving patches must exist as point sets
         for n in &moving {
             if patch_points(mesh, n).is_none() {
@@ -1637,7 +1776,7 @@ impl DynMesh {
             }
             _ => None,
         };
-        Ok(Some(DynMesh {
+        let mut dm = DynMesh {
             report_wall_gradient: report_wall_gradient(case),
             strong,
             records: Vec::new(),
@@ -1663,10 +1802,26 @@ impl DynMesh {
                 wall_pressure(case),
             ),
             drive,
+            walls,
+            placed: f64::NEG_INFINITY,
             layers,
             remeshing,
             mesh_speed_step: compressible && get_s(case, TIME_STEP) == "mesh_speed",
-        }))
+        };
+        if !own.is_empty() {
+            dm.tech.watch_cells();
+        }
+        Ok(Some(dm))
+    }
+
+    /// F-1554, ADR 1662: the walls with motions of their own get their maps at the time `t`.
+    fn place_walls(&mut self, t: f64) {
+        self.tech.own = self.walls.iter().map(|(p, m)| (p.clone(), m.map_at(t))).collect();
+    }
+
+    /// The worst cell of the mesh of the last step (F-1554, ADR 1662); `None` without `[dynamic_mesh.wall_motions]`.
+    pub fn worst_cell(&self) -> Option<&WorstCell> {
+        self.tech.worst.as_ref()
     }
 
     /// The rigid map at `t_new` (F-1065, ADR 1232): the prescribed source's map, or the body's.
@@ -1681,8 +1836,17 @@ impl DynMesh {
     }
 
     /// The point positions at `t_new` of a rigid or smoothed motion (ADR 0033 D4, D5): the technique's points of the map.
-    fn new_points(&self, t_new: f64) -> Result<Vec<Vec3>, String> {
-        self.tech.points(&self.map_at(t_new))
+    fn new_points(&mut self, t_new: f64) -> Result<Vec<Vec3>, String> {
+        self.place_walls(t_new);
+        let map = self.map_at(t_new);
+        let before = self.tech.worst.clone();
+        let points = self.tech.watched_points(&map)?;
+        // a look at a time within the step (ADR 1469 DR2) is not the mesh of the step
+        if t_new < self.placed {
+            self.tech.worst = before;
+        }
+        self.placed = self.placed.max(t_new);
+        Ok(points)
     }
 
     /// The prescribed x displacement at `t` (the piston of a layer stack sits at `lx` plus it).
@@ -1703,17 +1867,19 @@ impl DynMesh {
         let far = if self.layers.is_some() {
             (self.piston_displacement(t) - self.piston_displacement(0.0)).abs()
         } else {
-            let (from, to) = (p.map_at(0.0), p.map_at(t));
-            let way = |x: &Vec3| vec3::norm(vec3::sub(to.map_point(*x), from.map_point(*x)));
+            let way = |p: &Prescribed, x: &Vec3| {
+                let (from, to) = (p.map_at(0.0), p.map_at(t));
+                vec3::norm(vec3::sub(to.map_point(*x), from.map_point(*x)))
+            };
             if self.tech.rigid {
-                points.iter().map(way).fold(0.0, f64::max)
+                points.iter().map(|x| way(p, x)).fold(0.0, f64::max)
             } else {
-                let moved = self
-                    .tech
-                    .moving
-                    .iter()
-                    .filter_map(|n| patch_points(&self.tech.mesh0, n));
-                moved.flatten().map(|q| way(&points[q])).fold(0.0, f64::max)
+                let of = |n: &String| self.walls.iter().find(|(l, _)| l.contains(n)).map_or(p, |(_, m)| m);
+                let moved = self.tech.moving.iter().map(|n| {
+                    let ids = patch_points(&self.tech.mesh0, n).unwrap_or_default();
+                    ids.iter().map(|&q| way(of(n), &points[q])).fold(0.0, f64::max)
+                });
+                moved.fold(0.0, f64::max)
             }
         };
         let size = (0..3).map(|i| {
@@ -1742,7 +1908,8 @@ impl DynMesh {
                 .map_err(|e| e.to_string())?;
             r.mesher.mesh().map_err(|e| e.to_string())?
         } else {
-            moved_mesh(&self.tech.mesh0, self.new_points(t_new)?).map_err(|e| e.to_string())?
+            let points = self.new_points(t_new)?;
+            moved_mesh(&self.tech.mesh0, points).map_err(|e| e.to_string())?
         };
         FvGeometry::new(Arc::new(mesh)).map_err(|e| e.to_string())
     }
@@ -1821,6 +1988,7 @@ impl DynMesh {
         if self.strong.is_some() {
             return self.step_strong(s, dt);
         }
+        self.place_walls(s.time + dt);
         // F-1065, ADR 1232: the explicit step of the interface (the body's load of the start of the step)
         match &mut self.drive {
             Drive::Prescribed(p) => step_explicit(p, &mut self.tech, s, dt),
