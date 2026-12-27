@@ -840,6 +840,10 @@ impl Workspace {
                 json!({"window": c, "did": opened["did"], "place": opened["place"], "path": opened["path"]});
             answer["open"] = opened["open"].clone();
         }
+        // ADR 1625 D4: the probe is written; the open window it stands in is shown if a Studio can be started
+        if answer["shown"] == true && answer["studios"] == 0 {
+            answer["studios"] = json!(self.studio_if_possible());
+        }
         Ok(answer)
     }
 

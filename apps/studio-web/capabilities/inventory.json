@@ -499,6 +499,8 @@
     {"id":"cli:rcfd-mcp --read-only","kind":"cli_option","source":"help","parent":"cli:rcfd-mcp"},
     {"id":"cli:rcfd-mcp --root","kind":"cli_option","source":"help","parent":"cli:rcfd-mcp"},
     {"id":"cli:rcfd-mcp --runner-max-cells","kind":"cli_option","source":"help","parent":"cli:rcfd-mcp"},
+    {"id":"cli:rcfd-mcp --screens","kind":"cli_option","source":"help","parent":"cli:rcfd-mcp"},
+    {"id":"cli:rcfd-mcp --studio","kind":"cli_option","source":"help","parent":"cli:rcfd-mcp"},
     {"id":"cli:rcfd-runner --project","kind":"cli_option","source":"help","parent":"cli:rcfd-runner"},
     {"id":"cli:rcfd-runner config set --base","kind":"cli_option","source":"help","parent":"cli:rcfd-runner config set"},
     {"id":"cli:rcfd-runner config set --replace","kind":"cli_option","source":"help","parent":"cli:rcfd-runner config set"},

@@ -16,7 +16,10 @@
 //   --keep-runner            G7 as amended 2026-11-17: the project's runner keeps going after the Studio closes, as
 //                            the setting "Keep the runner going after the Studio closes" does (either one is enough)
 //
-// Each also takes the `--name=value` form. The arguments after the program (packaged) or after the app's path
+//   --screens                F-1521 (ADR 1625): with the project folder, only the windows of the project that Claude has
+//                            opened, no home; the Studio ends by itself without one (src/main/screens.ts)
+//
+// Each with a value also takes the `--name=value` form. The arguments after the program (packaged) or after the app's path
 // (`electron .`), without Chromium's and Node's switches (`--inspect=0`, `--remote-debugging-port=0`, which Playwright
 // adds) and without the engine switches and their values: the first one left is the folder, resolved against the
 // working folder the Studio was started in.
