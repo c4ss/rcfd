@@ -167,3 +167,7 @@ Nothing of part 2 has been run; `cargo clippy` with warnings as errors and `carg
 - **H1** compares the ten cells in the middle of the pipe, which no wave from an end has reached in the step, and adds the control that the factor 1 changes the energy by more than 1e-9.
 - **Added without a row:** `ends_can_be_changed_and_wrong_networks_are_refused`.
 - **Not covered:** a junction has no loss, whatever the angles and the mean flow; a plenum has no heat loss; the cylinders of V2 and V3 are volumes of prescribed pressure, so the times are those of the pipes and nodes alone.
+
+## Addendum 3 (2026-12-27): no case form of its own
+
+Decided by the lead: part 3 is not built as registered in D8. The case form and the command come with the engine case (ADR 1628, section 6), so that pipes and cylinders have one form. Row K1 goes with them, and F-1512 stays partial until then. No result of any row has been read yet.

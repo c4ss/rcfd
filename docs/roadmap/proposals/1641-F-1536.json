@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1641",
+  "item": "F-1536",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1641, 2026-12-27, partial: gas properties by composition and temperature in the gas-exchange pipes and their nodes (rcfd_core::gas::Mixture, the gas of the cylinder of F-1525), with the double-flux scheme so that a contact between fresh and burnt gas makes no false pressure wave; the energy this scheme makes is counted (energy_made). The limits are registered; the checks have not run yet.",
+  "gap": "The registered checks have not run yet. All of them are verification: nothing is compared with a measured pipe. The scheme does not conserve energy at a contact and is not made for strong shocks. rcfd-engine still has its own copy of the gas until both branches are on main.",
+  "follow_ups": []
+}

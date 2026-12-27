@@ -2960,3 +2960,11 @@ Recorded 2026-12-26 for ADR 1571, read from the report, not from memory. `Cm = M
 | `Cm` at `s/a = 0.0690` (gap 0.625 in, radius 9.0625 in, tip clearance 1/16 in), `R` 1.75e6 to 8.4e6 | J. W. Daily, W. D. Ernst and V. V. Asbedian, MIT Hydrodynamics Laboratory Report No. 64 (April 1964), hdl.handle.net/1721.1/142983, Fig. 48, p. 86; rig pp. 21 and 22 and Table 3; read as 12 points in `docs/investigations/f1049-rotating-disc/fig48.csv`, reading error 0.4 % in `Cm` | 4.0 % above `0.0793 R^(-1/5)` in the mean, standard deviation 5.8 %, range -7.6 to +11.4 %; the text says 4.5 % (p. 51). At `R = 4.6e6`: **0.003836** |
 | The same relation, regime IV | the same report, p. 9 and Fig. 48, after J. W. Daily and R. E. Nece, J. Basic Eng. 82 (1960), 217 to 232, **not read** | `Cm = 0.0793 R^(-1/5)` at `s/a = 0.0690` |
 | Points at `s/a = 0.1241` | the same figure | not used: the text says 1 % above the relation, the figure gives 3.6 % |
+
+## F-1536 Heat capacities of CO2, H2O, N2 and O2 (ADR 1641)
+
+Recorded 2026-12-27 for ADR 1641, read from the scanned pages, not from memory.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| `cp/R` of CO2, H2O, N2 and O2 as polynomials of degree 4 below and above 1000 K, from 200 to 6000 K | B. J. McBride, S. Gordon and M. A. Reno, NASA TM-4513 (1993), ntrs.nasa.gov/citations/19940013151, Table II, printed pages 19, 32, 39 and 42 | the coefficients in `crates/rcfd-fv/tests/pipe_gas_f1536.rs`; both ranges give the same `cp` at 1000 K to 1e-8 |

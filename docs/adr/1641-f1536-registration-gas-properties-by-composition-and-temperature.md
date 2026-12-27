@@ -91,3 +91,14 @@ Everything not covered by ADR 1629. No row compares with a measured pipe or engi
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1 (2026-12-27): as built, before its first run
+
+Nothing has been run. `cargo clippy` with warnings as errors and `cargo fmt` pass for `rcfd-core` and `rcfd-fv`; the tests run for the first time in the checks of the pull request.
+
+- **Built as designed,** D1 to D4: `crates/rcfd-core/src/gas.rs` (`Gas`, `Tangent`, `Mixture`), and in `pipe1d.rs` the frozen relation of each cell, `face_flux` and `Supply`. `Pipe::new`, `end_flow`, `junction_flows` and `throttle_flows` take a `Mixture` or a `PipeGas`. `EndFlow` has one more field, the static temperature at the end of the pipe.
+- **The gas of F-1525** was taken from the branch `engine-cycle`, commit 658b6adc3. Two negated comparisons were rewritten for the lint; they decide the same.
+- **For a cylinder:** `y[0]` is the share of burnt gas. The flow through a valve is `mass`, `mass x (Gas::enthalpy + u^2/2)` and `mass x y`. `Totals::energy` counts from the zero of the gas, 298.15 K for a `Mixture`, so it can be negative.
+- **E2** shares the arithmetic of the ends with the new code. That the ends give the numbers of pull request 1507 is therefore checked by the limits of ADR 1629 and not by a comparison of numbers; E1 compares the inside of a pipe only.
+- **The planted fault of ADR 1629, part 2,** (`pipe_network_f1512.mutation.patch`) applies but no longer compiles, because it divides by `self.gas.gamma`. A build error would pass for a caught fault. The patch divides by 1.4 in the change given to the lead; it is not made here, since existing mutation patches are not edited without approval. That of part 1 applies and compiles as before.
+- **Added without a row:** `the_test_gases_are_those_of_the_registration`, `wrong_gases_are_refused` and the unit tests of `gas.rs`.
