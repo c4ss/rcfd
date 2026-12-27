@@ -167,3 +167,21 @@ Size, actual: partial; 1; 0; 1; about 600000 (not measured).
 
 Correction to addendum 2, which calls the mechanism as the cause at 0.8 and 0.9 "well supported". It is **a likely explanation and not shown**: no run here separates the reaction rates from the transport at these ratios.
 At 1.2 no cause is named. A separate proposal compares this code with speeds that others computed with the same mechanism. The results, the limits and the state `partial` stay as they are.
+
+## Addendum 4 (2026-12-27): two tests fail on main without pull request 1528
+
+Hosted run 52155178696 of pull request 1530 (Windows): `c3_c4_mass_elements_...` at ratio 0.8 and `c7_c8_...` at ratio 0.7 stop with "burnt state: singular equilibrium matrix"; the ten others pass. The branch does not hold pull request 1528 (F-1591, ADR 1674), which the gate run of addendum 2 did.
+
+**Cause:** the fault that 1528 repairs, not a new one. The search at constant enthalpy starts at 250 K. From its fixed start the iteration of the equilibrium solver of main diverges there: after 18 steps the logarithm of the amount of O2 is 6462 at ratio 0.7 and 2441 at 0.8, the amount overflows and the matrix is no longer finite.
+No element is dependent and no species is at zero; the message "singular" is misleading.
+
+One local program with the one-step mechanism solved 24 states at constant enthalpy (ratios 0.7 to 1.3, 300 and 500 K, 1 to 5 atm) with both solvers:
+
+| Solver | Lean (0.7 to 0.9), 10 states | Ratio 1 and rich, 14 states |
+|---|---|---|
+| main | all fail | all found |
+| with 1528 | all found, 1855 K at 0.7 and 2045 K at 0.8 (300 K, 1 atm) | all found, every printed digit as on main |
+
+**Correction to amendment 1:** it says that only rich gas fails. With this mechanism, which has neither CO nor H2, it is the lean gas. C3, C4 and C7 of the one-step flame need 1528 as well, and so does the committed mutation: without 1528 its test fails with and without the planted fault, so it shows nothing.
+
+**What is done:** no second repair and no change of a test or limit. Pull request 1530 waits until 1528 is on main through batch 41 (pull request 1534). The checks test this branch merged into main, so a new run then holds the repair; main is merged into the branch only if there is a conflict.
