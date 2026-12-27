@@ -79,3 +79,11 @@ May the entry of `inspect_mesh` in the project golden get the argument `shape`? 
 ## Amendment 1, 2026-12-27, before any code and any run: the places of V1
 
 "Within 2 mm of the line of centres" is wrong by its own estimate. Near the line the thickness is 5 + 2.5 a^2 mm, a the angle seen from the centre; the facets make 0.013 mm of noise, so the least point may lie at a = 0.07, 3.6 mm from the line on the outer sphere. The limit for both places is 6 mm. The limits on the thicknesses stay.
+
+## Amendment 2, 2026-12-27, before any run: the brief, the case of V11, the entry of the tool
+
+The lead's message is now kept as `docs/adr/briefs/f1571-shape-report.md`, written after the registration and the code; it changes no limit.
+
+V11 reads "a case's box mesh": the case is the square cavity generator, whose volume is the area of its lid times its side of 1. V10 also turns a whole cube inside out and asks for its volume and one note (D2). V3 also asks for the area that one tool cannot leave, the foot, within 1 percent.
+
+D10, the text for the entry of `inspect_mesh`: `,"shape":{"description":"walls, draft, volume of a closed surface instead (docs/mcp-tools.md)","type":"object"}`, 111 bytes of compact JSON by count. The list has about 176 bytes left by the lead's figure, which was not measured again here. So it fits; what stops it is the changed entry in the project golden.
