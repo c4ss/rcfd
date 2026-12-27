@@ -9,6 +9,7 @@ pub mod eos_data;
 pub mod error;
 pub mod expr;
 pub mod fluids;
+pub mod gas;
 pub mod hash;
 pub mod iapws;
 pub mod log;

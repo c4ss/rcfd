@@ -5,14 +5,15 @@
 //! derives the nodes (D5, D7 and amendment 2). A junction has one static pressure (Rienstra and Hirschberg, "An Introduction to
 //! Acoustics", Eqs. 4.55 and 4.56) and no loss of its own.
 //!
-//! The gas has one gamma and one R, for fresh air and burnt gas alike: exhaust waves run about 3 to 4 percent too fast
-//! (ADR 1629, D9; F-1536).
+//! Every node mixes and passes on the exact enthalpy and composition of the gases (ADR 1641, D3). With the constant
+//! [`crate::pipe1d::PipeGas`] fresh air and burnt gas have one gamma, and exhaust waves run about 3 to 4 percent too fast.
 
 use crate::pipe1d::{
-    bracketed_to, end_flow, fractions, given_flow, invalid, mean, positive, Content, End, EndFlow, GasState, Pipe,
-    PipeGas, Totals, Volume, Wave,
+    bracketed_to, end_flow_of, fractions, given_inflow, invalid, mean, nozzle_gas, positive, Content, End, EndFlow,
+    GasState, IntoMixture, Pipe, Supply, Totals, Volume, Wave,
 };
 use rcfd_core::error::{Error, Result};
+use rcfd_core::gas::{Gas, Mixture};
 
 /// What pipes meet at.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,7 +66,7 @@ pub struct CallerEnd {
     pub node: usize,
     /// Section of the pipe at the end, m2.
     pub area: f64,
-    /// The gas at the end, with its velocity positive **out of the pipe**, as [`end_flow`] takes it.
+    /// The gas at the end, with its velocity positive **out of the pipe**, as [`crate::pipe1d::end_flow`] takes it.
     pub inside: GasState,
 }
 
@@ -80,7 +81,7 @@ struct Store {
 /// Pipes and the nodes that join them.
 #[derive(Debug, Clone)]
 pub struct Network {
-    gas: PipeGas,
+    gas: Mixture,
     species: usize,
     nodes: Vec<Node>,
     pipes: Vec<Pipe>,
@@ -97,10 +98,10 @@ impl Network {
         let Some((first, _)) = pipes.first() else {
             return Err(invalid("network.pipes", "needs at least one pipe"));
         };
-        let (gas, species) = (first.gas(), first.species());
+        let (gas, species) = (first.gas().clone(), first.species());
         let mut ends = vec![vec![]; nodes.len()];
         for (i, (pipe, links)) in pipes.iter().enumerate() {
-            if pipe.gas() != gas || pipe.species() != species {
+            if *pipe.gas() != gas || pipe.species() != species {
                 return Err(invalid(
                     &format!("network.pipes[{i}]"),
                     "all pipes need the same gas and the same number of species",
@@ -137,10 +138,11 @@ impl Network {
                 Node::Plenum { volume, start } => {
                     positive(&format!("{path}.volume"), *volume)?;
                     check_volume(&path, start, species)?;
-                    let mass = start.p * volume / (gas.r * start.t);
+                    let own = gas.at(&start.y);
+                    let mass = start.p * volume / (own.r() * start.t);
                     stores[i] = Some(Store {
                         mass,
-                        energy: start.p * volume / (gas.gamma - 1.0),
+                        energy: mass * own.energy(start.t),
                         species: start.y.iter().map(|y| mass * y).collect(),
                     });
                 }
@@ -169,11 +171,13 @@ impl Network {
         let (Some(Node::Plenum { volume, .. }), Some(Some(s))) = (self.nodes.get(node), self.stores.get(node)) else {
             return None;
         };
-        let p = (self.gas.gamma - 1.0) * s.energy / volume;
+        let y: Vec<f64> = s.species.iter().map(|m| m / s.mass).collect();
+        let gas = self.gas.at(&y);
+        let t = gas.temperature_of_energy(s.energy / s.mass);
         Some(Volume {
-            p,
-            t: p * volume / (self.gas.r * s.mass),
-            y: s.species.iter().map(|m| m / s.mass).collect(),
+            p: s.mass * gas.r() * t / volume,
+            t,
+            y,
         })
     }
 
@@ -229,32 +233,35 @@ impl Network {
         sum
     }
 
+    /// Energy that the scheme has put into all pipes since their beginning, J ([`Pipe::energy_made`]). Plenums make none.
+    pub fn energy_made(&self) -> f64 {
+        self.pipes.iter().map(Pipe::energy_made).sum()
+    }
+
     /// The largest time step at the Courant number `cfl` (at most 1). `hottest` is the highest temperature behind the ends of
     /// the caller, 0 without such ends.
     pub fn max_dt(&self, cfl: f64, hottest: f64) -> f64 {
-        let sound = |t: f64| self.gas.sound_speed(t);
-        let edge = |(pipe, side): (usize, usize)| {
-            let p = &self.pipes[pipe];
-            p.state(if side == 0 { 0 } else { p.cells() - 1 }).t
-        };
+        let sound = |v: &Volume| self.gas.at(&v.y).sound_speed(v.t);
+        // the caller names no composition: the fastest of the gases
+        let caller = self.gas.parts().iter().map(|g| g.sound_speed(hottest));
+        let caller = caller.fold(0.0, f64::max);
+        let edge = |(pipe, side): (usize, usize)| self.pipes[pipe].end_sound_speed(side);
         let mut dt = f64::INFINITY;
         let mut beside = vec![0.0f64; self.nodes.len()];
         for (i, node) in self.nodes.iter().enumerate() {
             beside[i] = match node {
                 Node::Closed => 0.0,
-                Node::Surroundings(v) => sound(v.t),
-                Node::Caller => sound(hottest),
-                Node::Junction | Node::Throttle { .. } => {
-                    sound(self.ends[i].iter().map(|e| edge(*e)).fold(0.0, f64::max))
-                }
+                Node::Surroundings(v) => sound(v),
+                Node::Caller => caller,
+                Node::Junction | Node::Throttle { .. } => self.ends[i].iter().map(|e| edge(*e)).fold(0.0, f64::max),
                 Node::Plenum { volume, .. } => {
-                    let c = sound(self.plenum(i).map_or(0.0, |v| v.t));
+                    let c = self.plenum(i).map_or(0.0, |v| sound(&v));
                     // a small plenum changes as fast as a cell of the pipes at it
                     let open: f64 = self.ends[i]
                         .iter()
                         .map(|&(pipe, side)| {
                             self.links[pipe][side].opening.min(self.pipes[pipe].end_areas()[side])
-                                * c.max(sound(edge((pipe, side))))
+                                * c.max(edge((pipe, side)))
                         })
                         .sum();
                     if open > 0.0 {
@@ -355,7 +362,8 @@ impl Network {
     fn check_stores(&self) -> Result<()> {
         for (i, s) in self.stores.iter().enumerate() {
             if let Some(s) = s {
-                if !(s.mass.is_finite() && s.energy.is_finite() && s.mass > 0.0 && s.energy > 0.0) {
+                let t = self.plenum(i).map_or(f64::NAN, |v| v.t);
+                if !(s.mass.is_finite() && t.is_finite() && s.mass > 0.0 && t > 0.0) {
                     return Err(Error::Numerical(format!(
                         "network: plenum {i} holds {} kg and {} J; the time step may be too large",
                         s.mass, s.energy
@@ -408,7 +416,7 @@ impl Network {
             match node {
                 Node::Closed => {
                     for k in 0..at.len() {
-                        put(k, end_flow(self.gas, gas_at(k), area(at[k]), &End::Closed)?);
+                        put(k, end_flow_of(&self.gas, gas_at(k), area(at[k]), &End::Closed)?);
                     }
                 }
                 Node::Surroundings(_) | Node::Plenum { .. } => {
@@ -418,23 +426,23 @@ impl Network {
                         if let End::Opening { area, .. } = &mut end {
                             *area = self.links[at[k].0][at[k].1].opening;
                         }
-                        put(k, end_flow(self.gas, gas_at(k), area(at[k]), &end)?);
+                        put(k, end_flow_of(&self.gas, gas_at(k), area(at[k]), &end)?);
                     }
                 }
                 Node::Caller => {
                     let Some(end) = given.next() else { continue };
-                    end.check(self.species)?;
-                    put(0, end_flow(self.gas, gas_at(0), area(at[0]), &end)?);
+                    end.check(&self.gas, self.species)?;
+                    put(0, end_flow_of(&self.gas, gas_at(0), area(at[0]), &end)?);
                 }
                 Node::Junction => {
                     let ends: Vec<_> = (0..at.len()).map(|k| (gas_at(k), area(at[k]))).collect();
-                    for (k, flow) in junction_flows(self.gas, &ends)?.into_iter().enumerate() {
+                    for (k, flow) in junction_flows_of(&self.gas, &ends)?.into_iter().enumerate() {
                         put(k, flow);
                     }
                 }
                 Node::Throttle { area: open } => {
                     let ends = [0, 1].map(|k| (gas_at(k), area(at[k])));
-                    let [a, b] = throttle_flows(self.gas, ends, *open)?;
+                    let [a, b] = throttle_flows_of(&self.gas, ends, *open)?;
                     put(0, a);
                     put(1, b);
                 }
@@ -464,17 +472,21 @@ fn check_volume(path: &str, v: &Volume, species: usize) -> Result<()> {
 }
 
 /// Walls at all these ends.
-fn walls<'a>(gas: PipeGas, ends: impl IntoIterator<Item = &'a (&'a GasState, f64)>) -> Result<Vec<EndFlow>> {
+fn walls<'a>(gas: &Mixture, ends: impl IntoIterator<Item = &'a (&'a GasState, f64)>) -> Result<Vec<EndFlow>> {
     ends.into_iter()
-        .map(|(inside, area)| end_flow(gas, inside, *area, &End::Closed))
+        .map(|(inside, area)| end_flow_of(gas, inside, *area, &End::Closed))
         .collect()
 }
 
 /// The flows at pipe ends that meet without a volume at one static pressure (ADR 1629, amendment 2). Each end is the gas there,
 /// its velocity positive out of the pipe, and the section.
-pub fn junction_flows(gas: PipeGas, ends: &[(&GasState, f64)]) -> Result<Vec<EndFlow>> {
-    let (g, cp) = (gas.gamma, gas.cp());
-    let waves: Vec<Wave> = ends.iter().map(|(inside, _)| Wave::new(gas, inside)).collect();
+pub fn junction_flows(gas: impl IntoMixture, ends: &[(&GasState, f64)]) -> Result<Vec<EndFlow>> {
+    junction_flows_of(&gas.into_mixture()?, ends)
+}
+
+fn junction_flows_of(gas: &Mixture, ends: &[(&GasState, f64)]) -> Result<Vec<EndFlow>> {
+    let own: Vec<Gas> = ends.iter().map(|(inside, _)| gas.at(&inside.y)).collect();
+    let waves: Vec<Wave> = ends.iter().zip(&own).map(|(e, own)| Wave::new(own, e.0)).collect();
     let closed: Vec<(f64, f64)> = waves.iter().map(|w| w.behind(0.0)).collect();
     let mut low = 0;
     let mut high = 0;
@@ -496,33 +508,38 @@ pub fn junction_flows(gas: PipeGas, ends: &[(&GasState, f64)]) -> Result<Vec<End
         let (p1, rho1) = waves[k].behind(u1);
         (p1, rho1, u1, rho1 * u1 * ends[k].1)
     };
-    let enthalpy = |p1: f64, rho1: f64, u1: f64| g / (g - 1.0) * p1 / rho1 + 0.5 * u1 * u1;
-    // The mass given and its mean total enthalpy; that of the gas about to be given where there is none yet.
+    let enthalpy =
+        |k: usize, p1: f64, rho1: f64, u1: f64| own[k].enthalpy(waves[k].temperature(p1, rho1)) + 0.5 * u1 * u1;
+    // The mass given and the mixture of it; the gas about to be given where there is none yet.
     let given = |p: f64| {
-        let (mut mass, mut heat) = (0.0, 0.0);
+        let (mut mass, mut heat, mut y) = (0.0, 0.0, vec![0.0; ends[0].0.y.len()]);
         for k in (0..ends.len()).filter(|k| closed[*k].0 > p) {
             let (p1, rho1, u1, m) = gives(k, p);
             mass += m;
-            heat += m * enthalpy(p1, rho1, u1);
+            heat += m * enthalpy(k, p1, rho1, u1);
+            for (a, b) in y.iter_mut().zip(&ends[k].0.y) {
+                *a += m * b;
+            }
         }
-        if mass > 0.0 {
-            (mass, heat / mass)
+        let (mass, gas, h) = if mass > 0.0 {
+            y.iter_mut().for_each(|y| *y /= mass);
+            (mass, gas.at(&y), heat / mass)
         } else {
-            (0.0, enthalpy(closed[high].0, closed[high].1, 0.0))
-        }
+            (0.0, own[high], enthalpy(high, closed[high].0, closed[high].1, 0.0))
+        };
+        (mass, Supply::new(gas, h, gas.temperature(h)))
     };
     // Density and speed of the gas a pipe takes.
-    let takes = |k: usize, p: f64, h: f64| {
-        let sonic = (2.0 * (g - 1.0) / (g + 1.0) * h).sqrt();
-        let w = (waves[k].change(p) - waves[k].u).max(0.0).min(sonic);
-        (p / (gas.r * (h - 0.5 * w * w) / cp), w)
+    let takes = |k: usize, p: f64, supply: &Supply| {
+        let w = (waves[k].change(p) - waves[k].u).max(0.0).min(supply.sonic);
+        (p / (supply.nozzle.r * supply.below(w)), w)
     };
     let excess = |p: f64| {
-        let (mass, h) = given(p);
+        let (mass, supply) = given(p);
         let taken: f64 = (0..ends.len())
             .filter(|k| closed[*k].0 <= p)
             .map(|k| {
-                let (rho1, w) = takes(k, p, h);
+                let (rho1, w) = takes(k, p, &supply);
                 rho1 * w * ends[k].1
             })
             .sum();
@@ -531,7 +548,7 @@ pub fn junction_flows(gas: PipeGas, ends: &[(&GasState, f64)]) -> Result<Vec<End
     // the pressure cannot be told apart below its own rounding
     let tol = (1e-15 * (hi - lo)).max(4.0 * f64::EPSILON * hi);
     let p = bracketed_to(tol, excess, lo, excess(lo), hi, excess(hi));
-    let (_, h) = given(p);
+    let (_, supply) = given(p);
     let species = ends[0].0.y.len();
     let mut flows = walls(gas, ends)?;
     let (mut mass, mut heat, mut parts) = (0.0, 0.0, vec![0.0; species]);
@@ -541,20 +558,22 @@ pub fn junction_flows(gas: PipeGas, ends: &[(&GasState, f64)]) -> Result<Vec<End
         if closed[k].0 > p {
             let (p1, rho1, u1, m) = gives(k, p);
             flow.mass = -m;
-            flow.enthalpy = -m * enthalpy(p1, rho1, u1);
+            flow.enthalpy = -m * enthalpy(k, p1, rho1, u1);
             flow.species = ends[k].0.y.iter().map(|y| -m * y).collect();
             flow.force = (p1 + rho1 * u1 * u1) * area;
             flow.pressure = p1;
+            flow.temperature = waves[k].temperature(p1, rho1);
             mass -= flow.mass;
             heat -= flow.enthalpy;
             for (a, b) in parts.iter_mut().zip(&flow.species) {
                 *a -= b;
             }
         } else {
-            let (rho1, w) = takes(k, p, h);
+            let (rho1, w) = takes(k, p, &supply);
             flow.mass = rho1 * w * area;
             flow.force = (p + rho1 * w * w) * area;
             flow.pressure = p;
+            flow.temperature = supply.temperature(w);
             taken += flow.mass;
         }
     }
@@ -572,36 +591,41 @@ pub fn junction_flows(gas: PipeGas, ends: &[(&GasState, f64)]) -> Result<Vec<End
 }
 
 /// The flows at two pipe ends with an opening of the effective area `open` between them (ADR 1629, amendment 2).
-pub fn throttle_flows(gas: PipeGas, ends: [(&GasState, f64); 2], open: f64) -> Result<[EndFlow; 2]> {
-    let (g, cp) = (gas.gamma, gas.cp());
-    let waves = ends.map(|(inside, _)| Wave::new(gas, inside));
+pub fn throttle_flows(gas: impl IntoMixture, ends: [(&GasState, f64); 2], open: f64) -> Result<[EndFlow; 2]> {
+    throttle_flows_of(&gas.into_mixture()?, ends, open)
+}
+
+fn throttle_flows_of(gas: &Mixture, ends: [(&GasState, f64); 2], open: f64) -> Result<[EndFlow; 2]> {
+    let own = ends.map(|(inside, _)| gas.at(&inside.y));
+    let waves = [0, 1].map(|k| Wave::new(&own[k], ends[k].0));
     let closed = [waves[0].behind(0.0).0, waves[1].behind(0.0).0];
     let open = open.min(ends[0].1).min(ends[1].1);
-    let wall = |k: usize| end_flow(gas, ends[k].0, ends[k].1, &End::Closed);
+    let wall = |k: usize| end_flow_of(gas, ends[k].0, ends[k].1, &End::Closed);
     if open <= 0.0 || closed[0] == closed[1] {
         return Ok([wall(0)?, wall(1)?]);
     }
     let (from, to) = if closed[0] > closed[1] { (0, 1) } else { (1, 0) };
     let ((y, area), below) = ((&ends[from].0.y, ends[from].1), ends[to].1);
+    let nozzle = nozzle_gas(&own[from], ends[from].0.t);
     // state 1 before the opening at the velocity u1: pressure, density, mass flow, total enthalpy
     let before = |u1: f64| {
         let (p1, rho1) = waves[from].behind(u1);
-        let h = g / (g - 1.0) * p1 / rho1 + 0.5 * u1 * u1;
+        let h = own[from].enthalpy(waves[from].temperature(p1, rho1)) + 0.5 * u1 * u1;
         (p1, rho1, rho1 * u1 * area, h)
     };
     // gas that enters a pipe is never refused, whatever its flow
     let behind = |m: f64, h: f64| {
         if m > 0.0 {
-            given_flow(gas, &waves[to], m / below, h).map_or(f64::INFINITY, |s| s.0)
+            let supply = Supply::new(own[from], h, own[from].temperature(h));
+            given_inflow(&supply, &waves[to], m / below).0
         } else {
             closed[to]
         }
     };
     let balance = |u1: f64| {
         let (p1, rho1, m, h) = before(u1);
-        let t1 = p1 / (gas.r * rho1);
-        let p0 = p1 * (h / cp / t1).powf(g / (g - 1.0));
-        m * m - (open * gas.nozzle_flux(p0, h / cp, behind(m, h))).powi(2)
+        let (p0, t0) = waves[from].total(p1, rho1, u1);
+        m * m - (open * nozzle.nozzle_flux(p0, t0, behind(m, h))).powi(2)
     };
     let fastest = waves[from].fastest(0.0);
     let at_fastest = balance(fastest);
@@ -619,13 +643,14 @@ pub fn throttle_flows(gas: PipeGas, ends: [(&GasState, f64); 2], open: f64) -> R
         enthalpy: m * h,
         species: y.iter().map(|y| m * y).collect(),
     };
-    let taken = end_flow(gas, ends[to].0, below, &into)?;
+    let taken = end_flow_of(gas, ends[to].0, below, &into)?;
     let gave = EndFlow {
         mass: -taken.mass,
         enthalpy: -taken.enthalpy,
         species: taken.species.iter().map(|s| -s).collect(),
         force: (p1 + rho1 * u1 * u1) * area,
         pressure: p1,
+        temperature: waves[from].temperature(p1, rho1),
     };
     Ok(if from == 0 { [gave, taken] } else { [taken, gave] })
 }

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test pipe_gas_f1536 k1_a_contact_makes_no_pressure_wave
+diff --git a/crates/rcfd-fv/src/pipe1d.rs b/crates/rcfd-fv/src/pipe1d.rs
+index 188b35782..96e508909 100644
+--- a/crates/rcfd-fv/src/pipe1d.rs
++++ b/crates/rcfd-fv/src/pipe1d.rs
+@@ -753,7 +753,7 @@ fn face_flux(l: &Prim, r: &Prim, gl: &Frozen, gr: &Frozen) -> [f64; 4] {
+     }
+     // the energy flux is linear in the energy per mass of the upstream side
+     let energy = |own: &Frozen| f[2] + f[0] * ((own.g - g.g) * w.p / w.rho + own.s);
+-    let (left, right) = (energy(gl), energy(gr));
++    let (left, right) = (energy(gl), energy(gl));
+     [f[0], f[1], left, right]
+ }
+ 
