@@ -197,3 +197,56 @@ Both runs settled, residuals below 2e-11. Wall cells with `y+` below 5: blade 11
 - The message of a runaway (F-1486) still names the cells at the wall as the start, also when the key is set. On the finer meshes that is then not the cause. Not changed here.
 
 Job use: 28 minutes of 6 hours, the fan 21 minutes of 2.
+
+## Addendum 2 (2026-12-27): K1 to K7
+
+Run [52101436828](https://github.com/c4ss/rcfd/actions/runs/52101436828), Windows, 17 test files: 61 passed, **1 failed**, K5. No limit was changed.
+
+| Id | Result | Verdict |
+| --- | --- | --- |
+| K1 | passed: growth above 3 without the key, at most 1.05 with it | met |
+| K2 | passed, steady and transient | met |
+| K3 | `f286_default_bits` 1, `f1191_linux_flow_results` 2, `case_hashes_w48u` 1, `baseline_hashes` 3 passed, all unedited | met by these four |
+| K4 | passed, both refusals | met |
+| K5 | the set-up of one member was refused before any member was compared | **open, nothing shown** |
+| K6 | passed, steady and transient | met |
+| K7 | passed: silent with the key on ring and sector, a runaway reported without it | met |
+
+The log of a test that passes does not keep its output, so K1 and K7 are entered by their limits and not by their numbers.
+
+**K5, a wrong set-up of mine.** The member "dynamic mesh, piso" had `time_scheme = "bdf2"`. A dynamic mesh takes `euler` only, and the case was refused for `dynamic_mesh.enabled` (`not supported together with solver.time_scheme other than euler`). The cases of the row are built together, so the test stopped there, and the run says nothing about the key in any kind of run. Corrected: that member steps with `euler`. Its mesh, start values, two steps and the assertion are as they were.
+
+The other members were then checked by reading, not by a run:
+
+| Member | Why it is accepted |
+| --- | --- |
+| `simple`, `simplec` | `turb::check` takes both; `simplec` on this channel ran in K2 |
+| `pimple`, `bdf2` | ran in K2 and K6 |
+| rotating frame | `sources.rs` refuses it with `piso` and with the fractional step; this member is `pimple`, iterative |
+| dynamic mesh, `piso` | rigid, so `takes_sst` holds; both moving walls are `fixed`; none of the other keys that `dynmesh::check` refuses is set |
+| sliding ring, `pimple` and `piso`, `bdf2` | the pair of K7 with other start values; `piso` by `piso_allowed`, and it ran in run 52092876751 |
+| `reconfigure_turbulence` | refuses only a case without a model or with an error of `turb::check`; both cases ran in K2 |
+
+Whether the key changes omega in each of them is what K5 asks. The checks of the pull request answer it.
+
+**K3 names a file that checks nothing.** The only test in `w48v_case_hashes` is an ignored tool that prints hashes. It was not run. The equal case hash is shown by K2 for its two cases and by `case_hashes_w48u`.
+
+**Not run:** the planted faults (one patch beside each new test file); the six ignored records of `f1191_linux_flow_results` and the one ignored test of `baseline_hashes`; K1 to K7 on Linux.
+
+### Decision
+
+**partial.** K5 is open. The registered rule would give **done** once K5 passes, because it allows finer meshes that still run away if they are named. The item stays partial even then: seven of sixteen finer rows run away with the key set, and a user who refines a mesh meets that. This is stricter than the rule, not a change of a limit. The follow-up is F-1490, ADR 1619.
+
+### Open question for the maintainer
+
+Whether `"bounded"` becomes the default. Not asked now, and nothing here changes it. The numbers for it are in addendum 1.
+
+### Size
+
+Job use: about 28 minutes for the measured runs and one hosted run of the tests, of 6 hours. Against F-1486 the branch adds one field and one option in the model, one key, its refusals, its page text and one row of the Studio inventory, and two test files with a patch each. No existing test is edited.
+
+## For the lead: roadmap entries
+
+> F-1488, partial, ADR 1616: `turbulence.wall_omega_production = "bounded"` keeps the production of omega in the wall cells of k-omega SST below y+ 5 at or below gamma S^2; opt-in, the default keeps every bit. It cures the four cases of ADR 1614. Seven of sixteen refined bdf2 runs still run away and one is only reduced. Gap: those meshes (F-1490), and the default, which is for the maintainer.
+
+> F-1490, todo, ADR 1619, after F-1488: omega and k do not fall below zero from the old levels of bdf2. The acceptance is in `docs/roadmap/proposals/1616-F-1488.json`.
