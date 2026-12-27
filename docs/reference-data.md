@@ -2960,3 +2960,17 @@ Recorded 2026-12-26 for ADR 1571, read from the report, not from memory. `Cm = M
 | `Cm` at `s/a = 0.0690` (gap 0.625 in, radius 9.0625 in, tip clearance 1/16 in), `R` 1.75e6 to 8.4e6 | J. W. Daily, W. D. Ernst and V. V. Asbedian, MIT Hydrodynamics Laboratory Report No. 64 (April 1964), hdl.handle.net/1721.1/142983, Fig. 48, p. 86; rig pp. 21 and 22 and Table 3; read as 12 points in `docs/investigations/f1049-rotating-disc/fig48.csv`, reading error 0.4 % in `Cm` | 4.0 % above `0.0793 R^(-1/5)` in the mean, standard deviation 5.8 %, range -7.6 to +11.4 %; the text says 4.5 % (p. 51). At `R = 4.6e6`: **0.003836** |
 | The same relation, regime IV | the same report, p. 9 and Fig. 48, after J. W. Daily and R. E. Nece, J. Basic Eng. 82 (1960), 217 to 232, **not read** | `Cm = 0.0793 R^(-1/5)` at `s/a = 0.0690` |
 | Points at `s/a = 0.1241` | the same figure | not used: the text says 1 % above the relation, the figure gives 3.6 % |
+
+
+## F-1556 flat premixed flame (ADR 1668)
+
+Recorded 2026-12-27 for [ADR 1668](adr/1668-f1556-registration-flat-flame-with-full-chemistry-and-a-table-of-flame-speeds.md).
+
+| Item | Status | Source |
+|---|---|---|
+| Speed of methane and air, 1 atm, 298 K: 25.3, 32.0, 36.7, 38.0, 34.7 cm/s at ratio 0.8, 0.9, 1.0, 1.1, 1.2; limits 1.23, 1.06, 0.80, 0.66, 1.25 | read off a figure; limits derived in the ADR | Han and others, Combust. Flame 223 (2021) 349, doi 10.1016/j.combustflame.2020.10.010, Figs. 2 and 3, CC BY 4.0 |
+| Speeds computed by others with GRI-Mech 3.0, ratio 1, 1 bar, 298 K: 36.8 to 38.5 cm/s | cited | Mitu and others, Energies 15 (2022) 5058, doi 10.3390/en15145058, Table 3, CC BY |
+| Transport formulas | cited; the term B of the conductivity deviates, unconfirmed | arXiv:2411.02640v2, appendix A.3; arXiv:1808.05463, Eqs. 7 to 9 |
+| Collision integral for viscosity | cited | NISTIR 6650, Eq. 7, after Neufeld and others (1972), doi 10.1063/1.1678363 |
+| Collision integral for diffusion | secondary | the same paper, as shown on a page by Binous and Bellagi |
+| Speed of the cubic front, `sqrt(rho D K/2)` | computed | derived in ADR 1668, C1 |
