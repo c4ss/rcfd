@@ -685,7 +685,8 @@ fn unlimited_turbulence_rule(scheme: String) -> RuleDiagnostic {
              away. Omega of k_omega_sst did so with linear_upwind in a sliding annulus and in a steady channel (ADR 1415). Set \
              turbulence.convection = \"tvd_van_leer\", which changed the wall drag of that channel by 1.0 % and 3.5 % on two \
              meshes on which linear_upwind converged, or \"upwind\", the default (1.5 % and 4.3 %); from the one mesh to the \
-             other the drag changed by 48 %"
+             other the drag changed by 48 %. ADR 1614: \"upwind\" is no guarantee either, with bdf2 omega ran away in a \
+             sliding ring with it"
         ),
         fix: Some(json!({"path": "turbulence.convection", "value": "tvd_van_leer"})),
     }
