@@ -3,7 +3,7 @@
 // the doors the field view uses. Nothing is computed here but the choice of a patch's triangles.
 import type { DeriveArgs, PatchSurfaceData, StoreInfo, StoreRef } from '../../shared/data.js';
 import type { DrawnObject } from '../../shared/windows.js';
-import { loadDerived, loadPatchSurface, loadSurfaceField, openStore } from '../data/door.js';
+import { loadDerived, loadPatchSurface, loadPatchSurfaceAt, loadSurfaceField, openStore } from '../data/door.js';
 import { isoOf, readGlb, type Glb } from '../field/glb.js';
 import { cornerPositions, cornerScalarsOf } from '../field/surface.js';
 import { storePath } from '../workspace/model.js';
@@ -73,16 +73,21 @@ async function must<T>(answer: Promise<Answer<T>>): Promise<T> {
   return r.result;
 }
 
-/** The surfaces read so far, by store: a change of field reads the values only. A failed read is not kept. */
-const surfaces = new Map<string, Promise<PatchSurfaceData>>();
-function surfaceOf(store: StoreRef): Promise<PatchSurfaceData> {
-  let p = surfaces.get(store.path);
-  if (!p) {
-    p = must(loadPatchSurface(store));
-    surfaces.set(store.path, p);
-    p.catch(() => surfaces.delete(store.path));
-  }
-  return p;
+/**
+ * The surfaces read so far, by store: a change of field reads the values only. A failed read is not kept. Of a run whose
+ * mesh moves (F-1581) it is the surface of one snapshot, `at`, and another snapshot takes its place.
+ */
+const surfaces = new Map<string, { readonly at: number | null; readonly surface: Promise<PatchSurfaceData> }>();
+function surfaceOf(store: StoreRef, at: number | null): Promise<PatchSurfaceData> {
+  const had = surfaces.get(store.path);
+  if (had && had.at === at) return had.surface;
+  const surface = must(at === null ? loadPatchSurface(store) : loadPatchSurfaceAt(store, at));
+  const own = { at, surface };
+  surfaces.set(store.path, own);
+  surface.catch(() => {
+    if (surfaces.get(store.path) === own) surfaces.delete(store.path);
+  });
+  return surface;
 }
 
 export async function loadPart(folder: string, o: DrawnObject): Promise<Part> {
@@ -90,7 +95,8 @@ export async function loadPart(folder: string, o: DrawnObject): Promise<Part> {
   const info: Promise<StoreInfo> = must(openStore(store));
   const shape = async (): Promise<Omit<Part, 'at'>> => {
     if (o.show === 'surface') {
-      const [s, f] = await Promise.all([surfaceOf(store), o.field === null ? null : must(loadSurfaceField(store, o.snapshot, o.field))]);
+      const moves = (await info).moves === true;
+      const [s, f] = await Promise.all([surfaceOf(store, moves ? o.snapshot : null), o.field === null ? null : must(loadSurfaceField(store, o.snapshot, o.field))]);
       if (f && f.meshHash !== s.meshHash) {
         surfaces.delete(store.path);
         throw new Error(`run ${o.run}: the values belong to another mesh than the surface`);

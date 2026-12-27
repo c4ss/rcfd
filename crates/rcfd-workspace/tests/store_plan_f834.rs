@@ -88,12 +88,7 @@ fn studio_seen(what: &str) -> Seen {
             Some(230_400),
             None,
         ),
-        "dynamic mesh" => seen(
-            &[],
-            None,
-            None,
-            Some("no field store: the store does not support dynamic_mesh.enabled"),
-        ),
+        "dynamic mesh" => seen(&["output.store_time_interval=0.005", F32], Some(100), None, None),
         "own store_interval" | "own store_time_interval" => seen(&[], None, None, Some(OWN)),
         "own precision" => seen(&["output.store_interval=6"], Some(100), Some(230_400), None),
         other => panic!("no Studio plan measured for {other}"),
