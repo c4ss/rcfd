@@ -117,3 +117,41 @@ Third run 52080745282. Every row of amendment 2 that ran holds (addendum 1). Red
 **Repair.** The sides of the boxes at rest get the velocity zero. One of these boxes, one row at `nu` 1000, is no run that converges: it is the box of W4, which has to be warned. It is taken out of this list, and the three boxes of W3 that stay at rest are in it: one row at `nu` 0.01, and eight rows at 1000 and 0.01. The limit stays: at most one bad solve in a row. The solver is not touched.
 
 **The run** is that of the pull request's own checks, on ubuntu-24.04 (`cargo test --workspace --lib`). If the test is red there because of a streak, B1 is missed and F-1482 is not done.
+
+## Addendum 1 (2026-12-27): results
+
+Hosted runs 52074440831, 52077301240 and 52080745282; run 52077243611 was cancelled for a wrong test filter. ubuntu-24.04 and Windows, B1 and B2 on ubuntu. The numbers are those of the third run, the code with the warning, unless a row says otherwise.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| D | the code before, F: 1.3e28 m/s after 200 iterations; one GMRES iteration removes the momentum residual and leaves the continuity rows unsolved | reported | - |
+| C1 | 1.3e-13 with the continuity rows in the unit of the momentum rows and nothing else changed: **this is the cause** | 1e-8 | yes |
+| C2 | first run, the code before: turning sides settle at `nu` 1 and 10 and diverge at 100 and 1000; two rows settle | reported | - |
+| W1 | one warning, at iteration 84, naming `solver.pressure_rel_tol`; at 1e-10 converged after 11 iterations, no warning | exact | yes |
+| W2 | warned at iterations 84, 5, 16 and 8; the velocities are then 1e28 to 1e78 times away after 200; at 1e-10 no warning | exact; above 1e-3 | yes |
+| W3 | cavity, channel, two rows, and the three boxes that stay at rest (at most 1.0e-12 m/s): no warning | none | yes |
+| W4 | fluid at rest in one row at `nu` 1000 (3.3e30 m/s after 200 iterations): warned at iteration 5 | exact | yes |
+| B1, existing tests | 49 coupled solvers, longest streak of bad solves 0 | at most 1 | yes |
+| B1, unit test | not measured in the third run (amendment 3) | at most 1 | the pull request's checks decide |
+| B2 | the existing coupled tests and `baseline_hashes`, unedited: pass | pass | yes |
+| B3, B5 | the 7 digests of the code before, on each system | equal | yes |
+| C3 | 3.9e-3 from its solution, no warning | reported | - |
+| Mutation | without the record of the warning W2 fails | caught | yes |
+| S1, S2, S3 | with the repair, second run: 1.1e-13, at most 2.6e-11, 7.5e-9; removed with it | 1e-8, 1e-8, 1e-6 | yes, then |
+| **B4** | **the repair acted on fluid at rest (second run)** | never | **missed**: the repair was dropped |
+
+On the code before the test of W4 fails in the third run, as it must: that code has no warning. It fails nowhere else.
+
+**The verdict is done by the warning,** once the checks of the pull request pass, the unit test of B1 among them. The acceptance allows a warning that names the setting; the box does not settle at the default settings.
+
+**Not proven, not covered.** C3: a run that ends on a wrong flow without growing is not told so. Turbulent flow, solids and open boundaries on one row of cells were not run. The warning does not act with `segregated`.
+
+**Existing tests edited:** none, and none needs it. Hosted time: 1.7 of 4 job hours.
+
+Size (actual): done; 0; 0; 0; not measured
+
+## For the lead: roadmap entries
+
+Status of F-1482: done. Follow-up F-1485, ADR 1613 (both reserved by the lead), in the proposal.
+
+> ADR 1608, 2026-12-27, done by a warning: on a closed mesh one cell deep with a large viscosity the coupled solve met its default tolerance by the momentum rows alone, and the run diverged. It now gives one warning that names solver.pressure_rel_tol; no run changes a bit. A repair of the solve settled these boxes but also acted on fluid at rest, against the registration, and is F-1485. Not covered: a box that ends 4e-3 from its solution without growing gets no warning.
