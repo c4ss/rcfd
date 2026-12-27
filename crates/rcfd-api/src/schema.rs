@@ -1888,6 +1888,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "time_fallback",
+            Schema::enumeration("none", &["none", "euler"])
+                .doc("Time step of k and omega of k_omega_sst with solver.time_scheme bdf2 (F-1490, ADR 1619): none (default, every earlier result) takes bdf2 in every cell, and a value that fell to less than about a quarter in one step can then come out below zero, is cut to a tiny one and can start a runaway; euler takes the implicit Euler step in such a cell, for k and for omega each by its own two old values, and bdf2 in every other cell")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "sst_variant",
             Schema::enumeration("sst", &["sst", "bsl"]).doc(
                 "k_omega_sst variant: sst (Menter 2003) or bsl (baseline, no shear-stress limiter; Menter 1994)",

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test sst_time_fallback_f1490 l1_the_step_after_a_steep_fall_is_implicit_euler
+diff --git a/crates/rcfd-turb/src/sst.rs b/crates/rcfd-turb/src/sst.rs
+index a6f706d13..a683abe66 100644
+--- a/crates/rcfd-turb/src/sst.rs
++++ b/crates/rcfd-turb/src/sst.rs
+@@ -427,7 +427,7 @@ impl KOmegaSst {
+             let (q0, q00) = (q.old[c], older[c]);
+             // what BDF2 puts on the right side, with the curvature term of `old_volumes`
+             let sum = c1 * v0 * q0 - c2 * v00 * q00 + r * (v0 - v00) * (c1 * q0 - r * q00);
+-            if sum < 0.0 {
++            if sum < 0.0 && q0 < 0.0 {
+                 // BDF2 with the older level on the line through the other two: Euler where the volumes agree, and a uniform
+                 // value stays uniform where they do not
+                 m.a.diag[c] = diag[c] + (c0 * vol[c] - (c0 - 1.0) * v00) / t.dt;

@@ -1615,6 +1615,7 @@
     {"id":"case:turbulence.sa.wall_switch","kind":"case_key","source":"settings.schema","type":"string","enum":["step","blend"]},
     {"id":"case:turbulence.sst_variant","kind":"case_key","source":"settings.schema","type":"string","enum":["sst","bsl"]},
     {"id":"case:turbulence.stop_on_runaway","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:turbulence.time_fallback","kind":"case_key","source":"settings.schema","type":"string","enum":["none","euler"]},
     {"id":"case:turbulence.variant","kind":"case_key","source":"settings.schema","type":"string","enum":["standard","rng","realizable"]},
     {"id":"case:turbulence.wall_damping","kind":"case_key","source":"settings.schema","type":"string","enum":["none","van_driest"]},
     {"id":"case:turbulence.wall_epsilon_rows","kind":"case_key","source":"settings.schema","type":"string","enum":["penalty","exact"]},
