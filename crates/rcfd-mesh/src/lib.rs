@@ -45,6 +45,7 @@ pub mod surface_volume;
 pub mod sweep;
 pub mod tetmesh;
 pub mod transform;
+mod tri_tree;
 pub mod valve_axisym;
 
 pub use mesh::{BoundarySpec, Mesh, Patch, PatchKind, PeriodicRotation, Zone};

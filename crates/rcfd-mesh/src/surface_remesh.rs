@@ -2,13 +2,36 @@
 //!
 //! Incremental remeshing by edge split, collapse, flip and tangential smoothing with projection back onto the input
 //! surface, in the manner of the published incremental isotropic remeshing scheme (from memory, unverified). Feature edges
-//! (sharp dihedral angle or tag change) are kept. Deterministic: sorted work lists, no random numbers, brute-force
-//! closest-point queries with ties resolved by the lowest triangle id.
+//! (sharp dihedral angle or tag change) are kept. Deterministic: sorted work lists, no random numbers,
+//! closest-point queries by a search tree (ADR 1631) with ties resolved by the lowest triangle id.
 
 use crate::surface::{edge_groups, DiagOptions, TriSurface};
+use crate::tri_tree::TriTree;
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::BTreeSet;
+
+/// A size `h` in a box with sides along the axes that grows by `growth` for each unit of length away from it (F-1527, ADR
+/// 1631 D2).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SizeBox {
+    /// Lower corner.
+    pub lo: Vec3,
+    /// Upper corner.
+    pub hi: Vec3,
+    /// Size inside.
+    pub h: f64,
+    /// Growth outside.
+    pub growth: f64,
+}
+
+impl SizeBox {
+    /// The size at `p`.
+    pub fn at(&self, p: Vec3) -> f64 {
+        let away = [0, 1, 2].map(|k| (self.lo[k] - p[k]).max(p[k] - self.hi[k]).max(0.0));
+        self.h + self.growth * norm(away)
+    }
+}
 
 /// A target edge-length field (ADR 0030 B1).
 #[derive(Debug, Clone)]
@@ -42,6 +65,8 @@ pub enum SizeField {
         /// Size inside.
         h: f64,
     },
+    /// Size of a box with growth around it.
+    Graded(SizeBox),
     /// Minimum of several fields.
     Min(Vec<SizeField>),
 }
@@ -92,9 +117,10 @@ pub struct RemeshReport {
 // closest point
 // ------------------------------------------------------------------------------------------------------------
 
-/// Closest-point queries on a triangle surface (brute force, deterministic).
+/// Closest-point queries on a triangle surface by a search tree; of equal distances the first triangle counts.
 pub struct SurfaceQuery<'a> {
     s: &'a TriSurface,
+    tree: TriTree,
 }
 
 pub(crate) fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> (Vec3, [f64; 3]) {
@@ -140,11 +166,19 @@ pub(crate) fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> (Vec3, 
 impl<'a> SurfaceQuery<'a> {
     /// Wrap a surface.
     pub fn new(s: &'a TriSurface) -> Self {
-        SurfaceQuery { s }
+        SurfaceQuery {
+            s,
+            tree: TriTree::new(s),
+        }
     }
 
     /// Closest point, its triangle and barycentric coordinates.
     pub fn closest(&self, p: Vec3) -> (Vec3, usize, [f64; 3]) {
+        self.tree.closest(self.s, p)
+    }
+
+    /// [`SurfaceQuery::closest`] by a pass over all triangles: the reference that the tree equals bit by bit (ADR 1631 D1).
+    pub fn closest_of_all(&self, p: Vec3) -> (Vec3, usize, [f64; 3]) {
         let mut best = (f64::INFINITY, [0.0; 3], 0usize, [0.0; 3]);
         for (i, t) in self.s.tris.iter().enumerate() {
             let (a, b, c) = (self.s.points[t[0]], self.s.points[t[1]], self.s.points[t[2]]);
@@ -342,6 +376,7 @@ fn eval_field(s: &TriSurface, f: &SizeField, feature_angle_deg: f64) -> Vec<f64>
                 }
             })
             .collect(),
+        SizeField::Graded(b) => s.points.iter().map(|p| b.at(*p)).collect(),
         SizeField::Min(v) => {
             let mut out = vec![f64::INFINITY; nv];
             for g in v {
@@ -351,6 +386,24 @@ fn eval_field(s: &TriSurface, f: &SizeField, feature_angle_deg: f64) -> Vec<f64>
             }
             out
         }
+    }
+}
+
+/// `g` where it is below `h`, else `h` as it is.
+fn smaller(h: f64, g: f64) -> f64 {
+    if g < h {
+        g
+    } else {
+        h
+    }
+}
+
+/// Smallest size of the graded boxes of `f` at `p`; infinity without one.
+fn graded_at(f: &SizeField, p: Vec3) -> f64 {
+    match f {
+        SizeField::Graded(b) => b.at(p),
+        SizeField::Min(v) => v.iter().map(|g| graded_at(g, p)).fold(f64::INFINITY, f64::min),
+        _ => f64::INFINITY,
     }
 }
 
@@ -494,6 +547,7 @@ struct Ctx<'a> {
     q: SurfaceQuery<'a>,
     h_in: &'a [f64],
     boxes: Vec<(Vec3, Vec3, f64)>,
+    field: &'a SizeField,
     opt: RemeshOptions,
     rep: RemeshReport,
 }
@@ -507,7 +561,7 @@ impl<'a> Ctx<'a> {
                 h = h.min(*bh);
             }
         }
-        h
+        smaller(h, graded_at(self.field, p))
     }
 
     fn split(&mut self, a: usize, b: usize) -> bool {
@@ -900,6 +954,7 @@ fn remesh_once(s: &TriSurface, field: &SizeField, opt: &RemeshOptions) -> Result
         q: SurfaceQuery::new(s),
         h_in: &h_in,
         boxes,
+        field,
         opt: opt.clone(),
         rep: RemeshReport::default(),
     };
@@ -957,7 +1012,7 @@ pub fn edge_ratios(result: &TriSurface, reference: &TriSurface, field: &SizeFiel
                     h = h.min(*bh);
                 }
             }
-            h
+            smaller(h, graded_at(field, c))
         })
         .collect();
     let mut out = Vec::new();

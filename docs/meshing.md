@@ -642,8 +642,13 @@ The reply's `quality` has the largest angle between face normal and line of cent
 the largest skewness and the smallest cell. Every patch is of kind wall in the file; the case gives the condition, such as `inlet` or `symmetry`. A region of
 several faces can be split afterwards with `define_region`. With `verify` the mesh is built again from the surface, which must be the same file.
 
-There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted, and no sizes inside the volume. The time grows with the square of
-the number of triangles; the checked meshes have a few thousand cells.
+Three more parameters, off by default (F-1527, [ADR 1631](adr/1631-f1527-registration-large-surfaces-and-sizes-inside-the-volume.md)); on the command line their values are JSON:
+
+* `regions`: sizes in boxes, `[{"min": [x, y, z], "max": [x, y, z], "size": h}]` in metres. The size holds on the surface and in the volume and grows by half a metre for each metre away from the box. Without it the cells inside grow as the surface lets them.
+* `box`: `{"min": [x, y, z], "max": [x, y, z]}` puts a box around the surface, for the flow around a body. Its sides are the patches `xmin` to `zmax`. The body must lie inside with a gap of at least `size_min`; it cannot stand on a side.
+* `join`: vertices nearer than this, in metres, become one; it must be below `size_min`. The reply's `surface.joined` counts them, with the triangles dropped and the largest move.
+
+There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted. Its run time on surfaces of more than some thousand triangles has not been measured yet.
 
 ## Where to go next
 

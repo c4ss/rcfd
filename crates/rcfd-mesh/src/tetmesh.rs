@@ -10,6 +10,7 @@
 use crate::mesh::{Mesh, PatchKind};
 use crate::predicates::{insphere, orient3d};
 use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
+use crate::surface_remesh::SizeBox;
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::{BTreeMap, HashSet};
@@ -31,6 +32,9 @@ pub struct TetOptions {
     pub max_radius_edge: f64,
     /// Split tetrahedra with a circumradius above this size (`None` disables the size test).
     pub size: Option<f64>,
+    /// Split tetrahedra with a circumradius above `1 / sqrt(2)` of the smallest of these sizes at their centroid (F-1527, ADR
+    /// 1631 D2): where that size is constant, new edges are between `1 / sqrt(2)` and `sqrt(2)` of it.
+    pub sizes: Vec<SizeBox>,
     /// Run the refinement stage at all.
     pub refine: bool,
     /// Allow refinement to split encroached surface edges (otherwise the surface is fixed after recovery and
@@ -56,6 +60,7 @@ impl Default for TetOptions {
         TetOptions {
             max_radius_edge: 2.0,
             size: None,
+            sizes: Vec::new(),
             refine: true,
             split_boundary: false,
             sliver_q: 0.03,
@@ -1569,6 +1574,10 @@ fn is_bad(p: &[Vec3; 4], opt: &TetOptions) -> bool {
         if r > h {
             return true;
         }
+    }
+    if !opt.sizes.is_empty() {
+        let x = scale(add(add(p[0], p[1]), add(p[2], p[3])), 0.25);
+        return opt.sizes.iter().any(|b| r > b.at(x) * std::f64::consts::FRAC_1_SQRT_2);
     }
     false
 }
