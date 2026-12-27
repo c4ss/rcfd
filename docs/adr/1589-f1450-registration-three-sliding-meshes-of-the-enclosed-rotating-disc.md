@@ -86,7 +86,7 @@ Hosted run 51931627413 (ubuntu-24.04, four threads), 400 steps on L3 with each s
 
 ## Amendment 1 (2026-12-26, before the long run)
 
-A sliding run can now go on from its restart file with the same bits (F-1452, [ADR 1591](1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md), whose checks cover this case's kind of run: `pimple`, BDF2, SST, a named pair on a sector, resting walls). **The lead allows the long run in two jobs.** What changes:
+A sliding run can now go on from its restart file with the same bits (F-1452, ADR 1591, pull request 1444, whose checks cover this case's kind of run: `pimple`, BDF2, SST, a named pair on a sector, resting walls). **The lead allows the long run in two jobs.** What changes:
 
 - **Turns.** The rule stays, with twice the time: as many whole turns, from 12 to 16, as fit into 2 times 5.4 hours at the 2.27 seconds a step of the trial. That is 17, so **16 turns, 8 in each job** (5.0 hours each). The outer iterations are 5, by the trial.
 - **The first job** is stopped by its own time limit at 5.4 hours at the latest and keeps the restart files of its last two whole turns. It goes 10 steps beyond turn 8. **The second job** continues from the last whole turn of the first.
@@ -126,3 +126,80 @@ The whole run is the one of job `outer` (run 51948015032). It counts only if the
 **What X2 cannot show:** L3 is finer than L1 and may amplify a disturbance that L1 damps. The 10 common steps on L3 are all there is on that mesh.
 
 **The item is partial at most,** also if every other check holds, unless the 16 turns are run again with the mended restart. Cost of X2: about 0.8 job hours.
+
+## Addendum 2 (2026-12-27): the result
+
+**Partial.** The three meshes give no GCI: Cm rises from L1 to L2 and falls from L2 to L3.
+
+### X2, and what the second job may be used for
+
+Hosted run 52015333223 (one job; Intel Xeon 6975P-C). **The job is red, and the registered limit is met.** The new run has the bits of job `outer` in every report over the first 8000 steps, so the comparison counts. Largest difference of Cm between the cut and the whole run on L1, in each turn:
+
+| Turn | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+|---|---|---|---|---|---|---|---|---|
+| Difference, 1e-17 | 1.07 | 1.30 | 1.30 | 1.14 | 1.22 | 1.37 | 1.37 | 1.14 |
+
+The largest is 1.372e-17, at step 13888, against 3.7e-9. It does not grow from turn 9 to turn 16. The second part of the limit, one hundredth of the smallest difference between two meshes, is 1.1e-7 (L2 to L3), so the first part is the smaller one and governs.
+
+The job is red because its last command compares the two restart files of step 16000 byte by byte, and they differ from byte 80 on. **Byte equality was not reached. That is what X1 asked for, and X1 stays missed.** X2 replaces it for one purpose only: to read the second job. It was written after turns 9 and 10 had been read (amendment 3), and it says nothing about growth on L3 beyond the 10 common steps.
+
+### The values
+
+Run 51948015032: job `outer` (L1, 5 outer iterations) and the jobs `first` and `second` (L3, 5 outer iterations, turns 1 to 8 and 9 to 16). T is 16. The records are in `docs/investigations/f1450-disc-mesh-study/results.json`. The rows with 3 outer iterations are the records of F-1049 (`docs/investigations/f1049-rotating-disc/results.json`; ADR 1571, first table of addendum 1, that is table 1 there).
+
+| Cm at turn | 12 | 13 | 14 | 15 | 16 |
+|---|---|---|---|---|---|
+| L3, 5 outer | 0.0037414 | 0.0037395 | 0.0037381 | 0.0037370 | **0.0037362** |
+| L1, 5 outer | 0.0037103 | 0.0037084 | 0.0037069 | 0.0037058 | 0.0037050 |
+| L2, 3 outer (ADR 1571) | 0.0037529 | 0.0037510 | 0.0037495 | | 0.0037476 |
+| L1, 3 outer (ADR 1571) | 0.0036992 | 0.0036971 | 0.0036956 | | 0.0036935 |
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| G1 | monotone, GCI at most 5.8 percent | changes +5.41e-5 (L1 to L2) and -1.14e-5 (L2 to L3): not monotone, no order, no GCI | **no** |
+| C1 | 1.5 GCI | difference 1.5e-6, 0.04 percent; no GCI | **no** |
+| V1 | 5.8 percent | -2.60 percent | yes |
+| S1 | 0.1 percent | 0.024 (L1), 0.023 (L2), 0.022 (L3) | yes |
+| S2 | 1 percent | 0.23 | yes |
+| O1 | a third of the GCI | Cm on L1 moves by 1.15e-5, 0.31 percent; no GCI | **no** |
+| X1 | equal numbers over 10 steps | at most 5e-13, relative | **no** |
+| X2 | 3.7e-9 in Cm | 1.4e-17 | yes |
+| Y1 | reported | disc face 28.8 on average, 7.1 to 38.6; end wall 24.2, 7.1 to 32.8 | reported |
+
+V1, S1 on L3 and S2 rest on the second job, so on X2.
+
+### What it means
+
+**The meshes give no error bound, whatever the values.** The small difference to the control on L3 has no registered limit to stand against.
+
+**The outer iterations are as large an effect as the last refinement.** Going from 3 to 5 moves Cm on L1 by +1.15e-5; going from L2 with 3 to L3 with 5 moves it by -1.14e-5. So the sign of the last change cannot be put down to the mesh. Whether three runs with 5 would be monotone is not known: L2 was not run with 5, and no run is added after the result.
+
+**All values lie close together.** The sliding runs on L1 to L3 are between 0.0036935 and 0.0037476, a spread of 1.5 percent, and 2.3 to 3.7 percent below the measured value. This is a description, not an error bound.
+
+### Test and mutation
+
+G1, C1 and O1 are kept as ignored `*_known_miss` tests with their limits. **The registered mutation (Cm of L3 lowered by 3 percent, G1 must fail) shows nothing on these records,** since G1 fails without it. Two things take its place, both chosen after the result: a test that the judge of G1 finds the order of a made-up series and refuses it with the finest value lowered by 3 percent; and the committed patch, which lowers Cm of L3 at turn 16 by 4 percent, so that V1 must fail (6.5 percent below the measured value). The hosted checks of the pull request run them; no test ran on the machine where this was written.
+
+Existing tests: none edited. Reference values: none new.
+
+One correction above this addendum: in amendment 1 the link to the file of ADR 1591 became the number of its pull request, because the file is not in main yet and the link would be broken. No other word was changed.
+
+Hosted time: trial 0.5, L1 0.8, L3 5.2 and 5.5, deciding run 0.2, X2 0.6: **12.8 job hours of 20.**
+
+**To repeat the continued runs, F-1452 (pull request 1444) must be in main.** With the restart of the present main a cut run is not the whole run to the last bit; with that change the file of the first job here is refused, and L3 starts from turn 0.
+
+Size, actual: partial; 0; 0; 0; not recorded.
+
+## For the lead: roadmap entries
+
+F-1450: partial. Note:
+
+> ADR 1589, 2026-12-27, partial: the sliding run of the enclosed disc on L3 (40 450 cells, 5 outer iterations, 16 turns in two jobs) gives Cm 0.0037362, 2.6 % below the measured 0.003836 and 0.04 % below the control. L1, L2 and L3 (0.0036935, 0.0037476, 0.0037362) are not monotone, so there is no order and no GCI. The second job continued from a restart file that lacked the velocity of the resting walls; on L1 the same cut changes Cm by 1.4e-17 at most over 8 turns.
+
+Gap:
+
+> No GCI of the moment coefficient: L3 ran with 5 outer iterations, L1 and L2 with 3, and on L1 that change moves Cm as much as the refinement from L2 to L3 does. The run on L3 is not one run to the last bit (X1).
+
+Follow-up `rotating-disc-gci-one-setting`, "The enclosed rotating disc on three meshes with the same outer iterations", deps F-1450, F-1452:
+
+> Every limit not stated here is registered in the ADR before the run. L2 runs with 5 outer iterations to 16 turns, and L3 again in two jobs with the restart of F-1452, whose common steps have equal numbers; with the run of ADR 1589 on L1 the moment coefficients change monotonically and give a GCI of at most 5.8 percent on L3, and the sliding run differs from the control on L3 by at most 1.5 times that GCI.

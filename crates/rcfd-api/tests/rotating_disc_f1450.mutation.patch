@@ -1,0 +1,23 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test rotating_disc_f1450 v1_against_the_measured_value
+diff --git a/docs/investigations/f1450-disc-mesh-study/results.json b/docs/investigations/f1450-disc-mesh-study/results.json
+index dcfe86303..ada2eafa4 100644
+--- a/docs/investigations/f1450-disc-mesh-study/results.json
++++ b/docs/investigations/f1450-disc-mesh-study/results.json
+@@ -50,7 +50,7 @@
+    "level": "L3",
+    "outer": 5,
+    "rows": 16000,
+-   "cm": 0.003736190457353227,
++   "cm": 0.0035867428390590978,
+    "cm_rim": 0.0002533133672925391,
+    "torque_sum_over_disc": 0.002322169870742319,
+    "step_degrees": 0.36,
+@@ -71,7 +71,7 @@
+     0.0037395102310210583,
+     0.003738073397111478,
+     0.0037369984695570253,
+-    0.003736190457353227
++    0.0035867428390590978
+    ],
+    "drift_last_turn": 0.0002162195704334957,
+    "y_plus": {

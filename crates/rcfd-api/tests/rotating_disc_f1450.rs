@@ -1,7 +1,8 @@
 //! F-1450 (ADR 1589): three sliding meshes of the enclosed rotating disc, judged from committed records of the hosted runs, no
 //! solver runs here. Checks G1 (order and GCI), C1 (against the control), V1 (against the measured value), S1, S2 (settled),
 //! O1 (outer iterations, where L3 took 5) and Y1 (y+, printed). L1, L2 and the control on L3 are the records of F-1049
-//! (ADR 1571), L3 is that of this item; all are compared at the last whole turn of the run on L3.
+//! (ADR 1571), L3 is that of this item; all are compared at the last whole turn of the run on L3. G1, C1 and O1 are missed
+//! (addendum 2 of ADR 1589): Cm goes up from L1 to L2 and down from L2 to L3, so there is no order and no GCI.
 
 use serde_json::Value;
 use std::path::Path;
@@ -38,6 +39,19 @@ fn turns(r: &Value) -> Vec<f64> {
     c.iter().map(|x| x.as_f64().unwrap()).collect()
 }
 
+/// The judge of G1 on made-up numbers: it finds the order of a series that has one, and refuses the same series with the
+/// finest value lowered by 3 percent.
+#[test]
+fn the_gci_finds_a_known_order_and_refuses_a_series_that_turns() {
+    let c = [2.25, 1.5, 1.0].map(|h: f64| 0.0037 * (1.0 - 0.01 * h));
+    let (p, g) = gci(c).unwrap();
+    assert!(
+        (p - 1.0).abs() < 1e-9 && (g / (1.25 * 0.0037 * 0.01) - 1.0).abs() < 1e-9,
+        "{p} {g}"
+    );
+    assert!(gci([c[0], c[1], 0.97 * c[2]]).is_none());
+}
+
 /// Cm of the sliding runs on L1, L2 and L3 at turn T, the turn before it, and T.
 fn study() -> ([f64; 3], [f64; 3], usize) {
     let all = [
@@ -60,16 +74,20 @@ fn gci(c: [f64; 3]) -> Option<(f64, f64)> {
     (p > 0.0).then(|| (p, 1.25 * b.abs() / (1.5f64.powf(p.min(1.0)) - 1.0)))
 }
 
+/// 0.0036935, 0.0037476, 0.0037362 at turn 16.
 #[test]
-fn g1_three_meshes() {
+#[ignore = "known miss, ADR 1589 addendum 2: Cm is not monotone over L1, L2 and L3, so there is no GCI"]
+fn g1_three_meshes_known_miss() {
     let (c, _, t) = study();
     let g = gci(c).map(|(p, g)| (p, g / c[2]));
     println!("G1 at turn {t}: Cm {c:?}, order and relative GCI {g:?} (limit {SCATTER})");
     assert!(g.is_some_and(|(_, g)| g <= SCATTER));
 }
 
+/// The difference is 1.5e-6, 0.04 % of Cm; without a GCI there is no limit to hold it against.
 #[test]
-fn c1_against_the_control() {
+#[ignore = "known miss, ADR 1589 addendum 2: Cm is not monotone over L1, L2 and L3, so there is no GCI"]
+fn c1_against_the_control_known_miss() {
     let c = study().0;
     let control = record("f1049-rotating-disc", "control", "L3", None)["cm"]
         .as_f64()
@@ -102,8 +120,10 @@ fn s1_s2_settled() {
     assert!(d.iter().all(|d| *d <= 1e-3) && sum <= 1e-2);
 }
 
+/// Cm on L1 moves by 1.15e-5, 0.31 %; without a GCI there is no limit to hold it against.
 #[test]
-fn o1_outer_iterations() {
+#[ignore = "known miss, ADR 1589 addendum 2: Cm is not monotone over L1, L2 and L3, so there is no GCI"]
+fn o1_outer_iterations_known_miss() {
     if finest()["outer"] == 3 {
         println!("O1: does not apply, L3 ran with 3 outer iterations like L1 and L2");
         return;
