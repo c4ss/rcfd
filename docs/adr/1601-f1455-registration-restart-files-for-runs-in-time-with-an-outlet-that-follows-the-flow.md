@@ -95,3 +95,46 @@ First run: hosted 52024191037, ubuntu-24.04 and Windows, the same results on bot
 **L, one assertion less.** The case "total backflow" has `backflow_direction = "zero_gradient"`, where the velocity does not depend on the faces with backflow. With `.mask` in place of `.u` no step reads anything from the file there, so 0 is expected and it joins the other kinds without a memory. `opening` stays asserted.
 
 Everything runs again on both systems.
+
+## Addendum 1 (2026-12-27): results
+
+Second run: hosted 52027245256, ubuntu-24.04 and Windows, commit 53a60b1f3 and a workflow file. Read against the limits above; the numbers of the two systems are the same as far as they are printed.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | equal bits | `piso` BDF2 laminar, `pimple` Euler laminar and with SST, each with the four kinds, stopped after 1 and 12 of 24 steps: every later state and the file of the end equal | yes, as amended |
+| R2 | equal bits | the six other kinds, `pimple` BDF2, laminar and SST: equal | yes |
+| R3 | equal bits | the rotating sector with `radial_equilibrium_outlet`, SST: equal | yes |
+| R4 | equal bits | the state right after loading, in all cases of R1 to R3: equal | yes |
+| R5 | equal bytes | solution file, restart file and last monitor row: equal (ubuntu) | yes |
+| L | above 0 | `vent` 0.50, `total_pressure_inlet` 0.50, `radial_equilibrium_outlet` 0.33, `target_mass_flow_outlet` 0.96, `opening` 1.1e-5; 0 for the five others | yes, as amended |
+| S1 | equal bits | equal for the four kinds | yes |
+| S2 | at most 0.1 | `vent` 0.039, `total_pressure_inlet` 0.033, `radial_equilibrium_outlet` 1.3e-4, `target_mass_flow_outlet` 2.3e-3 | yes |
+| S3 | equal bits | three cases; digests 0x4e4859ecb9ba66f7, 0xf81631aaebb8f600, 0xd8ef1ebf3195c654, the same with the code before F-1455 (ubuntu) | yes |
+| E1 | the words | another kind: patch and both kinds are named, and the run is unchanged; with statistics: named, no file | yes |
+| O1 | pass | the ten named files pass, unedited (ubuntu) | yes |
+| Mutation | R1 fails for three kinds | R1 fails for all four, laminar and SST | caught |
+| Q1 | pass | `process_report.py --check` 0 failures; the hosted checks run with the pull request | open |
+
+**One run beyond the registration,** hosted 52035421663 (ubuntu, the same code): 18 more existing test files, those with a `bc_kind` patch and a restart (`fan_*`, `open_room_f1438`, `settled_seam_flow_f1379`, `small_fan_mesh_study_f1351`) and those that expect a run without a restart file (fractional step, overset, particles, sliding mesh). All pass unedited; their ignored tests did not run. It was made to test the statement above that D3 moves no recorded result, which rested on reading.
+
+**Verdict by the registered rule: done,** once Q1 is met.
+
+### What was changed on the way, and what the rows do not show
+
+- **`piso` with `k_omega_sst` has no row.** The program refuses that case (ADR 0199, which this item does not change), so of "piso or pimple, laminar or with k_omega_sst" three of four combinations exist and are shown. The registration had listed the fourth by mistake.
+- **Two faults of the first run were in the code, not in the limits:** `opening` right after loading, and the error for another kind. Amendment 2 mended both and left their limits. L lost one assertion there, for total backflow, before the second run.
+- **The stop after step 1 does not test the memory of `vent`, `total_pressure_inlet` and `radial_equilibrium_outlet`:** the mutation is caught there only by the stop after step 12, since the first step starts from the initial field in either run.
+- **For total backflow, area average, `prevent_reverse_flow`, `outflow` and `mass_flow` with a source L gives 0.** Their conditions are made anew before a step reads them, so for these R2 shows that the file is complete, and not that its boundary sections are needed.
+- **The recorded flow runs are not repeated.** The runs on 138 168 cells of ADR 1554 and those of the fans in free rooms are ignored tests that read files from the environment. The small tests beside them pass. That D3 leaves the recorded numbers alone rests on reading: ADR 1554 gives the outlet its memory by 20 repeats of the first step, and the free rooms use kinds without this memory.
+- The cases have 160 and 720 cells. No fan was computed, and the gain of D3 on the fan of ADR 1554 (a kick of 1.2 Pa) is not measured.
+
+Existing tests, goldens and mutation patches edited: none, and none needs an edit. Hosted time: 0.7 of 8 job hours.
+
+Size (actual): done; 0; 0; 0; not measured
+
+## For the lead: roadmap entries
+
+Status of F-1455: done.
+
+> ADR 1601, 2026-12-27, done: piso and pimple runs with bc_kind boundaries (vent, total-pressure inlet, radial equilibrium, target mass flow, opening, pressure outlet, outflow, mass flow), laminar or for pimple also with k_omega_sst, write restart files and continue with equal bits on cases of 160 and 720 cells; another kind on a patch is refused by name. A run in time that starts from a steady file takes the outlet pressure of the four kinds that relax it, which cuts the change of that pressure in the first 10 steps to 0.013 to 3.9 % of what it was. Steady files name these kinds in their meta; older files start as before. The fan of ADR 1554 was not run again.
