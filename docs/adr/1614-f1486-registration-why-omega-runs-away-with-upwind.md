@@ -223,7 +223,7 @@ The value, step and cell of the watch are those of the messages in the checks of
 
 ### What this does not explain
 
-- **On finer meshes there is a second way in.** In seven of the refined `bdf2` rows, first the x 4 ones, the first cell to leave its range is an inner one, and it leaves downwards. In the ring with `piso` and x 2, omega in cell 925 falls from 783 to 136, and the old levels give `2 x 136 - 783 / 2 = -120`. C4 was not run on the finer `bdf2` meshes, so whether the proposal below is enough there is **open**.
+- **On finer meshes there is a second way in.** In eight of the refined `bdf2` rows (all with x 4 or x 8 cells at the same step, the ring with `piso` also at x 2 and at x 4 with / 4) the first cell to leave its range is an inner one, and it leaves downwards. In the ring with `piso` and x 2, omega in cell 925 falls from 783 to 136, and the old levels give `2 x 136 - 783 / 2 = -120`. C4 was not run on the finer `bdf2` meshes, so whether the proposal below is enough there is **open**.
 - **The Euler row at x 8** is bounded with C4 or `low_re`, and with C1, C3, N4, one outer iteration or `dt` / 8; not with `dt` / 2, C2 or O. It needs several links at once. With C4 the lowest omega is still 5.8e-4, so the swing from sweep to sweep stays.
 
 ## Proposed repair, for the maintainer; not built
@@ -252,7 +252,7 @@ Today's term can be 6.7 times the destruction at any `y+`. So the change is negl
 
 **partial**: the cause is named and the texts say it; P0 and P3 are missed, and the repair waits for the maintainer. Rows M1 to M5 of amendment 2 run in the hosted checks of the pull request; their result goes into addendum 2.
 
-Size: 162 000 bytes read and written, about as said above.
+Size: the reading list of the brief, 123091 bytes; the logs and other files read were not counted.
 
 ## Open questions for the maintainer, after the runs
 
