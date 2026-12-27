@@ -12,9 +12,9 @@ env:
   GH_TOKEN: ${{ github.token }}
   RAYON_NUM_THREADS: "4"
 jobs:
-  common:
+  pair:
     runs-on: ubuntu-24.04
-    timeout-minutes: 330
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,23 +26,25 @@ jobs:
         run: |
           get() { gh run download $1 -R "$GITHUB_REPOSITORY" -n $2 -D old/$2; }
           gh run download 52000581207 -R "$GITHUB_REPOSITORY" -n hand -D hand; chmod +x hand/*
-          get 51462050070 chain; get 51847096512 last
-          for k in free back; do python3 .github/f1451/start.py $k old start-$k out/$k; done
+          get 51477054429 A; get 51477054429 B; get 51521013842 B-T-2; get 51567805102 Bs-T
+          find old -type f
       - name: run
         run: |
           mkdir -p out
-          python3 .github/f1451/patch.py; python3 .github/f1451/patch2.py; git diff crates > out/key2.diff
-          cargo test --release --locked -p rcfd-api --test fan_free_standing_f1427 --no-run --message-format=json > build.json
-          cp "$(python3 -c "import json; print([d['executable'] for d in map(json.loads, open('build.json')) if d.get('executable') and d['target']['name']=='fan_free_standing_f1427'][-1])")" fan
-          rm -rf target
-          for k in free back; do
-            F1427_TRACK=steady F1427_START=start-$k F1427_OUT=out/$k F1427_MINUTES=145 ./fan --ignored --exact run_fan_free_standing --nocapture 2>&1 | tee out/$k/log.txt | grep -E "00:|VERDICT|VALUES|MASS|GUARD|panicked|RUN|ROUND|RISE|CHAIN|SHIFT"
-            rm -f out/$k/*.vtu
-          done
+          go() { # tag of the old file, folder of the old run, name, run, last iteration, minutes
+            mkdir -p out/$3 from; rm -rf from/*; cp $2/$1.csv $2/$1.rcfd from/
+            F1351_RUN=$4 F1351_FROM=from F1351_ITER=$5 F1351_MINUTES=$6 F1351_OUT=out/$3 hand/small_fan_mesh_study_f1351 --ignored --exact run_one_mesh --nocapture 2>&1 | tee out/$3/log.txt | grep -E "00:|VERDICT|VALUES|MASS|GUARD|panicked|RUN|ROUND|RISE|CHAIN|SHIFT"
+            diff $2/$1.toml out/$3/$1.toml || true
+          }
+          go A-U old/A/A-U A-U A/U 7000 40
+          go A-T old/A/A-T A-T A/T 7000 40
+          go B-U old/B/B-U B-U B/U 8000 80
+          go B-T old/B-T-2/B-T B-T B/T 11000 85
+          go B-T old/Bs-T/B-T Bs-T B/T 11000 85
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: common
+          name: pair
           path: out
           retention-days: 30
-# 1798337414
+# 1798340889
