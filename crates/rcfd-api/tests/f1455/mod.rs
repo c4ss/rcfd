@@ -172,10 +172,18 @@ pub fn passage() -> Case {
     ("passage", "zmax", t)
 }
 
-/// Amendment 3: a box with an inflow, two walls and a vent at `xmax`, laminar.
+/// Amendments 3 and 4: the channel of the vent in [`four`] as a box, so that its two walls are two patches; the vent is at `xmax`.
 pub fn vented_box(solver: &str) -> String {
     let wall = "velocity = \"fixed\"";
-    square([V_IN, VENT, wall, wall], "xmax", solver, false)
+    let mut t = square([V_IN, VENT, wall, wall], "xmax", solver, false);
+    for (from, to) in [
+        ("nx = 12\nny = 12\nlx = 1.0\n", "nx = 20\nny = 8\nlx = 2.0\n"),
+        ("nu = 0.01\n", "nu = 0.1\n"),
+    ] {
+        assert_eq!(t.matches(from).count(), 1, "{from}");
+        t = t.replace(from, to);
+    }
+    t
 }
 
 /// The tail that moves the wall `ymax` of [`vented_box`].

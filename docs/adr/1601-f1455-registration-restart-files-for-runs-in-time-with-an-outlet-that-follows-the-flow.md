@@ -163,3 +163,9 @@ New rows, on ubuntu-24.04 and Windows:
 | M3 | a run with a moving wall from the steady file of the same box with a vent | boundary pressure before the first step: equal bits with the file; five steps without failure |
 
 **Planted fault,** not committed: without the new refusal M2 must fail. R1 to R5, L, S1 to S3, E1, the files of O1 and the tests of F-1452 run again on the merged code, limits unchanged.
+
+## Amendment 4 (2026-12-27, after the run of amendment 3, before the run it describes)
+
+Hosted run 52052287336, the merged code, ubuntu-24.04 and Windows, the same on both. **Met:** M1; M2, and it fails without the new refusal; R1 to R5, L, S1 to S3, E1; the tests of F-1452; the files of O1 and six more (ubuntu); the committed mutation is caught (ubuntu).
+
+**M3 did not reach what it checks.** Its steady run, a box of 144 cells at a Reynolds number of 100, was not at 1e-10 after 100 000 iterations, so there was no file to start from. The set-up is at fault, and M3 says nothing yet. The box now has the size, the cells and the viscosity of the channel with the vent in S1, whose steady run does converge; its walls are two patches, so that one can move. The checks and limits of M3 are unchanged. M2 uses the same box, so it and its planted fault run again.
