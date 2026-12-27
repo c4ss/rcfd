@@ -88,3 +88,13 @@ Bolts tightened one after another; a preload given as a length or an angle; thre
 ## Amendment 1, 2026-12-27: the stiff flange of S1 (before any run)
 
 The flange has 1e3 times the modulus of the stiffer bolt, not 1e6. It moves as a whole by about 1e-4 m, and the rounding of `K u` grows with its modulus: at 1e6 it is about 1e-8 of the load by estimate, above the 1e-10 at which the contact solve stops, so that solve would not end. At 1e3 the rounding is about 1e-11, and the flange gives about 2e-4 of the bolts' own stretch. The estimate of S1 becomes 2e-4 and its margin 5. The limit of 1e-3 stays.
+
+## Amendment 2, 2026-12-27: after run 52172476580, S1, L1 and H1 stopped in the contact solve
+
+The run (Linux, commit 1831b058f) met A1 to A3, X1 and the two refusals of H1. S1, N1 and L1, in one test, and the case "all held" of H1 did not finish: the third contact solve ended with "not converged in 30 iterations (relative residual 1.72e-11, energy ratio 2.36e-6)". No value of S1 was seen before this amendment.
+
+Amendment 1 looked at the residual alone, and it was right: 1e-11 estimated, 1.72e-11 found, under the tolerance of 1e-10. What fails is the second test of the solve, on the energy of its corrections, which has no meaning once a solve starts at the rounding of its own forces. That is a defect of the solver. ADR 1677 amendment 3 shows it by numbers and mends it.
+
+The case stays as it is: flange, tolerance of 1e-13 m, loads and limits. L1 now also prints the residuals and energies of the library's solves and the rounding at which one was accepted; this decides nothing.
+
+Planted fault MU3 of ADR 1677 amendment 3 stands here as `solid_case_preload_f1614.rounding.mutation.patch`: without the acceptance, H1 must fail.
