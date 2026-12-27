@@ -14,7 +14,8 @@ design from.
 >   the 17.4 Pa behind "up to about 4 Pa lower", the jet along the hub and so how much the start decides, the points of the default fan near stall.
 > * **Not known, no air flowing back:** the filled duct (15.8, 22.2 and 25.6 Pa), the outlet 80 mm behind the frame (18.2 Pa) and the default
 >   fan (54.2 Pa total, 13.6 Pa static).
-> * **Not touched:** 21.0 Pa, one of the two values behind the 21 Pa of the fan that stands free (0.04 Pa difference).
+> * **Not touched by the key, but not known for another reason:** the 21 Pa of the fan that stands free
+>   ([below](#the-fan-that-stands-free-has-no-static-rise-to-quote-yet)).
 >
 > Set the key to true in a new case of this kind. Some runs break down with it, which is being looked into; then use `simple`. The whole list and the runs are in
 > [ADR 1579](adr/1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md), addendum 1.
@@ -105,7 +106,7 @@ outwards and runs along the wall that the fan sits in. Runs in time say when whi
 
 | Fan | Jet | Static rise into the room |
 |---|---|---|
-| stands free | free, also after a disturbance | **about 21 Pa, up to about 4 Pa lower** (below) |
+| stands free | free, also after a disturbance | **not known**, between about 10 and 21 Pa (below) |
 | in a large plate, from still air | free | 18.7 Pa, too low (above) |
 | in a large plate, after a disturbance of 0.2 s | along the plate, and it stays there | 15.3 Pa |
 
@@ -113,20 +114,33 @@ So use the free jet for a fan that stands free. For a fan in a large plate the s
 both numbers of that difference were made without the key, and it was not computed again. Ten
 percent more or less swirl did not change the flow. A steady computation of a room behind a fan should say which of the two it found.
 
-For the fan that stands free, use 21 Pa at this volume flow and speed
-([ADR 1548](adr/1548-f1427-registration-the-static-rise-of-a-fan-that-stands-free-in-time.md)). In time the pressure behind it does not
-stand still but wanders by up to 4 Pa within seconds, and the fan was computed against four of the pressures found: they give 17.4 to
-21.8 Pa. With the key the passage behind the 21 Pa changes by 0.04 Pa. The 2.4 Pa above the 18.7 Pa of the fan in a
-plate come from the error of the solver, not from the missing plate and not, as ADR 1548 said, from computing the room in time.
-Halving the time step does not make that movement: two runs from one state went the same way for 2 s. A steady computation of this room
-diverges with the default settings; that is the solver and not the air. With `solver.simplec_boundary_compensation = true` it comes to
-rest, with -2.5 Pa behind the fan, inside the range of the runs in time
+#### The fan that stands free has no static rise to quote yet
+
+Earlier this page said "use 21 Pa, up to about 4 Pa lower". Do not: fan and room do not yet agree on one flow, and the number hangs on it.
+
+| The room was given a jet with | Pressure of the room at the hub | The fan against that pressure | Static rise |
+|---|---|---|---|
+| 12 percent of the air flowing back at the hub | about -12 Pa | no air flows back | 21 Pa |
+| no air flowing back | about -4 Pa | 33 percent flows back | about 10 Pa |
+
+Each answer calls for the other flow. The state in which both agree lies between them, or the two swing; it was not computed. The second
+row was made with `solver.simplec_boundary_compensation = true` and is the same from two starts, but its residuals stand at 7e-4: take
+it as a sign of how far the number can move, not as a result
+([ADR 1548](adr/1548-f1427-registration-the-static-rise-of-a-fan-that-stands-free-in-time.md),
+[ADR 1579](adr/1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md), addendum 2).
+
+**What you can take from it:** the static rise of this fan into a free room depends on the pressure close to the hub, not only on the mean
+pressure behind the fan. The mean differed by less than 1 Pa between the two rows. A small change of the hub or of what stands behind it
+can move the static rise by many Pa, so compare such designs with care.
+
+The room itself: in 22 s the mean pressure of the jet was -1.5 Pa with a standard error of 0.5 Pa, which is not enough for a mean (0.33 Pa
+was asked for). It fell from +0.6 to -2.0 Pa in the first 10 s and then stood still for 12 s; that was seen afterwards and was not a
+registered measure. The steady room with the key gives -1.2 Pa in 14 minutes, where the 22 s took 15 hours. Whether it can stand for the mean cannot
+be said from this run. Without the key the steady room diverges, by a fault of the solver and not of the air
 ([ADR 1570](adr/1570-f1438-registration-why-the-steady-room-around-a-free-standing-fan-diverges.md)).
 
-What limits these numbers. The exchange between fan and room was not brought to rest for the fan that stands free: at 21 Pa no air flows
-back at its hub, and the room was computed with a jet that has 12 percent backflow. A second-order scheme was not compared. The
-computation is a slice that is the same all round: it cannot show a jet that leans to one side, a core that precesses, or a jet that lies
-on the plate over a part of the circumference. And there are no measured data of this fan.
+A second-order scheme was not compared. The computation is a slice that is the same all round: it cannot show a jet that leans to one side,
+a core that precesses, or a jet that lies on the plate over a part of the circumference. And there are no measured data of this fan.
 
 No case file can couple the two domains today. Use the duct **to compare** fans, always with the same length, and do not quote its
 static rise as the rise into a room. Adding the pressure at the casing does not help: it gives 29 Pa.
@@ -142,6 +156,8 @@ In the small fan the place of this outlet moved the result:
 
 A figure read off this fan therefore depends by 2.6 Pa, 16 percent, on a choice that has nothing to do with the fan. Give the place
 of the outlet with the figure, and compare two fans only with the outlet at the same place.
+
+**An outlet through which air flows back sets the flow in front of it: move it away from the hub's wake, or model the room behind it.**
 
 The mesh moves it even more. With the short duct the static rise was 15.6, 15.9 and 21.2 Pa on meshes of 43 000, 122 000 and
 342 000 cells. The first two agree by chance: **two meshes that agree do not show that the number is right.** The run on the finest
