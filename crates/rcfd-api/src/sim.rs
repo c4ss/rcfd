@@ -711,8 +711,7 @@ pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     cancel::point();
     let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
     cancel::point();
-    let mesh = crate::mesh_transform::apply(case, mesh)?;
-    crate::frame_change::cut(case, mesh)
+    crate::mesh_transform::apply(case, mesh)
 }
 
 /// True for a file whose first bytes are the netCDF magic `CDF` (F-1127, ADR 0958 D1); false where it cannot be read.

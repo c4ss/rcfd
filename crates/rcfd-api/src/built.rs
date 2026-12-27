@@ -121,6 +121,5 @@ pub fn mesh_in_place(case: &Case, recipe: &Case) -> Result<Mesh, Vec<Diagnostic>
     let mesh = crate::sim::build_mesh(recipe)?;
     let mesh = crate::sim::finish_file_mesh(case, mesh)?;
     let mesh = crate::mesh_exclude::apply(case, mesh)?;
-    let mesh = crate::mesh_transform::apply(case, mesh)?;
-    crate::frame_change::cut(case, mesh)
+    crate::mesh_transform::apply(case, mesh)
 }

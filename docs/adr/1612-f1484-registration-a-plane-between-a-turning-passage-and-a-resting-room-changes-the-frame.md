@@ -259,3 +259,7 @@ Status: partial
 Gap: no passage with blades has been solved over the plane, with `simplec` or `simple`, SST or Spalart-Allmaras. The two controls in one frame failed: one swings, one blows up. Turbulent accuracy over the plane is not shown.
 
 Follow-up: a passage with a hub that ends and a control at rest, then P1 and P2. F-1483 needs it first.
+
+## Addendum 5 (2026-12-27): where the edge is cut
+
+The job `plan` of pull request 1472 was red: the change of the last line of `mesh_in_place` took away the context of an existing patch, `refine_built_mesh_f1099.mutation.patch`. `built.rs` and `build_mesh` are again as on main, and the cut is the last step inside `mesh_transform::apply`. By reading, not by a run: that function has two callers, `build_mesh` (generated and file meshes, also refined ones) and `mesh_in_place` (the coarse mesh in the place of a built file), and both called the cut directly after it before, so the order is the same. In `mesh_in_place` the recipe is built first, but it holds the mesh section and `nu` alone, so nothing is cut there and the edge is cut once.
