@@ -411,6 +411,12 @@ fn s1_n1_l1_two_bolts_and_a_sleeve_share_the_load_until_the_joint_opens() {
         |x| &x.result,
     )
     .unwrap();
+    for (i, v) in direct.service.steps.iter().flat_map(|s| &s.solves).enumerate() {
+        println!(
+            "L1 solve {i}: penetration {:.2e}, rounding {:?}, residuals {:.1e?}, energies {:.1e?}",
+            v.penetration, v.rounding, v.residuals, v.energies
+        );
+    }
     let u = direct.service.result.displacement_values();
     c.holds("L1", same_bits(u, displacement(&r)), "equal bits");
     c.finish();
