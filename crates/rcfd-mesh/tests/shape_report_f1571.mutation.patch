@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test shape_report_f1571 v4_a_thick_plate_beside_a_thin_one
+diff --git a/crates/rcfd-mesh/src/shape_report.rs b/crates/rcfd-mesh/src/shape_report.rs
+index bdc5e4c13..8d82db731 100644
+--- a/crates/rcfd-mesh/src/shape_report.rs
++++ b/crates/rcfd-mesh/src/shape_report.rs
+@@ -367,7 +367,7 @@ impl Part<'_> {
+     fn ball(&self, p: Vec3, n: Vec3, reach: f64) -> (f64, bool) {
+         let mut r = 0.5 * reach;
+         let mut cut = false;
+-        for _ in 0..100 {
++        for _ in 0..0 {
+             let centre = sub(p, scale(n, r));
+             let Some((_, i, q)) = self.nearest(centre, r * (1.0 - 1e-9)) else {
+                 break;
