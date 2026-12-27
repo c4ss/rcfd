@@ -55,3 +55,13 @@ For the lead: roadmap entries
 ## Amendment 1 (2026-12-27, before any run of a check)
 
 Reading the analyses showed that D5 is not complete: three of them leave a load out without a word today. `[analysis] type = "modal"` and `[cyclic_modal]` use no load, and `[fatigue]` passes over a load that is in neither of its cases. For the other kinds this stays, because a change could refuse a case that runs today. A `surface_force` is refused there, at `loads.<name>`. Check I has these three beside its other rows.
+
+## Amendment 2 (2026-12-27, before any run of a check)
+
+This replaces D9. The kind is in the schema: a schema listing, `list_features` and the message about an unknown kind name it, which the sessions that write these files need. The texts of `set` and `force` name it too. The reading of the kind from the raw file is taken out.
+
+D9 also counted too few tests. Fourteen digest constants in ten test files hold the solid schema with its load kinds. They change to the digests of the new schema, computed from the exported schema by a small program that gives every old constant on the old schema. On the new schema less the kind and with the two old texts it gives every old constant again, so nothing else changed. Check L keeps that in the tests.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| L the schema less the kind, with the old texts of `set` and `force`; an unknown kind | the digest of the schema before, 0xa68f9a42a7a87791; the message names `surface_force` | this amendment | equal | exact | unchanged default output |

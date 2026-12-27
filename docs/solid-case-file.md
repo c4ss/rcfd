@@ -256,7 +256,6 @@ force = ["12 kN", 0.0, 0.0]   # the total, not per node and not per area
   `[cyclic_modal]`, which use no load, and `[fatigue]` if the load is in neither of its cases. The area is that of the start and the
   direction stays fixed, also with large displacements.
 - A set without area is refused at `loads.<name>.set`. Shells have no surface sets.
-- The kind is read outside the schema, so a schema listing does not show it.
 - The force is uniform over the set. The pressure of a pin in a bearing, larger in the middle than at the edge, is not in it.
 
 ## The fan blade and the centrifugal load

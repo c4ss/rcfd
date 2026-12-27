@@ -410,13 +410,13 @@ pub fn schema() -> Schema {
             "kind",
             Schema::enumeration(
                 "traction",
-                &["traction", "pressure", "nodal_force", "gravity", "centrifugal"],
+                &["traction", "pressure", "nodal_force", "gravity", "centrifugal", "surface_force"],
             )
             .doc("The kind of load"),
         )
         .field(
             "set",
-            Schema::string("").doc("A surface set (traction, pressure) or a node set (nodal_force); none for gravity"),
+            Schema::string("").doc("A surface set (traction, pressure, surface_force) or a node set (nodal_force); none for gravity"),
         )
         .field(
             "traction",
@@ -432,7 +432,7 @@ pub fn schema() -> Schema {
         .field(
             "force",
             Schema::list(Schema::float(0.0).dim(Dimension::FORCE))
-                .doc("kind = nodal_force: the force on each node (3 forces)"),
+                .doc("kind = nodal_force: the force on each node (3 forces); kind = surface_force: the total force on the surface set, spread evenly over its area (3 forces)"),
         )
         .field(
             "acceleration",
@@ -912,9 +912,6 @@ impl SolidCase {
             v
         });
         let main = without_prisms.as_ref().unwrap_or(main);
-        // F-1619 (ADR 1700 D9): the load kind `surface_force`, read from the raw file, is a traction to the schema.
-        let as_traction = surface_force::as_traction(main);
-        let main = as_traction.as_ref().unwrap_or(main);
         let mut errs = Vec::new();
         // F-1014 (ADR 0923 D1'): `activation` and `time_stepping.temperature` are read from the raw file.
         let ext = ext.map(without_creep_temperature);
@@ -1214,7 +1211,7 @@ impl SolidCase {
         }
         for name in sorted_names(&d["loads"]) {
             let v = &d["loads"][&name];
-            let kind = self.load_kind(&name, v);
+            let kind = str_at(v, "kind");
             let p = |k: &str| format!("loads.{name}.{k}");
             need(&mut out, &p("kind"), "the kind of load");
             let own = match kind {
@@ -1743,7 +1740,7 @@ impl SolidCase {
             let v = &d["loads"][&name];
             let set = str_at(v, "set");
             let path = format!("loads.{name}");
-            let kind = self.load_kind(&name, v);
+            let kind = str_at(v, "kind");
             let mesh = load_only::load_mesh(load_only.as_ref(), &model);
             let missing = match kind {
                 "traction" | "pressure" | surface_force::KIND => mesh.surface_set(set).is_none().then(|| {

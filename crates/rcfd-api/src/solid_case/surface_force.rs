@@ -1,9 +1,8 @@
 //! F-1619 (ADR 1700): the load `[loads.<name>] kind = "surface_force"` with `set` and `force`, the total force on a surface
 //! set. It is the uniform traction `force / area`, the area being the sum of the nodal loads of a unit traction, so every
-//! analysis sees an ordinary traction (D2). The kind is read from the raw file (D9): to the schema the load is a `traction`
-//! with `force`.
+//! analysis sees an ordinary traction (D2).
 
-use super::{diag, sorted_names, str_at, strings, Diagnostic, SolidCase, SolidSetup};
+use super::{diag, sorted_names, strings, Diagnostic, SolidCase, SolidSetup};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::loads::traction_forces;
 use rcfd_fem::{Load, SolidMesh};
@@ -11,32 +10,7 @@ use serde_json::{json, Map, Value};
 
 pub(super) const KIND: &str = "surface_force";
 
-/// The tables with every load of this kind as a traction; `None` without one.
-pub(super) fn as_traction(main: &Value) -> Option<Value> {
-    with_kind(main, main, "traction")
-}
-
-/// `tables` with the kind `kind` in the loads that `raw` gives as [`KIND`]; `None` without one.
-fn with_kind(tables: &Value, raw: &Value, kind: &str) -> Option<Value> {
-    let of_kind = |n: &String| raw["loads"][n]["kind"] == KIND;
-    let names: Vec<String> = sorted_names(&raw["loads"]).into_iter().filter(of_kind).collect();
-    if names.is_empty() {
-        return None;
-    }
-    let mut out = tables.clone();
-    for n in names {
-        out["loads"][&n]["kind"] = json!(kind);
-    }
-    Some(out)
-}
-
 impl SolidCase {
-    /// The settings with the defaults filled in, each load with the kind that the file gives it.
-    pub fn settings(&self) -> Value {
-        let d = self.data();
-        with_kind(&d, &self.raw, KIND).unwrap_or(d)
-    }
-
     /// The analyses that would leave a load out without a word refuse this kind (D5, amendment 1).
     pub(super) fn surface_force_errors(&self) -> Vec<Diagnostic> {
         let (raw, fatigue) = (&self.raw, &self.raw["fatigue"]);
@@ -55,15 +29,6 @@ impl SolidCase {
             .filter(|n| raw["loads"][*n]["kind"] == KIND)
             .filter_map(|n| why(n).map(|m| diag(&self.text, &format!("loads.{n}"), m)))
             .collect()
-    }
-
-    /// The kind of a load: the file's, for a kind the schema does not know.
-    pub(super) fn load_kind<'a>(&self, name: &str, load: &'a Value) -> &'a str {
-        if self.raw["loads"][name]["kind"] == KIND {
-            KIND
-        } else {
-            str_at(load, "kind")
-        }
     }
 }
 

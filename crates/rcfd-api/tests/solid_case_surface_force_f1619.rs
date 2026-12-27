@@ -1,9 +1,9 @@
 //! F-1619 (ADR 1700): `[loads.<name>] kind = "surface_force"` of the solid case file, a total force on a surface set. The sum
 //! of the nodal forces (A), the shares of one face (B), the same traction by hand (C), the area of a curved face (D), a bar
-//! (E), every analysis against the same traction (F), the report (G), restricted sets (H), the refusals (I) and what stays
-//! as it was (J).
+//! (E), every analysis against the same traction (F), the report (G), restricted sets (H), the refusals (I), what stays
+//! as it was (J) and the schema (L).
 
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidOutcome, SolidSetup};
+use rcfd_api::solid_case::{run_solid_case_any, schema, CaseRun, SolidCase, SolidOutcome, SolidSetup};
 use rcfd_api::validate_case::{validate, Input};
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::loads::nodal_load_vector;
@@ -473,4 +473,26 @@ fn j_validate_case_shows_the_kind_of_the_file() {
     assert!(errors.is_empty(), "{errors:#?}");
     let kind = json!({"path": "loads.tip.kind", "value": "surface_force", "source": "file"});
     assert!(report.spec.contains(&kind), "{:#?}", report.spec);
+}
+
+#[test]
+fn l_the_schema_gains_the_kind_and_two_texts() {
+    let mut v = schema().to_json_schema();
+    let p = &mut v["properties"]["loads"]["additionalProperties"]["properties"];
+    assert_eq!(
+        p["kind"]["enum"].as_array_mut().unwrap().pop(),
+        Some(json!("surface_force"))
+    );
+    p["set"]["description"] = json!("A surface set (traction, pressure) or a node set (nodal_force); none for gravity");
+    p["force"]["description"] = json!("kind = nodal_force: the force on each node (3 forces)");
+    let digest = v.to_string().bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    assert_eq!(digest, 0xa68f_9a42_a7a8_7791, "{digest:#018x}");
+    let text = flat("hex8") + &total("tip", "xmax", FORCE).replace("surface_force", "surface_forces");
+    let d = SolidCase::parse_toml_in(&text, Path::new(".")).unwrap_err();
+    let named = d
+        .iter()
+        .any(|d| d.path == "loads.tip.kind" && d.message.contains("surface_force"));
+    assert!(named, "{d:#?}");
 }
