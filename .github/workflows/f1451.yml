@@ -12,9 +12,9 @@ env:
   GH_TOKEN: ${{ github.token }}
   RAYON_NUM_THREADS: "4"
 jobs:
-  wall:
+  common:
     runs-on: ubuntu-24.04
-    timeout-minutes: 345
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,25 +26,23 @@ jobs:
         run: |
           get() { gh run download $1 -R "$GITHUB_REPOSITORY" -n $2 -D old/$2; }
           gh run download 52000581207 -R "$GITHUB_REPOSITORY" -n hand -D hand; chmod +x hand/*
-          get 51462050070 chain; get 51489959552 rest; get 51502927818 wall-chain; get 51921073471 simple
-          get 51326642646 design-M; get 51766858131 rest-2; get 51766858131 time-1; get 51831143750 more-1
-          python3 .github/f1451/start.py wall old start-w out/wall
-          python3 .github/f1451/start.py fixed old start-k out/fixed
-          cp old/rest-2/t025.json old/time-1/t05-on.json old/more-1/t05-more.json out/fixed/
+          get 51462050070 chain; get 51847096512 last
+          for k in free back; do python3 .github/f1451/start.py $k old start-$k out/$k; done
       - name: run
         run: |
           mkdir -p out
-          F1374_RUN=wall-chain F1374_START=start-w F1374_OUT=out/wall F1374_MINUTES=110 hand/fan_room_jets_f1374 --ignored --exact run_fan_jets --nocapture 2>&1 | tee out/wall/log.txt | grep -E "00:|VERDICT|VALUES|MASS|GUARD|panicked|RUN|ROUND|RISE|CHAIN|SHIFT"
-          rm -f out/*/*.vtu
-          F1427_TRACK=fixed F1427_START=start-k F1427_OUT=out/fixed F1427_MINUTES=130 hand/fan_free_standing_f1427 --ignored --exact run_fan_free_standing --nocapture 2>&1 | tee out/fixed/log.txt | grep -E "00:|VERDICT|VALUES|MASS|GUARD|panicked|RUN|ROUND|RISE|CHAIN|SHIFT"
-          rm -f out/*/*.vtu; mkdir out/M-old
-          F1338_RUN=design/M F1338_ITER=6000 F1338_MINUTES=90 F1338_FROM=$(find old/design-M -name "*.rcfd") F1338_OUT=out/M-old hand/fan_radial_outlet_f1338 --ignored --exact run_one_fan --nocapture 2>&1 | tee out/M-old/log.txt | grep -E "00:|VERDICT|VALUES|MASS|GUARD|panicked|RUN|ROUND|RISE|CHAIN|SHIFT"
-          diff old/design-M/*.toml out/M-old/*.toml || true
-          rm -f out/*/*.vtu
+          python3 .github/f1451/patch.py; python3 .github/f1451/patch2.py; git diff crates > out/key2.diff
+          cargo test --release --locked -p rcfd-api --test fan_free_standing_f1427 --no-run --message-format=json > build.json
+          cp "$(python3 -c "import json; print([d['executable'] for d in map(json.loads, open('build.json')) if d.get('executable') and d['target']['name']=='fan_free_standing_f1427'][-1])")" fan
+          rm -rf target
+          for k in free back; do
+            F1427_TRACK=steady F1427_START=start-$k F1427_OUT=out/$k F1427_MINUTES=145 ./fan --ignored --exact run_fan_free_standing --nocapture 2>&1 | tee out/$k/log.txt | grep -E "00:|VERDICT|VALUES|MASS|GUARD|panicked|RUN|ROUND|RISE|CHAIN|SHIFT"
+            rm -f out/$k/*.vtu
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: wall
+          name: common
           path: out
           retention-days: 30
-# 1798324267
+# 1798337414
