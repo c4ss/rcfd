@@ -1,0 +1,13 @@
+[package]
+name = "rcfd-engine"
+description = "Fast engine model: gas in a cylinder as well-mixed zones over the crank angle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]

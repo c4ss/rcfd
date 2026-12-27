@@ -20,6 +20,7 @@ members = [
     "crates/rcfd-tsstore",
     "crates/rcfd-workspace",
     "crates/rcfd-fem",
+    "crates/rcfd-engine",
 ]
 
 [workspace.package]
@@ -55,6 +56,7 @@ rcfd-tsstore = { path = "crates/rcfd-tsstore" }
 rcfd-project = { path = "crates/rcfd-project" }
 rcfd-workspace = { path = "crates/rcfd-workspace" }
 rcfd-fem = { path = "crates/rcfd-fem" }
+rcfd-engine = { path = "crates/rcfd-engine" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

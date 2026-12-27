@@ -6,7 +6,7 @@ ADR: 1630
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-27
-Size (lead): not given; not given; not given; not given; 78000
+Size (lead): not given; not given; not given; not given; 71143
 
 The lead gave this work as a message; the agent filed it here. The reading list is the agent's. The item is the first of the engine programme that ADR 1628 plans; that record is not on main yet.
 
