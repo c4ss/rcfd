@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_bodies_f1576 p1_p3_n1_l1_v1_a_ring_pressed_on_a_shaft
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_bodies_f1576 p1_n1_l1_v1_a_ring_pressed_on_a_shaft
 diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
 index 84852f17e..571a94ceb 100644
 --- a/crates/rcfd-fem/src/contact.rs

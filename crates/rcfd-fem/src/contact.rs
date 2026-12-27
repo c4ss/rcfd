@@ -373,6 +373,9 @@ pub struct NewtonSolve {
     /// The step lengths of the line search of the total Lagrangian body with `NewtonOptions::line_search` (ADR 0607 D1),
     /// one per correction; empty otherwise.
     pub step_lengths: Vec<f64>,
+    /// Of a solve accepted at the rounding of its forces (linear body, ADR 1677 amendment 3): the bound of that rounding
+    /// over the reference of the residual. `None` for a solve that met both tolerances.
+    pub rounding: Option<f64>,
 }
 
 /// One load step of the driver.
@@ -2096,6 +2099,7 @@ fn norm2(v: impl Iterator<Item = f64>) -> f64 {
 
 struct Solved {
     reference: f64,
+    rounding: Option<f64>,
     convex: usize,
     step_lengths: Vec<f64>,
     u: Vec<f64>,
@@ -2103,6 +2107,40 @@ struct Solved {
     energies: Vec<f64>,
     states: Option<Vec<ElementState>>,
     internal: Vec<f64>,
+}
+
+/// What rounding can leave of the residual at `u`: `eps |(|K| |u|)|` as the free unknowns see it, `K` the stiffness `k` with
+/// the entries `more` (the bound of ADR 0604 D1). With `ties` the rows go to the independent unknowns with `|T|`.
+fn rounding_bound(
+    k: &CsrMatrix,
+    more: [&[(usize, usize, f64)]; 2],
+    u: &[f64],
+    free: &[usize],
+    ties: Option<&Transformation>,
+) -> f64 {
+    let mut rows: Vec<f64> = (0..k.n)
+        .map(|i| {
+            let row = k.row_ptr[i]..k.row_ptr[i + 1];
+            row.map(|p| (k.val[p] * u[k.col[p]]).abs()).sum()
+        })
+        .collect();
+    for &(i, j, v) in more.into_iter().flatten() {
+        rows[i] += (v * u[j]).abs();
+    }
+    let size = match ties {
+        None => norm2(free.iter().map(|&i| rows[i])),
+        Some(tr) => {
+            let t = tr.t();
+            let mut seen = vec![0.0; tr.independent().len()];
+            for (i, r) in rows.iter().enumerate() {
+                for p in t.row_ptr[i]..t.row_ptr[i + 1] {
+                    seen[t.col[p]] += t.val[p].abs() * r;
+                }
+            }
+            norm2(seen.into_iter())
+        }
+    };
+    f64::EPSILON * size
 }
 
 /// The factor of the linear body's reduced tangent (ADR 0533 D2).
@@ -2216,6 +2254,7 @@ fn linear_solve(
         if it >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * e_first {
             return Ok(Solved {
                 reference,
+                rounding: None,
                 convex,
                 step_lengths: Vec::new(),
                 u,
@@ -2224,6 +2263,28 @@ fn linear_solve(
                 states: None,
                 internal,
             });
+        }
+        // ADR 1677 amendment 3: a solve that starts close to its answer, as those after the first augmentation do, has a first
+        // correction so small that rounding keeps the energies above its share. At the last iterate, where the solve would
+        // fail, it is accepted if the last three residuals meet the tolerance and are no more than rounding, and the last
+        // correction is small against the strain energy.
+        if it == o.max_iterations && it >= 3 {
+            let bound = rounding_bound(k, [&trip, &trip_x], &u, &free, ties);
+            let strain: f64 = u.iter().zip(&internal).map(|(a, b)| a * b).sum();
+            let settled = |r: &f64| *r <= o.residual_tolerance && r * reference <= bound;
+            if residuals[it - 2..].iter().all(settled) && e_last <= o.energy_tolerance * strain {
+                return Ok(Solved {
+                    reference,
+                    rounding: Some(bound / reference),
+                    convex,
+                    step_lengths: Vec::new(),
+                    u,
+                    residuals,
+                    energies,
+                    states: None,
+                    internal,
+                });
+            }
         }
         if it == o.max_iterations {
             return Err(fail(format!(
@@ -2427,6 +2488,7 @@ pub fn solve_with(
                 list.extend_from_slice(extra);
                 solve_from_reusing(model, &pres_step, &fstep, &u, &states, &newton_tl, &list, &reuse).map(|e| Solved {
                     reference: 0.0,
+                    rounding: None,
                     // ADR 0570 D3: the iterations taken without the curvature part (0 without the option).
                     convex: set.history.borrow().fallbacks,
                     step_lengths: e.step_lengths,
@@ -2495,6 +2557,7 @@ pub fn solve_with(
                 penetration,
                 convex_iterations: out.convex,
                 step_lengths: out.step_lengths,
+                rounding: out.rounding,
             });
             let accepted = options.max_augmentations == 0 || over.is_empty();
             if accepted {
