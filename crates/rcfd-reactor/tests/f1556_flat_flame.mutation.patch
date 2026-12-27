@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-reactor --release --target-dir target/mutation --test f1556_flat_flame c3_c4_mass_elements_and_energy_balance_and_the_grid_is_fine_enough
+diff --git a/crates/rcfd-reactor/src/flame.rs b/crates/rcfd-reactor/src/flame.rs
+index 29b71da5a..007aaf92a 100644
+--- a/crates/rcfd-reactor/src/flame.rs
++++ b/crates/rcfd-reactor/src/flame.rs
+@@ -426,7 +426,7 @@ impl<'a> Problem<'a> {
+         let t = 0.5 * (a[n] + b[n]);
+         let mut q = -c.lam * (b[n] - a[n]) / dx;
+         for k in 0..n {
+-            out[k] -= 0.5 * (a[k] + b[k]) * sum;
++            out[k] -= 0.0 * (a[k] + b[k]) * sum;
+             q += out[k] * R_GAS * t * sp[k].h_rt(t) / sp[k].w;
+         }
+         out[n] = q;

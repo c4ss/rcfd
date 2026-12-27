@@ -83,3 +83,17 @@ solver until shown otherwise. No limit, reaction rate or transport number is cha
 - Other fuels and pressures against measurements. GRI-Mech 3.0 covers hydrogen and methane; a petrol mechanism is an open question of ADR 1664.
 - Real-gas effects, and flames that ignite by themselves in the hot fresh gas: the speed then depends on the length of the domain.
 - The table's use in a flow (F-1515, F-1557, F-1558).
+
+## Addendum 1 (2026-12-27): built, not run
+
+**No check of this registration has been run.** The code compiles and clippy gives no warning; no test was started on the maintainer's machine. Run 52145349558 on the branch `flame-speed-1d-gate`, which fetches GRI-Mech 3.0 and
+runs all of C1 to C10, was still waiting for a machine when this was written. Whether Newton's method and the steps in time converge for 53 species is therefore open.
+
+- The rate of the toy of C1 is 1.8e5 cm6/mol2/s/K3, chosen for a flux of about 0.4 kg/m2/s, near that of methane.
+- C5's rows are ordinary tests for now. Where the run shows a miss they become ignored tests named `known_miss`, as the decision says.
+- The table can be built from the library only; there is no command for it.
+- F-1556 is not on main's roadmap, so there is no proposal file.
+
+For the lead: roadmap entries. None until the run has been read; then `done` or `partial` by the decision above.
+
+Existing tests, goldens and mutation patches edited: none.

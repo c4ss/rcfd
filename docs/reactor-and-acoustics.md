@@ -14,7 +14,7 @@ input, 1 for I/O failures and 2 for usage. Checks, limits and results are in `do
 ## `rcfd reactor <case.json> [--out <file.csv>]`
 
 Limits: ideal gas only, constant-area constant-pressure plug flow without pressure drop, no heat exchange model, no
-surface chemistry, no 1D flame speed (so F-112 stays partial), no sensitivity analysis.
+surface chemistry, no sensitivity analysis.
 
 ### Reactor case file
 
@@ -41,6 +41,7 @@ surface chemistry, no 1D flame speed (so F-112 stays partial), no sensitivity an
   `python validation-data/fetch.py fetch gri-mech-30` downloads GRI-Mech 3.0 (licence status: citation requested,
   recorded as unverified in `docs/validation-data.md`).
 * `reactor.type`: `constant_pressure`, `constant_volume` (need `end_time`), `plug_flow` (needs `length`, `velocity`),
+  `flame` (needs `mechanism.transport`, see "Flat premixed flame"),
   `psr` (needs `residence_time`; optional `inlet_temperature`, default `temperature`, and `blowout`), `equilibrium`
   (`constraint` `TP`, `HP` (default) or `UV`).
 * `energy`: `adiabatic` (default) or `isothermal`.
@@ -55,6 +56,22 @@ surface chemistry, no 1D flame speed (so F-112 stays partial), no sensitivity an
 * The integrator is the in-repo extrapolated linearly implicit Euler method (order 6 columns, forward-difference
   Jacobian, dense LU); this costs about 80 right-hand-side evaluations per step, adequate for mechanisms of tens of
   species. Large mechanisms (hundreds of species) would need sparse algebra.
+
+### Flat premixed flame (`"type": "flame"`, F-1556)
+
+The steady flat flame that travels freely into the mixture given by `composition`, `temperature` and `pressure`. It needs a
+transport file: `"mechanism": {"chemkin": "grimech30.dat", "thermo": "thermo30.dat", "transport": "transport.dat"}`, one species per
+line with name, shape (0 atom, 1 linear, 2 bent), well depth in K, diameter in angstrom, dipole in debye, polarizability in cubic
+angstrom and rotational collision number. The result has `flame_speed` (m/s, relative to the fresh gas), `flame_thickness` (m, from the
+largest temperature gradient), `burnt_temperature`, the main burnt species, the number of `nodes` and the largest `residual`; `--out`
+writes the profiles over `x`. The mixture must reach at least 200 K more at equilibrium, else it is refused as not burning.
+
+The library also builds a table of speed, thickness and burnt state over pressure, unburnt temperature, equivalence ratio and share of
+burnt gas in the fresh mixture, with a lookup and a text file (`rcfd_reactor::flame_table`). There is no command for the table yet.
+
+Left out: heat loss, stretch, thermal diffusion and the effect of a dipole on the collision integral. In fresh gas hot enough to ignite
+by itself the speed depends on the length of the domain and must not be used. How the speeds compare with measured ones is in
+[ADR 1668](adr/1668-f1556-registration-flat-flame-with-full-chemistry-and-a-table-of-flame-speeds.md).
 
 ## `rcfd acoustics <surface.json> --observer x,y,z [--observer ...] [--times t0:t1:n] [--out <file.csv>]`
 
