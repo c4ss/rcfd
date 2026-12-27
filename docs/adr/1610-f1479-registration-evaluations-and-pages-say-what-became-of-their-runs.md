@@ -156,3 +156,30 @@ Size (actual): partial; 0; 0; 2; not measured
 > F-1479: partial, ADR 1610, 2026-12-27: eight design tools and the page of export_view say what became of the run behind each value, with the engine function of ADR 1595; all registered checks but one are met on Linux, and the edits of two existing tests wait for the maintainer.
 
 > Gap of F-1479: the two planted faults and the rest of the Windows checks are not read yet, and the edits of design_journal_f274.rs and value_state_f1456.rs need the maintainer's yes.
+
+## Addendum 2 (2026-12-27): the maintainer's answers and the rest of the results
+
+The maintainer said yes to both open questions of addendum 1 on 2026-12-27, 10:28 UTC.
+
+1. Way A is applied to `design_journal_f274.rs` as it was proposed, in commit 245a4c20b. The golden `design_journal_f274.tsv` is unchanged.
+2. The lists in `value_state_f1456.rs` stay as they are in this change since commit 081c5d0bb.
+
+Read since addendum 1, all in run 52078991258 (Windows, commit 081c5d0bb, before way A):
+
+| Check | Limit | Result | |
+|---|---|---|---|
+| E3 | as stated | `e3_the_exported_page_says_what_became_of_each_run` passes in test shard 1 | met on Windows too |
+| E6 | the new runs | `e1_e6_a_map_says_what_became_of_each_run` passes in test shard 1 | met on Windows too |
+| E9 | pass | test shard 1: 0 of 2111 fail; test shard 2: 1 of 2110 fails, the golden test that way A answers. With way A all 9 tests of that file passed on Windows, in run 52086250407 | met, except that the whole set has not run with way A yet |
+| MA | caught | `e1_the_design_tools_say_what_became_of_each_run` fails with the fault: a run that met its rule has no record | caught |
+| MB | caught | `e3_the_exported_page_says_what_became_of_each_run` fails with the fault: the page has no line for the run | caught |
+
+One of the eight mutation shards, number 7, had not ended when this was written. It does not hold MA or MB, which are both in shard 8.
+
+Size (actual): done; 0; 0; 2; not measured
+
+**Decision.** Done, on one condition: the checks of pull request 1463 pass on the commit that holds way A. If one fails because of this change, F-1479 stays partial.
+
+## For the lead: roadmap entries
+
+> F-1479: done, ADR 1610, 2026-12-27, on condition that the checks of pull request 1463 pass with the approved edit of design_journal_f274.rs: eight design tools and the page of export_view say what became of the run behind each value, with the engine function of ADR 1595; all registered checks are met and both planted faults are caught.
