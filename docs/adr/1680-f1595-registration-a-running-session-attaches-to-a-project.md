@@ -80,3 +80,49 @@ Changing the project in a session. A project outside the folder where Claude was
 ## Open questions for the maintainer
 
 1. **Case B: may the design workspace load rcfd's project server by itself?** It is a permission: from then on every session started in that folder may ask to use rcfd's tools. (a) Yes, by a `.mcp.json` in the workspace that names the program of the snapshot in use by its full path, written anew by the update script. Claude Code asks the person once before it uses such a file, and `open_project` asks again for the project (recommended). (b) Yes, by installing the plugin for the user: it then loads in every folder on the machine. (c) No: a session without the start script keeps having no tools, and only the workspace's `CLAUDE.md` can tell Claude to say so. Nothing of B is done before the answer.
+
+## Answer of the maintainer and case B (2026-12-27, before any code)
+
+Question 1: **(a)**. The lead relayed it with its record (point 53, approved 2026-12-27 18:16 UTC): a `.mcp.json` in the design workspace that names the project server of the snapshot in use by its full path, written anew by the update script; not the plugin for the whole user; only projects inside that folder; the person is asked for each project.
+
+The workspace is not in this repository and a session may be working there, so the lead writes both files, and only once the snapshot in use has the waiting server of D1. An older `rcfd-mcp` ends with 2 on this folder, and Claude Code then shows a server that failed.
+
+**B1. The file** `.mcp.json` in the workspace folder; `<workspace>` is its full path with `/`, `<id>` the snapshot in use:
+
+```json
+{
+  "mcpServers": {
+    "rcfd": {
+      "type": "stdio",
+      "command": "<workspace>/rcfd/snapshots/<id>/bin/rcfd-mcp.exe",
+      "args": ["--project", "<workspace>", "--root", "<workspace>"],
+      "env": { "RCFD_MCP_WAIT": "1" }
+    }
+  }
+}
+```
+
+Full paths and no variable: the page on MCP says that `CLAUDE_PROJECT_DIR` is not set where a `.mcp.json` of a project is expanded.
+
+**B2. The change of `update-rcfd.ps1`:** `Set-Current` writes the file after the pointer, so that `-Use` and an update both do it. It leaves the file alone when the snapshot does not have the waiting server, and takes away one that names an older snapshot:
+
+```powershell
+function Set-Current([string]$id) {
+  if (-not (Test-Path (Join-Path $store "$id\bin\rcfd.exe"))) { throw "There is no complete snapshot $id." }
+  Set-Content -Path $pointer -Value $id
+  # Claude started in this folder gets rcfd's tools: it may open one project below it, and asks for each (ADR 1680 D1).
+  $file = Join-Path $PSScriptRoot '.mcp.json'
+  $server = Join-Path $store "$id\bin\rcfd-mcp.exe"
+  if ((& $server --help | Out-String) -match 'RCFD_MCP_WAIT') {
+    $here = $PSScriptRoot -replace '\\', '/'
+    [ordered]@{ mcpServers = [ordered]@{ rcfd = [ordered]@{ type = 'stdio'; command = $server -replace '\\', '/'
+      args = @('--project', $here, '--root', $here); env = @{ RCFD_MCP_WAIT = '1' } } } } |
+      ConvertTo-Json -Depth 5 | Set-Content $file
+  } elseif (Test-Path $file) { Remove-Item $file }
+  Write-Host "In use: $id. Close Studio and Claude and start them again to change over."
+}
+```
+
+So `rcfd-mcp --help` names the variable; that is part of D1 and of check P1.
+
+**B3. What is not known** and belongs to P11: whether a session that `start.ps1` starts in `projects/<name>` reads the `.mcp.json` two folders above. If it does, it has the plugin's server with its project and a second one that waits and can open another project after the person's yes. The page counts a plugin's server as a duplicate only when the command is the same, and here it is not. In a session with `-p` such a file is used without the question; `open_project` is then denied, so nothing opens.
