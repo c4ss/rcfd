@@ -682,7 +682,7 @@ pub fn shape_report(s: &TriSurface, names: &[String], opt: &ShapeOptions) -> Res
     let part = Part {
         s,
         normals: areas.iter().map(|&a| if norm(a) > 0.0 { unit(a) } else { a }).collect(),
-        tree: tri_tree(s, solid.clone(), 1e-9 * size),
+        tree: tri_tree(s, solid.clone(), 1e-9 * size).with_slabs(|i| s.tri_points(i), 1e-9 * size),
         size,
     };
     let mut wrong = 0usize;

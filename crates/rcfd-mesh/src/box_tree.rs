@@ -2,7 +2,7 @@
 //! (F-1571, ADR 1675 D9). It holds boxes and item numbers only; the caller measures the items. Built by halving at
 //! the median, so the result depends on the input order and on nothing else.
 
-use rcfd_core::vec3::Vec3;
+use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 
 const LEAF: usize = 4;
 
@@ -21,6 +21,25 @@ struct Node {
 pub struct BoxTree {
     nodes: Vec<Node>,
     items: Vec<usize>,
+    /// One per node, or none at all.
+    slabs: Vec<Slab>,
+}
+
+/// All corners `x` of a node have `x . way` from `lo` to `hi`. For facets around a round face this bounds their distance far
+/// better than a box does (ADR 1675 D15).
+#[derive(Debug, Clone, Copy)]
+struct Slab {
+    way: Vec3,
+    lo: f64,
+    hi: f64,
+}
+
+impl Slab {
+    /// Square of a distance that no point of the node goes below.
+    fn distance2(&self, p: Vec3) -> f64 {
+        let at = dot(p, self.way);
+        (self.lo - at).max(at - self.hi).max(0.0).powi(2)
+    }
 }
 
 /// Square of the distance from a point to a box.
@@ -62,7 +81,51 @@ impl BoxTree {
             let n = items.len();
             build(&mut nodes, &mut items, 0, n, &boxes);
         }
-        BoxTree { nodes, items }
+        BoxTree {
+            nodes,
+            items,
+            slabs: Vec::new(),
+        }
+    }
+
+    /// The same tree of triangles with a second bound for [`BoxTree::nearest`], which then measures fewer items and finds
+    /// the same one. `corners` gives an item's triangle; `pad` is how far a measured point may lie off it by rounding, to
+    /// which a thin triangle adds its own.
+    pub fn with_slabs(mut self, corners: impl Fn(usize) -> [Vec3; 3], pad: f64) -> Self {
+        let mut slabs = Vec::with_capacity(self.nodes.len());
+        // the items of a node, and the sum of their area vectors, from the leaves up
+        let mut below = vec![(0usize, 0usize, [0.0; 3]); self.nodes.len()];
+        for i in (0..self.nodes.len()).rev() {
+            let n = &self.nodes[i];
+            below[i] = if n.count > 0 {
+                let own = &self.items[n.first..n.first + n.count];
+                let sum = own.iter().fold([0.0; 3], |sum, &k| {
+                    let [a, b, c] = corners(k);
+                    add(sum, cross(sub(b, a), sub(c, a)))
+                });
+                (n.first, n.count, sum)
+            } else {
+                let (a, b) = (below[i + 1], below[n.first]);
+                (a.0, a.1 + b.1, add(a.2, b.2))
+            };
+        }
+        for (first, count, sum) in below {
+            let long = norm(sum);
+            // facets that cancel out have no direction: the slab then bounds nothing
+            let way = if long > 0.0 { scale(sum, 1.0 / long) } else { [0.0; 3] };
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for &k in &self.items[first..first + count] {
+                let t = corners(k);
+                let by = pad + thin_pad(t);
+                for x in t {
+                    lo = lo.min(dot(x, way) - by);
+                    hi = hi.max(dot(x, way) + by);
+                }
+            }
+            slabs.push(Slab { way, lo, hi });
+        }
+        self.slabs = slabs;
+        self
     }
 
     /// The nearest item to `p` among those with a squared distance below `limit2`. `measure` gives an item's squared
@@ -80,7 +143,7 @@ impl BoxTree {
             stack.push((point_box2(p, root), 0));
         }
         while let Some((d2, i)) = stack.pop() {
-            if d2 >= best {
+            if d2 >= best || self.slabs.get(i).is_some_and(|s| s.distance2(p) >= best) {
                 continue;
             }
             let n = &self.nodes[i];
@@ -222,6 +285,16 @@ impl BoxTree {
         }
         found
     }
+}
+
+/// What rounding may move the computed nearest point of a thin triangle: `l (l/h)^2 1e-13`, at most its length `l`.
+fn thin_pad([a, b, c]: [Vec3; 3]) -> f64 {
+    let edges = [sub(b, a), sub(c, b), sub(a, c)];
+    let long = edges.iter().map(|&e| norm(e)).fold(0.0, f64::max);
+    let thin = long * long / norm(cross(edges[0], edges[1]));
+    let part = 1e-13 * thin * thin;
+    // a triangle without height gives infinity or no number: its whole length
+    long * if part < 1.0 { part } else { 1.0 }
 }
 
 fn build(
