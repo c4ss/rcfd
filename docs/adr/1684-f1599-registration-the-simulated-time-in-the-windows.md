@@ -58,7 +58,7 @@ Numbers go through the one glance formatter. In a progress window the same words
 | T10 (E) | a time typed that is stored, and one between | the nearest snapshot in both windows within 15 s; the second is said | D6 | all | none | code verification |
 | T11 (E) | a steady run in a scene and in a progress window | the words of D4, with the case's limit | acceptance, point 2 | all | none | code verification |
 | T12 (E) | the size of the main number against that of the step | at least 1.8 times | "at a glance"; 22 px to 12 px or less | 1.83 | 1.02 | code verification |
-| T13 | existing tests and goldens | pass, but for the lines listed below | acceptance | pass | none | unchanged default output |
+| T13 | existing tests and goldens | pass, none edited | acceptance | pass | none | unchanged default output |
 | T14 | type checks, lint, `process_report.py --check` | pass | rules | pass | none | unchanged default output |
 
 **Planted faults**, each a patch beside its test: the unit chosen from the time shown in place of the end (T2); a steady run treated as one in time (T3); the pace over a pause (T5).
@@ -69,7 +69,7 @@ Numbers go through the one glance formatter. In a progress window the same words
 
 ## Existing tests that read the old words
 
-`probes-f1422.spec.ts`, line 247, expects the caption `time, s` for a run whose end is below 1 s or whose case names none. If its caption becomes `time, ms`, that line needs the maintainer's yes. The addendum gives the exact edit after the code is written. No other existing test was found that reads the clock's words.
+None of them needs a change by this design, as read. `probes-f1422.spec.ts`, line 247, and `progress-f1532.spec.ts`, line 265, expect the caption `time, s`: both runs end at 1,000,000 s, so their unit is s. `clock-f1423.spec.ts`, line 283, reads "is between", which stays. The attributes of the clock, which the others read, stay. Should the hosted checks show another, its exact edit goes to the maintainer.
 
 ## Not covered
 

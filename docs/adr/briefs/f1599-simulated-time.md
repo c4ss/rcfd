@@ -6,7 +6,7 @@ ADR: 1684
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-27
-Size (lead): not given; -; -; -; 78603
+Size (lead): not given; -; -; -; 85133
 
 The lead gave this work by message. The agent put it on record here, so that the registration has a brief to cite.
 
@@ -26,4 +26,4 @@ The lead gave this work by message. The agent put it on record here, so that the
 - docs/adr/1552-f1423-registration-one-clock-and-the-person-can-take-over.md 14902
 - docs/adr/1637-f1532-registration-the-screen-that-shows-a-run-while-it-computes.md 10569
 - docs/adr/1543-f1422-registration-probes-that-live-in-the-scene.md 16457
-- apps/studio-web/src/renderer/scene/Clock.tsx 11611
+- apps/studio-web/src/renderer/scene/Clock.tsx 9141
