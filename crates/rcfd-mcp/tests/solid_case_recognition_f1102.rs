@@ -11,12 +11,12 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// The files, and whether the solid driver of a project run solves them (ADR 0840: static and modal only).
+/// The files, and whether the solid driver of a project run solves them (all of them since F-1472, ADR 1605).
 const FILES: [(&str, bool); 4] = [
     ("ortho_off_axis_30", true),
-    ("creep_arrhenius_cube", false),
-    ("creep_rotating_bar", false),
-    ("visco_relaxation_cube", false),
+    ("creep_arrhenius_cube", true),
+    ("creep_rotating_bar", true),
+    ("visco_relaxation_cube", true),
 ];
 
 fn source(name: &str) -> PathBuf {
@@ -29,18 +29,19 @@ fn same_report(name: &str, run: &Path) -> bool {
     let own = scratch("a1559-own");
     let case = own.join("own.toml");
     std::fs::copy(source(name), &case).unwrap();
-    let mut want = rcfd_api::solid_case::run_solid_case_file(&case, Some(&own)).unwrap();
-    want.report.as_object_mut().unwrap().remove("outputs");
-    let text = std::fs::read(run.join("output").join(&want.setup.report)).unwrap();
+    let ran = rcfd_api::solid_case::run_solid_case_any(&case, Some(&own)).unwrap();
+    let mut want = ran.analysis().1.clone();
+    want.as_object_mut().unwrap().remove("outputs");
+    let text = std::fs::read(run.join("output/report.json")).unwrap();
     let mut got: Value = serde_json::from_slice(&text).unwrap();
     got.as_object_mut().unwrap().remove("outputs");
-    println!(
-        "M5 {name}: report {}, largest displacement {}, equal {}",
-        want.setup.report,
-        got["displacement"]["max_magnitude"],
-        got == want.report
-    );
-    got == want.report && got["displacement"]["max_magnitude"].as_f64() > Some(0.0)
+    // a report of [time_stepping] has the displacement in each step: the last one counts
+    let largest = match got["steps"].as_array() {
+        Some(steps) => &steps.last().unwrap()["displacement"]["magnitude"],
+        None => &got["displacement"]["max_magnitude"],
+    };
+    println!("M5 {name}: largest displacement {largest}, equal {}", got == want);
+    got == want && largest.as_f64() > Some(0.0)
 }
 
 /// Ends the project's runner on drop.

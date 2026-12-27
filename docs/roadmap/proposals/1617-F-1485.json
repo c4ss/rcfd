@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1617",
+  "item": "F-1485",
+  "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
+  "status": "partial",
+  "note": "ADR 1617, 2026-12-27, partial: the repair of the coupled solver on meshes one cell deep is dropped. On 84 new shapes 56 blow up today, all warned; with the hold 55 of them reach their solution and the 28 others keep their bits, but one box ends 1.8e-6 from its solution (limit 1e-8) without a warning. By the registered rule one miss drops it. The solver on main is unchanged and gives the warning of F-1482, which names solver.pressure_rel_tol. The shapes are kept as a test of that.",
+  "follow_ups": [
+    {
+      "title": "The coupled solver weighs the continuity rows like the momentum rows",
+      "deps": [
+        "F-1482"
+      ],
+      "acceptance": "This is another repair than the hold of ADR 1613 and ADR 1617, which is dropped. Before any code the maintainer decides whether the default may change its bits or whether it is an option. The continuity rows get the unit of the momentum rows, so that the one norm of the linear solve sees both; control C1 of ADR 1608 did this for one box only. Every limit is registered before the run. All 233 cases of coupled_shapes_f1485 settle within 1e-8 of their references or are told; a new family, written down before it runs, decides. The GMRES iterations and the results of the existing coupled tests are compared with those of today, and every changed one is listed."
+    }
+  ]
+}

@@ -504,11 +504,16 @@ impl Plan {
     }
 }
 
-/// 64-bit FNV-1a of the resolved settings of a point without the `study` section.
+/// 64-bit FNV-1a of the resolved settings of a point without the `study` section, with the counter of numerical defaults: the
+/// text leaves some settings out at their default, and a changed default then gives the same text another result (ADR 1565).
 pub fn fingerprint(case: &Case) -> String {
     let mut j = case.tree.to_json();
     if let Some(o) = j.as_object_mut() {
         o.remove("study");
+        o.insert(
+            "numeric_defaults".into(),
+            rcfd_project::records::NUMERIC_DEFAULTS.into(),
+        );
     }
     let text = j.to_string();
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;

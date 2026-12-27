@@ -10,6 +10,12 @@ the same bytes, and the MCP tools `solid_check` and `solid_run` do the same ([AD
 [reduced parts and superelements](#reduced-parts-and-superelements) is run by `run_solid_case_any(path, out_dir)`, which
 runs every solid case file.
 
+In a project, `start_run` (or the Studio) runs any solid case file as a project run (F-1472,
+[ADR 1605](adr/1605-f1472-registration-a-project-runs-a-solid-case-of-every-analysis.md)): the files of the case are in the
+run's `output` folder, with the bytes `rcfd solid` gives but for the paths in the report. Only a static case also stores its
+displacement and stress as fields for the canvas. A cancel ends the solve; the run then has no file, or all of them whole when
+the writing had begun. A file name that leads out of `output` is refused, for a static or modal case it is still taken as given.
+
 Values are SI numbers or unit strings (`"200 GPa"`, `"1 MPa"`, `"7850 kg/m^3"`) checked against the dimension of the key. Named
 tables (`[constraints.<name>]` and the like) are processed in ascending order of their names. Every problem (an unknown key, a
 wrong type or unit, a missing key or set, a refusal of the model) is reported with its dotted key and line, all problems of a
@@ -437,8 +443,7 @@ its other files as without the table, and `mode_stress.vtu` and the entry `mode_
 - **Refused:** a sector, shells, every other analysis, a temperature field, a mode that grows or decays, a missing, zero or
   second amplitude. The nodal stress at a clamped edge or a sharp corner grows with the mesh.
 
-A project run of a case with this table is refused; `rcfd solid` and `solid_run` run it. The table has a schema of its own
-(`mode_stress_schema`), outside the schema of the file.
+The table has a schema of its own (`mode_stress_schema`), outside the schema of the file.
 
 ## The nonlinear static analysis
 

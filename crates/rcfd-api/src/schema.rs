@@ -977,8 +977,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "simplec_wall_compensation",
-            Schema::boolean(false)
-                .doc("Steady simplec with a body force (F-1419, ADR 1539): the pressure at walls, inlets and other faces of prescribed velocity balances the whole force, as with simple. false (default) keeps every earlier result bit for bit: the cells beside a face that the force pushes against then keep a false flow of about 0.5 f h^2 / (4 nu), and a fluid at rest never comes to rest (warning SV313). With true the converged flow is that of simple with the same alpha_u. No effect without a body force, with simple, or with rotating_frame, acceleration, actuator_disk and lorentz sources, whose wall pressure the solver sets itself; any non-steady algorithm is an error")
+            Schema::enumeration("auto", &["auto", "true", "false"])
+                .doc("Steady simplec with a body force (F-1419, ADR 1539): the pressure at walls, inlets and other faces of prescribed velocity balances the whole force, as with simple. true (also written without quotes) = always; the converged flow is that of simple with the same alpha_u. auto (default) = true, except in a case with a face of fixed pressure and without simplec_boundary_compensation: there simplec keeps another false flow, and the run could end converged with it. false gives the results of versions before this default bit for bit: the cells beside a face that the force pushes against then keep a false flow of about 0.5 f h^2 / (4 nu), and a fluid at rest never comes to rest (warning SV313). No effect without a body force, with simple, or with rotating_frame, acceleration, actuator_disk and lorentz sources, whose wall pressure the solver sets itself; true with a non-steady algorithm is an error")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -1415,9 +1415,10 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "residual_norm",
-            Schema::enumeration("reference", &["reference", "backward", "scaled", "balance", "speed"]).doc(
-                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: reference = sum|b-Ax| over the variation of the iterate (default), backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565); speed = only with algorithm = coupled, on which the values before it have no effect: res_p is divided by at least 1e-4 of what the largest speed would carry through the faces, so that a closed box of one row of cells, through whose faces nothing flows, converges (ADR 1615)",
-            ),
+            Schema::enumeration("auto", &["auto", "reference", "backward", "scaled", "balance", "speed"]).doc(
+                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: auto (default) = balance where simplec_wall_compensation acts, which is where a body force pushes on a wall, an inlet or another face of prescribed velocity in steady simplec, and reference everywhere else; reference = sum|b-Ax| over the variation of the iterate, backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565); speed = only with algorithm = coupled, on which the values before it have no effect: res_p is divided by at least 1e-4 of what the largest speed would carry through the faces, so that a closed box of one row of cells, through whose faces nothing flows, converges (ADR 1615)",
+            )
+            .hash_default_as("reference".into()),
         )
         .field(
             "p_ref_cell",
@@ -1918,8 +1919,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "stop_on_runaway",
-            Schema::boolean(false)
-                .doc("End the run at the first iteration or step at which k, omega, epsilon or nuTilda is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (F-1349, ADR 1425). false (default) = the run goes on and says so")
+            Schema::boolean(true)
+                .doc("End the run at the first iteration or step at which k, omega, epsilon, nuTilda or a Reynolds stress is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (default, ADR 1534). false = the run goes on and says so; its numbers are then not a solution")
                 .hash_omit_default()
                 .write_omit_default(),
         )

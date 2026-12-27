@@ -170,3 +170,7 @@ Size (actual): partial; 0; 0; 0; not measured
 Status of F-1487: partial. One follow-up, in the proposal: `res_u` of a fluid at rest, F-1543, ADR 1649 (both reserved by the lead). Whether `speed` becomes the default of `coupled` is a decision of the maintainer.
 
 > ADR 1615, 2026-12-27, partial: in a closed box one cell deep no face has a flux, so res_p of the coupled solver stayed near 0.1 to 1 and the run never converged. With the option solver.residual_norm = speed all 24 lid and drag boxes converge, at most 3.1e-11 from their solution; without it no bit changes. Missed: V1 as registered, 18 of 24. Six boxes at rest stay open by res_u, which divides rounding by rounding. At the default linear tolerance 14 of 24 still blow up (F-1491).
+
+## Note (2026-12-27, at the merge of main at `81d4a5fcc`)
+
+Since the runs of this record the default of `solver.residual_norm` on main is `auto`, no longer `reference`. It acts on `simplec` only. The coupled solver reads no value of the key but `speed`, so by reading "without the key" means the same as before for it. The hosted runs were made before this merge; the checks of the pull request run on the merged code.

@@ -14,7 +14,7 @@ use rcfd_fv::adaptive::{
     target_schedule, velocity_edge_length_indicator, velocity_gradient_indicator, AdaptiveRun, AdaptiveSettings,
     CycleRecord, Register,
 };
-use rcfd_fv::simple::{SimpleSettings, SimpleSolver};
+use rcfd_fv::simple::{ResidualNorm, SimpleSettings, SimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_io::native_mesh::Lattice;
 use rcfd_mesh::adapt::{AmrMesh, RefineTransfer};
@@ -294,7 +294,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             "the pseudo-time-step controller",
         ),
         (
-            get_s(case, "solver.residual_norm") != "reference",
+            !matches!(get_s(case, "solver.residual_norm").as_str(), "auto" | "reference"),
             "solver.residual_norm",
             "a residual norm other than reference",
         ),
@@ -514,7 +514,7 @@ fn not_plain(sim: &Simulation) -> Option<&'static str> {
             "gradient options of the momentum or pressure equation",
         ),
         (
-            s.residual_norm != fresh.residual_norm,
+            !matches!(s.residual_norm, ResidualNorm::Auto | ResidualNorm::Reference),
             "a residual norm other than reference",
         ),
         (

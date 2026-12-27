@@ -70,7 +70,7 @@ const ANNULUS: &str = "generator = \"annulus_3d_cylindrical_interface\"\nnx = 48
 const SECTOR: &str =
     "generator = \"annulus_3d_sector_cylindrical_interface\"\nnx = 8\nnx_right = 7\nny = 4\nny_right = 4\nsector_angle = 60.0";
 pub const SST: &str =
-    "\n[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 5.0\nwall_omega = \"automatic\"\n";
+    "\n[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 5.0\nwall_omega = \"automatic\"\nstop_on_runaway = false\n";
 
 /// Steps of the whole run, and where it is stopped: after one step, after a third of a turn, after more than one turn.
 pub const WHOLE: usize = 55;
