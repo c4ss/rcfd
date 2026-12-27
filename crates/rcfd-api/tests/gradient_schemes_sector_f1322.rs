@@ -168,6 +168,8 @@ struct Has<'a> {
     sst: Option<&'a str>,
     /// More solver lines.
     more: &'a str,
+    /// More lines of `[turbulence]`.
+    turbulence: &'a str,
     dt: f64,
 }
 
@@ -176,6 +178,7 @@ fn laminar(scheme: &str) -> Has<'_> {
         scheme,
         sst: None,
         more: "",
+        turbulence: "",
         dt: DT,
     }
 }
@@ -248,7 +251,7 @@ fn text(set: &Set, pair: Pair, has: Has) -> String {
         ""
     };
     let model = has.sst.map_or(String::new(), |c| {
-        format!("[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 5.0\nwall_omega = \"automatic\"\nconvection = \"{c}\"\n{seam}")
+        format!("[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 5.0\nwall_omega = \"automatic\"\nconvection = \"{c}\"\n{}{seam}", has.turbulence)
     });
     let [ny, ny_right] = set.across;
     format!(
@@ -412,7 +415,11 @@ fn g2_the_second_mesh_with_the_linear_schemes() {
 #[test]
 #[ignore = "KNOWN MISS (set-up defect): G 5.0e-1 against 1e-8, since omega of the annulus itself runs away at step 23"]
 fn g2_linear_upwind_for_k_and_omega_known_miss() {
-    assert!(row("G2", &SECOND, with_sst("linear_upwind", "linear_upwind"), 60));
+    let has = Has {
+        turbulence: "stop_on_runaway = false\n",
+        ..with_sst("linear_upwind", "linear_upwind")
+    };
+    assert!(row("G2", &SECOND, has, 60));
 }
 
 #[test]

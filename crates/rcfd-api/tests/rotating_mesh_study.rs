@@ -85,6 +85,7 @@ velocity = "symmetry"
 [solver]
 algorithm = "simplec"
 component_diagonal = "corrected"
+simplec_wall_compensation = false
 convection = "linear_upwind"
 non_orthogonal_correctors = 1
 max_iterations = 20000

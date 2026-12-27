@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test sst_wall_production_f1488 k1_omega_of_a_wall_cell_without_k_does_not_grow
+diff --git a/crates/rcfd-turb/src/sst.rs b/crates/rcfd-turb/src/sst.rs
+index 1824fa113..b8aa41812 100644
+--- a/crates/rcfd-turb/src/sst.rs
++++ b/crates/rcfd-turb/src/sst.rs
+@@ -629,7 +629,7 @@ impl KOmegaSst {
+             let gamma = mix(f1[c], c_gamma);
+             let nut_c = nut_now[c].max(1e-30);
+             let mut production = gamma * ptil[c] / nut_c;
+-            if self.bounded_wall_production && wall_g[c].is_some() {
++            if false && self.bounded_wall_production && wall_g[c].is_some() {
+                 production = production.min(gamma * s_mag[c] * s_mag[c]);
+             }
+             mw.b[c] += production * vol_src[c];

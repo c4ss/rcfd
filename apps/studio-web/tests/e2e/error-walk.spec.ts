@@ -59,6 +59,7 @@ const NOT_PROVOKED: Readonly<Record<string, string>> = {
   'service 1008': 'answered by the save conflict panel and its choices, not the line (tests/e2e/case-file-adr0737.spec.ts)',
   'service -32000': 'an engine fault, which no user action provokes on purpose',
   'workspace 1200': 'answered by the save conflict panel and its choices, not the line (tests/e2e/case-editor.spec.ts)',
+  'workspace 1210': 'only a client is asked for the person’s release, never the Studio’s own calls (ADR 1596 D2, rcfd-workspace admit.rs)',
   'mcp 1100': 'the Studio sends write tools only to its control server, whose policy allows them',
   // exit codes: the Studio reads run states and tool replies, not the exit codes of these programs, and the catalogue's
   // lines are looked up for JSON-RPC codes only (recoveryOf, src/renderer/help/engine.ts)
