@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-27, written before any code of F-1622 and before any run of its checks.** Results go in addenda at the end; the limits below are not changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`) for the brief [f1622-means-over-the-iterations-of-a-steady-run.md](briefs/f1622-means-over-the-iterations-of-a-steady-run.md), under `docs/process/agent-rules.md`, version 10.
+Written by Claude Opus 5.6 (`claude-opus-5-6`) for the brief `docs/adr/briefs/f1622-means-over-the-iterations-of-a-steady-run.md`, under `docs/process/agent-rules.md`, version 10.
 
 Size (agent): done; 0; 0; 0; 146000
 
