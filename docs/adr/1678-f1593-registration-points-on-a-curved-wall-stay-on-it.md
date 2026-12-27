@@ -118,3 +118,24 @@ The lead: a moving patch that takes its rim off the wall beside it gives a wrong
 | L4 | no false alarm | C1 and K1 (a lid that stays on its wall) give no warning, as W1 | none | W1 | none | exact | code verification |
 
 **Mutation**, committed: the rims are not measured. L1 must fail. L1 to L4 join the rows of the decision.
+
+## Amendment 2, 2026-12-27: a run that changes its mesh, before the merge with F-1509 and before any run
+
+F-1509 (ADR 1673) puts another file in the place of the first mesh during the run (`MovingMesh::start_from`). The shapes above belong to the points of the mesh they were found in, so they are found again there, from the points of the new file and the shapes that the case names.
+
+**What the distance and its limit are measured from after a change.** From the new file, by reading:
+
+- *The distance* is the change since the points of the new file. The walls of that file stand on their true shape; the motion starts anew from it, and the points of the old mesh are gone. What they were off is not carried over. It was told by the warning of the steps before, and the comparison of the two meshes at the change (ADR 1673) judges what it did to the volume.
+- *The limit* is found anew from the volume, the areas and the facets of the new file. After a compression the volume is smaller, so the limit can be tighter, which is right: the same distance is then a larger part of the gas.
+- *The doubling* starts anew: the first distance above the limit on the new mesh is told, also when the old mesh was farther off.
+- *A wall that is no plane, cylinder or cone* keeps the triangles of the new file from then on. Its shape is thus as good as each file, and errors of the files do not add up.
+- *A named shape* must fit the new file too. If it does not, the case ends before the first step, at the key of that file, because every change is tried there.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| G1 | own shapes | two files of a cylinder, radius 0.5 m, 64 points around: the first with 5 rows and height 0.5 m, the second with 6 rows, other irregular points turned by a third of a face, and the height the lid has at its time. `piso`, `floor` is the outlet, `lid` goes down 1 m/s and turns 1 rad/s, 4 steps of 0.02 s, change at 0.04 s, `wall_difference` 4e-3, `on = "shape"`: the radius of every point of `liner` after every step; the mesh has another number of points after the change | 1e-12 m | the lead; as C1 | 1e-15 | 1000 | code verification |
+| G2 | measured anew | in G1 `wall_distance` has a value for every step, each at most the limit of G1, and no warning comes | 1e-12 m | as G1 | 1e-15 | 1000 | code verification |
+
+**By hand, may the two files differ so little?** Chords of 64 even faces lack `(2 pi / 64)^2 / 6 = 1.6e-3` of the volume; the irregular pattern here is 0.1 of the spacing, which adds a tenth. Both are below 4e-3.
+
+**Mutation**, committed: the shapes of the first file are kept. G1 must fail. G1 and G2 join the rows of the decision.
