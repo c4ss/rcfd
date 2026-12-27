@@ -1,8 +1,9 @@
 // ADR 1601: the record of this file, the primary ADR of its tests.
 //! F-1455 (ADR 1601): a run in time with `bc_kind` patches goes on from its restart file with the bits of the run that was not cut
 //! (R1 to R4), a check that can fail (L), a run in time that starts from a steady file takes its outlet pressure (S1, S2) or not
-//! (S3), and what is refused by name (E1). Limits as registered before this code ran.
+//! (S3), and what is refused by name (E1), also on a mesh or in a frame that moves (M1 to M3, amendment 3). Limits as registered before this code ran.
 
+mod f1452;
 mod f1455;
 
 use f1455::{four, others, passage, pimple_bdf2, PIMPLE, PISO, STEADY, STOPS, WHOLE};
@@ -393,4 +394,104 @@ fn e1_what_is_refused_is_named() {
         println!("E1 statistics: {e}");
         assert!(e.contains("statistics") && !dir.file("none").exists(), "{e}");
     }
+}
+
+/// M1: a sliding mesh takes no `bc_kind` patch, so no file of such a run can lack its state (F-1452 with F-1455).
+#[test]
+fn m1_a_sliding_mesh_takes_no_such_boundary() {
+    let radial = "bc_kind = \"radial_equilibrium_outlet\"\nswirl_axis = [0.0, 0.0, 1.0]\nbc_pressure = 0.0";
+    for sector in [false, true] {
+        let wall = "[boundaries.outer]\nvelocity = \"fixed\"";
+        let t = f1452::text(sector);
+        sim(&t); // the case without it runs
+        for (patch, kind) in [
+            ("outer", f1455::VENT),
+            ("outer", f1455::TOTAL),
+            ("outer", f1455::TARGET),
+            ("zmax", radial),
+        ] {
+            let was = wall
+                .replace("outer", patch)
+                .replace("fixed", if patch == "zmax" { "symmetry" } else { "fixed" });
+            let t = f1452::change(&t, &was, &format!("[boundaries.{patch}]\n{kind}"));
+            let said = match Case::parse_toml(&t) {
+                Err(e) => format!("{e:?}"),
+                Ok(c) => match Simulation::new(&c) {
+                    Err(e) => format!("{e:?}"),
+                    Ok(_) => panic!("sector {sector}: a sliding run with {kind}"),
+                },
+            };
+            println!("M1 sector {sector}, {kind:?}: {said}");
+            assert!(
+                said.contains("boundary-catalogue conditions is not available with [mesh.sliding]"),
+                "{said}"
+            );
+        }
+    }
+}
+
+/// M2: a run with `bc_kind` patches on a moving mesh or in a frame that speeds up writes no file and continues from none, and says why.
+#[test]
+fn m2_a_motion_is_not_in_the_file() {
+    let dir = Tmp::new();
+    let file = dir.file("r");
+    let still = f1455::vented_box(PIMPLE);
+    for (id, rest, moving, words) in [
+        (
+            "dynamic mesh",
+            still.clone(),
+            still + f1455::MOVING_WALL,
+            "dynamic mesh",
+        ),
+        (
+            "frame, SST",
+            passage().2,
+            f1455::passage_that_speeds_up(),
+            "a motion that turns a frame",
+        ),
+    ] {
+        let mut a = sim(&moving);
+        steps(&mut a, 3);
+        assert!(!a.supports_restart(), "{id}");
+        let e = a.save_restart(&dir.file("none")).unwrap_err().to_string();
+        println!("M2 {id}, write: {e}");
+        assert!(e.contains(words) && !dir.file("none").exists(), "{id}: {e}");
+        let mut a = sim(&rest);
+        steps(&mut a, 3);
+        a.save_restart(&file).unwrap();
+        let mut b = sim(&moving);
+        let before = state(&b);
+        let any = b
+            .restart_from(&file, RemapMethod::Gradient, None)
+            .unwrap_err()
+            .to_string();
+        let exact = b.load_restart(&file).unwrap_err().to_string();
+        println!("M2 {id}, continue: {any}");
+        assert!(
+            any.contains(words) && any.contains("lacks the state of the motion"),
+            "{id}: {any}"
+        );
+        assert_eq!(any, exact, "{id}");
+        assert_eq!(differing(&before, &state(&b)), Vec::<String>::new(), "{id}");
+    }
+}
+
+/// M3: a run on a moving mesh that starts from a steady file takes the outlet pressure of the file, as S1.
+#[test]
+fn m3_a_moving_mesh_starts_with_the_outlet_pressure_of_the_steady_file() {
+    let dir = Tmp::new();
+    let file = dir.file("s");
+    steady_file(&f1455::vented_box(STEADY), &file);
+    let held = Container::read_file(&file).unwrap().get_f64s("bc.xmax.p").unwrap();
+    let (mut s, r) = started(&(f1455::vented_box(PIMPLE) + f1455::MOVING_WALL), &file);
+    let first = on_patch(&s, "xmax");
+    println!(
+        "M3: {} faces, largest {:.3e}, report {r}",
+        first.len(),
+        held.iter().fold(0.0_f64, |m, v| m.max(v.abs()))
+    );
+    assert!(held.iter().any(|v| *v != 0.0));
+    assert_eq!(bits(&first), bits(&held));
+    assert_eq!(r["boundary_pressure"], serde_json::json!(["xmax"]));
+    steps(&mut s, 5);
 }

@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1589",
+  "item": "F-1450",
+  "base": "0502bfaf27ff2010789c44fffeee64646abbabce",
+  "status": "partial",
+  "note": "ADR 1589, 2026-12-27, partial: the sliding run of the enclosed disc on L3 (40 450 cells, 5 outer iterations, 16 turns in two jobs) gives Cm 0.0037362, 2.6 % below the measured 0.003836 and 0.04 % below the control. L1, L2 and L3 (0.0036935, 0.0037476, 0.0037362) are not monotone, so there is no order and no GCI. The second job continued from a restart file that lacked the velocity of the resting walls; on L1 the same cut changes Cm by 1.4e-17 at most over 8 turns.",
+  "gap": "No GCI of the moment coefficient: L3 ran with 5 outer iterations, L1 and L2 with 3, and on L1 that change moves Cm as much as the refinement from L2 to L3 does. The run on L3 is not one run to the last bit (X1).",
+  "follow_ups": [
+    {
+      "key": "rotating-disc-gci-one-setting",
+      "title": "The enclosed rotating disc on three meshes with the same outer iterations",
+      "deps": [
+        "F-1450",
+        "F-1452"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. L2 runs with 5 outer iterations to 16 turns, and L3 again in two jobs with the restart of F-1452, whose common steps have equal numbers; with the run of ADR 1589 on L1 the moment coefficients change monotonically and give a GCI of at most 5.8 percent on L3, and the sliding run differs from the control on L3 by at most 1.5 times that GCI."
+    }
+  ]
+}

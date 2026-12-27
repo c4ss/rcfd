@@ -225,6 +225,9 @@ A checkpoint is available for:
 - those runs without the energy equation and with `turbulence.model = "k_epsilon"`, `"k_omega_sst"` or, steady only,
   `"k_omega_wilcox"` (F-1314, ADR 1383; F-1217, ADR 1478).
 
+- of those transient runs, also the ones on a sliding mesh whose rotor turns at a constant `mesh.sliding.angular_velocity`, laminar or
+  with `k_omega_sst` (F-1452, [ADR 1591](adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md)), see [below](#a-run-on-a-sliding-mesh).
+
 Other runs (compressible, other turbulence models, energy or scalars in transient runs) report a `warning` event instead of
 writing one, and `--continue-from` fails with exit 1.
 
@@ -250,7 +253,8 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
   rotating frame. An older file lacks them and is continued as before, with the same warning.
 - A transient run with `bc_kind` boundaries (F-1455, [ADR 1601](adr/1601-f1455-registration-restart-files-for-runs-in-time-with-an-outlet-that-follows-the-flow.md)) writes a file
   too: all kinds, laminar or with `k_omega_sst`. The file names the kind of each patch in `meta.boundary_kinds`, and a run continues
-  from it only with the same kinds; otherwise the error names the patch.
+  from it only with the same kinds; otherwise the error names the patch. With a dynamic mesh or a rotating frame that a motion turns
+  at a changing speed it writes no file and continues from no transient file, since the state of the motion is in none.
 - **A transient run that starts from a steady file** on the same mesh also takes the pressure of the outlets that relax it (`vent`,
   `total_pressure_inlet`, `radial_equilibrium_outlet`, `target_mass_flow_outlet`), where the patch has the same kind in both. The
   report of `--restart-from` names these patches in `boundary_pressure`. A steady file from before F-1455 does not name the kinds: the
@@ -306,7 +310,7 @@ before F-1314 refuses it ("not an rcfd simulation checkpoint"). What it does not
   another mesh, no `--interpolate-checkpoint`. A steady file starts a transient run;
 - coefficients, variant, wall options and schemes come from the case and are not compared with those of the file;
 - a steady run with scalars, chemistry, solids, radiation, an electric potential, phase change, two-way particles, a mixing plane or
-  an adapting mesh writes none; a transient one none with a sliding, moving or overset mesh either;
+  an adapting mesh writes none; a transient one none with a moving or overset mesh either;
 - a file of an rcfd from before F-1317 lacks the controllers of `solver.pseudo_control` and `solver.corrector_control = "adaptive"` and
   the relaxed values of `bc_kind` boundaries and components: they start anew, with a warning. New files hold them.
 
@@ -325,6 +329,23 @@ solution files are byte-identical; 25 steps after a restore are bit-identical to
 steps. `--threads 1` and `--threads 4` give byte-identical solution files. The residual
 normalisation history restarts at the restore, so for runs that are restored in the middle of a
 transient phase the stopping iteration is not guaranteed to be identical.
+
+### A run on a sliding mesh
+
+(F-1452, [ADR 1591](adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md).) The options and the file are those of every other run: `--checkpoint`, `--checkpoint-every`,
+`--continue-from`, `--restart-from`. The file also holds the angle of the rotor and what the next step reads from the last one (the
+velocity of the rotor walls, those at rest too, and with BDF2 the volumes, the mesh flux and the flux defects of the last step), in sections `sliding.*`.
+The continued run builds the joined mesh again at that angle, compares it with the mesh in the file and goes on with the bits of the
+uninterrupted run. It works for the full annulus and the sector, from a generator or a named pair, `piso` and `pimple`, Euler and BDF2.
+
+- No file, with a `warning` that gives the reason, and an error for `--continue-from`: a rotor driven by a motion
+  (`mesh.sliding.motion`), the planar slider, rotor walls that deform, a run whose last step diverged.
+- The equal bits are checked with the options of `[mesh.sliding]` in the table of the record, amendment 3, `resting_walls` among them,
+  and not with `mesh.sliding.pressure.turning_walls`.
+- A case with `[mesh.sliding]` takes no `bc_kind` boundary at all, so no file of a sliding run holds one.
+- A file continues the same case only. Another mesh, another `angular_velocity` and a case without `[mesh.sliding]` are errors; nothing
+  is transferred to another mesh. Reports, `dt` and the end time may change.
+- A transient file of a run at rest does not start a sliding run. A steady file of the frozen join does, at angle 0, as before.
 
 ### Taking a fan to another system
 

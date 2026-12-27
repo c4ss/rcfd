@@ -171,3 +171,21 @@ pub fn passage() -> Case {
     );
     ("passage", "zmax", t)
 }
+
+/// Amendment 3: a box with an inflow, two walls and a vent at `xmax`, laminar.
+pub fn vented_box(solver: &str) -> String {
+    let wall = "velocity = \"fixed\"";
+    square([V_IN, VENT, wall, wall], "xmax", solver, false)
+}
+
+/// The tail that moves the wall `ymax` of [`vented_box`].
+pub const MOVING_WALL: &str = "\n[dynamic_mesh]\nenabled = true\nmoving_patches = [\"ymax\"]\ndeformation = \"smoothing\"\ndisplacement_expression_y = \"0.05 [m/s^2] * t^2\"\nfixed_patches = [\"ymin\"]\n";
+
+/// [`passage`] with a frame whose speed changes in time.
+pub fn passage_that_speeds_up() -> String {
+    let t = passage().2;
+    let steady = "rotation_axis = [0.0, 0.0, 1.0]\nangular_velocity = 0.5\n";
+    assert_eq!(t.matches(steady).count(), 1);
+    t.replace(steady, "motion = \"spin\"\n")
+        + "\n[motions.spin]\nkind = \"prescribed\"\naxis = [0.0, 0.0, 1.0]\nangle_expression = \"0.25 * (t / 1 [s])^2\"\n"
+}

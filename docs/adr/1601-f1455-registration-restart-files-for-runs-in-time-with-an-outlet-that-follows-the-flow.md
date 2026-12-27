@@ -138,3 +138,28 @@ Size (actual): done; 0; 0; 0; not measured
 Status of F-1455: done.
 
 > ADR 1601, 2026-12-27, done: piso and pimple runs with bc_kind boundaries (vent, total-pressure inlet, radial equilibrium, target mass flow, opening, pressure outlet, outflow, mass flow), laminar or for pimple also with k_omega_sst, write restart files and continue with equal bits on cases of 160 and 720 cells; another kind on a patch is refused by name. A run in time that starts from a steady file takes the outlet pressure of the four kinds that relax it, which cuts the change of that pressure in the first 10 steps to 0.013 to 3.9 % of what it was. Steady files name these kinds in their meta; older files start as before. The fan of ADR 1554 was not run again.
+
+## Amendment 3 (2026-12-27, after the merge with main, before the run it describes)
+
+Main now has F-1452 ([ADR 1591](1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md)): a run on a sliding mesh writes a restart file. That record and this one each opened a line of `transient_flow_restartable`, and neither tested what the two do together. Read from the merged code:
+
+| Run with `bc_kind` boundaries and | Case | Transient restart file |
+|---|---|---|
+| `[mesh.sliding]`, every pair | refused, one list for all pairs (ADR 0637, section 5 of its design) | there is no such run, so no file can lack a part |
+| `[mesh.overset]` | refused by the same list | the same |
+| a dynamic mesh | runs | writes none and says why, as every dynamic mesh |
+| a rotating frame that a motion turns at a changing speed | runs | writes none and says why |
+
+**A fault of this item, found by this reading:** the last two could *continue* from a file of a run that stands still or turns at a constant speed. Before F-1455 no file of a run with `bc_kind` existed, or it was refused. After it such a file loads and is reported as `exact`, without the state of the motion. **Now refused:** `check_boundary_kinds` gives an error that names the motion, before anything changes. A run on a moving mesh without `bc_kind` patches takes such a file on main today; that is not touched here.
+
+The sentence of the refusal no longer names the boundaries (F-1455) nor the sliding mesh (F-1452).
+
+New rows, on ubuntu-24.04 and Windows:
+
+| Id | Check | Limit |
+|---|---|---|
+| M1 | annulus and sector pair with `vent`, `total_pressure_inlet`, `target_mass_flow_outlet`, `radial_equilibrium_outlet` | the case is refused and the error names `[mesh.sliding]` |
+| M2 | a vent beside a moving wall, laminar; the passage of R3 with a frame that speeds up, SST: write, and continue from the file of the same case without the motion | both refused with the name of the motion; the run is unchanged |
+| M3 | a run with a moving wall from the steady file of the same box with a vent | boundary pressure before the first step: equal bits with the file; five steps without failure |
+
+**Planted fault,** not committed: without the new refusal M2 must fail. R1 to R5, L, S1 to S3, E1, the files of O1 and the tests of F-1452 run again on the merged code, limits unchanged.

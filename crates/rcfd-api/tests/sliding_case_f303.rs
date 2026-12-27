@@ -375,11 +375,11 @@ fn k0_l0_the_optional_table() {
         h1 == h0,
         format!("sliding mesh at angle 0 {h1:#018x}, generator {h0:#018x}"),
     );
-    // E2: no restart files
+    // E2: restart files (F-1452, ADR 1591)
     check(
         &mut fails,
         "E2",
-        !s1.supports_restart(),
+        s1.supports_restart(),
         format!("supports_restart {}", s1.supports_restart()),
     );
     require(&fails, &["K0", "L0", "E2"]);

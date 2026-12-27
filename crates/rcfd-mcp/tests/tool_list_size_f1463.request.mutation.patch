@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test tool_list_size_f1463 r1_the_requests_fit_the_live_tools
+diff --git a/crates/rcfd-mcp/tests/data/tool_choice_f1463.tsv b/crates/rcfd-mcp/tests/data/tool_choice_f1463.tsv
+index 60cfa3757..675c543bc 100644
+--- a/crates/rcfd-mcp/tests/data/tool_choice_f1463.tsv
++++ b/crates/rcfd-mcp/tests/data/tool_choice_f1463.tsv
+@@ -1,5 +1,5 @@
+ id	request	right	also
+-1	Which example cases come with rcfd?	list_cases	
++1	Which example cases come with rcfd?	list_examples	
+ 2	Would the command line accept cases/duct.toml? I need the exit code, do not compute anything.	check_case_headless	validate_case
+ 3	I ran rcfd by hand and it wrote status.jsonl. How did that run end?	read_status_stream	
+ 4	Set up a design study in designs/fan with the blade angle between 20 and 40 degrees and the pressure rise as the goal.	design_create_study	
