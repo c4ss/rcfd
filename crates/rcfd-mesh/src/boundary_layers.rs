@@ -12,7 +12,7 @@ use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
 use crate::tetmesh::{tetrahedralize, TetMesh, TetOptions, TetReport};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{cancel, Error, Result};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// cos 70 degrees: the largest angle between the direction of a column and the normal of a triangle of its point.
 const COS_LEAN: f64 = 0.342_020_143_325_668_7;
@@ -22,7 +22,7 @@ const KEEP: f64 = 0.4;
 const GAP: f64 = 1.0 / 3.0;
 /// The most by which the height grows from point to point, over the length of the edge between them.
 const SLOPE: f64 = 0.5;
-/// Below this part of the height asked the layers stop.
+/// Below this part of the height asked, taken without growth, the layers stop.
 const LEAST: f64 = 1.0 / 64.0;
 /// Halvings of all heights when the inside of the envelope cannot be meshed.
 const RETRIES: usize = 4;
@@ -164,7 +164,8 @@ pub struct RegionLayers {
     pub area: f64,
     /// Area of the triangles that have the layers as asked at all three corners.
     pub area_full: f64,
-    /// Smallest and largest height of the cell at the wall, over the points that have layers.
+    /// Smallest and largest height of the first layer, over the points that have layers. Over a triangle with a point that
+    /// has none, one cell takes all layers.
     pub first: [f64; 2],
     /// Smallest and largest height of all layers together, over the same points.
     pub total: [f64; 2],
@@ -457,7 +458,7 @@ impl<'a> Columns<'a> {
 
     /// Stops what is too thin, lets the heights follow each other and sets the levels.
     fn settle(&mut self) {
-        let least = LEAST * self.asked.total();
+        let least = LEAST * self.asked.first * self.asked.count as f64;
         loop {
             let mut changed = false;
             for v in 0..self.height.len() {
@@ -644,8 +645,34 @@ impl Faces {
     }
 }
 
-fn list(l: [u32; 4]) -> Vec<usize> {
-    l.iter().filter(|&&v| v != NO).map(|&v| v as usize).collect()
+/// The columns of points between wall and envelope: the numbers from `start` on, `n` for each of `tops` from the wall up,
+/// and then the point of the envelope in `tops`.
+struct Stacks {
+    start: usize,
+    n: usize,
+    tops: Vec<usize>,
+}
+
+impl Stacks {
+    /// The points of a loop, with those of a column between where it goes along the whole of one.
+    fn list(&self, l: [u32; 4]) -> Vec<usize> {
+        let ids: Vec<usize> = l.iter().filter(|&&v| v != NO).map(|&v| v as usize).collect();
+        // whether `top` lies over the point `p` of the wall
+        let whole = |p: usize, top: usize| {
+            p >= self.start && (p - self.start) % self.n == 0 && self.tops[(p - self.start) / self.n] == top
+        };
+        let mut out = Vec::with_capacity(ids.len());
+        for (i, &p) in ids.iter().enumerate() {
+            let q = ids[(i + 1) % ids.len()];
+            out.push(p);
+            if whole(p, q) {
+                out.extend(p + 1..p + self.n);
+            } else if whole(q, p) {
+                out.extend((q + 1..q + self.n).rev());
+            }
+        }
+        out
+    }
 }
 
 fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) -> Result<Joined> {
@@ -654,12 +681,18 @@ fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) 
     // the points of every column; its last level is the point of the envelope itself
     let mut points = tm.points.clone();
     let mut base = vec![None; tm.points.len()];
+    let mut stacks = Stacks {
+        start: points.len(),
+        n,
+        tops: Vec::new(),
+    };
     for (v, w) in from.iter().enumerate() {
         let Some(w) = w else { continue };
         if !w.iter().any(|&(p, x)| x != 0.0 && c.height[p] > 0.0) {
             continue;
         }
         base[v] = Some(points.len());
+        stacks.tops.push(v);
         for k in 0..n {
             points.push(if w[0].1 == 1.0 {
                 c.point(w[0].0, k)
@@ -677,6 +710,12 @@ fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) 
     if points.len().max(tm.cells.len() + n * wall_cells) >= NO as usize {
         return merr("layers: more points or cells than fit into 32 bits");
     }
+    // the edges of the triangles whose layers are cells of their own
+    let mut apart: HashSet<(usize, usize)> = HashSet::new();
+    let edge = |t: &[usize; 3], a: usize| (t[a].min(t[(a + 1) % 3]), t[a].max(t[(a + 1) % 3]));
+    for t in tm.surface.tris.iter().filter(|t| t.iter().all(|&v| base[v].is_some())) {
+        apart.extend((0..3).map(|a| edge(t, a)));
+    }
     let mut faces = Faces::default();
     for (i, t) in tm.cells.iter().enumerate() {
         for f in [[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]] {
@@ -690,18 +729,28 @@ fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) 
             continue;
         }
         let closed = t.map(|v| base[v].is_none());
+        // beside a point without layers one cell takes all levels, or its centre would lie far to the side of its wall face
+        let one = closed.contains(&true);
         for k in 0..n {
             let (lo, up) = (t.map(|v| id(v, k)), t.map(|v| id(v, k + 1)));
             if !cell_positive(*t, lo.map(|v| points[v]), up.map(|v| points[v]), closed) {
                 bad.extend(c.s.tris[g as usize].iter().copied().filter(|&v| c.height[v] > 0.0));
             }
-            faces.add(cells, &lo);
-            faces.add(cells, &[up[0], up[2], up[1]]);
+            if !one || k == 0 {
+                faces.add(cells, &lo);
+            }
+            if !one || k == n - 1 {
+                faces.add(cells, &[up[0], up[2], up[1]]);
+            }
             for a in 0..3 {
                 let b = (a + 1) % 3;
-                faces.add(cells, &[lo[b], lo[a], up[a], up[b]]);
+                if !one || apart.contains(&edge(t, a)) {
+                    faces.add(cells, &[lo[b], lo[a], up[a], up[b]]);
+                } else if k == 0 {
+                    faces.add(cells, &[lo[b], lo[a], t[a], t[b]]);
+                }
             }
-            cells += 1;
+            cells += (!one || k == n - 1) as usize;
         }
     }
     if !bad.is_empty() {
@@ -727,7 +776,7 @@ fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) 
     let mut owner = Vec::with_capacity(inner.len() + free.len());
     let mut neighbour = Vec::with_capacity(inner.len());
     for (o, nb, l) in inner {
-        lists.push(list(l));
+        lists.push(stacks.list(l));
         owner.push(o as usize);
         neighbour.push(nb as usize);
     }
@@ -746,7 +795,7 @@ fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) 
             let Ok(k) = free.binary_search_by_key(&key, |f| f.0) else {
                 return merr("layers: a triangle of the wall is not the face of exactly one cell");
             };
-            lists.push(list(free[k].2));
+            lists.push(stacks.list(free[k].2));
             owner.push(free[k].1 as usize);
         }
         let name = names.get(&tag).cloned().unwrap_or_else(|| match tag {
@@ -857,7 +906,8 @@ fn report(c: &Columns, regions: &BTreeSet<u32>) -> Vec<RegionLayers> {
 /// elsewhere. A shell is a connected piece of the surface; all its regions are chosen or none. `names` gives the patch names
 /// as in [`TetMesh::to_mesh`]. Without regions the mesh is that of [`tetrahedralize`].
 ///
-/// The layers have the asked count wherever they exist. Where there is no room their growth gives way first and then all
+/// The layers have the asked count over every triangle whose points all have layers; beside a point without them one cell is as
+/// high as all layers. Where there is no room their growth gives way first and then all
 /// heights together; at an edge sharper than about 40 degrees they stop. [`LayerReport`] says where and why.
 pub fn tetrahedralize_with_layers(
     surface: &TriSurface,

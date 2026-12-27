@@ -256,7 +256,8 @@ fn verify(what: &str, shape: &Shape, made: &LayeredMesh) {
     assert!(share <= bare.max(0.01), "V3 {what}: {share:.5} against {bare:.5}");
 }
 
-/// H3: over every wall face with layers the asked number of cells, each with a face to the next and the last to a tetrahedron.
+/// H3: over every wall face with layers the asked number of cells, each with a face to the next and the last to a tetrahedron;
+/// one cell over a wall face with a point that has no layers (amendment 1).
 fn check_columns(made: &LayeredMesh) {
     let (m, r) = (&made.mesh, &made.report);
     let n = r.asked.count;
@@ -264,13 +265,20 @@ fn check_columns(made: &LayeredMesh) {
     for (f, &nb) in m.neighbour().iter().enumerate() {
         next.insert((m.owner()[f], nb));
     }
-    let mut columns = 0;
+    let below: BTreeSet<usize> = (0..r.tets)
+        .flat_map(|c| m.cell_faces(c).iter().flat_map(|&f| m.face_points(f).iter().copied()))
+        .collect();
+    let (mut columns, mut cells) = (0, 0);
     for f in m.n_internal_faces()..m.n_faces() {
         let c = m.owner()[f];
         if c < r.tets {
             continue;
         }
-        assert_eq!((c - r.tets) % n, 0, "H3: the wall is not at the first cell of a column");
+        let n = if m.face_points(f).iter().any(|p| below.contains(p)) {
+            1
+        } else {
+            n
+        };
         assert!(
             (c..c + n - 1).all(|k| next.contains(&(k, k + 1))),
             "H3: a gap over face {f}"
@@ -278,9 +286,10 @@ fn check_columns(made: &LayeredMesh) {
         let last = (0..r.tets).rev().find(|&t| next.contains(&(t, c + n - 1)));
         assert!(last.is_some(), "H3: no tetrahedron above face {f}");
         columns += 1;
+        cells += n;
     }
     assert!(columns > 0);
-    assert_eq!(columns * n, r.layer_cells, "H3: cells of the layers");
+    assert_eq!(cells, r.layer_cells, "H3: cells of the layers");
 }
 
 /// For every wall face with layers: its centre and the smallest and largest distance of the other points of its cell from the
@@ -471,7 +480,7 @@ fn f1_refused_with_the_cause() {
     expect(two.refused(&one(0), CORNER), "crosses itself");
     expect(
         gap().refused(&one(0), CORNER),
-        "'low' (with layers) and 'sides' (without)",
+        "'low' (with layers) and 'high' (without)",
     );
     expect(gap().refused(&one(7), CORNER), "no region 'tag 7'");
     expect(gap().refused(&one(0), layers(0.01, 0.9, 5)), "growth");

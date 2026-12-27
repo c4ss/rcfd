@@ -109,7 +109,8 @@ shell get layers or none: a body in a box can have them while the box has none, 
 - The wall keeps its shape, area and region names.
 - Where there is no room (a narrow gap, a concave corner) the growth gives way first, down to 1; then all heights shrink
   together, the first one too. The count stays.
-- At an edge sharper than about 40 degrees the layers stop, because each point has one direction.
+- At an edge sharper than about 40 degrees the layers stop, because each point has one direction. Over the row of wall triangles
+  beside such a point one cell is as high as all layers; thin cells there would break the limit of 85 degrees at the wall.
 - The report gives for every region the area with the full layers, the smallest and largest heights, and for each reason the
   number of points and the place with the lowest layers.
 
