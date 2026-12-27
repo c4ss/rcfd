@@ -357,6 +357,17 @@ fn run(name: &str, budget: f64) {
         last.1 / DYNAMIC_AREA,
         clock.elapsed().as_secs_f64()
     );
+    // ADR 1670 amendment 5: does the scheme overshoot
+    let range = |v: &[f64]| (v.iter()).fold((f64::MAX, f64::MIN), |(l, h), &x| (l.min(x), h.max(x)));
+    let speeds: Vec<f64> = sim.velocity().values.iter().map(|v| vec3::norm(*v)).collect();
+    let (slow, fast) = range(&speeds);
+    let place = g.mesh.cell_centres()[descending(&speeds)[0]];
+    let least = |field: &str| sim.field(field).map_or(f64::NAN, |v| range(&v).0);
+    println!(
+        "F1570 {name} RESULT range: speed {slow:.4e} to {fast:.5} at {place:.3?}, least k {:.4e}, least omega {:.4e}",
+        least("k"),
+        least("omega")
+    );
 }
 
 #[test]

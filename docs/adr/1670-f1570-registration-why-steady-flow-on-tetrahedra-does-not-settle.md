@@ -241,3 +241,12 @@ A periodic face otherwise gives the fit its face value, as today; a cell at the 
 | cost: `base` and `point`, 100 iterations on S2, alone on the machine, one thread and four; bytes of the fit per cell | 10 to 20 % more time; about 350 bytes | printed |
 
 If `point+limited` stands on B, the answer to the user is `point` without the limiter, and wide bounds for the limiter are proposed as an item of their own when `point_bounds` settles.
+
+## Amendment 5 (2026-12-27): the text of SV320, and what the bend also prints
+
+Written before run 3. No limit is changed.
+
+- **The text of SV320 is not final.** Its last sentence must say what run 3 shows. If `point+limited` stands and only `point` settles, it tells the user to leave the limiter out as well, together with what that costs by the next point.
+- **Overshoot.** Without the limiter `linear_upwind` can go past the values around a cell. Every arm prints at its end the least and the greatest speed and the place of the greatest, and the least k and omega. On B they are read for `point`, `point+limited` and `point_bounds` against `upwind`, which cannot overshoot by itself and is added there for that. Printed, no limits: how much overshoot a user accepts is not a matter of this record.
+- **Order**: the arms on B first, then S2 and X, then the cost.
+- Run 2 goes on: its arms (S3, S4, the drag) are not in run 3.
