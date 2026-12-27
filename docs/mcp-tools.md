@@ -408,6 +408,11 @@ the value (`version`, `layout.columns`, `panels[2].kind`, `panels[1].colour` for
 draws each kind with its existing view: the case's and the mesh's rows of the project home, the run workspace, the field
 view, the residual and monitor plots of the time panel, the project home's rows of the runs.
 
+Which Studios have the project open: the Studio starts its reading server with `--canvas` (with `--project` only; without
+`--project` the server exits 2), which registers the process in `<temp>/rcfd-canvas/<hash of the project root>/<pid>.json`
+while it runs; `show_view` counts the files whose process is alive (`rcfd-mcp`) and removes the others. Nothing of this is
+in the project folder. A Studio that opens the project later shows the last view (`read_view`).
+
 **With no Studio open** ([ADR 1625](adr/1625-f1521-registration-the-studio-as-screens-only.md)), `open_window`, and
 `place_probe` for a window that is or shall be open, start the Studio as screens only (`rcfd-studio --screens
 <PROJECT_DIR>`): the project's open windows, no home. The answer comes when that Studio has the project open, at most 30 s
@@ -417,11 +422,6 @@ server was started with, `rcfd-mcp --project <dir> --studio <absolute path>`. A 
 and `PATH` is not searched. With no such program, or one that does not open the project, the answer is error 1002 with what
 to do, and no window is written. `show_view` needs a Studio with its main window: beside a Studio of screens only it
 answers 1002 and names `open_window`.
-
-Which Studios have the project open: the Studio starts its reading server with `--canvas` (with `--project` only; without
-`--project` the server exits 2), which registers the process in `<temp>/rcfd-canvas/<hash of the project root>/<pid>.json`
-while it runs; `show_view` counts the files whose process is alive (`rcfd-mcp`) and removes the others. Nothing of this is
-in the project folder. A Studio that opens the project later shows the last view (`read_view`).
 
 A `field` panel with `run` and no `snapshot` shows the run's latest snapshot and, while the run is live, follows its new
 snapshots as they are written ([ADR 1031](adr/1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md),
