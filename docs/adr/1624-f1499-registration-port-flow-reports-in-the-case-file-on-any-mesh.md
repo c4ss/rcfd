@@ -1,0 +1,73 @@
+# ADR 1624: F-1499 registration: port-flow reports in the case file on any mesh
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1499 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: the lead's message (candidate E5 of [ADR 1220](1220-engine-milestone-scoping-record.md)); there is no brief file. Rules: `docs/process/agent-rules.md`, version 10. Base: origin/main 22f532716.
+
+Size (agent): done; 0; 0; 1; 700000
+
+**Scope.** The first message asked for the generator `valve_axisym` as well. The lead took that half out on 2026-12-27, before this record: "it should be working off flexible meshes rather than using mesh builders which we should be removing completely" (the maintainer). So there is no mesh generator here, no new mesh family and no example case that needs one. The reports read patches and cell zones by name and do not know where the mesh comes from.
+
+## What was read
+
+The library `crates/rcfd-post/src/port_flow.rs` and its record [ADR 1222](1222-engine-e2-registration-port-flow-metrics.md), which cites and quotes the sources of the formulas: Thobois et al. 2005 (CERFACS TR/CFD/05/92), Eq. 1; Theodorakakos 2024 (Computation 12(7):138), Eq. 1; Danciu et al. (arXiv:2502.16356), Eq. 1 and 2. I did not read the papers again. In `rcfd-api`: the report code of `sim.rs`, the schema, the checks of the boundary conditions, `mesh_transform.rs`; the tests of `swirl_max` (F-1203).
+
+## Design
+
+**D1. Four report types**: `discharge_coefficient`, `flow_coefficient`, `tumble_ratio`, `swirl_ratio`. In the enumeration they stand before `swirl_max`, because a test of F-1203 states that `swirl_max` is the last one. All four have no unit.
+
+**D2. One optional table** `[reports.<n>.port_flow]`. A case without it keeps its text and hash (ADR 0155). `patch` of the report names the patch that the flow goes through. The keys:
+
+| Key | Types | Meaning |
+|---|---|---|
+| `form` | discharge | `compressible` (Thobois Eq. 1) or `incompressible` (Theodorakakos Eq. 1); must be named |
+| `reference_area` | discharge, flow | m2. Discharge, compressible: the area on the inner seat diameter. Discharge, incompressible: the orifice area between valve and seat. Flow: the inner seat area |
+| `flow` | discharge, flow | `out` (default, the sign convention of `mass_flow`) or `in`: which way the flow is to go through the patch |
+| `upstream_pressure`, `downstream_pressure` | discharge, flow | Pa, absolute; upstream stagnation pressure for the compressible form |
+| `upstream_temperature`, `gas_constant`, `gamma` | discharge, compressible | upstream stagnation temperature and the gas |
+| `density` | flow; discharge, incompressible | kg/m3 of the reference state |
+| `axis`, `centre` | tumble, swirl | axis and a point on it |
+| `reference_speed` | tumble, swirl | rad/s, of the crankshaft; its sign counts |
+| `zone` | tumble, swirl | cell zone; empty means every cell |
+
+The default of every key without a named default is "not set", and a report that needs it is refused. Nothing is taken from the boundary conditions or from `physics`. The pressures are absolute also in a constant-density run, where the boundary values are kinematic and only the difference counts: zero can then mean "not set".
+
+**D3. The numbers.** The mass flow is that of the report `mass_flow`, `Q = mdot / density`. The densities of tumble and swirl are the cell densities (`physics.rho` in a constant-density run). The coefficients come from the library functions. `rotation_ratio` gets an additive sibling, `rotation_ratio_cells`, that sums over named cells; `rotation_ratio` calls it with all cells in their order.
+
+**D4. Refused before the run, at the path of the key:**
+
+- a key of the table that is needed and not set, or set and not used by the type; the table on another report type;
+- `reference_area`, a pressure, `density` not positive; `gamma` not above 1; downstream pressure not below upstream;
+- the compressible form below the critical ratio `(2/(gamma+1))^(gamma/(gamma-1))`: the flow is choked, and Eq. 1 would divide by a reference flow that falls as the pressure falls. The ratio is the maximum of the isentropic mass flux, `d/dx [x^(2/gamma) - x^((gamma+1)/gamma)] = 0`;
+- the compressible form in a constant-density run; in one, a `density` that is not `physics.rho`;
+- an `axis` or `centre` without three numbers, an axis of length zero, `reference_speed` zero;
+- a multiphase run (`multiphase.enabled`), whose fluxes have no single density;
+- with the mesh: a patch or zone it lacks; a patch that carries no flow (periodic, empty, a wall with velocity zero, a moving, sheared or slipping wall, a symmetry plane, a closed condition of the compressible solver); cells of a solid in the sum; a rotationally periodic sector with an axis that is not the axis of the sector, because the missing sectors then do not repeat the sum.
+
+**D5. While it runs.** A flow through the patch against `flow`, or none at all, makes the report an error that says so and names the key; the run and its other reports go on, as for every report that cannot be evaluated. The start of a run can pass through such a state, so it is not refused before.
+
+**D6.** A turned mesh (`mesh.transform`) turns neither `axis` nor `centre`. The existing warning MT101 names them, as it does for a moment.
+
+## Checks
+
+`crates/rcfd-api/tests/port_flow_reports_f1499.rs`, unless named. Mesh P is a narrow duct that opens into a wide one, 3D, with patches `inlet`, `outlet`, `walls` and cell zones `port` and `cylinder`, built by plain library calls and written to a mesh file that the case names. Mesh G is an existing file made by Gmsh in the tests of `rcfd-io` (`calculix_every_face_hex8.msh`).
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R1 | P, constant density, after 5 iterations: discharge (incompressible) and flow coefficient, at the inlet with `flow = "in"` and at the outlet, against the library fed with the flux that the test sums itself | relative `<= 1e-12` | the acceptance; [tolerances.md](../process/tolerances.md), same discrete problem by two routes | 1e-15 | 1000 | code verification |
+| R2 | P, density-based compressible solver, after 5 steps: discharge in both forms | `<= 1e-12` | as R1 | 1e-15 | 1000 | code verification |
+| R3 | P, ideal gas with the pressure-based solver, after 5 iterations: discharge in both forms, swirl | `<= 1e-12` | as R1 | 1e-15 | 1000 | code verification |
+| R4 | P, runs of R1 and R2: tumble and swirl over all cells against `rotation_ratio`, and over the zone `cylinder` against a sum written in the test | `<= 1e-12` | as R1 | 1e-15 | 1000 | code verification |
+| R5 | rigid rotation at 3 rad/s about the axis, reference speed 2: the ratio is 1.5, over all cells and over the zone; about an axis normal to it the ratio is not | `<= 1e-12`; differs by `> 0.1` | exact for the discrete sums; the negative control by its size | 1e-15; 1.5 | 1000; 15 | code verification |
+| R6 | G, read from its file: R1 for the discharge and the flow coefficient, and the swirl over its zone | `<= 1e-12` | as R1 | 1e-15 | 1000 | code verification |
+| E1 | every refusal of D4 names its path, and each case without the fault is accepted | exact | the acceptance | as stated | exact | code verification |
+| E2 | D5: flow against the key gives an error that names `port_flow.flow`; the other reports of the case have their values | exact | D5 | as stated | exact | code verification |
+| K1 | a report without the table has no `port_flow` in its data; `case_hashes_w48u`, `baseline_hashes` and the other existing tests pass unedited | exact | rule 3 | equal | exact | unchanged default output |
+| K2 | the reports change no bit of velocity, pressure and flux of the runs of R1 | equal | rule 3 | equal | exact | unchanged default output |
+| S1 | through the service that the assistant tools call: the keys are set with `settings.set`, the run is made, `reports.get` gives the numbers of R1 | equal | the acceptance | equal | exact | code verification |
+
+**Mutation**, committed: `Q` is the mass flow without the division by the density; R1 must fail. Planned beside it and left to the checks above by reading: the zone ignored (R4), the pressures exchanged (every coefficient is an error).
+
+**Decision rule.** Done, for the narrowed scope, if every row holds and the mutation is caught. A miss is reported and the item is partial.
+
+**Not covered.** No measured case: whether a computed coefficient agrees with a flow bench is not shown here. No shipped example: of the imported meshes in the repository none is like a port, and the lead ruled out one that needs a builder. The pressures are numbers that the user names, not reports of the same run. Nothing checks that the axis of a tumble is normal to the cylinder, or that the gas of the reference state is that of the run. The densities of the density-based solver's boundary flux are those of the adjacent cells, as in `mass_flow`. Mean values over a crank angle.
