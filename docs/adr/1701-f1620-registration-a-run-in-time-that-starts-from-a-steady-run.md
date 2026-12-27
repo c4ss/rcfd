@@ -71,3 +71,11 @@ Should a restart file record the fluid (viscosity, density) so that a start with
 ## Amendment 1 (2026-12-27): the brief
 
 Written before any run. The brief is now a file: [docs/adr/briefs/f1620-steady-start-in-time.md](briefs/f1620-steady-start-in-time.md). No limit is changed.
+
+## Amendment 2 (2026-12-27): how the fault is proved, and the fluid
+
+Written before any run. No limit is changed.
+
+- **The fault is proved by a second planted fault, not by a run of an earlier commit.** `steady_start_in_time_f1620.old_level.mutation.patch` takes the repair of D1 away again, which is the code before it, and expects A1 to fail. The checks of the pull request run it. The commit with the tests alone is not run by itself.
+- **The fluid is not recorded, for now.** The recommendation under "Open questions" was to record it. It would add keys to the head of every restart file, and `f1_f3_the_kinds_the_keys_and_the_sections` in `turbulent_restart_f1314.rs` holds the exact list of them for a laminar steady file (line 474) and a transient one (line 481). That is a change of an existing test, so it becomes a follow-up. The guide says that the file does not record the fluid.
+- **A3 is not part of the normal checks**: it takes about ten minutes and is ignored there. It gets a run of its own later. Until then the item is partial.

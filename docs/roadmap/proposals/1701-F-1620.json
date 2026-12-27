@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1701",
+  "item": "F-1620",
+  "base": "54ba3abd07b04154b7f6d6c8e8cc40ad5d5ee283",
+  "status": "partial",
+  "note": "ADR 1701, 2026-12-27, partial. A run in time that starts from the restart file of a steady run (--restart-from) now takes the old time level of the temperature from the file; before, its first step pulled the temperature back towards the initial field of the case. Scalars or a temperature that the file lacks are named in the report and in one warning, --continue-from names the right option, and the guide has a section on the way from a steady run into time.",
+  "gap": "The heavy check has not run: a cylinder at Re 100, started from a steady run, has to reach the known period. A restart file does not record the fluid, so a start with another one gives no message. Steady Spalart-Allmaras runs write no restart file.",
+  "follow_ups": [
+    {
+      "key": "spalart-allmaras-restart-file",
+      "title": "Steady and transient Spalart-Allmaras runs write a restart file and start from one",
+      "deps": [
+        "F-1620"
+      ],
+      "acceptance": "A steady simple or simplec run and a piso or pimple run with spalart_allmaras write a restart file with the working variable and the eddy viscosity. A stopped and continued run gives the fields of an unbroken one to the bit on one machine, steady and in time; a steady solution started in time stays put within 1e-8 over 50 steps, as A2 of ADR 1701; a file of another model or mesh is refused. One planted fault, the working variable not restored, is caught. Existing tests that change, with the approval of the maintainer: in crates/rcfd-api/tests/turbulent_restart_f1314.rs, test r1_what_is_refused_says_why, the row Spalart-Allmaras in the list of runs that write no file and the constant sa above it (lines 620 and 624). Files of the other models keep every byte."
+    },
+    {
+      "key": "restart-file-records-the-fluid",
+      "title": "A restart file records viscosity and density, and a start with another fluid says so",
+      "deps": [
+        "F-1620"
+      ],
+      "acceptance": "A new restart file holds the viscosity and the density of the case. A run that starts from it with other values starts as before, and one warning and the report give both values; equal values give no message; a file without them is read as today. A start at another viscosity is in use, so nothing is refused. Existing test that changes, with the approval of the maintainer: in crates/rcfd-api/tests/turbulent_restart_f1314.rs, test f1_f3_the_kinds_the_keys_and_the_sections, the lists of keys in lines 474 and 481. The fields of every run keep their bits. One planted fault, the comparison left out, is caught."
+    }
+  ]
+}

@@ -378,7 +378,8 @@ The second case has `solver.algorithm = "piso"` or `"pimple"` and the same mesh.
   `k_omega_wilcox`. The model has to be the same, and with a model the mesh too.
 - Scalars, species, and a temperature that the steady run did not solve for start from their initial values. The report has them in
   `missing`, and one `warning` of `kind = "restart_state_missing"` names them.
-- The viscosity, the schemes and the boundary values are those of the new case. They are not compared with those of the steady run.
+- The viscosity, the density, the schemes and the boundary values are those of the new case. The restart file does not record the fluid, so
+  a start with another one gives no message: check that both cases have the same.
 - A steady flow is not exactly at rest in time: the face velocities depend a little on the relaxation in one run and on the time step in
   the other. Leave out the first part of the run before you judge whether the flow moves.
 - Until F-1620 the first step took the old time level of the temperature from the initial field of the case, not from the file, so the
