@@ -271,3 +271,31 @@ help on one. F-1487 and F-1489 stay as they are.
 
 F-1582, F-1580 and F-1588 can start at once; F-1582 waits only for F-1473. F-1581 follows F-1580. F-1583 to F-1587 wait for F-1504, and F-1583 to F-1585 also for F-1509. F-1511, F-1589 and F-1513 come last: a pressure over time from the calculator (F-1588) serves until the 3D
 region has to change the wave that comes back.
+
+## Addendum 2, 2026-12-27: the three plans together, and two corrections
+
+34 items enter the roadmap in one step: 12 of addendum 1, 12 of [ADR 1664](1664-f1524-plan-fuel-flame-and-emissions.md) (F-1555 to F-1566) and 10 of [ADR 1665](1665-f1524-plan-shapes-flow-through-still-parts-and-solid-parts.md)
+(F-1570 to F-1579). All are not started. None is in the milestone `moving-parts`: the complaints decide their order. No proposal that waits on main was taken in with them.
+
+### Corrections to section 1 and section 2
+
+- **Heat in solid parts does not work in `rcfd solid`.** The row "Stress, heat and modes in the parts" says it does. The case file has an expansion coefficient and no temperature load (`crates/rcfd-api/src/solid_case.rs:409`), and nothing conducts
+  heat on the solid's mesh (ADR 1665, section 1). Stress and modes work. F-1575 brings the heat.
+- **A wall film exists.** The rows on spray and droplets say there is none. A film with thickness, gravity and gas shear is there (F-253, F-292); it refuses two-way coupling and heat, and nothing evaporates from it, as ADR 1664 lists under "What exists". F-1563 adds that.
+
+### Where the plans touch
+
+| Subject | Decided |
+|---|---|
+| Changing a shape | F-1572 (numbers of a Gmsh shape) and F-1573 (reshaping a mesh) are N8 of ADR 1626, on branch `builder-removal-plan`. N8 gets no entry of its own |
+| New meshes for a large motion | F-1584 makes the files before the run, F-1509 uses them. Reshaping by F-1573 changes the design, not the mesh during a run |
+| Loads from a flow result | F-1578 replaces F-1520, which is not entered |
+| Droplets when the mesh changes | F-1509 carries what is stored in cells; F-1561 finds the droplets' cells again. No overlap |
+| Wall heat | F-1585 judges the wall heat the flow computes; F-1578 averages it and hands it to the solid. F-1578 does not wait for F-1585, because its cases are laminar |
+| Friction and heat at a turbulent wall | F-1574 at constant density on tetrahedra, F-1503 with changing density, F-1585 on moving meshes |
+| Numbers | F-1506, F-1507 and F-1519 of section 2 are now F-1560, F-1561 and F-1564. The start kernel of F-1516 is in F-1515, its self-ignition part is F-1559. These four numbers stay unused |
+
+**One disagreement.** Section 2 puts F-1514 whole after F-1504. ADR 1664 puts the gas of several species (F-1555) first and lets the part of F-1514 on a fixed mesh start before F-1504. The second order is followed: that part needs no motion,
+and droplets need the same gas. The entry of F-1514 keeps its dependencies and gets a note.
+
+The step made a few words of the lists shorter or more general; no number was changed.
