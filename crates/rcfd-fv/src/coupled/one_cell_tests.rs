@@ -8,18 +8,22 @@ use rcfd_mesh::gen::box_2d;
 fn solver(ny: usize, nu: f64, tol: f64, turns: bool) -> CoupledSolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(box_2d(8, ny, 1.0, 0.2, false, false).unwrap())).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
-    if turns {
-        for side in ["xmin", "xmax", "ymin", "ymax"] {
-            let at = |f: usize| geom.mesh.face_centres()[f];
-            let values = geom
-                .mesh
-                .patch(side)
-                .unwrap()
-                .faces()
-                .map(|f| [0.1 - at(f)[1], at(f)[0], 0.0]);
-            u.set_bc(&geom, side, Box::new(FixedValue(Profile::PerFace(values.collect()))))
-                .unwrap();
-        }
+    for side in ["xmin", "xmax", "ymin", "ymax"] {
+        let faces = geom.mesh.patch(side).unwrap().faces();
+        let wall = |f: usize| {
+            let x = geom.mesh.face_centres()[f];
+            if turns {
+                [0.1 - x[1], x[0], 0.0]
+            } else {
+                [0.0; 3]
+            }
+        };
+        u.set_bc(
+            &geom,
+            side,
+            Box::new(FixedValue(Profile::PerFace(faces.map(wall).collect()))),
+        )
+        .unwrap();
     }
     let mut settings = CoupledSettings::new(nu);
     settings.convection = ConvScheme::Central;
@@ -57,7 +61,8 @@ fn runs_that_converge_have_no_bad_solves_in_a_row() {
         (2, 1000.0, true),
         (4, 1.0, true),
         (1, 1.0, true),
-        (1, 1000.0, false),
+        (1, 0.01, false),
+        (8, 1000.0, false),
         (8, 0.01, false),
     ] {
         let mut s = solver(ny, nu, 1e-3, turns);

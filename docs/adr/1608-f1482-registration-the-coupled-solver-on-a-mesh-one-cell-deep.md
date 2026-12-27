@@ -107,3 +107,13 @@ F-1482 ends with the warning, by the rule as registered. The repair is not kept 
 - C3 is part of the acceptance (one row, one side moving, `nu` 100, 3.9e-3 from its solution without a word): it reaches its solution or is reported. A wrong answer without a word is worse than a divergence.
 
 **The gap that F-1482 leaves:** C3 gives no warning. The detection acts only when more than a tenth of the flow is missing and has grown in three solves in a row; which part of that C3 does not meet was not measured.
+
+## Amendment 3 (2026-12-27, after the third run, before the checks it describes): a fault of the unit test of B1
+
+Third run 52080745282. Every row of amendment 2 that ran holds (addendum 1). Red on both systems is the unit test `runs_that_converge_have_no_bad_solves_in_a_row`: it stops while it **builds** its fourth box, with "an open boundary (velocity not prescribed) needs a fixed pressure for the coupled solver". It solved nothing there, so this is no bad streak in a converging case. The three boxes before it have a longest streak of 0.
+
+**The fault is the test's, and does not come from removing the repair.** Its boxes at rest were given no velocity on their sides, so they were never closed. The test was written for the second run, but there the failure of B4 ended the step before the unit tests began, so they ran for the first time in the third run. The C1 of the second run is that of the scratch copy, and its B1 is that of the probe of the existing tests; both stand.
+
+**Repair.** The sides of the boxes at rest get the velocity zero. One of these boxes, one row at `nu` 1000, is no run that converges: it is the box of W4, which has to be warned. It is taken out of this list, and the three boxes of W3 that stay at rest are in it: one row at `nu` 0.01, and eight rows at 1000 and 0.01. The limit stays: at most one bad solve in a row. The solver is not touched.
+
+**The run** is that of the pull request's own checks, on ubuntu-24.04 (`cargo test --workspace --lib`). If the test is red there because of a streak, B1 is missed and F-1482 is not done.
