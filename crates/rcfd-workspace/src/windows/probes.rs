@@ -46,6 +46,11 @@ fn said(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Why a point of a moving mesh has no course over time (F-1581, ADR 1667 D3).
+fn no_course(run: &str) -> String {
+    format!("the mesh of {run} moves, so another cell is at this point at every time: a course is given for a probe on a patch")
+}
+
 /// The stored values of `field` (or `speed`) of snapshot `i` in `cells`.
 pub(crate) fn cell_values(r: &mut Reader, i: usize, field: &str, cells: &[usize]) -> Result<Vec<f64>, String> {
     if field != "speed" {
@@ -101,16 +106,16 @@ fn face_of(mesh: &Mesh, patch: &str, dir: Option<V3>, near: Option<V3>) -> Optio
 }
 
 impl Workspace {
-    /// The mesh of `run` as its store has it.
-    pub(super) fn stored_mesh(&self, run: &str, r: &mut Reader) -> Result<Arc<Mesh>, String> {
-        let hash = r.mesh_hash();
+    /// The mesh of `run` at snapshot `i` as its store has it.
+    pub(super) fn stored_mesh(&self, run: &str, r: &mut Reader, i: usize) -> Result<Arc<Mesh>, String> {
+        let hash = r.mesh_hash_at(i).map_err(said)?;
         let lock = || self.live.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((h, m)) = lock().meshes.get(run) {
             if *h == hash {
                 return Ok(m.clone());
             }
         }
-        let m = Arc::new(r.mesh().map_err(said)?);
+        let m = Arc::new(r.mesh_at(i).map_err(said)?);
         keep(&mut lock().meshes, 4, run.to_string(), (hash, m.clone()));
         Ok(m)
     }
@@ -222,6 +227,31 @@ impl Workspace {
         v
     }
 
+    /// Where a probe of a run whose mesh moves stands at snapshot `i`: its point and cell (F-1581, ADR 1667 D3). On a patch it
+    /// goes with its cell; elsewhere it stays at its point, in whatever cell is there then.
+    fn stands_at(&self, run: &str, r: &mut Reader, i: usize, p: &Value) -> Result<(V3, usize), String> {
+        let m = self.stored_mesh(run, r, i)?;
+        let Some(patch) = p["patch"].as_str() else {
+            let q = point(p.get("point")).ok_or("has no point")?;
+            let c = cell_at(&m, q).ok_or_else(|| format!("the mesh of {run} has left this point at the time shown"))?;
+            return Ok((q, c));
+        };
+        let c = p["cell"].as_u64().ok_or("has no cell")? as usize;
+        if p["cells"].as_u64().is_some_and(|n| n != m.n_cells() as u64) {
+            return Err(format!(
+                "the mesh of {run} has another number of cells at the time shown than where the probe was placed"
+            ));
+        }
+        let was = point(p.get("point")).unwrap_or_default();
+        let far = |f: usize| norm(sub(m.face_centres()[f], was));
+        let faces = m.patch(patch).ok_or("names no patch of the mesh")?.faces();
+        let f = faces
+            .filter(|&f| m.owner()[f] == c)
+            .min_by(|&a, &b| far(a).total_cmp(&far(b)))
+            .ok_or("its cell is no longer at the patch")?;
+        Ok((m.face_centres()[f], c))
+    }
+
     /// What a probe says at snapshot `i` of its run: `{run, unit, snapshot, snapshots, step, time, state, value}` and with
     /// `history` (at most how many, and whether the clock follows live) its values so far; or `error`.
     pub(super) fn probe_now(
@@ -240,12 +270,21 @@ impl Workspace {
             let mut r = Reader::open(&dir).map_err(|e| format!("the fields of {id} do not read: {e}"))?;
             let n = r.snapshots().len();
             let i = i.filter(|i| *i < n).ok_or(format!("{id} has stored no snapshot"))?;
+            let moved = r.moves().then(|| self.stands_at(id, &mut r, i, p)).transpose()?;
+            let cell = moved.map_or(cell, |m| m.1);
             let unit = unit_at(&mut r, i, field)?;
             let value = cell_values(&mut r, i, field, &[cell])?[0];
             let s = r.snapshots()[i];
             let mut v = json!({"run": id, "unit": unit, "snapshot": i, "snapshots": n, "step": s.step, "time": s.time,
                 "state": self.state_of(id), "value": value});
+            if let Some((q, c)) = moved {
+                v["point"] = json!(q);
+                v["cell"] = json!(c);
+            }
             if let Some((most, live)) = history {
+                if moved.is_some() && !p["patch"].is_string() {
+                    return Err(no_course(id));
+                }
                 // of all there is, wherever the clock stands; live it ends where the clock is, also when the run has stored
                 // one more since the clock was read
                 let last = if live { i } else { n - 1 };
@@ -398,6 +437,14 @@ impl Workspace {
         };
         let id = run.as_str().unwrap_or_default();
         let i = derive::snapshot_index(&st.reader, args)?;
+        if st.reader.moves() {
+            if history {
+                return Err(err(VALIDATION, no_course(id)));
+            }
+            st.mesh = self
+                .stored_mesh(id, &mut st.reader, i)
+                .map_err(|e| err(INTERNAL, format!("run {id}: {e}")))?;
+        }
         let have = cell_field_names(&st);
         let field = match given("field").and_then(Value::as_str) {
             Some(f) if have.iter().any(|h| h == f) => f.to_string(),
@@ -479,14 +526,28 @@ impl Workspace {
         )
     }
 
-    /// Where probe `name`, asked as `p`, stands in the scene of `scene_run`: `point` and `cell`, or an issue.
+    /// The store of `run`, with the mesh of the snapshot shown when its mesh moves.
+    fn stored_as_shown(&self, run: &Value, key: &str, out: &mut Issues) -> Option<Stored> {
+        let st = self.stored_at(run, key, None, out)?;
+        match run
+            .as_str()
+            .filter(|_| st.reader.moves())
+            .and_then(|id| self.shown_now(id).0)
+        {
+            Some(i) => self.stored_at(run, key, Some(i), out),
+            None => Some(st),
+        }
+    }
+
+    /// Where probe `name`, asked as `p`, stands in the scene of `scene_run`: `point` and `cell`, and `cells`, the mesh's
+    /// number of cells, when the mesh moves; or an issue.
     fn stand(
         &self,
         scene_run: Option<&Value>,
         name: &str,
         p: &Map<String, Value>,
         out: &mut Issues,
-    ) -> Option<(V3, usize)> {
+    ) -> Option<Map<String, Value>> {
         let k = |s: &str| format!("probes.{name}.{s}");
         let before = out.len();
         let Some(run) = p.get("run").or(scene_run) else {
@@ -498,7 +559,7 @@ impl Workspace {
             );
             return None;
         };
-        let st = self.stored_at(run, &k("run"), None, out)?;
+        let st = self.stored_as_shown(run, &k("run"), out)?;
         let have = cell_field_names(&st);
         if !p
             .get("field")
@@ -571,7 +632,12 @@ impl Workspace {
             );
             None
         };
-        place.filter(|_| out.len() == before)
+        let (q, c) = place.filter(|_| out.len() == before)?;
+        let mut v = Map::from_iter([("point".to_string(), json!(q)), ("cell".to_string(), json!(c))]);
+        if st.reader.moves() {
+            v.insert("cells".into(), json!(st.mesh.n_cells()));
+        }
+        Some(v)
     }
 
     /// The probes of `file` after its scene was replaced: those without a run of their own are placed again in the scene's
@@ -589,9 +655,11 @@ impl Workspace {
             };
             let mut out = Issues::new();
             match self.stand(run.as_ref(), &n, &p, &mut out) {
-                Some((q, c)) => {
-                    probes[&n]["point"] = json!(q);
-                    probes[&n]["cell"] = json!(c);
+                Some(place) => {
+                    if let Some(p) = probes[&n].as_object_mut() {
+                        p.remove("cells");
+                        p.extend(place);
+                    }
                 }
                 None => {
                     probes.remove(&n);
@@ -618,7 +686,7 @@ impl Workspace {
             refused(&i)
         };
         let id = run.as_str().unwrap_or_default();
-        let st = self.stored_at(run, "run", None, &mut Issues::new());
+        let st = self.stored_as_shown(run, "run", &mut Issues::new());
         let point = st
             .ok_or_else(|| no(format!("{id} does not read"), None))?
             .mesh
@@ -782,11 +850,12 @@ impl Workspace {
                 answer["did"] = json!("removed");
             } else {
                 let scene_run = file["scene"].get("run").cloned();
-                let Some((q, c)) = self.stand(scene_run.as_ref(), &name, &p, &mut out) else {
+                let Some(place) = self.stand(scene_run.as_ref(), &name, &p, &mut out) else {
                     return Err(refused(&out));
                 };
-                p.insert("point".into(), json!(q));
-                p.insert("cell".into(), json!(c));
+                let c = place["cell"].as_u64().unwrap_or(0) as usize;
+                p.remove("cells");
+                p.extend(place);
                 let run = p.get("run").cloned().or(scene_run).unwrap_or(Value::Null);
                 if is(&p, "monitor") {
                     let field = p["field"].as_str().unwrap_or_default();

@@ -128,7 +128,7 @@ export function parseDataRequest(raw: unknown): ParsedData {
     if (!isTag(raw['tag'])) return bad('cancel: tag must be a string of at most 64 characters or a non-negative integer');
     return { ok: true, request: { op: 'cancel', id, tag: raw['tag'] } };
   }
-  if (op !== 'open' && op !== 'field' && op !== 'surface' && op !== 'surfaceField' && op !== 'patchSurface' && op !== 'difference' && op !== 'derive') return bad(`unknown op '${String(op).slice(0, 40)}'`);
+  if (op !== 'open' && op !== 'field' && op !== 'surface' && op !== 'surfaceField' && op !== 'patchSurface' && op !== 'patchSurfaceAt' && op !== 'difference' && op !== 'derive') return bad(`unknown op '${String(op).slice(0, 40)}'`);
   const required =
     op === 'field' || op === 'surfaceField'
       ? ['op', 'id', 'store', 'snapshot', 'field']
@@ -136,7 +136,9 @@ export function parseDataRequest(raw: unknown): ParsedData {
         ? ['op', 'id', 'store', 'snapshot', 'other', 'otherSnapshot', 'field']
         : op === 'derive'
           ? ['op', 'id', 'store', 'snapshot', 'args']
-          : ['op', 'id', 'store'];
+          : op === 'patchSurfaceAt'
+            ? ['op', 'id', 'store', 'snapshot']
+            : ['op', 'id', 'store'];
   const k = exactKeys(raw, required, ['tag', 'timeoutMs']);
   if (k) return bad(`${op}: ${k}`);
   const sp = storeProblem(raw['store']);
@@ -170,6 +172,12 @@ export function parseDataRequest(raw: unknown): ParsedData {
     const a = parseDeriveArgs(raw['args']);
     if (typeof a === 'string') return bad(`derive: ${a}`);
     return { ok: true, request: { op, store, snapshot, args: a, ...common } };
+  }
+  if (op === 'patchSurfaceAt') {
+    // F-1581: the surface of one snapshot of a run whose mesh moves
+    const snapshot = raw['snapshot'];
+    if (!isId(snapshot)) return bad('patchSurfaceAt: snapshot must be a non-negative integer');
+    return { ok: true, request: { op, store, snapshot, ...common } };
   }
   if (op === 'field' || op === 'surfaceField') {
     // F-819b: surfaceField has the arguments of field (the values come gathered on the store's surface)

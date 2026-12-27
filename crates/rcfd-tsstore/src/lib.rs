@@ -1194,6 +1194,14 @@ impl Reader {
         self.first_mesh()
     }
 
+    /// Content hash of the mesh at snapshot `i`, as the writer recorded it.
+    pub fn mesh_hash_at(&mut self, i: usize) -> Result<u64> {
+        match self.dir(i)?.mesh {
+            None => Ok(self.mesh.hash),
+            Some(g) => u64::from_str_radix(&g.hash, 16).or_else(|_| bad(format!("the mesh hash of snapshot {i}"))),
+        }
+    }
+
     /// The mesh at snapshot `i`, bit for bit as the run had it; in a store of a mesh at rest, [`Reader::mesh`].
     pub fn mesh_at(&mut self, i: usize) -> Result<Mesh> {
         let Some(g) = self.dir(i)?.mesh else {

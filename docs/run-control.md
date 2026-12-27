@@ -463,8 +463,9 @@ steps (unlike `output.write_time_interval`).
   of every saved time, bit for bit. The connectivity is written again only when it changes. A mesh that is stretched or moved as a
   whole costs 24 bytes a point and snapshot; a sliding one, whose cells at the interface are joined anew, up to half of a whole
   mesh a snapshot (at most about 100 bytes a cell). Read it with `Reader::mesh_at(i)`; `Reader::mesh` refuses such a store, and
-  so do versions of rcfd before this one. Stores of runs at rest are unchanged. The windows and pictures do not show a moving
-  store yet (F-1581). The case check still refuses the store keys with `dynamic_mesh.enabled`.
+  so do versions of rcfd before this one. Stores of runs at rest are unchanged. Windows, pictures, cuts, probes and
+  `sample_field` read the mesh of the time shown (F-1581, ADR 1667); a value between two saved times is refused.
+  The case check still refuses the store keys with `dynamic_mesh.enabled`.
 - Reader: the Rust reader is `rcfd_tsstore::Reader` (by step or time, nearest, floor or linear in time, one field or a cell
   subset).
 - Units: recorded for velocity (`m/s`) and `T` (`K`); other fields carry `unknown` in the store. What the engine knows of them

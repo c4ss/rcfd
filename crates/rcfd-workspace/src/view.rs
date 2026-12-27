@@ -767,7 +767,7 @@ impl Workspace {
             .and_then(Value::as_u64)
             .map_or(n.saturating_sub(1), |s| s as usize);
         let field = o.get("field").and_then(Value::as_str).unwrap_or_default().to_string();
-        let (Ok(fields), Ok(mesh)) = (r.fields(i), r.mesh()) else {
+        let (Ok(fields), Ok(mesh)) = (r.fields(i), r.mesh_at(i)) else {
             return;
         };
         let n_cells = mesh.n_cells();
@@ -2480,7 +2480,7 @@ impl Workspace {
                     .iter()
                     .map(|&v| v as f32)
                     .collect();
-                let mesh = r.mesh().map_err(|x| tserr(&x))?;
+                let mesh = r.mesh_at(snap).map_err(|x| tserr(&x))?;
                 let surf = rcfd_post::picture::store_surface(&mesh).map_err(|x| err(INTERNAL, x.to_string()))?;
                 let at = |c: u32| values.get(c as usize).copied().unwrap_or(f32::NAN);
                 let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);

@@ -258,11 +258,11 @@ pub fn derive(r: &mut Reader, i: usize, args: &Value) -> Result<Derived, RpcErro
             "kind '{kind}' is not one of iso, streamlines, slice, cut_surface"
         )));
     }
-    let mesh = r.mesh().map_err(Store::ts)?;
+    let mesh = r.mesh_at(i).map_err(Store::ts)?;
     let n_cells = mesh.n_cells();
     let snap = &r.snapshots()[i];
     let snapshot = json!({"index": i, "step": snap.step, "time": snap.time});
-    let mesh_hash = format!("{:016x}", r.mesh_hash());
+    let mesh_hash = format!("{:016x}", r.mesh_hash_at(i).map_err(Store::ts)?);
     let mut st = Store { r, i, n_cells };
     let (b, mut summary) = match kind {
         "iso" => iso(&mesh, &mut st, args)?,
