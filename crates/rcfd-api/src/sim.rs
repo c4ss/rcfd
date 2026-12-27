@@ -2138,6 +2138,13 @@ impl Simulation {
         let conv = solver_conv_scheme(case);
         let coupled_alg = alg == "coupled";
         let steady_alg = matches!(alg.as_str(), "simple" | "simplec");
+        let speed_scale = get_s(case, "solver.residual_norm") == "speed"; // ADR 1615
+        if speed_scale && (!coupled_alg || compressible || vdens || vof_on) {
+            return Err(diag(
+                "solver.residual_norm",
+                "\"speed\" acts on the incompressible constant-density solver with solver.algorithm = \"coupled\"; this case does not run it",
+            ));
+        }
         cancel::point();
         let n_cells = geom.n_cells();
         let p_ref_cell = get_i(case, "solver.p_ref_cell").max(0) as usize;
@@ -2246,6 +2253,7 @@ impl Simulation {
                 }
                 e => diag("solver.algorithm", e.to_string()),
             })?;
+            solver.speed_scale = speed_scale;
             let bf = get_v(case, "physics.body_force", [0.0; 3]);
             if vec3::norm(bf) > 0.0 {
                 let b = BodyForce::uniform(&geom, bf);

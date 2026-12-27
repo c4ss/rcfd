@@ -1630,6 +1630,10 @@ with one difference: an imbalance below 1e-12 of the terms that balance (pressur
 force is not called converged too early, unless the force that drives it is itself less than about 1e-9 of the other one (at 1e-10 the velocity was 3 % off); then put the large force into the pressure instead. A layer heated from below that does not move satisfies the equations; no residual
 norm tells that it is unstable. The norm changes the reported residuals and the end of the run, not the flow.
 
+**When a closed box of one row of cells never converges with `algorithm = "coupled"`: `solver.residual_norm = "speed"` (F-1487, ADR 1615).** `res_p` of this solver is the missing mass over the flux through the faces. In a box one cell deep whose
+walls let nothing through there is no flux, so `res_p` stays near 0.1 to 1 however well the case is solved. With `speed` the divisor is at least 1e-4 of what the largest speed would carry through all faces. Where the flux is larger than that, nothing
+changes. The value is an error with any other algorithm. It does not help a fluid at rest, nor a run that `res_u` keeps open.
+
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
 
 Without a boundary value (`fixed`; for the temperature also `convection`), a zone source of `kind = "fixed_value"` or a positive `linear_coefficient`, the
@@ -2484,7 +2488,7 @@ Not delivered:
 
 Convergence controls (ADR 0023):
 
-* `solver.residual_norm` = `auto` (default: `balance` where `simplec_wall_compensation` acts, else `reference`) | `reference` | `backward` | `scaled` | `balance` selects the normalisation of the monitored
+* `solver.residual_norm` = `auto` (default: `balance` where `simplec_wall_compensation` acts, else `reference`) | `reference` | `backward` | `scaled` | `balance` | `speed` (only `coupled`) selects the normalisation of the monitored
   residuals. `scaled` divides by sum(|A||x| + |b|) (momentum) and by the larger of the pressure-equation scale and half the
   sum of the flux magnitudes (pressure), which stays meaningful for uniform or exactly zero components and does not amplify
   round-off. Use it when `reference` stalls on a converged field: at 1e-12, or far higher where one velocity component is

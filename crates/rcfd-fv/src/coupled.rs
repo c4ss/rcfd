@@ -102,6 +102,10 @@ pub const BAD_SHARE: f64 = 0.1;
 /// A continuity residual below this share of the terms of its row is rounding, not an unsolved equation (ADR 1608, amendment 1).
 const ROUNDING_SHARE: f64 = 1e-8;
 
+/// With [`CoupledSolver::speed_scale`], the least flux `res_p` is divided by, as a share of the largest speed times half the
+/// area of all faces (ADR 1615).
+pub const FLUX_SHARE: f64 = 1e-4;
+
 /// Watches for linear solves that leave the mass balance unsolved (F-1482, ADR 1608 D1).
 #[derive(Default)]
 struct MassWatch {
@@ -513,6 +517,9 @@ pub struct CoupledSolver {
     /// equation where its diffusion operator has no gradient and so leaves the term out at faces with a fixed velocity
     /// ([`wall_offset`](crate::wall_offset)). Default off.
     pub wall_cell_offset: bool,
+    /// `res_p` is divided by at least [`FLUX_SHARE`] of what the largest speed would carry through the faces (F-1487,
+    /// ADR 1615): in a closed box of one row of cells no face has a flux, and the flux alone is no scale. Default off.
+    pub speed_scale: bool,
     /// With `segregated` set (F-1192, ADR 1528 D2): the preconditioner of the coupled linear solve is kept from an
     /// earlier outer iteration until a GMRES solve needs more than this factor times the iterations of the first solve
     /// after its build, or does not converge; `None` builds it every outer iteration, as ADR 1097 did. Default `Some(2.0)`.
@@ -765,6 +772,7 @@ impl CoupledSolver {
             body_force: None,
             conv_flux_offset: None,
             segregated: None,
+            speed_scale: false,
             preconditioner_growth: Some(2.0),
             acceleration_depth: 4,
             compact_schur: true,
@@ -1095,7 +1103,18 @@ impl CoupledSolver {
         blocks.apply(&x, &mut r0);
         let res_p = {
             let num: f64 = (0..n).map(|c| (rhs[nk * n + c] - r0[nk * n + c]).abs()).sum();
-            let den: f64 = 0.5 * self.phi.iter().map(|v| v.abs()).sum::<f64>();
+            let mut den: f64 = 0.5 * self.phi.iter().map(|v| v.abs()).sum::<f64>();
+            if self.speed_scale && den > 0.0 {
+                let speeds = self.u.values.iter().chain(&ub).map(|v| vec3::norm(*v));
+                let area: f64 = (0..mesh.n_faces())
+                    .filter(|&f| !g.empty[f])
+                    .map(|f| vec3::norm(sf[f]))
+                    .sum();
+                let least = FLUX_SHARE * speeds.fold(0.0, f64::max) * 0.5 * area;
+                if den < least && least.is_finite() {
+                    den = least;
+                }
+            }
             num / (den + 1e-300)
         };
         // ADR 1528 D2: with `segregated` set, keep the preconditioner while a solve needs at most `growth` times the
