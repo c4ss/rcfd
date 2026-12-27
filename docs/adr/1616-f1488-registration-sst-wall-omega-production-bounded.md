@@ -98,3 +98,11 @@ Another default; the second way in itself (the old levels of `bdf2`), which woul
 ## Open questions for the maintainer
 
 None before the runs. After them: whether `"bounded"` becomes the default.
+
+## Amendment 1 (2026-12-27, before any run of a check)
+
+**K5, the list from the code.** `k_omega_sst` runs with `simple`, `simplec`, `pimple` (`turb::check`), `piso` and `pimple` on a sliding mesh (`sliding_turb::piso_allowed`), and `piso` and `pimple` on a dynamic mesh that is rigid or smoothing (`dynmesh::takes_sst`). A rotating frame is a source of any of them. The model is built in `TurbState::new` for all of them, and once more by `reconfigure_turbulence`, which changes the model of a run in progress. Added to K5: a dynamic mesh with `piso`, and `reconfigure_turbulence`.
+
+**Refused with any turbulence model already**: VOF, variable density, conjugate heat, compressible (Euler). The key is refused there with the model.
+
+**The start of K5 and K6.** In a cell that starts with an eddy viscosity larger than that of the law the bound does nothing. These cases therefore start with k = 1e-6 and omega = 200, on a mesh whose wall cells lie near `y+` 3 to 4. By hand the term of today is then `0.9 gamma 200^2 = 3.6e4 gamma` and the bound about `600 gamma`. No limit is moved.

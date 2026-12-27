@@ -642,6 +642,14 @@ impl TurbulenceModel for SstModel {
         if name == "periodic_scheme" {
             return self.m.set_periodic_scheme(value);
         }
+        if name == "wall_omega_production" {
+            self.m.bounded_wall_production = match value {
+                "limited" => false,
+                "bounded" => true,
+                other => return Err(format!("wall_omega_production = '{other}': use limited or bounded")),
+            };
+            return Ok(());
+        }
         if name != "periodic_diffusivity" {
             return Err(format!("the model '{}' has no option '{name}'", self.key()));
         }
