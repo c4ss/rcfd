@@ -94,3 +94,51 @@ UV has no gap of its own, because its search calls `equilibrium_tp`. C11 was run
 C7, C8 and C11 stand in `tests/f1591_hp_uv_equilibrium.rs`, C9 in `equil.rs`, C10 in `mixfrac.rs`. **Second planted fault,** a patch beside the new test file: the fallback taken out of HP. C7 must fail.
 
 **Decision rule:** done when C1 to C11 are met and both planted faults are caught; otherwise partial.
+
+## Addendum 1 (2026-12-27): first hosted unit tests, C3 missed
+
+Run 52152443152, ubuntu-24.04, on the merge into batch 41.
+
+| Id | Limit | Measured | Result |
+| --- | --- | --- | --- |
+| **C3** | 1e-8 | **1.90e42** | **MISSED** |
+| C4 | equal bits; at least 1 | equal bits; the fixed start fails in 133 of 364 states | met |
+| C9 | equal bits; at least 1 | passed; its count is not in the log | met |
+| C10 | equal bits; at least 1 | passed; its count is not in the log | met |
+
+C1, C2, C5, C7, C8, C11 and the planted faults had not reported yet.
+
+**The cause: exactly the oxygen of complete combustion, in cold gas.** A scratch copy of the solver outside the repository was run over the same states, on Windows. This is a diagnosis, not a run of a check.
+
+| Air ratio | Largest relative difference | Where | Largest `abs(a - b) / total` |
+| --- | --- | --- | --- |
+| the 12 others | 1.2e-10 (at 0.999); elsewhere at most 1.0e-11 | O2, down to a share of 7e-83 | 4e-14 |
+| 1 | 5.7e41 | O2, 300 K, 500 bar: 2.8e-14 against 4.9e-56 | 1.5e-11 |
+
+- *It is not the size of an amount.* A share of 7e-83 agrees to 1e-11. The last step before the stop is always a full one, and it sets each trace amount to the value that belongs to the element potentials. The potentials are the question.
+- At air ratio 1 the cold gas is CO2, H2O and N2 and nothing else that counts. These three fix three combinations of the four element potentials. The fourth, how rich or lean the gas is, hangs on the surplus of oxygen, which is zero up to rounding. By hand for the toy at 300 K: `x(O2) x(H2)^2 = 1e-80 x(H2O)^2` at 1 atm. A surplus `d` of oxygen gives an O2 share of about `d`, a lack of `d` gives about `1e-80 / d^2`; the ratio is `1e80 d^3`, at 500 bar about `1e82.6 d^3`. For `d` = 3e-14 that is 1e42, the measured size.
+- *No species that matters is off.* The largest share that differs by more than 1e-8 of itself is 1.5e-11. The two states agree in CO2, H2O and N2.
+- The stopping rule bounds the last step (1e-13 of the total), not the balance of the elements. On the way by cooling the elements were missed by up to 3e-11 of the total at air ratio 1; at the other ratios by at most 3e-14.
+- At 1 bar both ways agree again from 600 K up (to 2 %) and from 700 K up (to two digits). At air ratios 0.99999 and 1.000001 they agree from 300 K.
+
+**Two sentences above are too strong.** C2 says that elements and mass action fix the state; D2 says that both ways solve the same equations to the same stop. The minimum is unique, but at air ratio 1 its trace amounts are so sensitive to the element totals that rounding decides them.
+
+**What a user sees.** `rcfd reactor` prints the twelve largest mole fractions, and tables hold all of them. For cold gas at exactly air ratio 1 the printed O2, CO, H2, OH and NO are then only known to be small, below about 1e-10. The solver did the same before this item. In rich or lean exhaust gas at 300 to 600 K, OH and NO are resolved. (NO at equilibrium is not the NO an engine emits, which is set by reaction rates.)
+
+**Decision:** a registered limit is missed, so by the registered rule F-1591 is **partial**.
+
+> F-1611, todo, after F-1591: trace amounts of a cold equilibrium at exactly the oxygen of complete combustion. Below about 600 K the solver cannot tell a surplus of oxygen from a lack of it, and O2, CO, H2, OH and NO come out as values that depend on the start, all below about 1e-10 of the mixture. Either they are resolved, with the surplus kept as an unknown of its own, or the result says which amounts are not resolved. Acceptance: C3 of ADR 1674 at its limit 1e-8 for every amount that the result calls resolved, over all 364 states; the balance of the elements is part of the stop; what changes in found states is shown to the maintainer before it becomes the default.
+
+## Amendment 2 (2026-12-27, before its code): what the solver promises
+
+C3 stays as it is and becomes the ignored test `c3_every_amount_against_cooling_known_miss`. The new rows are written **after** its result and after the diagnosis above, so they are expected to pass. Their limits come from the places named, not from those numbers.
+
+| Id | Check, two ways as in C3 | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| C3b | all 364 states, every amount: `abs(a - b) / total` | 1e-8 | tolerance table, two routes. The stopping rule gives no tighter one: it bounds the last step, not the balance | 1.5e-11 | 700 | code verification |
+| C3c | the smallest share from which every amount agrees to 1e-8 of itself; the test prints the largest share that does not | at most 1e-5 | the step at the stop over the relative limit, `1e-13 / 1e-8` | 1.5e-11 | 7e5 | code verification |
+| C3d | the 12 air ratios other than 1, every amount, `abs(a / b - 1)` | 1e-8 | that of C3 | 1.2e-10 | 85 | code verification |
+
+C4 becomes a test of its own, unchanged. The solver is not touched. `docs/reactor-and-acoustics.md` says which amounts are not resolved.
+
+**The planted faults,** by reading: both patches name integration tests that do not change. The new unit tests call `equilibrium_tp(..).unwrap()` in states where the fixed start fails, so they fail too without the fallback.
