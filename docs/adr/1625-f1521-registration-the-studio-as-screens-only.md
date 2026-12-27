@@ -129,3 +129,24 @@ Written by Claude Opus 5.6 (`claude-opus-5-6`) before its code and before any ru
 | S5 | existing tests | none edited beyond the approved six |
 
 Planted fault: the rule that does not read `--pages` (S1). In a test the message goes to the error output, as no dialog is shown there; how the dialog looks is not checked.
+
+## Addendum 3 (2026-12-27): a small window where there is nothing to show, registered before its code
+
+The lead's order for F-1546. It replaces two points of addendum 2, of which nothing has been merged: the home at a start without a folder (E1) and the message of the system before a silent end (E2).
+
+**G1, without a project.** `rcfd-studio` alone shows one small window: what this program is, and that Claude opens its windows when it is asked in a project folder. It has no link, no button and no way to the pages, and no engine or service is started. Closing it ends the program. `rcfd-studio --pages` is the home, as it was.
+
+**G2, in a project without an open window.** The same small window, with the name of the project. Whether one is open is asked of the engine (`rcfd project window-list`), since the view of the project says nothing before its first reading. The Studio counts as open meanwhile, so a window that Claude opens comes here and the small one goes. When the person closes the small one, the program looks once more for open windows, as before every end (D3), and ends. Once a window has been shown the small one does not come back: after the last close the 10 s of D3 hold.
+
+**G3, what stays.** The start by a tool (`--screens`) shows no small window and ends silently (D2, K2). A folder that is no project is said in the message of a failed start (E3). `--pages` gives the pages, unchanged.
+
+**G4, scripts.** Those under `apps/studio-web/scripts` that need the home start with `--pages`: the measurements, the gallery, the field view and the check of an installed Studio.
+
+| Check | What | Limit |
+|---|---|---|
+| S3 (e2e), new text | started with the folder alone, on a project without an open window: the small window alone, with the project's name; `open_window` brings the window into the same process and the small one is gone | all |
+| S6 (e2e) | started without a folder: the small window alone, no home, no link and no button; its close ends the program with code 0 | all |
+| S7 (unit) | the rule of G2: shown once, only with nothing open; not after a window was shown; gone when one opens; its close by hand ends at once; never for `--screens` | all |
+| S8 (unit) | which start shows it, for each combination of folder, `--pages` and `--screens` | all |
+
+S1, S2, S4 and S5 stay. Planted fault: the small window that stays when a window opens (S7).
