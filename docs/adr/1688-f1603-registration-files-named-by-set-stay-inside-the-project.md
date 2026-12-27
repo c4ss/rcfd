@@ -122,3 +122,45 @@ None.
 - A recipe is opened (inside the project) to read its `source.path`; nothing outside is opened.
 - A map with one point that names an outside file is refused as a whole, before any point runs. Until now such a point ran.
 - An older run whose record holds an outside file in `set` is no longer rerun; the refusal names the key.
+
+## Amendment 2 (2026-12-27, before its code and before any test ran)
+
+**The hole, found by the review of pull request 1536.** The rule judged only the settings after all entries, and it reads an entry more widely
+than the reader that hashes the mesh (`mesh::case_mesh`), which obeyed only the keys `mesh.source` and `mesh.file` written exactly so. With
+
+    ["mesh.source=file", "mesh.file=../../out/m.msh", "mesh..file=../meshes/m.msh"]
+
+the rule saw the inside file, and the store opened and hashed the outside one and wrote its path and hash into `run.json`. A later
+`mesh={"source":"generator"}` and a key with quotes or white space hid it in the same way. The solver refuses some of these entries, but only
+afterwards.
+
+**D6. Every state counts.** The rule is asked after each entry, in the call and in the stages of a chain. An outside file that a later entry
+replaces is refused too. A file is reported once at its key.
+
+**D7. One reading.** The mesh path and hash of a run come from the same reading of the entries as the rule (`files::apply`), so the two cannot
+differ again. For entries that the solver accepts the mesh of a record is what it was, except after `mesh={...}`, which the record ignored
+and the solver obeyed.
+
+**The other direction: what a reader obeys and the rule did not see.** The readers are `case_mesh` (the store and the estimate of the cost),
+`chain::apply_set` (the solver, the plans, the dry run) and `Case::set` of the design tools. This was looked at by reading the code.
+
+| Looked at | Found |
+|---|---|
+| an index into a list, `chain.stages.a.set.0=...` and `chain.sequence.0=...` | **a second hole**: the solver changes the element; the rule replaced the list by a table and then saw no stage. The rule now takes an index as the solver does |
+| the format of the case text | **a third one**, for a case submitted by hand: the solver takes a text that starts with `{` as JSON and any other as TOML; the rule went by the file's ending, so a case it could not read counted as empty and `mesh.source=file` over an outside name of its own passed. It now tries the other format too |
+| a recipe named with a trailing `/.` | **a fourth one**: the hash went by the last name of the path, the rule by the end of the text. Both now ask one function |
+| duplicate keys in the JSON of a value | none: one parser, the last one counts for both. In TOML they are an error for both |
+| keys in other letter case | none: every reader compares exactly; the solver refuses `Mesh.file` as unknown |
+| a table name with a dot | none: the solver refuses the name, in a path, in a value and in the case file; the rule compares such a name as a whole |
+| a whole table as a value | none: absent keys are the defaults for both, `mesh.source` is then not `file` |
+| the design tools | none: they compare the settings trees themselves, before and after, and read files only of the last one |
+
+New rows, registered now:
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| S8 | a | in `start_run`: an outside `mesh.file` hidden by a later `mesh..file`, by a later `mesh={...}`, by a later key with quotes, by one with white space and by a plain later entry; a stage's entry changed by its index; an outside file of a stage replaced by the next entry | all refused at the key, each file once, no file changed | D6 | all | none | CV |
+| S9 | b | the same five ways in the store; a TOML text in a `.json` case and a JSON text in a `.toml` case that name an outside mesh, with `mesh.source=file` | all refused, no `runs/` | D6 | all | none | CV |
+| S10 | b | `case_mesh` after each of the five entries | the state of the rule | D7 | equal | none | CV |
+| S11 | b | a recipe of an outside mesh named with a trailing `/.` | refused | D7 | refused | none | CV |
+| M2 | all | planted fault: only the last state is judged; S8 fails | fails | the review | fails | none | CV |
