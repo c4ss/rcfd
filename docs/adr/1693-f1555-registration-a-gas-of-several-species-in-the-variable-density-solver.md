@@ -202,3 +202,4 @@ The diffusive enthalpy flux `sum h_k J_k` is formed in one function, `mixture_fl
 - `mesh.overset` beside species is refused at its key, with a row in G12.
 - `fluid.gas_constant` and `fluid.gamma` are refused only when they differ from their defaults. A case holds its settings with the defaults filled in and is saved with them, so a key at its default cannot be told from one that was not written. `docs/case-schema.md` says so.
 - **Open point:** the key `fluid.thermo` in the table `FILE_KEYS` (F-1603, pull request 1536). Whichever of the two lands second adds it, with a test row for an outside path at that key.
+- **Open point:** F-1511 (branch `wave-outlet`, ADR 1676) adds `boundaries.<name>.pressure = "wave"`. The refusal of open boundaries beside species knows only `fixed` and `freestream`, and the check of a closed domain might not see such an outlet while the gas is at rest. Whichever of the two lands second adds `wave` to that refusal, with a test row.
