@@ -1,6 +1,6 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fieldstore_moving_f1580 p1_
 diff --git a/crates/rcfd-tsstore/src/lib.rs b/crates/rcfd-tsstore/src/lib.rs
-index 04c9a2e66..e2b4efdbc 100644
+index 972d578e1..26ae29a6e 100644
 --- a/crates/rcfd-tsstore/src/lib.rs
 +++ b/crates/rcfd-tsstore/src/lib.rs
 @@ -897,6 +897,9 @@ impl SnapshotWriter<'_> {
@@ -10,6 +10,6 @@ index 04c9a2e66..e2b4efdbc 100644
 +        let _ = mesh;
 +        let first = Reader::open(&self.w.dir)?.first_mesh()?;
 +        let mesh = &first;
-         let now = joins(mesh);
+         let now = connectivity(mesh);
          let (at, points) = match self.w.joins {
              Some((j, at)) if j == now => {

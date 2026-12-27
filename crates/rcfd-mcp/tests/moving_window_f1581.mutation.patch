@@ -1,7 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test moving_window_f1581 w1_w2_the_wall_and_the_cut_stand_where_the_formula_says
+diff --git a/crates/rcfd-tsstore/src/lib.rs b/crates/rcfd-tsstore/src/lib.rs
+index 972d578e1..a31edd3a3 100644
 --- a/crates/rcfd-tsstore/src/lib.rs
 +++ b/crates/rcfd-tsstore/src/lib.rs
-@@ -1204,7 +1204,7 @@
+@@ -1207,7 +1207,7 @@ impl Reader {
  
      /// The mesh at snapshot `i`, bit for bit as the run had it; in a store of a mesh at rest, [`Reader::mesh`].
      pub fn mesh_at(&mut self, i: usize) -> Result<Mesh> {
@@ -9,4 +11,4 @@
 +        let Some(g) = self.dir(i.min(0))?.mesh else {
              return self.mesh();
          };
-         let mut mesh = if g.at == HEADER_LEN {
+         let mut mesh = self.frame_mesh(g.at)?;
