@@ -69,3 +69,24 @@ Rows A1 to A3 compare with another program and its data, not with a measurement,
 ## Not covered
 
 Rates of reaction: no formation of NO or CO, only their equilibrium, which is not an emission. Soot. Dissociation in the unburnt zone. A measured engine.
+
+## Addendum 1 (2026-12-27): as built, before its first run
+
+No check has run. `cargo clippy` with warnings as errors and `cargo fmt` pass for the crate.
+
+- **Built as designed,** D1 to D5, in the module `dissociation`; `ClosedCycle::run_with` takes the table, `run` is as before. `ClosedCycle::burnt` is not used when a table is given.
+- **The term of D4** stands in the code as an addition to the volume in the denominator, not as a term of its own. The two are the same; written this way the committed mutation patch of ADR 1630 still applies unchanged.
+- **Added to the table:** a test without a row, `the_state_comes_back_from_enthalpy_and_from_energy`, for the Newton iteration of D4 beside another gas.
+- **The change to a frozen gas before the exhaust valve opens** (D6) is not built here; F-1531 makes it.
+- **The cases stay inside the table.** The script of the estimates puts the burnt zone of B4 and of the frozen gas of V2 between 1780 and 2480 K, at up to 68 bar.
+- Reference values: `docs/reference-data.d/1642-F-1537.part` ([the file](../reference-data.d/1642-F-1537.part)).
+
+### For the lead: roadmap entries
+
+Status until the checks have run: partial.
+
+> ADR 1642, 2026-12-27, partial: the burnt zone of the closed engine cylinder can be a gas in chemical equilibrium (rcfd_engine, ClosedCycle::run_with): 12 species with the NASA coefficients of 2002, solved by rcfd_reactor and tabulated over temperature and pressure before the run. The frozen gas stays the default. The limits, some of them against NASA RP-1311 Example 3, are registered; the checks have not run yet.
+
+Gap:
+
+> The registered checks have not run yet. Equilibrium at every angle and no rates of reaction, so it gives no NO or CO emission. The change to a frozen gas before the exhaust valve opens comes with F-1531. Nothing is compared with a measured engine.

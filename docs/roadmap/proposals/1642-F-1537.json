@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1642",
+  "item": "F-1537",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1642, 2026-12-27, partial: the burnt zone of the closed engine cylinder can be a gas in chemical equilibrium (rcfd_engine, ClosedCycle::run_with): 12 species with the NASA coefficients of 2002, solved by rcfd_reactor and tabulated over temperature and pressure before the run. The frozen gas stays the default. The limits, some of them against NASA RP-1311 Example 3, are registered; the checks have not run yet.",
+  "gap": "The registered checks have not run yet. Equilibrium at every angle and no rates of reaction, so it gives no NO or CO emission. The change to a frozen gas before the exhaust valve opens comes with F-1531. Nothing is compared with a measured engine."
+}

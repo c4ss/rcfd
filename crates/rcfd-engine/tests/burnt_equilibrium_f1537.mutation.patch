@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-engine --target-dir target/mutation --test burnt_equilibrium_f1537 b5_the_first_law_holds_with_dissociation
+diff --git a/crates/rcfd-engine/src/cycle.rs b/crates/rcfd-engine/src/cycle.rs
+index e01716f96..a19d8b6d5 100644
+--- a/crates/rcfd-engine/src/cycle.rs
++++ b/crates/rcfd-engine/src/cycle.rs
+@@ -283,8 +283,6 @@ impl ClosedCycle {
+         let (vu, vb) = (y[0] * ru * tu / p, y[1] * rb * tb / p);
+         let (ku, kb) = (ru / self.unburnt.cp(tu), (rb + tb * burnt.r_t) / burnt.cp);
+         let (hu, hb) = (self.unburnt.enthalpy(tu), burnt.h);
+-        // the composition of the burnt zone follows the pressure, which acts as so much more volume; nothing for a frozen gas
+-        let volume = volume + y[1] * (kb * burnt.h_p - tb * burnt.r_p);
+         let dv = self.cylinder.volume_rate(angle);
+         let dm = match &self.burn {
+             Some(burn) if burning => y[0] * burn.rate(angle),

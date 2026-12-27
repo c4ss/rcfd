@@ -1,0 +1,8 @@
+
+## F-1537 burnt gas in chemical equilibrium (ADR 1642, `crates/rcfd-engine/tests/burnt_equilibrium_f1537.rs`)
+
+| Value | Source | Status |
+|---|---|---|
+| Nine coefficients from 200 to 1000 K and from 1000 to 6000 K, and heats of formation, of Ar, CO, CO2, H, H2, H2O, N, NO, N2, O, OH, O2 | B. J. McBride, M. J. Zehe and S. Gordon, NASA/TP-2002-211556, pp. 55, 84, 85, 126, 130, 131, 152, 155, 156, 164, 165, 166, ntrs.nasa.gov/citations/20020085330 | read; taken from the text of the PDF by a script; each enthalpy at 298.15 K gives the printed heat of formation |
+| Composition, molar mass, heat capacity, isentropic exponent and enthalpy of the burnt gas of Example 3 (17 kg air per kg of 0.4 toluene and 0.6 octane) at 100, 10 and 1 bar and 2419.334, 2391.604, 2340.157 K | B. J. McBride and S. Gordon, NASA RP-1311, part II (1996), pp. 121 to 124, ntrs.nasa.gov/citations/19960044559 | read from the page images; calculated values of another program with older data, not measurements |
+| Heat of formation of OH in the 1996 data, about 2 kJ/mol above that of 2002 | - | inferred from the difference in the share of OH; not read |
