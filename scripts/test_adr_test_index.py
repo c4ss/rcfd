@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adr_test_index as ati  # noqa: E402
+import run_root  # noqa: E402
 
 FILES = {
     "crates/rcfd-a/src/lib.rs": """
@@ -121,7 +122,7 @@ class Index(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.root, ignore_errors=True)
+        run_root.remove_tree(cls.root)
 
     def test_enumeration_names_and_ignored(self):
         want = {

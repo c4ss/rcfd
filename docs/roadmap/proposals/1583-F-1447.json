@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1583",
+  "item": "F-1447",
+  "base": "0dff82a3f231a58db749c85b5c62877a7fc27a73",
+  "status": "done",
+  "note": "ADR 1583, 2026-12-26, solver.wall_loads.cell_offset = \"corrected\" (library: Simulation::set_wall_cell_offset) takes the change of the velocity along the wall out of the one-sided wall gradient where the centre of a wall cell lies aside of the face normal: in the force and moment reports, the loads of solved motions and bodies, [cosim], wall_shear and wall_y_plus, and in the momentum equation where it has no gradient (no corrector with upwind or central; coupled). A linear velocity has the exact traction to 1e-14; R2 of ADR 1575 on the smoothed mesh gives 0.36 % (1.3 % without). On the axial_fan_sector passage torque changes by 0.33 % and axial force by 0.37 %. It does not replace a non-orthogonal corrector; the speed that wall functions read is left as it is.",
+  "follow_ups": [
+    {
+      "title": "The wall functions' speed on skewed wall cells of a wall that moves along itself",
+      "deps": [
+        "F-1447"
+      ],
+      "key": "wall-function-speed-on-skewed-wall-cells",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The tangential speed that the wall functions of k-epsilon, k-omega SST, Spalart-Allmaras and the LES wall models read at the centre of a wall cell takes the offset of that centre from the face normal into account, opt-in with solver.wall_loads.cell_offset or a key of its own. Checks: a rigid rotation added to a turbulent flow on a skewed wall mesh changes the friction velocity by no more than 1e-10; the change of torque of one turbulent fan passage is measured; without the option every bit stays."
+    }
+  ]
+}

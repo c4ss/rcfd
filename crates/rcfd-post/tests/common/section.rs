@@ -5,6 +5,7 @@
 use super::theodorsen::*;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::ale::{move_mesh, set_follow_conditions, set_follow_conditions_bdf2, FollowHistory};
+use rcfd_fv::bc::{Bc, BcCtx, FaceCoeffs, FixedValue, Profile};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::cosim::{FlowWall, Fluid, Participant};
 use rcfd_fv::ddt::TimeScheme;
@@ -63,6 +64,16 @@ pub struct Setup {
     pub scheme: TimeScheme,
     pub base: BaseSettings,
     pub cycles: usize,
+    /// No viscosity and a slip wall (ADR 1586 D3).
+    pub slip: bool,
+    pub convection: ConvScheme,
+    /// Velocity of the fluid far away, and that velocity seen from the section.
+    pub far: Vec3,
+    pub wind: Vec3,
+    /// The whole mesh moves with the section.
+    pub rigid: bool,
+    /// Relative tolerance of the momentum solver; the pressure solver has ten times it.
+    pub tolerance: f64,
 }
 
 pub const RECORD: Setup = Setup {
@@ -82,13 +93,40 @@ pub const RECORD: Setup = Setup {
         tolerance: 1e-4,
     },
     cycles: 5,
+    slip: false,
+    convection: ConvScheme::Central,
+    far: [1.0, 0.0, 0.0],
+    wind: [1.0, 0.0, 0.0],
+    rigid: false,
+    tolerance: 1e-6,
 };
+
+/// Impermeable moving wall without friction: the normal velocity of the wall, the tangential velocity of the cell.
+/// The cell value enters explicitly: the pressure equation takes a face for impermeable only if its velocity has no implicit
+/// part (`pressure::pressure_bc`), and without viscosity the implicit part does nothing.
+#[derive(Debug, Clone)]
+struct MovingSlip(Vec<Vec3>);
+
+impl Bc for MovingSlip {
+    fn type_name(&self) -> &'static str {
+        "movingSlip"
+    }
+    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
+        let (n, w) = (ctx.normal, self.0[ctx.local_face]);
+        let through = vec3::dot(n, vec3::sub(ctx.cell_value, w));
+        FaceCoeffs::from_value(0.0, ctx.cell_value[comp] - n[comp] * through, ctx.dn)
+    }
+    fn clone_box(&self) -> Box<dyn Bc> {
+        Box::new(self.clone())
+    }
+}
 
 pub struct Saved {
     pub geom: Arc<FvGeometry>,
     pub u: VectorField,
     pub state: PimpleState,
     pub dpdn: Vec<f64>,
+    pub wall: Vec<Vec3>,
 }
 
 /// The section in a uniform stream; the mesh turns and moves with it near the wall and rests at the outer boundary.
@@ -100,8 +138,10 @@ pub struct Section {
     pub ids: Vec<usize>,
     pub faces: Vec<Vec<usize>>,
     pub nu: f64,
+    pub slip: bool,
     pub history: FollowHistory,
     pub dpdn: Vec<f64>,
+    pub wall: Vec<Vec3>,
     pub saved: Option<Saved>,
 }
 
@@ -118,7 +158,11 @@ impl Section {
             .iter()
             .map(|p| {
                 let x = ((p[0].hypot(p[1]) - 5.0) / (0.9 * s.radius - 5.0)).clamp(0.0, 1.0);
-                0.5 * (1.0 + (PI * x).cos())
+                if s.rigid {
+                    1.0
+                } else {
+                    0.5 * (1.0 + (PI * x).cos())
+                }
             })
             .collect();
         let points = plain
@@ -149,35 +193,34 @@ impl Section {
             let x: Vec<f64> = ids.iter().map(|&q| reference[q][0]).collect();
             x.iter().copied().fold(f64::MIN, f64::max) - x.iter().copied().fold(f64::MAX, f64::min)
         };
-        let nu = chord / s.reynolds;
-        let stream = [1.0, 0.0, 0.0];
-        let mut u = VectorField::uniform("U", &geom, stream);
+        let nu = if s.slip { 1e-12 } else { chord / s.reynolds };
+        let mut u = VectorField::uniform("U", &geom, s.far);
         let mut p = ScalarField::uniform("p", &geom, 0.0);
         let far = |value, fixed_on_inflow| {
             Box::new(Freestream {
-                u_ref: stream,
+                u_ref: s.wind,
                 value,
                 fixed_on_inflow,
             })
         };
-        u.set_bc(&geom, "farfield", far(stream, true)).unwrap();
+        u.set_bc(&geom, "farfield", far(s.far, true)).unwrap();
         p.set_bc(&geom, "farfield", far(vec3::ZERO, false)).unwrap();
         u.set_bc(
             &geom,
             WALL,
-            Box::new(rcfd_fv::FixedValue(rcfd_fv::bc::Profile::Uniform(vec3::ZERO))),
+            Box::new(FixedValue(Profile::Uniform(vec3::sub(s.far, s.wind)))),
         )
         .unwrap();
         let mut set = PimpleSettings::piso(nu);
-        set.convection = ConvScheme::Central;
+        set.convection = s.convection;
         set.n_outer = s.n_outer;
         set.consistent = ConsistentCorrectors {
             enabled: true,
             ..Default::default()
         };
         set.amg_pressure = true;
-        set.momentum_solver.tol_rel = 1e-6;
-        set.pressure_solver.tol_rel = 1e-5;
+        set.momentum_solver.tol_rel = s.tolerance;
+        set.pressure_solver.tol_rel = 10.0 * s.tolerance;
         let mut flow = PimpleSolver::new(geom, u, p, set);
         flow.set_moving_mesh_time_scheme(s.scheme).unwrap();
         Section {
@@ -187,6 +230,8 @@ impl Section {
             ids,
             faces,
             nu,
+            slip: s.slip,
+            wall: Vec::new(),
             history: FollowHistory::new(),
             dpdn: Vec::new(),
             saved: None,
@@ -234,6 +279,7 @@ impl Participant for Section {
             u: self.flow.u.clone(),
             state: self.flow.snapshot(),
             dpdn: self.dpdn.clone(),
+            wall: self.wall.clone(),
         });
         Ok(())
     }
@@ -243,6 +289,7 @@ impl Participant for Section {
         self.flow.u = s.u.clone();
         self.flow.restore(&s.state).map_err(|e| e.to_string())?;
         self.dpdn.clone_from(&s.dpdn);
+        self.wall.clone_from(&s.wall);
         self.history.clear();
         Ok(())
     }
@@ -281,11 +328,30 @@ impl Fluid for Section {
         let old = self.flow.geom.clone();
         let step = move_mesh(&old, points, dt)?;
         let wall = [WALL.to_string()];
+        if self.slip && !self.wall.is_empty() {
+            // the follow conditions read the velocity of the wall before the step, not that of the fluid along it
+            let last = Box::new(FixedValue(Profile::PerFace(self.wall.clone())));
+            self.flow.u.set_bc(&old, WALL, last).map_err(|e| e.to_string())?;
+        }
         self.dpdn = if self.flow.settings.time_scheme == TimeScheme::Bdf2 {
             set_follow_conditions_bdf2(&mut self.flow.u, &step, &old.mesh, &wall, dt, &mut self.history)?
         } else {
             set_follow_conditions(&mut self.flow.u, &step, &old.mesh, &wall, dt)?
         };
+        if self.slip {
+            let all = self.flow.u.boundary_values(&step.geom);
+            let ni = step.geom.n_internal;
+            self.wall = step
+                .geom
+                .mesh
+                .patch(WALL)
+                .unwrap()
+                .faces()
+                .map(|f| all[f - ni])
+                .collect();
+            let slip = Box::new(MovingSlip(self.wall.clone()));
+            self.flow.u.set_bc(&step.geom, WALL, slip).map_err(|e| e.to_string())?;
+        }
         self.flow
             .step_ale_with_walls(dt, step.geom, step.mesh_flux, self.dpdn.clone())?;
         self.flow.undiverged()?;
@@ -348,7 +414,17 @@ pub fn driven(section: &mut Section, s: &Setup, label: &str, k: f64, n: usize, h
     let r = mode_result(&history, 1e9, &settings).unwrap();
     let last = history.generalised.len() - 1;
     let lift = history.response(last, 1.0).unwrap().harmonic;
-    let moment = history.response(0, 1.0).unwrap().harmonic;
+    let pitch = history.response(0, 1.0).unwrap();
+    let moment = pitch.harmonic;
+    // of the pitch alone; with heave `xi` below has the work of both
+    let each = pitch
+        .cycles
+        .iter()
+        .map(|c| format!("{:.4}", -c.quadrature / (s.alpha0 * b * b)));
+    println!(
+        "damping of the pitch, cycle by cycle: {}",
+        each.collect::<Vec<_>>().join(" ")
+    );
     let out = Run {
         lift: scale((lift.in_phase, lift.quadrature), 1.0 / (s.alpha0 * b)),
         moment: scale((moment.in_phase, moment.quadrature), 1.0 / (s.alpha0 * b * b)),

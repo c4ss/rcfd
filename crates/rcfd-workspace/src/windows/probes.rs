@@ -47,7 +47,7 @@ fn said(e: impl std::fmt::Display) -> String {
 }
 
 /// The stored values of `field` (or `speed`) of snapshot `i` in `cells`.
-fn cell_values(r: &mut Reader, i: usize, field: &str, cells: &[usize]) -> Result<Vec<f64>, String> {
+pub(crate) fn cell_values(r: &mut Reader, i: usize, field: &str, cells: &[usize]) -> Result<Vec<f64>, String> {
     if field != "speed" {
         return r.read_subset(i, field, cells).map_err(said);
     }
@@ -318,6 +318,10 @@ impl Workspace {
     /// `sample_field {run, field, points | line, snapshot | step | time, history?, max_points?}` or `{window, history?,
     /// max_points?}` (ADR 1543 D2): stored values at places, or of the probes of a window.
     pub fn sample_field(&self, args: &Value) -> Result<Value, RpcError> {
+        Ok(self.said("sample_field", self.sampled(args)?))
+    }
+
+    pub(super) fn sampled(&self, args: &Value) -> Result<Value, RpcError> {
         const KEYS: [&str; 10] = [
             "run",
             "field",
@@ -672,6 +676,10 @@ impl Workspace {
     /// `place_probe {window, probe, at | patch with side or near, field, run?, monitor?, curve?, remove?, reason?}` (ADR
     /// 1543 D3).
     pub fn place_probe(&self, args: &Value) -> Result<Value, RpcError> {
+        Ok(self.said("place_probe", self.placed(args)?))
+    }
+
+    fn placed(&self, args: &Value) -> Result<Value, RpcError> {
         const ASKED: [&str; 7] = ["at", "patch", "side", "near", "field", "run", "monitor"];
         let mut keys = vec!["window", "probe", "curve", "remove", "reason"];
         keys.extend(ASKED);
