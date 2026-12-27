@@ -87,3 +87,48 @@ A committed mutation takes the lower bound away; V1 must fail.
 ## Cost
 
 Two jobs of at most 60 minutes, 2 job hours.
+
+## Amendment 1 (2026-12-27, after the first run, before the code and the second run): the rule becomes opt-in
+
+**The first run**, [52105685995](https://github.com/c4ss/rcfd/actions/runs/52105685995), on the code of today: 17808 iterations of 54 tests, and the family.
+
+P1. Every `S` touches iterations of existing tests:
+
+| `S` | Iterations with `0 < F < S U A` | Tests |
+|---|---|---|
+| 1e-4 | 587 | 6 |
+| 1e-5 | 559 | 4 |
+| 1e-6 | 542 | 4 |
+
+- Nearly all belong to two tests of `coupled_one_cell_f1482` in `rcfd-fv`: `c3_a_box_that_did_not_settle` (339 at 1e-6) and `w2_other_boxes_one_cell_deep_settle_or_are_told` (199). They are closed boxes of one row, so the fault itself, and they do not read `res_p`.
+- `t6_coupled_frozen_rotor_taylor_couette` and `t11_coupled_frame_against_no_frame` have it in iteration 1 only, where `F` is 6e-17.
+- With 1e-4 there are two tests more, on fluid at rest, in iterations 4 to 7.
+- In the other tests the smallest `F / (U A)` is 4.1e-4, in `coupled_iteration_cost_f1192`. The reading above missed the rows of `coupled_one_cell_f1482`: its boxes with resting sides have no flux.
+- **Not measured:** `coupled_solids_start_f1275` of `rcfd-mcp`. Two of its tests stopped at once because the job had not built the program `rcfd`. The second run builds it first.
+
+No `S` is left, so **the rule becomes opt-in**, as registered. By reading, no assertion of those tests would change; that does not alter the rule.
+
+P2. **18 of the 24 do not converge, at least 10 were asked: met.** The parts differ, and the registration did not foresee it:
+
+- `lid`, 12 of 12 do not converge, with `res_p` between 0.15 and 0.96. This is the fault.
+- `shear`, 16 cells: 6 of 6 converge in step 1 with `res_p = 0`. The two sides cancel in the one row, the fluid stands still, and the case says nothing.
+- `shear`, 40 cells: 6 of 6 do not converge. In four of them `res_p` is below 0.005 as printed (0.00), so `res_p` is not what keeps them open; `res_u` is, which divides rounding by rounding there. No rule for `res_p` can help these four.
+- `spin`: three of the four controls do not converge at 1e-10 either, with `res_p` near 1e-13. The test file demanded that they do, which the registration never said. That demand goes.
+
+**The setting.** `solver.residual_norm` gets one more value, `speed`, for `algorithm = "coupled"` only; with any other algorithm it is an error that names the key. It is the rule of the design with `S = 1e-4`. No existing run can have it, so P1 does not limit `S`; the largest registered one is taken, since it asks the least of the linear solve, and V2 judges whether it is too large. The default `reference` keeps every bit. The other values stay without effect on `coupled`, as today.
+
+**New cases that decide.** `shear` was a poor choice, so 12 boxes are added that no run has seen: `drag`, the upper side at 1 m/s and the lower at 0.5 m/s in the same direction, with the same sizes and viscosities.
+
+**The rows of the second run.** V2 and V3 keep their limits, with the key, and now span 40 cases. V1 as registered is still counted and reported; from the numbers above it must miss for four `shear` cases at least. What decides in its place:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| V1a | with the key and 1e-10: every closed box whose `res_u` is below `tolerance_u` in some iteration converges within the cap | all | the item: `res_p` is not the last criterion that stays open for ever | all | exact | code verification |
+| V1b | of the 24 `lid` and `drag` boxes with 1e-10: how many do not converge without the key and do with it | at least 10, else the item ends partial | P2 | 24 | 2.4 | code verification |
+| V4 | the four controls: iterations, `res_p` of every iteration and the fields, with the key against without | equal bits | bit identity | equal | exact | code verification |
+| D1 | without the key: the 56 runs of the first run, iterations, `res_p` and fields | the digests of the first run | bit identity | equal | exact | unchanged default output |
+| E1 | the key with `simple`, `simplec`, `piso` and `pimple` | an error at `solver.residual_norm` | the message must name the key | error | exact | code verification |
+
+B1 stands as registered, with the program `rcfd` built first.
+
+**Decision rule.** Done if V1a, V1b, V2, V4, D1, E1 and B1 hold and the mutation, which takes the bound away, is caught by V1a or V1b. If V2 misses, the change is dropped. Making the rule the default is not part of this item; it is a decision of the maintainer.
