@@ -86,3 +86,23 @@ Size (agent), actual so far: open until the run; 0; 0; 0; about 420000.
 ## For the lead: roadmap entry
 
 It holds only if the checks of the pull request are green. Status: done. Text: `docs/roadmap/proposals/1690-F-1605.json`.
+
+## Amendment 1 (2026-12-27), registered before the code it asks for: the cells of a report are kept
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`) after the lead's reading of the pull request. No check of this record had a known result when this was written.
+
+**What changes.** D3 and D4 compute the share of every cell at every evaluation, also on a mesh that stands still. Now each report keeps its list of cells with their volumes and makes it again only when the mesh is another one.
+
+**The sign of change** is one that the code has already. The mesh of a run is never changed in place: it is shared (`Arc<Mesh>`), and a step of a moving mesh, a refinement, a remeshing and a restart each put a new object in its place. A report keeps a weak reference to the mesh its list was made on and compares the addresses. While the reference lives, no other mesh can get that address, and a mesh that is referred to so cannot be changed in place. No points are compared.
+
+Each report has a list of its own, so two regions cannot be mixed. The list has the same bits as one made anew, and D6 holds as before.
+
+**New checks.** Limits of the others stay.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A6 | A: a moving mesh, read after every step: the report over a box and one over a cylinder have the bits of the value from a list that the test makes anew on the current mesh, and the list of the start gives another value at the end | equal; relative difference `> 1e-6` | rule 3; the negative control by its size | equal; 0.1 | exact; 1e5 | code verification |
+| A7 | A: four reports of one field over four regions (two boxes, a cylinder, a zone), read after each of 5 iterations, in the order of the case and backwards: the bits of lists made anew; the four values differ | equal; relative difference `> 1e-9` | rule 3 | equal; 1e-2 | exact; 1e6 | code verification |
+| A8 | unit test in `region_report.rs`: on the same mesh the second list is the same object; on another mesh with as many cells, and back on the first, the list is made again; a copy of the report shares it | exact | this amendment | as stated | exact | code verification |
+
+**Mutation**, committed beside the others: the list is never made again; A6 must fail.
