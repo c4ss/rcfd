@@ -3,7 +3,8 @@
 Status: **REGISTERED 2026-12-27, written before any code of F-1603 and before any run of its checks.** Results and changes go in
 dated amendments at the end.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It follows `docs/process/agent-rules.md`
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1603-set-files-inside-the-project.md` ([the brief](briefs/f1603-set-files-inside-the-project.md)) and follows `docs/process/agent-rules.md`
 ([the rules](../process/agent-rules.md)), version 10. Branch `set-files-confined`, base 56ed41d39. It is security work on the project
 tools of this repository: a check that is added, none that is loosened.
 
@@ -112,3 +113,12 @@ fingerprint.
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-27, with the code, before any run)
+
+- `FILE_KEYS` in `crates/rcfd-runner/src/files.rs` is the table. The tests are `set_files_f1603.rs` in `rcfd-mcp` (S1 to S6, C1), `rcfd-runner`
+  (S7, C1) and `rcfd-api` (C2). The planted fault is one patch: the rule gives no refusal at all, for all ways in, because the store alone
+  would still stop a run.
+- A recipe is opened (inside the project) to read its `source.path`; nothing outside is opened.
+- A map with one point that names an outside file is refused as a whole, before any point runs. Until now such a point ran.
+- An older run whose record holds an outside file in `set` is no longer rerun; the refusal names the key.

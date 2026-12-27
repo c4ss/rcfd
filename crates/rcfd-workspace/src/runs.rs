@@ -11,7 +11,7 @@
 //! starts what the budget holds and asks the person for the rest ([`crate::admit`], F-1458, ADR 1596).
 
 use crate::admit::{add_cost, budget_json, Admission};
-use crate::create::invalid;
+use crate::create::{invalid, refuse_files};
 use crate::estimate::Planned;
 use crate::journal::{append, put_list, reason_arg, Actor, Origin};
 use crate::person;
@@ -24,6 +24,7 @@ use rcfd_api::cancel::{self, begin_write};
 use rcfd_api::case::Case;
 use rcfd_api::facts::{InText, RunTime};
 use rcfd_runner::client::Client;
+use rcfd_runner::files::set_files;
 use rcfd_runner::records::{LaunchSettings, RunSettings, RunState, RunStatus};
 use rcfd_runner::started_by::StartedBy;
 use rcfd_runner::store::RunTags;
@@ -470,6 +471,10 @@ impl Workspace {
                 // made and checked, the entries applied and the plan made, all before anything is written
                 let nc = self.prepare_case(n)?;
                 let set = set_of()?;
+                let root = self.project.root();
+                let to = root.join(&nc.rel);
+                let dir = to.parent().unwrap_or(root);
+                refuse_files("start_run", set_files(root, dir, &nc.bytes, &to, &set))?;
                 let timing = timed(&nc.case, None, &set, &nc.rel)?;
                 let plan = planned
                     .then(|| Plan::with_set(nc.case.clone(), &timed_set(&timing, &set)))
@@ -525,11 +530,13 @@ impl Workspace {
                     return Err(err(NOT_FOUND, format!("{rel}: no such case file")));
                 }
                 let set = set_of()?;
+                let bytes = rcfd_project::atomic::read(&path).map_err(crate::project_error)?;
+                let root = self.project.root();
+                let dir = path.parent().unwrap_or(root);
+                refuse_files("start_run", set_files(root, dir, &bytes, &path, &set))?;
                 let checked = match dry_run {
                     true => None,
-                    false => Some(
-                        self.check_revision(&path, rcfd_project::atomic::read(&path).map_err(crate::project_error)?)?,
-                    ),
+                    false => Some(self.check_revision(&path, bytes)?),
                 };
                 let plans = || -> Result<_, RpcError> {
                     let (timing, read) = if run_time.is_some() || dry_run {
@@ -842,18 +849,23 @@ impl Workspace {
             threads: u64_arg(args, "threads").map(|t| t as usize),
             mem_mb: u64_arg(args, "mem_mb"),
         };
+        let root = self.project.root();
+        let case_dir = match &rec.case_dir {
+            Some(d) => PathBuf::from(d),
+            None => root
+                .join(&rec.case)
+                .parent()
+                .map_or_else(|| root.into(), Path::to_path_buf),
+        };
+        if !settings.set.is_empty() {
+            let bytes = rcfd_project::atomic::read(&dir.join("case.snapshot")).map_err(crate::project_error)?;
+            let refused = set_files(root, &case_dir, &bytes, Path::new(&rec.case), &settings.set);
+            refuse_files(&format!("run {src}"), refused)?;
+        }
         let admitted = if self.asks() {
             settings.priority = over.priority.unwrap_or(settings.priority);
             settings.threads = over.threads.unwrap_or(settings.threads);
             settings.mem_mb = over.mem_mb.or(settings.mem_mb);
-            let root = self.project.root();
-            let case_dir = match &rec.case_dir {
-                Some(d) => PathBuf::from(d),
-                None => root
-                    .join(&rec.case)
-                    .parent()
-                    .map_or_else(|| root.into(), Path::to_path_buf),
-            };
             let bytes = rcfd_project::atomic::read(&dir.join("case.snapshot")).map_err(crate::project_error)?;
             Some(self.admit(
                 &Planned {

@@ -357,7 +357,11 @@ impl CaseEvaluator {
                     .map_err(|e| format!("condition '{}': {path}: {e}", cond.label))?;
             }
         }
-        Ok(c)
+        // F-1603 (ADR 1688): in a project no candidate names a file outside it
+        match crate::inputs::brought_in(&self.base, &c).first() {
+            Some(d) => Err(d.to_string()),
+            None => Ok(c),
+        }
     }
 }
 

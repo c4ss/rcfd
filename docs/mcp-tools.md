@@ -434,6 +434,12 @@ family `axial_fan_sector`, or a cell zone with the word `rotor` in its name toge
 which the file holds or the case makes with `mesh.periodic_pairs`; the reason names the zone, the pair and where the pair is from.
 With a free stream such a case had the category external aerodynamics before F-1100, and has internal flow and turbomachinery now.
 
+A file that an entry of `set` names (a mesh, a restart, a table, a mechanism, a user function, a solid case, an output folder, also in a
+stage of a chain) must lie inside the project; otherwise the call is refused with 1004 at that setting before anything is read, written
+or queued. The same holds for `edit_case`, for the conditions, overrides and map points of the design tools, for a rerun, and for
+`rcfd-runner start --set`. `..` and absolute paths are fine when they stay inside; links count where they lead. `rcfd run --set` by hand is
+free ([ADR 1688](adr/1688-f1603-registration-files-named-by-set-stay-inside-the-project.md)).
+
 On Windows the runner that `start_run` starts (and the solvers it starts) also inherit `rcfd-mcp`'s standard input and output
 pipes, because std starts processes with handle inheritance on and the workspace allows no unsafe code. Measured: after the
 server has exited, its standard output reaches EOF only when that runner exits ([ADR 0146](adr/0146-job48l-runner-output-early-exit-windows-inherited-handles.md)

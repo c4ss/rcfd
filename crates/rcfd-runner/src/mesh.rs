@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 /// The case text as JSON: by the case's extension (`.json` JSON, else TOML), `None` when it does not parse.
-fn case_value(text: &[u8], name: &Path) -> Option<Value> {
+pub(crate) fn case_value(text: &[u8], name: &Path) -> Option<Value> {
     let text = std::str::from_utf8(text).ok()?;
     let json = name.extension().is_some_and(|e| e.eq_ignore_ascii_case("json"));
     if json {
@@ -20,7 +20,7 @@ fn case_value(text: &[u8], name: &Path) -> Option<Value> {
 }
 
 /// The value a `--set path=value` entry gives (`rcfd_api::chain::apply_set`: JSON, else the bare text).
-fn set_value(v: &str) -> Value {
+pub(crate) fn set_value(v: &str) -> Value {
     let v = v.trim();
     serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.to_string()))
 }
