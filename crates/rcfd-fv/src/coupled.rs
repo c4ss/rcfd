@@ -134,6 +134,17 @@ fn worst_continuity(rhs: &[f64], applied: &[f64], from: usize, reference: Option
         .fold(0.0, |m, c| crate::simple::nan_max(m, left(c)))
 }
 
+/// The factor that gives a continuity row the unit of a momentum row: the mean momentum diagonal over the largest face area. It is 1,
+/// the rows as they are, where that is no positive normal number (ADR 1620, amendment 1).
+fn row_factor(a_p: &[f64], area: f64) -> f64 {
+    let factor = a_p.iter().sum::<f64>() / a_p.len() as f64 / area;
+    if factor > 0.0 && factor.is_normal() {
+        factor
+    } else {
+        1.0
+    }
+}
+
 /// Role of a face in the coupled system (ADR 0029 D1, D3).
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum FaceClass {
@@ -1111,7 +1122,7 @@ impl CoupledSolver {
         let area_scale = sf.iter().map(|v| vec3::norm(*v)).fold(0.0, f64::max);
         let mut row_scale = 1.0;
         if self.same_units && seg.is_none() {
-            row_scale = a_p.iter().sum::<f64>() / n as f64 / area_scale;
+            row_scale = row_factor(&a_p, area_scale);
             let rows = blocks.d.iter_mut().chain([&mut blocks.c]).flat_map(|m| &mut m.val);
             rows.chain(&mut rhs[nk * n..]).for_each(|v| *v *= row_scale);
         }
@@ -1322,6 +1333,26 @@ impl CoupledSolver {
 
 #[cfg(test)]
 mod one_cell_tests;
+
+/// Z1 of ADR 1620.
+#[cfg(test)]
+mod row_factor_tests {
+    #[test]
+    fn a_factor_that_is_no_number_leaves_the_rows_as_they_are() {
+        assert_eq!(super::row_factor(&[2.0, 6.0], 0.5), 8.0);
+        for (a_p, area) in [
+            (0.0, 1.0),
+            (1.0, 0.0),
+            (0.0, 0.0),
+            (-1.0, 1.0),
+            (f64::NAN, 1.0),
+            (f64::INFINITY, 1.0),
+            (1.0, f64::INFINITY),
+        ] {
+            assert_eq!(super::row_factor(&[a_p; 3], area), 1.0, "{a_p} {area}");
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
