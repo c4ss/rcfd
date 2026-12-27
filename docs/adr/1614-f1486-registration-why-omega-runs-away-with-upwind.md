@@ -186,7 +186,7 @@ The value, step and cell of the watch are those of the messages in the checks of
 
 **Why the cells named in the messages lie elsewhere.** The next cells get their omega from the wall cell. When k there recovers, omega falls so fast that the old levels of `bdf2` go negative and it is clipped to 1e-10; then the cross diffusion, divided by that, makes the 1e8 to 1e9 of the message. That is the mechanism of ADR 1415, here as the last link. Without the cross diffusion (C1, C3) the run stays between 2 and 700 `Q`: no longer a runaway, and still wrong.
 
-**What takes k to its limit** fits the old levels of `bdf2`: in the ring with `pimple` `2 k_1 - k_0 / 2 = 2 x 1.61e-3 - 0.5 x 1e-2 = -1.8e-3`, in the ring with `piso` `2 x 9.88e-4 - 0.5 x 4.40e-3 = -2.2e-4`, each in the step after which k is at 1e-12. With Euler all four stay in range. No control changed the old levels of k alone (N2 does it for omega), so this is arithmetic and not proven.
+**What takes k to its limit may be the old levels of `bdf2`.** The arithmetic fits: in the ring with `pimple` `2 k_1 - k_0 / 2 = 2 x 1.61e-3 - 0.5 x 1e-2 = -1.8e-3`, in the ring with `piso` `2 x 9.88e-4 - 0.5 x 4.40e-3 = -2.2e-4`, each in the step after which k is at 1e-12. With Euler all four stay in range. No control changed the old levels of k alone (N2 does it for omega), so this is arithmetic and not proven.
 
 ### The rows
 
@@ -223,7 +223,7 @@ The value, step and cell of the watch are those of the messages in the checks of
 
 ### What this does not explain
 
-- **On finer meshes there is a second way in.** In eight of the refined `bdf2` rows (all with x 4 or x 8 cells at the same step, the ring with `piso` also at x 2 and at x 4 with / 4) the first cell to leave its range is an inner one, and it leaves downwards. In the ring with `piso` and x 2, omega in cell 925 falls from 783 to 136, and the old levels give `2 x 136 - 783 / 2 = -120`. C4 was not run on the finer `bdf2` meshes, so whether the proposal below is enough there is **open**.
+- **On finer meshes there may be a second way in.** In eight of the refined `bdf2` rows (all with x 4 or x 8 cells at the same step, the ring with `piso` also at x 2 and at x 4 with / 4) the first cell to leave its range is an inner one, and it leaves downwards. In the ring with `piso` and x 2, omega in cell 925 falls from 783 to 136, and the old levels may be what takes it below zero in the next step: `2 x 136 - 783 / 2 = -120`. That is arithmetic; no control was run on these meshes. C4 was not run on the finer `bdf2` meshes, so whether the proposal below is enough there is **open**.
 - **The Euler row at x 8** is bounded with C4 or `low_re`, and with C1, C3, N4, one outer iteration or `dt` / 8; not with `dt` / 2, C2 or O. It needs several links at once. With C4 the lowest omega is still 5.8e-4, so the swing from sweep to sweep stays.
 
 ## Proposed repair, for the maintainer; not built

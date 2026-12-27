@@ -5,7 +5,7 @@
   "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
   "status": "partial",
   "note": "ADR 1614, 2026-12-27, partial. On the coarse sliding ring and sector with bdf2 omega ran away with upwind in three of four bases. The first cell is a wall cell of the outer wall; k is at its limit of 1e-12 there, and the production of omega, the production of the law of the wall divided by the cell's own eddy viscosity, becomes 0.5 omega^2 and multiplies omega by about five per sweep. With gamma S^2 in its place omega stays in range in all four bases. Neither the motion nor the interface is needed. A quarter of the time step or wall_omega = low_re avoids it on that mesh, a finer mesh does not. The message of the runaway, SV309 and two pages no longer call upwind safe.",
-  "gap": "The repair, a bound of S^2 on the production of omega in the wall cells, is proposed in ADR 1614 with its source and not built: it would move a default and waits for the maintainer. It has not been run. On finer bdf2 meshes a second way into the runaway was seen and not controlled.",
+  "gap": "The repair, a bound of S^2 on the production of omega in the wall cells, is proposed in ADR 1614 with its source and not built: it would move a default and waits for the maintainer. It has not been run. On finer bdf2 meshes there may be a second way in; no control was run there.",
   "follow_ups": [
     {
       "key": "sst-wall-omega-production-bounded",
