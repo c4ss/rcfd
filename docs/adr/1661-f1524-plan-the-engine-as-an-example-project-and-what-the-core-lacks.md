@@ -224,3 +224,50 @@ ADR 1200 proposed a turbulent variable-density solver with a mixture fraction un
 
 No case was run and none was validated, step 1 included. File and line references were read, not executed. "No test was found" means a search of the tests by name, not a proof.
 The times are arithmetic from two older records.
+
+## Addendum 1, 2026-12-27: moving parts, speed, values over time and pipes
+
+The maintainer asked to "scope those items missing or partial above for the roadmap". This part covers moving parts, speed and boundaries that change with time. Fuel, flame and emissions follow under
+ADR 1664, shapes, ports and parts under ADR 1665. The complaints in `rcfd-wishes.md` still decide the order, and only the order. Every item is judged on a case that is not an engine; the full acceptance goes into the
+roadmap entry. Code was read at commit 81d4a5fcc, nothing was run.
+
+| Item | What is missing today | Judged on | Needs | Size |
+|---|---|---|---|---|
+| F-1580 the field store keeps the points of a moving mesh | the case check refuses the store with `dynamic_mesh.enabled` (`crates/rcfd-api/src/case.rs:402`) | points and fields read back equal the run's, bit for bit | F-263, F-063 | M |
+| F-1581 a window shows a run whose mesh moves | the workspace plans no store for such a run (`crates/rcfd-workspace/src/plan.rs:120`) | the drawn wall stands where the motion puts it | F-1580 | M |
+| F-1582 stop and continue on a stretched or rigidly moved mesh | such a run writes no restart file; sliding runs do | equal bits with the run that was not stopped | F-1452, F-1473 | M |
+| F-1583 the same with changing density and after a change of mesh | follows from F-1504 and F-1509 | as F-1582 | F-1582, F-1504, F-1509 | S |
+| F-1584 a tool makes the list of meshes for a large motion | about twenty meshes for a stroke would be made by hand | a box closed to one tenth; a sphere that crosses a duct | F-1509, F-1554 | M |
+| F-1585 turbulent wall heat and wall distance on a moving mesh with changing density | F-1504 covers k and omega in the gas, F-1509 carries scalars; neither names walls | moving wall in resting gas against moving gas at a resting wall | F-1504, F-1509 | M |
+| F-1586 the step time measured by part, and shared among threads | F-1185 covers pressure and momentum on meshes at rest | 16 threads at most 0.5 of one, on 300 000 tetrahedra | F-1185, F-1504 | M |
+| F-1587 fewer steps and inner iterations by a set error | error control is in the library only (F-209) | half the time at equal accuracy | F-209, F-1586 | M |
+| F-1588 boundary values over time from a table or an expression | possible at constant density only; with variable density read once at the start, with the compressible solver refused | filling of a closed volume | F-104, F-105, F-061 | S |
+| F-1511 a pressure outlet that lets sound out, pressure-based solver | the compressible solver has sponge layers and an impedance; this one has nothing | a pulse returns with at most 0.05 of its height | F-061, F-062 | M |
+| F-1589 gas flow along a pipe in one dimension | not in rcfd; about 2900 lines on closed branches | shock tube, pipe friction, ringing of a closed pipe | F-061 | M |
+| F-1513 a pipe joined to a 3D region | nothing | a pulse through pipe, duct and pipe within 2 percent of one long pipe | F-1511, F-1589, F-1588 | M |
+
+F-1511 and F-1513 keep the numbers of section 2. F-1584 also needs the mesh from a closed surface (F-1497, on a branch and not on the roadmap at this writing). It covers the remeshing of N6 under ADR 1626, on branch `builder-removal-plan`, for
+motions that are known before the run; overset and sliding tables stay in N6.
+
+**Turbulence with a moving mesh and changing density** needs one item more, not several: F-1503, F-1504, F-1554 and F-1509 bring the parts, and F-1585 closes what they leave at the walls and checks them together.
+
+**Showing a moving mesh** is a gap for time series. By reading, the numbered `.vtu` files of `output.write_interval` are written from the mesh of the moment, so another viewer can show the motion today.
+
+### Why a cycle takes 11 to 28 hours, and the target
+
+The number is arithmetic, not a measurement. ADR 1096 measured 7.1 s for 3 iterations on 1 000 000 cells, about 2.4 microseconds per cell and iteration. Twice that for heat, turbulence and motion, 300 000 cells, 10 inner
+iterations and 2880 steps of 0.25 degrees give about 11 hours; steps of 0.1 degrees give 28. So three things cost: work on few threads, many small steps, and a fixed count of inner iterations.
+
+| Step | Takes the 11 hours to | State |
+|---|---|---|
+| F-1185 and F-1586: more threads, factor 2 | 5.5 hours | F-1185 reaches 0.57 to 0.68 at 4 threads on hosted runners; at 16 threads not measured |
+| F-1587: fewer steps and inner iterations, factor 2 | under 3 hours | open |
+
+**Target: 300 000 cells with the accuracy of 2880 fixed steps within 3 hours on the maintainer's machine**, measured in F-1587 on a closed box with a moving wall. The factors are limits set here, not forecasts. F-1586 comes first
+because it replaces the estimate by a measurement; if the measured split is another one, F-1587 is registered on that. F-1133 (pressure solve on the graphics card) is the next step if 3 hours are missed. F-100 (several machines) does not
+help on one. F-1487 and F-1489 stay as they are.
+
+### Order, if no complaint says otherwise
+
+F-1582, F-1580 and F-1588 can start at once; F-1582 waits only for F-1473. F-1581 follows F-1580. F-1583 to F-1587 wait for F-1504, and F-1583 to F-1585 also for F-1509. F-1511, F-1589 and F-1513 come last: a pressure over time from the calculator (F-1588) serves until the 3D
+region has to change the wave that comes back.
