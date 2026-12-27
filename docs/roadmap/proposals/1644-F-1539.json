@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1644",
+  "item": "F-1539",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1644, 2026-12-27, partial: with \"cut\": true in the parameter box of build_mesh's family surface, a closed body that stands on a side of the box or goes through it is cut there, at several sides at once, and the side keeps its name with a hole; contact in a point or along a line, a side covered whole and a body outside the box are refused by name. No check of the record has run yet.",
+  "gap": "Missing for done: the results of every check of ADR 1644 (none has run when this is written).",
+  "follow_ups": [
+    {
+      "key": "curved-cut",
+      "title": "The cut of two curved surfaces: a body in a port or on another body of any shape",
+      "deps": [
+        "F-1539"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Two closed surfaces of the project that cross are joined along their line of intersection into the closed surface of the fluid, as the first less the second or as both together, with the region names of both kept: a valve in a port of any shape, a mirror on a car. For two spheres, two crossing cylinders and a cylinder through a plane wall the volume of the result agrees with that of the two triangulated bodies by the sum rule (both together plus the common part equals the sum of the two) to 1e-10, every edge is used twice in opposite directions, and a mesh made from it keeps the 85 degree limit or is refused. Faces in common, which a valve on its seat has, are either cut rightly or refused with their place; no result is given that crosses itself. Calls without the new parameter keep their bytes."
+    }
+  ]
+}

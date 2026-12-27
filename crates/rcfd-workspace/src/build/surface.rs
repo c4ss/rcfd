@@ -375,8 +375,15 @@ fn cut_by_box(
         };
         (at("box"), m)
     })?;
-    names.extend(SIDES.map(String::from));
     let left: BTreeSet<u32> = all.tags.iter().copied().collect();
+    if left.range(..names.len() as u32).next().is_none() {
+        let [a, b, lo, hi] = [a, b, lo, hi].map(place);
+        let m = format!(
+            "nothing of the surface, from {a} to {b} m, lies inside the box, from {lo} to {hi} m: is the unit right?"
+        );
+        return Err((at("box"), m));
+    }
+    names.extend(SIDES.map(String::from));
     let gone = |i: &usize| !left.contains(&(*i as u32));
     let outside = (0..names.len()).filter(gone).map(|i| names[i].clone()).collect();
     *names = left.iter().map(|&i| names[i as usize].clone()).collect();

@@ -85,3 +85,13 @@ Within the checks of the pull request, below 10 minutes of tests; my own bound, 
 Row N1, "two blocks that meet at a corner on the ground": such a file is refused before any cut, at `/params/file`, since its sheets touch (ADR 1623 D2). In its place stands a torus of radii 1 and 0.3 cut at 0.7 from its axis, where the rim is a figure of eight through one vertex: 1003 at `/params/box`, the side named. The limit is the same.
 
 Row C4, added: the centre of every triangle lies in that triangle only. Without it the committed mutation would pass, because triangles that overlap still have the right number and the right sum of signed areas.
+
+## Amendment 2 (2026-12-27, after the lead's reading of the code, before any run)
+
+A body wholly outside the box gave a mesh of the empty box, and only `regions_outside` told of it. A wrong unit or a wrong corner looks like that, which D1 wants to prevent. **D7 gets one more refusal:** when no region of the file is left inside the box, the call is refused at `/params/box`, with the bounds of the surface and of the box in the text.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| N3 | 3 | a block a thousand times too large, one beside the box, one off its corner, one with a face in common with a side from outside | 1003 at `/params/box`, "nothing of the surface", folder unchanged | D1 | as stated | exact | code verification |
+
+N3 counts in the decision rule as N1 does.

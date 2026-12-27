@@ -1,5 +1,5 @@
 //! ADR 1644 (F-1539): `cut` of the parameter `box` of the family `surface` of `build_mesh`: a body that stands on a side of
-//! the box or goes through it. Checks M1 to M3, N1, N2 and U2 of the registration.
+//! the box or goes through it. Checks M1 to M3, N1 to N3 and U2 of the registration.
 
 use rcfd_io::native_mesh;
 use rcfd_io::stl::{self, StlSolid};
@@ -196,6 +196,31 @@ fn n1_what_cannot_be_cut_is_refused() {
             "{file}: {}",
             d["message"]
         );
+    }
+    assert!(snapshot(&root) == before, "the folder changed");
+}
+
+/// N3: a body that lies wholly outside the box, as after a wrong unit, does not give a mesh of the empty box.
+#[test]
+fn n3_a_body_outside_the_box_is_refused() {
+    let (root, ws) = setup("n3");
+    write(&root, "block", &block(), |p| p);
+    // the same block in millimetres
+    write(&root, "large", &block(), |p| p.map(|x| 1000.0 * x));
+    let before = snapshot(&root);
+    let bx = |lo: Vec3, hi: Vec3| json!({"min": lo, "max": hi, "cut": true});
+    for (file, b) in [
+        ("large", bx([0.0; 3], [4.0, 3.0, 2.0])),
+        // beside it, over a corner, and with a face in common
+        ("block", bx([3.0, 0.0, 0.0], [6.0, 3.0, 2.0])),
+        ("block", bx([3.0, 3.0, 3.0], [5.0; 3])),
+        ("block", bx([2.0, 0.0, -1.0], [5.0, 3.0, 2.0])),
+    ] {
+        let e = call(&ws, file, "m", 0.4, b).expect_err("refused");
+        let d = e.data.unwrap()["diagnostics"][0].clone();
+        println!("N3 {file}: {} {}", e.code, d["message"]);
+        assert_eq!((e.code, d["path"].as_str().unwrap()), (1003, "/params/box"), "{file}");
+        assert!(d["message"].as_str().unwrap().contains("nothing of the surface"));
     }
     assert!(snapshot(&root) == before, "the folder changed");
 }
