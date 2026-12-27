@@ -82,7 +82,8 @@ pub(crate) fn rule(case: &Case, mesh: &Mesh) -> Option<RuleDiagnostic> {
              the faces, only four there: the run can run away, or with solver.linear_upwind_limiter = \"barth_jespersen\" stand at \
              residuals near 1e-3 (ADR 1670). Set {KEY} = \"point_neighbours\", which takes \
              this cause away. It does not promise that the run settles: other causes can hold the residuals up, so watch them and \
-             the results you need",
+             the results you need. With solver.linear_upwind_limiter = \"barth_jespersen\" the residuals can still stop near 1e-4; \
+             \"none\" lets them fall further, but the speed can overshoot at corners, so check its largest value",
             100.0 * share
         ),
         fix: Some(json!({"path": KEY, "value": "point_neighbours"})),

@@ -376,3 +376,19 @@ Leaving the limiter out raises the greatest speed by 1.0 % on B (0.4 % on S2, 0.
 | K1 to K8, the planted fault | not seen to run; they are integration tests, which the job of unit tests leaves out |
 
 **Final status: partial.** The cause is named and A2 is missed. A4, A5 and the K rows still have to pass; a failure there is a fault of the code and is recorded here in a further addendum.
+
+## Addendum 5 (2026-12-27): the sentence of SV320, and the follow-ups
+
+**The sentence of amendment 5 lands one pull request after the key.** Pull request 1537 carries the key and the warning. Run 3 ended when that pull request was already waiting for its checks. Nothing in its text of SV320 was false, only the advice on the limiter was missing, and a new push would have started the checks again. So the lead decided that the sentence, addendum 4 and the proposal file come in the next pull request. Addendum 4 says that the change comes before the merge; that did not happen, for this reason. Between the two merges SV320 names the key and does not say that the limiter still holds the residuals up.
+
+The sentence, now the last of SV320 and in `docs/case-schema.md` too, with a test of its own (`sv320_says_what_the_limiter_costs`):
+
+> With solver.linear_upwind_limiter = "barth_jespersen" the residuals can still stop near 1e-4; "none" lets them fall further, but the speed can overshoot at corners, so check its largest value.
+
+The overshoot at corners is a caution from how the scheme works. No run here has a corner; the bend shows 1.0 %.
+
+**Follow-ups**, in `docs/roadmap/proposals/1670-F-1570.json`:
+
+- **F-1612**, the text of addendum 3 with one question more: why `coupled` gives a drag 3.2 % above `simplec` on S2 with the same gradient. It needs no item of its own yet: both ask what the settled state of a steady run on tetrahedra depends on, and two meshes tell whether the gap closes with the cells.
+- **F-1617**, new: k and omega with `linear_upwind` diverge on tetrahedra, with the old gradient too (`turb_lu` in addendum 4).
+- Bounds of the limiter from the point neighbours (`point_bounds`), proposed by amendment 4 and addendum 4. It has no number yet.

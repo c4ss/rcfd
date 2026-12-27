@@ -181,3 +181,19 @@ fn k8_the_warning_names_the_key() {
     );
     assert!(found(&bricks).is_none());
 }
+
+/// ADR 1670 amendment 5: SV320 ends with what the limiter still does, and what leaving it out can cost.
+#[test]
+fn sv320_says_what_the_limiter_costs() {
+    let f = Folder::new("sv320_limiter");
+    let diagnostics = dynamic_setup_diagnostics(&sim(&case(&f, "algorithm = \"simplec\"", "", true)));
+    let d = diagnostics.into_iter().find(|d| d.id == "SV320").unwrap().to_json();
+    let message = d["message"].as_str().unwrap();
+    assert!(
+        message.ends_with(
+            "With solver.linear_upwind_limiter = \"barth_jespersen\" the residuals can still stop near 1e-4; \"none\" lets them \
+             fall further, but the speed can overshoot at corners, so check its largest value"
+        ),
+        "{message}"
+    );
+}
