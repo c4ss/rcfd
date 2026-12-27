@@ -1365,9 +1365,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and
   30 percent on 20, 40 and 80 cells across, and by 0.15 percent or less with `corrected`. A finer mesh made it worse, and no
   other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Remove `averaged`.
-* Lay `symmetry` planes along the axes of the coordinates. The pressure equation of the steady segregated solvers treats a
-  symmetry plane that is oblique to them as open (ADR 1403): a channel turned by 45 degrees lost 1.9 percent of its flow through
-  the plane and still converged, and ramps turned by 5 to 45 degrees ran away. A turn by 90 degrees is safe.
+* `solver.oblique_symmetry` = `open` (default) | `closed`: set `closed` when a symmetry or slip plane is not along an axis, see
+  [below](#symmetry-planes-at-any-angle-solveroblique_symmetry-f-1333-adr-1406).
 * `solver.p_ref_cell`, `solver.p_ref_value`: reference pressure cell for closed domains.
 * `solver.momentum_rel_tol`, `momentum_max_iter`, `pressure_rel_tol`, `pressure_max_iter` (0 keeps
   the algorithm default).
@@ -3014,6 +3013,12 @@ sector is not the full annulus. One warning each for a limited scheme in `solver
 `solver.viscous_stress = "full"`, the consistent correctors, and with k-omega SST `turbulence.periodic_seam.diffusivity` other than `"pair"` (fix `pair`) and `solver.gradient_equations.turbulence` beside a `turbulence.convection` that needs a gradient.
 The message names the value that makes the two equal (`"linear_upwind"` for a limited scheme) and the measured size of the difference, for a user who accepts it.
 
+**SV308** (warning, `solver`, path `solver.oblique_symmetry`, fix `closed`; ADR 1406) needs a built simulation too and is shown at
+the same places as SV306. It names each `symmetry`, `shear`, `partial_slip` or `marangoni` patch that the solver leaves open
+because its faces do not lie along an axis, with their number and the largest angle. It looks at the mesh at the start: a plane
+that a motion turns later is not seen. It leaves a plane that SV316 names to SV316, whose remedy `symmetry_coupling = "implicit"`
+closes the plane too, so a `piso` or `pimple` run gets one warning a plane.
+
 **SV306** (warning, `solver`, path `solver.velocity_correction`, fix `face_flux`; ADR 1393) needs a built simulation, like SV301:
 `rcfd check`, the start of a run and `validate_case` show it, `rcfd validate` does not. It looks at a steady incompressible
 `simplec` case with `velocity_correction = "gradient"` and counts the internal faces of 55 degrees non-orthogonality or more. It
@@ -3867,6 +3872,34 @@ get thin. A repeated estimate costs a few steps; there are at most five, and one
 
 A second corrector removes the lag of smooth pressure errors, not of short pressure waves across thin cells (ADR 0214): in thin
 gaps and fine wall layers two or more correctors can still be unstable, which the consistent correctors below remove.
+
+## Symmetry planes at any angle: `solver.oblique_symmetry` (F-1333, ADR 1406)
+
+No fluid passes a `symmetry` plane or a slip wall (`shear`, `partial_slip`, `marangoni`). By default the pressure equation keeps
+to that only on faces that lie along an axis, to about 1e-6 radian. Any other face is open, and fluid leaves or enters there. A run
+can lose flow and still converge with exit code 0, or it runs away (ADR 1403).
+
+```toml
+[solver]
+oblique_symmetry = "closed"     # default "open"
+```
+
+In `piso` and `pimple` prefer [`symmetry_coupling = "implicit"`](#symmetry-planes-at-any-angle-solversymmetry_coupling-f-1249-adr-1573) where it is
+available: it closes the plane and cures the lag of its force too, which `oblique_symmetry` leaves.
+
+`closed` closes these planes at any angle, face by face, so a curved patch is closed as well. It acts in `simple`, `simplec`,
+`piso`, `pimple` and the variable-density solver, with turbulence, energy and scalars. Results of planes along the axes do
+not change by one bit. The default stays `open` so that earlier results can be repeated; the warning SV308 names every plane
+that is open. Keep `solver.component_diagonal` at its default `"corrected"` with it: `averaged` brakes the flow along the plane by an
+amount that depends on the angle.
+
+* A mesh from a file can have open planes that look aligned: coordinates rounded to six digits tilt a face by more than the limit.
+* `coupled` refuses a case with an oblique plane, with either value. A case with `multiphase.enabled` takes `symmetry` only and closes it at any angle, with either value.
+* `pimple` with `alpha_u` below 1: the converged flow still depends on the angle by about 1e-5, because the flux of a relaxed
+  outer iteration depends on `alpha_u`. With `alpha_u = 1` it does not.
+* A thin wedge (2 degrees, tested) between two such planes runs away in `piso` with either value once `nu dt / h^2` across the
+  wedge is 10 or more; at 0.1 it runs.
+* The variable-density solver closes `symmetry` at any angle with either value, slip walls with `closed` only.
 
 ## Implicit periodic partner (`solver.periodic_partner`, F-1253, ADR 1318)
 
