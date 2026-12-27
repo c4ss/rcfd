@@ -338,6 +338,30 @@ fn g3_what_is_not_the_persons_or_was_read_needs_no_question() {
     assert_eq!(person::requests(&dir).len(), 0);
 }
 
+/// G7: the case that `migrate_case` made is the client's own text, so also after a refused write has named the hash only the
+/// setting that the person changed is asked for.
+#[test]
+fn g7_a_translated_case_is_the_clients_own() {
+    let dir = project("g7");
+    let (studio, s) = (server(&dir, "studio"), server(&dir, "mcp"));
+    put(&dir, "cases/a.toml", &cavity(12, 30));
+    let made = ok(&s, "migrate_case", json!({"case": "cases/a.toml"}));
+    let c = made["case"].as_str().unwrap();
+    let r = edit(&studio, &dir, c, json!({"solver.max_iterations": 40}));
+    assert_eq!(r["isError"], false, "{r}");
+    let old = json!({"path": c, "base_hash": made["hash"], "set": {"physics.nu": 0.02}});
+    assert_eq!(code(&call(&s, "edit_case", old)), 1200);
+    let r = edit(&s, &dir, c, json!({"physics.nu": 0.02}));
+    assert_eq!(r["isError"], false, "{r}");
+    assert_eq!(person::requests(&dir).len(), 0);
+    let before = text(&dir, c);
+    asked(
+        "the person's setting",
+        &edit(&s, &dir, c, json!({"solver.max_iterations": 50})),
+    );
+    assert_eq!(text(&dir, c), before);
+}
+
 #[test]
 fn g4_a_release_lets_one_write_through() {
     let dir = project("g4");

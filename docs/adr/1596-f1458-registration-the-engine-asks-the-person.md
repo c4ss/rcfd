@@ -250,3 +250,13 @@ The maintainer approved the edit of `crates/rcfd-mcp/tests/probes_f1422.rs` on 2
 ## Amendment 6: the test of G5 leaves nothing running (2026-12-27)
 
 (Amendment 5 and addendum 4 belong to part 1.) No limit and no case changes. The guard of `person_site_f1458.rs` now cancels each run that has not ended, in the project and on the site's mirror, waits for it and then stops the runners, as amendment 5 does for part 1. It has not run in this form yet.
+
+## Amendment 7: the cases that `migrate_case` makes (2026-12-27, before any run of the check)
+
+Main has the tool `migrate_case` since part 2 was written. It replaces no file, so it asks nothing. The case it makes is kept as the client's own text (E3), as for `new_case`.
+
+| Id | Name | Quantity | Limit | Source | Threshold | Mode | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G7 | a translated case | the person changes one setting of it and a write with the old hash is refused; the client then sets another setting, and the person's | 0 requests, then 1 and the file as before | E3, E4 | exact | exact | code verification |
+
+**MH**, committed beside the test: `migrate_case` keeps no text. Caught by G7.
