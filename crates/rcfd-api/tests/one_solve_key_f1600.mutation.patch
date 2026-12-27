@@ -1,23 +1,14 @@
 # expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test one_solve_key_f1600 c8_once_gives_the_mesh_of_a_solve_at_every_step
 diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
-index beba3a196..c75a0f5f9 100644
+index bf5a40448..3bc8211c9 100644
 --- a/crates/rcfd-api/src/dynmesh.rs
 +++ b/crates/rcfd-api/src/dynmesh.rs
-@@ -1673,7 +1673,7 @@ impl DynMesh {
-             }
-             _ => None,
-         };
--        let mut tech = MovingMesh::new(
-+        let tech = MovingMesh::new(
-             (*geom.mesh).clone(),
-             FvGeometry::new(geom.mesh.clone()).map_err(|e| vec![d("dynamic_mesh", e.to_string())])?,
-             rigid,
-@@ -1692,8 +1692,6 @@ impl DynMesh {
-             get_f(case, "physics.nu"),
+@@ -1832,7 +1832,7 @@ impl DynMesh {
              wall_pressure(case),
          );
--        // F-1600, ADR 1685: off without the key
+         // F-1600, ADR 1685: off without the key
 -        tech.set_one_solve_per_motion(solves_once(case));
-         Ok(Some(DynMesh {
++        tech.set_one_solve_per_motion(false);
+         let mut dm = DynMesh {
              report_wall_gradient: report_wall_gradient(case),
              strong,
