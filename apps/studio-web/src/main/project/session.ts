@@ -435,6 +435,11 @@ export class ProjectSession {
         }
         break;
       }
+      // F-1596 (ADR 1681 D5): a window of a mesh is read each time, since no entry says that a stage has ended
+      if (watchesMesh(this.view.sceneWindows?.windows ?? []) && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) {
+        await this.readWindows();
+        grown.clear();
+      }
       if (server !== this.server || this.closed) return;
       if (!this.view.liveness.live) this.set({ liveness: { live: true, since: this.deps.now() } });
       // F-1532 (ADR 1637 D6): the feed does not name a run for a further step, so its progress is looked at again
@@ -443,8 +448,7 @@ export class ProjectSession {
       for (const e of fresh) if (e.kind === 'run_state' && e.run) grown.add(e.run);
       const shown = shownRuns(this.view.sceneWindows?.windows ?? []);
       const more = [...grown].some((run) => shown.has(run));
-      // F-1596 (ADR 1681 D5): a window of a mesh is read each time: no entry says that a stage has ended
-      if ((more || watchesMesh(this.view.sceneWindows?.windows ?? [])) && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) await this.readWindows();
+      if (more && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) await this.readWindows();
       if (fresh.length > 0 || dropped > 0) {
         // F-976 (ADR 0805): a view shown by a client is read first, so the canvas does not wait for the lists
         // F-979 (ADR 0807 D3): and again when a setting panel's case changed, so the value comes with its change

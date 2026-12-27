@@ -128,16 +128,6 @@ fn probe_cmd(pid: u32) -> (Command, u32) {
     (c, flags)
 }
 
-/// Is process `pid` alive and its executable named `name` (without `.exe`)? The name check guards against a
-/// recycled pid of an unrelated program. The processes this process started and that have exited are reaped first
-/// ([`reap_started`]). Unix: a zombie or a dead process is not alive ([`ps_alive`], ADR 0143). A query that failed says
-/// nothing about the process and reads as alive ([`answer`], ADR 1269): ask again for a process that must be gone.
-// shortcut: a recycled pid of another process with the same name reads as alive; a per-process handle would fix it.
-pub fn pid_alive(pid: u32, name: &str) -> bool {
-    reap_started();
-    answer(probe_cmd(pid).0.output(), pid, name).unwrap_or(true)
-}
-
 /// The name of the running process `pid` as [`pid_alive`] takes it; `None` when there is none, or it has no name that can be
 /// asked for again (F-1596, ADR 1681 amendment 1).
 pub fn process_name(pid: u32) -> Option<String> {
@@ -154,6 +144,16 @@ pub fn process_name(pid: u32) -> Option<String> {
         comm.trim().to_string()
     };
     (!name.is_empty() && pid_alive(pid, &name)).then_some(name)
+}
+
+/// Is process `pid` alive and its executable named `name` (without `.exe`)? The name check guards against a
+/// recycled pid of an unrelated program. The processes this process started and that have exited are reaped first
+/// ([`reap_started`]). Unix: a zombie or a dead process is not alive ([`ps_alive`], ADR 0143). A query that failed says
+/// nothing about the process and reads as alive ([`answer`], ADR 1269): ask again for a process that must be gone.
+// shortcut: a recycled pid of another process with the same name reads as alive; a per-process handle would fix it.
+pub fn pid_alive(pid: u32, name: &str) -> bool {
+    reap_started();
+    answer(probe_cmd(pid).0.output(), pid, name).unwrap_or(true)
 }
 
 /// What the liveness query's output says: alive, gone, or `None` when the query failed (ADR 1269). Windows: `tasklist`
