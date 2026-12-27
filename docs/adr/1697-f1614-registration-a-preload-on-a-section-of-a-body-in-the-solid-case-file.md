@@ -84,3 +84,7 @@ Decision: all met: done. Any miss: not merged as done, no limit changed.
 ## Not covered
 
 Bolts tightened one after another; a preload given as a length or an angle; threads; friction (F-1615); loss of preload by creep or settling; large rotations; bolts as beams; preload in modes and in time.
+
+## Amendment 1, 2026-12-27: the stiff flange of S1 (before any run)
+
+The flange has 1e3 times the modulus of the stiffer bolt, not 1e6. It moves as a whole by about 1e-4 m, and the rounding of `K u` grows with its modulus: at 1e6 it is about 1e-8 of the load by estimate, above the 1e-10 at which the contact solve stops, so that solve would not end. At 1e3 the rounding is about 1e-11, and the flange gives about 2e-4 of the bolts' own stretch. The estimate of S1 becomes 2e-4 and its margin 5. The limit of 1e-3 stays.
