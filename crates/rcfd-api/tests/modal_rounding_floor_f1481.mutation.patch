@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test modal_rounding_floor_f1481 f_three_modes_at_the_default_settings
 diff --git a/crates/rcfd-linalg/src/eigen.rs b/crates/rcfd-linalg/src/eigen.rs
-index 7a9f9fa27..672798916 100644
+index 91a859661..2991626fe 100644
 --- a/crates/rcfd-linalg/src/eigen.rs
 +++ b/crates/rcfd-linalg/src/eigen.rs
-@@ -1016,7 +1016,7 @@ pub fn lowest_eigenpairs(
+@@ -1049,7 +1049,7 @@ pub fn lowest_eigenpairs(
          last_res = res[..mp].to_vec();
          let mut converged = last_res.iter().all(|&r| r <= opts.tolerance);
          if !converged
