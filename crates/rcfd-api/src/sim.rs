@@ -2711,7 +2711,9 @@ impl Simulation {
                 "a moving mesh needs compressible.mode = \"transient\" (ADR 0191)",
             ));
         }
-        if dynmesh.is_some() && !matches!(engine, Engine::Transient(_)) && !moving_compressible {
+        // F-1504, ADR 1663: and the transient variable-density solver
+        let moving_gas = matches!(&engine, Engine::VarDensity(v) if v.solver.settings.transient.is_some());
+        if dynmesh.is_some() && !matches!(engine, Engine::Transient(_)) && !moving_compressible && !moving_gas {
             return Err(diag(
                 "dynamic_mesh.enabled",
                 "needs a transient incompressible run (solver.algorithm = piso or pimple)",
@@ -4953,7 +4955,19 @@ impl Simulation {
                 // absorbed into the last whole step (ADR 0145 D1)
                 let (dt, last) = fixed_step(v.solver.time, self.dt, self.end_time);
                 fixed_end = true;
-                match v.solver.advance(dt) {
+                let step = match &self.dynmesh {
+                    None => v.solver.advance(dt).map_err(|e| e.to_string()),
+                    // F-1504, ADR 1663: a failure stops the run as on the incompressible path
+                    Some(dm) => dm.step_gas(&mut v.solver, dt).map_err(|e| {
+                        let e = crate::dynmesh::failure_message(v.steps + 1, v.solver.time + dt, &e);
+                        udf_error = Some(e.clone());
+                        e
+                    }),
+                };
+                if self.dynmesh.is_some() {
+                    self.geom = v.solver.geom.clone();
+                }
+                match step {
                     Ok(si) => {
                         v.steps += 1;
                         v.last = Some(si.last);
@@ -4984,7 +4998,7 @@ impl Simulation {
                         }
                     }
                     Err(e) => {
-                        reason_override = Some(e.to_string());
+                        reason_override = Some(e);
                         StepSummary {
                             index: v.steps,
                             time: v.solver.time,

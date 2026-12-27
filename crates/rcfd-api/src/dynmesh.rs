@@ -35,11 +35,12 @@ use rcfd_fv::motion_mesh::{
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sixdof::{quat_from_axis_angle, quat_matrix, Body, BodySpec, BodyState, Integrator, Rotation};
 use rcfd_fv::smoothing::{PatchClass, SmoothingMethod};
+use rcfd_fv::varden::{StepInfo as VdStepInfo, VarDensitySolver};
 use rcfd_fv::FvGeometry;
 use rcfd_io::native_mesh::{mesh_differences, LayerStackRecord};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::layering::{remap, remap_face_flux, ExtrudedStack, LayerChange, LayerStack, Section};
-use rcfd_mesh::motion::{moved_mesh, patch_points};
+use rcfd_mesh::motion::{moved_mesh, patch_points, EdgeCut};
 use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
 use rcfd_mesh::surface::box_surface;
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
@@ -496,7 +497,7 @@ pub fn schema() -> Schema {
         // F-350, ADR 0266 D1: an optional table, absent from every case that does not write it
         .field("coupling", coupling_schema());
     Schema::object()
-        .doc("Dynamic mesh for incompressible piso / pimple runs (ADR 0033): prescribed rigid motion or a six-degree-of-freedom body; implicit Euler only, no energy / scalars / particles / sources / restart and no turbulence model except k_omega_sst with rigid or smoothing deformation (F-1259, F-1291, ADR 1354). Transient compressible runs (ADR 0191): prescribed motion with rigid, smoothing or layering deformation")
+        .doc("Dynamic mesh for incompressible piso / pimple runs (ADR 0033): prescribed rigid motion or a six-degree-of-freedom body; implicit Euler only, no energy / scalars / particles / sources / restart and no turbulence model except k_omega_sst with rigid or smoothing deformation (F-1259, F-1291, ADR 1354). Transient compressible runs (ADR 0191): prescribed motion with rigid, smoothing or layering deformation. Transient laminar runs with fluid.density = ideal_gas or real_gas (ADR 1663): prescribed motion with smoothing deformation, without gravity")
         .field("enabled", Schema::boolean(false).doc("Move the mesh during the run"))
         .field("motion", Schema::enumeration("prescribed", &["prescribed", "six_dof"]).doc("Where the motion of the moving patches comes from"))
         .field(
@@ -935,7 +936,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 "a turbulence model, except k_omega_sst with deformation = \"rigid\" or \"smoothing\"",
             ));
         }
-        if get_b(case, "energy.enabled") {
+        if crate::vd::enabled(case) {
+            // F-1504, ADR 1663: the variable-density solver carries its own energy equation
+            check_gas(case, &mut out);
+        } else if get_b(case, "energy.enabled") {
             out.push(conflict("the energy equation"));
         }
         // ADR 0257 D5 N5
@@ -979,6 +983,34 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
     }
     out
+}
+
+/// ADR 1663: what a moving mesh does not take with the variable-density solver (`fluid.density` other than `constant`).
+fn check_gas(case: &Case, out: &mut Vec<Diagnostic>) {
+    if get_s(case, "dynamic_mesh.deformation") != "smoothing" {
+        out.push(d(
+            "dynamic_mesh.deformation",
+            "the variable-density solver takes deformation = \"smoothing\" only (ADR 1663)",
+        ));
+    }
+    if solved_drive(case) {
+        out.push(d(
+            "dynamic_mesh.motion",
+            "the variable-density solver takes a prescribed motion only, no body or motion that the flow drives (ADR 1663)",
+        ));
+    }
+    if vec3::norm(get_v(case, "physics.gravity", vec3::ZERO)) > 0.0 {
+        out.push(d(
+            "physics.gravity",
+            "gravity is not available with fluid.density other than \"constant\" on a moving mesh (ADR 1663)",
+        ));
+    }
+    if force_reports_written(case) {
+        out.push(d(
+            FORCE_REPORTS,
+            "the variable-density solver has no force reports: remove the table (ADR 1663)",
+        ));
+    }
 }
 
 /// ADR 1165 D4 E1 and E5 to E11: `deformation = "remeshing"`.
@@ -1827,6 +1859,15 @@ impl DynMesh {
             Drive::Body(b) => step_explicit(b.as_mut(), &mut self.tech, s, dt),
             Drive::Solved(m, history) => history.step(m.as_mut(), &mut self.tech, s, dt),
         }
+    }
+
+    /// Advance the variable-density solver one step with the mesh moved to its position at the end of the step (F-1504, ADR 1663).
+    pub(crate) fn step_gas(&self, s: &mut VarDensitySolver, dt: f64) -> Result<VdStepInfo, String> {
+        let points = self.new_points(s.time + dt)?;
+        let mut u = s.u.clone();
+        let (step, walls) = self.tech.moved(&s.geom, &mut u, points, dt, EdgeCut::ByNumber)?;
+        s.u = u;
+        s.advance_moving(dt, step, walls).map_err(|e| e.to_string())
     }
 
     /// One strongly coupled step (F-350, ADR 0266 D2): `rcfd_fv::fsi::strong_step` with the points of the trial body. A

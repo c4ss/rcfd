@@ -30,6 +30,8 @@ use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
+mod moving;
+
 /// Role of the pressure in the equation of state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DensityMode {
@@ -340,6 +342,12 @@ pub struct VarDensitySolver {
     dt_old: Option<f64>,
     /// Time-derivative coefficients `(c0, c1, c2)` of the step in progress.
     coef: Option<(f64, f64, f64)>,
+    /// Data of the moving-mesh step in progress (F-1504, ADR 1663); `None` on a fixed mesh.
+    moving: Option<moving::MovingStep>,
+    /// Mesh flux of the last moving step; empty on a fixed mesh.
+    mesh_flux: Vec<f64>,
+    /// Work that the gas gave to the moving boundary in the last moving step (J per unit depth of the mesh, ADR 1663).
+    pub wall_work: f64,
 }
 
 fn invert3(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
@@ -447,6 +455,9 @@ impl VarDensitySolver {
             levels: Vec::new(),
             dt_old: None,
             coef: None,
+            moving: None,
+            mesh_flux: Vec::new(),
+            wall_work: 0.0,
         };
         sol.rec_inv = sol.build_reconstruction();
         sol.h.values = (0..sol.geom.n_cells())
@@ -979,16 +990,21 @@ impl VarDensitySolver {
             let l2 = (c2 != 0.0).then(|| &self.levels[1]);
             let d_pth = c0 * self.p_th + c1 * l1.p_th + l2.map_or(0.0, |l| c2 * l.p_th);
             let closed_lowmach = !compressible && self.is_closed();
+            // ADR 1663: the pressure term of a moving cell takes its old volume
+            let vol_p = self.moving.as_ref().map_or(vol, |m| &m.vol_old);
             for c in 0..n {
                 let (r2, e2, p2) = l2.map_or((0.0, 0.0, 0.0), |l| (l.rho[c], l.e[c], l.p[c]));
                 m.a.diag[c] -= vol[c] * (c1 * l1.rho[c] + c2 * r2);
                 m.b[c] -= vol[c] * (c1 * l1.rho[c] * l1.e[c] + c2 * r2 * e2);
                 if compressible {
-                    m.b[c] += vol[c] * (c0 * self.p.values[c] + c1 * l1.p[c] + c2 * p2);
+                    m.b[c] += vol_p[c] * (c0 * self.p.values[c] + c1 * l1.p[c] + c2 * p2);
                 } else if closed_lowmach {
-                    m.b[c] += vol[c] * d_pth * scale;
+                    m.b[c] += vol_p[c] * d_pth * scale;
                 }
             }
+        }
+        if compressible {
+            self.add_pressure_work(m);
         }
         if s.heat_source != 0.0 {
             for c in 0..n {
@@ -1043,6 +1059,12 @@ impl VarDensitySolver {
             .ok_or_else(|| mismatch("solver.algorithm", "advance needs VdSettings::transient"))?;
         if !(dt > 0.0 && dt.is_finite()) {
             return Err(mismatch("solver.dt", "the time step must be positive"));
+        }
+        if self.moving.is_none() && !self.mesh_flux.is_empty() {
+            return Err(mismatch(
+                "dynamic_mesh.enabled",
+                "the mesh of this solver moves: take every step with advance_moving",
+            ));
         }
         if self.levels.is_empty() {
             let snap = self.snapshot();
@@ -1234,6 +1256,7 @@ impl VarDensitySolver {
                 }
             }
         }
+        self.add_wall_gradients(&mut pbc);
 
         // ---- momentum predictor ----------------------------------------------------------
         let p_bvals = boundary_values_pbc(&g, &pbc, &p_old);
@@ -1451,10 +1474,19 @@ impl VarDensitySolver {
                 let rf = face_interpolate(&g, &lv.rho);
                 (0..n_int).map(|f| lv.phi[f] - rf[f] * fo[f]).collect()
             };
-            let d1 = defect(&levels[0]);
+            let d1 = match &self.moving {
+                Some(mv) => mv.defect.clone(),
+                None => defect(&levels[0]),
+            };
             let d2 = (c2 != 0.0).then(|| defect(&levels[1]));
             for f in 0..n_int {
                 q[f] += r_au_f[f] * (-c1 * d1[f] - d2.as_ref().map_or(0.0, |d| c2 * d[f]));
+            }
+        }
+        if let Some(mv) = &self.moving {
+            // ADR 1663: from here on every flux is that through the moving faces
+            for (q, m) in q.iter_mut().zip(&mv.mesh_flux) {
+                *q -= m;
             }
         }
         // explicit mass flux and compressibility convection
@@ -1473,7 +1505,8 @@ impl VarDensitySolver {
             }
             if f >= n_int && pbc.fixed_u[f - n_int] {
                 let i = f - n_int;
-                let vb = vec3::dot(ub[i], sf[f]);
+                let us = vec3::dot(ub[i], sf[f]);
+                let vb = self.moving.as_ref().map_or(us, |mv| mv.fixed_flux(i, f, us));
                 m_exp[f] = rho_b[i] * vb;
                 m_base[f] = m_exp[f];
                 if coef.is_some() && compressible && vb != 0.0 {

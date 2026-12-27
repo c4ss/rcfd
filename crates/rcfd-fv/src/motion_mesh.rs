@@ -8,7 +8,7 @@
 //! body of F-229) are the sources. [`step_explicit`] is the step of both case drivers. [`SolvedRotation`] (F-1066, ADR
 //! 1233) is a rotation of F-1062's solved DOFs as a source: the fluid torque on the join's walls and its connectors.
 
-use crate::ale::{move_mesh_cut, set_follow_conditions, set_rest_conditions};
+use crate::ale::{move_mesh_cut, set_follow_conditions, set_rest_conditions, MeshStep};
 use crate::bc::{FixedValue, Profile};
 use crate::field::VectorField;
 use crate::fsi::WallPressure;
@@ -25,7 +25,7 @@ use crate::sliding_periodic::{
 use crate::smoothing::{smooth_displacement, smooth_displacement_rounded, PatchClass, SmoothingMethod};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
-use rcfd_mesh::motion::{mat_vec, patch_points, rotation_matrix};
+use rcfd_mesh::motion::{mat_vec, patch_points, rotation_matrix, EdgeCut};
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, Periodicity};
@@ -1258,22 +1258,37 @@ impl MovingMesh {
                 .collect()
         })
     }
-}
 
-impl MeshTechnique for MovingMesh {
-    fn step_data(&mut self, s: &mut PimpleSolver, pose: &Pose, dt: f64) -> Result<StepData, String> {
-        let st = move_mesh_cut(&s.geom, self.points(&pose.map)?, dt, s.settings.edge_cut)?;
-        let old = s.geom.mesh.clone();
-        let mut walls = set_follow_conditions(&mut s.u, &st, &old, &self.follow, dt)?;
+    /// Move `geom` to `points` during a step of size `dt` and set the velocity conditions of the following and resting walls
+    /// on `u`: the moved mesh and the fixed-flux gradient `-n . a` of those walls (`NaN` on other faces).
+    pub fn moved(
+        &self,
+        geom: &FvGeometry,
+        u: &mut VectorField,
+        points: Vec<Vec3>,
+        dt: f64,
+        cut: EdgeCut,
+    ) -> Result<(MeshStep, Vec<f64>), String> {
+        let st = move_mesh_cut(geom, points, dt, cut)?;
+        let old = &geom.mesh;
+        let mut walls = set_follow_conditions(u, &st, old, &self.follow, dt)?;
         if !self.rest.is_empty() {
             // ADR 0183 P-B: walls at rest (disjoint from the following patches)
-            let rest = set_rest_conditions(&mut s.u, &st, &self.rest, dt)?;
+            let rest = set_rest_conditions(u, &st, &self.rest, dt)?;
             for (w, r) in walls.iter_mut().zip(rest) {
                 if r.is_finite() {
                     *w = r;
                 }
             }
         }
+        Ok((st, walls))
+    }
+}
+
+impl MeshTechnique for MovingMesh {
+    fn step_data(&mut self, s: &mut PimpleSolver, pose: &Pose, dt: f64) -> Result<StepData, String> {
+        let points = self.points(&pose.map)?;
+        let (st, walls) = self.moved(&s.geom, &mut s.u, points, dt, s.settings.edge_cut)?;
         // ADR 0269 D2: kept for the force of the next step
         self.pending_dpdn = Some(walls.clone());
         Ok(StepData::Moved {

@@ -21,6 +21,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   (F-1473, ADR 1606; see [run-control.md](run-control.md#a-run-whose-mesh-or-frame-moves)); k-omega SST runs on the sliding
   annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and
   on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
+* Gas whose density changes with pressure and temperature (`fluid.density = "ideal_gas"` or `"real_gas"` with
+  `solver.algorithm = "pimple"`) runs on a moving mesh too (F-1504, ADR 1663; see "Variable density on a stretching mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`, and `resting_walls` for walls at rest in the turning block, F-1049, ADR 1571) on
@@ -686,6 +688,20 @@ the wall-cell value (low by `1/(2N)` on a column of `N` cells accelerated by its
 `[dynamic_mesh.force_reports] wall_pressure = "boundary_value"`, the default before ADR 0346; layered and compressible
 runs keep it. The body force of a six-DOF body takes the same corrected wall pressure by default
 (`[dynamic_mesh.six_dof.coupling] wall_pressure`, ADR 0269, 0346); `"extrapolated"` is the old one.
+
+## Variable density on a stretching mesh (F-1504, ADR 1663)
+
+The pressure-based solver of `fluid.density = "ideal_gas"` or `"real_gas"` takes `[dynamic_mesh]` with
+`deformation = "smoothing"` and a prescribed motion, on a mesh from any source. Name every patch that moves in
+`moving_patches`; walls that keep their place go into `fixed_patches`. All other patches slide in their plane, which suits
+a `velocity = "symmetry"` side beside a moving end.
+
+- The flow is laminar and the time scheme is `euler`. Gravity, a body or motion driven by the flow, rigid, layered and
+  remeshed meshes, `[dynamic_mesh.force_reports]`, turbulence, species, particles, statistics, sources and restart are refused.
+- In a closed volume the pressure level follows from the mass, which a moving wall does not change. The gas gets the work of the
+  wall: `VarDensitySolver::wall_work` holds the work it gives to the walls in a step.
+- If the mesh pushes through a wall that the case does not name as moving, the run stops and names the patch.
+- In the library: `VarDensitySolver::advance_moving` with a step of `rcfd_fv::ale::move_mesh`.
 
 ## Layering and compressible ALE (F-230, ADR 0090; case tree F-259, ADR 0191)
 
