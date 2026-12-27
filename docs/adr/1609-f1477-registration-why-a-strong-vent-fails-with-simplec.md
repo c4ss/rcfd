@@ -1,0 +1,98 @@
+# ADR 1609: F-1477 registration: why a vent with a loss coefficient of 10 fails with simplec, also with the boundary key
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1477 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1477-strong-vent.md` ([the brief](briefs/f1477-strong-vent.md)). Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): done; 0; 0; 0; 150000
+
+## The acceptance
+
+> Every limit not stated here is registered in the ADR before the run. Measured in ADR 1587: with solver.simplec_boundary_compensation = true a channel with a vent of loss coefficient 10 becomes non-finite between iterations 2269 and 2919, without the key between 91 and 107; K = 1 and 2.5 settle with the key. The control of ADR 1587 (the old boundary pressure) makes it worse, so the cause is another one. The cause is named and shown by a control that removes only it, or the set-up refuses or warns of such a vent with simplec in one message that names the value of K. K = 1 and 2.5 keep their result. No default changes and no bit without the key.
+
+"The key" is `solver.simplec_boundary_compensation = true`.
+
+## What was read
+
+`bc_cat.rs` (the vent and `relax_lag`), `iterate` in `simple.rs`, [ADR 0102](0102-wave41b-simplec-boundary-compensation-forward-vent.md), "Reported checks", [ADR 1587](1587-f1446-registration-the-duct-with-a-resistance-outlet-under-the-boundary-key.md), "By hand", amendments 1 and 2, and the log of its run 51928027868. Everything below is derived from first principles; no other source is used.
+
+Before each iteration every vent face gets `p_b = (1 - w) p_b,old + w K u|u| / 2` (kinematic), with the velocity `u` of the cell behind it and the fixed weight `w = 0.5`. Each face has its own pressure and reads its own cell.
+
+## By hand
+
+**Where the total flow cannot help.** The mean flow through the vent is held by continuity. A difference between two rows is not: the flow can go from one row to its neighbour.
+
+**One iteration.** Let `p_b` of one row rise by `d`. With the key a change of the boundary pressure acts in the flux of that face with `rAU` only, as ADR 1587 found, so the pressure in the cell answers with `(rAU / rAtU) d` at most, about a tenth. The pressure equation does not take back the change that the momentum step made in the cell: `u` changes by `-s d / U` with `s` up to `rAU U / h`, and `rAU U / h <= alpha_u` in a cell that the flow leaves through the vent. `s` is largest for rows that alternate and 0 for all rows together. The law then asks for `K U du = -s K d`. So
+
+`d_new = (1 - w (1 + s K)) d`, with `0 <= s <= alpha_u`.
+
+`U` and the mesh cancel, `K` stays. The rows overshoot and drift apart when `w (1 + s K) > 2`. With `w = 0.5` no mode can do so while `alpha_u K < 3`: `K < 3.33` at the default `alpha_u = 0.9`. This is sufficient and not necessary, since `s` is below `alpha_u` on real meshes.
+
+**The full linear model.** `scripts/f1477_vent_modes.py` repeats the steps of the iteration for small changes in uniform flow, one Fourier mode over the height at a time. It is arithmetic, not a run of the solver. Growth per iteration of the worst mode, on the mesh of ADR 1587 (60 x 12) if nothing else is said:
+
+| Case | K = 1 | K = 2.5 | K = 4 | K = 5 | K = 10 | Seen before |
+|---|---|---|---|---|---|---|
+| key | 0.930 | 0.930 | 0.930 | 1.187 | 3.058 | 1 and 2.5 settle, 10 fails |
+| no key | 3.2 | 9.2 | - | - | 38 | all fail |
+| key, old boundary pressure (control of ADR 1587) | 4.0 | 9.6 | - | - | 38 | all fail, 10 sooner |
+| key, `w = 1/(1 + 0.9 K)` | - | - | - | 0.930 | 0.930 | - |
+| key, `w = 1` | 0.930 | 1.733 | - | - | - | - |
+| no key, `w = 0.1` | - | - | - | - | 7.7 | - |
+
+The model agrees with every outcome on record. It also gives a number that was measured before it existed: in the X7 duct (100 x 4, periodic, `K = 10`) ADR 0102 saw the rows drift apart by a factor `(6.7e-2 / 1.3e-2)^(1/3) = 1.73` per iteration; the model says 1.722, for alternating rows.
+
+**The cause, as a claim to be tested:** the vent law is applied face by face with a fixed weight of 0.5, and the answer of the cell velocity makes the gain of that loop grow with `K`. Above `alpha_u K = 3` the weight can be too large, and neighbouring rows overshoot in turn. The non-finite value after more than 2000 iterations is only the late end; the failure begins in the first iterations. Without the key there is another cause (ADR 0102), and a smaller weight does not cure it.
+
+**Why this is not the loop of ADR 1587:** there the total flow and one pressure swing slowly, for want of damping, at a weight of 0.02. Here the total flow is at rest, the change is from row to row, the sign alternates every iteration, and the weight is too large.
+
+## Design
+
+**Stage 1, the control.** A throwaway branch reads the weight from an environment variable. The weight enters nowhere else, and a settled vent has `p_b = K u|u| / 2` with any weight, so it changes the loop and not the solution. No repair is built before stage 1 has been read.
+
+**Stage 2, the repair,** only if P1 to P4 hold. With steady `simplec` and the key, the vent takes
+
+`w = 0.5` while `alpha_u K <= 3`, else `w = 1 / (1 + alpha_u K)`,
+
+the weight for which the strongest mode (`s = alpha_u`) is gone after one iteration and no mode overshoots. It needs no new key. `K = 1` and `2.5` keep the old weight and so every bit. Without the key and with every other algorithm nothing changes.
+
+**If P1 to P4 do not hold,** the other way of the acceptance: a warning at the set-up that names `K`.
+
+## Checks
+
+Channel of ADR 1587: 6 m x 1 m, 60 x 12 cells, upwind, `h_operator = "from_solution"`; walls at rest (`nu = 0.01`) or symmetry (`nu = 0.001`); driven by a flow of 0.1 kg/s ("u") or a total pressure of 2 Pa ("p"). "Settles": after 1000 iterations everything is finite and the last change of any velocity component is at most 1e-9 of the largest velocity. "Spread" is the largest difference of `ux` in the last column of cells.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| P1 | cause | stage 1, weight 0.5, symmetry, u, started at 1 m/s: growth of the spread per iteration, from its first value above 1e-6 to its last value below 1e-2 after that: `K = 10`, `K = 5` | 2.4 to 3.4; 1.10 to 1.26 | the model | 3.06; 1.19 | 11 %; 6 % | code verification |
+| P2 | control that removes only it | stage 1, `K = 10`, weight 0.1: all four channels | settle | acceptance | change 1e-12 | 1000 | code verification |
+| P3 | the reverse | stage 1, symmetry, u: `K = 2.5` with weight 1; `K = 1` with weight 1 | does not settle; settles | the model | 1.73; 0.93 | - | code verification |
+| P4 | where it begins | stage 1, symmetry, u, weight 0.5: `K = 4`; `K = 5` | settles; does not settle | the model | 0.93; 1.19 | - | code verification |
+| P5 | no key | stage 1, symmetry, u, `K = 10`, weight 0.1, no key | reported | the model | fails | none (reported) | code verification |
+| P6 | the case of ADR 0102 | stage 1, the forward vent C3 of ADR 0022 (100 x 20 cells, `linear_upwind`) with the key, `K = 10`, weight 0.5 and 0.1 | reported | the model | fails; settles | none (reported) | code verification |
+| R1 | cause removed | repaired code, `K = 10`, key, all four channels | settle | acceptance | change 1e-12 | 1000 | code verification |
+| R2 | right result | R1 with symmetry walls: `ux` and `p` of every cell in the last column against `u = 1`, `p = 5` (u) and `u = sqrt(4/11)`, `p = 20/11` (p) | 1e-6 relative | limit of C3 in ADR 0022 | 1e-10 | 1e4 | solution verification |
+| R3 | K = 1 and 2.5 keep their result | digest of `ux`, `uy`, `p` after 1000 iterations, key on, four channels, same runner, code before and after | equal | acceptance | equal | exact | unchanged default output |
+| R4 | no bit without the key | digest after 60 iterations without the key, `K = 1`, `2.5`, `10`, four channels, code before and after; `baseline_hashes` | equal; pass | acceptance | equal | exact | unchanged default output |
+| R5 | K = 1 and 2.5 | committed test: with the key, symmetry, p: `ux` against `sqrt(4/(1+K))` | 1e-6 relative; settle | R2 | 1e-10 | 1e4 | solution verification |
+| R6 | the case of ADR 0102 | C3 with the key, `K = 10`, 2000 iterations: `p` in the last column against 5 | 1e-6 relative | ADR 0022 | 1e-10 | 1e4 | solution verification |
+| R7 | a much stronger vent | symmetry, u, `K = 40`, 2000 iterations: `p` in the last column against 20 | 1e-6 relative | R2 | `0.974^2000 = 1e-23`, then rounding | 1e4 | solution verification |
+| R8 | nothing else moves | `bc_catalogue`, `heat_exchanger`, `simplec_boundary_w41b`, `resistance_outlet_f1446`, `restart_boundary_pressure_f1317`, `transient_outlet_restart_f1455`, `open_room_notice_f1443`, unedited | pass | rules | pass | exact | unchanged default output |
+| Q1 | rules | the hosted checks of the pull request; `process_report.py --check` | pass | rules | pass | exact | code verification |
+
+**Negative control and mutation,** committed: the weight stays 0.5 for every `K`; R1 must fail. P3 is the control in the other direction.
+
+All runs are hosted, on ubuntu-24.04: one for stage 1, one or two for stage 2.
+
+## Decision
+
+- **done**: P1 to P4, R1 to R8 and Q1 pass and the mutation is caught.
+- **partial**: the cause is shown (P1 to P4) but a row R misses; the miss is named and becomes a `*_known_miss`.
+- **todo**: P2 or P3 misses, so the cause is not the one claimed, and no message at the set-up is built.
+
+## Not covered
+
+Vents without the key (ADR 0102; a hint names the key when such a run fails). Transient runs, `simple` and the other algorithms. The two other conditions with the weight 0.5, total-pressure inlet and radial equilibrium: they have no loss coefficient, and neither failed in ADR 1587. A vent of very large `K` is slow: the total flow then settles by a factor 0.99 per iteration at `K = 100` when a velocity drives it.
+
+## Open questions for the maintainer
+
+None.
