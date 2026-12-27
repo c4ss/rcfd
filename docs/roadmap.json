@@ -15670,5 +15670,28 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The closed box of one row of cells of ADR 1583, without skewness, on which solver.algorithm = coupled diverges at its default linear tolerance of 1e-3 and converges at 1e-10, settles at the default settings, or the set-up refuses or warns of it in one message that names the setting to change. The cause is named and shown by a control that removes only it. Cases that converge today keep their bits.",
     "note": "Lead (2026-12-27): found by F-1447 (ADR 1583, amendment 2), older than that item."
+  },
+  {
+    "id": "F-1608",
+    "title": "new_case makes a solid case",
+    "phase": 8,
+    "deps": [
+      "F-990",
+      "F-1032"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. new_case with toml text that has materials writes a solid case into cases/. It is checked first by the check of validate_case, confined to the project as a flow case is, and never replaces a file; the journal line and the answer have the form of a flow case's, and the answer also names the kind. A copy of a solid case of the project works too. A solid case with errors is refused with its diagnostics at the keys, and nothing is written. start_run with new_case makes the case and runs it as a project run, which then stands in the run list. Flow cases keep every byte of file and answer. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; code in pull request 1539, tests not run yet."
+  },
+  {
+    "id": "F-1613",
+    "title": "edit_case takes solid cases",
+    "phase": 8,
+    "deps": [
+      "F-1608"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. edit_case sets dotted settings in a solid .toml case file of a project, also inside named tables such as materials.<name>.youngs_modulus. The edited case passes the check of validate_case before anything is written; a refused edit writes nothing and names the key and the line. base_hash and dry_run act as for a flow case, comments are kept, and an accepted edit leaves one journal line and one revision. A setting that does not exist is refused with the nearest names. For a flow case every byte of the replies stays. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; new_case writes a solid case (F-1608), but no tool changes one."
   }
 ]

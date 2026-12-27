@@ -1163,7 +1163,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-240 items: 161 done, 42 partly done, 37 not started.
+242 items: 161 done, 42 partly done, 39 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -2171,6 +2171,14 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1481** A modal analysis of a sound beam ends without an error at the default settings
   - depends on: F-1460
   - acceptance: Every limit not stated here is registered in the ADR before the run. The beam of ADR 1597 (2 m, 0.1 m square, 40 x 2 x 2 Hex8, held at one end) asked for three modes at the default settings gives its frequencies within 1e-8 of those with four modes and residual_test = "backward", or the message names the setting to change. The cause, the last of an equal pair of modes left out or rounding, is shown by a control. Results of cases that converge today keep their bits.
+- [ ] **F-1608** new_case makes a solid case
+  - depends on: F-990, F-1032
+  - acceptance: Every limit not stated here is registered in the ADR before the run. new_case with toml text that has materials writes a solid case into cases/. It is checked first by the check of validate_case, confined to the project as a flow case is, and never replaces a file; the journal line and the answer have the form of a flow case's, and the answer also names the kind. A copy of a solid case of the project works too. A solid case with errors is refused with its diagnostics at the keys, and nothing is written. start_run with new_case makes the case and runs it as a project run, which then stands in the run list. Flow cases keep every byte of file and answer. A planted fault is caught.
+  - note: Lead (2026-12-27): asked for by the engine design project; code in pull request 1539, tests not run yet.
+- [ ] **F-1613** edit_case takes solid cases
+  - depends on: F-1608
+  - acceptance: Every limit not stated here is registered in the ADR before the run. edit_case sets dotted settings in a solid .toml case file of a project, also inside named tables such as materials.<name>.youngs_modulus. The edited case passes the check of validate_case before anything is written; a refused edit writes nothing and names the key and the line. base_hash and dry_run act as for a flow case, comments are kept, and an accepted edit leaves one journal line and one revision. A setting that does not exist is refused with the nearest names. For a flow case every byte of the replies stays. A planted fault is caught.
+  - note: Lead (2026-12-27): asked for by the engine design project; new_case writes a solid case (F-1608), but no tool changes one.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
