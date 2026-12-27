@@ -28,7 +28,7 @@ use crate::simple::{normalised_residual, BodyForce, Coupling};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Role of the pressure in the equation of state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -282,6 +282,53 @@ impl VdSettings {
     }
 }
 
+/// The state of the gas a turbulence model works on. Face arrays run over all faces, fluxes are positive out of the owner.
+#[derive(Clone, Copy)]
+pub struct GasState<'a> {
+    /// Density of the cells (kg/m^3).
+    pub rho: &'a [f64],
+    /// Density of the faces.
+    pub rho_face: &'a [f64],
+    /// Laminar dynamic viscosity of the cells (Pa s).
+    pub mu: &'a [f64],
+    /// Laminar dynamic viscosity of the faces.
+    pub mu_face: &'a [f64],
+    /// Velocity.
+    pub u: &'a VectorField,
+    /// Mass flux of the faces (kg/s).
+    pub mass_flux: &'a [f64],
+}
+
+/// An eddy-viscosity model that the solver asks at the start of every (inner) iteration (F-1503, ADR 1646).
+pub trait EddyClosure: Send {
+    /// A time step of size `dt` starts, at the density `rho`; the updates until the next call belong to it.
+    fn begin_step(&mut self, dt: f64, scheme: TimeScheme, rho: &[f64]) -> Result<()>;
+    /// One sweep of the model on the present state; returns its largest relative change.
+    fn update(&mut self, gas: &GasState) -> f64;
+    /// Dynamic eddy viscosity of the cells (Pa s).
+    fn mu_t(&self) -> &[f64];
+    /// Dynamic eddy viscosity of the faces, on a wall face the one that gives the wall shear.
+    fn mu_t_faces(&self) -> Vec<f64>;
+    /// What turbulence adds to the heat diffusivity `k/cp` of the faces (Pa s); `prandtl` is the laminar number of the faces.
+    fn heat_faces(&self, prandtl: &[f64]) -> Vec<f64>;
+}
+
+/// What the closure gave for the iteration in progress.
+struct Eddy {
+    mu: Vec<f64>,
+    heat_faces: Vec<f64>,
+    change: f64,
+}
+
+/// Given sources of the momentum (N/m^3) and energy (W/m^3) equations of every cell, for manufactured solutions.
+#[derive(Debug, Clone)]
+pub struct CellSources {
+    /// Force per volume.
+    pub momentum: Vec<Vec3>,
+    /// Heat per volume.
+    pub energy: Vec<f64>,
+}
+
 /// Diagnostics of one iteration.
 #[derive(Debug, Clone, Copy)]
 pub struct VdInfo {
@@ -325,6 +372,11 @@ pub struct VarDensitySolver {
     pub rho_ref: f64,
     /// Iteration diagnostics.
     pub history: Vec<VdInfo>,
+    /// Turbulence model, shared with the caller; `None` (default) is laminar flow.
+    pub closure: Option<Arc<Mutex<dyn EddyClosure>>>,
+    /// Given sources; `None` by default.
+    pub sources: Option<CellSources>,
+    eddy: Option<Eddy>,
     h: ScalarField,
     iteration: usize,
     body_ratio: Vec<f64>,
@@ -438,6 +490,9 @@ impl VarDensitySolver {
             mass,
             rho_ref,
             history: Vec::new(),
+            closure: None,
+            sources: None,
+            eddy: None,
             h,
             iteration: 0,
             body_ratio: Vec::new(),
@@ -654,7 +709,7 @@ impl VarDensitySolver {
     }
 
     /// Conductive heat flow out of the domain through a patch (W per unit mesh depth): `-sum k(T_b) dT/dn |S|`
-    /// with the boundary-face temperature `T_b`.
+    /// with the boundary-face temperature `T_b`; with a [`Self::closure`] `k` has the turbulent part of the last iteration.
     pub fn heat_flow_out(&self, patch: &str) -> Result<f64> {
         let g = &self.geom;
         let p = g
@@ -669,9 +724,47 @@ impl VarDensitySolver {
             .map(|f| {
                 let c = &coeffs[f - g.n_internal];
                 let tc = self.t.values[own[f]];
-                self.settings.k.at(c.value(tc)) * c.gradient(tc) * vec3::norm(sf[f])
+                let mut k = self.settings.k.at(c.value(tc));
+                if let Some(e) = &self.eddy {
+                    k += self.settings.gas.cp * e.heat_faces[f];
+                }
+                k * c.gradient(tc) * vec3::norm(sf[f])
             })
             .sum::<f64>())
+    }
+
+    /// Largest relative change of the [`Self::closure`] in the last iteration; zero without one.
+    pub fn closure_change(&self) -> f64 {
+        self.eddy.as_ref().map_or(0.0, |e| e.change)
+    }
+
+    /// Ask the closure for the iteration in progress and add its eddy viscosity to the face viscosity `mu_f`.
+    fn update_eddy(&mut self, t_face: &[f64], rho_b: &[f64], mu_f: &mut [f64]) {
+        let Some(closure) = self.closure.clone() else { return };
+        let s = &self.settings;
+        let mu: Vec<f64> = self.t.values.iter().map(|&t| s.mu.at(t)).collect();
+        let prandtl: Vec<f64> = t_face
+            .iter()
+            .zip(mu_f.iter())
+            .map(|(&t, mu)| mu * s.gas.cp / s.k.at(t))
+            .collect();
+        let mut model = closure.lock().unwrap_or_else(PoisonError::into_inner);
+        let change = model.update(&GasState {
+            rho: &self.rho,
+            rho_face: &self.face_values(&self.rho, rho_b),
+            mu: &mu,
+            mu_face: mu_f,
+            u: &self.u,
+            mass_flux: &self.phi,
+        });
+        for (mu, t) in mu_f.iter_mut().zip(model.mu_t_faces()) {
+            *mu += t;
+        }
+        self.eddy = Some(Eddy {
+            mu: model.mu_t().to_vec(),
+            heat_faces: model.heat_faces(&prandtl),
+            change,
+        });
     }
 
     /// Mach number of every cell.
@@ -917,7 +1010,10 @@ impl VarDensitySolver {
         // tau_ij = mu (d_i u_j + d_j u_i) - 2/3 mu div(u) delta_ij, with d_i u_j = grad[j][c][i]
         let tau: Vec<[[f64; 3]; 3]> = (0..n)
             .map(|c| {
-                let mu = self.settings.mu.at(self.t.values[c]);
+                let mut mu = self.settings.mu.at(self.t.values[c]);
+                if let Some(e) = &self.eddy {
+                    mu += e.mu[c];
+                }
                 let div = grad[0][c][0] + grad[1][c][1] + grad[2][c][2];
                 let mut t = [[0.0; 3]; 3];
                 for i in 0..3 {
@@ -1044,6 +1140,10 @@ impl VarDensitySolver {
         if !(dt > 0.0 && dt.is_finite()) {
             return Err(mismatch("solver.dt", "the time step must be positive"));
         }
+        if let Some(closure) = &self.closure {
+            let mut model = closure.lock().unwrap_or_else(PoisonError::into_inner);
+            model.begin_step(dt, tr.scheme, &self.rho)?;
+        }
         if self.levels.is_empty() {
             let snap = self.snapshot();
             self.levels.push(snap);
@@ -1089,6 +1189,9 @@ impl VarDensitySolver {
                 .fold(0.0, f64::max)
                 / a_max;
             change = dp.max(dtemp).max(du);
+            if self.closure.is_some() {
+                change = change.max(self.closure_change());
+            }
             last = Some(info);
             if !change.is_finite() || change < tr.tol {
                 break;
@@ -1134,7 +1237,12 @@ impl VarDensitySolver {
         // diffusivity k/cp at faces
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
-        let gamma: Vec<f64> = tf.iter().map(|&t| s.k.at(t) / s.gas.cp).collect();
+        let mut gamma: Vec<f64> = tf.iter().map(|&t| s.k.at(t) / s.gas.cp).collect();
+        if let Some(e) = &self.eddy {
+            for (g, t) in gamma.iter_mut().zip(&e.heat_faces) {
+                *g += t;
+            }
+        }
         let mut m = convection(&g, &self.phi, &cells, &field_bc, s.energy_convection, grad.as_deref());
         m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
         let div = divergence(&g, &self.phi);
@@ -1165,6 +1273,12 @@ impl VarDensitySolver {
         }
         if self.coef.is_some() || s.heat_source != 0.0 || s.viscous_heating {
             self.add_energy_terms(&mut m, compressible);
+        }
+        if let Some(src) = &self.sources {
+            let scale = if compressible { 1.0 } else { 1.0 / s.gas.cp };
+            for (b, (q, v)) in m.b.iter_mut().zip(src.energy.iter().zip(mesh.cell_volumes())) {
+                *b += q * v * scale;
+            }
         }
         let res = normalised_residual(&m, &cells);
         m.relax(s.alpha_h, &cells);
@@ -1208,7 +1322,8 @@ impl VarDensitySolver {
         let rho_b = self.boundary_density(&pbc, &p_old);
         let tb = self.t.boundary_values(&g);
         let t_face = self.face_values(&self.t.values, &tb);
-        let mu_f: Vec<f64> = t_face.iter().map(|&t| s.mu.at(t)).collect();
+        let mut mu_f: Vec<f64> = t_face.iter().map(|&t| s.mu.at(t)).collect();
+        self.update_eddy(&t_face, &rho_b, &mut mu_f);
 
         // body force per unit volume
         let body: Option<BodyForce> = (vec3::norm(s.gravity) > 0.0).then(|| {
@@ -1306,6 +1421,11 @@ impl VarDensitySolver {
                     let (r2, u2) = l2.map_or((0.0, 0.0), |l| (l.rho[c], l.u[c][k]));
                     m.a.diag[c] -= vol[c] * (c1 * l1.rho[c] + c2 * r2);
                     m.b[c] -= vol[c] * (c1 * l1.rho[c] * l1.u[c][k] + c2 * r2 * u2);
+                }
+            }
+            if let Some(src) = &self.sources {
+                for (b, (q, v)) in m.b.iter_mut().zip(src.momentum.iter().zip(vol)) {
+                    *b += q[k] * v;
                 }
             }
             m.relax(s.alpha_u, &cells);

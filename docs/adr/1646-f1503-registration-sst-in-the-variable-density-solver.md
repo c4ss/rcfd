@@ -1,0 +1,233 @@
+# ADR 1646: F-1503 registration: SST turbulence in the variable-density solver
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1503 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/vd-turbulence.md` ([the brief](briefs/vd-turbulence.md)). Rules: `docs/process/agent-rules.md`, version 10. Parent: item E9 of [ADR 1220](1220-engine-milestone-scoping-record.md). The solver is that of [ADR 0005](0005-variable-density-pressure-based.md) and [ADR 0009](0009-transient-variable-density.md).
+
+Size (agent): done; 0; 2; 3; 410000
+
+## In short
+
+- One model first: Menter's k-omega SST in the 2003 form, the one ADR 1220 names. The later engine items need its k and omega (flame speed, droplet dispersion) and its walls (heat flux).
+- The equations are those of density-weighted averages. Strong compression gets its own terms in k and omega, with a closed form to check them.
+- Heat and species follow the eddy viscosity through a turbulent Prandtl and Schmidt number. Walls use the law rcfd has, extended to temperature with no new constant.
+- Every other model stays refused.
+- **One reading of the acceptance needs the lead's word** (question 1): rcfd has no incompressible turbulent run with a temperature, so "within 1 percent of the incompressible SST result" can only be judged on friction and velocity. Heat transfer is judged against published measurements instead.
+
+## Equations
+
+Overbars and tildes are left out: `rho`, `p` are plain averages; `u`, `T`, `h0`, `k`, `omega` are density-weighted ones. `m` is the mass flux and `D = div u`.
+
+**Mass, state, momentum.** As in ADR 0005, with `mu` replaced by `mu + mu_t` on the faces. The term `2/3 rho k` of the Boussinesq stress is taken into the pressure.
+
+**Energy.** As in ADR 0005 and 0009, with `mu/Pr` replaced by `mu/Pr + mu_t/Pr_t`. `Pr_t = 0.9` (S1: "around 0.9 for air"; S2: 0.90).
+
+**k and omega:**
+
+    d(rho k)/dt     + div(m k)     = P - 2/3 rho k D             - beta* rho k omega + div((mu + sigma_k mu_t) grad k)
+    d(rho omega)/dt + div(m omega) = gamma rho P/mu_t
+                                     - 2/3 c_D rho omega D       - beta rho omega^2  + div((mu + sigma_w mu_t) grad omega) + CD
+    P    = min(mu_t S*^2, 10 beta* rho k omega),   S*^2 = max(2 S_ij S_ij - 2/3 D^2, 0),   c_D = 1
+    mu_t = rho a1 k / max(a1 omega, S* F2)
+
+`CD`, `F1`, `F2`, the blending and all constants are those of SST-2003 as S2 prints them and `sst.rs` has them.
+
+What differs from the incompressible code, and why:
+
+1. **The strain is the deviatoric one.** The stress of S1 is `2 mu_t (S_ij - 1/3 D delta_ij) - 2/3 rho k delta_ij`; its work is `mu_t S*^2 - 2/3 rho k D`. With the plain `2 S_ij S_ij` an even compression, which shears nothing, would make turbulence and cap the eddy viscosity.
+2. **`D` is the balance of the volume fluxes `m_f/rho_f` of a cell**, not the trace of its gradient. It is then zero in a converged constant-density flow, and the numbers of the incompressible path can be met to rounding. For a linear velocity the two are the same.
+3. **The volume part is not limited.** The limiter would cut it wherever `|D| > 1.35 omega`, which is where an engine compresses fast. Where the part is a loss (expansion) it goes into the matrix, so k and omega stay positive.
+4. **`c_D = 1` in the omega equation.** Squeeze an eddy evenly: its size goes as `rho^(-1/3)`; its angular momentum `u' l` stays, so `u'` goes as `rho^(1/3)`, k as `rho^(2/3)` and `omega = u'/l` as `rho^(2/3)`. That is `c_D = 1`. Putting the whole production into `gamma P/nu_t`, as the general form of S2 reads, gives `c_D = gamma` (5/9 or 0.44). My arithmetic for a one-dimensional compression to a tenth, `omega0 t_c = 10`: k grows 1.85 times with `c_D = 1` and 2.26 times with 0.44. This is my derivation, a deviation from S2 that vanishes where `D = 0`. S3 (after its Eq. 27) says that the extra terms of the epsilon equation under compression are "a matter of much debate"; it does not settle this one.
+
+## Left out, with the size
+
+| Left out | Why, and how large |
+|---|---|
+| pressure dilatation, dilatation dissipation | grow with the turbulent Mach number; for `k = 30 m2/s2` at 700 K it is 0.015 |
+| `2/3 rho k` in the equation of state (compressible mode) | S1: "sometimes ignored ... for non-supersonic speed flows"; `2k/(3RT)` = 1e-4 at the same state |
+| k in the total enthalpy, and its diffusion in the energy equation | `k/(cp T)` = 4e-5; the diffusion is "sometimes neglected" (S1) |
+| the heat that decaying turbulence gives back | same size; so energy is conserved without k, and D2 below is that balance |
+| the transposed part of the stress and `-2/3 mu_eff D` in the momentum equation | left out today in both solvers by default. k is fed by the whole stress, the momentum equation by its Laplacian part. See question 2 |
+| turbulence made by buoyancy or by a density gradient along a pressure gradient | matters in flames; belongs to the flame item |
+| the change of viscosity during compression in the omega equation | no agreed form |
+
+**Known weakness.** An eddy-viscosity model assumes that the stress follows the strain. Under a fast one-sided compression it does not (S3 says so of Boussinesq models). For a sudden one-dimensional compression by `r` the linear theory gives `k/k0 = 1/2 (1 + r^2 atan(q)/q)`, `q = sqrt(r^2 - 1)`: 2.46 at `r = 3`, 7.89 at 10. I derived it and an integral over all wave directions gives the same to 3e-7. Row B4 reports how far the model is from it.
+
+## Walls
+
+The automatic wall treatment of rcfd stays: Spalding's law for the velocity, the blended omega of the wall cell. It is evaluated with `rho` and `mu` of the wall face, first cell from y+ about 1 into the log layer.
+
+**Heat.** In the layer of constant flux, with the eddy viscosity the velocity law implies (`mu_t/mu = dy+/du+ - 1`):
+
+    T+(y+) = integral from 0 to u+(y+) of (dy+/du+) / (1/Pr + (dy+/du+ - 1)/Pr_t) du+
+
+There is no new constant. It gives `Pr y+` at the wall and `u+` for `Pr = Pr_t = 1`. The wall-face value of the diffusivity is the one that returns this flux. Species use the same law with `Sc` and `Sc_t`.
+
+I compared it before this registration with the channel simulations S6 (Pr 0.71): up to y+ 5 it is within 0.6 percent, up to y+ 200 it is at most 6.6 percent low. **This was known when the limits were written, so it is reported (H2) and decides nothing.**
+
+Not included: density change across the wall cell. On a mesh that resolves the wall it plays no part; with a wall function and a large temperature ratio it does, and row C2 therefore has a small ratio.
+
+## Species
+
+Case files with `scalars` stay refused with this solver: that is F-1514. This item brings the library part only: a mass fraction carried by the mass flux with `mu/Sc + mu_t/Sc_t`, `Sc_t = 0.9` by default, and its conservation (D3, D4). No key is added for it.
+
+## Keys, and what stays refused
+
+New: `fluid.prandtl_turbulent`, default 0.9, only with a turbulence model and `fluid.density = "ideal_gas"`. `turbulence.model = "k_omega_sst"` is accepted with `ideal_gas`, both modes, with `simple`, `simplec` and `pimple`. `turbulence.kappa`, `e_wall`, `convection`, `relax`, `relax_nut`, the start values and the inlet specifications mean what they mean today. `physics.nu` is not read; the viscosity is that of `fluid`.
+
+| Refused at | Words |
+|---|---|
+| `turbulence.model`, any other model | `turbulence.model = "<name>" is not supported with fluid.density = "ideal_gas": use "k_omega_sst" or "laminar"` |
+| `turbulence.model`, with `real_gas` | `a turbulence model is not supported with fluid.density = "real_gas"` |
+| `turbulence.sst_variant = "bsl"`, `wall_omega = "low_re"`, `roughness_height` | `<key> is not supported with fluid.density = "ideal_gas"` |
+| `boundaries.<patch>.turbulence` other than `auto` | as today |
+| `solver.viscous_stress = "full"` | as today |
+| scalars, sources, periodic meshes, `heat_flux` walls, moving meshes, particles, radiation, statistics | as today |
+| `energy.enabled` with turbulence at constant density | as today |
+
+The registry rule `tu_energy` gets the condition "density is constant". The test that pins the refusal today (`variable_density.rs`, k_epsilon) stays valid. If another test, golden or patch has to change, I prepare the exact patch and do not apply it. The recorded key list grows by the one new key, a pure addition.
+
+## Code
+
+`varden.rs` gets one optional closure that is asked in every inner iteration for the face values of `mu_t` and of the turbulent diffusivity, and an optional source per cell for the manufactured solutions. Without them no operation changes. The model is a new file in `rcfd-turb` that reuses the public functions of `sst.rs`; `KOmegaSst` is not touched. Four pull requests, each on the one before: (1) k and omega with variable density, rows B1, B2, M1; (2) the closure, the walls, species, rows A1, B3, D, H, M2; (3) keys, refusals, pages; (4) the plate and the channel.
+
+## Checks
+
+`r` is the density ratio. Plate: the mesh and set-up of `flat_plate_sst.rs` (140 by 110 cells, first y+ 0.5, `U L/nu` = 1e7 at the end). Channel: the lower half between a wall and a symmetry plane, 200 by 60 cells, 50 hydraulic diameters long, inlet Reynolds number 4e4 on the hydraulic diameter, wall at one temperature. Both are plain boxes.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A1 | constant density: uniform temperature, low_mach, developing channel 60 by 40: `u`, `k`, `omega`, `mu_t/rho` against today's incompressible SST, largest difference over the largest value | `<= 1e-8` | [tolerances.md](../process/tolerances.md), same discrete problem by two routes | 1e-10 | 100 | code verification |
+| A2 | heated plate, compressible mode, Mach 0.2, wall 1 percent warmer than the stream: friction at every wall face from x = 0.2 to 1.99, and the velocity profile at x = 0.97, against today's incompressible SST on the same mesh | `<= 1 %` | the acceptance of E9, ADR 1220 | 0.5 % | 2 | code verification |
+| M1 | manufactured k, omega, T with a density that varies by 2, `linear_upwind`, meshes 20 to 160: observed order, each field | `>= 1.5` | tolerances.md, observed order (formal 2) | 1.9 | 0.4 above | solution verification |
+| M2 | the same with `u` and `p`, the whole solver | `>= 1.5` | as M1 | 1.9 | 0.4 above | solution verification |
+| B1 | homogeneous turbulence, `r` from 1 to 10, from all sides and from one side, `omega0 t_c` 1, 10, 100, BDF2 with 800 steps: k and omega at the end against the closed form | `<= 1e-3` | tolerances.md, closed form of the continuum | 5.6e-5 | 18 | code verification |
+| B2 | the order in time of B1, 100 to 800 steps, `omega0 t_c` 1 and 10: BDF2, and Euler | `>= 1.5`; `>= 0.5` | tolerances.md, observed order (formal 2 and 1) | 1.9; 0.95 | 0.4 above | solution verification |
+| B3 | the whole solver, one-sided, `r` to 10, `omega0 t_c` = 10, 800 steps, gas pushed in at a uniform rate of strain: k, omega and pressure | `<= 1e-3` | as B1 | 1e-4 | 10 | code verification |
+| B4 | k of B1, one-sided, `omega0 t_c` = 0.01, over the linear theory | reported | derived above | 0.5 to 1 | none (reported) | validation |
+| C1 | heated plate, low_mach, wall 4 percent warmer, y+ 0.5: Stanton number at `Re_x` 1e6, 2e6, 3.5e6 against S4 Eq. 6.111 with 6.102, times `(T/Tw)^0.4` | `<= 11 %` | S4 p. 325: 95 percent interval of 328 measured points in air | 5 % | 2.2 | validation |
+| C2 | as C1 with the first cell at y+ 30 | `<= 11 %` | as C1 | 7 % | 1.6 | validation |
+| C3 | as C1: against `St Pr^0.4 = 0.0296 Re^-0.2` of the measurement itself, S5 Eq. 9; a wall 50 percent warmer; a mesh of half the cells each way | reported | S5 p. 17: standard deviation 4.5 percent | 5 %; 10 %; 2 % | none (reported) | validation |
+| C4 | heated channel, low_mach, `Tw/T_in` 1.05 and 2: local Nusselt number at 20, 30, 40 hydraulic diameters against S4 Eq. 7.41, 7.42, 7.45 | `<= 20 %` | S4 p. 385: a hydraulic diameter in tube equations is "generally accurate to within 20 %" | 13 % | 1.5 | validation |
+| C5 | friction of C4 against S4 Eq. 7.42, 7.47 | reported | S4 p. 371: "the data are much weaker" | 15 % | none (reported) | validation |
+| D1 | mass: A1's channel with a hot wall, and B3: what enters less what leaves and stays, over what enters | `<= 1e-10` | tolerances.md, one sum by two routes, tightened | 1e-12 | 100 | code verification |
+| D2 | energy, same runs: wall heat (B3: pressure work) against the change of the gas | `<= 1e-8` | tolerances.md, one sum by two routes | 1e-10 | 100 | code verification |
+| D3 | species, same runs: as D1; and a uniform mass fraction stays uniform | `<= 1e-8`; `<= 1e-12` | tolerances.md, two routes; only rounding | 1e-10; 1e-14 | 100 | code verification |
+| D4 | species with `Sc = Pr`, `Sc_t = Pr_t` against the scaled temperature of the same run | `<= 1e-8` | tolerances.md, same discrete problem | 1e-10 | 100 | code verification |
+| H1 | thermal wall law: `T+ = u+` for `Pr = Pr_t = 1`, y+ 0.1 to 1000 | `<= 1e-9` | tolerances.md, closed form | 1e-12 | 1000 | code verification |
+| H2 | thermal wall law against S6 | reported | known beforehand | 6.6 % | none (reported) | validation |
+| F1 | planted fault, committed as a mutation: the full strain in place of the deviatoric one; B1 has to fail | caught | agent rules, rule 16 | caught | exact | code verification |
+| F2 | on a scratch copy: `c_D = gamma` (B1); no volume part in k (B1); `mu_t/Pr_t` left out (C1 or D4); cell for wall-face properties at the wall (C4) | caught, or named as not caught | rule 16 | 4 of 4 | none (reported) | code verification |
+| U | nothing asks for the new model: `baseline_hashes`, `varden_ideal_hash` and all other tests, unedited | equal bits | tolerances.md, bit identity | equal | exact | unchanged default output |
+| R | every refusal of the table above, at its key and with its words | as written | the brief | as written | exact | code verification |
+
+**The closed form of B1.** For uniform k and omega under a uniform `D = -(d rho/dt)/rho`, with F1 = 0:
+
+    I = integral of r^(2/3) dt,   omega = omega0 r^(2/3) / (1 + beta omega0 I),   k = k0 r^(2/3) (1 + beta omega0 I)^(-beta*/beta)
+
+From all sides `r = (t_c/(t_c - t))^3` and `I = t_c (r^(1/3) - 1)`; from one side, a piston at constant speed, `r = t_c/(t_c - t)` and `I = 3 t_c (1 - r^(-1/3))`. From one side the shear part `P` is not zero (`S*^2 = 4/3 D^2`). **B1, B2 and B3 therefore switch `P` off for the one-sided cases** by a setting of the library, not of the case file; from all sides it is on and must come out as zero. B4 has it on.
+
+**How the estimates were made.** B1 and B2: the closed form against BDF2 in a script, at most 5.6e-5 and orders 1.91 to 2.00. C1: SST friction is 7 percent below Eq. 6.102 on this mesh (header of `flat_plate_sst.rs`), and the wall law gives about 5 percent more heat. C4: the simulations S6 lie 7 and 9 percent above Eq. 7.41 on the hydraulic diameter, and the entrance adds up to 5 percent (S4 Table 7.1). The others are judgement.
+
+## Decision rule
+
+**Done** if A1, A2, M1, M2, B1, B2, B3, C1, C2, C4, D1 to D4, H1, F1, U and R meet their limits. **Partial** if any misses; the miss stays in the tests with its limit. If A1, D1, D2 or U misses, the key is not opened: the refusal stays until it is understood. No limit is changed after a run, and no case is added to rescue one.
+
+A run counts when its last ten changes of `u`, `k`, `omega` and `T` are below 1e-9 of their largest value (A1, D: 1e-11), within 20000 iterations. A run that does not get there is a miss of its rows.
+
+## Not covered
+
+Moving meshes, a round bore (E10); flames; other gases; separated flow with heat; walls much hotter than the gas with a wall function; Mach numbers above 0.3 with turbulence; roughness; Windows for the long runs.
+
+## Cost of the hosted runs
+
+From 4.5 microseconds per cell and iteration of the incompressible SST ([ADR 1220](1220-engine-milestone-scoping-record.md)) and an assumed factor 2 for this solver.
+
+| Job, all on ubuntu-24.04 | What | Expected | Stop at |
+|---|---|---|---|
+| short | rows A1, M, B, D, H, F, R | 25 min | 60 min |
+| plate | A2, C1, C2, C3: 1 incompressible and 5 variable-density runs of up to 8000 iterations | 75 min | 150 min |
+| channel | C4, C5: 2 runs | 30 min | 60 min |
+
+About 2.2 job hours for one pass; at most 6 for the item, repeats included. The checks of the pull requests come on top. The short rows also run on Windows there. Plate and channel start only on the lead's word.
+
+## Sources read (2026-12-27)
+
+All free to read, opened by me. S6 is not copied into the repository.
+
+- **S1** NASA Langley, Turbulence Modeling Resource, "Implementing Turbulence Models into the Compressible RANS Equations", https://tmbwg.github.io/turbmodels/implementrans.html: averaged equations, Boussinesq stress, Reynolds analogy.
+- **S2** The same, "The Menter Shear Stress Transport Turbulence Model", https://tmbwg.github.io/turbmodels/sst.html: SST-2003, its production terms and constants.
+- **S3** Hamlington and Ihme, Flow, Turbulence and Combustion (2014), DOI 10.1007/s10494-014-9535-7, authors' copy at Stanford: Eq. 11 (piston strain), Eq. 24, 25, 27 and the text after them.
+- **S4** Lienhard and Lienhard, A Heat Transfer Textbook, 6th edition, version 6.00, https://ahtt.mit.edu: p. 322 Eq. 6.102, p. 325 Eq. 6.111, p. 327 (gases: the factor with exponent 0.4), p. 365 Table 7.1, p. 369 Eq. 7.41 and 7.42, p. 371 Eq. 7.45 and 7.47, p. 383 Eq. 7.61c, p. 385.
+- **S5** Reynolds, Kays and Kline, NASA Memorandum 12-1-58W (1958), https://ntrs.nasa.gov/citations/19980228020: p. 7 (property factor), p. 17 (precision), Eq. 9. Public domain.
+- **S6** Kawamura laboratory, Tokyo University of Science, channel data at friction Reynolds numbers 395 and 1020, Pr 0.71, https://www.rs.tus.ac.jp/t2lab/db/: use with reference is allowed, all rights reserved. The reference for 1020 is Abe, Kawamura and Matsuo, Int. J. Heat Fluid Flow 25 (2004), pp. 404-419, not itself opened.
+
+Looked for and not obtained: the simulations of evenly compressed turbulence by Coleman and Mansour, and a table of a strongly heated channel.
+
+## Questions for the lead
+
+1. **The 1 percent of E9.** Friction and velocity against the incompressible SST (A2), heat against S4 and S5 (C1, C4)? Recommended: yes. The other way, building a turbulent heat flux into the incompressible solver first, is a separate item and would compare two codes of ours.
+2. **The full stress in the momentum equation.** Left out here, as in both solvers today. Recommended: a follow-up before E11, because swirl and tumble in a squeezed cylinder feel it, and it changes nothing in the checks above.
+
+3. **The limits of C1, C2 and C4** are for agreement with measurements. The tolerance table has no number for that; it says the maintainer sets one per case. I took the uncertainty the source itself states, 11 and 20 percent. Recommended: let them stand.
+
+## Amendment 1 (2026-12-27, before any code and before any run)
+
+**The questions are answered.**
+
+1. By the lead: yes. "The low-Mach heated case equals the incompressible SST result within 1 percent" is judged on friction and velocity. **Heat is not compared code to code, because the incompressible path has no turbulent temperature.**
+2. By the lead: yes, as an item of its own, F-1547 with ADR 1653, for both solvers and before E11. It is a follow-up in `docs/roadmap/proposals/1646-F-1503.json`.
+3. By the maintainer, 2026-12-27: "yes, set the heat transfer limits to 11% and 20%". The limits of C1 and C2 (11 percent) and of C4 (20 percent) stand as registered. Their runs wait for the lead's word.
+
+**A new row, at the lead's request.** B1 and B3 switch the shear part off when the gas is squeezed from one side, so nothing with a limit checked what it makes there.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B5 | B1 from one side with the shear part on, `omega0 t_c` 1, 10, 100, BDF2 with 1600 steps: k and omega at the end against the equations below, integrated in the test by the classical Runge-Kutta method, whose results with 40000 and 80000 steps agree to 1e-10 | `<= 1e-3` | tolerances.md, closed form of the continuum, as B1 | 2e-4 | 5 | code verification |
+
+    d omega/dt = -2/3 D omega - beta omega^2 + gamma Q,   dk/dt = k (-2/3 D - beta* omega + Q/omega)
+    D = -1/(t_c - t),   Q = min(4/3 D^2, 10 beta* omega^2),   beta = 0.0828, gamma = 0.44 (F1 = 0, F2 = 0)
+
+It belongs to the decision rule beside B1, and to the first pull request.
+
+**Corrected estimates of B1 and B2.** My script had integrated k and omega themselves. The solver differences `rho^n (q - q^n)`, the form of ADR 0009, and that has a larger error. Repeated in that form: at most 1.9e-4 for B1 (margin 5, not 18), orders 1.86 to 1.99 for BDF2 and 0.99 to 1.08 for Euler, 7.9e-4 for B5 with 800 steps. That last number is why B5 takes 1600: it was chosen before any run of the code. The limits stay.
+
+**M1 and M2.** The order that is judged is that of the two finest meshes, 80 and 160, in the root mean square; the others are printed.
+
+## Amendment 2 (2026-12-27, with the second pull request, before any run of its rows)
+
+The table leaves some choices open. They are fixed here. No limit changes.
+
+- **A1, D: the channel** is 20 long and 1 high, Reynolds number 25000 on the height, with a wall on both sides. The 40 cells grow by 60 from the lower to the upper wall, so that one run has a resolved wall and one with the first cell in the logarithmic layer. The inlet density is 1.5, not 1, so that a lost density shows. For D both walls are 1.5 times as hot as the inlet (absolute temperature).
+- **B3** runs in both modes, `low_mach` and `compressible`. The gas that enters has the state of the gas inside.
+- **D1 to D3 in B3**: "what stays" is the time difference of the scheme (Euler in the first step, then BDF2), summed over the steps. That is the sum the solver conserves; the content at the end less that at the start differs from it by the error of the scheme.
+- **M2** is judged on `u`, `v`, `p`, `T`, k and omega. The gas leaves through a side of given pressure, and the density varies by 2 with the temperature.
+- **H1** also compares the integral for Pr 0.71 with Simpson's rule on 20000 pieces, to 1e-9, and its wall end with `Pr y+`.
+- **Viscous heating**, when it is switched on, uses the laminar and the eddy viscosity (S1, energy equation). It is off by default and no row has it on.
+- In a time step the changes of k, omega and `mu_t` count for the inner stopping tolerance, beside those of pressure, temperature and velocity.
+
+## Amendment 3 (2026-12-27, after two runs of the first pull request, before the run that judges M1)
+
+**A mismatch between the test and this record.** The decision rule says when a run has settled: the last ten changes below 1e-9 of the largest value, within 20000 iterations. The test of M1 asked for something else: one change below 1e-10, `mu_t` included, within 2000 sweeps. In run 52132723899 the mesh of 160 by 160 did not get there, and the test stopped without printing an error. **That run did not meet M1.** The other rows of the first pull request met their limits in it, and the planted fault was caught.
+
+**The cause**, from the diagnostic run 52139625913: slow, steady decay. On 160 by 160 the changes of k, omega and T fall by a constant factor per sweep, T slowest, by 0.22 percent, until they are exactly zero after 9930 sweeps. There is no stall and no cycle. The sweeps needed by the registered rule are 148, 482, 1692 and 6049 on the four meshes: under-relaxation by 0.9 acts like a time step, and it shrinks with the square of the cell size.
+
+**What changes.** The test now uses the registered rule and prints the errors of every mesh before it can stop. No limit, no mesh and no registered number changes.
+
+**Known before the judging run.** The diagnostic run printed the errors too, so M1 is no longer judged blind. Orders of the two finest meshes with everything settled: k 1.97, omega 1.96, T 1.98. At the point where the registered rule stops, T still lacks 5 percent of its error on the finest mesh (4.40e-6 against 4.64e-6), which makes its order 2.05 there. Both are far from the limit of 1.5.
+
+**What this item is for.** Turbulence in a gas whose density varies is a general capability: heated and cooled flows, gas that is compressed or expands. Where this record speaks of an engine or of E9 to E11, that is an example of use, not the purpose.
+
+## Results of the first pull request (2026-12-27)
+
+Run 52144156990, `ubuntu-24.04`, release build, 6 of 6 tests pass; the first run was 52132723899, see amendment 3.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| B1 | 1.93e-4, the worst of six cases (one side, `omega0 t_c` = 1) | `<= 1e-3` | yes |
+| B2 | BDF2 1.88 to 1.99, Euler 1.00 to 1.08 | `>= 1.5`; `>= 0.5` | yes |
+| B5 | 2.00e-4, the worst of three cases | `<= 1e-3` | yes |
+| M1 | order of the two finest meshes: k 1.97, omega 1.96, T 2.05 (1.98 with T fully settled); 148, 482, 1692 and 6049 sweeps | `>= 1.5` | yes, in the third run and not blind (amendment 3) |
+| F1 | with the planted fault B1 is off by 2.25 | caught | yes |
+
+These rows check the model on a given density and mass flux. They say nothing yet about the solver around it, walls, heat or real flows.

@@ -190,6 +190,31 @@ impl SpaldingLaw {
         u
     }
 
+    /// `T+` where the velocity is `u_plus`, in the layer of constant heat flux with the eddy viscosity this law implies,
+    /// `mu_t/mu = dy+/du+ - 1` (F-1503, ADR 1646): `T+ = int_0^{u+} (dy+/du+) / (1/Pr + (dy+/du+ - 1)/Pr_t) du+`, by the
+    /// five-point Gauss rule on pieces of at most one unit of `u+`. It is `Pr y+` at the wall and `u+` for `Pr = Pr_t = 1`.
+    /// The same holds for a mass fraction with the Schmidt numbers.
+    pub fn t_plus(&self, u_plus: f64, prandtl: f64, prandtl_t: f64) -> f64 {
+        const RULE: [(f64, f64); 5] = [
+            (-0.906_179_845_938_664, 0.236_926_885_056_189_1),
+            (-0.538_469_310_105_683_1, 0.478_628_670_499_366_47),
+            (0.0, 0.568_888_888_888_888_9),
+            (0.538_469_310_105_683_1, 0.478_628_670_499_366_47),
+            (0.906_179_845_938_664, 0.236_926_885_056_189_1),
+        ];
+        let pieces = u_plus.ceil().max(1.0);
+        let half = 0.5 * u_plus / pieces;
+        let mut sum = 0.0;
+        for i in 0..pieces as usize {
+            let middle = (2 * i + 1) as f64 * half;
+            for (x, w) in RULE {
+                let d = self.dy_du(middle + x * half);
+                sum += w * d / (1.0 / prandtl + (d - 1.0) / prandtl_t);
+            }
+        }
+        sum * half
+    }
+
     /// Friction velocity from the tangential speed `u` at distance `y` (bisection on `u_tau`; the
     /// law is monotone). Zero speed gives zero.
     pub fn u_tau(&self, nu: f64, u: f64, y: f64) -> f64 {
