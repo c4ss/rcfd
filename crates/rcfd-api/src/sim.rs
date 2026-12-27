@@ -4840,7 +4840,19 @@ impl Simulation {
                         }
                     }
                 }
+                let known = s.mass_unsolved_at;
                 let i = s.iterate();
+                if let (None, Some(at)) = (known, s.mass_unsolved_at) {
+                    let tol = s.settings.linear.tol_rel;
+                    self.landing_warnings.push(serde_json::json!({
+                        "kind": "mass_balance_unsolved", "iteration": at, "tolerance": tol,
+                        "message": format!(
+                            "iteration {at}: the coupled linear solve meets solver.pressure_rel_tol = {tol:e} by the momentum equations \
+                             alone and leaves a growing part of the mass balance unsolved, as it can on a mesh one cell deep; the run may \
+                             diverge or settle on a wrong flow. Set a smaller solver.pressure_rel_tol, for example 1e-10"
+                        ),
+                    }));
+                }
                 if self.steady_diverged.is_none() {
                     // ADR 0077 amendment 1: recorded here, the run-control driver ends the run
                     self.steady_diverged = self
