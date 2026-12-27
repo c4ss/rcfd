@@ -166,3 +166,13 @@ The tests of W1, W2 and W4 said that these boxes go wrong today. F-1485 is to re
 - **That the detection works at all** is now also a unit test of its own, `the_watch_tells_at_the_third_bad_solve`: a given sequence of solves with a mass balance that gets worse is told at the third, and sequences that miss one condition each are not. It does not depend on how any box behaves. For it the three conditions of D1 move, unchanged, from the iteration into a small structure; the solve is not touched.
 
 **What is lost.** That these boxes are told today is no longer asserted in them, but it follows: today they do not settle, and a box that does not settle has to be told. With the planted fault they are not told, and W2 fails as before.
+
+## Addendum 2 (2026-12-27): correction, C3 is a slow divergence and no wrong settled flow
+
+Written on the branch of F-1485, after its first run 52084653285 (row P of [ADR 1613](1613-f1485-registration-the-coupled-solver-holds-the-mass-balance-one-cell-deep.md)). This record, `docs/case-schema.md` and the note in the proposal of F-1482 say that the box of C3 (one row, one side moving, `nu` 100) stays or ends 4e-3 from its solution without growing. That is wrong. The box had only been run for 200 iterations.
+
+- It settles first: at iteration 31 the largest change is 3.4e-13 m/s.
+- From there the change grows by 15 % per iteration, out of rounding, as in F. At iteration 200 it is 7.4e-3 m/s, and the velocity is 3.9e-3 away: a divergence cut short.
+- At iteration 232 the run is warned. At 400 the speed is 7.3e60 m/s.
+
+So the detection of F-1482 does cover this box, and the gap is a different one: a run that ends before a tenth of the flow is missing has not been warned by it. No measured number, limit or verdict of this record changes.

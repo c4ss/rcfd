@@ -99,3 +99,35 @@ About 1.5 of 4 job hours, in two runs: P, then the decision. My own bound; the l
 **The first run (row P)** is on ubuntu-24.04, on the code of commit `c9aa5a998`. For C3 and the boxes of ADR 1608 it prints what D3 looks at. For the 41 new cases it prints only whether the run and its reference settle, so that D3 cannot be fitted to them. A largest change of the velocity is that of any component, as the solver records it.
 
 No limit is changed.
+
+## Amendment 2 (2026-12-27, after the first run, before any code)
+
+First run 52084653285, today's code (`c9aa5a998`), ubuntu-24.04.
+
+**The new cases.** One of 41 does not settle: fluid at rest, one row, `H` 1 m, `nu` 1e4. All 41 references settle. That is below the five that this registration asks for, so more cases are registered here.
+
+**G6, chosen by the cause and written down before any of it is run.** The cause needs one row of cells (the ILU of the momentum matrix is then exact) and momentum rows much larger than the continuity rows (a large viscosity). What failed so far had cells 1.6 to 8 times as high as long. The family is the full product of
+
+| Quantity | Values |
+|---|---|
+| rows | 1, 2 |
+| cells along the box, 1 m long | 12, 24 |
+| height of a cell over its length | 0.5, 1, 2 |
+| `nu` | 200, 2000, 2e4 |
+| sides | all four turning (`spin`); the upper one moving (`lid`); the two long ones moving against each other at 1 m/s (`shear`) |
+
+which is 108 cases, none run before. By the cause only the 54 of one row can fail; how many do is not known. The family is run once on today's code, and **all** its members count in O1 to O4 with the 41, also those that settle: 149 cases. No further family is added after this one. If fewer than five of the 149 fail to settle, O2 cannot be tested as registered, and the item goes back to the lead before any code.
+
+**C3 is corrected.** It is no wrong settled flow. At iteration 31 it has settled to rounding (largest change 3.4e-13 m/s); then the change grows by 15 % per iteration, is 7.4e-3 m/s at iteration 200, where the run of ADR 1608 ended, and the speed is 7.3e60 m/s at 400. The premise of D3, a run that stands still at a wrong flow, has no example left.
+
+**D3 is dropped.** As registered it would not have seen C3 either: the missing mass over the speed is above 1e-3 only in the last few of its 50 iterations (2.0e-6 to 1.7e-3). And a message for a run that ends before the divergence shows exists already: the watch of the residuals (F-1315, ADR 1387) warns with `kind = "residual_growth"` when a flow residual has been above ten times its lowest level for 50 iterations, and the end of the run repeats it. It reads the residuals of every steady run. By reading, C3 meets it at about iteration 130, a hundred iterations before the detection of F-1482. That is not measured yet; row C3b does.
+
+**In its place, one rule without a new number:** once the solver holds the mass balance, the same watch goes on. If three bad solves in a row come again, the hold has not helped, and the run gives the warning `mass_balance_unsolved`, once. "Says so" in O2 and O4 now means this warning, or the error of the divergence guard.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| P2 | today's code: how many of G6 settle, and their references | reported; at least 5 of the 149 must not settle | this registration | 10 to 40 | none (reported) | code verification |
+| C3a | C3 on the new code, 400 iterations (replaces row C3): settles within 1e-8 of the reference | `<= 1e-8` | [tolerances.md](../process/tolerances.md), same discrete problem by two routes | 1e-11 | 1000 | code verification |
+| C3b | C3 as a case file on today's code: with the default residual tolerances; and with tolerances it cannot reach, 200 iterations | the first converges; the second does not, and gives one warning `residual_growth` | the lead's message: a run cut short is not to end without a word | as stated; warned near iteration 130 | exact | code verification |
+
+If C3b gives no such warning, a message for a run cut short is needed, and it is registered by an amendment before the code. No other limit changes. O4 reads: a new case that settles on the new code gives no `mass_balance_unsolved`.
