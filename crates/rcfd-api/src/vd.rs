@@ -145,6 +145,7 @@ const FLUID_DEFAULT_STRINGS: [(&str, &str); 4] = [
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let names = case.tree.names("boundaries").unwrap_or_default();
+    out.extend(crate::gas_species::check(case));
     if enabled(case) {
         // the variable-density heat_flow evaluation takes the conductivity from fluid.* and never reads the report key
         // (ADR 0021 D6): a positive value would be silently ignored
@@ -300,7 +301,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         "properties",
         "temperature-dependent properties (use fluid.viscosity_model / fluid.conductivity instead)",
     );
-    unsupported(crate::scalars::enabled(case), "scalars", "passive scalars and species");
+    unsupported(
+        !crate::scalars::section_names(case, "scalars").is_empty(),
+        "scalars",
+        "passive scalars",
+    );
     unsupported(crate::sources::enabled(case), "sources", "momentum sources");
     unsupported(crate::lumped::enabled(case), "components", "lumped components");
     unsupported(crate::radiation::enabled(case), "radiation.model", "radiation");
@@ -382,6 +387,8 @@ pub(crate) struct VdState {
     pub steps: usize,
     /// Boundary values over time (F-1588, ADR 1671).
     values: VdValues,
+    /// The warning that a species left the range of its data was given (F-1555, ADR 1693).
+    told_range: bool,
 }
 
 /// Convection scheme of a `solver.convection` name, upwind if unknown.
@@ -547,8 +554,11 @@ impl VdState {
         values
             .set_fields(geom, (&mut u, &mut p, &mut t), 0.0, true)
             .map_err(at_start)?;
-        let mut solver =
-            VarDensitySolver::new(geom.clone(), u, p, t, s).map_err(|e| vec![diag("fluid", e.to_string())])?;
+        let (mixture, y) = crate::gas_species::build(case, geom)?.unzip();
+        let at = if mixture.is_some() { "species" } else { "fluid" };
+        s.mixture = mixture;
+        let mut solver = VarDensitySolver::with_species(geom.clone(), u, p, t, s, y.unwrap_or_default())
+            .map_err(|e| vec![diag(at, e.to_string())])?;
         values.set_inlets(&mut solver, 0.0).map_err(at_start)?;
         if get_b(case, "fluid.hydrostatic_init") {
             solver.initialise_hydrostatic(30);
@@ -559,6 +569,7 @@ impl VdState {
             max_du: f64::NAN,
             steps: 0,
             values,
+            told_range: false,
         })
     }
 
@@ -571,13 +582,37 @@ impl VdState {
         self.values.set(&mut self.solver, t)
     }
 
-    /// Named cell field (`rho`, `T`, `mach`, `p_abs`), if it is one of the variable-density ones.
+    /// The mass fractions of the gas by species name (F-1555, ADR 1693); empty without species.
+    pub fn species(&self) -> impl Iterator<Item = (&str, &[f64])> {
+        let y = &self.solver.y;
+        y.iter().map(|y| (y.name.as_str(), y.values.as_slice()))
+    }
+
+    /// Once in a run: the warning that a species is present at a temperature outside its polynomials (ADR 1693).
+    pub fn range_warning(&mut self) -> Option<serde_json::Value> {
+        if self.told_range {
+            return None;
+        }
+        let (name, cell, t) = self.solver.outside_data()?;
+        self.told_range = true;
+        Some(serde_json::json!({
+            "kind": "species_data_range",
+            "message": format!(
+                "the temperature {t:.1} K of cell {cell} lies outside the thermodynamic data of species '{name}' at time {:.4e} s: its heat \
+                 capacity is held at the value of the end of the data (said once in a run)",
+                self.solver.time
+            ),
+            "species": name, "cell": cell, "temperature": t, "time": self.solver.time,
+        }))
+    }
+
+    /// Named cell field (`rho`, `T`, `mach`, `p_abs`, the species), if it is one of the variable-density ones.
     pub fn field(&self, name: &str) -> Option<Vec<f64>> {
         Some(match name {
             "rho" => self.solver.rho.clone(),
             "mach" => self.solver.mach(),
             "p_abs" => self.solver.absolute_pressure(),
-            _ => return None,
+            _ => return self.species().find(|(n, _)| *n == name).map(|(_, y)| y.to_vec()),
         })
     }
 }

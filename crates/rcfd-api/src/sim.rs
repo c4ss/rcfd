@@ -1684,6 +1684,16 @@ impl Simulation {
         let mut temp = ScalarField::uniform("T", &geom, get_f(case, "initial.temperature"));
         let mut errs = Vec::new();
         let sctx = exprs::spatial_context(case);
+        // F-1555, ADR 1693: the same for the temperature of the variable-density solver
+        match exprs::compile_bc(case, "initial.temperature_expression", Dimension::TEMPERATURE, &sctx) {
+            Ok(Some(ex)) => {
+                for (v, p) in temp.values.iter_mut().zip(geom.mesh.cell_centres()) {
+                    *v = ex.eval(&[p[0], p[1], p[2], 0.0]);
+                }
+            }
+            Ok(None) => {}
+            Err(e) => errs.extend(e),
+        }
         // initial velocity expressions of x, y, z (cell centres, t = 0); components without one keep initial.velocity
         for (k, c) in ["x", "y", "z"].iter().enumerate() {
             match exprs::compile_bc(
@@ -5023,7 +5033,11 @@ impl Simulation {
                         if let Some(w) = short_last_step(v.steps, si.time, dt, self.dt, self.end_time) {
                             self.landing_warnings.push(w);
                         }
+                        self.landing_warnings.extend(v.range_warning());
                         self.monitors.push("res_T", "", si.time, l.res_h);
+                        for (y, res) in v.solver.y.iter().zip(&v.solver.res_y) {
+                            self.monitors.push(&format!("res_{}", y.name), "", si.time, *res);
+                        }
                         self.monitors.push("inner_iterations", "", si.time, si.inner as f64);
                         self.monitors.push("dt", "s", si.time, dt);
                         // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
@@ -6811,6 +6825,7 @@ impl Simulation {
                     extra.push((n, f));
                 }
             }
+            scalar_fields.extend(v.species().map(|(n, y)| (n.to_string(), y.to_vec())));
         }
         let sel = stats::output_selection(&self.case);
         let stat_fields = self.stats.as_ref().map(Statistics::fields).unwrap_or_default();

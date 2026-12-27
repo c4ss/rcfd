@@ -2,7 +2,7 @@
 //! `rcfd check <case> --inputs` lists.
 //!
 //! The rule follows the readers of the engine: `mesh.file` when `mesh.source = "file"` (a mesh file or an OpenFOAM
-//! folder), `chemistry.mechanism` and `chemistry.thermo`, the `file` of every `tables.<name>`, the `file` of every
+//! folder), `chemistry.mechanism` and `chemistry.thermo`, `fluid.thermo`, the `file` of every `tables.<name>`, the `file` of every
 //! `udf.<name>` (WebAssembly modules), and `restart.from` with `restart.source_case` when the case asks for a restart.
 //! Each is resolved as its reader resolves it: an absolute path as it is, a relative one against the case's
 //! `base_dir`. A key that is empty is not an input. Nothing is read here.
@@ -29,7 +29,7 @@ fn s(case: &Case, key: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Every file `case` reads, in a fixed order (mesh, chemistry, tables, user functions, restart).
+/// Every file `case` reads, in a fixed order (mesh, chemistry, gas data, tables, user functions, restart).
 pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
     let mut keys: Vec<String> = Vec::new();
     if s(case, "mesh.source") == "file" {
@@ -37,6 +37,7 @@ pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
     }
     keys.push("chemistry.mechanism".into());
     keys.push("chemistry.thermo".into());
+    keys.push("fluid.thermo".into());
     for n in case.tree.names("tables").unwrap_or_default() {
         keys.push(format!("tables.{n}.file"));
     }

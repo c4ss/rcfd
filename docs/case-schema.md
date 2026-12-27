@@ -1323,8 +1323,10 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
   (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
   compressible transient solver diverges from a start that contradicts an imposed end profile (ADR 0009 results).
+* `initial.temperature_expression` (K, an expression of x, y, z evaluated at the cell centres) replaces
+  `initial.temperature` at the start; with this solver only (F-1555, ADR 1693).
 * Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models,
-  `rheology`, `properties`, `scalars`/`species`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
+  `rheology`, `properties`, `scalars`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
   `physics.body_force` (use `physics.gravity`), pseudo-transient modes, periodic meshes, `statistics`,
   `energy.enabled = false`, heat-flux temperature boundaries, stagnation inlets in low_mach mode, `solver.max_courant`
   with pimple, `fluid.inner_*` with a steady algorithm, `energy.viscous_heating` / `energy.heat_source` and any
@@ -1909,6 +1911,48 @@ Known limits:
   (use `central`/`upwind` for verification)
 * next to a prescribed-flux inlet the pressure shows a decaying odd-even mode (ADR 0029 addendum, A3)
 
+## A gas of several species (F-1555, ADR 1693)
+
+With `fluid.density = "ideal_gas"` and `solver.algorithm = "pimple"`, the `species.<name>` of the case make up the gas: density,
+heat capacity, enthalpy and speed of sound of every cell follow from its mass fractions and temperature. The mass fractions are
+transported with the mass flux inside the inner iterations of the time step.
+
+```toml
+[fluid]
+density = "ideal_gas"
+conductivity = 0.05
+thermo = "gases.dat"
+
+[initial]
+temperature_expression = "if(x < 0.05 [m], 300 [K], 600 [K])"
+
+[species.HE]
+initial_expression = "if(x < 0.05 [m], 1, 0)"
+diffusivity = 2e-4
+
+[species.CO2]
+remainder = true
+```
+
+* `fluid.thermo` is a file in CHEMKIN layout with a thermodynamic record for every species; `fluid.thermo_text` is the same as text
+  in the case. The molar mass follows from the elements of the record (H, D, HE, C, N, O, F, NE, S, CL, AR, BR). The file must lie
+  inside the project like every other input file, and a run records it with its inputs. `fluid.gas_constant` and `fluid.gamma` are
+  refused beside species.
+* `species.<name>`: `initial` or `initial_expression` (dimensionless, over x, y, z), `diffusivity` [m^2/s] or `schmidt`
+  (`D = mu/(rho Sc)`), `relax` and `remainder` as in the next section. One species alone is allowed. The balance species closes the
+  sum; with three or more species it should be the most abundant one, because it also balances the diffusive fluxes.
+* `fluid.species_convection` (`tvd_van_leer`): the scheme of the mass fractions, one of those of `solver.convection`. The limited
+  default keeps them between 0 and 1; nothing is clipped.
+* The energy equation carries the enthalpy of every species, with its enthalpy of formation, also the part that diffusion carries.
+  `fluid.viscosity` and `fluid.conductivity` are the same for every composition; the conductivity must be given.
+* Outside the temperature range of the data the heat capacity of a species is held at the value of the end. The run then gives the
+  warning `species_data_range` once, with species, cell and temperature.
+* Fields `<name>` (unit `-`), monitors `res_<name>`, reports `scalar_average`.
+* For now the gas stays in a closed vessel: walls and symmetry planes, no inlet and no outlet, on a mesh at rest. Refused with
+  the key: steady algorithms, `fluid.mode = "low_mach"`, `real_gas`, `chemistry.model`, particles, `scalars`, `restart.from`,
+  a `source` of a species, fixed values or gradients of a species on a patch, moving and sliding meshes, mixing planes, periodic
+  boundaries, `limits.scalar`.
+
 ## `scalars`, `species` and `properties` (F-053)
 
 `scalars.<name>` and `species.<name>` transport extra variables on the flow flux of a steady run (`simple`, `simplec`,
@@ -1940,7 +1984,7 @@ Every transported species is conserved separately: the net boundary outflow (con
 coefficients as the matrix) vanishes to round-off. The balance species inherits the flow solver's mass imbalance, which
 `solver.pressure_abs_tol` (default tolerance-limited at about 1e-11 of the volume flow) can drive to 1e-16.
 
-Not covered: variable density, mixture-averaged or multicomponent diffusion (a constant diffusivity per species) and reactions
+Not covered here: a gas whose density follows its species (the section above), mixture-averaged or multicomponent diffusion (a constant diffusivity per species) and reactions
 (a first-order sink can be given as a zone source, see "Wave 15A" below).
 
 `properties.viscosity` (dynamic, Pa s), `properties.conductivity` and `properties.specific_heat` each take a `law`:

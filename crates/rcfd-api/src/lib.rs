@@ -32,6 +32,7 @@ pub mod features;
 pub mod fieldstore;
 pub mod fmi;
 mod frame_motion;
+mod gas_species;
 pub mod inertia_from;
 pub mod inflate;
 pub mod init;

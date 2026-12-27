@@ -374,6 +374,19 @@ label = "Fluid model"
 help = "Constant density, or a gas whose density changes with pressure and temperature."
 see = "case-schema.md#fluid-variable-density-solver-ideal-gas-and-real-gas-f-050-f-061-adr-0005-adr-0007"
 
+[keys."fluid.species_convection"]
+advanced = "Numerics of a gas made of several species; the default keeps the mass fractions between 0 and 1."
+
+[keys."fluid.thermo"]
+label = "Gas data file"
+help = "A CHEMKIN file with heat capacity and enthalpy of every species of the gas."
+advanced = "A gas made of several species only."
+
+[keys."fluid.thermo_text"]
+label = "Gas data"
+help = "The same data typed into the case instead of a file."
+advanced = "A gas made of several species only."
+
 [keys."initial"]
 label = "Start values"
 help = "The flow the solver starts from. A good start can save iterations."
@@ -395,6 +408,11 @@ help = "The pressure the run starts from everywhere."
 [keys."initial.temperature"]
 label = "Start temperature"
 help = "The temperature the run starts from everywhere."
+
+[keys."initial.temperature_expression"]
+label = "Start temperature formula"
+help = "A formula of x, y, z for the start temperature. It replaces the plain value."
+advanced = "A varying start from a formula; a uniform start is the usual one."
 
 [keys."initial.velocity"]
 label = "Start velocity"
@@ -1223,6 +1241,9 @@ help = "What the source does: a porous zone, a rotating frame, a fan disk, and m
 
 [keys."species"]
 see = "case-schema.md#scalars-species-and-properties-f-053"
+
+[keys."species.*.initial_expression"]
+advanced = "A varying start from a formula; a uniform start is the usual one."
 
 [keys."statistics"]
 see = "case-schema.md#statistics-and-output-policy-f-116"

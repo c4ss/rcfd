@@ -66,6 +66,9 @@ impl VarDensitySolver {
         if vec3::norm(self.settings.gravity) > 0.0 {
             return refuse("the variable-density solver has no gravity on a moving mesh");
         }
+        if self.settings.mixture.is_some() {
+            return refuse("a gas of several species has no moving mesh yet (ADR 1693)");
+        }
         if !(dt > 0.0 && dt.is_finite()) {
             return Err(mismatch("solver.dt", "the time step must be positive"));
         }
