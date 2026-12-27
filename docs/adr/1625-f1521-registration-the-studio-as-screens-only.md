@@ -101,3 +101,9 @@ Every other e2e file only passes through the home to open a project, and needs t
 ## Not covered
 
 A person who opens the normal Studio on a project whose screens are shown sees them twice, as with two Studios today; so do two starts by hand within the same few milliseconds. macOS. How the screens look, which this item does not change. A client that ends its children by force ends the Studio with them.
+
+## Addendum 1 (2026-12-27): which tests start the Studio themselves
+
+Step 1 above names six e2e files that start the Studio without `launchStudio`. That is wrong in three places, by the source: `actions-rcfd` and `undo-rcfd` start no Studio, and `f837` starts one, in "a project folder given on the command line opens at start". The files are five: `shell`, `theme`, `primitives`, `f837` and `trial-f1423`. With the switch `--pages` in them and in `launchStudio`, `windows-f1421` needs no change either.
+
+The maintainer has approved that switch in these six files on 2026-12-27: "yes to all three studio changes". It goes to `main` in a pull request of its own, before the default changes.

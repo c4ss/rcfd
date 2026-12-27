@@ -525,7 +525,7 @@ fn a9_a_wrong_value_is_refused_at_its_key_with_what_is_possible() {
         (
             json!({"version": 1, "run": p.flow, "objects": {"a": {"show": "surface"}}, "clock": "main"}),
             "scene.clock",
-            list(&["version", "run", "objects", "camera", "mesh", "follow"]),
+            list(&["version", "run", "objects", "camera", "chart", "mesh", "follow"]),
         ),
         (
             obj(json!({"show": "probe"})),

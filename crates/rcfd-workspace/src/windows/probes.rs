@@ -42,6 +42,8 @@ pub(crate) struct Live {
     pub(super) begun: BTreeMap<String, (Value, Value, String)>,
     /// F-1596: the camera of a window opened before its first picture.
     pub(super) views: BTreeMap<String, Value>,
+    /// By run: the lines of its residuals (F-1532).
+    pub(super) lines: BTreeMap<String, chart::Lines>,
 }
 
 /// `map` with `key`, emptied first when it has grown too long.
@@ -197,6 +199,9 @@ impl Workspace {
             .collect();
         for (name, o) in windows {
             let open = is(o, "open");
+            if let Some(c) = chart::chart_of(o).filter(|_| open).cloned() {
+                o.insert("chart".into(), self.chart_now(&c, None));
+            }
             if open {
                 let scene = o["scene"].clone();
                 for (n, d) in o.get_mut("draw").and_then(Value::as_object_mut).into_iter().flatten() {
@@ -440,6 +445,11 @@ impl Workspace {
             }
             let name = window_arg(args)?;
             let o = self.window_of(&self.window_files()?, &name)?;
+            if let Some(c) = chart::chart_of(&o) {
+                // the three residuals and the watched values, so that an answer without max_points keeps its size
+                let n = 3 + c["watch"].as_array().map_or(4, Vec::len);
+                return Ok(json!({"window": name, "chart": self.chart_now(c, most(n)?)}));
+            }
             let of = o
                 .get("curve")
                 .and_then(|c| c["of"].as_str())
@@ -869,6 +879,12 @@ impl Workspace {
                     None => String::new(),
                 };
                 let m = format!("window '{window}' shows the mesh {of}, and a probe reads a field of a run{run}");
+                return Err(err(REFUSED, m));
+            }
+            if chart::chart_of(&file).is_some() {
+                let m = format!(
+                    "window '{window}' shows a chart, and a probe stands in a scene of objects: name that window"
+                );
                 return Err(err(REFUSED, m));
             }
             let mut probes = file

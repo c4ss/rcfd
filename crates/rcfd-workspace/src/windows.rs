@@ -9,8 +9,10 @@
 //! without the lock and written under it if the folder is as it was, otherwise worked out again ([`Workspace::commit`]).
 //!
 //! Probes, the window of their curves and what is shown while a run computes are in [`probes`] (F-1422, ADR 1543); the
-//! clock, the place selected and the controls the person holds in [`stage`] (F-1423, ADR 1552).
+//! clock, the place selected and the controls the person holds in [`stage`] (F-1423, ADR 1552); the window of a chart, which
+//! shows a run while it computes, in [`chart`] (F-1532, ADR 1637).
 
+pub mod chart;
 pub mod mesh;
 pub mod probes;
 pub mod stage;
@@ -39,7 +41,7 @@ pub const MAX_OBJECTS: usize = 16;
 /// Longest name of a window or an object, in characters.
 pub const MAX_NAME: usize = 32;
 /// The keys of a scene.
-pub const SCENE_KEYS: [&str; 6] = ["version", "run", "objects", "camera", "mesh", "follow"];
+pub const SCENE_KEYS: [&str; 7] = ["version", "run", "objects", "camera", "chart", "mesh", "follow"];
 /// The kinds of object (`show`).
 pub const SHOWS: [&str; 4] = ["surface", "cut", "iso", "streamlines"];
 /// The places of a window.
@@ -620,12 +622,25 @@ impl Workspace {
                     file.insert("since".into(), json!(opened));
                 }
                 gone = self.place_again(&mut file);
+                if chart::chart_of(&file).is_some() {
+                    // no scene, no probes: also not those with a run of their own
+                    if let Some(Value::Object(probes)) = file.remove("probes") {
+                        gone.extend(
+                            probes
+                                .into_iter()
+                                .map(|(n, _)| (n, json!("the window shows a chart now"))),
+                        );
+                    }
+                }
             } else if !was_open {
                 // it comes back as it was, if its runs still are there
                 if file.contains_key("since") {
                     file.insert("since".into(), json!(opened));
                 }
                 let s = &file["scene"];
+                if let Some(s) = s.as_object().filter(|s| s.contains_key("chart")) {
+                    self.check_chart(s)?;
+                }
                 let mut i = Issues::new();
                 // a mesh may be there or not (ADR 1681 D6)
                 let objects = s["objects"].as_object().filter(|_| s.get("mesh").is_none());
@@ -751,6 +766,10 @@ impl Workspace {
                         of["of"]
                     ),
                 ));
+            }
+            if chart::chart_of(&old).is_some() && place.is_none() {
+                let m = format!("window '{name}' shows a chart; it has a place, but no object and no camera (open_window with another scene shows that)");
+                return Err(err(REFUSED, m));
             }
             let mut file = old.clone();
             let (stage, _) = self.stage()?;
@@ -992,6 +1011,9 @@ impl Workspace {
             issue(&mut i, "scene", "is an object", Some(json!(SCENE_KEYS)));
             return Err(refused(&i));
         };
+        if o.contains_key("chart") {
+            return self.check_chart(o);
+        }
         known_keys(o, &SCENE_KEYS, "scene", &mut i);
         if o.get("version") != Some(&json!(VERSION)) {
             let v = o.get("version").cloned().unwrap_or(Value::Null);

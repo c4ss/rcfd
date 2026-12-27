@@ -88,6 +88,44 @@ export interface MeshShown {
   readonly making?: { readonly tool?: string; readonly state?: string; readonly reason?: string };
 }
 
+/** F-1532 (ADR 1637 D2): one named series of a chart: its last value and where it is. */
+export interface ChartSeries {
+  readonly name: string;
+  readonly x: number | null;
+  /** The engine's value; null when there is none yet or it is not finite. */
+  readonly value: number | null;
+  /** Its points, thinned from `of` of them. */
+  readonly points?: { readonly x: readonly (number | null)[]; readonly y: readonly (number | null)[]; readonly of: number };
+}
+
+export interface ChartPlot {
+  readonly name: string;
+  /** null: the engine knows none. */
+  readonly unit: string | null;
+  readonly log: boolean;
+  readonly limits: readonly { readonly name: string; readonly value: number }[];
+  readonly series: readonly ChartSeries[];
+}
+
+/** Curves of named series over one named axis, and the state in a sentence. A chart that cannot be read has `error` alone. */
+export interface Chart {
+  readonly of: string;
+  readonly run: string;
+  readonly error?: string;
+  /** The state of the run by the runner's word. */
+  readonly state?: string;
+  readonly says?: string;
+  readonly unusual?: readonly string[];
+  readonly step?: number | null;
+  readonly time?: number | null;
+  readonly elapsed_s?: number | null;
+  readonly left?: { readonly seconds: number; readonly to: string; readonly at_most: boolean } | null;
+  readonly x?: { readonly name: string; readonly unit: string };
+  readonly plots?: readonly ChartPlot[];
+  /** The names of the values that are not shown. */
+  readonly left_out?: readonly string[];
+}
+
 /** One window of the project, open or closed. */
 export interface SceneWindow {
   readonly name: string;
@@ -107,6 +145,8 @@ export interface SceneWindow {
   readonly curve?: { readonly of: string };
   /** Those probes with their histories, as the session read them. */
   readonly curves?: Readonly<Record<string, SceneProbe>>;
+  /** F-1532: what a window of a chart shows now, with its points as the session read them. */
+  readonly chart?: Chart;
 }
 
 /** F-1456 (ADR 1595): what became of a run, as the engine says it (`value_states`). None of the words says that a value is
@@ -121,7 +161,7 @@ export interface ValueState {
 /** The runs whose fields the open windows show: a change of one of them changes what is shown. */
 export function shownRuns(windows: readonly SceneWindow[]): ReadonlySet<string> {
   const of = new Set(windows.filter((w) => w.open).flatMap((w) => [w.name, ...(w.curve ? [w.curve.of] : [])]));
-  return new Set(windows.filter((w) => of.has(w.name)).flatMap((w) => [...Object.values(w.draw ?? {}), ...Object.values(w.probes ?? {})].flatMap((o) => o.run ?? [])));
+  return new Set(windows.filter((w) => of.has(w.name)).flatMap((w) => [...Object.values(w.draw ?? {}), ...Object.values(w.probes ?? {}), ...(w.chart ? [w.chart] : [])].flatMap((o) => o.run ?? [])));
 }
 
 /** The runs that window `w` shows, each once: those of its objects, its probes and its curves. */
@@ -134,8 +174,20 @@ export const watchesMesh = (windows: readonly SceneWindow[]): boolean => windows
 export const viewOf = (w: SceneWindow | undefined): SceneView | undefined => (w?.view && 'eye' in w.view ? w.view : undefined);
 
 /** The windows as the project session last read them. */
+/** F-1599 (ADR 1684 D2): where a run will end by the case it was started with; a member that is not plainly there is absent. */
+export interface RunEnd {
+  /** `solver.end_time`, s. */
+  readonly time?: number;
+  /** `solver.max_iterations`. */
+  readonly iterations?: number;
+  /** The run was given `max_steps`, so it may stop before either. */
+  readonly sooner?: true;
+}
+
 export interface SceneWindows {
   readonly windows: readonly SceneWindow[];
+  /** F-1599: by run id, for the runs that open windows show; absent when none names an end. */
+  readonly ends?: Readonly<Record<string, RunEnd>>;
   /** The last `open_window` in the change feed: that window comes to the front, without the focus. */
   readonly raised: { readonly n: number; readonly name: string } | null;
   /** F-1456: by run id, what its values are worth so far; absent from an engine that does not say it. */

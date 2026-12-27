@@ -700,7 +700,7 @@ impl Workspace {
         let files = self.window_files()?;
         let scenes: Named = open_ones(&files)
             .into_iter()
-            .filter(|(_, o)| !o.contains_key("curve"))
+            .filter(|(_, o)| !o.contains_key("curve") && chart::chart_of(o).is_none())
             .collect();
         let name = match args.get("window").filter(|v| !v.is_null()) {
             Some(_) => window_arg(args)?,
@@ -718,7 +718,7 @@ impl Workspace {
             }
         };
         let o = self.as_shown(&name, &self.window_of(&files, &name)?);
-        if !is(&o, "open") || o.contains_key("curve") {
+        if !is(&o, "open") || o.contains_key("curve") || chart::chart_of(&o).is_some() {
             return Err(err(BAD_STATE, format!("window '{name}' shows no scene now")));
         }
         if o["scene"].get("mesh").is_some()
