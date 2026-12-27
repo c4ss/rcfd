@@ -153,3 +153,19 @@ This replaces, in the gap proposed in addendum 1, the sentence on the two lines 
 * **D1:** the Studio's long run has 40 000 steps in place of 10 000 000.
 
 At the 515 steps a second that the hosted Windows trial reached, they end by themselves after about 40 s and 80 s.
+
+## Addendum 4: the runner that stayed, and the tests of amendment 5 (2026-12-27)
+
+(Addendum 3 belongs to part 2 and comes with it.) In the checks of pull request 1446, seven mutation patches of `rcfd-runner` ran no test: a runner that an earlier patch's test had left held `rcfd-runner.exe`. Hosted run 52068381860 on `windows-latest` looked for it.
+
+| Tree | Step | `rcfd` programs that remain | Result |
+| --- | --- | --- | --- |
+| main 3bd8d5a54 | `probes_f1422.monitor` patch | 1: `rcfd-runner serve` of the test's project | caught |
+| main | `ensure_dies_f1239` patch | the same one | no test ran |
+| main, that runner stopped | `ensure_dies_f1239` patch | 0 at its start | caught |
+| part 1 with a guard in `probes_f1422.rs` | both patches | 0 after each | caught |
+| the same | all tests of `probes_f1422` | 0 | 9 passed |
+| the same | `person_release_f1458` of `rcfd-mcp` and of `rcfd-cli` | 0 after each | 7 passed and 1 ignored (T1 to T3); 3 passed |
+| the same | MA | 0 | caught by B3 |
+
+So the runner came from test `p7` of `probes_f1422.rs`, not from this item's tests. The guard for that existing test waits for the maintainer and is not in part 1. T1 to T3 did not run again; amendment 5 changes nothing in them.
