@@ -970,12 +970,13 @@ impl Workspace {
     }
 
     /// `list_windows {}` (ADR 1533 D5): every window, open and closed. A file that does not read is listed with its error.
+    /// With `readings: true` an open window of a scene has what was read of its runs (ADR 1682 D4).
     pub fn list_windows(&self, args: &Value) -> Result<Value, RpcError> {
         Ok(self.said("list_windows", self.listed(args)?))
     }
 
     fn listed(&self, args: &Value) -> Result<Value, RpcError> {
-        args_known(args, &[])?;
+        args_known(args, &["readings"])?;
         let files = self.window_files()?;
         let mut good = BTreeMap::new();
         let mut list = BTreeMap::new();
@@ -988,6 +989,13 @@ impl Workspace {
         let moment = self.moment(&files)?;
         self.bring_up_to_now(&mut good, &moment);
         self.tidy_scenes(&good);
+        if args.get("readings") == Some(&json!(true)) {
+            for o in good.values_mut() {
+                if let Some(all) = self.readings_in(o, |run| self.shown_at(&moment, run)) {
+                    o.insert("readings".into(), json!(all));
+                }
+            }
+        }
         for (n, b) in &files {
             if let Some(mut o) = good.remove(n) {
                 o.remove("format");

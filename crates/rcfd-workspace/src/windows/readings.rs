@@ -244,7 +244,8 @@ impl Workspace {
         if live_canvases(self.root()) == 0 {
             return (Vec::new(), false);
         }
-        let Ok(files) = self.window_files() else {
+        // a window of a mesh shows the run it has gone on to
+        let Ok(files) = self.window_files().map(|f| self.shown_files(&f)) else {
             return (Vec::new(), false);
         };
         let shows = |o: &Map<String, Value>| {
@@ -259,7 +260,7 @@ impl Workspace {
             .map(|(n, _)| n)
             .collect();
         let stage = self.stage().map(|s| s.0).unwrap_or_default();
-        let on = stage.get("follow") != Some(&json!(false));
+        let on = stage.get(stage::FOLLOW) != Some(&json!(false));
         let free = names.iter().any(|n| stage::held(&stage, "camera", n).is_none());
         (names, on && free)
     }
@@ -275,7 +276,7 @@ impl Workspace {
         }
         out.insert("windows".into(), json!(windows));
         // a project that never had a window has nobody who looks
-        if self.root().join(DIR).is_dir() && !(self.traces && self.record(by, reason, extra, v).is_ok()) {
+        if self.root().join(DIR).is_dir() && (self.read_only || self.record(by, reason, extra, v).is_err()) {
             out.insert("kept".into(), json!(false));
         }
         Value::Object(out)
@@ -335,10 +336,39 @@ impl Workspace {
         self.leave("place_probe", reason, extra, v);
     }
 
-    /// The readings of `run` for a window that shows its snapshot `i` (D6): as they are kept, and when the mesh moves with
-    /// `there: false` at a point that is outside the mesh then, and without an outline of another time.
+    /// The readings of the runs that window `o` shows, oldest first, for `list_windows` with `readings` (D4). `at` gives the
+    /// snapshot shown of a run.
+    pub(super) fn readings_in(
+        &self,
+        o: &Map<String, Value>,
+        mut at: impl FnMut(&str) -> Option<usize>,
+    ) -> Option<Vec<Value>> {
+        if !is(o, "open") || o.contains_key("curve") || o.contains_key("chart") {
+            return None;
+        }
+        let draw = o.get("draw").and_then(Value::as_object);
+        let of = draw.into_iter().flat_map(|d| d.values()).chain([&o["scene"]]);
+        let runs: std::collections::BTreeSet<&str> = of.filter_map(|v| v["run"].as_str()).collect();
+        let mut all: Vec<Value> = runs
+            .into_iter()
+            .flat_map(|r| self.readings_at(r, at(r).unwrap_or(0)))
+            .collect();
+        all.sort_by_key(|r| r["n"].as_u64());
+        Some(all)
+    }
+
+    /// The readings of `run` for a window that shows its snapshot `i` (D6): as they are kept, a patch with `draw`, its
+    /// surface at `i`, and when the mesh moves with `there: false` at a point that is outside the mesh then, and without an
+    /// outline of another time.
     pub fn readings_at(&self, run: &str, i: usize) -> Vec<Value> {
         let mut all: Vec<Value> = readings(self.root()).into_iter().filter(|r| r["run"] == run).collect();
+        for v in all.iter_mut().filter(|v| v["what"] == "patch") {
+            let scene = json!({"run": run, "objects": {"reading": {"show": "surface", "patch": v["patch"]}}});
+            let draw = self.redrawn(&scene, "reading", &json!({}), i);
+            if draw["behind"].is_null() {
+                v["draw"] = draw;
+            }
+        }
         let reader = || Reader::open(&self.project().run_dir(run).ok()?.join("fields")).ok();
         let Some(mut r) = reader().filter(|r| r.moves() && i < r.snapshots().len()) else {
             return all;

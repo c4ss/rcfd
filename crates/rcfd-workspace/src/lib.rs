@@ -208,9 +208,8 @@ pub struct Workspace {
     max_cells: usize,
     /// The Studio program a tool may start (F-1521, ADR 1625 D5).
     studio: Option<PathBuf>,
-    /// Whether what is read at a place is kept for the windows (F-1597, ADR 1682 D2).
-    traces: bool,
-    /// The server only reads the project: no picture of a mesh is made or removed (F-1596, ADR 1681 R1).
+    /// The server only reads the project: no picture of a mesh is made or removed (F-1596, ADR 1681 R1), and nothing of what
+    /// is read is kept (F-1597, ADR 1682 D2).
     read_only: bool,
 }
 
@@ -237,7 +236,6 @@ impl Workspace {
             actor: None,
             max_cells: usize::MAX,
             studio: std::env::current_exe().ok().and_then(|p| studio::beside(&p)),
-            traces: true,
             read_only: false,
         })
     }
@@ -274,12 +272,6 @@ impl Workspace {
             Some(m) => Err(err(REFUSED, format!("{what}: {m}"))),
             None => Ok(()),
         }
-    }
-
-    /// Keep nothing of what is read (F-1597, ADR 1682 D2): for a server that writes no file.
-    pub fn without_traces(mut self) -> Self {
-        self.traces = false;
-        self
     }
 
     /// The actor of this workspace's journal lines.

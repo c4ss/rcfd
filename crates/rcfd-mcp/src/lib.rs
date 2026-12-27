@@ -848,7 +848,12 @@ impl McpServer {
         };
         let empty = json!({});
         let args = if args.is_null() { &empty } else { args };
-        validate_args(&(tool.schema)(), args, "arguments").map_err(|m| RpcError {
+        // the Studio's own argument (ADR 1682 D4): it stands in docs/mcp-tools.md and not in the tool list
+        let mut listed = args.clone();
+        if name == "list_windows" {
+            listed.as_object_mut().map(|a| a.remove("readings"));
+        }
+        validate_args(&(tool.schema)(), &listed, "arguments").map_err(|m| RpcError {
             code: -32602,
             message: format!("invalid arguments for {name}: {m}"),
             data: None,

@@ -1,4 +1,4 @@
-//! ADR 1682 (F-1597), checks G1 to G13: what is read at a place leaves a small record that the windows show, and means over
+//! ADR 1682 (F-1597), checks G1 to G14 and the switch of D7: what is read at a place leaves a small record that the windows show, and means over
 //! sections and patches, through the `rcfd-mcp` and `rcfd` binaries. The stored fields are formulas on a uniform box, so
 //! every mean and flow is worked out here by hand.
 
@@ -733,4 +733,168 @@ fn g13_a_reading_on_a_mesh_that_moves() {
         );
     }
     assert!(ws.readings_at("r-20260101T000000-0000", 0).is_empty());
+}
+
+/// A run of `cases/box.toml` on `mesh` that stored `fields`, each 1 m more than the distance along x of the cell.
+fn box_run(dir: &Path, mesh: &Mesh, fields: &[&str]) -> String {
+    // runs are told apart by the second in which they were made
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let project = rcfd_project::Project::open(dir).unwrap();
+    let id = project
+        .create_run("cases/box.toml", None, "test", json!({}))
+        .unwrap()
+        .id;
+    let at = dir.join("runs").join(&id).join("fields");
+    let mut w = Writer::create(&at, mesh, WriteOptions::default()).unwrap();
+    let mut s = w.snapshot(1, 0.0).unwrap();
+    let v: Vec<f64> = mesh.cell_centres().iter().map(|c| 1.0 + c[0]).collect();
+    for f in fields {
+        s.field(f, "Pa", Location::Cell, &v, Precision::F64).unwrap();
+    }
+    s.commit().unwrap();
+    w.finish().unwrap();
+    id
+}
+
+/// The one of `all` nearest to `q`.
+fn nearest(all: impl Iterator<Item = (usize, [f64; 3])>, q: [f64; 3]) -> usize {
+    let far = |c: [f64; 3]| (0..3).map(|k| (c[k] - q[k]).powi(2)).sum::<f64>();
+    all.min_by(|a, b| far(a.1).total_cmp(&far(b.1))).unwrap().0
+}
+
+#[test]
+fn g14_a_probe_in_a_window_of_a_mesh_goes_on_with_it() {
+    let dir = common::project("f1597-g14");
+    let sides = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
+    let walls: String = sides
+        .iter()
+        .map(|s| format!("[boundaries.{s}]\nvelocity = \"fixed\"\n"))
+        .collect();
+    let case =
+        "[mesh]\ngenerator = \"box_3d\"\nnx = 4\nny = 3\nnz = 2\nlx = 0.4\nly = 0.3\nlz = 0.2\n[physics]\nnu = 0.1\n"
+            .to_string()
+            + &walls
+            + "[solver]\nalgorithm = \"simplec\"\nmax_iterations = 5\n";
+    std::fs::write(dir.join("cases/box.toml"), case).unwrap();
+    let _studio = studio(&dir);
+    let mut c = client(&dir);
+    let scene = json!({"version": 1, "mesh": "cases/box.toml", "objects": {"body": {"show": "surface"}}});
+    ok(&c.call("open_window", json!({"window": "flow", "scene": scene})));
+    let file = || std::fs::read(dir.join(".rcfd/windows/flow.json")).unwrap();
+    let window = |c: &mut Mcp, args: Value| {
+        let l = ok(&c.call("list_windows", args));
+        l["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["name"] == "flow")
+            .unwrap()
+            .clone()
+    };
+    let (at, near_to) = ([0.17, 0.12, 0.13], [0.4, 0.12, 0.13]);
+    let place_a = json!({"window": "flow", "probe": "a", "field": "p", "at": at});
+    let place_b = json!({"window": "flow", "probe": "b", "field": "p", "patch": "xmax", "near": near_to});
+
+    let before = file();
+    let e = error(&c.call("place_probe", place_a.clone()));
+    assert_eq!(e["code"], 1004, "{e}");
+    assert!(e["message"].as_str().unwrap().contains("no run yet"), "{e}");
+    assert_eq!(file(), before, "a refusal writes nothing");
+
+    // by a search of the test's own: the cell at a, and the one behind the face nearest to b
+    let by_hand = |m: &Mesh| {
+        let a = nearest(m.cell_centres().iter().copied().enumerate(), at);
+        let faces = m.patch("xmax").unwrap().faces();
+        let f = nearest(faces.map(|f| (f, m.face_centres()[f])), near_to);
+        [a, m.owner()[f]].map(|i| (json!(i), json!(1.0 + m.cell_centres()[i][0])))
+    };
+    let mesh = |n: [usize; 3]| box_mesh(n, [0.4, 0.3, 0.2], [Grading::Uniform; 3]).unwrap();
+    let (first, second) = (mesh([4, 3, 2]), mesh([9, 5, 3]));
+    let run = box_run(&dir, &first, &["p", "T"]);
+    let want = by_hand(&first);
+    for (ask, (cell, value)) in [&place_a, &place_b].into_iter().zip(&want) {
+        let a = ok(&c.call("place_probe", ask.clone()));
+        assert_eq!((&a["cell"], &a["value"], &a["run"]), (cell, value, &json!(run)), "{a}");
+        assert!(a.get("on").is_none(), "{a}");
+    }
+    let kept = file();
+    let probes = serde_json::from_slice::<Value>(&kept).unwrap()["probes"].clone();
+    assert!(probes["a"].get("run").is_none(), "it goes with the window: {probes}");
+    let mut other = place_a.clone();
+    other["run"] = json!("r-20260101T000000-0000");
+    assert_eq!(first_key(&error(&c.call("place_probe", other))), "probes.a.run");
+
+    let run = box_run(&dir, &second, &["p"]);
+    let want = by_hand(&second);
+    assert_ne!(want, by_hand(&first), "another mesh has other cells");
+    let w = window(&mut c, json!({}));
+    assert_eq!(w["mesh"]["run"], json!(run), "{w}");
+    for (n, (cell, value)) in ["a", "b"].into_iter().zip(&want) {
+        let p = &w["probes"][n];
+        assert_eq!((&p["cell"], &p["value"], &p["run"]), (cell, value, &json!(run)), "{p}");
+    }
+    let by_window = ok(&c.call("sample_field", json!({"window": "flow"})));
+    assert_eq!(by_window["probes"]["a"]["value"], want[0].1);
+
+    // what is read shows in it as in any window of the run, for the Studio that asks for it (D4)
+    ok(&c.call("sample_field", with(&run, json!({"points": [at]}))));
+    let last = readings(&dir).pop().unwrap()["n"].clone();
+    assert!(window(&mut c, json!({})).get("readings").is_none());
+    let w = window(&mut c, json!({"readings": true}));
+    assert_eq!(w["readings"].as_array().unwrap().last().unwrap()["n"], last, "{w}");
+    let told = |c: &mut Mcp| ok(&c.call("read_feed", json!({"since": 0})))["readings"].clone();
+    assert_eq!([told(&mut c), told(&mut c)], [last, Value::Null], "said once");
+
+    box_run(&dir, &second, &["T"]);
+    let w = window(&mut c, json!({}));
+    let p = &w["probes"]["a"];
+    assert!(p["value"].is_null(), "{p}");
+    assert!(p["error"].as_str().unwrap().contains("not stored by the run"), "{p}");
+
+    // the runs are gone and the window shows the mesh again
+    for r in std::fs::read_dir(dir.join("runs")).unwrap().flatten() {
+        std::fs::remove_dir_all(r.path()).unwrap();
+    }
+    let w = window(&mut c, json!({"readings": true}));
+    assert_ne!(w["mesh"]["showing"], "run", "{w}");
+    for n in ["a", "b"] {
+        let p = &w["probes"][n];
+        assert!(p["value"].is_null() && p.get("time").is_none(), "{p}");
+        assert!(p["error"].as_str().unwrap().contains("no run is shown"), "{p}");
+    }
+    assert_eq!(w["readings"], json!([]));
+    assert_eq!(file(), kept, "only the calls have written");
+
+    let a = ok(&c.call("open_window", json!({"window": "flow", "scene": scene})));
+    let gone: Vec<&String> = a["probes_gone"].as_object().unwrap().keys().collect();
+    assert_eq!(gone, ["a", "b"], "{a}");
+}
+
+/// D7: the switch is the person's, kept in the project, and no entry means on.
+#[test]
+fn g16_the_switch_of_the_project() {
+    let p = layers("g16");
+    let _studio = studio(&p.dir);
+    let mut c = client(&p.dir);
+    open(&mut c, "flow", &p.run);
+    let dir = d(&p.dir);
+    let mut state = |more: &[&str]| {
+        let mut all = vec!["window-follow", dir.as_str()];
+        all.extend(more);
+        let (code, v) = cli(&all);
+        let stage = ok(&c.call("list_windows", json!({})))["stage"].clone();
+        (code, v["changed"].clone(), stage.get("follow").cloned())
+    };
+    assert_eq!(state(&["--on"]), (0, json!(false), None));
+    assert_eq!(state(&["--off"]), (0, json!(true), Some(json!(false))));
+    assert_eq!(state(&["--off"]), (0, json!(false), Some(json!(false))));
+    for wrong in [&[][..], &["--on", "--off"], &["--maybe"]] {
+        assert_eq!(state(wrong).0, 2, "{wrong:?}");
+    }
+    assert_eq!(state(&["--on"]), (0, json!(true), None));
+    let journal = std::fs::read_to_string(p.dir.join(".rcfd/edits.jsonl")).unwrap();
+    let lines: Vec<Value> = journal.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let said: Vec<&Value> = lines.iter().filter(|l| l.get("follow_readings").is_some()).collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said.iter().all(|l| l["by_hand"] == true));
 }

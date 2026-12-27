@@ -404,9 +404,13 @@ impl Workspace {
     /// its surface, the newest there is, and `mesh: {of, showing, says, stages?, making?, run?}`. Any other window as it is.
     pub(super) fn as_shown(&self, name: &str, o: &Map<String, Value>) -> Map<String, Value> {
         let mut out = o.clone();
-        let Some(of) = o["scene"].get("mesh").filter(|_| is(o, "open")) else {
+        let Some(of) = o["scene"].get("mesh") else {
             return out;
         };
+        if !is(o, "open") {
+            self.probes_on(&mut out, None);
+            return out;
+        }
         let mut says: Vec<String> = Vec::new();
         let target = self.target(of);
         let file = match &target {
@@ -500,6 +504,7 @@ impl Workspace {
         let (showing, draw) = shown.unwrap_or(("waiting", json!({})));
         mesh["showing"] = json!(showing);
         mesh["says"] = json!(says);
+        self.probes_on(&mut out, mesh["run"].as_str());
         out.insert("draw".into(), draw);
         out.insert("mesh".into(), mesh);
         self.first_view(name, &mut out);

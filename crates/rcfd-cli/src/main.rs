@@ -234,6 +234,8 @@ COMMANDS:
     project window-answer <dir> <id> (--seen | --back) [--reason <text>]
                                the person's answer to an entry of window-list that a request gave a control back: read,
                                or the control is theirs again, as they had it (JSON)
+    project window-follow <dir> (--on | --off) [--reason <text>]
+                               whether the windows go to what is read at a place; on until the person switches it off (JSON)
     project budget <dir> [--run <time>] [--day <time>] [--off]
                                show the project's budget of computing time, for one run and for the last 24
                                hours, or set it in a terminal (90s, 30min, 1h, 2d); a client's run above it

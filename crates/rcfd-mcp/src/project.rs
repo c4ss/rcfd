@@ -664,7 +664,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "sample_field",
-            description: "The stored values of a field of a run at places (points, at most 200) or along a line ({from, to, n}): for each the value, the cell that holds it and, on a line, the distance s; with the unit, the snapshot, its step and time, and the run's state. The value is the cell's stored value, not interpolated. A place outside the mesh has cell and value null and the nearest place inside. Default the last snapshot; else snapshot (index), step or time (the nearest). With window instead of run, field and place: the probes of that window (place_probe) by name. history: true adds the values at every snapshot up to that one, thinned to max_points for each place (least and greatest kept).",
+            description: "The stored values of a field of a run at places (points, at most 200) or along a line ({from, to, n}): for each the value, the cell that holds it and, on a line, the distance s; with the unit, the snapshot, its step and time, and the run's state. The value is the cell's stored value, not interpolated. A place outside the mesh has cell and value null and the nearest place inside. Default the last snapshot; else snapshot (index), step or time (the nearest). With window instead of run, field and place: the probes of that window (place_probe) by name. history: true adds the values at every snapshot up to that one, thinned to max_points for each place (least and greatest kept). line with mean: \"plane\" gives for each place the section square to the line, {patch: name} as line a whole patch: area, area and mass weighted mean, rms, least, greatest, flow out and back. windows names those that show the reading, with reason (a few plain words why); none open: [].",
             access: Access::Read,
             schema: || {
                 obj(
@@ -678,7 +678,8 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "time": {"type": "number", "description": "snapshot by simulated time (nearest)"},
                         "window": window_schema(),
                         "history": {"type": "boolean", "description": "also the values over time, at most 16 places"},
-                        "max_points": {"type": "integer", "minimum": 4, "maximum": rcfd_workspace::windows::probes::MAX_HISTORY}
+                        "max_points": {"type": "integer", "minimum": 4, "maximum": rcfd_workspace::windows::probes::MAX_HISTORY},
+                        "reason": {"type": "string"}
                     }),
                     &[],
                 )
@@ -912,12 +913,6 @@ impl ProjectTools {
     pub fn with_studio(mut self, program: PathBuf) -> Result<Self, String> {
         self.ws = self.ws.with_studio(program)?;
         Ok(self)
-    }
-
-    /// Keep nothing of what is read (F-1597): for a server started with `--read-only`.
-    pub fn without_traces(mut self) -> Self {
-        self.ws = self.ws.without_traces();
-        self
     }
 
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); none without this call.
