@@ -93,3 +93,17 @@ Decision: all met: done. A miss of P3 alone: partial, with the miss as an ignore
 ## Not covered
 
 Friction; contact with large rotations (the library has a total Lagrangian contact body, the file does not reach it); rigid planes, cylinders and spheres as targets; ties in modes and in time; heat that depends on the contact pressure; the Hertz misses of F-601 and F-623 on quadratic faces. A body held by a contact alone must touch or overlap at the start. The preload of bolts is F-1577.
+
+## Amendment 1, 2026-12-27: heat and interference together (before any run)
+
+The lead asked in review which row covers a temperature and an interference in one contact, with a cold and a hot part of different expansion. None does: P2 has heat alone, and its ring has no expansion. The load itself is taken: `solve_with` in `contact.rs` calls `nodal_load_vector`, whose arm `Load::Temperature` in `loads.rs` adds the thermal strain load. No code of the library changes; one row is added.
+
+**Closed form.** Two bars end to end between fixed walls, nu = 0, y and z held on their long sides; lengths L1, L2, moduli E1, E2, expansions a1, a2, warmer than the reference by T1, T2, interference d. The overlap to be taken up is `o = d + a1 T1 L1 + a2 T2 L2`. For `o > 0` the contact force is `F = A o / (L1/E1 + L2/E2)` and the first bar's end moves by `a1 T1 L1 - F L1/(E1 A)`. For `o <= 0` the force is 0 and the gap is `-o`. Hex8 holds this field exactly.
+
+Values: L = 1 and 0.5 m, section 0.1 x 0.1 m, E = 210 and 70 GPa, a = 1.2e-5 and 2.3e-5 1/K, d = 1e-4 m; (T1, T2) = (50, -20), (40, 40) and (-20, -20) K, so o = 4.7e-4, 1.04e-3 and -3.7e-4 m.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| P4 the three cases, temperatures from a file: force of the contact over F and displacement of the bar's end over o; in the third case gap over -o at every node, and force | 1e-6; 1e-6; 1e-6; 0 | tolerance table, closed form that is exact for the discrete problem | 1e-9 | 1e3 | closed form |
+
+Negative control N2, in P4: the force of the first case is more than 10 % away from the closed form without heat. A miss of P4: not merged as done, no limit changed.
