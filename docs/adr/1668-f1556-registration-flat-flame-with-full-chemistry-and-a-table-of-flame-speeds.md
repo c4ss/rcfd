@@ -124,3 +124,41 @@ Written before any check has run: the lead read the pull request and cancelled t
 
 The equation for water in air was seen in a search result that quotes Hudson and others, not in their text. Signs and sizes are right. Nitrogen does not decide between the two forms of B. For water the reference is air: Marrero's thesis (NASA 19700033758) takes the equation of nitrogen for air at low temperature, because the direct data for nitrogen scatter too much.
 The 11 percent is not explained here.
+
+## Addendum 2 (2026-12-27): results of the first run
+
+Run 52147999721, Ubuntu, commit ce1842f5e of the gate branch (this branch at c84c74165 with pull request 1528). It ran C1 to C10 with GRI-Mech 3.0 in 24 s: 10 tests passed, 3 failed. No limit is moved.
+
+| Check | Measured | Limit | Met |
+|---|---|---|---|
+| C1 | -7.8e-5, density falling fourfold | 1e-3 | yes |
+| C2 | orders 2.0016, 2.0004, 2.0001 | 2 within 0.5 | yes |
+| C3 | mass 0; elements at most 6.2e-11; energy at most 3.9e-11 | 1e-10; 1e-8 | yes |
+| C4 | -0.065 and -0.035 percent (one step), -0.017 percent (GRI-Mech 3.0) | 1 percent | yes |
+| C5, ratio 0.8 | 26.86 cm/s, +1.56 from the measured speed | 1.23 | **no**, by 0.33 |
+| C5, ratio 0.9 | 33.27, +1.27 | 1.06 | **no**, by 0.21 |
+| C5, ratio 1.0 | 37.23, +0.53 | 0.80 | yes |
+| C5, ratio 1.1 | 37.56, -0.44 | 0.66 | yes |
+| C5, ratio 1.2 | 32.97, -1.73 | 1.25 | **no**, by 0.48 |
+| C6 | 37.39 cm/s | 36.8 to 38.5 | yes |
+| C7 | at most 0.51 percent, at ratio 1.018 | 2 percent | yes |
+| C8 | equal bits; damaged files refused | equal | yes |
+| C9 | 5.4e-4 | 1e-3 | yes |
+| C10 | equal bits; three refusals | equal | yes |
+| C11 | `process_report.py --check` passes; the existing tests and the mutation wait in the checks of the pull request | pass | open |
+
+**What the misses are.** No fault in the code or the test was found, and none is excluded. The closed form, the balances and the grid are met by wide margins, so the equations as written are solved well: a grid error of 0.02 percent cannot make a miss of 4 or 5 percent.
+What remains is the input: the reaction rates, the molecule data, the simplifications of the transport and the reading of the figure (about 0.2 cm/s, already in the limit).
+
+By the registered decision the mechanism is the likely cause. That is well supported at 0.8 and 0.9, where its authors say that it computes too much. **At 1.2 it is not:** there the speed is too low, which their sentence does not explain.
+C6 compares with other solutions at ratio 1 only, so at 1.2 an error of this code's transport is not separated from one of the mechanism. The three deviations from the source (dipole in the collision integral, term B, induced dipole) and the
+missing thermal diffusion are the candidates on our side.
+
+**Estimates against results.** Expected were 27.5, 34, 38, 38.5 and 34 cm/s: all five came out 0.6 to 1.0 lower. Misses were expected at 0.8, 0.9 and 1.0 and came at 0.8, 0.9 and 1.2. C9 was estimated at 1e-5 and is 54 times that, still within its limit.
+
+**Done with it.** The three rows are now ignored tests named `known_miss`, with their limits unchanged. Proposed: `partial`.
+
+For the lead: the next step is a check of the solver away from ratio 1, registered before its run. The page of GRI-Mech 3.0 gives its authors' own computed speed at ratio 1.43, 1 atm and 300 K, 12.46 cm/s (target F2), and 37.92 at 0.98 (target F1).
+Agreement at 1.43 would point to the mechanism for 1.2 as well; disagreement would point to our transport. The page states no uncertainty for the computed values, so the limit needs a source first.
+
+Size, actual: partial; 1; 0; 1; about 600000 (not measured).
