@@ -86,7 +86,7 @@ Other sources of a chart than the progress of one run. Several runs in one chart
 
 Asked for three changes of the Studio, two of them for this record, the maintainer answered on 2026-12-27: "yes to all three studio changes". Applied here, and nothing beyond:
 
-- The description of `open_window` gains one sentence of 295 bytes, which tells Claude of the kind, and `tools_list_project_f270.json` the same. By the golden the list with a project has 93,962 bytes then; the limit is 99,200 ([ADR 1599](1599-f1463-registration-the-tool-list-stays-small.md)).
+- The description of `open_window` gains one sentence of 295 bytes, which tells Claude of the kind, and `tools_list_project_f270.json` the same. The list with a project then has 98,091 bytes by calculation, the 97,796 of [ADR 1599](1599-f1463-registration-the-tool-list-stays-small.md), addendum 2, and these 295; the limit is 99,200. Test S1 of that record measures it.
 - `chart` is in the list of possible keys of a scene, in `windows.rs` and in the expected list of `windows_f1421.rs`, line 528. That is the one existing test that this pull request edits, so L14 is met but for this approved line.
 
 The third change is the switch of [ADR 1625](1625-f1521-registration-the-studio-as-screens-only.md), step 1, in a pull request of its own.
