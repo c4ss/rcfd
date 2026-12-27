@@ -331,3 +331,15 @@ Part B is built on F-1593 (walls that keep their shape, ADR 1678) and F-1600 (on
 | H1 | a cylinder wall without faces in the first mesh and with faces in the second: `watch_walls` and `start_from` accept it; afterwards the found radius over the true one; a wrong named radius is accepted before and refused after the change | 1e-12; refused | points 1; as C1 of ADR 1678 | 1e-15 | 1000 | code verification |
 | H2 | strips between two walls that move together by two motions of the same law, `once` against `every_step`: largest difference of a point over the size of the mesh | 1e-8 | point 2; tolerance of the solve 1e-10 | 1e-10 | 100 | code verification |
 | N10 | planted fault: the points of a strip count for both motions. H2 must fail | above 1e-4 | control of H2 | 1e-2 | 100 | code verification |
+
+**What reading the code changed in the rows of amendment 5 (still before any run).**
+
+- *N9 belongs to a new row.* In the compressible mode the pressure of every cell stands in its own mass balance, so one level for all spaces may do no harm once the step has converged, and G1c would not see it. In the low-Mach mode one uniform pressure for two spaces is wrong at once. G1c therefore gets a second half, G1d, and the planted fault N9 must fail there.
+- *G5, second limit.* The mean pressure of the closed side follows the flow in it. What must stay is the level: the pressure of the cell where it is held, against the range of the pressure.
+- *G5, first limit.* The sum of the fluxes of a cell is taken over the largest face area times the inlet speed.
+- *G7* needs the printed numbers of V8 and W3 from two hosted runs, one on the base and one on this branch. It is not a test file.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| G1d | low Mach, shut, the wall of the other side at 600 K instead of 300 K, 20 steps: change on this side of velocity over the speed of sound, pressure and temperature; the pressure of the other side must rise by more than 1 percent | 1e-8 | as G1c | 1e-10 | 100 | code verification |
+| N9 | planted fault: no separate spaces are given to the solver. G1d must fail | above 1e-4 | control of G1d | 1e-2 | 100 | code verification |
