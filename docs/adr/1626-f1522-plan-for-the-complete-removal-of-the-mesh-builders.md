@@ -2,7 +2,7 @@
 
 Status: **PROPOSED 2026-12-27, a plan.** No code, test, golden or recorded value changes here. Each item below registers its own checks
 before its code. Read at 22f532716 under [the rules](../process/agent-rules.md), version 10. Numbers come from
-[inventory.py](../investigations/f1522-mesh-builder-inventory/inventory.py), whose output lies beside it. It reads text and builds nothing.
+`docs/investigations/f1522-mesh-builder-inventory/inventory.py`, whose output lies beside it. It reads text and builds nothing.
 
 It goes further than [ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md), which kept every
 generator behind `build_mesh` and said that no generator code is deleted. The maintainer on 2026-12-27: "it should be working off flexible
