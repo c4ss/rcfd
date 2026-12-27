@@ -74,10 +74,15 @@ pub fn mesh_hash(path: &Path) -> Option<String> {
 }
 
 /// ADR 0840 D1: whether case text `text` (file name `name`, for its format) is a solid case file: read as
-/// [`case_value`] reads it, it has a top-level key `materials`, which the solid schema has and the flow schema has not
-/// (so `rcfd run` refuses every such text as an unknown setting).
+/// [`case_value`] reads it, it has a top-level table of materials, which the solid schemas have and the flow schema has
+/// not (so `rcfd run` refuses every such text as an unknown setting). A table of materials is a key that is `materials`
+/// or ends in `_materials` (ADR 1559 D2): the schemas are in `rcfd-api`, on which this crate does not depend, and
+/// `solid_case_recognition_f1102.rs` holds the rule against them.
 pub fn solid_case(text: &[u8], name: &Path) -> bool {
-    case_value(text, name).is_some_and(|v| v.get("materials").is_some())
+    case_value(text, name).is_some_and(|v| {
+        v.as_object()
+            .is_some_and(|o| o.keys().any(|k| k == "materials" || k.ends_with("_materials")))
+    })
 }
 
 /// The program of the solid runs of ADR 0840 D2: `rcfd-solid-run` next to the current executable (as `rcfd` is).

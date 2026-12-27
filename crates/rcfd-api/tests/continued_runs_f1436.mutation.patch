@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test continued_runs_f1436 e2_e3_boundary_velocities_that_follow_the_flow
+diff --git a/crates/rcfd-api/src/bc_cat.rs b/crates/rcfd-api/src/bc_cat.rs
+index f013879ff..641fd7520 100644
+--- a/crates/rcfd-api/src/bc_cat.rs
++++ b/crates/rcfd-api/src/bc_cat.rs
+@@ -731,7 +731,7 @@ impl Catalogue {
+                     },
+                     Some(".mask"),
+                 ) => {
+-                    *mask = v.iter().map(|&x| x != 0.0).collect();
++                    *mask = v.iter().map(|&x| x > 1.0).collect();
+                     let _ = u.set_bc(geom, &e.data.name, backflow_velocity(mask, *normal, *prevent));
+                 }
+                 (Spec::Pressure { p_file, .. }, Some(".pb")) => *p_file = Some(v.to_vec()),

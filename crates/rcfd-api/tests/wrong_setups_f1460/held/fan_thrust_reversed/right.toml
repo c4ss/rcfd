@@ -1,0 +1,42 @@
+title = "a duct fan, as a disk, that drives the flow from left to right"
+
+[mesh]
+generator = "channel_2d"
+nx = 60
+ny = 20
+lx = 3.0
+ly = 1.0
+depth = 0.1
+
+[physics]
+nu = 0.01
+rho = 1.2
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [1.0, 0.0, 0.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.walls]
+velocity = "fixed"
+
+[sources.fan]
+type = "actuator_disk"
+zone = "box"
+box_min = [1.0, 0.0, 0.0]
+box_max = [1.1, 1.0, 0.1]
+thrust = 0.12
+direction = [1.0, 0.0, 0.0]
+
+[solver]
+algorithm = "simplec"
+convection = "upwind"
+max_iterations = 2000
+
+[reports.inlet_pressure]
+type = "area_average"
+patch = "inlet"
+field = "p"

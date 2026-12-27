@@ -33,7 +33,7 @@ use crate::geometry::FvGeometry;
 use crate::pimple::{OuterUpdate, PimpleSolver, PimpleState, StepInfo};
 use crate::simple::BodyForce;
 pub use crate::sixdof::WallStress;
-use crate::sixdof::{patch_face_forces, patch_face_forces_wall_velocity};
+use crate::sixdof::{patch_face_forces, patch_face_forces_offset, patch_face_forces_wall_velocity};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::motion::patch_points;
 use rcfd_mesh::Mesh;
@@ -920,7 +920,20 @@ impl FlowWall {
     fn face_forces(&self) -> Result<Vec<Vec3>, String> {
         let gradient = (self.wall_pressure == WallPressure::PrescribedGradient && !self.wall_dpdn.is_empty())
             .then_some(self.wall_dpdn.as_slice());
-        if self.wall_stress == WallStress::WallVelocity && !self.point_velocity.is_empty() {
+        let walls_own = self.wall_stress == WallStress::WallVelocity && !self.point_velocity.is_empty();
+        if self.flow.settings.wall_cell_offset {
+            return patch_face_forces_offset(
+                &self.flow.geom,
+                &self.flow.u,
+                &self.flow.p,
+                self.rho,
+                self.nu,
+                &self.patch,
+                gradient,
+                walls_own.then_some(self.point_velocity.as_slice()),
+            );
+        }
+        if walls_own {
             return patch_face_forces_wall_velocity(
                 &self.flow.geom,
                 &self.flow.u,

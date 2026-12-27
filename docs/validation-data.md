@@ -130,6 +130,15 @@ passage). The compressible solver is explicit Euler without rotation, viscosity 
   miss: ADR 0078 (mainly numerical, spurious swirl of the upwind relative-frame discretisation; Delta p_ts is not a
   rotor-only quantity).
 
+- Read on 2026-12-25 for F-880 (ADR 1563), from the same version 6 of the record. Axial places from the upstream hub face, from
+  the description, Table 3 (p. 4) and Figure 4: rear hub face 104.5 mm, duct and diffuser joint 145.0, diffuser outlet 286.3. From
+  the CAD file, whose surfaces were evaluated: the diffuser is a cone from r = 250 mm at 146.5 to r = 275 at 274.5; the shaft
+  behind the hub has r = 20, then 19; the rear of the hub is open, a ring from r = 118 to 124.
+- Result with that rear (F-880, partial), on 128 424 cells with `solver.simplec_boundary_compensation`: **93.4 Pa against 126.46, a
+  miss** of the band of 29.75; 362.6 W against 333.30; 107.8 Pa on the casing at x = 90 mm against 113.90. Without that key the flow
+  does not settle (99.7 Pa, between 93.8 and 105.5). The rotor alone on the same mesh gives 93.9 Pa. What stands behind the diffuser
+  moved the result by 29 Pa, so the pressure rise is not validated either way.
+
 **2. NASA Low-Speed Axial Compressor (LSAC)**: not runnable. Wasserbauer, Weaver, Senyitko, NASA TM-4635 (1995), NTRS
 19950016775, READ (summary, facility, Table I: 61 m/s tip speed, 980 rpm, 39 rotor blades, tip radius 61.0 cm, hub
 48.8 cm, tip clearance 0.17 cm, pressure ratio 1.042). No blade coordinates, no profile family and no performance map
@@ -150,7 +159,10 @@ efficiency 0.876 at 20.74 kg/s, rotor pressure ratio 2.056); no tip clearance in
 blades, 16 043 rpm, tip relative Mach 1.38, pressure ratio 1.63, coordinates on surfaces of revolution (Table I),
 contoured hub.
 
-**Not fans / not read**: Daily and Nece (1960) enclosed rotating disk (ASME, paywalled; only secondary snippets seen, coefficients UNVERIFIED);
+**Enclosed rotating disc**: Daily, Ernst and Asbedian, MIT Hydrodynamics Laboratory Report No. 64 (1964), open, READ: moment
+coefficients without throughflow at s/a = 0.0690 and 0.1241 (Fig. 48), core rotation, rig (F-1049, [ADR 1571](adr/1571-f1049-registration-an-enclosed-rotating-disc-on-a-sliding-mesh.md)).
+
+**Not fans / not read**: Daily and Nece (1960) enclosed rotating disk (ASME, paywalled; its regime IV relation is quoted by the report above);
 ERCOFTAC classic collection rotating cases (list read; no rotor-stator cavity case found in it); Dring et al. UTRC turbine rig (snippets only).
 
 What a fan validation with these tools needs (from the FAN-01 attempt, ADR 0075):

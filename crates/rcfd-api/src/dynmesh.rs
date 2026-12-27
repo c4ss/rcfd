@@ -1693,6 +1693,36 @@ impl DynMesh {
         }
     }
 
+    /// How far a prescribed motion has carried the points it moves from where they stand at time 0, at the time `t`, and that distance
+    /// over the size of the mesh (F-1473, ADR 1606 D2). `None` for a body and a solved motion, whose state is not a function of time.
+    pub(crate) fn carried_at(&self, t: f64) -> Option<(f64, f64)> {
+        let Drive::Prescribed(p) = &self.drive else {
+            return None;
+        };
+        let points = self.tech.mesh0.points();
+        let far = if self.layers.is_some() {
+            (self.piston_displacement(t) - self.piston_displacement(0.0)).abs()
+        } else {
+            let (from, to) = (p.map_at(0.0), p.map_at(t));
+            let way = |x: &Vec3| vec3::norm(vec3::sub(to.map_point(*x), from.map_point(*x)));
+            if self.tech.rigid {
+                points.iter().map(way).fold(0.0, f64::max)
+            } else {
+                let moved = self
+                    .tech
+                    .moving
+                    .iter()
+                    .filter_map(|n| patch_points(&self.tech.mesh0, n));
+                moved.flatten().map(|q| way(&points[q])).fold(0.0, f64::max)
+            }
+        };
+        let size = (0..3).map(|i| {
+            let of = |f: fn(f64, f64) -> f64, start| points.iter().fold(start, |m, x| f(m, x[i]));
+            of(f64::max, f64::NEG_INFINITY) - of(f64::min, f64::INFINITY)
+        });
+        Some((far, far / size.fold(1e-300, f64::max)))
+    }
+
     /// ADR 0257 D4: true when `[dynamic_mesh.compressible] time_step = "mesh_speed"` asks for the mesh-speed step.
     pub(crate) fn mesh_speed_step(&self) -> bool {
         self.mesh_speed_step

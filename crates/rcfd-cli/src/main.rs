@@ -199,6 +199,8 @@ COMMANDS:
     project empty-trash <dir> [--token <token>]... [--older-than-days <n>] [--reason <text>]
                                remove trashed items for good
     project hash <path>        the fnv64 hash of a mesh file or OpenFOAM mesh folder, as run.json mesh_hash (JSON)
+    project migrate-case <dir> <case> [--name <name>] [--reason <text>]
+                               a new case on a built mesh file from a case with a mesh generator, comments kept (JSON)
     project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]
                                open, bring back or reuse a named Studio window with one scene (JSON)
     project window-change <dir> <window> (--object <name> (--set <json|file> | --remove) | --camera <json|file> | --place <place>)
@@ -213,6 +215,9 @@ COMMANDS:
                                {field, patch, side | near}, with monitor and curve (JSON)
     project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]
                                the stored values of a field at places, along a line or of a window's probes (JSON)
+    project run-state <dir> <run>
+                               what a value of the run is worth so far: running, stopped early, its own rule met or
+                               not, ran away; residual, drift, whether a finer mesh was run (JSON)
     project window-seek <dir> --to <json|file> [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]
                                the windows' clock to a time, step, snapshot or event, or a window to a place (JSON)
     project window-play <dir> [--do <play|pause|live>] [--from <json|file>] [--to <json|file>] [--seconds <s> | --speed <n>] [--loop <on|off>] [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]

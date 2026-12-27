@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1601",
+  "item": "F-1455",
+  "base": "53a60b1f35d64b3af9d31f88e8484625bb480f7f",
+  "status": "done",
+  "note": "ADR 1601, 2026-12-27, done: piso and pimple runs with bc_kind boundaries (vent, total-pressure inlet, radial equilibrium, target mass flow, opening, pressure outlet, outflow, mass flow), laminar or for pimple also with k_omega_sst, write restart files and continue with equal bits on cases of 160 and 720 cells; another kind on a patch is refused by name. A run in time that starts from a steady file takes the outlet pressure of the four kinds that relax it, which cuts the change of that pressure in the first 10 steps to 0.013 to 3.9 % of what it was. Steady files name these kinds in their meta; older files start as before. The fan of ADR 1554 was not run again.",
+  "follow_ups": []
+}

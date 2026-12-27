@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1595",
+  "item": "F-1456",
+  "base": "ec01c02faa326c0abb6a8f0bef896e0381cfe977",
+  "status": "done",
+  "note": "ADR 1595, 2026-12-26, status: done: 13 project tools and rcfd project run-state say what became of the run whose value they give (running, stopped_early, own_rule_not_met, own_rule_met, ran_away, not_known), with the residual against its target, the drift over the last fifth of the steps and whether a finer mesh was run; 162 answers about 13 real runs right on Windows and Linux, 124 answers otherwise byte for byte as before, two planted faults caught; a window marks a run that is not at the end its case asked for. own_rule_met does not say that a value is right.",
+  "follow_ups": [
+    {
+      "key": "study-and-page-state",
+      "title": "Evaluations of a study and exported pages say what became of the runs behind their values",
+      "deps": [
+        "F-1456"
+      ],
+      "phase": 8,
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The design_* tools that return a value of a run, and the page written by export_view, carry the record of ADR 1595 for each run behind a value, worked out by the same engine function; on at least one run of each bad state the state is right; the test that lists the tools without it no longer names them; only additive fields."
+    }
+  ]
+}

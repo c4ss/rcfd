@@ -613,6 +613,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
             .into_iter()
             .map(turning_sponge_rule),
     );
+    mt.extend(crate::bc_cat::strong_vents(case).into_iter().map(strong_vent_rule));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -702,6 +703,25 @@ fn turning_sponge_rule(patch: String) -> RuleDiagnostic {
              whether it stays stable, was not measured (ADR 0344); set {path} = \"plain\", which has no direction"
         ),
         fix: Some(json!({"path": path, "value": "plain"})),
+    }
+}
+
+/// SV318 (F-1477, ADR 1609), emitted by code from the case alone: a vent of high loss under steady `simplec`. No fix: the step
+/// depends on the flow.
+fn strong_vent_rule((patch, k, limit): (String, f64, f64)) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV318".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: format!("boundaries.{patch}.loss_coefficient"),
+        message: format!(
+            "the vent '{patch}' has a loss coefficient K = {k}, and with algorithm = \"simplec\" a vent above K = {limit:.3} \
+             (3 / alpha_u) can drive neighbouring rows of cells apart until the run is not finite, also with \
+             solver.simplec_boundary_compensation = true (ADR 1609). Set solver.pseudo_mode = \"physical\" with solver.pseudo_dt \
+             of at most {:.2} h / U, with the cell length h along the flow and the speed U at the vent",
+            3.0 / (k - limit)
+        ),
+        fix: None,
     }
 }
 
@@ -918,7 +938,7 @@ pub fn symmetry_sink_rule(s: &crate::sim::SymmetrySink) -> Option<RuleDiagnostic
     })
 }
 
-/// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV313) need from a built simulation, taken while the simulation is at hand
+/// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV313 to SV317) need from a built simulation, taken while the simulation is at hand
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
 #[derive(Debug, Clone)]
 pub struct SimFacts {
@@ -933,6 +953,10 @@ pub struct SimFacts {
     pub steep: Option<crate::steep_faces::SteepFaces>,
     /// The false flow of steady `simplec` beside walls that a body force pushes against (SV313, ADR 1539).
     pub wall_push: Option<crate::wall_force::WallPush>,
+    /// The slow cells beside an inlet into a porous zone (SV314, ADR 1582).
+    pub slow_inlet: Option<crate::porous_inlet::SlowInlet>,
+    /// Set-ups that cannot be meant (SV315, SV316, SV317, ADR 1597).
+    pub slips: Vec<RuleDiagnostic>,
 }
 
 impl SimFacts {
@@ -944,11 +968,13 @@ impl SimFacts {
             symmetry_sink: sim.symmetry_sink(),
             steep: sim.steep_faces("simplec"),
             wall_push: sim.wall_push(),
+            slow_inlet: sim.slow_inlet(),
+            slips: sim.setup_slips(),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, then SV313 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539): they need a built simulation or its
+/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, then SV314 to SV317 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597): they need a built simulation or its
 /// mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
@@ -961,6 +987,8 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
     out.extend(facts.symmetry_sink.as_ref().and_then(symmetry_sink_rule));
     out.extend(facts.steep.and_then(|s| s.rule()));
     out.extend(facts.wall_push.as_ref().and_then(|w| w.rule()));
+    out.extend(facts.slow_inlet.as_ref().and_then(|w| w.rule()));
+    out.extend(facts.slips.iter().cloned());
     out
 }
 

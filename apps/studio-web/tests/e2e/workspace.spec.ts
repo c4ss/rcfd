@@ -447,6 +447,20 @@ test('Follow live: the line stays on the running run’s newest snapshot; moving
   await expect(page.getByRole('button', { name: 'Follow live' })).toHaveCount(0);
 });
 
+/** Waits until the field shows the workspace's snapshot, drawn or not yet, both read in one task of the page (ADR 1603). */
+async function onTheLine(page: Page): Promise<{ snapshot: number; step: number }> {
+  const h = await page.waitForFunction(
+    () => {
+      const ws = document.querySelector('.ws');
+      const s = ws?.getAttribute('data-snapshot') ?? null;
+      return s !== null && s === document.querySelector('.fv-frame')?.getAttribute('data-snapshot') ? { snapshot: Number(s), step: Number(ws!.getAttribute('data-step')) } : null;
+    },
+    undefined,
+    { polling: 20, timeout: 20_000 },
+  );
+  return (await h.jsonValue())!;
+}
+
 test('Follow live (ADR 0818, the line and the count read together): the line stays on the running run’s newest snapshot; moving it stops following; Follow live brings it back', async () => {
   test.setTimeout(120_000);
   const { page } = studio!;
@@ -464,13 +478,13 @@ test('Follow live (ADR 0818, the line and the count read together): the line sta
   const ws = page.locator('.ws');
   const counter = page.locator('.tp-counter');
   // following: the line is on the newest snapshot, and moves on as the runner writes more
-  const first = await settled(page);
+  const first = await onTheLine(page);
   // on the newest snapshot: "N of N" (the run may have written more since `first` when the renderer is slow, as with
   // software WebGL on Linux, so N is not pinned to first.snapshot + 1)
   await expect(counter).toHaveText(/^snapshot (\d+) of \1 computed so far$/);
   expect(Number((await counter.textContent())!.match(/of (\d+)/)![1])).toBeGreaterThanOrEqual(first.snapshot + 1);
   await until(async () => ((await attr(ws, 'data-snapshot')) > first.snapshot + 2 ? true : null), 30_000, 'the line to follow new snapshots');
-  const later = await settled(page);
+  const later = await onTheLine(page);
   expect(later.snapshot).toBeGreaterThan(first.snapshot);
   // ADR 0818: the line and the count in one task of the page (one DOM state), until the line is on the newest; read
   // apart, the run wrote more snapshots between the two reads (the race of the record above)
@@ -515,6 +529,8 @@ test('Follow live (ADR 0818, the line and the count read together): the line sta
   await expect(page.locator(`.tp-band-row[data-run="${longRun}"] .tp-end`)).toHaveText(/^cancelled · it \d+$/, { timeout: 15_000 });
   await expect(page.locator('.tp-seg--live')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Follow live' })).toHaveCount(0);
+  // the run has ended: its last snapshot is drawn, which a live run on a slow machine need not reach (ADR 1603)
+  await settled(page);
 });
 
 test('from the Runs view: Open in workspace shows the selected run there', async () => {

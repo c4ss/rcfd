@@ -1,0 +1,8 @@
+{
+ "form": 1,
+ "adr": "1557",
+ "item": "F-1411",
+ "base": "a44739280d159c05127f9b29fb922192ded343fb",
+ "status": "done",
+ "note": "ADR 1557, 2026-12-25, done: the missed row R3 of ADR 1544, a quarter box that reaches its axis, is met since F-1432: 1.2e-14 against 1e-10 with one outer iteration (1.5e-6 before), its limit unchanged."
+}

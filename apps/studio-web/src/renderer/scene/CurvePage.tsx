@@ -10,7 +10,7 @@ import { PlotFrame } from '../plots/PlotFrame.js';
 import { SlotException, SlotUnit } from '../ui/slots.js';
 import { ClockBar, FollowClaude, TakenBack, useShown } from './Clock.js';
 import { Curves, type CurveGroup } from './curves.js';
-import { ProbeValue, usePin } from './Probe.js';
+import { ProbeValue, RunMarks, usePin } from './Probe.js';
 import './scene.css';
 
 /** What stands above and under a drawing: its name, the ticks and the caption (px), and a line of the legend. */
@@ -79,6 +79,7 @@ export function CurvePage({ win: latest, project }: { readonly win: SceneWindow;
           <Plot key={g.key} group={g} version={version} height={height} clock={shown.stage?.clock} />
         ))}
       </div>
+      <RunMarks win={win} states={project?.sceneWindows?.states} />
       <TakenBack stage={project?.stage} send={send} />
       <ClockBar shown={shown.stage} stage={project?.stage} project={project} hand={clock} />
       <div className="sc-tools">

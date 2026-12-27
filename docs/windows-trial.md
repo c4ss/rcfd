@@ -70,8 +70,8 @@ comes from the project's journal, `.rcfd/edits.jsonl` (the lines with `gave_back
 
 ## The limits
 
-**Proposed, not agreed.** They are those of section 8 of [the consequences](studio-consequences.md); none comes from a source, and you
-should fix them before you begin.
+**Agreed on 2026-12-26** ([ADR 1594](adr/1594-the-roadmap-after-the-windows-record.md)), before the trial. They are those of section 8
+of [the consequences](studio-consequences.md); none comes from a source.
 
 Stop or turn back if one of these is true:
 
@@ -81,6 +81,8 @@ Stop or turn back if one of these is true:
   than 4 times.
 - From sentence to right window takes longer than on the old pages in more than half of the tasks compared.
 - A value from an unfinished, unconverged or runaway run is shown without a mark.
+  The mark is a line under the picture or the curves that names the run and what became of it. A run that did what its case asked
+  has no line, and that does not say that its value is right.
 
 Go on with the windows, but keep the hand set-up, if:
 
