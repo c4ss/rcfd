@@ -250,3 +250,35 @@ Written before run 3. No limit is changed.
 - **Overshoot.** Without the limiter `linear_upwind` can go past the values around a cell. Every arm prints at its end the least and the greatest speed and the place of the greatest, and the least k and omega. On B they are read for `point`, `point+limited` and `point_bounds` against `upwind`, which cannot overshoot by itself and is added there for that. Printed, no limits: how much overshoot a user accepts is not a matter of this record.
 - **Order**: the arms on B first, then S2 and X, then the cost.
 - Run 2 goes on: its arms (S3, S4, the drag) are not in run 3.
+
+## Addendum 2 (2026-12-27): run 2, the acceptance through the hook, and the drag
+
+Run 52158262474 (`ubuntu-24.04`, 42 minutes): all 12 arms ran, and all settled. S3 has 226 283 cells, S4 619 220.
+
+| Drag coefficient (against 1.092); iterations | S1 | S2 | S3 | S4 |
+|---|---|---|---|---|
+| `vertex`* | 1.265 (+15.9 %); 152 | 1.228 (+12.4 %); 156 | **1.192 (+9.2 %)**; 245 | 1.179 (+8.0 %); 388 |
+| `vertex`* + `wall_offset` | not run | 1.176 (+7.7 %); 156 | 1.154 (+5.6 %); 245 | 1.146 (+4.9 %); 388 |
+| `vertex`* + `corrector` | not run | 1.233 (+12.9 %); 166 | 1.197 (+9.6 %); 247 | not run |
+| `vertex`* + both | not run | 1.180 (+8.0 %); 166 | 1.157 (+5.9 %); 247 | not run |
+| `upwind` | 1.587 (+45.4 %); 144 | 1.503 (+37.6 %); 145 | 1.387 (+27.0 %); 207 | not run |
+
+S1 and S2 of `vertex` and S2 of `upwind` are from run 1. `node` on X settled in 157 iterations, drag 0.667 (`vertex`: 0.668).
+
+| Id | Limit | Measured, `vertex`* | Met |
+|---|---|---|---|
+| A1 | both residuals `<= 1e-6` within 2000 iterations on S1, S2, S3 | 152, 156, 245 iterations | yes, through the hook |
+| A2 | drag on S3 within 5 % of 1.092 | +9.2 % | **missed** |
+| A3 | as A1 on X | 157 iterations | yes, through the hook |
+| A4, A5 | the message; the hashes | not in this run | open |
+
+A1 and A3 count only when the key is shown to do the same as the hook (amendment 2): K3 and run 3. `upwind`, the only choice among the old keys, meets A1 and A3 and misses A2 by far (+27.0 %).
+
+**Why the drag is high**, by the readings of amendment 2:
+
+- **D1, the cells: a part.** The drag falls on every step. S2, S3 and S4 give an order of 1.33 and a limit of 1.155, which is still 5.8 % above 1.092. So finer cells alone would not bring A2 within its limit; the limit is an extrapolation from three meshes.
+- **D2, the friction at skewed wall cells: a part.** The iterations and the residual stay the same to the last digit, since only the reported force changes, and the drag falls by 4.2 % (S2), 3.2 % (S3) and 2.8 % (S4). S3 stays 5.6 % above, so this does not bring it within 5 % either. S4 is at 4.9 %; it is not the mesh of A2, and that is no pass. The same three meshes give an order of 1.34 and a limit of 1.131, 3.6 % above.
+- **D3, the missing non-orthogonal part: no.** It raises the drag by 0.4 %. With the better gradient the corrector does not run away, as it did with the old one.
+- About 3.6 % is left without a cause. The box (inlet 6 and sides 5 diameters from the centre) and the accuracy of the drag law itself were not tested.
+
+This was the last run of the study. With A2 missed the decision rule gives **partial**.
