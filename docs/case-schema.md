@@ -1983,7 +1983,7 @@ run of `sources.<n>.angular_velocity` bit for bit. The monitors `frame_angle_<n>
 motion at the end of each step. An `mrf` zone with a motion is refused (MO006: a frozen rotor), and so is a motion with
 `simple` or `simplec`. A solved motion turns one frame, needs `centrifugal = true`, laminar flow and a constant viscosity;
 on a sector mesh the torque is multiplied by the number of sectors. A run whose frame speed varies writes no restart file
-and refuses `restart.from`. An inflow or outflow that is steady in the laboratory must be written in the frame by the user.
+and refuses `restart.from`; `--continue-from` a transient file is an error that names the motion (F-1473, ADR 1606). An inflow or outflow that is steady in the laboratory must be written in the frame by the user.
 
 MRF validation errors (path `sources.<name>...`):
 

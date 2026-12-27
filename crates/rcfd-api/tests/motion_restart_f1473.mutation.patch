@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test motion_restart_f1473 m1_
+diff --git a/crates/rcfd-api/src/sim/restart.rs b/crates/rcfd-api/src/sim/restart.rs
+index 0bbd7c941..5e88f5ccf 100644
+--- a/crates/rcfd-api/src/sim/restart.rs
++++ b/crates/rcfd-api/src/sim/restart.rs
+@@ -538,7 +538,7 @@ impl Simulation {
+             return self.check_continues_motion("transient").map(|()| None);
+         };
+         if let Some((far, share)) = m.carried_at(time) {
+-            if share.is_nan() || share > MOTION_AT_REST {
++            if share > 1e300 * MOTION_AT_REST {
+                 return Err(Error::Other(format!(
+                     "the file holds a run at rest at the time {time} s, by which the prescribed motion of the dynamic mesh has moved \
+                      {far:.3e} m, all of it in the first step: start from a steady file (time 0), or write a motion that starts at \

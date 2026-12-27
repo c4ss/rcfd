@@ -330,6 +330,24 @@ steps. `--threads 1` and `--threads 4` give byte-identical solution files. The r
 normalisation history restarts at the restore, so for runs that are restored in the middle of a
 transient phase the stopping iteration is not guaranteed to be identical.
 
+### A run whose mesh or frame moves
+
+(F-1473, [ADR 1606](adr/1606-f1473-registration-a-moving-run-does-not-continue-silently-from-a-file-without-its-motion.md).) A run with `[dynamic_mesh]`, with a rotating frame of changing speed or with
+`[mesh.overset]` writes no restart file, so a file it is given is always of another run. It never continues one as if it were its own:
+
+| The run has | Steady file, `--restart-from` | Transient file of a run at rest, `--restart-from` | Any file, `--continue-from` |
+|---|---|---|---|
+| a dynamic mesh | starts at time 0 | starts at the time of the file, see below | error that names the motion |
+| a frame of changing speed | `restart.from` is refused; a chain starts at time 0 | error that names the motion | error that names the motion |
+| an overset component | error that names it | error that names it | error that names it |
+
+To let a flow settle at rest and then move a wall or let a body go, start the run with the dynamic mesh by `--restart-from` from the
+transient file. It takes the fields, the old levels and the time of the file; the report says `initialised` (`transferred` from another
+mesh), and in `motion` that the motion starts anew. A body starts from the state in its case. A prescribed motion is a function of
+the time, so its expression must not have moved the wall by the time of the file, for example
+`"0.05 [m/s^2] * max(t - 0.24 [s], 0 [s])^2"` for a file at 0.24 s; otherwise the whole way would fall into the first step, and the
+error says how long it is. With `bc_kind` boundaries only a steady file starts such a run on the same mesh.
+
 ### A run on a sliding mesh
 
 (F-1452, [ADR 1591](adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md).) The options and the file are those of every other run: `--checkpoint`, `--checkpoint-every`,
