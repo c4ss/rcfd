@@ -608,6 +608,127 @@ fn p2_the_known_flows_and_the_angle_of_the_run_up() {
     }
 }
 
+/// A detour of the flow rate (ADR 1593, amendment 1): up over `ramp` [s], held, and down again, `length` [s] in all, to `most` times
+/// the design flow.
+#[derive(Debug, Clone, Copy)]
+struct Detour {
+    from: f64,
+    ramp: f64,
+    length: f64,
+    most: f64,
+}
+
+impl Detour {
+    fn share(&self, t: f64) -> f64 {
+        let up = (t - self.from) / self.ramp;
+        let down = (self.from + self.length - t) / self.ramp;
+        1.0 + (self.most - 1.0) * up.min(down).clamp(0.0, 1.0)
+    }
+    /// The axial velocity of the inflow, as a case writes it.
+    fn inflow(&self) -> String {
+        let (a, b, r) = (self.from, self.from + self.length, self.ramp);
+        let share = format!("max(0, min(1, min((t - {a:?} [s]) / {r:?} [s], ({b:?} [s] - t) / {r:?} [s])))");
+        format!("{INFLOW:?} [m/s] * (1 + {:?} * {share})", self.most - 1.0)
+    }
+    /// The case with this inflow.
+    fn of(&self, steady: &Case) -> Case {
+        let mut c = steady.tree.to_json();
+        c["boundaries"]["inlet"]["velocity_expression_z"] = json!(self.inflow());
+        Case::from_json(&c).unwrap_or_else(|e| panic!("{e:?}"))
+    }
+}
+
+/// What a detour did, by the readings of the mean radius [m] after its end.
+fn verdict(after: &[f64]) -> &'static str {
+    let n = after.len();
+    if n < 2 * READINGS {
+        return "not decided at the end of the hours";
+    }
+    let mean = |r: &[f64]| r.iter().sum::<f64>() / r.len() as f64;
+    let (before, last) = (&after[n - 2 * READINGS..n - READINGS], &after[n - READINGS..]);
+    if (mean(last) - mean(before)).abs() > 0.002 {
+        return "not decided";
+    }
+    match stands(last) {
+        "jet at the hub" => "jet kept",
+        "fills the duct" => "duct filled",
+        _ => "not decided",
+    }
+}
+
+#[test]
+fn p3_the_detour_and_its_verdict() {
+    let d = Detour {
+        from: 0.325,
+        ramp: 0.2 * F,
+        length: 1.2 * F,
+        most: 1.2,
+    };
+    for (at, share) in [
+        (0.0, 1.0),
+        (0.1, 1.1),
+        (0.2, 1.2),
+        (0.6, 1.2),
+        (1.0, 1.2),
+        (1.1, 1.1),
+        (1.2, 1.0),
+        (3.0, 1.0),
+    ] {
+        assert!((d.share(0.325 + at * F) - share).abs() <= 1e-9, "{at}");
+    }
+    // the inflow of a case follows it; the coarse passage in ten steps
+    let short = Detour {
+        from: 0.0,
+        ramp: 3e-4,
+        length: 9e-4,
+        most: 1.2,
+    };
+    let at_design = RunUp { time: 0.0 };
+    let mut sim = in_time(&short.of(&coarse()), 1e-4, at_design, false);
+    let inflow = |sim: &Simulation| -> f64 {
+        let inlet = sim.geom.mesh.patch("inlet").unwrap().faces();
+        inlet.map(|f| sim.flux()[f]).sum::<f64>().abs()
+    };
+    let flows: Vec<f64> = (0..10)
+        .map(|_| {
+            step(&mut sim, at_design);
+            inflow(&sim)
+        })
+        .collect();
+    for (i, q) in flows.iter().enumerate() {
+        let want = short.share((i + 1) as f64 * 1e-4);
+        assert!(
+            (q / flows[9] - want).abs() <= 1e-9,
+            "step {}: {} of {want}",
+            i + 1,
+            q / flows[9]
+        );
+    }
+    assert!(flows[4] / flows[9] > 1.19);
+
+    let of = |a: f64, b: f64| [[a; READINGS], [b; READINGS]].concat();
+    assert_eq!(verdict(&of(0.031, 0.0329)), "jet kept");
+    assert_eq!(verdict(&of(0.031, 0.0331)), "not decided");
+    assert_eq!(verdict(&of(0.0425, 0.0441)), "duct filled");
+    assert_eq!(verdict(&of(0.0415, 0.0441)), "not decided");
+    assert_eq!(verdict(&of(0.0385, 0.0385)), "not decided");
+    assert_eq!(verdict(&of(0.031, 0.031)[1..]), "not decided at the end of the hours");
+    let mut one_out = of(0.0365, 0.0365);
+    one_out[19] = 0.0375;
+    assert_eq!(verdict(&one_out), "not decided");
+}
+
+/// The mean radius [m] of the flow through a plane, weighted by the axial flow.
+fn mean_radius(sim: &Simulation, cut: &[(usize, f64, [f64; 3])]) -> f64 {
+    let (mut flow, mut moment) = (0.0, 0.0);
+    for (c, area, x) in cut {
+        let q = area * sim.velocity().values[*c][2];
+        flow += q;
+        moment += q * x[0].hypot(x[1]);
+    }
+    moment / flow
+}
+
 fn env(k: &str) -> Option<String> {
     std::env::var(k).ok().filter(|v| !v.is_empty())
 }
@@ -701,13 +822,8 @@ fn run_a_start() {
             sim = full;
         }
         if n % every == 0 {
-            let (mut flow, mut moment) = (0.0, 0.0);
-            for (c, area, x) in &cut {
-                let q = area * sim.velocity().values[*c][2];
-                flow += q;
-                moment += q * x[0].hypot(x[1]);
-            }
-            radii.push(moment / flow);
+            let radius = mean_radius(&sim, &cut);
+            radii.push(radius);
             let r = rows[n - 1];
             println!(
                 "{name} {n:5} speed {:.3}: torque {:.4e} static {:.3} total {:.3} backflow {:.3} radius {:.2} mm | {:.2} s/step",
@@ -716,7 +832,7 @@ fn run_a_start() {
                 r[STATIC],
                 r[TOTAL],
                 r[BACK],
-                1e3 * moment / flow,
+                1e3 * radius,
                 began.elapsed().as_secs_f64() / (n - first) as f64
             );
         }
@@ -739,18 +855,104 @@ fn run_a_start() {
             known(rows, kind)
         );
     }
+    keep(&mut sim, &out, &name, &stop, &rows, &radii, every);
+}
+
+/// Keeps the state, the rows and the fields of a run that has ended or goes on in another job.
+fn keep(
+    sim: &mut Simulation,
+    out: &std::path::Path,
+    name: &str,
+    stop: &str,
+    rows: &[Row],
+    radii: &[f64],
+    every: usize,
+) {
     let worst = |c: usize| rows.iter().map(|r| r[c]).fold(0.0, f64::max);
     println!(
         "MASS {name}: {:.2e}; Courant at most {:.1}",
         worst(BALANCE),
         worst(COURANT)
     );
-    let mut c = to_container(&state(&mut sim));
+    let mut c = to_container(&state(sim));
     c.put_f64s("rows", &rows.concat());
-    c.put_f64s("radii", &radii);
+    c.put_f64s("radii", radii);
     c.write_file(out.join(format!("{name}.state"))).unwrap();
-    std::fs::write(out.join(format!("{name}.csv")), text(&rows, &radii, every)).unwrap();
-    std::fs::write(out.join("stop"), &stop).unwrap();
-    sim.export_vtu(&out, &name).unwrap();
+    std::fs::write(out.join(format!("{name}.csv")), text(rows, radii, every)).unwrap();
+    std::fs::write(out.join("stop"), stop).unwrap();
+    sim.export_vtu(out, name).unwrap();
     assert!(worst(BALANCE) <= 1e-3, "A1");
+}
+
+#[test]
+#[ignore = "the detour of ADR 1593 (F-1454), amendment 1; the environment names the case, the state it starts from and the time"]
+fn run_a_detour() {
+    let text_of = |k: &str| env(k).unwrap_or_else(|| panic!("{k}"));
+    let (name, out) = (text_of("F1454_RUN"), PathBuf::from(text_of("F1454_OUT")));
+    std::fs::create_dir_all(&out).unwrap();
+    let minutes: f64 = text_of("F1454_MINUTES").parse().unwrap();
+    let stop_at = Instant::now() + Duration::from_secs_f64(60.0 * minutes);
+    let case = Case::parse_toml(&std::fs::read_to_string(text_of("F1454_CASE")).unwrap()).unwrap();
+    let (dt, fan) = (1e-4, RunUp { time: 0.0 });
+    let c = Container::read_file(text_of("F1454_FROM")).unwrap();
+    let from = {
+        let mut sim = in_time(&case, dt, fan, false);
+        let like = state(&mut sim);
+        from_container(&c, &like)
+    };
+    let detour = Detour {
+        from: from.flow.time,
+        ramp: 0.2 * F,
+        length: 1.2 * F,
+        most: 1.2,
+    };
+    let mut sim = in_time(&detour.of(&case), dt, fan, false);
+    go_on(&mut sim, &from, fan, false);
+    let per = (F / dt).round() as usize;
+    let every = per / READINGS;
+    let back = 12 * every;
+    println!(
+        "RUN {name}: {} cells, from t = {:.4} s",
+        sim.geom.n_cells(),
+        detour.from
+    );
+    let cut = section(&sim.geom.mesh, PLANE);
+    let (began, mut rows, mut radii) = (Instant::now(), Vec::<Row>::new(), Vec::new());
+    let stop = loop {
+        if rows.len() == back + 3 * per {
+            break "Length";
+        }
+        if Instant::now() > stop_at {
+            break "time";
+        }
+        let mut row = step(&mut sim, fan);
+        let n = rows.len() + 1;
+        let share = detour.share(detour.from + n as f64 * dt);
+        // `step` takes the dynamic pressure of the design flow
+        row[STATIC] -= 0.5 * RHO * INFLOW * INFLOW * (share * share - 1.0);
+        rows.push(row);
+        if n % every == 0 {
+            let radius = mean_radius(&sim, &cut);
+            radii.push(radius);
+            println!(
+                "{name} {n:5} flow {share:.3}: torque {:.4e} static {:.3} total {:.3} backflow {:.3} radius {:.2} mm | {:.2} s/step",
+                row[TORQUE],
+                row[STATIC],
+                row[TOTAL],
+                row[BACK],
+                1e3 * radius,
+                began.elapsed().as_secs_f64() / n as f64
+            );
+        }
+    };
+    let n = rows.len();
+    println!(
+        "STOP {name}: {stop} after {n} steps, {:.2} F after the return",
+        (n as f64 - back as f64) / per as f64
+    );
+    if n >= back + per {
+        tell(&format!("{name} last F"), &rows[n - per..]);
+    }
+    println!("VERDICT {name}: {}", verdict(radii.get(12..).unwrap_or(&[])));
+    keep(&mut sim, &out, &name, stop, &rows, &radii, every);
 }
