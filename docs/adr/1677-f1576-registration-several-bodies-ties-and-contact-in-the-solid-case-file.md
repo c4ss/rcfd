@@ -111,3 +111,43 @@ Negative control N2, in P4: the force of the first case is more than 10 % away f
 ## Amendment 2, 2026-12-27: the refusal of friction is not tested (before any run)
 
 X1 loses its two rows on `contacts.<name>.friction` and the clause on the words "does not exist". The refusal is an interim one: F-1615 makes the key work and takes the refusal out. A test of it would be an existing test by then, and would have to be edited. The refusal and its message stay in the code, and no test covers them. The part "Friction is refused with a message that says it does not exist" of the acceptance is therefore met by reading alone. The lead decided this; X1 has not run yet, and nothing of F-1576 is in main.
+
+## Amendment 3, 2026-12-27: after run 52172476580, the solve at rounding, and the miss of P3
+
+The run (Linux, commit 1831b058f of F-1614, which holds this item) met every check of this item but P3.
+
+**1. The contact solve at the rounding of its forces.** Two tests of F-1614 failed in the third solve of a load step: "not converged in 30 iterations (relative residual 1.72e-11, energy ratio 2.36e-6)". The residual is under its tolerance of 1e-10. The test that fails is the other one: the energy of the last correction over that of the *first correction of the same solve*, at most 1e-10. A solve after an augmentation starts next to its answer, so its first correction is itself small, and the two can never be 1e-10 apart.
+
+By hand, for that joint (flange of 2e14 Pa in cells of 0.01 m that moves by about 1.9e-4 m):
+
+| Quantity | Value |
+| --- | --- |
+| forces that cancel in the flange, norm of the `K` times `u` sums without sign | about 7e9 N |
+| rounding of them, times 2.2e-16 | about 1.5e-6 N |
+| the same over a reference of about 8e3 N | about 2e-10 |
+| residual left, 1.72e-11 of the reference | about 1.4e-7 N |
+| energy of that residual over the joint's stiffness, 4e8 N/m | about 5e-23 J |
+| strain energy of the joint | about 2 J |
+
+The residual is a tenth of the bound for rounding, 30 iterations do not lower it, and what it can still move is 1e-15 m. The solver refused an answer that it had. This is a defect of the solver. The case asks nothing impossible: its tolerance of 1e-13 m is far above what rounding does to the gap.
+
+**Change.** At the last iterate, where the solve would fail, the linear body's solve is accepted if all of this holds: the last three residuals meet the residual tolerance; they are within the bound of ADR 0604 D1, `eps |(|K| |u|)|`, `K` with the contact's entries and with ties seen through `|T|`; the energy of the last correction is at most the energy tolerance times the strain energy. `NewtonSolve::rounding` says so with the bound. No solve that ended before is touched, so every existing result keeps its bits. A solve whose residual is above its tolerance fails as before, with the same message. The price is that such a solve takes all its iterations.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R1 a bar under a block of 1, 1e2 and 1e3 times its modulus that only the contact holds, gap tolerance 1e-13 m: displacement of the bar's end, contact force | 1e-6; 1e-6 | tolerance table, closed form that is exact for the discrete problem | 1e-9 | 1e3 | closed form |
+| R2 the same at 1e7, where rounding alone is about 1e-7 of the forces: refused with "not converged" | refused | the residual tolerance of 1e-10 | 1e-7 | 1e3 | negative control |
+
+Planted fault MU3: the acceptance taken out; H1 of F-1614 must fail as it did in the run (the patch stands with F-1614). A miss of R1 or R2: not merged as done, no limit changed.
+
+**2. P3 is missed:** 7.398e-2 against 5e-2. The limit stays. As the decision above says, F-1576 is then partial, and P3 stands as the ignored `p3_every_nodal_pressure_of_the_fit_known_miss`. The other checks of its test keep their limits; the test is now called `p1_n1_l1_v1_a_ring_pressed_on_a_shaft`.
+
+What is known: the mean is 3.3e-4 off, and the total force along x and y agrees with `p b w` to 4e-4, so this is a scatter about the right value. The largest pressure is 5.5 % high at one node, so the worst node, 7.4 % off, is low. The estimate of 1 % was wrong. Three causes are possible:
+
+- **Chords for arcs.** The side of a chord is turned from the arc by up to 1.4 degrees = 0.0245. There the hoop stress would leave a shear of up to 0.0245 times the difference of hoop and radial stress, 3.0 p in the ring; the surface is free of shear, so the pressure moves instead. For two half planes that gives about +0.8 % in the middle of a chord and a logarithmic dip at its edges. It explains one or two per cent, not 7.
+- **Cells along the radius.** They are 5 and 6 mm at a radius of 40 mm. The part of the stress that goes with 1/r^2 bends by about 0.2 p over one cell, which leaves some per cent in the traction of a quadratic element.
+- **Faces that do not match** along the axis, 2 cells against 1.
+
+The new test `p3_study_of_the_nodal_pressures` changes one of them at a time and prints the pressures at the edges of the facets, in their middle, at the ends and at the planes of symmetry. It decides nothing. Its numbers come as a result here. A finer mesh in the check itself would be another case, not a better result, so the mesh of P3 stays.
+
+The guide now says what a reader may take from nodal pressures.
