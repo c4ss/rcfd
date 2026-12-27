@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test one_solve_several_walls_f1600 c11_the_laws_of_two_walls_add_up
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+index 270e49e3f..5bb0d08d9 100644
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1359,7 +1359,7 @@ impl MovingMesh {
+             let mut plan = self.plan.lock().unwrap_or_else(|e| e.into_inner());
+             let displacement = if let Some(units) = &self.units {
+                 let mut units = units.lock().unwrap_or_else(|e| e.into_inner());
+-                units.displacement(self, &self.laws(map), &presc, &mut plan)?
++                units.displacement(self, &[(self.moving.clone(), *map)], &presc, &mut plan)?
+             } else {
+                 smooth_displacement_kept(
+                     &self.geom0,
