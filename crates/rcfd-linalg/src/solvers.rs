@@ -60,6 +60,15 @@ pub struct SolveControl {
     pub max_iter: usize,
 }
 
+impl SolveControl {
+    /// Whether the residual norm `res` meets a tolerance, `res0` being the initial one. An infinite residual meets none, nor does one
+    /// that is not a number, and an infinite `res0` is no measure (F-1489, ADR 1618). The solvers return at once from an infinite
+    /// initial residual, with the state untouched and not converged.
+    pub fn met(&self, res: f64, res0: f64) -> bool {
+        res.is_finite() && (res <= self.tol_abs || (res0.is_finite() && res <= self.tol_rel * res0))
+    }
+}
+
 impl Default for SolveControl {
     fn default() -> Self {
         SolveControl {
@@ -88,10 +97,6 @@ fn residual<A: LinearOperator>(a: &A, b: &[f64], x: &[f64], r: &mut [f64]) {
     crate::vecops::each_entry(r, |i, r| *r = b[i] - *r);
 }
 
-fn done(res: f64, res0: f64, c: &SolveControl) -> bool {
-    res <= c.tol_abs || res <= c.tol_rel * res0
-}
-
 /// An operator, and its [`LinearOperator::by_row`] for the products.
 struct ByRow<'a, A>(&'a A, Option<crate::rows::LduRows<'a>>);
 
@@ -115,12 +120,12 @@ pub fn cg<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditi
     residual(a, b, x, &mut r);
     let res0 = norm2(&r);
     let mut res = res0;
-    if done(res, res0, c) {
+    if c.met(res, res0) || res.is_infinite() {
         return SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         };
     }
     m.apply(&r, &mut z);
@@ -137,7 +142,7 @@ pub fn cg<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditi
         let alpha = rz / pq;
         it += 1;
         res = crate::vecops::cg_update(alpha, &p, &q, x, &mut r);
-        if done(res, res0, c) {
+        if c.met(res, res0) {
             return SolveStats {
                 iterations: it,
                 initial_residual: res0,
@@ -172,12 +177,12 @@ pub fn bicgstab<A: LinearOperator>(
     residual(a, b, x, &mut r);
     let res0 = norm2(&r);
     let mut res = res0;
-    if done(res, res0, c) {
+    if c.met(res, res0) || res.is_infinite() {
         return SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         };
     }
     let r0 = r.clone();
@@ -204,7 +209,7 @@ pub fn bicgstab<A: LinearOperator>(
         crate::vecops::each_entry(&mut s, |i, s| *s = r[i] - alpha * v[i]);
         it += 1;
         let sn = norm2(&s);
-        if done(sn, res0, c) {
+        if c.met(sn, res0) {
             axpy(alpha, &ph, x);
             return SolveStats {
                 iterations: it,
@@ -224,7 +229,7 @@ pub fn bicgstab<A: LinearOperator>(
         axpy(omega, &sh, x);
         crate::vecops::each_entry(&mut r, |i, r| *r = s[i] - omega * t[i]);
         res = norm2(&r);
-        if done(res, res0, c) {
+        if c.met(res, res0) {
             return SolveStats {
                 iterations: it,
                 initial_residual: res0,
@@ -256,12 +261,12 @@ pub fn gmres<A: LinearOperator>(
     residual(a, b, x, &mut r);
     let res0 = norm2(&r);
     let mut res = res0;
-    if done(res, res0, c) {
+    if c.met(res, res0) || res.is_infinite() {
         return SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         };
     }
     let mut it = 0;
@@ -271,7 +276,7 @@ pub fn gmres<A: LinearOperator>(
         residual(a, b, x, &mut r);
         let beta = norm2(&r);
         res = beta;
-        if done(res, res0, c) {
+        if c.met(res, res0) {
             return SolveStats {
                 iterations: it,
                 initial_residual: res0,
@@ -320,7 +325,7 @@ pub fn gmres<A: LinearOperator>(
             res = g[k + 1].abs();
             k += 1;
             it += 1;
-            if done(res, res0, c) {
+            if c.met(res, res0) {
                 break;
             }
         }
@@ -339,7 +344,7 @@ pub fn gmres<A: LinearOperator>(
         }
         m.apply(&upd, &mut zt);
         axpy(1.0, &zt, x);
-        if done(res, res0, c) {
+        if c.met(res, res0) {
             return SolveStats {
                 iterations: it,
                 initial_residual: res0,

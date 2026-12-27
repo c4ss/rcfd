@@ -33,11 +33,14 @@
 
 /// Moved to `rcfd-api` (ADR 0737 P4: `case.save` of the service writes the same lines); re-exported here unchanged.
 pub use rcfd_api::case_text;
+mod admit;
 pub mod build;
 pub mod cases;
 mod create;
 pub mod derive;
 pub mod design;
+pub mod estimate;
+mod evaluation_runs;
 pub mod examples;
 mod facts;
 pub mod feed;
@@ -46,6 +49,7 @@ mod init;
 pub mod inventory;
 pub mod journal;
 pub mod meshes;
+pub mod person;
 pub mod plan;
 mod queries;
 pub mod recipes;

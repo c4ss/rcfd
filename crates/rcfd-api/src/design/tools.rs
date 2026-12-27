@@ -692,7 +692,7 @@ fn load_study(svc: &Service, p: &Value) -> Rpc<Loaded> {
     let now = crate::study::fingerprint(&base);
     if now != fp {
         return Err(bad(format!(
-            "base case {} changed since the study was created (fingerprint {now}, study {fp}); create a new study",
+            "base case {} or a default of the solver changed since the study was created (fingerprint {now}, study {fp}); create a new study",
             base_path.display()
         )));
     }
@@ -798,6 +798,8 @@ pub struct StudyRun<'a> {
     pub meshes: Option<CandidateMeshes>,
     /// Takes the set-up diagnostics of each case the evaluator runs (ADR 1407 D1).
     pub rules: Arc<CaseRules>,
+    /// The study's signature, as its store has it (ADR 1610 D1).
+    pub signature: &'a str,
 }
 
 /// An operating map about to run, as an [`EvaluatorSource`] sees it (ADR 0200 S8).
@@ -861,6 +863,7 @@ impl Loaded {
             limits: self.limits(svc),
             meshes,
             rules: rules.clone(),
+            signature: &self.sig,
         }
     }
 }
