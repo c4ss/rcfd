@@ -1,6 +1,6 @@
 # ADR 1620: F-1491 registration: the rows of the coupled solver get one unit
 
-Status: **REGISTERED 2026-12-27, before any code and any run of F-1491.** Results go in addenda at the end; nothing above them is changed after a run.
+Status: **PARTIAL 2026-12-27, the key is not delivered** (addendum 1); registered on the same day before any code and any run of F-1491. Results go in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1491-row-units.md` ([the brief](briefs/f1491-row-units.md)). Rules: `docs/process/agent-rules.md`, version 10. The branch is based on that of F-1487 ([ADR 1615](1615-f1487-registration-res-p-of-the-coupled-solver-in-a-closed-box-without-flux.md)).
 
@@ -98,3 +98,44 @@ Nothing writes to `rhs` or `r0` there. With the key `rhs` is scaled there, and t
 | Z1 | unit test: the factor for a mean of 0, a negative one, NaN and infinity, and for an area of 0 and infinity | exactly 1 | the lead's message | 1 | exact | code verification |
 
 The decision rule of the registration also needs Z1.
+
+## Addendum 1 (2026-12-27): results; the check of the cause missed, and the key is not delivered
+
+[Run 52140095265](https://github.com/c4ss/rcfd/actions/runs/52140095265) on ubuntu-24.04, on the code of `df5e26300`, 38 minutes. It ended red by U1.
+
+| Row | Measured | Limit | Met |
+|---|---|---|---|
+| **U1** | **2 of 8** | at least 6 | **missed** |
+| S1 | with the key no judged case of the 88 is wrong; the farthest is 6.6e-9 from its reference | 1e-8 | yes |
+| S2 | 86 of 88 judged | at least 80 | yes |
+| R1 | the 84 and the 149 cases settle, none is told | all | yes |
+| A1 | 24 of 24 converge at step 10; at most 3.1e-11 | all; 1e-8 | yes |
+| E1, Z1, B1 | pass, the existing tests unedited | pass | yes |
+| Mutation | S1 wrong in 16 cases | caught | yes |
+| D1 | with the key as default one existing test fails: `cavity-coupled` in `baseline_hashes`, the same 59 steps with another digest | reported | - |
+| D1 | GMRES iterations of the 72 boxes that settle either way: 42516 without the key, 50182 with it | reported | - |
+
+**What U1 says.** The eight pairs are the same one-row flow at (500, 1) and at (5, 0.01).
+
+- In four pairs the cells are 0.8 times as high as long. They settle at (500, 1), and even at (5e4, 100), at most 1.7e-14 away, with one GMRES iteration in each step. By the derivation above `1e-3 q` is 37 to 12000 m/s there and they should have blown up. **The derivation is wrong as an ordering.** The table above it held only cells with `a` of 1.5 and 3.
+- In the other four, `a` = 2.5, the box blows up at (500, 1) and does not at (5, 0.01). There the units do decide. Two of the four do not count, because their reference still moved by more than 1e-10 of the lid speed. With them U1 would be 4, a miss as well.
+
+So the mixed units explain why the solve stops with the mass balance open. That is not enough for a blow-up: what is left open grows in tall cells and shrinks in flat ones. The registration put this question under "not covered" and said that the repair does not need it. The statement of the cause did need it.
+
+**What may lie behind the growth; an idea after the run, not a result.** On one row the momentum part of the preconditioner is exact, but its pressure part takes the diagonal of the momentum matrix for the whole matrix. The coupling between neighbour cells is `0.9 a^2 / (a^2 + 2)` of the diagonal: 0.22 for `a` 0.8, 0.48 for 1.5, 0.68 for 2.5. One step then corrects the pressure too far, by a share that passes 1 at a coupling of one half. A box with `a` 1.5 did blow up just below that, so the idea is rough at best.
+
+**The cost of the key.** The farthest cases of S1 are the slow flows of a thin fluid (`nu` 5e-4, 0.01 m/s): up to 6.6e-9 with the key, at most 1.8e-11 without it. This is the risk named in the design. The margin to the limit is 1.5, not the 1000 estimated.
+
+**Verdict, by the decision rule: the cause is not shown and the key is not delivered.** The code, the key, its two test files and its documentation are taken out of the branch; commit `df5e26300` holds them. That S1, R1 and A1 hold does not change this. A user with such a box still gets the warning of F-1482, and `solver.pressure_rel_tol = 1e-10` still helps.
+
+**Not proven.** Runs on Windows. Everything under "Not covered" above.
+
+**Existing tests edited:** none. Hosted time: 0.6 of 1.5 job hours.
+
+Size (actual): partial; 0; 0; 0; not measured
+
+## For the lead: roadmap entries
+
+Status of F-1491: partial. One follow-up, in the proposal; its numbers are for the lead to give.
+
+> ADR 1620, 2026-12-27, partial: solver.coupled_rows = one_unit, which gives the rows of the coupled linear solve one unit, is not delivered. With it 86 of 86 judged boxes, the 24 case files and the 233 cases of F-1485 reach their solution. But the check of the cause missed, 2 of 8 with 6 asked: one-row boxes of flat cells (0.8 high for 1 long) settle without it at any viscosity. Units let the solve stop early; why that grows is not shown. The solver on main is unchanged and warns.

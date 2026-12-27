@@ -1633,13 +1633,6 @@ norm tells that it is unstable. The norm changes the reported residuals and the 
 walls let nothing through there is no flux, so `res_p` stays near 0.1 to 1 however well the case is solved. With `speed` the divisor is at least 1e-4 of what the largest speed would carry through all faces. Where the flux is larger than that, nothing
 changes. The value is an error with any other algorithm. It does not help a fluid at rest, nor a run that `res_u` keeps open.
 
-### The coupled solver on a mesh one cell deep: `solver.coupled_rows` (F-1491, ADR 1620)
-
-`solver.coupled_rows` (`as_assembled`, the default, or `one_unit`; an error with any algorithm but `coupled`). The linear solve of the coupled solver stops when one norm over all equations has fallen by `solver.pressure_rel_tol`.
-The momentum and the mass balance have different units in that norm. With a large viscosity or very small cells the momentum outweighs the mass balance by a factor of about `7 nu / h` (in m/s, `h` the cell size). On a mesh one cell deep the solve can then stop with
-the mass balance unsolved, and the run diverges; it warns with `mass_balance_unsolved`. `one_unit` gives both the same unit. The flow it converges to is the same. A smaller `pressure_rel_tol`, for example 1e-10, helps too. In a closed box one cell deep set
-`solver.residual_norm = "speed"` as well, or the run is never called converged.
-
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
 
 Without a boundary value (`fixed`; for the temperature also `convection`), a zone source of `kind = "fixed_value"` or a positive `linear_coefficient`, the

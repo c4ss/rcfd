@@ -2145,13 +2145,6 @@ impl Simulation {
                 "\"speed\" acts on the incompressible constant-density solver with solver.algorithm = \"coupled\"; this case does not run it",
             ));
         }
-        let same_units = get_s(case, "solver.coupled_rows") == "one_unit"; // ADR 1620
-        if same_units && (!coupled_alg || compressible || vdens || vof_on) {
-            return Err(diag(
-                "solver.coupled_rows",
-                "\"one_unit\" acts on the incompressible constant-density solver with solver.algorithm = \"coupled\"; this case does not run it",
-            ));
-        }
         cancel::point();
         let n_cells = geom.n_cells();
         let p_ref_cell = get_i(case, "solver.p_ref_cell").max(0) as usize;
@@ -2261,7 +2254,6 @@ impl Simulation {
                 e => diag("solver.algorithm", e.to_string()),
             })?;
             solver.speed_scale = speed_scale;
-            solver.same_units = same_units;
             let bf = get_v(case, "physics.body_force", [0.0; 3]);
             if vec3::norm(bf) > 0.0 {
                 let b = BodyForce::uniform(&geom, bf);
@@ -3986,15 +3978,14 @@ impl Simulation {
     /// F-1130, ADR 1097 D2 (opt-in, library only): make the coupled engine (`solver.algorithm = "coupled"`) converge to the
     /// fixed point of the segregated default, SIMPLEC with `simplec` and SIMPLE without, at the case's `solver.alpha_u`:
     /// the coupled solver then runs without relaxation of its own and with the relative tolerance 0.1 of its linear solve.
-    /// `false` (and nothing changed) for another engine, after the first step, or with a body force, energy, solid zones or
-    /// `solver.coupled_rows = "one_unit"`.
+    /// `false` (and nothing changed) for another engine, after the first step, or with a body force, energy or solid zones.
     pub fn set_coupled_segregated_fixed_point(&mut self, simplec: bool) -> bool {
         if self.energy.is_some() || self.base_body.is_some() {
             return false;
         }
         match &mut self.engine {
             Engine::Coupled(s)
-                if s.iterations() == 0 && !s.same_units && s.body_force.is_none() && !(0..s.geom.n_cells()).any(|c| s.is_solid(c)) =>
+                if s.iterations() == 0 && s.body_force.is_none() && !(0..s.geom.n_cells()).any(|c| s.is_solid(c)) =>
             {
                 s.segregated = Some(rcfd_fv::coupled::SegregatedFixedPoint {
                     alpha_u: s.settings.alpha_u,

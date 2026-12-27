@@ -1134,9 +1134,6 @@ advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by 
 [keys."solver.pseudo_scale_max"]
 advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by default."
 
-[keys."solver.coupled_rows"]
-see = "case-schema.md#the-coupled-solver-on-a-mesh-one-cell-deep-solvercoupled_rows-f-1491-adr-1620"
-
 [keys."solver.residual_norm"]
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 

@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1620",
+  "item": "F-1491",
+  "base": "81d4a5fcc9b809982f74750a069558e9f1eca572",
+  "status": "partial",
+  "note": "ADR 1620, 2026-12-27, partial: solver.coupled_rows = one_unit, which gives the rows of the coupled linear solve one unit, is not delivered. With it 86 of 86 judged boxes, the 24 case files and the 233 cases of F-1485 reach their solution. But the check of the cause missed, 2 of 8 with 6 asked: one-row boxes of flat cells (0.8 high for 1 long) settle without it at any viscosity. Units let the solve stop early; why that grows is not shown. The solver on main is unchanged and warns.",
+  "gap": "The cause of the blow-up on meshes one cell deep is only half shown: the solve stops with the mass balance open because its norm adds two units, but why that error grows in tall cells and not in flat ones is not derived or measured. Boxes at the default tolerance still blow up with the warning of F-1482.",
+  "follow_ups": [
+    {
+      "title": "Why an open mass balance grows in the coupled solver on meshes one cell deep",
+      "deps": [
+        "F-1491"
+      ],
+      "acceptance": "It starts from the numbers of ADR 1620, seen, and says so. The growth from one outer iteration to the next is derived from the preconditioner and the stop of the solve, as a function of the shape of the cells, and predicts for new one-row boxes, written down before they run, which blow up and which settle. A repair or a key comes only after the prediction holds, under limits registered before the run; solver.coupled_rows of commit df5e26300 is one candidate. No default changes a bit without the maintainer."
+    }
+  ]
+}
