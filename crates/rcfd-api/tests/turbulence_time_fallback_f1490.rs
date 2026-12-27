@@ -1,15 +1,17 @@
 //! F-1490 (ADR 1619): the case key `turbulence.time_fallback`. P1 and P2 the sliding cases of ADR 1616 and their finer meshes stay
 //! in range with k and omega above zero, and P9 five that the choice of the switch did not use; P5 a stopped and continued run gives
 //! the bits of the uninterrupted one; P6 at its default the key changes no bit, no hash and no text; P7 where nothing reads it, it is
-//! refused by name; P10 the run says once when cells take the Euler step.
+//! refused by name; P10 the run says once when cells take the Euler step, and P11 so does a session of the service.
 #[path = "f1452/mod.rs"]
 mod f1452;
 
 use f1452::{bdf2, change, piso, text, SST};
 use rcfd_api::case::Case;
+use rcfd_api::service::{Service, ServiceConfig};
 use rcfd_api::sim::Simulation;
 use rcfd_post::remap::RemapMethod;
 use rcfd_turb::sst::wall_omega;
+use serde_json::{json, Value};
 
 const KEY: &str = "turbulence.time_fallback";
 const ON: &str = "time_fallback = \"euler\"\n";
@@ -182,6 +184,34 @@ fn p10_the_run_says_once_when_cells_take_the_euler_step() {
     assert!(message.contains(&format!("at step {at}, {k} of ")), "P10 {message}");
     assert!(message.contains("first order in time"), "P10 {message}");
     assert!(said("").1.is_empty(), "P10");
+}
+
+#[test]
+fn p11_a_session_says_it_once_too() {
+    let svc = Service::new(ServiceConfig::default());
+    let call = |m: &str, p: Value| svc.call(m, &p).unwrap_or_else(|e| panic!("{m}: {e:?}"));
+    for (key, want) in [(ON, vec![[2, 28, 0]]), ("", vec![])] {
+        let text = change(&sliding(false, false, 1, 1.0), "end_time = 1000.0", "end_time = 0.9318") + key;
+        for way in ["run.start", "run.step"] {
+            let s = call("session.create", json!({ "toml": text }))["session"].clone();
+            let args = if way == "run.step" {
+                json!({"session": s, "count": 10})
+            } else {
+                json!({ "session": s })
+            };
+            call(way, args);
+            let status = call("run.wait", json!({"session": s, "timeout_ms": 600_000}));
+            assert_eq!(status["state"], "finished", "P11 {way}: {status}");
+            let polled = call("events.poll", json!({"after": 0, "session": s, "limit": 5000}));
+            let events = polled["events"].as_array().unwrap();
+            let said: Vec<_> = events
+                .iter()
+                .filter(|e| e["kind"] == "warning" && e["data"]["kind"] == "time_fallback")
+                .map(|e| ["step", "k", "omega"].map(|q| e["data"][q].as_u64().unwrap()))
+                .collect();
+            assert_eq!(said, want, "P11 {way}");
+        }
+    }
 }
 
 /// A resting channel whose k falls to less than a quarter in the first step.
