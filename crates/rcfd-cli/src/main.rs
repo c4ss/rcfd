@@ -201,6 +201,8 @@ COMMANDS:
     project hash <path>        the fnv64 hash of a mesh file or OpenFOAM mesh folder, as run.json mesh_hash (JSON)
     project migrate-case <dir> <case> [--name <name>] [--reason <text>]
                                a new case on a built mesh file from a case with a mesh generator, comments kept (JSON)
+    project mesh-making <dir> <mesh> (--stage <stage> --state <state> [--surface <file.stl>] | --end <done|failed>) ...
+                               for a script that makes a mesh: what it is doing, shown in the windows of that mesh (JSON)
     project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]
                                open, bring back or reuse a named Studio window with one scene (JSON)
     project window-change <dir> <window> (--object <name> (--set <json|file> | --remove) | --camera <json|file> | --place <place>)

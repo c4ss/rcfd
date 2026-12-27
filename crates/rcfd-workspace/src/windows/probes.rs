@@ -19,7 +19,7 @@ pub const MAX_HISTORY: usize = 2000;
 /// The values of all histories of an answer, when the caller names no number.
 const HISTORY_VALUES: usize = 600;
 /// Meshes and pictures kept in memory.
-const KEPT: usize = 64;
+pub(super) const KEPT: usize = 64;
 
 /// The stored values of one cell: the mesh's hash, and step and value of each snapshot from the first.
 type Series = (u64, Vec<(u64, f64)>);
@@ -29,15 +29,23 @@ type Series = (u64, Vec<(u64, f64)>);
 pub(crate) struct Live {
     meshes: BTreeMap<String, (u64, Arc<Mesh>)>,
     /// By scene run and object: the snapshot and `draw`.
-    drawn: BTreeMap<String, (usize, Value)>,
+    pub(super) drawn: BTreeMap<String, (usize, Value)>,
     /// By run, field, cell and the connectivity the cell's number belongs to (0 for a mesh at rest).
     series: BTreeMap<(String, String, usize, u64), Series>,
     /// By the mesh's hash: its connectivity.
     joined: BTreeMap<u64, u64>,
+    /// F-1596: the meshes of scenes, by the path a scene names.
+    pub(super) kept: BTreeMap<String, Arc<mesh::Kept>>,
+    /// F-1596: what a surface says of itself, by its hash.
+    pub(super) surfaces: BTreeMap<String, Value>,
+    /// F-1596: by window, run and scene: the scene of a mesh gone on to a run, its first picture and the words.
+    pub(super) begun: BTreeMap<String, (Value, Value, String)>,
+    /// F-1596: the camera of a window opened before its first picture.
+    pub(super) views: BTreeMap<String, Value>,
 }
 
 /// `map` with `key`, emptied first when it has grown too long.
-fn keep<K: Ord, V>(map: &mut BTreeMap<K, V>, most: usize, key: K, value: V) {
+pub(super) fn keep<K: Ord, V>(map: &mut BTreeMap<K, V>, most: usize, key: K, value: V) {
     if map.len() >= most && !map.contains_key(&key) {
         map.clear();
     }
@@ -681,6 +689,22 @@ impl Workspace {
     pub(super) fn place_again(&self, file: &mut Map<String, Value>) -> Map<String, Value> {
         let run = file["scene"].get("run").cloned();
         let mut gone = Map::new();
+        if file["scene"].get("mesh").is_some() {
+            // ADR 1681 A7: a window of a mesh has no probes
+            for (n, _) in file
+                .remove("probes")
+                .as_ref()
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+            {
+                gone.insert(
+                    n.clone(),
+                    json!("the window shows a mesh, and a probe reads a field of a run"),
+                );
+            }
+            return gone;
+        }
         let Some(probes) = file.get_mut("probes").and_then(Value::as_object_mut) else {
             return gone;
         };
@@ -835,6 +859,16 @@ impl Workspace {
                     "window '{window}' shows the curves of {}, and a probe stands in a scene: name that window",
                     of["of"]
                 );
+                return Err(err(REFUSED, m));
+            }
+            if let Some(of) = file["scene"].get("mesh") {
+                // ADR 1681 A7
+                let now = self.as_shown(&window, &file);
+                let run = match now.get("mesh").and_then(|m| m["run"].as_str()) {
+                    Some(r) => format!("; open a window with run {r}, which it shows now, for a probe"),
+                    None => String::new(),
+                };
+                let m = format!("window '{window}' shows the mesh {of}, and a probe reads a field of a run{run}");
                 return Err(err(REFUSED, m));
             }
             let mut probes = file

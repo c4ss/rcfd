@@ -138,6 +138,24 @@ pub fn pid_alive(pid: u32, name: &str) -> bool {
     answer(probe_cmd(pid).0.output(), pid, name).unwrap_or(true)
 }
 
+/// The name of the running process `pid` as [`pid_alive`] takes it; `None` when there is none, or it has no name that can be
+/// asked for again (F-1596, ADR 1681 amendment 1).
+pub fn process_name(pid: u32) -> Option<String> {
+    let o = probe_cmd(pid).0.output().ok()?;
+    let text = String::from_utf8_lossy(&o.stdout);
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let name = if cfg!(windows) {
+        // "python.exe","1234",...
+        let (name, rest) = line.strip_prefix('"')?.split_once("\",\"")?;
+        rest.starts_with(&format!("{pid}\"")).then_some(())?;
+        name.to_ascii_lowercase().strip_suffix(".exe")?.to_string()
+    } else {
+        let (_, comm) = line.split_once(char::is_whitespace)?;
+        comm.trim().to_string()
+    };
+    (!name.is_empty() && pid_alive(pid, &name)).then_some(name)
+}
+
 /// What the liveness query's output says: alive, gone, or `None` when the query failed (ADR 1269). Windows: `tasklist`
 /// ends with 0 and prints either the process or a line that says there is none.
 #[cfg(windows)]

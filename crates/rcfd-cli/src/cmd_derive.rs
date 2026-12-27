@@ -6,7 +6,7 @@ use crate::{flag, opt, positionals, usage_error, FAIL, OK};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
-const VALUE_OPTS: [&str; 18] = [
+const VALUE_OPTS: [&str; 19] = [
     "--kind",
     "--field",
     "--level",
@@ -25,6 +25,7 @@ const VALUE_OPTS: [&str; 18] = [
     "--time",
     "--out",
     "--rake",
+    "--patch",
 ];
 
 fn number(args: &[String], name: &str) -> Result<Option<Value>, String> {
@@ -59,6 +60,7 @@ fn arguments(args: &[String]) -> Result<Value, String> {
         ("--direction", "direction"),
         ("--axis", "axis"),
         ("--keep", "keep"),
+        ("--patch", "patch"),
     ] {
         if let Some(v) = opt(args, flag_name) {
             a.insert(key.into(), json!(v));
@@ -103,8 +105,11 @@ fn arguments(args: &[String]) -> Result<Value, String> {
             json!({"rake": {"p0": [x[0], x[1], x[2]], "p1": [x[3], x[4], x[5]], "n": x[6] as u64}}),
         );
     }
-    if flag(args, "--vectors") {
-        a.insert("vectors".into(), json!(true));
+    // F-1596 (ADR 1681): whole cells and edges, for the windows
+    for k in ["vectors", "whole", "edges"] {
+        if flag(args, &format!("--{k}")) {
+            a.insert(k.into(), json!(true));
+        }
     }
     Ok(Value::Object(a))
 }

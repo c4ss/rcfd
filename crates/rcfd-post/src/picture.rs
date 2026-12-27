@@ -460,6 +460,129 @@ pub fn slice(mesh: &Mesh, axis: usize, at: f64) -> Result<Triangles> {
     Ok(out)
 }
 
+/// The sides of `faces`, each once, as two points of the mesh with the smaller number first (F-1596, ADR 1681 D4): the
+/// edges of a drawn surface without the diagonals of its triangles.
+pub fn face_sides(mesh: &Mesh, faces: impl IntoIterator<Item = usize>) -> Vec<[usize; 2]> {
+    let mut all: Vec<[usize; 2]> = Vec::new();
+    for f in faces {
+        let c = mesh.face_points(f);
+        for k in 0..c.len() {
+            let (a, b) = (c[k], c[(k + 1) % c.len()]);
+            all.push([a.min(b), a.max(b)]);
+        }
+    }
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
+/// The coordinates of `sides`, both ends of each.
+pub fn side_points(mesh: &Mesh, sides: &[[usize; 2]]) -> Vec<[f32; 6]> {
+    let p = mesh.points();
+    sides
+        .iter()
+        .map(|&[a, b]| {
+            let (a, b) = (p[a].map(|x| x as f32), p[b].map(|x| x as f32));
+            [a[0], a[1], a[2], b[0], b[1], b[2]]
+        })
+        .collect()
+}
+
+/// The faces around the whole cells at the plane `p[axis] = at` (F-1596, ADR 1681 D3), with the cell of each: every cell with
+/// a corner on or below the plane and one on or above it, and one that is not on it; of these cells the faces that lead out.
+pub fn whole_cells(mesh: &Mesh, axis: usize, at: f64) -> Vec<(usize, usize)> {
+    let p = mesh.points();
+    let cut: Vec<bool> = (0..mesh.n_cells())
+        .map(|c| {
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for &f in mesh.cell_faces(c) {
+                for &q in mesh.face_points(f) {
+                    (lo, hi) = (lo.min(p[q][axis]), hi.max(p[q][axis]));
+                }
+            }
+            lo <= at && at <= hi && lo < hi
+        })
+        .collect();
+    let inner = mesh.n_internal_faces();
+    (0..mesh.n_faces())
+        .filter_map(|f| {
+            let o = mesh.owner()[f];
+            let n = (f < inner).then(|| mesh.neighbour()[f]);
+            match (cut[o], n.is_some_and(|n| cut[n])) {
+                (true, false) => Some((f, o)),
+                (false, true) => n.map(|n| (f, n)),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// `faces`, each with its cell, as triangles (a fan from the first point, as [`store_surface`]).
+pub fn fan(mesh: &Mesh, faces: &[(usize, usize)]) -> Triangles {
+    let p = mesh.points();
+    let mut out = Triangles::default();
+    for &(f, c) in faces {
+        let q = mesh.face_points(f);
+        for k in 1..q.len().saturating_sub(1) {
+            out.corners
+                .extend([q[0], q[k], q[k + 1]].map(|i| p[i].map(|x| x as f32)));
+            out.source.push(out.cells.len() as u32);
+            out.cells.push(c as u32);
+        }
+    }
+    out
+}
+
+/// Where the plane `p[axis] = at` meets the faces of the mesh: the edges of the cells on a section (F-1596, ADR 1681 D4).
+/// Each face is taken as [`cut_plane`] takes it, as triangles around its centre, so the lines lie on the section.
+pub fn section_lines(mesh: &Mesh, axis: usize, at: f64) -> Vec<[f32; 6]> {
+    let p = mesh.points();
+    let mut out = Vec::new();
+    for f in 0..mesh.n_faces() {
+        let q = mesh.face_points(f);
+        let (some, none) = q.iter().fold((false, false), |(a, b), &i| {
+            let above = p[i][axis] >= at;
+            (a || above, b || !above)
+        });
+        if !(some && none) {
+            continue;
+        }
+        let centre = mesh.face_centres()[f];
+        for k in 0..q.len() {
+            let t = [centre, p[q[k]], p[q[(k + 1) % q.len()]]];
+            let mut ends: Vec<[f32; 3]> = Vec::with_capacity(2);
+            for i in 0..3 {
+                let (mut a, mut b) = (t[i], t[(i + 1) % 3]);
+                if (a[axis] >= at) == (b[axis] >= at) {
+                    continue;
+                }
+                if a[axis] < at {
+                    std::mem::swap(&mut a, &mut b);
+                }
+                let s = (a[axis] - at) / (a[axis] - b[axis]);
+                let mut e = [0, 1, 2].map(|k| (a[k] + s * (b[k] - a[k])) as f32);
+                e[axis] = at as f32;
+                ends.push(e);
+            }
+            if let [a, b] = ends[..] {
+                if a != b {
+                    out.push([a[0], a[1], a[2], b[0], b[1], b[2]]);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Line segments as one primitive (mode 1) with `extras`. Nothing for none.
+pub fn add_lines(b: &mut GlbBuilder, lines: &[[f32; 6]], extras: Value) {
+    if lines.is_empty() {
+        return;
+    }
+    let p = b.floats(lines.as_flattened(), 3, true);
+    b.primitive(&[("POSITION", p)], None, 1, extras);
+}
+
 /// A GLB under construction: accessors over one binary buffer, primitives of one mesh.
 #[derive(Debug, Default)]
 pub struct GlbBuilder {
