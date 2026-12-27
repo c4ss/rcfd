@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test short_edges_f1606 j1_the_split_body_closed_is_the_body
+diff --git a/crates/rcfd-mesh/src/short_edges.rs b/crates/rcfd-mesh/src/short_edges.rs
+index 2013abe40..bb30ac20e 100644
+--- a/crates/rcfd-mesh/src/short_edges.rs
++++ b/crates/rcfd-mesh/src/short_edges.rs
+@@ -449,8 +449,8 @@ fn step(
+     }
+     let [a, b] = e;
+     let ways: &[(usize, usize)] = match ranks[0].cmp(&ranks[1]) {
+-        std::cmp::Ordering::Greater => &[(a, b)],
+-        std::cmp::Ordering::Less => &[(b, a)],
++        std::cmp::Ordering::Greater => &[(b, a)],
++        std::cmp::Ordering::Less => &[(a, b)],
+         std::cmp::Ordering::Equal => &[(a, b), (b, a)],
+     };
+     let mut first = None;
