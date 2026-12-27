@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test surface_cut_f1539 c4_a_flat_region_with_holes_is_filled
+diff --git a/crates/rcfd-mesh/src/surface_cut.rs b/crates/rcfd-mesh/src/surface_cut.rs
+index 51527f692..db32aac06 100644
+--- a/crates/rcfd-mesh/src/surface_cut.rs
++++ b/crates/rcfd-mesh/src/surface_cut.rs
+@@ -437,7 +437,7 @@ fn corner(ring: &[usize], t: [usize; 3], at: &dyn Fn(usize) -> [f64; 2]) -> bool
+     let hi = [0, 1].map(|k| a[k].max(b[k]).max(c[k]));
+     !ring.iter().any(|v| {
+         let p = at(*v);
+-        !t.contains(v)
++        false && !t.contains(v)
+             && (0..2).all(|k| lo[k] <= p[k] && p[k] <= hi[k])
+             && turn(a, b, p) >= 0
+             && turn(b, c, p) >= 0
