@@ -66,3 +66,9 @@ A case that says so on the new code is counted and listed: it meets O2, but the 
 ## Cost
 
 One job of at most 45 minutes. With the 0.74 used, inside the 4 job hours of F-1485.
+
+## Amendment 1 (2026-12-27, before any run): fluid at rest in the regression
+
+Seven of the 149 cases of row Q are fluid at rest, whose reference has no speed to compare with. For these the scale is 0.1 m/s: the limit of 1e-8 is then 1e-9 m/s, that of ADR 1613, and a reference stands if its last ten changes are at most 1e-11 m/s. The new family has no fluid at rest.
+
+The registered test of ADR 1613 now uses the definition of this record, in the same file as the new family. The solver is not touched.
