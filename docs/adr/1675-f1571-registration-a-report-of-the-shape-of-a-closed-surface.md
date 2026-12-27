@@ -130,3 +130,9 @@ By the calculation of ADR 1599, addendum 2, whose 97 796 bytes the goldens of ma
 **Planted fault, committed as a patch**: the weights of D11 are left out. V13 with uneven facets must fail.
 
 **Decision rule.** V1 to V22 met: F-1571 is done. A miss is recorded as before.
+
+## Amendment 4, 2026-12-27, before any code of part two and any run: three corrections of amendment 3
+
+- **V15.** Of a quarter circle of two facets only the middle edge turns by more than 30 degrees (45; the ends turn by 22.5), so the sharp length is 40, not 120, and the ends give another radius, which must be 3 or more. A chamfer, one facet, has two edges of 45 degrees: length 80 and no other radius. All three are tested.
+- **V13.** The place of a round inner radius is a corner of a facet, which lies on the circle.
+- **D14 and V21.** With `shape`, `path` is a surface file anywhere in the project, or a mesh under `meshes/` as before. A glTF that names a file by `..` or an absolute path is refused by its reader before anything is resolved, with error 1003; a symbolic link there is refused by the project, 1004. Everything else that leads out is 1004.
