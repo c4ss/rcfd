@@ -55,3 +55,7 @@ Planes that are not along the axes, a sector between two planes at an angle, per
 ## Cost
 
 Within the checks of the pull request, about 2 minutes of tests; my own bound, the lead gave none.
+
+## Amendment 1 (2026-12-27, while the code is written, before any run)
+
+Row K3, said exactly: the parameter `curvature_angle` is 0.2, and the volume is compared with a quarter of the volume of the file (a prism over 48 corners). An edge that spans 0.2 rad loses 0.7 % of the circle; with the default of 0.5 and the size 0.1 it would be 1.9 %, too near to the limit of 2 % to say anything.

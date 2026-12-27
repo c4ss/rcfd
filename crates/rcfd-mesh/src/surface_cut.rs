@@ -61,20 +61,7 @@ pub fn box_less_body(
 ) -> Result<(TriSurface, CutReport), CutFault> {
     let mut report = CutReport::default();
     let mut s = body.clone();
-    for p in &mut s.points {
-        let old = *p;
-        for k in 0..3 {
-            for plane in [lo[k], hi[k]] {
-                if (p[k] - plane).abs() < 0.01 * gap {
-                    p[k] = plane;
-                }
-            }
-        }
-        if *p != old {
-            report.moved += 1;
-            report.largest = report.largest.max(norm(sub(*p, old)));
-        }
-    }
+    put_onto(&mut s, |k| [lo[k], hi[k]], 0.01 * gap, &mut report);
     let (a, b) = extent(&s.points);
     let (mut far_lo, mut far_hi) = (lo, hi);
     for side in 0..6 {
@@ -123,6 +110,55 @@ pub fn box_less_body(
     }
     divide(&mut s, first, step);
     Ok((s, report))
+}
+
+/// What of the closed surface `s`, which points outward, lies inside each of `planes`, closed there by flat caps with the tags
+/// `first`, `first + 1` and so on (F-1542, ADR 1648). A plane is a side as in [`CutFault`] and its place: a lower side keeps
+/// what is above. There must be more than `gap` of the surface on both sides of it.
+pub fn cut_at_planes(
+    s: &TriSurface,
+    planes: &[(usize, f64)],
+    first: u32,
+    size: f64,
+    gap: f64,
+) -> Result<(TriSurface, CutReport), CutFault> {
+    let mut report = CutReport::default();
+    let mut s = s.clone();
+    for &(side, plane) in planes {
+        let on = |k: usize| if k == side / 2 { [plane; 2] } else { [f64::INFINITY; 2] };
+        put_onto(&mut s, on, 0.01 * gap, &mut report);
+    }
+    for (&(side, plane), tag) in planes.iter().zip(first..) {
+        let (a, b) = extent(&s.points);
+        let room = (plane - a[side / 2]).min(b[side / 2] - plane);
+        if room < gap {
+            return Err(CutFault::Gap { side, gap: room });
+        }
+        s = cut(&s, side, plane, tag)?;
+        report.sides.push(side);
+    }
+    let (a, b) = extent(&s.points);
+    let longest = (0..3).map(|k| b[k] - a[k]).fold(0.0, f64::max);
+    divide(&mut s, first, size.max(longest / 64.0));
+    Ok((s, report))
+}
+
+/// Put the vertices nearer than `near` to one of the two planes of their direction onto it.
+fn put_onto(s: &mut TriSurface, planes: impl Fn(usize) -> [f64; 2], near: f64, report: &mut CutReport) {
+    for p in &mut s.points {
+        let old = *p;
+        for k in 0..3 {
+            for plane in planes(k) {
+                if (p[k] - plane).abs() < near {
+                    p[k] = plane;
+                }
+            }
+        }
+        if *p != old {
+            report.moved += 1;
+            report.largest = report.largest.max(norm(sub(*p, old)));
+        }
+    }
 }
 
 /// The sides of a box with grid lines at `lines`, outward, tagged from `first`.
