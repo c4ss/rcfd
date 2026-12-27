@@ -35,7 +35,7 @@ use crate::diffusion::{laplacian, laplacian_opt, uniform_gamma};
 use crate::field::{ScalarField, VectorField};
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
-use crate::pressure::pressure_bc;
+use crate::pressure::{oblique_open, pressure_bc};
 use crate::simple::{normalised_residual_csr, BodyForce, Coupling, IterationInfo, RunSummary};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
@@ -594,6 +594,23 @@ impl CoupledSolver {
             }
         }
         let is_solid = |c: usize| solid.as_ref().is_some_and(|m| m[c]);
+        if u.oblique_closed {
+            // ADR 1406 D3: not tried with the coupled block system, so refused by name
+            u.oblique_closed = false;
+            if let Some(o) = oblique_open(&geom, &u, &p).first() {
+                let patch = &geom.mesh.patches()[o.patch].name;
+                return Err(Error::InvalidValue {
+                    path: format!("boundaries.{patch}.velocity"),
+                    reason: format!(
+                        "solver.oblique_symmetry = \"closed\" is not available with the coupled solver, and this symmetry or slip \
+                         plane lies oblique to the axes (up to {:.3} degrees): turn the mesh so that it lies along an axis, or use \
+                         solver.algorithm = \"simplec\"",
+                        o.tilt
+                    ),
+                });
+            }
+            u.oblique_closed = true;
+        }
         let pbc = pressure_bc(&geom, &u, &p);
         let mesh = &geom.mesh;
         let (own, nei, sf) = (mesh.owner(), mesh.neighbour(), mesh.face_area_vectors());
@@ -1243,6 +1260,7 @@ impl CoupledSolver {
             p_iters: stats.iterations,
             res_u,
             res_p,
+            overflow: stats.initial_residual.is_infinite(),
         };
         self.history.push(info);
         if seg.is_some() && self.acceleration_depth > 0 {
@@ -1286,6 +1304,7 @@ impl CoupledSolver {
             p_iters: 0,
             res_u: f64::INFINITY,
             res_p: f64::INFINITY,
+            overflow: false,
         };
         for _ in 0..max_iter {
             last = self.iterate();

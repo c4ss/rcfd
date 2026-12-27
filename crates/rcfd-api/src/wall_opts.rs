@@ -165,6 +165,20 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         "k_omega_sst",
     );
     non_default("sst_variant", "SST variant", "sst", &mut out, sst, "k_omega_sst");
+    non_default(
+        "wall_omega_production",
+        "SST omega production in wall cells",
+        "limited",
+        &mut out,
+        sst,
+        "k_omega_sst",
+    );
+    if sst && o.wall_omega == SstWallMode::LowRe && get_s(case, "turbulence.wall_omega_production") != "limited" {
+        out.push(diag(
+            "turbulence.wall_omega_production",
+            "turbulence.wall_omega_production = \"bounded\" needs turbulence.wall_omega = \"automatic\": with \"low_re\" no cell takes its production from the law of the wall (ADR 1616)",
+        ));
+    }
     if o.roughness_height < 0.0 || !o.roughness_height.is_finite() {
         out.push(diag(
             "turbulence.roughness_height",
