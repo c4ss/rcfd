@@ -1,6 +1,6 @@
-reply 00 design_create_study	fnv64:171a590c2d329724
-reply 01 design_create_study	fnv64:fc2fd7696471c6f6
-reply 02 design_create_study	fnv64:f3832006dcdf7958
+reply 00 design_create_study	fnv64:a04a4c1cf6b88009
+reply 01 design_create_study	fnv64:ed2391c8c94d8003
+reply 02 design_create_study	fnv64:bfb73ef29c22b025
 reply 03 design_run_study	fnv64:9d373012efedf80d
 reply 04 design_run_study	fnv64:b0ed5bc7922e1884
 reply 05 design_run_study	fnv64:af3c84c26942064d
@@ -9,40 +9,40 @@ reply 07 design_evaluate	fnv64:edf220b92b7ff09a
 reply 08 design_record	fnv64:ac87fb95e6c2c5ee
 reply 09 design_run_operating_map	fnv64:68e8e5d8288cb430
 reply 10 design_run_operating_map	fnv64:fe4dd07f624dca6c
-reply 11 design_create_variant	fnv64:e8f5c2334cb56e80
-designs/nu3/study.json	fnv64:6482cf372b88aa40
-designs/nu3/evaluations.jsonl	fnv64:9d6079a18d51fa1a
-designs/two/study.json	fnv64:bd15318007200af8
-designs/two/evaluations.jsonl	fnv64:57648c6658d24332
-designs/cap/study.json	fnv64:65f6439230c0b4aa
-designs/cap/evaluations.jsonl	fnv64:8ae1aa3b28fec31f
+reply 11 design_create_variant	fnv64:b4124848e034ca7f
+designs/nu3/study.json	fnv64:96d0c1584d7ecaa7
+designs/nu3/evaluations.jsonl	fnv64:7cf62e2417429cec
+designs/two/study.json	fnv64:dea0f0a194c741a3
+designs/two/evaluations.jsonl	fnv64:b385c75219b2d214
+designs/cap/study.json	fnv64:89e985c9a383e4d7
+designs/cap/evaluations.jsonl	fnv64:1fe25f43f2266d75
 designs/map/map.csv	fnv64:c0224f9869c5b5b7
 designs/map/map.json	fnv64:a28169d01571d950
-designs/map/map.meta.json	fnv64:fd067b017f7a18a8
-designs/v.toml	fnv64:be0d15e9cd0a7207
-<run "designs/cap"|"nu=0.01"|"base"|["physics.nu=0.01"]> run.json	fnv64:23dfd9005ae3c0d6
+designs/map/map.meta.json	fnv64:63f40cf1c1bb3ddc
+designs/v.toml	fnv64:9834dc9b77bc79e7
+<run "designs/cap"|"nu=0.01"|"base"|["physics.nu=0.01"]> run.json	fnv64:42cf6db17ddb1e59
 <run "designs/cap"|"nu=0.01"|"base"|["physics.nu=0.01"]> metrics.json	fnv64:15dbe226a9c7503e
-<run "designs/cap"|"nu=0.02"|"base"|["physics.nu=0.02"]> run.json	fnv64:fa9d1137dc86e116
+<run "designs/cap"|"nu=0.02"|"base"|["physics.nu=0.02"]> run.json	fnv64:8863b8294fd55e59
 <run "designs/cap"|"nu=0.02"|"base"|["physics.nu=0.02"]> metrics.json	fnv64:04a86ff614aea1bd
-<run "designs/nu3"|"nu=0.01"|"base"|["physics.nu=0.01"]> run.json	fnv64:c1ace185e6aaf887
+<run "designs/nu3"|"nu=0.01"|"base"|["physics.nu=0.01"]> run.json	fnv64:3f7a6c54f00405ac
 <run "designs/nu3"|"nu=0.01"|"base"|["physics.nu=0.01"]> metrics.json	fnv64:2de1e563b9f4597c
-<run "designs/nu3"|"nu=0.015"|"base"|["physics.nu=0.015"]> run.json	fnv64:c826f03c50375c77
+<run "designs/nu3"|"nu=0.015"|"base"|["physics.nu=0.015"]> run.json	fnv64:d3544fbc2b4924e4
 <run "designs/nu3"|"nu=0.015"|"base"|["physics.nu=0.015"]> metrics.json	fnv64:3b8a22fff0f17fbd
-<run "designs/nu3"|"nu=0.0175"|"base"|["physics.nu=0.0175"]> run.json	fnv64:980c55a34fe1455f
+<run "designs/nu3"|"nu=0.0175"|"base"|["physics.nu=0.0175"]> run.json	fnv64:877624985df9b0c4
 <run "designs/nu3"|"nu=0.0175"|"base"|["physics.nu=0.0175"]> metrics.json	fnv64:c1c7f24bd1162626
-<run "designs/nu3"|"nu=0.02"|"base"|["physics.nu=0.02"]> run.json	fnv64:1ad019c7409e293f
+<run "designs/nu3"|"nu=0.02"|"base"|["physics.nu=0.02"]> run.json	fnv64:a4e62cae74f128ec
 <run "designs/nu3"|"nu=0.02"|"base"|["physics.nu=0.02"]> metrics.json	fnv64:7ed754eef50eaedb
-<run "designs/two"|"nu=0.01"|"base"|["physics.nu=0.01"]> run.json	fnv64:6a463418ae0bb117
+<run "designs/two"|"nu=0.01"|"base"|["physics.nu=0.01"]> run.json	fnv64:199a9922ecd46a10
 <run "designs/two"|"nu=0.01"|"base"|["physics.nu=0.01"]> metrics.json	fnv64:2de1e563b9f4597c
-<run "designs/two"|"nu=0.01"|"slow"|["physics.nu=0.01","boundaries.lid.velocity_value=[0.5,0.0,0.0]"]> run.json	fnv64:57246defbc566fc0
+<run "designs/two"|"nu=0.01"|"slow"|["physics.nu=0.01","boundaries.lid.velocity_value=[0.5,0.0,0.0]"]> run.json	fnv64:2657841fb584e5d7
 <run "designs/two"|"nu=0.01"|"slow"|["physics.nu=0.01","boundaries.lid.velocity_value=[0.5,0.0,0.0]"]> metrics.json	fnv64:676528ac81a51f67
-<run "designs/two"|"nu=0.02"|"base"|["physics.nu=0.02"]> run.json	fnv64:154e9772ef2516b3
+<run "designs/two"|"nu=0.02"|"base"|["physics.nu=0.02"]> run.json	fnv64:3a472ddd168b5884
 <run "designs/two"|"nu=0.02"|"base"|["physics.nu=0.02"]> metrics.json	fnv64:7ed754eef50eaedb
-<run "designs/two"|"nu=0.02"|"slow"|["physics.nu=0.02","boundaries.lid.velocity_value=[0.5,0.0,0.0]"]> run.json	fnv64:7e5d8eeea0e1c510
+<run "designs/two"|"nu=0.02"|"slow"|["physics.nu=0.02","boundaries.lid.velocity_value=[0.5,0.0,0.0]"]> run.json	fnv64:73df14bfa3fef557
 <run "designs/two"|"nu=0.02"|"slow"|["physics.nu=0.02","boundaries.lid.velocity_value=[0.5,0.0,0.0]"]> metrics.json	fnv64:eec28be9b903aaac
-<run null|null|null|["boundaries.lid.velocity_value=[0.5,0.0,0.0]"]> run.json	fnv64:805275305e4624e2
+<run null|null|null|["boundaries.lid.velocity_value=[0.5,0.0,0.0]"]> run.json	fnv64:99885500b6ee94b5
 <run null|null|null|["boundaries.lid.velocity_value=[0.5,0.0,0.0]"]> metrics.json	fnv64:c6f4f553773b9e90
-<run null|null|null|["boundaries.lid.velocity_value=[0.75,0.0,0.0]"]> run.json	fnv64:0177c3e02cbd9192
+<run null|null|null|["boundaries.lid.velocity_value=[0.75,0.0,0.0]"]> run.json	fnv64:84b96ddb7af6ede3
 <run null|null|null|["boundaries.lid.velocity_value=[0.75,0.0,0.0]"]> metrics.json	fnv64:21ec5013157da84c
-<run null|null|null|["boundaries.lid.velocity_value=[1.0,0.0,0.0]"]> run.json	fnv64:dc31de89b5c5066f
+<run null|null|null|["boundaries.lid.velocity_value=[1.0,0.0,0.0]"]> run.json	fnv64:b70d4b354b07fdf0
 <run null|null|null|["boundaries.lid.velocity_value=[1.0,0.0,0.0]"]> metrics.json	fnv64:2de1e563b9f4597c

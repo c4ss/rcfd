@@ -5,7 +5,7 @@
   "solver_version": "rcfd 0.1.0",
   "settings": {
     "mem_mb": null,
-    "numeric_defaults": 1,
+    "numeric_defaults": 2,
     "priority": 0,
     "set": [],
     "threads": 1
