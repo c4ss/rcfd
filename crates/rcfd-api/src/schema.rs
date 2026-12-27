@@ -1414,6 +1414,13 @@ pub fn case_schema() -> Schema {
                 .doc("Largest scale the pseudo_control = ser controller may apply to the pseudo time step"),
         )
         .field(
+            "coupled_rows",
+            Schema::enumeration("as_assembled", &["as_assembled", "one_unit"])
+                .doc("Linear solve of algorithm = coupled (F-1491, ADR 1620): one_unit multiplies the continuity rows by the mean momentum diagonal over the largest face area, so that the one tolerance of the solve (pressure_rel_tol) holds for the mass balance as well as for the momentum. Without it a mesh one cell deep with a large viscosity or very small cells can diverge at the default tolerance. The equations and their solution stay the same. as_assembled (default) keeps every earlier result bit for bit. An error with any other algorithm")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "residual_norm",
             Schema::enumeration("reference", &["reference", "backward", "scaled", "balance", "speed"]).doc(
                 "Normalisation of the momentum residual of SIMPLE/SIMPLEC: reference = sum|b-Ax| over the variation of the iterate (default), backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565); speed = only with algorithm = coupled, on which the values before it have no effect: res_p is divided by at least 1e-4 of what the largest speed would carry through the faces, so that a closed box of one row of cells, through whose faces nothing flows, converges (ADR 1615)",

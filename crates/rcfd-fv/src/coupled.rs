@@ -538,9 +538,9 @@ pub struct CoupledSolver {
     anderson: Anderson,
     iteration: usize,
     mass_watch: MassWatch,
-    /// The control C1 of ADR 1608: gives the continuity rows the unit of the momentum rows.
-    #[cfg(test)]
-    same_units: bool,
+    /// The linear solve sees the continuity rows in the unit of the momentum rows, so that its one norm weighs both (F-1491,
+    /// ADR 1620). The system and its solution stay; only the point at which GMRES stops moves. Not with `segregated`. Default off.
+    pub same_units: bool,
     /// The outer iteration at which [`BAD_SOLVES`] linear solves in a row had left more mass missing than before, and more than
     /// [`BAD_SHARE`] of the flow (F-1482, ADR 1608): the tolerance was met by the momentum rows alone, and a smaller one is needed.
     /// It changes nothing in the run; never set with `segregated`.
@@ -782,7 +782,6 @@ impl CoupledSolver {
             anderson: Anderson::default(),
             iteration: 0,
             mass_watch: MassWatch::default(),
-            #[cfg(test)]
             same_units: false,
             mass_unsolved_at: None,
             solid,
@@ -1070,7 +1069,6 @@ impl CoupledSolver {
             b_p[s.p_ref.0] = s.p_ref.1;
         }
 
-        #[cfg_attr(not(test), allow(unused_mut))]
         let mut blocks = Blocks {
             n,
             nk,
@@ -1079,14 +1077,6 @@ impl CoupledSolver {
             d: self.d.clone(),
             c: c_mat,
         };
-
-        #[cfg(test)]
-        if self.same_units {
-            let area = sf.iter().map(|v| vec3::norm(*v)).fold(0.0, f64::max);
-            let scale = a_p.iter().sum::<f64>() / n as f64 / area;
-            let rows = blocks.d.iter_mut().chain([&mut blocks.c]);
-            rows.flat_map(|m| &mut m.val).chain(&mut b_p).for_each(|v| *v *= scale);
-        }
 
         // ---- state, residual, preconditioner, solve -------------------------------
         let mut x = vec![0.0; (nk + 1) * n];
@@ -1117,6 +1107,14 @@ impl CoupledSolver {
             }
             num / (den + 1e-300)
         };
+        let missing_before = worst_continuity(&rhs, &r0, nk * n, use_ref.then_some(s.p_ref.0));
+        let area_scale = sf.iter().map(|v| vec3::norm(*v)).fold(0.0, f64::max);
+        let mut row_scale = 1.0;
+        if self.same_units && seg.is_none() {
+            row_scale = a_p.iter().sum::<f64>() / n as f64 / area_scale;
+            let rows = blocks.d.iter_mut().chain([&mut blocks.c]).flat_map(|m| &mut m.val);
+            rows.chain(&mut rhs[nk * n..]).for_each(|v| *v *= row_scale);
+        }
         // ADR 1528 D2: with `segregated` set, keep the preconditioner while a solve needs at most `growth` times the
         // iterations of the first solve after its build (it changes the GMRES path only, not the system solved)
         let keep = seg.is_some()
@@ -1140,7 +1138,6 @@ impl CoupledSolver {
         };
         let pre = BlockPrecond { blocks: &blocks, parts };
         let stats = gmres(&blocks, &rhs, &mut x, &pre, s.restart, &s.linear);
-        let missing_before = worst_continuity(&rhs, &r0, nk * n, use_ref.then_some(s.p_ref.0));
         self.linear_iterations += stats.iterations;
         match (seg, fresh) {
             (Some(_), Some(parts)) => {
@@ -1245,12 +1242,11 @@ impl CoupledSolver {
                 cont = crate::simple::nan_max(cont, sum.abs());
             }
         }
-        let area_scale = sf.iter().map(|v| vec3::norm(*v)).fold(0.0, f64::max);
         if seg.is_none() && self.mass_unsolved_at.is_none() {
             // F-1482, ADR 1608 D1: `cont` is what the solve left in the continuity rows
             let speeds = self.u.values.iter().chain(&ub).map(|v| vec3::norm(*v));
             let speed = speeds.fold(0.0, f64::max);
-            let terms = || blocks.largest_continuity_terms(&x);
+            let terms = || blocks.largest_continuity_terms(&x) / row_scale;
             if self.mass_watch.sees(missing_before, cont, speed, area_scale, terms) {
                 self.mass_unsolved_at = Some(self.iteration);
             }

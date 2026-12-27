@@ -1382,6 +1382,7 @@
     {"id":"case:solver.consistent_correctors.non_orthogonal","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.consistent_correctors.periodic","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.convection","kind":"case_key","source":"settings.schema","type":"string","enum":["upwind","central","linear_upwind","quick","tvd_minmod","tvd_van_leer","tvd_van_albada","tvd_superbee","tvd_muscl","tvd_koren","blended","high_resolution","compressive","bounded_central"]},
+    {"id":"case:solver.coupled_rows","kind":"case_key","source":"settings.schema","type":"string","enum":["as_assembled","one_unit"]},
     {"id":"case:solver.corrector_control","kind":"case_key","source":"settings.schema","type":"string","enum":["fixed","adaptive"]},
     {"id":"case:solver.ddt_correction","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.divergence_courant_limit","kind":"case_key","source":"settings.schema","type":"number"},
