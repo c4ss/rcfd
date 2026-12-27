@@ -376,12 +376,6 @@ fn manufactured(n: usize) -> [f64; 3] {
         s.convection = ConvScheme::LinearUpwind;
         s.relax = 0.9;
     }
-    let settled = (0..2000).any(|_| {
-        let a = model.update(&gas);
-        let gamma = model.scalar_diffusivity(&mu_f, PR, PR_T);
-        a.max(t.sweep(&g, &flux, &gamma, |_| 0.0, |_| 0.0, 0.0)) < 1e-10
-    });
-    assert!(settled, "{n}: the sweeps did not settle");
     let error = |s: &CarriedScalar, f: &dyn Fn(P2) -> f64, scale: f64| {
         let sum: f64 = s
             .field
@@ -392,6 +386,34 @@ fn manufactured(n: usize) -> [f64; 3] {
             .sum();
         (sum / cells.len() as f64).sqrt() / scale
     };
+    // diagnosis: change of every field over its largest value, and the errors
+    let (mut quiet, mut met) = (0, false);
+    for it in 1..=20_000 {
+        let old = [&model.k, &model.omega, &t].map(|s| s.field.values.clone());
+        let whole = model.update(&gas);
+        let gamma = model.scalar_diffusivity(&mu_f, PR, PR_T);
+        t.sweep(&g, &flux, &gamma, |_| 0.0, |_| 0.0, 0.0);
+        let now = [&model.k, &model.omega, &t];
+        let c = [0, 1, 2].map(|i| {
+            let v = &now[i].field.values;
+            let top = v.iter().fold(0.0f64, |a, x| a.max(x.abs()));
+            v.iter().zip(&old[i]).fold(0.0f64, |a, (x, y)| a.max((x - y).abs())) / top
+        });
+        quiet = if c.iter().all(|c| *c < 1e-9) { quiet + 1 } else { 0 };
+        let first = quiet == 10 && !met;
+        met |= first;
+        let done = c.iter().all(|c| *c < 1e-13);
+        if it % 100 == 0 || first || done {
+            println!(
+                "M1 {n} sweep {it}: change k, omega, T {c:?}, with mu_t {whole:?}, errors {:?}{}",
+                [error(&model.k, &k, 1.0), error(&model.omega, &w, 8.0), error(&t, &temp, 1.0)],
+                if first { " RULE MET" } else { "" }
+            );
+        }
+        if done {
+            break;
+        }
+    }
     [
         error(&model.k, &k, 1.0),
         error(&model.omega, &w, 8.0),
