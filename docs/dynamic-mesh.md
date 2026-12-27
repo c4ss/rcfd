@@ -677,7 +677,8 @@ a file agree to `1e-12`, whatever the displacement (ADR 1297).
 ## Case tree
 
 The section is `dynamic_mesh`; keys, defaults and unset values are in `docs/case-schema.md`. Static errors are located at the
-key; incompatible sections are reported at `dynamic_mesh.enabled`.
+key; incompatible sections are reported at `dynamic_mesh.enabled`. How the time-series field store keeps a moving mesh is in
+[run control](run-control.md#field-store-adr-0124) (F-1580, ADR 1666).
 
 The force, moment and force-coefficient reports take, on the following and resting walls, the face pressure of
 `sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, which the driver keeps; the run

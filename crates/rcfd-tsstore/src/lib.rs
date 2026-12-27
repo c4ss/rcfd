@@ -14,6 +14,15 @@
 //! trailer  u64 FOOT offset | "RTSE" | u64 fnv64(previous 12 bytes)                       20 bytes
 //! ```
 //!
+//! A run whose mesh moves (F-1580, ADR 1666) has a *moving store* ([`Writer::create_moving`]). Its first frame has the kind
+//! `MOVE`, with the payload of `MESH`, so that a reader that knows only meshes at rest refuses the file. Each snapshot's
+//! directory then says its mesh: the offset of the mesh frame with its connectivity, the content hash and the points (`f64`, in
+//! DATA blocks). A connectivity that is not that of the snapshot before is written as one more mesh frame:
+//!
+//! ```text
+//!            NEXT  u64 mesh_hash | u64 n_cells | u64 n_points | u64 length | mesh_to_bytes, byte-shuffled then deflated
+//! ```
+//!
 //! Crash safety: a snapshot exists once its SNAP frame is complete. The data blocks are written before it, so a
 //! writer killed mid-snapshot leaves only an orphan tail; a reader without a valid footer rebuilds the index by
 //! scanning frame heads and reports [`IndexSource::Scanned`]. Every byte of the file is covered by a checksum
@@ -65,6 +74,10 @@ const MAX_JSON_FRAME: u64 = 1 << 28;
 const DEFLATE_LEVEL: u8 = 1;
 const TRAILER_MAGIC: [u8; 4] = *b"RTSE";
 const K_MESH: [u8; 4] = *b"MESH";
+/// The first frame of a moving store, in place of `MESH`.
+const K_MOVE: [u8; 4] = *b"MOVE";
+/// A later mesh of a moving store.
+const K_NEXT: [u8; 4] = *b"NEXT";
 const K_DATA: [u8; 4] = *b"DATA";
 const K_SNAP: [u8; 4] = *b"SNAP";
 const K_FOOT: [u8; 4] = *b"FOOT";
@@ -163,6 +176,21 @@ struct SnapDir {
     step: u64,
     time: f64,
     fields: Vec<FieldInfo>,
+    /// The mesh of this snapshot; in a moving store only, and there always.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mesh: Option<MeshAt>,
+}
+
+/// The mesh of one snapshot of a moving store.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct MeshAt {
+    /// Offset of the mesh frame with the connectivity.
+    at: u64,
+    /// [`Mesh::content_hash`] of the mesh with the points below, 16 hexadecimal digits.
+    hash: String,
+    /// The points, three values each; absent when those of the frame hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    points: Option<FieldInfo>,
 }
 
 /// Step, time and file offset of one committed snapshot.
@@ -328,33 +356,76 @@ struct MeshPrefix {
     hash: u64,
     n_cells: usize,
     n_points: usize,
+    /// The first frame is that of a moving store.
+    moves: bool,
 }
 
 fn mesh_prefix(f: &mut File, len: u64) -> Result<MeshPrefix> {
     let Some(h) = head_at(f, HEADER_LEN, len)? else {
         return bad("the mesh frame is incomplete (the writer stopped before the mesh was written)");
     };
-    if h.kind != K_MESH || h.len < 24 {
+    if !matches!(h.kind, K_MESH | K_MOVE) || h.len < 24 {
         return bad("the first frame is not a mesh frame");
     }
+    prefix_of(f, HEADER_LEN, h)
+}
+
+fn prefix_of(f: &mut File, off: u64, h: Head) -> Result<MeshPrefix> {
     let mut p = [0u8; 24];
-    read_at(f, HEADER_LEN + FRAME_HEAD_LEN, &mut p)?;
+    read_at(f, off + FRAME_HEAD_LEN, &mut p)?;
     Ok(MeshPrefix {
-        end: HEADER_LEN + FRAME_HEAD_LEN + h.len,
+        end: off + FRAME_HEAD_LEN + h.len,
         hash: le64(&p),
         n_cells: le64(&p[8..]) as usize,
         n_points: le64(&p[16..]) as usize,
+        moves: h.kind == K_MOVE,
     })
 }
 
-fn check_dir(d: &SnapDir, m: &MeshPrefix, snap_off: u64) -> Result<()> {
+/// Cells and points of the mesh of a snapshot, after the checks of what its directory says of that mesh.
+fn sizes_of(f: &mut File, len: u64, d: &SnapDir, m: &MeshPrefix, snap_off: u64) -> Result<(usize, usize)> {
+    let g = match &d.mesh {
+        None if !m.moves => return Ok((m.n_cells, m.n_points)),
+        Some(g) if m.moves => g,
+        _ => {
+            return bad(format!(
+                "step {} and the store disagree on whether the mesh moves",
+                d.step
+            ))
+        }
+    };
+    let own = if g.at == HEADER_LEN {
+        *m
+    } else {
+        match (g.at >= m.end && g.at < snap_off).then(|| head_at(f, g.at, len)) {
+            Some(Ok(Some(h))) if h.kind == K_NEXT && h.len >= 32 => prefix_of(f, g.at, h)?,
+            _ => return bad(format!("step {} names a mesh that is not there", d.step)),
+        }
+    };
+    if g.points.as_ref().is_some_and(|p| {
+        Some(p.n) != own.n_points.checked_mul(3) || p.precision != Precision::F64 || !blocks_fit(p, m, snap_off)
+    }) {
+        return bad(format!("the points of step {} are inconsistent", d.step));
+    }
+    Ok((own.n_cells, own.n_points))
+}
+
+/// The blocks of `f` are as many as its values need and lie between the first mesh and its snapshot's directory.
+fn blocks_fit(f: &FieldInfo, m: &MeshPrefix, snap_off: u64) -> bool {
+    (1..=MAX_BLOCK_VALUES).contains(&f.block_values)
+        && f.blocks.len() == f.n.div_ceil(f.block_values)
+        && f.blocks.iter().all(|&b| b >= m.end && b < snap_off)
+}
+
+fn check_dir(file: &mut File, len: u64, d: &SnapDir, m: &MeshPrefix, snap_off: u64) -> Result<()> {
     if !d.time.is_finite() {
         return bad("snapshot time is not finite");
     }
+    let (n_cells, n_points) = sizes_of(file, len, d, m, snap_off)?;
     for (i, f) in d.fields.iter().enumerate() {
         let want = match f.location {
-            Location::Cell => m.n_cells,
-            Location::Point => m.n_points,
+            Location::Cell => n_cells,
+            Location::Point => n_points,
         };
         if f.n != want || f.block_values == 0 || f.block_values > MAX_BLOCK_VALUES {
             return bad(format!(
@@ -362,7 +433,7 @@ fn check_dir(d: &SnapDir, m: &MeshPrefix, snap_off: u64) -> Result<()> {
                 f.name, d.step
             ));
         }
-        if f.blocks.len() != f.n.div_ceil(f.block_values) || f.blocks.iter().any(|&b| b < m.end || b >= snap_off) {
+        if !blocks_fit(f, m, snap_off) {
             return bad(format!(
                 "field '{}' of step {} has an inconsistent block list",
                 f.name, d.step
@@ -409,11 +480,12 @@ fn scan(f: &mut File, len: u64, m: &MeshPrefix, start: u64, prev: Option<SnapInf
         let next = pos + FRAME_HEAD_LEN + h.len;
         match h.kind {
             K_DATA | K_FOOT => {}
+            K_NEXT if m.moves => {}
             K_SNAP => {
                 let p = payload_at(f, pos, len, K_SNAP, MAX_JSON_FRAME)?;
                 let d: SnapDir =
                     serde_json::from_slice(&p).or_else(|e| bad(format!("snapshot at offset {pos}: {e}")))?;
-                check_dir(&d, m, pos)?;
+                check_dir(f, len, &d, m, pos)?;
                 if !monotone(out.snaps.last().or(prev.as_ref()), d.step, d.time) {
                     return bad(format!(
                         "snapshot at offset {pos} does not follow its predecessor in step and time"
@@ -489,16 +561,87 @@ fn encode(v: &[f64], p: Precision, c: Codec) -> Vec<u8> {
     match c {
         Codec::Raw => raw,
         Codec::ShuffleDeflate => {
-            let (n, w) = (v.len(), raw.len() / v.len().max(1));
-            let mut s = vec![0u8; raw.len()];
-            for i in 0..n {
-                for j in 0..w {
-                    s[j * n + i] = raw[i * w + j];
-                }
-            }
-            miniz_oxide::deflate::compress_to_vec(&s, DEFLATE_LEVEL)
+            let w = raw.len() / v.len().max(1);
+            miniz_oxide::deflate::compress_to_vec(&shuffled(&raw, w), DEFLATE_LEVEL)
         }
     }
+}
+
+/// The bytes of values of `w` bytes each, regrouped by significance.
+fn shuffled(raw: &[u8], w: usize) -> Vec<u8> {
+    let n = raw.len() / w.max(1);
+    let mut s = vec![0u8; raw.len()];
+    for i in 0..n {
+        for j in 0..w {
+            s[j * n + i] = raw[i * w + j];
+        }
+    }
+    s
+}
+
+/// Inflates what [`shuffled`] and deflate made of `raw_len` bytes.
+fn unshuffled(payload: &[u8], raw_len: usize, w: usize) -> Result<Vec<u8>> {
+    let s = miniz_oxide::inflate::decompress_to_vec_with_limit(payload, raw_len)
+        .or_else(|e| bad(format!("deflate block: {e:?}")))?;
+    if s.len() != raw_len {
+        return bad("deflate block has the wrong length");
+    }
+    let count = raw_len / w;
+    let mut r = vec![0u8; raw_len];
+    for i in 0..count {
+        for j in 0..w {
+            r[i * w + j] = s[j * count + i];
+        }
+    }
+    Ok(r)
+}
+
+/// What a mesh frame says first: content hash, cells, points.
+fn mesh_head(mesh: &Mesh) -> Vec<u8> {
+    let mut p = Vec::new();
+    p.extend_from_slice(&mesh.content_hash().to_le_bytes());
+    p.extend_from_slice(&(mesh.n_cells() as u64).to_le_bytes());
+    p.extend_from_slice(&(mesh.n_points() as u64).to_le_bytes());
+    p
+}
+
+/// The payload of a `NEXT` frame. The bytes are filled up to a whole number of words for the regrouping.
+fn next_payload(mesh: &Mesh) -> Vec<u8> {
+    let mut raw = rcfd_io::container::mesh_to_bytes(mesh);
+    let mut p = mesh_head(mesh);
+    p.extend_from_slice(&(raw.len() as u64).to_le_bytes());
+    raw.resize(raw.len().next_multiple_of(8), 0);
+    p.extend_from_slice(&miniz_oxide::deflate::compress_to_vec(
+        &shuffled(&raw, 8),
+        DEFLATE_LEVEL,
+    ));
+    p
+}
+
+/// The mesh of a `NEXT` payload.
+fn next_mesh(p: &[u8]) -> Result<Mesh> {
+    // deflate makes at most 1032 bytes of one: a longer mesh cannot be in there
+    let n = le64(&p[24..]);
+    if n > 1032 * p.len() as u64 {
+        return bad("a mesh frame declares more bytes than it can hold");
+    }
+    let raw = unshuffled(&p[32..], (n as usize).next_multiple_of(8), 8)?;
+    rcfd_io::container::mesh_from_bytes(&raw[..n as usize])
+}
+
+/// A hash of everything in a mesh but the places of its points: equal for a mesh that was only moved.
+fn joins(mesh: &Mesh) -> u64 {
+    let t = mesh.topology();
+    let mut h = rcfd_core::hash::Fnv64::new();
+    h.write_u64(t.points.len() as u64);
+    for v in [&t.face_offsets, &t.face_points, &t.owner, &t.neighbour] {
+        h.write_u64(v.len() as u64);
+        for &x in v {
+            h.write_u64(x as u64);
+        }
+    }
+    h.write(&serde_json::to_vec(&(&t.patches, &t.cell_zones, &t.face_zones)).expect("patches serializable"));
+    h.finish()
 }
 
 fn decode(payload: &[u8], count: usize, p: Precision, c: Codec) -> Result<Vec<f64>> {
@@ -509,20 +652,7 @@ fn decode(payload: &[u8], count: usize, p: Precision, c: Codec) -> Result<Vec<f6
     let raw_len = count * w;
     let raw: Cow<[u8]> = match c {
         Codec::Raw => Cow::Borrowed(payload),
-        Codec::ShuffleDeflate => {
-            let s = miniz_oxide::inflate::decompress_to_vec_with_limit(payload, raw_len)
-                .or_else(|e| bad(format!("deflate block: {e:?}")))?;
-            if s.len() != raw_len {
-                return bad("deflate block has the wrong length");
-            }
-            let mut r = vec![0u8; raw_len];
-            for i in 0..count {
-                for j in 0..w {
-                    r[i * w + j] = s[j * count + i];
-                }
-            }
-            Cow::Owned(r)
-        }
+        Codec::ShuffleDeflate => Cow::Owned(unshuffled(payload, raw_len, w)?),
     };
     if raw.len() != raw_len {
         return bad("data block has the wrong length");
@@ -546,20 +676,30 @@ pub struct Writer {
     opts: WriteOptions,
     mesh: MeshPrefix,
     snaps: Vec<SnapInfo>,
+    /// In a moving store: [`joins`] of the mesh written last and the offset of its frame.
+    joins: Option<(u64, u64)>,
 }
 
 impl Writer {
     /// Create `dir/store.rts` with the mesh. Refuses to replace an existing store.
     pub fn create(dir: &Path, mesh: &Mesh, opts: WriteOptions) -> Result<Self> {
-        let mut payload = Vec::new();
-        payload.extend_from_slice(&mesh.content_hash().to_le_bytes());
-        payload.extend_from_slice(&(mesh.n_cells() as u64).to_le_bytes());
-        payload.extend_from_slice(&(mesh.n_points() as u64).to_le_bytes());
-        payload.extend_from_slice(&rcfd_io::container::mesh_to_bytes(mesh));
-        Self::create_with_mesh_payload(dir, payload, opts)
+        Self::create_with_mesh_payload(dir, K_MESH, Self::first_payload(mesh), opts)
     }
 
-    fn create_with_mesh_payload(dir: &Path, payload: Vec<u8>, opts: WriteOptions) -> Result<Self> {
+    /// As [`Writer::create`], for a run whose mesh moves: every snapshot says its mesh by [`SnapshotWriter::mesh`].
+    pub fn create_moving(dir: &Path, mesh: &Mesh, opts: WriteOptions) -> Result<Self> {
+        let mut w = Self::create_with_mesh_payload(dir, K_MOVE, Self::first_payload(mesh), opts)?;
+        w.joins = Some((joins(mesh), HEADER_LEN));
+        Ok(w)
+    }
+
+    fn first_payload(mesh: &Mesh) -> Vec<u8> {
+        let mut payload = mesh_head(mesh);
+        payload.extend_from_slice(&rcfd_io::container::mesh_to_bytes(mesh));
+        payload
+    }
+
+    fn create_with_mesh_payload(dir: &Path, kind: [u8; 4], payload: Vec<u8>, opts: WriteOptions) -> Result<Self> {
         if opts.block_values == 0 || opts.block_values > MAX_BLOCK_VALUES {
             return bad(format!("block_values must lie in 1..={MAX_BLOCK_VALUES}"));
         }
@@ -580,11 +720,13 @@ impl Writer {
                 hash: le64(&payload),
                 n_cells: le64(&payload[8..]) as usize,
                 n_points: le64(&payload[16..]) as usize,
+                moves: kind == K_MOVE,
             },
             snaps: Vec::new(),
+            joins: None,
         };
         w.put(&header_bytes())?;
-        w.put_frame(K_MESH, &payload)?;
+        w.put_frame(kind, &payload)?;
         w.flush()?;
         Ok(w)
     }
@@ -610,6 +752,8 @@ impl Writer {
             opts,
             mesh,
             snaps: s.snaps,
+            // a moving store gets the mesh of the next snapshot whole
+            joins: None,
         })
     }
 
@@ -618,9 +762,14 @@ impl Writer {
         &self.snaps
     }
 
-    /// Content hash of the stored mesh.
+    /// Content hash of the stored mesh (in a moving store, of the first one).
     pub fn mesh_hash(&self) -> u64 {
         self.mesh.hash
+    }
+
+    /// Whether every snapshot has a mesh of its own ([`Writer::create_moving`]).
+    pub fn moves(&self) -> bool {
+        self.mesh.moves
     }
 
     /// Start a snapshot. `step` must exceed the previous snapshot's step and `time` must not be smaller than its time.
@@ -636,11 +785,13 @@ impl Writer {
             ));
         }
         Ok(SnapshotWriter {
+            sizes: (self.mesh.n_cells, self.mesh.n_points),
             w: self,
             dir: SnapDir {
                 step,
                 time,
                 fields: Vec::new(),
+                mesh: None,
             },
             first: None,
         })
@@ -732,9 +883,63 @@ pub struct SnapshotWriter<'a> {
     dir: SnapDir,
     /// The checksum of its first block of values.
     first: Option<u64>,
+    /// Cells and points of its mesh.
+    sizes: (usize, usize),
 }
 
 impl SnapshotWriter<'_> {
+    /// Say the mesh of this snapshot of a moving store, before its fields: its points, always as `f64`, and all of it when its
+    /// connectivity is not that of the snapshot before.
+    pub fn mesh(&mut self, mesh: &Mesh) -> Result<()> {
+        if !self.w.mesh.moves {
+            return bad("this store holds one mesh for all snapshots");
+        }
+        if self.dir.mesh.is_some() || !self.dir.fields.is_empty() {
+            return bad("the mesh of a snapshot is said once, before its fields");
+        }
+        let now = joins(mesh);
+        let (at, points) = match self.w.joins {
+            Some((j, at)) if j == now => {
+                let v: Vec<f64> = mesh.points().iter().flatten().copied().collect();
+                let (bv, codec) = (self.w.opts.block_values, self.w.opts.codec);
+                let mut blocks = Vec::with_capacity(v.len().div_ceil(bv));
+                for chunk in v.chunks(bv) {
+                    blocks.push(self.w.put_frame(K_DATA, &encode(chunk, Precision::F64, codec))?);
+                }
+                let points = FieldInfo {
+                    name: "points".into(),
+                    unit: LENGTH_UNIT.into(),
+                    location: Location::Point,
+                    n: v.len(),
+                    precision: Precision::F64,
+                    codec,
+                    block_values: bv,
+                    blocks,
+                };
+                (at, Some(points))
+            }
+            _ => {
+                let at = self.w.put_frame(K_NEXT, &next_payload(mesh))?;
+                self.w.joins = Some((now, at));
+                (at, None)
+            }
+        };
+        self.dir.mesh = Some(MeshAt {
+            at,
+            hash: format!("{:016x}", mesh.content_hash()),
+            points,
+        });
+        self.sizes = (mesh.n_cells(), mesh.n_points());
+        Ok(())
+    }
+
+    fn has_its_mesh(&self) -> Result<()> {
+        if self.w.mesh.moves && self.dir.mesh.is_none() {
+            return bad("a snapshot of a moving store needs its mesh first");
+        }
+        Ok(())
+    }
+
     /// Add a field: `values.len()` must equal the mesh's cell count (`Location::Cell`) or point count. With
     /// [`Precision::F32`] finite values beyond the single-precision range are refused.
     pub fn field(
@@ -751,9 +956,10 @@ impl SnapshotWriter<'_> {
         if self.dir.fields.iter().any(|f| f.name == name) {
             return bad(format!("field '{name}' given twice in one snapshot"));
         }
+        self.has_its_mesh()?;
         let want = match location {
-            Location::Cell => self.w.mesh.n_cells,
-            Location::Point => self.w.mesh.n_points,
+            Location::Cell => self.sizes.0,
+            Location::Point => self.sizes.1,
         };
         if values.len() != want {
             return bad(format!(
@@ -829,6 +1035,7 @@ impl SnapshotWriter<'_> {
 
     /// Make the snapshot visible (writes its directory frame and flushes).
     pub fn commit(self) -> Result<SnapInfo> {
+        self.has_its_mesh()?;
         let json = serde_json::to_vec(&self.dir).expect("snapshot directory serializable");
         let offset = self.w.put_frame(K_SNAP, &json)?;
         self.w.flush()?;
@@ -956,7 +1163,12 @@ impl Reader {
         &self.snaps
     }
 
-    /// Cells of the stored mesh.
+    /// Whether every snapshot has a mesh of its own ([`Reader::mesh_at`]).
+    pub fn moves(&self) -> bool {
+        self.mesh.moves
+    }
+
+    /// Cells of the stored mesh (in a moving store, of the first one, as the points and the hash).
     pub fn n_cells(&self) -> usize {
         self.mesh.n_cells
     }
@@ -971,8 +1183,43 @@ impl Reader {
         self.mesh.hash
     }
 
-    /// Read, verify and decode the mesh; its content hash must equal the recorded one.
+    /// Read, verify and decode the mesh; its content hash must equal the recorded one. A moving store has no such mesh and
+    /// refuses: use [`Reader::mesh_at`].
     pub fn mesh(&mut self) -> Result<Mesh> {
+        if self.mesh.moves {
+            return bad(
+                "the mesh of this run moves, so it is read for one saved time (mesh_at), not for the whole run",
+            );
+        }
+        self.first_mesh()
+    }
+
+    /// The mesh at snapshot `i`, bit for bit as the run had it; in a store of a mesh at rest, [`Reader::mesh`].
+    pub fn mesh_at(&mut self, i: usize) -> Result<Mesh> {
+        let Some(g) = self.dir(i)?.mesh else {
+            return self.mesh();
+        };
+        let mut mesh = if g.at == HEADER_LEN {
+            self.first_mesh()?
+        } else {
+            next_mesh(&payload_at(&mut self.file, g.at, self.len, K_NEXT, u64::MAX)?)?
+        };
+        if let Some(p) = &g.points {
+            let mut v = Vec::with_capacity(p.n);
+            for b in 0..p.blocks.len() {
+                v.extend(self.block(p, b)?);
+            }
+            let mut topo = mesh.topology().clone();
+            topo.points = v.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+            mesh = Mesh::from_topology(topo)?;
+        }
+        if format!("{:016x}", mesh.content_hash()) != g.hash {
+            return bad(format!("the mesh of snapshot {i} does not match its recorded hash"));
+        }
+        Ok(mesh)
+    }
+
+    fn first_mesh(&mut self) -> Result<Mesh> {
         let p = self.mesh_payload()?;
         let mesh = rcfd_io::container::mesh_from_bytes(&p[24..])?;
         if mesh.content_hash() != self.mesh.hash
@@ -985,7 +1232,8 @@ impl Reader {
     }
 
     fn mesh_payload(&mut self) -> Result<Vec<u8>> {
-        let p = payload_at(&mut self.file, HEADER_LEN, self.len, K_MESH, u64::MAX)?;
+        let kind = if self.mesh.moves { K_MOVE } else { K_MESH };
+        let p = payload_at(&mut self.file, HEADER_LEN, self.len, kind, u64::MAX)?;
         if le64(&p) != self.mesh.hash
             || le64(&p[8..]) as usize != self.mesh.n_cells
             || le64(&p[16..]) as usize != self.mesh.n_points
@@ -1004,7 +1252,7 @@ impl Reader {
             return bad(format!("snapshot {i} does not match the index"));
         }
         let d: SnapDir = serde_json::from_slice(&p).or_else(|e| bad(format!("snapshot {i}: {e}")))?;
-        check_dir(&d, &self.mesh, s.offset)?;
+        check_dir(&mut self.file, self.len, &d, &self.mesh, s.offset)?;
         if d.step != s.step || d.time.to_bits() != s.time.to_bits() {
             return bad(format!("snapshot {i} does not match the index"));
         }
@@ -1155,6 +1403,13 @@ impl Reader {
                 let w = (t - t0) / (t1 - t0);
                 let a = self.read_field(i0, name)?;
                 let b = self.read_field(i1, name)?;
+                if a.len() != b.len() {
+                    return bad(format!(
+                        "the mesh changes between times {t0} and {t1} ({} and {} values of '{name}'); take a saved time",
+                        a.len(),
+                        b.len()
+                    ));
+                }
                 let values = a.iter().zip(&b).map(|(x, y)| x + w * (y - x)).collect();
                 Ok(Sample {
                     values,
@@ -1169,8 +1424,11 @@ impl Reader {
 
     /// Read and check every checksum: mesh, every snapshot directory and every block.
     pub fn verify(&mut self) -> Result<()> {
-        self.mesh()?;
+        self.first_mesh()?;
         for i in 0..self.snaps.len() {
+            if self.mesh.moves {
+                self.mesh_at(i)?;
+            }
             for f in self.dir(i)?.fields {
                 for b in 0..f.blocks.len() {
                     self.block(&f, b)?;
@@ -1203,26 +1461,45 @@ pub fn retain_every(src: &Path, dst: &Path, k: usize) -> Result<Vec<SnapInfo>> {
     }
     let mut r = Reader::open(src)?;
     let n = r.snaps.len();
-    let mut w = Writer::create_with_mesh_payload(dst, r.mesh_payload()?, WriteOptions::default())?;
+    let kind = if r.moves() { K_MOVE } else { K_MESH };
+    let mut w = Writer::create_with_mesh_payload(dst, kind, r.mesh_payload()?, WriteOptions::default())?;
+    fn copied(r: &mut Reader, w: &mut Writer, f: FieldInfo) -> Result<FieldInfo> {
+        let mut blocks = Vec::with_capacity(f.blocks.len());
+        for b in 0..f.blocks.len() {
+            let p = r.raw_block(&f, b)?;
+            blocks.push(w.put_frame(K_DATA, &p)?);
+        }
+        Ok(FieldInfo { blocks, ..f })
+    }
+    // a mesh frame of the source and its copy
+    let mut frame = (HEADER_LEN, HEADER_LEN);
     for i in (0..n).filter(|i| i % k == 0 || *i + 1 == n) {
         let d = r.dir(i)?;
+        let mut mesh = d.mesh;
+        if let Some(g) = &mut mesh {
+            if g.at == HEADER_LEN {
+                frame = (HEADER_LEN, HEADER_LEN);
+            } else if g.at != frame.0 {
+                let p = payload_at(&mut r.file, g.at, r.len, K_NEXT, u64::MAX)?;
+                frame = (g.at, w.put_frame(K_NEXT, &p)?);
+            }
+            g.at = frame.1;
+            g.points = g.points.take().map(|p| copied(&mut r, &mut w, p)).transpose()?;
+        }
         let mut fields = Vec::with_capacity(d.fields.len());
         for f in d.fields {
-            let mut blocks = Vec::with_capacity(f.blocks.len());
-            for b in 0..f.blocks.len() {
-                let p = r.raw_block(&f, b)?;
-                blocks.push(w.put_frame(K_DATA, &p)?);
-            }
-            fields.push(FieldInfo { blocks, ..f });
+            fields.push(copied(&mut r, &mut w, f)?);
         }
         let s = w.snapshot(d.step, d.time)?;
         SnapshotWriter {
             first: None,
+            sizes: s.sizes,
             w: s.w,
             dir: SnapDir {
                 step: d.step,
                 time: d.time,
                 fields,
+                mesh,
             },
         }
         .commit()?;
