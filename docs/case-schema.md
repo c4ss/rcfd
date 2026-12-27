@@ -1822,7 +1822,9 @@ solve stops when one norm over the momentum and the continuity equations has fal
 large viscosity the momentum equations alone can bring it down, and the mass balance stays unsolved: such a box diverged at the default
 1e-3. Set `solver.pressure_rel_tol = 1e-10` there. When three solves in a row have made the mass balance worse and more than a tenth of
 the flow is missing, the run gives one `warning` with `kind = "mass_balance_unsolved"` that says so (see
-[run-control.md](run-control.md)). The warning changes nothing in the run. A smaller error that does not grow this far gives none.
+[run-control.md](run-control.md)). The warning changes nothing in the run. A smaller error
+that does not grow this far gives none: with one side of such a box moving and `nu = 100` the flow ends 4e-3 of the wall speed from the
+solution, and the run does not say so.
 
 Wave 19A (ADR 0029) added open boundaries, body forces, the energy equation and solid zones.
 

@@ -96,3 +96,14 @@ Second run 52077301240. S1, S2, S3, C1, B1, B2, B3 and W1 hold on both systems a
 | C3 | as in amendment 1: the box at `nu` 100 that stays 4e-3 away | reported | - | no warning | none (reported) | code verification |
 
 **Mutation:** the warning is never recorded; W2 must fail. **Decision rule:** done by the warning if C1, B1, B2, B3, B5 and W1 to W4 hold and the mutation is caught; a miss is reported and the item stays open. This is the last run of this step.
+
+## Decision of the lead (2026-12-27, while the third run was going)
+
+F-1482 ends with the warning, by the rule as registered. The repair is not kept here on evidence read after the miss. It becomes its own item, F-1485 "The coupled solver holds the mass balance on meshes one cell deep", with ADR 1613, which depends on F-1482. What that registration has to hold:
+
+- It is written before any new run, and says openly that it starts from the code of commit `0161f4665` and from numbers already seen, those of this record.
+- The premise that no solve is at fault in fluid at rest is replaced by a check on the outcome. Every case that settles today keeps every bit. Every case that does not settle today may change, and must then settle or say that it did not.
+- New cases, not seen before, decide it, and not only those of this record: other viscosities, aspect ratios and numbers of rows, a stretched mesh, the three boxes that B4 did not reach, and one with turbulence.
+- C3 is part of the acceptance (one row, one side moving, `nu` 100, 3.9e-3 from its solution without a word): it reaches its solution or is reported. A wrong answer without a word is worse than a divergence.
+
+**The gap that F-1482 leaves:** C3 gives no warning. The detection acts only when more than a tenth of the flow is missing and has grown in three solves in a row; which part of that C3 does not meet was not measured.
