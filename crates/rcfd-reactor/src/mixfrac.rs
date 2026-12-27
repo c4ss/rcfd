@@ -6,7 +6,7 @@
 //! the species mass fractions of an inert mixture and the enthalpy are linear in `Z` (derived in the ADR); the chemistry only moves
 //! mass between species and so leaves the element mass fractions linear in `Z`.
 
-use crate::equil::{equilibrium, equilibrium_tp, Constraint, Equilibrium};
+use crate::equil::{equilibrium_hp, equilibrium_tp, Equilibrium};
 use crate::mech::Mechanism;
 use crate::mech::R_GAS;
 use std::f64::consts::PI;
@@ -440,9 +440,10 @@ fn enthalpy_of(mech: &Mechanism, n: &[f64], t: f64) -> f64 {
 
 /// HP equilibrium; the library routine first. Its temperature bracket starts at 250 K, where a nearly complete exothermic reaction
 /// (equilibrium constant above `e^100`) cannot be solved, so on failure the root is bracketed by stepping down from 6000 K and found by
-/// bisection on the TP equilibria (ADR 0053 addendum).
+/// bisection on the TP equilibria (ADR 0053 addendum). The library routine is called without its fallback, so that a table keeps
+/// the road, and with it the bits, that it had before that fallback (ADR 1674, D6).
 fn hp_equilibrium(mech: &Mechanism, x0: &[f64], t0: f64, p: f64) -> Result<Equilibrium, MixError> {
-    if let Ok(eq) = equilibrium(mech, x0, t0, p, Constraint::HP) {
+    if let Ok(eq) = equilibrium_hp(mech, x0, t0, p, false) {
         return Ok(eq);
     }
     let h0 = enthalpy_of(mech, x0, t0);
@@ -620,4 +621,73 @@ pub fn variance_dissipation(c_chi: f64, rho: f64, eps: f64, k: f64, var: f64) ->
 /// Scalar dissipation rate of the mean field in terms of the variance model: `chi = C_chi (eps/k) Z''^2`.
 pub fn scalar_dissipation(c_chi: f64, eps: f64, k: f64, var: f64) -> f64 {
     c_chi * eps / k * var
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::equil::equilibrium_tp_guess;
+    use crate::toy;
+
+    /// The road of a table point before ADR 1674: the search, else the bisection, with the fixed start alone. The flag says
+    /// that it was the bisection.
+    fn road_before(mech: &Mechanism, x0: &[f64], t0: f64, p: f64) -> (Equilibrium, bool) {
+        if let Ok(eq) = equilibrium_hp(mech, x0, t0, p, false) {
+            return (eq, false);
+        }
+        let h0 = enthalpy_of(mech, x0, t0);
+        let scale = h0.abs() + 3.5 * R_GAS * t0;
+        let above = |t: f64| {
+            equilibrium_tp_guess(mech, x0, t, p, None).is_ok_and(|eq| (enthalpy_of(mech, &eq.n, t) - h0) / scale >= 0.0)
+        };
+        let mut hi = 6000.0_f64;
+        let mut lo = hi * 0.9;
+        while above(lo) {
+            hi = lo;
+            lo *= 0.9;
+        }
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if above(mid) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+            if hi - lo < 1e-11 * hi {
+                break;
+            }
+        }
+        (equilibrium_tp_guess(mech, x0, 0.5 * (lo + hi), p, None).unwrap(), true)
+    }
+
+    /// ADR 1674 C10 (F-1591).
+    #[test]
+    fn a_table_with_rich_points_keeps_its_bits() {
+        let m = toy::burnt_gas();
+        let fuel = Stream::from_moles(&m, &[("CO", 1.0), ("H2", 0.925)], 300.0).unwrap();
+        let oxid = Stream::from_moles(&m, &[("O2", 1.0), ("N2", 3.76)], 300.0).unwrap();
+        // moles of O2 per mole of C at air ratio 1, less the half mole that the CO brings
+        let need = 1.0 + 1.85 / 4.0 - 0.5;
+        let w = |s: &Stream| m.mean_w(&s.y);
+        let mut z = vec![0.0];
+        for air in toy::BURNT_AIR_RATIOS.iter().rev() {
+            z.push(1.0 / (1.0 + need * air * 4.76 * w(&oxid) / (1.925 * w(&fuel))));
+        }
+        z.push(1.0);
+        let table = equilibrium_table(&m, &fuel, &oxid, 1e5, &z).unwrap();
+        let (mut bisected, mut tg) = (0, 300.0);
+        for i in 1..z.len() - 1 {
+            let (y, h) = mix_streams(&m, &fuel, &oxid, z[i]);
+            let t0 = temperature_from_h(&m, h, &y, tg).unwrap();
+            let (eq, bisection) = road_before(&m, &m.y_to_x(&y), t0, 1e5);
+            assert_eq!(table.t[i].to_bits(), eq.t.to_bits(), "T at z = {}", z[i]);
+            for (k, y) in eq.y.iter().enumerate() {
+                assert_eq!(table.y[k][i].to_bits(), y.to_bits(), "Y{k} at z = {}", z[i]);
+            }
+            bisected += usize::from(bisection);
+            tg = eq.t;
+        }
+        println!("C10: {bisected} of {} points by the bisection", z.len() - 2);
+        assert!(bisected >= 1);
+    }
 }
