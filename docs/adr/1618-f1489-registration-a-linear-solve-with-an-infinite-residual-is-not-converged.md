@@ -55,3 +55,11 @@ No key, no new message, no changed default.
 ## Cost
 
 No run of its own; the checks of one pull request.
+
+## Amendment 1 (2026-12-27, before any run): one short run first
+
+The rows L1 to L4 and R1, both mutations and the existing tests of divergence run once on a branch of their own before the pull request, so that the pull request carries its results and its checks run once. The decision rule does not change; B1 is decided by the checks of the pull request, and by this run for the tests it names: all of `rcfd-linalg` and `rcfd-dist`, and those of `rcfd-fv` and `rcfd-api` whose subject is a flow that is not finite, the steady guard, or the box one cell deep.
+
+There are two mutation patches with the same change, one beside the tests of `rcfd-linalg` (L1) and one beside that of `rcfd-fv` (R1). The second shows that R1 fails on the code before.
+
+The branch stands on that of F-1482 (pull request 1465), since the correction of C3 edits text that is not on main yet.

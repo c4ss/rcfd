@@ -640,7 +640,7 @@ impl Amg {
         let res0 = norm2(&r);
         let mut res = res0;
         let mut it = 0;
-        while it < ctl.max_iter && res > ctl.tol_abs && res > ctl.tol_rel * res0 {
+        while it < ctl.max_iter && !ctl.met(res, res0) && !res.is_nan() {
             self.vcycle(b, x);
             a.residual(b, x, &mut r);
             res = norm2(&r);
@@ -650,7 +650,7 @@ impl Amg {
             iterations: it,
             initial_residual: res0,
             final_residual: res,
-            converged: res <= ctl.tol_abs || res <= ctl.tol_rel * res0,
+            converged: ctl.met(res, res0),
         }
     }
 }
