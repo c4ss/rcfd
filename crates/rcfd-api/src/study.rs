@@ -504,6 +504,27 @@ impl Plan {
     }
 }
 
+/// The contents of the meshes of a run that changes its mesh, for [`fingerprint`]; `None` for any other case, whose fingerprint
+/// stays as it was (F-1509, ADR 1673 amendment 4).
+// ponytail: read for each point; keep the hashes of a study if large meshes make that slow
+fn mesh_contents(case: &Case) -> Option<Value> {
+    let later = crate::dynmesh::later_mesh_files(case);
+    if later.is_empty() {
+        return None;
+    }
+    let first = case.get("mesh.source").ok().filter(|v| v == "file");
+    let first = first.and_then(|_| case.get("mesh.file").ok()?.as_str().map(String::from));
+    let first = first.map(|f| ("mesh.file".to_string(), f));
+    let hash = |file: &str| {
+        let root = case.sandbox.as_deref();
+        let outside = root.and_then(|r| crate::case::outside_sandbox(r, &case.base_dir, file));
+        // `join` keeps an absolute file as it is
+        outside.map_or_else(|| rcfd_runner::mesh::mesh_hash(&case.base_dir.join(file)), |_| None)
+    };
+    let files = first.into_iter().chain(later).map(|(key, f)| (key, hash(&f).into()));
+    Some(Value::Object(files.collect()))
+}
+
 /// 64-bit FNV-1a of the resolved settings of a point without the `study` section, with the counter of numerical defaults: the
 /// text leaves some settings out at their default, and a changed default then gives the same text another result (ADR 1565).
 pub fn fingerprint(case: &Case) -> String {
@@ -517,7 +538,8 @@ pub fn fingerprint(case: &Case) -> String {
     }
     let text = j.to_string();
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in text.bytes() {
+    let contents = mesh_contents(case).map_or(String::new(), |c| c.to_string());
+    for b in text.bytes().chain(contents.bytes()) {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }

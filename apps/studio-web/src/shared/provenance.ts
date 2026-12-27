@@ -201,12 +201,27 @@ export interface ReproduceInput {
   readonly engineNow: { readonly name: string; readonly version: string } | null;
   /** The mesh now against the record's mesh_hash (null: no mesh recorded, or a mesh outside the project). */
   readonly meshCheck?: HashCheck | null;
+  /** The same for each of `laterMeshes(record)`, in its order. */
+  readonly laterMeshChecks?: readonly (HashCheck | null)[];
 }
 
-/** The gaps a recorded mesh leaves (ADR 0734 P4, P5): none when the engine's hash of it now is the recorded one. */
-function meshGaps(record: RunRecordFacts, meshCheck: HashCheck | null | undefined): string[] {
-  const m = record.mesh;
-  if (!m) return [];
+type RecordedMesh = { readonly path: string; readonly hash: string | null };
+
+/** The meshes that the run changed to on the way (run.json settings.later_meshes, ADR 1673 amendment 4), by name. */
+export function laterMeshes(record: RunRecordFacts): RecordedMesh[] {
+  const all = record.settings['later_meshes'];
+  if (typeof all !== 'object' || all === null) return [];
+  return Object.values(all as Record<string, { path?: unknown; hash?: unknown } | null>).flatMap((m) =>
+    typeof m?.path === 'string' ? [{ path: m.path, hash: typeof m.hash === 'string' ? m.hash : null }] : [],
+  );
+}
+
+/** The gaps the recorded meshes leave (ADR 0734 P4, P5): none when the engine's hash of each now is the recorded one. */
+function meshGaps(record: RunRecordFacts, meshCheck: HashCheck | null | undefined, laterChecks: readonly (HashCheck | null)[] | undefined): string[] {
+  return [...(record.mesh ? meshGap(record.mesh, meshCheck) : []), ...laterMeshes(record).flatMap((m, i) => meshGap(m, laterChecks?.[i]))];
+}
+
+function meshGap(m: RecordedMesh, meshCheck: HashCheck | null | undefined): string[] {
   if (m.hash === null) return [`The run names the mesh ${m.path} but run.json records no hash of it, so the Studio cannot check that it is unchanged.`];
   if (!meshCheck) return [`The run names the mesh ${m.path}, outside the project folder, so the Studio cannot check that it is unchanged.`];
   if (meshCheck.matches === false) return [`The mesh ${m.path} changed since the run (hash ${meshCheck.hash} now, ${m.hash} when the run was made).`];
@@ -234,7 +249,7 @@ function defaultsGaps(record: RunRecordFacts): string[] {
  * `rcfd-runner rerun <id> --project <folder>` (ADR 0734 P3): a new run of the run's own case.snapshot with its recorded
  * settings and case folder, so a case file changed since does not matter. The gaps say what still would.
  */
-export function rerunCommand(input: { readonly run: string; readonly folder: string; readonly record: RunRecordFacts; readonly snapshotCheck: HashCheck | null; readonly meshCheck?: HashCheck | null; readonly engineNow: { readonly name: string; readonly version: string } | null }): Reproduce {
+export function rerunCommand(input: { readonly run: string; readonly folder: string; readonly record: RunRecordFacts; readonly snapshotCheck: HashCheck | null; readonly meshCheck?: HashCheck | null; readonly laterMeshChecks?: readonly (HashCheck | null)[]; readonly engineNow: { readonly name: string; readonly version: string } | null }): Reproduce {
   const { run, folder, record, snapshotCheck, meshCheck, engineNow } = input;
   const argv = ['rcfd-runner', 'rerun', run, '--project', folder];
   const gaps: string[] = [];
@@ -243,7 +258,7 @@ export function rerunCommand(input: { readonly run: string; readonly folder: str
   } else if (snapshotCheck && snapshotCheck.matches === null) {
     gaps.push(`${snapshotCheck.path} cannot be read now (${snapshotCheck.error ?? 'no reason given'}); the rerun needs it.`);
   }
-  gaps.push(...meshGaps(record, meshCheck), ...defaultsGaps(record), ...engineGaps(record, engineNow));
+  gaps.push(...meshGaps(record, meshCheck, input.laterMeshChecks), ...defaultsGaps(record), ...engineGaps(record, engineNow));
   return { argv, text: shellLine(argv), gaps, leftOut: [] };
 }
 
@@ -286,10 +301,10 @@ export function reproduceCommand(input: ReproduceInput): Reproduce {
     else gaps.push(`run.json settings.max_steps is ${json(cap)}, not a step count rcfd-runner start takes.`);
   }
   for (const [k, v] of Object.entries(s)) {
-    if (k in RUNNER_START_OPTIONS || k === 'numeric_defaults' || v === null || v === undefined) continue;
+    if (k in RUNNER_START_OPTIONS || k === 'numeric_defaults' || k === 'later_meshes' || v === null || v === undefined) continue;
     gaps.push(`run.json settings.${k} is ${json(v)}; rcfd-runner start has no option for it, so the command runs without it.`);
   }
-  gaps.push(...meshGaps(record, input.meshCheck));
+  gaps.push(...meshGaps(record, input.meshCheck, input.laterMeshChecks));
   if (snapshotCheck && snapshotCheck.matches === false) {
     gaps.push(`${snapshotCheck.path} does not match the hash in run.json (${snapshotCheck.hash} now, ${snapshotCheck.recorded} recorded).`);
   }

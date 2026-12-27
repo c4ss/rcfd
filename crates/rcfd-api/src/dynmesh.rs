@@ -937,6 +937,20 @@ pub(crate) fn later_meshes(case: &Case) -> Vec<(String, f64)> {
     out
 }
 
+/// The files that a run of `case` reads for its later meshes, in the order of their times: key and file as written. Empty
+/// unless the section is enabled. A caller that confines `mesh.file` confines these too (ADR 1673 amendment 4).
+pub fn later_mesh_files(case: &Case) -> Vec<(String, String)> {
+    if !enabled(case) {
+        return Vec::new();
+    }
+    let of = |(n, _): (String, f64)| {
+        let key = format!("{MESHES}.{n}.file");
+        let file = get_s(case, &key);
+        (!file.trim().is_empty()).then_some((key, file))
+    };
+    later_meshes(case).into_iter().filter_map(of).collect()
+}
+
 /// F-1509, ADR 1673: the static checks of `[dynamic_mesh.meshes]` (the section is enabled).
 fn check_meshes(case: &Case, out: &mut Vec<Diagnostic>) {
     let meshes = later_meshes(case);
@@ -1682,6 +1696,11 @@ fn read_meshes(case: &Case, first: &Mesh) -> Result<Vec<LaterMesh>, Vec<Diagnost
     for (name, time) in later_meshes(case) {
         let key = format!("{MESHES}.{name}.file");
         let at = |e: String| vec![d(&key, e)];
+        if let Some(root) = &case.sandbox {
+            if let Some(e) = crate::case::outside_sandbox(root, &case.base_dir, &get_s(case, &key)) {
+                return Err(at(e));
+            }
+        }
         let mut of = case.clone();
         for (k, v) in [("mesh.source", "file".to_string()), ("mesh.file", get_s(case, &key))] {
             of.set(k, Value::from(v)).map_err(|e| at(e.to_string()))?;

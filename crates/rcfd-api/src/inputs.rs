@@ -36,14 +36,7 @@ pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
         keys.push("mesh.file".into());
     }
     // F-1509, ADR 1673: the meshes that the run changes to
-    if crate::dynmesh::enabled(case) {
-        let later = crate::dynmesh::later_meshes(case);
-        keys.extend(
-            later
-                .iter()
-                .map(|(n, _)| format!("{}.{n}.file", crate::dynmesh::MESHES)),
-        );
-    }
+    keys.extend(crate::dynmesh::later_mesh_files(case).into_iter().map(|(key, _)| key));
     keys.push("chemistry.mechanism".into());
     keys.push("chemistry.thermo".into());
     for n in case.tree.names("tables").unwrap_or_default() {

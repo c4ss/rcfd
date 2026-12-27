@@ -188,3 +188,31 @@ A file is read as `mesh.file` is, with `mesh.scale` and `mesh.transform`. The fi
 | W3 | A2 | gas in the box of ADR 1663 C4, both ends moving, two changes to boxes with other numbers of cells, both modes: `p V^gamma`; mass per step and per change; ends in place | 2 percent; 1e-10; 1e-9 of the length | acc.; V2; C4 | 0.4 percent; 1e-13; 1e-15 | 5; 1000; 1e6 | code verification |
 | W4 | A2 | each refusal of points 1 and 5, a file that lacks a patch, a file that does not fit its time: before the first step, at its key | all | design | all | none | code verification |
 | N4 | A2 | planted fault: the motion after a change starts from its value at 0. W3 must fail | above the limit | control of W3 | refused or 0.1 | none | code verification |
+
+## Amendment 4 (2026-12-27, before the code of it and before any run)
+
+On the lead's message: two gaps of A2.
+
+**1. Files outside the project.** `dynamic_mesh.meshes.<name>.file` is refused at that key, before the file is opened, wherever `mesh.file` is confined: `validate_case` and so the gate of `start_run`, `check_case_mesh`, `preview_mesh`, `edit_case`. `edit_case` also checks when it sets a key of `[dynamic_mesh]`, `start_run` when an entry of `set` does, a design study in the case of each run that it queues. The engine itself refuses such a file when the case was read with a sandbox, so a tool that builds a simulation by another way does not open it either. `list_meshes` counts a case as a user of its later files. Only an enabled `[dynamic_mesh]` counts, since otherwise nothing is read.
+
+**2. What a run records.** `mesh_hash` of `run.json` stays the hash of the file `mesh`, because the Studio compares it with that file. The later files go to `settings.later_meshes` as `{<name>: {path, hash}}`, beside `settings.numeric_defaults`. Without the table the key is absent and the record keeps its bytes.
+
+**3. What is compared.**
+
+| Place | Compared before | With the table also |
+|---|---|---|
+| a design study takes over a finished run | text of the case, entries, versions | hashes of the later files and of `mesh.file`, now against the record |
+| `fingerprint` of a case: `rcfd study --resume`, base of a design study | settings, numerical defaults | hashes of the later files and of `mesh.file` |
+| Studio, "reproduce" and "rerun" | the hash of `mesh` | the hash of each later file |
+
+A file that cannot be hashed never counts as the same run. `compare_runs` shows reported values and uses no hash; it stays. A case without the table gets the same fingerprint as before. Known and unchanged: without the table neither of the first two rows sees a changed content of `mesh.file`.
+
+**4. Checks added.**
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| W5 | A2 | project tools, a file by `..` and by an absolute path, both present outside the project: `validate_case`, `check_case_mesh`, `preview_mesh`, `edit_case`, `start_run` with the case and with `set` | each refused at the key, for its place and not for its content; nothing written or queued; the same case with a file inside passes the confinement | point 1 | all | none | code verification |
+| W6 | A2 | only the second mesh file changes: the run is not taken over and the fingerprint differs; with the old content back both are as before | exact | point 3 | all | exact | code verification |
+| W7 | A2 | cases without the table, generator and file: keys of `run.json`, `mesh_hash` and fingerprint against the formulas of before | equal | tol. bit identity | equal | none | unchanged default output |
+| N5 | A2 | planted fault: `validate_case` does not confine the later files. W5 must fail | no refusal for the place | control of W5 | fails | none | code verification |
+| N6 | A2 | planted fault: the later files are left out of the comparison. W6 must fail | taken over | control of W6 | fails | none | code verification |

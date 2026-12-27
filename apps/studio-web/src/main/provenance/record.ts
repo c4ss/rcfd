@@ -9,6 +9,7 @@
 // No Electron import: the unit tests drive it with a fake query.
 import path from 'node:path';
 import {
+  laterMeshes,
   NO_LAUNCH_RECORD,
   RECORD_LABELS,
   RECORD_MAX_BYTES,
@@ -130,9 +131,8 @@ async function readLaunch(query: Query, run: string): Promise<{ launch: LaunchFa
   }
 }
 
-/** The engine's hash of the mesh the record names, now, against the recorded mesh_hash (hash_project_file). */
-async function meshCheckOf(query: Query, record: RunRecordFacts): Promise<HashCheck | null> {
-  const m = record.mesh;
+/** The engine's hash of a mesh the record names, now, against the recorded one (hash_project_file). */
+async function meshCheckOf(query: Query, m: RunRecordFacts['mesh']): Promise<HashCheck | null> {
   if (!m || m.hash === null || !isRelative(m.path)) return null;
   const file = m.path.split('\\').join('/');
   try {
@@ -181,8 +181,9 @@ export async function readRunProvenance(
   // the case the command names: the record's case in this project folder (rcfd-runner start reads a relative case
   // against its working folder, so the command names it whole), or the absolute path the record holds
   const casePath = inside ? path.join(folder, ...record.case.split(/[\\/]/)) : record.case;
-  const meshCheck = await meshCheckOf(query, record);
-  const reproduce = reproduceCommand({ record, casePath, folder, caseCheck, snapshotCheck, engineNow, meshCheck });
-  const rerun = rerunCommand({ run, folder, record, snapshotCheck, meshCheck, engineNow });
+  const meshCheck = await meshCheckOf(query, record.mesh);
+  const laterMeshChecks = await Promise.all(laterMeshes(record).map((m) => meshCheckOf(query, m)));
+  const reproduce = reproduceCommand({ record, casePath, folder, caseCheck, snapshotCheck, engineNow, meshCheck, laterMeshChecks });
+  const rerun = rerunCommand({ run, folder, record, snapshotCheck, meshCheck, laterMeshChecks, engineNow });
   return { ...base, snapshotCheck, caseCheck, meshCheck, reproduce, rerun };
 }
