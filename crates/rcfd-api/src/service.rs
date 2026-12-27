@@ -1951,8 +1951,8 @@ impl Service {
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "turbulence_range", "message": m}));
             }
-            let off = lock(sim).take_wall_warning();
-            if let Some(w) = off {
+            let off = lock(sim).take_wall_warnings();
+            for w in off {
                 // F-1593, ADR 1678: as `runctl::drive` does
                 lock(&s.inner)
                     .log

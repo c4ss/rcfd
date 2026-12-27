@@ -1594,8 +1594,8 @@ pub struct DynMesh {
     walls: Vec<(Vec<String>, Prescribed)>,
     /// The latest time the mesh was placed at.
     placed: f64,
-    /// The distance from a wall that the run has last warned of (F-1593, ADR 1678).
-    warned: f64,
+    /// The distances of sliding points and of a moving rim that the run has last warned of (F-1593, ADR 1678).
+    warned: [f64; 2],
     /// The distance is a monitor of the run.
     report_walls: bool,
     /// The layer stack of `deformation = "layering"` (ADR 0191; with piso / pimple the extruded stack, ADR 0257 D3).
@@ -1946,7 +1946,7 @@ impl DynMesh {
             drive,
             walls,
             placed: f64::NEG_INFINITY,
-            warned: 0.0,
+            warned: [0.0; 2],
             report_walls: false,
             layers,
             remeshing,
@@ -1983,33 +1983,68 @@ impl DynMesh {
         self.tech.wall_distance.as_ref()
     }
 
-    /// The value of the monitor `wall_distance`: with `[dynamic_mesh.slide]` only.
-    pub(crate) fn wall_monitor(&self) -> Option<f64> {
-        self.wall_distance().filter(|_| self.report_walls).map(|w| w.distance)
+    /// The rim point of a moving patch that is farthest off the wall beside it (ADR 1678, amendment 1).
+    pub fn rim_distance(&self) -> Option<&WallDistance> {
+        self.tech.rim_distance.as_ref()
     }
 
-    /// The warning of points that have left their wall: above the limit, and again each time the distance has doubled.
-    pub(crate) fn take_wall_warning(&mut self) -> Option<Value> {
-        let w = self.tech.wall_distance.as_ref()?;
-        if w.distance <= w.limit || w.distance < 2.0 * self.warned {
-            return None;
+    /// The value of the monitor `wall_distance`: with `[dynamic_mesh.slide]` only.
+    pub(crate) fn wall_monitor(&self) -> Option<f64> {
+        let both = [self.wall_distance(), self.rim_distance()];
+        let far = both.into_iter().flatten().map(|w| w.distance).reduce(f64::max);
+        far.filter(|_| self.report_walls)
+    }
+
+    /// The warnings of points that have left their wall, those that slide and those of a moving rim: above the limit, and again
+    /// each time the distance has doubled.
+    pub(crate) fn take_wall_warnings(&mut self) -> Vec<Value> {
+        let mut out = Vec::new();
+        for (w, warned) in [&self.tech.wall_distance, &self.tech.rim_distance]
+            .into_iter()
+            .zip(&mut self.warned)
+        {
+            let Some(w) = w
+                .as_ref()
+                .filter(|w| w.distance > w.limit && w.distance >= 2.0 * *warned)
+            else {
+                continue;
+            };
+            *warned = w.distance;
+            let [x, y, z] = w.position;
+            let far = format!(
+                "({x:.4e}, {y:.4e}, {z:.4e}) is {:.3e} m off (the limit is {:.3e} m)",
+                w.distance, w.limit
+            );
+            let what = match &w.moved_by {
+                Some(m) => format!(
+                    "the motion of '{m}' takes its rim off the wall '{}' ({}): a point at {far}, so the wall no longer has its \
+                     shape there; [{SLIDE}] does not change that. Give '{m}' a motion that keeps its rim on the wall, or leave \
+                     a gap between them",
+                    w.patch, w.shape
+                ),
+                None => {
+                    let cure = if self.tech.hold {
+                        "its points meet another wall there without an edge".to_string()
+                    } else {
+                        format!("write [{SLIDE}] on = \"shape\" to keep the points on it")
+                    };
+                    format!(
+                        "the points of the wall '{}' ({}) have left it: one at {far}, so the volume of the mesh is wrong; {cure}",
+                        w.patch, w.shape
+                    )
+                }
+            };
+            let mut body = serde_json::json!({
+                "message": format!("dynamic_mesh: t = {:.6e}: {what}", self.placed),
+                "kind": "wall_off_shape", "time": self.placed, "patch": w.patch, "shape": w.shape, "position": w.position,
+                "distance": w.distance, "limit": w.limit,
+            });
+            if let Some(m) = &w.moved_by {
+                body["moved_by"] = m.as_str().into();
+            }
+            out.push(body);
         }
-        self.warned = w.distance;
-        let [x, y, z] = w.position;
-        let cure = if self.tech.hold {
-            "its points meet another wall there without an edge".to_string()
-        } else {
-            format!("write [{SLIDE}] on = \"shape\" to keep the points on it")
-        };
-        Some(serde_json::json!({
-            "message": format!(
-                "dynamic_mesh: t = {:.6e}: the points of the wall '{}' ({}) have left it: one at ({x:.4e}, {y:.4e}, {z:.4e}) is \
-                 {:.3e} m off (the limit is {:.3e} m), so the volume of the mesh is wrong; {cure}",
-                self.placed, w.patch, w.shape, w.distance, w.limit
-            ),
-            "kind": "wall_off_shape", "time": self.placed, "patch": w.patch, "shape": w.shape, "position": w.position,
-            "distance": w.distance, "limit": w.limit,
-        }))
+        out
     }
 
     /// The rigid map at `t_new` (F-1065, ADR 1232): the prescribed source's map, or the body's.
@@ -2027,11 +2062,15 @@ impl DynMesh {
     fn new_points(&mut self, t_new: f64) -> Result<Vec<Vec3>, String> {
         self.place_walls(t_new);
         let map = self.map_at(t_new);
-        let before = (self.tech.worst.clone(), self.tech.wall_distance.clone());
+        let before = (
+            self.tech.worst.clone(),
+            self.tech.wall_distance.clone(),
+            self.tech.rim_distance.clone(),
+        );
         let points = self.tech.watched_points(&map)?;
         // a look at a time within the step (ADR 1469 DR2) is not the mesh of the step
         if t_new < self.placed {
-            (self.tech.worst, self.tech.wall_distance) = before;
+            (self.tech.worst, self.tech.wall_distance, self.tech.rim_distance) = before;
         }
         self.placed = self.placed.max(t_new);
         Ok(points)

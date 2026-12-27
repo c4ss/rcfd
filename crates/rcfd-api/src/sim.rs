@@ -3722,9 +3722,9 @@ impl Simulation {
         self.dynmesh.as_ref().and_then(|d| d.wall_distance())
     }
 
-    /// The warning `wall_off_shape` when the points have gone farther off a wall (F-1593, ADR 1678), once.
-    pub(crate) fn take_wall_warning(&mut self) -> Option<serde_json::Value> {
-        self.dynmesh.as_mut().and_then(|d| d.take_wall_warning())
+    /// The warnings `wall_off_shape` when points have gone farther off a wall (F-1593, ADR 1678), once.
+    pub(crate) fn take_wall_warnings(&mut self) -> Vec<serde_json::Value> {
+        self.dynmesh.as_mut().map_or_else(Vec::new, |d| d.take_wall_warnings())
     }
 
     /// The fixed-flux pressure gradient of the moving walls of the last step of a `dynamic_mesh` run (ADR 0269 D2): one
@@ -3863,7 +3863,7 @@ impl Simulation {
         if let Some(w) = self.dynmesh.as_mut().and_then(|d| d.take_cap_warning()) {
             out.push(w);
         }
-        out.extend(self.take_wall_warning());
+        out.extend(self.take_wall_warnings());
         let Engine::Transient(s) = &self.engine else {
             return out;
         };

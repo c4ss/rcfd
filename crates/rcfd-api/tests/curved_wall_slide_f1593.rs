@@ -2,7 +2,7 @@
 //! warning when they do not. The limits were registered in ADR 1678 before this file existed.
 //!
 //! C: a cylinder with irregular triangles. K: a cone. F: an ellipse, held on its first triangles. N: the control without the
-//! table. S: recognised and named shapes. R: refusals.
+//! table. L: the rim of a moving lid. S: recognised and named shapes. R: refusals.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -385,6 +385,49 @@ fn k1_a_turning_lid_leaves_the_points_on_the_cone_and_its_edge() {
 
 #[test]
 #[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
+fn l1_a_lid_that_goes_down_a_cone_is_told_that_its_rim_leaves_it() {
+    let file = MeshFile::new("l1", &vessel(cone_radius));
+    let text = format!(
+        "{}{GAS}moving_patches = [\"lid\"]\ndisplacement_expression_z = \"-0.2 [m/s] * t\"\n",
+        file.section()
+    );
+    let sine = (R - TOP) / 1.0f64.hypot(R - TOP);
+    let r = run(&format!("{text}{SLIDE}"), off_cone, None);
+    assert!(!r.warnings.is_empty());
+    for w in &r.warnings {
+        println!("{}", w["message"]);
+        assert_eq!(w["moved_by"], "lid", "L2: {w}");
+        let off = 0.2 * w["time"].as_f64().unwrap() * sine;
+        assert!(
+            (w["distance"].as_f64().unwrap() - off).abs() <= CLOSED_FORM,
+            "L1: {w} against {off}"
+        );
+    }
+    let said = r.warnings[0]["message"].as_str().unwrap();
+    for part in [
+        "the motion of 'lid' takes its rim off the wall 'liner' (cone)",
+        "[dynamic_mesh.slide] does not change that",
+    ] {
+        assert!(said.contains(part), "{said}");
+    }
+    let seen = *r.sim.monitors.get("wall_distance").unwrap().y.last().unwrap();
+    assert!((seen - 0.1 * sine).abs() <= CLOSED_FORM, "L1: the monitor {seen}");
+    // L2: all but the rim
+    let mesh = mesh_of(&r.sim);
+    let lid = patch_points(mesh, "lid").unwrap();
+    let rest = patch_points(mesh, "liner").unwrap();
+    let rest = rest.into_iter().filter(|q| !lid.contains(q));
+    let far = rest.map(|q| off_cone(mesh.points()[q])).fold(0.0, f64::max);
+    println!("L2: {far:.2e}");
+    assert!(far <= EXACT, "L2: {far:.3e}");
+    // L3: without the table both are told
+    let plain = run(&text, off_cone, None);
+    let rims = plain.warnings.iter().filter(|w| w.get("moved_by").is_some()).count();
+    assert!(rims > 0 && rims < plain.warnings.len(), "L3: {:#?}", plain.warnings);
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
 fn f1_the_points_of_any_other_wall_stay_on_its_first_triangles() {
     let surface = pressed();
     let file = MeshFile::new("f1", &surface);
@@ -415,7 +458,7 @@ fn s1_the_shapes_are_recognised_in_any_direction() {
         s.points.iter_mut().for_each(|p| *p = place(*p));
         let mesh = volume_mesh(&s);
         let walls = ["liner", "lid", "floor"].map(|n| (n.to_string(), ShapeKind::Auto, None));
-        WallShapes::new(&mesh, &walls, &vec![false; mesh.n_points()]).unwrap()
+        WallShapes::new(&mesh, &walls, &vec![false; mesh.n_points()], &[]).unwrap()
     };
     let axis = vec3::sub(place([0.0, 0.0, 1.0]), place(vec3::ZERO));
     for (what, surface, half_angle) in [
@@ -456,7 +499,7 @@ fn s1_the_shapes_are_recognised_in_any_direction() {
         .iter()
         .map(|p| (p.name.clone(), ShapeKind::Auto, None))
         .collect();
-    let found = WallShapes::new(&mesh, &walls, &vec![false; mesh.n_points()]).unwrap();
+    let found = WallShapes::new(&mesh, &walls, &vec![false; mesh.n_points()], &[]).unwrap();
     assert_eq!(found.found().len(), 6);
     assert!(found.found().iter().all(|f| f.1 == "plane"));
 }

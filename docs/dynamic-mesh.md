@@ -292,7 +292,10 @@ shape = "cylinder"
 The limit of the warning is the smaller of what would change the volume of the mesh by 0.1 percent if the whole piece were off by it, and
 of what its flat faces are off a smooth shape anyway.
 
-Not covered: the rim of a moving patch goes where its motion takes it, also off the wall beside it. A CAD surface cannot be named.
+The rim of a moving patch goes where its motion takes it, also off the wall beside it, as with a lid that moves along the axis of a cone.
+The same warning then names that patch (`moved_by`); the table does not change it.
+
+Not covered: a CAD surface cannot be named.
 `[mesh.sliding]` does not use the table.
 
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)

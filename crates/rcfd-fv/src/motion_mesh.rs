@@ -1222,6 +1222,8 @@ pub struct MovingMesh {
     pub hold: bool,
     /// The sliding point that is farthest off its wall in the last points.
     pub wall_distance: Option<WallDistance>,
+    /// The point of the rim of a moving patch that is farthest off the wall beside it.
+    pub rim_distance: Option<WallDistance>,
 }
 
 impl MovingMesh {
@@ -1265,6 +1267,7 @@ impl MovingMesh {
             named: Vec::new(),
             hold: false,
             wall_distance: None,
+            rim_distance: None,
         }
     }
 
@@ -1296,7 +1299,7 @@ impl MovingMesh {
                     .for_each(|&q| held[q] = true);
             }
         }
-        self.shapes = Some(WallShapes::new(mesh, &walls, &held)?);
+        self.shapes = Some(WallShapes::new(mesh, &walls, &held, &self.moving)?);
         self.named = named;
         Ok(())
     }
@@ -1314,6 +1317,7 @@ impl MovingMesh {
         }
         let points = self.points(map)?;
         self.wall_distance = self.shapes.as_ref().and_then(|s| s.measure(&points));
+        self.rim_distance = self.shapes.as_ref().and_then(|s| s.measure_rims(&points));
         let Some(first) = &self.first else {
             return Ok(points);
         };

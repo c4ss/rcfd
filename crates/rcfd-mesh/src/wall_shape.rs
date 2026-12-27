@@ -361,6 +361,8 @@ pub struct WallDistance {
     pub distance: f64,
     /// The distance above which a run warns [m].
     pub limit: f64,
+    /// The moving patch whose motion took the point off; `None` for a point that slides.
+    pub moved_by: Option<String>,
 }
 
 /// The shapes of the walls that points slide along.
@@ -368,17 +370,21 @@ pub struct WallDistance {
 pub struct WallShapes {
     pieces: Vec<Piece>,
     sliders: Vec<Slider>,
+    /// The points that a moving patch shares with a wall, with the place of that patch in `moving`.
+    rims: Vec<(Slider, usize)>,
+    moving: Vec<String>,
     /// Points, faces and cells of the mesh they were found in.
     mesh: [usize; 3],
 }
 
 impl WallShapes {
     /// The shapes of `walls` (patches with the shape that the case names; patches without faces that bound the flow are left
-    /// out). The points in `held` do not slide. An error names the patch and what is wrong with its named shape.
+    /// out). The points in `held` do not slide; those of the patches `moving` among them are measured. An error names the patch and what is wrong with its named shape.
     pub fn new(
         mesh: &Mesh,
         walls: &[(String, ShapeKind, Option<ShapeGeometry>)],
         held: &[bool],
+        moving: &[String],
     ) -> Result<WallShapes, (String, String)> {
         let mut pieces = Vec::new();
         let mut on: BTreeMap<usize, Vec<(usize, Vec3)>> = BTreeMap::new();
@@ -420,10 +426,18 @@ impl WallShapes {
                 });
             }
         }
-        let sliders = on
-            .into_iter()
-            .filter(|(q, _)| !held[*q])
-            .map(|(point, list)| {
+        let mut mover = vec![usize::MAX; mesh.n_points()];
+        for (i, p) in moving.iter().enumerate().filter_map(|(i, n)| Some((i, mesh.patch(n)?))) {
+            for &q in p.faces().flat_map(|f| mesh.face_points(f)) {
+                mover[q] = mover[q].min(i);
+            }
+        }
+        let (mut sliders, mut rims) = (Vec::new(), Vec::new());
+        for (point, list) in on {
+            if held[point] && mover[point] == usize::MAX {
+                continue;
+            }
+            let slider = {
                 let mut base: Vec<Vec3> = Vec::new();
                 for (_, n) in &list {
                     across_all(&base, unit(*n), 0.1).into_iter().for_each(|b| base.push(b));
@@ -438,11 +452,18 @@ impl WallShapes {
                     corner: base.len() == 3,
                     on: list.iter().map(|&(p, _)| (p, first(p))).collect(),
                 }
-            })
-            .collect();
+            };
+            if held[point] {
+                rims.push((slider, mover[point]));
+            } else {
+                sliders.push(slider);
+            }
+        }
         Ok(WallShapes {
             pieces,
             sliders,
+            rims,
+            moving: moving.to_vec(),
             mesh: [mesh.n_points(), mesh.n_faces(), mesh.n_cells()],
         })
     }
@@ -510,17 +531,31 @@ impl WallShapes {
 
     /// The sliding point that is farthest off its shape, against the limit of its wall; `None` when no point slides.
     pub fn measure(&self, points: &[Vec3]) -> Option<WallDistance> {
-        let mut worst: Option<(f64, usize, usize, f64)> = None;
-        for s in &self.sliders {
+        self.farthest(self.sliders.iter().map(|s| (s, None)), points)
+    }
+
+    /// The same for the points that a moving patch shares with a wall: its motion takes them off (ADR 1678, amendment 1).
+    pub fn measure_rims(&self, points: &[Vec3]) -> Option<WallDistance> {
+        self.farthest(self.rims.iter().map(|(s, m)| (s, Some(*m))), points)
+    }
+
+    fn farthest<'a>(
+        &self,
+        of: impl Iterator<Item = (&'a Slider, Option<usize>)>,
+        points: &[Vec3],
+    ) -> Option<WallDistance> {
+        let mut worst: Option<(f64, usize, usize, f64, Option<usize>)> = None;
+        for (s, mover) in of {
             for &(p, far) in &s.on {
                 let off = (self.pieces[p].shape.distance(points[s.point]).0 - far).abs();
                 let share = off / self.pieces[p].limit;
                 if worst.map_or(true, |w| share > w.0) {
-                    worst = Some((share, p, s.point, off));
+                    worst = Some((share, p, s.point, off, mover));
                 }
             }
         }
-        worst.map(|(_, p, q, distance)| WallDistance {
+        worst.map(|(_, p, q, distance, mover)| WallDistance {
+            moved_by: mover.map(|m| self.moving[m].clone()),
             patch: self.pieces[p].patch.clone(),
             shape: self.pieces[p].shape.name(),
             position: points[q],
