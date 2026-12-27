@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test solid_every_analysis_f1472 t1_every_solid_case_file_as_the_library_runs_it
+diff --git a/crates/rcfd-workspace/src/solid_run.rs b/crates/rcfd-workspace/src/solid_run.rs
+index 9d3511db7..bd12941e1 100644
+--- a/crates/rcfd-workspace/src/solid_run.rs
++++ b/crates/rcfd-workspace/src/solid_run.rs
+@@ -247,7 +247,7 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
+     let case = load(a).map_err(invalid)?;
+     let setup = case.build().map_err(invalid)?;
+     let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
+-    if is_plain(&setup) {
++    if is_plain(&setup) || true {
+         return solve_plain(a, &case, setup, &out);
+     }
+     let mut before = || {

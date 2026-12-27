@@ -25,6 +25,8 @@ pub struct WallPush {
     pub patch: String,
     /// The centre of that face.
     pub position: [f64; 3],
+    /// SIMPLEC leaves its flux correction out at a face of fixed pressure too.
+    pub open: bool,
 }
 
 impl WallPush {
@@ -33,7 +35,6 @@ impl WallPush {
     pub fn of(s: &SimpleSolver, body: Option<&BodyForce>) -> Option<Self> {
         if s.settings.coupling != Coupling::Simplec
             || s.wall_pressure_trapezoid
-            || s.settings.simplec_wall_compensation
             || s.pressure_interpolation == PressureInterpolation::BodyForceWeighted
             || (body.is_none() && s.driver.is_none())
         {
@@ -42,6 +43,9 @@ impl WallPush {
         let (g, m) = (&s.geom, &s.geom.mesh);
         let (own, sf, n_int) = (m.owner(), m.face_area_vectors(), g.n_internal);
         let pbc = rcfd_fv::pressure::pressure_bc(g, &s.u, &s.p);
+        if s.wall_compensation_acts(&pbc) {
+            return None;
+        }
         let coeffs = [0, 1, 2].map(|k| s.u.boundary_coeffs(g, k));
         let active: Vec<usize> = (0..3).filter(|&k| g.active[k]).collect();
         // the force along the normal of face `f`, times its area
@@ -104,6 +108,7 @@ impl WallPush {
             at_rest,
             patch: m.patch_of_face(face).map_or_else(String::new, |p| p.name.clone()),
             position: m.face_centres()[face],
+            open: !s.simplec_boundary_compensation && pbc.has_dirichlet(),
         })
     }
 
@@ -119,6 +124,12 @@ impl WallPush {
         } else {
             "of the largest speed"
         };
+        let beside = if self.open {
+            ". Beside a face of fixed pressure set solver.simplec_boundary_compensation = true too: with one of the two alone a false \
+             flow can remain and be called converged"
+        } else {
+            ""
+        };
         Some(RuleDiagnostic {
             id: "SV313".into(),
             severity: Severity::Warning,
@@ -128,7 +139,7 @@ impl WallPush {
                 "the body force pushes against patch {} and similar faces, and simplec without {KEY} \
                  then keeps a false flow in the cells beside them: about {:.1e} m/s at ({:.4e}, {:.4e}, {:.4e}), {:.1} % {against} (an \
                  estimate; warning level {} %, ADR 1539). More iterations do not remove it; it falls with the square of the cell \
-                 size. Set {KEY} = true, with which the flow is that of simple",
+                 size. Set {KEY} = true, with which the flow is that of simple{beside}",
                 self.patch,
                 self.speed,
                 x[0],
