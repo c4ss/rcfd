@@ -2454,7 +2454,7 @@ and the initial epsilon / omega.
 Practical notes:
 
 * Dynamic-head conditions (total backflow, `total_pressure_inlet`, `vent`, `radial_equilibrium_outlet`) are lagged with a
-  fixed relaxation weight 0.5.
+  fixed relaxation weight 0.5. A `vent` of high `loss_coefficient` can therefore diverge with `simplec`; the warning SV318 says when.
 * A frictionless duct driven by two pressure ends does not start from rest with plain under-relaxation (the first iterations
   diverge); use `solver.pseudo_mode = "physical"` with a small `pseudo_dt`.
 * Walls that behave as symmetry planes need `solver.component_diagonal = "corrected"` (the default).
@@ -3038,6 +3038,11 @@ channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`u
 
 **SV312** (warning, `solver`, at `boundaries.<patch>.sponge_form`; ADR 1452) needs the case only: a `matched` sponge layer of the compressible solver on a patch that turns with `dynamic_mesh.rotation_angle_expression` (`deformation = "rigid"`, or `smoothing` with
 the patch in `moving_patches`). The matched layer keeps the normal it has at the start, so after a turn it is no longer matched. The fix sets `plain`. An angle that is a plain number gives no warning.
+
+**SV318** (warning, `solver`, at `boundaries.<patch>.loss_coefficient`; [ADR 1609](adr/1609-f1477-registration-why-a-strong-vent-fails-with-simplec.md)) needs the case only: a `vent` with `loss_coefficient` K above `3 / solver.alpha_u`
+(3.33 at the default) in a `simplec` case with `pseudo_mode = "off"`. Every face of a vent takes its pressure from the velocity of its own cell, lagged with the weight 0.5; above the limit neighbouring rows of cells can overshoot in
+turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
+`pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
 #### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
 

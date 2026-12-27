@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1609",
+  "item": "F-1477",
+  "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
+  "status": "done",
+  "note": "ADR 1609, 2026-12-27, done by the second way of the acceptance: the set-up warns, the fault is not cured. The cause: every face of a vent takes its pressure from the velocity of its own cell with a fixed weight of 0.5, so with simplec neighbouring rows of cells drift apart; measured 3.057 per iteration at K = 10 and 1.188 at K = 5, by hand 3.058 and 1.187, safe on every mesh up to alpha_u K = 3. The registered repair, a smaller weight, and its corrected form failed in one of four channels and were not built; the decision rule was changed after that was read, as the ADR says. The warning SV318 names K for simplec with and without solver.simplec_boundary_compensation, and a pseudo-time step with which all four channels settle on the right values. K = 1 and 2.5 are as before, no solver line changed.",
+  "follow_ups": [
+    {
+      "key": "strong-vent-from-rest",
+      "title": "Why a strong vent still fails from rest with simplec once its rows are held together",
+      "deps": [
+        "F-1477"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1609 with solver.simplec_boundary_compensation = true and a weight of 1/(1 + alpha_u K) on the difference between the rows of a vent, the mean staying at 0.5: with K = 10 a channel with symmetry walls between a total pressure of 2 Pa and the vent still fails from rest, 1e73 m/s after 1000 iterations, while the three other channels settle to 7e-13; with K = 40 the channel with symmetry walls fails with a given flow at iteration 150 and between two pressures at iteration 327. The linear model of scripts/f1477_vent_modes.py, which starts from a settled flow, says that all three settle. The cause is named and shown by a control that removes only it. If one change then lets all of them settle on the closed solution, it is built behind the key, SV318 falls silent where it holds, and K = 1 and 2.5 keep their bits; otherwise the reason is on record. No default changes and no bit without the key."
+    }
+  ]
+}
