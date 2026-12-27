@@ -134,3 +134,27 @@ New rows, one change each:
 - A base that does not run away has nothing to cure: it is a miss of P0 and does not count in PA to PC. This is an addition to the decision rule, made after the first run and before the second.
 - T, N1, N2, N3 and N4 test the discretisation, so they count for (c) in PC beside C1 to C4. This too is an addition.
 - E8 is a second runaway. Its cause is read from its own rows and not mixed with that of the bases.
+
+## Amendment 2 (2026-12-27, after the second control run, before any library code): the texts
+
+Run 52086548079 is read in full in addendum 1. What it decides for the texts: three of the four bases run away with `upwind`, so "use upwind" alone is no safe advice; on those three, a quarter of the step and `wall_omega = "low_re"` each keep omega in its range. On finer meshes a quarter of the step did not (A3, x 4 and / 4), so the text names the mesh. Only texts change: no number of a run, no default, no stop.
+
+**D1, the message of the runaway.**
+
+- With a scheme without a limiter the advice stays word for word, and gets: `; "upwind" is no guarantee: omega of k_omega_sst ran away with it too (ADR 1614)`.
+- With any other scheme, when omega ran away in a transient `k_omega_sst` run with `wall_omega = "automatic"`, there was no advice. New: `; k_omega_sst with turbulence.wall_omega = "automatic" can do this with any turbulence.convection, from the cells at the wall: in a sliding ring with 4 cells across each side a quarter of the time step, or wall_omega = "low_re", kept omega in its range (ADR 1614)`.
+- Every other run keeps its message, byte for byte.
+
+**D2, SV309** gets at its end: `. "upwind" is no guarantee either: with bdf2 omega ran away in a sliding ring with it (ADR 1614)`. When it is given and its fix stay.
+
+**D3**, the same in `docs/case-schema.md` (SV309) and `docs/dynamic-mesh.md`.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| M1 | the message names the limit | the sector, `piso`, `bdf2`, on the default mesh: the runaway names omega, step 9, cell 50, and has the sentence of D1 | exact | run 52086548079 | as stated | exact | code verification |
+| M2 | the advice is true | M1 with a quarter of the step, and with `low_re`, each to 3.106: no runaway | none | run 52086548079 | none | exact | code verification |
+| M3 | nothing else is advised | the function of D1: steady run, other model, `low_re`, k instead of omega: no sentence; `linear_upwind`: the old advice and the new half sentence | exact | D1 | as stated | exact | code verification |
+| M4 | SV309 | has the sentence of D2, for each of the four schemes | exact | D2 | as stated | exact | code verification |
+| M5 | nothing old breaks | `turbulence_range_f1340`, `turbulence_runaway_said_f1340`, `turbulence_runaway_stop_f1349` of `rcfd-api`, `runaway_said_f1340` of `rcfd-cli` and `rcfd-mcp`, `sliding_restart_f1452`, `docs_site`, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+Mutation, committed beside the test: the sentence of D1 is not given for a limited scheme: M1 must fail.
