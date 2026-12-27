@@ -10,7 +10,7 @@ Size (agent): partial; 0; 15; 0; 300000
 
 ## The question
 
-The static rise of the small 120 mm fan that stands free is not known. Passage and room, solved apart and exchanging pressure and profile, did not come to one flow in five rounds (ADR 1590, addendum 3, on the branch of F-1451): the rise went to and fro between 15 and 22 Pa. If both lie in one mesh there is no exchange. Which static rise does the steady flow then have, does it hang on the start, and does the room's size matter? The same mesh is meant to serve FAN-01 (F-1453).
+The static rise of the small 120 mm fan that stands free is not known. Passage and room, solved apart and exchanging pressure and profile, did not come to one flow in five rounds: see addendum 3 of ADR 1590, on the branch of F-1451: the rise went to and fro between 15 and 22 Pa. If both lie in one mesh there is no exchange. Which static rise does the steady flow then have, does it hang on the start, and does the room's size matter? The same mesh is meant to serve FAN-01 (F-1453).
 
 ## Which interface
 
