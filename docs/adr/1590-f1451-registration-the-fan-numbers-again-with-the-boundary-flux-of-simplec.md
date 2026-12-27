@@ -242,3 +242,11 @@ Fan and room exchange profile and pressure in every step of the passage. No case
 - The passage on mesh B took about 1.4 job hours per 65 ms of air at a step of 0.1 ms ([ADR 1554](1554-f1431-registration-the-small-fan-in-time.md)); on mesh C (43 000 cells, by the ratio of the cells) about 7 hours per second of air. The room at 0.5 ms takes 0.7 hours per second.
 - So **about 8 job hours per second of air and start**. The room alone took 10 s to come down and stood still for the 12 s after that. A first look of 3 s from both starts costs **about 50 hours** and shows whether the flow at the hub changes over in time, not a mean. 10 s from both starts cost **about 160 hours**, and a mean needs more.
 - Cheaper and to be asked first: the steady exchange with a relaxation of 1/10 in place of 1/3, from both starts, 20 exchanges each, **about 22 job hours** at the pace of this run. If a common flow exists and only the relaxation misses it, that can find it; it cannot say whether the air stays there.
+
+## Amendment 3 (2026-12-27, decision of the lead after addendum 3, before the runs concerned)
+
+- **The run in time is not made**: too expensive for now (about 50 job hours for a first look, 160 for 10 s, as above). **The exchange with a relaxation of 1/10 is not made**: a flow held by strong damping would not show that the air stays there.
+- **Row 6, `plate`, is not run.** The same exchange has just failed to settle for the free-standing fan. The static rise in the plate with the free jet stays not known: 18.72 Pa is wrong (ADR 1579), and 21.37 Pa holds only against the pressure of the old room. T7 stays not known.
+- Row 7, `Y40`, runs after row 5. Row 8 is unchanged.
+- Passage and room in one mesh is an item of its own, F-1483 (ADR 1611).
+- So A1 can no longer be met in full, and this item ends as partial at most.

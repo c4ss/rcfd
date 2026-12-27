@@ -44,6 +44,7 @@ less than 0.33 Pa counts as none.
 | short duct, 122 000 cells | 15.88 Pa | 16.10 Pa | stands |
 | outlet 80 mm behind the frame | 18.16 Pa | 17.90 Pa | stands, and so does "the place of the outlet moves the result" |
 | jet along a large plate | 15.3 Pa | 14.4 Pa against almost the same pressure; then the steady room lost this jet | **not known**, and so is "3.5 Pa lower than the free jet" |
+| fan in a plate, free jet | 18.7 Pa, wrong | the exchange with the room was not repeated, because the same method did not settle for the free fan | **not known** |
 | fan that stands free, fan and room in exchange | 21 Pa, taken back | no common flow after five exchanges | **not known** |
 
 "Stands" speaks of this one error only. The mesh moves these numbers by more, as shown below.
@@ -152,7 +153,8 @@ Fan and room were then let to exchange pressure and jet, both with the key, from
 ([ADR 1590](adr/1590-f1451-registration-the-fan-numbers-again-with-the-boundary-flux-of-simplec.md), addendum 3). **They did not come to one flow.** The row with 33 percent did not
 last: after the first exchange both starts moved between 15 and 22 Pa, with 0 to 20 percent flowing back, and the rise changed by up to 7 Pa from one
 exchange to the next. The computing time ended after five. Whether they would settle, or swing without end, is not decided. The 15 to 22 Pa
-are what was passed through, not an error band; and an exchange is not a time step, so this does not show that the air swings.
+are the range that was visited, not an error band: the true value can lie outside. No measurement of this fan exists to compare with. And an
+exchange is not a time step, so this does not show that the air swings.
 
 **What you can take from it:** the static rise of this fan into a free room depends on the pressure close to the hub, not only on the mean
 pressure behind the fan. The mean differed by less than 1 Pa between the two rows. A small change of the hub or of what stands behind it
