@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_run_root.py
+diff --git a/scripts/run_root.py b/scripts/run_root.py
+index 01aa56228..7d6ff2eb6 100644
+--- a/scripts/run_root.py
++++ b/scripts/run_root.py
+@@ -312,7 +312,7 @@ def is_active(root):
+         with open(os.path.join(root, OWNER), encoding="utf-8") as fh:
+             owner = json.load(fh)
+         now = process_start(int(owner["pid"]))
+-        return now == "?" or now is not None and now == owner["start"] or bool(users(root))
++        return now == "?" or now is not None or bool(users(root))
+     except FileNotFoundError:
+         return os.path.isdir(root) and time.time() - os.stat(root).st_mtime < NO_OWNER_S
+     except (OSError, ValueError, KeyError, TypeError):
