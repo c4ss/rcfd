@@ -1881,6 +1881,13 @@ pub fn case_schema() -> Schema {
             ),
         )
         .field(
+            "wall_omega_production",
+            Schema::enumeration("limited", &["limited", "bounded"])
+                .doc("Production of omega in the wall cells of k_omega_sst with wall_omega automatic and y+ up to 5 (F-1488, ADR 1616): limited (default, every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell, and omega can run away when k vanishes there; bounded keeps it at or below gamma S^2, S being the gradient of that law, as the published production does by itself; on finer meshes with bdf2 omega can still run away from cells off the wall")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "sst_variant",
             Schema::enumeration("sst", &["sst", "bsl"]).doc(
                 "k_omega_sst variant: sst (Menter 2003) or bsl (baseline, no shear-stress limiter; Menter 1994)",

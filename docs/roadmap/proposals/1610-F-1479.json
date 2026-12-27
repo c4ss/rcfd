@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1610",
+  "item": "F-1479",
+  "base": "10a0076ccccc8eee8ee048f8e533c632a7e19c27",
+  "status": "done",
+  "note": "ADR 1610, 2026-12-27, done on condition that the checks of pull request 1463 pass with the approved edit of design_journal_f274.rs: eight design tools and the page of export_view say what became of the run behind each value, with the engine function of ADR 1595; all registered checks are met and both planted faults are caught.",
+  "follow_ups": []
+}

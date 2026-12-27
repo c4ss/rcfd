@@ -7,10 +7,14 @@
 //! and the command and reason of [`RunService::by`] (ADR 0188 J3, J5); the run of a design evaluation names its study,
 //! variant and condition in its line (ADR 0794). `start_run` can make its case first (`new_case`,
 //! ADR 0186 G5) and apply the start plan of [`crate::plan`] (ADR 0173 D7). It keeps and validates the case revision it
-//! starts and refuses one with an error-level diagnostic ([`crate::revisions`], ADR 1250).
+//! starts and refuses one with an error-level diagnostic ([`crate::revisions`], ADR 1250). In a project with a budget it
+//! starts what the budget holds and asks the person for the rest ([`crate::admit`], F-1458, ADR 1596).
 
+use crate::admit::{add_cost, budget_json, Admission};
 use crate::create::invalid;
+use crate::estimate::Planned;
 use crate::journal::{append, put_list, reason_arg, Actor, Origin};
+use crate::person;
 use crate::plan::{Plan, PLAN_FOR_PROJECT_CASES};
 use crate::queries::state_name;
 use crate::{
@@ -35,6 +39,8 @@ pub struct RunService {
     actor: Option<Actor>,
     who: Option<String>,
     reason: Option<String>,
+    /// The upper end of the run's estimated time, s, for its journal line (F-1458, ADR 1596 D4).
+    estimate_s: Option<f64>,
 }
 
 impl RunService {
@@ -45,6 +51,7 @@ impl RunService {
             actor: None,
             who: None,
             reason: None,
+            estimate_s: None,
         }
     }
 
@@ -55,6 +62,7 @@ impl RunService {
             actor: None,
             who: None,
             reason: None,
+            estimate_s: None,
         }
     }
 
@@ -75,6 +83,17 @@ impl RunService {
             reason,
             ..self.clone()
         }
+    }
+
+    /// This service for one run whose journal line holds the upper end of its estimated time (F-1458).
+    pub(crate) fn estimated(mut self, upper_s: Option<f64>) -> RunService {
+        self.estimate_s = upper_s;
+        self
+    }
+
+    /// The solver the runs use.
+    pub fn solver(&self) -> PathBuf {
+        self.client.solver()
     }
 
     fn journal(&self, kind: &str, method: &str, fields: Map<String, Value>) {
@@ -228,6 +247,9 @@ impl RunService {
         if let Some(s) = site {
             m.insert("site".into(), json!(s));
         }
+        if let Some(e) = self.estimate_s {
+            m.insert("estimate_s".into(), json!(e));
+        }
         self.journal("run_submitted", "submit", m);
     }
 
@@ -303,6 +325,20 @@ impl RunService {
         let id = self.client.submit_with(case, settings, launch, tags)?;
         self.submitted(&id, case, settings, launch, tags, None, None);
         Ok(id)
+    }
+}
+
+/// The scheduling settings of a `start_run` call, with the run's `--set` entries.
+fn run_settings(args: &Value, set: Vec<String>) -> RunSettings {
+    RunSettings {
+        priority: args
+            .get("priority")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .clamp(i32::MIN as i64, i32::MAX as i64) as i32,
+        threads: u64_arg(args, "threads").unwrap_or(1) as usize,
+        mem_mb: u64_arg(args, "mem_mb"),
+        set,
     }
 }
 
@@ -397,6 +433,18 @@ impl Workspace {
         };
         // F-1034 (ADR 1250): the case file's check, for the reply when `validation` is true
         let validation;
+        // F-1458 (ADR 1596): what lets this run through in a project with a budget
+        let mut admitted: Option<Admission> = None;
+        // the run-time entries first, then the store plan's, the run's own after them (the Studio's order: the last entry
+        // of a key applies)
+        let all_set = |timing: &Timing, plan: Option<&Plan>, set: &[String]| -> Vec<String> {
+            timing
+                .iter()
+                .flat_map(|t| t.0.clone())
+                .chain(plan.iter().flat_map(|p| p.entries()))
+                .chain(set.iter().cloned())
+                .collect()
+        };
         // the run-time entries of `case` (`raw`: its text's document, when there is one) with the call's own entries
         // applied, and the plan's JSON
         let timed = |case: &Case, raw: Option<&Value>, set: &[String], name: &str| -> Result<Timing, RpcError> {
@@ -438,6 +486,29 @@ impl Workspace {
                         .checkable(&nc)
                         .map(|path| self.check_revision(&path, nc.bytes.clone()))
                         .transpose()?;
+                    if self.asks() && !checked.as_ref().is_some_and(|c| c.refuses()) {
+                        admitted = Some(
+                            self.admit(
+                                &Planned {
+                                    rel: nc.rel.clone(),
+                                    bytes: &nc.bytes,
+                                    dir: self
+                                        .project
+                                        .root()
+                                        .join(&nc.rel)
+                                        .parent()
+                                        .unwrap_or(self.project.root())
+                                        .into(),
+                                    companions: &nc.companions,
+                                    settings: &run_settings(args, all_set(&timing, plan.as_ref(), &set)),
+                                    launch: &launch,
+                                    site: site.as_deref(),
+                                    disk: plan.as_ref().and_then(Plan::estimated_bytes),
+                                },
+                                reason.clone(),
+                            )?,
+                        );
+                    }
                     let created = self.write_case(&nc, "start_run", reason.clone())?;
                     let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
                     validation = Some(match checked {
@@ -499,40 +570,53 @@ impl Workspace {
                 (path, set, plan, None, timing, dry)
             }
         };
-        // the run-time entries first, then the store plan's, the run's own after them (the Studio's order: the last entry
-        // of a key applies)
-        let set: Vec<String> = timing
-            .iter()
-            .flat_map(|t| t.0.clone())
-            .chain(plan.iter().flat_map(Plan::entries))
-            .chain(set)
-            .collect();
+        let set = all_set(&timing, plan.as_ref(), &set);
         if let Some((case, rel)) = dry {
             let timing = timing.map(|t| t.1);
-            return Ok(self.dry_start(&case, &rel, &set, plan.as_ref(), timing, u64_arg(args, "mem_mb")));
+            let mut out = self.dry_start(&case, &rel, &set, plan.as_ref(), timing, u64_arg(args, "mem_mb"));
+            // ADR 1596 D9: in a project with a budget also what it would cost
+            if let (Some(b), true) = (person::budget(self.project.root()), path.is_file()) {
+                let bytes = rcfd_project::atomic::read(&path).map_err(crate::project_error)?;
+                let e = self.estimate_of(&Planned {
+                    rel,
+                    bytes: &bytes,
+                    dir: path.parent().unwrap_or(self.project.root()).into(),
+                    companions: &[],
+                    settings: &run_settings(args, set),
+                    launch: &launch,
+                    site: site.as_deref(),
+                    disk: plan.as_ref().and_then(Plan::estimated_bytes),
+                });
+                out["estimate"] = e.to_json();
+                out["budget"] = budget_json(self.project.root(), b);
+            }
+            return Ok(out);
         }
-        let settings = RunSettings {
-            priority: args
-                .get("priority")
-                .and_then(Value::as_i64)
-                .unwrap_or(0)
-                .clamp(i32::MIN as i64, i32::MAX as i64) as i32,
-            threads: u64_arg(args, "threads").unwrap_or(1) as usize,
-            mem_mb: u64_arg(args, "mem_mb"),
-            set,
-        };
-        let id = match &site {
-            Some(s) => self
-                .runs
-                .by("start_run", reason)
+        let settings = run_settings(args, set);
+        if self.asks() && admitted.is_none() {
+            let bytes = rcfd_project::atomic::read(&path).map_err(crate::project_error)?;
+            admitted = Some(self.admit(
+                &Planned {
+                    rel: self.rel(&path),
+                    bytes: &bytes,
+                    dir: path.parent().unwrap_or(self.project.root()).into(),
+                    companions: &[],
+                    settings: &settings,
+                    launch: &launch,
+                    site: site.as_deref(),
+                    disk: plan.as_ref().and_then(Plan::estimated_bytes),
+                },
+                reason.clone(),
+            )?);
+        }
+        let (id, cost) = self.submit_admitted(admitted, Some(&path), reason, |runs| match &site {
+            Some(s) => runs
                 .submit_launch_on_site(&path, &settings, &launch, s)
-                .map_err(|e| err(BAD_STATE, format!("site: {e}")))?,
-            None => self
-                .runs
-                .by("start_run", reason)
+                .map_err(|e| err(BAD_STATE, format!("site: {e}"))),
+            None => runs
                 .submit_launch(&path, &settings, &launch)
-                .map_err(|e| err(INTERNAL, e))?,
-        };
+                .map_err(|e| err(INTERNAL, e)),
+        })?;
         if let Err(e) = self.runs.ensure_runner() {
             return Err(RpcError {
                 code: INTERNAL,
@@ -557,6 +641,7 @@ impl Workspace {
         if let Some(v) = validation.filter(|_| show_validation) {
             out["validation"] = v;
         }
+        add_cost(&mut out, cost);
         Ok(out)
     }
 
@@ -609,21 +694,28 @@ impl Workspace {
         let dir = path.parent().unwrap_or(self.project.root());
         rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir)
             .map_err(|d| invalid(&format!("{rel}: not a valid solid case file"), d))?;
-        let settings = RunSettings {
-            priority: args
-                .get("priority")
-                .and_then(Value::as_i64)
-                .unwrap_or(0)
-                .clamp(i32::MIN as i64, i32::MAX as i64) as i32,
-            threads: u64_arg(args, "threads").unwrap_or(1) as usize,
-            mem_mb: u64_arg(args, "mem_mb"),
-            set: Vec::new(),
+        let settings = run_settings(args, Vec::new());
+        let launch = LaunchSettings::default();
+        let admitted = match self.asks() {
+            true => Some(self.admit(
+                &Planned {
+                    rel: rel.clone(),
+                    bytes: &bytes,
+                    dir: dir.into(),
+                    companions: &[],
+                    settings: &settings,
+                    launch: &launch,
+                    site: None,
+                    disk: None,
+                },
+                reason.clone(),
+            )?),
+            false => None,
         };
-        let id = self
-            .runs
-            .by("start_run", reason.clone())
-            .submit_launch(&path, &settings, &LaunchSettings::default())
-            .map_err(|e| err(INTERNAL, e))?;
+        let (id, cost) = self.submit_admitted(admitted, Some(&path), reason.clone(), |runs| {
+            runs.submit_launch(&path, &settings, &launch)
+                .map_err(|e| err(INTERNAL, e))
+        })?;
         if let Err(e) = self.runs.ensure_runner() {
             return Err(RpcError {
                 code: INTERNAL,
@@ -636,6 +728,7 @@ impl Workspace {
         if show_validation {
             out["validation"] = validation;
         }
+        add_cost(&mut out, cost);
         Ok(Some(out))
     }
 
@@ -738,8 +831,8 @@ impl Workspace {
         let (src, dir) = self.run_arg(args, "from_run")?;
         let rec: rcfd_project::RunRecord =
             rcfd_project::atomic::read_json(&dir.join("run.json")).map_err(crate::project_error)?;
-        RunSettings::of(&rec)
-            .and_then(|_| LaunchSettings::of(&rec))
+        let (mut settings, launch) = RunSettings::of(&rec)
+            .and_then(|s| Ok((s, LaunchSettings::of(&rec)?)))
             .map_err(|e| err(VALIDATION, format!("run {src}: {e}")))?;
         let over = rcfd_runner::client::RerunOptions {
             priority: args
@@ -749,11 +842,39 @@ impl Workspace {
             threads: u64_arg(args, "threads").map(|t| t as usize),
             mem_mb: u64_arg(args, "mem_mb"),
         };
-        let id = self
-            .runs
-            .by("start_run", reason)
-            .rerun_at(&src, &over, site)
-            .map_err(|e| err(if site.is_some() { BAD_STATE } else { INTERNAL }, e))?;
+        let admitted = if self.asks() {
+            settings.priority = over.priority.unwrap_or(settings.priority);
+            settings.threads = over.threads.unwrap_or(settings.threads);
+            settings.mem_mb = over.mem_mb.or(settings.mem_mb);
+            let root = self.project.root();
+            let case_dir = match &rec.case_dir {
+                Some(d) => PathBuf::from(d),
+                None => root
+                    .join(&rec.case)
+                    .parent()
+                    .map_or_else(|| root.into(), Path::to_path_buf),
+            };
+            let bytes = rcfd_project::atomic::read(&dir.join("case.snapshot")).map_err(crate::project_error)?;
+            Some(self.admit(
+                &Planned {
+                    rel: rec.case.clone(),
+                    bytes: &bytes,
+                    dir: case_dir,
+                    companions: &[],
+                    settings: &settings,
+                    launch: &launch,
+                    site,
+                    disk: None,
+                },
+                reason.clone(),
+            )?)
+        } else {
+            None
+        };
+        let (id, cost) = self.submit_admitted(admitted, None, reason, |runs| {
+            runs.rerun_at(&src, &over, site)
+                .map_err(|e| err(if site.is_some() { BAD_STATE } else { INTERNAL }, e))
+        })?;
         if let Err(e) = self.runs.ensure_runner() {
             return Err(RpcError {
                 code: INTERNAL,
@@ -766,6 +887,7 @@ impl Workspace {
         if let Some(s) = site {
             out["site"] = json!(s);
         }
+        add_cost(&mut out, cost);
         Ok(out)
     }
 

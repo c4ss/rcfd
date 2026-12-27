@@ -22,6 +22,7 @@
 //! one `design_created` line.
 
 use crate::build::variant::ProjectMeshes;
+use crate::evaluation_runs::{Links, READ};
 use crate::journal::{append, put_list, Origin};
 use crate::runs::RunService;
 use crate::{err, Workspace, INTERNAL};
@@ -59,6 +60,8 @@ pub const JOURNALED: [&str; 6] = [
     "design.create_study",
     "design.create_variant",
 ];
+/// The design methods that only read, and whose answers carry values of runs (ADR 1610 D3).
+pub const OF_RUNS: [&str; 5] = READ;
 /// Most runs a result lists in `runs` (`runs_total` counts them all).
 pub const MAX_LISTED_RUNS: usize = 50;
 /// Period of reading a run's status while waiting for it.
@@ -952,7 +955,7 @@ impl PointEvaluator for RunnerMapEvaluator<'_> {
 
 /// `path` relative to the project `root`, both canonical (`None` when outside it); a path that does not exist yet is taken
 /// from its nearest existing folder.
-fn in_project(root: &Path, path: &Path) -> Option<String> {
+pub(crate) fn in_project(root: &Path, path: &Path) -> Option<String> {
     let root = rcfd_project::paths::canonicalize(root).ok()?;
     let mut rest = Vec::new();
     let mut at = path;
@@ -1161,16 +1164,50 @@ fn variant_of(names: &[String], params: &Value) -> String {
 struct Journaled<'s> {
     inner: Box<dyn Evaluator + 's>,
     recorder: &'s Recorder,
+    /// Links what it evaluates to the runs in `made` (ADR 1610 D1).
+    links: Links,
+    made: &'s Mutex<Vec<Made>>,
 }
 
 impl Evaluator for Journaled<'_> {
     fn evaluate(&self, def: &StudyDef, x: &[f64]) -> Vec<CondResult> {
         self.recorder.flush(false);
-        self.inner.evaluate(def, x)
+        let out = self.inner.evaluate(def, x);
+        let variant = variant_name(def, x);
+        for r in &out {
+            let run = last_run(self.made, |m| {
+                m.variant.as_ref() == Some(&variant) && m.condition.as_ref() == Some(&r.label)
+            });
+            self.links.evaluation(def, x, r, run);
+        }
+        out
     }
 
     fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
         self.inner.mesh_of(def, x)
+    }
+}
+
+/// The last run in `made` that `of` holds for: after a cold second try, the one whose result was taken.
+fn last_run(made: &Mutex<Vec<Made>>, of: impl Fn(&Made) -> bool) -> Option<String> {
+    let made = made.lock().unwrap_or_else(|e| e.into_inner());
+    made.iter().rev().find(|m| of(m)).map(|m| m.run.clone())
+}
+
+/// A map's evaluator that links each point to its run (ADR 1610 D1).
+struct LinkedPoints<'s> {
+    inner: RunnerMapEvaluator<'s>,
+    links: Links,
+}
+
+impl PointEvaluator for LinkedPoints<'_> {
+    type State = String;
+
+    fn run(&self, point: &MapPoint, warm: Option<&String>) -> PointResult<String> {
+        let out = self.inner.run(point, warm);
+        let run = last_run(self.inner.q.made, |m| m.point == Some(point.index));
+        self.links.point(point, &out, run);
+        out
     }
 }
 
@@ -1338,6 +1375,7 @@ fn run_object(m: &Made) -> Value {
 
 impl EvaluatorSource for RunnerSource<'_> {
     fn evaluator<'s>(&'s self, study: &StudyRun<'_>) -> Result<Option<Box<dyn Evaluator + 's>>, RpcError> {
+        let links = Links::new(self.ws.root(), self.in_project(study.dir), study.signature);
         let folder = match self.runner_folder(study) {
             Ok(f) => f,
             Err(note) => {
@@ -1350,6 +1388,8 @@ impl EvaluatorSource for RunnerSource<'_> {
                             .with_rules(study.rules.clone()),
                     ),
                     recorder: &self.recorder,
+                    links,
+                    made: &self.made,
                 })));
             }
         };
@@ -1372,6 +1412,8 @@ impl EvaluatorSource for RunnerSource<'_> {
                 max_steps,
             }),
             recorder: &self.recorder,
+            links,
+            made: &self.made,
         })))
     }
 
@@ -1381,20 +1423,23 @@ impl EvaluatorSource for RunnerSource<'_> {
     ) -> Result<Option<Box<dyn PointEvaluator<State = String> + 's>>, RpcError> {
         // asked after the stored table was looked for, so only for a map that runs
         self.recorder.map(map.out_dir);
+        let links = Links::new(self.ws.root(), self.in_project(map.out_dir), "");
+        links.map_begins();
         if let Err(note) = self.map_rule(map.base_path, map.out_dir) {
             self.choose(Err(note));
             return Ok(None);
         }
         self.ensure_runner()?;
         self.choose(Ok(()));
-        Ok(Some(Box::new(RunnerMapEvaluator {
+        let inner = RunnerMapEvaluator {
             q: self.queue(map.base_path, None, &map.rules),
             recorder: &self.recorder,
             prefix: map.prefix.to_vec(),
             base: map.base.clone(),
             max_steps: map.max_steps.map(|m| m as u64),
             max_cells: self.max_cells,
-        })))
+        };
+        Ok(Some(Box::new(LinkedPoints { inner, links })))
     }
 
     fn map_max_cells(&self, base_path: &Path, out_dir: &Path, max_cells: usize) -> usize {
@@ -1419,7 +1464,7 @@ impl Workspace {
     /// process as before; the result has the method's keys plus `evaluator` and, for the runner, `runs` and `runs_total`
     /// (and for a study `runs_adopted`, ADR 0201 S4), or `evaluator_note` (ADR 0189 S7, ADR 0200 S10). Any other design
     /// method is the service's. Each evaluation the call stored has its journal line when it returns, also with an error, and
-    /// so has a study or variant it made (ADR 0794).
+    /// so has a study or variant it made (ADR 0794). An answer with values of runs says what became of them (ADR 1610).
     pub fn design_call(&self, svc: &Arc<Service>, method: &str, args: &Value) -> Result<Value, RpcError> {
         let dir = args.get("dir").and_then(Value::as_str);
         let stores = matches!(method, "design.run_study" | "design.evaluate" | "design.record");
@@ -1449,6 +1494,7 @@ impl Workspace {
             }
             _ => {}
         }
+        self.say_runs(svc, method, args, &mut out);
         Ok(out)
     }
 }
