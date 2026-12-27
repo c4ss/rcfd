@@ -1136,6 +1136,12 @@ pub enum ReportKind {
     VectorFlux,
     /// Largest swirl about the axis `direction` through `origin` over a cell zone (F-1203, ADR 1155).
     SwirlMax,
+    /// Discharge coefficient of the mass flow through a patch (F-1499, ADR 1624).
+    DischargeCoefficient,
+    /// Flow coefficient of the mass flow through a patch (F-1499, ADR 1624).
+    FlowCoefficient,
+    /// Tumble or swirl ratio: the rotation of the cells about an axis over a reference speed (F-1499, ADR 1624).
+    RotationRatio,
 }
 
 /// A report definition read from the settings tree.
@@ -1175,6 +1181,8 @@ pub struct ReportDef {
     pub scalar: String,
     /// Cell zone of a `swirl_max` report, empty = every cell (F-1203, ADR 1155).
     pub zone: String,
+    /// Reference values of the port-flow kinds (F-1499, ADR 1624).
+    pub port_flow: crate::port_flow::PortFlow,
 }
 
 impl ReportDef {
@@ -1208,6 +1216,9 @@ impl ReportDef {
                     "area_max" => ReportKind::AreaMax,
                     "vector_flux" => ReportKind::VectorFlux,
                     "swirl_max" => ReportKind::SwirlMax,
+                    "discharge_coefficient" => ReportKind::DischargeCoefficient,
+                    "flow_coefficient" => ReportKind::FlowCoefficient,
+                    "tumble_ratio" | "swirl_ratio" => ReportKind::RotationRatio,
                     _ => ReportKind::VolumeAverage,
                 };
                 ReportDef {
@@ -1227,6 +1238,7 @@ impl ReportDef {
                     statistic: get_s(case, &p("statistic")),
                     scalar: get_s(case, &p("scalar")),
                     zone: get_s(case, &p("swirl.zone")),
+                    port_flow: crate::port_flow::PortFlow::from_case(case, &n),
                     name: n,
                 }
             })
@@ -2114,6 +2126,8 @@ impl Simulation {
                     | ReportKind::AreaMin
                     | ReportKind::AreaMax
                     | ReportKind::VectorFlux
+                    | ReportKind::DischargeCoefficient
+                    | ReportKind::FlowCoefficient
             );
             if needs_patch && geom.mesh.patch(&r.patch).is_none() {
                 errs.push(Diagnostic {
@@ -2130,6 +2144,7 @@ impl Simulation {
                 });
             }
         }
+        errs.extend(crate::port_flow::check_mesh(case, &geom.mesh, cht.as_ref()));
         if !errs.is_empty() {
             return Err(errs);
         }
@@ -6106,6 +6121,26 @@ impl Simulation {
         })
     }
 
+    /// The port-flow kinds (F-1499, ADR 1624 D3).
+    fn eval_port_flow(&self, r: &ReportDef) -> Result<f64> {
+        let g = &self.geom;
+        if r.kind != ReportKind::RotationRatio {
+            let out = match &self.engine {
+                Engine::Compressible(_) => ig::mass_flux(g, &r.patch, self.flux(), 1.0)?,
+                Engine::VarDensity(v) => v.solver.mass_flow(&r.patch)?,
+                _ => ig::mass_flux(g, &r.patch, self.flux(), self.rho)?,
+            };
+            return r
+                .port_flow
+                .coefficient(&r.patch, out, r.kind == ReportKind::FlowCoefficient);
+        }
+        let rho = match &self.engine {
+            Engine::Compressible(_) | Engine::VarDensity(_) => self.field("rho")?,
+            _ => vec![self.rho; g.n_cells()],
+        };
+        r.port_flow.rotation(&g.mesh, &rho, &self.velocity().values)
+    }
+
     /// Evaluate one report definition on the current solution.
     pub fn eval_report(&self, r: &ReportDef) -> Result<f64> {
         let g = &self.geom;
@@ -6318,6 +6353,9 @@ impl Simulation {
                     r.origin,
                     r.direction,
                 )
+            }
+            ReportKind::DischargeCoefficient | ReportKind::FlowCoefficient | ReportKind::RotationRatio => {
+                self.eval_port_flow(r)?
             }
             ReportKind::Minimum => self.field(&r.field)?.into_iter().fold(f64::INFINITY, f64::min),
             ReportKind::Maximum => self.field(&r.field)?.into_iter().fold(f64::NEG_INFINITY, f64::max),

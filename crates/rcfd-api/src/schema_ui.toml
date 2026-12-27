@@ -886,6 +886,12 @@ advanced = "Moment reports only."
 label = "Boundary"
 help = "The boundary the report measures, for forces, flow rates and heat flows."
 
+[keys."reports.*.port_flow"]
+label = "Port flow"
+help = "Reference values of the flow and discharge coefficients and of the tumble and swirl ratios of a port."
+advanced = "Port-flow reports only."
+see = "case-schema.md#port-flow-reports-reportsnport_flow-f-1499-adr-1624"
+
 [keys."reports.*.scalar"]
 advanced = "Scalar reports only."
 

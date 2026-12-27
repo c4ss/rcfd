@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test port_flow_reports_f1499 r1_r4_k2_constant_density
+diff --git a/crates/rcfd-api/src/port_flow.rs b/crates/rcfd-api/src/port_flow.rs
+index c20b0f1ac..a185636eb 100644
+--- a/crates/rcfd-api/src/port_flow.rs
++++ b/crates/rcfd-api/src/port_flow.rs
+@@ -463,7 +463,7 @@ impl PortFlow {
+                 self.gamma,
+             );
+         }
+-        let q = mdot / self.density;
++        let q = mdot;
+         let c = lib::flow_coefficients_incompressible(q, self.area, self.area, self.p_up - self.p_down, self.density)?;
+         Ok(if flow_coefficient { c.cf } else { c.cd })
+     }

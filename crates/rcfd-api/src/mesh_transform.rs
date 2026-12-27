@@ -250,6 +250,10 @@ pub fn world_coordinate_warnings(case: &Case) -> Vec<RuleDiagnostic> {
                 out.entry(format!("reports.{n}.origin"))
                     .or_insert_with(|| "the moment origin and axis".into());
             }
+            "tumble_ratio" | "swirl_ratio" => {
+                out.entry(format!("reports.{n}.port_flow.axis"))
+                    .or_insert_with(|| "the axis and the centre of the ratio".into());
+            }
             _ => {}
         }
     }

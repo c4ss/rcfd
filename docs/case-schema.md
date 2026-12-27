@@ -525,6 +525,65 @@ Surfaces (plane, sphere, cylinder, cone and general quadric cuts, iso-clip, offs
 rakes, point clouds and case difference fields are library objects (`rcfd_post::surfaces`, `rcfd_post::compare`) without
 case-tree keys.
 
+### Port-flow reports (`[reports.<n>.port_flow]`, F-1499, ADR 1624)
+
+Four report types measure the flow through a port, such as the intake port and valve of an engine on a steady flow bench. They
+read patches and cell zones by name, so they work on a mesh of any source, an imported one included. None has a unit.
+
+| `type` | Value |
+|---|---|
+| `discharge_coefficient`, `form = "compressible"` | `mdot sqrt(R T0) / (A p0) (p0/p1)^(1/gamma) {2 gamma/(gamma-1) [1 - (p1/p0)^((gamma-1)/gamma)]}^(-1/2)` (Thobois et al. 2005, Eq. 1) |
+| `discharge_coefficient`, `form = "incompressible"` | `Q / (A V0)` with `V0 = sqrt(2 (p0 - p1) / density)`, `A` the orifice area between valve and seat (Theodorakakos 2024, Eq. 1) |
+| `flow_coefficient` | `Q / (A V0)` with `A` the inner seat area (the same source) |
+| `tumble_ratio`, `swirl_ratio` | angular momentum of the cells about the axis, over their moment of inertia, over `reference_speed` (Danciu et al. 2025, Eq. 1 and 2). Swirl is meant about the cylinder axis, tumble about an axis normal to it; the formula is the same |
+
+`mdot` is the mass flow through `patch`, as `mass_flow` reports it, and `Q = mdot / density`. The reference values are keys of the
+table `[reports.<n>.port_flow]`. **None of them is guessed**: a key that the type needs and that is not set is an error before the
+run, and so is one that the type does not use.
+
+| Key | For | Meaning |
+|---|---|---|
+| `form` | discharge | `compressible` or `incompressible`. `compressible` needs a run whose density varies, and a pressure ratio above the critical one |
+| `reference_area` | discharge, flow | m^2; for the compressible form the area on the inner seat diameter. For a sector or a half model the area of that part |
+| `flow` | discharge, flow | `out` (default) or `in`: which way the flow goes through the patch |
+| `upstream_pressure`, `downstream_pressure` | discharge, flow | Pa, **absolute**; the upstream one is the stagnation pressure in the compressible form. Also absolute in a constant-density run, whose boundary pressures are kinematic: only the difference counts there |
+| `upstream_temperature`, `gas_constant`, `gamma` | discharge, compressible | stagnation temperature [K], J/(kg K), ratio of the specific heats |
+| `density` | flow; discharge, incompressible | kg/m^3; in a constant-density run it must be `physics.rho` |
+| `axis`, `centre` | tumble, swirl | the axis [x, y, z] and a point on it [m] |
+| `reference_speed` | tumble, swirl | speed of the crankshaft [rad/s]; its sign counts |
+| `zone` | tumble, swirl | cell zone that is summed, such as the cylinder; empty = every cell |
+
+```toml
+[physics]
+rho = 1.2
+
+[reports.cd]
+type = "discharge_coefficient"
+patch = "outlet"
+
+[reports.cd.port_flow]
+form = "incompressible"
+reference_area = 3.1e-4         # between valve and seat, measured on the geometry
+upstream_pressure = 101325.0
+downstream_pressure = 98825.0
+density = 1.2
+
+[reports.tumble]
+type = "tumble_ratio"
+
+[reports.tumble.port_flow]
+axis = [0.0, 1.0, 0.0]
+centre = [0.0, 0.0, -0.045]
+reference_speed = 157.08        # 1500 rev/min
+zone = "cylinder"
+```
+
+Refused before the run: a missing or unused key, an axis of length zero, a patch that carries no flow (a wall, a symmetry plane, a
+side of a periodic pair), a patch or zone that the mesh lacks, a zone with cells of a solid, a multiphase run, and on a rotationally
+periodic sector an axis other than that of the sector. While the run goes, a flow against `flow` makes the report an error that says
+so; the run and its other reports go on. The report does not check that the pressures you name are those of the run: compare them
+with an `area_average` of `p` on the patches. The numbers are those of the formulas; no agreement with a measured port is shown yet.
+
 ## Mesh generators and boundary-layer inflation
 
 ### Mesh generator parameters

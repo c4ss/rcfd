@@ -589,6 +589,7 @@ impl Case {
         out.extend(crate::mesh_interfaces::check(self));
         out.extend(crate::mesh_exclude::check(self));
         out.extend(crate::motions::check(self));
+        out.extend(crate::port_flow::check(self));
         out
     }
 }

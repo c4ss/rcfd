@@ -1523,10 +1523,14 @@ pub fn case_schema() -> Schema {
                     "area_min",
                     "area_max",
                     "vector_flux",
+                    "discharge_coefficient",
+                    "flow_coefficient",
+                    "tumble_ratio",
+                    "swirl_ratio",
                     "swirl_max",
                 ],
             )
-            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203)"),
+            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203; discharge_coefficient, flow_coefficient: of the mass flow through the patch, and tumble_ratio, swirl_ratio: of the cells of a zone, with the reference values of [reports.<n>.port_flow], F-1499)"),
         )
         .field(
             "scalar",
@@ -1609,7 +1613,9 @@ pub fn case_schema() -> Schema {
                     "zone",
                     Schema::string("").doc("Cell zone of the swirl_max report (such as rotor of [mesh.sliding]); empty = every cell"),
                 ),
-        );
+        )
+        // F-1499, ADR 1624 D2: optional too
+        .field("port_flow", crate::port_flow::schema());
 
     let convergence = Schema::object()
         .doc("A convergence or interrupt condition on a monitored quantity (report or residual)")

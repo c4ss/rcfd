@@ -100,6 +100,20 @@ pub fn flow_coefficients_incompressible(
 /// Errors: field lengths other than the cell count, non-finite input, a non-positive density, a zero axis, `omega_ref == 0`,
 /// a moment of inertia below `1e-20 sum m |x - centre|^2` (the charge on the axis).
 pub fn rotation_ratio(mesh: &Mesh, rho: &[f64], u: &[Vec3], centre: Vec3, axis: Vec3, omega_ref: f64) -> Result<f64> {
+    rotation_ratio_cells(mesh, rho, u, 0..mesh.n_cells(), centre, axis, omega_ref)
+}
+
+/// [`rotation_ratio`] summed over `cells` alone, such as the cells of a zone (F-1499, ADR 1624). `rho` and `u` have the values
+/// of every cell of the mesh. Errors: also a cell the mesh does not have.
+pub fn rotation_ratio_cells(
+    mesh: &Mesh,
+    rho: &[f64],
+    u: &[Vec3],
+    cells: impl IntoIterator<Item = usize>,
+    centre: Vec3,
+    axis: Vec3,
+    omega_ref: f64,
+) -> Result<f64> {
     const W: &str = "rotation_ratio";
     let (xc, vol) = (mesh.cell_centres(), mesh.cell_volumes());
     if rho.len() != xc.len() || u.len() != xc.len() {
@@ -122,7 +136,10 @@ pub fn rotation_ratio(mesh: &Mesh, rho: &[f64], u: &[Vec3], centre: Vec3, axis: 
     }
     let a = vec3::unit(axis);
     let (mut l, mut i, mut j) = (0.0, 0.0, 0.0);
-    for c in 0..xc.len() {
+    for c in cells {
+        if c >= xc.len() {
+            return Err(Error::Other(format!("{W}: the mesh has no cell {c}")));
+        }
         pos(W, "rho", rho[c])?;
         if !u[c].iter().all(|x| x.is_finite()) {
             return Err(Error::Other(format!("{W}: u of cell {c} is not finite")));
