@@ -169,3 +169,7 @@ At the 515 steps a second that the hosted Windows trial reached, they end by the
 | the same | MA | 0 | caught by B3 |
 
 So the runner came from test `p7` of `probes_f1422.rs`, not from this item's tests. The guard for that existing test waits for the maintainer and is not in part 1. T1 to T3 did not run again; amendment 5 changes nothing in them.
+
+## Addendum 5: the guard for the runner of `probes_f1422.rs` (2026-12-27)
+
+The maintainer approved the edit of `crates/rcfd-mcp/tests/probes_f1422.rs` on 2026-12-27 (point 34 of the list of that day): its test `p7` stops its runner at the end, also after a failed check. This is the guard that run 52068381860 used (addendum 4). Lines are added only, and part 1 now holds them.
