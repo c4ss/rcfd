@@ -263,3 +263,21 @@ Size: the reading list of the brief, 123091 bytes; the logs and other files read
 > F-1486 partial, ADR 1614: omega runs away with `upwind` on the coarse sliding ring because its production in a wall cell is the production of the law of the wall divided by the cell's own eddy viscosity; when k falls to its limit of 1e-12 the source is `0.5 omega^2` and omega grows five times per sweep. Replacing that one term by `gamma S^2` keeps omega in range in all four bases; no motion and no interface are needed for it. A quarter of the step or `low_re` avoids it on that mesh, a finer mesh does not. The message of the runaway, SV309 and two pages say so. The repair is proposed and not built.
 
 > New: the bounded production of omega in the wall cells of k-omega SST, opt-in (follow-up `sst-wall-omega-production-bounded`).
+
+## Addendum 2 (2026-12-27): the texts
+
+Run [52091664615](https://github.com/c4ss/rcfd/actions/runs/52091664615), Windows, eight test files on 47802b318: 44 tests, 0 failed.
+
+| Id | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| M1 | the sentence, omega, step 9, cell 50 | as stated | met |
+| M2 | no runaway with a quarter of the step or `low_re` | none | met |
+| M3 | nobody else gets the advice | as stated | met |
+| M4 | the sentence of SV309, four schemes | as stated | met |
+| M5 | the older test files and `docs_site`, unedited | 0 failed | met |
+
+The planted fault runs in the checks of the pull request and had no result when this was written.
+
+**Changed after that run, words only:** at the lead's request addendum 1 and the proposal say "may be" where the second way in and the part of the old levels of `bdf2` rest on arithmetic. No code, no test and no number changed.
+
+The repair goes on as F-1488. The decision stays **partial**.
