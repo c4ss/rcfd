@@ -137,3 +137,16 @@ Question 1: yes, exactly as written. The lead relayed it with its record (points
 ## Amendment 2 (2026-12-27, before any code): when a tool writes a making
 
 Existing tests list every file that `build_mesh` changes (`build_bladed_rotor_blade_f1083.rs` line 187 among them), and a record for a project that has never had a window helps nobody. So `import_mesh` and `build_mesh` write the record of D5 only in a project that has a folder `.rcfd/windows`; it is looked for at each stage, so a window opened during a build finds the record at the next stage. Until then that window says that it waits, which is what it knows. The command of A1 always writes, because a script calls it for this purpose. A refused build in a project with windows leaves a record "failed" with the refusal, and no other file.
+
+## Amendment 3 (2026-12-27, before its code, after the engine and the page were written and before any run): a read-only server writes nothing
+
+The code as written made the store of D1 in `list_windows`, also in a server started with `--read-only`, as the Studio's own is. No rule allows that, and the lead refused it. `preview_mesh` keeps its picture in the answer, not in the project.
+
+**R1.** A read-only server neither makes nor removes a folder of `.rcfd/scenes`. It draws what is there. If the picture of the mesh as it is now is missing, the window keeps a script's surface or shows no mesh, and says that this server only reads the project and which call makes the picture. A run on that mesh is followed as before.
+
+**R2.** So that the person's window does not wait, the writers make it. After each call of a tool that is not a read tool and was not refused, a server that may write makes the missing pictures of the meshes in open windows, and `rcfd project mesh-making --end done` does the same. Without a window of a mesh this reads the window files and nothing else. With one, and only when its mesh or case has changed, the answer comes after the picture. `list_windows` of a server that may write makes it too. A file put into `meshes/` by hand has its picture after the next such call.
+
+| Id | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| M17 | a mesh file put in place by hand, listed by a read-only server; then a write tool of the other server; the same with a changed file and with a build | no file made, changed or removed by the first; it says why; after the second the first shows the mesh | R1, R2 | as stated | exact | code verification |
+| M18 | a scene with `mesh` and `chart` | refused at `scene.mesh`, nothing written | ADR 1637 D1 | as stated | exact | code verification |
