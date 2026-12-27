@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-engine --target-dir target/mutation --test closed_cycle_f1525 a3_the_first_law_holds_at_every_step
+diff --git a/crates/rcfd-engine/src/cycle.rs b/crates/rcfd-engine/src/cycle.rs
+index 96f7a02ff..b8788447f 100644
+--- a/crates/rcfd-engine/src/cycle.rs
++++ b/crates/rcfd-engine/src/cycle.rs
+@@ -244,7 +244,7 @@ impl ClosedCycle {
+             let area = self.cylinder.wall_area(angle) / (y[0] + y[1]) / self.speed;
+             [(y[0], tu), (y[1], tb)].map(|(m, t)| w.coefficient(v, p, t) * area * m * (t - w.temperature))
+         });
+-        let gain = (hu + self.heat - hb) * dm - qb;
++        let gain = (hu + self.heat - hb) * dm;
+         let dp = (-p * dv - ku * qu + kb * gain + (rb * tb - ru * tu) * dm) / (volume - ku * vu - kb * vb);
+         [
+             -dm,
