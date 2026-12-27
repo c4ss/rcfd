@@ -524,69 +524,98 @@ fn x1_a_restart_goes_on_with_the_same_bits() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Gate branch only: the control of amendment 5.
+/// Gate branch only: the control of X1 (ADR 1612, amendments 7 and 8).
 #[test]
 #[ignore = "control"]
-fn control_simple() {
-    let e4 = backflow();
-    let still = frame(EDGE, KEY).replace(&format!("angular_velocity = {OMEGA:?}"), "angular_velocity = 0.0");
+fn control_x1() {
     let solid = Vortex { a: 0.5 * OMEGA, ..REST };
-    let sst = |t: String| {
-        t.replace("velocity = \"fixed\"", "velocity = \"fixed\"\nturbulence = \"wall\"")
-            .replace("[solver]", "[turbulence]\nmodel = \"k_omega_sst\"\n[solver]")
-    };
+    let still = frame(EDGE, KEY).replace(&format!("angular_velocity = {OMEGA:?}"), "angular_velocity = 0.0");
+    // name, height below which the case is written in the turning frame, sources
     let rows = [
-        ("E1 turning", REST, 1.0, sector(2, 0.02, REST, 1.0, &frame(1.0, "")), true),
-        ("E1 plane", REST, EDGE, sector(2, 0.02, REST, EDGE, &frame(EDGE, KEY)), true),
-        ("E4 room", e4, 0.0, sector(2, NU, e4, 0.0, ""), true),
-        ("E4 turning", e4, 1.0, sector(2, NU, e4, 1.0, &frame(1.0, "")), true),
-        ("E4 pair at rest", e4, 0.0, sector(2, NU, e4, 0.0, &still), true),
-        ("E4 plane", e4, EDGE, sector(2, NU, e4, EDGE, &frame(EDGE, KEY)), true),
-        ("X1 room", solid, 0.0, sst(sector(2, 1e-4, solid, 0.0, "")), false),
-        ("X1 plane", solid, EDGE, sst(sector(2, 1e-4, solid, EDGE, &frame(EDGE, KEY))), false),
+        ("room", 0.0, String::new()),
+        ("turning", 1.0, frame(1.0, "")),
+        ("pair at rest", 0.0, still),
+        ("plane", EDGE, frame(EDGE, KEY)),
     ];
-    for (name, vortex, edge, text, both) in rows {
-        for (au, ap) in [(0.9, 1.0), (0.7, 0.3)] {
-            if !both && ap < 1.0 {
-                continue;
-            }
-            let text = text.replace(
-                "algorithm = \"simplec\"",
-                &format!("algorithm = \"simple\"\nalpha_u = {au:?}\nalpha_p = {ap:?}"),
-            );
-            let case = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{name} {e:?}"));
-            let mut sim = match Simulation::new(&case) {
-                Ok(s) => s,
-                Err(e) => {
-                    println!("CONTROL {name} {au} {ap}: refused {e:?}");
-                    continue;
-                }
-            };
-            let mut n = 0;
-            while n < 4000 && !sim.diverged() && !sim.is_converged() {
-                n += 1;
-                sim.run(1);
-                if [1, 10, 30, 100, 300, 1000, 2000].contains(&n) {
-                    let l = sim.last().unwrap();
-                    println!("  {name} {au} {ap} {n}: {:.2e} {:.2e}", l.res_u, l.res_p);
-                }
-            }
-            let mut most = [0.0f64; 2];
-            for (x, u) in sim.geom.mesh.cell_centres().iter().zip(&sim.velocity().values) {
-                let k = usize::from(x[2] > edge);
-                let w = [OMEGA, 0.0][k];
-                let e = vec3::norm(vec3::sub([u[0] - w * x[1], u[1] + w * x[0], u[2]], vortex.at(*x))) / TIP;
-                most[k] = most[k].max(e);
-            }
-            let l = sim.last().unwrap();
+    for algorithm in ["simplec", "simple"] {
+        let mut found = Vec::new();
+        for (name, edge, sources) in &rows {
+            let text = sector(2, 1e-4, solid, *edge, sources)
+                .replace("velocity = \"fixed\"", "velocity = \"fixed\"\nturbulence = \"wall\"")
+                .replace(
+                    "[solver]",
+                    "[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.015\nomega_initial = 15.0\n[solver]",
+                )
+                .replace("algorithm = \"simplec\"", relaxed(algorithm));
+            let mut sim = built(&text);
             println!(
-                "CONTROL {name}, alpha_u {au}, alpha_p {ap}: {n} iterations, diverged {} {:?}, residuals {:.1e} {:.1e}, error in the zone {:.3e}, outside {:.3e}",
+                "CONTROL {algorithm} {name}: iteration, speed/(Omega r), r [m], z [m], cells from the plane, residuals"
+            );
+            let (mut speeds, mut peak) = (Vec::new(), (0.0, 0, [0.0; 3]));
+            while speeds.len() < 4000 && !sim.is_done() && !sim.diverged() {
+                sim.run(1);
+                let centres = sim.geom.mesh.cell_centres();
+                let mut top = (0.0, [0.0; 3]);
+                for (x, u) in centres.iter().zip(&sim.velocity().values) {
+                    let s = vec3::norm(*u) / TIP;
+                    if s > top.0 || s.is_nan() {
+                        top = (s, *x);
+                    }
+                }
+                speeds.push(top.0);
+                let n = speeds.len();
+                if top.0 > peak.0 {
+                    peak = (top.0, n, top.1);
+                }
+                let every = if n <= 100 {
+                    5
+                } else if n <= 500 {
+                    50
+                } else {
+                    500
+                };
+                if n == 1 || n % every == 0 {
+                    let l = sim.last().unwrap();
+                    let x = top.1;
+                    println!(
+                        "  {n} {:.4} {:.4} {:.4} {:.1} {:.2e} {:.2e}",
+                        top.0,
+                        x[0].hypot(x[1]),
+                        x[2],
+                        (x[2] - EDGE).abs() / (LENGTH / 20.0),
+                        l.res_u,
+                        l.res_p
+                    );
+                }
+            }
+            let mut error = 0.0f64;
+            for (x, u) in sim.geom.mesh.cell_centres().iter().zip(&sim.velocity().values) {
+                let w = if x[2] < *edge { OMEGA } else { 0.0 };
+                let seen = [u[0] - w * x[1], u[1] + w * x[0], u[2]];
+                error = error.max(vec3::norm(vec3::sub(seen, solid.at(*x))) / TIP);
+            }
+            let n = speeds.len();
+            let end = speeds[n.saturating_sub(500)..].iter().copied().fold(0.0, f64::max);
+            let at80 = speeds.get(79).copied().unwrap_or(f64::NAN);
+            println!(
+                "CONTROL {algorithm} {name} END: {n} iterations, diverged {}, converged {}, speed at 80 {at80:.3}, peak {:.3} at iteration {} r {:.4} z {:.4}, last 500 {end:.3}, largest error {error:.3e}",
                 sim.diverged(),
-                sim.steady_divergence().map(|d| (d.iteration, d.kind)),
-                l.res_u,
-                l.res_p,
-                most[0],
-                most[1]
+                sim.is_converged(),
+                peak.0,
+                peak.1,
+                peak.2[0].hypot(peak.2[1]),
+                peak.2[2]
+            );
+            found.push((peak.0, end, sim.diverged()));
+        }
+        let peak = found[0].0.max(found[1].0);
+        let end = found[0].1.max(found[1].1);
+        let unusable = found[0].2 || found[1].2 || end > 1.0;
+        for (k, name) in [(2, "pair at rest"), (3, "plane")] {
+            println!(
+                "CONTROL {algorithm} READING {name}: controls unusable {unusable}, alike {}, stays {}",
+                found[k].0 <= 1.25 * peak,
+                found[k].2 || found[k].1 > end + 0.1
             );
         }
     }
