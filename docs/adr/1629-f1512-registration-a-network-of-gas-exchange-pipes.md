@@ -126,3 +126,5 @@ The engine plan (ADR 1628, not on main yet) asks that a pipe end takes a flow of
 | G3 | 1 | an outflow of twice the sonic one is refused and the pipe keeps its state; flows without sense (heat without mass, more species than mass) are refused | exact | D10 | as stated | exact | code verification |
 
 **Speed.** The plan assumes 0.1 microseconds per cell and stage. V1 reports the number in this unit as well.
+
+**The place of the request (2026-12-27, added before any result was read):** the engine plan (ADR 1628, section 2, "Estimate", for the speed, and section 6, row 2 and the last paragraph, for the given flow), read on the branch `engine-programme-plan`.
