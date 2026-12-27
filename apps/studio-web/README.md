@@ -70,9 +70,11 @@ to." Every way of starting the Studio finds an engine (rcfd, rcfd-mcp and rcfd-r
   attach is where engines on other machines (a cloud, a cluster) will plug in, out of scope here.
 - `--keep-runner` (G7 as amended 2026-11-17, below under Run control): the runner the Studio started keeps going after
   it closes, as the setting "Keep the runner going after the Studio closes" does; it changes no engine choice.
-- `--screens <PROJECT_DIR>` (F-1521, ADR 1625): only the windows of the project that Claude has opened, no home and no
+- `<PROJECT_DIR>` alone (F-1521, ADR 1625): only the windows of the project that Claude has opened, no home and no
   main window. The Studio ends by itself 10 s after the last one is closed, or when there is none; an `open_window` with no
-  Studio open starts it so. `src/main/screens.ts` has the rule. No service is started.
+  Studio open starts it so, with `--screens`. Started by hand with nothing to show, it says so before it ends.
+  `src/main/screens.ts` has the rule. No service is started.
+- `--pages <PROJECT_DIR>`: the home and the pages of the project. A start without a folder shows the home too.
 - The switches with a value take `--name value` or `--name=value`, so a Windows shortcut (Target:
   `"...\rcfd-studio.exe" --engine-dir "D:\rcfd\bin"`) or a `.desktop` file's `Exec=` line can carry them. Their values
   are never taken for the project folder of `rcfd-studio <PROJECT_DIR>` (F-837).
@@ -1367,7 +1369,7 @@ word budgets of `src/shared/word-budget.ts` are unchanged). The tests are `tests
 | designs/ and its entries | Project home | the folder (the engine's count from `project_info` shown when it differs) |
 | Data files of cases/ apart (no Edit or Run) | Project home | the engine's rule: a case is `.toml` or `.json` (ADR 0148) |
 | A case file with unsaved changes in the case editor marked `*`, a link to the session that holds them | Project home | the case port's pending changes |
-| A project folder named on the command line opens at start | start | none |
+| A project folder named on the command line opens at start | start with `--pages` | none |
 
 Seven palette commands (G20): `runs.log`, `runs.report`, `runs.budgets` (group Project runs), `field.save_png`,
 `field.range`, `field.face_on`, `plots.monitor_log` (a new group, Run workspace); ADR 0801 Addendum 22 adds

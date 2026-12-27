@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/screens-default.spec.ts --project=unit --grep S1
+diff --git a/apps/studio-web/src/main/screens.ts b/apps/studio-web/src/main/screens.ts
+index 0e752f47d..592c576ec 100644
+--- a/apps/studio-web/src/main/screens.ts
++++ b/apps/studio-web/src/main/screens.ts
+@@ -24,7 +24,7 @@ const PAGES = '--pages';
+  * Whether this start shows the windows of the project and nothing else (ADR 1625, addendum 2, E1): always with the
+  * switch, and for a project folder unless the pages are asked for. Without a folder there is no project to show.
+  */
+-export const showsScreens = (argv: readonly string[], folder: string | null): boolean => screensOnly(argv) || (folder !== null && !argv.includes(PAGES));
++export const showsScreens = (argv: readonly string[], folder: string | null): boolean => screensOnly(argv) || folder !== null;
+ 
+ /** What a person reads who has started it on a project with nothing to show (E2). */
+ export const NOTHING_OPEN = 'No window of this project is open. Claude opens them: ask it to show you something, and the window comes by itself. The pages of the Studio are there with rcfd-studio --pages <PROJECT_DIR>.';
