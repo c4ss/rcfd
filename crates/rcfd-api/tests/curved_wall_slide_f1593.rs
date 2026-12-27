@@ -2,7 +2,7 @@
 //! warning when they do not. The limits were registered in ADR 1678 before this file existed.
 //!
 //! C: a cylinder with irregular triangles. K: a cone. F: an ellipse, held on its first triangles. N: the control without the
-//! table. L: the rim of a moving lid. S: recognised and named shapes. R: refusals.
+//! table. G: another mesh takes over during the run. L: the rim of a moving lid. S: recognised and named shapes. R: refusals.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -35,16 +35,39 @@ fn pattern(n: usize) -> f64 {
     2.0 * (x - x.floor()) - 1.0
 }
 
-/// Mesh of a vessel of height 1 with the radius `r(z)` and `n` points around, tags liner 0, lid 1, floor 2.
+/// How the wall of a vessel is cut: points around (a power of 2) and rows, the share of the spacing by which the inner points
+/// are shifted, the turn about the axis in spacings, where the pattern starts, and the height.
+struct Cut {
+    nu: usize,
+    nz: usize,
+    shift: f64,
+    turn: f64,
+    start: usize,
+    height: f64,
+}
+
+/// A vessel of height 1 with the radius `r(z)`, tags liner 0, lid 1, floor 2.
 fn vessel(r: impl Fn(f64) -> f64) -> TriSurface {
-    let (nu, nz) = (32, 6);
+    let cut = Cut {
+        nu: 32,
+        nz: 6,
+        shift: 0.3,
+        turn: 0.0,
+        start: 0,
+        height: 1.0,
+    };
+    vessel_cut(r, &cut)
+}
+
+fn vessel_cut(r: impl Fn(f64) -> f64, cut: &Cut) -> TriSurface {
+    let (nu, nz) = (cut.nu, cut.nz);
     let mut points = Vec::new();
     for k in 0..=nz {
         for i in 0..nu {
-            let n = k * nu + i;
-            let inside = if k == 0 || k == nz { 0.0 } else { 0.3 };
-            let a = TAU * (i as f64 + inside * pattern(2 * n)) / nu as f64;
-            let z = (k as f64 + inside * pattern(2 * n + 1)) / nz as f64;
+            let n = cut.start + k * nu + i;
+            let inside = if k == 0 || k == nz { 0.0 } else { cut.shift };
+            let a = TAU * (i as f64 + cut.turn + inside * pattern(2 * n)) / nu as f64;
+            let z = cut.height * (k as f64 + inside * pattern(2 * n + 1)) / nz as f64;
             points.push([r(z) * a.cos(), r(z) * a.sin(), z]);
         }
     }
@@ -56,15 +79,17 @@ fn vessel(r: impl Fn(f64) -> f64) -> TriSurface {
             tags.extend([0, 0]);
         }
     }
-    // the two ends: rings of 16 and 8 points about a centre, seen from outside
-    for (tag, z, rim) in [(1, 1.0, nz * nu), (2, 0.0, 0)] {
+    // the two ends: rings of half as many points each, down to 8 about a centre, seen from outside
+    let turned = TAU * cut.turn / nu as f64;
+    for (tag, z, rim) in [(1, cut.height, nz * nu), (2, 0.0, 0)] {
         let mut cap = Vec::new();
         let mut outer: Vec<usize> = (rim..rim + nu).collect();
-        for (n, share) in [(16, 0.62), (8, 0.3)] {
+        let rings = [(32, 0.8), (16, 0.62), (8, 0.3)];
+        for (n, share) in rings.into_iter().filter(|(n, _)| 2 * n <= nu) {
             let inner: Vec<usize> = (points.len()..points.len() + n).collect();
             for i in 0..n {
                 // between the points of the outer ring
-                let a = TAU * (2 * i + 1) as f64 / (2 * n) as f64;
+                let a = turned + TAU * (2 * i + 1) as f64 / (2 * n) as f64;
                 points.push([share * r(z) * a.cos(), share * r(z) * a.sin(), z]);
             }
             for i in 0..n {
@@ -136,17 +161,28 @@ impl MeshFile {
     fn new(what: &str, s: &TriSurface) -> MeshFile {
         let dir = std::env::temp_dir().join(format!("rcfd-f1593-{}-{what}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        let file = MeshFile(dir);
+        file.add("vessel", s);
+        file
+    }
+
+    /// Writes one more mesh into the folder; its path.
+    fn add(&self, name: &str, s: &TriSurface) -> String {
         let nm = NativeMesh {
             mesh: Some(volume_mesh(s)),
             ..NativeMesh::default()
         };
-        write_file(dir.join("vessel.rcfdmesh"), &nm).unwrap();
-        MeshFile(dir)
+        write_file(self.0.join(format!("{name}.rcfdmesh")), &nm).unwrap();
+        self.path(name)
+    }
+
+    fn path(&self, name: &str) -> String {
+        let file = self.0.join(format!("{name}.rcfdmesh"));
+        file.display().to_string().replace('\\', "/")
     }
 
     fn section(&self) -> String {
-        let file = self.0.join("vessel.rcfdmesh").display().to_string().replace('\\', "/");
-        format!("[mesh]\nsource = \"file\"\nfile = \"{file}\"\n")
+        format!("[mesh]\nsource = \"file\"\nfile = \"{}\"\n", self.path("vessel"))
     }
 }
 
@@ -444,6 +480,63 @@ fn f1_the_points_of_any_other_wall_stay_on_its_first_triangles() {
     );
     assert!(r.far <= EXACT, "F1: {:.3e}", r.far);
     monitor(&r);
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
+fn g1_a_mesh_that_takes_over_gets_the_shapes_of_its_own_walls() {
+    // the lid goes down 1 m/s and turns 1 rad/s; the second file holds the bore at 0.04 s
+    let mut cut = Cut {
+        nu: 64,
+        nz: 5,
+        shift: 0.1,
+        turn: 0.0,
+        start: 0,
+        height: 0.5,
+    };
+    let file = MeshFile::new("g1", &vessel_cut(|_| R, &cut));
+    (cut.nz, cut.turn, cut.start, cut.height) = (6, 1.0 / 3.0, 1000, 0.46);
+    let second = file.add("second", &vessel_cut(|_| R, &cut));
+    let mut s = simulation(&format!(
+        "{}[physics]\nnu = 0.1\nrho = 1.0\n[boundaries.liner]\nvelocity = \"fixed\"\n[boundaries.lid]\nvelocity = \"fixed\"\n\
+         [boundaries.floor]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\npressure_value = 0.0\n\
+         [solver]\nalgorithm = \"piso\"\ndt = 0.02\nend_time = 0.08\n\
+         [dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\nwall_difference = 4e-3\n\
+         moving_patches = [\"lid\"]\ndisplacement_expression_z = \"-1 [m/s] * t\"\n\
+         rotation_angle_expression = \"1 [1/s] * t\"\n{SLIDE}\
+         [dynamic_mesh.meshes.second]\nfile = \"{second}\"\ntime = 0.04\n",
+        file.section()
+    ));
+    let (mut points, mut far) = (Vec::new(), 0.0f64);
+    loop {
+        let done = s.step().done;
+        assert!(s.failure().is_none(), "{:?}", s.failure());
+        points.push(mesh_of(&s).n_points());
+        let off = liner(mesh_of(&s), off_bore);
+        println!(
+            "G1: step {}, {} points, {off:.2e} m off",
+            points.len(),
+            points[points.len() - 1]
+        );
+        far = far.max(off);
+        let said = s.take_runtime_warnings();
+        assert!(said.iter().all(|w| w["kind"] != "wall_off_shape"), "G2: {said:?}");
+        if done {
+            break;
+        }
+    }
+    assert_eq!(points.len(), 4);
+    assert!(
+        points[0] == points[1] && points[1] != points[2] && points[2] == points[3],
+        "{points:?}"
+    );
+    assert!(far <= EXACT, "G1: {far:.3e}");
+    let seen = s.monitors.get("wall_distance").unwrap();
+    assert!(
+        seen.y.len() == 4 && seen.y.iter().all(|d| *d <= EXACT),
+        "G2: {:?}",
+        seen.y
+    );
 }
 
 #[test]

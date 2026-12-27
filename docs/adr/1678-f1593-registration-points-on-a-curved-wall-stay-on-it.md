@@ -121,11 +121,11 @@ The lead: a moving patch that takes its rim off the wall beside it gives a wrong
 
 ## Amendment 2, 2026-12-27: a run that changes its mesh, before the merge with F-1509 and before any run
 
-F-1509 (ADR 1673) puts another file in the place of the first mesh during the run (`MovingMesh::start_from`). The shapes above belong to the points of the mesh they were found in, so they are found again there, from the points of the new file and the shapes that the case names.
+F-1509, ADR 1673, puts another file in the place of the first mesh during the run (`MovingMesh::start_from`). The shapes above belong to the points of the mesh they were found in, so they are found again there, from the points of the new file and the shapes that the case names.
 
 **What the distance and its limit are measured from after a change.** From the new file, by reading:
 
-- *The distance* is the change since the points of the new file. The walls of that file stand on their true shape; the motion starts anew from it, and the points of the old mesh are gone. What they were off is not carried over. It was told by the warning of the steps before, and the comparison of the two meshes at the change (ADR 1673) judges what it did to the volume.
+- *The distance* is the change since the points of the new file. The walls of that file stand on their true shape; the motion starts anew from it, and the points of the old mesh are gone. What they were off is not carried over. It was told by the warning of the steps before, and the comparison of the two meshes at the change, which ADR 1673 makes, judges what it did to the volume.
 - *The limit* is found anew from the volume, the areas and the facets of the new file. After a compression the volume is smaller, so the limit can be tighter, which is right: the same distance is then a larger part of the gas.
 - *The doubling* starts anew: the first distance above the limit on the new mesh is told, also when the old mesh was farther off.
 - *A wall that is no plane, cylinder or cone* keeps the triangles of the new file from then on. Its shape is thus as good as each file, and errors of the files do not add up.
