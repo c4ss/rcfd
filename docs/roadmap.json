@@ -15693,5 +15693,38 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. edit_case sets dotted settings in a solid .toml case file of a project, also inside named tables such as materials.<name>.youngs_modulus. The edited case passes the check of validate_case before anything is written; a refused edit writes nothing and names the key and the line. base_hash and dry_run act as for a flow case, comments are kept, and an accepted edit leaves one journal line and one revision. A setting that does not exist is refused with the nearest names. For a flow case every byte of the replies stays. A planted fault is caught.",
     "note": "Lead (2026-12-27): asked for by the engine design project; new_case writes a solid case (F-1608), but no tool changes one."
+  },
+  {
+    "id": "F-1614",
+    "title": "Bolt preload in the solid case file",
+    "phase": 7,
+    "deps": [
+      "F-427"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A section through a body of a solid case file is tightened to a given force and then locked while the loads act; the report gives the bolt force under load. A bolt with a clamped sleeve shares an added load by the two stiffnesses while the joint is closed and takes all of it after the joint opens, against the closed form. It works with several bolts, and together with ties and contacts. A case without a preload keeps every byte. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; it also builds on F-1576 (several bodies with ties and contact in the solid case file), which was not on the roadmap when this was entered and becomes a dependency when it is."
+  },
+  {
+    "id": "F-1615",
+    "title": "Friction in contacts of the solid case file",
+    "phase": 7,
+    "deps": [
+      "F-427"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A contact between two bodies of a solid case file takes Coulomb friction with stick and slip. A block on a plane sticks below the friction limit and slips at it, and one curved case is computed; both are compared with closed forms. The report gives the tangential force and the share of the contact that slips. A contact without friction keeps every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; the contact of F-427 is frictionless; F-1576, which brings contact into the solid case file and refuses friction, was not on the roadmap when this was entered and becomes a dependency when it is."
+  },
+  {
+    "id": "F-1616",
+    "title": "Named surfaces of a solid run in Studio",
+    "phase": 8,
+    "deps": [
+      "F-990"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The surfaces of a project run of a solid case carry the names of its mesh in open_window and in every list and display that shows the patches of a flow run. If the mesh was changed since the run, that is told and no name is guessed. Result files and flow runs keep every byte. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; a solid run can be shown (F-990), but its surfaces have no names there."
   }
 ]
