@@ -90,3 +90,47 @@ Other models; steady runs; a new default; the accuracy of k and omega on a mesh 
 ## Open questions for the maintainer
 
 None yet.
+
+## Amendment 1 (2026-12-27, after the first control run, before the second): the bases were not the cases that ran away
+
+Run 52084286516, 3 minutes 16 seconds, 72 rows. No limit moves. What it showed:
+
+- **P0 is missed, by my set-up.** All four bases stayed in their range (largest omega 0.16 and 0.19 `Q`, lowest 3.5 to 6.3). I took implicit Euler from the text of the case. The red tests of pull request 1443 use `bdf2`: the named pair, the options, the resting walls and the command line all do, and the two of R1 run Euler and `bdf2` in turn. So P1 to P3 name nothing for these bases, and the 59 other rows without a runaway, though valid as runs, decide nothing about the cause.
+- **Euler against `bdf2` is itself a control** on the same mesh and step, if the `bdf2` bases run away. It is row T below, and its Euler side is taken from this run.
+- **Eight rows did not start**, the case being refused, and are void: B4 on all four bases, since k-omega SST needs at least one wall patch, and B2 and B3 with `piso`, which the model takes only on a sliding mesh. The summary of the run printed "cured" for them; that is wrong, no step was made.
+- **One Euler row ran away**: the sector with `pimple` and all cell counts x 8, 8.4e11 at step 6. The same with `piso` did not. So a finer mesh at the same step can start it, against cause (a).
+
+**What that row shows, term by term.** In cell 681 omega swings from sweep to sweep: 803, 1.3, 663, 0.52, 730, 0.15, 790. In the first sweep of a step the destruction `beta omega_old omega` is formed with a low omega and is nearly absent, so the neighbours fill the cell; in the second it is formed with the high value and empties it. Then, at sweep 8, the solve returns -5.8e-4: the terms do not add up to zero there but leave 6.9, more than any single term, which is the residual of the linear solver. The clip makes it 1e-10, and in the next sweep the cross diffusion, divided by that, is 7.8e7. The last link is H1, the way into the low omega is not the negative cross diffusion I expected (it is 1e-5 to 1e-3 there).
+
+Two more ways to a low omega follow, and one from `bdf2`:
+
+- **H3, the lagged destruction.** The gain from sweep to sweep is `-beta omega / (1/dt + a + beta omega)`, `a` from transport. It nears -1 when `beta omega dt` is large: 24 at the wall value of the coarse mesh, 1500 at x 8. Taking the destruction linear about the last value, `2 beta w0 w - beta w0^2`, has the same solution without the swing.
+- **H4, the old levels of `bdf2`.** They enter as `2 w_n - w_(n-1) / 2`, which is negative when omega falls to less than a quarter in one step. Upwind does not protect against that.
+- **H5, the tolerance of the linear solver**, which is relative to the whole field, where the wall is 1e4 times the low cells.
+
+### Bases and rows of the second run
+
+Bases: ring and sector, `pimple` and `piso`, with **`bdf2`**; everything else as registered. All rows A1 to C4 and O run on them. Changed set-ups, each forced by a refusal:
+
+| Id | Now |
+| --- | --- |
+| B2, B3 | with `pimple`, and with `pimple` and `n_outer = 1` in place of `piso`; the comparison for the latter is the sliding base with `n_outer = 1` (row "one") |
+| B4 | the outer wall `zero_gradient` for the turbulence model, the inner one kept; B4i the reverse |
+
+New rows, one change each:
+
+| Id | Removes only | How |
+| --- | --- | --- |
+| T | the second-order time scheme | `euler`, from the first run |
+| N1 | the lag of the destruction of omega | switch: linear about the last value |
+| N2 | a negative sum of the old levels in the omega equation | switch: not below zero |
+| N3 | the same by the existing key | `time_scheme = "bdf2_bounded"` |
+| N4 | the error of the linear solve | relative tolerance 1e-12 for k and omega |
+| E8 | - | the Euler sector with `pimple` and x 8, by itself and with each of `dt` / 2 and / 8, "one", O, B1, B2, B3, C1 to C4, N1, N4 |
+
+### How they are read
+
+- P0 to P3 apply to the `bdf2` bases as registered. The residual of the solve is printed as a term of its own; if it is larger than P2 allows, P2 is missed and the residual is named.
+- A base that does not run away has nothing to cure: it is a miss of P0 and does not count in PA to PC. This is an addition to the decision rule, made after the first run and before the second.
+- T, N1, N2, N3 and N4 test the discretisation, so they count for (c) in PC beside C1 to C4. This too is an addition.
+- E8 is a second runaway. Its cause is read from its own rows and not mixed with that of the bases.
