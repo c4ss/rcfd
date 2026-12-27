@@ -66,7 +66,7 @@ pub fn smooth_displacement(
     method: SmoothingMethod,
     control: &SolveControl,
 ) -> Result<SmoothingResult, String> {
-    smooth(geom, classes, prescribed, method, control, false, &mut None)
+    smooth(geom, classes, prescribed, method, control, false, false, &mut None)
 }
 
 /// [`smooth_displacement`] whose result does not depend on where the loops of the faces start: on a slip patch the coefficient
@@ -78,10 +78,23 @@ pub fn smooth_displacement_rounded(
     method: SmoothingMethod,
     control: &SolveControl,
 ) -> Result<SmoothingResult, String> {
-    smooth(geom, classes, prescribed, method, control, true, &mut None)
+    smooth(geom, classes, prescribed, method, control, true, false, &mut None)
 }
 
-/// [`smooth_displacement`], or with `rounded` [`smooth_displacement_rounded`], that keeps in `kept` what does not depend on
+/// [`smooth_displacement`] (or with `rounded` [`smooth_displacement_rounded`]) that leaves the points of slip patches where the
+/// fit puts them: the caller puts them back on their walls ([`rcfd_mesh::wall_shape::WallShapes::hold`], F-1593, ADR 1678).
+pub fn smooth_displacement_free(
+    geom: &FvGeometry,
+    classes: &[PatchClass],
+    prescribed: &[Vec3],
+    method: SmoothingMethod,
+    control: &SolveControl,
+    rounded: bool,
+) -> Result<SmoothingResult, String> {
+    smooth(geom, classes, prescribed, method, control, rounded, true, &mut None)
+}
+
+/// [`smooth_displacement`], with `rounded` [`smooth_displacement_rounded`], with `free` [`smooth_displacement_free`], that keeps in `kept` what does not depend on
 /// the displacements, for the next call on the same mesh (F-1594, ADR 1679 D2). The result is that of those functions.
 pub fn smooth_displacement_kept(
     geom: &FvGeometry,
@@ -90,9 +103,10 @@ pub fn smooth_displacement_kept(
     method: SmoothingMethod,
     control: &SolveControl,
     rounded: bool,
+    free: bool,
     kept: &mut Option<SmoothingPlan>,
 ) -> Result<SmoothingResult, String> {
-    smooth(geom, classes, prescribed, method, control, rounded, kept)
+    smooth(geom, classes, prescribed, method, control, rounded, free, kept)
 }
 
 /// What the smoothing needs of the mesh, the patch classes and the method alone.
@@ -269,6 +283,7 @@ fn smooth(
     method: SmoothingMethod,
     control: &SolveControl,
     rounded: bool,
+    free: bool,
     kept: &mut Option<SmoothingPlan>,
 ) -> Result<SmoothingResult, String> {
     let mesh = &geom.mesh;
@@ -346,7 +361,7 @@ fn smooth(
             d.values[c][k] = x[c];
         }
     }
-    let displacement = reconstruct_points(geom, &d, prescribed, plan);
+    let displacement = reconstruct_points(geom, &d, prescribed, plan, free);
     Ok(SmoothingResult {
         displacement,
         iterations,
@@ -384,7 +399,13 @@ fn solve_small(a: &mut [[f64; 4]; 4], b: &mut [[f64; 3]; 4], n: usize) -> Option
     Some(())
 }
 
-fn reconstruct_points(geom: &FvGeometry, d: &VectorField, prescribed: &[Vec3], plan: &SmoothingPlan) -> Vec<Vec3> {
+fn reconstruct_points(
+    geom: &FvGeometry,
+    d: &VectorField,
+    prescribed: &[Vec3],
+    plan: &SmoothingPlan,
+    free: bool,
+) -> Vec<Vec3> {
     let mesh = &geom.mesh;
     let n_int = geom.n_internal;
     let (cc, cf, pts) = (mesh.cell_centres(), mesh.face_centres(), mesh.points());
@@ -445,7 +466,7 @@ fn reconstruct_points(geom: &FvGeometry, d: &VectorField, prescribed: &[Vec3], p
                 val[k] = 0.0;
             }
         }
-        if plan.level[q] == 1 {
+        if plan.level[q] == 1 && !free {
             for nrm in &plan.slip_normals[q] {
                 let s = vec3::dot(val, *nrm);
                 val = vec3::sub(val, vec3::scale(*nrm, s));

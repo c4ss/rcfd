@@ -112,7 +112,7 @@ The lead asked whether `solves = "once"` can serve `slide.on = "shape"` too, whi
 
 So the fields are solved once **without the projection**, added up, and the wall points put on their shapes at every step. The row "points on a curved wall" of the table is replaced by this: `"once"` is allowed with `"shape"`. Newton's steps are the ones of today and end at rounding, so the points stand on the shape as exactly as with a solve each step. Along the wall they differ by the tolerance of the solve.
 
-**A mesh swap** (ADR 1673) gives `MovingMesh` another first mesh. The fields belong to a mesh, so all are solved anew at the first pose on it. The law starts anew from the time of the swap, again a turn about a fixed axis and a shift. The rehearsal before the run solves for each file too, and those fields are not kept.
+**A mesh swap** (ADR 1673, amendment 3) gives `MovingMesh` another first mesh. The fields belong to a mesh, so all are solved anew at the first pose on it. The law starts anew from the time of the swap, again a turn about a fixed axis and a shift. The rehearsal before the run solves for each file too, and those fields are not kept.
 
 What the fields are compared for (D1) gains whether the wall points are projected or held.
 

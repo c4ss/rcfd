@@ -73,6 +73,55 @@ pub fn mesh_hash(path: &Path) -> Option<String> {
     ))
 }
 
+/// Key of `settings` in `run.json` with the meshes that the run changes to (F-1509, ADR 1673 amendment 4): `{<name>: {path,
+/// hash}}`. Absent without the table `[dynamic_mesh.meshes]`.
+pub const LATER_MESHES: &str = "later_meshes";
+
+/// The meshes that a run of the case changes to on the way, read as [`case_mesh`] reads the first one: names and paths. Empty
+/// unless `[dynamic_mesh]` is enabled.
+pub fn later_meshes(text: &[u8], name: &Path, case_dir: &Path, set: &[String]) -> Vec<(String, PathBuf)> {
+    let Some(mut case) = case_value(text, name) else {
+        return Vec::new();
+    };
+    for (k, v) in set.iter().filter_map(|e| e.split_once('=')) {
+        if !k.trim().starts_with("dynamic_mesh") {
+            continue;
+        }
+        let mut at = &mut case;
+        for part in k.trim().split('.') {
+            if !at.is_object() {
+                *at = Value::Object(Default::default());
+            }
+            at = &mut at[part];
+        }
+        *at = set_value(v);
+    }
+    let moving = &case["dynamic_mesh"];
+    let Some(meshes) = moving["meshes"].as_object().filter(|_| moving["enabled"] == true) else {
+        return Vec::new();
+    };
+    let of = |(n, m): (&String, &Value)| {
+        let file = m["file"].as_str().filter(|f| !f.trim().is_empty())?;
+        // `join` keeps an absolute file as it is
+        Some((n.clone(), case_dir.join(file)))
+    };
+    meshes.iter().filter_map(of).collect()
+}
+
+/// Whether the run `rec` of this case read the meshes that a run of it would read now (ADR 1673 amendment 4). A case without
+/// later meshes is not judged by its mesh, as before; with them, a file that cannot be hashed is never the same.
+pub fn same_meshes(rec: &rcfd_project::RunRecord, text: &[u8], name: &Path, case_dir: &Path, set: &[String]) -> bool {
+    let was = &rec.settings[LATER_MESHES];
+    let now = later_meshes(text, name, case_dir, set);
+    if now.is_empty() {
+        return was.is_null();
+    }
+    let same = |path: &Path, was: Option<&str>| was.is_some() && mesh_hash(path).as_deref() == was;
+    was.as_object().is_some_and(|w| w.len() == now.len())
+        && now.iter().all(|(n, p)| same(p, was[n.as_str()]["hash"].as_str()))
+        && case_mesh(text, name, case_dir, set).map_or(true, |m| same(&m, rec.mesh_hash.as_deref()))
+}
+
 /// ADR 0840 D1: whether case text `text` (file name `name`, for its format) is a solid case file: read as
 /// [`case_value`] reads it, it has a top-level table of materials, which the solid schemas have and the flow schema has
 /// not (so `rcfd run` refuses every such text as an unknown setting). A table of materials is a key that is `materials`

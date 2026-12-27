@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_moving_f1504 u1_a_uniform_flow_stays_uniform_on_hexahedra
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1486,7 +1486,7 @@
+         if let Some(mv) = &self.moving {
+             // ADR 1663: from here on every flux is that through the moving faces
+             for (q, m) in q.iter_mut().zip(&mv.mesh_flux) {
+-                *q -= m;
++                *q -= 0.0 * m;
+             }
+         }
+         // explicit mass flux and compressibility convection

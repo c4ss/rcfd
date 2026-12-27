@@ -1,7 +1,7 @@
 //! One smoothing solve for each direction of a prescribed motion (F-1600, ADR 1685).
 //!
 //! The smoothed displacement is linear in the displacements of the walls while the mesh, the patch classes and the method stay
-//! those of the first mesh. A law that turns by `a` about the unit axis `k` through `o` and shifts by `T` moves a wall point,
+//! those of the first mesh. Points held on curved walls (F-1593) are put there afterwards, point by point. A law that turns by `a` about the unit axis `k` through `o` and shifts by `T` moves a wall point,
 //! `r = p - o`, by `T + sin(a) k x r + 2 sin^2(a/2) k x (k x r)`: a sum of at most five fixed fields.
 
 use super::{MovingMesh, RigidMap};
@@ -66,6 +66,8 @@ struct SolvedFor {
     tolerances: [f64; 2],
     max_iter: usize,
     independent: bool,
+    /// The points of sliding walls are left where the fit puts them, to be put on their shapes later.
+    free: bool,
 }
 
 impl SolvedFor {
@@ -77,6 +79,7 @@ impl SolvedFor {
             tolerances: [tech.control.tol_abs, tech.control.tol_rel],
             max_iter: tech.control.max_iter,
             independent: tech.independent,
+            free: tech.holds(),
         }
     }
 
@@ -87,6 +90,7 @@ impl SolvedFor {
             && self.tolerances == other.tolerances
             && self.max_iter == other.max_iter
             && self.independent == other.independent
+            && self.free == other.free
     }
 }
 
@@ -167,6 +171,7 @@ impl UnitSolves {
             tech.method,
             &tech.control,
             tech.independent,
+            tech.holds(),
             plan,
         )?;
         self.solved += 1;

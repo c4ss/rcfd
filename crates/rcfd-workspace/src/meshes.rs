@@ -162,6 +162,26 @@ pub fn resolve_mesh_file(root: &Path, base: &Path, file: &str) -> Result<(PathBu
     Ok((path, rel))
 }
 
+/// The refusal `m` of [`resolve_mesh_file`] for the setting `key`. The file of a later mesh (`dynamic_mesh.meshes.<name>.file`,
+/// ADR 1673) has its own key in place of `mesh.file`.
+pub(crate) fn at_key(key: &str, m: &str) -> String {
+    match m.strip_prefix("mesh.file = ") {
+        Some(rest) if key.starts_with(rcfd_api::dynmesh::MESHES) => format!("{key} = {rest}"),
+        _ => format!("{key}: {m}"),
+    }
+}
+
+/// The first file of a later mesh of `case` that does not lie in the project `root`: its key and the refusal. No file is
+/// opened (ADR 1673 amendment 4).
+pub(crate) fn later_outside(root: &Path, case: &Case) -> Option<(String, String)> {
+    let files = rcfd_api::dynmesh::later_mesh_files(case);
+    files.into_iter().find_map(|(key, file)| {
+        let m = resolve_mesh_file(root, &case.base_dir, &file).err()?;
+        let m = at_key(&key, &m);
+        Some((key, m))
+    })
+}
+
 /// The names of the relative path `rel`.
 fn names(rel: &Path) -> Vec<String> {
     rel.components()
@@ -236,8 +256,13 @@ pub fn check_object(mesh: &Mesh, q: &QualityReport, budget: usize) -> Value {
 
 /// A refusal of a case's mesh file (1004), located at `mesh.file`.
 pub(crate) fn refused_file(rel: &str, message: String) -> RpcError {
+    refused_at(rel, "mesh.file", message)
+}
+
+/// [`refused_file`] at the setting `key`.
+fn refused_at(rel: &str, key: &str, message: String) -> RpcError {
     let diags = vec![Diagnostic {
-        path: "mesh.file".into(),
+        path: key.into(),
         line: None,
         message: message.clone(),
     }];
@@ -296,6 +321,11 @@ impl Workspace {
         })
     }
 
+    /// Refuse a case whose run would change to a mesh outside the project ([`later_outside`]).
+    pub(crate) fn confine_later_meshes(&self, rel: &str, case: &Case) -> Result<(), RpcError> {
+        later_outside(self.project.root(), case).map_or(Ok(()), |(key, m)| Err(refused_at(rel, &key, m)))
+    }
+
     fn build_case_mesh_if(
         &self,
         rel: &str,
@@ -310,6 +340,7 @@ impl Workspace {
         } else {
             json!({"source": "generator", "generator": get_str(case, "mesh.generator")})
         };
+        self.confine_later_meshes(rel, case)?;
         allowed()?;
         let mesh =
             rcfd_api::sim::build_mesh(case).map_err(|d| invalid(&format!("{rel}: the mesh cannot be built"), d))?;
@@ -721,31 +752,38 @@ impl Workspace {
                     continue;
                 }
             };
-            if v.pointer("/mesh/source").and_then(Value::as_str) != Some("file") {
-                continue;
+            let text = |p: &str| v.pointer(p).and_then(Value::as_str).unwrap_or_default();
+            let mut files = Vec::new();
+            if text("/mesh/source") == "file" {
+                files.push(text("/mesh/file"));
             }
-            let file = v.pointer("/mesh/file").and_then(Value::as_str).unwrap_or_default();
-            if file.is_empty() {
-                continue;
+            // F-1509: and the meshes that a run of the case changes to
+            if v.pointer("/dynamic_mesh/enabled") == Some(&Value::Bool(true)) {
+                let later = v.pointer("/dynamic_mesh/meshes").and_then(Value::as_object);
+                files.extend(later.into_iter().flatten().filter_map(|(_, m)| m["file"].as_str()));
             }
+            files.retain(|f| !f.is_empty());
             let base = path.parent().unwrap_or(root);
-            match resolve_mesh_file(root, base, file) {
-                Ok((p, rel)) => {
-                    let same = |e: &str| {
-                        if cfg!(windows) {
-                            e.eq_ignore_ascii_case(&rel)
-                        } else {
-                            e == rel
+            for file in files {
+                match resolve_mesh_file(root, base, file) {
+                    Ok((p, rel)) => {
+                        let same = |e: &str| {
+                            if cfg!(windows) {
+                                e.eq_ignore_ascii_case(&rel)
+                            } else {
+                                e == rel
+                            }
+                        };
+                        match entries.iter_mut().find(|e| same(&e.path)) {
+                            Some(e) if e.used_by.last() == Some(&c) => {}
+                            Some(e) => e.used_by.push(c.clone()),
+                            None => outside.push(json!({"case": c, "mesh_file": file, "path": rel,
+                                "exists": p.exists(), "refused": null})),
                         }
-                    };
-                    match entries.iter_mut().find(|e| same(&e.path)) {
-                        Some(e) => e.used_by.push(c.clone()),
-                        None => outside.push(json!({"case": c, "mesh_file": file, "path": rel,
-                            "exists": p.exists(), "refused": null})),
                     }
+                    Err(m) => outside.push(json!({"case": c, "mesh_file": file, "path": null, "exists": false,
+                        "refused": m})),
                 }
-                Err(m) => outside.push(json!({"case": c, "mesh_file": file, "path": null, "exists": false,
-                    "refused": m})),
             }
         }
         entries.sort_by(|a, b| a.path.cmp(&b.path));

@@ -540,7 +540,15 @@ impl Service {
         if self.cfg.root.is_none() {
             return Ok(());
         }
-        if let Some(f) = case.get("mesh.file").ok().and_then(|v| v.as_str().map(String::from)) {
+        // F-1509, ADR 1673: with the meshes that the run changes to
+        let later = crate::dynmesh::later_meshes(case);
+        let later = later
+            .iter()
+            .map(|(n, _)| format!("{}.{n}.file", crate::dynmesh::MESHES));
+        for key in std::iter::once("mesh.file".to_string()).chain(later) {
+            let Some(f) = case.get(&key).ok().and_then(|v| v.as_str().map(String::from)) else {
+                continue;
+            };
             if !f.is_empty() {
                 let full = if Path::new(&f).is_absolute() {
                     f
@@ -1950,6 +1958,14 @@ impl Service {
                 lock(&s.inner).log.push_back(format!("warning: {m}"));
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "turbulence_range", "message": m}));
+            }
+            let off = lock(sim).take_wall_warnings();
+            for w in off {
+                // F-1593, ADR 1678: as `runctl::drive` does
+                lock(&s.inner)
+                    .log
+                    .push_back(format!("warning: {}", w["message"].as_str().unwrap_or_default()));
+                self.events.emit(&s.id, "warning", w);
             }
             let mode = lock(sim).pressure_mode().filter(|n| n.iteration == step.index).cloned();
             if let Some(n) = mode {

@@ -119,6 +119,9 @@ impl Workspace {
         if !sem.is_empty() {
             return Err(invalid("the edited case is not valid".into(), sem));
         }
+        if set.keys().any(|k| k.starts_with("dynamic_mesh")) {
+            self.confine_later_meshes(&norm, &expected)?;
+        }
         // ADR 0187 M7: a mesh setting changed: the edited mesh is confined, built and checked before anything is written
         let mesh_check = if set.keys().any(|k| is_mesh_key(k)) {
             let (mesh, _) = self.build_limited_mesh(&norm, &expected)?;

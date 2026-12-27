@@ -52,6 +52,9 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "conditions_f1049",
     "widened_f1413",
     "conditions_f1413",
+    "narrowed_f1504",
+    "conditions_f1504",
+    "conditions_f1509",
 ];
 
 /// The validation statuses (the roadmap's).
@@ -463,6 +466,9 @@ impl FeatureRegistry {
         merge_group_conditions(&doc, "conditions_f1049", "F-1111", &mut features)?;
         widen_requirements(&doc, "widened_f1413", &mut features)?;
         merge_group_conditions(&doc, "conditions_f1413", "F-1110", &mut features)?;
+        narrow_conflicts(&doc, "narrowed_f1504", &mut features)?;
+        merge_group_conditions(&doc, "conditions_f1504", "F-1111", &mut features)?;
+        merge_group_conditions(&doc, "conditions_f1509", "F-1111", &mut features)?;
         Ok(FeatureRegistry { features, not_features })
     }
 
@@ -1061,6 +1067,29 @@ fn widen_requirements(doc: &Value, key: &str, features: &mut [Feature]) -> Resul
             .find(|r| r.id.as_ref() == Some(&id))
             .ok_or(format!("{at}: no requirement with the id {id}"))?;
         cond.when = json!({"any": [cond.when.clone(), c["or"].clone()]});
+    }
+    Ok(())
+}
+
+/// Narrow conflicts of the registry (ADR 1663): each entry `{"id", "and"}` of the optional top-level list `key` names a
+/// conflict, which then holds where its own condition and `and` hold.
+fn narrow_conflicts(doc: &Value, key: &str, features: &mut [Feature]) -> Result<(), String> {
+    let Some(v) = doc.get(key) else {
+        return Ok(());
+    };
+    let list = v.as_array().ok_or(format!("registry file: '{key}' must be a list"))?;
+    for (i, c) in list.iter().enumerate() {
+        let at = format!("{key}[{i}]");
+        let keys = ["id", "and"];
+        check_keys(c, &keys, &keys, &at)?;
+        let id = string(c, "id", &at)?;
+        one_rule(&c["and"]).map_err(|e| format!("{at}.and: {e}"))?;
+        let cond = features
+            .iter_mut()
+            .flat_map(|f| f.conflicts.iter_mut())
+            .find(|r| r.id.as_ref() == Some(&id))
+            .ok_or(format!("{at}: no conflict with the id {id}"))?;
+        cond.when = json!({"all": [cond.when.clone(), c["and"].clone()]});
     }
     Ok(())
 }
