@@ -159,6 +159,11 @@ test('G16: a camera in the person’s hand is equal bit for bit', () => {
   expect(JSON.stringify([c.camera.eye, c.camera.pivot, c.camera.rot])).toBe(before);
 });
 
+const argv = (raw: unknown) => {
+  const c = stageCommand(raw);
+  return c && c.what !== 'ready' ? stageArgv('C:/p', 'flow', c) : null;
+};
+
 test('G19: what a pin says to the engine', () => {
   const line = read(4, { what: 'line', samples: places(3) });
   expect([pinName(read(4), 0), pinName(line, 2)]).toEqual(['reading-4', 'reading-4-3']);
@@ -169,9 +174,9 @@ test('G19: what a pin says to the engine', () => {
 
   const pin = { what: 'probe', probe: 'reading-4', at: [1, 2, 3], field: 'p', run: null } as const;
   expect(stageCommand(pin)).toEqual(pin);
-  expect(stageArgv('C:/p', 'flow', stageCommand(pin)!)).toEqual(['window-probe', 'C:/p', 'flow', 'reading-4', '--set', '{"at":[1,2,3],"field":"p"}', '--reason', 'pinned by the person in the window']);
+  expect(argv(pin)).toEqual(['window-probe', 'C:/p', 'flow', 'reading-4', '--set', '{"at":[1,2,3],"field":"p"}', '--reason', 'pinned by the person in the window']);
   for (const bad of [{ probe: '--set' }, { at: [1, 2] }, { at: [1, 2, null] }, { field: '--x' }, { run: '--run' }, { more: 1 }]) expect(stageCommand({ ...pin, ...bad }), JSON.stringify(bad)).toBeNull();
-  for (const on of [true, false]) expect(stageArgv('C:/p', 'flow', stageCommand({ what: 'follow', on })!)).toEqual(['window-follow', 'C:/p', on ? '--on' : '--off']);
+  for (const on of [true, false]) expect(argv({ what: 'follow', on })).toEqual(['window-follow', 'C:/p', on ? '--on' : '--off']);
   expect(stageCommand({ what: 'follow', on: 1 })).toBeNull();
 });
 

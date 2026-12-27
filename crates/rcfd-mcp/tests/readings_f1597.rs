@@ -837,8 +837,11 @@ fn g14_a_probe_in_a_window_of_a_mesh_goes_on_with_it() {
     assert_eq!(by_window["probes"]["a"]["value"], want[0].1);
 
     // what is read shows in it as in any window of the run, for the Studio that asks for it (D4)
-    ok(&c.call("sample_field", with(&run, json!({"points": [at]}))));
-    let last = readings(&dir).pop().unwrap()["n"].clone();
+    let why = json!({"points": [at], "reason": "the first look"});
+    ok(&c.call("sample_field", with(&run, why)));
+    let last = readings(&dir).pop().unwrap();
+    assert_eq!(last["reason"], "the first look", "D10, through the tool");
+    let last = last["n"].clone();
     assert!(window(&mut c, json!({})).get("readings").is_none());
     let w = window(&mut c, json!({"readings": true}));
     assert_eq!(w["readings"].as_array().unwrap().last().unwrap()["n"], last, "{w}");

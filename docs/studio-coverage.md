@@ -224,6 +224,7 @@ option is listed under its command.
 - `rcfd project window-change`
 - `rcfd project window-close`
 - `rcfd project window-control`
+- `rcfd project window-follow`
 - `rcfd project window-list`
 - `rcfd project window-open`
 - `rcfd project window-pin`
@@ -297,6 +298,7 @@ The commands with options:
 - `rcfd project window-change`
 - `rcfd project window-close`
 - `rcfd project window-control`
+- `rcfd project window-follow`
 - `rcfd project window-open`
 - `rcfd project window-pin`
 - `rcfd project window-play`

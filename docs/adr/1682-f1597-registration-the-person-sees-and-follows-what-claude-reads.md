@@ -156,3 +156,16 @@ The code comes in two parts. The first does not touch the windows: D2, D5, D9 an
 - **G9** uses one ring in place of two boxes: across its axis the plane cuts it in two separate rectangles, along it in rings.
 - **`reason` of the tool** is read by the engine. The tool list refuses it until the text of D10 is approved, so G1 checks it through the command.
 - **A third existing file must change,** found while writing: `apps/studio-web/capabilities/inventory.json`, line 209, the usage of `rcfd project sample` as its help gives it. At its end, after `[--max-points <n>]`, comes ` [--reason <text>]`. It changes a row and adds none, so it waits for the maintainer's word like the other two; until then the inventory check fails.
+
+## Amendment 3 (2026-12-27, while the second part was written, before any run of the checks)
+
+The maintainer approved the three changes of existing files on 2026-12-27 (points 54, 55 and 56), and they are made exactly as written above. What the code does otherwise than the design says, or more exactly:
+
+- **D4.** `list_windows` gives the readings with each open window of a scene, for the runs that this window shows. The argument `readings` is not in the tool list, which has no room for it; the server takes it before it checks the others. The Studio asks for it only after `read_feed` has told of a reading, so an older engine is never asked. After the Studio starts, readings that are kept already are listed from the next reading on.
+- **D8.** The run on which a probe of a mesh window was placed is kept beside it as `on`; answers leave that key out. On another run its cell is found in the mesh of the first snapshot. A window that shows no run yet has no time, so its probes have no value and no time, and `place_probe` is refused with that reason.
+- **D3 in a read-only server** says `kept: false`, as ADR 1681 amendment 3 has it for pictures: the values are the same, and nobody is told that they were shown.
+- **D7.** An old reading is not gone to when a window first sees any: only one of the last 30 s is. "Reset view" goes back to the camera of the scene and does not end the following. A place counts as free when no object is met on the way to it but in its last thousandth. While the view is still on its way, a new reading is always gone to.
+- **A probe with a mark of its own** gets the reason of its reading beside it, and its value is not written twice. A probe made by "pin" is a placed probe, so it is a reading as well, with the reason "pinned by the person in the window".
+- **G14 and D4** are one test in `readings_f1597.rs`; the switch of D7 has a second one through the command, `g16_the_switch_of_the_project`. That objects before a place are found and drawn faint needs a picture, so it is checked in G18 and not in G16.
+- **Planted faults:** the one of G4 now takes the check for a read-only server out of `readings.rs`, since the server no longer has a switch of its own for it.
+- **One more command** in the inventory: `rcfd project window-follow` with its options, and the option `--reason` of `rcfd project sample`. These rows are additions.
