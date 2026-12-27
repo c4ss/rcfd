@@ -254,6 +254,20 @@ fn r1_r2_r3_a_refusal_writes_nothing() {
 }
 
 #[test]
+fn r1_a_solid_deck_is_refused() {
+    let (root, ws, _) = project("deck", &body());
+    let deck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rcfd-io/tests/data/calculix_cantilever_hex8.inp");
+    std::fs::copy(deck, root.join("incoming/beam.inp")).unwrap();
+    let before = files(&root);
+    let args = json!({"path": "incoming/beam.inp", "length_unit": "m", "close_edges_below": 0.005});
+    let e = call(&ws, "import_mesh", args).unwrap_err();
+    println!("{e:?}");
+    assert!(e.code == 1003 && e.message.contains("solid deck"), "{e:?}");
+    assert!(files(&root) == before);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn r4_millimetres() {
     let (root, ws, _) = project("r4", &seam_split(&body()).scaled(1000.0));
     let args =

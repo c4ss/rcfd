@@ -142,3 +142,7 @@ No run above a minute but C1 and the hosted checks.
 | second | 72 579 to 72 577 | 89.64 to 72.07 | no, then yes | 1 | 9.92e-6 m | +4e-9 |
 
 As expected before the run: one edge, at most 70.6 and 72.1 degrees. The report of each names this edge and the patch before. With 5e-6 m both are refused and the edge's length is named; with 5e-3 m both are refused at an ordinary edge of 0.74 mm. No test of this item has run yet.
+
+## Amendment 3 (2026-12-27, before any run of the tests)
+
+R1 gets a row for the solid deck: a CalculiX deck of the repository with the option is refused with 1003 and nothing is written. **Not covered by a test,** though the code refuses them: a closed edge after which two faces have the same points, two cells share two faces, or `Mesh::validate` finds a cell that is not whole. I found no small valid mesh that comes to one of these and not to an earlier refusal.
