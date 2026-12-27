@@ -4,18 +4,20 @@
 
 use crate::overset::triangle_solid_angle;
 use crate::surface::{diagnose, edge_groups, DiagOptions, EdgeUse, TriSurface};
-use crate::surface_remesh::{remesh, RemeshOptions, RemeshReport, SizeField};
+use crate::surface_remesh::{remesh, RemeshOptions, RemeshReport, SizeBox, SizeField};
 use crate::tetmesh::{tetrahedralize, TetOptions, TetReport};
 use crate::Mesh;
-use rcfd_core::vec3::{scale, Vec3};
+use rcfd_core::vec3::{norm, scale, sub, Vec3};
 use rcfd_core::Result;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The options of [`volume_mesh`]. Make them with [`VolumeOptions::new`]: later options are added as fields.
 #[derive(Debug, Clone)]
 pub struct VolumeOptions {
     /// Edge lengths on the surface.
     pub size: SizeField,
+    /// Sizes in boxes, on the surface and in the volume (ADR 1631 D2).
+    pub regions: Vec<SizeBox>,
     /// The remesher's options.
     pub remesh: RemeshOptions,
     /// The tetrahedral mesher's options.
@@ -27,6 +29,7 @@ impl VolumeOptions {
     pub fn new(size: SizeField) -> Self {
         VolumeOptions {
             size,
+            regions: Vec::new(),
             remesh: RemeshOptions {
                 refuse_collinear: true,
                 ..RemeshOptions::default()
@@ -319,12 +322,99 @@ pub fn fewest_cells(area: f64, size: f64) -> u64 {
     (area / (0.25 * 3.0f64.sqrt() * edge * edge) / 4.0) as u64
 }
 
+/// Fewest tetrahedra that one of `regions` gives in the closed surface `s` (ADR 1631 D3): what of the region is surely
+/// inside, over the volume of the regular tetrahedron with the largest circumradius that is not split.
+pub fn fewest_cells_in(s: &TriSurface, regions: &[SizeBox]) -> u64 {
+    let (lo, hi) = extent(&s.points);
+    let outside = (0..3).map(|k| hi[k] - lo[k]).product::<f64>() - s.enclosed_volume();
+    let largest = 8.0 * 3.0f64.sqrt() / 27.0 * std::f64::consts::FRAC_1_SQRT_2.powi(3);
+    regions
+        .iter()
+        .map(|b| {
+            let part: f64 = (0..3)
+                .map(|k| (b.hi[k].min(hi[k]) - b.lo[k].max(lo[k])).max(0.0))
+                .product();
+            ((part - outside) / (largest * b.h.powi(3))).max(0.0) as u64
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// What [`join_vertices`] did.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Joined {
+    /// Vertices joined to an earlier one.
+    pub vertices: usize,
+    /// Triangles dropped because two of their vertices became one.
+    pub triangles: usize,
+    /// The longest way a vertex moved.
+    pub largest: f64,
+}
+
+/// Join each vertex, in their order, to the first kept vertex within `tol`, else keep it; drop the triangles that lose an
+/// edge (ADR 1631 D5).
+pub fn join_vertices(s: &mut TriSurface, tol: f64) -> Joined {
+    let mut out = Joined::default();
+    let cell = |p: Vec3| p.map(|x| (x / tol).floor() as i64);
+    let mut kept: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+    let mut points: Vec<Vec3> = Vec::new();
+    let mut now = Vec::with_capacity(s.points.len());
+    for &p in &s.points {
+        let c = cell(p);
+        let mut first: Option<usize> = None;
+        for i in 0..27i64 {
+            let near = [c[0] + i % 3 - 1, c[1] + i / 3 % 3 - 1, c[2] + i / 9 - 1];
+            for &v in kept.get(&near).into_iter().flatten() {
+                if norm(sub(points[v], p)) <= tol && first.map_or(true, |f| v < f) {
+                    first = Some(v);
+                }
+            }
+        }
+        now.push(match first {
+            Some(v) => {
+                out.vertices += 1;
+                out.largest = out.largest.max(norm(sub(points[v], p)));
+                v
+            }
+            None => {
+                kept.entry(c).or_default().push(points.len());
+                points.push(p);
+                points.len() - 1
+            }
+        });
+    }
+    let (mut tris, mut tags) = (Vec::new(), Vec::new());
+    for (t, tag) in s.tris.iter().zip(&s.tags) {
+        let t = t.map(|v| now[v]);
+        if t[0] == t[1] || t[1] == t[2] || t[2] == t[0] {
+            out.triangles += 1;
+        } else {
+            tris.push(t);
+            tags.push(*tag);
+        }
+    }
+    (s.points, s.tris, s.tags) = (points, tris, tags);
+    out
+}
+
 /// The volume mesh of the closed, rightly oriented surface `s` ([`surface_faults`], [`orient_shells`]); tag `k` becomes the
 /// patch `names[k]`.
 pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOptions) -> Result<Volume> {
-    let (surface, remesh) = remesh(s, &opt.size, &opt.remesh)?;
+    let mut tet = opt.tet.clone();
+    let (surface, remesh) = if opt.regions.is_empty() {
+        remesh(s, &opt.size, &opt.remesh)?
+    } else {
+        let mut all = vec![opt.size.clone()];
+        all.extend(opt.regions.iter().map(|b| SizeField::Graded(*b)));
+        tet.sizes.extend(&opt.regions);
+        remesh(s, &SizeField::Min(all), &opt.remesh)?
+    };
     // prism layers that shrink the surface belong here
-    let tm = tetrahedralize(&surface, &opt.tet)?;
+    if !opt.regions.is_empty() {
+        let points = (fewest_cells_in(&surface, &opt.regions) as usize).saturating_mul(20);
+        tet.max_steiner_factor = tet.max_steiner_factor.max(points / surface.points.len().max(1));
+    }
+    let tm = tetrahedralize(&surface, &tet)?;
     let mesh = tm.to_mesh(names)?;
     Ok(Volume {
         mesh,
