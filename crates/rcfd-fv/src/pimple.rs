@@ -2567,17 +2567,21 @@ impl PimpleSolver {
                     }
                     _ => None,
                 };
+                // `grad` is the convection's from here on, `grad_faces` the one over the faces where they differ
+                let (grad, grad_faces) = match wide {
+                    Some(wide) => (Some(wide), grad),
+                    None => (grad, None),
+                };
                 // F-885 (ADR 0820, opt-in): the convection's gradient of the step's first outer iteration kept for the later
                 // ones (ADR 0824: of the second with `outer_frozen_convection_gradient_second`)
                 let keep = !(s.outer_frozen_convection_gradient_second && outer == 0);
-                let own_c = wide.as_ref().or(grad.as_ref());
-                let grad_c: Option<&[Vec3]> = match (own_c, s.outer_frozen_convection_gradient) {
+                let grad_c: Option<&[Vec3]> = match (&grad, s.outer_frozen_convection_gradient) {
                     (Some(gr), true) if keep => Some(
                         frozen_grad_conv[k]
                             .get_or_insert_with(|| grad_e.unwrap_or_else(|| gr.clone()))
                             .as_slice(),
                     ),
-                    _ => own_c.map(|v| v.as_slice()),
+                    _ => grad.as_deref(),
                 };
                 // ADR 0183 P-A (opt-in): the limited gradient in the convection term only
                 let limited: Option<Vec<Vec3>> = match (s.linear_upwind_limiter, grad_c) {
@@ -2625,9 +2629,9 @@ impl PimpleSolver {
                     Some(gs) => gs[k].as_deref(),
                     // F-885 (ADR 0820, opt-in): the Laplacian's gradient of the step's first outer iteration kept for the
                     // later ones
-                    None => match (&grad, s.outer_frozen_laplacian_gradient) {
+                    None => match (grad_faces.as_ref().or(grad.as_ref()), s.outer_frozen_laplacian_gradient) {
                         (Some(gr), true) => Some(frozen_grad_lap[k].get_or_insert_with(|| gr.clone()).as_slice()),
-                        _ => grad.as_deref(),
+                        (gr, _) => gr.map(|v| v.as_slice()),
                     },
                 };
                 if let Some(fr) = field_now.as_mut() {

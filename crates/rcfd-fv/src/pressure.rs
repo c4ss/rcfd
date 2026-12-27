@@ -1273,10 +1273,6 @@ impl CoupledNonOrth {
         grad: &[Vec3],
         partner: impl Fn(&CoupledFace) -> (f64, Vec3),
     ) -> FvMatrix {
-        assert!(
-            geom.point_fit.is_none(),
-            "the scheme on coupled faces: not supported with the gradient over the point neighbours (ADR 1670)"
-        );
         let mut own_scheme = vec![false; geom.mesh.n_faces()];
         self.faces.iter().for_each(|e| own_scheme[e.f] = true);
         let mut m = convection_masked(geom, flux, cells, bc, scheme, Some(grad), &own_scheme);
@@ -1296,6 +1292,10 @@ impl CoupledNonOrth {
             };
             m.b[e.r] -= flux[e.f] * (ho - up);
         }
+        assert!(
+            geom.point_fit.is_none(),
+            "the scheme on coupled faces: not supported with the gradient over the point neighbours (ADR 1670)"
+        );
         m
     }
 
