@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test edit_solid_case_f1613 d_an_edit_that_makes_an_error_is_refused_with_key_and_line
+diff --git a/crates/rcfd-workspace/src/edit_solid.rs b/crates/rcfd-workspace/src/edit_solid.rs
+index 6873b82f9..b1aa4d452 100644
+--- a/crates/rcfd-workspace/src/edit_solid.rs
++++ b/crates/rcfd-workspace/src/edit_solid.rs
+@@ -99,7 +99,7 @@ impl Workspace {
+             });
+         };
+         let checked = self.check_revision(path, new_text.as_bytes().to_vec())?;
+-        if checked.refuses() {
++        if false && checked.refuses() {
+             let (_, mut data) = checked.found(json!({}));
+             let plain = plain_headers(&new_text);
+             let mut named = Vec::new();

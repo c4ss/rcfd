@@ -15,7 +15,8 @@ In a project, `start_run` (or the Studio) runs any solid case file as a project 
 run's `output` folder, with the bytes `rcfd solid` gives but for the paths in the report. Only a static case also stores its
 displacement and stress as fields for the canvas. A cancel ends the solve; the run then has no file, or all of them whole when
 the writing had begun. `new_case` writes a solid case into `cases/`, from its text or as a copy, and `start_run` with `new_case` also
-runs it (F-1608, [ADR 1695](adr/1695-f1608-registration-new-case-makes-a-solid-case.md)). A file name that leads out of `output` is refused, for a static or modal case it is still taken as given.
+runs it (F-1608, [ADR 1695](adr/1695-f1608-registration-new-case-makes-a-solid-case.md)). `edit_case` changes
+its settings in the file's own lines (F-1613, [ADR 1696](adr/1696-f1613-registration-edit-case-takes-solid-cases.md)). A file name that leads out of `output` is refused, for a static or modal case it is still taken as given.
 
 Values are SI numbers or unit strings (`"200 GPa"`, `"1 MPa"`, `"7850 kg/m^3"`) checked against the dimension of the key. Named
 tables (`[constraints.<name>]` and the like) are processed in ascending order of their names. Every problem (an unknown key, a

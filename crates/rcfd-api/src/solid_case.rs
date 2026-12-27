@@ -3004,6 +3004,27 @@ pub fn intermediate_schema() -> Schema {
     part2_fields(advanced_fields(dynamic_fields(s)))
 }
 
+/// The names a solid case file may have at its top level, of [`schema`] and of the tables read outside it (ADR 1696 D4).
+pub fn top_level_names() -> Vec<String> {
+    let schemas = [
+        schema(),
+        intermediate_schema(),
+        nonlinear_schema(),
+        load_only_schema(),
+        shell_sections_schema(),
+        mode_stress_schema(),
+    ];
+    let mut out = vec!["mass_properties".to_string()];
+    for s in schemas {
+        if let rcfd_core::settings::Kind::Object(fields) = s.kind {
+            out.extend(fields.into_iter().map(|f| f.name));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// The parsed file split into the part [`schema`] checks and the tables of ADR 0863; `(None, None)` without them.
 fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
     let Some(top) = raw.as_object() else {

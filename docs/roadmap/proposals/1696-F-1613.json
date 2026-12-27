@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1696",
+  "item": "F-1613",
+  "base": "94df1923ee2cb2c0fa3440a9c6e3788ebcd27870",
+  "status": "done",
+  "note": "ADR 1696, 2026-12-27, done: edit_case sets dotted settings in a solid case file in its own lines, checked as validate_case does before anything is written; an unknown setting is refused with the nearest names; flow cases as before.",
+  "follow_ups": []
+}

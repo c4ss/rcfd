@@ -7,9 +7,10 @@
 //! `edit_case` that sets a `mesh.*` setting also builds and checks the edited mesh before it writes, and returns the
 //! check as `mesh` (ADR 0187 M7); without one its result and bytes are as before. Both take an optional `reason`; the
 //! journal line of an accepted write names the workspace's actor, the reason and, for `edit_case`, each setting set with
-//! its old and new value (ADR 0188 J4, J5). Results are as before.
+//! its old and new value (ADR 0188 J4, J5). Results are as before. A solid case file goes to `crate::edit_solid` (ADR 1696).
 
 use crate::case_text::apply_sets;
+use crate::edit_solid::SolidEdit;
 use crate::journal::{change, put_list, reason_arg};
 use crate::meshes::{check_object, is_mesh_key};
 use crate::{
@@ -80,6 +81,16 @@ impl Workspace {
         let old_hash = hash_bytes(&bytes);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{norm} is not UTF-8 text ({e})")))?;
+        if !is_json && rcfd_runner::mesh::solid_case(&bytes, &path) {
+            return self.edit_solid(SolidEdit {
+                path: &path,
+                norm: &norm,
+                text,
+                set: &set,
+                dry_run,
+                reason,
+            });
+        }
         let root = self.project.root();
         let base_dir = path.parent().unwrap_or(root).to_path_buf();
         let parse = |t: &str| {

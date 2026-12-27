@@ -46,3 +46,7 @@ Mutation: the errors of the check are not asked before the file is written. D mu
 ## Not covered
 
 Removing a setting. A solid file whose materials table is missing: it is read as a flow case, as in the other tools. A misspelt entry name that makes a valid case is accepted.
+
+For the lead: roadmap entries
+
+- F-1613: the proposal is `docs/roadmap/proposals/1696-F-1613.json`; its status holds only after A to G and the mutation have run in the pull request.
