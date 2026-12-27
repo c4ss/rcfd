@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1614",
+  "item": "F-1486",
+  "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
+  "status": "partial",
+  "note": "ADR 1614, 2026-12-27, partial. On the coarse sliding ring and sector with bdf2 omega ran away with upwind in three of four bases. The first cell is a wall cell of the outer wall; k is at its limit of 1e-12 there, and the production of omega, the production of the law of the wall divided by the cell's own eddy viscosity, becomes 0.5 omega^2 and multiplies omega by about five per sweep. With gamma S^2 in its place omega stays in range in all four bases. Neither the motion nor the interface is needed. A quarter of the time step or wall_omega = low_re avoids it on that mesh, a finer mesh does not. The message of the runaway, SV309 and two pages no longer call upwind safe.",
+  "gap": "The repair, a bound of S^2 on the production of omega in the wall cells, is proposed in ADR 1614 with its source and not built: it would move a default and waits for the maintainer. It has not been run. On finer bdf2 meshes a second way into the runaway was seen and not controlled.",
+  "follow_ups": [
+    {
+      "key": "sst-wall-omega-production-bounded",
+      "title": "The production of omega in the wall cells of k-omega SST keeps the bound of the published equation, opt-in",
+      "deps": [
+        "F-1486"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Only after the maintainer has agreed to question 1 of ADR 1614. An opt-in key, with the form of today as default and every default bit unchanged, takes in the wall cells of k_omega_sst with wall_omega = \"automatic\" the production of omega as gamma min(min(G, 10 beta* k omega)/nu_t, S^2), the bound that the published SST-2003 production keeps by itself. With the key omega stays in its range on the bases of ADR 1614 (ring and 60 degree sector, bdf2, pimple and piso, dt 0.1553), where it ran away in three of four without it. The refined bdf2 meshes of ADR 1614 (2 and 4 times the cells, at the same step and at a step refined with the mesh) are run with the key; if omega still runs away there, the second way in that ADR 1614 saw (omega or k below zero from the old levels of bdf2) is shown or ruled out by a control that removes only it. The flat plate, the channel at y+ 1 to 5 and one fan passage are measured with and without the key: wall shear and the largest change of omega and k. The numbers decide what is asked about the default. No default changes and no recorded baseline moves."
+    }
+  ]
+}

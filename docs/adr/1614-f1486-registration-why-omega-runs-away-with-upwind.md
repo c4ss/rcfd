@@ -158,3 +158,108 @@ Run 52086548079 is read in full in addendum 1. What it decides for the texts: th
 | M5 | nothing old breaks | `turbulence_range_f1340`, `turbulence_runaway_said_f1340`, `turbulence_runaway_stop_f1349` of `rcfd-api`, `runaway_said_f1340` of `rcfd-cli` and `rcfd-mcp`, `sliding_restart_f1452`, `docs_site`, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
 
 Mutation, committed beside the test: the sentence of D1 is not given for a limited scheme: M1 must fail.
+
+## Addendum 1 (2026-12-27): results of the two control runs
+
+Runs 52084286516 (Euler, 3 min 16 s) and 52086548079 (`bdf2`, 4 min 49 s), Linux; 8 minutes of the 3 hours. The instrumented code is on no branch that will be merged.
+
+### The cause
+
+**The production of omega in a wall cell, divided by an eddy viscosity that has vanished** (H2). H1, my expectation, is withdrawn: C4 cures and C1 does not, which is the condition set down above.
+
+| | ring, `pimple` | ring, `piso` | sector, `pimple` | sector, `piso` |
+| --- | --- | --- | --- | --- |
+| P0 largest omega over `Q` | 8.7e9 | **2.29, no runaway** | 1.7e5 | 5.1e5 |
+| the watch | 1.355e9, step 5, cell 350 | none | 7.270e7, step 11, cell 53 | 2.663e8, step 9, cell 50 |
+| P1 first cell above `2 Q` | 275 at (-1.926, -0.152) | 315 at (0.152, -1.926) | 47 at (1.674, 0.966) | 43 at (1.799, 0.706) |
+| its step, sweep | 3, 5 | 5, 5 | 3, 5 | 6, 6 |
+| omega before, after | 997, 5923 | 828, 4812 | 995, 5911 | 890, 5175 |
+| k in it | 1e-12 | 1e-12 | 1e-12 | 1e-12 |
+| P2 largest term: production | 4.96e5 | 3.43e5 | 4.95e5 | 3.96e5 |
+| P2 sum over that term | 4e-8 | 6e-8 | 5e-11 | 8e-8 |
+| cross diffusion there | -1.2e-2 | -9e-7 | -2.8e-3 | -6.5e-5 |
+| first omega at the floor, step | 5 | 7 | 8 | 8 |
+
+The value, step and cell of the watch are those of the messages in the checks of pull request 1443.
+
+**Every first cell is a wall cell of the outer wall (radius 1.93), and what leaves its range first is k, not omega**: k is at its lower limit of 1e-12 one sweep before omega starts to grow. Then `P = 10 beta* k omega` and `nu_t = k / omega`, k cancels, and the source is `0.9 gamma omega^2 = 0.5 omega^2`: 4.96e5 for omega = 997, as measured. The strain in that cell is 0.45, so the source of the published equation is at most `gamma S^2 = 0.11`. Omega grows by 4.5 to 6 per sweep.
+
+**Why the cells named in the messages lie elsewhere.** The next cells get their omega from the wall cell. When k there recovers, omega falls so fast that the old levels of `bdf2` go negative and it is clipped to 1e-10; then the cross diffusion, divided by that, makes the 1e8 to 1e9 of the message. That is the mechanism of ADR 1415, here as the last link. Without the cross diffusion (C1, C3) the run stays between 2 and 700 `Q`: no longer a runaway, and still wrong.
+
+**What takes k to its limit** fits the old levels of `bdf2`: in the ring with `pimple` `2 k_1 - k_0 / 2 = 2 x 1.61e-3 - 0.5 x 1e-2 = -1.8e-3`, in the ring with `piso` `2 x 9.88e-4 - 0.5 x 4.40e-3 = -2.2e-4`, each in the step after which k is at 1e-12. With Euler all four stay in range. No control changed the old levels of k alone (N2 does it for omega), so this is arithmetic and not proven.
+
+### The rows
+
+"yes" is cured, "no" runs away, "red." is reduced. The ring with `piso` has no runaway and does not count.
+
+| Row | ring, `pimple` | ring, `piso` (not counted) | sector, `pimple` | sector, `piso` |
+| --- | --- | --- | --- | --- |
+| A1 `dt` / 2 | yes | yes | **no** | yes |
+| A1 `dt` / 4, / 8, / 16 | yes | yes | yes | yes |
+| A2 x 2, x 4 (x 8 sector) | no | no | no | no |
+| A3 x 2 and / 2, x 4 and / 4 | no | no | no | no |
+| B1 `low_re` | yes | yes | yes | yes |
+| B2 no motion, B3 no interface (`pimple`) | yes (1.66; 0.62) | - | no | - |
+| B2, B3 with `n_outer = 1` | - | red. | - | red. |
+| B4 outer wall off | yes | yes | yes | yes |
+| B4i inner wall off | no | red. | no | no |
+| C1, C3 cross diffusion | red. | red. | red. | red. |
+| C2 its negative part | no | red. | no | no |
+| **C4 wall production `gamma S^2`** | **yes** | **yes** | **yes** | **yes** |
+| N1 destruction linear | red. (20) | yes | red. (304) | yes |
+| N2 old levels of omega | red. | red. | red. | red. |
+| N3 `bdf2_bounded` | refused with `[mesh.sliding]` | refused | refused | refused |
+| N4 tight linear solve | no | red. | no | no |
+| O ten outer iterations | no | - | no | - |
+| T Euler (first run) | yes | yes | yes | yes |
+
+### The rule, applied as registered
+
+- **P0 missed**: three of four bases run away. **P1 met**, **P2 met**. **P3 missed**: the source was formed at omega = 828 to 997, not below 0.05. That is H1 refuted.
+- **PA: (a) holds, by A1 only.** A quarter of the step and every smaller one cure all counted bases. The limit found, `dt = 0.0388` on 4 cells across each side, is none in general: on finer meshes the same step, and a step refined with the mesh, run away in all bases. So "too coarse" is right for the step and wrong for the mesh.
+- **PB: (b) holds, by B1.** The motion and the interface are not needed: the sector runs away without them.
+- **PC: (c) does not hold by the letter**, as it asks that neither (a) nor (b) does, though C4 cures all. I leave the rule as it stands. **In substance the fault is one formula, inside the wall treatment**, and C4 changes nothing else.
+- **What acts first** is that production, in all four bases; so (b) is the start, and a small step only keeps k off its limit. That `low_re` cures says no more than this alone would: it takes out the law of the wall altogether. C4 is what names the formula.
+
+### What this does not explain
+
+- **On finer meshes there is a second way in.** In seven of the refined `bdf2` rows, first the x 4 ones, the first cell to leave its range is an inner one, and it leaves downwards. In the ring with `piso` and x 2, omega in cell 925 falls from 783 to 136, and the old levels give `2 x 136 - 783 / 2 = -120`. C4 was not run on the finer `bdf2` meshes, so whether the proposal below is enough there is **open**.
+- **The Euler row at x 8** is bounded with C4 or `low_re`, and with C1, C3, N4, one outer iteration or `dt` / 8; not with `dt` / 2, C2 or O. It needs several links at once. With C4 the lowest omega is still 5.8e-4, so the swing from sweep to sweep stays.
+
+## Proposed repair, for the maintainer; not built
+
+**Today**, in a wall cell with `y+` up to 5 (above that omega is prescribed), `wall_omega = "automatic"`:
+
+`P_omega = gamma min(G, 10 beta* k omega) / nu_t`, with `G = u_tau^2 f_t S` and `S` from Spalding's law, but `nu_t` from the model's k and omega.
+
+**Proposed**: `P_omega = gamma min( min(G, 10 beta* k omega) / nu_t , S^2 )`, in these cells only.
+
+**Source.** NASA Turbulence Modeling Resource, page "Menter Shear Stress Transport Model", SST-2003 (<https://tmbwg.github.io/turbmodels/sst.html>): the production of omega is `gamma P / nu_t` with `P` limited to `10 beta* rho omega k` in both equations. There `P = nu_t S^2`, so `P_omega <= gamma S^2` always. The code keeps this bound in every cell but the wall cells, where `P` comes from another eddy viscosity than the one it is divided by. The bound is my conclusion from the page, not a sentence on it. The same page calls `gamma S^2` itself, as printed in the paper of 2003, a misprint for the limited form. So C4, which used `gamma S^2`, is a control and not the formula to build; the proposal is never larger than C4 in any sweep, but **it has not been run**.
+
+**What else changes.** Wherever today's term is below the bound, no bit. Where it is above, omega in the wall cell gets smaller and the eddy viscosity larger. With omega there near `6 nu / (beta_1 y^2)` the new term is at most this share of the destruction:
+
+| `y+` of the wall cell | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| `gamma S^2 / (beta_1 omega^2)` | 0.1 % | 1.9 % | 9 % | 30 % | 72 % |
+
+Today's term can be 6.7 times the destruction at any `y+`. So the change is negligible near `y+` = 1, can matter from 3 to 5, and is none above 5 and with `low_re`. The fan cases use `automatic`; how many of their wall cells lie between 2 and 5 was not looked at.
+
+**What would move if the default changed.** Any recorded number of a `k_omega_sst` run with `automatic` and wall cells below `y+` 5. Tests that hold exact bits of such runs: `f286_default_bits.rs` (steady and transient SST) and possibly `f1191_linux_flow_results.rs`; `baseline_hashes.rs` runs no SST case by its list. 144 test files name the model; which of them move can only be measured.
+
+**Recommendation: an opt-in key first**, for example `turbulence.wall_omega_production = "bounded"`, default today's form and left out of the case hash, checked on the bases, the finer `bdf2` meshes, the flat plate, the channel and one fan passage. The default is a second question, to be asked with those numbers.
+
+## Decision
+
+**partial**: the cause is named and the texts say it; P0 and P3 are missed, and the repair waits for the maintainer. Rows M1 to M5 of amendment 2 run in the hosted checks of the pull request; their result goes into addendum 2.
+
+Size: 162 000 bytes read and written, about as said above.
+
+## Open questions for the maintainer, after the runs
+
+1. May the bounded production be built behind an opt-in key, as recommended? Until then a sliding `bdf2` run with SST on such a mesh ends in a runaway that the watch reports.
+
+## For the lead: roadmap entries
+
+> F-1486 partial, ADR 1614: omega runs away with `upwind` on the coarse sliding ring because its production in a wall cell is the production of the law of the wall divided by the cell's own eddy viscosity; when k falls to its limit of 1e-12 the source is `0.5 omega^2` and omega grows five times per sweep. Replacing that one term by `gamma S^2` keeps omega in range in all four bases; no motion and no interface are needed for it. A quarter of the step or `low_re` avoids it on that mesh, a finer mesh does not. The message of the runaway, SV309 and two pages say so. The repair is proposed and not built.
+
+> New: the bounded production of omega in the wall cells of k-omega SST, opt-in (follow-up `sst-wall-omega-production-bounded`).
