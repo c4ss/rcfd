@@ -4523,6 +4523,14 @@ impl Simulation {
             self.two_way = Some(tw);
         }
         let frozen = self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some());
+        // F-1588 (ADR 1671 D2, D5): the boundary values of the step; without them the step is not taken
+        let no_values = match &mut self.engine {
+            Engine::VarDensity(v) => {
+                let dt = fixed_step(v.solver.time, self.dt, self.end_time).0;
+                v.set_values(dt).err()
+            }
+            _ => None,
+        };
         let summary = match &mut self.engine {
             Engine::Steady(s) if frozen => {
                 // prescribed flow (ADR 0024 D5): only the energy equation is iterated
@@ -4967,6 +4975,18 @@ impl Simulation {
                     continuity: a.mass_drift,
                     done,
                     converged,
+                }
+            }
+            Engine::VarDensity(v) if no_values.is_some() => {
+                reason_override = no_values.map(|e| format!("variable-density solver stopped before a step: {e}"));
+                StepSummary {
+                    index: v.steps,
+                    time: v.solver.time,
+                    res_u: f64::NAN,
+                    res_p: f64::NAN,
+                    continuity: f64::NAN,
+                    done: true,
+                    converged: false,
                 }
             }
             Engine::VarDensity(v) if v.solver.settings.transient.is_some() => {

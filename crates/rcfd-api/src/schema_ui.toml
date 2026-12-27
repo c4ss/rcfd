@@ -109,6 +109,9 @@ advanced = "The density-based compressible solver only."
 [keys."boundaries.*.marangoni_coefficient"]
 advanced = "A special wall condition (shear, slip or Marangoni) only."
 
+[keys."boundaries.*.mass_flow_expression"]
+advanced = "A varying value from a formula, a user function or a table; a constant value is the usual start."
+
 [keys."boundaries.*.mass_flow_fraction"]
 advanced = "A setting of one catalogue kind (bc_kind) only."
 
@@ -138,6 +141,9 @@ help = "What the pressure does here: zero gradient on walls and inlets, fixed on
 
 [keys."boundaries.*.pressure_average"]
 advanced = "A setting of one catalogue kind (bc_kind) only."
+
+[keys."boundaries.*.pressure_expression"]
+advanced = "A varying value from a formula, a user function or a table; a constant value is the usual start."
 
 [keys."boundaries.*.pressure_relax"]
 advanced = "A setting of one catalogue kind (bc_kind) only."
@@ -213,6 +219,9 @@ advanced = "A varying value from a formula, a user function or a table; a consta
 [keys."boundaries.*.temperature_value"]
 label = "Temperature"
 help = "The temperature for a fixed condition."
+
+[keys."boundaries.*.total_pressure_expression"]
+advanced = "A varying value from a formula, a user function or a table; a constant value is the usual start."
 
 [keys."boundaries.*.total_pressure_value"]
 advanced = "The variable-density (ideal gas) solver only."

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test boundary_values_over_time_f1588 f1c_f2_filling_by_a_rising_pressure_compressible
+diff --git a/crates/rcfd-api/src/comp.rs b/crates/rcfd-api/src/comp.rs
+index f2eedd915..9a98c3716 100644
+--- a/crates/rcfd-api/src/comp.rs
++++ b/crates/rcfd-api/src/comp.rs
+@@ -709,7 +709,7 @@ impl CompState {
+         }
+         let t = self.solver.time;
+         self.values.set(&mut self.solver, t + dt)?;
+-        self.values.set(&mut self.solver, t + 0.5 * dt)
++        self.values.set(&mut self.solver, 0.0)
+     }
+ 
+     /// Advance one CFL-limited step, clipped to `t_end` for transient runs.

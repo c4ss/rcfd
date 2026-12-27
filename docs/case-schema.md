@@ -1151,7 +1151,7 @@ z) and `right` above. Each state has `density`, `velocity` (vector) and `pressur
 
 Boundaries: `compressible_bc` = `auto` | `slip` | `extrapolate` | `fixed` | `total_inlet` | `pressure_outlet` |
 `farfield` | `nonreflecting` (these four are the characteristic conditions of ADR 0006, below) | `impedance` |
-`mass_spring_damper` (the acoustic walls below). `auto` keeps the solver
+`mass_spring_damper` (the acoustic walls below) | `mass_flow` (ADR 1671, below). `auto` keeps the solver
 default by mesh patch kind: outlet patches extrapolate, all others are slip walls. `fixed` needs `density_value`,
 `pressure_value` (positive) and optionally `velocity_value` (`temperature_value` may replace `density_value`).
 
@@ -1166,6 +1166,10 @@ characteristics normal to the face, a boundary face state whose physical flux is
 | `pressure_outlet` | `pressure_value` | static pressure on subsonic outflow; supersonic outflow (normal Mach >= 1) extrapolates. |
 | `nonreflecting` | `pressure_value`, `reflection_value` (sigma in [0, 1], default 0.02) | pressure outlet relaxed toward `pressure_value`; sigma 1 = `pressure_outlet`, sigma 0 = no pressure imposed. Only normally incident waves; waves slower than `dx/(sigma a)` are reflected (a 0.03-wide pulse on 400 cells: reflected/incident 0.94 for sigma 1, 0.46 for 0.02, 0.078 for 0.002, 0 for 0). |
 | `farfield` | `mach_value`, `flow_angle` (degrees from +x towards +y), `pressure_value`, `temperature_value` (static) | Riemann-invariant free-stream boundary with inflow/outflow and supersonic switching. No vortex correction for lifting bodies. |
+| `mass_flow` | `mass_flow_value` [kg/s, >= 0 into the domain], `temperature_value` (total, K) | inflow along the patch normal, evenly over the patch (ADR 1671); the pressure follows from the wave that leaves the domain. No outflow. |
+
+Values over time: `pressure_expression`, `total_pressure_expression`, `temperature_expression`, `mass_flow_expression` and, with
+`fixed`, `velocity_expression_x` (`_y`, `_z`) take the place of the constants; see "Boundary values over time" below.
 
 `validate` errors name the key: a missing or non-positive total/static pressure or temperature, a
 `flow_direction` that is not 3 components, a `reflection_value` outside [0, 1], a negative
@@ -1290,7 +1294,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   is not available. All the keys above need `density = "real_gas"`.
 * Boundaries: `inlet = "stagnation"` with `total_pressure_value` [Pa] and the total `temperature_value` [K]
   (compressible mode only) replaces the velocity, pressure and temperature settings of the patch (zero-gradient
-  velocity, static state from the isentropic relations). Fixed `pressure_value` is absolute in compressible mode
+  velocity, static state from the isentropic relations). `inlet = "mass_flow"` sets the mass flow of the patch (ADR 1671); values
+  over time: "Boundary values over time". Fixed `pressure_value` is absolute in compressible mode
   and dynamic in low_mach mode. A symmetry plane uses `velocity = "symmetry"`.
 * Mesh: `mesh.generator = "nozzle_2d"` is the upper half of a converging-diverging duct (inlet half-height `ly`,
   `throat_height` at x = lx/2, `exit_height` at xmax, 0 = `ly`; cosine wall; patches xmin, xmax, ymin = centre line,
@@ -1316,7 +1321,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   pre-ADR 0009 wall condition so that their results are unchanged.
 * `initial.velocity_expression_x`, `_y`, `_z` (m/s, expressions of x, y, z evaluated at the cell centres): a
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
-  (`boundaries.<patch>.velocity_expression_*`, evaluated once at the start in variable-density runs). The
+  (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
   compressible transient solver diverges from a start that contradicts an imposed end profile (ADR 0009 results).
 * Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models,
   `rheology`, `properties`, `scalars`/`species`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
@@ -1510,7 +1515,7 @@ converted to SI). The delimiter is a comma, semicolon or tab. Lines that start w
 | `inputs` | input (coordinate) columns in argument order, 1 to 3 |
 | `outputs` | output columns to keep (empty = all others) |
 | `units` | `"column = unit"` entries for columns without a unit in the header; `x y z t ux uy uz T heat_flux` default to `m m m s m/s m/s m/s K W/m^2` |
-| `extrapolation` | `error` (default: outside the data is an error) or `clamp` |
+| `extrapolation` | `error` (default: outside the data is an error), `clamp`, or `periodic`: the table repeats along its input `t` (a complete grid whose first and last values along `t` are equal; ADR 1671) |
 
 Interpolation is linear (1 input) or multilinear on a complete rectilinear grid (2 or 3 inputs, rows in any
 order). Rows that do not form a grid are interpolated by inverse-distance weighting (power 2, nearest 6 or 8
@@ -1529,9 +1534,47 @@ fixed-velocity, fixed-temperature and heat-flux conditions (explicit `*_expressi
 Under the service sandbox (`--root`) table files must lie inside the root.
 
 Not implemented: Fluent profile-file syntax, cubic/monotone interpolation, table values that fall outside the range during
-a transient run (they evaluate to NaN; only the t = 0 state is checked at build).
+a transient run at constant density (they evaluate to NaN; only the t = 0 state is checked at build).
 
 Example: `cases/channel/profile_inlet.toml`.
+
+## Boundary values over time (F-1588, ADR 1671)
+
+In the compressible and the variable-density solver the values of a boundary can be expressions of `x`, `y`, `z` and `t`. A table
+over time is called in the expression. An expression takes the place of the constant beside it.
+
+| Key | Compressible solver, `compressible_bc` | Variable-density solver |
+| --- | --- | --- |
+| `pressure_expression` [Pa] | `fixed`, `pressure_outlet`, `nonreflecting`, `farfield` | `pressure = "fixed"` |
+| `total_pressure_expression` [Pa] | `total_inlet` | `inlet = "stagnation"` |
+| `temperature_expression` [K] | `fixed`, `farfield`; total temperature of `total_inlet`, `mass_flow` | `temperature = "fixed"`; total temperature of `inlet = "stagnation"` |
+| `velocity_expression_x`, `_y`, `_z` [m/s] | `fixed` | `velocity = "fixed"` |
+| `mass_flow_expression` [kg/s], of `t` only, >= 0 | `mass_flow` | `inlet = "mass_flow"` |
+
+```toml
+[boundaries.mouth]
+compressible_bc = "fixed"
+temperature_value = 300.0
+pressure_expression = "ramp(t)"
+
+[tables.ramp]
+inputs = ["t"]
+extrapolation = "periodic"
+data = """
+t, p [Pa]
+0, 100000
+0.01, 120000
+0.02, 100000
+"""
+```
+
+- Time: the compressible step takes the values at its middle, the variable-density step at its end. Steady runs use `t = 0`.
+- A time outside a table ends the run before the step; the message names the key, the time, the table and its range. So do a
+  pressure or temperature that is not positive and a negative mass flow.
+- `inlet = "mass_flow"` needs the static temperature (`temperature = "fixed"`) and replaces the velocity and the pressure of the patch.
+- With `compressible_bc = "fixed"` a temperature expression and `density_value` exclude each other.
+- At constant density the three new keys are errors; `velocity_expression_*` follows the time there, `temperature_expression` stays at
+  `t = 0`. A `velocity_udf` of the variable-density solver stays at `t = 0` too.
 
 ## `statistics` and `output` policy (F-116)
 

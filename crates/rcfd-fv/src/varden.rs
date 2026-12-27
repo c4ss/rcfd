@@ -118,6 +118,16 @@ pub struct StagnationInlet {
     pub t0: f64,
 }
 
+/// Values of an inlet that change in time or over its faces ([`VarDensitySolver::set_inlet_values`]; F-1588, ADR 1671).
+#[derive(Debug, Clone, PartialEq)]
+pub enum InletValues {
+    /// Total pressure (Pa) and total temperature (K) of every face of a [`StagnationInlet`], in place of its own.
+    Stagnation(Vec<[f64; 2]>),
+    /// Mass flux into the domain along the face normal [kg/(m^2 s)], `>= 0`. The velocity follows the density of the face; the
+    /// static temperature is the fixed one of the patch.
+    MassFlow(f64),
+}
+
 /// Time marching of the transient variable-density solver (ADR 0009).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TransientSettings {
@@ -334,6 +344,8 @@ pub struct VarDensitySolver {
     vflux: Vec<f64>,
     /// Inverse of `sum_f S S / |S|` per cell (face-to-cell vector reconstruction).
     rec_inv: Vec<[[f64; 3]; 3]>,
+    /// Inlet values by patch ([`Self::set_inlet_values`]).
+    inlet_values: Vec<(String, InletValues)>,
     /// Simulation time of the transient run (s).
     pub time: f64,
     /// Converged time levels, newest first (at most two).
@@ -451,6 +463,7 @@ impl VarDensitySolver {
             body_ratio: Vec::new(),
             vflux: Vec::new(),
             rec_inv: Vec::new(),
+            inlet_values: Vec::new(),
             time: 0.0,
             levels: Vec::new(),
             dt_old: None,
@@ -731,7 +744,65 @@ impl VarDensitySolver {
         pbc
     }
 
-    /// Update the boundary conditions of stagnation inlets from the current owner-cell state.
+    /// Set the values of an inlet from the next iteration on (F-1588, ADR 1671). [`InletValues::Stagnation`] needs a
+    /// [`StagnationInlet`] on the patch and one pair for each face, positive; [`InletValues::MassFlow`] a finite flux `>= 0`, and it takes
+    /// the velocity (fixed) and the pressure (zero gradient) of the patch over.
+    pub fn set_inlet_values(&mut self, patch: &str, values: InletValues) -> Result<()> {
+        let g = self.geom.clone();
+        let faces = g
+            .mesh
+            .patch(patch)
+            .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))?
+            .faces();
+        let ok = match &values {
+            InletValues::Stagnation(v) => {
+                self.settings.inlets.iter().any(|i| i.patch == patch)
+                    && v.len() == faces.len()
+                    && v.iter().flatten().all(|x| x.is_finite() && *x > 0.0)
+            }
+            InletValues::MassFlow(m) => m.is_finite() && *m >= 0.0,
+        };
+        if !ok {
+            return Err(Error::InvalidValue {
+                path: format!("patch {patch}"),
+                reason: "inlet values need a stagnation inlet with a positive pair for each face, or a mass flux >= 0"
+                    .into(),
+            });
+        }
+        let old = self.inlet_values.iter().position(|(p, _)| p == patch);
+        if old.is_none() && matches!(values, InletValues::MassFlow(_)) {
+            self.u.set_bc(&g, patch, Box::new(FixedValue::vector([0.0; 3])))?;
+            self.p.set_bc(&g, patch, Box::new(crate::bc::ZeroGradient))?;
+        }
+        match old {
+            Some(i) => self.inlet_values[i].1 = values,
+            None => self.inlet_values.push((patch.into(), values)),
+        }
+        Ok(())
+    }
+
+    /// Total pressure and temperature of face `i` of a stagnation inlet.
+    fn total_values(&self, inl: &StagnationInlet, i: usize) -> [f64; 2] {
+        match self.inlet_values.iter().find(|(p, _)| *p == inl.patch) {
+            Some((_, InletValues::Stagnation(v))) => v[i],
+            _ => [inl.p0, inl.t0],
+        }
+    }
+
+    /// The boundary faces with a given mass flux; empty without any.
+    fn set_flow_faces(&self) -> Vec<bool> {
+        let g = &self.geom;
+        let mut out = Vec::new();
+        for (patch, v) in &self.inlet_values {
+            if let (InletValues::MassFlow(_), Some(p)) = (v, g.mesh.patch(patch)) {
+                out.resize(g.mesh.n_boundary_faces(), false);
+                p.faces().for_each(|f| out[f - g.n_internal] = true);
+            }
+        }
+        out
+    }
+
+    /// Update the boundary conditions of stagnation inlets and mass flow inlets from the current owner-cell state.
     fn update_inlets(&mut self) {
         let g = self.geom.clone();
         let (cp, gamma) = (self.settings.gas.cp, self.settings.gas.gamma());
@@ -739,17 +810,18 @@ impl VarDensitySolver {
         for inl in self.settings.inlets.clone() {
             let patch = g.mesh.patch(&inl.patch).expect("checked in new");
             let (mut pv, mut tv) = (Vec::new(), Vec::new());
-            for f in patch.faces() {
+            for (i, f) in patch.faces().enumerate() {
                 let uc = self.u.values[own[f]];
+                let [p0, t0] = self.total_values(&inl, i);
                 if let Some(rg) = &self.settings.real {
-                    let (ps, ts) = rg.static_from_stagnation(inl.p0, inl.t0, 0.5 * vec3::dot(uc, uc));
+                    let (ps, ts) = rg.static_from_stagnation(p0, t0, 0.5 * vec3::dot(uc, uc));
                     tv.push([ts, 0.0, 0.0]);
                     pv.push([ps, 0.0, 0.0]);
                     continue;
                 }
-                let tb = (inl.t0 - 0.5 * vec3::dot(uc, uc) / cp).max(0.05 * inl.t0);
+                let tb = (t0 - 0.5 * vec3::dot(uc, uc) / cp).max(0.05 * t0);
                 tv.push([tb, 0.0, 0.0]);
-                pv.push([inl.p0 * (tb / inl.t0).powf(gamma / (gamma - 1.0)), 0.0, 0.0]);
+                pv.push([p0 * (tb / t0).powf(gamma / (gamma - 1.0)), 0.0, 0.0]);
             }
             let _ = self
                 .p
@@ -757,6 +829,17 @@ impl VarDensitySolver {
             let _ = self
                 .t
                 .set_bc(&g, &inl.patch, Box::new(FixedValue(Profile::PerFace(tv))));
+        }
+        for (name, v) in self.inlet_values.clone() {
+            let (InletValues::MassFlow(flux), Some(patch)) = (v, g.mesh.patch(&name)) else {
+                continue;
+            };
+            let rho_b = self.boundary_density(&self.effective_pbc(), &self.p.values);
+            let uv = patch
+                .faces()
+                .map(|f| vec3::scale(g.normal(f), -flux / rho_b[f - g.n_internal]))
+                .collect();
+            let _ = self.u.set_bc(&g, &name, Box::new(FixedValue(Profile::PerFace(uv))));
         }
     }
 
@@ -873,11 +956,15 @@ impl VarDensitySolver {
             if tc[f0 - g.n_internal].a == 0.0 {
                 let vals = patch
                     .faces()
-                    .map(|f| {
+                    .enumerate()
+                    .map(|(local, f)| {
                         let i = f - g.n_internal;
                         let kin = 0.5 * vec3::dot(ub[i], ub[i]);
                         let v = match stagnation {
-                            Some(s) => self.h_static(s.p0, s.t0),
+                            Some(s) => {
+                                let [p0, t0] = self.total_values(s, local);
+                                self.h_static(p0, t0)
+                            }
                             None => self.h_static(pbv[i], tc[i].value(self.t.values[own[f]])) + kin,
                         };
                         [v, 0.0, 0.0]
@@ -1495,6 +1582,8 @@ impl VarDensitySolver {
         let mut m_exp = vec![0.0; mesh.n_faces()];
         let mut m_base = vec![0.0; mesh.n_faces()];
         let mut phid = vec![0.0; mesh.n_faces()];
+        // F-1588 (ADR 1671 D3): the flux of a mass flow inlet does not follow the pressure
+        let set_flow = self.set_flow_faces();
         let mut p_up_old = vec![0.0; mesh.n_faces()];
         // volumetric flux of the previous iterate: the density change `psi (p' - p*)` multiplies the flux the
         // pressure correction itself produces, so the linearisation uses the current corrected flux, not `HbyA`
@@ -1509,7 +1598,7 @@ impl VarDensitySolver {
                 let vb = self.moving.as_ref().map_or(us, |mv| mv.fixed_flux(i, f, us));
                 m_exp[f] = rho_b[i] * vb;
                 m_base[f] = m_exp[f];
-                if coef.is_some() && compressible && vb != 0.0 {
+                if coef.is_some() && compressible && vb != 0.0 && set_flow.get(i) != Some(&true) {
                     // ADR 0009: a prescribed-velocity outflow face gets the same implicit upwind density linearisation as
                     // the interior faces. Lagged, the outflow of a cell with a flow Courant number above one makes the
                     // inner iteration diverge (found by the Couette check T6 with imposed end velocities).
