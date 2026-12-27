@@ -867,6 +867,7 @@ fn g12_what_a_gas_of_several_species_does_not_take_is_refused_at_its_key() {
         ),
         ("dynamic_mesh.enabled", changed(&[], "[dynamic_mesh]\nenabled = true\n")),
         ("mesh.sliding", changed(&[], "[mesh.sliding]\nangular_velocity = 1.0\n")),
+        ("mesh.overset", changed(&[], "[mesh.overset]\n")),
         ("mixing_plane.enabled", changed(&[], "[mixing_plane]\nenabled = true\n")),
         (
             "mesh.periodic_x",

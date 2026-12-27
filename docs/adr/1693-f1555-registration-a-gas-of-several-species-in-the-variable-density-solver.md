@@ -196,3 +196,9 @@ New row, first pull request:
 | fields `closure`, `sources`, `eddy` of the solver; `update_eddy` after `mu_f` in `iterate` | field `y`; `solve_species` before the energy | both |
 
 The diffusive enthalpy flux `sum h_k J_k` is formed in one function, `mixture_flux`, and nowhere else.
+
+## Amendment 2, 2026-12-27, before any run
+
+- `mesh.overset` beside species is refused at its key, with a row in G12.
+- `fluid.gas_constant` and `fluid.gamma` are refused only when they differ from their defaults. A case holds its settings with the defaults filled in and is saved with them, so a key at its default cannot be told from one that was not written. `docs/case-schema.md` says so.
+- **Open point:** the key `fluid.thermo` in the table `FILE_KEYS` (F-1603, pull request 1536). Whichever of the two lands second adds it, with a test row for an outside path at that key.

@@ -1937,7 +1937,8 @@ remainder = true
 * `fluid.thermo` is a file in CHEMKIN layout with a thermodynamic record for every species; `fluid.thermo_text` is the same as text
   in the case. The molar mass follows from the elements of the record (H, D, HE, C, N, O, F, NE, S, CL, AR, BR). The file must lie
   inside the project like every other input file, and a run records it with its inputs. `fluid.gas_constant` and `fluid.gamma` are
-  refused beside species.
+  refused beside species when they differ from their defaults (287.058 and 1.4); written at the default they are not noticed, and
+  not used.
 * `species.<name>`: `initial` or `initial_expression` (dimensionless, over x, y, z), `diffusivity` [m^2/s] or `schmidt`
   (`D = mu/(rho Sc)`), `relax` and `remainder` as in the next section. One species alone is allowed. The balance species closes the
   sum; with three or more species it should be the most abundant one, because it also balances the diffusive fluxes.

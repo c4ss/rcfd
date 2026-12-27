@@ -151,6 +151,11 @@ fn refusals(case: &Case, names: &[String]) -> Vec<Diagnostic> {
         "does not pass a sliding interface",
     );
     no(
+        crate::sim::has_mesh_overset(case),
+        "mesh.overset",
+        "is not carried between overlapping meshes",
+    );
+    no(
         get_b(case, "mixing_plane.enabled"),
         "mixing_plane.enabled",
         "does not pass a mixing plane",
