@@ -1,0 +1,101 @@
+# ADR 1671: F-1588 registration: boundary values over time, from a table or an expression, in the compressible and the variable-density solver
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1588 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 10. Branch `boundary-values-over-time`. The brief is the lead's message of 2026-12-27; the
+item stands in `rm20/scope-1661.py` and enters the roadmap with pull request 1521, which is not on main yet. Read at 6cfc9aefe.
+
+Size (agent): done; 0; 0; 0; 250000
+
+## The question
+
+Acceptance of F-1588, shortened: pressure, total pressure, temperature, velocity and mass flow of a boundary can be an expression of x, y, z and t or a table over time, in both solvers. A pressure that rises evenly at the mouth of a closed volume gives the closed form of the
+filling within 0.5 percent. A table with two points and the expression of the same line give equal bits. A periodic table repeats without a jump when that is asked for. A time outside the table ends the run with the table, the time and the range, before the step. Constant values keep
+every bit. A planted fault, the value of the start at every time, is caught.
+
+What is there (read, not run):
+
+- At constant density `velocity_expression_*` is evaluated at every step; tables are callable in every expression (F-104, F-105, `crates/rcfd-api/src/exprs.rs`).
+- The variable-density solver takes `velocity_expression_*` and `temperature_expression` at t = 0 only. It has no expression for pressure or total pressure and no mass flow inlet.
+- The compressible solver refuses velocity expressions (`comp.rs:195`), knows one state per patch and no mass flow inlet.
+- A value outside a table is not a number, and nothing says which table it was.
+
+## Design
+
+**D1 Keys.** Three new ones per boundary, all empty by default and left out of hashes and of the written case: `pressure_expression` [Pa], `total_pressure_expression` [Pa], `mass_flow_expression` [kg/s, into the domain]. `temperature_expression` and `velocity_expression_*` are the existing keys. A table is used by calling it,
+`pressure_expression = "ramp(t)"`; no second way is added. An expression replaces the constant beside it.
+
+| Solver | Condition | Expressions it takes |
+|---|---|---|
+| compressible | `compressible_bc = "fixed"` | pressure, temperature, velocity |
+| | `pressure_outlet`, `nonreflecting` | pressure |
+| | `farfield` | pressure, temperature |
+| | `total_inlet` | total pressure, total temperature |
+| | `mass_flow` (new) | mass flow, total temperature |
+| variable density | `pressure = "fixed"` | pressure |
+| | `velocity = "fixed"` | velocity (as before) |
+| | `temperature = "fixed"` | temperature (as before) |
+| | `inlet = "stagnation"` | total pressure, total temperature |
+| | `inlet = "mass_flow"` (new) | mass flow; the static temperature by `temperature = "fixed"` |
+
+A new key on any other condition or solver is an error at the key. A temperature expression beside a set `density_value` is an error. The refusal of velocity expressions stays for every compressible condition but `fixed`, with the words it has today.
+
+**D2 Time.** The compressible step is explicit: the values are taken once per step, at its middle, `t + dt/2`, and held for all stages. For a flux that is linear in time this is exact, else of second order. The variable-density step is implicit: values at the new time, as at constant density. Steady runs of both take t = 0.
+Values are taken at the face centres the mesh has at the start of the step.
+
+**D3 Mass flow.** The flow `m(t)` is spread evenly over the patch, `G = m / A` with `A` the sum of the face areas; it may depend on time only, and it may not be negative.
+
+- *Compressible.* The face state must carry `rho v = G`, with `v` the inflow speed, and the total temperature `T0`. The wave that leaves the domain gives the third equation. Along it `dp + rho a du_n = 0`; with the cell's `rho_i a_i = z` and `u_n = -v` the face pressure is `p = C + z v`, `C = p_i + z u_n,i`. With `v = G R T / p`:
+  `p^2 - C p - z G R T = 0`, so `p = (C + sqrt(C^2 + 4 z G R T)) / 2`, and `T = T0 - v^2 / (2 cp)`, repeated until it stands still. `T` is held at or above the sonic value `2 T0 / (gamma + 1)`. The relation holds across a change of temperature at the face, since `p` and `u_n` do not jump there. The solver uses the physical flux of this state, so
+  the mass that enters is `m dt` to rounding. An outflow at or above the speed of sound takes the state of the cell. On a moving face the state is formed in the frame of the face.
+- *Variable density.* The face velocity is `-n G / rho_b` with the density of the face at the start of each inner iteration, so it follows the pressure; when the iteration stands still the flux is `G`.
+
+**D4 Tables.** `tables.<name>.extrapolation = "periodic"` is a new value. The table must have an input column `t` and lie on a grid; the first and the last value along `t` must be equal, else the table is refused with both. A time outside is moved into the range by whole periods. Inside the range nothing changes.
+
+**D5 Outside the table.** Before the step every value is checked. If one is not finite, the run ends with the key, the time, and for each table the expression uses its name and range; the state is that before the step. A pressure or temperature that is not positive and a negative mass flow end the run in the same way.
+
+**D6 Where.** `rcfd-core/src/table.rs` (D4); `rcfd-fv/src/compressible.rs` conditions by face beside those by patch, `compressible_bc.rs` the state of D3, `varden.rs` total values by face and the mass flow inlet, both only in `update_inlets` and where a stagnation patch sets its enthalpy; a new module `rcfd-api/src/bc_time.rs`; one call each in
+`comp.rs`, `vd.rs` and the step in `sim.rs`.
+
+**One result changes on purpose.** A transient variable-density case whose velocity or temperature expression uses `t` was held at t = 0; it now follows the time. That is what the item asks for. The page said "evaluated once at the start". No case or test of the repository has such an expression (searched by text). Expressions without `t` keep their bits.
+
+## Closed forms
+
+- **Filling.** A closed volume `V` at `p0`, `T0`, with a mouth whose gas has the same total temperature `T0`, no heat loss, slow against the travel time of sound. Energy: `V dp / (gamma - 1) = cp T0 dm`, so `dm / V = dp / (gamma R T0)`, whatever the course in time. With slow filling the pressure inside is that at the mouth.
+- **Mass flow.** `m(t) = m1 t / tau` brings `m1 tau / 2` by `tau`. The middle of the step gives this sum exactly. Values at the new time give `m1 (tau + dt) / 2`.
+
+**Why slow enough.** Box 20 x 4 x 4 mm, 10 x 2 x 2 cells, 300 K, 1e5 Pa plus 20 percent in 0.1 s. The gas enters at `u = L p' / (gamma p) = 0.029 m/s`. A fixed state at rest outside drives it by `2 rho a u = 23 Pa`, 0.12 percent of the 20 000 Pa.
+The total inlet of ADR 0006 is **not** used for this: it takes the outgoing invariant from a cell whose gas is hotter than `T0` after compression, and by reading it then lets nothing in. That is a limit of the old condition, not part of this item; it is named in the results.
+
+## Checks
+
+Test file `crates/rcfd-api/tests/boundary_values_over_time_f1588.rs`, unit tests in `rcfd-core` and `rcfd-fv`. "c" compressible, "v" variable density with `pimple`, Euler, 400 steps, viscosity 1e-9 so that no heat is conducted out of the mouth.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| F1c | filling through `fixed`, `pressure_expression` rising: mean pressure rise and mass gained against the closed form | 5e-3 | acceptance | 1.5e-3 | 3.3 | code verification |
+| F1v | filling through `inlet = "stagnation"`, `total_pressure_expression`: the same two | 5e-3 | acceptance | 5e-4 | 10 | code verification |
+| F2 | F1c and F1v with a table of two points against the expression of the same line, written with the operations of the table | equal bits | acceptance | equal | exact | code verification |
+| F3 | a triangle of period 0.02 s, three periods: `periodic` against the same table written out; c and v; largest relative difference of pressure and density | 1e-10 | tolerance table, "same discrete problem by two routes" (1e-8), tightened | 1e-13 | 1000 | code verification |
+| F4 | a table to 0.01 s in a run to 0.02 s: the run ends, the reason names key, table, time and range, the simulated time is at most 0.01 s and every field is finite; c and v | yes | acceptance | yes | | code verification |
+| F5 | each expression of the table in D1 that is constant in space and time against the constant key: all fields | equal bits | acceptance | equal | exact | code verification |
+| F6c | mass flow rising from 0: mass gained | 1e-10 | tolerance table, closed form exact for the discrete problem (1e-9), tightened | 1e-13 | 1000 | code verification |
+| F6v | the same against `m1 (tau + dt) / 2` | 1e-6 | the same row | 1e-8 | 100 | code verification |
+| F6p | both: pressure rise against `gamma R T0 dm / V` | 5e-3 | acceptance (the closed form of the filling) | 1.5e-3 | 3.3 | code verification |
+| F7c | supersonic inflow through `fixed`, pressure, temperature and velocity rising 10 percent in 20 ms: the first cell at the end against the expressions | 5e-3 | acceptance | 1e-3 | 5 | code verification |
+| F7v | channel, `velocity_expression_x` and `temperature_expression` rising: mass flow at the inlet at the end against `p u / (R T)` | 5e-3 | acceptance | 1e-3 | 5 | code verification |
+| F8 | F7c with a velocity that depends on y: every first cell against the expression at its y | 5e-3 | acceptance ("x, y, z and t") | 1e-3 | 5 | code verification |
+| F9 | refused at the key: a new key at constant density, on a condition that does not take it, a mass flow that uses x, a temperature expression beside `density_value`, a periodic table whose ends differ; a pressure that falls below zero on the way ends the run with key and time | yes | D1, D4, D5 | yes | | code verification |
+| F10 | unedited: `baseline_hashes`, the case and mesh hash tables, the tests of both solvers and of tables | pass | rule 3 | pass | | unchanged default output |
+
+**Planted faults.** M1 (committed, `boundary_values_over_time_f1588.mutation.patch`): the values of t = 0 at every time in the compressible solver; F1c must fail. M2: the same in the variable-density solver, F1v. M3: `t + dt` in place of `t + dt/2`, F6c. M2 and M3 run once on a gate branch.
+
+**Decision rule.** Done if every row is met. Partial if a row is missed or one of the two solvers cannot take one of the five values.
+
+## Not covered
+
+- Heat flux, impedance and spring walls, `mach_value` and flow angles over time. A user function (`velocity_udf`) in the variable-density solver stays at t = 0. The temperature expression at constant density stays at t = 0 as well; it is another solver.
+- A mass flow that leaves the domain, and a mass flow with a profile over the patch.
+- A time step that follows the steps of a table: a corner inside a step is averaged by the middle of the step.
+- The limit of the total inlet named above.
+- No comparison with a measurement.
