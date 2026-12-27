@@ -1,7 +1,8 @@
 //! The edit hook of the Claude Code plugin (ADR 0173 D5 (b), ADR 0195 P6): `rcfd-mcp --edit-hook [<folder>]` reads one
 //! `PreToolUse` hook input on stdin and refuses Claude Code's own file tools under `cases/`, `runs/` and `designs/` of an
 //! rcfd project, so that those folders change only through the project tools (validated, checked against the file's hash
-//! and kept in the project journal). `meshes/`, `notes/` and every other file stay writable.
+//! and kept in the project journal). `meshes/`, `notes/` and every other file stay writable. The project is the folder of the
+//! session or one below it (ADR 1680 D6).
 //!
 //! The contract (Claude Code hooks reference, checked on Claude Code 2.1.319, ADR 0195): exit 2 blocks the call and
 //! Claude sees stderr as the reason; exit 0 lets it through; any other exit is a non-blocking error (the call goes ahead
@@ -138,6 +139,21 @@ fn guarded(file: &Path, root: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// [`guarded`] for the nearest project above `file` that lies below `root` (F-1595, ADR 1680 D6): one that the session has
+/// opened, or could.
+fn guarded_below(file: &Path, root: &Path) -> Option<String> {
+    let r = keys(root);
+    let project = file
+        .ancestors()
+        .skip(1)
+        .take_while(|a| {
+            let a = keys(a);
+            a.len() > r.len() && a[..r.len()] == r[..]
+        })
+        .find(|a| a.join(rcfd_project::project::MANIFEST).is_file())?;
+    guarded(file, project)
+}
+
 /// `path` from a root of its own: with a drive and no slash (Windows) it starts from the working folder of that drive, which is
 /// `cwd` when that lies on it, else the hook's own.
 fn from_drive(path: PathBuf, cwd: &Path) -> PathBuf {
@@ -179,9 +195,8 @@ pub fn decide(input: &[u8], folder: Option<&str>, env_dir: Option<&str>) -> Outc
         return allow();
     };
     let root = normalize(dir);
-    if !root.join(rcfd_project::project::MANIFEST).is_file() {
-        return allow(); // not an rcfd project: the plugin may be on in any folder
-    }
+    // not an rcfd project: the plugin may be on in any folder, and a project below may be open (ADR 1680 D6)
+    let own = root.join(rcfd_project::project::MANIFEST).is_file();
     let key = if tool == "NotebookEdit" {
         "notebook_path"
     } else {
@@ -194,7 +209,11 @@ pub fn decide(input: &[u8], folder: Option<&str>, env_dir: Option<&str>) -> Outc
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     else {
-        return not_read(&format!("{tool} without {key}"));
+        return if own {
+            not_read(&format!("{tool} without {key}"))
+        } else {
+            allow()
+        };
     };
     let joined = if Path::new(path).is_absolute() || path.starts_with(['/', '\\']) {
         PathBuf::from(path)
@@ -204,6 +223,7 @@ pub fn decide(input: &[u8], folder: Option<&str>, env_dir: Option<&str>) -> Outc
     let joined = from_drive(joined, Path::new(cwd.unwrap_or(dir)));
     let text = joined.to_string_lossy();
     let file = normalize(&text);
+    let guarded = |f: &Path, r: &Path| own.then(|| guarded(f, r)).flatten().or_else(|| guarded_below(f, r));
     let real = |f: &Path| guarded(&resolved(f)?, &resolved(&root)?);
     // F-1297 (ADR 1374 D5): the tool may take `..` out by name before it opens the file, or leave that to the system
     let hit = guarded(&file, &root)

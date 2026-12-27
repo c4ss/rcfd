@@ -126,3 +126,25 @@ function Set-Current([string]$id) {
 So `rcfd-mcp --help` names the variable; that is part of D1 and of check P1.
 
 **B3. What is not known** and belongs to P11: whether a session that `start.ps1` starts in `projects/<name>` reads the `.mcp.json` two folders above. If it does, it has the plugin's server with its project and a second one that waits and can open another project after the person's yes. The page counts a plugin's server as a duplicate only when the command is the same, and here it is not. In a session with `-p` such a file is used without the question; `open_project` is then denied, so nothing opens.
+
+## Amendment 1 (2026-12-27, before any code): five points the code needs
+
+**A1. When it waits.** Only when the folder is there and holds no `rcfd-project.json`. A folder that is not there and a project that cannot be read are refused with 2 as today, also with the variable: neither is a folder that waits for a project. `--canvas` and `--screens` belong to a Studio with a project, and with them the server does not wait. Started with the variable in a folder that is a project, the server is that of today.
+
+**A2. One sentence for every refusal of D4.** `open_project` answers the same words for a path outside, a path that is not there and a folder that is no project, so that it does not tell what lies outside the root. On Windows a path to another machine (`\\server\share`) is refused by its form, before the system looks for it, unless the root itself lies there. A relative path starts at the folder of `--project`. The root itself may be opened, once it has become a project.
+
+**A3. The step of D7.** Counting the windows of the others lets two Studios come to the same step when windows open in turn. Instead each Studio takes the lowest free step at a place and keeps it as long as it has a window there. A step is a file in the user folder made with "only if it is not there", so two Studios that start at once cannot both have it; the file of a program that no longer runs counts as free. Two windows of the same Studio at one place lie over each other as today. The step goes to the inside of the screen (32 pixels per step, left at the places on the right, up at those at the bottom): to the right and down, as D7 says, would push the window's close button off the screen at the place that is used when none is named.
+
+**A4. The hook in case B.** The hook of D6 is part of the plugin. A session that has the tools by the `.mcp.json` of case B alone has no hook, so Claude Code's own rules, and not rcfd, decide about edits by hand in `cases/`, `runs/` and `designs/`.
+
+**A5. The texts of B1 and B2** were read against the code to be written: both hold. `<workspace>/projects/<name>` is two folders deep and so is named in the instructions.
+
+## The steps of P11 (2026-12-27, not done yet)
+
+For a person with a Claude account, once the snapshot in use has the waiting server and the workspace has its `.mcp.json`:
+
+1. Start `claude` in the workspace folder, without the start script, and accept the server when Claude Code asks. Ask "is an rcfd project open?": the answer names the projects without a tool call.
+2. Say "open projects/<name>": Claude Code asks for `open_project`, also after an earlier yes to the server. Say no once: nothing is open. Say yes: `project_info` answers, and `list_runs` is there.
+3. Ask for a project outside the workspace: refused, with the words that Claude is to be started there.
+4. `claude -p "open projects/<name> with open_project"` in the workspace: the call is denied.
+5. Start a session by `start.ps1 <name>` and list the servers with `/mcp`: is the workspace's server there too (B3)?

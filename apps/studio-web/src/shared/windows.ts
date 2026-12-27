@@ -257,5 +257,8 @@ export const WINDOW_ENTRY = 'window_';
 /** A window's name as the engine takes it: it never begins with a '-', so it is never read as a switch. */
 export const isWindowName = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9_][a-z0-9_-]{0,31}$/.test(v);
 
+/** The page of the small window (F-1546, ADR 1625 addendum 3); after a `/` the name of the open project. */
+export const SMALL_HASH = '#/small';
+
 /** The page of a window. */
 export const WINDOW_HASH = '#/window/';
