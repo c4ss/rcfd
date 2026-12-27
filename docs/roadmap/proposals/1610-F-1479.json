@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1610",
+  "item": "F-1479",
+  "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
+  "status": "partial",
+  "note": "ADR 1610, 2026-12-27, partial: eight design tools and the page of export_view say what became of the run behind each value, with the engine function of ADR 1595; all registered checks but one are met on Linux, and the edits of two existing tests wait for the maintainer.",
+  "gap": "The two planted faults and the rest of the Windows checks are not read yet, and the edits of design_journal_f274.rs and value_state_f1456.rs need the maintainer's yes.",
+  "follow_ups": []
+}

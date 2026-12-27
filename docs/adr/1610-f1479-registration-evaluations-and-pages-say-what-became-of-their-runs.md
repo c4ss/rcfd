@@ -105,3 +105,54 @@ The ledger's exported table and the files of a study do not have the state.
 3. **E1 for a map** covers four states (`own_rule_met`, `own_rule_not_met`, `stopped_early`, `ran_away`): the way from a run to its state is the same code as for a study.
 4. **E5 for a map** compares the points with `map.json`, because the service without the project would compute the map anew.
 5. **The record on the page** is the JSON of the record in the folded provenance; a panel of more than 5 runs has the state alone there.
+
+## Addendum 1 (2026-12-27): results
+
+Runs of GitHub Actions, all of commit 081c5d0bb: 52078968935 (Linux, 43 selected test files, 169 tests, none failed), 52078991258 (the checks of pull request 1463 on
+Windows, not at their end when this was written), 52083703536 and 52086250407 (Windows, the replies of main and of this change side by side).
+
+| Check | Limit | Result | |
+|---|---|---|---|
+| E1 | 0 wrong | 0 wrong for studies, ledger and maps, on Linux; for studies and ledger on Windows too | met |
+| E2 | equal | equal | met |
+| E3 | as stated | the page of six states and the table, one run computing | met on Linux; Windows not read yet |
+| E4 | `not_known`, `run` null | as stated in all four cases, on both | met |
+| E5 | equal | equal; and on Windows six replies of a real session differ from main's in the two members alone | met |
+| E6 | the new runs | the new runs, also with the same results in the same folder | met on Linux; Windows not read yet |
+| E7 | none | none | met |
+| E8 | 99200 bytes | the size test passes unedited | met |
+| E9 | pass | on Linux the 41 selected existing test files of the two crates and the unit tests pass; on Windows, in the one of two shards that has ended, `design_journal_f274::b_the_bytes_of_main` fails | **missed**, see below |
+| MA, MB | caught | not read yet: their shards still run | open |
+
+**E9, the golden.** Two statements of the section "A golden that the maintainer has to look at" were wrong.
+
+1. Six replies change, not seven: 03, 04, 05, 07, 09 and 10. The study of reply 06 has no usable record, so its answer gets neither member. The other 42 of the 48 items are
+   equal byte for byte.
+2. New hashes alone cannot be recorded. The test replaces run ids in texts but not in the names of members, and `value_states` is by run id: without an edit of the test
+   the six replies had other hashes in the second recording than in the first.
+
+Two ways were tried on Windows, neither is in this change:
+
+| Way | Edit | Result |
+|---|---|---|
+| A | the test takes `value_runs` and `value_states` out of a reply before it is compared: 6 lines added, 1 removed; the golden stays | the golden holds unchanged, all 9 tests of the file pass |
+| B | the test replaces run ids in the names of members too: 1 line; and six new hashes in the golden | three recordings are equal |
+
+**A fault of my own script.** The first of the two comparison runs ended red because the script cut the recorded texts at line ends, and some have several lines. The recordings
+were complete; the second run has the repaired script. No limit was changed.
+
+Size (actual): partial; 0; 0; 2; not measured
+
+**Decision.** Not done yet: MA and MB have to be read, and both edits below need the maintainer. By the registered rule it is partial until then.
+
+## Open questions for the maintainer
+
+1. May `design_journal_f274.rs` leave the two new members out of the comparison (way A)? Recommended: yes. Every other member stays compared with main, and the golden is not
+   recorded again. The other choice is way B.
+2. May the lists in `value_state_f1456.rs` no longer name these nine tools as tools without the record (17 lines added, 12 removed)? The acceptance asks for it. Recommended: yes.
+
+## For the lead: roadmap entries
+
+> F-1479: partial, ADR 1610, 2026-12-27: eight design tools and the page of export_view say what became of the run behind each value, with the engine function of ADR 1595; all registered checks but one are met on Linux, and the edits of two existing tests wait for the maintainer.
+
+> Gap of F-1479: the two planted faults and the rest of the Windows checks are not read yet, and the edits of design_journal_f274.rs and value_state_f1456.rs need the maintainer's yes.
