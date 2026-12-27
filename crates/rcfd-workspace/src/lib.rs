@@ -56,6 +56,7 @@ pub mod save;
 pub mod series;
 pub mod set_feature;
 pub mod solid_run;
+pub mod studio;
 pub mod templates;
 pub mod trash;
 pub mod value_state;
@@ -200,6 +201,8 @@ pub struct Workspace {
     actor: Option<journal::Actor>,
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); `usize::MAX` = no limit.
     max_cells: usize,
+    /// The Studio program a tool may start (F-1521, ADR 1625 D5).
+    studio: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for Workspace {
@@ -224,6 +227,7 @@ impl Workspace {
             known: Mutex::default(),
             actor: None,
             max_cells: usize::MAX,
+            studio: std::env::current_exe().ok().and_then(|p| studio::beside(&p)),
         })
     }
 

@@ -615,17 +615,6 @@ impl Workspace {
         })
     }
 
-    /// Refused when no Studio has the project open.
-    fn studio_open(&self) -> Result<(), RpcError> {
-        if live_canvases(self.root()) > 0 {
-            return Ok(());
-        }
-        Err(err(
-            BAD_STATE,
-            "no Studio has this project open, so there is nowhere to show a window: open the project folder in the Studio, then call open_window again (nothing was written)",
-        ))
-    }
-
     /// `change_scene {window, object with set or remove | camera | place, reason?}` (ADR 1533 D5): one named part.
     pub fn change_scene(&self, args: &Value) -> Result<Value, RpcError> {
         args_known(

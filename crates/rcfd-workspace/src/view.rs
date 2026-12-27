@@ -575,7 +575,14 @@ impl Workspace {
                 data: Some(json!({"errors": list, "errors_total": errors.len()})),
             });
         }
-        let studios = live_canvases(self.project.root());
+        let (studios, screens) = canvases(self.project.root());
+        if studios == 0 && screens > 0 {
+            // ADR 1625 D7: such a Studio has windows and no canvas for a view
+            return Err(err(
+                BAD_STATE,
+                "no Studio has this project open with a place for a view: the one that is open shows windows only. Show it with open_window instead (nothing was written)",
+            ));
+        }
         if studios == 0 {
             return Err(err(
                 BAD_STATE,
@@ -1324,29 +1331,56 @@ impl Drop for Canvas {
 
 /// Register this process as a canvas of the project at canonical `root` (`rcfd-mcp --canvas`).
 pub fn register_canvas(root: &Path) -> std::io::Result<Canvas> {
+    register(root, false)
+}
+
+/// [`register_canvas`] of a Studio that shows windows only (`rcfd-mcp --canvas --screens`, ADR 1625 D6, D7); refused when a
+/// Studio shows them already.
+pub fn register_screens(root: &Path) -> std::io::Result<Canvas> {
+    if live_canvases(root) > 0 {
+        return Err(std::io::Error::other(
+            "a Studio shows the windows of this project already",
+        ));
+    }
+    register(root, true)
+}
+
+fn register(root: &Path, screens: bool) -> std::io::Result<Canvas> {
     let dir = registry_dir(root);
     std::fs::create_dir_all(&dir)?;
     let pid = std::process::id();
     let file = dir.join(format!("{pid}.json"));
-    let body = json!({"pid": pid, "root": root.display().to_string(), "started": rcfd_project::time::now()});
+    let mut body = json!({"pid": pid, "root": root.display().to_string(), "started": rcfd_project::time::now()});
+    if screens {
+        body["screens"] = json!(true);
+    }
     std::fs::write(&file, body.to_string())?;
     Ok(Canvas { file })
 }
 
 /// The number of live canvases of the project at canonical `root`; registry files of processes that are gone are removed.
 pub fn live_canvases(root: &Path) -> usize {
+    let (views, screens) = canvases(root);
+    views + screens
+}
+
+/// [`live_canvases`], those with a place for a view and those that show windows only (ADR 1625 D7).
+fn canvases(root: &Path) -> (usize, usize) {
     let Ok(rd) = std::fs::read_dir(registry_dir(root)) else {
-        return 0;
+        return (0, 0);
     };
-    let mut n = 0;
+    let mut n = (0, 0);
     for f in rd.flatten() {
         let p = f.path();
-        let pid = std::fs::read_to_string(&p)
+        let body = std::fs::read_to_string(&p)
             .ok()
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .and_then(|v| v["pid"].as_u64());
-        match pid {
-            Some(pid) if rcfd_runner::sys::pid_alive(pid as u32, CANVAS_EXE) => n += 1,
+            .unwrap_or_default();
+        match body["pid"].as_u64() {
+            Some(pid) if rcfd_runner::sys::pid_alive(pid as u32, CANVAS_EXE) => match body["screens"] == true {
+                true => n.1 += 1,
+                false => n.0 += 1,
+            },
             _ => {
                 let _ = std::fs::remove_file(&p);
             }
