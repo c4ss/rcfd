@@ -1649,6 +1649,7 @@ impl Simulation {
 
     /// The simulation of `case` on the geometry `geom`: the whole of [`Simulation::new`] after the mesh (ADR 0262 D3).
     pub(crate) fn from_geometry(case: &Case, geom: Arc<FvGeometry>) -> std::result::Result<Self, Vec<Diagnostic>> {
+        let geom = crate::upwind_gradient_opt::geometry(case, geom);
         let uinit = get_v(case, "initial.velocity", [0.0; 3]);
         let mut u = VectorField::uniform("U", &geom, uinit);
         // VOF has a switch of its own and closes these planes with either value (ADR 1538)

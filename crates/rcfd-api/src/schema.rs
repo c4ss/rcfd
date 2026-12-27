@@ -1029,6 +1029,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("none", &["none", "barth_jespersen"]).doc("Slope limiter of the linear_upwind face extrapolation of the momentum equation of simple/simplec (ADR 0081) and of piso/pimple, the moving-mesh step included (ADR 0183 P-A; not with time_advance = fractional_step): none (default) extrapolates with the unlimited least-squares cell gradient; barth_jespersen multiplies each velocity component's gradient by its Barth-Jespersen factor (the face values stay within the cell's own and neighbour values) in the convection term only. Measured stable on the FAN-01 sector mesh (laminar and SST, steady) where the unlimited scheme diverges, and second order on the Kovasznay flow (ADR 0081). Any other algorithm or scheme is an error"),
         )
         .field(
+            "linear_upwind_gradient",
+            Schema::enumeration("face_neighbours", &["face_neighbours", "point_neighbours"])
+                .doc("Cells that the gradient of linear_upwind is fitted to, steady simple/simplec solver with constant density (F-1570, ADR 1670): face_neighbours (default) = the cells across the faces of a cell, only four on a tetrahedron, with which a steady run on tetrahedra can run away or stand at residuals near 1e-3; point_neighbours = every cell that shares a point with it, for the momentum and for each quantity whose own convection scheme is linear_upwind. It changes the convection only, not the diffusion, the pressure gradient or the sources of the turbulence model. It costs memory for the list of neighbours and some time per iteration")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "gradient_face_correction",
             Schema::boolean(false)
                 .doc("Gradient options of the diffusion term of the energy equation (incompressible constant-density solvers) and of the transported scalars and species (ADR 0016 D2, ADR 0190); they act only on the explicit non-orthogonal (secondary-gradient) flux, on momentum, the pressure equation, turbulence transport and the electric potential only where solver.gradient_equations selects them (ADR 0204), and are unrelated to periodic_gradient. true replaces the component of the interpolated face gradient along the cell-centre line by the compact difference (phi_N - phi_P)/|d|. Without solver.gradient_equations: needs a convection scheme that computes a cell gradient (not upwind, central or blended) and an energy, scalar or species equation that takes the options (located errors otherwise). Default false keeps every earlier result bit for bit")

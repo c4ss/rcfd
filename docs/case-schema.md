@@ -4352,6 +4352,21 @@ Measured (ADR 0081):
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
 
+## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
+
+`linear_upwind` carries a cell value to the face with the gradient of the cell, fitted to neighbouring cells.
+
+- `face_neighbours` (default): the cells across the faces. A tetrahedron has only four, and on such meshes the scheme can make
+  waves grow: a steady run can run away, or stand near 1e-3 with `linear_upwind_limiter = "barth_jespersen"`.
+- `point_neighbours`: every cell that shares a point with the cell. In the study of
+  [ADR 1670](adr/1670-f1570-registration-why-steady-flow-on-tetrahedra-does-not-settle.md) (laminar flow past two bodies, no
+  limiter) the runs then settled in about 155 iterations.
+
+It acts on the convection of the momentum and of each quantity whose own scheme is `linear_upwind`; `turbulence.convection` is
+`upwind` by default and then stays as it is. The diffusion, the pressure gradient, the sources of the turbulence model and the
+neighbour values that bound the limiter do not change. It needs `solver.algorithm = "simple"` or `"simplec"` with constant density
+and is refused with every other algorithm, `solids`, `mesh.overset` and `multiphase`.
+
 ## Gradient options of the energy and scalar diffusion term (`solver.gradient_*`)
 
 The diffusion term `-div(gamma grad phi)` has an explicit non-orthogonal (secondary-gradient) part on skewed cells, built from
