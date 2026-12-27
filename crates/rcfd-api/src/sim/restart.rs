@@ -76,6 +76,19 @@ const CATALOGUE: Missing = (
     "the relaxed values of the bc_kind boundaries",
     "those of the flow in the file",
 );
+/// ADR 1600: the turbulence model and the rheology read them before the first iteration sets them anew.
+const SWEEP_VELOCITY: Missing = (
+    "the boundary velocities of the last iteration that the viscosity is computed from",
+    "those of the initial field",
+);
+const SWEEP_PRESSURE: Missing = (
+    "the boundary pressures of the last iteration that the wall function reads",
+    "those of the initial field",
+);
+const SWEEP_FORCE: Missing = (
+    "the body force of the last iteration that the wall function reads",
+    "that of the first iteration of a new run",
+);
 const FROZEN: Missing = ("the number of the iteration", "zero");
 const CORRECTORS: Missing = (
     "the state of solver.corrector_control",
@@ -299,6 +312,7 @@ impl Simulation {
             })
         };
         let (nc, nf) = (self.geom.n_cells(), self.geom.mesh.n_faces());
+        let wall_driving = self.turb.as_ref().is_some_and(|t| t.model.needs_wall_driving());
         match &self.engine {
             Engine::Steady(s) => {
                 // the turbulent file has these three since ADR 1383
@@ -343,9 +357,21 @@ impl Simulation {
                     add("lagged.nu".into(), VISCOSITY, nu.to_vec(), nf);
                 }
                 if let Some(cat) = &self.catalogue {
-                    for (name, v, n) in cat.restart_state(&self.geom, &s.u) {
-                        add(format!("bc.{name}"), CATALOGUE, v, n);
+                    let readers = [self.turb.is_some() || self.rheology.is_some(), wall_driving];
+                    let laminar = cat.restart_state(&self.geom, &s.u, &s.p, [false; 2]);
+                    for (name, v, n) in cat.restart_state(&self.geom, &s.u, &s.p, readers) {
+                        let what = match name.rsplit_once('.') {
+                            Some((_, "pb")) => SWEEP_PRESSURE,
+                            _ if laminar.iter().any(|l| l.0 == name) => CATALOGUE,
+                            _ => SWEEP_VELOCITY,
+                        };
+                        add(format!("bc.{name}"), what, v, n);
                     }
+                }
+                let forced = self.udf_momentum.is_some() || self.sources.as_ref().is_some_and(|x| x.has_force());
+                if wall_driving && forced {
+                    let cells = s.body_force.iter().flat_map(|b| b.cell.iter().flatten().copied());
+                    add("lagged.body_cells".into(), SWEEP_FORCE, cells.collect(), 3 * nc);
                 }
                 if self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some()) {
                     add("frozen.iteration".into(), FROZEN, vec![self.frozen_iter as f64], 1);
@@ -462,6 +488,9 @@ impl Simulation {
                         }
                     }
                     "frozen.iteration" => self.frozen_iter = v[0] as usize,
+                    "lagged.body_cells" => {
+                        s.body_force = Some(rcfd_fv::simple::BodyForce::from_cells(&self.geom, vec3s(&v)))
+                    }
                     other => {
                         if let (Some(name), Some(cat)) = (other.strip_prefix("bc."), &mut self.catalogue) {
                             cat.restore_state(&self.geom, &mut s.u, name, &v);
@@ -494,14 +523,11 @@ impl Simulation {
 
     /// The boundary pressures of the restored state, which the next iteration would set only once it runs (ADR 1553 D1).
     fn show_boundary_pressure(&mut self) {
-        // D2: the first sweep of this wall function reads them, and a continued run keeps its bits
-        if self.turb.as_ref().is_some_and(|t| t.model.needs_wall_driving()) {
-            return;
-        }
+        let reads_p = self.turb.as_ref().is_some_and(|t| t.model.needs_wall_driving());
         let p = match &mut self.engine {
             Engine::Steady(s) => {
                 if let Some(cat) = &self.catalogue {
-                    cat.show_restored(&self.geom, &mut s.u, &mut s.p, &s.phi);
+                    cat.show_restored(&self.geom, &mut s.u, &mut s.p, &s.phi, reads_p);
                 }
                 &mut s.p
             }
