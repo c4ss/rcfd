@@ -7,16 +7,20 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-/// The case text as JSON: by the case's extension (`.json` JSON, else TOML), `None` when it does not parse.
+/// The case text as JSON, `None` when it does not parse: read by the case's extension (`.json` JSON, else TOML), else as the
+/// other of the two, because the solver goes by the text (ADR 1688 amendment 2). No text is a case in both.
 pub(crate) fn case_value(text: &[u8], name: &Path) -> Option<Value> {
     let text = std::str::from_utf8(text).ok()?;
+    let read = |json: bool| -> Option<Value> {
+        if json {
+            serde_json::from_str(text).ok()
+        } else {
+            let t: toml::Table = toml::from_str(text).ok()?;
+            serde_json::to_value(t).ok()
+        }
+    };
     let json = name.extension().is_some_and(|e| e.eq_ignore_ascii_case("json"));
-    if json {
-        serde_json::from_str(text).ok()
-    } else {
-        let t: toml::Table = toml::from_str(text).ok()?;
-        serde_json::to_value(t).ok()
-    }
+    read(json).or_else(|| read(!json))
 }
 
 /// The value a `--set path=value` entry gives (`rcfd_api::chain::apply_set`: JSON, else the bare text).
@@ -28,20 +32,13 @@ pub(crate) fn set_value(v: &str) -> Value {
 /// The mesh file or folder of the case `text` (file name `name`, for its format) with the run's `set` entries, its
 /// relative path joined to `case_dir`; `None` for a generator case or a case that does not read.
 pub fn case_mesh(text: &[u8], name: &Path, case_dir: &Path, set: &[String]) -> Option<PathBuf> {
-    let case = case_value(text, name)?;
-    let mut source = case["mesh"]["source"].clone();
-    let mut file = case["mesh"]["file"].clone();
-    for e in set {
-        match e.split_once('=') {
-            Some((k, v)) if k.trim() == "mesh.source" => source = set_value(v),
-            Some((k, v)) if k.trim() == "mesh.file" => file = set_value(v),
-            _ => {}
-        }
-    }
-    if source.as_str() != Some("file") {
+    let mut case = case_value(text, name)?;
+    set.iter().for_each(|e| crate::files::apply(&mut case, e));
+    let mesh = &case["mesh"];
+    if mesh["source"].as_str() != Some("file") {
         return None;
     }
-    let file = file.as_str().filter(|f| !f.is_empty())?;
+    let file = mesh["file"].as_str().filter(|f| !f.is_empty())?;
     let p = Path::new(file);
     Some(if p.is_absolute() {
         p.to_path_buf()
@@ -50,17 +47,20 @@ pub fn case_mesh(text: &[u8], name: &Path, case_dir: &Path, set: &[String]) -> O
     })
 }
 
+/// Whether `path` names a mesh recipe: its file name ends in `.recipe.json`, ASCII case ignored.
+pub(crate) fn is_recipe(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.len() > ".recipe.json".len() && n.to_ascii_lowercase().ends_with(".recipe.json"))
+}
+
 /// The `mesh_hash` of a run record (ADR 0734 P4) for the mesh path `path`. A mesh recipe (F-1027, ADR 0946 D6: a file
 /// whose name ends in `.recipe.json`, ASCII case ignored) has `fnv64:` of `recipe\0<recipe hash>\nsource\0<source
 /// hash>\n`, the source being the recipe's `source.path` joined to the recipe's folder; `None` when the recipe does not
 /// parse or either cannot be hashed. Any other path has the hash of [`rcfd_project::filehash::hash_path`], as before.
 pub fn mesh_hash(path: &Path) -> Option<String> {
     use rcfd_project::filehash::hash_path;
-    let recipe = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.len() > ".recipe.json".len() && n.to_ascii_lowercase().ends_with(".recipe.json"));
-    if !recipe {
+    if !is_recipe(path) {
         return hash_path(path).ok().map(|h| h.hash);
     }
     let r = hash_path(path).ok()?.hash;

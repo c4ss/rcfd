@@ -1,4 +1,4 @@
-//! ADR 1688 (F-1603): a file that an entry of `set` names stays inside the project. S1 to S4 `start_run`, S5 `edit_case` and
+//! ADR 1688 (F-1603): a file that an entry of `set` names stays inside the project. S1 to S4 and S8 `start_run`, S5 `edit_case` and
 //! `validate_case`, S6 the design tools, C1 the controls (as dry runs, so that no run is queued).
 
 #[path = "../../rcfd-api/tests/relative_root_f1306/mod.rs"]
@@ -71,7 +71,7 @@ fn refused_at(r: &Value, key: &str) -> bool {
         && err_code(r) == REFUSED
         && r["structuredContent"]["error"]["data"]["diagnostics"]
             .as_array()
-            .is_some_and(|d| d.iter().any(|d| d["path"] == key))
+            .is_some_and(|d| d.iter().filter(|d| d["path"] == key).count() == 1)
 }
 
 fn entry(key: &str, file: &str) -> String {
@@ -139,6 +139,32 @@ fn s2_s3_no_way_to_write_the_entry_gets_past() {
     let set = ["mesh.source=file".to_string()];
     seed(&mut rows, &f, &s, "cases/gen.toml", &set, "mesh.file");
     report("S2, S3", &rows);
+}
+
+#[test]
+fn s8_no_later_entry_hides_an_outside_file() {
+    let (f, s) = project("s8");
+    let far = entry("mesh.file", "../../out/m.msh");
+    let near = "../meshes/m.msh";
+    let mut rows = Vec::new();
+    for hide in [
+        format!("mesh..file={near}"),
+        "mesh={\"source\":\"generator\"}".to_string(),
+        format!("\"mesh.file\"={near}"),
+        format!("mesh. file={near}"),
+        entry("mesh.file", near),
+    ] {
+        let set = ["mesh.source=file".to_string(), far.clone(), hide];
+        seed(&mut rows, &f, &s, "cases/flow.toml", &set, "mesh.file");
+    }
+    // a stage of the case changed by its index, and a stage that replaces its own file
+    let chain = "[chain]\nsequence = [\"a\"]\n[chain.stages.a]\nset = [\"solver.max_iterations=3\"]\n";
+    f.put("a/b/proj/cases/chain.toml", &flow("m.msh", chain));
+    let index = [format!("chain.stages.a.set.0={}", json!(far))];
+    seed(&mut rows, &f, &s, "cases/chain.toml", &index, "chain.stages.a.set.0");
+    let two = [format!("chain.stages.a.set={}", json!([far, entry("mesh.file", near)]))];
+    seed(&mut rows, &f, &s, "cases/chain.toml", &two, "chain.stages.a.set.0");
+    report("S8", &rows);
 }
 
 #[test]

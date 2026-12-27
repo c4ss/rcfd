@@ -8,6 +8,6 @@ diff --git a/crates/rcfd-runner/src/files.rs b/crates/rcfd-runner/src/files.rs
  fn refusal(root: &Path, dir: &Path, key: &str, file: &str) -> Option<String> {
 -    let why = outside(root, dir, file).or_else(|| {
 +    let why = outside(root, dir, file).filter(|_| key.is_empty()).or_else(|| {
-         if key != "mesh.file" || !file.to_ascii_lowercase().ends_with(".recipe.json") {
+         let recipe = dir.join(file);
+         if key != "mesh.file" || !crate::mesh::is_recipe(&recipe) {
              return None;
-         }

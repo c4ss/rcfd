@@ -1,10 +1,12 @@
-//! ADR 1688 (F-1603), S7 and the store's part of C1: `FsStore` makes no run whose `set` entries name a file outside the project,
+//! ADR 1688 (F-1603), S7, S9 to S11 and the store's part of C1: `FsStore` makes no run whose `set` entries name a file outside the project,
 //! and leaves what the case file itself names alone.
 
+use rcfd_runner::files;
+use rcfd_runner::mesh::case_mesh;
 use rcfd_runner::records::RunSettings;
 use rcfd_runner::store::{FsStore, RunStore};
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const CASE: &str = "title = \"t\"\n[mesh]\ngenerator = \"cavity_2d\"\nnx = 4\nny = 4\n";
 
@@ -24,7 +26,7 @@ fn folders(tag: &str) -> PathBuf {
     top
 }
 
-fn create(top: &std::path::Path, case: &str, set: &[String]) -> Result<String, String> {
+fn create(top: &Path, case: &str, set: &[String]) -> Result<String, String> {
     let settings = RunSettings {
         set: set.to_vec(),
         ..RunSettings::default()
@@ -59,6 +61,71 @@ fn s7_the_store_makes_no_run_of_an_outside_file() {
     }
     let _ = std::fs::remove_dir_all(&top);
     assert!(missed.is_empty(), "S7: {missed:?}");
+}
+
+/// Entries that follow an outside `mesh.file` and hide it.
+const HIDE: [&str; 5] = [
+    "mesh..file=../meshes/m.msh",
+    "mesh={\"source\":\"generator\"}",
+    "\"mesh.file\"=../meshes/m.msh",
+    "mesh. file=../meshes/m.msh",
+    "mesh.file=../meshes/m.msh",
+];
+
+#[test]
+fn s9_no_later_entry_and_no_format_hides_an_outside_file_from_the_store() {
+    let top = folders("s9");
+    let mut missed = Vec::new();
+    let mut see = |what: &str, r: Result<String, String>| {
+        println!("S9 {what}: {r:?}");
+        let once = r.as_ref().is_err_and(|m| m.matches("mesh.file: ").count() == 1);
+        if !once || top.join("proj/runs").exists() {
+            missed.push(what.to_string());
+        }
+    };
+    for hide in HIDE {
+        let set = ["mesh.source=file", "mesh.file=../../out/m.msh", hide].map(String::from);
+        see(hide, create(&top, "c.toml", &set));
+    }
+    let toml = "[mesh]\nsource = \"generator\"\nfile = \"../../out/m.msh\"\n";
+    let json = r#"{"mesh": {"source": "generator", "file": "../../out/m.msh"}}"#;
+    for (name, text) in [("t.json", toml), ("j.toml", json)] {
+        std::fs::write(top.join("proj/cases").join(name), text).unwrap();
+        see(name, create(&top, name, &["mesh.source=file".to_string()]));
+    }
+    // S11
+    let recipe = r#"{"source": {"path": "../../out/m.msh"}}"#;
+    std::fs::write(top.join("proj/meshes/far.recipe.json"), recipe).unwrap();
+    for file in ["../meshes/far.recipe.json", "../meshes/far.recipe.json/."] {
+        let set = ["mesh.source=file".to_string(), format!("mesh.file={file}")];
+        let r = files::set_files(
+            &top.join("proj"),
+            &top.join("proj/cases"),
+            CASE.as_bytes(),
+            Path::new("c.toml"),
+            &set,
+        );
+        println!("S11 {file}: {r:?}");
+        // Unix opens no file by a name with `/.` behind it, neither here nor for the hash
+        if r.len() != 1 && (cfg!(windows) || !file.ends_with("/.")) {
+            missed.push(file.to_string());
+        }
+    }
+    let _ = std::fs::remove_dir_all(&top);
+    assert!(missed.is_empty(), "S9, S11: {missed:?}");
+}
+
+#[test]
+fn s10_the_mesh_of_a_record_is_the_one_the_rule_judged() {
+    let dir = Path::new("/p/cases");
+    let mesh = |last: &str| {
+        let set = ["mesh.source=file", "mesh.file=a.msh", last].map(String::from);
+        case_mesh(CASE.as_bytes(), Path::new("c.toml"), dir, &set)
+    };
+    let b = Some(dir.join("../meshes/m.msh"));
+    let got = HIDE.map(mesh);
+    println!("S10 {got:?}");
+    assert_eq!(got, [b.clone(), None, b.clone(), b.clone(), b], "S10");
 }
 
 #[test]

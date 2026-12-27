@@ -74,10 +74,10 @@ fn in_use(case: &Value, key: &str) -> bool {
 /// Why `file` at `key` is refused: it, or the mesh that an inside recipe names, lies outside `root`.
 fn refusal(root: &Path, dir: &Path, key: &str, file: &str) -> Option<String> {
     let why = outside(root, dir, file).or_else(|| {
-        if key != "mesh.file" || !file.to_ascii_lowercase().ends_with(".recipe.json") {
+        let recipe = dir.join(file);
+        if key != "mesh.file" || !crate::mesh::is_recipe(&recipe) {
             return None;
         }
-        let recipe = dir.join(file);
         let v: Value = serde_json::from_slice(&std::fs::read(&recipe).ok()?).ok()?;
         outside(root, recipe.parent()?, v["source"]["path"].as_str()?).map(|m| format!("the source of the recipe: {m}"))
     })?;
@@ -88,9 +88,10 @@ fn refusal(root: &Path, dir: &Path, key: &str, file: &str) -> Option<String> {
 
 /// The files that `after` names and `before` did not: another value, or a key that was not in use and now is.
 fn new_files(root: &Path, dir: &Path, before: &Value, after: &Value) -> Vec<Refused> {
+    let old = named(before);
     named(after)
         .into_iter()
-        .filter(|(key, file)| text(before, key) != *file || (in_use(after, key) && !in_use(before, key)))
+        .filter(|f| !old.contains(f) || (in_use(after, &f.0) && !in_use(before, &f.0)))
         .filter_map(|(key, file)| refusal(root, dir, &key, file).map(|message| Refused { key, message }))
         .collect()
 }
@@ -104,6 +105,12 @@ fn put(case: &mut Value, key: &str, value: Value) {
         .collect();
     let mut cur = case;
     for k in key.split('.').filter(|k| !k.is_empty()) {
+        // an index into a list, as the solver takes it
+        let i = k.parse::<usize>().ok();
+        if let Some(i) = i.filter(|i| cur.as_array().is_some_and(|a| *i < a.len())) {
+            cur = &mut cur[i];
+            continue;
+        }
         if !cur.is_object() {
             *cur = Value::Object(Default::default());
         }
@@ -112,8 +119,9 @@ fn put(case: &mut Value, key: &str, value: Value) {
     *cur = value;
 }
 
-/// Apply one entry `path=value`: JSON, else the bare text without its single quotes.
-fn apply(case: &mut Value, entry: &str) {
+/// Apply one entry `path=value`: JSON, else the bare text without its single quotes. The one reading of an entry in this crate:
+/// what the store hashes is what the rule judged (ADR 1688 D7).
+pub(crate) fn apply(case: &mut Value, entry: &str) {
     if let Some((key, value)) = entry.split_once('=') {
         let value = match crate::mesh::set_value(value) {
             Value::String(s) if s.len() > 1 && s.starts_with('\'') && s.ends_with('\'') => {
@@ -156,14 +164,22 @@ pub fn brought_in(root: &Path, dir: &Path, before: &Value, after: &Value) -> Vec
     out
 }
 
-/// [`brought_in`] by the entries `set` (`path=value`) over the case `case_text` (its file name `name` says TOML or JSON). A case
-/// that does not read counts as empty.
+/// [`brought_in`] by each of the entries `set` (`path=value`) in turn, so that no entry hides what another one named (ADR 1688
+/// D6), over the case `case_text` of the file name `name`. A case that does not read counts as empty.
 pub fn set_files(root: &Path, dir: &Path, case_text: &[u8], name: &Path, set: &[String]) -> Vec<Refused> {
     if set.is_empty() {
         return Vec::new();
     }
-    let before = crate::mesh::case_value(case_text, name).unwrap_or_default();
-    let mut after = before.clone();
-    set.iter().for_each(|e| apply(&mut after, e));
-    brought_in(root, dir, &before, &after)
+    let mut case = crate::mesh::case_value(case_text, name).unwrap_or_default();
+    let mut out: Vec<Refused> = Vec::new();
+    for entry in set {
+        let before = case.clone();
+        apply(&mut case, entry);
+        for r in brought_in(root, dir, &before, &case) {
+            if !out.contains(&r) {
+                out.push(r);
+            }
+        }
+    }
+    out
 }
