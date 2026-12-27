@@ -243,6 +243,8 @@ above (the fan-blade demonstration is F-387) are not repeated.
 * Orthotropic elasticity from nine constants with fixed, cylindrical or per-element axes, orthotropic expansion and
   temperature tables, on the linear static solve of solid elements (F-409); on the cyclic paths when the axes are
   cylindrical about the cyclic axis (F-544, F-547). Thermal strain from one nodal temperature field (F-380).
+* Steady heat conduction with given temperatures, fluxes, films, contact resistances and a conductivity that depends on
+  temperature (`rcfd_fem::conduction`), and `[temperature]` in the solid case file (F-1575).
 * Linear viscoelasticity: Prony series, WLF and Arrhenius shift, complex moduli; relaxation of three branches within
   4.7e-16 (F-410). On the quasi-static time-stepping driver (F-576) and in the direct harmonic solve with its stress
   (F-577, F-583); the own-frequency iteration can skip pseudo-modes (F-609).
