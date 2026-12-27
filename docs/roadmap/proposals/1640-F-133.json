@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1640",
+  "item": "F-133",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1640, 2026-12-27, partial: the builder of the Rotor 37 passage and its test are deleted with the mesh builders; ADR 1230 repeats from commit 346f807b8.",
+  "gap": "Rotor 37 had a structured passage mesh (ADR 1230: 83.0 deg against 70), but its builder is deleted (ADR 1640) and the fan passage builders go at stage B of ADR 1626. Missing: a passage mesh of a public blade from its surface, with layers at sharp edges and in the tip gap, matching rotational faces (ADR 1626, N1, N4, N5) and the y+ of a converged solution."
+}

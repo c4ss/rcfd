@@ -1824,9 +1824,9 @@ solve stops when one norm over the momentum and the continuity equations has fal
 large viscosity the momentum equations alone can bring it down, and the mass balance stays unsolved: such a box diverged at the default
 1e-3. Set `solver.pressure_rel_tol = 1e-10` there. When three solves in a row have made the mass balance worse and more than a tenth of
 the flow is missing, the run gives one `warning` with `kind = "mass_balance_unsolved"` that says so (see
-[run-control.md](run-control.md)). The warning changes nothing in the run. A smaller error
-that does not grow this far gives none: with one side of such a box moving and `nu = 100` the flow ends 4e-3 of the wall speed from the
-solution, and the run does not say so.
+[run-control.md](run-control.md)). The warning changes nothing in the run. The growth starts
+from rounding, so such a run can look settled first and diverge later, and a run that ends in between is not warned by this: with one
+side of the box moving and `nu = 100` the flow had settled at iteration 31, was 4e-3 of the wall speed away at 200, and was warned at 232.
 
 Wave 19A (ADR 0029) added open boundaries, body forces, the energy equation and solid zones.
 
@@ -3833,6 +3833,10 @@ pressure or face flux (always, also with `off`). With `on`, from the second iter
 * the continuity exceeding 1e6 times the larger of its smallest value over the previous 50 iterations and 1e-6 `U_ref`,
 * the largest cell speed exceeding 1e6 `U_ref`, or
 * the pressure range exceeding 1e12 `P_ref`.
+
+With `on` it also ends a run, from the first iteration, whose velocities are so large (about 1e77 m/s) that the residual of a momentum
+solve is infinite: the solve is then skipped and the flow would stand still as if it had settled (kind `non_finite`, quantity
+`linear residual`, F-1489).
 
 `U_ref` is the largest cell or boundary-face speed after the first iteration, and
 `P_ref = max(U_ref^2, pressure range after the first iteration)`. A zero reference switches its criteria off.
