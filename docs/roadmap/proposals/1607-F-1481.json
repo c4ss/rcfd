@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1607",
+  "item": "F-1481",
+  "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
+  "status": "done",
+  "note": "ADR 1607, 2026-12-27, status: done: the cause is rounding, shown by the same iteration in twice the digits. A solid case whose modes end at the rounding floor of the default residual test, at most 100 times above the tolerance, now ends with its modes and says so in the report and on the command line; above that the error names residual_test = \"backward\". Results that converge keep their bits.",
+  "follow_ups": []
+}

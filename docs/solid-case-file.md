@@ -10,16 +10,16 @@ the same bytes, and the MCP tools `solid_check` and `solid_run` do the same ([AD
 [reduced parts and superelements](#reduced-parts-and-superelements) is run by `run_solid_case_any(path, out_dir)`, which
 runs every solid case file.
 
+Values are SI numbers or unit strings (`"200 GPa"`, `"1 MPa"`, `"7850 kg/m^3"`) checked against the dimension of the key. Named
+tables (`[constraints.<name>]` and the like) are processed in ascending order of their names. Every problem (an unknown key, a
+wrong type or unit, a missing key or set, a refusal of the model) is reported with its dotted key and line, all problems of a
+file together.
+
 The modes of a slender model may not reach the default `tolerance` with `residual_test` = `relative`, because the rounding of
 its large stiffnesses is in the residual. After the 200 iterations they are then taken as they are if nothing but rounding is
 left and the residual is at most 100 times the tolerance, also a tolerance the case gives. The report then has a sentence under
 `warnings`, which `rcfd solid` prints too, with the residual reached and the tolerance asked. Above that the run ends with a message that names `residual_test = "backward"`, which measures the residual against the size of the matrices
 ([ADR 1607](adr/1607-f1481-registration-a-sound-beam-at-the-rounding-floor-of-the-eigensolver.md)).
-
-Values are SI numbers or unit strings (`"200 GPa"`, `"1 MPa"`, `"7850 kg/m^3"`) checked against the dimension of the key. Named
-tables (`[constraints.<name>]` and the like) are processed in ascending order of their names. Every problem (an unknown key, a
-wrong type or unit, a missing key or set, a refusal of the model) is reported with its dotted key and line, all problems of a
-file together.
 
 ## Tables
 

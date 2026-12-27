@@ -76,3 +76,38 @@ No limit changes.
 | L on the command line: K0, K1, K2 and the three files of W by the program of the branch | exit 0, the sentence printed and in the report; on no case of S that ends without an error on the base | met | exact | code verification |
 
 - MU4 the sentence left out of the report: L.
+
+## Addendum 1 (2026-12-27): results
+
+Run 2, [52078710629](https://github.com/c4ss/rcfd/actions/runs/52078710629), Linux and Windows, both green, with the commit 75ea9f276 of this branch. The numbers are the same on both systems. The program of the base was built in a target folder of its own; the job stops if the two programs are the same file, and they are not: they also differ in what K0 to K2 and the three files of W give.
+
+| Check | Limit | Result | |
+| --- | --- | --- | --- |
+| K0 base, three modes | the error | the error, 2.7e-10 | met |
+| K1 base, four modes, no pair cut | the error | the error, 2.9e-10 | met |
+| K2 base, no equal pair | recorded | the error, 2.0e-10 | recorded |
+| K3 twice the digits | at most 1e-10 within 30 iterations; the solver 200 and above | 3.4e-12 after 7 iterations; the solver with the same start 2.8e-10 after 200 | met |
+| F against four modes with `backward`; against K3 | 1e-8 | 1.7e-15; 1.0e-11 | met |
+| W `coriolis_whirl`; `tet10_flat` against their twins | 1e-8 | 8.8e-12; 6.7e-16; `tet10`, which has no twin, ends without an error too | met |
+| N | `NotConverged` between 1e-10 and 1e-8 | `NotConverged` at 3.5e-9 | met |
+| X | the error names the setting; with it the modes | named, at 7.5e-6; with `backward` 2 iterations | met |
+| L the beam; 5e-11; 1e-12; the library alone; command line | amendment 1 | the sentence with 2.7e-10 and 1e-10; with 5e-11; the error names the setting; the error; told in 6 of 6 | met |
+| S | equal but for the three files | 47 cases: 44 equal in files, exit code and printed text; the 3 of W changed from the error to a result | met |
+| T, 14 neighbouring test files | 0 failed | 0 failed | met there; the whole set runs in the pull request |
+
+The cause is rounding: the same iteration with the same matrices and start reaches the tolerance as soon as its vectors, products and solves have twice the digits, and it fails on the base with no pair cut (K1) and with no equal pair (K2).
+
+Mutations, on both systems: MU1 caught by F, L and X; MU2 by N alone; MU3 by X and L; MU4 by L (in the test of F and in its own).
+
+Outcome by the decision rule: **done**, when the pull request's own run has met T.
+
+Existing tests, goldens and mutation patches edited: none. New F ids: none.
+
+Not proven: nothing is said of models whose floor lies above 1e-8; they end with the message (X). The report of a project run has the sentence, its finish message does not.
+
+Size (actual): done; 135 added lines of program, 270 of new tests and the committed patch; two hosted runs, 103 job minutes.
+
+## For the lead: roadmap entries
+
+> F-1481: done with ADR 1607, when the pull request is merged. Studio inventory and coverage: no change.
+> The follow-up `modal-default-tolerance` of ADR 1597 is this item.
