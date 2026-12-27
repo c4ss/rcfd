@@ -413,7 +413,7 @@ fn s1_n1_l1_two_bolts_and_a_sleeve_share_the_load_until_the_joint_opens() {
     .unwrap();
     for (i, v) in direct.service.steps.iter().flat_map(|s| &s.solves).enumerate() {
         println!(
-            "L1 solve {i}: penetration {:.2e}, rounding {:?}, residuals {:.1e?}, energies {:.1e?}",
+            "L1 solve {i}: penetration {:.2e}, rounding {:?}, residuals {:?}, energies {:?}",
             v.penetration, v.rounding, v.residuals, v.energies
         );
     }
