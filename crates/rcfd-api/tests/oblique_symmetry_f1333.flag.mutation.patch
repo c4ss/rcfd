@@ -1,0 +1,12 @@
+diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
+index 16dc55286..141e0a2b3 100644
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -184,7 +184,6 @@ pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Press
+ /// is prescribed), as the axis-aligned branch does. `false` gives the bytes of [`pressure_bc`]. The flag
+ /// [`VectorField::oblique_closed`] of the velocity asks for the same (ADR 1406).
+ pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, oblique_symmetry: bool) -> PressureBc {
+-    let oblique_symmetry = oblique_symmetry || u.oblique_closed;
+     let ucoef: Vec<Vec<FaceCoeffs>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
+     let pcoef = p.boundary_coeffs(geom);
+     let mut fixed_u: Vec<bool> = map_indexed(pcoef.len(), |i| {
