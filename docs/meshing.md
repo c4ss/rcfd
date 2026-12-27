@@ -648,7 +648,7 @@ Three more parameters, off by default (F-1527, [ADR 1631](adr/1631-f1527-registr
 * `box`: `{"min": [x, y, z], "max": [x, y, z]}` puts a box around the surface, for the flow around a body. Its sides are the patches `xmin` to `zmax`. The body must lie inside with a gap of at least `size_min`; it cannot stand on a side.
 * `join`: vertices nearer than this, in metres, become one; it must be below `size_min`. The reply's `surface.joined` counts them, with the triangles dropped and the largest move.
 
-There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted. The run time on large surfaces and the size of the largest meshes are in ADR 1631.
+There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted. Its run time on surfaces of more than some thousand triangles has not been measured yet.
 
 ## Where to go next
 

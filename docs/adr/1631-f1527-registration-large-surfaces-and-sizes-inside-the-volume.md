@@ -82,3 +82,11 @@ The size by gaps (`thickness`), sizes on named regions of the surface, regions t
 ## Cost
 
 About 2 of 6 job hours, my own bound; the lead gave none.
+
+## Amendment 1 (2026-12-27, before any run of H1 to H3): where the times count, and what a miss means
+
+- **Machine.** GitHub's hosted runner `ubuntu-24.04` for public repositories, release build with toolchain 1.99.0, `--test-threads=1`, no other test beside it. The log names the processor and its cores. The time is the wall time each test measures itself, without the build. No other machine's time counts.
+- **One run.** H1 to H3 run once, from a throwaway branch with one workflow file, after the checks of the pull request of F-1527 are green. A run that breaks off because of the runner (no result line of the test) may be repeated once and is reported with the first. A run with a result is not repeated.
+- **A miss.** A time above its limit in H1 or H2, or fewer than 1 000 000 cells in H2, makes F-1527 partial, with the stage that took the longest named and a follow-up item proposed for it. H3 below 100 times is the same. A mesh that `check_mesh` rejects in H1 or H2 is a fault of the mesher at that size: also partial, and `docs/meshing.md` then names the largest size that was checked. The job stops after 90 minutes; what has no result by then is a miss.
+- **Pages.** `docs/meshing.md` gives no run time and no cell count before that run.
+- **Limits** stay as registered.
