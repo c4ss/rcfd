@@ -666,8 +666,6 @@ fn x1_every_refusal_at_its_key() {
             format!("{b}.quadratic"),
         ),
         (bar("[bodies.bar]\nfiel = \"a.msh\"\n"), format!("{b}.fiel")),
-        (contact("friction = 0.1"), format!("{k}.friction")),
-        (contact("friction = 0.0"), format!("{k}.friction")),
         (contact("gap = -1.0e-5"), format!("{k}.gap")),
         (contact("interference = -1.0e-5"), format!("{k}.interference")),
         (contact("gap = 1.0e-5\ninterference = 1.0e-5"), format!("{k}.gap")),
@@ -718,10 +716,7 @@ fn x1_every_refusal_at_its_key() {
     let mut missed = 0;
     for (i, (text, key)) in rows.iter().enumerate() {
         let said = refused(&dir, text);
-        let ok = said.iter().any(|(path, line, message)| {
-            let friction = !key.ends_with("friction") || message.contains("friction does not exist");
-            path == key && line.is_some() && friction
-        });
+        let ok = said.iter().any(|(path, line, _)| path == key && line.is_some());
         println!("X1 {i} {key}: {} {said:?}", if ok { "met" } else { "MISSED" });
         missed += usize::from(!ok);
     }

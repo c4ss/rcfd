@@ -107,3 +107,7 @@ Values: L = 1 and 0.5 m, section 0.1 x 0.1 m, E = 210 and 70 GPa, a = 1.2e-5 and
 | P4 the three cases, temperatures from a file: force of the contact over F and displacement of the bar's end over o; in the third case gap over -o at every node, and force | 1e-6; 1e-6; 1e-6; 0 | tolerance table, closed form that is exact for the discrete problem | 1e-9 | 1e3 | closed form |
 
 Negative control N2, in P4: the force of the first case is more than 10 % away from the closed form without heat. A miss of P4: not merged as done, no limit changed.
+
+## Amendment 2, 2026-12-27: the refusal of friction is not tested (before any run)
+
+X1 loses its two rows on `contacts.<name>.friction` and the clause on the words "does not exist". The refusal is an interim one: F-1615 makes the key work and takes the refusal out. A test of it would be an existing test by then, and would have to be edited. The refusal and its message stay in the code, and no test covers them. The part "Friction is refused with a message that says it does not exist" of the acceptance is therefore met by reading alone. The lead decided this; X1 has not run yet, and nothing of F-1576 is in main.
