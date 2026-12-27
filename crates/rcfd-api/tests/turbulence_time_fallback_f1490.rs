@@ -1,6 +1,7 @@
 //! F-1490 (ADR 1619): the case key `turbulence.time_fallback`. P1 and P2 the sliding cases of ADR 1616 and their finer meshes stay
-//! in range with k and omega above zero; P5 a stopped and continued run gives the bits of the uninterrupted one; P6 at its default
-//! the key changes no bit, no hash and no text; P7 where nothing reads it, it is refused by name.
+//! in range with k and omega above zero, and P9 five that the choice of the switch did not use; P5 a stopped and continued run gives
+//! the bits of the uninterrupted one; P6 at its default the key changes no bit, no hash and no text; P7 where nothing reads it, it is
+//! refused by name; P10 the run says once when cells take the Euler step.
 #[path = "f1452/mod.rs"]
 mod f1452;
 
@@ -28,7 +29,7 @@ fn step(s: &mut Simulation) {
     assert!(s.failure().is_none(), "{:?}", s.failure());
 }
 
-fn fallbacks(s: &mut Simulation) -> [u64; 2] {
+fn fallbacks(s: &mut Simulation) -> [usize; 2] {
     s.turbulence_model_mut().unwrap().time_fallbacks().unwrap()
 }
 
@@ -41,7 +42,7 @@ fn bits(s: &Simulation) -> Vec<Vec<u64>> {
 }
 
 /// A sliding case with `bdf2`, `mesh` times the cells each way and a `time`-th of the step.
-fn sliding(sector: bool, is_piso: bool, mesh: usize, time: usize) -> String {
+fn sliding(sector: bool, is_piso: bool, mesh: usize, time: f64) -> String {
     let mut t = bdf2(&text(sector)) + SST;
     if is_piso {
         t = piso(&t);
@@ -57,7 +58,41 @@ fn sliding(sector: bool, is_piso: bool, mesh: usize, time: usize) -> String {
             ny = 4 * mesh
         ),
     );
-    change(&t, "dt = 0.1553", &format!("dt = {}", 0.1553 / time as f64))
+    change(&t, "dt = 0.1553", &format!("dt = {}", 0.1553 / time))
+}
+
+/// Whether the run `t` of `steps` steps stays in range with k and omega above their floors, on `mesh` times the cells each way.
+fn stays(id: &str, t: &str, mesh: usize, steps: usize) -> bool {
+    let mut s = sim(t);
+    let explained = wall_omega(0.01, 0.0625 / mesh as f64);
+    let (mut top, mut low) = (0.0f64, [f64::INFINITY; 2]);
+    let (mut most, mut with, mut end) = ([0; 2], 0, None);
+    for i in 1..=steps {
+        s.step();
+        if let Some(f) = s.failure() {
+            end = Some(format!("step {i}: {f}"));
+            break;
+        }
+        if s.turbulence_model_mut().unwrap().time_fallbacks().is_some() {
+            let n = fallbacks(&mut s);
+            most = [most[0].max(n[0]), most[1].max(n[1])];
+            with += usize::from(n != [0, 0]);
+        }
+        let lowest = |q: &str| s.field(q).unwrap().iter().copied().fold(f64::INFINITY, f64::min);
+        low = [low[0].min(lowest("k")), low[1].min(lowest("omega"))];
+        let w = s.field("omega").unwrap().iter().copied().fold(0.0, f64::max);
+        top = top.max(w / explained);
+    }
+    let ok = end.is_none() && top <= 2.0 && low[0] > 1e-12 && low[1] > 1e-10 && s.turbulence_runaway().is_none();
+    println!(
+        "{id}: {} omega at most {top:.3e} Q, lowest k {:.2e}, omega {:.2e}; Euler step in {with} of {steps} steps, at most {most:?} \
+         of {} cells; {end:?}",
+        if ok { "in range," } else { "OUT OF RANGE," },
+        low[0],
+        low[1],
+        s.field("k").unwrap().len()
+    );
+    ok
 }
 
 /// P1 and P2 to t = 3.106. After a step a value equal to the floor of the model would be one that was cut.
@@ -65,23 +100,9 @@ fn in_range(sector: bool, rows: &[(usize, usize)], keys: &str) {
     let mut bad = Vec::new();
     for is_piso in [false, true] {
         for &(mesh, time) in rows {
-            let mut s = sim(&(sliding(sector, is_piso, mesh, time) + keys));
-            let explained = wall_omega(0.01, 0.0625 / mesh as f64);
-            let (mut top, mut low) = (0.0f64, [f64::INFINITY; 2]);
-            for _ in 0..20 * time {
-                step(&mut s);
-                let lowest = |q: &str| s.field(q).unwrap().iter().copied().fold(f64::INFINITY, f64::min);
-                low = [low[0].min(lowest("k")), low[1].min(lowest("omega"))];
-                let w = s.field("omega").unwrap().iter().copied().fold(0.0, f64::max);
-                top = top.max(w / explained);
-            }
-            let id = format!("sector {sector}, piso {is_piso}, cells x {mesh}, step / {time}");
-            let n = fallbacks(&mut s);
-            println!(
-                "P1 {id}: omega at most {top:.3} Q, lowest k {:.2e}, omega {:.2e}, cells {n:?}",
-                low[0], low[1]
-            );
-            if !(top <= 2.0 && low[0] > 1e-12 && low[1] > 1e-10 && s.turbulence_runaway().is_none()) {
+            let id = format!("P1 sector {sector}, piso {is_piso}, cells x {mesh}, step / {time}");
+            let t = sliding(sector, is_piso, mesh, time as f64) + keys;
+            if !stays(&id, &t, mesh, 20 * time) {
                 bad.push(id);
             }
         }
@@ -107,6 +128,62 @@ fn p1b_the_base_meshes_need_the_fallback_only() {
     in_range(true, &[(1, 1)], ON);
 }
 
+/// P9: chosen before any run of them (amendment 2). The switch is not changed if one fails.
+#[test]
+fn p9_rows_that_the_choice_did_not_use() {
+    let start = |t: String, k: &str, w: &str| {
+        let new = format!("k_initial = {k}\nomega_initial = {w}");
+        change(&t, "k_initial = 0.01\nomega_initial = 5.0", &new)
+    };
+    let mut bad = Vec::new();
+    for (id, t, mesh, steps) in [
+        ("B1", sliding(false, false, 3, 1.0), 3, 20),
+        ("B2", sliding(true, true, 5, 2.0), 5, 40),
+        ("B3", sliding(false, true, 2, 1.0 / 1.5), 2, 14),
+        ("B4", start(sliding(true, false, 4, 1.0), "0.05", "50.0"), 4, 20),
+        ("B5", start(sliding(false, true, 2, 1.0), "0.001", "2.0"), 2, 20),
+    ] {
+        stays(
+            &format!("P9 {id} without the key"),
+            &format!("{t}{BOUNDED}"),
+            mesh,
+            steps,
+        );
+        if !stays(&format!("P9 {id}"), &format!("{t}{BOUNDED}{ON}"), mesh, steps) {
+            bad.push(id);
+        }
+    }
+    assert!(bad.is_empty(), "P9 {bad:?}");
+}
+
+#[test]
+fn p10_the_run_says_once_when_cells_take_the_euler_step() {
+    let said = |key: &str| {
+        let mut s = sim(&(sliding(false, false, 1, 1.0) + key));
+        let (mut first, mut all) = (None, Vec::new());
+        for i in 1..=6usize {
+            step(&mut s);
+            let n = fallbacks(&mut s);
+            if n != [0, 0] && first.is_none() {
+                first = Some((i, n));
+            }
+            let new = s.take_runtime_warnings();
+            all.extend(new.into_iter().filter(|w| w["kind"] == "time_fallback"));
+        }
+        (first, all)
+    };
+    let (first, all) = said(ON);
+    let (at, [k, omega]) = first.expect("P10: no cell took the Euler step");
+    assert_eq!(all.len(), 1, "P10 {all:?}");
+    println!("P10 {}", all[0]["message"]);
+    let number = |q: &str| all[0][q].as_u64().unwrap() as usize;
+    assert_eq!([number("step"), number("k"), number("omega")], [at, k, omega], "P10");
+    let message = all[0]["message"].as_str().unwrap();
+    assert!(message.contains(&format!("at step {at}, {k} of ")), "P10 {message}");
+    assert!(message.contains("first order in time"), "P10 {message}");
+    assert!(said("").1.is_empty(), "P10");
+}
+
 /// A resting channel whose k falls to less than a quarter in the first step.
 fn channel(solver: &str, key: &str) -> String {
     format!(
@@ -124,7 +201,7 @@ fn transient(scheme: &str) -> String {
 #[test]
 fn p5_a_continued_run_gives_the_bits_of_the_uninterrupted_one() {
     for (id, t) in [
-        ("sliding", sliding(false, false, 1, 1) + ON),
+        ("sliding", sliding(false, false, 1, 1.0) + ON),
         ("resting", channel(&transient("bdf2"), ON)),
     ] {
         let dir = std::env::temp_dir().join(format!("rcfd_f1490_{id}_{}", std::process::id()));
@@ -141,12 +218,15 @@ fn p5_a_continued_run_gives_the_bits_of_the_uninterrupted_one() {
             "exact",
             "P5 {id}"
         );
+        let mut n = [0; 2];
         for _ in 0..5 {
             step(&mut a);
             step(&mut b);
+            let now = fallbacks(&mut b);
+            assert_eq!(fallbacks(&mut a), now, "P5 {id}");
+            n = [n[0] + now[0], n[1] + now[1]];
         }
         assert_eq!(bits(&a), bits(&b), "P5 {id}");
-        let n = fallbacks(&mut b);
         println!("P5 {id}: cells after the stop {n:?}");
         assert!(n[0] > 0, "P5 {id}: no cell took the Euler step after the stop");
     }
@@ -154,7 +234,7 @@ fn p5_a_continued_run_gives_the_bits_of_the_uninterrupted_one() {
 
 #[test]
 fn p6_at_its_default_the_key_changes_nothing() {
-    let with = |key: &str| [channel(&transient("bdf2"), key), sliding(true, true, 1, 1) + key];
+    let with = |key: &str| [channel(&transient("bdf2"), key), sliding(true, true, 1, 1.0) + key];
     for ((left_out, default), on) in with("").into_iter().zip(with(DEFAULT)).zip(with(ON)) {
         let (a, b, c) = (case(&left_out), case(&default), case(&on));
         assert_eq!(a.tree.content_hash(), b.tree.content_hash());
@@ -163,12 +243,16 @@ fn p6_at_its_default_the_key_changes_nothing() {
         assert!(c.to_toml().contains(ON.trim()));
         let after = |t: &str| {
             let mut s = sim(t);
-            (0..5).for_each(|_| step(&mut s));
-            (bits(&s), fallbacks(&mut s))
+            let mut n = 0;
+            for _ in 0..5 {
+                step(&mut s);
+                n += fallbacks(&mut s).iter().sum::<usize>();
+            }
+            (bits(&s), n)
         };
         let (x, y, z) = (after(&left_out), after(&default), after(&on));
         assert_eq!(x, y);
-        assert_eq!(x.1, [0, 0]);
+        assert_eq!(x.1, 0);
         assert_ne!(x.0, z.0, "the key does nothing in this run");
     }
 }

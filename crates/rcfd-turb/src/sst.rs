@@ -197,8 +197,8 @@ pub struct KOmegaSst {
     /// Whether a cell whose old levels sum below zero in a BDF2 step takes the implicit Euler step (F-1490, ADR 1619), for k and
     /// for omega each by its own levels. `false` (default): BDF2 in every cell, clipped when the solve gives a value below zero.
     pub time_fallback: bool,
-    /// Cells of all solves of k and of omega that took that step.
-    fallbacks: [u64; 2],
+    /// Cells of the last solve of k and of omega that took that step.
+    fallbacks: [usize; 2],
     /// Gradient options of the explicit non-orthogonal flux of the transport equations' diffusion term (ADR 0204, case value
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
@@ -402,14 +402,14 @@ impl KOmegaSst {
         Ok(())
     }
 
-    /// How many cells of all solves of k and of omega took the Euler step of [`KOmegaSst::time_fallback`]. A restart file does not
-    /// hold it: a continued run counts from its start.
-    pub fn time_fallbacks(&self) -> [u64; 2] {
+    /// How many cells of the last solve of k and of omega took the Euler step of [`KOmegaSst::time_fallback`]. Every sweep of a
+    /// step has the same ones, as they depend on the old levels alone.
+    pub fn time_fallbacks(&self) -> [usize; 2] {
         self.fallbacks
     }
 
     /// Add the time derivative of the quantity with the levels `q`; also the number of cells that took the Euler step.
-    fn time_term(&self, m: FvMatrix, vol: &[f64], t: &SstTime, q: &History) -> (FvMatrix, u64) {
+    fn time_term(&self, m: FvMatrix, vol: &[f64], t: &SstTime, q: &History) -> (FvMatrix, usize) {
         let plain = self.time_fallback.then(|| (m.a.diag.clone(), m.b.clone()));
         let mut m = add_ddt(t.scheme, m, vol, t.dt, q);
         if let Some(mv) = &self.moving {
@@ -651,7 +651,7 @@ impl KOmegaSst {
             Some(t) => {
                 let cells;
                 (mk, cells) = self.time_term(mk, &vol, t, &t.k);
-                self.fallbacks[0] += cells;
+                self.fallbacks[0] = cells;
             }
             None => mk.relax(self.relax_turb, &kv),
         }
@@ -685,7 +685,7 @@ impl KOmegaSst {
             Some(t) => {
                 let cells;
                 (mw, cells) = self.time_term(mw, &vol, t, &t.w);
-                self.fallbacks[1] += cells;
+                self.fallbacks[1] = cells;
             }
             None => mw.relax(self.relax_turb, &wv),
         }
