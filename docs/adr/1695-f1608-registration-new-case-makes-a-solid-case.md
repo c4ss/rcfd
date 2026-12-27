@@ -44,3 +44,7 @@ Mutation: the errors of the check are not asked before the case is written. D mu
 ## Not covered
 
 A solid text whose materials table is missing: it is read as a flow case, as in the other tools. `edit_case` of a solid case.
+
+For the lead: roadmap entries
+
+- F-1608: the proposal is `docs/roadmap/proposals/1695-F-1608.json`; its status holds only after A to H and the mutation have run in the pull request.
