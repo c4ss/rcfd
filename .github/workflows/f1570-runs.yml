@@ -1,0 +1,66 @@
+name: F-1570 runs
+on:
+  push:
+    branches: ["gate/f1570-**"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  one:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      F1570_CAP: "2000"
+      ARMS: >-
+        S4:vertex S4:vertex+wall_offset S3:vertex S3:upwind S3:vertex+wall_offset S3:vertex+corrector
+        S3:vertex+wall_offset+corrector S1:upwind S2:vertex+wall_offset S2:vertex+corrector
+        S2:vertex+wall_offset+corrector X:node
+    steps:
+      - run: echo "DEADLINE=$(( $(date +%s) + 78 * 60 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          lfs: false
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - name: the meshes
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libglu1-mesa libxcursor1 libxinerama1 libxft2 libxrender1 libgomp1
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q gmsh==4.15.2
+          mkdir -p meshes logs
+          cat > "$RUNNER_TEMP/mesh.py" <<'P'
+          import gmsh, sys
+          geo, h, out = sys.argv[1:4]
+          gmsh.initialize(['x', '-v', '2', '-setnumber', 'h', h], readConfigFiles=False)
+          gmsh.open(geo); gmsh.model.mesh.generate(3); gmsh.write(out)
+          print(out, 'cells', sum(len(t) for t in gmsh.model.mesh.getElements(3)[1])); gmsh.finalize()
+          P
+          d=crates/rcfd-api/tests/tetrahedra_f1570
+          for a in "sphere 0.10 S1" "sphere 0.07 S2" "sphere 0.042 S3" "sphere 0.03 S4" "crossed 0.045 X"; do set -- $a
+            "$RUNNER_TEMP/v/bin/python" "$RUNNER_TEMP/mesh.py" "$d/$1.geo" "$2" "meshes/$3.msh"; done
+      - name: build, and the check of the control
+        run: |
+          cargo test -p rcfd-api --release --test tetrahedra_settling_f1570
+          echo "BIN=$(cargo test -p rcfd-api --release --test tetrahedra_settling_f1570 --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "tetrahedra_settling_f1570") | .executable')" >> "$GITHUB_ENV"
+      - name: the arms
+        env:
+          RAYON_NUM_THREADS: "1"
+          F1570_MESHES: ${{ github.workspace }}/meshes
+        run: |
+          one() {
+            left=$(( DEADLINE - $(date +%s) ))
+            if [ "$left" -lt 60 ]; then echo "F1570 $1 RESULT not run: no time left"; return 0; fi
+            log="logs/$(echo "$1" | tr ':+' '__').txt"
+            F1570_ARMS="$1" F1570_BUDGET="$left" "$BIN" --ignored --exact arms --nocapture > "$log" 2>&1 || echo "F1570 $1 RESULT failed: $(grep -m1 -A1 panicked "$log" | tr '\n' ' ')"
+            grep RESULT "$log" || true
+          }
+          export -f one
+          echo $ARMS | tr ' ' '\n' | xargs -P 4 -I{} bash -c 'one "{}"'
+      - name: all lines
+        if: ${{ always() }}
+        run: tail -n +1 logs/*.txt | grep -v "^$\|^running"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() }}
+        with:
+          name: f1570-logs
+          path: logs
