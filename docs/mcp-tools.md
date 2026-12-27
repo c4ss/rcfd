@@ -249,6 +249,14 @@ folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leav
 Without `--project` the tool list is unchanged. The server
 refuses to start (exit 2, a message naming the folder) when `<dir>` holds no `rcfd-project.json`. The Claude Code plugin in
 `clients/claude-plugin` starts `rcfd-mcp --project ${CLAUDE_PROJECT_DIR} --root ${CLAUDE_PROJECT_DIR}` from PATH (PATH only).
+
+With `RCFD_MCP_WAIT=1` in its environment, as the plugin sets it, the server does not refuse a folder that is no project: it
+waits ([ADR 1680](adr/1680-f1595-registration-a-running-session-attaches-to-a-project.md) D1). It then offers `open_project {path}` and nothing else, and its
+instructions name up to 20 projects at most two folders below. The client asks the person for each call. Only a project folder
+inside `--root` can be opened, links resolved; without `--root` none can. After that the server is that of `--project <path>`
+with the project as its root, for the rest of the session, and it sends `notifications/tools/list_changed`. A folder that does
+not exist and a project that cannot be read are refused as without the variable.
+
 A relative `<dir>` is read once, from the working folder at the start, and is then the same as its absolute path (F-1306).
 Write `--root <dir>` with a space: `--root=<dir>`, or `--root` without a folder, stops the server with exit code 2 (before F-1294 it was dropped
 without a word, which left the file access open unless `--project` was given).
@@ -584,8 +592,9 @@ The plugin's `hooks/hooks.json` runs `rcfd-mcp --edit-hook ${CLAUDE_PROJECT_DIR}
 P6, ADR 0173 D5). In an rcfd project (a folder with `rcfd-project.json`) a call that writes a file under `cases/`, `runs/` or
 `designs/` is refused (exit 2) with a message that names `edit_case` and `new_case`; Claude sees it as the tool's error.
 `meshes/`, `notes/` and every other file stay writable, so Claude can still place a mesh file for `import_mesh`. Paths are
-compared by whole components, with `..` applied, and again with links resolved (on Windows without letter case). Outside an
-rcfd project the hook allows everything. It fails open: a missing `rcfd-mcp`, unreadable input (exit 1) or a timeout lets the
+compared by whole components, with `..` applied, and again with links resolved (on Windows without letter case). The project
+is the folder of the session or the nearest one above the file and below that folder, since `open_project` may have opened it
+([ADR 1680](adr/1680-f1595-registration-a-running-session-attaches-to-a-project.md) D6). Outside an rcfd project the hook allows everything. It fails open: a missing `rcfd-mcp`, unreadable input (exit 1) or a timeout lets the
 call go ahead, by Claude Code's rule. Shell commands and `.rcfd/` are not covered. Checked on Claude Code 2.1.319 with the
 plugin loaded by `--plugin-dir`; its behaviour under `bypassPermissions` is not verified. To turn it off, disable the plugin
 (which also removes its tools) or turn hooks off with Claude Code's `disableAllHooks` setting.

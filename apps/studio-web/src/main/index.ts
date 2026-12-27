@@ -85,6 +85,7 @@ import type { KeepRunner, RunnerChoice } from '../shared/runner-lifetime.js';
 import { deriveEngine } from './data/derive.js';
 import { DataPorts } from './data/port.js';
 import { ScreensLife, screensOnly } from './screens.js';
+import { WindowPlaces, windowTitle } from './places.js';
 import { placeRect, SceneWindowSet, type SceneNative } from './windows.js';
 import { WINDOW_HASH } from '../shared/windows.js';
 import { DataRoots } from './data/roots.js';
@@ -566,11 +567,11 @@ function themeBackground(): string {
 }
 
 /** `scene`: the window of a scene (F-1421), with the same settings, preload and ports as the main window. */
-function openWindow(scene: { readonly name: string; readonly place: string } | null = null): BrowserWindow {
+function openWindow(scene: { readonly name: string; readonly place: string; readonly step: number } | null = null): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    ...(scene ? { ...placeRect(scene.place, screen.getPrimaryDisplay().workArea), autoHideMenuBar: true } : {}),
+    ...(scene ? { ...placeRect(scene.place, screen.getPrimaryDisplay().workArea, scene.step), autoHideMenuBar: true } : {}),
     show: false,
     // F-818: the theme's ground, so the window is never white before a dark page paints
     backgroundColor: themeBackground(),
@@ -650,11 +651,31 @@ function openWindow(scene: { readonly name: string; readonly place: string } | n
   return win;
 }
 
+/** F-1595 (ADR 1680 D7): where the windows of this user's other Studios stand, and whether there is one. */
+const places = new WindowPlaces(path.join(app.getPath('userData'), 'window-places'));
+app.once('quit', () => places.end());
+/** The windows of scenes by name, for their titles. */
+const sceneTitles = new Map<BrowserWindow, string>();
+let projectName: string | null = null;
+function retitle(): void {
+  const others = sceneTitles.size > 0 && places.others();
+  for (const [win, name] of sceneTitles) {
+    const title = windowTitle(name, projectName, others);
+    if (!win.isDestroyed() && win.getTitle() !== title) win.setTitle(title);
+  }
+}
+
 /** F-1421 (ADR 1533 D8): one window of a scene. A page that crashed is loaded again, at most once in SCENE_RELOAD_MS. */
 const SCENE_RELOAD_MS = 10_000;
 function openScene(name: string, place: string, closed: () => void): SceneNative {
   projects.windowOpened(name);
-  const win = openWindow({ name, place });
+  const win = openWindow({ name, place, step: places.take(place, name) });
+  sceneTitles.set(win, name);
+  // the page says its name; the project is added here
+  win.on('page-title-updated', (e) => {
+    e.preventDefault();
+    retitle();
+  });
   // F-1423 (ADR 1552 D5): only a hand on the frame sends these, setBounds does not (Windows and macOS; Linux has neither)
   win.on('will-move', () => projects.windowTouched(name));
   win.on('will-resize', () => projects.windowTouched(name));
@@ -662,6 +683,8 @@ function openScene(name: string, place: string, closed: () => void): SceneNative
   let reloaded = -Infinity;
   win.once('closed', () => {
     sceneNatives.delete(win);
+    sceneTitles.delete(win);
+    places.leave(name);
     if (!ended && !closeAllowed.has(win)) closed();
   });
   win.webContents.on('render-process-gone', (_e, details) => {
@@ -670,7 +693,7 @@ function openScene(name: string, place: string, closed: () => void): SceneNative
     win.webContents.reload();
   });
   return {
-    move: (to) => win.setBounds(placeRect(to, screen.getDisplayMatching(win.getBounds()).workArea)),
+    move: (to) => win.setBounds(placeRect(to, screen.getDisplayMatching(win.getBounds()).workArea, places.take(to, name))),
     raise: () => {
       if (win.isMinimized()) win.showInactive();
       win.moveTop();
@@ -683,7 +706,11 @@ function openScene(name: string, place: string, closed: () => void): SceneNative
   };
 }
 const scenes = new SceneWindowSet({ make: openScene, close: (name) => projects.window('close', name), follows: (name) => projects.windowFollows(name) });
-projects.onState((s) => scenes.update(s.project));
+projects.onState((s) => {
+  projectName = s.project ? (s.project.info?.name ?? path.basename(s.project.folder)) : null;
+  scenes.update(s.project);
+  retitle();
+});
 
 /** F-1521 (ADR 1625 D3): how long the reason of a failed start stays on the screen. */
 const SCREENS_FAILED_MS = 60_000;
@@ -719,6 +746,7 @@ function showScreens(folder: string | null): void {
 void app.whenReady().then(() => {
   hardenSession();
   registerIpc();
+  places.begin(retitle);
   // F-818: the native parts in the theme before the window opens; System follows the system's changes
   theme.apply(themeTargets);
   nativeTheme.on('updated', () => {

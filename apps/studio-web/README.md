@@ -72,7 +72,8 @@ to." Every way of starting the Studio finds an engine (rcfd, rcfd-mcp and rcfd-r
   it closes, as the setting "Keep the runner going after the Studio closes" does; it changes no engine choice.
 - `--screens <PROJECT_DIR>` (F-1521, ADR 1625): only the windows of the project that Claude has opened, no home and no
   main window. The Studio ends by itself 10 s after the last one is closed, or when there is none; an `open_window` with no
-  Studio open starts it so. `src/main/screens.ts` has the rule. No service is started.
+  Studio open starts it so. `src/main/screens.ts` has the rule. No service is started. The Studios of two projects keep their
+  windows 32 pixels apart by small files in `<user data>/window-places` (F-1595, `src/main/places.ts`).
 - The switches with a value take `--name value` or `--name=value`, so a Windows shortcut (Target:
   `"...\rcfd-studio.exe" --engine-dir "D:\rcfd\bin"`) or a `.desktop` file's `Exec=` line can carry them. Their values
   are never taken for the project folder of `rcfd-studio <PROJECT_DIR>` (F-837).

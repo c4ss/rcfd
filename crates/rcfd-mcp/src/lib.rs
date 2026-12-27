@@ -14,6 +14,7 @@ pub mod edit_hook;
 pub mod policy;
 pub mod project;
 mod solid;
+pub mod waiting;
 
 use policy::{Access, Policy, ToolCall};
 use rcfd_api::requests::{self, Requests};

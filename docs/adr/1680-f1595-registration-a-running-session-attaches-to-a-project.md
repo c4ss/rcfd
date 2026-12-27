@@ -138,3 +138,13 @@ So `rcfd-mcp --help` names the variable; that is part of D1 and of check P1.
 **A4. The hook in case B.** The hook of D6 is part of the plugin. A session that has the tools by the `.mcp.json` of case B alone has no hook, so Claude Code's own rules, and not rcfd, decide about edits by hand in `cases/`, `runs/` and `designs/`.
 
 **A5. The texts of B1 and B2** were read against the code to be written: both hold. `<workspace>/projects/<name>` is two folders deep and so is named in the instructions.
+
+## The steps of P11 (2026-12-27, not done yet)
+
+For a person with a Claude account, once the snapshot in use has the waiting server and the workspace has its `.mcp.json`:
+
+1. Start `claude` in the workspace folder, without the start script, and accept the server when Claude Code asks. Ask "is an rcfd project open?": the answer names the projects without a tool call.
+2. Say "open projects/<name>": Claude Code asks for `open_project`, also after an earlier yes to the server. Say no once: nothing is open. Say yes: `project_info` answers, and `list_runs` is there.
+3. Ask for a project outside the workspace: refused, with the words that Claude is to be started there.
+4. `claude -p "open projects/<name> with open_project"` in the workspace: the call is denied.
+5. Start a session by `start.ps1 <name>` and list the servers with `/mcp`: is the workspace's server there too (B3)?
