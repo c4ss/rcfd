@@ -1,0 +1,103 @@
+# ADR 1629: F-1512 registration: a network of gas-exchange pipes
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1512 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1512-gas-exchange-pipe-network.md` ([the brief](briefs/f1512-gas-exchange-pipe-network.md)). Rules: `docs/process/agent-rules.md`, version 10. The item is candidate E19 of [ADR 1220](1220-engine-milestone-scoping-record.md).
+
+Size (agent): partial; 0; 0; 1; 104867
+
+## What it is for
+
+The pressure waves in the intake and exhaust pipes decide how well a cylinder fills at low speed. A model of one dimension per pipe follows them in seconds. It is the part that a complete engine model, a later item, attaches its cylinders to.
+
+## The cut
+
+One registration, three pull requests. **Part 1: one pipe with its two ends.** Part 2: the network, with junctions, plenums and a throttle between pipes. Part 3: the case form and the command. All limits of the acceptance are fixed here. The item stays partial until part 3.
+
+## Sources that were read
+
+| Source | Place | Used for |
+|---|---|---|
+| Ames Research Staff, NACA Report 1135 (1953), ntrs.nasa.gov/citations/19930091059 | Eqs. (43) to (45), (79), (80) | isentropic relations, area ratio |
+| NASA Glenn, "Mass Flow Choking", grc.nasa.gov/www/k-12/airplane/mflchk.html | Eq. 10 and the choked form | mass flow through an opening |
+| S. W. Rienstra and A. Hirschberg, "An Introduction to Acoustics", TU Eindhoven, version of 6 September 2026 | Eqs. (4.55), (4.56); Eq. (6.95) and its footnote 2 | junction; end correction 0.612701 a (no flange), 0.8488 a being the upper bound with a flange |
+| R. M. Aarts, arXiv:2612.01816 (2026) | abstract; Eq. (8); the text after it | the unflanged value is 0.612701 a; the 0.6133 a printed by Levine and Schwinger (Phys. Rev. 73 (1948), not read) is 0.1 % too large; flanged 0.8216 a |
+| J. M. Cimbala, Penn State ME 420, Lecture 33 | Eqs. (1) to (7) | friction force with the Darcy factor, Fanno flow |
+| J. H. Lienhard IV and V, "A Heat Transfer Textbook", version 6.00 | Eq. (7.36) | `St = (f/8) Pr^(-2/3)` |
+| R. Abgrall, INRIA RR-2372 (1994), inria-00074304 | abstract | a conservative scheme with two values of gamma makes pressure errors at a contact; see "Not covered" |
+| the repository | `crates/rcfd-fv/src/riemann.rs` (HLLC, `ExactRiemann` with the pressure function of a wave), `convection.rs` (`TvdLimiter`), ADR 0061 | flux, limiter, limits for Sod's tube |
+
+The equations of the pipe and the solution at an end are derived below from these. No engine-simulation program and no documentation of one was used.
+
+## Design
+
+**D1, the pipe.** `crates/rcfd-fv/src/pipe1d.rs`. A pipe is a table of positions and inner diameters, linear in between, and a number of equal cells. The volume of a cell is that of its cone pieces, exactly. The unknowns are the mass, momentum, total energy and carried species of each cell:
+
+`d(U V)/dt = F_left A_left - F_right A_right + S`, `S = (0, p (A_right - A_left) - (f/D)(rho u |u|/2) V, q P dx)`.
+
+`f` is the Darcy factor, `P = 4 V/(D dx)` the wetted perimeter. Friction does no work on the total energy. Fluid at rest under a uniform pressure stays at rest, because the pressure term of the source is the difference of the two face terms.
+
+**D2, order.** Limited linear reconstruction of density, velocity and pressure with van Leer's limiter, the HLLC flux of `riemann.rs`, and the two-stage strong-stability-preserving Runge-Kutta scheme. The cell at an end has one neighbour; it takes the smaller (minmod) of the difference to it and of the next difference, and none where density or pressure would fall below half of the cell's.
+
+**D3, friction and heat.** `f` is a number per pipe. The wall takes up `q = St rho |u| cp (Tw - T0)` with the analogy above. The driving temperature is the total temperature, that is a recovery factor of 1. For turbulent air the factor is nearer 0.9, which matters above about Mach 0.3; this is an assumption of the model.
+
+**D4, species.** Mass fractions of any number of carried species; the rest of the gas is the carrier, so the sum is 1 by construction. The species flux is the mass flux times the fraction on the upstream side. With the limiter and a convective Courant number below 1/2 the new fraction is a mean of old ones, so it stays between them. In the end cells the fraction is taken as constant.
+
+**D5, the end.** One function serves the open end, the closed end, the throttle to a volume and, later, the valve of a cylinder. It gets the state of the gas at the end of the pipe, the pipe area `A`, an effective open area `a <= A` (geometric area times discharge coefficient) and the volume outside: pressure, temperature, mass fractions. It returns the flow of mass, total enthalpy and species into the pipe and the force on the end. The unknown is the static pressure `p1` at the end of the pipe.
+
+- A wave runs from the end into the pipe. It ties the velocity out of the pipe to `p1`: `u1 = u - f(p1)` with the pressure function of the exact Riemann solution (a shock above the pressure of the pipe, an isentropic wave below).
+- The pressure `pc` where `u1 = 0` decides the direction: outward if `pc` is above the pressure outside, inward if below, no flow if equal or if `a = 0`.
+- Outward: the gas expands without loss from state 1 to the opening, where its pressure is that outside, or it is choked there. The mass flow through `a` with the total pressure and temperature of state 1 equals `rho1 u1 A`.
+- Inward: the gas expands without loss from the volume to the opening, where the pressure is `p1`, or it is choked. Its kinetic energy is not recovered. The total temperature is that of the volume, so `cp T1 + u1^2/2 = cp Tv`, and the mass flows are equal. The Mach number of state 1 is at most 1.
+- In both cases the difference of the two mass flows changes sign between `pc` and a pressure known in advance, so a bracketed iteration always ends. With `a = A` it gives the pressure outside for a subsonic outflow and a loss-free inlet for an inflow.
+
+The flows of both stages are averaged and returned with each step, so that what the pipe gains is what the volume gave, to rounding.
+
+**D6, end correction.** An open end reflects at a point outside the pipe. The pipe is lengthened by `0.612701 a` without a flange or `0.8216 a` with one, at the caller's request, and the plain ends reflect at the end itself. With mean flow the correction is smaller; the model does not know that.
+
+**D7, the network (part 2).** A volume holds mass, energy and species, is fed by the flows of D5, and is advanced in the same two stages. A junction has no volume: all its ends have one static pressure (Eq. 4.56), the masses sum to zero, and the gas leaving it has the mean total enthalpy and composition of the gas entering. The last flow is set as the negative sum of the others. A throttle between two pipes solves D5 on both sides with one mass flow.
+
+**D8, the case form (part 3).** A file with pipes, nodes and probes, and a command that writes pressure over time. No tool is added to the MCP server.
+
+**D9, one gas.** gamma and R are constant and the same for fresh air and burnt gas in part 1. See the open question.
+
+## Checks
+
+Files: part 1 `crates/rcfd-fv/tests/pipe1d_f1512.rs`. "tolerances" is [tolerances.md](../process/tolerances.md).
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| S1 | 1 | Sod's tube, 100 to 800 cells, against `ExactRiemann` averaged over cells: L1 at 800 of density; of velocity and pressure; order of the density error from 400 to 800; every error falls at each doubling | `<= 2.5e-3`; `<= 3.0e-3`; 0.6 to 1.5 | ADR 0061, B3 and B5 | 1.1e-3 (ADR 0061 with three stages); 1.0 | 2.3 | code verification |
+| S2 | 1 | steady flow without loss through a pipe with a throat (diameter 40, 34, 40 mm), outside 1.1e5 and 1.0e5 Pa: L1 of pressure against NACA 1135 on 50, 100, 200 cells: order of the last two; error on 200 relative to the pressure outside | 1.5 to 2.5; `<= 1e-3` | tolerances, order of accuracy and closed form in the continuum | 1.9; 2e-4 | 5 | solution verification |
+| C1 | 1 | closed pipe with area change, friction and a strong wave: change of mass, energy and species in each of 1000 steps, relative to the total | `<= 1e-12` | the acceptance | 1e-15 | 1000 | code verification |
+| C2 | 1 | the same with two restrictions: change minus the returned flows | `<= 1e-12` | the acceptance | 1e-15 | 1000 | code verification |
+| C3 | 1 | gas at rest in a closed pipe with area change, 1000 steps: largest velocity over the speed of sound | `<= 1e-12` | tolerances, only rounding | 1e-14 | 100 | code verification |
+| R1 | 1 | closed-open pipe, 100 cells, first mode of amplitude 1e-3: frequency against c/(4L) | `<= 1 %` | the acceptance | 0.05 % | 20 | code verification |
+| R2 | 1 | open-open pipe: against c/(2L) | `<= 1 %` | the acceptance | 0.05 % | 20 | code verification |
+| R3 | 1 | closed-open pipe of 0.5 m and radius 20 mm with the unflanged correction: against c/(4(L + 0.612701 a)); against c/(4L) as control | `<= 1 %`; `>= 2 %` | the acceptance; Rienstra and Hirschberg, footnote 2 of Eq. (6.95) | 0.05 %; 2.4 % | 20 | code verification |
+| N1 | 1 | flow from a volume through a restriction (`a/A` 0.3) into the pipe and out of its open end, steady: mass flow against NASA's equation at a pressure ratio of 0.8 and, choked, of 0.4 | `<= 1e-6` relative | the acceptance; tolerances, closed form exact for the discrete problem | 1e-10 | 1e4 | code verification |
+| N2 | 1 | the same outward: open inlet, restriction at the outlet | `<= 1e-6` relative | as N1 | 1e-10 | 1e4 | code verification |
+| F1 | 1 | adiabatic pipe, `f L/D = 1`, steady: Fanno's relation, Eq. (6) of Lecture 33, between the first and the last cell, relative | `<= 1e-3` | tolerances, closed form in the continuum | 1e-4 | 10 | solution verification |
+| F2 | 1 | the same pipe with a wall at 500 K and gas at 300 K: `(Tw - T0)` falls as `exp(-4 St x/D)` between the same cells, relative | `<= 1e-3` | tolerances, as F1 | 1e-4 | 10 | solution verification |
+| T1 | 1 | fresh gas at 300 K drives burnt gas at 1200 K along half the pipe, 200 cells: L1 of the burnt fraction over the pipe | `<= 0.0195` | half of the exact smearing of first-order upwinding, `sqrt(2 x dx/pi)/L = 0.040` for small Courant numbers | 0.009 | 2.2 | solution verification |
+| T2 | 1 | T1 at every step: the burnt fraction stays in 0 to 1; pressure and velocity stay uniform, relative | `1e-12` beyond; `<= 1e-9` | tolerances, only rounding; closed form exact for the discrete problem | 1e-15; 1e-12 | 1000 | code verification |
+| B1 | 1 | same input, two runs: bits of all cells | equal | the acceptance | equal | exact | code verification |
+| B2 | 1 | nothing of today changes: `baseline_hashes` unedited | pass | rule 3 | no line of an existing solver changes | exact | unchanged default output |
+| V1 | 1 | time of one step of a pipe of 1 500 cells, one thread | reported | - | 2.4e-4 s | none (reported) | code verification |
+| J1 | 2 | small pulse at a junction of three equal pipes: reflected and transmitted, against -1/3 and 2/3 | `<= 5e-3` absolute | Rienstra and Hirschberg, Eqs. (4.55), (4.56); tolerances, published value | 1e-3 | 5 | code verification |
+| J2 | 2 | closed network with junctions, plenum and throttle: mass, energy, species per step | `<= 1e-12` relative | the acceptance | 1e-14 | 100 | code verification |
+| J3 | 2 | throttle between two pipes, steady, choked and not: against NASA's equation | `<= 1e-6` relative | as N1 | 1e-10 | 1e4 | code verification |
+| V2 | 2 | pipes of a three-cylinder intake and exhaust, 1 500 cells of 4 mm, 720 degrees at 3000 rpm (0.04 s, about 10 000 steps), one thread, hosted ubuntu-24.04 | `<= 5 s` | the acceptance, "a few seconds" | 2.6 s | 2 | unchanged default output |
+| K1 | 3 | a case file and the library give the same pressures | equal bits | the acceptance | equal | exact | code verification |
+
+**Mutation,** committed with part 1: the outward flow takes the static in place of the total pressure of state 1. N2 must fail. Parts 2 and 3 each bring one of their own. No scratch-copy mutations are run, since nothing runs on this machine.
+
+**Decision rule.** Part 1 stands if every row of part 1 holds and the mutation is caught. F-1512 is done when all rows hold, partial before.
+
+## Not covered
+
+No measured engine or pipe: all rows are verification, none is validation. Losses at bends and at junctions with mean flow; radiation loss at an open end; gas whose properties change with temperature or composition; fuel droplets; chemistry in the pipes; `f` as a function of the Reynolds number.
+
+## Open questions for the maintainer
+
+1. gamma of burnt gas is about 1.3 at exhaust temperatures and 1.4 in fresh air. One value makes the exhaust waves about 3 to 4 % too fast (the speed goes with the square root). (a) Keep one gas per network through part 2, then add gas properties by temperature and composition from `rcfd-reactor` as an item of its own, with a scheme that keeps the pressure at a contact; (b) do it before the network. Recommended: (a), since the ends and the balances do not depend on it. It has to be done before exhaust tuning is trusted.
