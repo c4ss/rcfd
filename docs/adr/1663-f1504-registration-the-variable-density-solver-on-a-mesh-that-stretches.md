@@ -97,3 +97,13 @@ Each particle moves at constant speed, so nothing accelerates and uniform pressu
 - Validation against a measured case. All checks are against closed forms and conservation.
 - Fast motion. Where the wall moves at a good part of the speed of sound the solver is that of ADR 0009, which claims no shocks.
 - Viscous work is left out of the energy balance unless `energy.viscous_heating` is set, as before.
+
+## Amendment 1 (2026-12-27, before any run of its check)
+
+F-1554 ([ADR 1662](1662-f1554-registration-several-walls-each-with-its-own-motion.md)) gives several walls a motion of their own. This solver takes them too: the moving step places every wall by its own law, watches the worst cell and records the monitors `worst_cell_ratio` and `worst_cell` as the other solvers do. One check is added; the others stay.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| C4 | A closed box, both ends pushed in by laws of their own (0.2 of the length evenly, 0.15 by a cosine) in 50 steps, both modes: `p V^gamma` at every step | 2 percent | acc. (F-230) | 0.3 percent, the formula of C1 | 6 | code verification |
+| C4 | The same run: mass in each step | 1e-12 | acc. | 1e-14 | 100 | code verification |
+| C4 | The same run: place of both ends against their laws, over the length | 1e-9 | tol. closed form, exact for the discrete problem | 1e-15 | 1e6 | code verification |

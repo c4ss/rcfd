@@ -3713,6 +3713,11 @@ impl Simulation {
         self.dynmesh.as_ref().and_then(|d| d.motion_state())
     }
 
+    /// The worst cell of the mesh of the last step of a run with `[dynamic_mesh.wall_motions]` (F-1554, ADR 1662).
+    pub fn worst_cell(&self) -> Option<&rcfd_fv::motion_mesh::WorstCell> {
+        self.dynmesh.as_ref().and_then(|d| d.worst_cell())
+    }
+
     /// The fixed-flux pressure gradient of the moving walls of the last step of a `dynamic_mesh` run (ADR 0269 D2): one
     /// entry per boundary face, `NaN` off the following and resting walls; empty without a moving mesh or before a step.
     pub fn dynamic_wall_gradients(&self) -> &[f64] {
@@ -4940,6 +4945,12 @@ impl Simulation {
                 self.monitors
                     .push("courant", "", index as f64, get_f(&self.case, "compressible.cfl"));
                 self.monitors.push("res_rho", "", index as f64, a.res_rho);
+                // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
+                let worst = self.dynmesh.as_ref().and_then(|d| d.worst_cell());
+                if let Some(w) = worst.filter(|_| udf_error.is_none()) {
+                    self.monitors.push("worst_cell_ratio", "", index as f64, w.ratio);
+                    self.monitors.push("worst_cell", "", index as f64, w.cell as f64);
+                }
                 StepSummary {
                     index,
                     time: if c.steady { 0.0 } else { c.solver.time },
@@ -4955,7 +4966,7 @@ impl Simulation {
                 // absorbed into the last whole step (ADR 0145 D1)
                 let (dt, last) = fixed_step(v.solver.time, self.dt, self.end_time);
                 fixed_end = true;
-                let step = match &self.dynmesh {
+                let step = match &mut self.dynmesh {
                     None => v.solver.advance(dt).map_err(|e| e.to_string()),
                     // F-1504, ADR 1663: a failure stops the run as on the incompressible path
                     Some(dm) => dm.step_gas(&mut v.solver, dt).map_err(|e| {
@@ -4987,6 +4998,11 @@ impl Simulation {
                         self.monitors.push("res_T", "", si.time, l.res_h);
                         self.monitors.push("inner_iterations", "", si.time, si.inner as f64);
                         self.monitors.push("dt", "s", si.time, dt);
+                        // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
+                        if let Some(w) = self.dynmesh.as_ref().and_then(|d| d.worst_cell()) {
+                            self.monitors.push("worst_cell_ratio", "", si.time, w.ratio);
+                            self.monitors.push("worst_cell", "", si.time, w.cell as f64);
+                        }
                         StepSummary {
                             index: v.steps,
                             time: si.time,
@@ -5268,6 +5284,11 @@ impl Simulation {
                             // F-350, ADR 0266 D2: a strongly coupled step at its cap with at_cap = "stop" ends the run
                             if let Some(e) = dm.take_stop() {
                                 udf_error = Some(crate::dynmesh::failure_message(s.history.len(), s.time, &e));
+                            }
+                            // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
+                            if let Some(w) = dm.worst_cell() {
+                                self.monitors.push("worst_cell_ratio", "", i.time, w.ratio);
+                                self.monitors.push("worst_cell", "", i.time, w.cell as f64);
                             }
                             i
                         }
