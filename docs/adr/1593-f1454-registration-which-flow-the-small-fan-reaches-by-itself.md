@@ -148,7 +148,7 @@ The means are of runs that still move and are **not a pressure rise of the fan**
 
 - `U` misses the rule narrowly: torque 1.3 %, static and total rise 1.2 % below `D`. It is the kind of flow of `D` at another mean.
 - `D`, started from a steady field, was steady within 0.01 Pa. The three starts here begin to swing by up to 3.4 Pa after 3 to 5 F. Whether they come to rest later was not computed.
-- During both run-ups the radius stays between 43 and 48 mm: the duct is full from the start, and the jet never shows.
+- During both run-ups the radius stays between 43 and 47 mm: the duct is full from the start, and the jet never shows.
 
 **The detour `JH`**, from the last state of `J`, 3.00 F after the return, ended at its length:
 
