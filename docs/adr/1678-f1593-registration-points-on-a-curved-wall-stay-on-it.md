@@ -1,0 +1,97 @@
+# ADR 1678: F-1593 registration: points on a curved wall stay on it while the mesh is stretched
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1593 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1593-curved-wall-slide.md` ([the brief](briefs/f1593-curved-wall-slide.md)). Rules: `docs/process/agent-rules.md`, version 10. It builds on [ADR 1662](1662-f1554-registration-several-walls-each-with-its-own-motion.md).
+
+Size (agent): done; 0; 0; 0; 165248
+
+## The cause, by reading
+
+`reconstruct_points` in `smoothing.rs` takes the displacement of a wall point and removes its part along the normal of **every** face around the point, one after the other. That is right for a plane, where all these normals are one. On a curved wall there are two faults:
+
+1. A triangle whose corners lie on a cylinder at different angles and heights is tilted against the axis by about `e = R a^2 / (2 h)` for corners an angle `a` and a height `h` apart. Removing its normal from an axial displacement `d` moves the point off the wall by `e d`. With straight rows every normal is square to the axis, `e = 0`, and the points stay. That is why a mesh with straight rows hides the fault.
+2. A displacement along the tangent leaves a circle by `d^2 / (2 R)`, whatever the triangles are.
+
+So the guess was close: the tilt is the cause, but no normal is averaged. The averages would shrink fault 1 and not cure it, and fault 2 would stay.
+
+## Design
+
+**Shapes.** `rcfd_mesh::wall_shape` cuts every sliding patch along edges sharper than 40 degrees (the feature angle of the surface remesher) and finds the shape of each piece from its starting points: a plane, a cylinder, a cone, each to 1e-5 of the size of the piece, by a least-squares fit that starts from the direction in which the normals vary least; a cylinder or cone needs 12 points. Any other piece keeps its starting triangles as its shape.
+
+**Holding.** The smoothing hands out the displacement of the sliding points without removing any normal. Each point then goes to the nearest place at which its distance from every shape it belongs to is what it was at the start (Newton steps of least length). An edge point thus stays on both walls, and a corner of three walls stays where it is. Points of moving and fixed patches are not touched.
+
+It sits in `MovingMesh`, which every flow solver with a smoothed mesh uses, and it works from the first mesh of that object. So several wall motions need nothing more, nor should the variable-density step (F-1504) or a run that changes its mesh (F-1509), whose new mesh gets shapes of its own.
+
+**Keys.**
+
+```toml
+[dynamic_mesh.slide]
+on = "shape"                      # "faces" is the present way
+
+[dynamic_mesh.slide.walls.liner]  # optional, where the shape is not to be recognised
+shape = "cylinder"                # auto, plane, cylinder, cone, surface
+point = [0.0, 0.0, 0.0]           # optional: the shape itself, else fitted to the points
+axis = [0.0, 0.0, 1.0]
+radius = 0.5                      # at `point`
+half_angle = 0.0                  # cone [rad], opening along `axis`
+```
+
+A named shape holds for the whole patch, without a cut. It is refused at its key when a starting point is farther from it than 1e-3 of the size of the patch. So are a patch that moves or is fixed, an unknown one, and the table with another deformation or `[mesh.sliding]`.
+
+**What is opt-in, and why.** `on = "shape"` moves points, so it changes every stored result of a mesh with a curved sliding wall; it is opt-in. The table without `on` means `"shape"`: writing it is asking. The distance is measured in every run with `deformation = "smoothing"`, and its warning reaches every case. It reads points and writes none. The monitor `wall_distance` would add a column to the output of present cases, so it comes with the table only.
+
+**The warning.** Kind `wall_off_shape`: wall, shape, place, distance, limit, time and the key that cures it. It comes again each time the distance has doubled.
+
+**Its limit.** The smaller of two lengths, for each piece of wall:
+
+- `1e-3 V / A`, with the volume `V` of the mesh and the area `A` of the piece. A wall that is off by `d` everywhere changes the volume by `A d`, so below this the volume is right to 0.1 %, and the pressure of a closed gas to 0.14 %.
+- what the triangles are off the true shape anyway: two faces with centres `l` apart and an angle `q` between them bridge a curve with a sagitta of `l q / 8`; the largest over the piece. Below it the points add no more error than the mesh has. At least 1e-3 of the mean `l`, for flat walls.
+
+By hand for vessel C below: `V / A = R / 2 = 0.25 m`, so the limit is at most 2.5e-4 m; its points go about 5e-3 m off. It warns.
+
+## Checks
+
+**Vessel C**: a cylinder, radius 0.5 m, height 1 m, 32 points around and 6 rows, every point inside the wall shifted by a fixed irregular pattern of up to 0.3 of the spacing in angle and height, then put on the cylinder; tetrahedra by the mesher, in a file. Patches `liner`, `lid` (top), `floor`. **Vessel K**: the same with the radius falling evenly from 0.5 m at the floor to 0.3 m at the lid. Compressible gas at rest with sound speed 1 m/s, slip walls, first order.
+
+By hand: `a = 0.2`, `h = 0.17 m` give a tilt of 0.06 at most and typically 0.02. A travel of 0.3 m then moves points off by about 5e-3 m. In K a turn of 0.4 rad moves a point by up to 0.12 m along its tangent, which is 0.024 m off the circle.
+
+The volume of the polyhedron: a triangle with corners on a cylinder or a cone within an angle `t` stays outside `cos(t/2)` times the radius. So its volume lies between `cos^2(t/2)` times the volume of the true shape and that volume, with the largest `t` of the mesh.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| C1 | cylinder | C, `lid` moves 0.3 m down in 0.5 s, `floor` slides; `on = "shape"`: the radius of every point of `liner`, all steps | 1e-12 m | rounding | 1e-15 | 1000 | code verification |
+| C2 | volume | C1 and K1, all steps: the sum of the cells against the polyhedron of the wall triangles, relative; and this between the two bounds above | 1e-12; as stated | rounding; closed form | 1e-14 | 100 | code verification |
+| C3 | several motions | C, `lid` goes 0.2 m down and `floor` 0.1 m up, each by its own law: as C1 | 1e-12 m | rounding | 1e-15 | 1000 | code verification |
+| C4 | constant density | C, `piso`, `lid` moves 0.02 m down in 4 steps, `floor` is the outlet: as C1 | 1e-12 m | rounding | 1e-15 | 1000 | code verification |
+| K1 | cone, edges | K, `lid` turns by 0.4 rad about the axis in 0.5 s: distance of every point of `liner` from the cone; the edge to `floor` at radius 0.5 and height 0 | 1e-12 m | rounding | 1e-15 | 1000 | code verification |
+| F1 | any other shape | C pressed to an ellipse with half axes 0.5 and 0.35, `lid` moves 0.3 m down: distance of every point of `liner` from the starting triangles | 1e-12 m | rounding | 1e-15 | 1000 | code verification |
+| N1 | control | C1 and K1 without the table: the largest distance of a point from its shape | at least 1e-3 m | by hand | 5e-3; 2.4e-2 | 5; 24 | code verification |
+| W1 | warning | N1 gives a warning of kind `wall_off_shape` that names `liner`, its shape, a distance above its limit and the key; C1 and K1 give none; a box whose plate moves gives none | as stated | the item | as stated | exact | code verification |
+| M1 | monitor | with the table `wall_distance` has one value per step, equal in the last step to the distance the test finds, to 1e-12 m; without it there is no such monitor | as stated | the item | as stated | exact | code verification |
+| B1 | the measure changes nothing | C1 without the table and with `on = "faces"`: state and points | equal | rule 3 | equal | exact | unchanged default output |
+| S1 | recognition | the shapes of C, K, the ellipse and a box, each turned out of the axes: cylinder, cone, surface and planes for the sides; radius and half angle found | 1e-9 | tolerance table, closed form | 1e-14 | 1e5 | code verification |
+| S2 | named shape | a wall of 6 flat sides named `cylinder`: held on it, where recognition gives planes | 1e-12 m | rounding | 1e-15 | 1000 | code verification |
+| R1 | refusals | every refusal named above gives an error at its key | all | the item | all | exact | code verification |
+| B2 | nothing else moves | `baseline_hashes`, `mesh_smoothing`, `dynamic_mesh`, `several_wall_motions_f1554`, unedited | pass | rules | pass | exact | unchanged default output |
+| Q1 | rules | the hosted checks of the pull request | pass | rules | pass | exact | code verification |
+
+**Mutation**, committed: the sliding points are not put back on their shapes. S2 must fail.
+
+## Decision
+
+- **done**: every row passes and the mutation is caught.
+- **partial**: a row misses; it is named and becomes a `*_known_miss`.
+- **todo**: B1 or B2 misses.
+
+## Not covered
+
+- The rim of a moving patch goes where its motion takes it, also off the wall beside it: a lid that moves along the axis of a cone leaves the cone. The measure leaves these points out.
+- Two patches that meet without an edge, as a cylinder that runs into a plane: a point on their seam that slides across it can leave one of the two shapes by `d^2 / (2 R)`. It is measured.
+- A shape from CAD. The starting triangles stand in for it.
+- The rotor walls of `[mesh.sliding]` and the co-simulation mesh, which do not use `MovingMesh`.
+- Whether the interior cells stay good; `[dynamic_mesh.wall_motions]` measures that.
+
+## Open questions for the maintainer
+
+Whether `on = "shape"` should become the default. It is right for every curved wall, but changes stored results. Recommendation: yes, as an item of its own, after users have worked with it.
