@@ -12,7 +12,7 @@
       "deps": [
         "F-1491"
       ],
-      "acceptance": "It starts from the numbers of ADR 1620, seen, and says so. The growth from one outer iteration to the next is derived from the preconditioner and the stop of the solve, as a function of the shape of the cells, and predicts for new one-row boxes, written down before they run, which blow up and which settle. A repair or a key comes only after the prediction holds, under limits registered before the run; solver.coupled_rows of commit df5e26300 is one candidate. No default changes a bit without the maintainer."
+      "acceptance": "Item F-1602, ADR 1687. It starts from the numbers of ADR 1620, seen, and says so. The growth from one outer iteration to the next is derived from the preconditioner and the stop of the solve, as a function of the shape of the cells, and predicts for new one-row boxes, written down before they run, which blow up and which settle. A repair or a key comes only after the prediction holds, under limits registered before the run; solver.coupled_rows of commit df5e26300 is one candidate. No default changes a bit without the maintainer."
     }
   ]
 }

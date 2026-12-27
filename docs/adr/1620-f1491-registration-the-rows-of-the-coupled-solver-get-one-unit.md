@@ -136,6 +136,6 @@ Size (actual): partial; 0; 0; 0; not measured
 
 ## For the lead: roadmap entries
 
-Status of F-1491: partial. One follow-up, in the proposal; its numbers are for the lead to give.
+Status of F-1491: partial. One follow-up, in the proposal: F-1602, ADR 1687 (both reserved by the lead).
 
 > ADR 1620, 2026-12-27, partial: solver.coupled_rows = one_unit, which gives the rows of the coupled linear solve one unit, is not delivered. With it 86 of 86 judged boxes, the 24 case files and the 233 cases of F-1485 reach their solution. But the check of the cause missed, 2 of 8 with 6 asked: one-row boxes of flat cells (0.8 high for 1 long) settle without it at any viscosity. Units let the solve stop early; why that grows is not shown. The solver on main is unchanged and warns.
