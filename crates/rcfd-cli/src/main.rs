@@ -12,6 +12,7 @@ mod cmd_fwh;
 mod cmd_gapc;
 mod cmd_map;
 mod cmd_project;
+mod cmd_shape;
 mod cmd_solid;
 mod cmd_study;
 mod cmd_w19c;
@@ -186,6 +187,13 @@ COMMANDS:
                                a summary on stdout, with each nonlinear increment's inertia and retry flag;
                                --check validates and builds without solving; --json prints the result as JSON;
                                exit 3 for an invalid case, 1 for a failed run or file
+    shape <file> --unit <length> [--within <l>] [--pull x,y,z] [--between a,b]... [--spacing <l>] [--weld <l>]
+        [--json] [--out <file.json>]
+                               the shape of a closed surface (.stl, .obj, .gltf, .glb, or the boundary patches of a
+                               mesh or case), in total and for each region, with the place of each extreme: least
+                               and greatest wall thickness, their ratio within a distance, draft and undercut
+                               against a direction, the distance of two regions, area and volume; all lengths in
+                               the given unit (docs/shape-report.md); exit 3 for a surface that is not closed
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every
@@ -340,6 +348,7 @@ fn dispatch(args: &[String]) -> u8 {
         "fwh" => cmd_fwh::cmd_fwh(rest),
         "duct-modes" => cmd_duct_modes::cmd_duct_modes(rest),
         "solid" => cmd_solid::cmd_solid(rest),
+        "shape" => cmd_shape::cmd_shape(rest),
         "site" => cmd_site(rest),
         other => usage_error(&format!("unknown command '{other}'")),
     }
