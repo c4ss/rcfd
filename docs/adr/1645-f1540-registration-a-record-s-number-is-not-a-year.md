@@ -25,3 +25,20 @@ digits followed by a comma, is taken for the source "ADR 1626" and fails.
 | A3 | the sources that section s names in all records of main, before and after | equal, but for names `ADR` and `ADRs` | the task | equal | exact | unchanged default output |
 
 A3 is run once by hand. Committed mutation: the two words are taken out again; A1 must fail. Done if every row holds.
+
+## Addendum 1: results (2026-12-27)
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1, A2 | exact | both tests pass | yes |
+| A3 | equal, but for `ADR` and `ADRs` | 685 mentions of a source before, 663 after; the 22 that went are all numbers of records, in 11 files; the rest are equal and in the same order | yes |
+
+In those 11 files the number had passed only because the same block names a table or a section. The mutation fails A1 and A2 and is committed as
+`scripts/test_process_report_f1540.mutation.patch`. The existing tests of the process report pass unedited. Run on Windows by hand; the job of `ci.yml`
+runs them on Linux.
+
+Decision by the registered rule: **done**. Size (agent), actual: done; 0; 0; 0; about 15000.
+
+For the lead: roadmap entries.
+
+> ADR 1645, 2026-12-27, done: the process report no longer takes the number of a record from 1500 on, in brackets, for the year of a source; every other source it names is unchanged.
