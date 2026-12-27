@@ -131,6 +131,8 @@ fn k4_the_key_is_refused_where_nothing_reads_it() {
 fn k5_every_kind_of_run_that_takes_the_model_reads_the_key() {
     let steady = |a: &str| format!("algorithm = \"{a}\"\nmax_iterations = 1000\n");
     let pimple = transient("\"pimple\"\nn_outer = 2");
+    // a dynamic mesh takes euler only (ADR 0033 D2; addendum 2)
+    let moving = transient("\"piso\"").replace("bdf2", "euler");
     let ring = |piso_: bool, key: &str| {
         let t = bdf2(&text(false)) + SST + key;
         let t = t.replace(
@@ -149,7 +151,7 @@ fn k5_every_kind_of_run_that_takes_the_model_reads_the_key() {
             ("simplec", channel(false, &steady("simplec"), key, "")),
             ("pimple", channel(true, &pimple, key, "")),
             ("rotating frame", channel(true, &pimple, key, FRAME)),
-            ("dynamic mesh, piso", channel(true, &transient("\"piso\""), key, RIGID)),
+            ("dynamic mesh, piso", channel(true, &moving, key, RIGID)),
             ("sliding ring, pimple", ring(false, key)),
             ("sliding ring, piso", ring(true, key)),
         ]
