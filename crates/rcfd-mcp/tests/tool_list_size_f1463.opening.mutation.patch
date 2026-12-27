@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test tool_list_size_f1463 s3_an_opening_is_at_most_its_registered_length
+diff --git a/crates/rcfd-mcp/src/lib.rs b/crates/rcfd-mcp/src/lib.rs
+index 25ff0d0ad..81c517d69 100644
+--- a/crates/rcfd-mcp/src/lib.rs
++++ b/crates/rcfd-mcp/src/lib.rs
+@@ -775,7 +775,7 @@ impl McpServer {
+             .map(|t| {
+                 json!({
+                     "name": t.name,
+-                    "description": t.description,
++                    "description": if t.name == "inspect_mesh" { t.description.replace(['.', ':'], ",") } else { t.description.into() },
+                     "inputSchema": (t.schema)(),
+                     "annotations": {
+                         "readOnlyHint": t.access == Access::Read,
