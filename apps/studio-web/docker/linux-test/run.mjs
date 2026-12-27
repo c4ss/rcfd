@@ -4,13 +4,13 @@
 //
 //   node docker/linux-test/run.mjs [--steps="cargo build unit e2e"] [--specs="shell.spec.ts field.spec.ts"] [--bench]
 //                                  [--out=<folder>] [--cpus=0-7] [--memory=24g] [--image=<tag>] [--worktree]
-//                                  [--gpu-blocklist=ignore] [--rebuild-image]
+//                                  [--gpu-blocklist=keep] [--rebuild-image]
 //
 // --worktree archives the working tree's tracked files as they are (git stash create), not HEAD.
-// There is no GPU in the container. By default Chromium then turns WebGL off as well as WebGPU (the Studio's field views
-// cannot draw; what a GPU-less Linux machine gets). --gpu-blocklist=ignore passes --ignore-gpu-blocklist to the tests'
-// Electron (RCFD_TEST_ELECTRON_ARGS, tests/support/launch.ts): WebGL 2 on Mesa's software rasteriser (llvmpipe), which
-// runs the drawing code and its pixel checks but says nothing about GPU speed.
+// There is no GPU in the container. The tests' Electron gets the switches of ci.yml's Ubuntu job (RCFD_TEST_ELECTRON_ARGS,
+// tests/support/launch.ts), with which the field views and plots draw in software: this runs the drawing code and its pixel
+// checks but says nothing about GPU speed. --gpu-blocklist=keep passes none: Chromium then turns WebGL off as well as WebGPU,
+// as on a Linux machine without a GPU, and every test that waits for a drawn view fails (ADR 0801 Addendum 19, ADR 1246).
 // Cargo's target folder and registry, npm's cache and Electron's download live in named volumes
 // (rcfd-studio-linux-target, rcfd-studio-linux-registry, rcfd-studio-linux-dl), so a second run rebuilds little;
 // scripts/run_root.py (CACHES) holds their limits.
@@ -76,7 +76,7 @@ const cmd = [
   '-e', `STUDIO_STEPS=${steps}`,
   '-e', `STUDIO_SPECS=${specs}`,
   '-e', `STUDIO_BENCH=${flag('bench') ? '1' : '0'}`,
-  '-e', `RCFD_TEST_ELECTRON_ARGS=${arg('gpu-blocklist', '') === 'ignore' ? '--ignore-gpu-blocklist' : ''}`,
+  '-e', `RCFD_TEST_ELECTRON_ARGS=${arg('gpu-blocklist', 'ignore') === 'keep' ? '' : '--ignore-gpu-blocklist --enable-unsafe-webgpu'}`,
   image,
   'bash', '-c', 'tar -xOf /io/src.tar apps/studio-web/docker/linux-test/inside.sh > /tmp/inside.sh && bash /tmp/inside.sh',
 ];
