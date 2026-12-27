@@ -24,4 +24,6 @@ The second message, before the registration, takes the generator out: mesh build
 - docs/adr/1220-engine-milestone-scoping-record.md 30000
 - docs/adr/1222-engine-e2-registration-port-flow-metrics.md 17000
 - crates/rcfd-post/src/port_flow.rs 8000
-- crates/rcfd-api/src/sim.rs, crates/rcfd-api/src/schema.rs, crates/rcfd-api/src/case.rs: the parts about reports
+- crates/rcfd-api/src/sim.rs 60000
+- crates/rcfd-api/src/schema.rs 30000
+- crates/rcfd-api/src/case.rs 20000
