@@ -17,7 +17,7 @@ let page: Page;
 
 test.beforeAll(async () => {
   const { executable } = JSON.parse(readFileSync(path.join(root, 'out', 'packaged.json'), 'utf8')) as { executable: string };
-  app = await electron.launch({ executablePath: executable, ...launchArgs() });
+  app = await electron.launch({ executablePath: executable, ...launchArgs(['--pages']) });
   page = await app.firstWindow();
   await expect(page.getByRole('heading', { name: 'No project open' })).toBeVisible();
 });
