@@ -250,3 +250,22 @@ Planted fault **MP**: the pre-solve obeys the stop where it can act: E7.
 `s7` already holds D6 of ADR 1425 for one channel with SST; it had no planted fault of its own.
 
 **The same effect elsewhere, by search:** `init.rs` is the only place of the program that sets this key. Hash and written text leave it out at its default (D6 above), so the texts of `migrate_case`, stored cases and golden texts have no new line.
+
+## Addendum 3 (2026-12-27): the open rows of addendum 2, and amendment 4
+
+Hosted runs: 52026251053, the checks of pull request 1443 before amendment 4 (Windows, two parts), and 52058337042, six test files on the code of amendment 4 (Ubuntu 24.04).
+
+| Id | Limit | Measured | Verdict |
+| --- | --- | --- | --- |
+| E3 | the program: 6, 0, 6 and 5, and the sentence in each that ran away | as stated, `rcfd map` too | met |
+| E6 | 0 failed | one failure, `a2_the_three_counts_are_divided`, the subject of amendment 4; every edited test that is not ignored passes | met after amendment 4 |
+| MJ, MK | caught | both, and the patch of `turbulence_runaway_stop_f1349_hash` with its new context | met |
+| E7 | the pre-solve with and without transport equations | as stated | met |
+| E8 | `coarse_pipe_sweep_f1285` and `s7`, unedited | 0 failed; so do `init_methods`, `w39c_coarse_step` and `refine_built_mesh_f1099` | met |
+| MP | caught | in the checks of the pull request | open when this was written; the result stands in the pull request |
+
+The two edited tests that are ignored (`r2` of F-1433 and `g2` of F-1322) were compiled and not run again.
+
+**Deviation.** (4) The first form of the default changed the coarse case of laminar runs in one key, without effect on a result; amendment 4 takes that back.
+
+Decision by the rule: **done**, if the checks catch MP. The roadmap entries of addendum 2 stay.

@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1534",
   "item": "F-1340",
-  "base": "0502bfaf27ff2010789c44fffeee64646abbabce",
+  "base": "6159f903b0c7a2e076928003c63ede632c5e8640",
   "status": "done",
   "note": "ADR 1534, 2026-12-27, done: a run whose turbulence quantities ran away now ends there by default (turbulence.stop_on_runaway = true), with state diverged, exit code 6 and a sentence that names the quantity, the step and the cell; stop_on_runaway = false lets it go on and only say so. The record turbulence_runaway is in the outcome, the stream, sessions, run lists, run_status, wait_run, compare_runs, chains and Python's RunResult; studies, maps and design studies have the sentence. None of the 13 shipped cases that solve for turbulence runs away; 43 of 45 slow tests run with the new default were unaffected, 171 slow turbulent tests were not checked. Low values have no limit, and a run restarted by hand from the file of a run that ran away says nothing.",
   "follow_ups": []
