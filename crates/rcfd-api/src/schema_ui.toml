@@ -493,6 +493,16 @@ label = "Cells round the nose"
 help = "Cells from the leading edge to each seam corner (C-grid only)."
 unit = "cells"
 
+[keys."mesh.fan.n_rear"]
+label = "Cells behind the hub"
+help = "Cells from the end of the hub to the outlet of the rear duct."
+unit = "cells"
+
+[keys."mesh.fan.n_shaft"]
+label = "Cells down to the shaft"
+help = "Cells behind the hub, from its radius down to the shaft."
+unit = "cells"
+
 [keys."mesh.fan.n_side"]
 label = "Cells to the blade"
 help = "Cells from each passage seam to the blade."
@@ -521,10 +531,22 @@ help = "Radius of the hub, where the blade starts."
 label = "Tip radius"
 help = "Radius of the blade tip."
 
+[keys."mesh.fan.rear_radius"]
+label = "Casing radius behind the fan"
+help = "Radius of the casing at each distance behind the end of the hub, for example of a diffuser."
+
+[keys."mesh.fan.rear_z"]
+label = "Distances behind the hub"
+help = "Where the points of the casing lie behind the end of the hub. Empty leaves the hub running to the outlet."
+
 [keys."mesh.fan.ref_speed"]
 label = "Speed for y+"
 help = "Blade speed used only to estimate the first cell height."
 unit = "m/s"
+
+[keys."mesh.fan.shaft_radius"]
+label = "Shaft radius"
+help = "Radius of the shaft that goes on behind the hub."
 
 [keys."mesh.fan.span_grading"]
 label = "Span cell growth"

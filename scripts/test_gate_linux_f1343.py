@@ -20,6 +20,7 @@ import adr_test_index as ati  # noqa: E402
 import gate_shards_check as gsc  # noqa: E402
 import gate_test as gt  # noqa: E402
 import test_gate_selection_f1186 as sel  # noqa: E402
+import run_root  # noqa: E402
 
 LIST = "docs/investigations/f1311-linux-gate/skip-list.tsv"
 HEADER = "crate\tbinary\ttest\treason\tadr\tapproved\n"
@@ -45,7 +46,7 @@ class Option(unittest.TestCase):
 
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="f1343_")
-        self.addCleanup(shutil.rmtree, self.d, ignore_errors=True)
+        self.addCleanup(run_root.remove_tree, self.d)
         self.tsv = os.path.join(self.d, "times.tsv")
 
     def skip(self, *rows):
@@ -182,7 +183,7 @@ class Workflows(unittest.TestCase):
                 self.text[n] = h.read().replace("\r\n", "\n")
         self.doc = {n: yaml.safe_load(t) for n, t in self.text.items()}
         self.tmp = tempfile.mkdtemp(prefix="f1343_").replace("\\", "/")
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.addCleanup(run_root.remove_tree, self.tmp)
 
     def command(self, system, mode="", only=""):
         """The gate_test.py command of the tests step as bash builds it."""

@@ -294,6 +294,21 @@ fn f3_f11_project_tools_on_runner_made_runs() {
             assert_eq!(got, want, "{k}.{m}");
         }
     }
+    // ADR 1595 (F-1456): the answers that carry a value of a run say what became of it; taken out, the shapes are the golden's
+    for (k, at, member) in [
+        ("run_status", "", "value_state"),
+        ("wait_run", "", "value_state"),
+        ("read_residuals", "", "value_state"),
+        ("field_summary", "", "value_state"),
+        ("render_field", "/structuredContent", "value_state"),
+        ("list_runs", "/runs/0", "value_state"),
+        ("compare_runs", "/runs/0", "value_state"),
+        ("read_metrics", "", "value_states"),
+    ] {
+        let o = sh.0.get_mut(k).and_then(|v| v.pointer_mut(at)?.as_object_mut());
+        let got = o.and_then(|o| o.remove(member));
+        assert!(got.is_some_and(|v| v.is_object()), "{k} has no {member}");
+    }
     // F3: every shape equals the hand-written golden
     let golden: Value = serde_json::from_str(GOLDEN).unwrap();
     let mut bad = Vec::new();

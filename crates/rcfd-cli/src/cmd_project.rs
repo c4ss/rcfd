@@ -14,6 +14,9 @@
 //!
 //! `rcfd project budget|requests|release|refuse|estimate <dir> ...` (ADR 1596, F-1458): the person's side of the requests
 //! that a client's call makes. `release`, `refuse` and a new budget need a terminal; no tool does the same.
+//!
+//! `rcfd project migrate-case <dir> <case> [--name <name>] [--reason <text>]` (ADR 1555 D1, F-1102): the CLI twin of
+//! `migrate_case`.
 
 use crate::{usage_error, FAIL, OK};
 use std::path::Path;
@@ -29,10 +32,40 @@ pub(crate) fn cmd_project(args: &[String]) -> u8 {
             | "sample" | "window-seek" | "window-play" | "window-control" | "window-answer"),
         ) => cmd_window(c, &args[1..]),
         Some(c @ ("budget" | "requests" | "release" | "refuse" | "estimate")) => cmd_person(c, &args[1..]),
+        Some("run-state") => cmd_run_state(&args[1..]),
+        Some("migrate-case") => cmd_migrate(&args[1..]),
         Some(other) => usage_error(&format!(
-            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample; see rcfd --help)"
+            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample|migrate-case|run-state; see rcfd --help)"
         )),
         None => usage_error("project needs a command: project init <dir> [--name <name>], project hash <path>"),
+    }
+}
+
+/// `project run-state` (F-1456, ADR 1595 D6): `{run, value_state}` as one JSON line, the record that every tool answer with a
+/// value of the run carries; exit 0, 1 when there is no such project or run, 2 on a usage error.
+fn cmd_run_state(args: &[String]) -> u8 {
+    let [dir, run] = args else {
+        return usage_error("project run-state takes a folder and a run: project run-state <dir> <run>");
+    };
+    let ws = match rcfd_workspace::Workspace::open(Path::new(dir)) {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return FAIL;
+        }
+    };
+    match ws.run_state(&serde_json::json!({ "run": run })) {
+        Ok(v) => {
+            println!("{v}");
+            OK
+        }
+        Err(e) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"code": e.code, "message": e.message, "data": e.data})
+            );
+            FAIL
+        }
     }
 }
 
@@ -583,6 +616,56 @@ fn cmd_person(cmd: &str, args: &[String]) -> u8 {
                     }
                 }
             }
+        }
+    }
+}
+
+/// The usage of `project migrate-case`.
+const MIGRATE_USAGE: &str = "project migrate-case <dir> <case> [--name <name>] [--reason <text>]";
+
+/// `project migrate-case`: the workspace method's result as one JSON line (exit 0); a refusal as `{code, message, data}` on
+/// stderr (exit 1); a usage error exit 2.
+fn cmd_migrate(args: &[String]) -> u8 {
+    use serde_json::{json, Map, Value};
+    let mut pos: Vec<&str> = Vec::new();
+    let mut a = Map::new();
+    let mut it = args.iter();
+    while let Some(x) = it.next() {
+        match x.strip_prefix("--") {
+            None => pos.push(x),
+            Some(key @ ("name" | "reason")) => {
+                let Some(v) = it.next() else {
+                    return usage_error(&format!("{x} needs a value"));
+                };
+                if a.insert(key.into(), json!(v)).is_some() {
+                    return usage_error(&format!("{x} given twice"));
+                }
+            }
+            Some(_) => return usage_error(&format!("unknown option '{x}' ({MIGRATE_USAGE})")),
+        }
+    }
+    let [dir, case] = pos[..] else {
+        return usage_error(&format!(
+            "project migrate-case takes a folder and a case ({MIGRATE_USAGE})"
+        ));
+    };
+    a.insert("case".into(), json!(case));
+    let ws = match rcfd_workspace::Workspace::open(Path::new(dir)) {
+        Ok(w) => w.with_actor(rcfd_workspace::journal::Actor::this_process(CLI)),
+        Err(e) => {
+            eprintln!("error: {e}");
+            return FAIL;
+        }
+    };
+    match ws.migrate_case(&Value::Object(a)) {
+        Ok(v) => {
+            println!("{v}");
+            OK
+        }
+        Err(e) if e.code == -32602 => usage_error(&format!("{dir}: {}", e.message)),
+        Err(e) => {
+            eprintln!("{}", json!({"code": e.code, "message": e.message, "data": e.data}));
+            FAIL
         }
     }
 }

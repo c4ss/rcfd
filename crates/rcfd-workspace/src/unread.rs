@@ -228,7 +228,7 @@ fn only_clients(lines: &[Value], from: &str, to: &str) -> bool {
 
 impl Workspace {
     fn known(&self) -> std::sync::MutexGuard<'_, Known> {
-        self.known.lock().unwrap_or_else(|e| e.into_inner())
+        self.seen.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The client was given `hash` of the file `rel` without its text.

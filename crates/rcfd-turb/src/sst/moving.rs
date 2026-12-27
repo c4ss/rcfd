@@ -172,6 +172,29 @@ impl KOmegaSst {
         Ok(())
     }
 
+    /// Omega on the wall faces, in their order. A step renews it only where the height of a wall cell changed, so that a restart
+    /// file holds it (F-1452, ADR 1591).
+    pub(super) fn omega_wall(&self) -> Vec<f64> {
+        let b = self.omega.boundary_values(&self.geom);
+        self.wall_faces.iter().map(|&f| b[f - self.geom.n_internal]).collect()
+    }
+
+    /// Set the values of [`KOmegaSst::omega_wall`], one per wall face.
+    pub(super) fn set_omega_wall(&mut self, values: &[f64]) -> std::result::Result<(), String> {
+        let g = self.geom.clone();
+        let mut rest = values.iter();
+        for name in &self.wall_names {
+            let n = g.mesh.patch(name).map_or(0, |p| p.size);
+            let v = rest.by_ref().take(n).map(|&w| [w, 0.0, 0.0]).collect();
+            if n > 0 {
+                self.omega
+                    .set_bc(&g, name, Box::new(FixedValue(Profile::PerFace(v))))
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+
     /// The wall faces of the current mesh, in the order of [`KOmegaSst::y_plus`].
     pub(crate) fn wall_faces(&self) -> &[usize] {
         &self.wall_faces

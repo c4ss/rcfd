@@ -218,6 +218,35 @@ Hosted runs on `ubuntu-24.04`: 51973638522 at 5e0c6bded and, after amendment 4, 
 
 > F-1458, note: ADR 1596, 2026-12-26, done: a client's run above the project's budget, the emptying of the trash, the overwriting of a change of the person that it has not read and a run on a site are numbered requests that only `rcfd project release` in a terminal lets through, once. start_run gives cells, steps, time and disk; eight cases ran in 0.57 to 1.00 times the estimated time (limit 0.5 to 2). 17 ways to start a run, 12 to overwrite and those to delete or send did nothing. A client with a shell can go around it; a change by another program to a file that neither the journal nor the client knew is not recognised.
 
+## Amendment 5: the tests leave nothing running (2026-12-27)
+
+(Amendments 3 and 4 belong to part 2 and come with it.) No limit changes. The guard of `person_release_f1458.rs` stopped the runner only, and a runner that is stopped leaves its solver running. With a planted fault a long run could have outlived the test. The guard now cancels each run that has not ended, waits for it and then stops the runner, also after a failed check.
+
+* **B3:** the long case has 20 000 steps in place of 1 000 000.
+* **D1:** the Studio's long run has 40 000 steps in place of 10 000 000.
+
+At the 515 steps a second that the hosted Windows trial reached, they end by themselves after about 40 s and 80 s.
+
+## Addendum 4: the runner that stayed, and the tests of amendment 5 (2026-12-27)
+
+(Addendum 3 belongs to part 2 and comes with it.) In the checks of pull request 1446, seven mutation patches of `rcfd-runner` ran no test: a runner that an earlier patch's test had left held `rcfd-runner.exe`. Hosted run 52068381860 on `windows-latest` looked for it.
+
+| Tree | Step | `rcfd` programs that remain | Result |
+| --- | --- | --- | --- |
+| main 3bd8d5a54 | `probes_f1422.monitor` patch | 1: `rcfd-runner serve` of the test's project | caught |
+| main | `ensure_dies_f1239` patch | the same one | no test ran |
+| main, that runner stopped | `ensure_dies_f1239` patch | 0 at its start | caught |
+| part 1 with a guard in `probes_f1422.rs` | both patches | 0 after each | caught |
+| the same | all tests of `probes_f1422` | 0 | 9 passed |
+| the same | `person_release_f1458` of `rcfd-mcp` and of `rcfd-cli` | 0 after each | 7 passed and 1 ignored (T1 to T3); 3 passed |
+| the same | MA | 0 | caught by B3 |
+
+So the runner came from test `p7` of `probes_f1422.rs`, not from this item's tests. The guard for that existing test waits for the maintainer and is not in part 1. T1 to T3 did not run again; amendment 5 changes nothing in them.
+
+## Addendum 5: the guard for the runner of `probes_f1422.rs` (2026-12-27)
+
+The maintainer approved the edit of `crates/rcfd-mcp/tests/probes_f1422.rs` on 2026-12-27 (point 34 of the list of that day): its test `p7` stops its runner at the end, also after a failed check. This is the guard that run 52068381860 used (addendum 4). Lines are added only, and part 1 now holds them.
+
 ## Amendment 6: the test of G5 leaves nothing running (2026-12-27)
 
 (Amendment 5 and addendum 4 belong to part 1.) No limit and no case changes. The guard of `person_site_f1458.rs` now cancels each run that has not ended, in the project and on the site's mirror, waits for it and then stops the runners, as amendment 5 does for part 1. It has not run in this form yet.
