@@ -392,3 +392,38 @@ The overshoot at corners is a caution from how the scheme works. No run here has
 - **F-1612**, the text of addendum 3 with one question more: why `coupled` gives a drag 3.2 % above `simplec` on S2 with the same gradient. It needs no item of its own yet: both ask what the settled state of a steady run on tetrahedra depends on, and two meshes tell whether the gap closes with the cells.
 - **F-1617**, new: k and omega with `linear_upwind` diverge on tetrahedra, with the old gradient too (`turb_lu` in addendum 4).
 - Bounds of the limiter from the point neighbours (`point_bounds`), proposed by amendment 4 and addendum 4. It has no number yet.
+
+## Addendum 6 (2026-12-27): finer cells, where the runs no longer settle
+
+**Not evidence of this record**, as in addendum 3: a trial on a user's ducts with a program built from pull request 1537, outside the hosted checks. No limit is met or missed by it and none is changed. The ducts end in an annular opening with a sharp edge, followed by a wide cylinder; turbulent (k-omega SST, wall functions), `simplec`, `alpha_u` 0.8, `linear_upwind` with `point_neighbours` and no limiter, tolerance 1e-5, 600 iterations (700 at 0.75 mm). Two shapes, three cell sizes. The number is the velocity residual at the end:
+
+| | 1.5 mm | 1.0 mm | 0.75 mm |
+|---|---|---|---|
+| Shape 1 | 3.5e-5, at rest | about 8e-5 and falling, at rest | **3e-3, moves** (442 000 cells) |
+| Shape 2 | 3e-4, single wall cells jump, the rest at rest | **1.4e-3, repeats every 83 iterations** (193 000 cells) | **2e-3, moves** (449 000 cells) |
+
+**So "settles" holds for shape 1 up to 1.0 mm and not at 0.75 mm. Shape 2 already moves at 1.0 mm.** No run in the table reached its tolerance of 1e-5. The key removes the runaway; it does not promise a steady state on finer cells.
+
+**At 0.75 mm it is smooth motion, not noise of single cells.** From the states stored every 25 iterations between 400 and 700:
+
+| | Shape 1 | Shape 2 |
+|---|---|---|
+| Fluctuation of the velocity, rms over the volume | 1.28 m/s of 28.6 | 0.84 m/s of 30.2 |
+| Greatest rms in one cell | 12.8 m/s | 11.9 m/s |
+| Correlation of the change between neighbours | 0.963 | 0.966 |
+| Share of the energy in wall cells, and their share of the volume | 7.7 %, 9.3 % | 6.7 %, 9.3 % |
+| Repeats | no clear return | no clear return |
+| Inlet pressure, swing in the last 100 iterations | 2.2 % | 0.39 % |
+
+It is strongest behind the sharp edge (in shape 1 also at the cylinder wall below it) and fills the cylinder; the duct before the edge holds about 1 % of the energy. It is tied neither to wall cells nor to steep faces. Averaged from iteration 300 on, the flow rate holds within 0.1 % and the rotation in the cylinder within 4 %.
+
+**Shape 2 at 1.0 mm, looked into further:**
+
+- With `alpha_u` 0.6 the cycle stays, and its period grows from 83 to about 210 iterations; 213 was predicted for a flow that follows the local time step of the relaxation.
+- A run in time from the steady state (`pimple`, `bdf2`, time step 5e-5 s, 14 ms, the first 4 ms left out) keeps moving. Inlet pressure swings 0.47 % between 4 and 9 ms and 0.59 % between 9 and 14 ms, the velocity 1.56 m/s rms in the second window, with a return every 0.80 ms. By the reading written before the run (more than 0.1 % and 0.3 m/s, with a return), the flow moves by itself.
+
+There the steady iteration is not the cause: the equations as discretised on that mesh have a moving solution. This does not show that the gas moves so. The time step was not halved, so the period is not confirmed either.
+
+**Open.** Whether the motion at 0.75 mm goes on in time was not tried. That it appears on finer cells because the scheme damps less there is a guess. To tell motion from scheme: a run in time at 0.75 mm, compared with the one at 1.0 mm in period and strength, and one with half the time step.
+
+**Status stays partial**, for A2 as before.
