@@ -231,3 +231,22 @@ Decision by the rule: **done**, if the checks of the pull request pass E3, E6, M
 > ADR 1534, 2026-12-27, done: a run whose turbulence quantities ran away now ends there by default (turbulence.stop_on_runaway = true), with state diverged, exit code 6 and a sentence that names the quantity, the step and the cell; stop_on_runaway = false lets it go on and only say so. The record turbulence_runaway is in the outcome, the stream, sessions, run lists, run_status, wait_run, compare_runs, chains and Python's RunResult; studies, maps and design studies have the sentence. None of the 13 shipped cases that solve for turbulence runs away; 43 of 45 slow tests run with the new default were unaffected, 171 slow turbulent tests were not checked. Low values have no limit, and a run restarted by hand from the file of a run that ran away says nothing.
 
 > No follow-ups.
+
+## Amendment 4 (2026-12-27): the coarse pre-solve writes the key only where it can act; before any run of it
+
+The first checks of pull request 1443 (run 52026251053, Windows, shard 1) failed in one test, `a2_the_three_counts_are_divided` of `crates/rcfd-mcp/tests/coarse_pipe_sweep_f1285.rs`. It compares a case with its coarse one key by key. Its own output names the cause for all three pipes: `other keys changed ["turbulence.stop_on_runaway"]`.
+
+**Cause.** By [ADR 1425](1425-f1349-registration-a-runaway-of-the-turbulence-quantities-can-end-the-run.md) D6 the pre-solve of `initial.method = "coarse"` ignores the stop: `pre_solve` in `crates/rcfd-api/src/init.rs` wrote `false` wherever the key was true. With the default `true` that was every case, laminar ones too. The three pipes are laminar.
+
+**D9.** The pre-solve writes `false` only for a model with transport equations. Without a model, or with an algebraic one (`smagorinsky`, `wale`, `mixing_length`), the watch has no quantity to look at, so the key ends nothing and stays at its default. D6 of ADR 1425 holds as before for every model that can run away. No result changes: the start of a laminar or algebraic case is the same with both values. The test is not edited.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| E7 | the coarse case of a duct with `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and `spalart_allmaras`, with the key unwritten, `true` and `false`; and without a model and with `mixing_length` | the key is `false` and the content hash the same in all three; without transport equations the key is `true` and not in the text | D9; ADR 1425 D6 | as stated | exact | code verification |
+| E8 | `coarse_pipe_sweep_f1285`, unedited; `s7_the_coarse_pre_solve_ignores_the_key` of ADR 1425 | 0 failed | rule 3 | as stated | exact | unchanged default output |
+
+Planted fault **MP**: the pre-solve obeys the stop where it can act: E7.
+
+`s7` already holds D6 of ADR 1425 for one channel with SST; it had no planted fault of its own.
+
+**The same effect elsewhere, by search:** `init.rs` is the only place of the program that sets this key. Hash and written text leave it out at its default (D6 above), so the texts of `migrate_case`, stored cases and golden texts have no new line.
