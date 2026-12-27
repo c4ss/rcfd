@@ -68,7 +68,7 @@ Each is general, and is judged on a case that is not an engine. Limits are fixed
 
 | Order | Item | What changes from the old text | Judged on |
 |---|---|---|---|
-| 1 | F-1503 turbulence with changing density, then F-1547 the full stress | nothing; in work | heated plate and channel (ADR 1646, branch `vd-turbulence`) |
+| 1 | F-1503 turbulence with changing density, then F-1547 the full stress | nothing; in work | heated plate and channel; under ADR 1646, on branch `vd-turbulence` |
 | 2 | **new**, small: several walls, each with its own motion, on one stretched mesh | also reports the worst cell and ends with a clear message before a cell turns over | two spheres moving apart: a uniform flow stays uniform, the volume is exact |
 | 3 | F-1504 the variable-density solver on a moving mesh | on any mesh file with stretching; **no layering, no round builder stack** | gas pushed together in a closed cylinder from a file: `p V^gamma` within 2 percent (the limit of F-230), mass exact |
 | 4 | F-1509 swapping meshes during a run | a list of mesh files with times or positions; mass, momentum, energy and scalars carried by true overlap; **a wall gap that closes is a swap to a mesh where it is shut**. Not tied to a valve mesh | an oscillating cylinder with and without swaps; a plate that closes an orifice: no leak, mass kept to 1e-10 at each swap |
@@ -89,7 +89,7 @@ Listed so that nobody starts them early. Weight and count in `rcfd-wishes.md` de
 
 | If the project complains that | Then |
 |---|---|
-| the script around Gmsh makes each new shape a chore | N8 of ADR 1626 (branch `builder-removal-plan`): a study over geometry parameters or morphs; judged on a sphere drawn to an ellipsoid and on the pressure loss of a bend |
+| the script around Gmsh makes each new shape a chore | N8 under ADR 1626, on branch `builder-removal-plan`: a study over geometry parameters or morphs; judged on a sphere drawn to an ellipsoid and on the pressure loss of a bend |
 | preparing twenty meshes per stroke is too much work | N6: remeshing on any closed mesh with a named moving wall |
 | a round takes too long | F-1185 (use of more threads), F-1487 and F-1489 as they stand |
 | tetrahedra settle badly (already seen once in `first-look`) | a diagnosis first |
