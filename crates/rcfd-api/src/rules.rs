@@ -551,8 +551,10 @@ fn eval(c: &Value, ctx: &Ctx) -> bool {
         return false;
     };
     let Some(v) = lookup(ctx, p) else {
-        // an optional group that is not in the case is off (ADR 1312 D4)
-        return op == "eq" && p.ends_with(".enabled") && c.get("value") == Some(&Value::Bool(false));
+        // an optional group that is not in the case is off (ADR 1312 D4); a text that an entry of a list leaves at its default
+        // may not be written in it and is empty (ADR 1671 addendum 3)
+        let off = op == "eq" && p.ends_with(".enabled") && c.get("value") == Some(&Value::Bool(false));
+        return off || op == "is_empty" && p.starts_with("@.");
     };
     match op {
         "eq" => operand(c).is_some_and(|b| equal(v, &b)),
@@ -1172,5 +1174,23 @@ mod tests {
         assert!(!holds(json!({"path": "a.b.enabled", "op": "eq", "value": true})));
         assert!(!holds(json!({"path": "a.b.enabled", "op": "ne", "value": true})));
         assert!(!holds(json!({"path": "a.b.other", "op": "eq", "value": false})));
+    }
+
+    /// ADR 1671 addendum 3: `is_empty` holds for a text that an entry of a list does not write, and for no other path.
+    #[test]
+    fn a_text_not_written_in_an_entry_is_empty() {
+        let settings = json!({"list": {"one": {"text": "x"}, "two": {"text": ""}, "three": {}}});
+        let ctx = Ctx {
+            settings: &settings,
+            mesh: None,
+            item: None,
+        };
+        let n = |op: &str, value: i64| {
+            let w = json!({"path": "@.text", "op": op});
+            eval(&json!({"count": "list", "where": w, "op": "eq", "value": value}), &ctx)
+        };
+        assert!(n("is_empty", 2));
+        assert!(n("non_empty", 1));
+        assert!(!eval(&json!({"path": "list.three.text", "op": "is_empty"}), &ctx));
     }
 }

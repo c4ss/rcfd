@@ -128,3 +128,9 @@ The maintainer approved the patch `f1588-registry-stagnation-expressions.patch` 
 | Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
 | F11 | `validate_case` on a stagnation inlet with only expressions gives none of the two reports, and the case is accepted; with neither constant nor expression it gives one at least | yes | D1 | yes | | code verification |
+
+## Addendum 3, 2026-12-27: a rule sees no key that an entry leaves at its default
+
+In the hosted run of the batch, `feature_registry_f1140::y2a_registry_fires_on_the_seeds_the_schema_holds` found 70 of 74 seeds: `bp_co_fixed_pressure`, `bp_co_total_pressure`, `bp_co_char_pressure` and `bp_vd_stagnation_pressure` did not fire for a pressure of zero. The checks themselves (`comp.rs`, `vd.rs`) refused those cases as before.
+
+Cause: `pressure_expression` and `total_pressure_expression` are written only when they are set, so that present case files keep their bytes. The rules read the written settings, and a comparison with a path that is not there was false, `is_empty` too. Repaired in `rules.rs`: `is_empty` holds for a key that an entry of a list (`@.`) does not write. The other paths compared with `is_empty` in an entry are always written, so no other condition changes. The registry entries, the seeds and the limit stay as they are; a unit test in `rules.rs` holds the rule.
