@@ -616,8 +616,9 @@ conservation law of the interface slivers, the old flux projected onto the new i
 faces, `velocity = "fixed"` with value 0 is a rotor wall (its stator faces stay at rest), a non-zero uniform fixed value,
 `symmetry` and `zero_gradient` are kept as written; other conditions there are refused. The run must be transient,
 `piso` / `pimple` with `time_scheme = "euler"` or, on the annulus and sector pairs, `"bdf2"` (below), laminar or with k-omega SST (below), without energy, scalars, sources, components, particles, body
-forces, expression boundary values, a dynamic mesh (other than rotor walls that deform by `[dynamic_mesh.wall_displacement]`), a mesh rotation, adaptive step control or restart files; each is a
-located error. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
+forces, expression boundary values, a dynamic mesh (other than rotor walls that deform by `[dynamic_mesh.wall_displacement]`), a mesh rotation or adaptive step control; each is a
+located error. A run at constant speed can be stopped and continued ([run control](run-control.md#a-run-on-a-sliding-mesh)); one with a motion, the
+planar slider or deforming walls writes no restart file and says why. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
 written every step, except for a step that diverged (ADR 1410), and a step whose interface faces exceed 70 deg stops the run. Without the table the case is unchanged.
 
 BDF2 on the sliding mesh (F-1047, ADR 1286, ADR 1308): `solver.time_scheme = "bdf2"` runs with `[mesh.sliding]` on the annulus and

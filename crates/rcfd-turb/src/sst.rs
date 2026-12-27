@@ -354,6 +354,9 @@ impl KOmegaSst {
         if let Some(t) = &self.time {
             restart::put_levels(&mut out, t.dt, ["k", "omega"], [&t.k, &t.w]);
         }
+        if self.moving.is_some() {
+            restart::put(&mut out, "omega_wall", self.omega_wall());
+        }
         out
     }
 
@@ -365,6 +368,9 @@ impl KOmegaSst {
         let wall_nut = r.wall("wall_nut", &self.wall_faces)?;
         let (f1, y_plus) = (r.array("f1", n)?, r.array("y_plus", self.y_plus.len())?);
         let time = r.levels(["k", "omega"], n)?;
+        if self.moving.is_some() {
+            self.set_omega_wall(&r.array("omega_wall", self.wall_faces.len())?)?;
+        }
         self.k.values = k;
         self.omega.values = second;
         self.nut = nut;
