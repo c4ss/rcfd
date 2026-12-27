@@ -95,3 +95,26 @@ The volume of the polyhedron: a triangle with corners on a cylinder or a cone wi
 ## Open questions for the maintainer
 
 Whether `on = "shape"` should become the default. It is right for every curved wall, but changes stored results. Recommendation: yes, as an item of its own, after users have worked with it.
+
+## Amendment 1, 2026-12-27: the rim of a moving patch, before its code and before any run
+
+The lead: a moving patch that takes its rim off the wall beside it gives a wrong result in silence. "Not covered" above left these points out of the measure. They are measured now. They still go where the motion takes them; no key changes that, since the motion is what the case asks for.
+
+**Measure.** Every point that a moving patch shares with a sliding wall: how much its distance from the shape of that wall has changed since the start. Points of fixed patches do not move.
+
+**Warning.** The same kind `wall_off_shape` and the same limit, in every case with `deformation = "smoothing"`, with the field `moved_by` that names the moving patch. It is counted apart from the warning of the sliding points, so neither hides the other. For the lid of vessel K, 0.1 m down the cone, it says:
+
+> dynamic_mesh: t = ...: the motion of 'lid' takes its rim off the wall 'liner' (cone): a point at (...) is 1.961e-2 m off (the limit is ... m), so the wall no longer has its shape there; [dynamic_mesh.slide] does not change that. Give 'lid' a motion that keeps its rim on the wall, or leave a gap between them
+
+**Monitor.** `wall_distance` is the larger of the two distances, so that it is not zero while a rim is off.
+
+**By hand.** A rim that moves by `z` along the axis of a cone with half angle `b` is `z sin b` off. For K `tan b = 0.2`, so 0.1 m gives `0.1 x 0.2 / sqrt(1.04) = 0.019612 m`. The limit there is at most `1e-3 V / A = 1e-3 x 0.513 / 2.56 = 2.0e-4 m`.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| L1 | lid on a cone | K, `lid` moves 0.1 m down in 0.5 s, `on = "shape"`: the first warning names `liner`, `cone` and `lid` and says that the table does not change it; the distance of every warning against `z sin b` at its time; the monitor at the end against 0.019612 m | 1e-9 m | tolerance table, closed form | 1e-15 | 1e6 | code verification |
+| L2 | the others stay | in L1 every point of `liner` that is not on the rim is on the cone, at the end | 1e-12 m | as K1 | 1e-15 | 1000 | code verification |
+| L3 | both are told | L1 without the table gives a warning with `moved_by` and one without | as stated | the lead | as stated | exact | code verification |
+| L4 | no false alarm | C1 and K1 (a lid that stays on its wall) give no warning, as W1 | none | W1 | none | exact | code verification |
+
+**Mutation**, committed: the rims are not measured. L1 must fail. L1 to L4 join the rows of the decision.
