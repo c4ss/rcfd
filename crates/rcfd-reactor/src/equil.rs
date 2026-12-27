@@ -46,7 +46,25 @@ fn element_moles(mech: &Mechanism, x: &[f64]) -> Vec<f64> {
 
 /// Equilibrium at given T and P for the element totals of the mole-fraction vector `x0` (one mole of mixture).
 pub fn equilibrium_tp(mech: &Mechanism, x0: &[f64], t: f64, p: f64) -> Result<Equilibrium, EquilError> {
-    equilibrium_tp_guess(mech, x0, t, p, None)
+    equilibrium_tp_guess(mech, x0, t, p, None).or_else(|e| from_hotter(mech, x0, t, p).ok_or(e))
+}
+
+/// The same state reached by cooling from 3000 K, each step starting from the one before: from the fixed start the iteration
+/// overflows for cold, slightly rich gas. The equilibrium at a temperature and pressure is unique, so the way to it does not
+/// change it (ADR 1674).
+fn from_hotter(mech: &Mechanism, x0: &[f64], t: f64, p: f64) -> Option<Equilibrium> {
+    let mut hot = 3000.0;
+    let mut state = equilibrium_tp_guess(mech, x0, hot, p, None).ok()?;
+    let mut step = 100.0;
+    while hot > t {
+        let next = (hot - step).max(t);
+        match equilibrium_tp_guess(mech, x0, next, p, Some(&state.n)) {
+            Ok(s) => (state, hot) = (s, next),
+            Err(_) if step > 1.0 => step /= 2.0,
+            Err(_) => return None,
+        }
+    }
+    (hot == t).then_some(state)
 }
 
 fn equilibrium_tp_guess(
@@ -303,5 +321,41 @@ pub fn equilibrium(
             })?;
             solve_at(t, &mut pcur)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::toy;
+
+    /// ADR 1674 C3 and C4 (F-1591).
+    #[test]
+    fn cold_gas_is_the_state_reached_by_cooling_and_found_states_keep_their_bits() {
+        let m = toy::burnt_gas();
+        let (mut worst, mut failed) = (0.0_f64, 0);
+        for air in toy::BURNT_AIR_RATIOS {
+            let x0 = toy::burnt_gas_mix(&m, air);
+            for p in toy::BURNT_PRESSURES {
+                let mut cooled = equilibrium_tp_guess(&m, &x0, 2500.0, p, None).unwrap();
+                for t in (30..250).rev().map(|t| f64::from(t) * 10.0) {
+                    cooled = equilibrium_tp_guess(&m, &x0, t, p, Some(&cooled.n)).unwrap();
+                    if t > 600.0 || t % 50.0 != 0.0 {
+                        continue;
+                    }
+                    let got = equilibrium_tp(&m, &x0, t, p).unwrap();
+                    for (a, b) in got.n.iter().zip(&cooled.n) {
+                        worst = worst.max((a / b - 1.0).abs());
+                    }
+                    match equilibrium_tp_guess(&m, &x0, t, p, None) {
+                        Ok(s) => assert_eq!(s, got, "air ratio {air}, {t} K, {p} Pa"),
+                        Err(_) => failed += 1,
+                    }
+                }
+            }
+        }
+        println!("C3: {worst:.2e}; C4: the fixed start fails in {failed} states");
+        assert!(worst <= 1e-8, "{worst:e}");
+        assert!(failed >= 1);
     }
 }
