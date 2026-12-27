@@ -12,9 +12,9 @@ env:
   GH_TOKEN: ${{ github.token }}
   RAYON_NUM_THREADS: "4"
 jobs:
-  default:
+  fine:
     runs-on: ubuntu-24.04
-    timeout-minutes: 200
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,19 +26,19 @@ jobs:
         run: |
           get() { gh run download $1 -R "$GITHUB_REPOSITORY" -n $2 -D old/$2; }
           gh run download 52000581207 -R "$GITHUB_REPOSITORY" -n hand -D hand; chmod +x hand/*
-          get 51707921803 Y40-T-part2
-          find old/Y40-T-part2 -type f
+          get 51477054429 K-U-2
+          find old -type f
       - name: run
         run: |
-          mkdir -p out
-          mkdir -p out/Y40; Y=$(dirname $(find old/Y40-T-part2 -name "Y40-T.rcfd")); N=$(($(wc -l < $Y/Y40-T.csv) - 1 + 3000))
-          F1412_RUN=Y40/T F1412_FROM=$Y F1412_ITER=$N F1412_LOOK=1000000 F1412_MINUTES=170 F1412_OUT=out/Y40 hand/fan_across_passage_f1412 --ignored --exact run_one_mesh --nocapture 2>&1 | tee out/Y40/log.txt | grep -E "00:|VERDICT|VALUES|MASS|GUARD|panicked|RUN|ROUND|RISE|CHAIN|SHIFT"
-          diff $Y/Y40-T.toml out/Y40/Y40-T.toml || true
+          mkdir -p out/K-U from; F=$(dirname $(find old -name "K-U.rcfd")); cp $F/K-U.csv $F/K-U.rcfd from/
+          N=$(($(tail -1 from/K-U.csv | cut -d, -f1) + 4000)); echo "until $N"
+          F1351_RUN=K/U F1351_FROM=from F1351_ITER=$N F1351_MINUTES=290 F1351_OUT=out/K-U hand/small_fan_mesh_study_f1351 --ignored --exact run_one_mesh --nocapture 2>&1 | tee out/K-U/log.txt | grep -E "00:|VERDICT|VALUES|MASS|GUARD|panicked|RUN|ROUND|RISE|CHAIN|SHIFT"
+          diff $F/K-U.toml out/K-U/K-U.toml || true
           rm -f out/*/*.vtu
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: default
+          name: fine
           path: out
           retention-days: 30
-# 1798359461
+# 1798362729
