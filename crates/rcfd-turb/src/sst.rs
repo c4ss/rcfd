@@ -190,6 +190,10 @@ pub struct KOmegaSst {
     pub wall_mode: SstWallMode,
     /// Equivalent-sand-grain roughness of the wall patches (default smooth; `Automatic` mode only).
     pub roughness: Roughness,
+    /// Whether the omega production of a wall cell stays below `gamma S^2` (F-1488, ADR 1616), `S` being the gradient of the law
+    /// of the wall there. `false` (default): the production of the law is divided by the eddy viscosity of the cell, which has no
+    /// bound when that vanishes. The published production `gamma P / nu_t` with `P = nu_t S^2` keeps the bound by itself.
+    pub bounded_wall_production: bool,
     /// Gradient options of the explicit non-orthogonal flux of the transport equations' diffusion term (ADR 0204, case value
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
@@ -269,6 +273,7 @@ impl KOmegaSst {
             variant: SstVariant::Sst,
             wall_mode: SstWallMode::Automatic,
             roughness: Roughness::SMOOTH,
+            bounded_wall_production: false,
             gradient: None,
             wall_names: walls.iter().map(|w| w.to_string()).collect(),
             wall_dist,
@@ -623,7 +628,11 @@ impl KOmegaSst {
             let beta = mix(f1[c], c_beta);
             let gamma = mix(f1[c], c_gamma);
             let nut_c = nut_now[c].max(1e-30);
-            mw.b[c] += gamma * ptil[c] / nut_c * vol_src[c];
+            let mut production = gamma * ptil[c] / nut_c;
+            if self.bounded_wall_production && wall_g[c].is_some() {
+                production = production.min(gamma * s_mag[c] * s_mag[c]);
+            }
+            mw.b[c] += production * vol_src[c];
             mw.a.diag[c] += beta * wv[c] * vol_src[c];
             let cdc = (1.0 - f1[c]) * cd[c];
             let (src, coef) = cross_diffusion_split(cdc, wv[c]);
