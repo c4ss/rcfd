@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_temperature_f1575 c1_c2_n1_l1_v1_the_cylinder_of_two_materials
+diff --git a/crates/rcfd-fem/src/conduction.rs b/crates/rcfd-fem/src/conduction.rs
+index 05f29629f..9e55c49f6 100644
+--- a/crates/rcfd-fem/src/conduction.rs
++++ b/crates/rcfd-fem/src/conduction.rs
+@@ -382,7 +382,7 @@ impl Conduction {
+                             gas_temperature,
+                         } => {
+                             let wall = sum_at(ids.iter().copied().zip(point.n.iter().copied()), t);
+-                            (coefficient * (gas_temperature - wall), coefficient)
++                            (0.5 * coefficient * (gas_temperature - wall), 0.5 * coefficient)
+                         }
+                     };
+                     s.heat[k] += point.weight * q;

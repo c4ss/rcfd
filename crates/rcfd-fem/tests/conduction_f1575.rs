@@ -127,7 +127,13 @@ fn x1_what_the_library_refuses() {
         h
     };
     let rows = [
-        ("level is free", with(&|h| h.contacts.clear())),
+        (
+            "level is free",
+            with(&|h| {
+                h.contacts.clear();
+                h.boundaries[1].1 = Boundary::Flux(1.0);
+            }),
+        ),
         (
             "level is free",
             with(&|h| h.boundaries.iter_mut().for_each(|b| b.1 = Boundary::Flux(1.0))),
