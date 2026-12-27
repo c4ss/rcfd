@@ -238,3 +238,83 @@ Amendment 1 lets `exit/long/key` start from the last state of `exit/long`. That 
 If both are at rest (amendment 3) within 0.05 Pa of each other, that rise is the number of this record with the key, and the change from 12.18 Pa says whether `exit/long` is touched (0.326 Pa). If not, both are given and no number is called the result.
 
 **What I expect**: both end between 19 and 21 Pa, with little backflow. The 12.18 Pa is then the same fault as the 18.72 Pa.
+
+## Addendum 2 (2026-12-27): the mean, the passage against it, and no static rise to quote
+
+Hosted runs 51904929673 (`first`, `mean`, `exit/long`) and 52025446261 (`exit/long/key`, checks), Linux; 51921073471 stands in addendum 1.
+
+### The mean in time
+
+| | Measured |
+|---|---|
+| Length | 22 s of air, 15.4 job hours; hours used up |
+| Kept | 18 s, 6 blocks of 3 s; the floor is 8 |
+| Correlation time of the kept series | 2.23 s; twice that is more than 3 s, so by rule 5 the blocks were joined to 3 |
+| Mean pressure of the jet | **-1.50 Pa, standard error 0.53 Pa** (95 %: +/-2.29 Pa); weak, from three values |
+| Answer | **not enough**: the fixed hours were not enough for 0.33 Pa |
+| Against the pressure that `exit/quiet` held (L4) | +0.93 Pa in the mean, 1.03 Pa mean distance over the jet |
+| Against `steady/key`, -1.16 Pa (L5) | `D` 0.34 Pa, `h` 2.29 Pa, above the band of 2.0: **cannot be said**; smallest band 2.63 Pa |
+
+By the measured correlation time and deviation 0.33 Pa needs 37 to 47 s of kept air, 13 to 20 job hours more. The lead decided against more hours (2026-12-27).
+
+**Seen afterwards, not by the rule**: block means +0.42, -1.30, -2.01, -2.06, -2.05, -2.03 Pa. The pressure stood near +0.6 Pa for 6 s, fell between 7 and 10 s and stood still for the last 12 s, at -2.04 Pa. So the 4 s thrown away were too few and -1.50 Pa holds a part of the start. Whether the room stays at that level is not known: ADR 1548 saw such a level left after more than a second.
+
+### The passage against the mean
+
+| Run | Start | Static rise into the room | Torque | Backflow | Range, last 1000 | Largest residual |
+|---|---|---|---|---|---|---|
+| `exit/long`, round 6, no key | chain from `exit/6` | 12.18 Pa | 2.878e-3 N m | 28.5 % | 1e-3 Pa | 1.3e-4 |
+| `exit/long/key/free` | `exit/quiet`, no backflow | 9.8124 Pa | 2.850e-3 N m | 33.4 % | 9.6e-3 Pa | 7.0e-4 |
+| `exit/long/key/back` | `exit/6`, 11.7 % backflow | 9.8124 Pa | 2.850e-3 N m | 33.4 % | 9.6e-3 Pa | 7.0e-4 |
+
+`exit/long` came to rest by E1 (0.320 Pa, 0.05 %) and E3 (0.11 Pa) and is what the acceptance asks to stand beside the 21.1 Pa. It is **not a result to quote**: with the key it moves by -2.37 Pa, so it is touched. The two starts with the key agree within 1e-4 Pa, but their residuals are not at most 1e-7, so by amendment 4 no number is called the result.
+
+**I was wrong**: I expected 19 to 21 Pa with the key and took the 12.18 Pa for the fault of the 18.72 Pa. The key makes the rise lower, not higher.
+
+**Why 9 to 11 Pa less for 1 Pa more pressure.** It is the shape, not the mean. Held pressure over the radius:
+
+| Radius | 21.6 mm | 23 mm | 25 mm | 28 mm | 36 mm | 48 mm | Mean over the jet |
+|---|---|---|---|---|---|---|---|
+| `exit/quiet` (21.04 Pa) | -11.8 | -10.6 | -6.6 | -4.6 | -2.4 | -1.8 | -2.43 Pa |
+| `exit/long` | -4.3 | -5.1 | -5.4 | -4.2 | -2.3 | -0.7 | -1.62 Pa |
+
+The room of `exit/quiet` had got a jet with 11.7 % backflow and answers with a strong suction at the hub, against which the passage has no backflow. The room of this record got that jet without backflow, its suction at the hub is gone (the steady room with the key says the same, -2.8 Pa at the hub), and the passage falls into 33 % backflow. Each answer calls for the other flow. This is the weak point that ADR 1548 named; it is now shown to be larger than the 4.2 Pa given there. A state in which passage and room agree lies between, or the two swing.
+
+**So the static rise of the free-standing fan is not known, between about 10 and 21 Pa, and "about 21 Pa, up to about 4 Pa lower" is taken back.** The part of the standard error in the rise cannot be given: a slope in Pa per Pa has no meaning where the shape decides.
+
+### Checks
+
+| Limit | Measured | Met |
+|---|---|---|
+| L1 standard error `<= 0.33 Pa`, or the hours used up and "not enough" said | 0.53 Pa, not enough | yes, in the second form |
+| L2 E1 `<= 0.326 Pa`, `<= 1 %`; E3 `<= 0.326 Pa` | 0.320 Pa, 0.05 %; 0.11 Pa | yes |
+| L3 the static rise beside 21.1 Pa, with the part of the standard error | 12.18 Pa, touched by the key; the part not given | **in part** |
+| L4 against the pressure `exit/quiet` held | above | stated |
+| L5 one row of the table | cannot be said | stated |
+| L6 `a`, `b` | +0.10 and +2.65 Pa, touched (addendum 1) | stated |
+| L7 mass balance `<= 1e-3`; factors 0.98 to 1.02 | at most 1.7e-7; 1.0013 to 1.0031 | yes |
+| K1 to K3 | pass on Linux; Windows still queued | on Linux |
+| K4 `docs_site`; hosted checks of the pull request | `docs_site` passes on Linux; the pull request opens with this text | on Linux |
+
+Mutations MU1 to MU3 are caught by the named tests on Linux; Windows still queued.
+
+### Deviations
+
+- Amendments 1 to 4. `exit/long/key` did not start from the last state of `exit/long`, which the job had deleted.
+- The hours came in three jobs of 5.0, 5.5 and 4.8; with builds and passages 19.7 job hours of the 20, and 1.7 of the 2 for `simple`.
+
+**Not run:** the check job on Windows, still queued when this was written. An exchange between passage and room with the key.
+
+**Decision by the rule: partial.** L3 is met in part: there is no static rise that can stand beside the 21.1 Pa, and that number itself does not hold.
+
+Actual size: partial; 1; 21; 0; 260000
+
+### For the lead: roadmap entries
+
+Status: partial.
+
+> ADR 1579, 2026-12-27, partial: the static rise of the small 120 mm fan that stands free is not known, between about 10 and 21 Pa; "about 21 Pa, up to 4 Pa lower" is taken back. Given the jet of the 21 Pa flow (no backflow), the room loses its suction at the hub, and against that pressure the passage has 33 percent backflow and about 10 Pa (with the key, two starts, residuals 7e-4). Mean pressure of the jet in 22 s: -1.50 Pa, standard error 0.53 against 0.33, not enough. The 18.7 Pa of ADR 1435 was the fault of simplec without solver.simplec_boundary_compensation: 21.4 Pa at the same pressure with simple from two starts. No validation, no default changed.
+
+Gap: No static rise of the free-standing fan can be quoted. Passage and room do not agree on one flow: without backflow the room gives a pressure that causes 33 percent backflow (about 10 Pa), with 12 percent backflow one that causes none (21 Pa). The exchange with solver.simplec_boundary_compensation = true was not made. The mean in time has a standard error of 0.53 Pa against 0.33.
+
+Follow-up with its acceptance in `docs/roadmap/proposals/1579-F-1439.json`: the exchange of the free-standing fan with the steady room and the key.
