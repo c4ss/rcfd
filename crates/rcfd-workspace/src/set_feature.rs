@@ -212,13 +212,13 @@ impl Workspace {
             // F-1458 (ADR 1596 E4)
             let over = self.change_settings(TOOL, &norm, &bytes, new_text.as_bytes(), reason.clone())?;
             let mut extra = self.origin(TOOL, reason).fields();
-            put_request(&mut extra, over.request.as_ref());
             extra.insert("feature".into(), json!(f.name));
             extra.insert("enabled".into(), json!(enabled));
             if let Some(u) = toggle::undo_of(text, &new_text).filter(|_| enabled) {
                 extra.insert("undo".into(), u);
             }
             put_list(&mut extra, "changes", changes);
+            put_request(&mut extra, over.request.as_ref());
             atomic::replace_if_hash_with(root, &norm, Some(&old_hash), new_text.as_bytes(), TOOL, extra)
                 .map_err(|e| self.told_by(&norm, perr(e)))?;
             self.wrote(&norm, new_text.as_bytes(), over);
