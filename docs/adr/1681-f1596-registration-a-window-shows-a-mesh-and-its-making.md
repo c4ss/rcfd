@@ -86,3 +86,46 @@ The mesh of a solid case. A picture of the tetrahedra while they are being made.
 ## Open questions for the maintainer
 
 1. May the three changes above be made? (a) Yes, exactly as written (recommended). (b) No: a scene of a mesh then works, but nothing tells Claude of it and two existing tests fail, so it cannot land.
+
+## Amendment 1 (2026-12-27, before any code): meshes made outside rcfd, and four points the code needs
+
+The lead accepted this registration with one addition. The complaint came from a mesh that a script makes with Gmsh, and by "Not covered" the window would show nothing until `import_mesh`. That sentence of "Not covered" is withdrawn. Read for this: the script of the design loop, which calls `generate(3)` once, writes one `.msh` file and ends.
+
+**A1. One command for a script,** and no MCP tool:
+
+```
+rcfd project mesh-making <dir> <mesh> --stage <surface|inside|layers|quality> --state <now|done|failed|not-made>
+    [--surface <file.stl>] [--triangles <n>] [--cells <n>] [--points <n>] [--tool <text>] [--pid <n>] [--reason <text>]
+rcfd project mesh-making <dir> <mesh> --end <done|failed> [--reason <text>]
+```
+
+`<mesh>` is the name the mesh will have in `meshes/`, with its extension. The command writes the record of D5. The first call for a name, a call after an end and a call with another `--pid` begin a new record. `--surface` goes with `--stage surface --state done`: a surface in STL, text or binary, as Gmsh writes it after `generate(2)`. Its solids are the regions. The window then shows that surface with its edges while the script fills it. The page `docs/mesh-import.md` gets a section with a script.
+
+**A2. All of it is untrusted input.**
+
+| Given | Limit |
+|---|---|
+| mesh name | the rule of `import_mesh` (`check_mesh_name`): one component of letters, digits, `-`, `_`, `.`; so no name leaves `.rcfd/making/` |
+| surface | a file inside the project by `rcfd_project::paths` (no link, no drive or stream syntax), `.stl`, at most 128 MiB and 2 000 000 triangles, finite coordinates, at most 256 solids. It is read once and drawn from a copy in `.rcfd/scenes/<hash>/`; the file itself is not shown or kept open |
+| texts | at most 200 characters, control characters taken out; shown as data, never as words of the Studio |
+| numbers | whole, 0 to 2^53 |
+| `--pid` | a process that lives now; its name is looked up and kept with it, so another process with the same number does not count as the script |
+| the record, when it is read | at most 64 KiB, only the known keys in their form; anything else reads as no record |
+
+**A3. A script that dies.** With `--pid` the record reads "ended without a result" once that process is gone. Without it the window says when the last word came, and does not say that the script still works. A script that ended well while its mesh is not in `meshes/` yet reads "made; not imported yet". A refusal changes nothing and has exit code 1, so that a script can go on.
+
+**A4. Where the surface is kept.** A mesh needs closed cells, and a surface of several regions has none. So the picture of a surface is one GLB file in `.rcfd/scenes/<hash>/`, with triangles and edges by region. `rcfd post derive` gives it to the Studio, which checks the hash as in D1.
+
+**A5. The run (D7), made exact.** A run cannot colour a surface by `speed`. So `patch` and the measures give way to `p`, else the first stored field, on a surface; and to `speed`, else the same, on a cut. If an object cannot be drawn from the run (a patch it does not have), the window stays with the mesh and says why.
+
+**A6. The quality stage (D5)** costs a pass over the mesh. `build_mesh` and `import_mesh` make it only when an open window shows this mesh, and say `not made` otherwise. Neither the answer nor its time changes for anyone who has no such window.
+
+**A7. Probes in a window of a mesh** are refused also after it has gone on to a run; the refusal names the run, and a window of that run takes them.
+
+| Id | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| M14 | a script's stages through the command, with a surface and a mesh recorded from Gmsh: the words and the picture at each stage, then `import_mesh`, in one window | regions, triangles and edges as counted in the recorded file (three sides for two triangles); the window goes from surface to mesh | A1 | equal | exact | code verification |
+| M15 | wrong input: names with `/`, `\`, `..`, a drive, a device name; a surface outside the project, not STL, cut short, with a number that is not finite, over 2 000 000 triangles by its header; a text of 201 characters; a dead `--pid`; a record with a foreign key or a path for a hash | refused, or read as no record; no file made or changed outside `.rcfd/making` and `.rcfd/scenes` | A2 | as stated | exact | code verification |
+| M16 | a script that is ended after "inside: now" | "ended without a result", and the surface still shown; without `--pid` no claim that it works | A3 | as stated | exact | code verification |
+
+Gmsh is not used in hosted tests. The two files are recorded once from a box with three named surfaces and kept beside the test, with the script that made them. The decision rule is as before, with M14 to M16 among the rows.
