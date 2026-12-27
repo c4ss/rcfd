@@ -697,7 +697,8 @@ velocity = "fixed"
 velocity = "fixed"
 "#;
     assert!(accepted(vof));
-    for (kind, lines) in KINDS {
+    // all but the first, symmetry: VOF takes it since F-1414 (ADR 1538)
+    for (kind, lines) in &KINDS[1..] {
         let text = vof.replace(
             "[boundaries.xmin]\nvelocity = \"fixed\"",
             &format!("[boundaries.xmin]\n{lines}"),

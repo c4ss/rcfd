@@ -86,7 +86,7 @@ fn neumaier(xs: impl Iterator<Item = f64>) -> f64 {
 }
 
 /// The last `n` complete lines of a file, read from its last `max_bytes` bytes (missing file: none).
-fn tail_lines(path: &Path, n: usize, max_bytes: u64) -> Vec<String> {
+pub(crate) fn tail_lines(path: &Path, n: usize, max_bytes: u64) -> Vec<String> {
     let Ok(mut f) = std::fs::File::open(path) else {
         return Vec::new();
     };

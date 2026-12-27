@@ -17,7 +17,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
 * Euler time scheme only (PISO/PIMPLE) in the case tree. The library's moving-mesh step takes BDF2 as an opt-in since F-345
   (ADR 0379; see "BDF2 on a moving mesh" below); `[mesh.sliding]` takes it from the case file (F-1047, ADR 1286, ADR 1308; see "BDF2 on
   the sliding mesh" below); `replace_mesh` stays Euler-only.
-* No turbulence, energy, scalars, particles, sources, rheology, statistics or restart; k-omega SST runs on the sliding
+* No turbulence, energy, scalars, particles, sources, rheology or statistics, and no restart file is written; a run can start from the file of a run at rest
+  (F-1473, ADR 1606; see [run-control.md](run-control.md#a-run-whose-mesh-or-frame-moves)); k-omega SST runs on the sliding
   annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and
   on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
