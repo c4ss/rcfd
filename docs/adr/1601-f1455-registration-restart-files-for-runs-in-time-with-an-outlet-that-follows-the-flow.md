@@ -169,3 +169,27 @@ New rows, on ubuntu-24.04 and Windows:
 Hosted run 52052287336, the merged code, ubuntu-24.04 and Windows, the same on both. **Met:** M1; M2, and it fails without the new refusal; R1 to R5, L, S1 to S3, E1; the tests of F-1452; the files of O1 and six more (ubuntu); the committed mutation is caught (ubuntu).
 
 **M3 did not reach what it checks.** Its steady run, a box of 144 cells at a Reynolds number of 100, was not at 1e-10 after 100 000 iterations, so there was no file to start from. The set-up is at fault, and M3 says nothing yet. The box now has the size, the cells and the viscosity of the channel with the vent in S1, whose steady run does converge; its walls are two patches, so that one can move. The checks and limits of M3 are unchanged. M2 uses the same box, so it and its planted fault run again.
+
+## Addendum 2 (2026-12-27): results on the merged code
+
+Hosted run 52055876830, the code of amendment 4, ubuntu-24.04 and Windows, the same on both. The files of O1 and the tests of F-1452 are from run 52052287336 (ubuntu; those of F-1452 also on Windows). Only the box of M2 and M3 changed between the two runs.
+
+| Id | Measured | Met |
+|---|---|---|
+| M1 | all eight cases are refused; the error names the boundaries and `[mesh.sliding]` | yes |
+| M2 | writing and continuing are refused with the name of the motion, for the moving wall and for the frame; the run is unchanged | yes |
+| M3 | equal bits on the 8 faces (largest pressure 0.466), `boundary_pressure` names the patch, five steps without failure | yes, after amendment 4 |
+| R1 to R5, L, S1 to S3, E1 | as in addendum 1; the digests of S3 are the same | yes |
+| O1 | the ten files pass, unedited | yes |
+| F-1452 | `sliding_restart_f1452` passes in `rcfd-api` and `rcfd-cli`; so do `sliding_case_f303`, `sliding_sector_case_f711`, `sliding_planar_case_f729`, `overset_case_f312` and `frame_motion_f1071` | yes |
+| Mutation, planted fault | the committed one fails R1; without the new refusal M2 fails, at the moving wall | caught |
+
+**The verdict stays: done,** once the hosted checks of the pull request pass.
+
+**Correction to amendment 4:** it speaks of "six more" files beside those of O1. They are five, and the tests of F-1452.
+
+**What is left.** The planted fault stops the test at the moving wall, so for the frame that speeds up it is shown that the refusal is given, not that a run without it would go on. A run with a dynamic mesh and *no* `bc_kind` boundary still continues from the file of a run that stands still, with the report `exact`. That is so on main and older than this item; it is read from the code and not run. Whether to refuse it is for the lead.
+
+After the runs main was merged again (F-1102, F-1439). It touches no file of the solver or of the restart.
+
+Hosted time in all: 1.3 of 8 job hours. Existing tests edited: none.
