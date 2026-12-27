@@ -157,3 +157,42 @@ Second pull request:
 3. F-1503 changes the energy equation of the same file and is not in this base. I assume F-1555 goes on without it, and the later of the two joins eddy diffusion and species.
 
 Existing tests, goldens and mutation patches edited: none.
+
+## Amendment 1, 2026-12-27, before any code and before any run
+
+The lead answered the three questions: yes to all. Compressible mode only, with `low_mach` in the roadmap proposal; the keys are accepted; F-1555 goes on without F-1503.
+
+**The data file stays inside the project.** `fluid.thermo` names a file, so it gets what `chemistry.thermo` has: the sandbox check of the case when the file is read, and a place in `case_inputs` (`crates/rcfd-api/src/inputs.rs`), the list of input files that a run records and hashes. The table `FILE_KEYS` of F-1603 (branch `set-files-confined`, `crates/rcfd-runner/src/files.rs`) is not in this base. Whichever of F-1555 and F-1603 lands second adds `fluid.thermo` to it.
+
+New row, first pull request:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| G19 | file key | a sandboxed case whose `fluid.thermo` leads outside is refused at `fluid.thermo`; the same file inside is read, and `case_inputs` lists it under that key | all | rule 3 | all | none | code verification |
+
+**Cost of the coupling.** G2 also prints the inner iterations per step, the largest and the mean, beside those of the same box with the same temperatures, tolerance and step without species. No limit.
+
+**Changed setting of G9.** With equal molar masses at one temperature nothing moves, and then the scheme of the species has nothing to do. G9 therefore starts with a slow swirl of 3 mm/s, free of divergence, between slip walls. Its kinetic energy is 1e-11 of the enthalpy and its pressure 1e-10 of the level, both below the limit, which stays 1e-9. New estimate 2e-10, margin 5.
+
+**Keys that the registration missed.**
+
+- `species.<name>.initial_expression` does not exist today; only passive scalars have it. It is new, and refused with the solvers that do not read it. The balance species has none: it follows by difference, and an `initial` of its own beside an expression of another species is refused.
+- `fluid.species_convection`, new: the scheme of the species, from the list of `solver.convection`, `tvd_van_leer` by default; refused without species.
+- `fluid.conductivity` must be given with species. Left at 0 it is `mu cp / Pr` with the heat capacity of `fluid.gamma` and `fluid.gas_constant`, which belong to no gas of the case.
+- `species.<name>.relax` keeps its meaning. A `source` other than zero is refused here, because mass of a species from nothing would break the balance of mass. `fixed` and `gradient` boundaries of species are refused until the second pull request.
+
+**After the first pull request the item is `partial`**, as the section Decision says: inlets, outlets, steady runs and the properties of the mixture are open, and so is `low_mach`.
+
+**Where F-1503 meets this code.** Read at 72cb41615 (branch `vd-turbulence-2-coupling`), `crates/rcfd-fv/src/varden.rs`. Its part 2 is likely to land first; the second one joins:
+
+| F-1503 | Here | Join |
+|---|---|---|
+| `solve_energy`: `gamma += heat_faces` (`mu_t/Pr_t`, in units of `k/cp`) | `conductivity_faces`, the one place that gives `k` of a face to the energy flux of a mixture | add `cp_f heat_faces` there |
+| no species | `species_diffusion_faces`, the one place that gives `rho D_k` of a face | add `mu_t/Sc_t` there |
+| `update_eddy`: Prandtl number from `gas.cp` and `k` | `gas_at`, the one place that gives `cp` and the gas constant of a cell or face | take `cp` from it |
+| `heat_flow_out`: `k += gas.cp * heat_faces` | unchanged here | the same |
+| energy sources added to the right-hand side in `solve_energy` | `solve_mixture_energy` ends in the same function `add_energy_terms` | add them there or in both |
+| `advance`: `closure_change` in the measure of the inner loop | largest change of a mass fraction in the same measure | take the larger |
+| fields `closure`, `sources`, `eddy` of the solver; `update_eddy` after `mu_f` in `iterate` | field `y`; `solve_species` before the energy | both |
+
+The diffusive enthalpy flux `sum h_k J_k` is formed in one function, `mixture_flux`, and nowhere else.
