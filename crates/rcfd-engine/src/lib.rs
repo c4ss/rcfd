@@ -6,6 +6,7 @@
 // NaN-rejecting comparisons (`!(x > 0.0)`) are intentional.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+pub mod balance;
 pub mod burn;
 pub mod cycle;
 pub mod gas;

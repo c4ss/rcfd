@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-engine --target-dir target/mutation --test balance_f1528 b1_orders_of_eight_engines_against_the_closed_form
+diff --git a/crates/rcfd-engine/src/balance.rs b/crates/rcfd-engine/src/balance.rs
+index 891b3827b..27271f912 100644
+--- a/crates/rcfd-engine/src/balance.rs
++++ b/crates/rcfd-engine/src/balance.rs
+@@ -115,7 +115,7 @@ impl Row {
+         let q = (self.rod_length * self.rod_length - r2 * sin * sin).sqrt();
+         let first = -self.crank_radius * sin - r2 * sin * cos / q;
+         let second =
+-            -self.crank_radius * cos - r2 * (cos * cos - sin * sin) / q - (r2 * sin * cos).powi(2) / (q * q * q);
++            -self.crank_radius * cos - r2 * (cos * cos - sin * sin) / q;
+         (first, second)
+     }
+ 

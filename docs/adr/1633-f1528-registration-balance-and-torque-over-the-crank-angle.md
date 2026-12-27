@@ -69,3 +69,8 @@ No scratch-copy mutations, since nothing runs on this machine.
 
 V and boxer engines, balancer shafts, offset pins, crank bending, speed that changes within a cycle, the exact inertia of the rod, friction. The gas pressure comes from other items.
 No row is a validation: nothing here is compared with a measured engine.
+
+## Addendum 1: state before the hosted run, 2026-12-27
+
+Code, tests and the mutation patch stand; no test has run yet. An independent Python script gave the closed forms `B_2` 0.320500, `B_4` -0.008231 and `B_6` 0.000238 for the registered rod, and
+found them in a Fourier sum of D1 to 3e-16; it also gave the work per cycle and the zero mean of the inertia torque. The results and the roadmap entry follow when the pull request has run.
