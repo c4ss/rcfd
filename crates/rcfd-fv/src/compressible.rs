@@ -11,15 +11,16 @@ use crate::compressible_bc::{self, MsdWall, MsdWallFrame, TotalInlet};
 use crate::convection::TvdLimiter;
 use crate::field::{rotate, VectorField};
 use crate::geometry::FvGeometry;
-use crate::gradient::periodic_partner_points;
+use crate::gradient::{faces_ascending, periodic_partner_points};
 use crate::mixing_plane::{GasPassedState, MixingPlane};
 pub use crate::riemann::{to_prim, Cons, Gas, Prim, RiemannSolver};
 use crate::rotating_zone::{FrameSpeeds, RotatingZone};
 use crate::sponge::{self, MatchedOptions, Sponge, SpongeForm, SpongeFrame, SpongeMemories};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
-use rcfd_mesh::motion::{cell_swept_sum, swept_volumes_cut, EdgeCut};
-use rcfd_mesh::PatchKind;
+use rcfd_linalg::vecops::{each_entry, map_indexed, run_serial};
+use rcfd_mesh::motion::{cell_swept_sum, swept_volume, EdgeCut};
+use rcfd_mesh::{Mesh, PatchKind};
 
 /// Boundary treatment of a patch.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -901,7 +902,7 @@ impl CompressibleSolver {
 
     /// Primitive state of every cell.
     pub fn primitives(&self) -> Vec<Prim> {
-        self.u.iter().map(|c| to_prim(self.gas, c)).collect()
+        map_indexed(self.u.len(), |c| to_prim(self.gas, &self.u[c]))
     }
 
     /// Largest stable explicit step for the current state (`cfl` times the
@@ -916,40 +917,7 @@ impl CompressibleSolver {
         {
             return dt;
         }
-        let mesh = &self.geom.mesh;
-        let (own, nei) = (mesh.owner(), mesh.neighbour());
-        let sf = mesh.face_area_vectors();
-        let prim = self.primitives();
-        let mut sum = vec![0.0; mesh.n_cells()];
-        for f in 0..mesh.n_faces() {
-            if self.geom.empty[f] {
-                continue;
-            }
-            let a = vec3::norm(sf[f]);
-            let n = vec3::scale(sf[f], 1.0 / a);
-            let lam = |p: &Prim| (vec3::dot(p.u, n).abs() + p.sound_speed(self.gas)) * a;
-            sum[own[f]] += lam(&prim[own[f]]);
-            if f < self.geom.n_internal {
-                sum[nei[f]] += lam(&prim[nei[f]]);
-            }
-        }
-        let vol = mesh.cell_volumes();
-        let dt = (0..mesh.n_cells())
-            .map(|c| 2.0 * vol[c] / sum[c])
-            .fold(f64::INFINITY, f64::min)
-            * self.settings.cfl;
-        // F-330 (ADR 1429 D7): so does the rate of a sponge
-        let dt = if self.sponge.is_some() {
-            dt.min(self.sponge_dt_limit())
-        } else {
-            dt
-        };
-        // F-332 (ADR 0243 D5): a mass-spring-damper wall limits the step as well
-        if self.msd.is_some() {
-            dt.min(self.msd_dt_limit())
-        } else {
-            dt
-        }
+        self.dt_limit(None)
     }
 
     /// Largest stable explicit step on a moving mesh (F-258, ADR 0207 M1): [`Self::max_dt`] with the signal speed of a face
@@ -965,38 +933,52 @@ impl CompressibleSolver {
                 mesh.n_faces()
             )));
         }
+        Ok(self.dt_limit(Some(wn)))
+    }
+
+    /// The limit of [`Self::max_dt`], and with the mesh speeds `wn` that of [`Self::max_dt_moving`].
+    fn dt_limit(&self, wn: Option<&[f64]>) -> f64 {
+        let mesh = &self.geom.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
         let sf = mesh.face_area_vectors();
         let prim = self.primitives();
-        let mut sum = vec![0.0; mesh.n_cells()];
-        for f in 0..mesh.n_faces() {
+        // the signals of the cells of a face
+        let signals = |f: usize| {
             if self.geom.empty[f] {
-                continue;
+                return None;
             }
             let a = vec3::norm(sf[f]);
             let n = vec3::scale(sf[f], 1.0 / a);
-            let lam = |p: &Prim| ((vec3::dot(p.u, n) - wn[f]).abs() + p.sound_speed(self.gas)) * a;
-            sum[own[f]] += lam(&prim[own[f]]);
-            if f < self.geom.n_internal {
-                sum[nei[f]] += lam(&prim[nei[f]]);
-            }
-        }
+            let w = wn.map_or(0.0, |w| w[f]);
+            let lam = |p: &Prim| ((vec3::dot(p.u, n) - w).abs() + p.sound_speed(self.gas)) * a;
+            let there = if f < self.geom.n_internal {
+                lam(&prim[nei[f]])
+            } else {
+                0.0
+            };
+            Some([lam(&prim[own[f]]), there])
+        };
+        let sum = face_sums(mesh, 0.0, signals, |sum, l, owner| {
+            *sum += if owner { l[0] } else { l[1] };
+        });
         let vol = mesh.cell_volumes();
         let dt = (0..mesh.n_cells())
             .map(|c| 2.0 * vol[c] / sum[c])
             .fold(f64::INFINITY, f64::min)
             * self.settings.cfl;
+        // F-330 (ADR 1429 D7): so does the rate of a sponge
         let dt = if self.sponge.is_some() {
             dt.min(self.sponge_dt_limit())
         } else {
             dt
         };
-        // F-1354 (ADR 1432 DR4): the wall's limit has no mesh velocity in it
-        Ok(if self.msd.is_some() {
+        // F-332 (ADR 0243 D5): a mass-spring-damper wall limits the step as well; F-1354 (ADR 1432 DR4): its limit has no
+        // mesh velocity in it
+        if self.msd.is_some() {
             dt.min(self.msd_dt_limit())
         } else {
             dt
-        })
+        }
     }
 
     /// The normal mesh speed of every face in the last [`Self::step_ale`] (`W_f / (dt |S_f|)`), while no [`Self::step`] and
@@ -1033,42 +1015,45 @@ impl CompressibleSolver {
     }
 
     /// Weighted least-squares gradients of the five primitive variables.
-    fn gradients(&self, prim: &[Prim], bface: &[Prim], var: &dyn Fn(&Prim, usize) -> f64) -> Vec<[Vec3; 5]> {
+    fn gradients(&self, prim: &[Prim], bface: &[Prim], var: &(dyn Fn(&Prim, usize) -> f64 + Sync)) -> Vec<[Vec3; 5]> {
         let mesh = &self.geom.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
-        let mut rhs = vec![[[0.0; 3]; 5]; mesh.n_cells()];
-        let mut add = |c: usize, dr: Vec3, dphi: [f64; 5]| {
-            let w = 1.0 / vec3::dot(dr, dr);
-            for k in 0..5 {
-                for i in 0..3 {
-                    rhs[c][k][i] += w * dr[i] * dphi[k];
-                }
+        let n_int = self.geom.n_internal;
+        // the vector from the owner to the other point of a face, and the differences along it
+        let differences = |f: usize| {
+            let (o, d) = (&prim[own[f]], self.geom.delta[f]);
+            if f < n_int {
+                let nb = &prim[nei[f]];
+                Some((d, std::array::from_fn::<f64, 5, _>(|k| var(nb, k) - var(o, k))))
+            } else if !self.geom.empty[f] {
+                let b = &bface[f - n_int];
+                Some((d, std::array::from_fn(|k| var(b, k) - var(o, k))))
+            } else {
+                None
             }
         };
-        for f in 0..self.geom.n_internal {
-            let (o, nb) = (own[f], nei[f]);
-            let d = self.geom.delta[f];
-            let dphi: [f64; 5] = std::array::from_fn(|k| var(&prim[nb], k) - var(&prim[o], k));
-            add(o, d, dphi);
-            add(nb, vec3::scale(d, -1.0), dphi.map(|x| -x));
-        }
-        for f in self.geom.n_internal..mesh.n_faces() {
-            if !self.geom.empty[f] {
-                let o = own[f];
-                let b = &bface[f - self.geom.n_internal];
-                add(
-                    o,
-                    self.geom.delta[f],
-                    std::array::from_fn(|k| var(b, k) - var(&prim[o], k)),
-                );
-            }
-        }
-        rhs.iter()
-            .zip(&self.ls_inv)
-            .map(|(r, inv)| {
-                std::array::from_fn(|k| [0, 1, 2].map(|i| (0..3).map(|j| inv[i][j] * r[k][j]).sum::<f64>()))
-            })
-            .collect()
+        let rhs = face_sums(
+            mesh,
+            [[0.0; 3]; 5],
+            differences,
+            |rhs: &mut [Vec3; 5], (d, dphi), owner| {
+                let (dr, dphi) = if owner {
+                    (*d, *dphi)
+                } else {
+                    (vec3::scale(*d, -1.0), dphi.map(|x| -x))
+                };
+                let w = 1.0 / vec3::dot(dr, dr);
+                for k in 0..5 {
+                    for i in 0..3 {
+                        rhs[k][i] += w * dr[i] * dphi[k];
+                    }
+                }
+            },
+        );
+        map_indexed(rhs.len(), |c| {
+            let (r, inv) = (&rhs[c], &self.ls_inv[c]);
+            std::array::from_fn(|k| [0, 1, 2].map(|i| (0..3).map(|j| inv[i][j] * r[k][j]).sum::<f64>()))
+        })
     }
 
     /// Residual `-(1/V) sum_f F_f S_f` for the state `u`.
@@ -1081,11 +1066,11 @@ impl CompressibleSolver {
         let zones = self.zones.as_ref().map(|(z, _)| z);
         let mut res = self.flux_sum(u, zones.map(|z| z.normal.as_slice()), wall)?;
         let vol = self.geom.mesh.cell_volumes();
-        for (r, v) in res.iter_mut().zip(vol) {
+        each_entry(&mut res, |c, r| {
             for x in r.iter_mut() {
-                *x /= v;
+                *x /= vol[c];
             }
-        }
+        });
         // F-1413 (ADR 1531 DR1): the momentum source -Omega x (rho u) of a rotating zone
         for &(c, spin) in zones.map_or(&[][..], |z| &z.spin) {
             let turn = vec3::cross(spin, [u[c][1], u[c][2], u[c][3]]);
@@ -1114,14 +1099,11 @@ impl CompressibleSolver {
     /// face, F-332 only) is the face state of a mass-spring-damper wall, which replaces the patch's condition.
     fn flux_sum(&self, u: &[Cons], wn: Option<&[f64]>, wall: Option<&[Option<Prim>]>) -> Result<Vec<Cons>> {
         let mesh = &self.geom.mesh;
-        let n_cells = mesh.n_cells();
         let (own, nei) = (mesh.owner(), mesh.neighbour());
         let sf = mesh.face_area_vectors();
-        let cf = mesh.face_centres();
-        let cc = mesh.cell_centres();
         let n_int = self.geom.n_internal;
         let gas = self.gas;
-        let prim: Vec<Prim> = u.iter().map(|c| to_prim(gas, c)).collect();
+        let prim: Vec<Prim> = map_indexed(u.len(), |c| to_prim(gas, &u[c]));
         if prim.iter().any(|p| !(p.rho > 0.0 && p.p > 0.0)) {
             return Err(Error::Numerical(
                 "non-positive density or pressure in compressible solver".into(),
@@ -1202,10 +1184,10 @@ impl CompressibleSolver {
         }
         // reconstruction gradients of the 5 primitive variables
         let grads: Option<Vec<[Vec3; 5]>> = self.settings.limiter.map(|_| self.gradients(&prim, &bface, &var));
-        let mut res = vec![[0.0; 5]; n_cells];
-        for f in 0..mesh.n_faces() {
+        // the area of a face and the flux through it
+        let through = |f: usize| {
             if self.geom.empty[f] || self.on_seam(f) {
-                continue;
+                return None;
             }
             let a = vec3::norm(sf[f]);
             let n = vec3::scale(sf[f], 1.0 / a);
@@ -1216,7 +1198,6 @@ impl CompressibleSolver {
                 let (mut pl, mut pr) = (prim[o], prim[nb]);
                 if let (Some(lim), Some(gr)) = (self.settings.limiter, grads.as_ref()) {
                     let d = self.geom.delta[f];
-                    let _ = (cf, cc);
                     (pl, pr) = reconstruct(
                         lim,
                         [&prim[o], &prim[nb]],
@@ -1244,13 +1225,17 @@ impl CompressibleSolver {
             } else {
                 self.face_flux(&prim[o], &ghost[f - n_int], n, vn)
             };
+            Some((a, flux))
+        };
+        let mut res = face_sums(mesh, [0.0; 5], through, |res: &mut Cons, (a, flux), owner| {
             for k in 0..5 {
-                res[o][k] -= flux[k] * a;
-                if f < n_int {
-                    res[nei[f]][k] += flux[k] * a;
+                if owner {
+                    res[k] -= flux[k] * a;
+                } else {
+                    res[k] += flux[k] * a;
                 }
             }
-        }
+        });
         // F-1424 (ADR 1540 DR1): the two faces of a pair are one inner face; its flux is computed once, at the first of them
         for s in &self.seam {
             let (o, q) = (own[s.f], own[s.g]);
@@ -1308,25 +1293,23 @@ impl CompressibleSolver {
                 "step_ale: the moved mesh must keep the topology".into(),
             ));
         }
-        let w = swept_volumes_cut(old, new_geom.mesh.points(), None, self.edge_cut);
+        let w = swept(old, &new_geom.mesh, self.edge_cut);
         let v0 = old.cell_volumes().to_vec();
         let dv = cell_swept_sum(old, &w);
         self.geom = new_geom;
         self.ls_inv = ls_inverse(&self.geom);
         let sf = self.geom.mesh.face_area_vectors();
-        let wn: Vec<f64> = (0..w.len())
-            .map(|f| w[f] / (dt * vec3::norm(sf[f]).max(1e-300)))
-            .collect();
+        let wn: Vec<f64> = map_indexed(w.len(), |f| w[f] / (dt * vec3::norm(sf[f]).max(1e-300)));
         let n = self.u.len();
-        let vu0: Vec<Cons> = (0..n).map(|i| self.u[i].map(|x| x * v0[i])).collect();
+        let vu0: Vec<Cons> = map_indexed(n, |i| self.u[i].map(|x| x * v0[i]));
         // SSP-RK stage (V U)_s = a (V U)^n + b ((V U)_prev + dt R(U_prev)); the same combination applied to dV/dt = dv/dt
         // gives the stage volume V^n + c dv
         let stage = |vu_prev: &[Cons], u_prev: &[Cons], a: f64, b: f64, c: f64| -> Result<(Vec<Cons>, Vec<Cons>)> {
             let r = self.flux_sum(u_prev, Some(&wn), None)?;
-            let vu: Vec<Cons> = (0..n)
-                .map(|i| std::array::from_fn(|k| a * vu0[i][k] + b * (vu_prev[i][k] + dt * r[i][k])))
-                .collect();
-            let u = (0..n).map(|i| vu[i].map(|x| x / (v0[i] + c * dv[i]))).collect();
+            let vu: Vec<Cons> = map_indexed(n, |i| {
+                std::array::from_fn(|k| a * vu0[i][k] + b * (vu_prev[i][k] + dt * r[i][k]))
+            });
+            let u = map_indexed(n, |i| vu[i].map(|x| x / (v0[i] + c * dv[i])));
             Ok((vu, u))
         };
         let u0 = self.u.clone();
@@ -1373,7 +1356,7 @@ impl CompressibleSolver {
                 "step_ale: the moved mesh must keep the topology".into(),
             ));
         }
-        let w = swept_volumes_cut(old, new_geom.mesh.points(), None, self.edge_cut);
+        let w = swept(old, &new_geom.mesh, self.edge_cut);
         let v0 = old.cell_volumes().to_vec();
         let dv = cell_swept_sum(old, &w);
         // F-407 (ADR 0344 DR4): the velocity of each cell centre over the step, for the memories of the lab frame
@@ -1412,9 +1395,7 @@ impl CompressibleSolver {
         self.geom = new_geom;
         self.ls_inv = ls_inverse(&self.geom);
         let sf = self.geom.mesh.face_area_vectors();
-        let wn: Vec<f64> = (0..w.len())
-            .map(|f| w[f] / (dt * vec3::norm(sf[f]).max(1e-300)))
-            .collect();
+        let wn: Vec<f64> = map_indexed(w.len(), |f| w[f] / (dt * vec3::norm(sf[f]).max(1e-300)));
         let n = self.u.len();
         let shifted = match sp.form {
             SpongeForm::MatchedShifted(o) => Some(o),
@@ -1424,7 +1405,7 @@ impl CompressibleSolver {
         let active: Vec<bool> = (0..n)
             .map(|c| sp.rate[c] > 0.0 || (shifted.is_some() && rate2[c] > 0.0))
             .collect();
-        let vu0: Vec<Cons> = (0..n).map(|i| self.u[i].map(|x| x * v0[i])).collect();
+        let vu0: Vec<Cons> = map_indexed(n, |i| self.u[i].map(|x| x * v0[i]));
         let m0 = SpongeMemories {
             q: if self.sponge.is_some() {
                 self.sponge_q.clone()
@@ -1478,10 +1459,10 @@ impl CompressibleSolver {
                     }
                 }
             }
-            let vu: Vec<Cons> = (0..n)
-                .map(|i| std::array::from_fn(|k| a * vu0[i][k] + b * (vu_prev[i][k] + dt * r[i][k])))
-                .collect();
-            let u = (0..n).map(|i| vu[i].map(|x| x / (v0[i] + c * dv[i]))).collect();
+            let vu: Vec<Cons> = map_indexed(n, |i| {
+                std::array::from_fn(|k| a * vu0[i][k] + b * (vu_prev[i][k] + dt * r[i][k]))
+            });
+            let u = map_indexed(n, |i| vu[i].map(|x| x / (v0[i] + c * dv[i])));
             let adv = |x0: &[f64], xp: &[f64], xd: &[f64]| -> Vec<f64> {
                 (0..x0.len()).map(|i| a * x0[i] + b * (xp[i] + dt * xd[i])).collect()
             };
@@ -1575,9 +1556,7 @@ impl CompressibleSolver {
         }
         let n = self.u.len();
         let axpy = |a: f64, x: &[Cons], b: f64, y: &[Cons], c: f64, r: &[Cons]| -> Vec<Cons> {
-            (0..n)
-                .map(|i| std::array::from_fn(|k| a * x[i][k] + b * y[i][k] + c * r[i][k]))
-                .collect()
+            map_indexed(n, |i| std::array::from_fn(|k| a * x[i][k] + b * y[i][k] + c * r[i][k]))
         };
         let u0 = self.u.clone();
         match self.settings.rk {
@@ -1621,9 +1600,7 @@ impl CompressibleSolver {
             Ok((r, qd))
         };
         let axpy = |a: f64, x: &[Cons], b: f64, y: &[Cons], c: f64, r: &[Cons]| -> Vec<Cons> {
-            (0..n)
-                .map(|i| std::array::from_fn(|k| a * x[i][k] + b * y[i][k] + c * r[i][k]))
-                .collect()
+            map_indexed(n, |i| std::array::from_fn(|k| a * x[i][k] + b * y[i][k] + c * r[i][k]))
         };
         let axpy_q = |a: f64, x: &[f64], b: f64, y: &[f64], c: f64, r: &[f64]| -> Vec<f64> {
             (0..n).map(|i| a * x[i] + b * y[i] + c * r[i]).collect()
@@ -1680,9 +1657,7 @@ impl CompressibleSolver {
             Ok((r, d))
         };
         let axpy = |a: f64, x: &[Cons], b: f64, y: &[Cons], c: f64, r: &[Cons]| -> Vec<Cons> {
-            (0..n)
-                .map(|i| std::array::from_fn(|k| a * x[i][k] + b * y[i][k] + c * r[i][k]))
-                .collect()
+            map_indexed(n, |i| std::array::from_fn(|k| a * x[i][k] + b * y[i][k] + c * r[i][k]))
         };
         let axpy_q = |a: f64, x: &[f64], b: f64, y: &[f64], c: f64, r: &[f64]| -> Vec<f64> {
             (0..n).map(|i| a * x[i] + b * y[i] + c * r[i]).collect()
@@ -1754,9 +1729,7 @@ impl CompressibleSolver {
             Ok((self.residual_walled(u, Some(&faces))?, xd, vd))
         };
         let axpy = |a: f64, x: &[Cons], b: f64, y: &[Cons], c: f64, r: &[Cons]| -> Vec<Cons> {
-            (0..n)
-                .map(|i| std::array::from_fn(|k| a * x[i][k] + b * y[i][k] + c * r[i][k]))
-                .collect()
+            map_indexed(n, |i| std::array::from_fn(|k| a * x[i][k] + b * y[i][k] + c * r[i][k]))
         };
         let axpy_w = |a: f64, x: &[f64], b: f64, y: &[f64], c: f64, r: &[f64]| -> Vec<f64> {
             (0..nb).map(|i| a * x[i] + b * y[i] + c * r[i]).collect()
@@ -1950,6 +1923,45 @@ impl CompressibleSolver {
     }
 }
 
+/// Per cell the sum of `add(sum, value(f), whether the cell owns f)` over its faces `f` in ascending order, from `zero`; a face
+/// without a value is passed over. On one thread, and for a short loop, by a loop over the faces; else the values on the
+/// threads of the pool and then cell by cell, which adds the same terms in the same order (F-1594, ADR 1679 D3).
+fn face_sums<T: Copy + Send + Sync, V: Send + Sync>(
+    mesh: &Mesh,
+    zero: T,
+    value: impl Fn(usize) -> Option<V> + Sync + Send,
+    add: impl Fn(&mut T, &V, bool) + Sync + Send,
+) -> Vec<T> {
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    if run_serial(mesh.n_cells()) {
+        let mut sums = vec![zero; mesh.n_cells()];
+        for f in 0..mesh.n_faces() {
+            if let Some(v) = value(f) {
+                add(&mut sums[own[f]], &v, true);
+                if f < nei.len() {
+                    add(&mut sums[nei[f]], &v, false);
+                }
+            }
+        }
+        return sums;
+    }
+    let values = map_indexed(mesh.n_faces(), value);
+    map_indexed(mesh.n_cells(), |c| {
+        let mut sum = zero;
+        for f in faces_ascending(mesh, c) {
+            if let Some(v) = &values[f] {
+                add(&mut sum, v, own[f] == c);
+            }
+        }
+        sum
+    })
+}
+
+/// The volume swept by every face from the mesh `old` to `new`, as `swept_volumes_cut` gives it.
+fn swept(old: &Mesh, new: &Mesh, cut: EdgeCut) -> Vec<f64> {
+    map_indexed(old.n_faces(), |f| swept_volume(old, new.points(), None, cut, f))
+}
+
 /// Variable `k` of a state: density, the velocity components, pressure.
 fn var(p: &Prim, k: usize) -> f64 {
     match k {
@@ -2062,58 +2074,46 @@ pub fn characteristic_face_state(gas: Gas, bc: &CompBc, interior: &Prim, n: Vec3
 /// Inverse of the (masked) inverse-distance weighted least-squares matrix of each cell.
 pub(crate) fn ls_inverse(geom: &FvGeometry) -> Vec<[[f64; 3]; 3]> {
     let mesh = &geom.mesh;
-    let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let mut mat = vec![[[0.0; 3]; 3]; mesh.n_cells()];
-    let mut add = |c: usize, dr: Vec3| {
-        let w = 1.0 / vec3::dot(dr, dr);
+    let delta = |f: usize| (!geom.empty[f]).then(|| geom.delta[f]);
+    let mat = face_sums(mesh, [[0.0; 3]; 3], delta, |mat: &mut [[f64; 3]; 3], dr, _| {
+        let w = 1.0 / vec3::dot(*dr, *dr);
         for i in 0..3 {
             for j in 0..3 {
-                mat[c][i][j] += w * dr[i] * dr[j];
+                mat[i][j] += w * dr[i] * dr[j];
             }
         }
-    };
-    for f in 0..geom.n_internal {
-        add(own[f], geom.delta[f]);
-        add(nei[f], geom.delta[f]);
-    }
-    for f in geom.n_internal..mesh.n_faces() {
-        if !geom.empty[f] {
-            add(own[f], geom.delta[f]);
+    });
+    map_indexed(mat.len(), |c| {
+        let mut m = mat[c];
+        for d in 0..3 {
+            if !geom.active[d] {
+                for k in 0..3 {
+                    m[d][k] = 0.0;
+                    m[k][d] = 0.0;
+                }
+                m[d][d] = 1.0;
+            }
         }
-    }
-    mat.into_iter()
-        .map(|mut m| {
-            for d in 0..3 {
-                if !geom.active[d] {
-                    for k in 0..3 {
-                        m[d][k] = 0.0;
-                        m[k][d] = 0.0;
-                    }
-                    m[d][d] = 1.0;
-                }
+        let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        if det.abs() < 1e-300 {
+            return [[0.0; 3]; 3];
+        }
+        let mut inv = [[0.0; 3]; 3];
+        for r in 0..3 {
+            for c in 0..3 {
+                let (r1, r2) = ((r + 1) % 3, (r + 2) % 3);
+                let (c1, c2) = ((c + 1) % 3, (c + 2) % 3);
+                inv[r][c] = (m[c1][r1] * m[c2][r2] - m[c1][r2] * m[c2][r1]) / det;
             }
-            let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-                - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-            if det.abs() < 1e-300 {
-                return [[0.0; 3]; 3];
+        }
+        for d in 0..3 {
+            if !geom.active[d] {
+                inv[d] = [0.0; 3];
             }
-            let mut inv = [[0.0; 3]; 3];
-            for r in 0..3 {
-                for c in 0..3 {
-                    let (r1, r2) = ((r + 1) % 3, (r + 2) % 3);
-                    let (c1, c2) = ((c + 1) % 3, (c + 2) % 3);
-                    inv[r][c] = (m[c1][r1] * m[c2][r2] - m[c1][r2] * m[c2][r1]) / det;
-                }
-            }
-            for d in 0..3 {
-                if !geom.active[d] {
-                    inv[d] = [0.0; 3];
-                }
-            }
-            inv
-        })
-        .collect()
+        }
+        inv
+    })
 }
 
 pub(crate) fn safe(x: f64) -> f64 {

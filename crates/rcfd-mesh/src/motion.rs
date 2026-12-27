@@ -103,16 +103,7 @@ pub fn mat_vec(m: &[[f64; 3]; 3], v: Vec3) -> Vec3 {
 /// The mesh with the same topology and zones but the given point positions. The result is validated like any
 /// mesh, so inverted cells (non-positive volume) and broken closure are reported as errors.
 pub fn moved_mesh(mesh: &Mesh, points: Vec<Vec3>) -> Result<Mesh> {
-    let mut topo = mesh.topology().clone();
-    if points.len() != topo.points.len() {
-        return Err(rcfd_core::Error::Mesh(format!(
-            "moved_mesh: {} points given for a mesh of {}",
-            points.len(),
-            topo.points.len()
-        )));
-    }
-    topo.points = points;
-    Mesh::from_topology(topo)
+    mesh.with_points(points)
 }
 
 /// Sorted unique point indices of the faces of a patch.
@@ -142,42 +133,45 @@ pub fn swept_volumes_about(mesh: &Mesh, new_points: &[Vec3], origin: Option<Vec3
 
 /// [`swept_volumes_about`] with the side quads cut as `cut` says.
 pub fn swept_volumes_cut(mesh: &Mesh, new_points: &[Vec3], origin: Option<Vec3>, cut: EdgeCut) -> Vec<f64> {
-    let old = mesh.points();
-    assert_eq!(old.len(), new_points.len(), "swept_volumes: point count mismatch");
+    assert_eq!(mesh.n_points(), new_points.len(), "swept_volumes: point count mismatch");
     (0..mesh.n_faces())
-        .map(|f| {
-            let ids = mesh.face_points(f);
-            let (fc0, s0) = polygon_geometry(old, ids);
-            let (fc1, s1) = polygon_geometry(new_points, ids);
-            let o = origin.unwrap_or(fc0);
-            let mut sum = vec3::dot(s1, vec3::sub(fc1, o)) - vec3::dot(s0, vec3::sub(fc0, o));
-            let n = ids.len();
-            for i in 0..n {
-                let (a, b) = (ids[i], ids[(i + 1) % n]);
-                let (lo, hi, sign) = if a < b { (a, b, 1.0) } else { (b, a, -1.0) };
-                let (lo0, hi0) = (vec3::sub(old[lo], o), vec3::sub(old[hi], o));
-                let (lo1, hi1) = (vec3::sub(new_points[lo], o), vec3::sub(new_points[hi], o));
-                // triangles (lo0, hi0, hi1) and (lo0, hi1, lo1)
-                let a1 = vec3::scale(vec3::cross(vec3::sub(hi0, lo0), vec3::sub(hi1, lo0)), 0.5);
-                let c1 = vec3::scale(vec3::add(vec3::add(lo0, hi0), hi1), 1.0 / 3.0);
-                let a2 = vec3::scale(vec3::cross(vec3::sub(hi1, lo0), vec3::sub(lo1, lo0)), 0.5);
-                let c2 = vec3::scale(vec3::add(vec3::add(lo0, hi1), lo1), 1.0 / 3.0);
-                let along = vec3::dot(a1, c1) + vec3::dot(a2, c2);
-                sum += match cut {
-                    EdgeCut::ByNumber => sign * along,
-                    EdgeCut::Mean => {
-                        // triangles (lo0, hi0, lo1) and (hi0, hi1, lo1)
-                        let b1 = vec3::scale(vec3::cross(vec3::sub(hi0, lo0), vec3::sub(lo1, lo0)), 0.5);
-                        let d1 = vec3::scale(vec3::add(vec3::add(lo0, hi0), lo1), 1.0 / 3.0);
-                        let b2 = vec3::scale(vec3::cross(vec3::sub(hi1, hi0), vec3::sub(lo1, hi0)), 0.5);
-                        let d2 = vec3::scale(vec3::add(vec3::add(hi0, hi1), lo1), 1.0 / 3.0);
-                        0.5 * sign * (along + (vec3::dot(b1, d1) + vec3::dot(b2, d2)))
-                    }
-                };
-            }
-            sum / 3.0
-        })
+        .map(|f| swept_volume(mesh, new_points, origin, cut, f))
         .collect()
+}
+
+/// The volume swept by the face `f` alone: the entry `f` of [`swept_volumes_cut`].
+pub fn swept_volume(mesh: &Mesh, new_points: &[Vec3], origin: Option<Vec3>, cut: EdgeCut, f: usize) -> f64 {
+    let old = mesh.points();
+    let ids = mesh.face_points(f);
+    let (fc0, s0) = polygon_geometry(old, ids);
+    let (fc1, s1) = polygon_geometry(new_points, ids);
+    let o = origin.unwrap_or(fc0);
+    let mut sum = vec3::dot(s1, vec3::sub(fc1, o)) - vec3::dot(s0, vec3::sub(fc0, o));
+    let n = ids.len();
+    for i in 0..n {
+        let (a, b) = (ids[i], ids[(i + 1) % n]);
+        let (lo, hi, sign) = if a < b { (a, b, 1.0) } else { (b, a, -1.0) };
+        let (lo0, hi0) = (vec3::sub(old[lo], o), vec3::sub(old[hi], o));
+        let (lo1, hi1) = (vec3::sub(new_points[lo], o), vec3::sub(new_points[hi], o));
+        // triangles (lo0, hi0, hi1) and (lo0, hi1, lo1)
+        let a1 = vec3::scale(vec3::cross(vec3::sub(hi0, lo0), vec3::sub(hi1, lo0)), 0.5);
+        let c1 = vec3::scale(vec3::add(vec3::add(lo0, hi0), hi1), 1.0 / 3.0);
+        let a2 = vec3::scale(vec3::cross(vec3::sub(hi1, lo0), vec3::sub(lo1, lo0)), 0.5);
+        let c2 = vec3::scale(vec3::add(vec3::add(lo0, hi1), lo1), 1.0 / 3.0);
+        let along = vec3::dot(a1, c1) + vec3::dot(a2, c2);
+        sum += match cut {
+            EdgeCut::ByNumber => sign * along,
+            EdgeCut::Mean => {
+                // triangles (lo0, hi0, lo1) and (hi0, hi1, lo1)
+                let b1 = vec3::scale(vec3::cross(vec3::sub(hi0, lo0), vec3::sub(lo1, lo0)), 0.5);
+                let d1 = vec3::scale(vec3::add(vec3::add(lo0, hi0), lo1), 1.0 / 3.0);
+                let b2 = vec3::scale(vec3::cross(vec3::sub(hi1, hi0), vec3::sub(lo1, hi0)), 0.5);
+                let d2 = vec3::scale(vec3::add(vec3::add(hi0, hi1), lo1), 1.0 / 3.0);
+                0.5 * sign * (along + (vec3::dot(b1, d1) + vec3::dot(b2, d2)))
+            }
+        };
+    }
+    sum / 3.0
 }
 
 /// [`swept_volumes_about`] with the old face centre as the origin.

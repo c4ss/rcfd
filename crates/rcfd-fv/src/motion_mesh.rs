@@ -22,7 +22,7 @@ use crate::sliding_defect::{annulus_defect, sector_defect, InterfaceDefect};
 use crate::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep,
 };
-use crate::smoothing::{smooth_displacement, smooth_displacement_rounded, PatchClass, SmoothingMethod};
+use crate::smoothing::{smooth_displacement_kept, PatchClass, SmoothingMethod, SmoothingPlan};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::motion::{mat_vec, patch_points, rotation_matrix};
@@ -30,7 +30,7 @@ use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFAC
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, Periodicity};
 use rcfd_mesh::Mesh;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 mod deforming;
 pub mod restart;
@@ -1188,6 +1188,8 @@ pub struct MovingMesh {
     pending_dpdn: Option<Vec<f64>>,
     /// The smoothing does not depend on the numbering (ADR 1353 D5).
     independent: bool,
+    /// What the smoothing keeps between calls (F-1594, ADR 1679 D2).
+    plan: Mutex<Option<SmoothingPlan>>,
 }
 
 impl MovingMesh {
@@ -1224,6 +1226,7 @@ impl MovingMesh {
             wall_dpdn: Vec::new(),
             pending_dpdn: None,
             independent: false,
+            plan: Mutex::new(None),
         }
     }
 
@@ -1246,12 +1249,18 @@ impl MovingMesh {
                     presc[q] = vec3::sub(map.map_point(p0[q]), p0[q]);
                 }
             }
-            let smooth = if self.independent {
-                smooth_displacement_rounded
-            } else {
-                smooth_displacement
-            };
-            let sm = smooth(&self.geom0, &self.classes, &presc, self.method, &self.control)?;
+            // F-1594 (ADR 1679 D2): what does not depend on the displacements is kept from the last call
+            let mut plan = self.plan.lock().unwrap_or_else(|e| e.into_inner());
+            let (geom, classes) = (&self.geom0, &self.classes);
+            let sm = smooth_displacement_kept(
+                geom,
+                classes,
+                &presc,
+                self.method,
+                &self.control,
+                self.independent,
+                &mut plan,
+            )?;
             p0.iter()
                 .zip(&sm.displacement)
                 .map(|(p, dd)| vec3::add(*p, *dd))

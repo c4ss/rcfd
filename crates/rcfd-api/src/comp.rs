@@ -11,11 +11,14 @@ use crate::sim::{conv_scheme, get_b, get_f, get_i, get_s, get_v};
 use rcfd_core::expr::Compiled;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Gas, Prim, RiemannSolver, RkScheme};
+use rcfd_fv::compressible::{
+    to_prim, CompBc, CompSettings, CompressibleSolver, Cons, Gas, Prim, RiemannSolver, RkScheme,
+};
 use rcfd_fv::compressible_bc::{MsdWall, MsdWallFrame, TotalInlet};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::field::rotate;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
+use rcfd_linalg::vecops::{each_entry, map_indexed};
 use rcfd_mesh::PatchKind;
 use std::sync::Arc;
 
@@ -518,6 +521,23 @@ pub(crate) fn get_v_ok(case: &Case, path: &str) -> bool {
         .unwrap_or(true)
 }
 
+/// The largest relative changes of density and pressure from `before` to `after`; `None` where a density or a pressure is not
+/// finite and positive.
+fn largest_changes(gas: Gas, after: &[Cons], before: &[Cons]) -> Option<(f64, f64)> {
+    let changes = map_indexed(after.len(), |c| {
+        let (a, b) = (&after[c], &before[c]);
+        let (pa, pb) = (to_prim(gas, a), to_prim(gas, b));
+        (pa.rho.is_finite() && pa.p.is_finite() && pa.rho > 0.0 && pa.p > 0.0)
+            .then(|| ((a[0] - b[0]).abs() / b[0], (pa.p - pb.p).abs() / pb.p))
+    });
+    changes
+        .into_iter()
+        .try_fold((0.0, 0.0), |(rho, p): (f64, f64), change| {
+            let (r, q) = change?;
+            Some((rho.max(r), p.max(q)))
+        })
+}
+
 /// Outcome of one compressible step.
 pub(crate) struct Advance {
     /// Largest relative density change in the step.
@@ -641,24 +661,22 @@ impl CompState {
     /// Update the shadow fields and the face mass flux from the conserved state.
     pub fn refresh(&mut self) {
         let prim = self.solver.primitives();
-        for (i, p) in prim.iter().enumerate() {
-            self.u.values[i] = p.u;
-            self.p.values[i] = p.p;
-        }
+        each_entry(&mut self.u.values, |i, u| *u = prim[i].u);
+        each_entry(&mut self.p.values, |i, p| *p = prim[i].p);
         let g = &self.solver.geom;
         let mesh = &g.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
         let sf = mesh.face_area_vectors();
-        for f in 0..mesh.n_faces() {
+        each_entry(&mut self.phi, |f, phi| {
             let mf = |p: &Prim| p.rho * vec3::dot(p.u, sf[f]);
-            self.phi[f] = if g.empty[f] {
+            *phi = if g.empty[f] {
                 0.0
             } else if f < g.n_internal {
                 0.5 * (mf(&prim[own[f]]) + mf(&prim[nei[f]]))
             } else {
                 mf(&prim[own[f]])
             };
-        }
+        });
         // F-1424 (ADR 1540 D6): a face of a periodic pair takes the mean of its two cells, as an inner face does
         for ((p, map), r) in mesh.patches().iter().zip(&g.periodic_partner).zip(&g.periodic_rot) {
             let (Some(map), Some(r)) = (map, r) else { continue };
@@ -690,19 +708,12 @@ impl CompState {
         if let Err(e) = self.solver.step(dt) {
             return fail(e.to_string(), dt);
         }
-        let mut res_rho: f64 = 0.0;
-        let mut res_p: f64 = 0.0;
-        for (a, b) in self.solver.u.iter().zip(&before) {
-            let (pa, pb) = (to_prim(gas, a), to_prim(gas, b));
-            if !(pa.rho.is_finite() && pa.p.is_finite() && pa.rho > 0.0 && pa.p > 0.0) {
-                return fail(
-                    "non-positive or non-finite density / pressure after the step".into(),
-                    dt,
-                );
-            }
-            res_rho = res_rho.max((a[0] - b[0]).abs() / b[0]);
-            res_p = res_p.max((pa.p - pb.p).abs() / pb.p);
-        }
+        let Some((res_rho, res_p)) = largest_changes(gas, &self.solver.u, &before) else {
+            return fail(
+                "non-positive or non-finite density / pressure after the step".into(),
+                dt,
+            );
+        };
         let mass = self.solver.totals()[0];
         Advance {
             res_rho,
@@ -768,19 +779,12 @@ impl CompState {
         if let Err(e) = self.solver.step_ale(geom, dt) {
             return Ok(fail(e.to_string(), dt));
         }
-        let mut res_rho: f64 = 0.0;
-        let mut res_p: f64 = 0.0;
-        for (a, b) in self.solver.u.iter().zip(&before) {
-            let (pa, pb) = (to_prim(gas, a), to_prim(gas, b));
-            if !(pa.rho.is_finite() && pa.p.is_finite() && pa.rho > 0.0 && pa.p > 0.0) {
-                return Ok(fail(
-                    "non-positive or non-finite density / pressure after the step".into(),
-                    dt,
-                ));
-            }
-            res_rho = res_rho.max((a[0] - b[0]).abs() / b[0]);
-            res_p = res_p.max((pa.p - pb.p).abs() / pb.p);
-        }
+        let Some((res_rho, res_p)) = largest_changes(gas, &self.solver.u, &before) else {
+            return Ok(fail(
+                "non-positive or non-finite density / pressure after the step".into(),
+                dt,
+            ));
+        };
         if let Some((g, u)) = dm.layer_event(&self.solver).map_err(moved)? {
             self.solver.replace_mesh(g, u).map_err(|e| moved(e.to_string()))?;
         }

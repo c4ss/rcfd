@@ -20,8 +20,10 @@ use crate::field::VectorField;
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_linalg::vecops::map_costly;
 use rcfd_linalg::SolveControl;
-use rcfd_mesh::PatchKind;
+use rcfd_mesh::{Mesh, PatchKind};
+use std::sync::Arc;
 
 /// How the displacement of a patch is determined.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,7 +66,7 @@ pub fn smooth_displacement(
     method: SmoothingMethod,
     control: &SolveControl,
 ) -> Result<SmoothingResult, String> {
-    smooth(geom, classes, prescribed, method, control, false)
+    smooth(geom, classes, prescribed, method, control, false, &mut None)
 }
 
 /// [`smooth_displacement`] whose result does not depend on where the loops of the faces start: on a slip patch the coefficient
@@ -76,65 +78,139 @@ pub fn smooth_displacement_rounded(
     method: SmoothingMethod,
     control: &SolveControl,
 ) -> Result<SmoothingResult, String> {
-    smooth(geom, classes, prescribed, method, control, true)
+    smooth(geom, classes, prescribed, method, control, true, &mut None)
 }
 
-fn smooth(
+/// [`smooth_displacement`], or with `rounded` [`smooth_displacement_rounded`], that keeps in `kept` what does not depend on
+/// the displacements, for the next call on the same mesh (F-1594, ADR 1679 D2). The result is that of those functions.
+pub fn smooth_displacement_kept(
     geom: &FvGeometry,
     classes: &[PatchClass],
     prescribed: &[Vec3],
     method: SmoothingMethod,
     control: &SolveControl,
     rounded: bool,
+    kept: &mut Option<SmoothingPlan>,
 ) -> Result<SmoothingResult, String> {
-    let mesh = &geom.mesh;
-    let patches = mesh.patches();
-    if classes.len() != patches.len() {
-        return Err("smoothing: one patch class per patch is required".into());
-    }
-    if prescribed.len() != mesh.n_points() {
-        return Err("smoothing: one prescribed displacement per mesh point is required".into());
-    }
-    if geom.periodic_rot.iter().any(|r| r.is_some()) {
-        return Err("smoothing: rotationally periodic patches are not supported".into());
-    }
-    let n = geom.n_cells();
-    let n_int = geom.n_internal;
-    let nf = mesh.n_faces();
-    // boundary conditions of the displacement field
-    let mut d = VectorField::uniform("d", geom, vec3::ZERO);
-    let mut presc_faces: Vec<usize> = Vec::new();
-    for (pi, p) in patches.iter().enumerate() {
-        if p.kind == PatchKind::Empty || p.kind == PatchKind::Cyclic {
-            continue; // empty: no flux; cyclic: periodic coupling (the default condition of the field)
-        }
-        match classes[pi] {
-            PatchClass::Prescribed => {
-                let vals: Vec<Vec3> = p
-                    .faces()
-                    .map(|f| {
-                        let ids = mesh.face_points(f);
-                        let mut s = vec3::ZERO;
-                        for &q in ids {
-                            s = vec3::add(s, prescribed[q]);
-                        }
-                        vec3::scale(s, 1.0 / ids.len() as f64)
-                    })
-                    .collect();
-                presc_faces.extend(p.faces());
-                d.set_bc(geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
-                    .map_err(|e| e.to_string())?;
+    smooth(geom, classes, prescribed, method, control, rounded, kept)
+}
+
+/// What the smoothing needs of the mesh, the patch classes and the method alone.
+#[derive(Debug, Clone)]
+pub struct SmoothingPlan {
+    /// What it was made for.
+    mesh: Arc<Mesh>,
+    classes: Vec<PatchClass>,
+    method: SmoothingMethod,
+    /// The diffusivity of every face.
+    gamma: Vec<f64>,
+    /// Per point: 0 interior or none, 1 slip, 2 fixed, 3 prescribed.
+    level: Vec<u8>,
+    slip_normals: Vec<Vec<Vec3>>,
+    /// The cells and the boundary faces (non-empty) round every point.
+    cell_samples: Vec<Vec<usize>>,
+    face_samples: Vec<Vec<usize>>,
+    /// Per point, across periodic faces: the place of the partner's cell shifted by the translation, and that cell.
+    extra: Vec<Vec<(Vec3, usize)>>,
+}
+
+impl SmoothingPlan {
+    fn new(geom: &FvGeometry, classes: &[PatchClass], method: SmoothingMethod) -> Self {
+        let mesh = &geom.mesh;
+        let (np, n_int) = (mesh.n_points(), geom.n_internal);
+        let (cc, cf) = (mesh.cell_centres(), mesh.face_centres());
+        // point classification: 0 interior/none, 1 slip, 2 fixed, 3 prescribed
+        let mut level = vec![0u8; np];
+        let mut slip_normals: Vec<Vec<Vec3>> = vec![Vec::new(); np];
+        for (pi, p) in mesh.patches().iter().enumerate() {
+            if p.kind == PatchKind::Empty || p.kind == PatchKind::Cyclic {
+                continue;
             }
-            PatchClass::Fixed => d
-                .set_bc(geom, &p.name, Box::new(FixedValue::vector(vec3::ZERO)))
-                .map_err(|e| e.to_string())?,
-            PatchClass::Slip => d.set_bc(geom, &p.name, Box::new(Symmetry)).map_err(|e| e.to_string())?,
+            let lv = match classes[pi] {
+                PatchClass::Prescribed => 3,
+                PatchClass::Fixed => 2,
+                PatchClass::Slip => 1,
+            };
+            for f in p.faces() {
+                for &q in mesh.face_points(f) {
+                    level[q] = level[q].max(lv);
+                    if lv == 1 {
+                        let nrm = geom.normal(f);
+                        if !slip_normals[q].iter().any(|m| vec3::dot(*m, nrm) > 1.0 - 1e-9) {
+                            slip_normals[q].push(nrm);
+                        }
+                    }
+                }
+            }
+        }
+        // samples around every point: cells and boundary faces (non-empty)
+        let mut cell_samples: Vec<Vec<usize>> = vec![Vec::new(); np];
+        let mut face_samples: Vec<Vec<usize>> = vec![Vec::new(); np];
+        for c in 0..mesh.n_cells() {
+            for &f in mesh.cell_faces(c) {
+                for &q in mesh.face_points(f) {
+                    if !cell_samples[q].contains(&c) {
+                        cell_samples[q].push(c);
+                    }
+                }
+            }
+        }
+        for f in n_int..mesh.n_faces() {
+            if geom.empty[f] {
+                continue;
+            }
+            for &q in mesh.face_points(f) {
+                face_samples[q].push(f);
+            }
+        }
+        // periodic faces: the cell across the seam, shifted by the periodic translation, completes the stencil
+        let mut extra: Vec<Vec<(Vec3, usize)>> = vec![Vec::new(); np];
+        for (pi, p) in mesh.patches().iter().enumerate() {
+            if p.kind != PatchKind::Cyclic {
+                continue;
+            }
+            if let Some(map) = &geom.periodic_partner[pi] {
+                for (local, f) in p.faces().enumerate() {
+                    let g = map[local];
+                    let shift = vec3::sub(cf[f], cf[g]);
+                    let c = mesh.owner()[g];
+                    for &q in mesh.face_points(f) {
+                        extra[q].push((vec3::add(cc[c], shift), c));
+                    }
+                }
+            }
+        }
+        SmoothingPlan {
+            mesh: mesh.clone(),
+            classes: classes.to_vec(),
+            method,
+            gamma: diffusivity(geom, classes, method),
+            level,
+            slip_normals,
+            cell_samples,
+            face_samples,
+            extra,
         }
     }
-    // diffusivity
-    let gamma: Vec<f64> = match method {
+
+    fn is_for(&self, geom: &FvGeometry, classes: &[PatchClass], method: SmoothingMethod) -> bool {
+        Arc::ptr_eq(&self.mesh, &geom.mesh) && self.classes == classes && self.method == method
+    }
+}
+
+/// The diffusivity of every face.
+fn diffusivity(geom: &FvGeometry, classes: &[PatchClass], method: SmoothingMethod) -> Vec<f64> {
+    let mesh = &geom.mesh;
+    let (n_int, nf) = (geom.n_internal, mesh.n_faces());
+    match method {
         SmoothingMethod::Laplacian => vec![1.0; nf],
         SmoothingMethod::InverseDistance(k) => {
+            let mut presc_faces: Vec<usize> = Vec::new();
+            for (p, class) in mesh.patches().iter().zip(classes) {
+                if p.kind != PatchKind::Empty && p.kind != PatchKind::Cyclic && *class == PatchClass::Prescribed {
+                    presc_faces.extend(p.faces());
+                }
+            }
             if presc_faces.is_empty() {
                 vec![1.0; nf]
             } else {
@@ -165,6 +241,62 @@ fn smooth(
                 })
                 .collect()
         }
+    }
+}
+
+fn smooth(
+    geom: &FvGeometry,
+    classes: &[PatchClass],
+    prescribed: &[Vec3],
+    method: SmoothingMethod,
+    control: &SolveControl,
+    rounded: bool,
+    kept: &mut Option<SmoothingPlan>,
+) -> Result<SmoothingResult, String> {
+    let mesh = &geom.mesh;
+    let patches = mesh.patches();
+    if classes.len() != patches.len() {
+        return Err("smoothing: one patch class per patch is required".into());
+    }
+    if prescribed.len() != mesh.n_points() {
+        return Err("smoothing: one prescribed displacement per mesh point is required".into());
+    }
+    if geom.periodic_rot.iter().any(|r| r.is_some()) {
+        return Err("smoothing: rotationally periodic patches are not supported".into());
+    }
+    let n = geom.n_cells();
+    let n_int = geom.n_internal;
+    // boundary conditions of the displacement field
+    let mut d = VectorField::uniform("d", geom, vec3::ZERO);
+    for (pi, p) in patches.iter().enumerate() {
+        if p.kind == PatchKind::Empty || p.kind == PatchKind::Cyclic {
+            continue; // empty: no flux; cyclic: periodic coupling (the default condition of the field)
+        }
+        match classes[pi] {
+            PatchClass::Prescribed => {
+                let vals: Vec<Vec3> = p
+                    .faces()
+                    .map(|f| {
+                        let ids = mesh.face_points(f);
+                        let mut s = vec3::ZERO;
+                        for &q in ids {
+                            s = vec3::add(s, prescribed[q]);
+                        }
+                        vec3::scale(s, 1.0 / ids.len() as f64)
+                    })
+                    .collect();
+                d.set_bc(geom, &p.name, Box::new(FixedValue(Profile::PerFace(vals))))
+                    .map_err(|e| e.to_string())?;
+            }
+            PatchClass::Fixed => d
+                .set_bc(geom, &p.name, Box::new(FixedValue::vector(vec3::ZERO)))
+                .map_err(|e| e.to_string())?,
+            PatchClass::Slip => d.set_bc(geom, &p.name, Box::new(Symmetry)).map_err(|e| e.to_string())?,
+        }
+    }
+    let plan = match kept.take() {
+        Some(plan) if plan.is_for(geom, classes, method) => kept.insert(plan),
+        _ => kept.insert(SmoothingPlan::new(geom, classes, method)),
     };
     // solve each active component (non-orthogonal passes re-using the least-squares gradient)
     let mut iterations = 0;
@@ -179,7 +311,7 @@ fn smooth(
         let mut x: Vec<f64> = vec![0.0; n];
         let mut grad: Option<Vec<Vec3>> = None;
         for _pass in 0..6 {
-            let m = laplacian(geom, &gamma, &bc, grad.as_deref());
+            let m = laplacian(geom, &plan.gamma, &bc, grad.as_deref());
             let before = x.clone();
             let stats = m.solve(&mut x, control);
             iterations += stats.iterations;
@@ -199,7 +331,7 @@ fn smooth(
             d.values[c][k] = x[c];
         }
     }
-    let displacement = reconstruct_points(geom, &d, classes, prescribed)?;
+    let displacement = reconstruct_points(geom, &d, prescribed, plan);
     Ok(SmoothingResult {
         displacement,
         iterations,
@@ -237,88 +369,19 @@ fn solve_small(a: &mut [[f64; 4]; 4], b: &mut [[f64; 3]; 4], n: usize) -> Option
     Some(())
 }
 
-fn reconstruct_points(
-    geom: &FvGeometry,
-    d: &VectorField,
-    classes: &[PatchClass],
-    prescribed: &[Vec3],
-) -> Result<Vec<Vec3>, String> {
+fn reconstruct_points(geom: &FvGeometry, d: &VectorField, prescribed: &[Vec3], plan: &SmoothingPlan) -> Vec<Vec3> {
     let mesh = &geom.mesh;
-    let np = mesh.n_points();
     let n_int = geom.n_internal;
     let (cc, cf, pts) = (mesh.cell_centres(), mesh.face_centres(), mesh.points());
-    // point classification: 0 interior/none, 1 slip, 2 fixed, 3 prescribed
-    let mut level = vec![0u8; np];
-    let mut slip_normals: Vec<Vec<Vec3>> = vec![Vec::new(); np];
-    for (pi, p) in mesh.patches().iter().enumerate() {
-        if p.kind == PatchKind::Empty || p.kind == PatchKind::Cyclic {
-            continue;
-        }
-        let lv = match classes[pi] {
-            PatchClass::Prescribed => 3,
-            PatchClass::Fixed => 2,
-            PatchClass::Slip => 1,
-        };
-        for f in p.faces() {
-            for &q in mesh.face_points(f) {
-                level[q] = level[q].max(lv);
-                if lv == 1 {
-                    let nrm = geom.normal(f);
-                    if !slip_normals[q].iter().any(|m| vec3::dot(*m, nrm) > 1.0 - 1e-9) {
-                        slip_normals[q].push(nrm);
-                    }
-                }
-            }
-        }
-    }
-    // samples around every point: cells and boundary faces (non-empty)
-    let mut cell_samples: Vec<Vec<usize>> = vec![Vec::new(); np];
-    let mut face_samples: Vec<Vec<usize>> = vec![Vec::new(); np];
-    for c in 0..mesh.n_cells() {
-        for &f in mesh.cell_faces(c) {
-            for &q in mesh.face_points(f) {
-                if !cell_samples[q].contains(&c) {
-                    cell_samples[q].push(c);
-                }
-            }
-        }
-    }
     let bv = d.boundary_values(geom);
-    for f in n_int..mesh.n_faces() {
-        if geom.empty[f] {
-            continue;
-        }
-        for &q in mesh.face_points(f) {
-            face_samples[q].push(f);
-        }
-    }
-    // periodic faces: the cell across the seam, shifted by the periodic translation, completes the stencil
-    let mut extra: Vec<Vec<(Vec3, Vec3)>> = vec![Vec::new(); np];
-    for (pi, p) in mesh.patches().iter().enumerate() {
-        if p.kind != PatchKind::Cyclic {
-            continue;
-        }
-        if let Some(map) = &geom.periodic_partner[pi] {
-            for (local, f) in p.faces().enumerate() {
-                let g = map[local];
-                let shift = vec3::sub(cf[f], cf[g]);
-                let c = mesh.owner()[g];
-                for &q in mesh.face_points(f) {
-                    extra[q].push((vec3::add(cc[c], shift), d.values[c]));
-                }
-            }
-        }
-    }
     let active: Vec<usize> = (0..3).filter(|&k| geom.active[k]).collect();
     let na = active.len();
-    let mut out = vec![vec3::ZERO; np];
-    for q in 0..np {
-        if level[q] == 3 {
-            out[q] = prescribed[q];
-            continue;
+    map_costly(mesh.n_points(), |q| {
+        if plan.level[q] == 3 {
+            return prescribed[q];
         }
-        if level[q] == 2 {
-            continue;
+        if plan.level[q] == 2 {
+            return vec3::ZERO;
         }
         // weighted linear fit  d(x) = a + G (x - x_q)
         let mut m = [[0.0; 4]; 4];
@@ -340,21 +403,21 @@ fn reconstruct_points(
                 }
             }
         };
-        for &c in &cell_samples[q] {
+        for &c in &plan.cell_samples[q] {
             add(cc[c], d.values[c]);
         }
-        for &f in &face_samples[q] {
+        for &f in &plan.face_samples[q] {
             add(cf[f], bv[f - n_int]);
         }
-        for &(x, v) in &extra[q] {
-            add(x, v);
+        for &(x, c) in &plan.extra[q] {
+            add(x, d.values[c]);
         }
         let mut val = match solve_small(&mut m, &mut rhs, na + 1) {
             Some(()) => rhs[0],
             None => {
                 // degenerate stencil: inverse-distance weighted mean of the samples
                 let (mut s, mut ws) = (vec3::ZERO, 0.0);
-                for &c in &cell_samples[q] {
+                for &c in &plan.cell_samples[q] {
                     let w = 1.0 / vec3::norm(vec3::sub(cc[c], pts[q])).max(1e-300);
                     s = vec3::add(s, vec3::scale(d.values[c], w));
                     ws += w;
@@ -367,15 +430,14 @@ fn reconstruct_points(
                 val[k] = 0.0;
             }
         }
-        if level[q] == 1 {
-            for nrm in &slip_normals[q] {
+        if plan.level[q] == 1 {
+            for nrm in &plan.slip_normals[q] {
                 let s = vec3::dot(val, *nrm);
                 val = vec3::sub(val, vec3::scale(*nrm, s));
             }
         }
-        out[q] = val;
-    }
-    Ok(out)
+        val
+    })
 }
 
 #[cfg(test)]
