@@ -79,3 +79,22 @@ No measured engine: all rows are verification, none is validation. Dissociation;
 ## Open questions for the maintainer
 
 1. May the line `"rcfd-engine" => 4` be added to `workspace_graph.rs`? (a) yes; (b) no crate of its own, the engine becomes a module of `rcfd-reactor`, which then could not use the pipes of `rcfd-fv`. Recommended: (a). Without (a) the pull request cannot pass.
+
+## Addendum 1 (2026-12-27): as built, before its first run
+
+No check has run. `cargo clippy` with warnings as errors and `cargo fmt` pass for the crate. The checks run for the first time in the pull request, and their numbers go in the next addendum.
+
+- **Built as designed,** D1 to D7, in the modules `geometry`, `gas`, `burn`, `wall` and `cycle`. An empty zone has no temperature in the result.
+- **Added to the table:** a test without a row, `the_gas_has_no_step_and_mixes_by_mass`, for the parts of D3 that the cycles do not reach.
+- **The unit of the NASA constant** (D6) is my reading, not a statement of the report. B4 checks the conversion, not the reading.
+- **The one line in `workspace_graph.rs`** was approved by the maintainer on 2026-12-27 ("yes to all three, make those changes") and is on this branch as the patch given to the lead, in a commit of its own. This answers question 1 with (a).
+
+### For the lead: roadmap entries
+
+Status until the checks have run: partial.
+
+> ADR 1630, 2026-12-27, partial: one closed engine cylinder as a library (rcfd_engine): slider-crank volume, an unburnt and a burnt gas zone with one pressure, Wiebe burning or the whole charge at once, wall heat by Eichelberg's form from NASA RP-1094. The limits are registered; the checks have not run yet.
+
+Gap:
+
+> The registered checks have not run yet. All of them are verification: nothing is compared with a measured engine. Dissociation of the burnt gas is left out.

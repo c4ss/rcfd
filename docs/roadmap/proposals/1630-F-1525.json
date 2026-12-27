@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1630",
+  "item": "F-1525",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1630, 2026-12-27, partial: one closed engine cylinder as a library (rcfd_engine): slider-crank volume, an unburnt and a burnt gas zone with one pressure, Wiebe burning or the whole charge at once, wall heat by Eichelberg's form from NASA RP-1094. The limits are registered; the checks have not run yet.",
+  "gap": "The registered checks have not run yet. All of them are verification: nothing is compared with a measured engine. Dissociation of the burnt gas is left out."
+}
