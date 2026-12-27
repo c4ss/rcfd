@@ -385,6 +385,19 @@ impl Workspace {
             }
             Ok(set)
         };
+        // F-1509 (ADR 1673 amendment 4): an entry of `set` names no later mesh outside the project; the case's own files are
+        // confined by its check
+        let confined =
+            |case: &dyn Fn() -> Result<Case, RpcError>, set: &[String], name: &str| -> Result<(), RpcError> {
+                if !set.iter().any(|e| e.trim_start().starts_with("dynamic_mesh")) {
+                    return Ok(());
+                }
+                let mut c = case()?;
+                for e in set {
+                    rcfd_api::chain::apply_set(&mut c, e).map_err(|x| err(VALIDATION, format!("set: {x}")))?;
+                }
+                self.confine_later_meshes(name, &c)
+            };
         // ADR 0737 P2: the run-time plan (the engine's rule of ADR 0153 and 0158) and the dry run; without either, as before
         let run_time = match args.get("run_time") {
             None | Some(Value::Null) => None,
@@ -422,6 +435,7 @@ impl Workspace {
                 // made and checked, the entries applied and the plan made, all before anything is written
                 let nc = self.prepare_case(n)?;
                 let set = set_of()?;
+                confined(&|| Ok(nc.case.clone()), &set, &nc.rel)?;
                 let timing = timed(&nc.case, None, &set, &nc.rel)?;
                 let plan = planned
                     .then(|| Plan::with_set(nc.case.clone(), &timed_set(&timing, &set)))
@@ -454,6 +468,7 @@ impl Workspace {
                     return Err(err(NOT_FOUND, format!("{rel}: no such case file")));
                 }
                 let set = set_of()?;
+                confined(&|| self.read_case(&path), &set, &self.rel(&path))?;
                 let checked = match dry_run {
                     true => None,
                     false => Some(

@@ -49,6 +49,14 @@ impl Bc for MarshakWall {
         let den = k + self.c[i];
         FaceCoeffs::from_value(k / den, self.c[i] * self.g_b[i] / den, ctx.dn)
     }
+    fn on_faces(&self, from: &[usize]) -> Option<Box<dyn Bc>> {
+        let pick = |v: &[f64]| from.iter().map(|&i| v[i]).collect();
+        Some(Box::new(MarshakWall {
+            gamma: self.gamma,
+            c: pick(&self.c),
+            g_b: pick(&self.g_b),
+        }))
+    }
     fn clone_box(&self) -> Box<dyn Bc> {
         Box::new(self.clone())
     }

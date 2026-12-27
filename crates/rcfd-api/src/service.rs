@@ -540,7 +540,15 @@ impl Service {
         if self.cfg.root.is_none() {
             return Ok(());
         }
-        if let Some(f) = case.get("mesh.file").ok().and_then(|v| v.as_str().map(String::from)) {
+        // F-1509, ADR 1673: with the meshes that the run changes to
+        let later = crate::dynmesh::later_meshes(case);
+        let later = later
+            .iter()
+            .map(|(n, _)| format!("{}.{n}.file", crate::dynmesh::MESHES));
+        for key in std::iter::once("mesh.file".to_string()).chain(later) {
+            let Some(f) = case.get(&key).ok().and_then(|v| v.as_str().map(String::from)) else {
+                continue;
+            };
             if !f.is_empty() {
                 let full = if Path::new(&f).is_absolute() {
                     f

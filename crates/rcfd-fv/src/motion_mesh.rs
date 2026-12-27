@@ -8,7 +8,7 @@
 //! body of F-229) are the sources. [`step_explicit`] is the step of both case drivers. [`SolvedRotation`] (F-1066, ADR
 //! 1233) is a rotation of F-1062's solved DOFs as a source: the fluid torque on the join's walls and its connectors.
 
-use crate::ale::{move_mesh_cut, set_follow_conditions, set_rest_conditions};
+use crate::ale::{move_mesh_cut, set_follow_conditions, set_rest_conditions, MeshStep};
 use crate::bc::{FixedValue, Profile};
 use crate::field::VectorField;
 use crate::fsi::WallPressure;
@@ -27,7 +27,7 @@ use crate::smoothing::{
 };
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
-use rcfd_mesh::motion::{face_pyramids, mat_vec, patch_points, rotation_matrix, worst_cell};
+use rcfd_mesh::motion::{face_pyramids, mat_vec, patch_points, rotation_matrix, worst_cell, EdgeCut};
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, Periodicity};
@@ -147,6 +147,8 @@ pub struct Prescribed {
     axis: Vec3,
     angle: TimeFn<f64>,
     translation: TimeFn<Vec3>,
+    /// The angle and the translation at the time of the mesh that is mapped, when that is not the time 0 of the motion.
+    start: Option<(f64, Vec3)>,
     constant_speed: Option<f64>,
     trial_speed: f64,
     accepted_speed: Option<f64>,
@@ -160,6 +162,7 @@ impl Prescribed {
             axis,
             angle,
             translation,
+            start: None,
             constant_speed: None,
             trial_speed: 0.0,
             accepted_speed: None,
@@ -174,13 +177,24 @@ impl Prescribed {
         }
     }
 
+    /// From now on the maps are of the points as they stand at the time `t` (F-1509, ADR 1673); `None`: as the motion gives them.
+    pub fn start_at(&mut self, t: Option<f64>) {
+        self.start = t.map(|t| ((self.angle)(t), (self.translation)(t)));
+    }
+
     /// The rigid map at the time `t`.
     pub fn map_at(&self, t: f64) -> RigidMap {
+        let (mut angle, mut translation) = ((self.angle)(t), (self.translation)(t));
+        if let Some((a, d)) = self.start {
+            // M(t) M(t_k)^-1 with M x = o + R (x - o) + d (ADR 1673, amendment 3)
+            angle -= a;
+            translation = vec3::sub(translation, mat_vec(&rotation_matrix(self.axis, angle), d));
+        }
         RigidMap::AxisAngle {
             origin: self.origin,
             axis: self.axis,
-            angle: (self.angle)(t),
-            translation: (self.translation)(t),
+            angle,
+            translation,
         }
     }
 
@@ -205,6 +219,8 @@ impl MotionSource for Prescribed {
         let RigidMap::AxisAngle { angle, .. } = map else {
             unreachable!("a prescribed map is AxisAngle")
         };
+        // the turn of the motion, also where the map starts from a later mesh (F-1509, ADR 1673)
+        let angle = self.start.map_or(angle, |_| (self.angle)(t1));
         let (speed, acceleration) = match self.constant_speed {
             Some(omega) => (omega, 0.0),
             None => {
@@ -1304,9 +1320,23 @@ impl MovingMesh {
         Ok(())
     }
 
-    /// The shapes named in the last [`MovingMesh::watch_walls`].
-    pub fn named_walls(&self) -> &[(String, ShapeKind, Option<ShapeGeometry>)] {
-        &self.named
+    /// Go on from another mesh with the same patches (F-1509, ADR 1673): the wall gradients, the worst cell and the
+    /// shapes of the walls start anew (F-1593, ADR 1678 amendment 2). An error names the patch whose named shape does not fit it.
+    pub fn start_from(&mut self, geom: FvGeometry) -> Result<(), (String, String)> {
+        self.mesh0 = (*geom.mesh).clone();
+        self.geom0 = geom;
+        self.wall_dpdn = Vec::new();
+        self.pending_dpdn = None;
+        self.worst = None;
+        self.wall_distance = None;
+        self.rim_distance = None;
+        if self.first.is_some() {
+            self.watch_cells();
+        }
+        if self.shapes.is_some() {
+            self.watch_walls(self.named.clone())?;
+        }
+        Ok(())
     }
 
     /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`] and
@@ -1406,22 +1436,37 @@ impl MovingMesh {
                 .collect()
         })
     }
-}
 
-impl MeshTechnique for MovingMesh {
-    fn step_data(&mut self, s: &mut PimpleSolver, pose: &Pose, dt: f64) -> Result<StepData, String> {
-        let st = move_mesh_cut(&s.geom, self.watched_points(&pose.map)?, dt, s.settings.edge_cut)?;
-        let old = s.geom.mesh.clone();
-        let mut walls = set_follow_conditions(&mut s.u, &st, &old, &self.follow, dt)?;
+    /// Move `geom` to `points` during a step of size `dt` and set the velocity conditions of the following and resting walls
+    /// on `u`: the moved mesh and the fixed-flux gradient `-n . a` of those walls (`NaN` on other faces).
+    pub fn moved(
+        &self,
+        geom: &FvGeometry,
+        u: &mut VectorField,
+        points: Vec<Vec3>,
+        dt: f64,
+        cut: EdgeCut,
+    ) -> Result<(MeshStep, Vec<f64>), String> {
+        let st = move_mesh_cut(geom, points, dt, cut)?;
+        let old = &geom.mesh;
+        let mut walls = set_follow_conditions(u, &st, old, &self.follow, dt)?;
         if !self.rest.is_empty() {
             // ADR 0183 P-B: walls at rest (disjoint from the following patches)
-            let rest = set_rest_conditions(&mut s.u, &st, &self.rest, dt)?;
+            let rest = set_rest_conditions(u, &st, &self.rest, dt)?;
             for (w, r) in walls.iter_mut().zip(rest) {
                 if r.is_finite() {
                     *w = r;
                 }
             }
         }
+        Ok((st, walls))
+    }
+}
+
+impl MeshTechnique for MovingMesh {
+    fn step_data(&mut self, s: &mut PimpleSolver, pose: &Pose, dt: f64) -> Result<StepData, String> {
+        let points = self.watched_points(&pose.map)?;
+        let (st, walls) = self.moved(&s.geom, &mut s.u, points, dt, s.settings.edge_cut)?;
         // ADR 0269 D2: kept for the force of the next step
         self.pending_dpdn = Some(walls.clone());
         Ok(StepData::Moved {

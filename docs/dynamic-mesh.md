@@ -21,6 +21,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   (F-1473, ADR 1606; see [run-control.md](run-control.md#a-run-whose-mesh-or-frame-moves)); k-omega SST runs on the sliding
   annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and
   on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
+* Gas whose density changes with pressure and temperature (`fluid.density = "ideal_gas"` or `"real_gas"` with
+  `solver.algorithm = "pimple"`) runs on a moving mesh too (F-1504, ADR 1663; see "Variable density on a stretching mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`, and `resting_walls` for walls at rest in the turning block, F-1049, ADR 1571) on
@@ -242,7 +244,7 @@ it returns. This checks the coupling, not the moment, which on the finest of the
 ## Several walls, each with its own motion (F-1554, ADR 1662)
 
 `[dynamic_mesh.wall_motions.<name>]` gives some patches a prescribed motion of their own. The smoothing stretches the one mesh between
-all of them, with PISO/PIMPLE and with the compressible solver, on any mesh, tetrahedra from a file included:
+all of them, with PISO/PIMPLE, with the variable-density solver and with the compressible solver, on any mesh, tetrahedra from a file included:
 
 ```toml
 [dynamic_mesh]
@@ -295,8 +297,43 @@ of what its flat faces are off a smooth shape anyway.
 The rim of a moving patch goes where its motion takes it, also off the wall beside it, as with a lid that moves along the axis of a cone.
 The same warning then names that patch (`moved_by`); the table does not change it.
 
+After a change of mesh (below) shapes, distances and limit are those of the new file.
+
 Not covered: a CAD surface cannot be named.
 `[mesh.sliding]` does not use the table.
+
+## Other meshes on the way (F-1509, ADR 1673)
+
+When the walls move far, one stretched mesh gets too thin somewhere. `[dynamic_mesh.meshes.<name>]` gives the run further mesh files:
+
+```toml
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+moving_patches = ["piston"]
+displacement_expression_x = "0.1 [m/s] * t"
+wall_difference = 1e-4
+
+[dynamic_mesh.meshes.half_way]
+file = "half_way.msh"
+time = 0.2
+```
+
+A file holds the mesh as it is at its time: every wall must stand where its motion has brought it by then. From there on it is
+stretched as the first mesh was. It needs the patches of the first mesh in the same order; cells and points may differ. The step before
+ends on the time of the change. Mass, momentum and energy go over by the common volumes of the cells and are kept to rounding; the
+pressure of the incompressible solver goes over as a mean.
+
+Every change is tried before the first step, on the mesh that the motion will leave, so a file that does not fit ends the case at the
+start with its name. Round walls with other points enclose slightly another volume. `wall_difference` is the part of the whole volume
+that may differ there, up to 4e-3, which is 41 faces around. In a closed space density and pressure then step by that much. The run records
+this as `mesh_volume_step` and `mesh_pressure_step`, and `worst_cell_ratio` at every step, which shows when the next mesh is due.
+
+In a project every file must lie inside it. `run.json` holds the hash of each file under `settings.later_meshes`. When a file changes,
+a design study runs the case again and does not take over an older result.
+
+Not covered: turbulence, a real gas, the explicit compressible solver, `bdf2`, a body or solved motion, `[mesh.sliding]`, periodic patches, the
+adaptive time step, velocity expressions and user functions, a gap that closes.
 
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 
@@ -745,6 +782,20 @@ the wall-cell value (low by `1/(2N)` on a column of `N` cells accelerated by its
 `[dynamic_mesh.force_reports] wall_pressure = "boundary_value"`, the default before ADR 0346; layered and compressible
 runs keep it. The body force of a six-DOF body takes the same corrected wall pressure by default
 (`[dynamic_mesh.six_dof.coupling] wall_pressure`, ADR 0269, 0346); `"extrapolated"` is the old one.
+
+## Variable density on a stretching mesh (F-1504, ADR 1663)
+
+The pressure-based solver of `fluid.density = "ideal_gas"` or `"real_gas"` takes `[dynamic_mesh]` with
+`deformation = "smoothing"` and a prescribed motion, on a mesh from any source. Name every patch that moves in
+`moving_patches`; walls that keep their place go into `fixed_patches`. All other patches slide in their plane, which suits
+a `velocity = "symmetry"` side beside a moving end.
+
+- The flow is laminar and the time scheme is `euler`. Gravity, a body or motion driven by the flow, rigid, layered and
+  remeshed meshes, `[dynamic_mesh.force_reports]`, turbulence, species, particles, statistics, sources and restart are refused.
+- In a closed volume the pressure level follows from the mass, which a moving wall does not change. The gas gets the work of the
+  wall: `VarDensitySolver::wall_work` holds the work it gives to the walls in a step.
+- If the mesh pushes through a wall that the case does not name as moving, the run stops and names the patch.
+- In the library: `VarDensitySolver::advance_moving` with a step of `rcfd_fv::ale::move_mesh`.
 
 ## Layering and compressible ALE (F-230, ADR 0090; case tree F-259, ADR 0191)
 

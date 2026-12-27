@@ -1467,6 +1467,37 @@ fn short_last_step(step: usize, time: f64, d: f64, dt: f64, end: f64) -> Option<
     }
 }
 
+/// The run-time warning `short_step_before_change` (F-1509, ADR 1673, amendment 3) of the step `d` that ends on a change of
+/// mesh at `time`, instead of the step `dt`; `None` unless `d` is shorter than [`SHORT_LAST_STEP`] of `dt`.
+fn short_step_before_change(step: usize, time: f64, d: f64, dt: f64) -> Option<serde_json::Value> {
+    (d < SHORT_LAST_STEP * dt).then(|| {
+        serde_json::json!({
+            "message": format!(
+                "the step before the change of mesh at {time} s is {d:.3e} s, {:.2e} of solver.dt = {dt} s: the pressure of a much \
+                 shorter step can be inaccurate (ADR 0145); choose the time of the change as a whole number of steps",
+                d / dt
+            ),
+            "kind": "short_step_before_change", "step": step, "time": time, "dt": d, "dt_proposed": dt, "fraction": d / dt,
+        })
+    })
+}
+
+/// F-1509, ADR 1673: changes the mesh of the solver `s` when its time has come. The new mesh becomes `geom`; the steps of
+/// volume and pressure go into the monitors.
+fn change_mesh_when_due(
+    dynmesh: &mut Option<crate::dynmesh::DynMesh>,
+    s: &mut impl crate::dynmesh::ChangesMesh,
+    geom: &mut Arc<FvGeometry>,
+    monitors: &mut MonitorStore,
+) -> std::result::Result<(), String> {
+    if let Some(done) = dynmesh.as_mut().map_or(Ok(None), |dm| dm.change_mesh(s))? {
+        *geom = s.mesh();
+        monitors.push("mesh_volume_step", "", done.time, done.volume_step);
+        monitors.push("mesh_pressure_step", "", done.time, done.pressure_step);
+    }
+    Ok(())
+}
+
 /// A configured, runnable simulation.
 pub struct Simulation {
     /// Settings used to build it.
@@ -2711,7 +2742,9 @@ impl Simulation {
                 "a moving mesh needs compressible.mode = \"transient\" (ADR 0191)",
             ));
         }
-        if dynmesh.is_some() && !matches!(engine, Engine::Transient(_)) && !moving_compressible {
+        // F-1504, ADR 1663: and the transient variable-density solver
+        let moving_gas = matches!(&engine, Engine::VarDensity(v) if v.solver.settings.transient.is_some());
+        if dynmesh.is_some() && !matches!(engine, Engine::Transient(_)) && !moving_compressible && !moving_gas {
             return Err(diag(
                 "dynamic_mesh.enabled",
                 "needs a transient incompressible run (solver.algorithm = piso or pimple)",
@@ -2731,6 +2764,22 @@ impl Simulation {
                 return Err(diag(
                     "dynamic_mesh.deformation",
                     format!("layering with piso / pimple is not available with {what} (sized to the mesh, which a layer event replaces; ADR 0257)"),
+                ));
+            }
+        }
+        if dynmesh.as_ref().is_some_and(|d| d.changes_mesh()) {
+            // F-1509, ADR 1673, amendment 3: as for a layer event, what is sized to the mesh
+            let sized = [
+                (!expr_bcs.is_empty(), "a velocity expression on a patch"),
+                (catalogue.is_some(), "a boundary-condition catalogue entry"),
+                (components.is_some(), "lumped components"),
+                (!marangoni.is_empty(), "a Marangoni stress"),
+                (!udfs.is_empty(), "user functions"),
+            ];
+            if let Some((_, what)) = sized.iter().find(|(on, _)| *on) {
+                return Err(diag(
+                    crate::dynmesh::MESHES,
+                    format!("a change of mesh is not available with {what}, which is sized to the mesh (ADR 1673)"),
                 ));
             }
         }
@@ -4974,9 +5023,25 @@ impl Simulation {
             Engine::VarDensity(v) if v.solver.settings.transient.is_some() => {
                 // transient variable density (ADR 0009): one time step of SIMPLE-inner iterations; a rounding remainder is
                 // absorbed into the last whole step (ADR 0145 D1)
-                let (dt, last) = fixed_step(v.solver.time, self.dt, self.end_time);
+                // F-1509, ADR 1673: another mesh when its time has come, and a step that ends on the time of the next
+                let changed =
+                    change_mesh_when_due(&mut self.dynmesh, &mut v.solver, &mut self.geom, &mut self.monitors);
+                let wanted = (self.dynmesh.as_ref()).map_or(self.dt, |dm| dm.step_to_change(v.solver.time, self.dt));
+                let (dt, last) = fixed_step(v.solver.time, wanted, self.end_time);
                 fixed_end = true;
-                match v.solver.advance(dt) {
+                let step = match &mut self.dynmesh {
+                    None => v.solver.advance(dt).map_err(|e| e.to_string()),
+                    // F-1504, ADR 1663: a failure stops the run as on the incompressible path
+                    Some(dm) => changed.and_then(|()| dm.step_gas(&mut v.solver, dt)).map_err(|e| {
+                        let e = crate::dynmesh::failure_message(v.steps + 1, v.solver.time + dt, &e);
+                        udf_error = Some(e.clone());
+                        e
+                    }),
+                };
+                if self.dynmesh.is_some() {
+                    self.geom = v.solver.geom.clone();
+                }
+                match step {
                     Ok(si) => {
                         v.steps += 1;
                         v.last = Some(si.last);
@@ -4990,12 +5055,19 @@ impl Simulation {
                                 si.time
                             ));
                         }
-                        if let Some(w) = short_last_step(v.steps, si.time, dt, self.dt, self.end_time) {
+                        if let Some(w) = short_last_step(v.steps, si.time, dt, wanted, self.end_time) {
                             self.landing_warnings.push(w);
                         }
+                        self.landing_warnings
+                            .extend(short_step_before_change(v.steps, si.time, wanted, self.dt));
                         self.monitors.push("res_T", "", si.time, l.res_h);
                         self.monitors.push("inner_iterations", "", si.time, si.inner as f64);
                         self.monitors.push("dt", "s", si.time, dt);
+                        // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
+                        if let Some(w) = self.dynmesh.as_ref().and_then(|d| d.worst_cell()) {
+                            self.monitors.push("worst_cell_ratio", "", si.time, w.ratio);
+                            self.monitors.push("worst_cell", "", si.time, w.cell as f64);
+                        }
                         StepSummary {
                             index: v.steps,
                             time: si.time,
@@ -5007,7 +5079,7 @@ impl Simulation {
                         }
                     }
                     Err(e) => {
-                        reason_override = Some(e.to_string());
+                        reason_override = Some(e);
                         StepSummary {
                             index: v.steps,
                             time: v.solver.time,
@@ -5089,6 +5161,8 @@ impl Simulation {
                 }
             }
             Engine::Transient(s) => {
+                // F-1509, ADR 1673: another mesh when its time has come
+                let changed = change_mesh_when_due(&mut self.dynmesh, s.as_mut(), &mut self.geom, &mut self.monitors);
                 if let Some(mx) = &mut self.mixing {
                     // F-126 (ADR 1109): the exchange before the step, every `every` completed steps
                     if mx.due(s.history.len()) {
@@ -5111,6 +5185,12 @@ impl Simulation {
                 // ADR 0145 D1: the solver's own fixed or legacy-Courant step absorbs a rounding remainder into the last
                 // whole step; the step-doubling error control lands by itself (ADR 0050), its local clamp is unchanged
                 let fixed = planned.is_none() && !self.timectl.as_ref().is_some_and(|c| c.ctl.settings.error_tol > 0.0);
+                // F-1509, ADR 1673: the step ends on the time of the next mesh
+                let wanted = dt;
+                if let Some(dm) = &self.dynmesh {
+                    dt = dm.step_to_change(s.time, dt);
+                }
+                let before_change = dt;
                 let proposed = dt;
                 let mut last = false;
                 if fixed {
@@ -5271,36 +5351,38 @@ impl Simulation {
                         }
                     }
                     // F-1048, ADR 1295 D6: with the turbulence state of an SST run in the outer iterations
-                    Some(dm) => match sliding_turb::lend(s, &mut self.turb, |s| dm.step(s, dt)) {
-                        Ok(i) => {
-                            self.geom = s.geom.clone();
-                            // F-350, ADR 0266 D2: a strongly coupled step at its cap with at_cap = "stop" ends the run
-                            if let Some(e) = dm.take_stop() {
-                                udf_error = Some(crate::dynmesh::failure_message(s.history.len(), s.time, &e));
+                    Some(dm) => {
+                        match changed.and_then(|()| sliding_turb::lend(s, &mut self.turb, |s| dm.step(s, dt))) {
+                            Ok(i) => {
+                                self.geom = s.geom.clone();
+                                // F-350, ADR 0266 D2: a strongly coupled step at its cap with at_cap = "stop" ends the run
+                                if let Some(e) = dm.take_stop() {
+                                    udf_error = Some(crate::dynmesh::failure_message(s.history.len(), s.time, &e));
+                                }
+                                // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
+                                if let Some(w) = dm.worst_cell() {
+                                    self.monitors.push("worst_cell_ratio", "", i.time, w.ratio);
+                                    self.monitors.push("worst_cell", "", i.time, w.cell as f64);
+                                }
+                                i
                             }
-                            // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
-                            if let Some(w) = dm.worst_cell() {
-                                self.monitors.push("worst_cell_ratio", "", i.time, w.ratio);
-                                self.monitors.push("worst_cell", "", i.time, w.cell as f64);
+                            // F-1336, ADR 1410 D6: the guard's message below, on the mesh of the failed step
+                            Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
+                            Err(e) => {
+                                udf_error = Some(crate::dynmesh::failure_message(s.history.len() + 1, s.time + dt, &e));
+                                rcfd_fv::pimple::StepInfo {
+                                    step: s.history.len() + 1,
+                                    time: s.time,
+                                    dt,
+                                    courant: 0.0,
+                                    continuity: 0.0,
+                                    res_u: 0.0,
+                                    res_p: 0.0,
+                                    p_iters: 0,
+                                }
                             }
-                            i
                         }
-                        // F-1336, ADR 1410 D6: the guard's message below, on the mesh of the failed step
-                        Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
-                        Err(e) => {
-                            udf_error = Some(crate::dynmesh::failure_message(s.history.len() + 1, s.time + dt, &e));
-                            rcfd_fv::pimple::StepInfo {
-                                step: s.history.len() + 1,
-                                time: s.time,
-                                dt,
-                                courant: 0.0,
-                                continuity: 0.0,
-                                res_u: 0.0,
-                                res_p: 0.0,
-                                p_iters: 0,
-                            }
-                        }
-                    },
+                    }
                     // F-312, ADR 1163 D4: the overset component (no dynamic mesh with it, D5)
                     None if self.overset.is_some() => {
                         let ov = self.overset.as_mut().expect("checked");
@@ -5498,6 +5580,8 @@ impl Simulation {
                     if let Some(w) = short_last_step(i.step, i.time, dt, proposed, self.end_time) {
                         self.landing_warnings.push(w);
                     }
+                    self.landing_warnings
+                        .extend(short_step_before_change(i.step, i.time, before_change, wanted));
                 }
                 self.monitors.push("courant", "", i.time, i.courant);
                 self.monitors.push("dt", "s", i.time, i.dt);

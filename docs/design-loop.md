@@ -370,7 +370,8 @@ Adopting runs ([ADR 0201](adr/0201-f288-registration-adopt-matching-runs-after-a
 a study leaves its runs in the runner and no record of them in the store. Before a study's run is submitted, the call looks for a
 run of the project with the same `study`, `variant`, `condition`, `case`, case bytes (`case_snapshot_hash`), `settings.set`,
 `settings.continue_from`, `settings.max_steps` and `solver_version`, made under the present numerical defaults (`settings.numeric_defaults`: an
-update that changes a default can give the same case another result); one that is not `failed` or `cancelled` is adopted (the newest
+update that changes a default can give the same case another result) and, where the run changes to other meshes, with the same contents of all its mesh files
+(`settings.later_meshes`); one that is not `failed` or `cancelled` is adopted (the newest
 `finished` one, else the newest of the others), waited for or read from its `metrics.json`. A resumed study so makes no second run
 for a candidate that has one, and its records equal those of a study that was not interrupted. Operating maps adopt nothing (an
 identical map call returns its stored table).

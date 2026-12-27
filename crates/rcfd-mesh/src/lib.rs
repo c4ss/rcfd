@@ -25,6 +25,7 @@ pub mod mesh;
 pub mod motion;
 pub mod non_conformal;
 pub mod octree;
+pub mod overlap;
 pub mod overset;
 pub mod partition;
 pub mod polydual;
