@@ -5,7 +5,7 @@ index 7c962ca6f..1012cf17e 100644
 +++ b/crates/rcfd-fem/src/contact/friction.rs
 @@ -102,6 +102,7 @@ pub(super) struct Track {
      unknown: Vec<bool>,
-     /// Per pair: every closed point slid at the last evaluation of the Newton solve.
+     /// Per pair: at some evaluation of the Newton solve every closed point slid.
      adrift: Vec<bool>,
 +    first: Vec<Vec<f64>>,
  }
