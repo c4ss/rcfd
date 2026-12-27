@@ -146,3 +146,41 @@ On the worst mesh the margin is 12 % at the default and 4 % at 0.97, and the bou
 | P7 | symmetry, u and p, `K = 40`, `w = 1/37`, 2000 iterations | reported | settles | none (reported) | code verification |
 
 If P1b, P2b and P3b hold, the repair is built with this rule in place of the one of the design; rows R1 to R8 and Q1 and the mutation stay as registered. If P2b misses again, the repair is not built and the message at the set-up is.
+
+## Amendment 2, 2026-12-27: the cause of the rows is shown, the control misses again, so the message is built
+
+Written after the second run (52077260027, ubuntu-24.04, throwaway branch `gate-f1477`) and before the code and the runs it governs.
+
+| Id | Measured | Limit | Result |
+|---|---|---|---|
+| P1b | `K = 10`: 3.057 per iteration (iterations 6 to 13), the model says 3.058; `K = 5`: 1.188 (34 to 86), the model says 1.187 | 2.4 to 3.4; 1.10 to 1.26 | holds |
+| P2b | u, walls: settles, 1.1e-13; u, symmetry: settles, 7.2e-13; p, walls: settles, 4.2e-13; **p, symmetry: 1e73 m/s after 1000 iterations** | settle | **missed in one of four, as P2** |
+| P3b | `K = 2.5`, `w = 1`: change 0.80 after 1000 iterations | does not settle | holds |
+| P7 | `K = 40`, `w = 1/37`: **non-finite at iteration 150 (u) and 327 (p)** | reported | fails; the model expected both to settle |
+
+**What is shown.** From a settled flow, rows drift apart at the predicted rate, and with the smaller weight on the row difference three of the four channels of `K = 10` settle. That is one cause, named and measured.
+
+**What is not.** It is not the only one. From rest, the symmetry channel between two pressures still fails with `K = 10`, and both symmetry channels fail with `K = 40`. The linear model has a settled flow and does not see this, so the failure lies in the start. `docs/case-schema.md`, "Practical notes", already says that a frictionless duct between two pressure ends does not start from rest with plain under-relaxation; whether this is the same fault was not tested.
+
+**So, as amendment 1 has it, the repair is not built and the message at the set-up is.** That is the other way of the acceptance. No line of the solver or of the vent law changes.
+
+**The message, SV318.** A warning, from the case alone, for each patch with `bc_kind = "vent"` in a `simplec` case without pseudo-time (`solver.pseudo_mode = "off"`) and with `alpha_u K > 3`. It stands at `boundaries.<patch>.loss_coefficient`, names the patch, `K` and the limit `3 / alpha_u`, says that the key does not help, and names the way out. It is a warning and not an error, since the limit is safe and not sharp: some meshes settle above it.
+
+**The way out: `pseudo_mode = "physical"`.** By hand: a pseudo-time step `T` makes the answer of the cell smaller, `s <= 1 / (1/alpha_u + h/(U T))`, with `h` the cell length along the flow. `0.5 (1 + s K) <= 2` then gives `T <= (h / U) / (K/3 - 1/alpha_u)`: 0.45 `h/U` for `K = 10`. That fits what is on record without the key: `T = 0.2 h/U` settles (`K = 10`, C3 of ADR 0022), `T = h/U` fails (`K = 10`, G2 of ADR 0102). The message gives this step only if row A holds. It gives no automatic fix, as the step depends on the flow.
+
+**Checks.** They replace R1 to R8; R3, R4 and R5 live on in M3 and M4. "Settles" as before. A: 5000 iterations, `pseudo_dt = 0.04`, which is below the limit in both flows (0.045 at 1 m/s, 0.074 at 0.60 m/s).
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| M1 | one message that names `K` | `simplec`, `K = 10`, with and without the key: the rules of the case give SV318 once, at the patch, with "K = 10" in the text; also the list a run shows | exactly one | acceptance | one | exact | code verification |
+| M2 | such a vent, and no other | silent: `K` = 0, 1, 2.5, 3.3 at the default `alpha_u`; `K = 4.2` with `alpha_u = 0.7`; `K = 10` with `simple`, with `pimple`, with `pseudo_mode = "physical"`, and with `K = 10` left on another kind of patch where the case allows it. Speaks: `K = 3.4`; `K = 4.4` with `alpha_u = 0.7` | as stated | the bound | as stated | exact | code verification |
+| M3 | no default changes, no bit without the key, `K = 1` and `2.5` keep their result | the difference to main holds no line of `rcfd-fv` and none of `Catalogue::refresh`; `baseline_hashes` | none; pass | acceptance | none | exact | unchanged default output |
+| M4 | `K = 1` and `2.5` | with the key, symmetry, p, 1000 iterations: settle; `ux` of the last column against `sqrt(4/(1+K))` | 1e-6 relative | R5 | 1e-12 | 1e6 | solution verification |
+| M5 | the message is true | `K = 10` with the key, symmetry, u, 1000 iterations | does not settle | stage 1 | change of order 1 | 1e9 | code verification |
+| A | the way out is true | `K = 10` with the key and `pseudo_mode = "physical"`, four channels: settle; with symmetry walls `ux` and `p` of the last column as in R2 | settle; 1e-6 relative | R2 | 1e-10 | 1e4 | solution verification |
+| M6 | nothing else moves | the binaries of R8 and `wrong_setups_f1460`, `spring_wall_turning_f1368`, `simplec_wall_force_f1419`, unedited | pass | rules | pass | exact | unchanged default output |
+| Q1 | rules | as registered | pass | rules | pass | exact | code verification |
+
+**Mutation,** committed: the limit 3 becomes 30; M1 must fail.
+
+**Decision, in place of the one above** (which did not foresee this case and would have forbidden the message that the design and the acceptance allow): **done** if M1 to M6 and Q1 pass and the mutation is caught; if A misses, the message leaves out the step and the item is **partial**. The unexplained start from rest is proposed as a follow-up in either case.
