@@ -137,7 +137,8 @@ compressible_bc = "slip"
     )
 }
 
-/// The pressure-based ideal-gas run of R3 without reports.
+/// The pressure-based ideal-gas run of R3 without reports. With the viscosity of air this flow does not settle on so coarse a
+/// mesh (amendment 2).
 fn ideal_gas(file: &str) -> String {
     format!(
         r#"[mesh]
@@ -146,6 +147,7 @@ file = "{file}"
 [fluid]
 density = "ideal_gas"
 gas_constant = 287.0
+viscosity = 0.03
 [energy]
 enabled = true
 relax = 0.9
@@ -168,7 +170,7 @@ velocity = "symmetry"
 [solver]
 algorithm = "simplec"
 convection = "upwind"
-max_iterations = 5
+max_iterations = 1000
 "#
     )
 }
@@ -386,9 +388,16 @@ fn r3_ideal_gas_with_the_pressure_based_solver() {
         + &compressible("cd", "outlet", "out")
         + &incompressible("cd_low_speed", "outlet", "out")
         + &rotations();
-    let sim = stepped(&text);
+    let mut sim = sim_of(&text);
+    let n = sim.run(1000);
+    println!("R3: {n} iterations: {:?}", sim.stop_reason());
+    assert!(sim.failure().is_none() && sim.is_converged(), "{:?}", sim.stop_reason());
+    let (out, inlet) = (mass_flow(&sim, "outlet", 1.0), -mass_flow(&sim, "inlet", 1.0));
+    assert!(
+        out > 0.0 && (out - inlet).abs() <= 1e-6 * out,
+        "in {inlet:e}, out {out:e}"
+    );
     let mut rows = Rows::default();
-    let out = mass_flow(&sim, "outlet", 1.0);
     rows.equal("R3 cd", report(&sim, "cd").unwrap(), cd_compressible(out));
     rows.equal(
         "R3 cd_low_speed",
