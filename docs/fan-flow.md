@@ -14,7 +14,8 @@ design from.
 > * **Not known, no air flowing back:** the short duct on the mesh of 460 000 cells (22.2 Pa).
 > * **Repeated with the key and taken back:** the wall jet (15.3 Pa) and "3.5 Pa lower than the free jet". They are not known.
 > * **Repeated with the key and changed by less than 0.3 Pa:** the short duct (15.6, 15.9, 16.9 and 25.6 Pa; 15.8 Pa changed by 0.33 Pa)
->   and the outlet 80 mm behind the frame (18.2 Pa). The table is [below](#the-numbers-repeated-with-the-key).
+>   and the outlet 80 mm behind the frame (18.2 Pa); also the default fan (54.2 Pa total, 13.7 Pa static).
+>   The table is [below](#the-numbers-repeated-with-the-key).
 > * **Not known for another reason:** the static rise of the fan that stands free
 >   ([below](#the-fan-that-stands-free-has-no-static-rise-to-quote-yet)).
 >
