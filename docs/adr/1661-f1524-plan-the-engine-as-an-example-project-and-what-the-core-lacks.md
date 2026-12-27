@@ -1,8 +1,10 @@
 # ADR 1661: F-1524 plan: the engine as an example project, and what the core lacks for it
 
-Status: **PROPOSED 2026-12-27, a plan.** It replaces the draft ADR 1628 (pull request 1496), which is not merged. Text only: nothing was built or
-run. Read at 81d4a5fcc and on the local branches of that day, under [the rules](../process/agent-rules.md), version 10. Written by Claude Opus 5.6
-(`claude-opus-5-6`), a background agent of the lead.
+Status: **APPROVED 2026-12-27, 16:55 UTC, a plan.** The maintainer answered "yep go ahead" to the question: "Shall I go ahead with the plan: copy the
+calculator code into your engine project, close the engine pull requests in rcfd without merging them (keeping their branches), and add the "Moving parts
+in a free mesh" milestone to the roadmap?" The answer does not cover edits of existing tests, nor the size of the engine. This record takes the place of the
+draft ADR 1628, which never reached main. Text only: nothing was built or run for it. Read at 81d4a5fcc and on the local branches of that day, under
+[the rules](../process/agent-rules.md), version 10. Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead.
 
 The maintainer on 2026-12-27: "these shouldn't be features of rcfd - they should be an example project using rcfd where the core CFD features are
 capable enough to optimise the 3D model and moving parts of the engine". And: "we want them to complain to us about features they need when they're
@@ -10,11 +12,11 @@ looping on the engine design, 'This was made way harder because I'm missing X'".
 
 ## In short
 
-- rcfd gets no crate, case table, evaluator, screen, tool text or data reader about engines. The engine lives in `E:/projects/rcfd-workspace/projects/one-bore`.
-- The project starts now. A piston can move in a mesh from a CAD file with today's snapshot, by reading; nobody has tried it on tetrahedra.
+- rcfd gets no crate, case table, evaluator, screen, tool text or data reader about engines. The engine lives in `projects/engine` of the user's rcfd workspace, outside this repository.
+- The project exists. A piston can move in a mesh from a CAD file with today's snapshot, by reading; nobody has tried it on tetrahedra.
 - Four core items block the project for certain, two more block burning. Everything else waits for a complaint in `rcfd-wishes.md`.
-- The fast engine model that is already written moves to the project as its own small program. The 1D pipes go with it.
-- No milestone "engine" in rcfd. A general one takes its place: walls that move, open and close in a free mesh.
+- The fast engine model that was already written moves to the project as its own small program. The 1D pipes go with it. The nine engine pull requests are closed unmerged; their branches stay.
+- No milestone "engine" in rcfd. The eleventh milestone is a general one: walls that move, open and close in a free mesh.
 
 ## 1. What rcfd can do today
 
@@ -66,10 +68,12 @@ Each is general, and is judged on a case that is not an engine. Limits are fixed
 
 ### Blocking for certain
 
+These four, F-1547 and the two of the next table are on the roadmap from this record on, all not started there; the acceptance of each is in its entry.
+
 | Order | Item | What changes from the old text | Judged on |
 |---|---|---|---|
 | 1 | F-1503 turbulence with changing density, then F-1547 the full stress | nothing; in work | heated plate and channel; under ADR 1646, on branch `vd-turbulence` |
-| 2 | **new**, small: several walls, each with its own motion, on one stretched mesh | also reports the worst cell and ends with a clear message before a cell turns over | two spheres moving apart: a uniform flow stays uniform, the volume is exact |
+| 2 | F-1554, small: several walls, each with its own motion, on one stretched mesh (registered under ADR 1662) | also reports the worst cell and ends with a clear message before a cell turns over | two spheres moving apart: a uniform flow stays uniform, the volume is exact |
 | 3 | F-1504 the variable-density solver on a moving mesh | on any mesh file with stretching; **no layering, no round builder stack** | gas pushed together in a closed cylinder from a file: `p V^gamma` within 2 percent (the limit of F-230), mass exact |
 | 4 | F-1509 swapping meshes during a run | a list of mesh files with times or positions; mass, momentum, energy and scalars carried by true overlap; **a wall gap that closes is a swap to a mesh where it is shut**. Not tied to a valve mesh | an oscillating cylinder with and without swaps; a plate that closes an orifice: no leak, mass kept to 1e-10 at each swap |
 
@@ -106,33 +110,30 @@ Listed so that nobody starts them early. Weight and count in `rcfd-wishes.md` de
 | F-1494, F-1495 (E1, E2) | done, stay as they are |
 | F-1496 (E3) | falls away; the builder goes with F-1535 |
 | F-1498 (E4) | stays: a measured ring jet behind a plug, a check of turbulence on free meshes with wall layers |
-| F-1499 (E5) | stays, but its new words go: "crankshaft", "engine", "cylinder". `swirl_ratio` and `tumble_ratio` are one formula, angular momentum about an axis, and become one report. This is cheap while pull request 1495 is open |
-| F-1500, F-1501, F-1505, F-1508, F-1510, F-1517, F-1518 (E6, E7, E11, E15, E17, E24, E25) | leave the roadmap; they are steps of the project |
+| F-1499 (E5) | stays, but its new words go: "crankshaft", "engine", "cylinder". `swirl_ratio` and `tumble_ratio` are one formula, angular momentum about an axis, and become one report. Cheap while pull request 1495 is open |
+| F-1500, F-1501, F-1505, F-1508, F-1510, F-1517, F-1518 (E6, E7, E11, E15, E17, E24, E25) | are not entered on the roadmap; they are steps of the project |
 | F-1503, F-1504, F-1509, F-1514, F-1515, F-1516 in part | above |
-| F-1502, F-1506, F-1507, F-1511, F-1513, F-1519, F-1520, F-252 | wait for a complaint |
+| F-1502, F-1506, F-1507, F-1511, F-1513, F-1519, F-1520, F-252 | wait for a complaint; only F-252 is on the roadmap |
 | F-1497, F-1522, F-1523, F-1527, F-1534, F-1535, F-1538, F-1539, F-1542 (meshes from surfaces); F-1521, F-1532, F-1546 (screens) | general, untouched, and the project uses them at once |
 | F-1525, F-1526, F-1528 to F-1531, F-1536, F-1537, F-1544, F-1552, F-1553, F-1512 | section 4 |
 
 ## 3. The example project
 
-```
-projects/one-bore/
-  geometry/     bore.geo, port.geo, valve.geo   shapes with named numbers on top; STEP parts when there are any
-  imports/      meshes as Gmsh wrote them       meshes/   as import_mesh stored them
-  cases/        one file per run                runs/     results, written by rcfd
-  designs/      studies of design_propose and design_record
-  programs/     running maps: daily.toml, surprise.toml, and their tables by speed and load
-  calculator/   the fast model of section 4, a small program of its own
-  scripts/      shape.py (numbers to .geo to mesh), boundary.py (calculator output to boundary values), score.py (reports to one row)
-  notes/        target.md, assumptions.md, one note per design round
-```
+It is `projects/engine` in the user's workspace. Its own files govern it, so this record repeats none of them:
 
-- **File:** every shape, case, map and target. **Script:** only what joins two programs, each under about 100 lines. A script that grows is a complaint.
-- **Target:** `notes/target.md` takes over section 1 of ADR 1628: 75 x 90 mm, compression 12, 63 Nm from one bore at 1500 rpm, 190 Nm from three. The person has not chosen these yet.
-- **Euro 6:** petrol, mg per km: CO 1000, HC 100 (without methane 68), NOx 60; with direct injection also particles 4.5 and 6.0e11 per km (Regulation (EC) 715/2007, Annex I, Table 2). The words are
-  always "calculated, against the limits of Euro 6". Particles are not calculated until soot exists.
+| File there | Holds |
+|---|---|
+| `BRIEF.md` | goal, targets with numbers and where each comes from, order of work, known limits. The size of 75 x 90 mm is a **proposal** there, not a decision |
+| the skill `/design-loop` | one round: choose, predict, sum by hand, build, run, judge, keep or reject, complain |
+| `notes/state.md`, `scoreboard.md`, `log.md` | the design that holds, the best value per target and how far to trust it, one entry per round |
+| `calculator/` | the fast model of section 4, being copied there |
+
+What this plan adds: running maps are files, `programs/daily.toml` and `programs/surprise.toml`; a script only joins two programs, and one that grows past about 100 lines is a complaint. Emission results read
+"calculated below the Euro 6 limits with margin X", never "compliant".
 
 ### Steps, and what each puts to the test
+
+`BRIEF.md` sets the order; this table says what each step asks of rcfd.
 
 | Step | The design question | With today's rcfd? | What it tests in rcfd |
 |---|---|---|---|
@@ -163,9 +164,9 @@ Steps 1, 2 and 4 can start now and side by side. Each round ends with a look bac
 
 "Not run" is what the records say: the code compiles, its registered checks have not run. So no torque number from it may be quoted yet.
 
-| Piece | What it is | Do |
+| Piece (closed pull request, or branch) | What it is | Do |
 |---|---|---|
-| pull request 1502, F-1525 | closed cylinder, two zones | move |
+| 1502, F-1525 | closed cylinder, two zones | move |
 | 1516, F-1537 | burnt gas in equilibrium | move |
 | `local-gas-exchange-one-gas`, F-1530 | valves, four strokes | move, not run |
 | `local-first-torque-curve`, F-1531 | friction, knock, calibration, torque curve | move, not run |
@@ -176,7 +177,7 @@ Steps 1, 2 and 4 can start now and side by side. Each round ends with a look bac
 | 1512, F-1529 | car on the WLTC | move; used in step 8 |
 | `local-engine-case`, F-1552 | engine case in the project tools (26 files of case reader, programs, tools and their tests) | **drop**; the calculator reads its own small file |
 
-**One way: copy the Rust, once, into `projects/one-bore/calculator`** as a program without any rcfd crate. It reads a TOML file and writes CSV and JSON.
+**One way: copy the Rust, once, into `projects/engine/calculator`** as a program without any rcfd crate. It reads a TOML file and writes CSV and JSON.
 
 | Way | Cost | Verdict |
 |---|---|---|
@@ -194,21 +195,30 @@ back together with F-1513, which gives it a case key and a check that is not an 
 
 ## 5. The eleventh milestone
 
-At 81d4a5fcc `docs/milestones.json` has ten milestones and none about engines. **Recommendation: do not add "engine"; add this one instead.**
+At 81d4a5fcc `docs/milestones.json` had ten milestones and none about engines. This record adds the eleventh, `moving-parts`, and no "engine":
 
 > **Moving parts in a free mesh.** Walls from a CAD file move by their own laws, open and close a gap, in a turbulent gas of changing density. Mass is kept to rounding, compression agrees with the closed form, and a run
 > with mesh swaps agrees with one without.
 
-Headline items F-1504 and F-1509, with item 2 and F-1503 below them. Reason: a milestone of rcfd should be met by rcfd's own checks. Whether the engine is good is a question for the project, and its measure in rcfd is how many complaints are answered.
-[engine-project-breakdown.md](../engine-project-breakdown.md) then gets one line at its top that sends the reader here; [ADR 1220](1220-engine-milestone-scoping-record.md) stays as a record.
+Reason: a milestone of rcfd should be met by rcfd's own checks. Whether the engine is good is a question for the project, and its measure in rcfd is how many complaints are answered.
 
-## 6. For the maintainer
+| Member | Why |
+|---|---|
+| F-1504 (headline) | the gas on a moving mesh against the closed form of compression |
+| F-1509 (headline) | swaps, a gap that closes, and a run with swaps beside one without |
+| F-1503, F-1547 | turbulence and its full stress in that gas |
+| F-1554 | several walls, each with its own motion |
 
-1. **The engine itself:** 75 x 90 mm with a turbocharger as in section 3, or another? Steps 1 and 2 do not wait for the answer.
-2. **The milestone:** the words of section 5, or keep one named "engine"?
-3. **The copy** of about 9000 lines from rcfd into the workspace: is it within "don't clone rcfd"? Read here as yes, because it is a frozen part that develops on its own.
+Only these new items are members. Older items they stand on, such as F-063 and F-1048, are named as dependencies and keep their entries as they are. The entry names no published measurement, because none is chosen yet; its reference is the closed
+form and the comparison of two runs. [engine-project-breakdown.md](../engine-project-breakdown.md) now sends the reader here; [ADR 1220](1220-engine-milestone-scoping-record.md) stays as a record.
 
-Closing pull requests 1496, 1501, 1502, 1504, 1507, 1509, 1512, 1515 and 1516 is the lead's step after the copy exists. No branch should be deleted before that.
+ADR 1200 proposed a turbulent variable-density solver with a mixture fraction under the number F-1209. That number went to another item on the roadmap, a sliding pair about a turned axis, so no entry doubles F-1503. The mixture fraction itself is not entered here.
+
+## 6. Decided and open
+
+- **Decided** on 2026-12-27: the plan, the copy of the calculator (one copy, none of it built with rcfd), the closed pull requests, the milestone.
+- **Open:** the size of the engine, in `BRIEF.md`.
+- **For whoever works on the branches:** none is deleted. The copy names the commit it came from.
 
 ## Not checked
 
