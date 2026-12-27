@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test several_files_f1538 a1_one_file_for_each_patch
+diff --git a/crates/rcfd-workspace/src/build/surface.rs b/crates/rcfd-workspace/src/build/surface.rs
+index d1a5b3798..f994d3f9a 100644
+--- a/crates/rcfd-workspace/src/build/surface.rs
++++ b/crates/rcfd-workspace/src/build/surface.rs
+@@ -640,7 +640,11 @@ fn read_more(
+             }
+             all.patches.push(n);
+         }
+-        soup.extend((0..part.surface.n_tris()).map(|i| part.surface.tri_points(i)));
++        soup.extend((0..part.surface.n_tris()).map(|i| {
++            part.surface
++                .tri_points(i)
++                .map(|p| [p[0] + 1e-9 * f64::from(from), p[1], p[2]])
++        }));
+         tags.extend(part.surface.tags.iter().map(|t| t + from));
+         all.notes.extend(part.notes.iter().map(|n| format!("{file}: {n}")));
+     }

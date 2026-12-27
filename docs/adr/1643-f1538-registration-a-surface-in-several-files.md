@@ -50,3 +50,7 @@ My reading of the message, for the lead to correct:
 ## Cost
 
 Within the checks of the pull request, about 2 minutes of tests; my own bound, the lead gave none.
+
+## Amendment 1 (2026-12-27, while the code is written, before any run)
+
+D2 holds for OBJ too, whose reader calls faces without a group `default`: with `add` such a region is called after the file.
