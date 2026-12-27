@@ -98,3 +98,7 @@ The code, the guide, the tests and the mutation patch are written; they compile.
 ## Addendum 2 (2026-12-27): a row in the feature registry
 
 Reading the tests that go through the case schema showed that `feature_registry_f1108` (its row A2) asks every top-level table to be a feature or to be listed as none. `[iteration_means]` is listed as none, with the reason "outputs", as `reports` and `output` are. No existing test changes. Still nothing has been run.
+
+## Addendum 3 (2026-12-27): the case of V6, V7 and V9 is changed before its first known result
+
+A run of the case text of the test with `rcfd run` showed that it diverges: `simple` with the default relaxation factors and the default convection scheme on the cavity ends at iteration 14 by the divergence guard. The case now uses `simplec` and `convection = "upwind"`, as the cavity in the tests of `sim.rs` does. With them the residual of the velocity falls to 2.2e-4 of its start in the 40 iterations of the test, and with targets of 1e-6 the run converges in 92. V6 asserts first that the residual has fallen below 1e-2. The rows and limits stay.
