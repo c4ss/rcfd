@@ -232,8 +232,9 @@ fn m1_every_pair_is_refused_by_name_or_taken_as_a_start() {
             bad.push(format!("{id}, continue"));
         }
         let named = ["lacks the state of the motion", "sliding mesh"];
-        let at_rest = matches!(&due, Refused(_)) || matches!(&due, Start(_, "transient"));
-        if at_rest && !id.ends_with("steady") && !named.iter().any(|w| e.as_ref().is_err_and(|e| e.contains(w))) {
+        // a sliding run refuses a steady file as before, by its solver
+        let own = id != "sliding, steady";
+        if own && !named.iter().any(|w| e.as_ref().is_err_and(|e| e.contains(w))) {
             bad.push(format!("{id}, words of continue"));
         }
         let mut s = sim(&run);

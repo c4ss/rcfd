@@ -81,3 +81,9 @@ A restart file that holds the state of a motion. Compressible runs, which write 
 ## Cost
 
 About 1 of 4 job hours, my own bound; the lead gave none.
+
+## Amendment 1 (2026-12-27, after the first run, before the run it describes)
+
+**What the first run showed** (52057965393): all rows held on both systems. The second planted fault did not run: the check of my workflow that the fault is in place counted the files against the wrong tree. And one refusal was less than the acceptance asks: a run with one of the three motions that is told to *continue* from a **steady** file was refused by the words for its solver ("checkpoints are available for steady SIMPLE/SIMPLEC runs only", or "written for a different mesh" for the overset run), without the motion.
+
+**D1, wider.** `load_restart` refuses the steady file too with the words of D1. Nothing that was accepted is refused by this. M1 now asks for the words in every pair but one, a sliding run that is told to continue from a steady file, which keeps its words (D6). No limit is changed. All rows are run again on this code.

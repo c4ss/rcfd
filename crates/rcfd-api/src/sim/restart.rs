@@ -515,19 +515,19 @@ impl Simulation {
         .find_map(|(has, what)| has.then_some(what))
     }
 
-    /// Refuses the transient file of a run at rest for a run whose mesh or frame moves (ADR 1606 D1, D3, D4). Runs with `bc_kind`
+    /// Refuses the file of a run at rest, `engine` `steady` or `transient`, for a run whose mesh or frame moves (ADR 1606 D1, D3, D4). Runs with `bc_kind`
     /// patches are refused by [`check_boundary_kinds`](Self::check_boundary_kinds) before.
-    fn check_continues_motion(&self) -> Result<()> {
+    fn check_continues_motion(&self, engine: &str) -> Result<()> {
         let Some(what) = self.motion_without_file() else {
             return Ok(());
         };
         let instead = if self.dynmesh.is_some() {
-            "; restart.from (--restart-from) starts the motion anew from the fields and the time of the file"
+            "; restart.from (--restart-from) starts the motion anew from the fields of the file"
         } else {
             ""
         };
         Err(Error::Other(format!(
-            "a run with {what} cannot continue from a transient restart file: the file lacks the state of the motion{instead}"
+            "a run with {what} cannot continue from a {engine} restart file: the file lacks the state of the motion{instead}"
         )))
     }
 
@@ -535,7 +535,7 @@ impl Simulation {
     /// `None` without a motion. An error for the other motions, and for a prescribed one that would jump in the first step.
     fn start_motion_at(&self, time: f64) -> Result<Option<String>> {
         let Some(m) = &self.dynmesh else {
-            return self.check_continues_motion().map(|()| None);
+            return self.check_continues_motion("transient").map(|()| None);
         };
         if let Some((far, share)) = m.carried_at(time) {
             if share.is_nan() || share > MOTION_AT_REST {
@@ -889,9 +889,11 @@ impl Simulation {
         if self.meets_sliding(&meta) {
             return self.load_sliding(&c, &meta).map(|_| ());
         }
-        if meta["engine"] == "transient" && self.motion_without_file().is_some() {
-            self.check_boundary_kinds(&meta)?;
-            self.check_continues_motion()?;
+        if self.motion_without_file().is_some() {
+            if meta["engine"] == "transient" {
+                self.check_boundary_kinds(&meta)?;
+            }
+            self.check_continues_motion(meta["engine"].as_str().unwrap_or("steady"))?;
         }
         self.load_same_mesh(path, &c, &meta, turbulent)
     }

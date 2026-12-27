@@ -1,10 +1,10 @@
 # expect-fail: cargo test -p rcfd-api --release --test motion_restart_f1473 m1_
 diff --git a/crates/rcfd-api/src/sim/restart.rs b/crates/rcfd-api/src/sim/restart.rs
-index b6481fcec..b831ea1ec 100644
+index 0bbd7c941..5e88f5ccf 100644
 --- a/crates/rcfd-api/src/sim/restart.rs
 +++ b/crates/rcfd-api/src/sim/restart.rs
 @@ -538,7 +538,7 @@ impl Simulation {
-             return self.check_continues_motion().map(|()| None);
+             return self.check_continues_motion("transient").map(|()| None);
          };
          if let Some((far, share)) = m.carried_at(time) {
 -            if share.is_nan() || share > MOTION_AT_REST {
