@@ -210,6 +210,7 @@ option is listed under its command.
 - `rcfd project init`
 - `rcfd project migrate-case`
 - `rcfd project restore`
+- `rcfd project run-state`
 - `rcfd project sample`
 - `rcfd project trash`
 - `rcfd project trash-list`
