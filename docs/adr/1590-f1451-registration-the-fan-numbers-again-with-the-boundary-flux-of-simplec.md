@@ -246,7 +246,7 @@ Fan and room exchange profile and pressure in every step of the passage. No case
 ## Amendment 3 (2026-12-27, decision of the lead after addendum 3, before the runs concerned)
 
 - **The run in time is not made**: too expensive for now (about 50 job hours for a first look, 160 for 10 s, as above). **The exchange with a relaxation of 1/10 is not made**: a flow held by strong damping would not show that the air stays there.
-- **Row 6, `plate`, is not run.** The same exchange has just failed to settle for the free-standing fan. The static rise in the plate with the free jet stays not known: 18.72 Pa is wrong (ADR 1579), and 21.37 Pa holds only against the pressure of the old room. T7 stays not known.
+- **Row 6, `plate`, is not run.** The same exchange has just failed to settle for the free-standing fan. The static rise in the plate with the free jet stays not known: 18.72 Pa is wrong, as addendum 1 of ADR 1579 shows, and 21.37 Pa holds only against the pressure of the old room. T7 stays not known.
 - Row 7, `Y40`, runs after row 5. Row 8 is unchanged.
-- Passage and room in one mesh is an item of its own, F-1483 (ADR 1611).
+- Passage and room in one mesh is an item of its own, F-1483, registered in ADR 1611 on its own branch.
 - So A1 can no longer be met in full, and this item ends as partial at most.
