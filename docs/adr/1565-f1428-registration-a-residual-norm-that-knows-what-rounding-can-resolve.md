@@ -231,3 +231,13 @@ There `simplec` leaves its flux correction out at the fixed pressure too. Repair
 - The two heated cavities of `quick-start` are run again in both example trees. They keep their run ids, which tests and pages name; the new id was replaced by the old one in the files of each run.
 
 The stored runs were made on hosted runners (run 51959757512, Windows and Ubuntu 24.04). `make_example_projects.py --check` finds nothing, and a second build gives the same bytes in every reproducible file, those of the two lid-driven cavities included, which were not stored again. `nu_hot` is 1.1187698238648132 and 2.257014446509856 on both. Two files that newer versions add to a run, `launch.json` and `output/field-units.json`, were left out, so that the runs hold the same 13 files as before. The wall times in `quick-start/notes/README.md` are those of the earlier runs. The settings hash in these runs is that of the record of November (`case_hashes_6867e40.txt`): this change does not move it.
+
+## Addendum 3 (2026-12-26): results stored before the change
+
+The case text and the version string can be the same before and after a change of a default. `NUMERIC_DEFAULTS` ([ADR 1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) D4) tells the results apart: the runner writes it into each `run.json`. It goes from 1 to 2.
+
+- **Runs of a project.** A design study adopts no run made under the old defaults. Without the raise it would take the run of a closed case with a force, false flow included, as its own result. `numeric_defaults_f1428.rs` shows both.
+- **The Studio** marks such runs as made under other numerical defaults.
+- **A design study made before the update** whose base case does not write `residual_norm` refuses to go on: "base case ... changed since the study was created". The text of the case holds the default of that key, so its fingerprint moves although the file does not. Create a new study; the runs and tables of the old one stay readable. To go on with the old study under the old behaviour, create it anew with both old values written in the case: `simplec_wall_compensation = false` and `residual_norm = "reference"`.
+
+**Stored files.** The four heated runs of `quick-start` hold 2, and so do the two lines about them in each `variants.ledger.jsonl`: they were made under the new defaults. In `design_journal_f274.tsv` 25 of 48 checksums of texts change: 12 by the word `auto` and the fingerprints derived from it, 13 (`run.json`) by the counter. No recorded flow changes.
