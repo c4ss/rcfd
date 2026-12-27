@@ -110,3 +110,19 @@ Nothing has been run. `cargo clippy` with warnings as errors and `cargo fmt` pas
 - **Added to the table:** two tests without a row, `the_end_reaches_its_limits` and `bad_input_is_refused`.
 - **Deviation:** in D5 the balance of the two mass flows is solved in squares and in the velocity, not in the pressure, because the pressure follows from the velocity in closed form and the squares are smooth at rest. The equations are those of D5. An outflow without restriction needs no iteration.
 - **A supersonic outflow** that no wave can enter leaves the pipe unchanged, also through a restriction it passes; D5 did not say this.
+
+## Amendment 1 (2026-12-27, before the code it describes and before any run): an end whose flow the caller gives
+
+The engine plan (ADR 1628, not on main yet) asks that a pipe end takes a flow of mass, enthalpy and composition from the caller at every step, so that the valve of a cylinder can be worked out outside this module. Two additions to part 1; no row or limit above changes.
+
+**D10, a given flow.** `End::Flow { mass, enthalpy, species }`, in kg/s and W, positive into the pipe. The pipe gains exactly these. What the pipe adds is the force on its end: the wave relation of D5 with `rho1 u1 A` equal to the given mass flow. An inflow has the total temperature `H/(m cp)`; where it needs more than the speed of sound the end is sonic and the density follows from the mass, as in D5. An outflow larger than the sonic one cannot leave the pipe and is refused by name. The enthalpy is counted as `cp T` of the pipe's gas from 0 K; a cylinder with other gas properties has to convert.
+
+**D11, a flow at every stage.** `Pipe::step_with(dt, ends)` asks the caller for the two ends at each of the two stages and shows it the gas at both ends of the pipe. `Pipe::step` is the same with ends that do not change.
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| G1 | 1 | the case of C2 for 1000 steps with the flows of `end_flow` worked out by the caller at each stage and given as `End::Flow`, against the case itself: pressure, temperature, velocity over the speed of sound, burnt fraction of every cell | `<= 1e-8` relative | tolerances, the same discrete problem by two routes | 1e-12 | 1e4 | code verification |
+| G2 | 1 | a flow into the start that follows a half sine and a steady flow out of the end: change of mass, energy and species in each step minus the given flows, over the total | `<= 1e-12` | the acceptance | 1e-15 | 1000 | code verification |
+| G3 | 1 | an outflow of twice the sonic one is refused and the pipe keeps its state; flows without sense (heat without mass, more species than mass) are refused | exact | D10 | as stated | exact | code verification |
+
+**Speed.** The plan assumes 0.1 microseconds per cell and stage. V1 reports the number in this unit as well.
