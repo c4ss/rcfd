@@ -96,3 +96,53 @@ Vents without the key (ADR 0102; a hint names the key when such a run fails). Tr
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1, 2026-12-27: stage 1, one miss, and a control that leaves the total flow alone
+
+Written after stage 1 (run 52074820210, ubuntu-24.04, commit "stage 1 of F-1477" on the throwaway branch `gate-f1477`) and before the run it governs. No repair is built yet.
+
+| Id | Measured | Limit | Result |
+|---|---|---|---|
+| P1 | nothing: the start itself makes a spread of 0.1 to 0.2 in the first iteration, above the window of 1e-6 to 1e-2 | 2.4 to 3.4; 1.10 to 1.26 | **not measured, set-up defective** |
+| P2 | u, walls: settles, 1.8e-13; u, symmetry: settles, 2.3e-13; p, walls: settles, 1.5e-13; **p, symmetry: 1e23 m/s after 1000 iterations** | settle | **missed in one of four** |
+| P3 | `K = 2.5`, weight 1: change 0.81 after 1000 iterations; `K = 1`, weight 1: settles, 3.5e-13 | does not settle; settles | holds |
+| P4 | `K = 4`: settles, 2.3e-13; `K = 5`: change 0.14 | settles; does not settle | holds |
+| P5 | without the key, weight 0.1: non-finite at iteration 197 | reported | as the model says |
+| P6 | C3, weight 0.5: non-finite at iteration 2767, the number of ADR 0102; weight 0.1: settles, `p` = 5 within 1e-12 | reported | as the model says |
+
+**The miss.** The registered control does not remove only the cause. It also slows the answer of all rows together, which is a second loop: that of ADR 1587, the total flow against a pressure that follows it too slowly. A given flow at the inlet cannot swing, a total pressure can. The model had no such inlet; now it has (lagged like the one in the program, weight 0.5). Growth per iteration, `K = 10`:
+
+| Inlet | Weight | All rows together | Rows apart, worst |
+|---|---|---|---|
+| total pressure | 0.5 | 0.941 | 2.93 |
+| total pressure | 0.1 | **1.002** | 0.928 |
+| given velocity | 0.1 | 0.928 | 0.930 |
+
+So the weight of the mean must stay 0.5 and only the weight of the difference between rows may fall. For a strong growth such as that seen the linear 1.002 is not enough; the start from rest is far from linear. The next run decides, not the model.
+
+**The corrected control, and the repair if it holds.** With `r_i = p_law,i - p_old,i` on face `i` and `r` its mean over the patch, weighted with the face areas:
+
+`p_i = p_old,i + 0.5 r + w (r_i - r)`.
+
+With `w = 0.5` this is the old rule. A settled vent has `r_i = 0` on every face with any `w`, so the solution stays the same. In the model all rows together keep 0.941 and rows apart get 0.928 (`K = 10`, total pressure), and at `K = 40` 0.943 and 0.925.
+
+**Where the switch lies.** The repair leaves `w = 0.5` while `alpha_u K <= 3` (`K <= 3.33` at the default). `K = 4` settles today, so some runs above the switch that settle today take another path to the same solution, and change their last bits; only with the opt-in key. The switch stays there, since the real limit depends on the mesh. Lowest `K` at which alternating rows drift apart, in the model, weight 0.5, for `hy / hx` = 0.05, 0.2, 0.5, 1, 2, 5:
+
+| `alpha_u` | `3 / alpha_u` | `from_solution` | `previous_iterate` |
+|---|---|---|---|
+| 0.7 | 4.29 | 6.26 5.69 5.97 6.91 9.62 19.5 | 5.78 5.67 6.04 7.15 10.0 19.4 |
+| 0.9 | 3.33 | 4.21 3.75 3.92 4.51 6.18 12.4 | 3.74 3.74 4.06 4.96 7.30 14.6 |
+| 0.97 | 3.09 | 3.69 3.26 3.38 3.88 5.24 10.1 | 3.22 3.26 3.55 4.41 6.60 13.5 |
+
+On the worst mesh the margin is 12 % at the default and 4 % at 0.97, and the bound holds on every mesh; a higher switch would leave some meshes failing. **What lies above the switch:** searched were all case files, examples, scripts, the Studio and all tests for a vent with a `loss_coefficient`. The values are 0, 0.5, 2.5 and 10, and three in cases that are refused. The only one that has the key as well is the X7 duct in `heat_exchanger.rs` with `K = 2.5`, below the switch. No shipped case and no test changes a bit.
+
+**Checks of the second run,** hosted, ubuntu-24.04, on the throwaway branch; `w` acts on the difference between rows only:
+
+| Id | Check | Limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|
+| P1b | as P1, limits unchanged, with a correct set-up: symmetry, u, settled with `w = 0.1` for 1000 iterations, then `ux` of the last column changed by 1e-9 with alternating sign and `w = 0.5` from there: `K = 10`, `K = 5` | 2.4 to 3.4; 1.10 to 1.26 | 3.06; 1.19 | 11 %; 6 % | code verification |
+| P2b | as P2, limit unchanged: `K = 10`, `w = 0.1`, four channels | settle | change 1e-12 | 1000 | code verification |
+| P3b | as P3: `K = 2.5`, `w = 1`, symmetry, u | does not settle | 1.73 | - | code verification |
+| P7 | symmetry, u and p, `K = 40`, `w = 1/37`, 2000 iterations | reported | settles | none (reported) | code verification |
+
+If P1b, P2b and P3b hold, the repair is built with this rule in place of the one of the design; rows R1 to R8 and Q1 and the mutation stay as registered. If P2b misses again, the repair is not built and the message at the set-up is.
