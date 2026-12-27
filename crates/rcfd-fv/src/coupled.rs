@@ -101,6 +101,8 @@ pub const BAD_SOLVES: usize = 3;
 pub const BAD_SHARE: f64 = 0.1;
 /// A continuity residual below this share of the terms of its row is rounding, not an unsolved equation (ADR 1608, amendment 1).
 const ROUNDING_SHARE: f64 = 1e-8;
+/// The missing mass flux per area, over the largest speed, below which no held solve goes on (F-1485, ADR 1613 D2).
+const ROUNDING_FLUX: f64 = 1e-14;
 
 /// Watches for linear solves that leave the mass balance unsolved (F-1482, ADR 1608 D1).
 #[derive(Default)]
@@ -534,9 +536,12 @@ pub struct CoupledSolver {
     /// The control C1 of ADR 1608: gives the continuity rows the unit of the momentum rows.
     #[cfg(test)]
     same_units: bool,
-    /// The outer iteration at which [`BAD_SOLVES`] linear solves in a row had left more mass missing than before, and more than
-    /// [`BAD_SHARE`] of the flow (F-1482, ADR 1608): the tolerance was met by the momentum rows alone, and a smaller one is needed.
-    /// It changes nothing in the run; never set with `segregated`.
+    /// The outer iteration from which the linear solve also has to reduce the continuity rows by themselves (F-1485, ADR 1613):
+    /// after [`BAD_SOLVES`] solves in a row that left more mass missing than before, and more than [`BAD_SHARE`] of the flow, when
+    /// the tolerance was met by the momentum rows alone. `None` in every run without them; never set with `segregated`.
+    pub continuity_held_from: Option<usize>,
+    /// The outer iteration at which as many such solves in a row had come again although the continuity rows were held (F-1482,
+    /// ADR 1608; F-1485, ADR 1613): the run does not settle, and a smaller tolerance is needed. It changes nothing in the run.
     pub mass_unsolved_at: Option<usize>,
     /// Solid cell mask (ADR 0029 D3); `None` = no solids.
     solid: Option<Vec<bool>>,
@@ -776,6 +781,7 @@ impl CoupledSolver {
             mass_watch: MassWatch::default(),
             #[cfg(test)]
             same_units: false,
+            continuity_held_from: None,
             mass_unsolved_at: None,
             solid,
             class,
@@ -1120,8 +1126,39 @@ impl CoupledSolver {
             (None, None) => unreachable!("a preconditioner is kept only when one exists"),
         };
         let pre = BlockPrecond { blocks: &blocks, parts };
-        let stats = gmres(&blocks, &rhs, &mut x, &pre, s.restart, &s.linear);
-        let missing_before = worst_continuity(&rhs, &r0, nk * n, use_ref.then_some(s.p_ref.0));
+        let mut stats = gmres(&blocks, &rhs, &mut x, &pre, s.restart, &s.linear);
+        let reference = use_ref.then_some(s.p_ref.0);
+        let area_scale = sf.iter().map(|v| vec3::norm(*v)).fold(0.0, f64::max);
+        let missing_before = worst_continuity(&rhs, &r0, nk * n, reference);
+        if self.continuity_held_from.is_some() {
+            // F-1485, ADR 1613 D2: one norm over rows of two units can fall by the momentum rows alone; go on until the
+            // continuity rows have the tolerance by themselves, or are at rounding
+            let floor = ROUNDING_FLUX * self.mass_watch.top_speed * area_scale;
+            let mut left = f64::INFINITY;
+            while stats.iterations < s.linear.max_iter {
+                blocks.apply(&x, &mut r0);
+                let du = (self.comps.iter().enumerate())
+                    .flat_map(|(ci, &k)| (0..n).map(move |c| (ci * n + c, c, k)))
+                    .fold(0.0, |m: f64, (i, c, k)| m.max((x[i] - u_old[c][k]).abs()));
+                let allowed = s.linear.tol_rel * missing_before.max(area_scale * du);
+                let missing = worst_continuity(&rhs, &r0, nk * n, reference);
+                if missing <= allowed.max(floor) || missing > 0.5 * left {
+                    break;
+                }
+                left = missing;
+                let control = SolveControl {
+                    max_iter: s.linear.max_iter - stats.iterations,
+                    ..s.linear
+                };
+                let more = gmres(&blocks, &rhs, &mut x, &pre, s.restart, &control);
+                stats.iterations += more.iterations;
+                stats.final_residual = more.final_residual;
+                stats.converged = more.converged;
+                if more.iterations == 0 {
+                    break; // at the absolute floor
+                }
+            }
+        }
         self.linear_iterations += stats.iterations;
         match (seg, fresh) {
             (Some(_), Some(parts)) => {
@@ -1226,14 +1263,19 @@ impl CoupledSolver {
                 cont = crate::simple::nan_max(cont, sum.abs());
             }
         }
-        let area_scale = sf.iter().map(|v| vec3::norm(*v)).fold(0.0, f64::max);
         if seg.is_none() && self.mass_unsolved_at.is_none() {
             // F-1482, ADR 1608 D1: `cont` is what the solve left in the continuity rows
             let speeds = self.u.values.iter().chain(&ub).map(|v| vec3::norm(*v));
             let speed = speeds.fold(0.0, f64::max);
             let terms = || blocks.largest_continuity_terms(&x);
             if self.mass_watch.sees(missing_before, cont, speed, area_scale, terms) {
-                self.mass_unsolved_at = Some(self.iteration);
+                if self.continuity_held_from.is_none() {
+                    // the next solve is the first held one, and the count starts again
+                    self.continuity_held_from = Some(self.iteration + 1);
+                    self.mass_watch.bad_solves = 0;
+                } else {
+                    self.mass_unsolved_at = Some(self.iteration);
+                }
             }
         }
         let info = IterationInfo {

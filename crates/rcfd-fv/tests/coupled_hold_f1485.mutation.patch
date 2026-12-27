@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-fv --release --test coupled_hold_f1485 s1_
+diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
+index 60864ef64..97539dde6 100644
+--- a/crates/rcfd-fv/src/coupled.rs
++++ b/crates/rcfd-fv/src/coupled.rs
+@@ -1136,5 +1136,5 @@ impl CoupledSolver {
+             let floor = ROUNDING_FLUX * self.mass_watch.top_speed * area_scale;
+             let mut left = f64::INFINITY;
+-            while stats.iterations < s.linear.max_iter {
++            while stats.iterations > s.linear.max_iter {
+                 blocks.apply(&x, &mut r0);
+                 let du = (self.comps.iter().enumerate())

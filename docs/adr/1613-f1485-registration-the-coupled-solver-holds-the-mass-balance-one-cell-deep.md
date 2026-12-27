@@ -131,3 +131,21 @@ which is 108 cases, none run before. By the cause only the 54 of one row can fai
 | C3b | C3 as a case file on today's code: with the default residual tolerances; and with tolerances it cannot reach, 200 iterations | the first converges; the second does not, and gives one warning `residual_growth` | the lead's message: a run cut short is not to end without a word | as stated; warned near iteration 130 | exact | code verification |
 
 If C3b gives no such warning, a message for a run cut short is needed, and it is registered by an amendment before the code. No other limit changes. O4 reads: a new case that settles on the new code gives no `mass_balance_unsolved`.
+
+## Amendment 3 (2026-12-27, after the second run, before the run that decides)
+
+Second run 52086428218, today's code, ubuntu-24.04.
+
+**P2.** Four of the 108 cases of G6 do not settle, all with one row of 12 cells twice as high as long: turning sides at `nu` 200, 2000 and 2e4, one side moving at 2000. All 108 references settle. With the case of G3 these are five of 149, exactly the least this registration asks for. O2 is tested by five cases and no more; the result will have to say so.
+
+**C3b.** Cut short at 200 iterations, C3 gives one warning `residual_growth` at iteration 141, as expected, so no message is added. With the default residual tolerances it does **not** converge, against my expectation: it runs on and diverges like the other.
+
+**Why it does not converge, read from the code: another fault.** `res_p` stands at 0.618 from iteration 10 on, while the missing mass falls to 1e-13 and grows again by ten orders. It is the sum of the continuity residuals over half the sum of the absolute face fluxes. In a closed box of one row whose walls do not let anything through, the flux through every face is zero in the solution. So the only flux there is the missing mass itself, and the ratio is a number of order 1 however well the system is solved. The box of S3 converges because its turning sides have a flux. This is no second face of the fault of this item: it does not come from the linear solve, and the repair will not cure it. It does make it visible, since a run that would have ended at iteration 20 goes on until it diverges. Changing the scale of `res_p` could change when other runs end, so it is not touched here. Row C3c tests this reading; a repair is a follow-up for the lead to decide.
+
+**Code.** D2 is that of `0161f4665`, with one difference that follows from amendment 2: the watch goes on during the hold, so the largest speed so far, which enters the rounding floor of D2, goes on too.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| C3c | C3 as a case file with `pressure_rel_tol = 1e-10` on today's code, and with the default on the new code: `res_p` and whether it converges | reported | the reading above | not converged, `res_p` of order 1, the velocity at rest | none (reported) | code verification |
+
+No limit is changed.
