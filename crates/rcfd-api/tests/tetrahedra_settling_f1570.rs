@@ -46,6 +46,7 @@ fn case_text(mesh: &str, arm: &str) -> String {
             "coupled" => alg = "coupled",
             "sides" => sides = "velocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]",
             "outlet" => more.push("simplec_boundary_compensation = true"),
+            "wall_offset" => more.push("wall_loads = { cell_offset = \"corrected\" }"),
             "tight" => more.push("momentum_rel_tol = 1e-6\npressure_rel_tol = 1e-6"),
             "re10" => nu = 0.1,
             "time" | "time_upwind" => {
@@ -224,6 +225,7 @@ fn run(name: &str, budget: f64) {
     );
     let in_time = arm.starts_with("time");
     let cap = match arm {
+        _ if std::env::var("F1570_CAP").is_ok() && !in_time => std::env::var("F1570_CAP").unwrap().parse().unwrap(),
         "base" => CAP_BASE,
         _ if in_time => usize::MAX,
         _ => CAP,

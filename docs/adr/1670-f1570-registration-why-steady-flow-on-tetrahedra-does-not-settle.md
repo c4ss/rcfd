@@ -101,3 +101,69 @@ Written before any run. No limit is changed. The study is the ignored test `crat
 Run 1 is one hosted job, 90 minutes, four arms at a time on one thread each, in this order until 78 minutes have passed: `time`, `base` on S2 and X; `vertex`, `upwind`, `face_flux` on both; `implicit`, `lag_half` on S2; `limited` on both; `alpha_u_07`, `alpha_p_07`, `simple`, `sides`, `outlet`, `tight`, `worst_cells`, `re10` on S2; `face_flux+vertex` on both; `time_upwind`, `face_flux+limited`, `face_flux+upwind`, `corrector`, `van_leer`, `node` on S2; `lag_half`, `implicit`, `alpha_u_07`, `simple` on X; `coupled` on S2; `base`, `vertex` on S1. An arm that the clock cuts off below 500 iterations is "not readable" and counts as not run.
 
 An arm of the iteration that removes the fault on S2 and was not run on X is run on X in run 2, before a cause is named.
+
+## Addendum 1 (2026-12-27): run 1, and the cause
+
+Run 52144927329 (`ubuntu-24.04`, 27 minutes): all 37 arms ran. The runner's meshes have 17 145 (S1), 49 121 (S2) and 63 173 (X) cells, slightly other counts than made here.
+
+**The cause is H1.** `linear_upwind` fits its gradient to the cells across the faces, four on a tetrahedron, and that is too few: the convection makes waves grow. Take the gradient from all cells that share a point, change nothing else, and the runs settle in about 155 iterations. No setting of the iteration helps.
+
+| Arm | S2 | X |
+|---|---|---|
+| `base` | **runs away** at 310 (S1: at 533) | **does not settle** in 3000 iterations, 0.090 at the end |
+| `vertex`* | settled, 156 (S1: 152) | settled, 157 |
+| `node`* | settled, 157 | not run |
+| `upwind` | settled, 145 | settled, 144 |
+| `limited` | not settling, stands at 7.3e-4 | not settling, 8.3e-5 at the end |
+| `van_leer` | not settling, stands at 1.2e-5 | not run |
+| `lag_half`* (H2) | runs away, 397 | runs away, 960 |
+| `face_flux` (H3) | runs away, 502 | not settling |
+| `implicit`* (H4) | runs away, 28 | runs away, 25 |
+| `corrector` (H4) | runs away, 208 | not run |
+| `alpha_u_07`; `alpha_p_07` (H5) | run away, 395; 331 | not settling; not run |
+| `simple`; `coupled` (H6) | run away, 356; 132 | not settling; not run |
+| `sides`; `outlet` (H7) | run away, 262; 370 | not run |
+| `worst_cells`* (H8) | runs away, 393 | not run |
+| `tight` (H10) | runs away, 398 | not run |
+| `re10` | settled, 238 | not run |
+| `face_flux` + `vertex`*; + `upwind`; + `limited` | settled, 159; settled, 147; not settling | settled, 160; not run; not run |
+| `time` (H11) | **not finite at t = 15.3** | **moves**, 18.4 % |
+| `time_upwind` | rests, 0.0001 % | not run |
+
+By the reading rules:
+
+- Rule 4 is met in all parts, on S2 and on X: `vertex` and `upwind` remove the fault; `face_flux`, `implicit`, `simple` and `tight` do not (`tight` ran on S2 only). `re10` settles, which speaks for convection.
+- H2 to H8 and H10 are refuted by their arms on S2; H9 by `base` on both.
+- Rule 2, by the letter, is not decided: `time` on S2 did not end, so it is "not readable" and not "moves". What it did is stronger: the scheme runs away in time as well, with another algorithm, while `upwind` rests.
+- **H11 is not refuted on X by its own arm.** `time` moves there, with the scheme that is at fault, so it says nothing about the flow. Whether the flow around X rests needs a run in time with the better gradient, which `piso` cannot take today. The steady runs settle on one flow; that alone does not prove it stable.
+- The pair with `face_flux` brings nothing over `vertex` alone. The period of two seen in the first run was not a second cause here.
+- The place fits: the cell that changes most lies in the coarse cells beside and before the body and in the wake, not at the body, and its steepest face is ordinary (21 to 58 degrees).
+
+**What an author can set today**: `upwind`, which settles and is wrong by much (below). `limited` stops the runaway and does not reach 1e-6; its drag is that of `vertex` within 1.1 % (S2) and 0.4 % (X).
+
+| Drag coefficient | S1 | S2 | X (same reference area) |
+|---|---|---|---|
+| `vertex`* | 1.265 | 1.228 | 0.668 |
+| `node`* | not run | 1.219 | not run |
+| `limited` (not settled) | not run | 1.214 | 0.665 |
+| `upwind` | not run | 1.503 | 0.790 |
+
+**A2 is in danger.** On S2 `vertex` is 12.4 % above 1.092 and `upwind` 37.6 %. The step from S1 to S2 points to 1.19 to 1.20 on S3, 9 to 10 % above, where 5 % is the limit.
+
+## Amendment 2 (2026-12-27): run 2
+
+Written after run 1 and before run 2. No limit is changed.
+
+**The set for A1 to A3.** By the registered order the only case key that removes the fault is `upwind`. It is run as the rule says, and A2 is expected to be missed by far. So the correction is needed as an option: a key, off by default, that gives `linear_upwind` the gradient of `vertex`. Its name, its code and a test that the key gives the bits of the hook come in the pull request. Run 2 judges A1 to A3 for `vertex` through the hook; with the reservation that the acceptance asks for a case file, so they count only when that test passes.
+
+**Why the drag is high.** Three candidates, each with its arm, beside `vertex`; printed, no limits, since none is the acceptance:
+
+| | Cause | Arm | Reading |
+|---|---|---|---|
+| D1 | the cells are too coarse | S4: edge length 0.03, about 600 000 cells | the drag goes on falling towards 1.092; the three finest meshes give the order |
+| D2 | the centre of a wall tetrahedron is not on the normal of its wall face, so the reported friction is off ([ADR 1583](1583-f1447-registration-the-wall-shear-of-skewed-wall-cells.md)) | `wall_offset`: `wall_loads.cell_offset = "corrected"` | the flow keeps its iterations, the drag falls |
+| D3 | the pressure equation lacks its non-orthogonal part (no corrector, the default) | `corrector` | the drag moves; it may also run away, as `corrector` did with the old gradient |
+
+**A2 is judged on `vertex` alone on S3**, not on the best of these arms. If it misses and D2 or D3 brings the drag within 5 % on S3, that is reported as a diagnosis with its cause.
+
+Arms of run 2, cap 2000, one job, 90 minutes: `vertex`, `upwind`, `vertex+wall_offset`, `vertex+corrector`, `vertex+wall_offset+corrector` on S3; `upwind` on S1; the three `vertex+` arms on S2; `node` on X; `vertex` and `vertex+wall_offset` on S4. S2 and X with `vertex` and `upwind` stand from run 1. This is the last of the two runs of the study.
