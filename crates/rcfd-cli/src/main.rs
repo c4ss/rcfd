@@ -213,8 +213,10 @@ COMMANDS:
     project window-probe <dir> <window> <probe> (--set <json|file> | --remove) [--reason <text>]
                                put a named probe into a window's scene: {field, at: [x, y, z]} or
                                {field, patch, side | near}, with monitor and curve (JSON)
-    project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]
-                               the stored values of a field at places, along a line or of a window's probes (JSON)
+    project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>] [--reason <text>]
+                               the stored values of a field at places, along a line or of a window's probes, or its
+                               means over sections (--line {from, to, n, mean: plane}) or a patch (--line {patch});
+                               the project's windows show where it was read, with the reason (JSON)
     project run-state <dir> <run>
                                what a value of the run is worth so far: running, stopped early, its own rule met or
                                not, ran away; residual, drift, whether a finer mesh was run (JSON)

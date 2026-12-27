@@ -914,6 +914,12 @@ impl ProjectTools {
         Ok(self)
     }
 
+    /// Keep nothing of what is read (F-1597): for a server started with `--read-only`.
+    pub fn without_traces(mut self) -> Self {
+        self.ws = self.ws.without_traces();
+        self
+    }
+
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); none without this call.
     pub fn with_max_cells(mut self, max_cells: usize) -> Self {
         self.ws = self.ws.with_max_cells(max_cells);

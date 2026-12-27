@@ -148,3 +148,10 @@ By the lead, who accepted this registration with this change, from the maintaine
 - **G6** also: `followed` in each of its cases, with the camera held and with following off.
 
 The code comes in two parts. The first does not touch the windows: D2, D5, D9 and their checks. What needs `windows.rs`, `stage.rs` or the Studio follows on the branch of F-1596.
+
+## Amendment 2 (2026-12-27, while the first part was written, before any run of the checks)
+
+- **The density of D5** is `physics.rho`: in a case `fluid.density` names the kind of fluid, not a number. It is used where `fluid.density` is `constant`, without a second phase and not with the compressible solver, as the `mass_flow` report does; a case that sets none has 1.0 there.
+- **D3, `kept`:** `kept: false` is said only in a project that has `.rcfd/windows`. In any other nothing was to be kept.
+- **G9** uses one ring in place of two boxes: across its axis the plane cuts it in two separate rectangles, along it in rings.
+- **`reason` of the tool** is read by the engine. The tool list refuses it until the text of D10 is approved, so G1 checks it through the command.

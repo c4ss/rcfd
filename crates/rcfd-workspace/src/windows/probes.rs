@@ -399,7 +399,21 @@ impl Workspace {
     }
 
     pub(super) fn sampled(&self, args: &Value) -> Result<Value, RpcError> {
-        const KEYS: [&str; 10] = [
+        let reason = journal::reason_arg(args)?;
+        let (mut v, extra) = self.sampled_values(args)?;
+        // the probes of a window are on the screen already; every other reading leaves its trace (F-1597, ADR 1682)
+        if let Some(extra) = extra {
+            let more = self.leave("sample_field", reason, extra, &v);
+            if let (Some(v), Value::Object(more)) = (v.as_object_mut(), more) {
+                v.extend(more);
+            }
+        }
+        Ok(v)
+    }
+
+    /// The answer of `sample_field`, and of a reading of a run what its record has beside the answer.
+    fn sampled_values(&self, args: &Value) -> Result<(Value, Option<Map<String, Value>>), RpcError> {
+        const KEYS: [&str; 11] = [
             "run",
             "field",
             "points",
@@ -410,6 +424,7 @@ impl Workspace {
             "window",
             "history",
             "max_points",
+            "reason",
         ];
         args_known(args, &KEYS)?;
         let given = |k: &str| args.get(k).filter(|v| !v.is_null());
@@ -440,7 +455,7 @@ impl Workspace {
             if let Some(c) = chart::chart_of(&o) {
                 // the three residuals and the watched values, so that an answer without max_points keeps its size
                 let n = 3 + c["watch"].as_array().map_or(4, Vec::len);
-                return Ok(json!({"window": name, "chart": self.chart_now(c, most(n)?)}));
+                return Ok((json!({"window": name, "chart": self.chart_now(c, most(n)?)}), None));
             }
             let of = o
                 .get("curve")
@@ -468,7 +483,7 @@ impl Workspace {
                     p.extend(now);
                 }
             }
-            return Ok(json!({"window": of, "probes": probes}));
+            return Ok((json!({"window": of, "probes": probes}), None));
         }
         let mut out = Issues::new();
         let run = given("run")
@@ -502,6 +517,29 @@ impl Workspace {
                 return Err(refused(&out));
             }
         };
+        if given("points").is_none() && readings::is_mean(given("line")) {
+            if history {
+                let m = "is not given with a mean: read it at each snapshot";
+                issue(&mut out, "history", m, Some(json!([false])));
+                return Err(refused(&out));
+            }
+            let line = given("line").cloned().unwrap_or_default();
+            let (samples, beside, extra) = self.mean_samples(id, &mut st, (i, &field), &line)?;
+            let unit = unit_at(&mut st.reader, i, &field).map_err(|e| err(INTERNAL, format!("run {id}: {e}")))?;
+            let at = st.reader.snapshots()[i];
+            let mut v = json!({"run": id, "field": field, "unit": unit, "snapshot": i,
+                "snapshots": st.reader.snapshots().len(), "step": at.step, "time": at.time, "state": self.state_of(id),
+                "outside": samples.iter().filter(|s| s["parts"] == 0).count(), "samples": samples});
+            if let Some(v) = v.as_object_mut() {
+                v.extend(beside);
+            }
+            return Ok((v, Some(extra)));
+        }
+        let mut extra = Map::from_iter([("what".to_string(), json!("points"))]);
+        if let Some(l) = given("line") {
+            extra.insert("what".into(), json!("line"));
+            extra.insert("line".into(), json!({"from": l["from"], "to": l["to"]}));
+        }
         let (s, points) = match (given("points"), given("line")) {
             (Some(p), None) => {
                 let list = p.as_array().filter(|a| (1..=MAX_POINTS).contains(&a.len()));
@@ -564,11 +602,10 @@ impl Workspace {
         }
         let unit = unit_at(&mut st.reader, i, &field).map_err(read)?;
         let at = st.reader.snapshots()[i];
-        Ok(
-            json!({"run": id, "field": field, "unit": unit, "snapshot": i, "snapshots": st.reader.snapshots().len(),
+        let v = json!({"run": id, "field": field, "unit": unit, "snapshot": i, "snapshots": st.reader.snapshots().len(),
             "step": at.step, "time": at.time, "state": self.state_of(id), "samples": samples,
-            "outside": cells.iter().filter(|c| c.is_none()).count()}),
-        )
+            "outside": cells.iter().filter(|c| c.is_none()).count()});
+        Ok((v, Some(extra)))
     }
 
     /// The store of `run`, with the mesh of the snapshot shown when its mesh moves.
@@ -790,7 +827,9 @@ impl Workspace {
     /// `place_probe {window, probe, at | patch with side or near, field, run?, monitor?, curve?, remove?, reason?}` (ADR
     /// 1543 D3).
     pub fn place_probe(&self, args: &Value) -> Result<Value, RpcError> {
-        Ok(self.said("place_probe", self.placed(args)?))
+        let v = self.placed(args)?;
+        self.leave_probe(journal::reason_arg(args)?, &v);
+        Ok(self.said("place_probe", v))
     }
 
     fn placed(&self, args: &Value) -> Result<Value, RpcError> {

@@ -14,6 +14,7 @@
 
 pub mod chart;
 pub mod probes;
+pub mod readings;
 pub mod stage;
 
 use crate::view::{live_canvases, MAX_ERRORS};

@@ -271,7 +271,7 @@ fn cmd_trash(cmd: &str, args: &[String]) -> u8 {
 }
 
 /// The usage of the window commands.
-const WINDOW_USAGE: &str = "project window-open <dir> <window> [--scene <json or file>] [--place <place>] [--reason <text>]; project window-change <dir> <window> (--object <name> (--set <json or file> | --remove) | --camera <json or file> | --place <place>) [--reason <text>]; project window-close <dir> <window> [--reason <text>]; project window-list <dir>; project window-pin <dir> <window> [--off] [--reason <text>]; project window-probe <dir> <window> <probe> (--set <json or file> | --remove) [--reason <text>]; project sample <dir> (<run> <field> (--points <json or file> | --line <json or file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]; project window-seek <dir> --to <json or file> [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]; project window-play <dir> [--do <play, pause or live>] [--from <json or file>] [--to <json or file>] [--seconds <s> | --speed <n>] [--loop <on or off>] [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]; project window-control <dir> <control> [--window <window>] (--take | --give | --request <text>) [--reason <text>]; project window-answer <dir> <id> (--seen | --back) [--reason <text>]";
+const WINDOW_USAGE: &str = "project window-open <dir> <window> [--scene <json or file>] [--place <place>] [--reason <text>]; project window-change <dir> <window> (--object <name> (--set <json or file> | --remove) | --camera <json or file> | --place <place>) [--reason <text>]; project window-close <dir> <window> [--reason <text>]; project window-list <dir>; project window-pin <dir> <window> [--off] [--reason <text>]; project window-probe <dir> <window> <probe> (--set <json or file> | --remove) [--reason <text>]; project sample <dir> (<run> <field> (--points <json or file> | --line <json or file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>] [--reason <text>]; project window-seek <dir> --to <json or file> [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]; project window-play <dir> [--do <play, pause or live>] [--from <json or file>] [--to <json or file>] [--seconds <s> | --speed <n>] [--loop <on or off>] [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]; project window-control <dir> <control> [--window <window>] (--take | --give | --request <text>) [--reason <text>]; project window-answer <dir> <id> (--seen | --back) [--reason <text>]";
 
 /// A JSON value given as itself (it begins with `{` or `[`) or as the file that holds it.
 fn json_or_file(flag: &str, v: &str) -> Result<serde_json::Value, String> {
@@ -293,7 +293,15 @@ fn cmd_window(cmd: &str, args: &[String]) -> u8 {
         "window-close" => &["reason"],
         "window-pin" => &["off", "reason"],
         "window-probe" => &["set", "remove", "reason"],
-        "sample" => &["points", "line", "snapshot", "window", "history", "max-points"],
+        "sample" => &[
+            "points",
+            "line",
+            "snapshot",
+            "window",
+            "history",
+            "max-points",
+            "reason",
+        ],
         "window-seek" => &["to", "window", "run", "by-hand", "request", "reason"],
         "window-play" => &[
             "do", "from", "to", "seconds", "speed", "loop", "window", "run", "by-hand", "request", "reason",

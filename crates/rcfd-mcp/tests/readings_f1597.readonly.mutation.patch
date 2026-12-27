@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test readings_f1597 g4_a_reading_that_cannot_be_kept_gives_the_same_values
+diff --git a/crates/rcfd-mcp/src/main.rs b/crates/rcfd-mcp/src/main.rs
+index 9c745f6af..579d0fe9d 100644
+--- a/crates/rcfd-mcp/src/main.rs
++++ b/crates/rcfd-mcp/src/main.rs
+@@ -96,7 +96,7 @@ fn main() -> ExitCode {
+     };
+     // ADR 1682 D2: a server that writes nothing leaves no trace of what it reads
+     let project = match args.iter().any(|a| a == "--read-only") {
+-        true => project.map(ProjectTools::without_traces),
++        true => project,
+         false => project,
+     };
+     // ADR 1625 D5: the program comes from the command that starts this server, never from a call

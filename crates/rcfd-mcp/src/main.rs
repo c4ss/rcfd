@@ -94,6 +94,11 @@ fn main() -> ExitCode {
             }
         }
     };
+    // ADR 1682 D2: a server that writes nothing leaves no trace of what it reads
+    let project = match args.iter().any(|a| a == "--read-only") {
+        true => project.map(ProjectTools::without_traces),
+        false => project,
+    };
     // ADR 1625 D5: the program comes from the command that starts this server, never from a call
     let project = match (project, args.iter().any(|a| a == "--studio")) {
         (Some(p), true) => match p.with_studio(PathBuf::from(val("--studio").map_or("", String::as_str))) {
