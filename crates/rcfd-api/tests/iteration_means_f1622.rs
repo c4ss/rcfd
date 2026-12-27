@@ -121,7 +121,8 @@ velocity_value = [1.0, 0.0, 0.0]
 [boundaries.walls]
 velocity = "fixed"
 [solver]
-algorithm = "simple"
+algorithm = "simplec"
+convection = "upwind"
 max_iterations = 40
 tolerance_u = 1e-14
 tolerance_p = 1e-14
@@ -173,6 +174,8 @@ fn v6_the_sums_of_a_run() {
             }
         }
     }
+    let res = &s.monitors.get("res_u").unwrap().y;
+    assert!(res[39] < 1e-2 * res[0], "the run does not settle: {res:?}");
     for (sum, name) in sums.iter().zip(["ux", "p"]) {
         let mean = s.field(&format!("{name}_iteration_mean")).unwrap();
         for (a, b) in mean.iter().zip(sum) {
@@ -253,7 +256,7 @@ fn v7_the_run_is_the_same_without_the_table() {
 
 #[test]
 fn v8_refusals() {
-    let piso = CASE.replace("\"simple\"", "\"piso\"");
+    let piso = CASE.replace("\"simplec\"", "\"piso\"");
     let table = |t: &str| with(&format!("[iteration_means]\n{t}\n"));
     let rows = [
         (table(""), "iteration_means.from"),
