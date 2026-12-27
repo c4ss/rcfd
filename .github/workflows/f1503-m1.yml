@@ -1,0 +1,33 @@
+# One run of the library checks of F-1503 (ADR 1646: B1, B2, B5, M1) and of their planted fault. On this gate branch only.
+name: F-1503 M1
+on:
+  push:
+    branches: [gate-f1503-m1]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checks
+        id: checks
+        shell: bash
+        run: |
+          set -o pipefail
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          cargo test --release -p rcfd-turb --test varden_sst_f1503 --no-fail-fast -- --nocapture --test-threads 1 2>&1 | tee checks.txt
+      - name: The planted fault has to fail B1
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          git apply crates/rcfd-turb/tests/varden_sst_f1503.mutation.patch
+          cargo test --release -p rcfd-turb --test varden_sst_f1503 --no-run
+          if cargo test --release -p rcfd-turb --test varden_sst_f1503 b1_compressed_turbulence_follows_the_closed_form -- --nocapture > fault.txt 2>&1; then
+            cat fault.txt; echo "::error::the planted fault was not caught"; exit 1
+          fi
+          cat fault.txt
+          grep -q "B1 worst" fault.txt
