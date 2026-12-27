@@ -1260,6 +1260,7 @@ impl CoupledSolver {
             p_iters: stats.iterations,
             res_u,
             res_p,
+            overflow: stats.initial_residual.is_infinite(),
         };
         self.history.push(info);
         if seg.is_some() && self.acceleration_depth > 0 {
@@ -1303,6 +1304,7 @@ impl CoupledSolver {
             p_iters: 0,
             res_u: f64::INFINITY,
             res_p: f64::INFINITY,
+            overflow: false,
         };
         for _ in 0..max_iter {
             last = self.iterate();
