@@ -76,6 +76,8 @@ fn layering_matches_architecture_doc() {
         "rcfd-fem" => 2,
         "rcfd-io" | "rcfd-fv" | "rcfd-particles" => 3,
         "rcfd-turb" | "rcfd-post" | "rcfd-tsstore" => 4,
+        // ADR 1630 D1: above the pipes of rcfd-fv, below api
+        "rcfd-engine" => 4,
         "rcfd-api" => 5,
         // ADR 0173 D1 (a), ADR 0185 E8: the project workspace, above api and below mcp
         "rcfd-workspace" => 6,
