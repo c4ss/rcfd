@@ -4,7 +4,7 @@ Status: **REGISTERED 2026-12-27, written before any library code of F-1490 and b
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1490-sst-bdf2-below-zero.md` ([the brief](briefs/f1490-sst-bdf2-below-zero.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): registered; 0; 0; 0; 142537
+Size (agent): done; 0; 0; 0; 142537
 
 ## The acceptance
 
@@ -241,3 +241,18 @@ Read in the code after the run: `rcfd run` and `run.headless` hand out the warni
 | P11 | the message in a session | the case of P10 by `run.start` and by `run.step` | one `time_fallback` event at step 2 with P10's counts; none without the key | the lead | so | exact | code verification |
 
 P11 has not run. The checks of the pull request are its first run.
+
+## Decision and what is open
+
+**done** by the decision rule: A0 to A5 are answered and P1 to P8 are met. It holds only if P11 passes in the checks of the pull request; if it fails, the item is not done.
+
+- For the maintainer: whether `"euler"` becomes the default. Nothing here proposes it.
+- Not shown: cells that change their volume (D1 has a rule for them and no check), other geometries than the ring and the sector, and the effect on forces or losses. The message gives the first step only, not a total per run, which the acceptance asked for as "reported per run"; the lead asked for the message in this form.
+
+### Size
+
+About 0.4 job hours of the 4: 6.5 minutes for the control run and 16 for the gate.
+
+## For the lead: roadmap entries
+
+> F-1490, done, ADR 1619: `turbulence.time_fallback = "euler"` takes the implicit Euler step for k and omega of k-omega SST in the cells whose old levels sum below zero in a bdf2 step; opt-in, the default keeps every bit. With the bounded wall production all sixteen refined runs and the four bases of ADR 1616 stay in range, and five further runs chosen before they ran. Where it acts the order in time is one, not two, and the run says once when that starts.
