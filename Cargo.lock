@@ -304,6 +304,9 @@ dependencies = [
 [[package]]
 name = "rcfd-engine"
 version = "0.1.0"
+dependencies = [
+ "rcfd-reactor",
+]
 
 [[package]]
 name = "rcfd-fem"

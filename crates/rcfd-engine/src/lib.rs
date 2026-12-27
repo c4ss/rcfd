@@ -8,6 +8,7 @@
 
 pub mod burn;
 pub mod cycle;
+pub mod dissociation;
 pub mod gas;
 pub mod geometry;
 pub mod wall;

@@ -1,6 +1,7 @@
 //! One closed cylinder over the crank angle: two gas zones with one pressure, burning and wall heat (ADR 1630, D4 and D7).
 
 use crate::burn::Burn;
+use crate::dissociation::{BurntTable, Given, Props};
 use crate::gas::{Gas, T_REF};
 use crate::geometry::Cylinder;
 use crate::wall::Wall;
@@ -103,6 +104,7 @@ struct Local {
     volume: f64,
     pressure: f64,
     t: [f64; 2],
+    burnt: Props,
 }
 
 impl ClosedCycle {
@@ -145,17 +147,27 @@ impl ClosedCycle {
 
     /// Follow the gas from the first angle to the last.
     pub fn run(&self) -> Result<Trace, String> {
+        self.follow(None)
+    }
+
+    /// As [`Self::run`], with the burnt zone from a table, such as a gas in chemical equilibrium, in place of
+    /// [`Self::burnt`] (ADR 1642). A burnt zone outside the table is an error.
+    pub fn run_with(&self, burnt: &BurntTable) -> Result<Trace, String> {
+        self.follow(Some(burnt))
+    }
+
+    fn follow(&self, table: Option<&BurntTable>) -> Result<Trace, String> {
         self.check()?;
         let (first, last) = self.angles;
         let (p, t) = self.start;
         let mass = p * self.cylinder.volume(first) / (self.unburnt.r() * t);
         let mut y: State = [mass, 0.0, mass * self.unburnt.enthalpy(t), 0.0, 0.0, 0.0];
-        let mut points = vec![self.point(first, &y)];
+        let mut points = vec![self.point(first, &y, table)?];
         let (from, to) = self.burn.map_or((last, last), |b| b.span());
         for (a, b, burning) in [(first, from, false), (from, to, true), (to, last, false)] {
             if burning && matches!(self.burn, Some(Burn::AtOnce { .. })) {
-                y = self.burn_at_once(a, &y);
-                points.push(self.point(a, &y));
+                y = self.burn_at_once(a, &y, table);
+                points.push(self.point(a, &y, table)?);
             }
             if !(b > a) {
                 continue;
@@ -164,8 +176,8 @@ impl ClosedCycle {
             let angle = |i: f64| if i == steps { b } else { a + (b - a) * (i / steps) };
             for i in 0..steps as usize {
                 let (t0, t1) = (angle(i as f64), angle(i as f64 + 1.0));
-                y = self.advance(t0, t1, &y, burning);
-                let point = self.point(t1, &y);
+                y = self.advance(t0, t1, &y, burning, table);
+                let point = self.point(t1, &y, table)?;
                 if !(point.pressure > 0.0 && point.pressure.is_finite()) {
                     return Err(format!("the calculation broke down at {:.2} degrees", t1.to_degrees()));
                 }
@@ -179,40 +191,76 @@ impl ClosedCycle {
     }
 
     /// The whole charge burns at constant volume: the energy of the gas grows by the heat.
-    fn burn_at_once(&self, angle: f64, y: &State) -> State {
-        let now = self.local(angle, y);
+    fn burn_at_once(&self, angle: f64, y: &State, table: Option<&BurntTable>) -> State {
+        let now = self.local(angle, y, table);
         let energy = y[2] - now.pressure * now.volume + self.heat * y[0];
-        let t = self.burnt.temperature_of_energy(energy / y[0]);
-        [0.0, y[0], 0.0, y[0] * self.burnt.enthalpy(t), y[4], y[5]]
+        let h = match table {
+            None => self.burnt.enthalpy(self.burnt.temperature_of_energy(energy / y[0])),
+            Some(table) => {
+                let (t, p) = table.state(y[0], Given::Energy(energy / y[0]), now.volume, 0.0);
+                table.at(t, p).h
+            }
+        };
+        [0.0, y[0], 0.0, y[0] * h, y[4], y[5]]
     }
 
-    fn local(&self, angle: f64, y: &State) -> Local {
+    fn local(&self, angle: f64, y: &State, table: Option<&BurntTable>) -> Local {
         // an empty zone enters every sum with the mass 0, so its temperature only has to be a number
         let tu = if y[0] > 0.0 {
             self.unburnt.temperature(y[2] / y[0])
         } else {
             T_REF
         };
-        let tb = if y[1] > 0.0 {
-            self.burnt.temperature(y[3] / y[1])
+        let hb = if y[1] > 0.0 {
+            y[3] / y[1]
         } else {
-            self.burnt.temperature(self.unburnt.enthalpy(tu) + self.heat)
+            self.unburnt.enthalpy(tu) + self.heat
         };
         let volume = self.cylinder.volume(angle);
+        let of_unburnt = y[0] * self.unburnt.r() * tu;
+        let (tb, pressure, burnt) = match table {
+            None => {
+                let tb = self.burnt.temperature(hb);
+                let burnt = Props {
+                    h: self.burnt.enthalpy(tb),
+                    cp: self.burnt.cp(tb),
+                    h_p: 0.0,
+                    r: self.burnt.r(),
+                    r_t: 0.0,
+                    r_p: 0.0,
+                };
+                (tb, (of_unburnt + y[1] * burnt.r * tb) / volume, burnt)
+            }
+            Some(table) => {
+                let (tb, p) = table.state(y[1], Given::Enthalpy(hb), volume, of_unburnt);
+                (tb, p, table.at(tb, p))
+            }
+        };
         Local {
             volume,
-            pressure: (y[0] * self.unburnt.r() * tu + y[1] * self.burnt.r() * tb) / volume,
+            pressure,
             t: [tu, tb],
+            burnt,
         }
     }
 
-    fn point(&self, angle: f64, y: &State) -> Point {
-        let now = self.local(angle, y);
+    fn point(&self, angle: f64, y: &State, table: Option<&BurntTable>) -> Result<Point, String> {
+        let now = self.local(angle, y, table);
+        if let Some(table) = table {
+            if y[1] > 0.0 && !table.covers(now.t[1], now.pressure) {
+                return Err(format!(
+                    "the burnt zone left the table of its gas at {:.2} degrees ({:.0} K, {:.3e} Pa)",
+                    angle.to_degrees(),
+                    now.t[1],
+                    now.pressure
+                ));
+            }
+        }
         let zone = |i: usize| Zone {
             mass: y[i],
             temperature: (y[i] > 0.0).then_some(now.t[i]),
         };
-        Point {
+        Ok(Point {
             angle,
             volume: now.volume,
             pressure: now.pressure,
@@ -220,20 +268,23 @@ impl ClosedCycle {
             burnt: zone(1),
             work: y[4],
             wall_heat: y[5],
-        }
+        })
     }
 
-    /// Change of the state with the angle (ADR 1630, D4).
-    fn rates(&self, angle: f64, y: &State, burning: bool) -> State {
+    /// Change of the state with the angle (ADR 1630, D4, and ADR 1642, D4).
+    fn rates(&self, angle: f64, y: &State, burning: bool, table: Option<&BurntTable>) -> State {
         let Local {
             volume,
             pressure: p,
             t: [tu, tb],
-        } = self.local(angle, y);
-        let (ru, rb) = (self.unburnt.r(), self.burnt.r());
+            burnt,
+        } = self.local(angle, y, table);
+        let (ru, rb) = (self.unburnt.r(), burnt.r);
         let (vu, vb) = (y[0] * ru * tu / p, y[1] * rb * tb / p);
-        let (ku, kb) = (ru / self.unburnt.cp(tu), rb / self.burnt.cp(tb));
-        let (hu, hb) = (self.unburnt.enthalpy(tu), self.burnt.enthalpy(tb));
+        let (ku, kb) = (ru / self.unburnt.cp(tu), (rb + tb * burnt.r_t) / burnt.cp);
+        let (hu, hb) = (self.unburnt.enthalpy(tu), burnt.h);
+        // the composition of the burnt zone follows the pressure, which acts as so much more volume; nothing for a frozen gas
+        let volume = volume + y[1] * (kb * burnt.h_p - tb * burnt.r_p);
         let dv = self.cylinder.volume_rate(angle);
         let dm = match &self.burn {
             Some(burn) if burning => y[0] * burn.rate(angle),
@@ -257,14 +308,14 @@ impl ClosedCycle {
     }
 
     /// One step of the classical Runge-Kutta scheme of order 4.
-    fn advance(&self, t0: f64, t1: f64, y: &State, burning: bool) -> State {
+    fn advance(&self, t0: f64, t1: f64, y: &State, burning: bool, table: Option<&BurntTable>) -> State {
         let h = t1 - t0;
         let mid = t0 + h / 2.0;
         let add = |k: &State, f: f64| -> State { std::array::from_fn(|i| y[i] + f * k[i]) };
-        let k1 = self.rates(t0, y, burning);
-        let k2 = self.rates(mid, &add(&k1, h / 2.0), burning);
-        let k3 = self.rates(mid, &add(&k2, h / 2.0), burning);
-        let k4 = self.rates(t1, &add(&k3, h), burning);
+        let k1 = self.rates(t0, y, burning, table);
+        let k2 = self.rates(mid, &add(&k1, h / 2.0), burning, table);
+        let k3 = self.rates(mid, &add(&k2, h / 2.0), burning, table);
+        let k4 = self.rates(t1, &add(&k3, h), burning, table);
         std::array::from_fn(|i| y[i] + h / 6.0 * (k1[i] + 2.0 * (k2[i] + k3[i]) + k4[i]))
     }
 }
