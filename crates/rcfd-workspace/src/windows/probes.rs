@@ -722,8 +722,11 @@ impl Workspace {
                     issue(out, k("at"), "is [x, y, z] of finite numbers (m)", None);
                     None
                 }
-                // in a mesh that moves the cell at a point is looked for at every time ([`Workspace::stands_at`])
-                Some(q) => match cell_at(&st.mesh, q).or((first.is_some() && st.reader.moves()).then_some(0)) {
+                Some(q) if first.is_some() && st.reader.moves() => {
+                    // the cell at a point is looked for at every time ([`Workspace::stands_at`])
+                    Some((q, cell_at(&st.mesh, q).unwrap_or(0)))
+                }
+                Some(q) => match cell_at(&st.mesh, q) {
                     Some(c) => Some((q, c)),
                     None => {
                         let near = nearest_inside(&st.mesh, q)
