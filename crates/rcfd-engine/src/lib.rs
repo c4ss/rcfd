@@ -8,6 +8,7 @@
 
 pub mod burn;
 pub mod cycle;
+pub mod drive_cycle;
 pub mod gas;
 pub mod geometry;
 pub mod wall;

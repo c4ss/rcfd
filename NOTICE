@@ -184,6 +184,16 @@ differs only in the last copyright line, which reads "2011-2023":
   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------------------------------------------------
+Data from the law of the European Union
+------------------------------------------------------------------------------------------------------------------------
+WLTC speed trace, class 3b
+  File: crates/rcfd-engine/data/wltc_class_3b.csv
+  Source: Commission Regulation (EU) 2017/1151, Annex XXI, Sub-Annex 1, Tables A1/7, A1/9, A1/11 and A1/12, OJ L 175, 7.7.2017,
+    (c) European Union, https://publications.europa.eu/resource/celex/32017R1151, read 2026-12-27
+  Reuse: Commission Decision 2011/833/EU on the reuse of Commission documents, Articles 4 and 6, with this acknowledgement
+  Changes: the four tables joined into one, decimal points for commas. Only the Official Journal is authentic.
+
+------------------------------------------------------------------------------------------------------------------------
 Computed by rcfd
 ------------------------------------------------------------------------------------------------------------------------
 graetz-parallel-plates, graetz-tube-eigenvalues, and the two parallel-plate rows of laminar-internal-flow-limits

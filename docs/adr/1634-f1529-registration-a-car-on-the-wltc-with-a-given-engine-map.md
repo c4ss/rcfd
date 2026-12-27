@@ -75,3 +75,12 @@ File `crates/rcfd-engine/tests/drive_cycle_f1529.rs`. "Tolerances" is [tolerance
 
 The cold start, which decides the emissions of a real test. The gear-shift procedure of the law, its test mass, its tolerances and corrections, hills, wind, the alternator and other loads, torque that changes
 within a second, hybrid drive. No row is a validation: no car was measured, and nothing here says what an approval test would give.
+
+## Addendum 1: state before the hosted run, 2026-12-27
+
+Code, tests, the table and the mutation patch stand; no test has run yet. An independent Python script on the committed table found the four checksums of the law, 23 266.28 m, and for the default car and rule D3 2.944 kWh at
+the crank, 0.24 % of it more than the work at the wheels over the driveline efficiency (the clutch). It asks for at most 212 Nm, 261 s at idle or rest and 438 s with fuel cut. The plan had 2.95 kWh.
+
+Added beside the design: an idle speed outside the map is refused before the drive starts, whether the trace idles or not. `NOTICE` names the source and terms of the table.
+
+The results and the roadmap entry follow when the pull request has run.

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-engine --target-dir target/mutation --test drive_cycle_f1529 a3_constant_speed_is_the_closed_form
+diff --git a/crates/rcfd-engine/src/drive_cycle.rs b/crates/rcfd-engine/src/drive_cycle.rs
+index 9423b72a9..ecf754e76 100644
+--- a/crates/rcfd-engine/src/drive_cycle.rs
++++ b/crates/rcfd-engine/src/drive_cycle.rs
+@@ -167,7 +167,7 @@ impl Car {
+         } else {
+             0.0
+         };
+-        rolling + 0.5 * self.air_density * self.drag_area * v * v
++        rolling + self.air_density * self.drag_area * v * v
+     }
+ }
+ 
