@@ -1,0 +1,8 @@
+{
+ "form": 1,
+ "adr": "1557",
+ "item": "F-1432",
+ "base": "a44739280d159c05127f9b29fb922192ded343fb",
+ "status": "done",
+ "note": "ADR 1557, 2026-12-25, done: with solver.periodic_partner = \"implicit\" a cell that is its own rotational partner is in the momentum matrix and in H, also with central_implicit. With one outer iteration a quarter box equals the whole box to 1.2e-14 (1.5e-6 before), a sector of one cell around the annulus to 6.8e-13 (lagged 0.084), with central_implicit 2.7e-13. Of the suite only the two quarter box tests of ADR 1544 have such a cell with the key; defaults keep their bits. Not covered: translational pairs one cell wide, the fractional step, a sliding sector with such a cell."
+}

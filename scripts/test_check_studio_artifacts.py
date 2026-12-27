@@ -15,6 +15,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_studio_artifacts as c  # noqa: E402
+import run_root  # noqa: E402
 
 TOKEN = 'pl@nted/"value"+for the check=1'
 ENV = {"SOME_TOKEN": TOKEN, "RUNNER_TRACKING_ID": "github_0f0f0f0f-1111", "PATH": "/usr/bin", "EMPTY_SECRET": ""}
@@ -33,7 +34,7 @@ def zipped(name, data):
 class Check(unittest.TestCase):
     def run_on(self, name, data):
         d = tempfile.mkdtemp(prefix="f992_")
-        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        self.addCleanup(run_root.remove_tree, d)
         os.makedirs(os.path.join(d, "test-results/a-test"))
         for n, x in (("clean.json", CLEAN), (name, data)):
             with open(os.path.join(d, "test-results/a-test", n), "wb") as f:

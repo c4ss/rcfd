@@ -1,0 +1,44 @@
+title = "air through a packed bed that fills the duct from its inlet on"
+
+[mesh]
+generator = "channel_2d"
+nx = 40
+ny = 8
+lx = 1.0
+ly = 0.2
+depth = 0.05
+
+[physics]
+nu = 1.5e-5
+rho = 1.2
+
+[initial]
+velocity = [0.15, 0.0, 0.0]
+
+[boundaries.inlet]
+velocity = "fixed"
+velocity_value = [0.15, 0.0, 0.0]
+
+[boundaries.outlet]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.walls]
+velocity = "symmetry"
+
+[sources.bed]
+type = "porous"
+model = "ergun"
+porosity = 0.4
+particle_diameter = 0.005
+
+[solver]
+algorithm = "simplec"
+convection = "upwind"
+max_iterations = 1700
+simplec_boundary_compensation = true
+
+[reports.inlet_pressure]
+type = "area_average"
+patch = "inlet"
+field = "p"

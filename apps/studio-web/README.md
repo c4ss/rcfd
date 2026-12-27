@@ -41,7 +41,8 @@ dialog, read through the engine's project server, and kept live (below). Depende
 `npm test` opens the Studio window for a few seconds on Windows (Electron has no headless mode there); it needs no input.
 On Linux it needs a display (CI uses a virtual one, F-823). `npm test` packages the engine too, so it needs
 `cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-runner` first (`npm run package:dir -- --no-engine` and then
-`npx playwright test` without it). The service tests of `tests/e2e/service.spec.ts` need the
+`node scripts/run-root.mjs test` without it; it runs Playwright in a temporary folder that is deleted
+afterwards, `scripts/run_root.py`). The service tests of `tests/e2e/service.spec.ts` need the
 `rcfd` binary (`cargo build --release -p rcfd-cli`; found through `RCFD_BIN`, the checkout's engine folder as the Studio
 finds it, or a `target/release` above this folder); without it they are skipped and say why. The bulk data tests
 (`tests/unit/data-routes.spec.ts`, `tests/e2e/data.spec.ts`) need the Rust example `f447_bench`

@@ -459,6 +459,10 @@ pub struct CoupledSolver {
     pub conv_flux_offset: Option<Vec<f64>>,
     /// Converge to the fixed point of the segregated solver (F-1130, ADR 1097); `None` (default) leaves the solver unchanged.
     pub segregated: Option<SegregatedFixedPoint>,
+    /// Take the offset of a wall cell's centre from the normal of its wall face into account (F-1447, ADR 1583): in the momentum
+    /// equation where its diffusion operator has no gradient and so leaves the term out at faces with a fixed velocity
+    /// ([`wall_offset`](crate::wall_offset)). Default off.
+    pub wall_cell_offset: bool,
     /// With `segregated` set (F-1192, ADR 1528 D2): the preconditioner of the coupled linear solve is kept from an
     /// earlier outer iteration until a GMRES solve needs more than this factor times the iterations of the first solve
     /// after its build, or does not converge; `None` builds it every outer iteration, as ADR 1097 did. Default `Some(2.0)`.
@@ -697,6 +701,7 @@ impl CoupledSolver {
             p,
             phi,
             history: Vec::new(),
+            wall_cell_offset: false,
             nu_face: None,
             linear_iterations: 0,
             body_force: None,
@@ -817,6 +822,9 @@ impl CoupledSolver {
                 m.add(&laplacian_opt(&g, &gamma, &bc, grad.as_deref(), &cells, &bvals, None));
             } else {
                 m.add(&laplacian(&g, &gamma, &bc, None));
+            }
+            if self.wall_cell_offset && (seg.is_none() || grad.is_none()) {
+                crate::wall_offset::add_to_rhs(&g, &gamma, &bc, &cells, &bvals, &mut m.b);
             }
             for &(_, cell, coef) in &wall_nu {
                 m.a.diag[cell] += coef;

@@ -7,8 +7,10 @@
 //!
 //! **Time step.** `zeta_a` of an implicit Euler flow contains damping of the time step. The driver's estimate of it stands in
 //! every row; a row whose sign hangs on it is marked [`SIGN_FROM_TIME_STEP`]. The estimate is rough (ADR 1577): a row
-//! without the mark is not proven, repeat it with half the step.
+//! without the mark is not proven. [`stability_table_extrapolated`] takes the damping without the first order of the step and
+//! the measured share instead (F-1448, ADR 1584); its columns, marks and files have other names.
 
+use crate::aerodamp_extrapolation::{Extrapolated, ExtrapolatedPoint};
 use crate::aerodamp_points::{ModeResult, OperatingPoint, PointResult};
 use rcfd_fem::rotating::{CampbellTable, Whirl, WhirlCampbell};
 use serde_json::{json, Value};
@@ -19,6 +21,8 @@ use std::path::{Path, PathBuf};
 pub const MAC_THRESHOLD: f64 = 0.9;
 /// Mark of a row whose `zeta` would have another sign without the estimated share of the time step.
 pub const SIGN_FROM_TIME_STEP: &str = "SIGN_FROM_TIME_STEP";
+/// Mark of a row with the measured share: the run at `N` steps per cycle alone gives `zeta` another sign.
+pub const SINGLE_RUN_HAS_OTHER_SIGN: &str = "SINGLE_RUN_HAS_OTHER_SIGN";
 /// Mark of a row, or of a crossing beside one, where the flow changes the frequency too much for the method.
 pub const FLOW_CHANGES_FREQUENCY: &str = "FLOW_CHANGES_FREQUENCY";
 
@@ -109,12 +113,14 @@ impl<'a> TrackedMode<'a> {
 /// The numbers of a row that has a result.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Damping {
-    /// Damping ratio of the flow, `zeta_a`; contains `step_share`.
+    /// Damping ratio of the flow, `zeta_a`; contains `step_share` unless that is `measured`.
     pub aerodynamic: f64,
     /// `zeta = zeta_s + zeta_a`.
     pub total: f64,
-    /// The estimated part of `zeta_a` that the time step makes.
+    /// The damping ratio that the time step adds to a single run: estimated, or measured by two runs.
     pub step_share: f64,
+    /// The share is measured, and `aerodynamic` and `total` are without it (ADR 1584).
+    pub measured: bool,
     /// Work of the fluid on the structure per cycle, `W`; negative when stable.
     pub work_per_cycle: f64,
     /// Aerodynamic stiffness `k_a`.
@@ -126,14 +132,27 @@ pub struct Damping {
 }
 
 impl Damping {
-    /// `zeta` without the estimated share of the time step.
+    /// `zeta` without the share of the time step.
     pub fn without_step(&self) -> f64 {
-        self.total - self.step_share
+        if self.measured {
+            self.total
+        } else {
+            self.total - self.step_share
+        }
+    }
+
+    /// `zeta` of the single run, with the share of the time step.
+    pub fn single_run(&self) -> f64 {
+        if self.measured {
+            self.total + self.step_share
+        } else {
+            self.total
+        }
     }
 
     /// Whether the sign of `zeta` hangs on the share of the time step; zero is a sign of its own.
     pub fn sign_from_step(&self) -> bool {
-        self.total.partial_cmp(&0.0) != self.without_step().partial_cmp(&0.0)
+        self.single_run().partial_cmp(&0.0) != self.without_step().partial_cmp(&0.0)
     }
 }
 
@@ -212,8 +231,10 @@ pub struct Line {
     pub held: f64,
     /// The changes of sign of `zeta`, by rising speed.
     pub crossings: Vec<Crossing>,
-    /// Those of `zeta` without the estimated share of the time step.
+    /// Those of `zeta` without the share of the time step.
     pub without_step: Vec<Crossing>,
+    /// Those of `zeta` of the single run, with the share.
+    pub single_run: Vec<Crossing>,
     /// Changes of sign that are not located, as a point between has no result.
     pub not_located: Vec<String>,
     /// The smallest `zeta` and the name of its point (`None` without any result).
@@ -249,6 +270,8 @@ pub struct StabilityTable {
     pub points: Vec<OperatingPoint>,
     /// The modes, in the order given.
     pub modes: Vec<ModeStability>,
+    /// The share of the time step is measured in every row, not estimated.
+    pub measured: bool,
 }
 
 /// A change of sign in [`sign_changes`].
@@ -305,44 +328,57 @@ fn sign_changes(line: &[(f64, Option<f64>)]) -> (Vec<Change>, Vec<(usize, usize)
     (changes, open)
 }
 
-fn line_of(along: Along, held: f64, rows: &[&Row]) -> Line {
-    let place = |r: &Row| along.of(&r.point).0;
-    let series = |value: &dyn Fn(&Damping) -> f64| -> Vec<(f64, Option<f64>)> {
-        rows.iter()
-            .map(|r| (place(r), r.damping.as_ref().ok().map(value)))
-            .collect()
-    };
-    let crossing = |c: Change| {
-        let (a, b) = (rows[c.between.0], rows[c.between.1]);
-        let flagged = |r: &Row| r.damping.as_ref().is_ok_and(|d| d.flagged);
-        Crossing {
-            at: c.at,
-            to_unstable: c.to_unstable,
-            frequency: a.frequency + (b.frequency - a.frequency) * c.fraction,
-            flagged: flagged(a) || flagged(b),
-        }
-    };
-    let (changes, open) = sign_changes(&series(&|d| d.total));
-    let (without_step, _) = sign_changes(&series(&Damping::without_step));
-    let smallest = rows
-        .iter()
+fn series(rows: &[&Row], places: &[f64], value: fn(&Damping) -> f64) -> Vec<(f64, Option<f64>)> {
+    let values = rows.iter().map(|r| r.damping.as_ref().ok().map(value));
+    places.iter().copied().zip(values).collect()
+}
+
+/// The value of a row at a change of sign, interpolated between the rows beside it.
+fn between(rows: &[&Row], c: &Change, of: fn(&Row) -> f64) -> f64 {
+    let (a, b) = (of(rows[c.between.0]), of(rows[c.between.1]));
+    a + (b - a) * c.fraction
+}
+
+fn crossing(rows: &[&Row], c: &Change) -> Crossing {
+    let flagged = |i: usize| rows[i].damping.as_ref().is_ok_and(|d| d.flagged);
+    Crossing {
+        at: c.at,
+        to_unstable: c.to_unstable,
+        frequency: between(rows, c, |r| r.frequency),
+        flagged: flagged(c.between.0) || flagged(c.between.1),
+    }
+}
+
+fn not_located(rows: &[&Row], open: &[(usize, usize)]) -> Vec<String> {
+    open.iter()
+        .map(|&(i, j)| {
+            format!(
+                "the damping changes sign between '{}' and '{}', where a point has no result",
+                rows[i].point.name, rows[j].point.name
+            )
+        })
+        .collect()
+}
+
+fn smallest(rows: &[&Row]) -> Option<(f64, String)> {
+    rows.iter()
         .filter_map(|r| r.damping.as_ref().ok().map(|d| (d.total, r.point.name.clone())))
-        .min_by(|a, b| a.0.total_cmp(&b.0));
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+fn line_of(along: Along, held: f64, rows: &[&Row]) -> Line {
+    let places: Vec<f64> = rows.iter().map(|r| along.of(&r.point).0).collect();
+    let changes = |value| sign_changes(&series(rows, &places, value));
+    let crossings = |c: &[Change]| c.iter().map(|c| crossing(rows, c)).collect();
+    let (total, open) = changes(|d| d.total);
     Line {
         along,
         held,
-        crossings: changes.into_iter().map(crossing).collect(),
-        without_step: without_step.into_iter().map(crossing).collect(),
-        not_located: open
-            .into_iter()
-            .map(|(i, j)| {
-                format!(
-                    "the damping changes sign between '{}' and '{}', where a point has no result",
-                    rows[i].point.name, rows[j].point.name
-                )
-            })
-            .collect(),
-        smallest,
+        crossings: crossings(&total),
+        without_step: crossings(&changes(Damping::without_step).0),
+        single_run: crossings(&changes(Damping::single_run).0),
+        not_located: not_located(rows, &open),
+        smallest: smallest(rows),
     }
 }
 
@@ -364,7 +400,7 @@ fn lines(rows: &[Row]) -> Vec<Line> {
     out
 }
 
-fn damping(r: &ModeResult, zeta_s: f64, frequency: f64, speed: f64) -> Result<Damping, String> {
+fn damping(r: &ModeResult, measured: bool, zeta_s: f64, frequency: f64, speed: f64) -> Result<Damping, String> {
     let omega = 2.0 * PI * frequency;
     if (r.omega - omega).abs() > 1e-9 * omega {
         return Err(format!(
@@ -376,6 +412,7 @@ fn damping(r: &ModeResult, zeta_s: f64, frequency: f64, speed: f64) -> Result<Da
         aerodynamic: r.damping_ratio,
         total: zeta_s + r.damping_ratio,
         step_share: r.step_damping_estimate,
+        measured,
         work_per_cycle: r.work_per_cycle,
         stiffness: r.stiffness,
         omega_effective: r.omega_effective,
@@ -392,6 +429,7 @@ fn mode_rows(
     mode: &TrackedMode,
     points: &[OperatingPoint],
     results: &[Result<PointResult, String>],
+    measured: bool,
 ) -> Result<Vec<Row>, String> {
     let zeta_s = mode.structural_damping.unwrap_or(0.0);
     if !(zeta_s.is_finite() && zeta_s >= 0.0) {
@@ -417,7 +455,7 @@ fn mode_rows(
             }
         });
         let damping = match found {
-            Ok(r) => Ok(damping(r, zeta_s, frequency, p.rotation_speed)?),
+            Ok(r) => Ok(damping(r, measured, zeta_s, frequency, p.rotation_speed)?),
             Err(e) => Err(e),
         };
         rows.push(Row {
@@ -437,6 +475,54 @@ pub fn stability_table(
     modes: &[TrackedMode],
     points: &[OperatingPoint],
     results: &[Result<PointResult, String>],
+) -> Result<StabilityTable, String> {
+    table_of(modes, points, results, false)
+}
+
+/// An extrapolated result in the form of a single one, with the measured share in the place of the estimate.
+fn as_result(e: &Extrapolated) -> ModeResult {
+    let w = e.coarse.omega;
+    ModeResult {
+        added_mass: e.added_mass,
+        stiffness: e.stiffness,
+        damping: e.damping,
+        work_per_cycle: e.work_per_cycle,
+        damping_ratio: e.damping_ratio,
+        step_damping_estimate: e.coarse.damping_ratio - e.damping_ratio,
+        omega_effective: (w * w + e.stiffness / (e.coarse.modal_mass + e.added_mass)).sqrt(),
+        flagged: e.coarse.flagged || e.fine.flagged,
+        ..e.coarse.clone()
+    }
+}
+
+/// [`stability_table`] with the results of [`crate::aerodamp_extrapolation::run_point_extrapolated`]: the damping is without
+/// the first order of the time step, and the share of the step is measured (ADR 1584).
+pub fn stability_table_extrapolated(
+    modes: &[TrackedMode],
+    points: &[OperatingPoint],
+    results: &[Result<ExtrapolatedPoint, String>],
+) -> Result<StabilityTable, String> {
+    let one = |p: &ExtrapolatedPoint| PointResult {
+        point: p.point.clone(),
+        base: p.base.clone(),
+        modes: p
+            .modes
+            .iter()
+            .map(|(name, m)| (name.clone(), m.as_ref().map(as_result).map_err(Clone::clone)))
+            .collect(),
+    };
+    let results: Vec<_> = results
+        .iter()
+        .map(|r| r.as_ref().map(one).map_err(Clone::clone))
+        .collect();
+    table_of(modes, points, &results, true)
+}
+
+fn table_of(
+    modes: &[TrackedMode],
+    points: &[OperatingPoint],
+    results: &[Result<PointResult, String>],
+    measured: bool,
 ) -> Result<StabilityTable, String> {
     let fail = |text: String| Err(format!("stability table: {text}"));
     if points.len() != results.len() {
@@ -481,12 +567,13 @@ pub fn stability_table(
                 track: m.track,
                 harmonic: m.harmonic,
                 structural_damping: m.structural_damping,
-                result: mode_rows(m, points, results).map(|rows| {
+                result: mode_rows(m, points, results, measured).map(|rows| {
                     let lines = lines(&rows);
                     (rows, lines)
                 }),
             })
             .collect(),
+        measured,
     })
 }
 
@@ -500,13 +587,15 @@ fn field(text: &str) -> String {
 }
 
 fn row_marks(d: &Damping) -> Vec<&'static str> {
-    [
-        (d.sign_from_step(), SIGN_FROM_TIME_STEP),
-        (d.flagged, FLOW_CHANGES_FREQUENCY),
-    ]
-    .into_iter()
-    .filter_map(|(on, mark)| on.then_some(mark))
-    .collect()
+    let sign = if d.measured {
+        SINGLE_RUN_HAS_OTHER_SIGN
+    } else {
+        SIGN_FROM_TIME_STEP
+    };
+    [(d.sign_from_step(), sign), (d.flagged, FLOW_CHANGES_FREQUENCY)]
+        .into_iter()
+        .filter_map(|(on, mark)| on.then_some(mark))
+        .collect()
 }
 
 fn rpm(speed: f64) -> f64 {
@@ -527,6 +616,70 @@ fn text<T: ToString>(v: Option<T>) -> String {
 }
 
 impl StabilityTable {
+    /// The second damping of the table's crossings, by its column name: that of the single run where `zeta` is without the
+    /// share of the time step, and that without the share where `zeta` is the single run's.
+    fn other<'l>(&self, line: &'l Line) -> (&'static str, &'l Vec<Crossing>) {
+        if self.measured {
+            ("zeta_single_run", &line.single_run)
+        } else {
+            ("zeta_without_step", &line.without_step)
+        }
+    }
+
+    /// The crossings of every mode along a schedule (ADR 1584 D5): the points in the order of its parameter, joined by
+    /// straight segments. An onset is the place on that line where the interpolated damping falls through zero.
+    pub fn along(&self, schedule: &Schedule) -> Result<ScheduleTable, String> {
+        let fail = |text: String| Err(format!("schedule '{}': {text}", schedule.name));
+        if schedule.points.len() < 2 {
+            return fail("needs at least two points".into());
+        }
+        let mut order = Vec::with_capacity(schedule.points.len());
+        for (k, (place, name)) in schedule.points.iter().enumerate() {
+            let rises = k == 0 || *place > schedule.points[k - 1].0;
+            if !(place.is_finite() && rises) {
+                return fail(format!(
+                    "the parameter must rise from point to point, see '{name}' at {place}"
+                ));
+            }
+            let Some(i) = self.points.iter().position(|p| p.name == *name) else {
+                return fail(format!("the table has no point '{name}'"));
+            };
+            if order.contains(&i) {
+                return fail(format!("the point '{name}' is named twice"));
+            }
+            order.push(i);
+        }
+        let places: Vec<f64> = schedule.points.iter().map(|p| p.0).collect();
+        let line = |rows: &[Row]| {
+            let rows: Vec<&Row> = order.iter().map(|&i| &rows[i]).collect();
+            let (changes, open) = sign_changes(&series(&rows, &places, |d| d.total));
+            ScheduleLine {
+                crossings: changes
+                    .iter()
+                    .map(|c| ScheduleCrossing {
+                        crossing: crossing(&rows, c),
+                        inflow_speed: between(&rows, c, |r| r.point.inflow_speed),
+                        rotation_speed: between(&rows, c, |r| r.point.rotation_speed),
+                    })
+                    .collect(),
+                not_located: not_located(&rows, &open),
+                smallest: smallest(&rows),
+            }
+        };
+        Ok(ScheduleTable {
+            schedule: schedule.clone(),
+            measured: self.measured,
+            modes: self
+                .modes
+                .iter()
+                .map(|m| {
+                    let result = m.result.as_ref().map(|(rows, _)| line(rows)).map_err(Clone::clone);
+                    (m.name.clone(), m.harmonic, result)
+                })
+                .collect(),
+        })
+    }
+
     /// One line per mode and operating point. `marks` holds [`SIGN_FROM_TIME_STEP`] and [`FLOW_CHANGES_FREQUENCY`], or
     /// `NO_RESULT: ` or `REFUSED: ` with the reason; `zeta_s_stated` is `no` where no structural damping was given.
     pub fn to_csv(&self) -> String {
@@ -557,35 +710,35 @@ impl StabilityTable {
                 };
                 l.extend(known);
                 l.extend([zeta_s, stated.into()]);
+                let from = self.measured.then(|| "measured".to_string());
                 match rest {
                     Err(e) => {
-                        l.extend(vec![String::new(); 7]);
+                        l.extend(vec![String::new(); 4]);
+                        l.extend(from);
+                        l.extend(vec![String::new(); 3]);
                         l.push(e);
                     }
                     Ok(d) => {
-                        l.extend(
-                            [
-                                d.aerodynamic,
-                                d.total,
-                                d.step_share,
-                                d.without_step(),
-                                d.work_per_cycle,
-                                d.stiffness,
-                                d.omega_effective,
-                            ]
-                            .map(|x| x.to_string()),
-                        );
+                        let other = if d.measured { d.single_run() } else { d.without_step() };
+                        l.extend([d.aerodynamic, d.total, d.step_share, other].map(|x| x.to_string()));
+                        l.extend(from);
+                        l.extend([d.work_per_cycle, d.stiffness, d.omega_effective].map(|x| x.to_string()));
                         l.push(row_marks(d).join(" "));
                     }
                 }
                 out.push(l);
             }
         }
-        csv(
+        let step = if self.measured {
+            "zeta_step_measured,zeta_single_run,zeta_step_from"
+        } else {
+            "zeta_step_estimate,zeta_without_step"
+        };
+        let header = format!(
             "mode,track,harmonic,point,rotation_speed_rad_s,rotation_speed_rpm,inflow_speed_m_s,frequency_hz,mac,whirl,\
-             zeta_s,zeta_s_stated,zeta_a,zeta,zeta_step_estimate,zeta_without_step,w_per_cycle,k_a,w_eff_rad_s,marks",
-            out,
-        )
+             zeta_s,zeta_s_stated,zeta_a,zeta,{step},w_per_cycle,k_a,w_eff_rad_s,marks"
+        );
+        csv(&header, out)
     }
 
     /// The crossings of every mode and line, those of `zeta` and those without the share of the time step; a line without
@@ -622,7 +775,7 @@ impl StabilityTable {
                                 line.smallest.as_ref().map_or_else(String::new, |s| s.1.clone()),
                             ]));
                         };
-                        for (name, list) in [("zeta", &line.crossings), ("zeta_without_step", &line.without_step)] {
+                        for (name, list) in [("zeta", &line.crossings), self.other(line)] {
                             for c in list {
                                 let flag = if c.flagged { " " } else { "" };
                                 let mark = if c.flagged { FLOW_CHANGES_FREQUENCY } else { "" };
@@ -664,25 +817,36 @@ impl StabilityTable {
             let more = match &r.damping {
                 Err(e) => json!({"no_result": e}),
                 Ok(d) => json!({
-                    "zeta_a": d.aerodynamic, "zeta": d.total, "zeta_step_estimate": d.step_share,
-                    "zeta_without_step": d.without_step(), "w_per_cycle": d.work_per_cycle, "k_a": d.stiffness,
+                    "zeta_a": d.aerodynamic, "zeta": d.total, "w_per_cycle": d.work_per_cycle, "k_a": d.stiffness,
                     "w_eff_rad_s": d.omega_effective, "marks": row_marks(d),
                 }),
             };
+            if let Ok(d) = &r.damping {
+                if d.measured {
+                    v["zeta_step_from"] = json!("measured");
+                    v["zeta_step_measured"] = json!(d.step_share);
+                    v["zeta_single_run"] = json!(d.single_run());
+                } else {
+                    v["zeta_step_estimate"] = json!(d.step_share);
+                    v["zeta_without_step"] = json!(d.without_step());
+                }
+            }
             if let (Value::Object(v), Value::Object(more)) = (&mut v, more) {
                 v.extend(more);
             }
             v
         };
         let line = |l: &Line| {
-            json!({
-                "along": l.along.name(), "held_speed": l.held,
-                "crossings": crossings(&l.crossings), "crossings_without_step": crossings(&l.without_step),
+            let mut v = json!({
+                "along": l.along.name(), "held_speed": l.held, "crossings": crossings(&l.crossings),
                 "no_crossing_in_range": l.crossings.is_empty() && l.not_located.is_empty(),
                 "not_located": l.not_located,
                 "smallest_zeta": l.smallest.as_ref().map(|s| s.0),
                 "smallest_zeta_point": l.smallest.as_ref().map(|s| &s.1),
-            })
+            });
+            let (name, other) = self.other(l);
+            v[name.replacen("zeta", "crossings", 1)] = json!(crossings(other));
+            v
         };
         let modes: Vec<Value> = self
             .modes
@@ -706,26 +870,122 @@ impl StabilityTable {
     }
 
     /// Writes `<stem>_stability.csv`, `<stem>_onset.csv` and `<stem>_stability.json` beside the existing Campbell file
-    /// `campbell`, which is not touched. Returns the three paths.
+    /// `campbell`, which is not touched. Returns the three paths. With the measured share the names end in `_extrapolated`,
+    /// so that the files of both kinds can stand side by side.
     pub fn write_beside(&self, campbell: &Path) -> Result<Vec<PathBuf>, String> {
         let stem = campbell
             .file_stem()
             .filter(|_| campbell.is_file())
             .ok_or_else(|| format!("stability table: no Campbell table at {}", campbell.display()))?;
+        let kind = if self.measured { "_extrapolated" } else { "" };
         let files = [
-            ("_stability.csv", self.to_csv()),
-            ("_onset.csv", self.onset_csv()),
-            ("_stability.json", self.to_json()),
+            ("_stability", "csv", self.to_csv()),
+            ("_onset", "csv", self.onset_csv()),
+            ("_stability", "json", self.to_json()),
         ];
         files
             .into_iter()
-            .map(|(end, content)| {
+            .map(|(part, extension, content)| {
                 let mut name = stem.to_os_string();
-                name.push(end);
+                name.push(format!("{part}{kind}.{extension}"));
                 let path = campbell.with_file_name(name);
                 std::fs::write(&path, content).map_err(|e| format!("stability table: {}: {e}", path.display()))?;
                 Ok(path)
             })
             .collect()
+    }
+}
+
+/// A line through points of a table along which both speeds may change, such as the operating line of a turbine or a fan.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Schedule {
+    /// Its name.
+    pub name: String,
+    /// The name of its parameter, with the unit.
+    pub parameter: String,
+    /// The value of the parameter, rising, and the name of the operating point.
+    pub points: Vec<(f64, String)>,
+}
+
+/// A change of sign of the damping along a schedule.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScheduleCrossing {
+    /// The crossing; `at` is the schedule's parameter.
+    pub crossing: Crossing,
+    /// The inflow speed there, m/s, on the straight segment between the two points.
+    pub inflow_speed: f64,
+    /// The rotation speed there, rad/s.
+    pub rotation_speed: f64,
+}
+
+/// The damping of a mode along a schedule.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScheduleLine {
+    /// The changes of sign of `zeta`, by rising parameter.
+    pub crossings: Vec<ScheduleCrossing>,
+    /// Changes of sign that are not located, as a point between has no result.
+    pub not_located: Vec<String>,
+    /// The smallest `zeta` and the name of its point.
+    pub smallest: Option<(f64, String)>,
+}
+
+/// The crossings of every mode along a schedule.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScheduleTable {
+    /// The schedule.
+    pub schedule: Schedule,
+    /// `zeta` is without the measured share of the time step ([`StabilityTable::measured`]).
+    pub measured: bool,
+    /// Every mode's name and harmonic index with its line, or why it is refused.
+    pub modes: Vec<(String, Option<usize>, Result<ScheduleLine, String>)>,
+}
+
+impl ScheduleTable {
+    /// One line per crossing, or `no crossing in range`; `zeta_step_from` says whether the share of the time step is
+    /// `measured` and taken out of `zeta`, or `estimated` and still in it.
+    pub fn to_csv(&self) -> String {
+        let from = if self.measured { "measured" } else { "estimated" };
+        let mut out = Vec::new();
+        for (name, harmonic, result) in &self.modes {
+            let mut push = |event: String, at: Option<&ScheduleCrossing>, smallest: Option<&(f64, String)>| {
+                out.push(vec![
+                    name.clone(),
+                    text(*harmonic),
+                    self.schedule.name.clone(),
+                    self.schedule.parameter.clone(),
+                    from.into(),
+                    event,
+                    text(at.map(|c| c.crossing.at)),
+                    text(at.map(|c| c.inflow_speed)),
+                    text(at.map(|c| c.rotation_speed)),
+                    text(at.map(|c| rpm(c.rotation_speed))),
+                    text(at.map(|c| c.crossing.frequency)),
+                    text(smallest.map(|s| s.0)),
+                    text(smallest.map(|s| &s.1)),
+                ]);
+            };
+            match result {
+                Err(e) => push(format!("REFUSED: {e}"), None, None),
+                Ok(line) => {
+                    let smallest = line.smallest.as_ref();
+                    for c in &line.crossings {
+                        let mark = if c.crossing.flagged { FLOW_CHANGES_FREQUENCY } else { "" };
+                        let event = format!("{} {mark}", c.crossing.direction());
+                        push(event.trim_end().into(), Some(c), smallest);
+                    }
+                    if line.crossings.is_empty() {
+                        push("no crossing in range".into(), None, smallest);
+                    }
+                    for g in &line.not_located {
+                        push(format!("not located: {g}"), None, smallest);
+                    }
+                }
+            }
+        }
+        csv(
+            "mode,harmonic,schedule,parameter,zeta_step_from,event,at,inflow_speed_m_s,rotation_speed_rad_s,\
+             rotation_speed_rpm,frequency_hz,smallest_zeta,smallest_zeta_point",
+            out,
+        )
     }
 }

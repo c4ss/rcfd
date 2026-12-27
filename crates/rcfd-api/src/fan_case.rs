@@ -10,6 +10,9 @@
 //! [`rcfd_mesh::fan_cgrid`]); it uses `n_up`, `n_chord`, `n_down`, `n_side`, `n_span`, `n_gap`, `n_bl`, `growth` and the
 //! first-cell controls like the default topology, plus `n_nose`, `n_core` and `front_gap`; `n_mid`, `trunc_le` and `trunc_te`
 //! are ignored there. Neither mesh is validated for accurate fan performance prediction (docs/meshing.md).
+//!
+//! `mesh.fan.rear_z` puts a duct behind either passage in which the hub has ended (F-880, ADR 1563, [`rcfd_mesh::rear_duct`]);
+//! it adds the walls `hub_end` and `shaft`.
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s};
@@ -20,6 +23,7 @@ use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridOptions, CGridSpec};
 use rcfd_mesh::fan_gap::{gap_misfit, RadialKind};
 use rcfd_mesh::fan_mesh::{build_sector_mesh_with, first_cell_height_from_yplus, FirstCell, SectorOptions, SectorSpec};
 use rcfd_mesh::fan_offset::{build_offset_seam_mesh, build_refinable_offset_seam_mesh, build_settled_offset_seam_mesh};
+use rcfd_mesh::rear_duct::{add_rear_duct, Passage, RearDuct};
 use rcfd_mesh::Mesh;
 
 /// Schema of the `mesh.fan` section.
@@ -103,6 +107,11 @@ pub fn schema() -> Schema {
         .field("station_thickness", flist("Maximum thickness (chord fraction) at each station_radius"))
         .field("station_sweep", flist("Axial shift [m] of the leading edge at each station_radius; empty = 0"))
         .field("station_lean", flist("Tangential shift [m] of the leading edge at each station_radius; empty = 0"))
+        .field("rear_z", flist("Optional duct behind the passage (F-880, ADR 1563): when this list is not empty, the hub ends at z = axial_extent and the casing goes on through the points (rear_z, rear_radius); each entry is the distance [m] of a point behind axial_extent, growing, the last one the new outlet. Adds the walls hub_end and shaft; needs rear_radius, shaft_radius, n_rear and n_shaft").hash_omit_default().write_omit_default())
+        .field("rear_radius", flist("Casing radius [m] at each rear_z, for example of a diffuser; the first piece starts at r_tip + tip_clearance").hash_omit_default().write_omit_default())
+        .field("shaft_radius", len(0.0, "With rear_z: radius [m] of the shaft behind the hub, from the end of the hub to the outlet; between 0 and r_hub").hash_omit_default().write_omit_default())
+        .field("n_rear", cnt(0, 0.0, "With rear_z: axial cells behind the end of the hub").hash_omit_default().write_omit_default())
+        .field("n_shaft", cnt(0, 0.0, "With rear_z: radial cells from the hub radius down to the shaft, behind the hub (at least 2 n_bl + 1)").hash_omit_default().write_omit_default())
 }
 
 fn flist(doc: &str) -> Schema {
@@ -429,8 +438,93 @@ fn wall_treatment(case: &Case, fan: &AxialFan, h: f64) -> Option<String> {
     Some(text)
 }
 
-/// Build the sector mesh of the case; problems are reported with their `mesh.fan.*` path where the library names one.
+/// The duct behind the passage that `mesh.fan.rear_z` asks for (F-880, ADR 1563), or `None` without it.
+pub(crate) fn rear_duct_of(case: &Case) -> Option<RearDuct> {
+    let (z, r) = (list_of(case, "rear_z"), list_of(case, "rear_radius"));
+    let n = |k: &str| get_i(case, &format!("mesh.fan.{k}")).max(0) as usize;
+    (!z.is_empty()).then(|| RearDuct {
+        casing: z.into_iter().zip(r).collect(),
+        shaft_radius: get_f(case, "mesh.fan.shaft_radius"),
+        n_axial: n("n_rear"),
+        n_shaft: n("n_shaft"),
+    })
+}
+
+/// The passage in front of that duct.
+fn passage_of(case: &Case) -> Passage {
+    let (fan, spec) = (fan_of(case), spec_of(case));
+    Passage {
+        r_hub: fan.r_hub,
+        r_shroud: fan.r_tip + fan.tip_clearance,
+        first_cell: match spec.first_cell {
+            FirstCell::Height(h) => h,
+            FirstCell::YPlus { y_plus, speed, nu } => {
+                let mid = fan.station_at(0.5 * (fan.r_hub + fan.r_tip));
+                first_cell_height_from_yplus(y_plus, speed, nu, mid.chord)
+            }
+        },
+        growth: spec.growth,
+        n_bl: spec.n_bl,
+    }
+}
+
+/// Located problems of the rear duct's keys, before anything is built.
+fn rear_duct_problems(case: &Case) -> Vec<Diagnostic> {
+    let at = |k: &str, message: String| Diagnostic {
+        path: format!("mesh.fan.{k}"),
+        line: None,
+        message,
+    };
+    let (z, r) = (list_of(case, "rear_z"), list_of(case, "rear_radius"));
+    let Some(duct) = rear_duct_of(case) else {
+        let set = |k: &&str| get_f(case, &format!("mesh.fan.{k}")) != 0.0;
+        let counts = |k: &&str| get_i(case, &format!("mesh.fan.{k}")) != 0;
+        let mut alone: Vec<&str> = ["shaft_radius"].into_iter().filter(set).collect();
+        alone.extend(["n_rear", "n_shaft"].into_iter().filter(counts));
+        if !r.is_empty() {
+            alone.push("rear_radius");
+        }
+        return alone
+            .into_iter()
+            .map(|k| at(k, "needs mesh.fan.rear_z, the duct it belongs to".into()))
+            .collect();
+    };
+    if z.len() != r.len() {
+        return vec![at(
+            "rear_radius",
+            format!("needs {} values (one per rear_z), has {}", z.len(), r.len()),
+        )];
+    }
+    duct.problems(&passage_of(case))
+        .into_iter()
+        .map(|e| at(&e.path, e.message))
+        .collect()
+}
+
+/// Build the sector mesh of the case, with the duct behind it if the case has one; problems are reported with their
+/// `mesh.fan.*` path where the library names one.
 pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+    let problems = rear_duct_problems(case);
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    let mesh = build_passage(case)?;
+    let Some(duct) = rear_duct_of(case) else {
+        return Ok(mesh);
+    };
+    add_rear_duct(&mesh, &passage_of(case), &duct).map_err(|errs| {
+        errs.into_iter()
+            .map(|e| Diagnostic {
+                path: format!("mesh.fan.{}", e.path),
+                line: None,
+                message: e.message,
+            })
+            .collect()
+    })
+}
+
+/// The passage itself.
+fn build_passage(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let problems = station_problems(case);
     if !problems.is_empty() {
         return Err(problems);

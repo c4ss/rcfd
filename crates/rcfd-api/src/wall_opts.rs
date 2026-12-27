@@ -28,6 +28,46 @@ pub fn wall_stress(case: &Case) -> WallStress {
     }
 }
 
+/// The key `solver.wall_loads.cell_offset` (F-1447, ADR 1583).
+pub fn wall_cell_offset(case: &Case) -> bool {
+    get_s(case, "solver.wall_loads.cell_offset") == "corrected"
+}
+
+/// `solver.wall_loads.cell_offset = "corrected"` where no wall load takes it, or against `solver.gradient_boundary`.
+fn check_wall_cell_offset(case: &Case, out: &mut Vec<Diagnostic>) {
+    if !wall_cell_offset(case) {
+        return;
+    }
+    let dropped = crate::sim::gradient_selected(case, "momentum")
+        .is_some_and(|o| o.boundary == rcfd_fv::diffusion::BoundaryGradient::Dropped);
+    for (on, why) in [
+        (
+            crate::comp::enabled(case),
+            "the compressible solver has no wall load that takes it",
+        ),
+        (
+            crate::vof::enabled(case),
+            "the multiphase solver has no wall load that takes it",
+        ),
+        (
+            crate::vd::enabled(case),
+            "the variable-density solver has no wall load that takes it",
+        ),
+        (
+            crate::sim::has_mesh_overset(case),
+            "it is not available with [mesh.overset]",
+        ),
+        (
+            dropped,
+            "solver.gradient_boundary = \"dropped\" takes the same term out of the momentum equation",
+        ),
+    ] {
+        if on {
+            out.push(diag("solver.wall_loads.cell_offset", format!("\"corrected\": {why}")));
+        }
+    }
+}
+
 /// `solver.wall_loads.stress = "wall_velocity"` with a solver that has no wall load or wall shear to take it.
 fn check_wall_stress(case: &Case, out: &mut Vec<Diagnostic>) {
     if wall_stress(case) == WallStress::OwnerCell {
@@ -88,6 +128,7 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     check_wall_stress(case, &mut out);
+    check_wall_cell_offset(case, &mut out);
     let model = get_s(case, "turbulence.model");
     let (ke, sst) = (model == "k_epsilon", model == "k_omega_sst");
     let o = WallOptions::from_case(case);
