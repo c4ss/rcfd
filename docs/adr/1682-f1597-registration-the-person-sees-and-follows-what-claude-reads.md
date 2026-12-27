@@ -169,3 +169,7 @@ The maintainer approved the three changes of existing files on 2026-12-27 (point
 - **G14 and D4** are one test in `readings_f1597.rs`; the switch of D7 has a second one through the command, `g16_the_switch_of_the_project`. That objects before a place are found and drawn faint needs a picture, so it is checked in G18 and not in G16.
 - **Planted faults:** the one of G4 now takes the check for a read-only server out of `readings.rs`, since the server no longer has a switch of its own for it.
 - **One more command** in the inventory: `rcfd project window-follow` with its options, and the option `--reason` of `rcfd project sample`. These rows are additions.
+
+## Amendment 4 (2026-12-27, from the lead's reading of the code, before any run of the checks)
+
+- **D2, a folder that is a link.** In a project that came from someone else `.rcfd` or `.rcfd/readings` can be a link or a junction to a folder outside it. Such a folder is not written, not emptied and not read: the rule for every path of a project (`resolve_in`) is asked first. The answer has its values and `kept: false`. **G12** has a row for both, `g12_a_folder_that_is_a_link_is_left_alone`, on both systems.

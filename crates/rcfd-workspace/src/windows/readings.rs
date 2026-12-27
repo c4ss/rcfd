@@ -9,7 +9,7 @@ use super::*;
 use crate::view::live_canvases;
 use rcfd_post::derived::cell_at;
 use rcfd_post::section::{means, section, Means};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The folder of the readings.
 pub const READINGS: &str = ".rcfd/readings";
@@ -90,6 +90,12 @@ fn outlines(all: &[Vec<Vec<V3>>]) -> Value {
     json!(all.iter().map(one).collect::<Vec<_>>())
 }
 
+/// The folder of the readings of the project at `root`; refused when it, or `.rcfd`, is a link or a junction, by the rule for
+/// every path of a project: it may lead to a folder of someone else.
+fn folder(root: &Path) -> Result<PathBuf, String> {
+    rcfd_project::paths::resolve_in(root, READINGS).map_err(|e| e.to_string())
+}
+
 /// The numbers of the files of a folder of readings, in order.
 fn numbers(dir: &Path) -> Vec<u64> {
     let mut all: Vec<u64> = std::fs::read_dir(dir)
@@ -104,13 +110,15 @@ fn numbers(dir: &Path) -> Vec<u64> {
 
 /// The newest number, or `None` without a reading.
 pub fn newest(root: &Path) -> Option<u64> {
-    numbers(&root.join(READINGS)).pop()
+    numbers(&folder(root).ok()?).pop()
 }
 
 /// The readings kept in the project at `root`, oldest first, each with its number `n`. A file that is no reading by the
 /// rules of ADR 1682 D2 is left out.
 pub fn readings(root: &Path) -> Vec<Value> {
-    let dir = root.join(READINGS);
+    let Ok(dir) = folder(root) else {
+        return Vec::new();
+    };
     let all = numbers(&dir);
     let last = all.len().saturating_sub(KEPT);
     all[last..].iter().filter_map(|&n| read(&dir, n)).collect()
@@ -208,7 +216,7 @@ fn write(root: &Path, v: &Value) -> Result<(), String> {
     if bytes.len() > MAX_BYTES {
         return Err("too large".into());
     }
-    let dir = root.join(READINGS);
+    let dir = folder(root)?;
     std::fs::create_dir_all(&dir).map_err(said)?;
     for _ in 0..TRIES {
         let n = numbers(&dir).pop().unwrap_or(0) + 1;

@@ -8,7 +8,7 @@ use common::Mcp;
 use rcfd_mesh::gen::{annulus_3d, box_mesh, Grading};
 use rcfd_mesh::Mesh;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
-use rcfd_workspace::windows::readings::{readings, KEPT, MAX_BYTES, READINGS};
+use rcfd_workspace::windows::readings::{newest, readings, KEPT, MAX_BYTES, READINGS};
 use rcfd_workspace::Workspace;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -900,4 +900,70 @@ fn g16_the_switch_of_the_project() {
     let said: Vec<&Value> = lines.iter().filter(|l| l.get("follow_readings").is_some()).collect();
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(said.iter().all(|l| l["by_hand"] == true));
+}
+
+/// `link` to the folder `target` (a junction on Windows, which needs no privilege).
+fn dir_link(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    {
+        let native = |p: &Path| p.to_string_lossy().replace('/', "\\");
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J", &native(link), &native(target)])
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+}
+
+/// D2: a folder of readings that leads out of the project is neither written, nor emptied, nor read.
+#[test]
+fn g12_a_folder_that_is_a_link_is_left_alone() {
+    let p = layers("g12-link");
+    std::fs::create_dir_all(p.dir.join(".rcfd/windows")).unwrap();
+    let ask = with(&p.run, json!({"points": [[0.3, 0.5, 0.5]]}));
+    let mut c = client(&p.dir);
+    let kept = ok(&c.call("sample_field", ask.clone()));
+    let good = files(&p.dir).pop().unwrap().1;
+    drop(c);
+
+    // more than are kept, so that a writer would take the oldest away
+    let outside = common::project("f1597-g12-outside");
+    let there = outside.join("readings");
+    std::fs::create_dir_all(&there).unwrap();
+    for n in 1..=KEPT + 3 {
+        std::fs::write(there.join(format!("{n}.json")), &good).unwrap();
+    }
+    std::fs::create_dir_all(outside.join("windows")).unwrap();
+    let all = || {
+        let mut all: Vec<_> = std::fs::read_dir(&there)
+            .unwrap()
+            .map(|f| f.unwrap().file_name())
+            .collect();
+        all.sort();
+        all
+    };
+    let before = all();
+    let own = p.dir.join(".rcfd");
+    for link in [p.dir.join(READINGS), own.clone()] {
+        let inner = link != own;
+        std::fs::remove_dir_all(&link).unwrap();
+        dir_link(if inner { &there } else { &outside }, &link);
+        assert!(p.dir.join(READINGS).join("1.json").is_file(), "the link leads there");
+        assert_eq!((newest(&p.dir), readings(&p.dir)), (None, vec![]));
+        let mut c = client(&p.dir);
+        let mut a = ok(&c.call("sample_field", ask.clone()));
+        assert_eq!(a.as_object_mut().unwrap().remove("kept"), Some(json!(false)), "{a}");
+        assert_eq!(a, kept);
+        assert_eq!(all(), before, "{}", link.display());
+        drop(c);
+        // the link alone; what it leads to stays, and the next turn has a folder again
+        if inner {
+            #[cfg(windows)]
+            std::fs::remove_dir(&link).unwrap();
+            #[cfg(unix)]
+            std::fs::remove_file(&link).unwrap();
+        }
+    }
 }
