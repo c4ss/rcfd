@@ -1820,10 +1820,9 @@ Keys:
 **A mesh one cell deep** (F-1482, [ADR 1608](adr/1608-f1482-registration-the-coupled-solver-on-a-mesh-one-cell-deep.md)). The linear
 solve stops when one norm over the momentum and the continuity equations has fallen by `pressure_rel_tol`. On one row of cells with a
 large viscosity the momentum equations alone can bring it down, and the mass balance stays unsolved: such a box diverged at the default
-1e-3. When three solves in a row have made the mass balance worse and more than a tenth of the flow is missing, the solver now also asks
-for the tolerance in the mass balance itself, for the rest of the run, and gives one `warning` with `kind = "continuity_held"`
-(see [run-control.md](run-control.md)). `solver.pressure_rel_tol = 1e-10` avoids it and needs fewer iterations on such a mesh. All other
-runs are unchanged. A smaller error that does not grow this far is not noticed.
+1e-3. Set `solver.pressure_rel_tol = 1e-10` there. When three solves in a row have made the mass balance worse and more than a tenth of
+the flow is missing, the run gives one `warning` with `kind = "mass_balance_unsolved"` that says so (see
+[run-control.md](run-control.md)). The warning changes nothing in the run. A smaller error that does not grow this far gives none.
 
 Wave 19A (ADR 0029) added open boundaries, body forces, the energy equation and solid zones.
 

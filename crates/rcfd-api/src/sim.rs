@@ -4840,16 +4840,16 @@ impl Simulation {
                         }
                     }
                 }
-                let held = s.continuity_held_from;
+                let known = s.mass_unsolved_at;
                 let i = s.iterate();
-                if let (None, Some(from)) = (held, s.continuity_held_from) {
+                if let (None, Some(at)) = (known, s.mass_unsolved_at) {
                     let tol = s.settings.linear.tol_rel;
                     self.landing_warnings.push(serde_json::json!({
-                        "kind": "continuity_held", "iteration": from, "tolerance": tol,
+                        "kind": "mass_balance_unsolved", "iteration": at, "tolerance": tol,
                         "message": format!(
-                            "the coupled linear solve met solver.pressure_rel_tol = {tol:e} by the momentum equations alone and left a growing \
-                             part of the mass balance unsolved, as it can on a mesh one cell deep: from iteration {from} it has to meet the \
-                             tolerance in the mass balance too. A smaller solver.pressure_rel_tol, for example 1e-10, avoids this"
+                            "iteration {at}: the coupled linear solve meets solver.pressure_rel_tol = {tol:e} by the momentum equations \
+                             alone and leaves a growing part of the mass balance unsolved, as it can on a mesh one cell deep; the run may \
+                             diverge or settle on a wrong flow. Set a smaller solver.pressure_rel_tol, for example 1e-10"
                         ),
                     }));
                 }

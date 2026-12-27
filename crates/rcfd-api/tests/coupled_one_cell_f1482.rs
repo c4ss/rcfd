@@ -1,6 +1,6 @@
 // ADR 1608: the record of this file, the primary ADR of its tests.
-//! F-1482 (ADR 1608), S3: a case file with `algorithm = "coupled"` on a closed box one cell deep converges at the default linear
-//! tolerance, to the flow of a tight one, and says once that it holds the mass balance (W1). Limit as registered before this code ran.
+//! F-1482 (ADR 1608), W1: a case file with `algorithm = "coupled"` on a closed box one cell deep is told once, at the default linear
+//! tolerance, that its mass balance is unsolved and which setting to change; with that setting it converges and is told nothing.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -29,27 +29,19 @@ fn solved(more: &str) -> (Simulation, Vec<Value>) {
         n += 1;
     }
     println!(
-        "S3 {more:?}: {n} iterations, converged {}, failure {:?}",
+        "W1 {more:?}: {n} iterations, converged {}, failure {:?}",
         s.is_converged(),
         s.failure()
     );
-    said.retain(|w| w["kind"] == "continuity_held");
+    said.retain(|w| w["kind"] == "mass_balance_unsolved");
     println!("W1 {more:?}: {said:?}");
     (s, said)
 }
 
 #[test]
-fn s3_a_case_file_converges_at_the_default_tolerance() {
-    let ((s, said), (tight, silent)) = (solved(""), solved("pressure_rel_tol = 1e-10\n"));
-    let speed = |s: &Simulation| ["ux", "uy"].map(|k| s.field(k).unwrap());
-    let ([a, b], [c, d]) = (speed(&s), speed(&tight));
-    let top = c.iter().zip(&d).map(|(x, y)| x.hypot(*y)).fold(0.0, f64::max);
-    let gaps = a.iter().zip(&c).chain(b.iter().zip(&d)).map(|(x, y)| (x - y).abs());
-    let far = gaps.fold(0.0, |m: f64, g| if g.is_nan() || g > m { g } else { m }) / top;
-    println!("S3: {far:.3e} (limit 1e-6)");
-    assert!(tight.is_converged() && s.is_converged() && s.failure().is_none());
-    assert!(far <= 1e-6, "S3: {far:e}");
-    // W1: the run says when the solver began to hold the mass balance, once, and which setting avoids it
+fn w1_a_case_file_is_told_once_which_setting_to_change() {
+    let ((_, said), (tight, silent)) = (solved(""), solved("pressure_rel_tol = 1e-10\n"));
+    assert!(tight.is_converged() && tight.failure().is_none());
     assert_eq!((said.len(), silent.len()), (1, 0));
     assert!(said[0]["iteration"].as_u64().unwrap() > 1);
     assert!(said[0]["message"].as_str().unwrap().contains("solver.pressure_rel_tol"));

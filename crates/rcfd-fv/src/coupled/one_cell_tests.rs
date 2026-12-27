@@ -32,8 +32,8 @@ fn solver(ny: usize, nu: f64, tol: f64, turns: bool) -> CoupledSolver {
     s
 }
 
-/// C1: with the continuity rows in the unit of the momentum rows, and nothing else changed, the default tolerance settles the box, and
-/// the repair is not used.
+/// C1: with the continuity rows in the unit of the momentum rows, and nothing else changed, the default tolerance settles the box
+/// without a warning.
 #[test]
 fn c1_rows_of_one_unit_settle_the_box() {
     let (mut one_unit, mut tight) = (solver(1, 1000.0, 1e-3, true), solver(1, 1000.0, 1e-10, true));
@@ -47,7 +47,7 @@ fn c1_rows_of_one_unit_settle_the_box() {
     let far = pairs.fold(0.0, |m, (a, b)| crate::simple::nan_max(m, gap(a, b)));
     println!("C1: {far:.3e} of 1 m/s (limit 1e-8)");
     assert!(far <= 1e-8, "{far:e}");
-    assert_eq!(one_unit.continuity_held_from, None);
+    assert_eq!(one_unit.mass_unsolved_at, None);
 }
 
 /// The rule of B1: at most one bad solve in a row in a run that converges.
