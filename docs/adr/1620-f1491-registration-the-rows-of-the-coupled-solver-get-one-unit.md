@@ -74,3 +74,27 @@ A case is judged if its reference stands still: in its last 10 iterations the ve
 ## Cost
 
 One job of at most 90 minutes, 1.5 job hours.
+
+## Amendment 1 (2026-12-27, before any run): two points of the code, and what a factor of 0 does
+
+The lead read the code and asked for both. Point 1 is by reading. No limit changes.
+
+**1. The missing mass is now computed before the linear solve instead of after it. That keeps every bit without the key.** `missing_before` is a pure function of `rhs`, `r0` and the reference cell. Between its new and its old place the code of the default does this:
+
+- it sets the largest face area, which was computed further down before, from the same faces in the same order;
+- it builds or keeps the preconditioner, which reads the blocks and does not see `rhs` or `r0`;
+- it calls `gmres`, which takes `rhs` as a shared reference and changes `x` only. `missing_before` does not read `x`.
+
+Nothing writes to `rhs` or `r0` there. With the key `rhs` is scaled there, and that is why the line had to move up. Without the key no row is multiplied; the only new operation is the division of the watch's rounding threshold by exactly 1, which returns its operand. Row B1 measures the same.
+
+**2. A factor that is 0, negative, subnormal or not finite is replaced by 1.** The solve then sees the rows as they are, as without the key, so the factor itself never brings a zero row, an infinity or a NaN into the system. It falls back rather than refuses, because the momentum diagonal is a number of the running iteration, and no case file can be refused for it beforehand. When it can happen:
+
+- `mean(a_P)` is 0 for a fluid without viscosity at rest. The solver divides by `a_P` in its pressure coefficients before the factor is formed, so such a run has no usable system today either. The fallback does not repair that; it adds no fault of its own.
+- `mean(a_P)` is not finite after a run has blown up. The guard ends such a run as it does without the key.
+- The largest face area is 0 only on a mesh whose faces all have no area.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| Z1 | unit test: the factor for a mean of 0, a negative one, NaN and infinity, and for an area of 0 and infinity | exactly 1 | the lead's message | 1 | exact | code verification |
+
+The decision rule of the registration also needs Z1.
