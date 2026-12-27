@@ -14,6 +14,12 @@ use std::time::{Duration, Instant};
 
 const HEAD: &str = "[mesh]\nelement = \"hex8\"\nlengths = [2.0, 0.5, 0.5]\ndivisions = [DIV]\n\n[materials.steel]\n\
     youngs_modulus = 2.0e9\npoisson_ratio = 0.3\ndensity = 7850.0\n\n";
+/// The spinning bar of ADR 1002 D5 (`solid_nl_transient_f1144.rs`), 3 steps.
+const SPIN: &str = "[mesh]\nelement = \"hex8\"\norigin = [0.0, -0.01, -0.01]\nlengths = [1.0, 0.02, 0.02]\n\
+    divisions = [10, 2, 2]\n\n[materials.steel]\nyoungs_modulus = 2.0e9\npoisson_ratio = 0.3\ndensity = 7850.0\n\n\
+    [nonlinear]\nstudy = \"transient\"\nstep = \"energy_momentum\"\nsteps = 3\ntime_step = 0.01\n\
+    residual_tolerance = 1e-7\ninitial = \"steady_spin\"\nspin_speed = 6.283185307179586\n\
+    spin_origin = [0.5, 0.0, 0.0]\ninitial_velocity = [0.5, 0.25, 0.1]\n";
 const CLAMP: &str = "[constraints.clamp]\nset = \"xmin\"\ncomponents = [\"x\", \"y\", \"z\"]\n\n";
 const TIP: &str = "[loads.tip]\nkind = \"traction\"\nset = \"xmax\"\ntraction = [0.0, 0.0, -1.0e5]\n\n";
 
@@ -30,9 +36,6 @@ fn file(name: &str) -> String {
 fn cases() -> Vec<(&'static str, String)> {
     let push = "[loads.end]\nkind = \"traction\"\nset = \"xmax\"\ntraction = [-1.0e6, 0.0, 0.0]\n\n";
     let rotating = "[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 50.0]\nmodes = 2\n";
-    let spin = "[nonlinear]\nstudy = \"transient\"\nstep = \"energy_momentum\"\nsteps = 3\ntime_step = 0.01\n\
-                residual_tolerance = 1e-7\ninitial = \"steady_spin\"\nspin_speed = 6.283185307179586\n\
-                spin_origin = [1.0, 0.25, 0.25]\n";
     let random = "[random_vibration]\nmodes = 3\ndamping_ratio = 0.02\nexcitation = \"force\"\n\
                   spectrum_frequencies = [0.0, 5000.0]\nspectrum_values = [1.0, 1.0]\nset = \"xmax\"\ncomponents = [\"z\"]\n";
     let mode_stress =
@@ -72,7 +75,7 @@ fn cases() -> Vec<(&'static str, String)> {
             ),
         ),
         ("nonlinear", block(1, &[TIP, "[nonlinear]\nsteps = 2\n"])),
-        ("nonlinear_transient", block(1, &[spin]).replace(CLAMP, "")),
+        ("nonlinear_transient", SPIN.to_string()),
         ("creep", file("creep_arrhenius_cube")),
         ("viscoelastic", file("visco_relaxation_cube")),
         ("fatigue", file("fatigue_cantilever")),
@@ -182,19 +185,17 @@ fn p1_a_project_run_of_every_analysis() {
             .arg(&own)
             .output()
             .unwrap();
-        assert!(
-            o.status.success(),
-            "{name}: rcfd solid: {}",
-            String::from_utf8_lossy(&o.stderr)
-        );
+        if !o.status.success() {
+            bad.push(format!("{name}: rcfd solid: {}", String::from_utf8_lossy(&o.stderr)));
+        }
         let (want, got) = (files(&own), files(&run.join("output")));
-        let ok = state == "finished" && records && want == got && !got.is_empty();
+        let ok = o.status.success() && state == "finished" && records && want == got && !got.is_empty();
         println!(
             "P1 {name}: {state}, records {records}, files {:?}, equal {}",
             got.keys(),
             want == got
         );
-        if !ok {
+        if !ok && o.status.success() {
             let log = std::fs::read_to_string(run.join("status.json")).unwrap_or_default();
             bad.push(format!(
                 "{name}: {state}, {:?} for {:?}: {log}",

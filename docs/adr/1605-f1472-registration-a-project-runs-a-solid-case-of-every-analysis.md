@@ -80,3 +80,14 @@ Found while writing the code; no limit changes.
 - T1: four of the case files end with an error in the library too (seen in the runs of ADR 1581: `coriolis_whirl`, `tet10`, `tet10_flat`, `cantilever_tet10_amg`). For such a file the driver must end as failed with the library's words and write nothing. The two flow cases of `mode_wall_f1051` are not cases of the driver and are left out. The files without an analysis of their own in the repository, a reduction, a superelement and a nonlinear transient, are made by the test.
 - D2: a static or modal case whose `[mass_properties]` cannot be given (its report is refused) finished before, silently without the file. It now ends as failed with the words of `rcfd solid`. This is a change for such a case, and the acceptance asks for it: "every file the case names".
 - D5 and D6 hold for the files. The names of the plain path are refused by nothing, as before.
+
+## Amendment 2 (2026-12-27, after run 1, 52056888156, before run 2)
+
+No limit and no line of the program changes. Run 1 missed T2 and P1 on both systems, by one fault of the new tests: their nonlinear transient case names a `spin_origin` on a plane without nodes, and the library refuses it.
+
+- The case is now the spinning bar of ADR 1002 D5 with 3 steps, in both tests.
+- T1 had counted that refusal as an allowed error. It now allows an error only for the four files amendment 1 names.
+- P1 goes on after a case that `rcfd solid` ends with an error, and counts it as missed.
+- MU1 is now also run against P1, as registered; run 1 had run it against T1 only.
+- Run 2 leaves out D1 of `solid_nl_transient_f1144` on Linux: it holds bytes recorded on Windows and is in the approved list of tests left out there (`docs/investigations/f1311-linux-gate/skip-list.tsv`).
+- M5 is run with the proposed edit applied on the gate branch only.

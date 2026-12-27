@@ -17,8 +17,19 @@ const HEAD: &str = "[mesh]\nelement = \"hex8\"\nlengths = [2.0, 0.5, 0.5]\ndivis
 const CLAMP: &str = "[constraints.clamp]\nset = \"xmin\"\ncomponents = [\"x\", \"y\", \"z\"]\n\n";
 const TIP: &str = "[loads.tip]\nkind = \"traction\"\nset = \"xmax\"\ntraction = [0.0, 0.0, -1.0e5]\n\n";
 const PART: &str = "[reduction]\ninterface = \"xmax\"\nmodes = 5\nfile = \"part.cms\"\n\n";
-const SPIN: &str = "[nonlinear]\nstudy = \"transient\"\nstep = \"energy_momentum\"\nsteps = 3\ntime_step = 0.01\n\
-    residual_tolerance = 1e-7\ninitial = \"steady_spin\"\nspin_speed = 6.283185307179586\nspin_origin = [1.0, 0.25, 0.25]\n";
+/// The spinning bar of ADR 1002 D5 (`solid_nl_transient_f1144.rs`), 3 steps.
+const SPIN: &str = "[mesh]\nelement = \"hex8\"\norigin = [0.0, -0.01, -0.01]\nlengths = [1.0, 0.02, 0.02]\n\
+    divisions = [10, 2, 2]\n\n[materials.steel]\nyoungs_modulus = 2.0e9\npoisson_ratio = 0.3\ndensity = 7850.0\n\n\
+    [nonlinear]\nstudy = \"transient\"\nstep = \"energy_momentum\"\nsteps = 3\ntime_step = 0.01\n\
+    residual_tolerance = 1e-7\ninitial = \"steady_spin\"\nspin_speed = 6.283185307179586\n\
+    spin_origin = [0.5, 0.0, 0.0]\ninitial_velocity = [0.5, 0.25, 0.1]\n";
+/// The case files that the library itself ends with an error: an eigen or a linear solve that does not converge.
+const ENDS_WITH_ERROR: [&str; 4] = [
+    "solid_cases-cantilever_tet10_amg",
+    "mode_wall_f1051-coriolis_whirl",
+    "mode_wall_f1051-tet10",
+    "mode_wall_f1051-tet10_flat",
+];
 const ROTATING: &str = "[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 50.0]\nmodes = 2\n";
 
 /// The box `4 n` by `n` by `n` elements with `rest`.
@@ -125,7 +136,7 @@ fn t1_every_solid_case_file_as_the_library_runs_it() {
     let own = [
         ("reduction", block(2, &[CLAMP, PART])),
         ("superelement", host),
-        ("nl-transient", block(1, &[SPIN])),
+        ("nl-transient", SPIN.to_string()),
     ];
     let shared = top.join("shared");
     std::fs::create_dir_all(&shared).unwrap();
@@ -153,7 +164,11 @@ fn t1_every_solid_case_file_as_the_library_runs_it() {
                     .first()
                     .is_some_and(|d| fin["reason"].as_str().unwrap().contains(&d.message));
                 println!("T1 {name}: the library ends with an error; exit {code}, {fin}, the same words {same}");
-                if code != 1 || !same || !files(&dir.join("output")).is_empty() {
+                if !ENDS_WITH_ERROR.contains(&name.as_str())
+                    || code != 1
+                    || !same
+                    || !files(&dir.join("output")).is_empty()
+                {
                     bad.push(format!("{name}: exit {code}, {fin}, the library: {d:?}"));
                 }
                 continue;
