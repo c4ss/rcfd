@@ -91,3 +91,41 @@ No limit and no line of the program changes. Run 1 missed T2 and P1 on both syst
 - MU1 is now also run against P1, as registered; run 1 had run it against T1 only.
 - Run 2 leaves out D1 of `solid_nl_transient_f1144` on Linux: it holds bytes recorded on Windows and is in the approved list of tests left out there (`docs/investigations/f1311-linux-gate/skip-list.tsv`).
 - M5 is run with the proposed edit applied on the gate branch only.
+
+## Addendum 1 (2026-12-27): results
+
+Run 2, [52061282282](https://github.com/c4ss/rcfd/actions/runs/52061282282), Linux and Windows, both green. The gate branch held the commit ddbd044cb of this branch and the files of the run.
+
+| Check | Limit | Linux | Windows | |
+| --- | --- | --- | --- | --- |
+| P1 | all equal | 18 of 18 finished, records there, files equal | 18 of 18 | met |
+| T1 | equal | 44 cases equal; 4 end with the library's error, 2 flow cases left out | the same | met |
+| T2 | the same set | 9 of 9 variants | 9 of 9 | met |
+| C1 | exit 7, nothing written, at most 1500 ms | 6 of 6, at most 70 ms | 6 of 6, at most 55 ms | met |
+| C2 | whole files, no `.part` | 4 of 4 (1 interrupted, 3 finished) | 4 of 4 (2 and 2) | met |
+| C3 | `cancelled`, no file | cancelled, wait of 100 ms, no file | 151 ms, no file | met |
+| X1 | refused at the key, nothing outside | 2 of 2 | 2 of 2 | met |
+| S1 | equal bytes | 17 cases, 77 files, 0 different | the same | met |
+| S2 | equal bytes | 47 cases, 80 files, 0 different | the same | met |
+| Mass properties of a static and a reduction case (D2) | equal bytes | 2 of 2 | 2 of 2 | met |
+| T, the 10 neighbouring test files named in the run | 0 failed but M5 | 0 failed, D1 of f1144 left out (amendment 2) | 0 failed | met there; the whole set runs in the pull request |
+
+Mutations, on both systems: MU1 caught by T1, P1, C3 and the other tests of the driver; MU2 by C1 alone; MU3 by the mass properties row alone; MU4 by X1 alone.
+
+M5 of `solid_case_recognition_f1102`: unedited it misses in run 1 ("1 of 4 as registered"), where the three `[time_stepping]` files ended as `finished`. With the proposed edit it gives 4 of 4 on both systems, and under MU1 it misses again (1 of 4).
+
+Run 1, 52056888156, missed T2 and P1 by the fault of the tests in amendment 2; its S1, S2, C1 to C3 and X1 were met with the same program.
+
+Outcome by the decision rule: **done**, when the pull request's own run has met T. The edit of M5 is open, and the pull request stays red there until the maintainer has decided it.
+
+Existing tests, goldens and mutation patches edited: none. New F ids: none.
+
+Not proven: a process killed while it writes (it can leave a `.part`); times of a cancel on cases larger than some seconds.
+
+Size (actual): done; 220 added lines of program, 592 of new tests and the committed patch; two hosted runs, 85 job minutes.
+
+## For the lead: roadmap entries
+
+> F-1472: done with ADR 1605, when the pull request is merged with the maintainer's word on M5. Studio inventory and coverage: no change.
+> The follow-up `solid-project-runs-of-every-analysis` of ADR 1559 is this item.
+> For F-1264 and F-1265: `OUTPUT_KEYS` needs `mode_stress.vtu`; check `fatigue.table` too.
