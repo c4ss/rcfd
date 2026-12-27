@@ -104,7 +104,9 @@ fn cmd_mesh_making(args: &[String]) -> u8 {
         }
     }
     let [dir, mesh] = pos[..] else {
-        return usage_error(&format!("project mesh-making takes a folder and the name of the mesh ({MAKING_USAGE})"));
+        return usage_error(&format!(
+            "project mesh-making takes a folder and the name of the mesh ({MAKING_USAGE})"
+        ));
     };
     a.insert("mesh".into(), json!(mesh));
     let ws = match rcfd_workspace::Workspace::open(Path::new(dir)) {

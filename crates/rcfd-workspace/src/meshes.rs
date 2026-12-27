@@ -314,7 +314,7 @@ impl Workspace {
     /// The mesh file of the case `rel`, as its path in the project; `None` for a generator and a case that does not read.
     pub(crate) fn case_mesh_file(&self, rel: &str) -> Option<String> {
         let (_, case) = self.read_case_file("a window", rel).ok()?;
-        let file = Some(get_str(&case, "mesh.file")).filter(|_| get_str(&case, "mesh.source") == "file")?;
+        let file = (get_str(&case, "mesh.source") == "file").then(|| get_str(&case, "mesh.file"))?;
         Some(resolve_mesh_file(self.project.root(), &case.base_dir, &file).ok()?.1)
     }
 

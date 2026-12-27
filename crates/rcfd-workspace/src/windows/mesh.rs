@@ -404,13 +404,10 @@ impl Workspace {
         let target = self.target(of);
         let file = match &target {
             Ok(t) => t.file.clone(),
-            Err(_) => of
-                .as_str()
-                .map(|m| match m.starts_with("meshes/") {
-                    true => Some(m.to_string()),
-                    false => self.case_mesh_file(m),
-                })
-                .flatten(),
+            Err(_) => of.as_str().and_then(|m| match m.starts_with("meshes/") {
+                true => Some(m.to_string()),
+                false => self.case_mesh_file(m),
+            }),
         };
         let made = file.as_deref().and_then(|f| self.made(f.trim_start_matches("meshes/")));
         let objects = o["scene"]["objects"].as_object().cloned().unwrap_or_default();
