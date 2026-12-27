@@ -142,7 +142,7 @@ test('T7: the end by the case, or none', () => {
   expect(runEnd(`${kase}[chain]\nsequence = ["a", "b"]\n`, RECORD)).toEqual({});
 });
 
-test('T8: the session reads the two files of a run once, and a failed read costs the end only', async () => {
+test('T8: the session reads the two files of a run once; a failed read costs the end only, until the next look', async () => {
   const folder = await scratch('simtime-f1599');
   mkdirSync(path.join(folder, '.rcfd', 'windows'), { recursive: true });
   const objects = { wing: { run: 'r-1', snapshot: 0, show: 'surface', field: 'p' } } as unknown as SceneWindow['draw'];
@@ -150,7 +150,8 @@ test('T8: the session reads the two files of a run once, and a failed read costs
     { name: 'wing', open: true, draw: objects! },
     { name: 'old', open: false, draw: { wing: { ...objects!['wing']!, run: 'r-2' } } },
   ];
-  for (const fails of [false, true]) {
+  for (const failed of [false, true]) {
+    let fails = failed;
     const files: string[] = [];
     let lists = 0;
     const server: ProjectServerLike = {
@@ -177,8 +178,14 @@ test('T8: the session reads the two files of a run once, and a failed read costs
     const before = lists;
     for (let i = 0; i < 5; i++) await s.readWindows();
     expect(lists - before).toBe(5);
-    expect(files).toEqual(fails ? ['runs/r-1/case.snapshot'] : ['runs/r-1/case.snapshot', 'runs/r-1/run.json']);
+    expect(files).toEqual(failed ? Array<string>(lists).fill('runs/r-1/case.snapshot') : ['runs/r-1/case.snapshot', 'runs/r-1/run.json']);
     expect(s.view.sceneWindows).toEqual({ windows, raised: null, error: null, ...(fails ? {} : { ends: { 'r-1': { time: 0.005 } } }) });
+    // the files are there now: the next look names the end, and the ones after it read nothing
+    [fails, files.length] = [false, 0];
+    await s.readWindows();
+    await s.readWindows();
+    expect(files).toEqual(failed ? ['runs/r-1/case.snapshot', 'runs/r-1/run.json'] : []);
+    expect(s.view.sceneWindows!.ends).toEqual({ 'r-1': { time: 0.005 } });
     await s.close();
   }
   await rm(folder, { recursive: true, force: true });

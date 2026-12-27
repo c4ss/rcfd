@@ -64,7 +64,7 @@ export function runEnd(kase: string, record: string): RunEnd {
   };
 }
 
-/** The ends of the runs that windows show; each run's files are read once, since they do not change. */
+/** The ends of the runs that windows show; each run's files are read once, since they do not change once they are there. */
 export class RunEnds {
   private readonly known = new Map<string, Promise<RunEnd>>();
 
@@ -73,8 +73,12 @@ export class RunEnds {
     const out: Record<string, RunEnd> = {};
     for (const run of runs) {
       let end = this.known.get(run);
-      if (!end) this.known.set(run, (end = this.read(query, run).catch(() => ({}))));
-      const e = await end;
+      if (!end) this.known.set(run, (end = this.read(query, run)));
+      // files that are still being written are read again at the next look
+      const e = await end.catch((): RunEnd => {
+        if (this.known.get(run) === end) this.known.delete(run);
+        return {};
+      });
       if (Object.keys(e).length > 0) out[run] = e;
     }
     return Object.keys(out).length > 0 ? out : undefined;

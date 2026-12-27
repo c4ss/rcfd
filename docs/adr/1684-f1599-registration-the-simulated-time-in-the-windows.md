@@ -74,3 +74,7 @@ None of them needs a change by this design, as read. `probes-f1422.spec.ts`, lin
 ## Not covered
 
 The engine's own sentence in a progress window stays in seconds, since an MCP answer does not change. The clock does not move between stored snapshots. A pace for a steady run: the progress window has the engine's time left. How it looks to a person.
+
+## Addendum 1 (2026-12-27): a failed read is not kept
+
+By the lead's review, before any run of the checks. D2 as first coded kept a failed read for good, so a window opened while the run's files were still being written would never have named the end. Now a failed read is forgotten and done again at the next look at the windows. T8 checks that too: after a failure one look finds the end, and the looks after it read nothing.
