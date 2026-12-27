@@ -11,7 +11,7 @@ const RECORDED: [u64; 5] = [
     0x46d9_9495_3655_586d,
     0x6180_2e64_3394_6e3e,
     0x1efa_e249_bfa9_d16d,
-    0x01ca_a00b_ed95_5a31,
+    0x39ea_9ad8_0b1b_3699,
 ];
 
 fn report(text: &str, base: &Path, root: &Path) -> Report {

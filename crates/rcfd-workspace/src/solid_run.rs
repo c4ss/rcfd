@@ -4,16 +4,25 @@
 //! `.vtu` and the report into `--out` as `run_solid_case_file` writes them, the displacement and stress of a static result
 //! as cell fields into the run's field store (`--store-dir`), and its status stream (`--status-file`, `rcfd-status`
 //! events): one `iteration` event whose `monitors` are the report's values, then `finish`.
+//!
+//! F-1472 (ADR 1605): every other analysis runs through `run_solid_case_read`, which writes the files `rcfd solid` writes.
+//! When the stop file (`--stop-file`) appears, the run ends as `interrupted`, before its first file or with all of them
+//! whole.
 
+use rcfd_api::cancel::{self, Token};
 use rcfd_api::case::Diagnostic;
+use rcfd_api::runctl::exit::INTERRUPTED;
 use rcfd_api::runctl::make_event;
-use rcfd_api::solid_case::{modal_vtu_string, run, static_vtu_string, SolidCase, SolidOutcome, SolidRun};
+use rcfd_api::solid_case::{
+    is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, write_mass_properties, write_whole,
+    SolidCase, SolidOutcome, SolidRun, SolidSetup,
+};
 use rcfd_post::solid_output::solid_fields;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
 use serde_json::{json, Map, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Exit code of a refused case or command line (ADR 0840 D2).
 pub const EXIT_INVALID: i32 = 2;
@@ -51,6 +60,7 @@ struct Args {
     out: Option<PathBuf>,
     status_file: Option<PathBuf>,
     store_dir: Option<PathBuf>,
+    stop_file: Option<PathBuf>,
     refused: Vec<String>,
 }
 
@@ -68,10 +78,11 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--out" => a.out = Some(value()?.into()),
             "--status-file" => a.status_file = Some(value()?.into()),
             "--store-dir" => a.store_dir = Some(value()?.into()),
-            // accepted and not read: one solve has no step to stop or hold between (ADR 0840, not covered)
-            "--status-every" | "--threads" | "--stop-file" | "--pause-file" => {
+            // accepted and not read: one solve has no step to hold between (ADR 0840, not covered)
+            "--status-every" | "--threads" | "--pause-file" => {
                 value()?;
             }
+            "--stop-file" => a.stop_file = Some(value()?.into()),
             "--check-only" => a.check_only = true,
             "--status-json" | "--quiet" | "--status-monitors" => {}
             "--set" | "--continue-from" | "--max-steps" => {
@@ -145,7 +156,11 @@ impl Stream {
         }
     }
     fn finish(&mut self, code: i32, reason: &str) -> i32 {
-        let state = if code == 0 { "finished" } else { "failed" };
+        let state = match code {
+            0 => "finished",
+            c if c == i32::from(INTERRUPTED) => "interrupted",
+            _ => "failed",
+        };
         self.put(
             "finish",
             json!({"state": state, "exit_code": code, "reason": reason, "ok": code == 0, "steps": 1}),
@@ -178,48 +193,109 @@ pub fn main_args(args: &[String]) -> i32 {
         eprintln!("error: {r}: a solid case file takes no {r}");
         return s.finish(EXIT_INVALID, &format!("{r}: a solid case file takes no {r}"));
     }
-    let setup = match load(&a).and_then(|c| c.build()) {
-        Ok(x) => x,
-        Err(d) => {
-            eprintln!("error: {}", diag_text(&d));
-            return s.finish(EXIT_INVALID, &diag_text(&d));
+    let token = Token::new();
+    watch(a.stop_file.clone(), token.clone());
+    let done = cancel::run(&token, || solve(&a));
+    // a cancel after the first write: every file is whole, and the run still ends as cancelled
+    let stopped = a.stop_file.as_ref().is_some_and(|f| f.exists());
+    match done {
+        Some(Err((code, m))) => {
+            if code == EXIT_INVALID {
+                eprintln!("error: {m}");
+            }
+            s.finish(code, &m)
         }
-    };
-    if setup.reduction.is_some() || !setup.superelements.is_empty() {
-        return s.finish(
-            EXIT_INVALID,
-            "a solid case with [reduction] or [superelements] is not run as a project run (ADR 0840, not covered)",
-        );
+        Some(Ok(d)) if !stopped => {
+            s.put(
+                "iteration",
+                json!({"index": 1, "time": 0.0, "monitors": Value::Object(d.monitors)}),
+            );
+            s.finish(0, &d.reason)
+        }
+        Some(Ok(_)) => s.finish(
+            INTERRUPTED.into(),
+            "stop requested while the files were written; they are whole",
+        ),
+        None => s.finish(INTERRUPTED.into(), "stop requested; nothing was written"),
     }
-    let mut r = match run(setup) {
-        Ok(r) => r,
-        Err(d) => return s.finish(EXIT_FAIL, &diag_text(&d)),
+}
+
+/// How often the stop file is looked for.
+const LOOK: Duration = Duration::from_millis(50);
+
+/// Cancels `token` when `stop` appears, on a thread that ends with the process (ADR 1605 D4).
+fn watch(stop: Option<PathBuf>, token: Token) {
+    let Some(stop) = stop else { return };
+    std::thread::spawn(move || {
+        while !stop.exists() {
+            std::thread::sleep(LOOK);
+        }
+        token.cancel();
+    });
+}
+
+/// What a solved case gives the status stream.
+struct Done {
+    monitors: Map<String, Value>,
+    reason: String,
+}
+
+/// Reads, builds, solves and writes the case of `a`; an error is the exit code and its reason.
+fn solve(a: &Args) -> Result<Done, (i32, String)> {
+    let invalid = |d: Vec<Diagnostic>| (EXIT_INVALID, diag_text(&d));
+    let failed = |d: Vec<Diagnostic>| (EXIT_FAIL, diag_text(&d));
+    let case = load(a).map_err(invalid)?;
+    let setup = case.build().map_err(invalid)?;
+    let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
+    if is_plain(&setup) {
+        return solve_plain(a, &case, setup, &out);
+    }
+    let mut before = || {
+        cancel::begin_write();
+        std::fs::create_dir_all(&out).map_err(|e| {
+            let message = format!("{}: {e}", out.display());
+            vec![Diagnostic {
+                path: "--out".into(),
+                line: None,
+                message,
+            }]
+        })
     };
+    let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
+    let (what, report) = r.analysis();
+    Ok(Done {
+        monitors: monitors(report),
+        reason: format!("{what} analysis of the solid case done"),
+    })
+}
+
+/// The values of [`MONITORS`] that `report` has.
+fn monitors(report: &Value) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (name, group, key) in MONITORS {
+        if let Some(v) = report.get(group).and_then(|g| g.get(key)) {
+            out.insert(name.into(), v.clone());
+        }
+    }
+    out
+}
+
+/// A static or a modal case, as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
+fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
+    let mut r = run(setup).map_err(|d| (EXIT_FAIL, diag_text(&d)))?;
     let left_out = shell_warnings(&mut r, a.store_dir.as_deref());
     for w in &left_out {
         eprintln!("warning: {w}");
     }
-    let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
-    if let Err(m) = write_outputs(&mut r, &out) {
-        return s.finish(EXIT_FAIL, &m);
-    }
+    cancel::begin_write();
+    std::fs::create_dir_all(out).map_err(|e| (EXIT_FAIL, format!("{}: {e}", out.display())))?;
+    write_mass_properties(case, &r.setup, out).map_err(|d| (EXIT_FAIL, diag_text(&d)))?;
+    write_outputs(&mut r, out).map_err(|m| (EXIT_FAIL, m))?;
     // the store holds cells of volume elements: a case with shell sections has none (F-1040, ADR 1288)
     let store = a.store_dir.as_ref().filter(|_| r.setup.shell_sections.is_none());
     if let (Some(dir), SolidOutcome::Static { .. }) = (store, &r.outcome) {
-        if let Err(m) = store_fields(&r, dir) {
-            return s.finish(EXIT_FAIL, &format!("field store: {m}"));
-        }
+        store_fields(&r, dir).map_err(|m| (EXIT_FAIL, format!("field store: {m}")))?;
     }
-    let mut monitors = Map::new();
-    for (name, group, key) in MONITORS {
-        if let Some(v) = r.report.get(group).and_then(|g| g.get(key)) {
-            monitors.insert(name.into(), v.clone());
-        }
-    }
-    s.put(
-        "iteration",
-        json!({"index": 1, "time": 0.0, "monitors": Value::Object(monitors)}),
-    );
     let what = match &r.outcome {
         SolidOutcome::Static { .. } => "static solve",
         SolidOutcome::Modal(_) => "modal analysis",
@@ -228,7 +304,10 @@ pub fn main_args(args: &[String]) -> i32 {
     for w in &left_out {
         reason += &format!("; warning: {w}");
     }
-    s.finish(0, &reason)
+    Ok(Done {
+        monitors: monitors(&r.report),
+        reason,
+    })
 }
 
 /// What this run was asked for and leaves out of a static case with shell sections (F-1040, ADR 1288 addendum 2): the field
@@ -270,7 +349,7 @@ pub fn write_outputs(r: &mut SolidRun, dir: &Path) -> Result<(), String> {
             SolidOutcome::Modal(m) => modal_vtu_string(&r.setup.model, m),
         }
         .map_err(|e| format!("output.vtu: {e}"))?;
-        std::fs::write(&p, text).map_err(|e| format!("output.vtu: {}: {e}", p.display()))?;
+        write_whole(&p, &text).map_err(|e| format!("output.vtu: {}: {e}", p.display()))?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
         r.written.push(p);
     }
@@ -283,7 +362,7 @@ pub fn write_outputs(r: &mut SolidRun, dir: &Path) -> Result<(), String> {
     }
     if let Some(p) = report {
         let text = serde_json::to_string_pretty(&r.report).expect("a JSON value serialises");
-        std::fs::write(&p, text).map_err(|e| format!("output.report: {}: {e}", p.display()))?;
+        write_whole(&p, &text).map_err(|e| format!("output.report: {}: {e}", p.display()))?;
         r.written.push(p);
     }
     Ok(())

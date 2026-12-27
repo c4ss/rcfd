@@ -330,7 +330,7 @@
     {"id": "am_pressure_interpolation", "feature": "adaptation", "kind": "conflicts", "when": {"path": "solver.pressure_interpolation", "op": "ne", "value": "linear"}, "enforced_by": "sim/adapt.rs::check"},
     {"id": "am_pseudo_mode", "feature": "adaptation", "kind": "conflicts", "when": {"path": "solver.pseudo_mode", "op": "ne", "value": "off"}, "enforced_by": "sim/adapt.rs::check"},
     {"id": "am_pseudo_control", "feature": "adaptation", "kind": "conflicts", "when": {"path": "solver.pseudo_control", "op": "ne", "value": "off"}, "enforced_by": "sim/adapt.rs::check"},
-    {"id": "am_residual_norm", "feature": "adaptation", "kind": "conflicts", "when": {"path": "solver.residual_norm", "op": "ne", "value": "reference"}, "enforced_by": "sim/adapt.rs::check"},
+    {"id": "am_residual_norm", "feature": "adaptation", "kind": "conflicts", "when": {"path": "solver.residual_norm", "op": "not_in", "value": ["auto", "reference"]}, "enforced_by": "sim/adapt.rs::check"},
     {"id": "am_initial", "feature": "adaptation", "kind": "conflicts", "when": {"path": "initial.method", "op": "ne", "value": "uniform"}, "enforced_by": "sim/adapt.rs::check"},
     {"id": "am_convergence", "feature": "adaptation", "kind": "conflicts", "when": {"count": "convergence", "op": "gt", "value": 0}, "enforced_by": "sim/adapt.rs::check"},
     {"id": "am_velocity_expression_x", "feature": "adaptation", "kind": "conflicts", "when": {"count": "boundaries", "op": "gt", "value": 0, "where": {"path": "@.velocity_expression_x", "op": "non_empty"}}, "enforced_by": "sim/adapt.rs::check"},

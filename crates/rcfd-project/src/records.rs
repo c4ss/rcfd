@@ -65,10 +65,12 @@ pub const TIME_UNIT: &str = "s";
 /// Value of `solver_version` when `run.json` has none (null or missing).
 pub const UNKNOWN_SOLVER_VERSION: &str = "unknown";
 
+// 2 also covers `turbulence.stop_on_runaway` from `false` to `true` (ADR 1534, addendum 4): no raise of its own.
 /// How many times the numerical defaults of a case have changed since `run.json` exists (ADR 1386 D4). A case file that does
 /// not write such a key gives another result after each change, with the same text and possibly the same `rcfd <version>`.
 /// 1: `solver.component_diagonal` from `averaged` to `corrected` (ADR 1386).
-pub const NUMERIC_DEFAULTS: u64 = 1;
+/// 2: `solver.simplec_wall_compensation` from `false` and `solver.residual_norm` from `reference` to `auto` (ADR 1565).
+pub const NUMERIC_DEFAULTS: u64 = 2;
 
 /// Key of `settings` in `run.json` with the [`NUMERIC_DEFAULTS`] the run was made under; absent = 0.
 const NUMERIC_DEFAULTS_KEY: &str = "numeric_defaults";
