@@ -36,7 +36,7 @@ fn near(path: &str, message: &str) -> Option<Vec<String>> {
     let (_, known) = message.split_once("unknown setting '")?.1.split_once("(known: ")?;
     let mut names: Vec<String> = known.trim_end_matches(')').split(", ").map(String::from).collect();
     if !path.contains('.') {
-        names.extend(top_level_names());
+        names.extend(top_level_names().into_keys());
         names.sort();
         names.dedup();
     }
@@ -45,16 +45,20 @@ fn near(path: &str, message: &str) -> Option<Vec<String>> {
 
 /// The entries of named tables that `set` adds to the document `old`, each with the names that were there.
 fn new_entries(old: &Value, set: &Map<String, Value>) -> Vec<String> {
+    let tables = top_level_names();
     let mut out = Vec::new();
     for k in set.keys() {
         let segs: Vec<&str> = k.split('.').collect();
         let [table, name, _, ..] = segs[..] else { continue };
-        let Some(there) = old.get(table).and_then(Value::as_object) else {
-            continue;
-        };
-        if !there.contains_key(name) && there.values().all(Value::is_object) {
-            let names: Vec<&str> = there.keys().map(String::as_str).collect();
-            let line = format!("'{table}.{name}' is a new entry; the file has {}", names.join(", "));
+        let there = old.get(table).and_then(Value::as_object);
+        if tables.get(table) == Some(&true) && !there.is_some_and(|t| t.contains_key(name)) {
+            let names: Vec<&str> = there.into_iter().flatten().map(|(k, _)| k.as_str()).collect();
+            let had = if names.is_empty() {
+                "none".into()
+            } else {
+                names.join(", ")
+            };
+            let line = format!("'{table}.{name}' is a new entry; the file has {had}");
             if !out.contains(&line) {
                 out.push(line);
             }
@@ -145,9 +149,12 @@ impl Workspace {
             // F-1034 D2: the write stands without its revision (start_run keeps it again)
             let _ = self.pass(&checked, None);
         }
-        Ok(
-            json!({"path": norm, "written": !edit.dry_run, "valid": true, "form": "minimal", "old_hash": old_hash,
-            "new_hash": hash_bytes(new_text.as_bytes()), "values": values, "kind": "solid"}),
-        )
+        let mut out = json!({"path": norm, "written": !edit.dry_run, "valid": true, "form": "minimal", "old_hash": old_hash,
+            "new_hash": hash_bytes(new_text.as_bytes()), "values": values, "kind": "solid"});
+        let new = new_entries(&old, set);
+        if !new.is_empty() {
+            out["new_entries"] = json!(new);
+        }
+        Ok(out)
     }
 }

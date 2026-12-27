@@ -50,3 +50,24 @@ Removing a setting. A solid file whose materials table is missing: it is read as
 For the lead: roadmap entries
 
 - F-1613: the proposal is `docs/roadmap/proposals/1696-F-1613.json`; its status holds only after A to G and the mutation have run in the pull request.
+
+## Amendment 1 (2026-12-27, before any run)
+
+The lead read the code and accepted three choices, which are decisions now:
+
+- **D7.** An edit may repair a solid file that is not valid before it.
+- **D8.** A mesh file outside the project is refused with 1003 by the check, not with 1004.
+- **D9.** The reply has `kind: "solid"` and no `mesh` object.
+
+One addition:
+
+- **D10.** An accepted edit, and a dry run, that makes an entry of a table of named entries gives `new_entries`: a line for each with its path and the names that were there. Without a new entry the key is absent. Which tables have named entries is read from the schemas, so the first entry of a table is told too.
+
+The reason given was that `materials.stel.youngs_modulus` would leave an unused second material. By reading the code it is refused already, because a new material lacks its Poisson ratio, and a complete second material on the same elements is an overlap. The refusal names the new entry, and H checks that. `new_entries` is for the edits that pass.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| H `materials.stel.youngs_modulus` alone | 1003 with a diagnostic at `materials.stel.poisson_ratio`; the message says that `materials.stel` is new and the file has steel; the files unchanged | the lead's message | met | exact | input refusal |
+| I a wanted new load, as a dry run and written; then an edit of that load | `new_entries` is the line written out in the test in both; absent in the third reply | the lead's message | met | exact | code verification |
+
+**Done** needs H and I as well.

@@ -3004,8 +3004,10 @@ pub fn intermediate_schema() -> Schema {
     part2_fields(advanced_fields(dynamic_fields(s)))
 }
 
-/// The names a solid case file may have at its top level, of [`schema`] and of the tables read outside it (ADR 1696 D4).
-pub fn top_level_names() -> Vec<String> {
+/// The names a solid case file may have at its top level, of [`schema`] and of the tables read outside it (ADR 1696 D4), each
+/// with whether it is a table of named entries.
+pub fn top_level_names() -> std::collections::BTreeMap<String, bool> {
+    use rcfd_core::settings::Kind;
     let schemas = [
         schema(),
         intermediate_schema(),
@@ -3014,14 +3016,13 @@ pub fn top_level_names() -> Vec<String> {
         shell_sections_schema(),
         mode_stress_schema(),
     ];
-    let mut out = vec!["mass_properties".to_string()];
+    let mut out = std::collections::BTreeMap::from([("mass_properties".to_string(), false)]);
     for s in schemas {
-        if let rcfd_core::settings::Kind::Object(fields) = s.kind {
-            out.extend(fields.into_iter().map(|f| f.name));
+        if let Kind::Object(fields) = s.kind {
+            let named = |k: &Kind| matches!(k, Kind::Named(_));
+            out.extend(fields.into_iter().map(|f| (f.name, named(&f.schema.kind))));
         }
     }
-    out.sort();
-    out.dedup();
     out
 }
 

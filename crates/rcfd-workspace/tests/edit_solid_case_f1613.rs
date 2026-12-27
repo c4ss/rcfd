@@ -239,6 +239,34 @@ fn e_an_unknown_setting_is_refused_with_the_nearest_names() {
 }
 
 #[test]
+fn h_i_a_new_entry_is_told() {
+    let b = Bench::new("entry");
+    // H: a misspelt material is refused, and the message says why it is not steel
+    let e = b.refused(json!({"materials.stel.youngs_modulus": "210 GPa"}));
+    assert_eq!(e.code, 1003);
+    assert!(
+        found(&e).iter().any(|d| d["path"] == "materials.stel.poisson_ratio"),
+        "{:?}",
+        e.data
+    );
+    let hint = "'materials.stel' is a new entry; the file has steel";
+    assert!(e.message.contains(hint), "{}", e.message);
+    // I: a wanted load is written and told, also by a dry run
+    let set = json!({"loads.push.kind": "pressure", "loads.push.set": "xmax", "loads.push.pressure": 1.0e4});
+    let want = json!(["'loads.push' is a new entry; the file has tip"]);
+    let dry = b
+        .call(&json!({"path": CASE, "base_hash": hash_bytes(BAR.as_bytes()), "set": set, "dry_run": true}))
+        .unwrap();
+    assert_eq!((&dry["written"], &dry["new_entries"]), (&json!(false), &want));
+    assert_eq!(b.read(CASE), BAR);
+    let r = b.edit(CASE, set).unwrap();
+    assert_eq!((&r["written"], &r["new_entries"]), (&json!(true), &want));
+    // an entry that is there is not new
+    let r = b.edit(CASE, json!({"loads.push.pressure": 2.0e4})).unwrap();
+    assert!(r.get("new_entries").is_none(), "{r}");
+}
+
+#[test]
 fn g_an_edit_can_repair_a_file_with_an_error() {
     let b = Bench::new("repair");
     std::fs::write(b.dir.join(CASE), BAR.replace("\"xmin\"", "\"nowhere\"")).unwrap();
