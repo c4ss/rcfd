@@ -6,9 +6,9 @@ ADR: 1662
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-27
-Size (lead): not given; not given; not given; not given; not given
+Size (lead): not given; -; -; -; 165248
 
-The lead gave this work as a message; the agent filed it here. The reading list is the agent's.
+The lead gave this work as a message; the agent filed it here. The reading list is the agent's: the files it worked from. `docs/dynamic-mesh.md` (77188 bytes) was read in parts.
 
 ## Goal
 
@@ -24,7 +24,6 @@ Second message of the lead, the same day, before the registration was committed:
 
 ## Reading list
 
-- docs/process/agent-rules.md 18500
-- docs/dynamic-mesh.md 60000
-- crates/rcfd-api/src/dynmesh.rs 100000
-- crates/rcfd-fv/src/motion_mesh.rs 15000
+- docs/process/agent-rules.md 16513
+- crates/rcfd-api/src/dynmesh.rs 96453
+- crates/rcfd-fv/src/motion_mesh.rs 52282

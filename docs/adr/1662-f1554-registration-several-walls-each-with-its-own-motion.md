@@ -4,7 +4,7 @@ Status: **REGISTERED 2026-12-27, written before any code of F-1554 and before an
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1554-several-wall-motions.md` ([the brief](briefs/f1554-several-wall-motions.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): done; 0; 0; 0; 194000
+Size (agent): done; 0; 0; 0; 242436
 
 ## The acceptance
 
