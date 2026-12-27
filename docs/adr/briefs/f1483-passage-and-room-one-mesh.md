@@ -6,7 +6,7 @@ ADR: 1611
 Rules version: 8
 Model: Claude Opus 5.6
 Issued: 2026-12-27
-Size (lead): partial; 0; 15; 0; 100000
+Size (lead): partial; 0; 15; 0; 140307
 
 The lead gave this work in a message; the agent filed it here, because no brief file was issued. The lead gave a cap of 15 job hours for a first answer and no other size: the rest of the Size (lead) line is the agent's.
 
@@ -16,11 +16,7 @@ The lead gave this work in a message; the agent filed it here, because no brief 
 - docs/fan-flow.md 29520
 - docs/adr/0008-mrf.md 17104
 - docs/adr/0082-wave36c-rotating-frame-angular-momentum-source.md 38197
-- docs/adr/0113-wave44c-mrf-cyclic-seams.md 32332
-- docs/adr/1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md 18909
-- docs/adr/1548-f1427-registration-the-static-rise-of-a-fan-that-stands-free-in-time.md 30523
 - docs/adr/1563-f880-registration-fan01-with-the-hub-end-and-the-diffuser-of-the-rig.md 38973
-- docs/adr/1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md 30977
 
 ## Task (the lead's message)
 

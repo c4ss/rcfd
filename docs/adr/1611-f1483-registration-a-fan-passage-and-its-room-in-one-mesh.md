@@ -58,7 +58,7 @@ Sector of 360/7 degrees, the body and room of [ADR 1548](1548-f1427-registration
 
 ## Cost
 
-Measured on hosted runners with four threads (ADR 1590): passage mesh C 0.24 s per iteration, the room of 88 260 cells 0.33 s, mesh M with 122 000 cells about 0.8 s. That gives 0.9 to 1.5 s per iteration for 215 000 cells and 1.3 to 2.1 s for 300 000. A room needed 3000 to 4500 iterations, a passage 2000; 8000 are planned for both together. All of this is an estimate; older runs of 138 000 cells took 2.7 s.
+Measured on hosted runners with four threads, in the runs of ADR 1590, addenda 2 and 3: passage mesh C 0.24 s per iteration, the room of 88 260 cells 0.33 s, mesh M with 122 000 cells about 0.8 s. That gives 0.9 to 1.5 s per iteration for 215 000 cells and 1.3 to 2.1 s for 300 000. A room needed 3000 to 4500 iterations, a passage 2000; 8000 are planned for both together. All of this is an estimate; older runs of 138 000 cells took 2.7 s.
 
 | Step | What | Job hours |
 |---|---|---|
@@ -92,7 +92,7 @@ Over the last 2000 iterations of a run:
 | the rise ranges over more than 0.326 Pa and does not move one way | swings; range and period in iterations, no number |
 | anything else | not at rest; the last value and its direction, no number |
 
-Residuals are stated and do not decide: the rooms stood still in every pressure at 1e-2, and a passage with 1e-11 was wrong by 2.7 Pa (ADR 1579).
+Residuals are stated and do not decide: the rooms stood still in every pressure at 1e-2, and a passage with 1e-11 was wrong by 2.7 Pa ([ADR 1579](1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md), addendum 1).
 
 **If both starts are at rest**: rises within 0.326 Pa and backflow within 1 point mean one flow; else two flows, and the start decides. 0.326 Pa is 1 % of the pressure scale of [ADR 1435](1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md), E1.
 
