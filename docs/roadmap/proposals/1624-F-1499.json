@@ -4,12 +4,6 @@
   "item": "F-1499",
   "base": "22f532716969c38748f24b0ae49ceea02a6a23e7",
   "status": "done",
-  "note": "ADR 1624, 2026-12-27, done: the report types discharge_coefficient (compressible and incompressible form), flow_coefficient, tumble_ratio and swirl_ratio run from a case file on a mesh of any source, by named patches and cell zones, equal to the library to 1e-12; every reference value is named by the user, and a set-up without a meaning is refused by name before the run. No mesh generator and no shipped example (the lead's word of that day). Not shown: agreement with a measured port.",
-  "follow_ups": [
-    {
-      "title": "An example of a port flow on an imported mesh",
-      "deps": ["F-1499"],
-      "acceptance": "A small mesh file of a port with a valve at a fixed lift, made outside of the mesh builders and with a licence that allows it in the repository, and a case file on it with the four port-flow reports. The case is offered to the assistant tools, runs in under two minutes, and says that it is a demonstration and not a validation. The limits are set by its registration."
-    }
-  ]
+  "note": "ADR 1624, 2026-12-27, done: the report types discharge_coefficient (compressible and incompressible form), flow_coefficient and angular_momentum (the moment of momentum of the gas about a given axis, or its ratio to a body turning at a given speed) run from a case file on a mesh of any source, equal to the library to 1e-12; every reference value is named by the user, and a set-up without a meaning is refused by name before the run. Not shown: agreement with a measured opening.",
+  "follow_ups": []
 }

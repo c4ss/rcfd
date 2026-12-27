@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test region_reports_f1605 a1_k1_constant_density
+diff --git a/crates/rcfd-api/src/region_report.rs b/crates/rcfd-api/src/region_report.rs
+index 40e1b04fb..60c9186a1 100644
+--- a/crates/rcfd-api/src/region_report.rs
++++ b/crates/rcfd-api/src/region_report.rs
+@@ -295,7 +295,7 @@ impl Part {
+     /// The cells of the report on the points that `mesh` has now, each with the volume it counts with.
+     pub(crate) fn cells(&self, mesh: &Mesh) -> Result<Cells> {
+         match &self.region {
+-            Some(r) => r.cells(mesh),
++            Some(_) => Ok(Cells::all(mesh)),
+             None => Ok(Cells::all(mesh)),
+         }
+     }

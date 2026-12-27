@@ -1,24 +1,18 @@
-//! Port-flow reports of the case file (F-1499, ADR 1624): `discharge_coefficient`, `flow_coefficient`, `tumble_ratio` and
-//! `swirl_ratio` with the optional table `[reports.<n>.port_flow]`, evaluated by [`rcfd_post::port_flow`]. They read patches and
-//! cell zones by name, so they work on a mesh of any source. No reference value has a default: one that is missing is refused.
+//! Reports of a flow through an opening (F-1499, ADR 1624): `discharge_coefficient` and `flow_coefficient` with the optional
+//! table `[reports.<n>.opening]`, evaluated by [`rcfd_post::port_flow`]. They read a patch by name, so they work on a mesh of any
+//! source. No reference value has a default: one that is missing is refused.
 
 use crate::case::{Case, Diagnostic};
-use crate::cht::ChtModel;
 use crate::sim::{get_f, get_s, get_v};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
-use rcfd_core::vec3::{self, Vec3};
+use rcfd_core::vec3;
 use rcfd_core::{Error, Result};
 use rcfd_mesh::{Mesh, Patch, PatchKind};
 use rcfd_post::port_flow as lib;
 
 /// The report types of this module.
-pub const TYPES: [&str; 4] = [
-    "discharge_coefficient",
-    "flow_coefficient",
-    "tumble_ratio",
-    "swirl_ratio",
-];
+pub const TYPES: [&str; 2] = ["discharge_coefficient", "flow_coefficient"];
 
 /// The keys of the table a type uses, in the order of the schema; `form` decides between the two sets of a discharge coefficient.
 fn used(kind: &str, form: &str) -> &'static [&'static str] {
@@ -41,31 +35,29 @@ fn used(kind: &str, form: &str) -> &'static [&'static str] {
             "downstream_pressure",
             "density",
         ],
-        ("flow_coefficient", _) => &[
+        _ => &[
             "reference_area",
             "flow",
             "upstream_pressure",
             "downstream_pressure",
             "density",
         ],
-        _ => &["axis", "centre", "reference_speed", "zone"],
     }
 }
 
-/// The optional table `reports.<n>.port_flow`, absent from a case that does not write it.
+/// The optional table `reports.<n>.opening`, absent from a case that does not write it.
 pub fn schema() -> Schema {
     let positive = |dim: Dimension, doc: &str| Schema::float(0.0).at_least(0.0).dim(dim).doc(doc);
-    let list = |doc: &str| Schema::list(Schema::float(0.0)).doc(doc);
     Schema::object()
         .optional()
-        .doc("Reference values of the report types discharge_coefficient, flow_coefficient, tumble_ratio and swirl_ratio (F-1499, ADR 1624). None has a default: a value the type needs and that is not set is an error")
+        .doc("Reference values of the report types discharge_coefficient and flow_coefficient for the flow through an opening (F-1499, ADR 1624). None has a default: a value the type needs and that is not set is an error")
         .field(
             "form",
             Schema::enumeration("unset", &["unset", "compressible", "incompressible"]).doc("discharge_coefficient, required: compressible = mdot sqrt(R T0) / (A p0) over the isentropic orifice function of downstream_pressure / upstream_pressure (Thobois et al. 2005, Eq. 1; for a run with a density that varies, below the choked ratio); incompressible = Q / (A sqrt(2 dp / density)) (Theodorakakos 2024, Eq. 1)"),
         )
         .field(
             "reference_area",
-            positive(Dimension::LENGTH.powi(2), "Reference area [m^2]. discharge_coefficient: compressible the area on the inner seat diameter, incompressible the orifice area between valve and seat; flow_coefficient: the inner seat area. For a sector or half model the area of that part"),
+            positive(Dimension::LENGTH.powi(2), "Reference area [m^2]. discharge_coefficient: the narrowest area of the opening, or the area the flow is to be referred to; flow_coefficient: the area of its connection. For a sector or half model the area of that part"),
         )
         .field(
             "flow",
@@ -95,24 +87,9 @@ pub fn schema() -> Schema {
             "density",
             positive(Dimension::DENSITY, "flow_coefficient and form = incompressible: density [kg/m^3] of the reference state, which turns the mass flow into Q. In a constant-density run it must be physics.rho"),
         )
-        .field(
-            "axis",
-            list("tumble_ratio and swirl_ratio: the axis [x, y, z], any length above zero. Swirl: the cylinder axis; tumble: an axis normal to it"),
-        )
-        .field("centre", list("tumble_ratio and swirl_ratio: a point [m] on the axis"))
-        .field(
-            "reference_speed",
-            Schema::float(0.0)
-                .dim(Dimension::ANGULAR_VELOCITY)
-                .doc("tumble_ratio and swirl_ratio: speed of the crankshaft [rad/s] the rotation is divided by; not zero, its sign counts"),
-        )
-        .field(
-            "zone",
-            Schema::string("").doc("tumble_ratio and swirl_ratio: the cell zone that is summed, such as the cylinder; empty = every cell"),
-        )
 }
 
-fn diag(path: String, message: impl Into<String>) -> Diagnostic {
+pub(crate) fn diag(path: String, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
         path,
         line: None,
@@ -121,17 +98,7 @@ fn diag(path: String, message: impl Into<String>) -> Diagnostic {
 }
 
 fn table(name: &str) -> String {
-    format!("reports.{name}.port_flow")
-}
-
-/// The numbers of the list at `path`.
-fn numbers(case: &Case, path: &str) -> Vec<f64> {
-    let v = case.get(path).ok();
-    let list = v.as_ref().and_then(|v| v.as_array());
-    list.into_iter()
-        .flatten()
-        .map(|x| x.as_f64().unwrap_or(f64::NAN))
-        .collect()
+    format!("reports.{name}.opening")
 }
 
 /// `(2 / (gamma + 1))^(gamma / (gamma - 1))`: at a lower pressure ratio the isentropic flow is choked.
@@ -145,7 +112,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let tree = case.tree.to_json();
     for n in case.tree.names("reports").unwrap_or_default() {
         let (kind, t) = (get_s(case, &format!("reports.{n}.type")), table(&n));
-        let written = tree["reports"][n.as_str()].get("port_flow");
+        let written = tree["reports"][n.as_str()].get("opening");
         if !TYPES.contains(&kind.as_str()) {
             if written.is_some() {
                 out.push(diag(
@@ -164,12 +131,12 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 format!("report type '{kind}' is not available with multiphase.enabled (it assumes one density)"),
             ));
         }
-        check_values(case, &kind, &t, &mut out);
+        check_values(case, &kind, &n, &t, &mut out);
     }
     out
 }
 
-fn check_values(case: &Case, kind: &str, t: &str, out: &mut Vec<Diagnostic>) {
+fn check_values(case: &Case, kind: &str, name: &str, t: &str, out: &mut Vec<Diagnostic>) {
     let at = |k: &str| format!("{t}.{k}");
     let form = get_s(case, &at("form"));
     if kind == "discharge_coefficient" && form == "unset" {
@@ -215,30 +182,9 @@ fn check_values(case: &Case, kind: &str, t: &str, out: &mut Vec<Diagnostic>) {
             ));
         }
     }
-    if used.contains(&"axis") {
-        for (k, what) in [("axis", "the axis"), ("centre", "a point on the axis")] {
-            let v = numbers(case, &at(k));
-            if v.len() != 3 || !v.iter().all(|x| x.is_finite()) {
-                out.push(diag(
-                    at(k),
-                    format!("report type '{kind}' needs {what} as [x, y, z]; it has no default"),
-                ));
-            } else if k == "axis" && vec3::norm([v[0], v[1], v[2]]) == 0.0 {
-                out.push(diag(at(k), "the axis has length zero; give its direction"));
-            }
-        }
-        let w = get_f(case, &at("reference_speed"));
-        if !w.is_finite() || w == 0.0 {
-            out.push(diag(
-                at("reference_speed"),
-                format!("report type '{kind}' needs the reference speed [rad/s], not zero; it has no default"),
-            ));
-        }
-        return;
-    }
-    if get_s(case, &format!("{}.patch", t.trim_end_matches(".port_flow"))).is_empty() {
+    if get_s(case, &format!("reports.{name}.patch")).is_empty() {
         out.push(diag(
-            format!("{}.patch", t.trim_end_matches(".port_flow")),
+            format!("reports.{name}.patch"),
             format!("report type '{kind}' needs the patch that the flow goes through"),
         ));
     }
@@ -330,79 +276,26 @@ fn closed(case: &Case, patch: &Patch) -> Option<String> {
 }
 
 /// The checks that need the mesh (ADR 1624 D4). A patch the mesh lacks is refused with those of the other reports.
-pub(crate) fn check_mesh(case: &Case, mesh: &Mesh, cht: Option<&ChtModel>) -> Vec<Diagnostic> {
+pub(crate) fn check_mesh(case: &Case, mesh: &Mesh) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     for n in case.tree.names("reports").unwrap_or_default() {
-        let (kind, t) = (get_s(case, &format!("reports.{n}.type")), table(&n));
-        match kind.as_str() {
-            "discharge_coefficient" | "flow_coefficient" => {
-                let name = get_s(case, &format!("reports.{n}.patch"));
-                if let Some(why) = mesh.patch(&name).and_then(|p| closed(case, p)) {
-                    out.push(diag(
-                        format!("reports.{n}.patch"),
-                        format!("no flow goes through the patch '{name}': {why}"),
-                    ));
-                }
-            }
-            "tumble_ratio" | "swirl_ratio" => {
-                let zone = get_s(case, &format!("{t}.zone"));
-                let ids = match mesh.cell_zone(&zone) {
-                    _ if zone.is_empty() => None,
-                    Some(z) => Some(z.ids.as_slice()),
-                    None => {
-                        out.push(diag(format!("{t}.zone"), format!("mesh has no cell zone '{zone}'")));
-                        continue;
-                    }
-                };
-                let solid = |m: &ChtModel| match ids {
-                    Some(ids) => ids.iter().any(|&c| m.label[c] > 0),
-                    None => m.label.iter().any(|&l| l > 0),
-                };
-                if cht.is_some_and(solid) {
-                    out.push(diag(
-                        format!("{t}.zone"),
-                        "the sum has cells of a solid in it; name a cell zone of the fluid",
-                    ));
-                }
-                out.extend(off_axis(case, mesh, &t));
-            }
-            _ => {}
+        if !TYPES.contains(&get_s(case, &format!("reports.{n}.type")).as_str()) {
+            continue;
+        }
+        let name = get_s(case, &format!("reports.{n}.patch"));
+        if let Some(why) = mesh.patch(&name).and_then(|p| closed(case, p)) {
+            out.push(diag(
+                format!("reports.{n}.patch"),
+                format!("no flow goes through the patch '{name}': {why}"),
+            ));
         }
     }
     out
 }
 
-/// A rotationally periodic mesh is one sector of a turn. Its sum stands for all of them only about the axis of the turn.
-fn off_axis(case: &Case, mesh: &Mesh, t: &str) -> Option<Diagnostic> {
-    let rot = mesh.patches().iter().find_map(|p| p.rotation)?;
-    let axis = vec3::unit(get_v(case, &format!("{t}.axis"), [0.0, 0.0, 1.0]));
-    let turn = vec3::unit(rot.axis);
-    let size = mesh
-        .points()
-        .iter()
-        .map(|&x| vec3::norm(vec3::sub(x, rot.origin)))
-        .fold(0.0, f64::max);
-    let r = vec3::sub(get_v(case, &format!("{t}.centre"), [0.0; 3]), rot.origin);
-    let (key, what) = if vec3::norm(vec3::cross(axis, turn)) > 1e-9 {
-        ("axis", "the axis is not parallel to")
-    } else if vec3::norm(vec3::cross(r, turn)) > 1e-9 * size {
-        ("centre", "the centre is not on")
-    } else {
-        return None;
-    };
-    Some(diag(
-        format!("{t}.{key}"),
-        format!(
-            "{what} the axis {turn:?} through {:?} of the rotationally periodic mesh: the sectors that the mesh leaves out would add \
-             another sum, so the ratio needs the full mesh",
-            rot.origin
-        ),
-    ))
-}
-
 /// The reference values of one report.
 #[derive(Debug, Clone)]
-pub struct PortFlow {
+pub struct Opening {
     compressible: bool,
     area: f64,
     inflow: bool,
@@ -412,19 +305,14 @@ pub struct PortFlow {
     r_gas: f64,
     gamma: f64,
     density: f64,
-    axis: Vec3,
-    centre: Vec3,
-    speed: f64,
-    zone: String,
 }
 
-impl PortFlow {
+impl Opening {
     /// The table of the report `name`.
-    pub fn from_case(case: &Case, name: &str) -> PortFlow {
+    pub fn from_case(case: &Case, name: &str) -> Opening {
         let t = table(name);
         let f = |k: &str| get_f(case, &format!("{t}.{k}"));
-        let v = |k: &str| get_v(case, &format!("{t}.{k}"), [0.0; 3]);
-        PortFlow {
+        Opening {
             compressible: get_s(case, &format!("{t}.form")) == "compressible",
             area: f("reference_area"),
             inflow: get_s(case, &format!("{t}.flow")) == "in",
@@ -434,10 +322,6 @@ impl PortFlow {
             r_gas: f("gas_constant"),
             gamma: f("gamma"),
             density: f("density"),
-            axis: v("axis"),
-            centre: v("centre"),
-            speed: f("reference_speed"),
-            zone: get_s(case, &format!("{t}.zone")),
         }
     }
 
@@ -448,8 +332,8 @@ impl PortFlow {
         if mdot.is_nan() || mdot <= 0.0 {
             let (asked, other) = if self.inflow { ("in", "out") } else { ("out", "in") };
             return Err(Error::Other(format!(
-                "the mass flow out of the domain through '{patch}' is {out:.6e} kg/s, and port_flow.flow = \"{asked}\"; if the flow \
-                 is to go the other way, set port_flow.flow = \"{other}\""
+                "the mass flow out of the domain through '{patch}' is {out:.6e} kg/s, and opening.flow = \"{asked}\"; if the flow \
+                 is to go the other way, set opening.flow = \"{other}\""
             )));
         }
         if self.compressible {
@@ -466,17 +350,5 @@ impl PortFlow {
         let q = mdot / self.density;
         let c = lib::flow_coefficients_incompressible(q, self.area, self.area, self.p_up - self.p_down, self.density)?;
         Ok(if flow_coefficient { c.cf } else { c.cd })
-    }
-
-    /// The tumble or swirl ratio of the cell fields `rho` and `u`.
-    pub(crate) fn rotation(&self, mesh: &Mesh, rho: &[f64], u: &[Vec3]) -> Result<f64> {
-        let (c, a, w) = (self.centre, self.axis, self.speed);
-        if self.zone.is_empty() {
-            return lib::rotation_ratio(mesh, rho, u, c, a, w);
-        }
-        let zone = mesh
-            .cell_zone(&self.zone)
-            .ok_or_else(|| Error::PathNotFound(format!("cell zone '{}'", self.zone)))?;
-        lib::rotation_ratio_cells(mesh, rho, u, zone.ids.iter().copied(), c, a, w)
     }
 }

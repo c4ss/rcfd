@@ -1140,8 +1140,10 @@ pub enum ReportKind {
     DischargeCoefficient,
     /// Flow coefficient of the mass flow through a patch (F-1499, ADR 1624).
     FlowCoefficient,
-    /// Tumble or swirl ratio: the rotation of the cells about an axis over a reference speed (F-1499, ADR 1624).
-    RotationRatio,
+    /// Angular momentum of the gas about an axis, or its ratio to a body turning at a reference speed (F-1499, ADR 1624).
+    AngularMomentum,
+    /// Mean of a field over the volume, weighted by the mass of the cells (F-1605, ADR 1690).
+    MassAverage,
 }
 
 /// A report definition read from the settings tree.
@@ -1181,8 +1183,10 @@ pub struct ReportDef {
     pub scalar: String,
     /// Cell zone of a `swirl_max` report, empty = every cell (F-1203, ADR 1155).
     pub zone: String,
-    /// Reference values of the port-flow kinds (F-1499, ADR 1624).
-    pub port_flow: crate::port_flow::PortFlow,
+    /// Reference values of the flow through an opening (F-1499, ADR 1624).
+    pub opening: crate::opening::Opening,
+    /// Region of the report and axis of an angular momentum (F-1605, ADR 1690).
+    pub part: crate::region_report::Part,
 }
 
 impl ReportDef {
@@ -1218,7 +1222,8 @@ impl ReportDef {
                     "swirl_max" => ReportKind::SwirlMax,
                     "discharge_coefficient" => ReportKind::DischargeCoefficient,
                     "flow_coefficient" => ReportKind::FlowCoefficient,
-                    "tumble_ratio" | "swirl_ratio" => ReportKind::RotationRatio,
+                    "angular_momentum" => ReportKind::AngularMomentum,
+                    "mass_average" => ReportKind::MassAverage,
                     _ => ReportKind::VolumeAverage,
                 };
                 ReportDef {
@@ -1238,7 +1243,8 @@ impl ReportDef {
                     statistic: get_s(case, &p("statistic")),
                     scalar: get_s(case, &p("scalar")),
                     zone: get_s(case, &p("swirl.zone")),
-                    port_flow: crate::port_flow::PortFlow::from_case(case, &n),
+                    opening: crate::opening::Opening::from_case(case, &n),
+                    part: crate::region_report::Part::from_case(case, &n),
                     name: n,
                 }
             })
@@ -1253,6 +1259,7 @@ impl ReportDef {
             ReportKind::HeatFlow => "W".into(),
             ReportKind::VectorFlux => "N".into(),
             ReportKind::Expression => self.expr_unit.clone(),
+            ReportKind::AngularMomentum if !self.part.is_ratio() => "kg m^2/s".into(),
             _ => String::new(),
         }
     }
@@ -2146,7 +2153,8 @@ impl Simulation {
                 });
             }
         }
-        errs.extend(crate::port_flow::check_mesh(case, &geom.mesh, cht.as_ref()));
+        errs.extend(crate::opening::check_mesh(case, &geom.mesh));
+        errs.extend(crate::region_report::check_mesh(case, &geom.mesh, cht.as_ref()));
         if !errs.is_empty() {
             return Err(errs);
         }
@@ -6152,24 +6160,24 @@ impl Simulation {
         })
     }
 
-    /// The port-flow kinds (F-1499, ADR 1624 D3).
-    fn eval_port_flow(&self, r: &ReportDef) -> Result<f64> {
+    /// The coefficients of an opening (F-1499, ADR 1624 D3).
+    fn eval_opening(&self, r: &ReportDef) -> Result<f64> {
         let g = &self.geom;
-        if r.kind != ReportKind::RotationRatio {
-            let out = match &self.engine {
-                Engine::Compressible(_) => ig::mass_flux(g, &r.patch, self.flux(), 1.0)?,
-                Engine::VarDensity(v) => v.solver.mass_flow(&r.patch)?,
-                _ => ig::mass_flux(g, &r.patch, self.flux(), self.rho)?,
-            };
-            return r
-                .port_flow
-                .coefficient(&r.patch, out, r.kind == ReportKind::FlowCoefficient);
-        }
-        let rho = match &self.engine {
-            Engine::Compressible(_) | Engine::VarDensity(_) => self.field("rho")?,
-            _ => vec![self.rho; g.n_cells()],
+        let out = match &self.engine {
+            Engine::Compressible(_) => ig::mass_flux(g, &r.patch, self.flux(), 1.0)?,
+            Engine::VarDensity(v) => v.solver.mass_flow(&r.patch)?,
+            _ => ig::mass_flux(g, &r.patch, self.flux(), self.rho)?,
         };
-        r.port_flow.rotation(&g.mesh, &rho, &self.velocity().values)
+        r.opening
+            .coefficient(&r.patch, out, r.kind == ReportKind::FlowCoefficient)
+    }
+
+    /// Density of every cell in a run with one phase (F-1499, ADR 1624 D3).
+    fn cell_density(&self) -> Result<Vec<f64>> {
+        match &self.engine {
+            Engine::Compressible(_) | Engine::VarDensity(_) => self.field("rho"),
+            _ => Ok(vec![self.rho; self.geom.n_cells()]),
+        }
     }
 
     /// Evaluate one report definition on the current solution.
@@ -6294,6 +6302,16 @@ impl Simulation {
                 ig::force_coefficient(pick(wall(r.origin)?.0), r.direction, self.rho, r.u_ref, r.a_ref)
             }
             ReportKind::Moment => vec3::dot(wall(r.origin)?.1, vec3::unit(r.direction)),
+            // F-1605, ADR 1690: over a part of the volume
+            ReportKind::VolumeAverage if r.part.has_region() => r.part.cells(&g.mesh)?.mean(&self.field(&r.field)?),
+            ReportKind::MassAverage => r
+                .part
+                .cells(&g.mesh)?
+                .mass_mean(&self.cell_density()?, &self.field(&r.field)?),
+            ReportKind::AngularMomentum => {
+                r.part
+                    .angular_momentum(&g.mesh, &self.cell_density()?, &self.velocity().values)?
+            }
             ReportKind::VolumeAverage => ig::volume_average(g, &self.field(&r.field)?),
             ReportKind::VolumeIntegral => ig::volume_integral(g, &self.field(&r.field)?),
             ReportKind::AreaAverage => ig::patch_average(g, &r.patch, &self.boundary_field(&r.field)?)?,
@@ -6385,9 +6403,7 @@ impl Simulation {
                     r.direction,
                 )
             }
-            ReportKind::DischargeCoefficient | ReportKind::FlowCoefficient | ReportKind::RotationRatio => {
-                self.eval_port_flow(r)?
-            }
+            ReportKind::DischargeCoefficient | ReportKind::FlowCoefficient => self.eval_opening(r)?,
             ReportKind::Minimum => self.field(&r.field)?.into_iter().fold(f64::INFINITY, f64::min),
             ReportKind::Maximum => self.field(&r.field)?.into_iter().fold(f64::NEG_INFINITY, f64::max),
             ReportKind::YPlus => {

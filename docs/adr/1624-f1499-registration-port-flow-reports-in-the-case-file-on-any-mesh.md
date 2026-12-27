@@ -131,3 +131,7 @@ It replaces the entry above.
 > ADR 1624, done: the report types discharge_coefficient (compressible and incompressible form), flow_coefficient and angular_momentum (the moment of momentum of the gas about a given axis, or its ratio to a body turning at a given speed) run from a case file on a mesh of any source, equal to the library to 1e-12; every reference value is named by the user, and a set-up without a meaning is refused by name before the run. Not shown: agreement with a measured opening.
 
 The follow-up above is withdrawn: an example of one application belongs to an example project.
+
+## Addendum 2: state after amendment 1 (2026-12-27), without results
+
+The code, the test, its mutation patch and the pages follow amendment 1. The first run of the pull request had not finished the test of this record when the work went on, so **no check of the table has a known result**. The Studio inventory gets the rows of the new tables instead of the 13 of addendum 1, still only added ones. The comments of `crates/rcfd-post/src/port_flow.rs` lose the words of one application; its public functions and their existing test stay.

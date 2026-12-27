@@ -72,3 +72,17 @@ L: `crates/rcfd-post/tests/region_f1605.rs`. A: `crates/rcfd-api/tests/region_re
 **Decision rule.** Done if every row holds and the mutations are caught. A miss is reported and the item is partial.
 
 **Not covered.** Minimum, maximum, integral and deviation over a region; species and passive scalars; more than one shape in a region; a region that moves. The bound of V4 is for a mesh of boxes; on another mesh the order is the same and the constant is not shown. Whether the field itself is right on a coarse mesh is no question of the report. The time of the evaluation is not measured.
+
+## Addendum 1: state at the opening of the pull request (2026-12-27), without results
+
+The code (`crates/rcfd-post/src/region.rs`, `crates/rcfd-api/src/region_report.rs`), both tests, one mutation patch for each and the section "Reports over a part of the volume" of `docs/case-schema.md` stand. **No check of the table has run yet**: the pull request makes the first run. On the machine: clippy with warnings as errors on all targets of `rcfd-post` and `rcfd-api`, `cargo check --tests` of the crates that use them, `rustfmt --check`, `git apply --check` of the patches.
+
+No existing test, golden or patch is edited. The Studio inventory gets rows for the new keys and one value of the report types (additive, approved in advance).
+
+For A5 the test starts itself as a program of its own with `RAYON_NUM_THREADS` 1 and 3, because `rcfd-api` does not depend on the thread library.
+
+Size (agent), actual so far: open until the run; 0; 0; 0; about 420000.
+
+## For the lead: roadmap entry
+
+It holds only if the checks of the pull request are green. Status: done. Text: `docs/roadmap/proposals/1690-F-1605.json`.

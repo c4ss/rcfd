@@ -1,7 +1,7 @@
-//! ADR 1624, F-1499: the reports `discharge_coefficient`, `flow_coefficient`, `tumble_ratio` and `swirl_ratio` of the case file
+//! ADR 1624, F-1499: the reports `discharge_coefficient`, `flow_coefficient` and `angular_momentum` of the case file
 //! against the library `rcfd_post::port_flow` fed with sums that this test makes itself, on a mesh read from a file (R1 to R6);
 //! the refusals (E1, E2); what stays as it was (K1, K2); the way of the assistant tools (S1). Mesh P is a narrow duct that opens
-//! into a wide one, with the patches `inlet`, `outlet`, `walls` and the cell zones `port` and `cylinder`. Every case text is made
+//! into a wide one, with the patches `inlet`, `outlet`, `walls` and the cell zones `narrow` and `wide`. Every case text is made
 //! by `format!`.
 
 use rcfd_api::case::{Case, Diagnostic};
@@ -54,7 +54,7 @@ fn slashed(p: &Path) -> String {
     p.to_str().unwrap().replace('\\', "/")
 }
 
-/// Mesh P: of a box of 12 x 8 x 8 cells of 1 cm the outer layer is cut away, and the corners around the port. The cut faces take
+/// Mesh P: of a box of 12 x 8 x 8 cells of 1 cm the outer layer is cut away, and the corners around the narrow duct. The cut faces take
 /// the names of the groups.
 fn mesh_p() -> Mesh {
     let n = [12, 8, 8];
@@ -72,13 +72,13 @@ fn mesh_p() -> Mesh {
         }
     }
     let mut m = subset::remove_cells(&b, &[("inlet", &inlet), ("outlet", &outlet), ("walls", &walls)]).unwrap();
-    let at = |port: bool| -> Vec<usize> {
+    let at = |narrow: bool| -> Vec<usize> {
         let x = m.cell_centres();
-        (0..m.n_cells()).filter(|&c| (x[c][0] < 0.05) == port).collect()
+        (0..m.n_cells()).filter(|&c| (x[c][0] < 0.05) == narrow).collect()
     };
-    let (port, cylinder) = (at(true), at(false));
-    m.add_cell_zone("port", port).unwrap();
-    m.add_cell_zone("cylinder", cylinder).unwrap();
+    let (narrow, wide) = (at(true), at(false));
+    m.add_cell_zone("narrow", narrow).unwrap();
+    m.add_cell_zone("wide", wide).unwrap();
     let names: Vec<&str> = m.patches().iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["inlet", "outlet", "walls"]);
     m
@@ -184,7 +184,7 @@ const G: f64 = 1.4;
 
 fn incompressible(name: &str, patch: &str, flow: &str) -> String {
     format!(
-        "[reports.{name}]\ntype = \"discharge_coefficient\"\npatch = \"{patch}\"\n[reports.{name}.port_flow]\nform = \"incompressible\"\n\
+        "[reports.{name}]\ntype = \"discharge_coefficient\"\npatch = \"{patch}\"\n[reports.{name}.opening]\nform = \"incompressible\"\n\
          reference_area = {A}\nflow = \"{flow}\"\nupstream_pressure = {P0:.1}\ndownstream_pressure = {P1:.1}\ndensity = {RHO}\n"
     )
 }
@@ -204,11 +204,18 @@ fn compressible(name: &str, patch: &str, flow: &str) -> String {
         )
 }
 
-fn rotation(name: &str, kind: &str, axis: Vec3, centre: Vec3, speed: f64, zone: &str) -> String {
-    format!(
-        "[reports.{name}]\ntype = \"{kind}\"\n[reports.{name}.port_flow]\naxis = {axis:?}\ncentre = {centre:?}\n\
-         reference_speed = {speed:?}\nzone = \"{zone}\"\n"
-    )
+/// `speed` 0 leaves the key out, an empty `zone` the region.
+fn rotation(name: &str, axis: Vec3, centre: Vec3, speed: f64, zone: &str) -> String {
+    let mut t = format!(
+        "[reports.{name}]\ntype = \"angular_momentum\"\n[reports.{name}.angular_momentum]\naxis = {axis:?}\ncentre = {centre:?}\n"
+    );
+    if speed != 0.0 {
+        t += &format!("reference_speed = {speed:?}\n");
+    }
+    if !zone.is_empty() {
+        t += &format!("[reports.{name}.region]\nshape = \"zone\"\nzone = \"{zone}\"\n");
+    }
+    t
 }
 
 fn sim_of(text: &str) -> Simulation {
@@ -229,7 +236,8 @@ fn report(sim: &Simulation, name: &str) -> Result<f64, String> {
     let all = sim.report_values();
     let (_, r) = all.into_iter().find(|(n, _)| n == name).expect("the report");
     r.map(|v| {
-        assert_eq!(v.unit, "", "{name}");
+        let unit = if name.starts_with("momentum") { "kg m^2/s" } else { "" };
+        assert_eq!(v.unit, unit, "{name}");
         v.value
     })
 }
@@ -276,36 +284,39 @@ fn cd_compressible(mdot: f64) -> f64 {
     discharge_coefficient_compressible(mdot, A, R, T0, P0, P1, G).unwrap()
 }
 
-/// The ratio over the cells of a zone, by the definition: angular momentum over moment of inertia over the speed.
-fn ratio_of_zone(sim: &Simulation, zone: &str, rho: &[f64], speed: f64) -> f64 {
+/// Angular momentum and moment of inertia of `cells` about the axis, by the definition.
+fn sums(sim: &Simulation, cells: &[usize], rho: &[f64], axis: Vec3, centre: Vec3) -> (f64, f64) {
     let m = &sim.geom.mesh;
-    let a = vec3::unit(AXIS);
+    let a = vec3::unit(axis);
     let (mut l, mut i) = (0.0, 0.0);
-    for &c in &m.cell_zone(zone).unwrap().ids {
+    for &c in cells {
         let mass = rho[c] * m.cell_volumes()[c];
-        let arm = vec3::cross(a, vec3::sub(m.cell_centres()[c], CENTRE));
+        let arm = vec3::cross(a, vec3::sub(m.cell_centres()[c], centre));
         l += mass * vec3::dot(arm, sim.velocity().values[c]);
         i += mass * vec3::dot(arm, arm);
     }
-    l / i / speed
+    (l, i)
 }
 
 fn rotations() -> String {
-    rotation("tumble", "tumble_ratio", AXIS, CENTRE, 50.0, "")
-        + &rotation("swirl", "swirl_ratio", AXIS, CENTRE, 50.0, "")
-        + &rotation("swirl_cylinder", "swirl_ratio", AXIS, CENTRE, 50.0, "cylinder")
+    rotation("ratio", AXIS, CENTRE, 50.0, "")
+        + &rotation("ratio_wide", AXIS, CENTRE, 50.0, "wide")
+        + &rotation("momentum", AXIS, CENTRE, 0.0, "")
 }
 
 fn check_rotations(rows: &mut Rows, id: &str, sim: &Simulation, rho: &[f64]) {
     let whole = rotation_ratio(&sim.geom.mesh, rho, &sim.velocity().values, CENTRE, AXIS, 50.0).unwrap();
-    rows.equal(&format!("{id} tumble"), report(sim, "tumble").unwrap(), whole);
-    rows.equal(&format!("{id} swirl"), report(sim, "swirl").unwrap(), whole);
-    let zone = ratio_of_zone(sim, "cylinder", rho, 50.0);
-    rows.equal(&format!("{id} zone"), report(sim, "swirl_cylinder").unwrap(), zone);
+    rows.equal(&format!("{id} ratio"), report(sim, "ratio").unwrap(), whole);
+    let (l, i) = sums(sim, &sim.geom.mesh.cell_zone("wide").unwrap().ids, rho, AXIS, CENTRE);
+    let zone = l / i / 50.0;
+    rows.equal(&format!("{id} zone"), report(sim, "ratio_wide").unwrap(), zone);
     rows.holds(
         "the zone differs from the whole",
         (zone - whole).abs() > 1e-6 * whole.abs(),
     );
+    let all: Vec<usize> = (0..sim.geom.n_cells()).collect();
+    let (l, _) = sums(sim, &all, rho, AXIS, CENTRE);
+    rows.equal(&format!("{id} momentum"), report(sim, "momentum").unwrap(), l);
 }
 
 #[test]
@@ -395,15 +406,19 @@ fn r5_rigid_rotation() {
     let centre = [0.0, 0.04, 0.04];
     let text = constant(&d.file(mesh_p()))
         + "[initial]\nvelocity_expression_y = \"-3 [1/s] * (z - 0.04 [m])\"\nvelocity_expression_z = \"3 [1/s] * (y - 0.04 [m])\"\n"
-        + &rotation("whole", "swirl_ratio", [2.0, 0.0, 0.0], centre, 2.0, "")
-        + &rotation("zone", "swirl_ratio", [1.0, 0.0, 0.0], centre, 2.0, "port")
-        + &rotation("back", "swirl_ratio", [1.0, 0.0, 0.0], centre, -2.0, "port")
-        + &rotation("normal", "tumble_ratio", [0.0, 1.0, 0.0], centre, 2.0, "");
+        + &rotation("whole", [2.0, 0.0, 0.0], centre, 2.0, "")
+        + &rotation("zone", [1.0, 0.0, 0.0], centre, 2.0, "narrow")
+        + &rotation("back", [1.0, 0.0, 0.0], centre, -2.0, "narrow")
+        + &rotation("normal", [0.0, 1.0, 0.0], centre, 2.0, "")
+        + &rotation("momentum", [2.0, 0.0, 0.0], centre, 0.0, "");
     let sim = sim_of(&text);
     let mut rows = Rows::default();
     rows.equal("R5 whole", report(&sim, "whole").unwrap(), 1.5);
     rows.equal("R5 zone", report(&sim, "zone").unwrap(), 1.5);
     rows.equal("R5 back", report(&sim, "back").unwrap(), -1.5);
+    let all: Vec<usize> = (0..sim.geom.n_cells()).collect();
+    let (_, i) = sums(&sim, &all, &vec![RHO; all.len()], [2.0, 0.0, 0.0], centre);
+    rows.equal("R5 momentum", report(&sim, "momentum").unwrap(), 3.0 * i);
     let normal = report(&sim, "normal").unwrap();
     println!("R5 about a normal axis: {normal:.3e}");
     rows.holds("R5 normal", (normal - 1.5).abs() > 0.1);
@@ -441,7 +456,7 @@ fn r6_a_file_of_gmsh() {
     assert_eq!(zone.ids.len(), mesh.n_cells());
     text += &incompressible("cd", &inlet, "in");
     text += &flow_coefficient("cf", &outlet, "out");
-    text += &rotation("swirl", "swirl_ratio", AXIS, CENTRE, 50.0, &zone.name);
+    text += &rotation("ratio", AXIS, CENTRE, 50.0, &zone.name);
     let sim = stepped(&text);
     let mut rows = Rows::default();
     rows.equal(
@@ -455,8 +470,8 @@ fn r6_a_file_of_gmsh() {
         cd_incompressible(mass_flow(&sim, &outlet, RHO)),
     );
     let rho = vec![RHO; mesh.n_cells()];
-    let swirl = rotation_ratio(&sim.geom.mesh, &rho, &sim.velocity().values, CENTRE, AXIS, 50.0).unwrap();
-    rows.equal("R6 swirl", report(&sim, "swirl").unwrap(), swirl);
+    let ratio = rotation_ratio(&sim.geom.mesh, &rho, &sim.velocity().values, CENTRE, AXIS, 50.0).unwrap();
+    rows.equal("R6 ratio", report(&sim, "ratio").unwrap(), ratio);
     rows.end();
 }
 
@@ -490,7 +505,7 @@ fn e1_refusals() {
     let file = d.file(mesh_p());
     let mut rows = Rows::default();
     let flow = constant(&file);
-    let at = "reports.r.port_flow";
+    let at = "reports.r.opening";
     let p = |k: &str| format!("{at}.{k}");
     refused(
         &mut rows,
@@ -528,12 +543,6 @@ fn e1_refusals() {
                 "density = 1.2\n",
                 "density = 1.2\ngamma = 1.4\n",
                 &p("gamma"),
-                "does not use",
-            ),
-            (
-                "density = 1.2\n",
-                "density = 1.2\nzone = \"port\"\n",
-                &p("zone"),
                 "does not use",
             ),
             (
@@ -605,10 +614,11 @@ fn e1_refusals() {
     let bad = refusals(&(flow.clone() + &compressible("r", "outlet", "out")));
     println!("E1 compressible form at constant density: {bad:?}");
     rows.holds("E1 constant density", bad.iter().any(|d| d.path == p("form")));
-    // the ratios
+    // the angular momentum
+    let p = |k: &str| format!("reports.r.angular_momentum.{k}");
     refused(
         &mut rows,
-        &(flow.clone() + &rotation("r", "tumble_ratio", [0.0, 1.0, 0.0], CENTRE, 50.0, "cylinder")),
+        &(flow.clone() + &rotation("r", [0.0, 1.0, 0.0], CENTRE, 50.0, "")),
         &[
             ("axis = [0.0, 1.0, 0.0]\n", "", &p("axis"), "no default"),
             (
@@ -619,15 +629,18 @@ fn e1_refusals() {
             ),
             ("axis = [0.0, 1.0, 0.0]", "axis = [0.0, 1.0]", &p("axis"), "[x, y, z]"),
             ("centre = [0.06, 0.03, 0.02]\n", "", &p("centre"), "no default"),
-            ("reference_speed = 50.0\n", "", &p("reference_speed"), "no default"),
             (
-                "reference_speed = 50.0",
-                "reference_speed = 0.0",
-                &p("reference_speed"),
-                "not zero",
+                "type = \"angular_momentum\"",
+                "type = \"volume_average\"",
+                "reports.r.angular_momentum",
+                "does not use this table",
             ),
-            ("zone = \"cylinder\"", "zone = \"nowhere\"", &p("zone"), "no cell zone"),
-            ("zone = \"cylinder\"", "density = 1.2", &p("density"), "does not use"),
+            (
+                "[solver]",
+                "[multiphase]\nenabled = true\n[solver]",
+                "reports.r.type",
+                "multiphase",
+            ),
         ],
     );
     rows.end();
@@ -649,18 +662,18 @@ fn e1_refusals_of_the_mesh() {
     );
     refused(
         &mut rows,
-        &(text.clone() + &rotation("r", "swirl_ratio", [0.0, 0.0, -2.0], [0.0, 0.0, 0.7], 50.0, "")),
+        &(text.clone() + &rotation("r", [0.0, 0.0, -2.0], [0.0, 0.0, 0.7], 50.0, "")),
         &[
             (
                 "axis = [0.0, 0.0, -2.0]",
                 "axis = [0.0, 1.0, 0.0]",
-                "reports.r.port_flow.axis",
+                "reports.r.angular_momentum.axis",
                 "sectors",
             ),
             (
                 "centre = [0.0, 0.0, 0.7]",
                 "centre = [0.01, 0.0, 0.7]",
-                "reports.r.port_flow.centre",
+                "reports.r.angular_momentum.centre",
                 "sectors",
             ),
         ],
@@ -676,24 +689,19 @@ fn e1_refusals_of_the_mesh() {
     let d = Folder::new("e1_solid");
     let solid = constant(&d.file(mesh_p())).replace("algorithm = \"simplec\"", "algorithm = \"simple\"\nfrozen_flow = true")
         .replace("[2.0, 0.5, 0.3]", "[0.0, 0.0, 0.0]")
-        + "[energy]\nenabled = true\n[solids.block]\nzone = \"cell_zone\"\ncell_zone = \"port\"\nconductivity = 1.0\ndensity = 3.0\nspecific_heat = 1.0\n";
+        + "[energy]\nenabled = true\n[solids.block]\nzone = \"cell_zone\"\ncell_zone = \"narrow\"\nconductivity = 1.0\ndensity = 3.0\nspecific_heat = 1.0\n";
     let solid = solid.replace("nu = 0.001\n", "nu = 0.001\ncp = 1000.0\nconductivity = 0.03\n");
     refused(
         &mut rows,
-        &(solid + &rotation("r", "swirl_ratio", AXIS, CENTRE, 50.0, "cylinder")),
+        &(solid + &rotation("r", AXIS, CENTRE, 50.0, "wide")),
         &[
             (
-                "zone = \"cylinder\"",
-                "zone = \"\"",
-                "reports.r.port_flow.zone",
+                "[reports.r.region]\nshape = \"zone\"\nzone = \"wide\"\n",
+                "",
+                "reports.r.region",
                 "solid",
             ),
-            (
-                "zone = \"cylinder\"",
-                "zone = \"port\"",
-                "reports.r.port_flow.zone",
-                "solid",
-            ),
+            ("zone = \"wide\"", "zone = \"narrow\"", "reports.r.region", "solid"),
         ],
     );
     rows.end();
@@ -706,14 +714,17 @@ fn e2_k1_a_flow_the_other_way_and_a_case_without_the_table() {
     let sim = stepped(&(base.clone() + &incompressible("r", "inlet", "out") + &rotations()));
     let e = report(&sim, "r").unwrap_err();
     println!("E2: {e}");
-    assert!(e.contains("port_flow.flow = \"in\"") && e.contains("inlet"), "{e}");
-    assert!(report(&sim, "swirl").is_ok());
+    assert!(e.contains("opening.flow = \"in\"") && e.contains("inlet"), "{e}");
+    assert!(report(&sim, "ratio").is_ok());
     let all = sim.report_values();
     let flow = all.iter().find(|(n, _)| n == "flow").unwrap().1.as_ref().unwrap().value;
     assert!(flow < 0.0, "the other report goes on: {flow}");
     let data = Case::parse_toml(&base).unwrap().tree.to_json();
     println!("K1: {}", data["reports"]["flow"]);
-    assert!(data["reports"]["flow"].is_object() && data["reports"]["flow"].get("port_flow").is_none());
+    assert!(data["reports"]["flow"].is_object());
+    assert!(["opening", "angular_momentum"]
+        .iter()
+        .all(|t| data["reports"]["flow"].get(t).is_none()));
 }
 
 /// S1: keys set one by one, the run and the numbers through the service that the assistant tools call.
@@ -742,17 +753,18 @@ fn s1_through_the_service() {
         ("downstream_pressure", json!(P1)),
         ("density", json!(RHO)),
     ] {
-        set(&format!("reports.cd.port_flow.{k}"), v);
+        set(&format!("reports.cd.opening.{k}"), v);
     }
-    set("reports.swirl.type", json!("swirl_ratio"));
+    set("reports.ratio.type", json!("angular_momentum"));
     for (k, v) in [
         ("axis", json!(AXIS)),
         ("centre", json!(CENTRE)),
         ("reference_speed", json!(50.0)),
-        ("zone", json!("cylinder")),
     ] {
-        set(&format!("reports.swirl.port_flow.{k}"), v);
+        set(&format!("reports.ratio.angular_momentum.{k}"), v);
     }
+    set("reports.ratio.region.shape", json!("zone"));
+    set("reports.ratio.region.zone", json!("wide"));
     let ready = call("settings.validate", json!({"session": id}));
     assert_eq!(ready["ok"], true, "{ready}");
     call("run.start", json!({"session": id}));
@@ -764,5 +776,5 @@ fn s1_through_the_service() {
         all.iter().find(|r| r["name"] == n).unwrap()["value"].as_f64().unwrap()
     };
     assert_eq!(value("cd"), report(&want, "cd").unwrap());
-    assert_eq!(value("swirl"), report(&want, "swirl_cylinder").unwrap());
+    assert_eq!(value("ratio"), report(&want, "ratio_wide").unwrap());
 }

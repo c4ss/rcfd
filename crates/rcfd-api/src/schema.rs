@@ -1533,12 +1533,12 @@ pub fn case_schema() -> Schema {
                     "vector_flux",
                     "discharge_coefficient",
                     "flow_coefficient",
-                    "tumble_ratio",
-                    "swirl_ratio",
+                    "angular_momentum",
+                    "mass_average",
                     "swirl_max",
                 ],
             )
-            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203; discharge_coefficient, flow_coefficient: of the mass flow through the patch, and tumble_ratio, swirl_ratio: of the cells of a zone, with the reference values of [reports.<n>.port_flow], F-1499)"),
+            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203; discharge_coefficient, flow_coefficient: of the mass flow through the patch, with the reference values of [reports.<n>.opening], F-1499; angular_momentum: moment of momentum of the gas about the axis of [reports.<n>.angular_momentum], or its ratio to a body turning at a reference speed, F-1499; mass_average: mean of the field over the volume, weighted by the mass of the cells; volume_average, mass_average and angular_momentum take a part of the volume with [reports.<n>.region], F-1605)"),
         )
         .field(
             "scalar",
@@ -1622,8 +1622,10 @@ pub fn case_schema() -> Schema {
                     Schema::string("").doc("Cell zone of the swirl_max report (such as rotor of [mesh.sliding]); empty = every cell"),
                 ),
         )
-        // F-1499, ADR 1624 D2: optional too
-        .field("port_flow", crate::port_flow::schema());
+        // F-1499, ADR 1624 and F-1605, ADR 1690: optional too
+        .field("opening", crate::opening::schema())
+        .field("angular_momentum", crate::region_report::angular_momentum_schema())
+        .field("region", crate::region_report::region_schema());
 
     let convergence = Schema::object()
         .doc("A convergence or interrupt condition on a monitored quantity (report or residual)")
