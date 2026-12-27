@@ -107,3 +107,25 @@ A person who opens the normal Studio on a project whose screens are shown sees t
 Step 1 above names six e2e files that start the Studio without `launchStudio`. That is wrong in three places, by the source: `actions-rcfd` and `undo-rcfd` start no Studio, and `f837` starts one, in "a project folder given on the command line opens at start". The files are five: `shell`, `theme`, `primitives`, `f837` and `trial-f1423`. With the switch `--pages` in them and in `launchStudio`, `windows-f1421` needs no change either.
 
 The maintainer has approved that switch in these six files on 2026-12-27: "yes to all three studio changes". It goes to `main` in a pull request of its own, before the default changes.
+
+## Addendum 2 (2026-12-27): step 1 registered, screens are the usual start
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`) before its code and before any run of its checks. It is F-1546, the follow-up `screens-only-start`.
+
+**E1, the start.** `rcfd-studio <PROJECT_DIR>` shows the open windows of the project and no home, as `--screens` does. `rcfd-studio --pages <PROJECT_DIR>` is the start of before. `--screens` stays, and wins over `--pages`. A start without a folder shows the home, with or without `--pages`, until the pages go: there is no project whose windows could be shown.
+
+**E2, nothing to show.** A person who starts the Studio on a project without an open window would see nothing for ten seconds and then an end. So when it ends without having shown a window, none is open and no other Studio has the project, it says so in a message of the system: no window is open, Claude opens them, and how to reach the pages. The start by a tool (`--screens`) stays silent.
+
+**E3, what a folder on the command line loses.** A folder that is no project, or a Studio without an engine, is said in the message of a failed start (D3), not on the home. The Studio starts no service then.
+
+**E4, the trial.** `scripts/windows-trial.mjs` starts the Studio with `--pages`: the trial compares the windows with the pages, and its Studio has to wait for Claude.
+
+| Check | What | Limit |
+|---|---|---|
+| S1 (unit) | the rule of E1 for each combination of folder, `--pages` and `--screens`, packaged and by `electron .` | all |
+| S2 (e2e) | started with the folder alone, on a project with an open window: that window and no other was ever there; it ends by itself after the close | all |
+| S3 (e2e) | started with the folder alone, on a project without one: no window was ever there, the message is said, exit code 0 | all |
+| S4 (e2e) | started with `--pages` and the folder: the home of the project | all |
+| S5 | existing tests | none edited beyond the approved six |
+
+Planted fault: the rule that does not read `--pages` (S1). In a test the message goes to the error output, as no dialog is shown there; how the dialog looks is not checked.

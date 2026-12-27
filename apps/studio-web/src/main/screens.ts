@@ -1,4 +1,4 @@
-// F-1521 (ADR 1625): the Studio as screens only, `rcfd-studio --screens <PROJECT_DIR>`: no main window, only the windows
+// F-1521 (ADR 1625): the Studio as screens only, `rcfd-studio <PROJECT_DIR>` (or with --screens, as a tool starts it): no main window, only the windows
 // of the project that Claude has opened. This is the rule of its end (D3): with no open screen for GRACE_MS it leaves, so
 // no process stays behind that nobody can see. Runs go on without it (G7), and the next open_window starts it again.
 //
@@ -17,6 +17,17 @@ const SWITCH = '--screens';
 
 /** Whether the command line asks for screens only. The folder is projectArgument's (src/main/project/argv.ts). */
 export const screensOnly = (argv: readonly string[]): boolean => argv.includes(SWITCH);
+
+const PAGES = '--pages';
+
+/**
+ * Whether this start shows the windows of the project and nothing else (ADR 1625, addendum 2, E1): always with the
+ * switch, and for a project folder unless the pages are asked for. Without a folder there is no project to show.
+ */
+export const showsScreens = (argv: readonly string[], folder: string | null): boolean => screensOnly(argv) || (folder !== null && !argv.includes(PAGES));
+
+/** What a person reads who has started it on a project with nothing to show (E2). */
+export const NOTHING_OPEN = 'No window of this project is open. Claude opens them: ask it to show you something, and the window comes by itself. The pages of the Studio are there with rcfd-studio --pages <PROJECT_DIR>.';
 
 /** What rcfd-mcp says when another Studio shows the windows of the project (crates/rcfd-workspace/src/view.rs). */
 const SHOWN_ALREADY = /shows the windows of this project already/;

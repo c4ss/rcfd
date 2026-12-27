@@ -30,7 +30,7 @@
 //   (src/main/theme.ts), and nativeTheme.themeSource and each window's background colour follow it, so a dark start
 //   shows no white ground before the page paints.
 //
-// - Screens only (F-1521, ADR 1625): with --screens and a project folder there is no main window, only the windows of
+// - Screens only (F-1521, ADR 1625): with a project folder and without --pages there is no main window, only the windows of
 //   the project that Claude has opened, and the Studio ends by itself without one (src/main/screens.ts).
 //
 // Service and file I/O live in this process, never in the renderer.
@@ -84,7 +84,7 @@ import { serviceConfig } from './service/config.js';
 import type { KeepRunner, RunnerChoice } from '../shared/runner-lifetime.js';
 import { deriveEngine } from './data/derive.js';
 import { DataPorts } from './data/port.js';
-import { ScreensLife, screensOnly } from './screens.js';
+import { NOTHING_OPEN, ScreensLife, screensOnly, showsScreens, type Listed } from './screens.js';
 import { WindowPlaces, windowTitle } from './places.js';
 import { placeRect, SceneWindowSet, type SceneNative } from './windows.js';
 import { WINDOW_HASH } from '../shared/windows.js';
@@ -123,7 +123,7 @@ for (const p of switches.problems) console.error(`rcfd Studio: ${p}`);
 /** F-837: `rcfd-studio <PROJECT_DIR>`. */
 const asked = projectArgument(process.argv, process.defaultApp === true, process.cwd());
 /** F-1521 (ADR 1625): only the project's windows, no main window. */
-const SCREENS = screensOnly(process.argv);
+const SCREENS = showsScreens(process.argv, asked);
 const engineChoice = chooseEngine(process.env, switches, defaultEngine(process.env, app.isPackaged, process.resourcesPath, app.getAppPath()), isFile);
 
 /** The solver service (src/main/service/config.ts names the switches and variables that choose it). */
@@ -728,18 +728,33 @@ function showScreens(folder: string | null): void {
   if (!folder) return void failed('--screens needs the project folder: rcfd-studio --screens <PROJECT_DIR>');
   // the folder it was started in, often the project's, is not held
   process.chdir(path.dirname(process.execPath));
+  const list = async (): Promise<Listed | null> => {
+    if (!engine.configured) return null;
+    const r = await projectCli(rcfdBeside(engine.path), ['project', 'window-list', folder]);
+    return r.ok ? { open: Number(r.result['open']), studios: Number(r.result['studios']) } : null;
+  };
+  // a person who started it sees why there was nothing (ADR 1625, addendum 2, E2); a tool has its own answer
+  let silent = screensOnly(process.argv);
+  const leave = async (): Promise<void> => {
+    const l = silent ? null : await list();
+    if (l && l.open === 0 && l.studios === 0) {
+      console.error(`rcfd Studio: ${NOTHING_OPEN}`);
+      const options = { type: 'info' as const, title: 'rcfd Studio', message: NOTHING_OPEN, signal: AbortSignal.timeout(SCREENS_FAILED_MS) };
+      if (!HEADLESS) await dialog.showMessageBox(options).catch(() => undefined);
+    }
+    quitWithoutAsking();
+  };
   const life = new ScreensLife({
     open: () => projects.open(folder),
     close: () => projects.close(),
     reconnect: () => projects.refresh(),
-    list: async () => {
-      if (!engine.configured) return null;
-      const r = await projectCli(rcfdBeside(engine.path), ['project', 'window-list', folder]);
-      return r.ok ? { open: Number(r.result['open']), studios: Number(r.result['studios']) } : null;
-    },
-    end: (why) => (why === null ? quitWithoutAsking() : void failed(why)),
+    list,
+    end: (why) => void (why === null ? leave() : failed(why)),
   });
-  projects.onState((s) => life.update(s));
+  projects.onState((s) => {
+    silent ||= (s.project?.sceneWindows?.windows ?? []).some((w) => w.open);
+    life.update(s);
+  });
   void projects.init().then(() => projects.open(folder));
 }
 
@@ -756,7 +771,7 @@ void app.whenReady().then(() => {
   // F-820: the engine's own rcfd starts with the first project; at launch only a service left running is found again (G7)
   if (serviceSetup.mode === 'spawn' && serviceSetup.start === 'project') void service.findRunning();
   else service.start();
-  // F-837: `rcfd-studio <PROJECT_DIR>` opens that folder (after the recent list is read, so it goes to its head)
+  // F-837: `rcfd-studio --pages <PROJECT_DIR>` opens that folder (after the recent list is read, so it goes to its head)
   void projects.init().then(() => (asked ? projects.open(asked) : undefined));
   openWindow();
 });
