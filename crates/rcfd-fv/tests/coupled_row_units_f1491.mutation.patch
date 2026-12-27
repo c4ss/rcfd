@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test coupled_row_units_f1491 u1_s1_s2_rows_of_one_unit_settle_every_box
+diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
+index b8944d061..c4c22b5e4 100644
+--- a/crates/rcfd-fv/src/coupled.rs
++++ b/crates/rcfd-fv/src/coupled.rs
+@@ -1112,5 +1112,5 @@ impl CoupledSolver {
+         let mut row_scale = 1.0;
+         if self.same_units && seg.is_none() {
+-            row_scale = a_p.iter().sum::<f64>() / n as f64 / area_scale;
++            row_scale = 1.0;
+             let rows = blocks.d.iter_mut().chain([&mut blocks.c]).flat_map(|m| &mut m.val);
+             rows.chain(&mut rhs[nk * n..]).for_each(|v| *v *= row_scale);
