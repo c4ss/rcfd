@@ -97,3 +97,30 @@ runs all of C1 to C10, was still waiting for a machine when this was written. Wh
 For the lead: roadmap entries. None until the run has been read; then `done` or `partial` by the decision above.
 
 Existing tests, goldens and mutation patches edited: none.
+
+## Amendment 1 (2026-12-27): two finds of the lead, before any run
+
+Written before any check has run: the lead read the pull request and cancelled the waiting run 52145349558. No limit changes.
+
+**Rich mixtures.** `first_guess` and the burnt share of `fresh_mixture` call `equilibrium` at constant enthalpy, which fails for rich gas on main (found in F-1591). C5 at 1.1 and 1.2 and the rich nodes of C7 need the repair, pull request 1528.
+**Pull request 1530 lands after 1528.** Until then its own C7 is expected to fail. The gate branch contains 1528 (2a9e0b911), this branch does not.
+
+**A polar with a non-polar molecule.** The dipole `mu` of one induces a dipole in the other, of polarizability `alpha`. Averaged over the directions the energy is `-alpha mu^2 / r^6`. Added to `4 eps ((s/r)^12 - (s/r)^6)`, the attraction becomes
+`-4 eps s^6 xi / r^6` with `xi = 1 + alpha mu^2 / (4 eps s^6)`. The same form with a new depth and diameter needs `s'^6 = s^6/xi` and `eps' = eps xi^2`. With `eps = sqrt(eps_n eps_p)`, `alpha* = alpha/s_n^3`, `mu*^2 = mu^2/(eps_p s_p^3)` and
+`s^2 = s_n s_p`: `xi = 1 + 1/4 alpha* mu*^2 sqrt(eps_p/eps_n)`. The square is right; the first power of the first version was wrong. The source prints the first power (A.48 with A.50), so this is a third deviation from it. For water and nitrogen
+`xi` goes from 1.035 to 1.055 and the diffusivity falls by 1.1 percent.
+
+**The term B of the conductivity** stays "not confirmed". SAND86-8246 at osti.gov answered 404. Another copy found is a vendor's manual and was not read.
+
+**Numbers against values from elsewhere**, no limit. The formulas were evaluated by a separate short script with the data of GRI-Mech 3.0, not by the crate.
+
+| Quantity | Formula | Reference | Difference |
+|---|---|---|---|
+| Viscosity of N2, 300 K | 18.08 uPa s | 17.89, NIST WebBook | +1.0 % |
+| the same, 1000 K | 41.47 uPa s | 41.54 | -0.2 % |
+| Conductivity of N2, 300 K | 0.02633 W/m/K | 0.02597, NIST WebBook | +1.4 % (+0.2 % with B as printed) |
+| the same, 1000 K | 0.06877 W/m/K | 0.06536 | +5.2 % (+4.9 % with B as printed) |
+| Diffusion of H2O in N2, 300 K, 1 atm | 2.27e-5 m2/s | 2.54e-5, for water in **air** (Marrero and Mason, as given by Hudson and others) | -11 % |
+
+Signs and sizes are right. Nitrogen does not decide between the two forms of B. For water the reference is air: Marrero's thesis (NASA 19700033758) takes the equation of nitrogen for air at low temperature, because the direct data for nitrogen scatter too much.
+The 11 percent is not explained here.

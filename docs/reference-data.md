@@ -2970,7 +2970,9 @@ Recorded 2026-12-27 for [ADR 1668](adr/1668-f1556-registration-flat-flame-with-f
 |---|---|---|
 | Speed of methane and air, 1 atm, 298 K: 25.3, 32.0, 36.7, 38.0, 34.7 cm/s at ratio 0.8, 0.9, 1.0, 1.1, 1.2; limits 1.23, 1.06, 0.80, 0.66, 1.25 | read off a figure; limits derived in the ADR | Han and others, Combust. Flame 223 (2021) 349, doi 10.1016/j.combustflame.2020.10.010, Figs. 2 and 3, CC BY 4.0 |
 | Speeds computed by others with GRI-Mech 3.0, ratio 1, 1 bar, 298 K: 36.8 to 38.5 cm/s | cited | Mitu and others, Energies 15 (2022) 5058, doi 10.3390/en15145058, Table 3, CC BY |
-| Transport formulas | cited; the term B of the conductivity deviates, unconfirmed | arXiv:2411.02640v2, appendix A.3; arXiv:1808.05463, Eqs. 7 to 9 |
+| Transport formulas | cited; the term B of the conductivity deviates, unconfirmed; the pair of a polar and a non-polar molecule is derived in amendment 1 | arXiv:2411.02640v2, appendix A.3; arXiv:1808.05463, Eqs. 7 to 9 |
 | Collision integral for viscosity | cited | NISTIR 6650, Eq. 7, after Neufeld and others (1972), doi 10.1063/1.1678363 |
 | Collision integral for diffusion | secondary | the same paper, as shown on a page by Binous and Bellagi |
 | Speed of the cubic front, `sqrt(rho D K/2)` | computed | derived in ADR 1668, C1 |
+| Nitrogen at 1 atm, 300 and 1000 K: viscosity 17.890 and 41.543 uPa s, conductivity 0.025969 and 0.065363 W/m/K | cited, compared in amendment 1 without a limit | NIST Chemistry WebBook, SRD 69, isobaric data of nitrogen |
+| Water in air, 1 atm: `1.87e-10 T^2.072` m2/s, 282 to 373 K | secondary, compared without a limit | Marrero and Mason, as given by Hudson and others, doi 10.1029/2006je002815 |

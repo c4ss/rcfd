@@ -168,7 +168,8 @@ pub fn viscosity(s: &SpeciesTransport, w: f64, t: f64) -> f64 {
         / (std::f64::consts::PI * s.sigma * s.sigma * omega22(t / s.eps))
 }
 
-/// Pair diffusivity times pressure by formula, m2/s Pa. One polar and one non-polar partner attract each other more strongly.
+/// Pair diffusivity times pressure by formula, m2/s Pa. The dipole of a
+/// polar partner induces one in a non-polar partner, which adds `-alpha mu^2 / r^6` to the attraction (derived in ADR 1668, amendment 1).
 pub fn pair_diffusion(a: &SpeciesTransport, wa: f64, b: &SpeciesTransport, wb: f64, t: f64) -> f64 {
     let mu = wa * wb / (wa + wb) / N_A;
     let xi = if (a.dipole > 0.0) == (b.dipole > 0.0) {
@@ -177,7 +178,7 @@ pub fn pair_diffusion(a: &SpeciesTransport, wa: f64, b: &SpeciesTransport, wb: f
         let (p, n) = if a.dipole > 0.0 { (a, b) } else { (b, a) };
         // one debye is 1e-18 esu cm, and (1e-18 esu cm)^2 = 1e-36 erg cm3 = 1e-49 J m3
         let mu_r = p.dipole * (1e-49 / (p.eps * K_B * p.sigma.powi(3))).sqrt();
-        1.0 + 0.25 * n.polar / n.sigma.powi(3) * mu_r * (p.eps / n.eps).sqrt()
+        1.0 + 0.25 * n.polar / n.sigma.powi(3) * mu_r * mu_r * (p.eps / n.eps).sqrt()
     };
     let sigma = 0.5 * (a.sigma + b.sigma) * xi.powf(-1.0 / 6.0);
     let eps = (a.eps * b.eps).sqrt() * xi * xi;
