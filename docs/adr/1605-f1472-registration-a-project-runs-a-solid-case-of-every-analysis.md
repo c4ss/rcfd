@@ -129,3 +129,9 @@ Size (actual): done; 220 added lines of program, 592 of new tests and the commit
 > F-1472: done with ADR 1605, when the pull request is merged with the maintainer's word on M5. Studio inventory and coverage: no change.
 > The follow-up `solid-project-runs-of-every-analysis` of ADR 1559 is this item.
 > For F-1264 and F-1265: `OUTPUT_KEYS` needs `mode_stress.vtu`; check `fatigue.table` too.
+
+## Addendum 2 (2026-12-27): M5 is decided
+
+The maintainer approved the edit of `crates/rcfd-mcp/tests/solid_case_recognition_f1102.rs` on 2026-12-27 at 10:28 UTC (point 33 of the lead's list, patch `38c8e193687ae6b2`). It is applied as the commit of its own that names the approval, word for word the patch that run 2 had on the gate branch (4 of 4 on both systems, 1 of 4 under MU1). Open question 1 is answered: yes.
+
+Existing tests edited: this one. Goldens and mutation patches: none. With F-1472 in the roadmap the proposal's base is the main it was merged with.
