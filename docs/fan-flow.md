@@ -85,6 +85,10 @@ centrifugal = true
 
 All keys are in the [case schema](case-schema.md).
 
+A computation in time with this outlet can be stopped and continued (`--checkpoint`, `--continue-from`). One that starts from the
+steady result of the same case, with `--restart-from`, begins with the outlet pressure of that result and not with that of still
+air; the report names the outlet in `boundary_pressure` ([run control](run-control.md#checkpoints)).
+
 This condition describes a duct that goes on behind the outlet. A fan that blows into a free room is another flow. For the small fan
 it was computed with the room as a second domain
 ([ADR 1413](adr/1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md),

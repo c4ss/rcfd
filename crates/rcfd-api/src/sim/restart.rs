@@ -26,12 +26,13 @@ use rcfd_core::{Error, Result};
 use rcfd_fv::ddt::History;
 use rcfd_fv::pimple::{PimpleState, StepInfo};
 use rcfd_fv::pressure::divergence;
-use rcfd_fv::FixedValue;
+use rcfd_fv::{FixedValue, ScalarField, VectorField};
 use rcfd_io::container::{mesh_from_bytes, mesh_to_bytes, Container};
 use rcfd_mesh::Mesh;
 use rcfd_post::remap::{RemapMethod, Remapper};
 use same_mesh::MeshOfFile;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The kind of a file without a turbulence state.
@@ -41,6 +42,10 @@ const KIND: &str = "rcfd-sim-checkpoint";
 const OLD_DIAGONAL: &str = "averaged";
 /// The entry of a file whose run did not depend on the mesh numbering, and the field of the report (ADR 1409 D6).
 const NUMBERING: &str = "independent_of_numbering";
+/// The entry with the `bc_kind` of the patches (ADR 1601): in a file of a run in time all that have one, in a steady file those
+/// whose outlet pressure it holds. The report of a run in time that takes such pressures names the patches in the other field.
+const BOUNDARY_KINDS: &str = "boundary_kinds";
+const BOUNDARY_PRESSURE: &str = "boundary_pressure";
 /// What a file without the entry can mean: nothing in the file tells one from before the entry (ADR 1386 amendment 3).
 const NO_DIAGONAL: &str =
     "the file names no component diagonal: it was computed with \"averaged\", or it is older than \
@@ -215,7 +220,6 @@ impl Simulation {
             && self.cht.is_none()
             && self.stats.is_none()
             && self.rheology.is_none()
-            && self.catalogue.is_none()
             && self.udfs.is_empty()
             && self.particles.is_none()
             // F-1452, ADR 1591: a turning pair at constant speed has its state in the file
@@ -364,17 +368,9 @@ impl Simulation {
                 if let Some(nu) = self.rheology.as_ref().and_then(|r| r.lagged()) {
                     add("lagged.nu".into(), VISCOSITY, nu.to_vec(), nf);
                 }
-                if let Some(cat) = &self.catalogue {
-                    let readers = [self.turb.is_some() || self.rheology.is_some(), wall_driving];
-                    let laminar = cat.restart_state(&self.geom, &s.u, &s.p, [false; 2]);
-                    for (name, v, n) in cat.restart_state(&self.geom, &s.u, &s.p, readers) {
-                        let what = match name.rsplit_once('.') {
-                            Some((_, "pb")) => SWEEP_PRESSURE,
-                            _ if laminar.iter().any(|l| l.0 == name) => CATALOGUE,
-                            _ => SWEEP_VELOCITY,
-                        };
-                        add(format!("bc.{name}"), what, v, n);
-                    }
+                let readers = [self.turb.is_some() || self.rheology.is_some(), wall_driving];
+                for (section, what, v, n) in self.lagged_boundaries(&s.u, &s.p, readers) {
+                    add(section, what, v, n);
                 }
                 let forced = self.udf_momentum.is_some() || self.sources.as_ref().is_some_and(|x| x.has_force());
                 if wall_driving && forced {
@@ -385,10 +381,25 @@ impl Simulation {
                     add("frozen.iteration".into(), FROZEN, vec![self.frozen_iter as f64], 1);
                 }
             }
-            Engine::Transient(s) if s.settings.corrector_control.is_some() => {
-                let (state, mode) = s.correctors.restart_state();
-                add("correctors.state".into(), CORRECTORS, state, 7);
-                add("correctors.mode".into(), CORRECTORS, mode, nc);
+            Engine::Transient(s) => {
+                // ADR 1601 D2: all of it, so that the continued run shows the boundary values of the last step before its first
+                let backflow = self
+                    .catalogue
+                    .as_ref()
+                    .map(|c| c.backflow_of_total())
+                    .unwrap_or_default();
+                for (section, what, v, n) in self.lagged_boundaries(&s.u, &s.p, [true; 2]) {
+                    // of total backflow the faces, from which the velocity follows
+                    match backflow.iter().find(|x| section == format!("bc.{}.u", x.0)) {
+                        Some((patch, mask)) => add(format!("bc.{patch}.mask"), what, mask.clone(), mask.len()),
+                        None => add(section, what, v, n),
+                    }
+                }
+                if s.settings.corrector_control.is_some() {
+                    let (state, mode) = s.correctors.restart_state();
+                    add("correctors.state".into(), CORRECTORS, state, 7);
+                    add("correctors.mode".into(), CORRECTORS, mode, nc);
+                }
             }
             _ => {}
         }
@@ -410,7 +421,115 @@ impl Simulation {
         out
     }
 
+    /// The arrays of the `bc_kind` boundaries for [`lagged`](Self::lagged): section, what it is, values and length.
+    fn lagged_boundaries(
+        &self,
+        u: &VectorField,
+        p: &ScalarField,
+        readers: [bool; 2],
+    ) -> Vec<(String, Missing, Vec<f64>, usize)> {
+        let Some(cat) = &self.catalogue else { return Vec::new() };
+        let laminar = cat.restart_state(&self.geom, u, p, [false; 2]);
+        let all = cat.restart_state(&self.geom, u, p, readers).into_iter();
+        all.map(|(name, v, n)| {
+            let what = match name.rsplit_once('.') {
+                Some((_, "pb")) => SWEEP_PRESSURE,
+                _ if laminar.iter().any(|l| l.0 == name) => CATALOGUE,
+                _ => SWEEP_VELOCITY,
+            };
+            (format!("bc.{name}"), what, v, n)
+        })
+        .collect()
+    }
+
+    /// The patches whose pressure follows the flow with a memory, each with the length of its section `bc.<patch>.p`.
+    fn outlets_with_memory(&self) -> Vec<(String, usize)> {
+        let (Some(cat), Some((u, p))) = (&self.catalogue, self.flow_fields()) else {
+            return Vec::new();
+        };
+        let all = cat.restart_state(&self.geom, u, p, [false; 2]).into_iter();
+        all.filter_map(|(name, _, n)| Some((name.strip_suffix(".p")?.to_string(), n)))
+            .collect()
+    }
+
+    fn flow_fields(&self) -> Option<(&VectorField, &ScalarField)> {
+        match &self.engine {
+            Engine::Steady(s) => Some((&s.u, &s.p)),
+            Engine::Transient(s) => Some((&s.u, &s.p)),
+            _ => None,
+        }
+    }
+
+    /// The entry [`BOUNDARY_KINDS`] of this run's file; empty for a run without such patches.
+    fn boundary_kinds(&self) -> BTreeMap<String, String> {
+        let names = match (&self.catalogue, &self.engine) {
+            (Some(cat), Engine::Transient(_)) => cat.patches(),
+            _ => self.outlets_with_memory().into_iter().map(|x| x.0).collect(),
+        };
+        let kind = |n: String| (n.clone(), crate::bc_cat::kind(&self.case, &n));
+        names.into_iter().map(kind).collect()
+    }
+
+    /// An error for the file of a run in time in which a patch has another `bc_kind` than here (ADR 1601 D5), and for a run with
+    /// `bc_kind` patches on a mesh or in a frame that moves: such a run writes no file, so the file is of another run (amendment 3).
+    /// `[mesh.sliding]` and `[mesh.overset]` take no such patches at all (ADR 0637 D5, ADR 1163 D5).
+    fn check_boundary_kinds(&self, meta: &Value) -> Result<()> {
+        if self.catalogue.is_some() {
+            let turning = self.sources.as_ref().is_some_and(|x| x.has_varying_frame());
+            let moving = [
+                (self.dynmesh.is_some(), "a dynamic mesh"),
+                (turning, "a motion that turns a frame"),
+            ];
+            if let Some((_, what)) = moving.iter().find(|m| m.0) {
+                return Err(Error::Other(format!(
+                    "a run with bc_kind boundaries and {what} cannot continue from a transient restart file: the file lacks the state \
+                     of the motion"
+                )));
+            }
+        }
+        let (file, run) = (kinds_of(meta), self.boundary_kinds());
+        let none = || "none".to_string();
+        for patch in file.keys().chain(run.keys()) {
+            let [f, r] = [&file, &run].map(|m| m.get(patch).cloned().unwrap_or_else(none));
+            if f != r {
+                return Err(Error::Other(format!(
+                    "the file holds a run with bc_kind = \"{f}\" on the patch '{patch}', and the case has \"{r}\""
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// The outlet pressures of the steady file `c` for a run in time: patch and array, where both have the same kind on it (ADR 1601
+    /// D3). Of a target mass flow only the pressure: the pair of its last update has no slope left once the run has converged.
+    fn outlets_of_steady_file(&self, c: &Container, meta: &Value) -> Result<Vec<(String, Vec<f64>)>> {
+        let (file, run) = (kinds_of(meta), self.boundary_kinds());
+        let mut out = Vec::new();
+        for (patch, n) in self.outlets_with_memory() {
+            let section = format!("bc.{patch}.p");
+            if c.get(&section).is_none() || !file.contains_key(&patch) || file.get(&patch) != run.get(&patch) {
+                continue;
+            }
+            let mut v = c.get_f64s(&section)?;
+            if v.is_empty() {
+                continue;
+            }
+            if v.len() != n {
+                return Err(io(format!("checkpoint: '{section}' has {} values, not {n}", v.len())));
+            }
+            if run[&patch] == "target_mass_flow_outlet" {
+                v[1..].fill(f64::NAN);
+            }
+            out.push((patch, v));
+        }
+        Ok(out)
+    }
+
     pub(super) fn put_lagged(&self, c: &mut Container, meta: &mut Value) {
+        let kinds = self.boundary_kinds();
+        if !kinds.is_empty() {
+            meta[BOUNDARY_KINDS] = json!(kinds);
+        }
         for l in self.lagged() {
             c.put_f64s(&l.section, &l.values);
         }
@@ -506,6 +625,12 @@ impl Simulation {
                     }
                 },
                 Engine::Transient(s) => {
+                    if let Some(name) = section.strip_prefix("bc.") {
+                        if let Some(cat) = &mut self.catalogue {
+                            cat.restore_state(&self.geom, &mut s.u, name, &v);
+                        }
+                        continue;
+                    }
                     let (state, mode) = s.correctors.restart_state();
                     let (state, mode) = match section.as_str() {
                         "correctors.state" => (v, mode),
@@ -539,7 +664,12 @@ impl Simulation {
                 }
                 &mut s.p
             }
-            Engine::Transient(s) => &mut s.p,
+            Engine::Transient(s) => {
+                if let Some(cat) = &self.catalogue {
+                    cat.show_restored(&self.geom, &mut s.u, &mut s.p, &s.phi, true);
+                }
+                &mut s.p
+            }
             _ => return,
         };
         for (patch, pk) in self.components.iter().flat_map(|c| c.held_pressures()) {
@@ -579,8 +709,8 @@ impl Simulation {
             Engine::Steady(_) => Ok(state),
             Engine::Transient(_) if self.transient_flow_restartable() => Ok(state),
             Engine::Transient(_) => refused(
-                "a transient one holds no energy, scalars, statistics, rheology, catalogue boundary conditions, user \
-                 functions, particles, fractional step or overset mesh, nor a motion that turns a frame"
+                "a transient one holds no energy, scalars, statistics, rheology, user functions, particles, \
+                 fractional step or overset mesh, nor a motion that turns a frame"
                     .into(),
             ),
             _ => refused("it is written by simple, simplec, piso and pimple only".into()),
@@ -590,7 +720,7 @@ impl Simulation {
     /// Whether [`save_restart`](Self::save_restart) works for this run: steady SIMPLE/SIMPLEC without
     /// a turbulence model (as [`supports_checkpoint`](Self::supports_checkpoint)), or a transient
     /// laminar constant-density PISO/PIMPLE run without energy, scalars, statistics, rheology,
-    /// catalogue boundary conditions, user functions or conjugate heat transfer, also on a sliding mesh that turns at a constant
+    /// user functions or conjugate heat transfer, also on a sliding mesh that turns at a constant
     /// speed (ADR 1591); and the same runs with a
     /// two-equation turbulence model (ADR 1383 D4).
     pub fn supports_restart(&self) -> bool {
@@ -668,7 +798,7 @@ impl Simulation {
                 return Err(Error::Other(
                     "restart files are available for steady SIMPLE/SIMPLEC runs without a turbulence model and for \
                      transient laminar constant-density PISO/PIMPLE runs without energy, scalars, statistics, \
-                     rheology, catalogue boundary conditions or user functions"
+                     rheology or user functions"
                         .into(),
                 ))
             }
@@ -715,6 +845,7 @@ impl Simulation {
                         "this simulation cannot be restored from a transient restart file".into(),
                     ));
                 }
+                self.check_boundary_kinds(&meta)?;
                 let st = Self::transient_state(&c, &meta)?;
                 let lagged = self.read_lagged(&c)?;
                 let Engine::Transient(s) = &mut self.engine else {
@@ -759,6 +890,9 @@ impl Simulation {
     /// The exact restart of a run with a turbulence model (ADR 1383 D3); an error leaves the simulation as it was.
     fn load_turbulent(&mut self, c: &Container, meta: &Value) -> Result<()> {
         let rounding = self.check_mesh_of_file(c, meta)?;
+        if meta["engine"] == "transient" && matches!(self.engine, Engine::Transient(_)) {
+            self.check_boundary_kinds(meta)?;
+        }
         let lagged = self.read_lagged(c)?;
         let Some(t) = &mut self.turb else {
             return Err(io("the case has no turbulence model"));
@@ -882,6 +1016,10 @@ impl Simulation {
     ///   the file, else the mesh of `source_case`. `conservative_overlap` on a mesh pair that is not
     ///   made of box cells falls back to `conservative` (reported).
     ///
+    /// A run in time that starts from a steady file on the same mesh takes the outlet pressure of the file where both have the same
+    /// `bc_kind` with such a memory on a patch (`vent`, `total_pressure_inlet`, `radial_equilibrium_outlet`,
+    /// `target_mass_flow_outlet`; ADR 1601 D3); the report names these patches in `boundary_pressure`.
+    ///
     /// Returns a report (`restart`: `exact`, `initialised` or `transferred`, and details). It has the field
     /// `component_diagonal` when the file's state was computed with another `solver.component_diagonal` than this run's
     /// (`file` and `run`, with a `note` when the file has no entry; ADR 1386 D4), and in the same way
@@ -926,6 +1064,9 @@ impl Simulation {
             ));
         }
         if same_mesh && file_engine == target_kind(target_transient) {
+            if target_transient {
+                self.check_boundary_kinds(&meta)?;
+            }
             let missing = names_of(&self.read_lagged(&c)?.missing);
             self.load_restart(path)?;
             let mut report = json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()});
@@ -1007,6 +1148,11 @@ impl Simulation {
             )
         };
         let mut report = report;
+        let outlets = if same_mesh && target_transient {
+            self.outlets_of_steady_file(&c, &meta)?
+        } else {
+            Vec::new()
+        };
         if let (true, Some(t)) = (turbulent, &mut self.turb) {
             // a steady file starts a transient run: the fields and the wall state, without old levels
             let (state, change) = turbulence_sections(&c)?;
@@ -1031,6 +1177,14 @@ impl Simulation {
             }
             Engine::Transient(s) => {
                 s.reinitialise(u, p, phi, time_in)?;
+                if let (false, Some(cat)) = (outlets.is_empty(), &mut self.catalogue) {
+                    for (patch, v) in &outlets {
+                        cat.restore_state(&self.geom, &mut s.u, &format!("{patch}.p"), v);
+                    }
+                    cat.show_restored(&self.geom, &mut s.u, &mut s.p, &s.phi, true);
+                    let patches: Vec<&String> = outlets.iter().map(|x| &x.0).collect();
+                    report[BOUNDARY_PRESSURE] = json!(patches);
+                }
                 report["max_flux_imbalance"] = json!(flux_imbalance(&self.geom, &s.phi));
                 report["time"] = json!(time_in);
             }
@@ -1082,6 +1236,14 @@ fn turbulence_sections(c: &Container) -> Result<(rcfd_turb::RestartState, f64)> 
     let change = c.get_f64s("turb.change")?;
     let change = change.first().ok_or_else(|| io("checkpoint: 'turb.change' is empty"))?;
     Ok((state, *change))
+}
+
+/// The entry [`BOUNDARY_KINDS`] of a file; empty for one without it.
+fn kinds_of(meta: &Value) -> BTreeMap<String, String> {
+    let entry = meta[BOUNDARY_KINDS].as_object().into_iter().flatten();
+    entry
+        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+        .collect()
 }
 
 fn target_kind(transient: bool) -> &'static str {

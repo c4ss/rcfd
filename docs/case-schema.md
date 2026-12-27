@@ -2423,6 +2423,11 @@ value, is a located error that names the kinds. Pressures of the new kinds are i
 | `radial_frame_rate` [rad/s] | 0 | radial_equilibrium_outlet: in a `rotating_frame` case (with `centrifugal = true`, so `p` is the static pressure) set it to the frame's angular velocity about `swirl_axis`; the balance then uses the absolute swirl `w_theta + rate r` (ADR 0078 X1). The default balances the solved (relative) swirl, which is wrong in a rotating frame (47 % pressure error on the X1 check). |
 | `target_mass_flow` [kg/s, positive OUT], `pressure_update` `bernoulli`, `secant` or `guarded_secant`, `pressure_relax` [0.01, 1] | 0, bernoulli, 0.5 | target_mass_flow_outlet |
 
+Restart: steady and transient runs with any of these kinds write restart files and continue with the same bits (not with a dynamic mesh
+or a frame whose speed changes; `[mesh.sliding]` takes none of these kinds), and a transient run that
+starts from a steady file takes the outlet pressure of the four kinds that relax it; see [run control](run-control.md#checkpoints)
+(F-1455, [ADR 1601](adr/1601-f1455-registration-restart-files-for-runs-in-time-with-an-outlet-that-follows-the-flow.md)).
+
 Signs: `mass_flow_value` is positive into the domain, `target_mass_flow` positive out of the domain, and the `mass_flow` report
 positive out.
 

@@ -713,6 +713,19 @@ impl Catalogue {
         out
     }
 
+    /// The faces with backflow (1, else 0) of every patch with total backflow, by its name. Its velocity follows from them and the
+    /// cells, and so does the pressure that is shown (ADR 1601 D2); [`restore_state`](Self::restore_state) takes them as `.mask`.
+    pub fn backflow_of_total(&self) -> Vec<(String, Vec<f64>)> {
+        let of = |e: &Entry| match &e.spec {
+            Spec::Pressure { total: true, mask, .. } => {
+                let mask = mask.iter().map(|&m| f64::from(u8::from(m))).collect();
+                Some((e.data.name.clone(), mask))
+            }
+            _ => None,
+        };
+        self.entries.iter().filter_map(of).collect()
+    }
+
     /// Restore one array of [`restart_state`](Self::restart_state) (of the right length).
     pub fn restore_state(&mut self, geom: &FvGeometry, u: &mut VectorField, name: &str, v: &[f64]) {
         for e in &mut self.entries {
