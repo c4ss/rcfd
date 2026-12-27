@@ -13,7 +13,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_fv::gradient::least_squares;
-use rcfd_fv::FvGeometry;
+use rcfd_fv::{FvGeometry, VectorField};
 use rcfd_mesh::Mesh;
 
 /// Velocity gradient of every cell: `g[c][k]` is the gradient of component `k`, so
@@ -91,6 +91,20 @@ pub fn wall_shear_wall_velocity(
         .iter()
         .zip(&tilt)
         .map(|(t, q)| vec3::sub(*t, vec3::scale(*q, rho * nu)))
+        .collect())
+}
+
+/// What the offset of the wall cell's centre from the face normal adds to [`wall_shear`] and [`wall_shear_wall_velocity`] on every
+/// face of `patch`, to be added to them: `rho nu (e/dn . grad) u` along the wall (`rcfd_fv::wall_offset`; F-1447, ADR 1583; opt-in).
+pub fn wall_shear_offset(geom: &FvGeometry, patch: &str, u: &VectorField, rho: f64, nu: f64) -> Result<Vec<Vec3>> {
+    let faces = patch_faces(geom, patch)?;
+    let slopes = rcfd_fv::wall_offset::slopes(geom, u, faces.clone());
+    Ok(faces
+        .zip(&slopes)
+        .map(|(f, s)| {
+            let n = geom.normal(f);
+            vec3::scale(vec3::sub(*s, vec3::scale(n, vec3::dot(*s, n))), rho * nu)
+        })
         .collect())
 }
 

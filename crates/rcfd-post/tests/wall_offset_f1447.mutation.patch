@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-post --release --target-dir target/mutation --test wall_offset_f1447 t1_a_linear_velocity_has_the_exact_traction
+# ADR 1583: the offset with its sign reversed, in the one function that the loads, the reports and the momentum equation share
+--- a/crates/rcfd-fv/src/wall_offset.rs
++++ b/crates/rcfd-fv/src/wall_offset.rs
+@@ -22,7 +22,7 @@
+     let n = geom.normal(f);
+     let d = geom.delta[f];
+     vec3::scale(
+-        vec3::sub(d, vec3::scale(n, vec3::dot(d, n))),
++        vec3::sub(vec3::scale(n, vec3::dot(d, n)), d),
+         1.0 / geom.dn[f - geom.n_internal],
+     )
+ }

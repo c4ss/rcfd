@@ -363,6 +363,8 @@ enum Spec {
         prevent: bool,
         average: bool,
         mask: Vec<bool>,
+        /// The boundary pressure of a restart file, until the next refresh (ADR 1600).
+        p_file: Option<Vec<f64>>,
     },
     Vent {
         p_ext: f64,
@@ -540,6 +542,7 @@ impl Catalogue {
                         prevent: !open && crate::sim::get_b(case, &p("prevent_reverse_flow")),
                         average: !open && get_s(case, &p("pressure_average")) == "area",
                         mask: vec![false; data.faces.len()],
+                        p_file: None,
                     }
                 }
                 "vent" => Spec::Vent {
@@ -660,8 +663,23 @@ impl Catalogue {
     /// `NaN` for a value that is not set yet) and, where the pressure takes the dynamic head of the inflow, the boundary velocity
     /// under the condition of the last in- and outflow faces (`.u`, three values per face). The other conditions give the
     /// velocity of the last refresh again from the cell values.
-    pub fn restart_state(&self, geom: &FvGeometry, u: &VectorField) -> Vec<(String, Vec<f64>, usize)> {
+    ///
+    /// ADR 1600: with `reads_u` the viscosity of the next iteration is computed from the strain rate, before the refresh. It then
+    /// also needs the boundary velocity of `outflow` and of `mass_flow` with a source patch (`.u`), and the faces with backflow
+    /// of a `pressure_outlet` whose velocity depends on them (`.mask`). With `reads_p` it also reads the boundary pressure, which
+    /// the total backflow pressure and the area average take from the last iteration (`.pb`).
+    pub fn restart_state(
+        &self,
+        geom: &FvGeometry,
+        u: &VectorField,
+        p: &ScalarField,
+        [reads_u, reads_p]: [bool; 2],
+    ) -> Vec<(String, Vec<f64>, usize)> {
         let mut out = Vec::new();
+        let velocity = |faces: &[usize]| -> Vec<f64> {
+            let uf = u.boundary_values(geom);
+            faces.iter().flat_map(|&f| uf[f - geom.n_internal]).collect()
+        };
         for e in &self.entries {
             let (name, faces) = (&e.data.name, &e.data.faces);
             match &e.spec {
@@ -672,12 +690,24 @@ impl Catalogue {
                     let (p0, m0) = updater.previous().unwrap_or((f64::NAN, f64::NAN));
                     out.push((format!("{name}.p"), vec![*p_t, p0, m0], 3))
                 }
-                Spec::Pressure { total: true, .. } => {
-                    let uf = u.boundary_values(geom);
-                    let velocity = faces.iter().flat_map(|&f| uf[f - geom.n_internal]).collect();
-                    out.push((format!("{name}.u"), velocity, 3 * faces.len()))
+                Spec::Pressure { total: true, .. } => out.push((format!("{name}.u"), velocity(faces), 3 * faces.len())),
+                Spec::Outflow { .. } | Spec::MassFlow { source: Some(_), .. } if reads_u => {
+                    out.push((format!("{name}.u"), velocity(faces), 3 * faces.len()))
+                }
+                Spec::Pressure {
+                    mask, normal, prevent, ..
+                } if reads_u && (*normal || *prevent) => {
+                    let mask = mask.iter().map(|&m| f64::from(u8::from(m))).collect();
+                    out.push((format!("{name}.mask"), mask, faces.len()))
                 }
                 _ => {}
+            }
+            if let (true, Spec::Pressure { total, average, .. }) = (reads_p, &e.spec) {
+                if *total || *average {
+                    let pf = p.boundary_values(geom);
+                    let values = faces.iter().map(|&f| pf[f - geom.n_internal]).collect();
+                    out.push((format!("{name}.pb"), values, faces.len()));
+                }
             }
         }
         out
@@ -695,7 +725,17 @@ impl Catalogue {
                     *p_t = v[0];
                     updater.set_previous((!v[1].is_nan()).then_some((v[1], v[2])));
                 }
-                (Spec::Pressure { .. }, Some(".u")) => {
+                (
+                    Spec::Pressure {
+                        mask, normal, prevent, ..
+                    },
+                    Some(".mask"),
+                ) => {
+                    *mask = v.iter().map(|&x| x != 0.0).collect();
+                    let _ = u.set_bc(geom, &e.data.name, backflow_velocity(mask, *normal, *prevent));
+                }
+                (Spec::Pressure { p_file, .. }, Some(".pb")) => *p_file = Some(v.to_vec()),
+                (Spec::Pressure { .. } | Spec::Outflow { .. } | Spec::MassFlow { .. }, Some(".u")) => {
                     let faces = v.chunks_exact(3).map(|x| [x[0], x[1], x[2]]).collect();
                     let _ = u.set_bc(geom, &e.data.name, Box::new(FixedValue(Profile::PerFace(faces))));
                 }
@@ -706,9 +746,16 @@ impl Catalogue {
 
     /// Set the conditions of `p` that go with a restored state (ADR 1553): the pressures of the last refresh where the state holds
     /// them (D1), else those of the rule of [`refresh`](Self::refresh) from the restored fields. The state and the boundary values
-    /// of `u` stay as they are.
-    pub fn show_restored(&self, geom: &FvGeometry, u: &mut VectorField, p: &mut ScalarField, phi: &[f64]) {
-        let mut now = u.clone();
+    /// of `u` stay as they are. With `reads_p` a pressure that the file should hold and does not is left as it is.
+    pub fn show_restored(
+        &self,
+        geom: &FvGeometry,
+        u: &mut VectorField,
+        p: &mut ScalarField,
+        phi: &[f64],
+        reads_p: bool,
+    ) {
+        let (mut now, p_was) = (u.clone(), p.clone());
         self.clone().refresh(geom, &mut now, p, phi);
         let (was, is) = (u.boundary_values(geom), now.boundary_values(geom));
         for e in &self.entries {
@@ -719,17 +766,26 @@ impl Catalogue {
                     Box::new(FixedValue(Profile::PerFace(v.iter().map(|&x| [x, 0.0, 0.0]).collect())))
                 }
                 Spec::Target { p_t, .. } => Box::new(FixedValue::scalar(*p_t)),
-                // D3: its velocity was restored as a fixed one, beside which no condition of `p` counts
-                Spec::Pressure { total: true, .. } => {
+                Spec::Pressure {
+                    total, average, p_file, ..
+                } if *total || *average => {
+                    let patch = geom.mesh.patches().iter().position(|x| x.name == e.data.name);
+                    let Some(i) = patch else { continue };
+                    // a file from before ADR 1600 continues as it did (its amendment 2)
+                    if reads_p && p_file.is_none() {
+                        let _ = p.set_bc(geom, &e.data.name, p_was.bc(i).clone_box());
+                        continue;
+                    }
+                    // D3: its velocity was restored as a fixed one, beside which no condition of `p` counts
                     let same = |&f: &usize| {
                         let i = f - geom.n_internal;
                         was[i].map(f64::to_bits) == is[i].map(f64::to_bits)
                     };
-                    let patch = geom.mesh.patches().iter().position(|x| x.name == e.data.name);
-                    if let (Some(i), true) = (patch, e.data.faces.iter().all(same)) {
+                    if *total && e.data.faces.iter().all(same) {
                         let _ = u.set_bc(geom, &e.data.name, now.bc(i).clone_box());
                     }
-                    continue;
+                    let Some(v) = p_file else { continue };
+                    Box::new(FixedValue(Profile::PerFace(v.iter().map(|&x| [x, 0.0, 0.0]).collect())))
                 }
                 _ => continue,
             };
@@ -808,7 +864,9 @@ impl Catalogue {
                     prevent,
                     average,
                     mask,
+                    p_file,
                 } => {
+                    *p_file = None;
                     for i in 0..nf {
                         mask[i] = if phi[data.faces[i]] < -eps {
                             true
@@ -833,25 +891,7 @@ impl Catalogue {
                             }
                         })
                         .collect();
-                    let on: Box<dyn Bc> = if *prevent {
-                        Box::new(FixedValue::vector([0.0; 3]))
-                    } else if *normal {
-                        Box::new(Directed {
-                            dir: None,
-                            tangential: Profile::Uniform([0.0; 3]),
-                        })
-                    } else {
-                        Box::new(ZeroGradient)
-                    };
-                    let _ = u.set_bc(
-                        geom,
-                        &data.name,
-                        Box::new(Switched {
-                            mask: mask.clone(),
-                            on,
-                            off: Box::new(ZeroGradient),
-                        }),
-                    );
+                    let _ = u.set_bc(geom, &data.name, backflow_velocity(mask, *normal, *prevent));
                     let _ = p.set_bc(geom, &data.name, per_face(vals));
                 }
                 Spec::Vent { p_ext, k, p_old } => {
@@ -929,6 +969,25 @@ impl Catalogue {
             }
         }
     }
+}
+
+/// The velocity condition of a pressure outlet or opening with backflow through the faces of `mask`.
+fn backflow_velocity(mask: &[bool], normal: bool, prevent: bool) -> Box<dyn Bc> {
+    let on: Box<dyn Bc> = if prevent {
+        Box::new(FixedValue::vector([0.0; 3]))
+    } else if normal {
+        Box::new(Directed {
+            dir: None,
+            tangential: Profile::Uniform([0.0; 3]),
+        })
+    } else {
+        Box::new(ZeroGradient)
+    };
+    Box::new(Switched {
+        mask: mask.to_vec(),
+        on,
+        off: Box::new(ZeroGradient),
+    })
 }
 
 /// Relax a lagged per-face pressure with the previous values (first call: the new values).

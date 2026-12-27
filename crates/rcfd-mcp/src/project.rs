@@ -33,7 +33,7 @@ fn state_schema() -> Value {
 /// The optional `reason` of a write tool (ADR 0188 J4): kept with the change in the project journal. The workspace
 /// enforces the length (the argument check here does not know `maxLength`).
 fn reason_schema() -> Value {
-    json!({"type": "string", "maxLength": rcfd_workspace::journal::MAX_REASON, "description": "why this change is made, in a short sentence (at most 500 characters): kept with it in the project journal (.rcfd/edits.jsonl), shown in the Studio and by read_feed"})
+    json!({"type": "string", "maxLength": rcfd_workspace::journal::MAX_REASON, "description": "why, in a short sentence; kept in the project journal (read_feed)"})
 }
 
 /// The name of a Studio window (F-1421, ADR 1533).
