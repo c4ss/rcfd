@@ -431,10 +431,14 @@ impl Workspace {
         };
         // ADR 1623 D10: a surface has no cells; say which call makes them
         if crate::build::surface::file_type(&src_rel).is_some() && meta.is_file() {
+            let unit = match crate::build::surface::is_cad_file(&src_rel) {
+                true => "",
+                false => "unit: \"mm\" or the file's unit, ",
+            };
             return Err(err(
                 VALIDATION,
                 format!(
-                    "import_mesh: {src_rel} is a surface, not a mesh; make a mesh from it with build_mesh {{name, family: \"surface\", params: {{file: \"{src_rel}\", unit: \"mm\" or the file's unit, size: the longest edge in metres}}}}: each named region becomes a patch"
+                    "import_mesh: {src_rel} is a surface, not a mesh; make a mesh from it with build_mesh {{name, family: \"surface\", params: {{file: \"{src_rel}\", {unit}size: the longest edge in metres}}}}: each named region becomes a patch"
                 ),
             ));
         }

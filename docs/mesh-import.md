@@ -234,7 +234,7 @@ not listed by `list_meshes`. The decisions and checks are in
 
 ## Surface files (F-1497)
 
-An STL, OBJ or glTF file is a surface and has no cells. `import_mesh` refuses it and names the call that makes a mesh of it: `build_mesh` with the family `surface`
+An STL, OBJ or glTF file is a surface and has no cells; the same holds for a STEP or IGES file. `import_mesh` refuses it and names the call that makes a mesh of it: `build_mesh` with the family `surface`
 ([meshing](meshing.md), "A volume mesh from any closed surface"; [ADR 1623](adr/1623-f1497-registration-a-closed-surface-becomes-a-volume-mesh-from-the-project-tools.md)).
 
 ## Where to go next
