@@ -89,3 +89,74 @@ Steady runs; schemes of k and omega with a gradient, whose correction can bring 
 ## Open questions for the maintainer
 
 None yet.
+
+## Addendum 1 (2026-12-27): the control run
+
+Run [52147095619](https://github.com/c4ss/rcfd/actions/runs/52147095619), Linux, one job, 6.5 minutes, 192 cases, none refused. The instrumented code is on no branch that will be merged.
+
+**In short.** The old levels of omega are the cause, of the value below zero and of the runaway on the finer meshes. The Euler step in the cells where they sum below zero (F) cures all eight rows when it is applied to omega alone. k falls below zero in the same way, and only F on k stops that.
+
+The eight rows, all with the bounded production; the number is the largest omega over `Q`:
+
+| Row | none | `wF` | `kF` | `wF kF` | `wB kB` |
+| --- | --- | --- | --- | --- | --- |
+| ring, `pimple`, x 2 | 113 | 0.46 | 1.3e10 | 0.46 | 0.46 |
+| ring, `pimple`, x 4 | 1.7e7 | 0.75 | 1.3e9 | 0.75 | **610** |
+| ring, `piso`, x 2 | 1.9e6 | 0.46 | 9.4e5 | 0.46 | 0.46 |
+| ring, `piso`, x 4 | 8.8e4 | 0.75 | 6.2e4 | 0.75 | 0.75 |
+| ring, `piso`, x 4 and / 4 | 1.4e7 | 0.43 | 6.7e5 | 0.43 | 0.43 |
+| sector, `pimple`, x 4 | 1.4e10 | 0.65 | 4.9e5 | 0.65 | **354** |
+| sector, `piso`, x 2 | 3.3e5 | 0.39 | 3.3e5 | 0.39 | 0.39 |
+| sector, `piso`, x 4 | 1.6e5 | 0.65 | 7.6e22 | 0.65 | 0.65 |
+
+`wC`, `wE`, `wE kE` and T cure all eight as well. `kC`, `kE` and N4 cure none.
+
+| Id | Measured | Verdict |
+| --- | --- | --- |
+| A0 | the verdicts and sizes of ADR 1616 | met |
+| A1 | with `wF` N4 no omega below zero in any sweep; with `kF` one in each of the eight rows | the old levels of omega |
+| A2 | no omega below zero with `wF` either, with or without N4 | the linear solve plays no part; I expected a few |
+| A3 | `wF` and `wF kF`; `kF` in none | the old levels of omega; I expected both to be needed |
+| A4 | `wB kB`: six cured, two reduced; omega below zero in three rows, k in all eight | `bdf2_bounded` is no repair |
+| A5 | all twelve at most 0.43 `Q` with `wF` and with `wF kF` | met |
+
+**k.** With `wF` alone k is still below zero before the cut in every one of the twenty rows, down to -3.1e-3, and is then set to 1e-12. With `wF kF` neither is below zero in any sweep of any row; the lowest k is 7e-11, the lowest omega 0.062.
+
+**Without the bounded production**, on the four bases: `wF` leaves all four reduced (2.3 to 694 `Q`), `wF kF` cures all four (0.16 and 0.19). So on these meshes it is the old levels of k that take k to its limit, which starts the runaway of ADR 1614. That ADR had it as arithmetic only.
+
+**How many cells.** With `wF kF` at most 4.0 % of the cell solves of omega and 6.2 % of those of k (ring, `piso`, x 4). I expected below 5 %.
+
+## Amendment 1 (2026-12-27, after the control run, before any run of the checks): the repair
+
+This text and the code were written in one sitting, so the key is registered before its checks ran, but not before the code was drafted.
+
+**A conflict in my own rules.** Rule 1 above chooses F on omega alone, since that meets A3 and A5. P2 asks that no k is below zero before the cut either, and the run shows that F on omega alone misses it in all twenty rows. P2 is the acceptance and rule 1 is mine, so **F is built for both equations.** It is one condition applied twice, and it also takes away the start of the runaway on the base meshes.
+
+**D1, the step.** In a `bdf2` step, for k and for omega each by its own levels, a cell where `c1 q0 - c2 q00` is below zero (`2 q0 - q00 / 2` for equal steps, with the volume of each level on a moving mesh) takes the older level from the line through the other two. That is `q1 - q0`, the implicit Euler step. On cells that change their volume this keeps a uniform value uniform, which plain Euler with the fluxes of a `bdf2` step would not. No check here has such cells.
+
+**D2, the key.** `turbulence.time_fallback = "none" | "euler"`, default `"none"`, left out of the case hash and of a written case at its default. Refused by name with another model, a steady algorithm, or a `time_scheme` other than `bdf2`.
+
+**D3, the count.** The model counts the cells that took the Euler step (`KOmegaSst::time_fallbacks`). It is for the library and the tests; no report of a run shows it. A restart file does not hold it.
+
+**Sources.**
+
+- *The remedy.* K. Duraisamy, J. D. Baeder, J.-G. Liu, "Concepts and Application of Time-Limiters to High Resolution Schemes", J. Sci. Comput. 19 (2003) 139-162, doi:10.1023/A:1025395707090: the order in time is dropped locally where the solution does not change smoothly in time. Read: the abstract only. J. Lu, "High Resolution Time-Limiter Schemes for Conservation Laws", MSc thesis, University of Maryland, 2022, read in the parts on this idea: the scheme is switched locally to an unconditionally TVD first-order method, implicit Euler.
+- *The condition.* M. Sayyari, N. K. Yamaleev, arXiv:2608.20103 (2026), equation 8 and section 4.3: their proof that a `bdf2` step keeps the density positive assumes that the current iterate plus a multiple of `2 u_n - u_(n-1) / 2` is itself admissible. The iterate makes their condition weaker than the one here. Read: sections 3 and 4.3.
+- *What is mine.* No source found puts the two together, or uses them for k and omega. Their limiters blend by the smoothness of the solution; this one switches by the sign of the sum alone, so it says nothing about oscillations.
+
+**The checks, as cases.**
+
+| Id | Case |
+| --- | --- |
+| P1, P2 | the twenty rows in `turbulence_time_fallback_f1490.rs`, read after every step. That each sweep is in range was measured in the control run. A value that was cut shows as the floor itself, 1e-12 or 1e-10. |
+| P1b, new | the four bases without the bounded production, same limits |
+| L1, new | the closed box of ADR 0199: a first step that takes k and omega to less than a quarter, then one more. Without the option both are at the floor; with it both follow the Euler recursion by hand to 1e-10, in every cell |
+| P3 | the same box while omega halves, 40, 80 and 160 steps, against the closed form |
+| P4 | the counts above; the tests print theirs |
+| P5 | the sliding ring with `pimple`, and a resting channel; stopped after one step, five more; at least one cell of k takes the Euler step after the stop |
+| P6, P7 | a resting channel and the sector with `piso`; `k_epsilon`, `simplec`, `euler`, `bdf2_bounded` |
+| P8 | two patches: the condition never true (L1 must fail), the key on by default (P6 must fail) |
+
+## State on 2026-12-27
+
+The code, its two test files and two patches are on the branch. **P1 to P8 have not run.** The decision waits for them.
