@@ -4,17 +4,20 @@ This page is for you if you run the flow through one blade passage of a fan. It 
 with swirl, how to see from the monitors that a run cycles because of its outlet, and which results are not yet good enough to
 design from.
 
-> **Warning, 2026-12-26: most steady pressure rises on this page are not known until they are repeated.** `simplec` leaves out a part of
+> **Warning, 2026-12-27: many steady pressure rises on this page are not known until they are repeated.** `simplec` leaves out a part of
 > the flux at an outlet with a given pressure unless `solver.simplec_boundary_compensation = true` is set. In the one passage where it was
 > tried with air flowing back, the static rise was 18.7 in place of 21.4 Pa. **Small residuals do not show this error:** that run stood
 > still with residuals of 1e-11.
 >
 > * **Wrong:** 18.7 Pa, the small fan blowing into a room.
-> * **Not known, most in doubt, because air flows back through the outlet:** the short duct (15.6, 15.9 and 16.9 Pa), the wall jet (15.3 Pa),
->   the 17.4 Pa behind "up to about 4 Pa lower", the jet along the hub and so how much the start decides, the points of the default fan near stall.
-> * **Not known, no air flowing back:** the filled duct (15.8, 22.2 and 25.6 Pa), the outlet 80 mm behind the frame (18.2 Pa) and the default
->   fan (54.2 Pa total, 13.6 Pa static).
-> * **Not touched by the key, but not known for another reason:** the 21 Pa of the fan that stands free
+> * **Not known, most in doubt, because air flows back through the outlet:** the short duct on the mesh of 138 000 cells
+>   (16.9 Pa), the jet along the hub and so how much the start decides, the points of the default fan near stall.
+> * **Not known, no air flowing back:** the filled duct (15.8, 22.2 and 25.6 Pa) and the default fan (54.2 Pa total,
+>   13.6 Pa static).
+> * **Repeated with the key and taken back:** the wall jet (15.3 Pa) and "3.5 Pa lower than the free jet". They are not known.
+> * **Repeated with the key and changed by less than 0.3 Pa:** the short duct (15.6 and 15.9 Pa) and the outlet 80 mm behind the frame
+>   (18.2 Pa). The table is [below](#the-numbers-repeated-with-the-key).
+> * **Not known for another reason:** the static rise of the fan that stands free
 >   ([below](#the-fan-that-stands-free-has-no-static-rise-to-quote-yet)).
 >
 > Set the key to true in a new case of this kind. Some runs break down with it, which is being looked into; then use `simple`. The whole list and the runs are in
@@ -29,6 +32,21 @@ is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-
 [ADR 1427](adr/1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md),
 [ADR 1501](adr/1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md) and
 [ADR 1554](adr/1554-f1431-registration-the-small-fan-in-time.md).
+
+## The numbers repeated with the key
+
+The same mesh and scheme, with `solver.simplec_boundary_compensation = true` ([ADR 1590](adr/1590-f1451-registration-the-fan-numbers-again-with-the-boundary-flux-of-simplec.md)). A change of
+less than 0.33 Pa counts as none.
+
+| Number | Without the key | With the key | What it means |
+|---|---|---|---|
+| short duct, 43 000 cells | 15.60 Pa | 15.66 Pa, the same from two starts | stands |
+| short duct, 122 000 cells | 15.88 Pa | 16.10 Pa | stands |
+| outlet 80 mm behind the frame | 18.16 Pa | 17.90 Pa | stands, and so does "the place of the outlet moves the result" |
+| jet along a large plate | 15.3 Pa | 14.4 Pa against almost the same pressure; then the steady room lost this jet | **not known**, and so is "3.5 Pa lower than the free jet" |
+| fan that stands free, fan and room in exchange | 21 Pa, taken back | no common flow after five exchanges | **not known** |
+
+"Stands" speaks of this one error only. The mesh moves these numbers by more, as shown below.
 
 ## Use `tvd_minmod`, not `upwind`
 
@@ -108,10 +126,12 @@ outwards and runs along the wall that the fan sits in. Runs in time say when whi
 |---|---|---|
 | stands free | free, also after a disturbance | **not known**, between about 10 and 21 Pa (below) |
 | in a large plate, from still air | free | 18.7 Pa, too low (above) |
-| in a large plate, after a disturbance of 0.2 s | along the plate, and it stays there | 15.3 Pa |
+| in a large plate, after a disturbance of 0.2 s | along the plate, and it stays there | **not known** |
 
-So use the free jet for a fan that stands free. For a fan in a large plate the static rise can be 3.5 Pa lower than the free jet says;
-both numbers of that difference were made without the key, and it was not computed again. Ten
+So use the free jet for a fan that stands free. For a fan in a large plate do not take a static rise from this page: earlier it
+said 15.3 Pa for the jet along the plate, 3.5 Pa lower than the free jet. Both are taken back. With the key the fan gives 0.85 Pa less against
+almost the same pressure, and the steady room no longer holds the jet along the plate, so there is no pair of fan and room to give a number for
+([ADR 1590](adr/1590-f1451-registration-the-fan-numbers-again-with-the-boundary-flux-of-simplec.md), addendum 2). That the jet stays along the plate was seen in runs in time, which were not repeated. Ten
 percent more or less swirl did not change the flow. A steady computation of a room behind a fan should say which of the two it found.
 
 #### The fan that stands free has no static rise to quote yet
@@ -123,11 +143,16 @@ Earlier this page said "use 21 Pa, up to about 4 Pa lower". Do not: fan and room
 | 12 percent of the air flowing back at the hub | about -12 Pa | no air flows back | 21 Pa |
 | no air flowing back | about -4 Pa | 33 percent flows back | about 10 Pa |
 
-Each answer calls for the other flow. The state in which both agree lies between them, or the two swing; it was not computed. The second
-row was made with `solver.simplec_boundary_compensation = true` and is the same from two starts, but its residuals stand at 7e-4: take
-it as a sign of how far the number can move, not as a result
+Each answer calls for the other flow. The second row was made with `solver.simplec_boundary_compensation = true` and is the same from two
+starts, but its residuals stand at 7e-4: it is not a result
 ([ADR 1548](adr/1548-f1427-registration-the-static-rise-of-a-fan-that-stands-free-in-time.md),
 [ADR 1579](adr/1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md), addendum 2).
+
+Fan and room were then let to exchange pressure and jet, both with the key, from each of the two rows
+([ADR 1590](adr/1590-f1451-registration-the-fan-numbers-again-with-the-boundary-flux-of-simplec.md), addendum 3). **They did not come to one flow.** The row with 33 percent did not
+last: after the first exchange both starts moved between 15 and 22 Pa, with 0 to 20 percent flowing back, and the rise changed by up to 7 Pa from one
+exchange to the next. The computing time ended after five. Whether they would settle, or swing without end, is not decided. The 15 to 22 Pa
+are what was passed through, not an error band; and an exchange is not a time step, so this does not show that the air swings.
 
 **What you can take from it:** the static rise of this fan into a free room depends on the pressure close to the hub, not only on the mean
 pressure behind the fan. The mean differed by less than 1 Pa between the two rows. A small change of the hub or of what stands behind it

@@ -318,3 +318,7 @@ Status: partial.
 Gap: No static rise of the free-standing fan can be quoted. Passage and room do not agree on one flow: without backflow the room gives a pressure that causes 33 percent backflow (about 10 Pa), with 12 percent backflow one that causes none (21 Pa). The exchange with solver.simplec_boundary_compensation = true was not made. The mean in time has a standard error of 0.53 Pa against 0.33.
 
 Follow-up with its acceptance in `docs/roadmap/proposals/1579-F-1439.json`: the exchange of the free-standing fan with the steady room and the key.
+
+## Note (2026-12-27): the check job on Windows
+
+Hosted run 52025446261 ended after this record was written: K1 to K3 and `docs_site` pass on Windows too, and MU1 to MU3 are caught there. The exchange with the key was made under ADR 1590, addendum 3: no common flow was found, and the static rise stays not known.
