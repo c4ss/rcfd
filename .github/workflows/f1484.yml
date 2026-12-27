@@ -1,4 +1,4 @@
-# Temporary (ADR 1612): the trap T1 of F-1484. Lives on gate/f1484-frame-change-plane only and goes with it.
+# Temporary (ADR 1612): the exact checks of F-1484. Lives on gate/f1484-frame-change-plane only and goes with it.
 name: F-1484 frame change
 on:
   push:
@@ -10,9 +10,9 @@ env:
   CARGO_TERM_COLOR: never
   RAYON_NUM_THREADS: "4"
 jobs:
-  trap:
+  exact:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -20,5 +20,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.99.0"
-      - name: T1
-        run: cargo test --release --locked -p rcfd-api --test frame_change_f1484 -- --ignored --exact t1_a_zone_that_ends_inside_the_mesh_before_the_key --nocapture
+      - name: C1, C2, E1 to E5, N1
+        run: cargo test --release --locked --no-fail-fast -p rcfd-api --test frame_change_f1484 -- --nocapture --test-threads=2
+      - name: tests that write a zone of a frame
+        if: always()
+        run: cargo test --release --locked --no-fail-fast -p rcfd-mcp --test rotor_rules_f1033 --test region_roles_f1117 --test setup_graph_f1076 --test validate_case_f1032 --test validate_case_corrected_f1032
+# 1798360057
