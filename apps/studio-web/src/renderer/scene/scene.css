@@ -146,3 +146,56 @@
   height: calc-size(auto, round(up, size, 1px));
   box-sizing: border-box;
 }
+/* F-1596: the stages of a mesh and the engine's sentences, and the patches with their colours. */
+.sc-making {
+  flex: none;
+  max-height: 25%;
+  padding: var(--space-sm) var(--space-lg);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-top: var(--line-rule);
+  font-size: var(--type-label-size);
+  /* whole pixels, as the clock */
+  height: calc-size(auto, round(up, size, 1px));
+  box-sizing: border-box;
+}
+.sc-making > ol,
+.sc-patches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-hair) var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sc-making > p {
+  margin: 0;
+}
+.sc-making li[data-state='waiting'] {
+  color: var(--role-text-2);
+}
+.sc-making li[data-state='now'] {
+  font-weight: var(--font-weight-medium);
+}
+.sc-note {
+  flex: none;
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  border-top: var(--line-rule);
+  font-size: var(--type-label-size);
+}
+.sc-legends > .sc-patches {
+  padding: var(--space-sm) var(--space-lg);
+  font-size: var(--type-label-size);
+}
+.sc-patches > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.sc-swatch {
+  flex: none;
+  width: var(--space-md);
+  height: var(--space-md);
+  border: var(--line-hair);
+}

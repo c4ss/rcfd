@@ -47,7 +47,7 @@ import type { ProjectServerLike } from './server.js';
 import type { Grip } from '../../shared/grip.js';
 import type { RunSite } from '../../shared/sites.js';
 import type { StageState } from '../../shared/stage.js';
-import { shownRuns, WINDOW_ENTRY, type SceneWindow, type SceneWindows, type WindowOutcome } from '../../shared/windows.js';
+import { shownRuns, watchesMesh, WINDOW_ENTRY, type SceneWindow, type SceneWindows, type WindowOutcome } from '../../shared/windows.js';
 import { Together } from './together.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
@@ -433,7 +433,8 @@ export class ProjectSession {
       for (const e of fresh) if (e.kind === 'run_state' && e.run) grown.add(e.run);
       const shown = shownRuns(this.view.sceneWindows?.windows ?? []);
       const more = [...grown].some((run) => shown.has(run));
-      if (more && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) await this.readWindows();
+      // F-1596 (ADR 1681 D5): a window of a mesh is read each time: no entry says that a stage has ended
+      if ((more || watchesMesh(this.view.sceneWindows?.windows ?? [])) && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) await this.readWindows();
       if (fresh.length > 0 || dropped > 0) {
         // F-976 (ADR 0805): a view shown by a client is read first, so the canvas does not wait for the lists
         // F-979 (ADR 0807 D3): and again when a setting panel's case changed, so the value comes with its change

@@ -11,22 +11,23 @@ import type * as THREE from 'three/webgpu';
 import { Grip, gripState } from '../../shared/grip.js';
 import type { ProjectState } from '../../shared/project.js';
 import type { StagePlace } from '../../shared/stage.js';
-import type { DrawnObject, SceneProbe } from '../../shared/windows.js';
+import { viewOf, type DrawnObject, type SceneProbe } from '../../shared/windows.js';
 import { cameraAttributes } from '../field/camera.js';
 import { lutBytes } from '../field/colormap.js';
 import { attachControls } from '../field/controls.js';
 import { FieldCanvas, finished } from '../field/FieldCanvas.js';
 import { Legend } from '../field/Legend.js';
 import { watchProjectState } from '../project/door.js';
-import { legendTick } from '../provenance/index.js';
+import { legendTick, meshTick } from '../provenance/index.js';
 import { IconButton } from '../ui/index.js';
 import { prefersReducedMotion } from '../ui/motion.js';
 import { SlotException } from '../ui/slots.js';
 import { GLIDE_MS } from './camera.js';
 import { ClockBar, FollowClaude, TakenBack, useShown } from './Clock.js';
 import { CurvePage } from './CurvePage.js';
-import { loadPart, partKey, type Part } from './load.js';
+import { loadPart, partKey, rangeOf, type Part } from './load.js';
 import { spread } from './marks.js';
+import { MeshStrip, PatchLegend } from './MeshStrip.js';
 import { ScenePicture, type Style } from './picture.js';
 import { ProbeValue, RunMarks, usePin } from './Probe.js';
 import '../field/field.css';
@@ -149,7 +150,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
     wants.current = new Map(
       Object.entries(draw!).map(([n, o]) => {
         const key = partKey(o);
-        const style: Style = { range: o.range, opacity: scene?.objects[n]?.opacity ?? 1 };
+        const style: Style = { range: rangeOf(o), opacity: scene?.objects[n]?.opacity ?? 1 };
         const have = before.get(n);
         // a failed read is asked again when the scene changes
         if (have?.key === key && !(have.got && 'error' in have.got)) {
@@ -236,7 +237,8 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
   const hold = stage?.held.camera?.[name];
   const camera = useMemo(() => new Grip(() => send({ what: 'take', control: 'camera' }), bump), [send]);
   const back = () => void camera.give(() => send({ what: 'give', control: 'camera' }));
-  const view = win?.view;
+  // a window of a mesh has no camera until its first picture
+  const view = viewOf(win);
   const viewText = JSON.stringify(view ?? null);
   // taken back from a request (ADR 1556 D5): the camera as the person had it
   const backSince = hold?.back ? hold.since : null;
@@ -289,6 +291,8 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
     ...Object.entries(probes).flatMap(([n, p]) => (p.error ? [`${n}: ${p.error}`] : [])),
   ];
   const coloured = Object.entries(seen).flatMap(([n, s]) => ('part' in s && s.o.field !== null && s.o.range ? [{ n, o: s.o, range: s.o.range, field: s.o.field, at: s.part.at }] : []));
+  const patched = Object.entries(seen).flatMap(([n, s]) => ('part' in s && s.o.patches ? [{ n, o: s.o }] : []));
+  const over = Object.entries(shown.win?.draw ?? {}).flatMap(([n, o]) => (o.edges_over === undefined ? [] : [`${n}: ${o.edges_over} edges are too many to draw; its faces are shown without them`]));
   return (
     <main className="sc" data-window={name}>
       <h1 className="sr-only">{name}</h1>
@@ -364,11 +368,20 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
           {toggle}
         </div>
       </div>
+      {shown.win?.mesh && <MeshStrip mesh={shown.win.mesh} />}
+      {over.map((t) => (
+        <p key={t} className="sc-note">
+          {t}
+        </p>
+      ))}
       <RunMarks win={shown.win} states={project?.sceneWindows?.states} />
       <TakenBack stage={stage} send={send} />
       <ClockBar shown={shown.stage} stage={stage} project={project} hand={clock} />
-      {coloured.length > 0 && (
+      {coloured.length + patched.length > 0 && (
         <div className="sc-legends">
+          {patched.map(({ n, o }) => (
+            <PatchLegend key={n} n={n} o={o} lut={lut} />
+          ))}
           {coloured.map(({ n, o, range, field, at }) => (
             <div key={n} data-object={n} data-field={field} data-lo={range[0]} data-hi={range[1]}>
               <Legend
@@ -379,10 +392,14 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
                 hi={range[1]}
                 provenance={{
                   prefix: `scene-${n}`,
-                  of: (t) => ({
-                    kind: 'number',
-                    source: legendTick({ ...t, run: o.run, quantity: field, unit: o.unit ?? '', range: { kind: 'scene', asked: 'range' in (scene?.objects[n] ?? {}) }, snapshot: o.snapshot, of: at.of, step: at.step, time: at.time }),
-                  }),
+                  of: (t) => {
+                    const asked = 'range' in (scene?.objects[n] ?? {});
+                    if (o.mesh !== undefined) return { kind: 'project', source: meshTick({ ...t, mesh: o.mesh, quantity: field, unit: o.unit ?? '', asked, folder: folder ?? '', engine: project?.engine ?? null }) };
+                    return {
+                      kind: 'number',
+                      source: legendTick({ ...t, run: o.run ?? '', quantity: field, unit: o.unit ?? '', range: { kind: 'scene', asked }, snapshot: o.snapshot, of: at.of, step: at.step, time: at.time }),
+                    };
+                  },
                 }}
               />
             </div>

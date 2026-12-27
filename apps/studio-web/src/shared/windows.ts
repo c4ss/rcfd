@@ -18,7 +18,10 @@ export interface SceneView {
 
 /** One object as the engine checked it: what to read and what colours it. */
 export interface DrawnObject {
-  readonly run: string;
+  /** The run it is of; absent for an object of a mesh. */
+  readonly run?: string;
+  /** F-1596 (ADR 1681): of a mesh or of a surface on its way to one: the hash that names its folder in .rcfd/scenes. */
+  readonly mesh?: string;
   readonly snapshot: number;
   readonly show: SceneShow;
   readonly box: { readonly min: readonly number[]; readonly max: readonly number[] };
@@ -32,6 +35,11 @@ export interface DrawnObject {
   readonly patch?: string | null;
   /** Its place in the stored mesh's patch order. */
   readonly patch_index?: number | null;
+  /** With the field `patch`: the names, in that order. */
+  readonly patches?: readonly string[];
+  /** The sides of cells drawn on it; or how many there are when they are too many to draw. */
+  readonly edges?: number;
+  readonly edges_over?: number;
   /** The other kinds: the arguments of the engine's `derive_picture`. */
   readonly derive?: Readonly<Record<string, unknown>>;
   /** F-1422: it cannot be made from this later snapshot of its run, and why: the picture is an earlier one. */
@@ -68,6 +76,18 @@ export interface SceneProbe {
   readonly history?: ProbeHistory;
 }
 
+/** F-1596 (ADR 1681 D5): what a window of a mesh shows now. All words are the engine's; a script's name and reason are inside. */
+export interface MeshShown {
+  /** The mesh file, or the case, that the scene names. */
+  readonly of: string;
+  readonly showing: 'waiting' | 'surface' | 'mesh' | 'run';
+  readonly says: readonly string[];
+  readonly run?: string;
+  /** The stages of its making, when one was recorded. */
+  readonly stages?: readonly { readonly stage: string; readonly state: string; readonly since?: string | null; readonly says: string }[];
+  readonly making?: { readonly tool?: string; readonly state?: string; readonly reason?: string };
+}
+
 /** One window of the project, open or closed. */
 export interface SceneWindow {
   readonly name: string;
@@ -78,7 +98,9 @@ export interface SceneWindow {
   readonly place?: string;
   /** What was asked; the opacity of an object is only here. */
   readonly scene?: { readonly objects: Readonly<Record<string, { readonly opacity?: number }>> };
+  /** Read it by `viewOf`: `{}` until a window of a mesh has its first picture. */
   readonly view?: SceneView;
+  readonly mesh?: MeshShown;
   readonly draw?: Readonly<Record<string, DrawnObject>>;
   readonly probes?: Readonly<Record<string, SceneProbe>>;
   /** A window of curves: the window whose probes it shows. */
@@ -99,11 +121,17 @@ export interface ValueState {
 /** The runs whose fields the open windows show: a change of one of them changes what is shown. */
 export function shownRuns(windows: readonly SceneWindow[]): ReadonlySet<string> {
   const of = new Set(windows.filter((w) => w.open).flatMap((w) => [w.name, ...(w.curve ? [w.curve.of] : [])]));
-  return new Set(windows.filter((w) => of.has(w.name)).flatMap((w) => [...Object.values(w.draw ?? {}), ...Object.values(w.probes ?? {})].map((o) => o.run)));
+  return new Set(windows.filter((w) => of.has(w.name)).flatMap((w) => [...Object.values(w.draw ?? {}), ...Object.values(w.probes ?? {})].flatMap((o) => o.run ?? [])));
 }
 
 /** The runs that window `w` shows, each once: those of its objects, its probes and its curves. */
-export const runsOf = (w: SceneWindow | undefined): readonly string[] => [...new Set([w?.draw, w?.probes, w?.curves].flatMap((o) => Object.values(o ?? {}).map((x: { readonly run: string }) => x.run)))];
+export const runsOf = (w: SceneWindow | undefined): readonly string[] => [...new Set([w?.draw, w?.probes, w?.curves].flatMap((o) => Object.values(o ?? {}).flatMap((x: { readonly run?: string }) => x.run ?? [])))];
+
+/** F-1596: an open window shows a mesh: its file, the stages of its making and a run of it can come without a word in the feed. */
+export const watchesMesh = (windows: readonly SceneWindow[]): boolean => windows.some((w) => w.open && w.mesh !== undefined);
+
+/** The camera of a window, when it has one. */
+export const viewOf = (w: SceneWindow | undefined): SceneView | undefined => (w?.view && 'eye' in w.view ? w.view : undefined);
 
 /** The windows as the project session last read them. */
 export interface SceneWindows {

@@ -9,6 +9,7 @@
 import {
   DATA_ROUTES,
   DERIVE_KINDS,
+  WINDOW_DERIVE_KINDS,
   type DeriveArgs,
   type DeriveKind,
   DEFAULT_DATA_TIMEOUT_MS,
@@ -75,13 +76,16 @@ const isPoint = (v: unknown): v is [number, number, number] => Array.isArray(v) 
 export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   if (!isPlainObject(v)) return 'args must be a plain object';
   const kind = v['kind'];
-  if (!(DERIVE_KINDS as readonly unknown[]).includes(kind)) return `args.kind must be one of ${DERIVE_KINDS.join(', ')}`;
+  // the refusal names the field view's kinds; the two of a scene's window (F-1596) come from ../../renderer/scene/load.ts alone
+  if (!([...DERIVE_KINDS, ...WINDOW_DERIVE_KINDS] as readonly unknown[]).includes(kind)) return `args.kind must be one of ${DERIVE_KINDS.join(', ')}`;
   const allowed: Record<DeriveKind, readonly string[]> = {
     cut_surface: ['axis', 'at', 'keep', 'vectors'],
     iso: ['field', 'level', 'colourBy'],
     streamlines: ['rake', 'direction', 'maxSteps'],
     // ADR 0854 D2 (F-984): a slice names its field and its plane, all three required
-    slice: ['field', 'axis', 'at'],
+    slice: ['field', 'axis', 'at', 'whole', 'edges'],
+    edges: ['patch'],
+    surface: [],
   };
   const k = exactKeys(v, ['kind'], allowed[kind as DeriveKind]);
   if (k) return `args: ${k}`;
@@ -97,6 +101,9 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   if ((axis === undefined) !== (v['at'] === undefined)) return 'args: a cut needs both axis and at';
   if (v['keep'] !== undefined && v['keep'] !== 'below' && v['keep'] !== 'above') return 'args.keep must be below or above';
   if (v['vectors'] !== undefined && typeof v['vectors'] !== 'boolean') return 'args.vectors must be a boolean';
+  for (const k of ['whole', 'edges']) if (v[k] !== undefined && typeof v[k] !== 'boolean') return `args.${k} must be a boolean`;
+  const patch = v['patch'];
+  if (patch !== undefined && (typeof patch !== 'string' || patch.length === 0 || patch.length > MAX_FIELD_NAME || patch.startsWith('-'))) return `args.patch must be a patch name of 1 to ${MAX_FIELD_NAME} characters`;
   const rake = v['rake'];
   if (kind === 'streamlines') {
     if (!isPlainObject(rake)) return 'args.rake must be {p0, p1, n}';
