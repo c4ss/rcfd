@@ -5,8 +5,8 @@ with swirl, how to see from the monitors that a run cycles because of its outlet
 design from.
 
 > **Warning, 2026-12-27: many steady pressure rises on this page are not known until they are repeated.** `simplec` leaves out a part of
-> the flux at an outlet with a given pressure unless `solver.simplec_boundary_compensation = true` is set. In the one passage where it was
-> tried with air flowing back, the static rise was 18.7 in place of 21.4 Pa. **Small residuals do not show this error:** that run stood
+> the flux at an outlet with a given pressure unless `solver.simplec_boundary_compensation = true` is set. In one passage
+> with air flowing back the static rise was 18.7 in place of 21.4 Pa. **Small residuals do not show this error:** that run stood
 > still with residuals of 1e-11.
 >
 > * **Wrong:** 18.7 Pa, the small fan blowing into a room.
