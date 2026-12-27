@@ -146,8 +146,20 @@ export function shownRuns(windows: readonly SceneWindow[]): ReadonlySet<string> 
 export const runsOf = (w: SceneWindow | undefined): readonly string[] => [...new Set([w?.draw, w?.probes, w?.curves].flatMap((o) => Object.values(o ?? {}).map((x: { readonly run: string }) => x.run)))];
 
 /** The windows as the project session last read them. */
+/** F-1599 (ADR 1684 D2): where a run will end by the case it was started with; a member that is not plainly there is absent. */
+export interface RunEnd {
+  /** `solver.end_time`, s. */
+  readonly time?: number;
+  /** `solver.max_iterations`. */
+  readonly iterations?: number;
+  /** The run was given `max_steps`, so it may stop before either. */
+  readonly sooner?: true;
+}
+
 export interface SceneWindows {
   readonly windows: readonly SceneWindow[];
+  /** F-1599: by run id, for the runs that open windows show; absent when none names an end. */
+  readonly ends?: Readonly<Record<string, RunEnd>>;
   /** The last `open_window` in the change feed: that window comes to the front, without the focus. */
   readonly raised: { readonly n: number; readonly name: string } | null;
   /** F-1456: by run id, what its values are worth so far; absent from an engine that does not say it. */

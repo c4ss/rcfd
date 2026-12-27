@@ -16,6 +16,8 @@ import { SlotException, SlotGlance, SlotUnit, SlotValue } from '../ui/slots.js';
 import { ChartLines, wholeOf, type DrawnPlot } from './charts.js';
 import { FollowClaude, StopRun, TakenBack, useShown } from './Clock.js';
 import { usePin } from './Probe.js';
+import { paceWords, simTime, type TimeUnit } from './simtime.js';
+import { TimeNow } from './TimeNow.js';
 import { axisOf, onKey, select, zoomAbout, type Range } from './zoom.js';
 import './scene.css';
 
@@ -114,7 +116,7 @@ function Value({ chart, plot, series }: { readonly chart: Chart; readonly plot: 
   );
 }
 
-function Plot({ chart, drawn, version, height, zoom, xAxis }: { readonly chart: Chart; readonly drawn: DrawnPlot; readonly version: number; readonly height: number; readonly zoom: Zoom; readonly xAxis: Axis | undefined }) {
+function Plot({ chart, drawn, version, height, zoom, xAxis, unit }: { readonly chart: Chart; readonly drawn: DrawnPlot; readonly version: number; readonly height: number; readonly zoom: Zoom; readonly xAxis: Axis | undefined; readonly unit: TimeUnit | null }) {
   const { plot, lines } = drawn;
   // the plot keeps a line by the identity of its data, so a new map with the same lines draws nothing again
   const series = useMemo(() => new Map(lines.map((l) => [l.key, { data: l.data, style: l.style }])), [lines]);
@@ -125,7 +127,7 @@ function Plot({ chart, drawn, version, height, zoom, xAxis }: { readonly chart: 
         <small>{plot.unit ? <SlotUnit unit={plot.unit} /> : plot.log ? 'log scale' : null}</small>
       </h2>
       <Zoomed name={plot.name} zoom={zoom}>
-        <PlotFrame series={series} version={version} log={plot.log} xCaption={xCaptionOf(chart.x?.name ?? null)} height={height} {...(xAxis ? { xAxis } : {})}>
+        <PlotFrame series={series} version={version} log={plot.log} xCaption={unit ? `time, ${unit.name}` : xCaptionOf(chart.x?.name ?? null)} height={height} xPer={unit?.per} {...(xAxis ? { xAxis } : {})}>
           {() => (
             <ul className="plot-legend">
               {lines.map((l) => (
@@ -162,6 +164,10 @@ export function ChartPage({ win: latest, project }: { readonly win: SceneWindow;
     const plots = lines.current!.take(chart, range);
     return { plots, version: lines.current!.version };
   }, [chart, range]);
+  const sim = simTime(project, chart?.run, chart?.x?.name, chart?.time ?? null);
+  // the engine's time left is at the mean speed so far: the pace is that one, so that the two agree
+  const left = chart?.left?.to === 'end_time' && chart.left.seconds > 0 ? chart.left.seconds : null;
+  const pace = left !== null && sim.end.time !== undefined && typeof chart?.time === 'number' ? (sim.end.time - chart.time) / left : null;
   const xAxis = useMemo(() => (range ? axisOf(range) : undefined), [range]);
   const zoom: Zoom = {
     range,
@@ -187,6 +193,7 @@ export function ChartPage({ win: latest, project }: { readonly win: SceneWindow;
     <main className="sc" data-window={win.name} data-chart={chart?.of} data-run={chart?.run} data-state={chart?.state} data-step={chart?.step ?? undefined} data-zoom={range?.join(' ')}>
       <h1 className="sr-only">{win.name}</h1>
       <header className="sc-says">
+        {typeof chart?.step === 'number' && <TimeNow sim={sim} time={chart.time ?? 0} step={chart.step} pace={pace !== null && pace > 0 ? paceWords(pace, sim.unit, null) : null} />}
         <p>
           <span data-words="data">{chart?.run}</span> <SlotGlance>{chart?.says}</SlotGlance>
         </p>
@@ -201,7 +208,7 @@ export function ChartPage({ win: latest, project }: { readonly win: SceneWindow;
         )}
       </header>
       <div className="sc-plots" ref={page}>
-        {chart && plots.map((d) => <Plot key={d.plot.name} chart={chart} drawn={d} version={version} height={height} zoom={zoom} xAxis={xAxis} />)}
+        {chart && plots.map((d) => <Plot key={d.plot.name} chart={chart} drawn={d} version={version} height={height} zoom={zoom} xAxis={xAxis} unit={sim.kind === 'time' ? sim.unit : null} />)}
         {(chart?.left_out?.length ?? 0) > 0 && (
           <p className="plot-note">
             Not shown: <span data-words="data">{chart!.left_out!.join(', ')}</span>
