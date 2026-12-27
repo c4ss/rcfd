@@ -1,0 +1,11 @@
+## ADR 1632 (F-1526): the EPA test data of the Honda L15B7 engine
+
+Read 2026-12-27 for [ADR 1632](adr/1632-f1526-registration-the-epa-engine-data-and-the-tcc-iii-record.md) from the test data package, version 2018-05
+(sha256 `52f65436e65b59493eda45a4693a8a457897c367d3cba36fc0cd1efe5cb60cbd`; not committed, terms in `validation-data/f1526-engine-manifest.json`).
+
+| Quantity | Place | Value and use |
+| --- | --- | --- |
+| The row of the acceptance | file 4, sheet "High Load Initial", row 11 | 1502 rpm, 196.5 Nm, 16.5 bar, 139.8 kPa in the intake manifold; test `engine_data_f1526` |
+| Displacement behind BMEP | file 4, all 345 rows, `4 pi T / BMEP` | 1495.0 cm3; `L15B7_DISPLACEMENT_M3` |
+| Net heating value of the fuel | file 6, item 230; file 3a, Table 4 | 18443 BTU/lb, 42.898 MJ/kg; `L15B7_FUEL_HEATING_VALUE_J_PER_KG` |
+| Standard uncertainty of a signal | file 3a, Table 8 | speed 0.302 rpm, torque 0.135 Nm, fuel 0.0100 g/s steady, 0.0409 g/s transient; for F-1531 |

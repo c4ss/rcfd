@@ -96,3 +96,34 @@ Size (agent): done; 0; 0; 0; 1500000
 
 The Tier 3 package of the same engine, the ALPHA maps and the Toyota data of the plan (same host, same form; an entry each when an item needs them). The TCC-III
 files. Unit conversion, interpolation and any comparison: they belong to F-1531.
+
+## Addendum 1: the brief, 2026-12-27
+
+The brief of this item is `docs/adr/briefs/engine-data.md`. The lead gave it as a message; it was filed after this registration was committed, and changes nothing above.
+
+## Addendum 2: state before the hosted run, 2026-12-27
+
+Code, tests, manifest and one mutation patch stand. No test has run: tests run on the pull request only.
+
+| Id | State |
+| --- | --- |
+| A1, Q1 to Q5 | hold for the independent Python script, on the fetched package: the row reads 196.4886 Nm, 16.5160 bar, 139.8055 kPa; 190, 25, 65 and 65 rows; Q2 5e-16 at most over 345 rows, Q3 and Q4 over 332. **Not yet run with the Rust reader**: every existing job skips them |
+| A2 | `git ls-files validation-data/data` lists nothing; the test runs on the pull request |
+| A3, M1, S1, N1 and the committed mutation | run on the pull request |
+
+`fetch.py` fetched the package with this manifest and found the checksum. Its other manifests get the same requests as before.
+
+Differences from the registration: the mutations "column by position" and "empty cell as zero" were not run, since nothing is run on this machine; only the
+committed one (no unit check) is, on the pull request. One request to a page of the TCC-III host was tried and failed before any answer; no other was made after its `robots.txt` was read.
+
+**Decision, for now: partial**, by the registered rule, until A and Q have run with the package present.
+
+Size (actual): partial; 0; 0; 0; about 1200000
+
+## For the lead: roadmap entries
+
+Status of F-1526: partial.
+
+> ADR 1632, 2026-12-27, partial: the EPA test data package of the Honda L15B7 is fetched by its own manifest with terms and checksum, and rcfd_io::engine_data reads its four tables as typed rows with checked units. The four TCC-III sets are recorded with their licences and not fetched. No data file is committed.
+
+> The tests on the real package (the row at 1502 rpm, the row counts and the three identities) skip in every existing job, since none fetches data: one hosted run with the package and RCFD_DATA_REQUIRE=1 decides them. The TCC-III files must be downloaded by a person before their checksums can be pinned.

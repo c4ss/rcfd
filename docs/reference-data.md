@@ -2960,3 +2960,15 @@ Recorded 2026-12-26 for ADR 1571, read from the report, not from memory. `Cm = M
 | `Cm` at `s/a = 0.0690` (gap 0.625 in, radius 9.0625 in, tip clearance 1/16 in), `R` 1.75e6 to 8.4e6 | J. W. Daily, W. D. Ernst and V. V. Asbedian, MIT Hydrodynamics Laboratory Report No. 64 (April 1964), hdl.handle.net/1721.1/142983, Fig. 48, p. 86; rig pp. 21 and 22 and Table 3; read as 12 points in `docs/investigations/f1049-rotating-disc/fig48.csv`, reading error 0.4 % in `Cm` | 4.0 % above `0.0793 R^(-1/5)` in the mean, standard deviation 5.8 %, range -7.6 to +11.4 %; the text says 4.5 % (p. 51). At `R = 4.6e6`: **0.003836** |
 | The same relation, regime IV | the same report, p. 9 and Fig. 48, after J. W. Daily and R. E. Nece, J. Basic Eng. 82 (1960), 217 to 232, **not read** | `Cm = 0.0793 R^(-1/5)` at `s/a = 0.0690` |
 | Points at `s/a = 0.1241` | the same figure | not used: the text says 1 % above the relation, the figure gives 3.6 % |
+
+## ADR 1632 (F-1526): the EPA test data of the Honda L15B7 engine
+
+Read 2026-12-27 for [ADR 1632](adr/1632-f1526-registration-the-epa-engine-data-and-the-tcc-iii-record.md) from the test data package, version 2018-05
+(sha256 `52f65436e65b59493eda45a4693a8a457897c367d3cba36fc0cd1efe5cb60cbd`; not committed, terms in `validation-data/f1526-engine-manifest.json`).
+
+| Quantity | Place | Value and use |
+| --- | --- | --- |
+| The row of the acceptance | file 4, sheet "High Load Initial", row 11 | 1502 rpm, 196.5 Nm, 16.5 bar, 139.8 kPa in the intake manifold; test `engine_data_f1526` |
+| Displacement behind BMEP | file 4, all 345 rows, `4 pi T / BMEP` | 1495.0 cm3; `L15B7_DISPLACEMENT_M3` |
+| Net heating value of the fuel | file 6, item 230; file 3a, Table 4 | 18443 BTU/lb, 42.898 MJ/kg; `L15B7_FUEL_HEATING_VALUE_J_PER_KG` |
+| Standard uncertainty of a signal | file 3a, Table 8 | speed 0.302 rpm, torque 0.135 Nm, fuel 0.0100 g/s steady, 0.0409 g/s transient; for F-1531 |

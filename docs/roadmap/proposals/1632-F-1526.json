@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1632",
+  "item": "F-1526",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1632, 2026-12-27, partial: the EPA test data package of the Honda L15B7 is fetched by its own manifest with terms and checksum, and rcfd_io::engine_data reads its four tables as typed rows with checked units. The four TCC-III sets are recorded with their licences and not fetched. No data file is committed.",
+  "gap": "The tests on the real package (the row at 1502 rpm, the row counts and the three identities) skip in every existing job, since none fetches data: one hosted run with the package and RCFD_DATA_REQUIRE=1 decides them. The TCC-III files must be downloaded by a person before their checksums can be pinned.",
+  "follow_ups": []
+}

@@ -1,0 +1,96 @@
+{
+  "format": "rcfd-data-manifest",
+  "version": 1,
+  "description": "Measured engine data of F-1526 (ADR 1632): the EPA test data package of the Honda L15B7 and the record of the TCC-III engine. Fetch and verify with: python validation-data/fetch.py --manifest validation-data/f1526-engine-manifest.json fetch. Read with rcfd_io::engine_data. Nothing of it is committed.",
+  "user_agent": "data-fetch/1",
+  "datasets": [
+    {
+      "id": "f1526-epa-honda-l15b7-tier2",
+      "title": "2016 Honda 1.5L L15B7 engine on Tier 2 fuel: steady and high-load test data (US EPA)",
+      "case": null,
+      "citation": "2016 Honda 1.5L L15B7 Engine Tier 2 Fuel - Test Data Package. Version 2018-05. Ann Arbor, MI: US EPA, National Vehicle and Fuel Emissions Laboratory, National Center for Advanced Technology, 2018.",
+      "status": "available",
+      "licence": {
+        "spdx": "LicenseRef-EPA-non-commercial-scientific-educational",
+        "name": "EPA Disclaimers, Copyright Status: 'These documents may be freely distributed and used for non-commercial, scientific and educational purposes. Commercial use of the documents available from the EPA websites may be protected under the U.S. and Foreign Copyright Laws.'",
+        "url": "https://www.epa.gov/web-policies-and-procedures/epa-disclaimers",
+        "attribution": "US EPA, National Vehicle and Fuel Emissions Laboratory, National Center for Advanced Technology",
+        "notes": "Terms read 2026-12-27; the package itself states no licence and asks for the citation above. Fetched by the user, never committed. Linked from https://www.epa.gov/vehicle-and-fuel-emissions-testing/benchmarking-advanced-low-emission-light-duty-vehicle-technology."
+      },
+      "redistribute_in_repo": false,
+      "files": [
+        {
+          "path": "l15b7-tier2-test-data-package.zip",
+          "url": "https://www.epa.gov/sites/default/files/2019-02/2016-honda-1-5l-l15b7-engine-tier-2-fuel-test-data-package-02-04-19.zip",
+          "retrieved": "2026-12-27",
+          "sha256": "52f65436e65b59493eda45a4693a8a457897c367d3cba36fc0cd1efe5cb60cbd",
+          "bytes": 24874306
+        }
+      ]
+    },
+    {
+      "id": "f1526-tcc3-motored-full-view",
+      "title": "TCC-III engine: TCCIII Motored Full View",
+      "case": null,
+      "citation": "P. Schiffmann, D. L. Reuss, V. Sick, 'TCCIII Motored Full View', University of Michigan Deep Blue Data, 2017, doi:10.7302/Z2MS3QP3",
+      "status": "unresolved",
+      "unresolved_reason": "Not read by any program of this project: the host's robots.txt (https://deepblue.lib.umich.edu/robots.txt, opened 2026-12-27) shuts out the crawlers of AI companies by name, so no file was fetched and there is no checksum. A person can download the files in a browser from the DOI, under the licence named here; the entry becomes available once their checksums are pinned.",
+      "licence": {
+        "spdx": "CC-BY-4.0",
+        "name": "Creative Commons Attribution 4.0",
+        "url": "http://creativecommons.org/licenses/by/4.0/",
+        "attribution": "P. Schiffmann, D. L. Reuss, V. Sick, University of Michigan",
+        "notes": "Licence as in the DataCite record of the DOI (https://api.datacite.org/dois/10.7302/Z2MS3QP3), read 2026-12-27. The record says it holds: motored at 40 and 90 kPa intake pressure, 800 and 1300 rpm; velocity fields, in-cylinder pressure, external pressures and temperatures, engine geometry."
+      },
+      "files": []
+    },
+    {
+      "id": "f1526-tcc3-fired-full-view",
+      "title": "TCC-III engine: TCCIII Fired Full View",
+      "case": null,
+      "citation": "P. Schiffmann, D. L. Reuss, V. Sick, 'TCCIII Fired Full View', University of Michigan Deep Blue Data, 2017, doi:10.7302/Z2H41PCD",
+      "status": "unresolved",
+      "unresolved_reason": "Not read by any program of this project: the host's robots.txt (https://deepblue.lib.umich.edu/robots.txt, opened 2026-12-27) shuts out the crawlers of AI companies by name, so no file was fetched and there is no checksum. A person can download the files in a browser from the DOI, under the licence named here; the entry becomes available once their checksums are pinned.",
+      "licence": {
+        "spdx": "CC-BY-4.0",
+        "name": "Creative Commons Attribution 4.0",
+        "url": "http://creativecommons.org/licenses/by/4.0/",
+        "attribution": "P. Schiffmann, D. L. Reuss, V. Sick, University of Michigan",
+        "notes": "Licence as in the DataCite record of the DOI (https://api.datacite.org/dois/10.7302/Z2H41PCD), read 2026-12-27. The record says it holds: fired with stoichiometric propane and air at 40 kPa and 1300 rpm; velocity fields, in-cylinder pressure, external pressures and temperatures, engine geometry."
+      },
+      "files": []
+    },
+    {
+      "id": "f1526-tcc3-fired-spark-plug-region",
+      "title": "TCC-III engine: TCCIII Fired Spark Plug Region",
+      "case": null,
+      "citation": "P. Schiffmann, D. L. Reuss, V. Sick, 'TCCIII Fired Spark Plug Region', University of Michigan Deep Blue Data, 2017, doi:10.7302/Z2CC0XNP",
+      "status": "unresolved",
+      "unresolved_reason": "Not read by any program of this project: the host's robots.txt (https://deepblue.lib.umich.edu/robots.txt, opened 2026-12-27) shuts out the crawlers of AI companies by name, so no file was fetched and there is no checksum. A person can download the files in a browser from the DOI, under the licence named here; the entry becomes available once their checksums are pinned.",
+      "licence": {
+        "spdx": "CC-BY-4.0",
+        "name": "Creative Commons Attribution 4.0",
+        "url": "http://creativecommons.org/licenses/by/4.0/",
+        "attribution": "P. Schiffmann, D. L. Reuss, V. Sick, University of Michigan",
+        "notes": "Licence as in the DataCite record of the DOI (https://api.datacite.org/dois/10.7302/Z2CC0XNP), read 2026-12-27. The record says it holds: fired with methane or propane, stoichiometric to the dilute, lean and rich limits, at 40 kPa and 1300 rpm; velocity near the plug, OH images, in-cylinder pressure, one table of values per cycle."
+      },
+      "files": []
+    },
+    {
+      "id": "f1526-tcc3-near-wall-flow",
+      "title": "TCC-III engine: TCCIII Near-Wall Flow",
+      "case": null,
+      "citation": "V. Sick, D. L. Reuss, M. L. Greene, 'TCCIII Near-Wall Flow', University of Michigan Deep Blue Data, 2018, doi:10.7302/Z2HQ3X4S",
+      "status": "unresolved",
+      "unresolved_reason": "Not read by any program of this project: the host's robots.txt (https://deepblue.lib.umich.edu/robots.txt, opened 2026-12-27) shuts out the crawlers of AI companies by name, so no file was fetched and there is no checksum. A person can download the files in a browser from the DOI, under the licence named here; the entry becomes available once their checksums are pinned.",
+      "licence": {
+        "spdx": "CC0-1.0",
+        "name": "Creative Commons CC0 1.0",
+        "url": "http://creativecommons.org/publicdomain/zero/1.0/",
+        "attribution": "V. Sick, D. L. Reuss, M. L. Greene, University of Michigan",
+        "notes": "Licence as in the DataCite record of the DOI (https://api.datacite.org/dois/10.7302/Z2HQ3X4S), read 2026-12-27. The record says it holds: motored and fired at 40 kPa, 500 and 1300 rpm; velocity near head and piston, heat flux in the head over crank angle, in-cylinder pressure."
+      },
+      "files": []
+    }
+  ]
+}

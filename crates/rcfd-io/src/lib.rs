@@ -17,6 +17,7 @@
 //! * [`cgns_write`] - CGNS unstructured mesh export in HDF5 form, on a minimal HDF5 writer (F-103, ADR 1216)
 //! * [`hdf5`] - read-only HDF5, the core of the format: superblocks 0 to 3, groups, compact and contiguous data (F-014, ADR 1211)
 //! * [`native_mesh`] - native region-annotated mesh file `.rcfdmesh` in that container (F-1087, ADR 0944)
+//! * [`engine_data`] - the EPA test data package of the Honda L15B7 engine, as fetched (F-1526, ADR 1632)
 //! * [`region_roles`] - ground-truth region roles of an evaluation set, a scorer and the name-guess baseline (F-1022, ADR 0935)
 //! * [`recipe`] - mesh recipes: a source mesh by path and hash and region-defining steps (F-1027, ADR 0946)
 //!
@@ -29,6 +30,7 @@ pub mod cgns_write;
 pub mod common;
 pub mod container;
 pub mod datapack;
+pub mod engine_data;
 pub mod ensight;
 pub mod exodus;
 pub mod fluent;

@@ -65,6 +65,18 @@ Findings while pinning
   0.00268299 (273 x 193 grid from the TMR page). The rcfd value 0.002663 is -0.7 % against the
   page value and -1.0 % against the pinned finest-grid file. The test and its 5 % tolerance are unchanged.
 
+## Engine data (F-1526, ADR 1632)
+
+`validation-data/f1526-engine-manifest.json` is a manifest of its own; name it with `--manifest` for `fetch.py` and `rcfd data`.
+
+- **Honda L15B7, US EPA** (`f1526-epa-honda-l15b7-tier2`): 345 measured points of a 1.5 l turbocharged petrol engine with torque, BMEP, fuel flow, spark,
+  mixture, cam phases, pressures and temperatures. The EPA allows free use for non-commercial, scientific and educational purposes, so the
+  file is fetched by the user and never committed. `rcfd_io::engine_data` reads it; `Quantity` holds the units and meanings of its columns.
+- Before comparing: BMEP is on 1495.0 cm3; the table "High Load Initial" holds short-time values before the engine control reacts, and "High Load Final"
+  the settled ones; BSFC comes from the fuel meter, or from the injector estimate where the meter has no value.
+- **TCC-III, University of Michigan** (four sets, CC BY 4.0 and CC0 1.0): recorded, not fetched. The host shuts out the crawlers of AI companies, so a
+  person has to download the files before their checksums can be pinned.
+
 ## Rotating machinery sources (wave 34D, ADR 0075)
 
 Ranking (criteria fixed in ADR 0075 before reading: incompressible regime, geometry public and representable, measured

@@ -36,8 +36,8 @@ def load(path):
         return json.load(f)
 
 
-def download(url, dest):
-    req = urllib.request.Request(url, headers={"User-Agent": "rcfd-fetch/1"})
+def download(url, dest, agent):
+    req = urllib.request.Request(url, headers={"User-Agent": agent})
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     tmp = dest + ".part"
     with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
@@ -87,6 +87,7 @@ def main(argv):
         return 2
     cmd, ids = args[0], args[1:]
     man = load(manifest)
+    agent = man.get("user_agent", "rcfd-fetch/1")
     ds = select(man, ids)
     rc = 0
     if cmd == "list":
@@ -102,10 +103,10 @@ def main(argv):
             name = f.get("local") or f["path"]
             if cmd == "fetch" and "url" in f and not os.path.exists(p):
                 print("[%s] downloading %s" % (d["id"], f["url"]))
-                download(f["url"], p)
+                download(f["url"], p, agent)
             if cmd == "pin":
                 if "url" in f and not os.path.exists(p):
-                    download(f["url"], p)
+                    download(f["url"], p, agent)
                 if not os.path.exists(p):
                     print("[%s] missing %s" % (d["id"], p))
                     rc = 1

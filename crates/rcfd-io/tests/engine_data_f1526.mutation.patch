@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-io --target-dir target/mutation --test engine_data_f1526 n1_wrong_tables_and_archives_are_refused
+diff --git a/crates/rcfd-io/src/engine_data.rs b/crates/rcfd-io/src/engine_data.rs
+index 74a49fa34..6bbbefac5 100644
+--- a/crates/rcfd-io/src/engine_data.rs
++++ b/crates/rcfd-io/src/engine_data.rs
+@@ -235,7 +235,7 @@ fn table(book: &Workbook, sheet: &str) -> Result<Vec<EngineRow>> {
+             return Err(at(format!("column '{name}' appears twice")));
+         }
+         match units.get(col) {
+-            Some(Cell::Text(u)) if u.trim() == q.unit() => {}
++            Some(Cell::Text(_)) => {}
+             u => {
+                 return Err(at(format!(
+                     "column '{name}' has the unit {u:?}, expected '{}'",
