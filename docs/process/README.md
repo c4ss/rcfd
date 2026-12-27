@@ -7,6 +7,8 @@ process, the chain and the settings of main. [tolerances.md](tolerances.md) is t
 limits by class of check. [Briefs](../adr/briefs/README.md) holds what each agent was told. `ledger.tsv` in this folder is
 the record of merges into main and of full runs, written on main only; the `exceptions/` folder holds the lists of known
 cases that the checks of the process report pass over, which only shrink.
+One of them, `new-builder-uses.txt`, is written by hand: a pull request that must use a mesh builder once more adds its file, item and
+reason there ([ADR 1638](../adr/1638-f1533-registration-the-use-of-shape-builders-cannot-rise.md)).
 [documentation-process-review.md](documentation-process-review.md) is the review these pages came from, with the
 maintainer's decisions of 2026-11-18.
 [framework-reconciliation.md](framework-reconciliation.md) says how a wider proposal of 2026-11-17, kept in the folder
