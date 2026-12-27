@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1669",
+  "item": "F-1575",
+  "base": "53439a7793507efa34a5220e4b5caec6e4687704",
+  "status": "partial",
+  "note": "ADR 1669, 2026-12-27, partial: the solid case file takes a temperature field (uniform, from a file, or from its own steady heat solution) as a load of the static analysis, with tables of stiffness, expansion and conductivity over temperature, films, fluxes, given temperatures and a contact resistance. The closed forms (cylinder of two materials, slab, thick cylinder), the heat balance and the equal bits of the library passed on Windows and Linux at the limits of the acceptance; the measured values were not kept.",
+  "gap": "Not run yet: the existing solid case tests, which show that a case without the new table keeps every byte; the planted fault; and a new test file with the refusals that the first run left out (ten more analyses and tables, mesh.excluded_sets, a shell) and a flux given in the case file. No limit was missed."
+}
