@@ -216,3 +216,94 @@ A file that cannot be hashed never counts as the same run. `compare_runs` shows 
 | W7 | A2 | cases without the table, generator and file: keys of `run.json`, `mesh_hash` and fingerprint against the formulas of before | equal | tol. bit identity | equal | none | unchanged default output |
 | N5 | A2 | planted fault: `validate_case` does not confine the later files. W5 must fail | no refusal for the place | control of W5 | fails | none | code verification |
 | N6 | A2 | planted fault: the later files are left out of the comparison. W6 must fail | taken over | control of W6 | fails | none | code verification |
+
+## Amendment 5 (2026-12-27, the details of part B, before its code and before any run)
+
+It replaces the section "The gap (B)" and the rows G1 to G3 where they differ.
+
+**1. What "closed" means.** The walls do not touch. When the gap is narrow enough, the run changes to a mesh that leaves the space between the walls out. The two mouths of the gap become wall: narrow strips as high as the gap was. Opening is the same change the other way round, when the walls are that far apart again. So there is never a cell of no thickness, and the walls do not jump.
+
+    [dynamic_mesh.meshes.shut]
+    file = "shut.msh"
+    time = 0.4
+    closes = ["plate", "seat"]      # or: opens = [...]
+    gap_volume = 2.5e-7             # m3, what disappears or appears
+    separates = true                # default
+
+**2. Patches.** Names, kinds and order stay those of the first mesh, with one exception: a wall named in `closes` may have no faces in the file, or be missing in it. It then stays in the list without faces, takes no force, and has faces again after `opens`. A strip belongs to one of the two walls, by choice of the file. No other patch may be empty.
+
+A strip has points on both walls. ADR 1662 refuses two motions that share a point. While a shut mesh is in use, this is allowed if both motions put each shared point in the same place at the end of every step, within 1e-9 of the size of the mesh. Checked before the run. In words: a plate rests on its seat while it is shut, or both move together. Walls that slide along each other while shut are refused.
+
+**3. Finding the gap.** The test of amendment 2, point 2, first takes out what is only the difference of round walls. The rest is the gap. It must hang together through faces of its mesh, touch both named walls, and have the volume `gap_volume` within `1e-6` of the whole volume. A gap that is as thin as the difference allowed at a round wall cannot be told from it and is refused with that reason; it must be closed earlier. One gap per change; a change does not close and open at once.
+
+**4. The separate spaces.** Cells that hang together through inner faces form a space. The spaces of each mesh are counted.
+
+| Change | Number of spaces |
+|---|---|
+| without `closes` or `opens` | must stay |
+| `closes`, `separates = true` | one more, and the two mouths lie in different spaces |
+| `opens`, `separates = true` | one less |
+| `separates = false` | must stay (a way round the gap exists) |
+
+`separates` is there because a second, forgotten way would leak without any other sign.
+
+**5. What is conserved.** Totals are kept per side, not only in sum.
+
+*Closing.* Each old cell of the gap belongs to the mouth that is nearest on a way through old cells. Straight distance, as registered before, could hand gas through a thin plate. The mass, momentum and energy of the cells of one mouth go to the new cells nearest to it, again on a way through cells: as many as hold 100 times the volume taken over, each in proportion to its volume. Given to the mouth cells alone it would double their density and start a pressure wave.
+
+*Opening.* Each new cell of the gap belongs to the nearest mouth. The same number of nearest cells and the new ones share what the former held: all their densities fall by the same factor, and the new cells get the mean. The contact between the two states then lies inside the gap.
+
+A side whose part of the gap is more than 1 percent of its volume is refused: close it later or open it earlier.
+
+| Solver | Per side kept | Not kept |
+|---|---|---|
+| variable density, compressible | mass, momentum, total energy, to rounding | `p V^gamma`: the gas loses the volume without work, relative error `(gamma - 1)` times the part of the volume, at most 0.4 percent |
+| variable density, low Mach | mass, momentum, `P V` | the same |
+| incompressible | momentum | the mass of the gap, `rho` times `gap_volume`, since volume is mass here; reported |
+
+**6. The pressure of each space.** This is the change in the solvers. What is one number for the whole mesh today becomes one per space:
+
+| Today | Per space |
+|---|---|
+| "no given pressure anywhere" | decided for each space by its own boundary |
+| compressible: level from the mass of the domain | from the mass of the space |
+| low Mach: one uniform `P` | one `P` for each space |
+| one pinned cell in the pressure equation | one in each space without given pressure |
+| the shift that makes the new flux fit | one per space without given pressure |
+
+With one space every formula is the present one and gives the same bits.
+
+- *Incompressible.* A space without given pressure must keep its volume. Its walls are known in advance, so its volume is computed at the end of every step before the run, and a change above `1e-9` is refused. The pressure difference between such a space and another is not known; the force on a wall between them has no meaning. The run says so with the warning `pressure_level_not_known`.
+- *Low Mach, opening.* One uniform `P` cannot hold two pressures. If they differ by more than 1 percent the run stops and names the compressible mode. Below, `P V` of both is added; if one side has a given pressure, that one holds and the temperature takes the step. This is not known before the run, so `validate_case` says it as a note.
+- *Compressible, opening.* Any pressure difference is allowed. The first steps then carry a shock, and `dt` must suit it; the solver does not shorten it.
+
+**7. How zero leakage is shown.** Three ways, each able to fail alone.
+
+1. *By construction.* The spaces are counted from the faces. If no inner face has its cells in two spaces, there is no place where a flux between them could be stored. The test counts again with its own code, from the mesh file.
+2. *By the balance of each side.* The mass of a space changes only by the flux through its own boundary. The run records `space_mass_error`, the largest difference between the two per step over the mass of that space, and `mesh_spaces`, their number. Both are there for any user, not only in the test.
+3. *By influence.* The same run again with twice the pressure on the other side of the shut plate: nothing on this side may change beyond the tolerance of the linear solve. This also sees a coupling that carries no mass, such as a shared pressure level.
+
+**8. Before the run.** All of points 2 to 5 is tried in the rehearsal of amendment 3 and refused at the key at fault.
+
+**9. Checks.** They replace G1 to G3.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| G1a | plate that closes an orifice between two chambers: inner faces between the sides after closing, counted by the test | 0 | acc. | 0 | exact | code verification |
+| G1b | the same, gas at 1 and 2 bar, 200 steps shut: change of mass of each closed side | 1e-10 in all | acc.; V8 | 1e-12, from the pressure solve | 100 | code verification |
+| G1c | the same with 4 bar on the other side: change on this side of velocity over the speed of sound, pressure and temperature | 1e-8 | linear solve at 1e-10 | 1e-10 | 100 | code verification |
+| G2 | closing and opening again, both modes: mass, momentum and energy (low Mach `P V`) of each side with its part of the gap | 1e-10 | acc. | 1e-14 | 1e4 | code verification |
+| G3 | refused before the first step, each at its key: gap not declared; wrong volume; wrong wall; a second way with `separates = true`; an empty patch that is not named; walls that slide while shut; more than 1 percent of a side; an incompressible closed space that changes its volume | all | points 2 to 6 | all | none | code verification |
+| G4 | shut, each chamber with its own moving end: `p V^gamma` on each side against its own volume | 2 percent | acc. of F-1504; point 5 | 0.8 percent | 2.5 | code verification |
+| G5 | incompressible, one side with inlet and outlet, the other closed with a wall that moves as a whole: sum of fluxes per cell over the largest flux; the mean pressure of the closed side does not drift | 1e-10; 1e-8 | V7; pin | 1e-12; 1e-10 | 100 | code verification |
+| G6 | closing at the gap heights 2h, h and h/2: mass caught on the closed side against the next finer one | second difference below 0.7 of the first | the gap goes to zero | 0.5 | 1.4 | solution verification |
+| G7 | one space: runs of V8 and W3 before and after the change of the solvers | same bits | tol. bit identity | equal | none | unchanged default output |
+| N7 | planted fault: the shut mesh keeps a slit one cell wide and `separates` is not tested. G1a and G1b must fail | mass changes by more than 1e-3 | control of G1 | 1e-2 | 10 | code verification |
+| N8 | planted fault: the gap is handed out by straight distance. G2 must fail | above 1e-10 on one side | control of G2 | 1e-4 | 1e6 | code verification |
+| N9 | planted fault: one pressure level for all spaces. G1c must fail | above 1e-8 | control of G1c | 1e-1 | 1e7 | code verification |
+
+G6 is the check that says something about physics: how much the choice of the height at which the gap is shut matters.
+
+**10. Not covered.** Contact, a gap of real height zero, walls that slide while shut, flow through a gap too narrow for the mesh (a leak model), two gaps in one change, turbulence, and what A leaves out. A shut gap is exactly tight; a real seat is not.
+
+**11. Size.** One pull request: the spaces and the search for the gap in `rcfd-mesh`; the carrying per side and the pressure per space in `rcfd-fv`; keys, rehearsal and records in `rcfd-api`. If the pressure per space changes a bit of a run with one space (G7), it is cut out as its own item first.
