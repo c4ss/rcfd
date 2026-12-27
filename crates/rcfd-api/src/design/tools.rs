@@ -798,6 +798,8 @@ pub struct StudyRun<'a> {
     pub meshes: Option<CandidateMeshes>,
     /// Takes the set-up diagnostics of each case the evaluator runs (ADR 1407 D1).
     pub rules: Arc<CaseRules>,
+    /// The study's signature, as its store has it (ADR 1610 D1).
+    pub signature: &'a str,
 }
 
 /// An operating map about to run, as an [`EvaluatorSource`] sees it (ADR 0200 S8).
@@ -861,6 +863,7 @@ impl Loaded {
             limits: self.limits(svc),
             meshes,
             rules: rules.clone(),
+            signature: &self.sig,
         }
     }
 }

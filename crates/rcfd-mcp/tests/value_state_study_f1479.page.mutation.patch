@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test value_state_study_f1479 e3_the_exported_page_says_what_became_of_each_run
+diff --git a/crates/rcfd-workspace/src/view.rs b/crates/rcfd-workspace/src/view.rs
+index 3310cb6bc..8c4fb0b04 100644
+--- a/crates/rcfd-workspace/src/view.rs
++++ b/crates/rcfd-workspace/src/view.rs
+@@ -2250,7 +2250,7 @@ impl Workspace {
+             }
+             h.push_str(&panel.glance);
+             let (lines, folded) = self.said_on_page(p, &panel.sources, &runs);
+-            h.push_str(&lines);
++            let _ = lines;
+             let listed: Vec<String> = panel
+                 .sources
+                 .iter()

@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test value_state_study_f1479 e1_the_design_tools_say_what_became_of_each_run
+diff --git a/crates/rcfd-workspace/src/design.rs b/crates/rcfd-workspace/src/design.rs
+index 63a0c07e8..c03bf0e2d 100644
+--- a/crates/rcfd-workspace/src/design.rs
++++ b/crates/rcfd-workspace/src/design.rs
+@@ -1191,7 +1191,8 @@ impl Evaluator for Journaled<'_> {
+ /// The last run in `made` that `of` holds for: after a cold second try, the one whose result was taken.
+ fn last_run(made: &Mutex<Vec<Made>>, of: impl Fn(&Made) -> bool) -> Option<String> {
+     let made = made.lock().unwrap_or_else(|e| e.into_inner());
+-    made.iter().rev().find(|m| of(m)).map(|m| m.run.clone())
++    let _ = of;
++    made.first().map(|m| m.run.clone())
+ }
+ 
+ /// A map's evaluator that links each point to its run (ADR 1610 D1).
