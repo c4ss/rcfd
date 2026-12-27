@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test pipe_network_f1512 j2_a_closed_network_keeps_mass_energy_and_species
+diff --git a/crates/rcfd-fv/src/pipe_network.rs b/crates/rcfd-fv/src/pipe_network.rs
+index b39b9d75c..4fd119a81 100644
+--- a/crates/rcfd-fv/src/pipe_network.rs
++++ b/crates/rcfd-fv/src/pipe_network.rs
+@@ -343,7 +343,7 @@ impl Network {
+             for &(pipe, side) in ends {
+                 let flow = &flows[pipe][side];
+                 store.mass -= dt * flow.mass;
+-                store.energy -= dt * flow.enthalpy;
++                store.energy -= dt * flow.enthalpy / self.gas.gamma;
+                 for (a, b) in store.species.iter_mut().zip(&flow.species) {
+                     *a -= dt * b;
+                 }

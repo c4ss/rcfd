@@ -157,3 +157,13 @@ V3 takes the slowest speed of the map for all points and leaves nothing for the 
 **Mutation of part 2,** committed: a plenum loses internal energy in place of enthalpy. J2 must fail.
 
 **The numbers** of the tests of part 2 are also written to the folder that the check uploads (`pr-out` or `gate-out`), if it exists.
+
+## Addendum 2 (2026-12-27): part 2 as built, before its first run
+
+Nothing of part 2 has been run; `cargo clippy` with warnings as errors and `cargo fmt` pass. The tests are in `crates/rcfd-fv/tests/pipe_network_f1512.rs` and run first in the checks of the pull request.
+
+- **For a cylinder:** a `Node::Caller` is one end of a pipe. `Network::step_with(dt, ends)` shows the caller the gas and the section at all such ends at each of the two stages and takes an `End` for each; it returns the `EndFlow` of every pipe end, averaged over the step. `Network::max_dt(cfl, hottest)` needs the highest temperature behind these ends.
+- **Steps in pipe1d.rs:** the step of one pipe is cut into the pieces a network calls. The arithmetic is meant to be the same; that is not checked by a comparison of bits with part 1.
+- **H1** compares the ten cells in the middle of the pipe, which no wave from an end has reached in the step, and adds the control that the factor 1 changes the energy by more than 1e-9.
+- **Added without a row:** `ends_can_be_changed_and_wrong_networks_are_refused`.
+- **Not covered:** a junction has no loss, whatever the angles and the mean flow; a plenum has no heat loss; the cylinders of V2 and V3 are volumes of prescribed pressure, so the times are those of the pipes and nodes alone.

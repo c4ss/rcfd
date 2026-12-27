@@ -4,6 +4,15 @@
   "item": "F-1512",
   "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
   "status": "partial",
-  "note": "ADR 1629, 2026-12-27, partial: part 1 of 3, one gas-exchange pipe with its two ends, as a library (rcfd_fv::pipe1d): area change, wall friction and heat, carried species, second order, and one end that is an open end, a wall, a throttle to a volume or later the valve of a cylinder. The limits of all three parts are registered.",
-  "gap": "Part 2: junctions, plenums, a throttle between pipes, and the time of a three-cylinder network. Part 3: the case form and a command that writes pressure over time. gamma and R are one constant pair for fresh air and burnt gas, so exhaust waves run about 3 to 4 percent too fast."
+  "note": "ADR 1629, 2026-12-27, partial: parts 1 and 2 of 3 as a library, gas-exchange pipes with area change, wall friction, wall heat and carried species (rcfd_fv::pipe1d), joined by junctions, plenums and throttles (rcfd_fv::pipe_network); an end of a pipe is an open end, a wall, a restriction or a flow the caller gives at each stage, for the valves of a cylinder. The limits of all three parts are registered. Exhaust waves run about 3 to 4 percent too fast, because fresh air and burnt gas share one gamma.",
+  "gap": "Part 3: the case form and a command that writes pressure over time. gamma and R are one constant pair for fresh air and burnt gas, so exhaust waves run about 3 to 4 percent too fast until F-1536.",
+  "follow_ups": [
+    {
+      "title": "Gas properties by composition and temperature in the gas-exchange pipes",
+      "deps": [
+        "F-1512"
+      ],
+      "acceptance": "Registered in ADR 1641 before any code; the item is F-1536. The pipes and nodes of rcfd_fv::pipe1d and rcfd_fv::pipe_network take the heat capacity and the gas constant from composition and temperature by the polynomials of rcfd-reactor. The speed of sound of burnt gas at 900 K agrees with rcfd-reactor to 1e-10 relative. A contact between fresh air at 300 K and burnt gas at 1200 K, carried at uniform pressure and velocity, keeps both within a limit the registration fixes from a published scheme. Mass, energy and species of a closed network stay conserved to 1e-12 relative per step. With one constant pair of properties every bit is as before. The time of V3 of ADR 1629 is measured again. The notes that exhaust waves run 3 to 4 percent too fast are then removed."
+    }
+  ]
 }
