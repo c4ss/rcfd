@@ -1,0 +1,41 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_friction_f1615 k2_a_block_past_the_limit_there_and_back
+diff --git a/crates/rcfd-fem/src/contact/friction.rs b/crates/rcfd-fem/src/contact/friction.rs
+index 7c962ca6f..1012cf17e 100644
+--- a/crates/rcfd-fem/src/contact/friction.rs
++++ b/crates/rcfd-fem/src/contact/friction.rs
+@@ -102,6 +102,7 @@ pub(super) struct Track {
+     unknown: Vec<bool>,
+     /// Per pair: every closed point slid at the last evaluation of the Newton solve.
+     adrift: Vec<bool>,
++    first: Vec<Vec<f64>>,
+ }
+ 
+ /// The tangential state of a point at one displacement.
+@@ -149,6 +150,7 @@ impl Track {
+             work: pairs.iter().map(|p| vec![0.0; p.nodes.len()]).collect(),
+             unknown: vec![false; pairs.len()],
+             adrift: vec![false; pairs.len()],
++            first: Vec::new(),
+         })
+     }
+ }
+@@ -263,7 +265,8 @@ impl ContactSet {
+                 f64::INFINITY
+             }
+         } else {
+-            p.friction * self.multipliers.borrow()[k][i]
++            let first = track.first.get(k).map(|l| l[i]);
++            p.friction * first.unwrap_or_else(|| self.multipliers.borrow()[k][i])
+         };
+         if bound == 0.0 && !track.coupled {
+             return None;
+@@ -432,6 +435,9 @@ impl ContactSet {
+             return Vec::new();
+         };
+         let track = &mut *track.borrow_mut();
++        if track.first.is_empty() {
++            track.first = self.multipliers();
++        }
+         let mut out = Vec::new();
+         for (k, (p, states)) in self.pairs.iter().zip(all).enumerate() {
+             if p.friction == 0.0 {
