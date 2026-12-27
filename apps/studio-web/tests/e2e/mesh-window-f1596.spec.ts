@@ -127,7 +127,7 @@ test.afterAll(async () => {
 });
 
 const listed = async (): Promise<SceneWindow> => ((await client.ok('list_windows', {}))['windows'] as SceneWindow[]).find((w) => w.name === 'flow')!;
-const report = (...args: string[]): unknown => execFileSync(path.join(bin, engineFile('rcfd')), ['project', 'mesh-making', project, 'box', ...args], { windowsHide: true });
+const report = (...args: string[]): unknown => execFileSync(path.join(bin, engineFile('rcfd')), ['project', 'mesh-making', project, 'box.rcfdmesh', ...args], { windowsHide: true });
 const frame = () => page.locator('.sc-frame');
 const strip = () => page.locator('.sc-making');
 
