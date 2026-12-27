@@ -46,6 +46,7 @@ Each milestone tracks the roadmap items needed to set up, run and trust a named 
 | Structure & vibration of a fan rotor | 85% | Not met *(not yet validated against measured blades)* |
 | Turbulent flat plate skin friction (NASA TMR) | 83% | Not met |
 | Assistant-driven fan design (FAN-01) | 77% | Not met *(steady MRF stalls / under-predicts pressure rise)* |
+| Moving parts in a free mesh | 0% | Not met *(not started)* |
 
 ![NACA 0012 lift curve comparing rcfd Spalart-Allmaras and k-omega SST runs against Ladson 1988 wind-tunnel data and NASA CFL3D](docs/images/naca0012-lift-validation.svg)
 

@@ -15670,5 +15670,107 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The closed box of one row of cells of ADR 1583, without skewness, on which solver.algorithm = coupled diverges at its default linear tolerance of 1e-3 and converges at 1e-10, settles at the default settings, or the set-up refuses or warns of it in one message that names the setting to change. The cause is named and shown by a control that removes only it. Cases that converge today keep their bits.",
     "note": "Lead (2026-12-27): found by F-1447 (ADR 1583, amendment 2), older than that item."
+  },
+  {
+    "id": "F-1503",
+    "title": "k-omega SST turbulence in the pressure-based variable-density solver",
+    "phase": 5,
+    "deps": [
+      "F-043",
+      "F-061"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With uniform temperature a developing channel gives the constant-density SST result to 1e-8. A heated plate at Mach 0.2 with a wall 1 percent warmer gives the friction and velocity of the constant-density SST run within 1 percent. k and omega under even and one-sided compression up to a density ratio of 10 follow the closed form within 1e-3. The Stanton number of a warm plate is within 11 percent of the published correlation and the Nusselt number of a heated channel within 20 percent. Mass is balanced to 1e-10, energy and species to 1e-8. Laminar cases keep every bit. A planted fault is caught.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 1; checks and sources in ADR 1646, which waits on its branch. The two heat transfer limits are the maintainer's answer of 2026-12-27. ADR 1200 proposed a wider item (with mixture fraction) that was never entered."
+  },
+  {
+    "id": "F-1547",
+    "title": "The full viscous stress in the momentum equation of the constant-density and the variable-density solver with turbulence",
+    "phase": 5,
+    "deps": [
+      "F-1503"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. As an option, the momentum equation takes div(mu_eff (grad u + grad u^T - 2/3 div u I)) with turbulence, in steady and transient runs; without the option every bit stays. A manufactured solution with a viscosity that varies in space keeps its observed order within 0.5 of the formal one in both solvers. With uniform density and viscosity the full and the present form agree to 1e-8. In a closed box the work of the stress equals what the k equation takes from the mean flow, to 1e-8.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): follow-up of ADR 1646; needed before strong compression with turbulence is judged (ADR 1661, section 2, item 1)."
+  },
+  {
+    "id": "F-1554",
+    "title": "Several walls, each with its own motion, on one stretched mesh",
+    "phase": 9,
+    "deps": [
+      "F-063",
+      "F-1070"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A case on a mesh file moves two or more named walls, each by its own prescribed motion, while the mesh between them stretches, with the constant-density and the compressible solver. Two spheres that move apart and back in a uniform flow whose walls follow the mesh leave the flow uniform to 1e-12, and the volume of the mesh equals the exact one of the moved surface to 1e-12, on tetrahedra. The run reports the worst cell of the moving mesh, and it ends with a message that names cell, place and time before a cell turns over. A case with one motion keeps every bit. A planted fault is caught.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 2: today one motion holds for all moving patches. Its registration is ADR 1662."
+  },
+  {
+    "id": "F-1504",
+    "title": "The variable-density pressure-based solver on a moving mesh",
+    "phase": 9,
+    "deps": [
+      "F-061",
+      "F-063",
+      "F-1503"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. On any mesh file whose interior is stretched, without layering. Gas pushed together and let out again in a closed cylinder meshed with tetrahedra keeps p V^gamma within 2 percent without heat loss and friction, and its mass to 1e-12 per step. A uniform flow stays uniform to 1e-12 while the mesh moves. With k-omega SST, k and omega under compression follow the closed form of ADR 1646 within 1e-3. A run without motion keeps every bit. A planted fault is caught.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 3; 2 percent is the limit of F-230. The laminar part does not need F-1503 and can start before it."
+  },
+  {
+    "id": "F-1509",
+    "title": "A run changes to another mesh on the way, and a gap between walls can close",
+    "phase": 9,
+    "deps": [
+      "F-115",
+      "F-247",
+      "F-1504"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A case names a list of mesh files with the times at which they take over. Mass, momentum, energy and every scalar are carried by the true overlap of the cells, each total kept to 1e-10 relative at every change, and a linear field to its registered order. An oscillating cylinder computed with and without changes gives the same force history within the registered limit. A plate that closes an orifice does so by a change to a mesh in which the gap is shut: nothing flows through it from then on, mass is kept to 1e-10 and the run opens it again. A mesh that does not fill the same space is refused with the difference in volume. A planted fault is caught.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 4. Chosen over remeshing curved boundaries inside the solver, because the meshes come from files and each can be checked before the run."
+  },
+  {
+    "id": "F-1514",
+    "title": "Species and heat release in the variable-density solver, on fixed and moving meshes",
+    "phase": 5,
+    "deps": [
+      "F-053",
+      "F-054",
+      "F-112",
+      "F-1504"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A closed adiabatic vessel with a fuel and air mixture reaches the equilibrium temperature of rcfd-reactor within 1e-6 relative. Every species and the elements are kept to 1e-10 relative, energy to 1e-8, with the walls at rest and with one wall moving. A uniform mixture without reaction stays uniform to 1e-12. Cases without species keep every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 5. Species and heat release live only in the constant-density solver today (F-054, ADR 1200)."
+  },
+  {
+    "id": "F-1515",
+    "title": "A premixed flame by a progress variable with a flame-speed closure and a start kernel",
+    "phase": 9,
+    "deps": [
+      "F-129",
+      "F-1514"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A flame started by a kernel of stated place, size and time burns through a closed vessel: the end pressure is within 1 percent of the constant-volume result of rcfd-reactor. A plane flame travels at the speed of the closure within 2 percent. The mass burnt and the heat set free agree to 1e-8. Without a start kernel nothing burns. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 6. The library of F-129 has the progress variable and a flame speed in one dimension; no flow uses it."
   }
 ]

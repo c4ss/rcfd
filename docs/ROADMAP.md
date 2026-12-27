@@ -935,7 +935,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 5 - Compressible flow
 
-6 items: 3 done, 3 partly done, 0 not started.
+9 items: 3 done, 3 partly done, 3 not started.
 
 - [x] **F-060** Density-based compressible solver (HLLC/Roe/AUSM, MUSCL, explicit RK plus implicit option)
   - depends on: F-022, F-024
@@ -966,6 +966,20 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - acceptance: Condensing steam in a converging-diverging nozzle reproduces the published wall-pressure trace and onset location within 5 percent
   - gap: Missing after ADR 1159: the real-gas vapour model the note asks for first (F-317); the case-file route (F-316); viscous terms (F-318) and polydisperse droplets (F-319); the coarse 230 x 10 run is not steady at its cap (ADR 0217 Q10); the maintainer's word on done (ADR 0217 Q7, ADR 1159 Q1 and Q2).
   - note: Priority P4. Size L. Area: fv. Needs an accurate real-gas steam model first. TODO by the decision rule of ADR 0217 (two mutations survived the fast checks); the acceptance comparison is met at library level. Delivered (ADR 0217): rcfd-fv::wetsteam, an explicit density-based Euler solver for the single-fluid wet-steam mixture (monodisperse droplets, classical nucleation with the Kantrowitz correction, Young's growth with alpha = 11, IF97 saturation line and liquid density, IAPWS surface tension, perfect-gas vapour), HLLC for the general EOS, point-implicit wetness; new rcfd-core::iapws functions (extended saturation line, saturation_temperature). Library only, opt-in; defaults and hashes unchanged. Acceptance (Moses and Stein case 203, digitized from Starzmann et al. GT2016-57598): centreline p/p0 within 5 percent at all 41 points (worst -4.93 percent at the exit), onset location +1.90 percent; droplet radius within 3.9 percent of r32. Checks: model values, isochoric relaxation and equilibrium, conservation, frozen wet shock tube, bit-identical dry limit against compressible.rs, quasi-1-D reference (0.16 percent), dry isentropic nozzle, grid study. NOT done or missed: mutations MU3 (nucleated-mass term) and MU6 (sound speed in the wave-speed estimates) survived; the coarse 230 x 10 run is not steady at its cap (8.2e-6); L1's first run missed its cell-spread limit (amendment 1, L1b met). No case keys (Q1), no real-gas vapour EOS (Q2), inviscid only (Q3), Moore nozzle B geometry not readable (Q4), no moments/polydispersion (Q5). Open questions Q1 to Q11 in ADR 0217. ADR 1159, 2026-12-16, partial: on the current library the surviving mutations of ADR 0217 are caught by the F-320 checks of ADR 0226 (MU3 by R1 and L2, MU6 by A1, A2, U1 and U2, MU6a by U1 and U2, MU6b by A1 and A2), MU3 is committed as wetsteam_f320.mutation.patch, no library or test code changed, so by ADR 0217's rule applied again (ADR 0226's reading) F-221 is partial with V1 met at library level.
+- [ ] **F-1503** k-omega SST turbulence in the pressure-based variable-density solver
+  - depends on: F-043, F-061
+  - milestones: moving-parts
+  - acceptance: Every limit not stated here is registered in the ADR before the run. With uniform temperature a developing channel gives the constant-density SST result to 1e-8. A heated plate at Mach 0.2 with a wall 1 percent warmer gives the friction and velocity of the constant-density SST run within 1 percent. k and omega under even and one-sided compression up to a density ratio of 10 follow the closed form within 1e-3. The Stanton number of a warm plate is within 11 percent of the published correlation and the Nusselt number of a heated channel within 20 percent. Mass is balanced to 1e-10, energy and species to 1e-8. Laminar cases keep every bit. A planted fault is caught.
+  - note: Lead (2026-12-27): ADR 1661, section 2, item 1; checks and sources in ADR 1646, which waits on its branch. The two heat transfer limits are the maintainer's answer of 2026-12-27. ADR 1200 proposed a wider item (with mixture fraction) that was never entered.
+- [ ] **F-1514** Species and heat release in the variable-density solver, on fixed and moving meshes
+  - depends on: F-053, F-054, F-112, F-1504
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A closed adiabatic vessel with a fuel and air mixture reaches the equilibrium temperature of rcfd-reactor within 1e-6 relative. Every species and the elements are kept to 1e-10 relative, energy to 1e-8, with the walls at rest and with one wall moving. A uniform mixture without reaction stays uniform to 1e-12. Cases without species keep every bit. A planted fault is caught.
+  - note: Lead (2026-12-27): ADR 1661, section 2, item 5. Species and heat release live only in the constant-density solver today (F-054, ADR 1200).
+- [ ] **F-1547** The full viscous stress in the momentum equation of the constant-density and the variable-density solver with turbulence
+  - depends on: F-1503
+  - milestones: moving-parts
+  - acceptance: Every limit not stated here is registered in the ADR before the run. As an option, the momentum equation takes div(mu_eff (grad u + grad u^T - 2/3 div u I)) with turbulence, in steady and transient runs; without the option every bit stays. A manufactured solution with a viscosity that varies in space keeps its observed order within 0.5 of the formal one in both solvers. With uniform density and viscosity the full and the present form agree to 1e-8. In a closed box the work of the stress equals what the k equation takes from the mean flow, to 1e-8.
+  - note: Lead (2026-12-27): follow-up of ADR 1646; needed before strong compression with turbulence is judged (ADR 1661, section 2, item 1).
 
 ## Phase 6 - Post-processing and VTK output
 
@@ -2174,7 +2188,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
-798 items: 521 done, 208 partly done, 69 not started.
+802 items: 521 done, 208 partly done, 73 not started.
 
 - [~] **F-055** Volume-of-fluid free-surface multiphase (interface compression) and surface tension
   - depends on: F-029, F-125
@@ -5652,3 +5666,22 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1447
   - acceptance: Every limit not stated here is registered in the ADR before the run. The closed box of one row of cells of ADR 1583, without skewness, on which solver.algorithm = coupled diverges at its default linear tolerance of 1e-3 and converges at 1e-10, settles at the default settings, or the set-up refuses or warns of it in one message that names the setting to change. The cause is named and shown by a control that removes only it. Cases that converge today keep their bits.
   - note: Lead (2026-12-27): found by F-1447 (ADR 1583, amendment 2), older than that item.
+- [ ] **F-1504** The variable-density pressure-based solver on a moving mesh
+  - depends on: F-061, F-063, F-1503
+  - milestones: moving-parts
+  - acceptance: Every limit not stated here is registered in the ADR before the run. On any mesh file whose interior is stretched, without layering. Gas pushed together and let out again in a closed cylinder meshed with tetrahedra keeps p V^gamma within 2 percent without heat loss and friction, and its mass to 1e-12 per step. A uniform flow stays uniform to 1e-12 while the mesh moves. With k-omega SST, k and omega under compression follow the closed form of ADR 1646 within 1e-3. A run without motion keeps every bit. A planted fault is caught.
+  - note: Lead (2026-12-27): ADR 1661, section 2, item 3; 2 percent is the limit of F-230. The laminar part does not need F-1503 and can start before it.
+- [ ] **F-1509** A run changes to another mesh on the way, and a gap between walls can close
+  - depends on: F-115, F-247, F-1504
+  - milestones: moving-parts
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A case names a list of mesh files with the times at which they take over. Mass, momentum, energy and every scalar are carried by the true overlap of the cells, each total kept to 1e-10 relative at every change, and a linear field to its registered order. An oscillating cylinder computed with and without changes gives the same force history within the registered limit. A plate that closes an orifice does so by a change to a mesh in which the gap is shut: nothing flows through it from then on, mass is kept to 1e-10 and the run opens it again. A mesh that does not fill the same space is refused with the difference in volume. A planted fault is caught.
+  - note: Lead (2026-12-27): ADR 1661, section 2, item 4. Chosen over remeshing curved boundaries inside the solver, because the meshes come from files and each can be checked before the run.
+- [ ] **F-1515** A premixed flame by a progress variable with a flame-speed closure and a start kernel
+  - depends on: F-129, F-1514
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A flame started by a kernel of stated place, size and time burns through a closed vessel: the end pressure is within 1 percent of the constant-volume result of rcfd-reactor. A plane flame travels at the speed of the closure within 2 percent. The mass burnt and the heat set free agree to 1e-8. Without a start kernel nothing burns. A planted fault is caught.
+  - note: Lead (2026-12-27): ADR 1661, section 2, item 6. The library of F-129 has the progress variable and a flame speed in one dimension; no flow uses it.
+- [ ] **F-1554** Several walls, each with its own motion, on one stretched mesh
+  - depends on: F-063, F-1070
+  - milestones: moving-parts
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A case on a mesh file moves two or more named walls, each by its own prescribed motion, while the mesh between them stretches, with the constant-density and the compressible solver. Two spheres that move apart and back in a uniform flow whose walls follow the mesh leave the flow uniform to 1e-12, and the volume of the mesh equals the exact one of the moved surface to 1e-12, on tetrahedra. The run reports the worst cell of the moving mesh, and it ends with a message that names cell, place and time before a cell turns over. A case with one motion keeps every bit. A planted fault is caught.
+  - note: Lead (2026-12-27): ADR 1661, section 2, item 2: today one motion holds for all moving patches. Its registration is ADR 1662.
