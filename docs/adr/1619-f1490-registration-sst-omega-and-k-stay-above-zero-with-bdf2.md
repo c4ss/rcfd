@@ -200,3 +200,44 @@ At the first step in which a cell takes the Euler step the run gives one warning
 | P10 | the message | the sliding ring with the key, six steps | one warning, at the first step with such a cell, with the counts of the model; none without the key | the lead | step 2 | exact | code verification |
 
 P1 to P10 run in one hosted run on a throwaway branch, because its log keeps the numbers that a passing test prints. The two planted faults run there too.
+
+## Addendum 2 (2026-12-27): P1 to P10
+
+Run [52157258215](https://github.com/c4ss/rcfd/actions/runs/52157258215), Windows, a selected gate of 24 test files: 93 tests passed, none failed, 22 are marked ignored in the files and did not run. The code is commit `c47162bb5` plus a workflow step for the numbers and the planted faults. An earlier dispatch was cancelled before its test job started.
+
+**In short.** Every registered limit is met, all five blind rows among them. Two numbers are weaker than their verdict: the order where the switch acts, and the share of cells that take the Euler step on a coarse step.
+
+| Id | Measured | Verdict |
+| --- | --- | --- |
+| P1 | twenty rows, read after every step: at most 0.75 `Q` | met; these rows chose the rule |
+| P2 | lowest k 7.1e-11, omega 0.062, both above the floors | met; the value before the cut was read in the control run only |
+| P1b | four bases without the bounded production: at most 0.20 `Q` | met |
+| L1 | 6.9e-15 from the recursion by hand | met |
+| P3 | order 1.995 (k), 1.997 (omega); the bits of `bdf2` | met |
+| P3b | with the option 1.01 (k) and 0.95 (omega) at the finest pair; without it 0.00 and -0.82 | met, see below |
+| P4 | see below | reported |
+| P5 | equal bits; after the stop 106 cell steps of k on the sliding ring, 76 of k and 22 of omega on the resting channel | met |
+| P6 | equal bits, hash and text; `f286_default_bits`, `case_hashes_w48u`, `baseline_hashes`, `sliding_restart_f1452` pass, unedited | met; the recorded histories in `f1191_linux_flow_results` are ignored tests, so that file shows nothing here |
+| P7 | four refusals, each names the key | met |
+| P8 | both planted faults caught, by L1 and by P6 | met |
+| P9 | B1 0.087, B2 0.62, B3 0.58, B4 0.087, B5 0.46 `Q` | five of five |
+| P10 | one warning, step 2, 28 of 352 cells for k and 0 for omega | met |
+
+**P9.** Each of the five leaves the range without the key, at 2.7e4 to 1.1e8 `Q`, so each needs it. They are new in mesh, step and start, but they are the same two geometries as the twenty.
+
+**P3b, how much it shows.**
+
+- The errors are taken against 2560 steps with the option, not against an exact solution. That makes an order look larger. Corrected for it, assuming one power of the step, the orders are about 0.89 (k) and 0.81 (omega). The limit is 0.8, so omega meets it barely. The order still rises with the step made finer (0.81 to 0.95 as measured), so it is not settled.
+- Without the option the error is 57 to 100 % at every step size. I expected an order of 0.1 to 0.2; it is no convergence at all, and the number for its order means nothing.
+
+**P4.** Over a whole run few cell solves take the Euler step (addendum 1). In a single step it can be most of the mesh: on the ring with `pimple` and cells x 4 at the coarse step, 3242 of 5632 cells for k and 2480 for omega. It happens in 3 to 11 of the 20 steps there and in 3 to 5 of 80 at the fine step. With a coarse step the start of such a run is therefore largely of first order in time. The message counts the first such step only, not the run.
+
+## Amendment 3 (2026-12-27, before its code): the message in a session
+
+Read in the code after the run: `rcfd run` and `run.headless` hand out the warning, but `run.start` and `run.step` of the service do not, since they pass on their own list of warnings. A session, as Studio and an agent use it, would stay silent, against the purpose of the message. Both now emit the same event and a line in the log.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| P11 | the message in a session | the case of P10 by `run.start` and by `run.step` | one `time_fallback` event at step 2 with P10's counts; none without the key | the lead | so | exact | code verification |
+
+P11 has not run. The checks of the pull request are its first run.
