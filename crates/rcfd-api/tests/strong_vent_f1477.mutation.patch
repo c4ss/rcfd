@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test strong_vent_f1477 m1_one_message_names_the_loss_coefficient
+diff --git a/crates/rcfd-api/src/bc_cat.rs b/crates/rcfd-api/src/bc_cat.rs
+index 2392e9e1d..1be222307 100644
+--- a/crates/rcfd-api/src/bc_cat.rs
++++ b/crates/rcfd-api/src/bc_cat.rs
+@@ -103,7 +103,7 @@ pub fn any_active(case: &Case) -> bool {
+ 
+ /// Largest `alpha_u K` for which the lagged law of a vent cannot drive neighbouring rows of cells apart under steady `simplec`
+ /// (ADR 1609): one iteration multiplies a difference between rows by `1 - LAG_WEIGHT (1 + s K)` with `0 <= s <= alpha_u`.
+-const VENT_GAIN: f64 = 3.0;
++const VENT_GAIN: f64 = 30.0;
+ 
+ /// The vents of a steady `simplec` case without pseudo-time whose loss coefficient is above the safe limit `VENT_GAIN / alpha_u`:
+ /// patch, K and the limit (SV318, ADR 1609).
