@@ -65,6 +65,7 @@ pub const TIME_UNIT: &str = "s";
 /// Value of `solver_version` when `run.json` has none (null or missing).
 pub const UNKNOWN_SOLVER_VERSION: &str = "unknown";
 
+// 2 also covers `turbulence.stop_on_runaway` from `false` to `true` (ADR 1534, addendum 4): no raise of its own.
 /// How many times the numerical defaults of a case have changed since `run.json` exists (ADR 1386 D4). A case file that does
 /// not write such a key gives another result after each change, with the same text and possibly the same `rcfd <version>`.
 /// 1: `solver.component_diagonal` from `averaged` to `corrected` (ADR 1386).
