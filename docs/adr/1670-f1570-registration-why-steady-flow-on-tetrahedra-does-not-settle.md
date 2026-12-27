@@ -196,3 +196,48 @@ Written before any code of the key and before run 2 was read. No limit is change
 **Planned mutation**: the fit takes the cells across the faces only; K3 must fail.
 
 **A trial outside this ADR.** The coordinator builds the first commit of the key and runs copies of a user's port cases with it (`simplec`, k-omega SST, limited `linear_upwind`, tetrahedra). That is a diagnosis for the user and no check of this ADR. No limit and no choice registered here is changed because of it.
+
+## Amendment 4 (2026-12-27): the key, second part; the warning; run 3
+
+Written before the code of this part, with run 2 going on and unread. No limit is changed. The trial of amendment 3 has not reported either.
+
+**Served**: `simple`, `simplec`, `coupled`, `piso` and `pimple` (the fractional step included) with constant density: momentum, the quantities of the turbulence model, temperature, scalars and species, each where its own scheme is `linear_upwind`. A moving mesh (`dynamic_mesh`, layers, sliding, co-simulation) hands the choice on: the matrix of the fit is formed anew from the moved cells, the list of neighbours too where the connection of the cells changes. A step onto a geometry that lost the choice is an error, not a silent return to the narrow fit.
+
+**Refused at the key**:
+
+| With | Why |
+|---|---|
+| `compressible`, variable density, VOF, `mesh.overset`, mesh adaptation | their equations form their own gradients and are not connected |
+| `solids` | the fit would reach across the surface of a solid |
+| `periodic_scheme = "internal"`, `mesh.sliding.sector_as_annulus` | there one gradient serves the convection and the diffusion of the seam, by [ADR 1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) |
+| no quantity with `linear_upwind` | it would change nothing |
+
+A periodic face otherwise gives the fit its face value, as today; a cell at the seam does not see the cells that only share a point across it. A symmetry face gives its boundary value, as today.
+
+**The warning SV320**, before the run: at least half of the cells are tetrahedra, `solver.convection = "linear_upwind"`, the key is off and would be accepted. It names the key and gives it as the fix. Half is a judgement: the study has meshes of tetrahedra only.
+
+**The limiter.** Its bounds are the values across the faces. On a tetrahedron the field at a face centre can lie outside those four or five values even when it is linear, so the limiter acts in smooth flow too. I expect `point_neighbours` with the limiter to stand below today's level and above 1e-6.
+
+**More checks**:
+
+| | Check | Limit |
+|---|---|---|
+| K6 | after a move of the mesh the fit meets a linear field on the moved cells, and equals one formed from scratch | 1e-10; bits |
+| K7 | the key changes the momentum of `simplec`, `coupled`, `piso` and the fractional step on tetrahedra, and the temperature | differs from the run without it |
+| K8 | each refusal of the table that a small case can state; SV320 comes on tetrahedra, not on bricks, and not with the key | exact |
+
+**Run 3**, for the key and not for the study: one job, 90 minutes. New shape `bend.geo`: half of a round duct of diameter 1 with a bend of 90 degrees, symmetry plane, walls, pressure outlet, Reynolds number 50 000, k-omega SST with wall functions, `alpha_u` 0.8; mesh B.
+
+| Arms | Expected | Limit |
+|---|---|---|
+| `point` on S2 and X | as `vertex` in run 1 | settled; drag within 0.01 % of `vertex` |
+| `point` on B | settled | settled within 2000 iterations |
+| `base`, `limited` on B | runs away or stands; stands near 1e-3 | printed |
+| `point+limited` on S2, X and B | stands between 1e-6 and 1e-4 | printed |
+| `point_bounds`* on S2 and B: the limiter with its bounds from the point neighbours too | stands lower than `point+limited`; it may settle | printed |
+| `turb_lu` (k and omega with `linear_upwind`) with `limited`, `point`, `point+limited` on B | as without it | printed |
+| `coupled+point` on S2 | settled | printed |
+| `time+point` on S2 and X | rests; decides H11 on X | reading rule for `time` |
+| cost: `base` and `point`, 100 iterations on S2, alone on the machine, one thread and four; bytes of the fit per cell | 10 to 20 % more time; about 350 bytes | printed |
+
+If `point+limited` stands on B, the answer to the user is `point` without the limiter, and wide bounds for the limiter are proposed as an item of their own when `point_bounds` settles.
