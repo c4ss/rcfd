@@ -6,9 +6,9 @@ ADR: 1624
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-27
-Size (lead): not given; not given; not given; not given; not given
+Size (lead): not given; not given; not given; not given; 182000
 
-The lead gave this work as two messages; the agent filed it here after the registration. The reading list is the agent's.
+The lead gave this work as two messages; the agent filed it here after the registration. The reading list and its total are the agent's.
 
 ## Goal
 
