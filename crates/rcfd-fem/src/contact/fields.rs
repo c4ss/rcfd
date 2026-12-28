@@ -72,7 +72,8 @@ impl ContactSet {
 }
 
 /// The bodies (the parts of the mesh that elements join, each by its smallest node) that keep a rigid motion under the
-/// prescribed displacements, the linear constraints (ties) and the contacts closed at the start (ADR 1677). A model with a
+/// prescribed displacements, the linear constraints (ties) and the contacts closed at the start (ADR 1677), which with
+/// friction hold along the surface too (ADR 1698). A model with a
 /// rigid set, a cyclic constraint, an elastic support or nodes that turn gives none: the solve judges it.
 pub fn loose_bodies(model: &SolidModel, pairs: &[ContactPair], options: &ContactOptions) -> Result<Vec<usize>> {
     let nodes = model.mesh().nodes();
@@ -142,7 +143,12 @@ pub fn loose_bodies(model: &SolidModel, pairs: &[ContactPair], options: &Contact
     }
     if !pairs.is_empty() {
         let set = ContactSet::new(model, pairs, options)?;
-        for state in set.evaluate_all(&vec![0.0; dofs.n_equations()])?.iter().flatten() {
+        let states = set.evaluate_all(&vec![0.0; dofs.n_equations()])?;
+        let of_pairs = states
+            .iter()
+            .zip(pairs)
+            .flat_map(|(s, p)| s.iter().map(|s| (s, p.friction > 0.0)));
+        for (state, rough) in of_pairs {
             let Some(kin) = state.kin.as_ref().filter(|_| state.active) else {
                 continue;
             };
@@ -152,6 +158,22 @@ pub fn loose_bodies(model: &SolidModel, pairs: &[ContactPair], options: &Contact
                 .filter_map(|((v, k), c)| Some((dofs.equation(v, k)?, *c)))
                 .collect();
             hold(&row);
+            if !rough {
+                continue;
+            }
+            // F-1615: friction holds along the surface too; whether it suffices is for the solve to find
+            let n = kin.normal;
+            let axis = (1..3).fold(0, |a, c| if n[c].abs() < n[a].abs() { c } else { a });
+            let mut e = [0.0; 3];
+            e[axis] = 1.0;
+            let first = cross(n, e);
+            for t in [first, cross(n, first)] {
+                let row: Vec<(usize, f64)> = friction::weights(kin)
+                    .flat_map(|(v, w)| (0..3).map(move |k| (v, k, w * t[k])))
+                    .filter_map(|(v, k, c)| Some((dofs.equation(v, k)?, c)))
+                    .collect();
+                hold(&row);
+            }
         }
     }
 

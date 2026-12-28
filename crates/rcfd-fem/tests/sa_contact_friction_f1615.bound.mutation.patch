@@ -1,0 +1,41 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_friction_f1615 k2_a_block_past_the_limit_there_and_back
+diff --git a/crates/rcfd-fem/src/contact/friction.rs b/crates/rcfd-fem/src/contact/friction.rs
+index 47474e913..fa303a5ab 100644
+--- a/crates/rcfd-fem/src/contact/friction.rs
++++ b/crates/rcfd-fem/src/contact/friction.rs
+@@ -157,6 +157,7 @@ pub(super) struct Track {
+     adrift: Vec<bool>,
+     /// The values that the stages prescribe, by equation.
+     prescribed: BTreeMap<usize, Vec<f64>>,
++    first: Vec<Vec<f64>>,
+ }
+ 
+ /// The updates of the forces in one load step, to go faster to their end (ADR 1698 amendment 4). While no point opens,
+@@ -274,6 +275,7 @@ impl Track {
+             unknown: vec![false; pairs.len()],
+             adrift: vec![false; pairs.len()],
+             prescribed: BTreeMap::new(),
++            first: Vec::new(),
+         })
+     }
+ }
+@@ -426,7 +428,8 @@ impl ContactSet {
+         } else if track.unknown[k] {
+             f64::INFINITY
+         } else {
+-            p.friction * self.multipliers.borrow()[k][i]
++            let first = track.first.get(k).map(|l| l[i]);
++            p.friction * first.unwrap_or_else(|| self.multipliers.borrow()[k][i])
+         };
+         if bound == 0.0 && !track.coupled {
+             return None;
+@@ -699,6 +702,9 @@ impl ContactSet {
+             return Vec::new();
+         };
+         let track = &mut *track.borrow_mut();
++        if track.first.is_empty() {
++            track.first = self.multipliers();
++        }
+         let mut out = Vec::new();
+         for (k, (p, states)) in self.pairs.iter().zip(all).enumerate() {
+             if p.friction == 0.0 {

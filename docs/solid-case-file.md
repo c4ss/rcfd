@@ -70,8 +70,8 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
-| `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h) |
-| `[contact_solver]` | `steps` (default 1), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30) |
+| `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -1175,8 +1175,8 @@ interference = 2.0e-5          # m
   surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one: their facets are flat, so two meshes of
   one cylinder of radius `r` lie up to `h^2/(8 r)` apart, `h` the larger facet around the axis (radius 5 mm, facets of 2 mm: 0.1 mm).
   Give a little more than that.
-- **Contacts** carry pressure and no friction; the key `friction` is refused, since friction does not exist. The gap is that of the
-  meshes, with `gap` added or `interference` taken off. The displacements are small ones. Name the finer surface first; results
+- **Contacts** carry pressure, and along the surface what [`friction`](#friction-and-the-stages-of-a-loading) allows: nothing
+  without the key. The gap is that of the meshes, with `gap` added or `interference` taken off. The displacements are small ones. Name the finer surface first; results
   stand on it. `penalty` changes the number of solves, not the answer: the solve goes on until the overlap is below `tolerance`.
 - **A fit by heat** needs no interference: give `[temperature]` and the `expansion` of the materials.
 - **A body that nothing holds** is refused by its name. Ties and contacts that are closed at the start hold it; a contact that is
@@ -1204,8 +1204,52 @@ interference = 2.0e-5          # m
   (the contact has a direct solve of its own), `[rigid_sets]`, `[supports]`, `[linear_constraints]`, `[cyclic]`, `[mesh_map]` and
   `[properties]`.
 
-Not covered: friction, large rotations in contact, rigid targets, ties in modes. On curved faces with 6 or 8 nodes the edge of a
+Not covered: large rotations in contact, rigid targets, ties in modes. On curved faces with 6 or 8 nodes the edge of a
 small contact spot is less exact than the pressure (ADR 0551). The tables have a schema of their own (`bodies_schema`).
+
+## Friction and the stages of a loading
+
+**`friction`** in `[contacts.<name>]` (F-1615,
+[ADR 1698](adr/1698-f1615-registration-coulomb-friction-for-the-contacts-of-the-solid-case-file.md)) is the coefficient of Coulomb
+friction: a point of the contact sticks until the force along the surface reaches `friction` times the pressing force, and then
+slides with that force against its motion. The result depends on the order in which the loads come, so the file can say it:
+
+```text
+[contacts.seat]
+surfaces = ["plate.bottom", "base.top"]
+friction = 0.15
+
+[contact_solver]
+stages = [["press"], ["press", "push"], ["press"]]
+steps = 10                      # equal load steps in each stage
+```
+
+- **Stages.** Each list names what acts at the end of the stage: names of `[loads]`, names of `[constraints]` with a `value` other
+  than 0, and `"temperature"`. In a stage each load goes in equal steps from what it was to what it is to be; one that the next
+  list leaves out goes back to 0, and `[]` takes all away. Each load must be in some stage. Without `stages` all loads grow
+  together. With `[preloads]` the tightening comes before the first stage.
+- **Steps.** With friction one step is seldom enough: where the pressure or the direction of the slip changes on the way, take
+  more, and compare the result with that of twice as many.
+- **An interference** goes on with the first load step, with friction on the way. Where a part has really slipped while it was put
+  together, the file does not know.
+- **A body that only friction holds** along the surface is taken. If the friction does not suffice, the solve ends with an error that
+  names the contact, the stage and the share of the load it reached.
+- **The report** has for each contact with friction the `friction_force` on its first surface (N, a vector), `friction_share` (its
+  size over what the contact could bear), `sliding_share` (the area that slides over the closed area), `largest_slip` (m) with its
+  node, and the `dissipated` work (J); under `stages` the same and the `normal_force` at the end of each stage.
+- **`closed_without_friction`** counts the points that closed in a load step at whose start nothing lay opposite within the search
+  distance. They bear no friction in that step. If it is not 0, take smaller steps or a larger `search_distance`.
+- **The `.vtu`** has also the point arrays `contact_traction` (Pa, along the surface, 3 components), `contact_slip` (m, 3 components)
+  and `contact_sliding` (1 where a closed point slides).
+- **Held directions.** Where constraints give both sides of the contact the same value in a direction, as on a plane of symmetry,
+  nothing slips that way, and friction leaves the direction out: the constraint bears what comes, and `reactions` has it.
+- **Rounding.** A thin part that moves far has more rounding in its forces than the usual tolerance of 1e-10: a belt one thousandth of its
+  radius thick, turned by 4e-3, had 2e-9. A solve with friction then ends where the residual falls no more, at 1e-8 at the most;
+  `solver` has the residual reached. An error "not converged" says what rounding may leave.
+- All other results are those at the end of the last stage, and so are the loads told in the report.
+
+Not covered: sliding across many faces, a different coefficient at rest and in motion, friction that depends on speed or
+temperature, wear, and heat from friction.
 
 ## Preload on a section
 
@@ -1236,7 +1280,7 @@ force = 1.0e4                   # N
 - **Refused:** what `[contacts]` refuses, and a section that shares nodes with a tie, a nodal force, another section or a constraint
   along the normal.
 
-Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, friction, creep and settling.
+Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, creep and settling.
 
 ## Mass, centre of mass and inertia of element sets
 

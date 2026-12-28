@@ -1,6 +1,7 @@
 //! F-1576 (ADR 1677): several bodies in the solid case file. `[bodies.<name>]` puts meshes side by side in the place of
-//! `[mesh]`, `[ties.<name>]` joins two surfaces, `[contacts.<name>]` lets two surfaces meet without friction, across a gap or
-//! with an interference, and `[contact_solver]` steers that solve. `[preloads.<name>]` (F-1614, ADR 1697) is in
+//! `[mesh]`, `[ties.<name>]` joins two surfaces, `[contacts.<name>]` lets two surfaces meet, across a gap or
+//! with an interference, and `[contact_solver]` steers that solve. Friction and the stages of the loading (F-1615, ADR 1698)
+//! are in [`super::stages`]. `[preloads.<name>]` (F-1614, ADR 1697) is in
 //! [`super::preloads`].
 //!
 //! The tables are taken out of the parsed file before the others and checked by a schema of their own
@@ -9,6 +10,7 @@
 //! took before.
 
 use super::preloads::{preload_schema, PreloadSetup};
+use super::stages::{self, FrictionFields, Stages};
 use super::*;
 use rcfd_fem::constraint::parts;
 use rcfd_fem::contact::fields::loose_bodies;
@@ -47,6 +49,8 @@ pub struct BodiesSetup {
     ties: Map<String, Value>,
     /// The preloads by name, in ascending order of the names (ADR 1697).
     pub preloads: Vec<PreloadSetup>,
+    /// The stages of the loading, for a case that needs its path (ADR 1698); `None` for any other.
+    pub(super) stages: Option<Stages>,
     /// The result of the contact solve; `None` before it and without a contact.
     solved: Option<ContactFields>,
 }
@@ -59,6 +63,7 @@ struct ContactFields {
     status: Vec<f64>,
     contacts: Value,
     steps: Value,
+    friction: Option<FrictionFields>,
 }
 
 /// The schema of the tables.
@@ -102,7 +107,7 @@ pub fn bodies_schema() -> Schema {
                 .doc("The largest distance between the surfaces; absent = 0.05 of the mean face size of the second"),
         );
     let contact = Schema::object()
-        .doc("Two surfaces that may touch, without friction")
+        .doc("Two surfaces that may touch")
         .field("surfaces", surfaces())
         .field("interference", metres().doc("Overlap added to that of the meshes"))
         .field("gap", metres().doc("Gap added to that of the meshes"))
@@ -112,10 +117,25 @@ pub fn bodies_schema() -> Schema {
                 .unit("N/m^3")
                 .doc("Penalty per area; absent = 100 E/h, the smaller modulus over the face size of the first surface"),
         )
-        .field("friction", Schema::float(0.0).doc("Refused: friction does not exist"));
+        .field(
+            "friction",
+            Schema::float(0.0).doc("Coefficient of Coulomb friction, the same at rest and in motion"),
+        );
     let solver = Schema::object()
         .doc("The solve of a case with contacts")
-        .field("steps", Schema::int(1).at_least(1.0).doc("Load steps of equal size"))
+        .field(
+            "steps",
+            Schema::int(1)
+                .at_least(1.0)
+                .doc("Load steps of equal size, in each stage"),
+        )
+        .field(
+            "stages",
+            Schema::list(Schema::list(Schema::string(""))).doc(
+                "The loads that act at the end of each stage, by the names of [loads], of [constraints] with a value, and \
+                 \"temperature\"; absent = one stage with all",
+            ),
+        )
         .field(
             "tolerance",
             metres().doc("The largest overlap left; absent = 1e-6 of the smallest face size of the first surfaces"),
@@ -126,7 +146,9 @@ pub fn bodies_schema() -> Schema {
         )
         .field(
             "max_iterations",
-            Schema::int(30).at_least(1.0).doc("Newton iterations of one solve"),
+            Schema::int(30)
+                .at_least(1.0)
+                .doc("Newton iterations of one solve; absent with friction = 200"),
         );
     Schema::object()
         .doc("The bodies, ties, contacts and preloads of a solid case file (F-1576, ADR 1677; F-1614, ADR 1697)")
@@ -324,11 +346,7 @@ impl SolidCase {
         }
         for name in sorted_names(&v["contacts"]) {
             let at = |k: &str| format!("contacts.{name}.{k}");
-            if self.given(&at("friction")) {
-                let m = "friction does not exist: a contact carries pressure alone; leave the key out";
-                out.push(diag(t, &at("friction"), m));
-            }
-            for k in ["interference", "gap"] {
+            for k in ["interference", "gap", "friction"] {
                 let x = f64_at(&v["contacts"][&name], k);
                 if !(x >= 0.0 && x.is_finite()) {
                     out.push(diag(t, &at(k), format!("{x}: must not be negative")));
@@ -340,6 +358,7 @@ impl SolidCase {
         }
         if self.given("contacts") {
             out.extend(self.not_with("contacts"));
+            out.extend(self.stage_errors(&v["contact_solver"]));
         } else if self.given("contact_solver") {
             out.push(diag(t, "contact_solver", "applies to [contacts.<name>]"));
         }
@@ -411,8 +430,10 @@ impl SolidCase {
             options,
             ties,
             preloads: Vec::new(),
+            stages: None,
             solved: None,
         };
+        setup.stages = self.stages(&v["contact_solver"], &setup.contacts);
         self.refuse_loose(model, &setup, "nothing holds it")?;
         setup.preloads = self.preload_sections(&v["preloads"], model.mesh())?;
         if !setup.preloads.is_empty() {
@@ -492,7 +513,9 @@ impl SolidCase {
                 errs.push(diag(&self.text, &given, m));
             }
             let offset = f64_at(c, "gap") - f64_at(c, "interference");
-            let pair = ContactPair::new(&sets[0], Target::Surface(sets[1].clone()), penalty).offset(offset);
+            let pair = ContactPair::new(&sets[0], Target::Surface(sets[1].clone()), penalty)
+                .offset(offset)
+                .friction(f64_at(c, "friction"));
             pairs.push((name, pair));
         }
         let tolerance = match self.given("contact_solver.tolerance") {
@@ -501,10 +524,20 @@ impl SolidCase {
             false => 1e-6 * smallest,
         };
         let count = |k: &str, default: usize| solver[k].as_i64().map_or(default, |n| n as usize);
+        let rough = pairs.iter().any(|(_, p)| p.friction > 0.0);
+        let iterations = if rough && !self.given("contact_solver.max_iterations") {
+            200
+        } else {
+            count("max_iterations", 30)
+        };
         let mut options = ContactOptions::new(count("steps", 1), tolerance)
-            .newton(NewtonOptions::new(1).max_iterations(count("max_iterations", 30)))
+            .newton(NewtonOptions::new(1).max_iterations(iterations))
             .factor(DirectFactor::SupernodalNestedDissection)
             .quadratic_contactor(QuadraticContactor::Mortar);
+        if rough {
+            // ADR 1698: the limit of friction settles in the updates, and the points that slide change with it
+            options = options.max_augmentations(400).max_cycles(200);
+        }
         if self.given("contact_solver.search_distance") {
             options = options.search_distance(f64_at(solver, "search_distance"));
         }
@@ -547,7 +580,7 @@ impl BodiesSetup {
         self.contacts.iter().map(|(name, _)| name.clone()).collect()
     }
 
-    fn pairs(&self) -> Vec<ContactPair> {
+    pub(super) fn pairs(&self) -> Vec<ContactPair> {
         self.contacts.iter().map(|(_, p)| p.clone()).collect()
     }
 
@@ -582,11 +615,13 @@ impl BodiesSetup {
             components: 1,
             values,
         };
-        vec![
+        let mut arrays = vec![
             one("contact_pressure", &s.pressure),
             one("contact_gap", &s.gap),
             one("contact_status", &s.status),
-        ]
+        ];
+        arrays.extend(s.friction.iter().flat_map(FrictionFields::arrays));
+        arrays
     }
 }
 
@@ -620,14 +655,29 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
         vec![at_table(&setup.text, key, bodies.told(&e))]
     };
     let pairs = bodies.pairs();
-    let solved = progress::told(&bodies.names(), None, &setup.model, || {
-        contact::solve(&setup.model, &[], &[], &pairs, &bodies.options)
-    })
-    .map_err(failed)?;
-    let fields = contact_fields(&setup.model, bodies, &pairs, &solved).map_err(failed)?;
+    let names = bodies.names();
+    let (solved, last) = match &bodies.stages {
+        None => {
+            let run = || contact::solve(&setup.model, &[], &[], &pairs, &bodies.options);
+            let solved = progress::told(&names, None, &setup.model, run);
+            (solved.map_err(failed)?, None)
+        }
+        Some(s) => {
+            let models = s.models(&setup.model);
+            let run = || stages::solve(&models, &pairs, &bodies.options, None);
+            let solved = progress::told(&names, None, &setup.model, run).map_err(failed)?;
+            (solved, models.into_iter().last())
+        }
+    };
+    let model = last.as_ref().unwrap_or(&setup.model);
+    let fields = contact_fields(model, bodies, &pairs, &solved, None).map_err(failed)?;
     let report = contact_report(&solved.result, bodies);
     if let Some(b) = &mut setup.bodies {
         b.solved = Some(fields);
+    }
+    // what is told of the loads is that of the end of the last stage
+    if let Some(m) = last {
+        setup.model = m;
     }
     Ok(Some((solved.result, report)))
 }
@@ -666,17 +716,33 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let r = preload::solve(&setup.model, &preloads, run, |(r, _)| r).map_err(failed)?;
         (r.model, r.sections, r.service.0, r.service.1, None)
     } else {
+        let mut last = None;
+        let mut tightened = None;
         let names = bodies.names();
-        let mut stages = ["tightening", "under load"].into_iter();
+        let mut parts = ["tightening", "under load"].into_iter();
         let run = |m: &SolidModel, f: &[NodalForceAt]| {
-            progress::told(&names, stages.next(), m, || {
-                contact::solve(m, &[], f, &pairs, &bodies.options)
+            progress::told(&names, parts.next(), m, || match (&bodies.stages, tightened.take()) {
+                (None, _) => contact::solve(m, &[], f, &pairs, &bodies.options),
+                // ADR 1698: the tightening is a stage of its own, and the loads go on from its end
+                (Some(_), None) => {
+                    let r = stages::tighten(m, f, &pairs, &bodies.options)?;
+                    tightened = Some(stages::released(&r));
+                    Ok(r)
+                }
+                (Some(s), Some(end)) => {
+                    let models = s.models(m);
+                    let r = stages::solve(&models, &pairs, &bodies.options, Some(&end));
+                    last = models.into_iter().last();
+                    r
+                }
             })
         };
         let r = preload::solve(&setup.model, &preloads, run, |c| &c.result).map_err(failed)?;
-        let fields = contact_fields(&r.model, bodies, &pairs, &r.service).map_err(failed)?;
+        let model = last.unwrap_or(r.model);
+        let earlier = bodies.stages.as_ref().map(|_| &r.tightened);
+        let fields = contact_fields(&model, bodies, &pairs, &r.service, earlier).map_err(failed)?;
         let report = contact_report(&r.service.result, bodies);
-        (r.model, r.sections, r.service.result, report, Some(fields))
+        (model, r.sections, r.service.result, report, Some(fields))
     };
     setup.model = model;
     if let Some(b) = &mut setup.bodies {
@@ -688,12 +754,13 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
     Ok((result, report))
 }
 
-/// The nodal arrays and the entries of the report of the contact solve `solved`.
+/// The nodal arrays and the entries of the report of the contact solve `solved`, whose path began with `earlier`.
 fn contact_fields(
     model: &SolidModel,
     bodies: &BodiesSetup,
     pairs: &[ContactPair],
     solved: &contact::ContactResult,
+    earlier: Option<&contact::ContactResult>,
 ) -> rcfd_fem::Result<ContactFields> {
     let set = ContactSet::new(model, pairs, &bodies.options)?;
     let pressures = set.nodal_pressures(&solved.nodes)?;
@@ -730,14 +797,22 @@ fn contact_fields(
         });
         contacts.insert(name.clone(), said);
     }
+    let friction = match &bodies.stages {
+        None => None,
+        Some(s) => s.fields(&set, bodies, solved, earlier, &mut contacts)?,
+    };
     let steps = solved.steps.iter().map(|s| {
-        json!({
+        let mut said = json!({
             "load_factor": s.load_factor,
             "solves": s.solves.len(),
             "iterations": s.solves.iter().map(|x| x.residuals.len() - 1).sum::<usize>(),
             "penetration": s.solves.last().map(|x| x.penetration),
             "force": s.nodes.iter().map(|x| x.force).sum::<f64>(),
-        })
+        });
+        if bodies.stages.is_some() {
+            said["stage"] = json!(s.stage);
+        }
+        said
     });
     Ok(ContactFields {
         pressure,
@@ -745,6 +820,7 @@ fn contact_fields(
         status,
         steps: steps.collect(),
         contacts: Value::Object(contacts),
+        friction,
     })
 }
 

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_friction_f1615 r1_n1_a_bar_on_a_floor_keeps_half_of_its_stretch
+diff --git a/crates/rcfd-fem/src/contact/friction.rs b/crates/rcfd-fem/src/contact/friction.rs
+index 47474e913..09697faaf 100644
+--- a/crates/rcfd-fem/src/contact/friction.rs
++++ b/crates/rcfd-fem/src/contact/friction.rs
+@@ -403,7 +403,7 @@ impl ContactSet {
+                 };
+                 let anchor = anchor.map(|a| a.held_in(self.still(p, p.nodes[i], u, grid.as_ref(), &track.prescribed)));
+                 let l = &mut track.tangential[k][i];
+-                *l = anchor.as_ref().map_or([0.0; 3], |a| a.along(*l));
++                *l = [0.0; 3];
+                 track.anchors[k][i] = anchor;
+             }
+         }
