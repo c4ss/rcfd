@@ -97,3 +97,38 @@ For the lead: roadmap entries
 
 - F-1632: the proposal is written with the results.
 - Proposed follow-ups, no numbers taken: (1) the alternating case without damping with a real factor, the same numbers with half the memory; (2) `[fatigue]` reads `[solver]`, or refuses it, and the named states share one factor.
+
+## Amendment 1 (2026-12-28, before any code and before any run of a check)
+
+**The lead's decision on the open question:** (a). The runner books the estimate, at most its whole budget, and never refuses a run for it. What this changes: two large solid runs that start side by side today run one after the other from now on. A run whose record declares `mem_mb` is booked with that, as today. No existing test pins the booking of a solid run.
+
+**The base has moved.** F-1628 (ADR 1709) and F-1633 (ADR 1714) go in before this item, so its branch now stands on theirs, and D1 follows them:
+
+- `[fatigue]` with `mean_loads` and `alternating_loads` makes two real factorisations, one after the other. The second is complex when a material is viscoelastic, and also above the first natural frequency, which is not known before. The reply says so.
+- `[fatigue.states]` makes one for all states with `direct` and none with `cg`. A state whose loads change the matrix is not looked for; loads do not do that in a case file.
+- Of D9 only the section on memory and time is left; what `alternating_loads` and `[solver]` do is described by ADR 1714.
+
+**Details of the design settled while reading for the code:**
+
+- D1: a case file can reach two kinds of factor, the envelope (real and complex) and, in the nonlinear studies, the supernodal one. The other sparse factor is not reachable, so check A leaves it out.
+- D2: linear constraints, rigid sets, supports and the harmonic index 0 of a sector go through the transformation of the solver itself, with a matrix of ones on the pattern of the mesh. The count is then exact there too. "Approximate" stays for a sector at the other indices (two coupled copies: four times the entries), and for superelements (the parts are not in the pattern of the host).
+- D2: an eigenvalue solve holds two factors at once, that of the shifted matrix and that of the Sturm count. A linear transient run holds that of the effective matrix and, at the start, that of the mass matrix.
+- D3: the trial of the row loop stops after 0.3 s or after the work of the case itself, whichever comes first, and uses at most 256 MB. The supernodal rate comes from the factor of one dense block. When the memory is below 1 GB and the work below 2e9 multiply-adds, no trial is made outside `rcfd project estimate`.
+- D4: the question to the system lives in `rcfd_runner::sys`.
+- D8: the estimate replaces "time not known" for small solid cases too, so in a project with a budget a small static case can start without a question.
+
+Checks changed or added; the others stay.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A entries and bytes of the plan against the factor really made: real envelope, complex envelope, supernodal with its largest front; the envelope also with a rigid set on springs | equal | D2 | equal | exact | code verification |
+| I the runner: an estimate above the whole budget beside a small run; two of them; one with `mem_mb` declared | starts, but only alone; one after the other; booked as declared; the event holds the full number and the booked one | the decision above | met | exact | code verification |
+| L1 the sizes of the table above, put into the arithmetic of the estimate (148 107 equations, 436 997 892 entries) | 3.5 GB real and 7.0 GB complex, within 2 % | the table, rounded to two digits | 0.3 % | 6 | code verification |
+| L2 a generated part of that size, a bar of Tet10 with 93 x 23 x 23 nodes: the entries against a count written in the test on the graph of the nodes, three equations a node | within 10 % | two reverse Cuthill-McKee orders of the same graph; no source for the difference, the limit is a choice | 2 % | 5 | code verification |
+| M a budget of one minute: a small static case starts without a question; a nonlinear case still asks | met | D8 | met | exact | code verification |
+
+The part that the table was computed from is not in the repository; L2 takes a generated one in its place.
+
+Mutation, as registered (the complex factor counted with 8 bytes): **A** must fail, not B; B lists the factorisations and does not look at bytes.
+
+The decision rule becomes A to M.
