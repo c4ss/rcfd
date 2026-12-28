@@ -65,19 +65,12 @@ mod tests {
     use super::*;
     use rcfd_fem::builders::hex_box;
 
-    /// ADR 1700 I: a face drawn out to a line has no area.
+    /// ADR 1700 I and amendment 3: a mesh refuses a flat element, so a face without area is one whose area underflows to 0.
     #[test]
     fn i_a_set_without_area_is_refused() {
-        let bar = hex_box([0.0; 3], [1.0; 3], [1, 1, 1]).unwrap();
-        let line = |p: &Vec3| if p[0] > 0.5 { [p[0], 0.0, p[2]] } else { *p };
-        let mut mesh = SolidMesh::new(bar.nodes().iter().map(line).collect()).unwrap();
-        let block = &bar.blocks()[0];
-        mesh.add_block(block.kind(), block.connectivity().to_vec()).unwrap();
-        for s in ["xmin", "xmax"] {
-            mesh.add_surface_set(s, bar.surface_set(s).unwrap().to_vec()).unwrap();
-        }
-        let e = traction(&mesh, "xmax", [1.0, 0.0, 0.0]).unwrap_err();
-        assert!(e.contains("'xmax' have the area 0e0 m^2"), "{e}");
-        assert!(traction(&mesh, "xmin", [1.0, 0.0, 0.0]).is_ok());
+        let mesh = hex_box([0.0; 3], [1.0, 1e-100, 1e-100], [1, 1, 1]).unwrap();
+        let e = traction(&mesh, "xmin", [1.0, 0.0, 0.0]).unwrap_err();
+        assert!(e.contains("'xmin' have the area 0e0 m^2"), "{e}");
+        assert!(traction(&mesh, "ymin", [1.0, 0.0, 0.0]).is_ok());
     }
 }

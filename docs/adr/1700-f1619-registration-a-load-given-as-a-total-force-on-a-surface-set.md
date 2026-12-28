@@ -65,3 +65,7 @@ D9 also counted too few tests. Fourteen digest constants in ten test files hold 
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | L the schema less the kind, with the old texts of `set` and `force`; an unknown kind | the digest of the schema before, 0xa68f9a42a7a87791; the message names `surface_force` | this amendment | equal | exact | unchanged default output |
+
+## Amendment 3 (2026-12-27, after the first run of the unit tests in pull request 1543)
+
+The unit test of check I for an area of zero failed there on Linux: it drew a face out to a line, and `SolidMesh::add_block` refuses such an element (`det J` is 0 at its nodes) before the load is looked at. The fault is in the test; the code is unchanged. A set whose faces are flat in the geometry does not get past the mesh. What can still reach the refusal of D3 is a face so small that its area underflows to 0 in double precision. The test now uses that: a brick of 1 by 1e-100 by 1e-100 has `det J` = 1.25e-201 and passes the mesh, and the area of its end face comes out as 0, because the squares under the root of the face normal's length underflow. Its long side, of area 1e-100, is taken. The limit of check I stays: an error for the area of zero.
