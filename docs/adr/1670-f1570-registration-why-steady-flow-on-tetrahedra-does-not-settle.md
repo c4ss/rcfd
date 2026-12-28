@@ -427,3 +427,33 @@ There the steady iteration is not the cause: the equations as discretised on tha
 **Open.** Whether the motion at 0.75 mm goes on in time was not tried. That it appears on finer cells because the scheme damps less there is a guess. To tell motion from scheme: a run in time at 0.75 mm, compared with the one at 1.0 mm in period and strength, and one with half the time step.
 
 **Status stays partial**, for A2 as before.
+
+## Addendum 7 (2026-12-28): the ducts in time, and the first checks of pull request 1537
+
+**Shape 2 in time. Not evidence of this record**, as in addendum 6. The readings were written before each run.
+
+| | 1.0 mm, step 5e-5 s | 1.0 mm, step 2.5e-5 s | 0.75 mm, step 3.75e-5 s |
+|---|---|---|---|
+| Window | 4.4 to 14 ms | 15 to 19 ms | 4.1 to 14.1 ms |
+| Velocity, rms of its fluctuation | 1.46 m/s | 1.48 m/s | 1.79 m/s |
+| Swing of the inlet pressure | 0.59 % | 0.39 % | 1.6 % |
+| Main period of the inlet pressure | 0.80 ms | 0.72 ms | irregular, 1.6 to 2.2 ms and slower; 0.70 ms weaker |
+
+- **The motion goes on in time on both meshes**, so the steady iteration does not make it.
+- **Its period is not settled.** Halving the step shortens it by 10 %, on the edge of the limit set (10 %), read as open. On the finer mesh another, irregular motion leads; the limit (15 %) is missed, so by the reading set the motion hangs on the mesh. Its strength stays within the limit (a factor 1.5). Whether the real flow moves is still open.
+
+**Means over iterations against means in time.** The limits set were 0.5 % for the flow coefficient, taken from the inlet pressure at fixed flow, and 4 % for the rotation in the cylinder:
+
+| Steady run | Against | Flow coefficient | Rotation |
+|---|---|---|---|
+| 1.0 mm, iterations 435 to 600 | step 5e-5 s | -0.09 % | -0.10 % |
+| 1.0 mm, iterations 435 to 600 | step 2.5e-5 s | -0.07 % | +0.85 % |
+| 0.75 mm, iterations 300 to 700 | step 3.75e-5 s | -0.05 % | +0.52 % |
+
+So for this shape a mean over the iterations gives both numbers as well as a run in time does. One state alone was up to 2.4 % off in the rotation. One shape, two meshes: no general proof.
+
+**The mesh matters more.** From 1.0 to 0.75 mm the flow coefficient of shape 2 falls by 2.5 %, in time and in the steady means alike. It fell by about as much from 1.5 to 1.0 mm, so it has not converged.
+
+**Pull request 1537, checks seen so far**, at df543f191. `baseline_hashes`, K2, K3, K6 and the refusals of K8 pass. **`k8_the_warning_names_the_key` failed**: its control on bricks used a setting `n` that the cavity mesh does not have, so that case did not load. The assertions before that line had passed, on the severity, the fix, the text and two of the three cases without a warning. The fault is in the new test, not in the key; the case is corrected on the follow-up branch and has not run there yet. The other rows and the planted fault are still open.
+
+**Status stays partial.**
