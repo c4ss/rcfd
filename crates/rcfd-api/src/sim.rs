@@ -1576,6 +1576,8 @@ pub struct Simulation {
     lagging: Option<crate::held_back::Lagging>,
     /// What the steps left because `fluid.inner_tolerance` ended their inner iterations (F-1644, ADR 1725 D2).
     loose: crate::loose_tolerance::LooseTolerance,
+    /// How the pressure solves of a run in time ended (F-1646, ADR 1727 D2).
+    pressure_floor: crate::pressure_floor::PressureFloor,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
@@ -2984,6 +2986,7 @@ impl Simulation {
             range_stop: false,
             lagging: None,
             loose: Default::default(),
+            pressure_floor: Default::default(),
             mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
@@ -5609,6 +5612,7 @@ impl Simulation {
                 }
             }
         };
+        self.note_pressure_ends(summary.index);
         let x = if self.is_steady() {
             summary.index as f64
         } else {
@@ -5784,12 +5788,36 @@ impl Simulation {
     }
 
     /// What makes the values of this run in time not right in time: steps that `fluid.convective_diagonal = "kept"` held back
-    /// (F-1623, ADR 1704 D7) or that `fluid.inner_tolerance` ended too early (F-1644, ADR 1725 D4).
-    pub fn time_notice(&self) -> Option<crate::held_back::TimeNotice> {
-        self.lagging
-            .as_ref()
-            .map(|l| l.notice())
-            .or_else(|| self.loose.notice())
+    /// (F-1623, ADR 1704 D7) or that `fluid.inner_tolerance` ended too early (F-1644, ADR 1725 D4), or pressure solves that
+    /// `solver.pressure_abs_tol` did (F-1646, ADR 1727 D4).
+    pub fn time_notices(&self) -> Vec<crate::held_back::TimeNotice> {
+        let held = self.lagging.as_ref().map(|l| l.notice());
+        let others = [held, self.loose.notice(), self.pressure_floor.notice()];
+        others.into_iter().flatten().collect()
+    }
+
+    /// ADR 1727 D2: judge how the pressure solves of time step `step` ended.
+    fn note_pressure_ends(&mut self, step: usize) {
+        let (ends, solver, geom, phi) = match &self.engine {
+            Engine::Transient(s) => (&s.pressure_ends, &s.settings.pressure_solver, &s.geom, &s.phi),
+            Engine::VarDensity(v) => {
+                let s = &v.solver;
+                (&s.pressure_ends, &s.settings.pressure_solver, &s.geom, &s.phi)
+            }
+            Engine::Vof(v) => {
+                let s = &v.solver;
+                (&s.pressure_ends, &s.settings.pressure_solver, &s.geom, &s.phi)
+            }
+            _ => return,
+        };
+        if ends.is_empty() {
+            return;
+        }
+        let flow = crate::pressure_floor::flow_norm(geom, phi);
+        if self.pressure_floor.add(step, solver.tol_abs, ends, flow) {
+            self.landing_warnings
+                .extend(self.pressure_floor.notice().map(|n| n.warning()));
+        }
     }
 
     /// The first turbulence quantity that left its range in this run (F-1340, ADR 1415).
@@ -6594,7 +6622,7 @@ impl Simulation {
         if let Some(r) = self.turbulence_runaway() {
             summary.push(("Turbulence ran away".to_string(), r.message()));
         }
-        if let Some(l) = self.time_notice() {
+        for l in self.time_notices() {
             summary.push(("Wrong in time".to_string(), l.message));
         }
         if let Some(f) = self.rotor_outlet() {
@@ -6647,7 +6675,7 @@ impl Simulation {
         if let Some(r) = self.turbulence_runaway() {
             v["turbulence_runaway"] = r.to_json();
         }
-        if let Some(l) = self.time_notice() {
+        for l in self.time_notices() {
             v[l.key] = l.fields;
         }
         if let Some(f) = self.done.then(|| self.rotor_outlet()).flatten() {

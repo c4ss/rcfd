@@ -1989,10 +1989,10 @@ impl Service {
         );
     }
 
-    /// F-1623, ADR 1704 D7 and F-1644, ADR 1725 D4: said once, as `runctl::drive` does.
+    /// F-1623, ADR 1704 D7 and F-1644, ADR 1725 D4, F-1646, ADR 1727 D4: said once, as `runctl::drive` does.
     fn say_lagging(&self, s: &Session, sim: &Mutex<Simulation>, step: usize) {
-        let first = lock(sim).time_notice().filter(|l| l.first_step == step);
-        if let Some(l) = first {
+        let all = lock(sim).time_notices();
+        for l in all.into_iter().filter(|l| l.first_step == step) {
             lock(&s.inner).log.push_back(format!("warning: {}", l.message));
             self.events.emit(&s.id, "warning", l.warning());
         }

@@ -432,6 +432,8 @@ pub struct VarDensitySolver {
     inlet_values: Vec<(String, InletValues)>,
     /// Gas came in below the speed of sound through a boundary face with a zero-gradient velocity ([`Self::diagonal_hint`]).
     inflow_seen: bool,
+    /// How the pressure solves of the present step ended, in their order (F-1646, ADR 1727 D1).
+    pub pressure_ends: Vec<crate::pressure::PressureEnd>,
     /// What `keep_diagonal` added to the diagonal in the last inner iteration of a time step: velocity, then temperature.
     held: [Vec<f64>; 2],
     /// Simulation time of the transient run (s).
@@ -553,6 +555,7 @@ impl VarDensitySolver {
             rec_inv: Vec::new(),
             inlet_values: Vec::new(),
             inflow_seen: false,
+            pressure_ends: Vec::new(),
             held: Default::default(),
             time: 0.0,
             levels: Vec::new(),
@@ -1337,6 +1340,7 @@ impl VarDensitySolver {
             _ => (1.0 / dt, -1.0 / dt, 0.0),
         });
         let max_of = |v: &[f64]| v.iter().cloned().fold(0.0, f64::max);
+        self.pressure_ends.clear();
         let mut inner = 0;
         let mut change = f64::INFINITY;
         let mut last = None;
@@ -1923,6 +1927,10 @@ impl VarDensitySolver {
         };
         let p_new: Vec<f64> = (0..n).map(|c| p_old[c] + dp[c]).collect();
         let p_iters = stats.iterations;
+        if coef.is_some() {
+            let end = crate::pressure::PressureEnd::new(&stats, &stats, &s.pressure_solver);
+            self.pressure_ends.push(end);
+        }
         // corrected mass flux
         let bv_new = boundary_values_pbc(&g, &pbc, &p_new);
         let own = mesh.owner();

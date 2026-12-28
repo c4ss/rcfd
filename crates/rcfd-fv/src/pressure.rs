@@ -28,7 +28,36 @@ use std::time::Instant;
 
 use rcfd_linalg::vecops::{each_entry, map_indexed};
 
+/// How a pressure solve ended (F-1646, ADR 1727 D1).
+#[derive(Debug, Clone, Copy)]
+pub struct PressureEnd {
+    /// L2 residual before its first pass.
+    pub initial: f64,
+    /// L2 residual after its last pass.
+    pub left: f64,
+    /// Whether the absolute tolerance ended it: `left` is at most that and above the relative one.
+    pub at_floor: bool,
+}
+
+impl PressureEnd {
+    /// The end of a solve whose first pass is `first` and whose last one is `last`.
+    pub fn new(first: &SolveStats, last: &SolveStats, ctl: &SolveControl) -> Self {
+        let (initial, left) = (first.initial_residual, last.final_residual);
+        PressureEnd {
+            initial,
+            left,
+            at_floor: left <= ctl.tol_abs && left > ctl.tol_rel * initial,
+        }
+    }
+}
+
+/// The end of this thread's last solve by a function of this module.
+pub(crate) fn last_end() -> Option<PressureEnd> {
+    LAST_END.get()
+}
+
 thread_local! {
+    static LAST_END: std::cell::Cell<Option<PressureEnd>> = const { std::cell::Cell::new(None) };
     // F-1131 (ADR 1098): the AMG hierarchy of this thread's last pressure solve, used again only for a matrix and settings
     // equal to its own bit for bit (the PISO correctors of one outer iteration). shortcut: the last hierarchy stays in
     // memory until the next AMG pressure solve on the thread or its end; hold it in the solver if that matters.
@@ -653,6 +682,7 @@ fn solve_pressure_inner(
     let gamma_eff = coupled_gamma(geom, bc, gamma_p);
     let (own, sf) = (geom.mesh.owner(), geom.mesh.face_area_vectors());
     let (mut res0, mut iters) = (0.0, 0);
+    let mut first: Option<SolveStats> = None;
     // assembled pressure equation for an optional explicit non-orthogonal correction gradient; `vals` (the cell and boundary
     // pressures) are given only with the gradient options (ADR 0204 K3)
     let assemble = |grad: Option<&[Vec3]>, vals: Option<(&[f64], &[f64])>| -> (FvMatrix, Vec<(usize, usize, f64)>) {
@@ -740,13 +770,13 @@ fn solve_pressure_inner(
             AMG_READY.set(Some(AmgReady::default()));
         }
         let before = iters;
-        if extras.is_empty() {
+        let stats = if extras.is_empty() {
             let dev = if ctl.linear.device == LinearDevice::Cpu {
                 None
             } else {
                 device_solve(&pm.a.to_csr(), &pm.b, p, &ctl.solver, &ctl.linear, pm.a.is_symmetric())
             };
-            iters += match dev {
+            match dev {
                 Some(s) => s,
                 // the operations of `FvMatrix::solve_amg_with`, the hierarchy from the cache (ADR 1098)
                 None if ctl.amg => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
@@ -754,7 +784,6 @@ fn solve_pressure_inner(
                 }),
                 None => pm.solve(p, &ctl.solver),
             }
-            .iterations;
         } else {
             let csr = coupled_csr(&pm.a, &extras);
             let dev = if ctl.linear.device == LinearDevice::Cpu {
@@ -762,14 +791,15 @@ fn solve_pressure_inner(
             } else {
                 device_solve(&csr, &pm.b, p, &ctl.solver, &ctl.linear, true)
             };
-            iters += match dev {
+            match dev {
                 Some(s) => s,
                 None => with_amg(&csr, ctl.linear.amg_settings(), |amg| {
                     cg(&*csr, &pm.b, p, amg, &ctl.solver)
                 }),
             }
-            .iterations;
-        }
+        };
+        iters += stats.iterations;
+        LAST_END.set(Some(PressureEnd::new(first.get_or_insert(stats), &stats, &ctl.solver)));
         if let Some(c) = cost.as_deref_mut() {
             let begun = clock;
             let all = lap(&mut clock);

@@ -120,7 +120,8 @@ within one launch) and `wall_s`. Events:
   quantities ran away (below) has `kind = "turbulence_range"` and the fields of the `finish` event's `turbulence_runaway`.
   A run in time whose steps `fluid.convective_diagonal = "kept"` holds back (below) has `kind = "held_back"` and the fields of the
   `finish` event's `held_back`, as they are at its first such step. A gas run in time whose `fluid.inner_tolerance` is too loose for its
-  steps (below) has `kind = "loose_tolerance"` and the fields of the `finish` event's `loose_tolerance`. A steady run whose pressure
+  steps (below) has `kind = "loose_tolerance"` and the fields of the `finish` event's `loose_tolerance`. One whose pressure solves
+  end too early (below) has `kind = "pressure_floor"` in the same way. A steady run whose pressure
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`.
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
@@ -186,6 +187,21 @@ more than 1 percent of the way the temperature or the velocity went. A flow that
   `read_metrics` have it too.
 
 State, exit code and results stay those of the run. The check of a case has the rule `SV322` for a tolerance that is too loose whatever the gas does.
+
+### A run in time whose pressure solves end too early (ADR 1727)
+
+A linear pressure solve ends when its residual has fallen by `solver.pressure_rel_tol`, or is below `solver.pressure_abs_tol`. The residual is the flow that does not
+balance (m3/s, kg/s for a gas, over all cells), so the second is an absolute number that has to fit the size of the flow. If it is too large, every step leaves part of the
+imbalance it had to remove. rcfd adds that up and says so when it is more than 2 percent, counting nothing below 2e-4 of the flow through the cells.
+**The built-in 1e-14 can be too large as well**: water at 1 mm/s in a box of 0.1 mm was 1.6 percent off, in one of 1 mm 0.03 percent.
+
+* During the run: one `warning` event, `kind = "pressure_floor"`, at the step where it is found.
+* At the end: `reason` of the `finish` event ends with the sentence, and the event has `pressure_floor`: `solves` and `at_floor` (how many pressure solves there were and how many
+  this ended), `residual_left` (the part of their first residual that was left, on average), `share`, `first_step`, `tolerance`, `enough` (the value to set) and `message`. The report page, the
+  last line of `rcfd run`, the status of a session, `run_status` and `read_metrics` have it too.
+
+State, exit code and results stay those of the run. How far the values are off depends on the flow: 0.06 to 4 percent in the runs measured. With two phases it can be 2.5 percent before anything is said;
+leave the key out there. A steady run does not say it: too large a floor keeps it from converging, so it ends as `not_converged`. Overset meshes are not looked at.
 
 ### A run whose turbulence quantities ran away (ADR 1415)
 

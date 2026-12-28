@@ -65,6 +65,7 @@ pub mod phase_change;
 pub mod point_rules;
 pub mod porous_inlet;
 pub mod postproc;
+pub mod pressure_floor;
 pub mod pressure_mode;
 pub mod properties;
 pub mod radiation;

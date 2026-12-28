@@ -292,6 +292,7 @@ impl Workspace {
             ("rotor_outlet", "rotor_outlet"),
             ("held_back", "held_back"),
             ("loose_tolerance", "loose_tolerance"),
+            ("pressure_floor", "pressure_floor"),
         ] {
             if let Some(m) = finish[of]["message"].as_str() {
                 add(kind, m);
@@ -305,6 +306,7 @@ impl Workspace {
                 "pressure_mode",
                 "held_back",
                 "loose_tolerance",
+                "pressure_floor",
             ],
         ) {
             add(&kind, &m);

@@ -1881,7 +1881,7 @@ Keys:
 * `solver.alpha_u` is the implicit momentum relaxation (0.95 to 0.98 work on the cavity, where SIMPLEC is limited to about
   0.95). There is no pressure relaxation.
 * `solver.pressure_rel_tol` and `solver.pressure_max_iter` control the Krylov solve (defaults 1e-3, 400).
-* `solver.pressure_abs_tol` controls the absolute residual floor.
+* `solver.pressure_abs_tol` controls the absolute residual floor. It has to fit the size of the flow; a run in time says when it does not ([run-control.md](run-control.md), ADR 1727).
 
 **A mesh one cell deep** (F-1482, [ADR 1608](adr/1608-f1482-registration-the-coupled-solver-on-a-mesh-one-cell-deep.md)). The linear
 solve stops when one norm over the momentum and the continuity equations has fallen by `pressure_rel_tol`. On one row of cells with a

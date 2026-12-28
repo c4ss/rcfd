@@ -30,7 +30,7 @@ of the present step of `piso`, `pimple`, the fractional step, variable density i
 **D2, the run.** Per step: what the last solve left, if the floor ended it, against the largest first residual of the step's solves. Both are summed over the steps, as in ADR 1725 D2, and the
 run is reported when the first sum is above **2 percent** of the second. A first residual below 1 percent of the flow through the cells (same norm) counts as that much, so nothing below 2e-4 of the flow
 is reported. With the 1 percent and 1e-4 of ADR 1725, runs were reported whose values were off by 7e-6 to 5e-4 (1e-6 in the table, and the box run to its steady state). A step in which no face
-has 1e-9 m/s is not judged: a flow that has died away has only round-off and the floor left, and a restart of one was reported before this.
+has 1e-9 m/s is not judged: a flow that has died away has only round-off and the floor left, and the restart of one would be reported.
 
 **D3, the number that would do.** Half of the least that D2 reports at the mean flow of the run, down to a power of ten and at least ten times below the present one. Then no solve leaves enough to be reported.
 
@@ -66,3 +66,9 @@ Committed mutation: a solve that the floor ended counts as finished; P1 must fai
 
 Done if every row holds. Not covered: **VOF at a floor between**: the tilted pool was 2.5 percent off at 1e-4 (0.5 at 1e-3, 0.1 at 1e-5) and nothing was said, because the light gas moves a lot for a small
 imbalance; VOF with cavitation; overset meshes, whose pressure solves are others; the solves of a pressure-lag estimate; a solve that ends at `solver.pressure_max_iter`.
+
+## Addendum 1: the code (2026-12-28)
+
+Built as registered; no existing test, golden, patch or count of another item was edited. The program on the cases of P1 to P3 and P5 to P7: P1 1.5, 3.9 and 4.1 percent off with 40 of 40 (fractional step: 20 of
+20) solves ended by the floor, quiet and at most 3e-5 off with the 1e-7 it names; P6 1.6 percent, quiet at the 1e-18 it names; P7 9.5 and 1.1 percent. The restart of a flow that has died away is quiet.
+The hosted run follows.
