@@ -66,3 +66,33 @@ Tests: `crates/rcfd-fv/tests/varden_limiter_f1649.rs`, a unit test in `varden.rs
 - `linear_upwind` for the density alone, beside another scheme for momentum, stays without limiter; it ran on the three meshes of the diagnosis.
 - Limiters other than Barth-Jespersen, and a check of the level on meshes of other kinds than drums.
 - No comparison with a measurement.
+
+## Addendum 1, 2026-12-28: the sweep of D4
+
+Made with a release build of the program on Windows after the code of D1 stood. 66 meshes, two modes, four schemes, 528 runs. The program refused nine meshes itself (a cell turned over, or a face above 85 degrees); 57 meshes were run. "Ends early" counts a run that says "diverged".
+
+| Scheme | A, 58 runs | B, 56 runs |
+|---|---|---|
+| `linear_upwind`, no limiter | 10 end early | 6 end early |
+| `linear_upwind`, limiter | 0 | 0 |
+| `upwind` | 0 | 0 |
+| `tvd_minmod` | 0 | 0 |
+
+**The level.** The runs of A that end early have their steepest face at 72.50, 74.40, 75.45, 77.29, 78.35 (twice), 80.17 (twice) and 81.93 (twice) degrees. By the rule of D4 the level is **72 degrees**.
+
+- **L7 met:** all six early ends of B are at or above it (81.25 to 84.92 degrees; 1.0 against 0.9).
+- **L1s met:** no limited run ends early.
+- **False alarms:** 46 runs of the default scheme lie at or above the level, 20 of A and 26 of B; 16 end early and 30 go through. Below it all 68 go through. The angle alone does not decide: in B nothing ends early between 72 and 81 degrees. The warning therefore gives these numbers and calls itself a risk.
+
+**Inner iterations**, mean over a run, then over the runs that went through (cap 200):
+
+| Scheme | below 72 degrees | 72 degrees or more | worst run |
+|---|---|---|---|
+| `linear_upwind`, no limiter | 20.4 (68 runs) | 47.2 (30 runs) | 161 |
+| `linear_upwind`, limiter | 21.9 | 32.4 (46 runs) | 136 |
+| `tvd_minmod` | 13.8 | 24.0 | 141 |
+| `upwind` | 11.1 | 15.5 | 79 |
+
+Single steps reach the cap with every scheme, `upwind` too. The limiter costs no more iterations than the unlimited scheme, and about twice those of `upwind`.
+
+**Choice made after the sweep, before the tests ran.** The six drums of L1 have moves of 1.4 and 1.5 mm and are picked by the mesh alone (77.5 to 84.5 degrees, no cell turned over), since most meshes at 1.6 mm have cells turned over.
