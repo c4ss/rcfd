@@ -4,8 +4,11 @@
 //! actor, the reason and each changed key's old and new value). A change applies at the next runner start.
 
 use crate::journal::reason_arg;
+use crate::unread::{put_request, Overwrite};
 use crate::{err, RpcError, Workspace, CONFLICT, INTERNAL, LOCK_BUSY, PARAMS, VALIDATION};
-use rcfd_runner::config::{Base, ConfigError, SetOptions};
+use rcfd_project::atomic;
+use rcfd_project::records::hash_matches;
+use rcfd_runner::config::{Base, ConfigError, SetOptions, CONFIG_FILE};
 use rcfd_runner::runner::Config;
 use serde_json::{json, Value};
 
@@ -34,7 +37,14 @@ pub fn config_error(e: ConfigError) -> RpcError {
 
 impl Workspace {
     pub(crate) fn runner_config(&self) -> Result<Value, RpcError> {
-        Config::state(self.project.root()).map_err(config_error)
+        let state = Config::state(self.project.root()).map_err(config_error)?;
+        // F-1458 (ADR 1596 E3): the client has the file's values, if they are still those of this hash
+        if let Ok(b) = atomic::read(&self.project.root().join(CONFIG_FILE)) {
+            if state["hash"].as_str().is_some_and(|h| hash_matches(h, &b)) {
+                self.read_page(CONFIG_FILE, &b, 0, b.len());
+            }
+        }
+        Ok(state)
     }
 
     pub(crate) fn set_runner_config(&self, args: &Value) -> Result<Value, RpcError> {
@@ -67,11 +77,28 @@ impl Workspace {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(err(PARAMS, "replace: true or false")),
         };
+        // F-1458 (ADR 1596 E4); a stale hash is refused below as before
+        let path = self.project.root().join(CONFIG_FILE);
+        let over = match (&base, atomic::read(&path)) {
+            (Base::Hash(h), Ok(old)) if hash_matches(h, &old) => {
+                self.set_keys(SET_RUNNER_CONFIG, CONFIG_FILE, &old, set, reason.clone())?
+            }
+            _ => Overwrite::default(),
+        };
+        let mut extra = self.origin(SET_RUNNER_CONFIG, reason).fields();
+        put_request(&mut extra, over.request.as_ref());
         let opts = SetOptions {
             replace,
             who: SET_RUNNER_CONFIG.into(),
-            extra: self.origin(SET_RUNNER_CONFIG, reason).fields(),
+            extra,
         };
-        Config::set(self.project.root(), set, base, opts).map_err(config_error)
+        let state = Config::set(self.project.root(), set, base, opts)
+            .map_err(|e| self.told_by(CONFIG_FILE, config_error(e)))?;
+        if let Ok(b) = atomic::read(&path) {
+            if state["hash"].as_str().is_some_and(|h| hash_matches(h, &b)) {
+                self.wrote(CONFIG_FILE, &b, over);
+            }
+        }
+        Ok(state)
     }
 }

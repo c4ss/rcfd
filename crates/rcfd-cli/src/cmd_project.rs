@@ -16,7 +16,7 @@
 //! that a client's call makes. `release`, `refuse` and a new budget need a terminal; no tool does the same.
 //!
 //! `rcfd project migrate-case <dir> <case> [--name <name>] [--reason <text>]` (ADR 1555 D1, F-1102): the CLI twin of
-//! `migrate_case`.
+//! `migrate_case`. `rcfd project build-mesh <dir> <name> ...` (ADR 1623 D9, F-1497): the CLI twin of `build_mesh`.
 //!
 //! `rcfd project mesh-making <dir> <mesh> ...` (ADR 1681 amendment 1, F-1596): how a script outside rcfd tells the windows
 //! what it is doing with a mesh. It is no tool.
@@ -38,8 +38,9 @@ pub(crate) fn cmd_project(args: &[String]) -> u8 {
         Some("run-state") => cmd_run_state(&args[1..]),
         Some("migrate-case") => cmd_migrate(&args[1..]),
         Some("mesh-making") => cmd_mesh_making(&args[1..]),
+        Some("build-mesh") => cmd_build_mesh(&args[1..]),
         Some(other) => usage_error(&format!(
-            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample|migrate-case|mesh-making|run-state; see rcfd --help)"
+            "unknown project command '{other}' (project init|hash|trash|trash-list|restore|empty-trash|window-open|window-change|window-close|window-list|window-pin|window-probe|sample|migrate-case|build-mesh|mesh-making|run-state; see rcfd --help)"
         )),
         None => usage_error("project needs a command: project init <dir> [--name <name>], project hash <path>"),
     }
@@ -717,6 +718,72 @@ fn cmd_migrate(args: &[String]) -> u8 {
         }
     };
     match ws.migrate_case(&Value::Object(a)) {
+        Ok(v) => {
+            println!("{v}");
+            OK
+        }
+        Err(e) if e.code == -32602 => usage_error(&format!("{dir}: {}", e.message)),
+        Err(e) => {
+            eprintln!("{}", json!({"code": e.code, "message": e.message, "data": e.data}));
+            FAIL
+        }
+    }
+}
+
+/// The usage of `project build-mesh`.
+const BUILD_USAGE: &str =
+    "project build-mesh <dir> <name> (--family <family> [--param <key=value>]... | --verify) [--reason <text>]";
+
+/// `project build-mesh`: the project tool `build_mesh` with its arguments; the answer as one JSON line, a refusal as one JSON
+/// line on stderr with exit status 1. A value is read as JSON and, where it is none, as text.
+fn cmd_build_mesh(args: &[String]) -> u8 {
+    use serde_json::{json, Map, Value};
+    let mut pos: Vec<&str> = Vec::new();
+    let (mut a, mut params) = (Map::new(), Map::new());
+    let mut it = args.iter();
+    while let Some(x) = it.next() {
+        let Some(key) = x.strip_prefix("--") else {
+            pos.push(x);
+            continue;
+        };
+        if key == "verify" {
+            a.insert("verify".into(), json!(true));
+            continue;
+        }
+        if !matches!(key, "family" | "param" | "reason") {
+            return usage_error(&format!("unknown option '{x}' ({BUILD_USAGE})"));
+        }
+        let Some(v) = it.next() else {
+            return usage_error(&format!("{x} needs a value"));
+        };
+        let twice = if key == "param" {
+            let Some((k, v)) = v.split_once('=') else {
+                return usage_error(&format!("--param takes key=value, not '{v}'"));
+            };
+            let value = serde_json::from_str(v).unwrap_or_else(|_| json!(v));
+            params.insert(k.to_string(), value).is_some()
+        } else {
+            a.insert(key.into(), json!(v)).is_some()
+        };
+        if twice {
+            return usage_error(&format!("{x} given twice"));
+        }
+    }
+    let [dir, name] = pos[..] else {
+        return usage_error(&format!("project build-mesh takes a folder and a name ({BUILD_USAGE})"));
+    };
+    a.insert("name".into(), json!(name));
+    if !params.is_empty() {
+        a.insert("params".into(), Value::Object(params));
+    }
+    let ws = match rcfd_workspace::Workspace::open(Path::new(dir)) {
+        Ok(w) => w.with_actor(rcfd_workspace::journal::Actor::this_process(CLI)),
+        Err(e) => {
+            eprintln!("error: {e}");
+            return FAIL;
+        }
+    };
+    match ws.build_mesh(&Value::Object(a)) {
         Ok(v) => {
             println!("{v}");
             OK

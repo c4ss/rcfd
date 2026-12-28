@@ -27,7 +27,9 @@
 //! nearest points (power 2); this is a smooth, parameter-free profile
 //! interpolant, not a high-order one. Queries outside the data range either
 //! return NaN ([`Extrapolation::Error`], the default; callers turn it into an
-//! error) or the nearest edge value ([`Extrapolation::Clamp`]).
+//! error) or the nearest edge value ([`Extrapolation::Clamp`]). With
+//! [`Extrapolation::Periodic`] the input `t` repeats (F-1588, ADR 1671); the
+//! other inputs then return NaN outside.
 //!
 //! Everything here is original code written from textbook definitions of
 //! linear interpolation and Shepard's inverse-distance weighting.
@@ -43,14 +45,18 @@ pub enum Extrapolation {
     Error,
     /// Use the value at the nearest edge.
     Clamp,
+    /// Repeat the table along its input `t`; NaN outside the range of any other input. The table must be a grid whose first
+    /// and last values along `t` are equal (F-1588, ADR 1671 D4).
+    Periodic,
 }
 
 impl Extrapolation {
-    /// Parse `"error"` or `"clamp"`.
+    /// Parse `"error"`, `"clamp"` or `"periodic"`.
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "error" => Some(Extrapolation::Error),
             "clamp" => Some(Extrapolation::Clamp),
+            "periodic" => Some(Extrapolation::Periodic),
             _ => None,
         }
     }
@@ -256,6 +262,9 @@ impl Table {
         }
         let nout = out_idx.len();
         let data = build_data(name, nin, nout, rows)?;
+        if spec.extrapolation == Extrapolation::Periodic {
+            check_periodic(&spec.inputs, &out_names, &data).map_err(w)?;
+        }
         Ok(Table {
             name: name.to_string(),
             inputs: spec
@@ -330,17 +339,50 @@ impl Table {
         if x.len() != self.inputs.len() || x.iter().any(|v| !v.is_finite()) {
             return f64::NAN;
         }
-        let inside = self.contains(x);
-        if !inside && self.extrapolation == Extrapolation::Error {
+        let rng = self.range();
+        let mut x = x.to_vec();
+        if self.extrapolation == Extrapolation::Periodic {
+            for ((v, c), &(lo, hi)) in x.iter_mut().zip(&self.inputs).zip(&rng) {
+                if c.name == "t" && !(lo..=hi).contains(v) {
+                    *v = lo + (*v - lo).rem_euclid(hi - lo);
+                }
+            }
+        }
+        if !self.contains(&x) && self.extrapolation != Extrapolation::Clamp {
             return f64::NAN;
         }
-        let rng = self.range();
         let q: Vec<f64> = x.iter().zip(&rng).map(|(&v, &(lo, hi))| v.clamp(lo, hi)).collect();
         match &self.data {
             Data::Grid { axes, vals } => grid_eval(axes, &vals[out], &q),
             Data::Scatter { pts, vals, .. } => scatter_eval(pts, &vals[out], &q),
         }
     }
+}
+
+/// Whether a table can repeat along `t`: a grid with an input `t` whose first and last values are equal.
+fn check_periodic(inputs: &[String], outputs: &[String], data: &Data) -> Result<(), String> {
+    let Some(k) = inputs.iter().position(|n| n == "t") else {
+        return Err("a periodic table needs an input column named t".into());
+    };
+    let Data::Grid { axes, vals } = data else {
+        return Err("a periodic table needs its points on a grid".into());
+    };
+    let stride: usize = axes[k + 1..].iter().map(Vec::len).product();
+    let last = (axes[k].len() - 1) * stride;
+    for (name, v) in outputs.iter().zip(vals) {
+        for i in (0..v.len()).filter(|i| i / stride % axes[k].len() == 0) {
+            if v[i] != v[i + last] {
+                return Err(format!(
+                    "a periodic table needs equal first and last values along t, column '{name}' has {} at t = {} and {} at t = {}",
+                    v[i],
+                    axes[k][0],
+                    v[i + last],
+                    axes[k][axes[k].len() - 1]
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn build_data(name: &str, nin: usize, nout: usize, rows: Vec<(Vec<f64>, Vec<f64>)>) -> Result<Data, TableError> {
@@ -588,5 +630,36 @@ mod tests {
         let t = Table::from_csv("p", "y,u\n0,0\n10,36\n", &s).unwrap();
         assert!((t.eval(0, &[0.005]) - 5.0).abs() < 1e-12); // 5 mm -> 18 km/h = 5 m/s
         assert_eq!(t.inputs[0].dim, Some(Dimension::LENGTH));
+    }
+
+    /// F-1588, ADR 1671 D4: a table repeats along `t` and nowhere else, and only without a jump.
+    #[test]
+    fn periodic_policy_repeats_along_t() {
+        let mut s = spec(&["t"]);
+        s.extrapolation = Extrapolation::Periodic;
+        let t = Table::from_csv("a", "t,y\n1,0\n2,4\n3,0\n", &s).unwrap();
+        for (x, y) in [
+            (1.5, 2.0),
+            (3.0, 0.0),
+            (3.5, 2.0),
+            (4.0, 4.0),
+            (0.5, 2.0),
+            (-1.0, 0.0),
+            (101.75, 3.0),
+        ] {
+            assert_eq!(t.eval(0, &[x]), y, "t = {x}");
+        }
+        let e = Table::from_csv("a", "t,y\n1,0\n2,4\n", &s).unwrap_err();
+        assert!(e.0.contains("equal first and last values along t"), "{e}");
+        let mut s = spec(&["x", "t"]);
+        s.extrapolation = Extrapolation::Periodic;
+        let t = Table::from_csv("a", "x,t,y\n0,0,1\n0,1,3\n0,2,1\n1,0,5\n1,1,7\n1,2,5\n", &s).unwrap();
+        assert_eq!(t.eval(0, &[0.0, 2.5]), 2.0);
+        assert_eq!(t.eval(0, &[1.0, 3.0]), 7.0);
+        assert!(t.eval(0, &[1.5, 1.0]).is_nan());
+        assert!(Table::from_csv("a", "x,t,y\n0,0,1\n0,1,3\n0,2,1\n1,0,5\n1,1,7\n1,2,6\n", &s).is_err());
+        let mut s = spec(&["x"]);
+        s.extrapolation = Extrapolation::Periodic;
+        assert!(Table::from_csv("a", "x,y\n0,1\n1,1\n", &s).is_err());
     }
 }

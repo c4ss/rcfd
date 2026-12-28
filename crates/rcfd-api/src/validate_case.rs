@@ -814,7 +814,7 @@ fn flow(input: &Input) -> Report {
     cancel::point();
     let mut ctx = None;
     let (mut slowed, mut steep, mut pushed, mut inlet) = (None, None, None, None);
-    let mut slips = Vec::new();
+    let (mut slips, mut open) = (Vec::new(), Vec::new());
     if let Some(m) = &mesh {
         match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
             Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
@@ -833,7 +833,7 @@ fn flow(input: &Input) -> Report {
         }
         cancel::point();
         if sem_empty {
-            // SV305 (ADR 1385 D2), SV306 (ADR 1393), SV313 (ADR 1539), SV314 (ADR 1582) and SV315 to SV317 (ADR 1597) need the built simulation
+            // SV305 (ADR 1385 D2), SV306 (ADR 1393), SV308 (ADR 1406), SV313 (ADR 1539), SV314 (ADR 1582) and SV315 to SV317 (ADR 1597) need the built simulation
             let facts = |s: crate::sim::Simulation| {
                 (
                     s.symmetry_sink(),
@@ -841,16 +841,18 @@ fn flow(input: &Input) -> Report {
                     s.wall_push(),
                     s.slow_inlet(),
                     s.setup_slips(),
+                    s.oblique_open_planes(),
                 )
             };
             let built = || crate::sim::Simulation::new(&case).map(facts);
             match catch_unwind(AssertUnwindSafe(built)) {
-                Ok(Ok((sink, faces, push, slow, found))) => {
+                Ok(Ok((sink, faces, push, slow, found, planes))) => {
                     slowed = sink.as_ref().and_then(rules::symmetry_sink_rule);
                     steep = faces.and_then(|s| s.rule());
                     pushed = push.and_then(|w| w.rule());
                     inlet = slow.and_then(|w| w.rule());
                     slips = found;
+                    open = planes;
                 }
                 Ok(Err(ds)) => {
                     for d in ds {
@@ -880,6 +882,7 @@ fn flow(input: &Input) -> Report {
         .chain(pushed)
         .chain(inlet)
         .chain(slips)
+        .chain(rules::oblique_plane_rule(&open))
     {
         let mut v = diag(
             &r.id,

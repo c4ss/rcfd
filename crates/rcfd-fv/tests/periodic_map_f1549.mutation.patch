@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test periodic_map_f1549 e3_points_alone
+diff --git a/crates/rcfd-fv/src/geometry.rs b/crates/rcfd-fv/src/geometry.rs
+index 2b951cd04..6fb126891 100644
+--- a/crates/rcfd-fv/src/geometry.rs
++++ b/crates/rcfd-fv/src/geometry.rs
+@@ -284,7 +284,7 @@ pub fn nearest_within(targets: &[Vec3], points: &[Vec3], tol: f64) -> Vec<Option
+     let nearest = |t: &Vec3| {
+         let c = cube(*t);
+         let mut best: Option<(f64, usize)> = None;
+-        let reach = -1..=1i64;
++        let reach = 0..=0i64;
+         for x in reach.clone() {
+             for y in reach.clone() {
+                 for z in reach.clone() {

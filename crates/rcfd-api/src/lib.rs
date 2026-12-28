@@ -3,6 +3,7 @@
 pub mod aerodamp_case;
 pub mod analysis_setup;
 pub mod bc_cat;
+mod bc_time;
 pub mod built;
 pub mod case;
 pub mod case_save;

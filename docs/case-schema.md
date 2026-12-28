@@ -1151,7 +1151,7 @@ z) and `right` above. Each state has `density`, `velocity` (vector) and `pressur
 
 Boundaries: `compressible_bc` = `auto` | `slip` | `extrapolate` | `fixed` | `total_inlet` | `pressure_outlet` |
 `farfield` | `nonreflecting` (these four are the characteristic conditions of ADR 0006, below) | `impedance` |
-`mass_spring_damper` (the acoustic walls below). `auto` keeps the solver
+`mass_spring_damper` (the acoustic walls below) | `mass_flow` (ADR 1671, below). `auto` keeps the solver
 default by mesh patch kind: outlet patches extrapolate, all others are slip walls. `fixed` needs `density_value`,
 `pressure_value` (positive) and optionally `velocity_value` (`temperature_value` may replace `density_value`).
 
@@ -1166,6 +1166,10 @@ characteristics normal to the face, a boundary face state whose physical flux is
 | `pressure_outlet` | `pressure_value` | static pressure on subsonic outflow; supersonic outflow (normal Mach >= 1) extrapolates. |
 | `nonreflecting` | `pressure_value`, `reflection_value` (sigma in [0, 1], default 0.02) | pressure outlet relaxed toward `pressure_value`; sigma 1 = `pressure_outlet`, sigma 0 = no pressure imposed. Only normally incident waves; waves slower than `dx/(sigma a)` are reflected (a 0.03-wide pulse on 400 cells: reflected/incident 0.94 for sigma 1, 0.46 for 0.02, 0.078 for 0.002, 0 for 0). |
 | `farfield` | `mach_value`, `flow_angle` (degrees from +x towards +y), `pressure_value`, `temperature_value` (static) | Riemann-invariant free-stream boundary with inflow/outflow and supersonic switching. No vortex correction for lifting bodies. |
+| `mass_flow` | `mass_flow_value` [kg/s, >= 0 into the domain], `temperature_value` (total, K) | inflow along the patch normal, evenly over the patch (ADR 1671); the pressure follows from the wave that leaves the domain. No outflow. |
+
+Values over time: `pressure_expression`, `total_pressure_expression`, `temperature_expression`, `mass_flow_expression` and, with
+`fixed`, `velocity_expression_x` (`_y`, `_z`) take the place of the constants; see "Boundary values over time" below.
 
 `validate` errors name the key: a missing or non-positive total/static pressure or temperature, a
 `flow_direction` that is not 3 components, a `reflection_value` outside [0, 1], a negative
@@ -1290,7 +1294,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   is not available. All the keys above need `density = "real_gas"`.
 * Boundaries: `inlet = "stagnation"` with `total_pressure_value` [Pa] and the total `temperature_value` [K]
   (compressible mode only) replaces the velocity, pressure and temperature settings of the patch (zero-gradient
-  velocity, static state from the isentropic relations). Fixed `pressure_value` is absolute in compressible mode
+  velocity, static state from the isentropic relations). `inlet = "mass_flow"` sets the mass flow of the patch (ADR 1671); values
+  over time: "Boundary values over time". Fixed `pressure_value` is absolute in compressible mode
   and dynamic in low_mach mode. A symmetry plane uses `velocity = "symmetry"`.
 * Mesh: `mesh.generator = "nozzle_2d"` is the upper half of a converging-diverging duct (inlet half-height `ly`,
   `throat_height` at x = lx/2, `exit_height` at xmax, 0 = `ly`; cosine wall; patches xmin, xmax, ymin = centre line,
@@ -1316,7 +1321,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   pre-ADR 0009 wall condition so that their results are unchanged.
 * `initial.velocity_expression_x`, `_y`, `_z` (m/s, expressions of x, y, z evaluated at the cell centres): a
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
-  (`boundaries.<patch>.velocity_expression_*`, evaluated once at the start in variable-density runs). The
+  (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
   compressible transient solver diverges from a start that contradicts an imposed end profile (ADR 0009 results).
 * Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models,
   `rheology`, `properties`, `scalars`/`species`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
@@ -1365,9 +1370,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and
   30 percent on 20, 40 and 80 cells across, and by 0.15 percent or less with `corrected`. A finer mesh made it worse, and no
   other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Remove `averaged`.
-* Lay `symmetry` planes along the axes of the coordinates. The pressure equation of the steady segregated solvers treats a
-  symmetry plane that is oblique to them as open (ADR 1403): a channel turned by 45 degrees lost 1.9 percent of its flow through
-  the plane and still converged, and ramps turned by 5 to 45 degrees ran away. A turn by 90 degrees is safe.
+* `solver.oblique_symmetry` = `open` (default) | `closed`: set `closed` when a symmetry or slip plane is not along an axis, see
+  [below](#symmetry-planes-at-any-angle-solveroblique_symmetry-f-1333-adr-1406).
 * `solver.p_ref_cell`, `solver.p_ref_value`: reference pressure cell for closed domains.
 * `solver.momentum_rel_tol`, `momentum_max_iter`, `pressure_rel_tol`, `pressure_max_iter` (0 keeps
   the algorithm default).
@@ -1510,7 +1514,7 @@ converted to SI). The delimiter is a comma, semicolon or tab. Lines that start w
 | `inputs` | input (coordinate) columns in argument order, 1 to 3 |
 | `outputs` | output columns to keep (empty = all others) |
 | `units` | `"column = unit"` entries for columns without a unit in the header; `x y z t ux uy uz T heat_flux` default to `m m m s m/s m/s m/s K W/m^2` |
-| `extrapolation` | `error` (default: outside the data is an error) or `clamp` |
+| `extrapolation` | `error` (default: outside the data is an error), `clamp`, or `periodic`: the table repeats along its input `t` (a complete grid whose first and last values along `t` are equal; ADR 1671) |
 
 Interpolation is linear (1 input) or multilinear on a complete rectilinear grid (2 or 3 inputs, rows in any
 order). Rows that do not form a grid are interpolated by inverse-distance weighting (power 2, nearest 6 or 8
@@ -1529,9 +1533,47 @@ fixed-velocity, fixed-temperature and heat-flux conditions (explicit `*_expressi
 Under the service sandbox (`--root`) table files must lie inside the root.
 
 Not implemented: Fluent profile-file syntax, cubic/monotone interpolation, table values that fall outside the range during
-a transient run (they evaluate to NaN; only the t = 0 state is checked at build).
+a transient run at constant density (they evaluate to NaN; only the t = 0 state is checked at build).
 
 Example: `cases/channel/profile_inlet.toml`.
+
+## Boundary values over time (F-1588, ADR 1671)
+
+In the compressible and the variable-density solver the values of a boundary can be expressions of `x`, `y`, `z` and `t`. A table
+over time is called in the expression. An expression takes the place of the constant beside it.
+
+| Key | Compressible solver, `compressible_bc` | Variable-density solver |
+| --- | --- | --- |
+| `pressure_expression` [Pa] | `fixed`, `pressure_outlet`, `nonreflecting`, `farfield` | `pressure = "fixed"` |
+| `total_pressure_expression` [Pa] | `total_inlet` | `inlet = "stagnation"` |
+| `temperature_expression` [K] | `fixed`, `farfield`; total temperature of `total_inlet`, `mass_flow` | `temperature = "fixed"`; total temperature of `inlet = "stagnation"` |
+| `velocity_expression_x`, `_y`, `_z` [m/s] | `fixed` | `velocity = "fixed"` |
+| `mass_flow_expression` [kg/s], of `t` only, >= 0 | `mass_flow` | `inlet = "mass_flow"` |
+
+```toml
+[boundaries.mouth]
+compressible_bc = "fixed"
+temperature_value = 300.0
+pressure_expression = "ramp(t)"
+
+[tables.ramp]
+inputs = ["t"]
+extrapolation = "periodic"
+data = """
+t, p [Pa]
+0, 100000
+0.01, 120000
+0.02, 100000
+"""
+```
+
+- Time: the compressible step takes the values at its middle, the variable-density step at its end. Steady runs use `t = 0`.
+- A time outside a table ends the run before the step; the message names the key, the time, the table and its range. So do a
+  pressure or temperature that is not positive and a negative mass flow.
+- `inlet = "mass_flow"` needs the static temperature (`temperature = "fixed"`) and replaces the velocity and the pressure of the patch.
+- With `compressible_bc = "fixed"` a temperature expression and `density_value` exclude each other.
+- At constant density the three new keys are errors; `velocity_expression_*` follows the time there, `temperature_expression` stays at
+  `t = 0`. A `velocity_udf` of the variable-density solver stays at `t = 0` too.
 
 ## `statistics` and `output` policy (F-116)
 
@@ -1629,6 +1671,10 @@ that component. Where a component, or the whole fluid, is at rest under a force,
 with one difference: an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, because rounding cannot resolve it. A slow component is still judged by its own size, so a slow flow beside a large
 force is not called converged too early, unless the force that drives it is itself less than about 1e-9 of the other one (at 1e-10 the velocity was 3 % off); then put the large force into the pressure instead. A layer heated from below that does not move satisfies the equations; no residual
 norm tells that it is unstable. The norm changes the reported residuals and the end of the run, not the flow.
+
+**When a closed box of one row of cells never converges with `algorithm = "coupled"`: `solver.residual_norm = "speed"` (F-1487, ADR 1615).** `res_p` of this solver is the missing mass over the flux through the faces. In a box one cell deep whose
+walls let nothing through there is no flux, so `res_p` stays near 0.1 to 1 however well the case is solved. With `speed` the divisor is at least 1e-4 of what the largest speed would carry through all faces. Where the flux is larger than that, nothing
+changes. The value is an error with any other algorithm. It does not help a fluid at rest, nor a run that `res_u` keeps open.
 
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
 
@@ -1824,9 +1870,9 @@ solve stops when one norm over the momentum and the continuity equations has fal
 large viscosity the momentum equations alone can bring it down, and the mass balance stays unsolved: such a box diverged at the default
 1e-3. Set `solver.pressure_rel_tol = 1e-10` there. When three solves in a row have made the mass balance worse and more than a tenth of
 the flow is missing, the run gives one `warning` with `kind = "mass_balance_unsolved"` that says so (see
-[run-control.md](run-control.md)). The warning changes nothing in the run. A smaller error
-that does not grow this far gives none: with one side of such a box moving and `nu = 100` the flow ends 4e-3 of the wall speed from the
-solution, and the run does not say so.
+[run-control.md](run-control.md)). The warning changes nothing in the run. The growth starts
+from rounding, so such a run can look settled first and diverge later, and a run that ends in between is not warned by this: with one
+side of the box moving and `nu = 100` the flow had settled at iteration 31, was 4e-3 of the wall speed away at 200, and was warned at 232.
 
 Wave 19A (ADR 0029) added open boundaries, body forces, the energy equation and solid zones.
 
@@ -2484,7 +2530,7 @@ Not delivered:
 
 Convergence controls (ADR 0023):
 
-* `solver.residual_norm` = `auto` (default: `balance` where `simplec_wall_compensation` acts, else `reference`) | `reference` | `backward` | `scaled` | `balance` selects the normalisation of the monitored
+* `solver.residual_norm` = `auto` (default: `balance` where `simplec_wall_compensation` acts, else `reference`) | `reference` | `backward` | `scaled` | `balance` | `speed` (only `coupled`) selects the normalisation of the monitored
   residuals. `scaled` divides by sum(|A||x| + |b|) (momentum) and by the larger of the pressure-equation scale and half the
   sum of the flux magnitudes (pressure), which stays meaningful for uniform or exactly zero components and does not amplify
   round-off. Use it when `reference` stalls on a converged field: at 1e-12, or far higher where one velocity component is
@@ -3014,6 +3060,12 @@ sector is not the full annulus. One warning each for a limited scheme in `solver
 `solver.viscous_stress = "full"`, the consistent correctors, and with k-omega SST `turbulence.periodic_seam.diffusivity` other than `"pair"` (fix `pair`) and `solver.gradient_equations.turbulence` beside a `turbulence.convection` that needs a gradient.
 The message names the value that makes the two equal (`"linear_upwind"` for a limited scheme) and the measured size of the difference, for a user who accepts it.
 
+**SV308** (warning, `solver`, path `solver.oblique_symmetry`, fix `closed`; ADR 1406) needs a built simulation too and is shown at
+the same places as SV306. It names each `symmetry`, `shear`, `partial_slip` or `marangoni` patch that the solver leaves open
+because its faces do not lie along an axis, with their number and the largest angle. It looks at the mesh at the start: a plane
+that a motion turns later is not seen. It leaves a plane that SV316 names to SV316, whose remedy `symmetry_coupling = "implicit"`
+closes the plane too, so a `piso` or `pimple` run gets one warning a plane.
+
 **SV306** (warning, `solver`, path `solver.velocity_correction`, fix `face_flux`; ADR 1393) needs a built simulation, like SV301:
 `rcfd check`, the start of a run and `validate_case` show it, `rcfd validate` does not. It looks at a steady incompressible
 `simplec` case with `velocity_correction = "gradient"` and counts the internal faces of 55 degrees non-orthogonality or more. It
@@ -3055,6 +3107,10 @@ the patch in `moving_patches`). The matched layer keeps the normal it has at the
 (3.33 at the default) in a `simplec` case with `pseudo_mode = "off"`. Every face of a vent takes its pressure from the velocity of its own cell, lagged with the weight 0.5; above the limit neighbouring rows of cells can overshoot in
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
 `pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
+
+**SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
+`alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
+silent for a frozen flow, with pseudo-time, with variable density, and where the start is already the flow (air at rest, or a uniform stream that every patch repeats). A lower `alpha_u` with `alpha_p` 1 was not measured, and the rule does not speak there.
 
 #### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
 
@@ -3163,6 +3219,8 @@ ADR 1354); with layering it is a located error at `dynamic_mesh.enabled`, as eve
 | `dynamic_mesh.remeshing.limit_face_angle` | bool, `true` | repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check (F-1328, ADR 1405): the cells round such a face are filled again, the surface stays; a mesh within the limit is not changed. With `false` the mesh stays as the mesher leaves it, and the error of the mesh check names this key |
 | `dynamic_mesh.remeshing.long_edge_split` | `midpoint` (default), `absorbing` | how an edge longer than `2 h0` on an edge of the box is split (F-1237, ADR 1449): `midpoint` splits it at its midpoint, or leaves it while a point beside it is in the way (ADR 0215); `absorbing` then draws that point into the new one, or splits the edge at a point clear of it. On ADR 1165's piston such edges stayed for up to 1751 steps and held cells at a mean ratio of 0.140 (0.204 with `made_edges`). A case without the key runs as before and keeps its text and hash |
 | `dynamic_mesh.wall_displacement.x`, `.y`, `.z` | expression strings, `""` | optional table `[dynamic_mesh.wall_displacement]` (F-1044, ADR 1294): the displacement in m, in the rotor frame, of the `moving_patches`, walls of the rotor of `[mesh.sliding]`, as expressions of `x, y, z` (the undeformed position with the rotor at angle 0) and `t`. Only with `[mesh.sliding]` on a full annulus (generator or one declared pair), `enabled = true` and `deformation = "smoothing"`; zero at the interface points. Not with a sector or planar pair, BDF2, the fractional step, a turbulence model, `mesh.sliding.motion`, `turning_walls`, `radial_inlet`, `six_dof`, `region_motion`, the expressions of `t` above, `follow_patches`, `rest_patches` or `[dynamic_mesh.force_reports]`: each is a located error. See `docs/dynamic-mesh.md` |
+| `dynamic_mesh.wall_motions.<name>.patches` | list of strings, `[]` | optional table of named entries (F-1554, ADR 1662): several walls, each with its own prescribed motion, on one mesh with `deformation = "smoothing"`, in place of `moving_patches` and the displacement and rotation keys of the section. The patches this motion moves (required). Refused at their keys: a patch in two entries or also in `fixed_patches`, two entries whose walls share a mesh point, an entry that moves nothing, `region_motion`, `motion = "six_dof"`, `[mesh.sliding]` |
+| `dynamic_mesh.wall_motions.<name>.displacement_expression_x`, `_y`, `_z`, `.rotation_angle_expression`, `.rotation_origin`, `.rotation_axis` | as the keys of the section | the motion of these patches. The run records the monitors `worst_cell_ratio` and `worst_cell`, and ends before a cell is down to 0.01 of its first size |
 | `dynamic_mesh.force_reports.wall_pressure` | `prescribed_gradient` (default since ADR 0346), `boundary_value` | optional table `[dynamic_mesh.force_reports]` (F-440, ADR 0342; absent = `prescribed_gradient`, except with `deformation = "layering"` or the compressible solver, where it is `boundary_value`): the face pressure of the `force`, `moment` and `force_coefficient` reports on the following and resting walls: the face pressure of `rcfd_fv::sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, or the stored face value of the pressure condition (the wall-cell value; low by `1/(2N)` on an accelerated column of `N` cells, ADR 0269; the default before ADR 0346) |
 | `dynamic_mesh.six_dof.mass` | float, 0 | kg, must be > 0 for `motion = six_dof` |
 | `dynamic_mesh.six_dof.inertia` | list, `[]` | 3 principal moments or 6 components `xx yy zz xy xz yz`, kg m^2 |
@@ -3828,6 +3886,10 @@ pressure or face flux (always, also with `off`). With `on`, from the second iter
 * the largest cell speed exceeding 1e6 `U_ref`, or
 * the pressure range exceeding 1e12 `P_ref`.
 
+With `on` it also ends a run, from the first iteration, whose velocities are so large (about 1e77 m/s) that the residual of a momentum
+solve is infinite: the solve is then skipped and the flow would stand still as if it had settled (kind `non_finite`, quantity
+`linear residual`, F-1489).
+
 `U_ref` is the largest cell or boundary-face speed after the first iteration, and
 `P_ref = max(U_ref^2, pressure range after the first iteration)`. A zero reference switches its criteria off.
 
@@ -3867,6 +3929,34 @@ get thin. A repeated estimate costs a few steps; there are at most five, and one
 
 A second corrector removes the lag of smooth pressure errors, not of short pressure waves across thin cells (ADR 0214): in thin
 gaps and fine wall layers two or more correctors can still be unstable, which the consistent correctors below remove.
+
+## Symmetry planes at any angle: `solver.oblique_symmetry` (F-1333, ADR 1406)
+
+No fluid passes a `symmetry` plane or a slip wall (`shear`, `partial_slip`, `marangoni`). By default the pressure equation keeps
+to that only on faces that lie along an axis, to about 1e-6 radian. Any other face is open, and fluid leaves or enters there. A run
+can lose flow and still converge with exit code 0, or it runs away (ADR 1403).
+
+```toml
+[solver]
+oblique_symmetry = "closed"     # default "open"
+```
+
+In `piso` and `pimple` prefer [`symmetry_coupling = "implicit"`](#symmetry-planes-at-any-angle-solversymmetry_coupling-f-1249-adr-1573) where it is
+available: it closes the plane and cures the lag of its force too, which `oblique_symmetry` leaves.
+
+`closed` closes these planes at any angle, face by face, so a curved patch is closed as well. It acts in `simple`, `simplec`,
+`piso`, `pimple` and the variable-density solver, with turbulence, energy and scalars. Results of planes along the axes do
+not change by one bit. The default stays `open` so that earlier results can be repeated; the warning SV308 names every plane
+that is open. Keep `solver.component_diagonal` at its default `"corrected"` with it: `averaged` brakes the flow along the plane by an
+amount that depends on the angle.
+
+* A mesh from a file can have open planes that look aligned: coordinates rounded to six digits tilt a face by more than the limit.
+* `coupled` refuses a case with an oblique plane, with either value. A case with `multiphase.enabled` takes `symmetry` only and closes it at any angle, with either value.
+* `pimple` with `alpha_u` below 1: the converged flow still depends on the angle by about 1e-5, because the flux of a relaxed
+  outer iteration depends on `alpha_u`. With `alpha_u = 1` it does not.
+* A thin wedge (2 degrees, tested) between two such planes runs away in `piso` with either value once `nu dt / h^2` across the
+  wedge is 10 or more; at 0.1 it runs.
+* The variable-density solver closes `symmetry` at any angle with either value, slip walls with `closed` only.
 
 ## Implicit periodic partner (`solver.periodic_partner`, F-1253, ADR 1318)
 

@@ -1,6 +1,7 @@
 //! The steady variable-density (ideal-gas) pressure-based solver in the case schema (ADR 0005):
 //! `fluid.density = "ideal_gas"` selects `rcfd_fv::varden` instead of the incompressible kernels.
 
+use crate::bc_time::{replaces, VdValues};
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
 use rcfd_core::eos_data::critical_data;
@@ -338,13 +339,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     "stagnation inlets need fluid.mode = \"compressible\" (the low_mach mode has no acoustic pressure level)",
                 ));
             }
-            if get_f(case, &format!("{b}.total_pressure_value")) <= 0.0 {
+            if get_f(case, &format!("{b}.total_pressure_value")) <= 0.0
+                && !replaces(case, n, "total_pressure_expression")
+            {
                 out.push(diag(
                     &format!("{b}.total_pressure_value"),
                     "a stagnation inlet needs a positive total_pressure_value [Pa]",
                 ));
             }
-            if get_f(case, &format!("{b}.temperature_value")) <= 0.0 {
+            if get_f(case, &format!("{b}.temperature_value")) <= 0.0 && !replaces(case, n, "temperature_expression") {
                 out.push(diag(
                     &format!("{b}.temperature_value"),
                     "a stagnation inlet needs a positive total temperature_value [K]",
@@ -377,6 +380,8 @@ pub(crate) struct VdState {
     pub max_du: f64,
     /// Time steps taken (transient runs).
     pub steps: usize,
+    /// Boundary values over time (F-1588, ADR 1671).
+    values: VdValues,
 }
 
 /// Convection scheme of a `solver.convection` name, upwind if unknown.
@@ -537,8 +542,14 @@ impl VdState {
             }
         };
         p.values.iter_mut().for_each(|v| *v = p_init);
+        let values = VdValues::new(case, geom)?;
+        let at_start = |e: String| vec![diag("boundaries", e)];
+        values
+            .set_fields(geom, (&mut u, &mut p, &mut t), 0.0, true)
+            .map_err(at_start)?;
         let mut solver =
             VarDensitySolver::new(geom.clone(), u, p, t, s).map_err(|e| vec![diag("fluid", e.to_string())])?;
+        values.set_inlets(&mut solver, 0.0).map_err(at_start)?;
         if get_b(case, "fluid.hydrostatic_init") {
             solver.initialise_hydrostatic(30);
         }
@@ -547,7 +558,17 @@ impl VdState {
             last: None,
             max_du: f64::NAN,
             steps: 0,
+            values,
         })
+    }
+
+    /// Set the boundary values at the end of the step `dt` from now (ADR 1671 D2). Steady runs keep those of `t = 0`.
+    pub fn set_values(&mut self, dt: f64) -> Result<(), String> {
+        if self.solver.settings.transient.is_none() {
+            return Ok(());
+        }
+        let t = self.solver.time + dt;
+        self.values.set(&mut self.solver, t)
     }
 
     /// Named cell field (`rho`, `T`, `mach`, `p_abs`), if it is one of the variable-density ones.

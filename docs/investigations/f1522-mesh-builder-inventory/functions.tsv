@@ -1,0 +1,50 @@
+function	file	class	code lines	test files	tests	tests with a recorded value	library and example callers
+box_mesh	crates/rcfd-mesh/src/gen.rs	block	13	196	1097	42	crates/rcfd-api/examples/small_mesh_ladder.rs crates/rcfd-api/src/sim.rs crates/rcfd-io/src/cases.rs crates/rcfd-io/src/registry.rs crates/rcfd-mesh/src/layering.rs
+cavity_2d	crates/rcfd-mesh/src/gen.rs	block	3	38	113	2	crates/rcfd-io/src/cases.rs
+cavity_2d_rect	crates/rcfd-mesh/src/gen.rs	block	21	10	49	1	crates/rcfd-api/src/sim.rs
+box_2d	crates/rcfd-mesh/src/gen.rs	block	3	170	913	47	crates/rcfd-api/src/sim.rs
+box_2d_graded	crates/rcfd-mesh/src/gen.rs	block	42	54	230	13	crates/rcfd-api/src/sim.rs
+box_2d_coords	crates/rcfd-mesh/src/gen.rs	block	32	22	121	7	crates/rcfd-api/src/sim/sliding.rs
+rectilinear_2d	crates/rcfd-mesh/src/gen.rs	block	29	35	239	23	-
+channel	crates/rcfd-mesh/src/gen.rs	block	24	20	60	1	crates/rcfd-api/src/design/adjoint.rs crates/rcfd-api/src/sim.rs crates/rcfd-io/src/cases.rs
+backward_step	crates/rcfd-mesh/src/gen.rs	block	3	8	26	3	-
+backward_step_graded	crates/rcfd-mesh/src/gen.rs	block	33	10	32	0	crates/rcfd-io/src/cases.rs
+cylinder_ogrid	crates/rcfd-mesh/src/gen.rs	block	62	86	363	12	crates/rcfd-api/src/sim.rs crates/rcfd-api/src/sim/overset.rs
+annulus_3d	crates/rcfd-mesh/src/gen.rs	block	70	61	365	33	crates/rcfd-api/src/sim.rs
+annulus_3d_sector	crates/rcfd-mesh/src/gen.rs	block	73	44	266	15	crates/rcfd-api/src/sim.rs
+annulus_3d_stage	crates/rcfd-mesh/src/gen.rs	block	66	0	0	0	crates/rcfd-api/src/sim.rs
+annulus_sector	crates/rcfd-mesh/src/gen.rs	block	71	42	174	0	-
+warp	crates/rcfd-mesh/src/gen.rs	block	7	100	551	14	crates/rcfd-api/src/sim.rs crates/rcfd-mesh/src/layering.rs
+circular_duct_ogrid	crates/rcfd-mesh/src/gen.rs	block	118	2	17	0	-
+rect_base	crates/rcfd-mesh/src/sweep.rs	block	30	1	4	0	-
+annulus_base	crates/rcfd-mesh/src/sweep.rs	block	36	1	4	0	-
+disc_base	crates/rcfd-mesh/src/sweep.rs	block	76	0	0	0	-
+cylinder_shell_base	crates/rcfd-mesh/src/sweep.rs	block	32	1	1	0	-
+sweep	crates/rcfd-mesh/src/sweep.rs	block	118	1	7	0	crates/rcfd-mesh/src/valve_axisym.rs
+thin_volume	crates/rcfd-mesh/src/sweep.rs	block	12	1	1	0	-
+pipe_mesh	crates/rcfd-mesh/src/sweep.rs	block	30	3	7	0	crates/rcfd-api/src/sim.rs
+hex_box	crates/rcfd-fem/src/builders.rs	block	51	366	1608	193	crates/rcfd-api/examples/speed_bench.rs crates/rcfd-api/src/solid_case.rs
+tet_box	crates/rcfd-fem/src/builders.rs	block	42	69	316	69	crates/rcfd-api/src/solid_case.rs
+upgrade_to_tet10	crates/rcfd-fem/src/builders.rs	block	58	72	316	69	crates/rcfd-api/src/solid_case.rs crates/rcfd-io/src/gmsh_solid.rs
+fan_blade_tet4	crates/rcfd-fem/src/builders.rs	block	91	1	1	0	-
+fan_blade_tet10	crates/rcfd-fem/src/builders.rs	block	3	1	2	0	-
+computer_fan_blade_tet10	crates/rcfd-fem/src/builders.rs	block	9	7	22	9	crates/rcfd-api/src/solid_case.rs
+build_sector_mesh	crates/rcfd-mesh/src/fan_mesh.rs	parametric	3	7	29	2	-
+build_sector_mesh_with	crates/rcfd-mesh/src/fan_mesh.rs	parametric	7	2	3	0	crates/rcfd-api/src/fan_case.rs
+build_cgrid_mesh	crates/rcfd-mesh/src/fan_cgrid.rs	parametric	3	2	13	0	-
+build_cgrid_mesh_with	crates/rcfd-mesh/src/fan_cgrid.rs	parametric	471	18	116	32	crates/rcfd-api/src/fan_case.rs
+build_refinable_offset_seam_mesh	crates/rcfd-mesh/src/fan_offset.rs	parametric	6	2	5	0	-
+build_settled_offset_seam_mesh	crates/rcfd-mesh/src/fan_offset.rs	parametric	6	3	9	0	-
+build_offset_seam_mesh	crates/rcfd-mesh/src/fan_offset.rs	parametric	5	4	14	0	-
+build_with_offset	crates/rcfd-mesh/src/fan_offset.rs	parametric	11	2	3	0	-
+add_rear_duct	crates/rcfd-mesh/src/rear_duct.rs	parametric	216	1	3	0	crates/rcfd-api/src/fan_case.rs
+impeller_passage	crates/rcfd-mesh/src/radial_impeller.rs	parametric	292	2	15	0	-
+blades	crates/rcfd-mesh/src/rotor_head.rs	parametric	22	0	0	0	crates/rcfd-workspace/src/build/rotor_blade.rs
+build	crates/rcfd-mesh/src/rotor_head.rs	parametric	83	2	4	0	crates/rcfd-workspace/src/build.rs crates/rcfd-workspace/src/build/rotor_head.rs
+valve_axisym	crates/rcfd-mesh/src/valve_axisym.rs	parametric	151	1	6	0	-
+blade_surface	crates/rcfd-mesh/src/fan.rs	geometry	90	1	1	0	-
+icosphere	crates/rcfd-mesh/src/surface.rs	primitive surface	72	12	67	29	-
+box_surface	crates/rcfd-mesh/src/surface.rs	primitive surface	40	27	116	40	crates/rcfd-api/src/dynmesh.rs
+cube	crates/rcfd-mesh/src/surface.rs	primitive surface	4	9	50	29	-
+torus	crates/rcfd-mesh/src/surface.rs	primitive surface	29	8	47	29	-
+cylinder	crates/rcfd-mesh/src/surface.rs	primitive surface	34	15	85	40	-

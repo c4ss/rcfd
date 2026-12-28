@@ -1652,6 +1652,8 @@ impl Simulation {
     pub(crate) fn from_geometry(case: &Case, geom: Arc<FvGeometry>) -> std::result::Result<Self, Vec<Diagnostic>> {
         let uinit = get_v(case, "initial.velocity", [0.0; 3]);
         let mut u = VectorField::uniform("U", &geom, uinit);
+        // VOF has a switch of its own and closes these planes with either value (ADR 1538)
+        u.oblique_closed = get_s(case, "solver.oblique_symmetry") == "closed" && !vof::enabled(case);
         let mut p = ScalarField::uniform("p", &geom, get_f(case, "initial.pressure"));
         let energy_on = get_b(case, "energy.enabled");
         let limit_of = |k: &str| {
@@ -2139,6 +2141,13 @@ impl Simulation {
         let conv = solver_conv_scheme(case);
         let coupled_alg = alg == "coupled";
         let steady_alg = matches!(alg.as_str(), "simple" | "simplec");
+        let speed_scale = get_s(case, "solver.residual_norm") == "speed"; // ADR 1615
+        if speed_scale && (!coupled_alg || compressible || vdens || vof_on) {
+            return Err(diag(
+                "solver.residual_norm",
+                "\"speed\" acts on the incompressible constant-density solver with solver.algorithm = \"coupled\"; this case does not run it",
+            ));
+        }
         cancel::point();
         let n_cells = geom.n_cells();
         let p_ref_cell = get_i(case, "solver.p_ref_cell").max(0) as usize;
@@ -2247,6 +2256,7 @@ impl Simulation {
                 }
                 e => diag("solver.algorithm", e.to_string()),
             })?;
+            solver.speed_scale = speed_scale;
             let bf = get_v(case, "physics.body_force", [0.0; 3]);
             if vec3::norm(bf) > 0.0 {
                 let b = BodyForce::uniform(&geom, bf);
@@ -2712,7 +2722,9 @@ impl Simulation {
                 "a moving mesh needs compressible.mode = \"transient\" (ADR 0191)",
             ));
         }
-        if dynmesh.is_some() && !matches!(engine, Engine::Transient(_)) && !moving_compressible {
+        // F-1504, ADR 1663: and the transient variable-density solver
+        let moving_gas = matches!(&engine, Engine::VarDensity(v) if v.solver.settings.transient.is_some());
+        if dynmesh.is_some() && !matches!(engine, Engine::Transient(_)) && !moving_compressible && !moving_gas {
             return Err(diag(
                 "dynamic_mesh.enabled",
                 "needs a transient incompressible run (solver.algorithm = piso or pimple)",
@@ -3610,6 +3622,16 @@ impl Simulation {
         self.sliding.as_ref().and_then(|s| s.wrap_pairs())
     }
 
+    /// Set the rate [rad/s] that `radial_equilibrium_outlet` on `patch` adds to the swirl, in place of
+    /// `boundaries.<patch>.radial_frame_rate`, from the next step on. For a rotating frame that a motion speeds up: the condition
+    /// takes the velocity of the start of the step, so give the speed of that time before each step (F-1454, ADR 1593). An error if
+    /// the patch has no such condition.
+    pub fn set_radial_frame_rate(&mut self, patch: &str, rate: f64) -> Result<()> {
+        let set = (self.catalogue.as_mut()).is_some_and(|c| c.set_radial_frame_rate(patch, rate));
+        set.then_some(())
+            .ok_or_else(|| Error::Other(format!("'{patch}' is no radial_equilibrium_outlet")))
+    }
+
     /// The PISO/PIMPLE solver of a transient incompressible run (diagnostics and tests), if that is the engine.
     pub fn pimple_solver(&self) -> Option<&PimpleSolver> {
         match &self.engine {
@@ -3710,6 +3732,11 @@ impl Simulation {
     /// acceleration and the fluid torque or force of the last step.
     pub fn dynamic_motion(&self) -> Option<rcfd_fv::motion_mesh::DofState> {
         self.dynmesh.as_ref().and_then(|d| d.motion_state())
+    }
+
+    /// The worst cell of the mesh of the last step of a run with `[dynamic_mesh.wall_motions]` (F-1554, ADR 1662).
+    pub fn worst_cell(&self) -> Option<&rcfd_fv::motion_mesh::WorstCell> {
+        self.dynmesh.as_ref().and_then(|d| d.worst_cell())
     }
 
     /// The fixed-flux pressure gradient of the moving walls of the last step of a `dynamic_mesh` run (ADR 0269 D2): one
@@ -4233,6 +4260,32 @@ impl Simulation {
         }
     }
 
+    /// The symmetry and slip patches of the start mesh that the solver in use leaves open because they lie oblique to the axes
+    /// (SV308, ADR 1406): name, kind and faces. A plane that SV316 names is left to it: its remedy closes the plane too.
+    pub fn oblique_open_planes(&self) -> Vec<(String, String, rcfd_fv::pressure::ObliqueOpen)> {
+        if matches!(self.engine, Engine::Compressible(_))
+            || get_b(&self.case, "solver.frozen_flow")
+            || crate::symmetry_opt::implicit(&self.case)
+        {
+            return Vec::new();
+        }
+        let lagging = crate::setup_slips::lagging_planes(&self.case, &self.geom, self.velocity());
+        rcfd_fv::pressure::oblique_open(&self.geom, self.velocity(), self.pressure())
+            .into_iter()
+            .filter(|o| !lagging.contains(&o.patch))
+            .map(|o| {
+                let name = self.geom.mesh.patches()[o.patch].name.clone();
+                let kind = get_s(&self.case, &format!("boundaries.{name}.velocity"));
+                (name, kind, o)
+            })
+            // the variable-density solver (ADR 0005) and VOF (ADR 1538) close `symmetry` planes at any angle; the first closes slip
+            // walls only along the axes, the second takes none
+            .filter(|(_, kind, _)| {
+                !(matches!(self.engine, Engine::VarDensity(_) | Engine::Vof(_)) && kind == "symmetry")
+            })
+            .collect()
+    }
+
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).
     pub fn is_wall_cell(&self, cell: usize) -> bool {
         let n_int = self.geom.n_internal;
@@ -4509,6 +4562,14 @@ impl Simulation {
             self.two_way = Some(tw);
         }
         let frozen = self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some());
+        // F-1588 (ADR 1671 D2, D5): the boundary values of the step; without them the step is not taken
+        let no_values = match &mut self.engine {
+            Engine::VarDensity(v) => {
+                let dt = fixed_step(v.solver.time, self.dt, self.end_time).0;
+                v.set_values(dt).err()
+            }
+            _ => None,
+        };
         let summary = match &mut self.engine {
             Engine::Steady(s) if frozen => {
                 // prescribed flow (ADR 0024 D5): only the energy equation is iterated
@@ -4939,6 +5000,12 @@ impl Simulation {
                 self.monitors
                     .push("courant", "", index as f64, get_f(&self.case, "compressible.cfl"));
                 self.monitors.push("res_rho", "", index as f64, a.res_rho);
+                // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
+                let worst = self.dynmesh.as_ref().and_then(|d| d.worst_cell());
+                if let Some(w) = worst.filter(|_| udf_error.is_none()) {
+                    self.monitors.push("worst_cell_ratio", "", index as f64, w.ratio);
+                    self.monitors.push("worst_cell", "", index as f64, w.cell as f64);
+                }
                 StepSummary {
                     index,
                     time: if c.steady { 0.0 } else { c.solver.time },
@@ -4949,12 +5016,36 @@ impl Simulation {
                     converged,
                 }
             }
+            Engine::VarDensity(v) if no_values.is_some() => {
+                reason_override = no_values.map(|e| format!("variable-density solver stopped before a step: {e}"));
+                StepSummary {
+                    index: v.steps,
+                    time: v.solver.time,
+                    res_u: f64::NAN,
+                    res_p: f64::NAN,
+                    continuity: f64::NAN,
+                    done: true,
+                    converged: false,
+                }
+            }
             Engine::VarDensity(v) if v.solver.settings.transient.is_some() => {
                 // transient variable density (ADR 0009): one time step of SIMPLE-inner iterations; a rounding remainder is
                 // absorbed into the last whole step (ADR 0145 D1)
                 let (dt, last) = fixed_step(v.solver.time, self.dt, self.end_time);
                 fixed_end = true;
-                match v.solver.advance(dt) {
+                let step = match &mut self.dynmesh {
+                    None => v.solver.advance(dt).map_err(|e| e.to_string()),
+                    // F-1504, ADR 1663: a failure stops the run as on the incompressible path
+                    Some(dm) => dm.step_gas(&mut v.solver, dt).map_err(|e| {
+                        let e = crate::dynmesh::failure_message(v.steps + 1, v.solver.time + dt, &e);
+                        udf_error = Some(e.clone());
+                        e
+                    }),
+                };
+                if self.dynmesh.is_some() {
+                    self.geom = v.solver.geom.clone();
+                }
+                match step {
                     Ok(si) => {
                         v.steps += 1;
                         v.last = Some(si.last);
@@ -4974,6 +5065,11 @@ impl Simulation {
                         self.monitors.push("res_T", "", si.time, l.res_h);
                         self.monitors.push("inner_iterations", "", si.time, si.inner as f64);
                         self.monitors.push("dt", "s", si.time, dt);
+                        // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
+                        if let Some(w) = self.dynmesh.as_ref().and_then(|d| d.worst_cell()) {
+                            self.monitors.push("worst_cell_ratio", "", si.time, w.ratio);
+                            self.monitors.push("worst_cell", "", si.time, w.cell as f64);
+                        }
                         StepSummary {
                             index: v.steps,
                             time: si.time,
@@ -4985,7 +5081,7 @@ impl Simulation {
                         }
                     }
                     Err(e) => {
-                        reason_override = Some(e.to_string());
+                        reason_override = Some(e);
                         StepSummary {
                             index: v.steps,
                             time: v.solver.time,
@@ -5255,6 +5351,11 @@ impl Simulation {
                             // F-350, ADR 0266 D2: a strongly coupled step at its cap with at_cap = "stop" ends the run
                             if let Some(e) = dm.take_stop() {
                                 udf_error = Some(crate::dynmesh::failure_message(s.history.len(), s.time, &e));
+                            }
+                            // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
+                            if let Some(w) = dm.worst_cell() {
+                                self.monitors.push("worst_cell_ratio", "", i.time, w.ratio);
+                                self.monitors.push("worst_cell", "", i.time, w.cell as f64);
                             }
                             i
                         }

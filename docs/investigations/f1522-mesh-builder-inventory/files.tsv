@@ -1,0 +1,629 @@
+area	file
+Studio source	apps/studio-web/capabilities/inventory.json
+Studio source	apps/studio-web/scripts/measure-plots.mjs
+Studio source	apps/studio-web/scripts/measure-service.mjs
+Studio tests	apps/studio-web/tests/e2e/canvas-f977.spec.ts
+Studio tests	apps/studio-web/tests/e2e/case-file-adr0737.spec.ts
+Studio tests	apps/studio-web/tests/e2e/diverged-f1367.spec.ts
+Studio tests	apps/studio-web/tests/e2e/error-walk.spec.ts
+Studio tests	apps/studio-web/tests/e2e/hold-f1423.spec.ts
+Studio tests	apps/studio-web/tests/e2e/lists-diverged-f1369.spec.ts
+Studio tests	apps/studio-web/tests/e2e/monitor-sentence-f1369.spec.ts
+Studio tests	apps/studio-web/tests/e2e/units-f1435.spec.ts
+Studio tests	apps/studio-web/tests/support/rcfd.ts
+Studio tests	apps/studio-web/tests/support/wing-f1421.ts
+Studio tests	apps/studio-web/tests/unit/first-path.spec.ts
+Studio tests	apps/studio-web/tests/unit/mesh-preview.spec.ts
+Python	clients/claude-panel/hooks/register.tsx
+Python	python/tests/test_rcfd.py
+scripts and benches	bench/electron/main.js
+scripts and benches	bench/large/l1_cavity400_simple.toml
+scripts and benches	bench/large/l2_cylinder512_piso.toml
+scripts and benches	bench/large/l3_cube100_simple.toml
+scripts and benches	bench/speed/c11_sliding_annulus.toml
+scripts and benches	bench/speed/c2_cavity128_simple.toml
+scripts and benches	bench/speed/c5_flat_plate.toml
+scripts and benches	bench/speed/s1_static_hex8.toml
+scripts and benches	bench/speed/s2_static_tet10_amg.toml
+scripts and benches	bench/speed/s3_modal_hex8.toml
+scripts and benches	scripts/make_example_projects.py
+scripts and benches	scripts/w48y_aoa_sweep.py
+scripts and benches	scripts/w49a_sa_drag.py
+shipped cases	cases/axial_fan_cgrid/axial_fan_cgrid.toml
+shipped cases	cases/axial_fan_sector/axial_fan_sector.toml
+shipped cases	cases/backward_step/case.json
+shipped cases	cases/cavity/adapt_re100.toml
+shipped cases	cases/cavity/case.json
+shipped cases	cases/channel/kepsilon_channel.toml
+shipped cases	cases/channel/kepsilon_inlet.toml
+shipped cases	cases/channel/profile_inlet.toml
+shipped cases	cases/channel/sst_channel.toml
+shipped cases	cases/heated_cavity/case.json
+shipped cases	cases/packed_bed/packed_bed.toml
+shipped cases	cases/rotating_channel/rotating_channel.toml
+shipped cases	cases/sod/sod.toml
+shipped cases	cases/wedge/wedge.toml
+example projects	example-projects-linux/axial-fan/cases/fan01-passage-upwind.toml
+example projects	example-projects-linux/axial-fan/meshes/README.md
+example projects	example-projects-linux/axial-fan/notes/README.md
+example projects	example-projects-linux/axial-fan/runs/r-20261030T223744-ad62/case.snapshot
+example projects	example-projects-linux/quick-start/cases/cavity-re100.toml
+example projects	example-projects-linux/quick-start/cases/cavity-re400.toml
+example projects	example-projects-linux/quick-start/cases/heated-cavity-ra1e3.toml
+example projects	example-projects-linux/quick-start/cases/heated-cavity-ra1e4.toml
+example projects	example-projects-linux/quick-start/notes/README.md
+example projects	example-projects-linux/quick-start/runs/r-20261028T220751-76ca/case.snapshot
+example projects	example-projects-linux/quick-start/runs/r-20261028T220751-919f/case.snapshot
+example projects	example-projects-linux/quick-start/runs/r-20261028T220751-9dc3/case.snapshot
+example projects	example-projects-linux/quick-start/runs/r-20261028T220751-d599/case.snapshot
+example projects	example-projects-linux/wind-tunnel/cases/cylinder-re100.toml
+example projects	example-projects-linux/wind-tunnel/cases/cylinder-re200.toml
+example projects	example-projects-linux/wind-tunnel/cases/step-re400.toml
+example projects	example-projects-linux/wind-tunnel/cases/step-re800.toml
+example projects	example-projects-linux/wind-tunnel/meshes/naca0012-ogrid.recipe.toml
+example projects	example-projects-linux/wind-tunnel/notes/cylinder.md
+example projects	example-projects-linux/wind-tunnel/notes/step.md
+example projects	example-projects-linux/wind-tunnel/runs/r-20261028T220207-1173/case.snapshot
+example projects	example-projects-linux/wind-tunnel/runs/r-20261028T220207-7213/case.snapshot
+example projects	example-projects-linux/wind-tunnel/runs/r-20261028T220207-7a4b/case.snapshot
+example projects	example-projects-linux/wind-tunnel/runs/r-20261028T220207-b94d/case.snapshot
+example projects	example-projects/axial-fan/cases/fan01-passage-upwind.toml
+example projects	example-projects/axial-fan/meshes/README.md
+example projects	example-projects/axial-fan/notes/README.md
+example projects	example-projects/axial-fan/runs/r-20261030T223519-0489/case.snapshot
+example projects	example-projects/quick-start/cases/cavity-re100.toml
+example projects	example-projects/quick-start/cases/cavity-re400.toml
+example projects	example-projects/quick-start/cases/heated-cavity-ra1e3.toml
+example projects	example-projects/quick-start/cases/heated-cavity-ra1e4.toml
+example projects	example-projects/quick-start/notes/README.md
+example projects	example-projects/quick-start/runs/r-20261028T152641-3900/case.snapshot
+example projects	example-projects/quick-start/runs/r-20261028T152641-5cc1/case.snapshot
+example projects	example-projects/quick-start/runs/r-20261028T152641-97f1/case.snapshot
+example projects	example-projects/quick-start/runs/r-20261028T152641-f8c2/case.snapshot
+example projects	example-projects/wind-tunnel/cases/cylinder-re100.toml
+example projects	example-projects/wind-tunnel/cases/cylinder-re200.toml
+example projects	example-projects/wind-tunnel/cases/step-re400.toml
+example projects	example-projects/wind-tunnel/cases/step-re800.toml
+example projects	example-projects/wind-tunnel/meshes/naca0012-ogrid.recipe.toml
+example projects	example-projects/wind-tunnel/notes/cylinder.md
+example projects	example-projects/wind-tunnel/notes/step.md
+example projects	example-projects/wind-tunnel/runs/r-20261028T152128-37c8/case.snapshot
+example projects	example-projects/wind-tunnel/runs/r-20261028T152128-806b/case.snapshot
+example projects	example-projects/wind-tunnel/runs/r-20261028T152128-d5cb/case.snapshot
+example projects	example-projects/wind-tunnel/runs/r-20261028T152128-db3f/case.snapshot
+test goldens and fixtures	crates/rcfd-api/tests/f1145_data/cylinder_adr0763.toml
+test goldens and fixtures	crates/rcfd-api/tests/fixtures/case_hashes_6867e40.txt
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/coriolis.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/coriolis_whirl.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/coriolis_whirl_backward.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/flow.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/flow_long.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/modal.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/prestressed.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/rotating.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/static.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/tet10.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/tet10_flat.toml
+test goldens and fixtures	crates/rcfd-api/tests/mode_wall_f1051/tet10_flat_backward.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_cases/bar_hex8.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_cases/box_exact_bounds.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_cases/cantilever_f381_hex8.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_cases/cantilever_hex8.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_cases/cantilever_tet10.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_cases/cantilever_tet10_amg.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_cases/cantilever_tet10_amg_1e8.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_rigid_modes_f1080/sd01.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_rigid_modes_f1080/sd02.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_rigid_modes_f1080/sd05.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_rigid_modes_f1080/sd06.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_rigid_modes_f1080/sd07.toml
+test goldens and fixtures	crates/rcfd-api/tests/solid_rigid_modes_f1080/sd08.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/coarse_at_wall/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/coarse_at_wall/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/fan_housing_turns/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/fan_housing_turns/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/fan_thrust_reversed/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/fan_thrust_reversed/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/laminar_at_high_re/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/laminar_at_high_re/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/reversed_inlet/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/reversed_inlet/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/stopped_early/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/stopped_early/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/unit_length/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/held/unit_length/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/fan_rpm_as_rad_per_s/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/fan_rpm_as_rad_per_s/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/fan_turns_backwards/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/fan_turns_backwards/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/force_against_walls/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/force_against_walls/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/inlet_into_porous/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/inlet_into_porous/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/intensity_in_percent/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/intensity_in_percent/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/long_time_step/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/long_time_step/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/oblique_symmetry/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/oblique_symmetry/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/open_room_swings/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/open_room_swings/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/simplec_outlet_backflow/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/simplec_outlet_backflow/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/wall_for_outlet/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/wall_for_outlet/wrong.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/wrong_density/right.toml
+test goldens and fixtures	crates/rcfd-api/tests/wrong_setups_f1460/work/wrong_density/wrong.toml
+test goldens and fixtures	crates/rcfd-io/tests/data/region_roles/rotor_stator_360.truth.json
+test goldens and fixtures	crates/rcfd-mcp/tests/data/old_built_box_f1095/facts.json
+test goldens and fixtures	crates/rcfd-mcp/tests/data/old_built_box_f1095/old_box_2d.recipe.json
+test goldens and fixtures	crates/rcfd-mcp/tests/data/old_built_box_f1095/old_box_3d.recipe.json
+test goldens and fixtures	crates/rcfd-mcp/tests/data/old_built_box_f1095/old_cavity.recipe.json
+test goldens and fixtures	crates/rcfd-mcp/tests/golden/start_run_project_f1002.json
+test goldens and fixtures	crates/rcfd-mcp/tests/golden/tools_list_project_f270.json
+test goldens and fixtures	crates/rcfd-mcp/tests/rotor_rules_f1033/a3.toml
+test goldens and fixtures	crates/rcfd-mcp/tests/rotor_rules_f1033/d0.toml
+test goldens and fixtures	crates/rcfd-mcp/tests/rotor_rules_f1033/d1.toml
+test goldens and fixtures	crates/rcfd-mcp/tests/rotor_rules_f1033/s0.toml
+test goldens and fixtures	crates/rcfd-mcp/tests/rotor_rules_f1033/s1.toml
+test goldens and fixtures	crates/rcfd-mcp/tests/rotor_rules_f1033/s2.toml
+test goldens and fixtures	crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/cavity.toml
+test goldens and fixtures	crates/rcfd-workspace/tests/data/flow_category_f1100.tsv
+test goldens and fixtures	crates/rcfd-workspace/tests/fixtures/plans_6867e40.txt
+mutation patches	crates/rcfd-api/tests/planar_pair_tools_f1147.mutation.patch
+mutation patches	crates/rcfd-mcp/tests/build_mesh_annulus_pipe_f1091.mutation.patch
+mutation patches	crates/rcfd-mcp/tests/coarse_pipe_sweep_f1285.mutation.patch
+mutation patches	crates/rcfd-workspace/tests/flow_category_shipped_f1100.mutation.patch
+schema and rule data	crates/rcfd-api/rules/feature_registry.json
+schema and rule data	crates/rcfd-api/src/schema_ui.toml
+pages of docs	docs/audit/partials-group-10.md
+pages of docs	docs/audit/partials-group-3.md
+pages of docs	docs/audit/partials-group-8.md
+pages of docs	docs/audit/partials-group-9.md
+pages of docs	docs/case-schema.md
+pages of docs	docs/component-diagonal-default.md
+pages of docs	docs/design-loop.md
+pages of docs	docs/designs/exp-rot.md
+pages of docs	docs/dynamic-mesh.md
+pages of docs	docs/mcp-tools.md
+pages of docs	docs/meshing.md
+pages of docs	docs/milestone-fan.md
+pages of docs	docs/milestones.json
+pages of docs	docs/process/ledger.tsv
+pages of docs	docs/reference-data.d/0000-base.part
+pages of docs	docs/reference-data.md
+pages of docs	docs/run-control.md
+pages of docs	docs/service-protocol.md
+pages of docs	docs/solid-case-file.md
+pages of docs	docs/structural-solver.md
+pages of docs	docs/tutorials/cavity.md
+pages of docs	docs/tutorials/desktop-assistant.md
+pages of docs	docs/tutorials/gallery.md
+pages of docs	docs/tutorials/mcp-design-loop.md
+pages of docs	docs/tutorials/quick-start-cli.md
+pages of docs	docs/validation-data.md
+pages of docs	docs/verification-report.md
+ADRs (append-only)	docs/adr/0005-variable-density-pressure-based.md
+ADRs (append-only)	docs/adr/0006-compressible-boundary-conditions.md
+ADRs (append-only)	docs/adr/0008-mrf.md
+ADRs (append-only)	docs/adr/0009-transient-variable-density.md
+ADRs (append-only)	docs/adr/0010-component-diagonal.md
+ADRs (append-only)	docs/adr/0011-formats-and-registers.md
+ADRs (append-only)	docs/adr/0012-lumped-zones-radiation.md
+ADRs (append-only)	docs/adr/0014-sa-and-turbulence-interface.md
+ADRs (append-only)	docs/adr/0015-turbulence-finishing.md
+ADRs (append-only)	docs/adr/0016-wave13-numerics.md
+ADRs (append-only)	docs/adr/0018-mesh-quality.md
+ADRs (append-only)	docs/adr/0019-wave15a-fv-sources.md
+ADRs (append-only)	docs/adr/0020-wave15b-mesh-post.md
+ADRs (append-only)	docs/adr/0021-wave16w-wiring.md
+ADRs (append-only)	docs/adr/0022-bc-catalogue.md
+ADRs (append-only)	docs/adr/0023-wave17a-convergence.md
+ADRs (append-only)	docs/adr/0024-wave17b-cht.md
+ADRs (append-only)	docs/adr/0026-wave18a-les.md
+ADRs (append-only)	docs/adr/0027-wave18b-combustion.md
+ADRs (append-only)	docs/adr/0029-wave19a-coupled.md
+ADRs (append-only)	docs/adr/0031-wave19c-restart-chain.md
+ADRs (append-only)	docs/adr/0032-wave20a-turb2.md
+ADRs (append-only)	docs/adr/0033-wave20b-dynamic-mesh.md
+ADRs (append-only)	docs/adr/0034-wave20c-study-python.md
+ADRs (append-only)	docs/adr/0035-wave21a-thermal-extras.md
+ADRs (append-only)	docs/adr/0036-wave21b-tables-actuator.md
+ADRs (append-only)	docs/adr/0037-wave21c-wiring-fractional.md
+ADRs (append-only)	docs/adr/0038-wave22-gpu-cuda.md
+ADRs (append-only)	docs/adr/0039-wave23a-mhd-heat-exchanger.md
+ADRs (append-only)	docs/adr/0042-wave24-duct-diagnosis.md
+ADRs (append-only)	docs/adr/0045-wave25c-transient-momentum-sources.md
+ADRs (append-only)	docs/adr/0046-wave26a-transient-defects.md
+ADRs (append-only)	docs/adr/0047-wave26b-hex-meshing.md
+ADRs (append-only)	docs/adr/0049-wave27a-vof-free-surface.md
+ADRs (append-only)	docs/adr/0050-wave27b-robustness-adaptive-stepping.md
+ADRs (append-only)	docs/adr/0051-wave27c-viscoelastic-structural-export.md
+ADRs (append-only)	docs/adr/0054-wave28c-adaptation-turbo-post.md
+ADRs (append-only)	docs/adr/0055-wave29a-rotor-interfaces-bcs.md
+ADRs (append-only)	docs/adr/0059-wave30a-wiring-particles-mixing-plane.md
+ADRs (append-only)	docs/adr/0060-wave30b-incompressible-validation.md
+ADRs (append-only)	docs/adr/0061-wave30c-thermal-turbulence-validation.md
+ADRs (append-only)	docs/adr/0065-wave32a-fan-geometry-mesh.md
+ADRs (append-only)	docs/adr/0067-wave32c-design-loop.md
+ADRs (append-only)	docs/adr/0069-wave33b-transient-accuracy-coupling.md
+ADRs (append-only)	docs/adr/0071-wave33d-rotating-frame-foundation.md
+ADRs (append-only)	docs/adr/0075-wave34d-rotating-machinery-data-and-mesh-study.md
+ADRs (append-only)	docs/adr/0076-wave35a-transient-seams-and-relaxation.md
+ADRs (append-only)	docs/adr/0077-wave35b-solver-robustness-under-automation.md
+ADRs (append-only)	docs/adr/0081-wave36b-solver-robustness-follow-ups.md
+ADRs (append-only)	docs/adr/0088-wave38a-udf-hook-catalogue-v2.md
+ADRs (append-only)	docs/adr/0089-wave38b-docs-site-tutorials-gallery.md
+ADRs (append-only)	docs/adr/0090-wave38c-dynamic-mesh-layering.md
+ADRs (append-only)	docs/adr/0092-wave39a-partials-closeout-rules-fluent-render.md
+ADRs (append-only)	docs/adr/0095-wave39d-field-registers-monitor-frames-fan-vent-curves.md
+ADRs (append-only)	docs/adr/0098-wave40b-taylor-couette-converged-stretched-third-level-fast-piston.md
+ADRs (append-only)	docs/adr/0099-wave40c-five-velocity-sweep-fixed-norm-interpolated-start.md
+ADRs (append-only)	docs/adr/0101-wave41a-oscillating-cylinder-two-timescale-decay-vortex-bracket-milne.md
+ADRs (append-only)	docs/adr/0108-wave43a-hysing-all-options-exact-fractions-height-function-fallback.md
+ADRs (append-only)	docs/adr/0109-wave43b-cylindrical-rotor-interface-sector.md
+ADRs (append-only)	docs/adr/0112-wave44b-cylindrical-interface-preflight-sizing-case-tree.md
+ADRs (append-only)	docs/adr/0113-wave44c-mrf-cyclic-seams.md
+ADRs (append-only)	docs/adr/0116-wave45b-revolution-walled-sector-generator.md
+ADRs (append-only)	docs/adr/0117-wave45c-cyclic-partner-coefficient-in-h1-on-the-fan01-path.md
+ADRs (append-only)	docs/adr/0118-wave46a-computer-fan-schema-checker-perturbations.md
+ADRs (append-only)	docs/adr/0132-wave48c-viewport-integration.md
+ADRs (append-only)	docs/adr/0133-wave48d-run-control-and-live-monitoring.md
+ADRs (append-only)	docs/adr/0136-fidelity-tiers-xhigh-to-xlow.md
+ADRs (append-only)	docs/adr/0138-wave48g1-mesh-preview-from-case.md
+ADRs (append-only)	docs/adr/0139-wave48g2-case-starter.md
+ADRs (append-only)	docs/adr/0140-wave48g3-store-fields-by-default.md
+ADRs (append-only)	docs/adr/0142-wave48h-example-projects.md
+ADRs (append-only)	docs/adr/0144-wave48j-mesh-run-toggle-and-live-preview.md
+ADRs (append-only)	docs/adr/0145-job48k-end-time-remainder-step.md
+ADRs (append-only)	docs/adr/0147-job48m-run-gate-camera-skip-starter-data-files-run-order.md
+ADRs (append-only)	docs/adr/0148-job48n-selected-case-middle-drag-units-scale-refine.md
+ADRs (append-only)	docs/adr/0149-job48o-linked-selection-drafts-per-case-json-cases.md
+ADRs (append-only)	docs/adr/0150-job48p-linux-example-stores.md
+ADRs (append-only)	docs/adr/0151-job48q-cpu-render-speed-1m-cells-byte-identical.md
+ADRs (append-only)	docs/adr/0154-job48t-cylinder-ogrid-pressure-spokes.md
+ADRs (append-only)	docs/adr/0155-job48u-rotate-the-mesh-instead-of-the-flow.md
+ADRs (append-only)	docs/adr/0159-job48y-naca0012-angle-of-attack-sweep-through-stall.md
+ADRs (append-only)	docs/adr/0164-job49a-why-the-sa-drag-of-the-naca0012-is-wrong.md
+ADRs (append-only)	docs/adr/0181-job49r-a-mesh-change-at-the-fan01-hub-trailing-edge-site.md
+ADRs (append-only)	docs/adr/0183-exp-rot-registration.md
+ADRs (append-only)	docs/adr/0187-adr-0173-amendment-3-f272-registration-mesh-set-up-from-the-mcp-server.md
+ADRs (append-only)	docs/adr/0190-f256-registration-case-tree-wiring-of-the-gradient-options.md
+ADRs (append-only)	docs/adr/0191-f259-registration-case-tree-and-cli-wiring-of-layering-and-compressible-ale.md
+ADRs (append-only)	docs/adr/0192-f253-registration-particle-wall-film.md
+ADRs (append-only)	docs/adr/0193-f246-registration-pressure-interpolation-variants.md
+ADRs (append-only)	docs/adr/0194-f254-registration-particle-wall-interaction.md
+ADRs (append-only)	docs/adr/0196-three-code-changes-decided-2026-11-06-f246-r2-record-design-tool-class-sv202-text.md
+ADRs (append-only)	docs/adr/0199-f286-registration-transient-k-omega-sst-with-pimple.md
+ADRs (append-only)	docs/adr/0202-f289-registration-conjugate-heat-flow-report-with-the-gradient-options.md
+ADRs (append-only)	docs/adr/0203-f290-registration-inverse-volume-mesh-smoothing-in-the-case-tree.md
+ADRs (append-only)	docs/adr/0204-f291-registration-gradient-options-on-turbulence-momentum-pressure-and-the-electric-potential.md
+ADRs (append-only)	docs/adr/0205-f295-registration-one-diffusivity-per-periodic-seam-pair.md
+ADRs (append-only)	docs/adr/0206-f292-registration-gas-buoyancy-and-gas-shear-in-the-particle-wall-film.md
+ADRs (append-only)	docs/adr/0207-f258-registration-compressible-ale-boundaries-and-mesh-speed-time-step.md
+ADRs (append-only)	docs/adr/0208-f255-registration-particle-dispersion-from-turbulence-model-fields-and-particle-surface-reactions.md
+ADRs (append-only)	docs/adr/0209-f249-registration-nsga2-studies-nelder-mead-options-and-extended-warm-start.md
+ADRs (append-only)	docs/adr/0210-f294-registration-transient-k-epsilon-and-spalart-allmaras-with-pimple.md
+ADRs (append-only)	docs/adr/0212-f296-registration-one-diffusivity-per-periodic-seam-pair-for-the-other-models.md
+ADRs (append-only)	docs/adr/0213-f257-registration-prism-layering-and-incompressible-layering.md
+ADRs (append-only)	docs/adr/0216-f250-registration-sliding-interface-on-a-cylinder.md
+ADRs (append-only)	docs/adr/0217-f221-registration-non-equilibrium-condensing-steam-in-a-transonic-nozzle.md
+ADRs (append-only)	docs/adr/0218-f219-registration-immersed-solid-with-modified-forcing.md
+ADRs (append-only)	docs/adr/0219-f134-registration-overset-coupling-of-a-moving-component-mesh.md
+ADRs (append-only)	docs/adr/0221-f298-registration-electric-current-and-joule-heat-with-the-gradient-options-and-the-fixed-pressure-flux-correction.md
+ADRs (append-only)	docs/adr/0225-f300-registration-transient-rans-follow-ups.md
+ADRs (append-only)	docs/adr/0226-f320-registration-wet-steam-checks-for-mu3-and-mu6.md
+ADRs (append-only)	docs/adr/0227-f302-registration-pair-diffusivity-for-properties-and-user-function-viscosity.md
+ADRs (append-only)	docs/adr/0233-f243-registration-impedance-and-quiet-boundary.md
+ADRs (append-only)	docs/adr/0234-f309-registration-immersed-face-flux-at-the-surface-crossing.md
+ADRs (append-only)	docs/adr/0235-small-follow-ups-sv202-text-map-warm-start-flag-t2-vacuous-pass.md
+ADRs (append-only)	docs/adr/0237-f331-registration-sponge-layer-of-the-compressible-solver.md
+ADRs (append-only)	docs/adr/0243-f332-registration-mass-spring-damper-wall.md
+ADRs (append-only)	docs/adr/0244-f237-registration-heat-rate-load-export.md
+ADRs (append-only)	docs/adr/0245-f344-registration-bdf2-step-remainder.md
+ADRs (append-only)	docs/adr/0248-f340-registration-matched-sponge-shift-corner-and-damping-along-the-layer.md
+ADRs (append-only)	docs/adr/0249-f346-registration-immersed-force-in-unsteady-flow.md
+ADRs (append-only)	docs/adr/0251-f336-registration-overset-quadratic-donor-interpolation.md
+ADRs (append-only)	docs/adr/0257-f259-registration-tree-wiring-of-prism-and-incompressible-layering-and-moving-characteristic-faces.md
+ADRs (append-only)	docs/adr/0262-f342-registration-case-key-for-the-adaptive-steady-loop.md
+ADRs (append-only)	docs/adr/0265-f341-registration-sponge-layer-on-moving-meshes.md
+ADRs (append-only)	docs/adr/0266-f350-registration-strong-body-flow-coupling-case-key.md
+ADRs (append-only)	docs/adr/0269-f358-registration-wall-pressure-of-the-body-force-case-key.md
+ADRs (append-only)	docs/adr/0342-f440-registration-moving-wall-force-reports.md
+ADRs (append-only)	docs/adr/0344-f407-registration-matched-sponge-moving-along-the-layer-and-rotating.md
+ADRs (append-only)	docs/adr/0348-f326-registration-droplet-feedback-in-the-transient-two-way-path.md
+ADRs (append-only)	docs/adr/0349-f437-registration-strong-coupling-force-floor.md
+ADRs (append-only)	docs/adr/0350-electron-studio-performance-spike-and-rcfd-studio-retirement.md
+ADRs (append-only)	docs/adr/0351-f333-registration-acoustic-wave-solver-and-modal-export.md
+ADRs (append-only)	docs/adr/0352-f443-registration-step-consistent-face-coefficient-remaining-paths.md
+ADRs (append-only)	docs/adr/0356-f454-registration-fractional-step-step-consistent-face-flux.md
+ADRs (append-only)	docs/adr/0360-f367-registration-consistent-correctors-new-combinations-with-periodic-faces.md
+ADRs (append-only)	docs/adr/0366-f453-registration-circular-and-three-dimensional-ducts-through-the-wave-solver.md
+ADRs (append-only)	docs/adr/0372-f452-registration-wave-solver-driven-by-a-sampled-cfd-surface.md
+ADRs (append-only)	docs/adr/0378-f478-registration-wave-drive-with-returning-waves-at-the-sampled-section.md
+ADRs (append-only)	docs/adr/0379-f345-registration-bdf2-for-the-library-moving-mesh-step-and-the-follow-conditions.md
+ADRs (append-only)	docs/adr/0380-f444-registration-cosim-participants-from-the-case.md
+ADRs (append-only)	docs/adr/0413-f371-registration-solid-mesh-from-existing-meshes.md
+ADRs (append-only)	docs/adr/0415-f508-registration-curved-hex20-quarter-annulus.md
+ADRs (append-only)	docs/adr/0436-f384-registration-one-way-deck-loads.md
+ADRs (append-only)	docs/adr/0438-f386-registration-solid-case-file.md
+ADRs (append-only)	docs/adr/0455-f531-registration-symmetry-plane-tangential-viscous-flux.md
+ADRs (append-only)	docs/adr/0471-f535-registration-opt-in-refusal-at-the-pressure-lag-onset.md
+ADRs (append-only)	docs/adr/0500-f387-registration-fan-blade-static-and-modal-demonstration.md
+ADRs (append-only)	docs/adr/0505-f593-registration-library-fan-blade-mesher-in-rcfd-fem-builders.md
+ADRs (append-only)	docs/adr/0629-f304-registration-planar-and-sector-sliding-interfaces.md
+ADRs (append-only)	docs/adr/0631-f308-registration-moving-immersed-shapes.md
+ADRs (append-only)	docs/adr/0634-f704-registration-sliding-beyond-one-period-re-imaging-of-the-rotor.md
+ADRs (append-only)	docs/adr/0637-f303-registration-sliding-interface-in-the-case-tree.md
+ADRs (append-only)	docs/adr/0638-f710-registration-sliding-interface-at-coinciding-nodes.md
+ADRs (append-only)	docs/adr/0640-f720-registration-periodic-sliding-at-coinciding-nodes.md
+ADRs (append-only)	docs/adr/0641-f721-registration-periodic-sliding-at-coinciding-nodes-without-the-parts-symmetry.md
+ADRs (append-only)	docs/adr/0646-f711-registration-periodic-sector-sliding-in-the-case-tree.md
+ADRs (append-only)	docs/adr/0648-f707-registration-a-transversely-oscillating-cylinder-in-a-stream.md
+ADRs (append-only)	docs/adr/0650-f712-registration-symmetry-planes-and-a-uniform-in-plane-flow-on-the-annulus-interface-pair.md
+ADRs (append-only)	docs/adr/0654-f730-registration-sector-sliding-in-the-tree-at-node-coincidences.md
+ADRs (append-only)	docs/adr/0657-f731-registration-moving-immersed-shapes-at-lock-in.md
+ADRs (append-only)	docs/adr/0659-f724-registration-threshold-scale-of-the-coupled-interface-solves.md
+ADRs (append-only)	docs/adr/0672-f752-registration-pressure-part-of-the-non-orthogonal-correction-on-coupled-faces.md
+ADRs (append-only)	docs/adr/0674-f753-registration-pressure-part-of-the-coupled-non-orthogonal-correction-on-rotational-pairs.md
+ADRs (append-only)	docs/adr/0675-f754-registration-rhie-chow-ddt-correction-on-coupled-faces.md
+ADRs (append-only)	docs/adr/0685-f760-registration-adr-text-for-the-25-unmapped-integration-test-binaries.md
+ADRs (append-only)	docs/adr/0687-f757-registration-rhie-chow-ddt-correction-on-coupled-faces-in-the-fractional-step-and-with-bdf2.md
+ADRs (append-only)	docs/adr/0691-f771-registration-body-force-in-the-fractional-step.md
+ADRs (append-only)	docs/adr/0704-f786-registration-a-second-reader-for-the-primary-adr-samples.md
+ADRs (append-only)	docs/adr/0705-f769-registration-adrs-for-the-five-feature-groups-that-no-adr-describes.md
+ADRs (append-only)	docs/adr/0709-f769-registration-the-mesh-generator-parameters.md
+ADRs (append-only)	docs/adr/0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md
+ADRs (append-only)	docs/adr/0737-f837-proposal-case-facts-and-a-dry-run-start-a-mesh-refine-and-saving-a-case-outside-a-project.md
+ADRs (append-only)	docs/adr/0756-f865-mapping.tsv
+ADRs (append-only)	docs/adr/0756-f865-registration-per-cent-complete-for-the-roadmap-and-for-each-simulation-milestone.md
+ADRs (append-only)	docs/adr/0757-f867-mapping.tsv
+ADRs (append-only)	docs/adr/0757-f867-milestones.json
+ADRs (append-only)	docs/adr/0757-f867-registration-the-fan-milestone-as-the-whole-design-goal.md
+ADRs (append-only)	docs/adr/0761-f869-registration-the-mean-drag-of-the-cylinder-at-re-100-against-the-published-spread.md
+ADRs (append-only)	docs/adr/0762-f870-registration-fan01-design-point-state-band-and-ranked-gap.md
+ADRs (append-only)	docs/adr/0763-f869-registration-the-mesh-converged-mean-drag-of-the-cylinder-at-re-100.md
+ADRs (append-only)	docs/adr/0767-f885-registration-check-h-by-the-velocity-change-of-the-outer-iterations.md
+ADRs (append-only)	docs/adr/0771-f881-registration-why-the-mean-drag-of-the-cylinder-converges-at-an-order-near-1-4.md
+ADRs (append-only)	docs/adr/0775-f871-mapping.tsv
+ADRs (append-only)	docs/adr/0775-f871-milestones.json
+ADRs (append-only)	docs/adr/0775-f871-registration-six-further-simulation-milestones.md
+ADRs (append-only)	docs/adr/0779-f875-milestones.json
+ADRs (append-only)	docs/adr/0801-studio-web-dependencies-and-layout.md
+ADRs (append-only)	docs/adr/0809-f823-registration-error-walk-time-under-webgpu.md
+ADRs (append-only)	docs/adr/0810-f885-registration-the-fixed-points-of-the-relaxed-and-unrelaxed-outer-iterations.md
+ADRs (append-only)	docs/adr/0811-f885-registration-a-face-flux-independent-of-alpha-u-then-check-h.md
+ADRs (append-only)	docs/adr/0812-f823-registration-case-facts-refuses-by-the-counts-estimate.md
+ADRs (append-only)	docs/adr/0815-f885-registration-the-fans-outer-stall-by-controls.md
+ADRs (append-only)	docs/adr/0816-f885-registration-the-two-modes-of-the-fans-outer-loop.md
+ADRs (append-only)	docs/adr/0817-f977-registration-layouts-chosen-by-the-case-category.md
+ADRs (append-only)	docs/adr/0819-f885-registration-a-limiter-factor-kept-from-the-steps-first-outer-iteration-and-mode-b-with-the-term-off.md
+ADRs (append-only)	docs/adr/0820-f885-registration-the-slow-outer-mode-by-freezing-the-lagged-parts-of-the-predictor.md
+ADRs (append-only)	docs/adr/0821-f885-registration-the-frozen-convection-gradient-its-time-order-a-steady-case-and-check-h.md
+ADRs (append-only)	docs/adr/0822-f885-registration-the-order-floor-of-the-pimple-step-a-finer-order-case-and-check-h.md
+ADRs (append-only)	docs/adr/0824-f885-registration-the-lag-of-the-kept-convection-gradient-its-arms-a-corrected-variant-and-check-h.md
+ADRs (append-only)	docs/adr/0844-f989-registration-case-facts-estimate-for-mesh-files.md
+ADRs (append-only)	docs/adr/0846-f989-registration-cgrid-over-limit-case-that-builds.md
+ADRs (append-only)	docs/adr/0852-f593-registration-fan-blade-and-centrifugal-load-in-the-solid-case-file.md
+ADRs (append-only)	docs/adr/0866-f403-registration-solid-case-cyclic-harmonic-transient.md
+ADRs (append-only)	docs/adr/0876-f593-registration-adr-0852-checks-run-unamended.md
+ADRs (append-only)	docs/adr/0902-f508-registration-adr-0415-checks-run-unamended.md
+ADRs (append-only)	docs/adr/0931-three-solver-gaps-of-a-rotating-turbine-on-an-imported-mesh-scoping-record.md
+ADRs (append-only)	docs/adr/0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md
+ADRs (append-only)	docs/adr/0935-f1022-registration-region-role-eval-set-and-scorer.md
+ADRs (append-only)	docs/adr/0938-f1023-registration-inspect-mesh-region-inventory.md
+ADRs (append-only)	docs/adr/0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md
+ADRs (append-only)	docs/adr/0944-f1087-registration-native-mesh-file-in-the-f015-container.md
+ADRs (append-only)	docs/adr/0946-f1027-registration-mesh-recipes-and-define-region.md
+ADRs (append-only)	docs/adr/0947-f1108-registration-feature-registry-data-file-and-its-schema-checks.md
+ADRs (append-only)	docs/adr/0949-f1028-registration-solid-node-sets-by-cylinder-radius-band-and-surface.md
+ADRs (append-only)	docs/adr/0963-f1110-registration-zone-and-patch-feature-conditions-from-the-checks.md
+ADRs (append-only)	docs/adr/0966-f1113-registration-solid-model-data-conditions-and-set-kinds-from-the-checks.md
+ADRs (append-only)	docs/adr/0988-f1088-registration-build-mesh-tool-and-the-cavity-2d-family.md
+ADRs (append-only)	docs/adr/0989-f1026-registration-list-features-catalogue-of-region-features.md
+ADRs (append-only)	docs/adr/0994-f1088-registration-adr-0988-checks-run-again-unamended.md
+ADRs (append-only)	docs/adr/0999-f1090-registration-build-recipes-of-the-2d-block-family.md
+ADRs (append-only)	docs/adr/1003-f1089-registration-inspect-mesh-recipe-and-provided-structures.md
+ADRs (append-only)	docs/adr/1008-f1091-registration-build-recipes-of-the-annulus-and-pipe-family.md
+ADRs (append-only)	docs/adr/1012-f1097-registration-build-recipes-of-the-solid-box-and-fan-blade.md
+ADRs (append-only)	docs/adr/1017-f1097-registration-adr-1012-checks-run-again-unamended.md
+ADRs (append-only)	docs/adr/1020-f1098-registration-build-recipes-of-the-benchmark-registry.md
+ADRs (append-only)	docs/adr/1021-f1029-registration-mesh-periodic-pairs-case-key.md
+ADRs (append-only)	docs/adr/1022-f969-registration-laminar-step-re800-in-the-gate.md
+ADRs (append-only)	docs/adr/1024-f966-registration-second-order-wall-force-integral.md
+ADRs (append-only)	docs/adr/1029-f1096-registration-build-recipe-of-the-axial-fan-passage.md
+ADRs (append-only)	docs/adr/1035-f729-registration-planar-periodic-sliding-in-the-case-tree.md
+ADRs (append-only)	docs/adr/1044-f1145-registration-second-order-wall-force-report-component.md
+ADRs (append-only)	docs/adr/1048-f1147-registration-planar-pair-in-the-mesh-tools.md
+ADRs (append-only)	docs/adr/1050-f1147-registration-adr-1048-checks-run-again-unamended.md
+ADRs (append-only)	docs/adr/1065-f1089-registration-adr-1003-checks-run-again-unamended.md
+ADRs (append-only)	docs/adr/1074-f1158-registration-inspect-mesh-on-every-build-family-and-solid-only-files.md
+ADRs (append-only)	docs/adr/1077-f1079-registration-validate-case-mesh-topology.md
+ADRs (append-only)	docs/adr/1082-f1079-registration-mesh-topology-checks-with-corrected-expectations.md
+ADRs (append-only)	docs/adr/1083-f1033-registration-rotor-plausibility-rules.md
+ADRs (append-only)	docs/adr/1088-f1158-registration-inspect-mesh-on-every-build-family-of-main.md
+ADRs (append-only)	docs/adr/1096-f1129-registration-large-mesh-benchmark-set.md
+ADRs (append-only)	docs/adr/1097-f1130-registration-coupled-steady-solve-at-the-segregated-fixed-point.md
+ADRs (append-only)	docs/adr/1106-f126-registration-public-compressor-case-nasa-lscc.md
+ADRs (append-only)	docs/adr/1108-f126-registration-compressible-mixed-out-state-rothalpy-and-downstream-velocity.md
+ADRs (append-only)	docs/adr/1109-f126-registration-frozen-rotor-and-mixing-plane-on-the-transient-and-coupled-solvers.md
+ADRs (append-only)	docs/adr/1111-f1030-registration-mesh-interfaces-frozen-join-by-case-key.md
+ADRs (append-only)	docs/adr/1114-f1031-registration-sliding-on-a-named-interface-pair.md
+ADRs (append-only)	docs/adr/1118-f406-registration-fan-rotor-campbell-bladed-hub-blade-passing.md
+ADRs (append-only)	docs/adr/1120-f1051-registration-mode-shapes-to-wall.md
+ADRs (append-only)	docs/adr/1123-f250-registration-planar-sliding-and-a-swirl-check-that-sees-the-rotor-mesh-flux.md
+ADRs (append-only)	docs/adr/1125-f043-registration-naca0012-sst-and-bsl-against-ladson-mccroskey-and-tmr.md
+ADRs (append-only)	docs/adr/1126-f043-registration-wilcox-k-omega-low-re-toggle.md
+ADRs (append-only)	docs/adr/1153-f1160-registration-solid-case-key-for-prism-meshes.md
+ADRs (append-only)	docs/adr/1154-f1199-registration-sliding-pressure-keys.md
+ADRs (append-only)	docs/adr/1155-f1203-registration-swirl-report-and-radial-through-flow-in-the-case-tree.md
+ADRs (append-only)	docs/adr/1160-f242-registration-bouncing-ball-fmu-as-an-inlet-function.md
+ADRs (append-only)	docs/adr/1163-f312-registration-overset-component-in-the-case-tree.md
+ADRs (append-only)	docs/adr/1165-f305-registration-remeshing-in-the-case-tree.md
+ADRs (append-only)	docs/adr/1180-f207-les-catalogue-scoping-record.md
+ADRs (append-only)	docs/adr/1182-f207-registration-decaying-isotropic-turbulence-against-comte-bellot-corrsin.md
+ADRs (append-only)	docs/adr/1194-f127-registration-oblique-symmetry-pressure.md
+ADRs (append-only)	docs/adr/1196-f127-registration-per-component-rau.md
+ADRs (append-only)	docs/adr/1220-engine-milestone-scoping-record.md
+ADRs (append-only)	docs/adr/1223-engine-e3-registration-axisymmetric-valve-mesh.md
+ADRs (append-only)	docs/adr/1231-f1092-registration-sector-sliding-on-a-named-interface-pair.md
+ADRs (append-only)	docs/adr/1232-f1065-registration-motion-source-to-mesh-technique.md
+ADRs (append-only)	docs/adr/1241-f1069-registration-motions-and-connectors-tables-in-the-case-tree.md
+ADRs (append-only)	docs/adr/1251-f1079-registration-landing-of-the-mesh-topology-diagnostics.md
+ADRs (append-only)	docs/adr/1253-f1096-registration-axial-fan-passage-recipe-landed-on-main.md
+ADRs (append-only)	docs/adr/1257-f1090-registration-landing-of-the-2d-block-families-on-main.md
+ADRs (append-only)	docs/adr/1258-f1070-registration-a-named-motion-drives-a-dynamic-mesh.md
+ADRs (append-only)	docs/adr/1259-f1071-registration-a-rotating-frame-whose-speed-comes-from-a-motion.md
+ADRs (append-only)	docs/adr/1261-f1076-registration-setup-graph-in-validate-case.md
+ADRs (append-only)	docs/adr/1265-f1050-registration-energy-method-for-a-general-wall-mode.md
+ADRs (append-only)	docs/adr/1266-f1111-registration-registry-mesh-motion-interfaces-and-coupling.md
+ADRs (append-only)	docs/adr/1273-f1046-registration-sst-on-the-sliding-mesh.md
+ADRs (append-only)	docs/adr/1281-f1119-registration-flow-zone-excluded.md
+ADRs (append-only)	docs/adr/1286-f1047-registration-bdf2-on-the-sliding-mesh.md
+ADRs (append-only)	docs/adr/1294-f1044-registration-sliding-and-deforming-rotor-in-one-case.md
+ADRs (append-only)	docs/adr/1295-f1048-registration-sst-on-the-deforming-mesh-and-rotor.md
+ADRs (append-only)	docs/adr/1301-f1118-registration-checks-of-region-participation.md
+ADRs (append-only)	docs/adr/1302-f1252-registration-k-and-omega-with-the-true-seams-at-the-new-level.md
+ADRs (append-only)	docs/adr/1312-f1270-registration-no-error-for-a-case-that-runs.md
+ADRs (append-only)	docs/adr/1313-f1271-registration-the-wall-velocity-stress-in-loads-reports-and-wall-files.md
+ADRs (append-only)	docs/adr/1327-f1257-registration-case-key-of-the-kept-interface-flux.md
+ADRs (append-only)	docs/adr/1331-f028-registration-the-cavity-v-profiles-at-re-400-and-1000.md
+ADRs (append-only)	docs/adr/1332-f1279-registration-the-periodic-partner-key-with-bdf2-a-dynamic-mesh-and-the-implicit-coupling.md
+ADRs (append-only)	docs/adr/1335-f760-registration-the-25-test-files-read-against-their-describing-adr.md
+ADRs (append-only)	docs/adr/1343-f1099-registration-refine-coarse-pre-solve-and-cell-estimates-from-the-build-recipe.md
+ADRs (append-only)	docs/adr/1344-f1285-registration-coarse-pre-solve-for-pipe-sweep.md
+ADRs (append-only)	docs/adr/1353-f1268-registration-numbering-independence-on-every-path.md
+ADRs (append-only)	docs/adr/1355-f1101-registration-a-study-over-a-build-parameter.md
+ADRs (append-only)	docs/adr/1356-f1289-registration-case-key-of-the-carried-interface-defect.md
+ADRs (append-only)	docs/adr/1361-f1094-registration-build-recipe-of-box-3d-and-layering-on-a-built-box.md
+ADRs (append-only)	docs/adr/1363-f1298-registration-motion-history-on-a-dynamic-mesh.md
+ADRs (append-only)	docs/adr/1364-f1095-registration-mesh-adapt-on-a-built-box-by-its-recorded-lattice.md
+ADRs (append-only)	docs/adr/1365-f1266-registration-capped-span-cells-of-the-h-slit-fan-passage.md
+ADRs (append-only)	docs/adr/1366-f1100-registration-flow-category-from-the-mesh-files-regions-and-recipe.md
+ADRs (append-only)	docs/adr/1371-f1292-registration-the-design-loop-varies-a-build-parameter.md
+ADRs (append-only)	docs/adr/1377-f1310-registration-the-growing-flow-on-the-default-fan-passage.md
+ADRs (append-only)	docs/adr/1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md
+ADRs (append-only)	docs/adr/1381-f1312-registration-first-flow-of-the-computer-fan.md
+ADRs (append-only)	docs/adr/1384-f1303-registration-cancel-inside-the-pressure-lag-estimate.md
+ADRs (append-only)	docs/adr/1385-f1223-registration-a-warning-for-the-averaged-diagonal-at-symmetry-planes.md
+ADRs (append-only)	docs/adr/1386-f738-registration-corrected-component-diagonal-as-the-default.md
+ADRs (append-only)	docs/adr/1387-f1315-registration-a-steady-run-says-that-its-residuals-have-grown.md
+ADRs (append-only)	docs/adr/1388-f692-registration-case-keys-of-the-outer-iteration-criterion.md
+ADRs (append-only)	docs/adr/1393-f1316-registration-face-flux-is-advised-before-the-run-on-steep-faces.md
+ADRs (append-only)	docs/adr/1396-f1307-registration-the-start-velocity-of-a-constrained-six-dof-body.md
+ADRs (append-only)	docs/adr/1398-f1327-registration-a-rotor-sector-that-turns-backwards.md
+ADRs (append-only)	docs/adr/1405-f1328-registration-the-default-tet-mesh-keeps-its-quality-limit.md
+ADRs (append-only)	docs/adr/1412-f1338-registration-the-small-fan-with-an-outlet-in-radial-equilibrium.md
+ADRs (append-only)	docs/adr/1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md
+ADRs (append-only)	docs/adr/1414-f1332-registration-sv306-from-the-growth-of-the-pressure-mode.md
+ADRs (append-only)	docs/adr/1419-f1345-registration-a-set-up-warning-for-one-uniform-outlet-pressure-behind-a-rotor.md
+ADRs (append-only)	docs/adr/1426-f1350-registration-an-unsettled-run-names-one-outlet-pressure-behind-a-rotor.md
+ADRs (append-only)	docs/adr/1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md
+ADRs (append-only)	docs/adr/1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md
+ADRs (append-only)	docs/adr/1448-f1365-registration-the-cell-limit-in-the-mesh-tools-and-run-check.md
+ADRs (append-only)	docs/adr/1450-f1366-registration-a-fan-goes-to-the-other-system-with-its-mesh-file.md
+ADRs (append-only)	docs/adr/1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md
+ADRs (append-only)	docs/adr/1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md
+ADRs (append-only)	docs/adr/1483-f1206-registration-compressible-mixing-plane-on-the-compressible-solver.md
+ADRs (append-only)	docs/adr/1489-f1082-registration-bladed-rotor-head-build-family.md
+ADRs (append-only)	docs/adr/1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md
+ADRs (append-only)	docs/adr/1506-f1234-registration-per-component-pressure-coupling.md
+ADRs (append-only)	docs/adr/1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md
+ADRs (append-only)	docs/adr/1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md
+ADRs (append-only)	docs/adr/1555-f1102-registration-translator-of-a-generator-case-to-a-built-mesh.md
+ADRs (append-only)	docs/adr/1564-f1083-registration-the-blade-of-the-rotor-head-as-a-solid-mesh.md
+ADRs (append-only)	docs/adr/1567-f1052-registration-aerodynamic-damping-per-mode-and-operating-point.md
+ADRs (append-only)	docs/adr/1571-f1049-registration-an-enclosed-rotating-disc-on-a-sliding-mesh.md
+ADRs (append-only)	docs/adr/1575-f1440-registration-the-cosimulation-fluid-in-a-rotating-frame.md
+ADRs (append-only)	docs/adr/1576-f1055-registration-pitching-thin-section-against-theodorsen.md
+ADRs (append-only)	docs/adr/1579-f1439-registration-the-mean-over-a-long-time-behind-the-free-standing-fan.md
+ADRs (append-only)	docs/adr/1583-f1447-registration-the-wall-shear-of-skewed-wall-cells.md
+ADRs (append-only)	docs/adr/1587-f1446-registration-the-duct-with-a-resistance-outlet-under-the-boundary-key.md
+ADRs (append-only)	docs/adr/1597-f1460-registration-wrong-set-ups-that-the-engine-must-name.md
+ADRs (append-only)	docs/adr/briefs/engine-e3-axisymmetric-valve-mesh.md
+ADRs (append-only)	docs/adr/briefs/f1029-periodic-pairs-case-key.md
+ADRs (append-only)	docs/adr/briefs/f1087-native-mesh-file.md
+ADRs (append-only)	docs/adr/briefs/f1088-build-mesh-tool.md
+ADRs (append-only)	docs/adr/briefs/f1088-build-mesh-unamended.md
+ADRs (append-only)	docs/adr/briefs/f1090-build-recipes-2d-blocks.md
+ADRs (append-only)	docs/adr/briefs/f1090-land.md
+ADRs (append-only)	docs/adr/briefs/f1091-build-recipes-annulus-pipe.md
+ADRs (append-only)	docs/adr/briefs/f1094-box-3d-recipe.md
+ADRs (append-only)	docs/adr/briefs/f1095-adapt-built-lattice.md
+ADRs (append-only)	docs/adr/briefs/f1096-build-recipe-axial-fan.md
+ADRs (append-only)	docs/adr/briefs/f1097-build-recipes-solid.md
+ADRs (append-only)	docs/adr/briefs/f1098-build-recipes-registry.md
+ADRs (append-only)	docs/adr/briefs/f1100-flow-category.md
+ADRs (append-only)	docs/adr/briefs/f1158-inspect-mesh-new-families.md
+ADRs (append-only)	docs/adr/briefs/f1285-coarse-pipe-sweep.md
+ADRs (append-only)	docs/adr/briefs/f1310-default-passage-runaway.md
+ADRs (append-only)	docs/adr/briefs/f1332-sv306-from-the-mode.md
+ADRs (append-only)	docs/adr/briefs/f593-fan-blade-case-file.md
+ADRs (append-only)	docs/adr/briefs/f969-bfs-re800-reattachment.md
+ADRs (append-only)	docs/adr/briefs/f989-cgrid-over-limit.md
+ADRs (append-only)	docs/adr/index.md
+wiki	wiki/concepts/dynamic-mesh.md
+wiki	wiki/concepts/mrf.md
+wiki	wiki/concepts/overset-mesh.md
+wiki	wiki/concepts/sliding-mesh.md
+wiki	wiki/concepts/solid-case-file.md
+wiki	wiki/entities/backward-facing-step.md
+wiki	wiki/entities/example-project-axial-fan.md
+wiki	wiki/entities/example-project-quick-start.md
+wiki	wiki/entities/example-project-wind-tunnel.md
+wiki	wiki/entities/f-126.md
+wiki	wiki/entities/fan-01.md
+wiki	wiki/entities/fan-passage-mesh.md
+wiki	wiki/entities/mesh-generators.md
+wiki	wiki/entities/rcfd-mesh.md
+wiki	wiki/entities/roadmap-claude-and-the-mcp-server.md
+wiki	wiki/entities/roadmap-meshing-and-mesh-formats.md
+wiki	wiki/entities/roadmap-moving-meshes-rotors-and-coupling.md
+wiki	wiki/sources/adr-thread-fan01-rotating-solve.md
+wiki	wiki/sources/adr-thread-layering-remeshing-ale.md
+wiki	wiki/sources/adr-thread-mesh-adaptation.md
+wiki	wiki/sources/adr-thread-mesh-recipes-and-build-mesh.md
+wiki	wiki/sources/adr-thread-overset.md
+wiki	wiki/sources/adr-thread-sliding-mesh-rotor-stator.md
+wiki	wiki/sources/adr-thread-structural-case-file-and-fan-blade.md
+wiki	wiki/sources/adr-thread-turbomachinery-interfaces-and-blade-passages.md
+wiki	wiki/sources/doc-case-schema-dynamic-mesh.md
+wiki	wiki/sources/doc-case-schema-mesh-generators.md
+wiki	wiki/sources/doc-case-schema-mixing-plane.md
+wiki	wiki/sources/doc-case-schema-sources.md
+wiki	wiki/sources/doc-dynamic-mesh.md
+wiki	wiki/sources/doc-investigation-job48y-aoa-sweep.md
+wiki	wiki/sources/doc-meshing.md
+wiki	wiki/sources/doc-milestones-json.md
+wiki	wiki/sources/doc-reference-data-backward-step.md
+wiki	wiki/sources/doc-reference-data-wave20c-study.md
+wiki	wiki/sources/doc-solid-case-file.md
+wiki	wiki/sources/doc-tutorial-gallery.md
+mutation patch of a builder file	crates/rcfd-api/tests/c_grid_angle_f1267.mutation.patch
+mutation patch of a builder file	crates/rcfd-api/tests/default_passage_runaway_f1310.mutation.patch
+mutation patch of a builder file	crates/rcfd-api/tests/fan01_hub_mesh_w49r.mutation.patch
+mutation patch of a builder file	crates/rcfd-api/tests/fan_tip_gap_message_f1325.mutation.patch
+mutation patch of a builder file	crates/rcfd-api/tests/offset_seam_counts_f1319.mutation.patch
+mutation patch of a builder file	crates/rcfd-api/tests/offset_seam_f1300.mutation.patch
+mutation patch of a builder file	crates/rcfd-api/tests/offset_seam_refinable_f1347.mutation.patch
+mutation patch of a builder file	crates/rcfd-api/tests/offset_seam_settled_case_f1375.mutation.patch
+mutation patch of a builder file	crates/rcfd-api/tests/span_grading_f1266.mutation.patch
+mutation patch of a builder file	crates/rcfd-cli/tests/study_build_parameter_f1101.mutation.patch
+mutation patch of a builder file	crates/rcfd-fv/tests/f1193_lscc_passage_mesh.mutation.patch
+mutation patch of a builder file	crates/rcfd-fv/tests/f133_rotor37_passage_mesh.mutation.patch
+mutation patch of a builder file	crates/rcfd-mcp/tests/build_bladed_rotor_blade_f1083.mutation.patch
+mutation patch of a builder file	crates/rcfd-mcp/tests/build_bladed_rotor_head_f1082.mutation.patch
+mutation patch of a builder file	crates/rcfd-mcp/tests/build_mesh_2d_blocks_f1090.mutation.patch
+mutation patch of a builder file	crates/rcfd-mcp/tests/build_mesh_annulus_pipe_f1091.mutation.patch
+mutation patch of a builder file	crates/rcfd-mcp/tests/build_mesh_f1088.mutation.patch
+mutation patch of a builder file	crates/rcfd-mcp/tests/old_built_box_f1095.mutation.patch
+mutation patch of a builder file	crates/rcfd-mcp/tests/refine_built_mesh_f1099.mutation.patch
+mutation patch of a builder file	crates/rcfd-mesh/tests/c_grid_last_digit_f1348.mutation.patch
+mutation patch of a builder file	crates/rcfd-mesh/tests/offset_seam_fold_f1430.mutation.patch
+mutation patch of a builder file	crates/rcfd-mesh/tests/offset_seam_settled_f1375.mutation.patch
+mutation patch of a builder file	crates/rcfd-mesh/tests/rear_duct_f880.mutation.patch
+mutation patch of a builder file	crates/rcfd-mesh/tests/valve_axisym_e3.mutation.patch
+mutation patch of a builder file	crates/rcfd-workspace/tests/build_mesh_axial_fan_f1096.mutation.patch
+mutation patch of a builder file	crates/rcfd-workspace/tests/build_mesh_registry_f1098.mutation.patch
+mutation patch of a builder file	crates/rcfd-workspace/tests/build_mesh_solid_f1097.mutation.patch
+mutation patch of a builder file	crates/rcfd-workspace/tests/migrate_case_f1102.mutation.patch
