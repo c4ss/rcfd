@@ -5,7 +5,7 @@
   "base": "deb1d5a430a559eb0f7d24f158936566843d7845",
   "status": "partial",
   "note": "ADR 1612, 2026-12-27, partial: a rotating_frame zone that ends inside the mesh ran silently wrong (36.6 % of Omega r in air at rest) and is now refused. With sources.<n>.frame_change = true the plane changes the frame: laminar vortices, air at rest and backflow pass within 0.4 % at second order, mass and angular momentum in equals out to rounding. No passage with blades was solved: both controls without the plane failed.",
-  "gap": "No passage with blades has been solved over the plane, with simplec or simple, SST or Spalart-Allmaras. The two controls in one frame failed: one swings, one blows up. Turbulent accuracy over the plane is not shown.",
+  "gap": "No passage with blades has been solved over the plane, with simplec or simple, SST or Spalart-Allmaras. The two controls in one frame failed: one swings, one blows up. Turbulent accuracy over the plane is not shown. There is a sign against it: with k_omega_sst a cut pair whose frame stands still is wrong by 0.23 Omega r in a solid vortex, against 0.05 without a cut (addendum 9). X1, the restart, gives the same bits but misses its bound on the speed with simple, 2.08 against 2 Omega r.",
   "follow_ups": [
     {
       "key": "frame-change-passage",
