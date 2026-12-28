@@ -134,3 +134,32 @@ The maintainer approved the patch `f1588-registry-stagnation-expressions.patch` 
 In the hosted run of the batch, `feature_registry_f1140::y2a_registry_fires_on_the_seeds_the_schema_holds` found 70 of 74 seeds: `bp_co_fixed_pressure`, `bp_co_total_pressure`, `bp_co_char_pressure` and `bp_vd_stagnation_pressure` did not fire for a pressure of zero. The checks themselves (`comp.rs`, `vd.rs`) refused those cases as before.
 
 Cause: `pressure_expression` and `total_pressure_expression` are written only when they are set, so that present case files keep their bytes. The rules read the written settings, and a comparison with a path that is not there was false, `is_empty` too. Repaired in `rules.rs`: `is_empty` holds for a key that an entry of a list (`@.`) does not write. The other paths compared with `is_empty` in an entry are always written, so no other condition changes. The registry entries, the seeds and the limit stay as they are; a unit test in `rules.rs` holds the rule.
+
+## Amendment 1, 2026-12-28: a mass flow inlet on a moving mesh, before the code of the repair and before the run of its check
+
+Addendum 1 names a mass flow inlet on a moving mesh as tested by no row. A check of F-1509, on a branch of its own, met it: in the first step only 4/9 of the mass entered, because five of the nine faces of the inlet let nothing in.
+
+**Cause.** `sealed_faces` of ADR 1663 takes a fixed face without a velocity for a wall at rest, through which no swept flux may leak. The velocity of a mass flow inlet is found inside the step (D3), so before the first one it is zero. Each face whose swept flux is rounding and not exactly zero was then shut for that step. Later steps have a velocity and are right. It takes the variable-density solver, `inlet = "mass_flow"` and a moving mesh; the state of the gas is wrong from the first step on by the mass that did not enter.
+
+**Repair.** A face with a given mass flow is never taken for a wall. Runs without such an inlet, or on a mesh at rest, take the same values as before.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| F12 | gas at rest in a box of 12 x 3 x 3 cells, a mass flow inlet at one end, once by its value and once by an expression that rises from 0, the other end moving in at 1 m/s, steps of 1 ms, first and second step: mass flux of each of the nine inlet faces against its part of the area times the given flow | 1e-9 of it | tolerance table, closed form exact for the discrete problem | 1e-13 | 1e4 | code verification |
+| F12m | the same runs: mass gained in each step against the given flow times the step | 1e-9 of it | the same row | 1e-13 | 1e4 | code verification |
+
+**Planted fault M4**, committed as `mass_flow_inlet_moving_mesh_f1588.mutation.patch`: such a face is taken for a wall again. F12 must fail in the first step.
+
+The rows join those of the decision rule. Still tested by no row: other values over time on a moving mesh, and a mass flow inlet in the low-Mach mode, with a real gas and in a steady run.
+
+## Addendum 4, 2026-12-28: results of amendment 1
+
+Hosted runs 52261192922 (Linux) and 52262718830 (Windows), at 560d9aacf.
+
+| Row | Limit | Linux | Windows |
+|---|---|---|---|
+| F12, both inlets, both steps | 1e-9 | met, 2.2e-16; no face shut | met, 2.2e-16; no face shut |
+| F12m | 1e-9 | met, 8.0e-14 | met, 8.0e-14 |
+| M4, planted fault | F12 must fail | fails in the first step: 5 of 9 faces shut, 0.556 of the mass missing | not run |
+
+The other rows of `boundary_values_over_time_f1588.rs` were run on Linux with it, all ten tests pass. The first run is red for another reason: two cases of F-1504 without any inlet, which fail in the same way without the repair (ADR 1663, addendum 1).
