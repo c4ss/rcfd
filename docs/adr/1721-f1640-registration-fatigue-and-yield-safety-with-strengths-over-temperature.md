@@ -101,3 +101,19 @@ I holds. H and the nine tests of the case file failed, for three causes. No limi
 - **F and M, a wrong expectation of the test.** `fatigue_strength_cycles = inf` is refused at its key and line, but by the schema, as "expected number". The test now expects that text.
 
 The case texts were then run once on the maintainer's machine with `rcfd solid` built from the corrected branch, to see that the next hosted run shows results. Largest relative errors there: A and A2 1.1e-14, B 2.9e-15, C 1.2e-14, K 0, L 1.1e-14; D and E equal; every refusal of F and M at its key and line; G as registered. This is no substitute for the hosted run, which decides.
+
+## Results 2 (2026-12-28, Windows, hosted run 52228496235, only the two new test files)
+
+Every test passed.
+
+| Check | Largest measured | Limit | Holds |
+| --- | --- | --- | --- |
+| A, A2 | safety 1.1e-14, yield 1.1e-14, report entries 6.4e-15, temperature 1.6e-16; weakest node at the end, largest stress at the root | 1e-8; 1e-9 | yes |
+| B field in both states; in one | safety 2.0e-15, yield 2.1e-15; safety 2.8e-15, yield 2.9e-15 | 1e-8 | yes |
+| C | 1.1e-14; 600 MPa at 400 K | 1e-9 | yes |
+| D, E | the same bits | exact | yes |
+| F, G, H, I, M | met | exact | yes |
+| K | 0 in every array and entry | 1e-12 | yes |
+| L | safety 1.1e-14, strength 1.9e-16 | 1e-9 | yes |
+
+A to I and K to M hold on Windows. J and the mutation have not run, so the item stays partial.
