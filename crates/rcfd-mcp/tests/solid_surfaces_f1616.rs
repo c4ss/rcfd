@@ -307,11 +307,9 @@ fn s1_to_s4_s7_s8_a_new_run_has_the_names_of_its_mesh() {
     let stored = Reader::open(&store).unwrap().read_field(0, "von_mises").unwrap();
     let want: Vec<f32> = own.iter().flat_map(|&f| [stored[m.owner()[f]] as f32; 3]).collect();
     assert_eq!(glb_values(&d.glb), want, "S4");
-    let tool = c.call(
-        "derive_picture",
-        json!({"run": p.run, "kind": "patch", "patch": "upper_end"}),
-    );
-    assert_eq!(tool["isError"], true, "S4: {tool}");
+    let args = json!({"run": p.run, "kind": "patch", "patch": "upper_end"});
+    let tool = c.request("tools/call", json!({"name": "derive_picture", "arguments": args}));
+    assert_eq!(tool["error"]["code"], -32602, "S4: {tool}");
     // S7
     let line = json!({"run": p.run, "field": "von_mises", "line": {"patch": "upper_end"}});
     let mean = ok(&c.call("sample_field", line));

@@ -159,12 +159,13 @@ fn dir_link(target: &Path, link: &Path) {
     std::os::unix::fs::symlink(target, link).unwrap();
     #[cfg(windows)]
     {
+        // cmd takes a part of a path after `/` for a switch
+        let native = |p: &Path| p.to_string_lossy().replace('/', "\\");
         let o = Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(link)
-            .arg(target)
-            .output();
-        assert!(o.unwrap().status.success(), "set-up: no directory link");
+            .args(["/C", "mklink", "/J", &native(link), &native(target)])
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "set-up: no directory link: {o:?}");
     }
 }
 
