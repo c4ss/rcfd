@@ -125,6 +125,12 @@ fn drum(path: &Path, seed: u64) {
 
 /// Compressible gas in the drum `mesh`, started at `speed` times (1, 0.3, 0.5).
 fn gas(mesh: &Path, speed: f64, solver: &str) -> String {
+    // the inner iterations belong to a run in time
+    let inner = if solver.contains("pimple") {
+        "inner_iterations = 30\ninner_tolerance = 1e-9\n"
+    } else {
+        ""
+    };
     let file = mesh.to_string_lossy().replace('\\', "/");
     format!(
         r#"[mesh]
@@ -137,9 +143,7 @@ gamma = 1.4
 viscosity = 1.8e-5
 mode = "compressible"
 reference_pressure = 1e5
-inner_iterations = 30
-inner_tolerance = 1e-9
-[energy]
+{inner}[energy]
 enabled = true
 relax = 1.0
 [initial]
@@ -194,7 +198,7 @@ const ALGEBRAIC: &str = "equation = \"algebraic\"\nexpression = \"exp(1e4*(x/1 [
 /// A source that overflows; the field stays finite and its residual is not a number.
 const SOURCE: &str = "source_expression = \"exp(1e4*(x/1 [m]+0.5))\"\ndiffusivity = 0.01";
 /// A scalar that is well.
-const WELL: &str = "source = 1.0\ndiffusivity = 0.01";
+const WELL: &str = "source = 1.0\ndiffusivity = 0.01\n[scalars.s.boundaries.lid]\ntype = \"fixed\"\nvalue = 0.0";
 
 struct Run {
     out: RunOutcome,
