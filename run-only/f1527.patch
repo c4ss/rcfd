@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test volume_sizes_f1527 s1_the_size_is_met_in_a_region
+diff --git a/crates/rcfd-mesh/src/surface_volume.rs b/crates/rcfd-mesh/src/surface_volume.rs
+index 3c2bc13a2..4e8c17348 100644
+--- a/crates/rcfd-mesh/src/surface_volume.rs
++++ b/crates/rcfd-mesh/src/surface_volume.rs
+@@ -406,7 +406,6 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
+     } else {
+         let mut all = vec![opt.size.clone()];
+         all.extend(opt.regions.iter().map(|b| SizeField::Graded(*b)));
+-        tet.sizes.extend(&opt.regions);
+         remesh(s, &SizeField::Min(all), &opt.remesh)?
+     };
+     // prism layers that shrink the surface belong here

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test surface_volume_f1497 r1_regions_become_patches
+diff --git a/crates/rcfd-io/src/stl.rs b/crates/rcfd-io/src/stl.rs
+index fcdfa674f..b0db8d335 100644
+--- a/crates/rcfd-io/src/stl.rs
++++ b/crates/rcfd-io/src/stl.rs
+@@ -373,7 +373,7 @@ pub fn read_surface(bytes: &[u8], unit: &str) -> Result<SurfaceImport> {
+             let first = points.len();
+             points.extend(t.iter().map(|v| [v[0] * factor, v[1] * factor, v[2] * factor]));
+             tris.push([first, first + 1, first + 2]);
+-            tags.push(tag as u32);
++            tags.push(0 * tag as u32);
+         }
+     }
+     let mut out = finish_import(points, tris, tags, names, notes, "STL")?;

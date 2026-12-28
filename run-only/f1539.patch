@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test surface_cut_f1539 c1_a_block_on_sides_leaves_the_exact_box
+diff --git a/crates/rcfd-mesh/src/surface_cut.rs b/crates/rcfd-mesh/src/surface_cut.rs
+index d5b70eacf..ffb65af28 100644
+--- a/crates/rcfd-mesh/src/surface_cut.rs
++++ b/crates/rcfd-mesh/src/surface_cut.rs
+@@ -219,7 +219,7 @@ fn cut(s: &TriSurface, side: usize, plane: f64, tag: u32) -> Result<TriSurface,
+     let (mut tris, mut tags) = (Vec::new(), Vec::new());
+     for (t, &g) in s.tris.iter().zip(&s.tags) {
+         let at = t.map(|v| place[v]);
+-        if at.iter().all(|&d| d <= 0) {
++        if at.iter().all(|&d| d <= 0) && at.iter().any(|&d| d < 0) {
+             continue;
+         }
+         if at.iter().all(|&d| d >= 0) {

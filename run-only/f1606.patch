@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test short_edges_f1606 j4_other_places_and_shapes
+diff --git a/crates/rcfd-mesh/src/short_edges.rs b/crates/rcfd-mesh/src/short_edges.rs
+index 2013abe40..e8ba57b35 100644
+--- a/crates/rcfd-mesh/src/short_edges.rs
++++ b/crates/rcfd-mesh/src/short_edges.rs
+@@ -565,8 +565,9 @@ fn join(m: &Mesh, around: &PointCells, keep: usize, go: usize) -> Result<Mesh, S
+         }
+         if g >= ni {
+             // the face on the boundary stays there
+-            owner[g] = beyond(f);
+-            into.insert(f, g);
++            owner[f] = beyond(f);
++            neighbour[f] = owner[f];
++            into.insert(g, f);
+         } else {
+             let (from, to) = if t.owner[f] == c {
+                 (beyond(g), beyond(f))
