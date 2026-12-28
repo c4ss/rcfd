@@ -1199,7 +1199,12 @@ interference = 2.0e-5          # m
   its status file. In a solve that goes well the residual falls to 1e-10 or less within some iterations, again after each augmentation.
 - **"Not converged"** names the contacts whose points still change, how many, and some of their places. The last state is written to
   `<name of output.vtu>.not-a-solution.vtu`. It shows where the solve is stuck (`not_a_solution_changing` = 1) and nothing else: its
-  displacement is not in equilibrium. A point that goes to and fro between two faces no longer stops a solve.
+  displacement is not in equilibrium. A point that goes to and fro between two faces no longer stops a solve. The error also names
+  the test that failed, its limit, and what rounding may leave of the residual.
+- **Almost no load** (F-1653, [ADR 1734](adr/1734-f1653-registration-a-contact-case-with-almost-no-load-ends-at-the-rounding-of-its-gaps.md)).
+  A gap is known to about 1e-16 of the size of a face, and the penalty makes a force of that. Under some hundredths of a newton this
+  can be more than 1e-10 of the load. A solve then takes all its iterations and ends if the residual falls no more and is at most
+  1e-8. Above that it is refused: use a smaller `penalty`, or a larger load.
 - **Refused:** every analysis but `[analysis] type = "static"`, and the tables `[temperature]` refuses; with contacts also `[solver]`
   (the contact has a direct solve of its own), `[rigid_sets]`, `[supports]`, `[linear_constraints]`, `[cyclic]`, `[mesh_map]` and
   `[properties]`.

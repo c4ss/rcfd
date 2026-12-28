@@ -2525,23 +2525,34 @@ fn linear_solve(
             } else {
                 Vec::new()
             };
-            let bound = rounding_bound(k, [&trip, &trip_x], &gaps, &u, &free, ties);
+            let mut bound = rounding_bound(k, [&trip, &trip_x], &gaps, &u, &free, ties);
             let strain: f64 = u.iter().zip(&internal).map(|(a, b)| a * b).sum();
-            left = bound / reference;
-            // A thin body that moves far has more rounding than the tolerance allows: with friction a residual that falls no
-            // more will do up to `ROUNDED`.
-            let stays = set.friction.is_some() && residuals[it] > 0.1 * residuals[it - 1];
-            let most = if stays {
+            let last = if set.friction.is_some() { it - 1 } else { it - 2 };
+            let settled = |most: f64, bound: f64| {
+                let small = |r: &f64| *r <= most && r * reference <= bound;
+                residuals[last..].iter().all(small) && e_last <= o.energy_tolerance * strain
+            };
+            // A thin body that moves far, or a contact with almost no load, has more rounding than the tolerance allows: a
+            // residual that falls no more will do up to `ROUNDED`.
+            let more = if residuals[it] > 0.1 * residuals[it - 1] {
                 o.residual_tolerance.max(friction::ROUNDED)
             } else {
                 o.residual_tolerance
             };
-            let settled = |r: &f64| *r <= most && r * reference <= bound;
-            let last = if set.friction.is_some() { it - 1 } else { it - 2 };
-            if residuals[last..].iter().all(settled) && e_last <= o.energy_tolerance * strain {
+            let ended = if set.friction.is_some() {
+                settled(more, bound)
+            } else {
+                // ADR 1734: the rule of ADR 1677 first, then the rounding of the gaps too.
+                settled(o.residual_tolerance, bound) || {
+                    bound = rounding_bound(k, [&trip, &trip_x], &set.gap_rounding(&u)?, &u, &free, ties);
+                    settled(more, bound)
+                }
+            };
+            left = bound / reference;
+            if ended {
                 return Ok(Solved {
                     reference,
-                    rounding: Some(bound / reference),
+                    rounding: Some(left),
                     convex,
                     step_lengths: Vec::new(),
                     u,
@@ -2553,15 +2564,27 @@ fn linear_solve(
             }
         }
         if it == o.max_iterations {
+            let ratio = if e_first > 0.0 { e_last / e_first } else { e_last };
+            let mut missed = Vec::new();
+            if r > o.residual_tolerance {
+                missed.push(format!("the residual is above its limit of {:e}", o.residual_tolerance));
+            }
+            if e_last > o.energy_tolerance * e_first {
+                missed.push(format!(
+                    "the energy ratio is above its limit of {:e}",
+                    o.energy_tolerance
+                ));
+            }
+            if left > 0.0 {
+                missed.push(format!("rounding may leave a residual of {left:.1e}"));
+            }
+            if r > o.residual_tolerance && r <= left {
+                missed.push("a smaller contact penalty leaves less".to_string());
+            }
             return Err(fail(format!(
-                "not converged in {} iterations (relative residual {r:e}, energy ratio {:e}{}){}",
+                "not converged in {} iterations (relative residual {r:e}, energy ratio {ratio:e}): {}{}",
                 o.max_iterations,
-                if e_first > 0.0 { e_last / e_first } else { e_last },
-                if set.friction.is_some() {
-                    format!(", of which rounding may leave {left:e}")
-                } else {
-                    String::new()
-                },
+                missed.join(", "),
                 watch::told(&set.history.borrow().changes)
             )));
         }
