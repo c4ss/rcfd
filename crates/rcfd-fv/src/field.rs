@@ -199,6 +199,7 @@ impl VectorField {
         VectorField {
             name: self.name.clone(),
             values,
+            oblique_closed: self.oblique_closed,
             bcs: on_faces(&self.bcs, from),
         }
     }
