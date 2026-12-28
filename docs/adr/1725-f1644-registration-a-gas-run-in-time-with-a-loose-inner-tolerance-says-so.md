@@ -96,3 +96,8 @@ At 1e-7 and steps of 5e-4 s the error of 0.67 percent is below the limit and not
 Built as registered. No existing test, golden, patch or count of another item was edited. The two notices of a run that is not right in time, this one and `held_back`, go
 through one path (`TimeNotice`); a run has at most one. The hosted run 52236136575 stopped at clippy before any test, on two missing doc comments: the working machine had no memory
 for clippy, so it had not run there. The results follow.
+
+## Addendum 2: the default at short steps (2026-12-28)
+
+Not covered by the notice: the default 1e-8 is 0.87 percent short at steps of 5e-5 s, just below the limit of 1 percent, so nothing is said. `docs/case-schema.md` now gives that number and
+what to set: a tolerance ten times smaller with a step ten times shorter, about half a percent of the change of one step over the temperature.

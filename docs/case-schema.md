@@ -1322,7 +1322,10 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   first step; what a run reaches: "Order in time" below), including the density time derivative in continuity, momentum and energy. Each time step runs
   SIMPLE-inner iterations until the largest of `|dP|/max P`, `|dT|/max T` and `|du|/max(sound speed)` between two
   inner iterations falls below `fluid.inner_tolerance` (1e-8), at most `fluid.inner_iterations` (30, >= 1). The shorter the step, the tighter
-  the tolerance has to be; a run whose tolerance is too loose [says so](run-control.md) (ADR 1725). Fixed time
+  the tolerance has to be: in a Couette flow of air that warms by 0.8 K the default 1e-8 left the rise 0.006 % short at steps of
+  5e-3 s, 0.06 % at 5e-4 s and **0.87 % at 5e-5 s**, where 1e-9 left 0.08 %. So with a step ten times shorter set a tolerance ten times
+  smaller: about half a percent of the change of one step over the temperature (0.03 K at 300 K: 5e-7; 3e-4 K: 5e-9). A run that leaves more than 1 %
+  [says so](run-control.md) and names the tolerance (ADR 1725). Fixed time
   steps only (`solver.max_courant` > 0 is an error); the relaxation factors `solver.alpha_u`, `solver.alpha_p`,
   `energy.relax` apply to the inner iterations (ADR 0009 registers `alpha_p = 1`, `energy.relax = 1` for its tests).
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.
