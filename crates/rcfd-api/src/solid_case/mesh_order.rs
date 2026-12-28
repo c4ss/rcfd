@@ -6,7 +6,7 @@ use super::{diag, shell_sections, str_at, SolidCase, SolidSetup};
 use crate::case::Diagnostic;
 use rcfd_fem::curved::{worst_points, CurvedCell};
 use rcfd_fem::SolidMesh;
-use rcfd_io::gmsh_solid::LeftOut;
+use rcfd_io::gmsh_solid::{LeftOut, SolidImportOptions};
 use serde_json::{Map, Value};
 use std::path::Path;
 
@@ -27,6 +27,13 @@ impl SolidCase {
     /// Whether `mesh.element_order` is "file".
     pub(super) fn file_order(&self) -> bool {
         self.raw["mesh"][KEY] == "file"
+    }
+
+    /// The mesh of a `.msh` file with its cells as they are.
+    pub(super) fn read_as_in_file(&self, path: &Path) -> Result<SolidMesh, Diagnostic> {
+        let read = rcfd_io::gmsh_solid::read_file_with_prisms(path, &SolidImportOptions::default());
+        read.map(|(mesh, _)| mesh)
+            .map_err(|e| diag(&self.text, "mesh.file", format!("{}: {e}", path.display())))
     }
 
     /// The refusals of the key (A1).

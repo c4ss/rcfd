@@ -249,26 +249,12 @@ struct Done {
 /// Reads, builds, solves and writes the case of `a`; an error is the exit code and its reason.
 fn solve(a: &Args) -> Result<Done, (i32, String)> {
     let invalid = |d: Vec<Diagnostic>| (EXIT_INVALID, diag_text(&d));
+    let failed = |d: Vec<Diagnostic>| (EXIT_FAIL, diag_text(&d));
     let case = load(a).map_err(invalid)?;
     let setup = case.build().map_err(invalid)?;
-    // F-1651 (ADR 1732 D4): the report has them too
-    let left_out = setup.mesh_warning_texts();
-    for w in &left_out {
-        eprintln!("warning: {w}");
-    }
-    let mut done = solve_built(a, &case, setup)?;
-    for w in &left_out {
-        done.reason += &format!("; warning: {w}");
-    }
-    Ok(done)
-}
-
-/// [`solve`] of a case that is read and built.
-fn solve_built(a: &Args, case: &SolidCase, setup: SolidSetup) -> Result<Done, (i32, String)> {
-    let failed = |d: Vec<Diagnostic>| (EXIT_FAIL, diag_text(&d));
     let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
     if is_plain(&setup) {
-        return solve_plain(a, case, setup, &out);
+        return solve_plain(a, &case, setup, &out);
     }
     let mut before = || {
         cancel::begin_write();
@@ -281,12 +267,26 @@ fn solve_built(a: &Args, case: &SolidCase, setup: SolidSetup) -> Result<Done, (i
             }]
         })
     };
-    let r = run_solid_case_read(case, setup, &out, &mut before).map_err(failed)?;
+    let left_out = mesh_warnings(&setup);
+    let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
+    let mut reason = format!("{what} analysis of the solid case done");
+    for w in &left_out {
+        reason += &format!("; warning: {w}");
+    }
     Ok(Done {
         monitors: monitors(report),
-        reason: format!("{what} analysis of the solid case done"),
+        reason,
     })
+}
+
+/// What the mesh of the case leaves out of its file (F-1651, ADR 1732 D4), said before the solve; the report has it too.
+fn mesh_warnings(setup: &SolidSetup) -> Vec<String> {
+    let left_out = setup.mesh_warning_texts();
+    for w in &left_out {
+        eprintln!("warning: {w}");
+    }
+    left_out
 }
 
 /// The values of [`MONITORS`] that `report` has.
@@ -302,6 +302,7 @@ fn monitors(report: &Value) -> Map<String, Value> {
 
 /// A static or a modal case, as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
 fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
+    let of_mesh = mesh_warnings(&setup);
     let mut r = run(setup).map_err(|d| (EXIT_FAIL, diag_text(&d)))?;
     let left_out = shell_warnings(&mut r, a.store_dir.as_deref());
     for w in &left_out {
@@ -321,7 +322,7 @@ fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Res
         SolidOutcome::Modal(_) => "modal analysis",
     };
     let mut reason = format!("{what} of the solid case done");
-    for w in &left_out {
+    for w in of_mesh.iter().chain(&left_out) {
         reason += &format!("; warning: {w}");
     }
     Ok(Done {
