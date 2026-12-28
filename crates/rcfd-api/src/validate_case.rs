@@ -765,6 +765,11 @@ fn flow(input: &Input) -> Report {
     for d in sem {
         out.push(coded("VC101", "semantic", d, input, &atts, &settings));
     }
+    // F-1603 (ADR 1688): the entries of a chain's stages name no file outside the project
+    for r in rcfd_runner::files::chain_files(input.root, input.base_dir, &settings) {
+        let d = crate::inputs::located(r);
+        out.push(coded("VC101", "semantic", d, input, &atts, &settings));
+    }
     motion_checks::nearest_dofs(&settings, &mut out);
     // the mesh, its quality and the simulation set-up (ADR 1007 D2), a panic reported as VC120 at `mesh`
     let get = |p: &str| walk(&settings, p).map(text_of).unwrap_or_default();

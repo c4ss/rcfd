@@ -11,7 +11,7 @@
 //! starts what the budget holds and asks the person for the rest ([`crate::admit`], F-1458, ADR 1596).
 
 use crate::admit::{add_cost, budget_json, Admission};
-use crate::create::invalid;
+use crate::create::{invalid, refuse_files, Read};
 use crate::estimate::Planned;
 use crate::journal::{append, put_list, reason_arg, Actor, Origin};
 use crate::person;
@@ -25,6 +25,7 @@ use rcfd_api::case::Case;
 use rcfd_api::facts::{InText, RunTime};
 use rcfd_api::solid_case::cost::Cost;
 use rcfd_runner::client::Client;
+use rcfd_runner::files::set_files;
 use rcfd_runner::records::{LaunchSettings, RunSettings, RunState, RunStatus};
 use rcfd_runner::started_by::StartedBy;
 use rcfd_runner::store::RunTags;
@@ -352,6 +353,28 @@ fn site_arg(args: &Value) -> Result<Option<String>, RpcError> {
     }
 }
 
+/// Refuses (-32602) what a run of the solid case `rel` does not take (ADR 0840 D4).
+fn solid_takes(args: &Value, rel: &str) -> Result<(), RpcError> {
+    let given = |k: &str| args.get(k).is_some_and(|v| !v.is_null());
+    let mut with: Vec<&str> = ["set", "run_time", "dry_run", "continue_from", "max_steps", "site"]
+        .into_iter()
+        .filter(|k| given(k))
+        .collect();
+    if args.get("store").and_then(Value::as_str) == Some("plan") {
+        with.insert(1, "store");
+    }
+    if !with.is_empty() {
+        return Err(err(
+            PARAMS,
+            format!(
+                "start_run: {rel} is a solid case file (docs/solid-case-file.md); it takes no {}",
+                with.join(", ")
+            ),
+        ));
+    }
+    Ok(())
+}
+
 impl Workspace {
     /// The case file at `path` read as `rcfd run` reads it, for its start plan.
     fn read_case(&self, path: &Path) -> Result<Case, RpcError> {
@@ -470,16 +493,32 @@ impl Workspace {
             Some(n) => {
                 // made and checked, the entries applied and the plan made, all before anything is written
                 let nc = self.prepare_case(n)?;
+                let case = match &nc.read {
+                    Read::Flow(case) => case.as_ref(),
+                    // ADR 1695 D3: written and checked once the run is admitted
+                    Read::Solid(checked) => {
+                        solid_takes(args, &nc.rel)?;
+                        let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
+                        return self.queue_solid(args, &reason, show_validation, &path, &nc.bytes, || {
+                            let created = self.write_case(&nc, "start_run", reason.clone())?;
+                            Ok((self.pass(checked, Some(&created))?, Some(created)))
+                        });
+                    }
+                };
                 let set = set_of()?;
-                let timing = timed(&nc.case, None, &set, &nc.rel)?;
+                let root = self.project.root();
+                let to = root.join(&nc.rel);
+                let dir = to.parent().unwrap_or(root);
+                refuse_files("start_run", set_files(root, dir, &nc.bytes, &to, &set))?;
+                let timing = timed(case, None, &set, &nc.rel)?;
                 let plan = planned
-                    .then(|| Plan::with_set(nc.case.clone(), &timed_set(&timing, &set)))
+                    .then(|| Plan::with_set(case.clone(), &timed_set(&timing, &set)))
                     .transpose()
                     .map_err(|m| err(VALIDATION, m))?;
                 if dry_run {
                     validation = None;
                     let path = self.project.root().join(&nc.rel);
-                    (path, set, plan, None, timing, Some((nc.case.clone(), nc.rel.clone())))
+                    (path, set, plan, None, timing, Some((case.clone(), nc.rel.clone())))
                 } else {
                     // ADR 1370 D6: checked before it is written, so that a cancel of the long check leaves nothing;
                     // except where the check reads a data file that this call has yet to write
@@ -526,11 +565,13 @@ impl Workspace {
                     return Err(err(NOT_FOUND, format!("{rel}: no such case file")));
                 }
                 let set = set_of()?;
+                let bytes = rcfd_project::atomic::read(&path).map_err(crate::project_error)?;
+                let root = self.project.root();
+                let dir = path.parent().unwrap_or(root);
+                refuse_files("start_run", set_files(root, dir, &bytes, &path, &set))?;
                 let checked = match dry_run {
                     true => None,
-                    false => Some(
-                        self.check_revision(&path, rcfd_project::atomic::read(&path).map_err(crate::project_error)?)?,
-                    ),
+                    false => Some(self.check_revision(&path, bytes)?),
                 };
                 let plans = || -> Result<_, RpcError> {
                     let (timing, read) = if run_time.is_some() || dry_run {
@@ -671,37 +712,38 @@ impl Workspace {
         if !path.is_file() || !rcfd_runner::mesh::solid_case(&bytes, &path) {
             return Ok(None);
         }
-        let given = |k: &str| args.get(k).is_some_and(|v| !v.is_null());
-        let mut with: Vec<&str> = ["set", "run_time", "dry_run", "continue_from", "max_steps", "site"]
-            .into_iter()
-            .filter(|k| given(k))
-            .collect();
-        if args.get("store").and_then(Value::as_str) == Some("plan") {
-            with.insert(1, "store");
-        }
-        if !with.is_empty() {
-            return Err(err(
-                PARAMS,
-                format!(
-                    "start_run: {rel} is a solid case file (docs/solid-case-file.md); it takes no {}",
-                    with.join(", ")
-                ),
-            ));
-        }
+        solid_takes(args, rel)?;
         let validation = self.gate(&path, None)?;
         let rel = self.rel(&path);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
         let dir = path.parent().unwrap_or(self.project.root());
-        let solid = rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir)
+        rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir)
             .map_err(|d| invalid(&format!("{rel}: not a valid solid case file"), d))?;
+        self.queue_solid(args, reason, show_validation, &path, &bytes, || Ok((validation, None)))
+            .map(Some)
+    }
+
+    /// Queue a run of the solid case `path` with the content `bytes`; `ready`, called once the run is admitted, gives the
+    /// reply's `validation` and, for a case that this call makes, its `created`.
+    fn queue_solid(
+        &self,
+        args: &Value,
+        reason: &Option<String>,
+        show_validation: bool,
+        path: &Path,
+        bytes: &[u8],
+        ready: impl FnOnce() -> Result<(Value, Option<Value>), RpcError>,
+    ) -> Result<Value, RpcError> {
+        let rel = self.rel(path);
+        let dir = path.parent().unwrap_or(self.project.root());
         let settings = run_settings(args, Vec::new());
         let launch = LaunchSettings::default();
         let admitted = match self.asks() {
             true => Some(self.admit(
                 &Planned {
                     rel: rel.clone(),
-                    bytes: &bytes,
+                    bytes,
                     dir: dir.into(),
                     companions: &[],
                     settings: &settings,
@@ -716,10 +758,19 @@ impl Workspace {
         // ADR 1713 D5; a case that does not build is refused by the runner's check, as before
         let estimate = match admitted {
             Some(_) => None,
-            None => solid.build().ok().and_then(|s| Cost::of(&s)?.reply()),
+            None => std::str::from_utf8(bytes)
+                .ok()
+                .and_then(|t| {
+                    rcfd_api::solid_case::SolidCase::parse_toml_in(t, dir)
+                        .ok()?
+                        .build()
+                        .ok()
+                })
+                .and_then(|s| Cost::of(&s)?.reply()),
         };
-        let (id, cost) = self.submit_admitted(admitted, Some(&path), reason.clone(), |runs| {
-            runs.submit_launch(&path, &settings, &launch)
+        let (validation, created) = ready()?;
+        let (id, cost) = self.submit_admitted(admitted, Some(path), reason.clone(), |runs| {
+            runs.submit_launch(path, &settings, &launch)
                 .map_err(|e| err(INTERNAL, e))
         })?;
         if let Err(e) = self.runs.ensure_runner() {
@@ -731,6 +782,9 @@ impl Workspace {
         }
         let st = self.runs.status(&id).map_err(|e| err(INTERNAL, e))?;
         let mut out = json!({"run": id, "case": rel, "state": state_name(st.state)});
+        if let Some(c) = created {
+            out["created"] = c;
+        }
         if show_validation {
             out["validation"] = validation;
         }
@@ -738,7 +792,7 @@ impl Workspace {
             out["estimate"] = e;
         }
         add_cost(&mut out, cost);
-        Ok(Some(out))
+        Ok(out)
     }
 
     /// What `start_run` would do (ADR 0737 P2 `dry_run`), written nowhere: the case, the `--set` entries, the store and
@@ -851,18 +905,23 @@ impl Workspace {
             threads: u64_arg(args, "threads").map(|t| t as usize),
             mem_mb: u64_arg(args, "mem_mb"),
         };
+        let root = self.project.root();
+        let case_dir = match &rec.case_dir {
+            Some(d) => PathBuf::from(d),
+            None => root
+                .join(&rec.case)
+                .parent()
+                .map_or_else(|| root.into(), Path::to_path_buf),
+        };
+        if !settings.set.is_empty() {
+            let bytes = rcfd_project::atomic::read(&dir.join("case.snapshot")).map_err(crate::project_error)?;
+            let refused = set_files(root, &case_dir, &bytes, Path::new(&rec.case), &settings.set);
+            refuse_files(&format!("run {src}"), refused)?;
+        }
         let admitted = if self.asks() {
             settings.priority = over.priority.unwrap_or(settings.priority);
             settings.threads = over.threads.unwrap_or(settings.threads);
             settings.mem_mb = over.mem_mb.or(settings.mem_mb);
-            let root = self.project.root();
-            let case_dir = match &rec.case_dir {
-                Some(d) => PathBuf::from(d),
-                None => root
-                    .join(&rec.case)
-                    .parent()
-                    .map_or_else(|| root.into(), Path::to_path_buf),
-            };
             let bytes = rcfd_project::atomic::read(&dir.join("case.snapshot")).map_err(crate::project_error)?;
             Some(self.admit(
                 &Planned {

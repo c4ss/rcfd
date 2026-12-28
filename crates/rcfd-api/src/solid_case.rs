@@ -2448,6 +2448,9 @@ fn isotropic_material(v: &Value) -> rcfd_fem::Result<Material> {
     )
 }
 
+/// How the warning of a result taken at the rounding floor begins (ADR 1607 D4).
+pub const AT_FLOOR: &str = "the modes were taken at the rounding floor of the model";
+
 /// Runs `solve`, which may take modes at the rounding floor of the model, and says it in the `warnings` of the report where
 /// it did (ADR 1607 D4).
 fn telling_floor<R>(
@@ -2459,7 +2462,7 @@ fn telling_floor<R>(
     let worst = taken.iter().max_by(|a, b| a.residual.total_cmp(&b.residual));
     if let (Some(w), Value::Object(r)) = (worst, report(&mut run)) {
         let m = format!(
-            "the modes were taken at the rounding floor of the model: after {} iterations their largest relative residual is \
+            "{AT_FLOOR}: after {} iterations their largest relative residual is \
              {:e}, above the tolerance {:e} asked; residual_test = \"backward\" measures it against the size of the matrices",
             w.iterations, w.residual, w.tolerance
         );
