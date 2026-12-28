@@ -196,3 +196,20 @@ Run 52248025514 (Linux) met K1, K2, R1, T1, U1 of the library, P1, L1, D1 and X1
 **A sliding point must have settled too.** The test of a finished step looked at the slip of the points that stick and at the bounds, and not at the force of a point that slides. Now the change of that force in the last solve, over the tangential penalty, must be within the slip tolerance as well.
 
 **U1 on the cylinders** compares two solves to 1e-8 of the displacement. The file asks for an overlap of 1e-12 m, which with this penalty leaves the forces of a node open by about 1e-3 N. U1 now takes 1e-15 m for both solves. That this is the cause of the miss is an estimate until the next run.
+
+## Amendment 6, 2026-12-28: the cause of the miss of U1 on the cylinders
+
+Run 52252991284 met every friction check, N2 among them, but U1 on the cylinders: 1.560e-5 against 1e-8, to four digits the value from before the tighter tolerance. So the estimate of amendment 5 was wrong. A diagnosis run on one computer compared the two solves step by step, at 1e-14 m:
+
+| load step | contactor points with another target face, of 468 | points in another state | largest difference of the displacements |
+| --- | --- | --- | --- |
+| 1 | 0 | 0 | 2.7e-10 |
+| 2 | 5 | 0 | 4.45e-5 |
+| 3 | 5 | 0 | 3.43e-5 |
+| 4 | 5 | 0 | 1.56e-5 |
+
+Both solves meet a circle and hold their faces from then on (D2 of [ADR 1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)), but not at the same iterate, so a few points near an edge keep different ones of their two faces. Each solve is in equilibrium over its own faces. The two answer two slightly different problems, and 5e-5 is what the choice of a face in the strip is worth on this mesh. Where the faces agree the tangents agree within the limit.
+
+**A state carries its faces.** `ContactState` has the faces held at its end (`faces`, empty when none is), and a solve that starts from it holds them. Without this a path that goes on from a state, as the loads after a tightening do, could change faces at the joint.
+
+**U1 on the cylinders** compares the two tangents over the same faces: the default is solved once, and then both are solved from rest with the faces of its end held. The check now also asks that both end with the same faces; else it compares two problems. The tolerance is 1e-14 m. The limit stays 1e-8.

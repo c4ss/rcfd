@@ -355,12 +355,18 @@ fn u1_the_coupled_tangent_on_the_cylinders() {
     // the loads stand in the order of their names, the press first
     let press = part_of(&setup.model, |i| i == 0, |_, _| true);
     let stages = [Stage::new(&press, 2), Stage::new(&setup.model, 2)];
-    // with the 1e-12 m of the file either solve may end 1e-6 of the displacement away from the exact one
+    // Both solves over the same faces: a circle holds them (ADR 1720), and each solve would see it at another iterate.
     let mut options = bodies.options.clone();
-    options.penetration_tolerance = 1e-15;
-    let held = solve_stages(&stages, &pairs, &options, None).unwrap();
-    let coupled = options.coupled_friction(true);
-    let coupled = solve_stages(&stages, &pairs, &coupled, None).unwrap();
+    options.penetration_tolerance = 1e-14;
+    let mut rest = solve_stages(&stages, &pairs, &options, None).unwrap().end;
+    rest.displacement.fill(0.0);
+    rest.load.fill(0.0);
+    rest.normal.iter_mut().for_each(|v| v.fill(0.0));
+    rest.tangential.iter_mut().for_each(|v| v.fill([0.0; 3]));
+    let held = solve_stages(&stages, &pairs, &options, Some(&rest)).unwrap();
+    let coupled = solve_stages(&stages, &pairs, &options.coupled_friction(true), Some(&rest)).unwrap();
+    let same = held.end.faces == coupled.end.faces && !held.end.faces.is_empty();
+    c.holds("U1 M1 the same faces at the end", same, "");
     let largest = |v: &mut dyn Iterator<Item = f64>| {
         v.fold(
             0.0f64,

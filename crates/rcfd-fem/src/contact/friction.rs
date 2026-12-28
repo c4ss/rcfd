@@ -81,6 +81,9 @@ pub struct ContactState {
     pub normal: Vec<Vec<f64>>,
     /// The tangential forces on the contactor in the same order, N; zero for a pair without friction.
     pub tangential: Vec<Vec<Vec3>>,
+    /// The target face held for each contactor point, by its place in the target set (ADR 1720 D2), pair by pair; empty
+    /// when no solve on the way went round in a circle.
+    pub faces: Vec<Vec<Option<usize>>>,
 }
 
 /// The friction at one contactor point at the end of a load step.
@@ -758,6 +761,7 @@ impl ContactSet {
                 Some(track) => track.borrow().tangential.clone(),
                 None => self.pairs.iter().map(|p| vec![[0.0; 3]; p.nodes.len()]).collect(),
             },
+            faces: self.held.borrow().clone(),
         }
     }
 
@@ -789,6 +793,24 @@ impl ContactSet {
             self.set_multipliers(k, &state.normal[k])?;
             length("start tangential forces", p.nodes.len(), state.tangential[k].len())?;
         }
+        if !state.faces.is_empty() {
+            length("start faces", self.pairs.len(), state.faces.len())?;
+            for (p, faces) in self.pairs.iter().zip(&state.faces) {
+                let points = p.points.as_ref().map_or(p.nodes.len(), Vec::len);
+                length("start faces", points, faces.len())?;
+                let known = match &p.target {
+                    TargetData::Faces(f) => f.len(),
+                    _ => 0,
+                };
+                if faces.iter().flatten().any(|&f| f >= known) {
+                    return Err(FemError::InvalidValue {
+                        key: "start",
+                        reason: "the start state holds a face that its target does not have".to_string(),
+                    });
+                }
+            }
+        }
+        self.held.borrow_mut().clone_from(&state.faces);
         if let Some(track) = &self.friction {
             track.borrow_mut().tangential.clone_from(&state.tangential);
         }
