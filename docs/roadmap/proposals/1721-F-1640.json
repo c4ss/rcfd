@@ -5,7 +5,7 @@
   "base": "4925398b904a378ed769e1b76e6aab8c801063ee",
   "status": "partial",
   "note": "ADR 1721, 2026-12-28, partial: a state of [fatigue.states] takes the temperature field of the case, and fatigue, endurance, ultimate and yield strength are tables over temperature per material, the first also as the strength at a number of cycles. Each node is judged with its smallest strength between the temperatures of the two states; the safety against fatigue and against yield are fields in the .vtu, with the smallest values in the report.",
-  "gap": "No check has run yet: A to M and the mutation need hosted runs. Contact and preload together with fatigue are not covered, because the states are linear solves; neither are creep and the phase between temperature and stress. The memory estimate does not count the heat solution of the case: F-1641.",
+  "gap": "Only check I holds in a hosted run so far; the others failed there for the set-up of the tests and one refusal, both corrected, and need another run. J and the mutation have not run. Contact and preload together with fatigue are not covered, because the states are linear solves; neither are creep and the phase between temperature and stress. The memory estimate does not count the heat solution of the case: F-1641.",
   "follow_ups": [
     {
       "key": "heat-solution-cost",
