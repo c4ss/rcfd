@@ -12,7 +12,6 @@ use std::path::Path;
 
 /// The key of `[mesh]`, read outside the schema (A1).
 pub(super) const KEY: &str = "element_order";
-const PATH: &str = "mesh.element_order";
 
 /// A curved cell that keeps less of its shape is refused (A4, A5) ...
 const REFUSED: f64 = 0.1;
@@ -29,11 +28,10 @@ impl SolidCase {
         self.raw["mesh"][KEY] == "file"
     }
 
-    /// The refusals of the key (A1).
-    pub(super) fn element_order_error(&self) -> Option<Diagnostic> {
-        let mesh = &self.raw["mesh"];
+    /// The refusals of the key (A1, B1) in `mesh`, the raw table `[table]`, which reads a file or not.
+    pub(super) fn element_order_error(&self, table: &str, mesh: &Value, from_file: bool) -> Option<Diagnostic> {
         let v = mesh.get(KEY)?;
-        let is_msh = mesh["source"] == "file"
+        let is_msh = from_file
             && Path::new(str_at(mesh, "file"))
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("msh"));
@@ -42,18 +40,24 @@ impl SolidCase {
                 "expected \"linear\" (the corners of the cells) or \"file\" (the cells as the file has them), got {v}"
             )
         } else if !is_msh {
-            "applies to a Gmsh .msh file (source = \"file\")".to_string()
+            "applies to a Gmsh .msh file".to_string()
         } else {
             let other = ["quadratic", "prisms"].into_iter().find(|k| mesh.get(*k).is_some());
             let k = other.filter(|_| v == "file")?;
-            format!("\"file\" takes every cell as the file has it: leave out mesh.{k}")
+            format!("\"file\" takes every cell as the file has it: leave out {table}.{k}")
         };
-        Some(diag(&self.text, PATH, m))
+        Some(diag(&self.text, &format!("{table}.{KEY}"), m))
     }
 
     /// The check of the cells taken from the file as they are (A4): an error for one that is folded or nearly so at a point
-    /// where the calculation evaluates it, a warning in `said` for one that has lost much of its shape.
-    pub(super) fn curved_cells(&self, mesh: &SolidMesh, said: &mut Vec<Diagnostic>) -> Result<(), Diagnostic> {
+    /// where the calculation evaluates it, a warning in `said` for one that has lost much of its shape. `by_key`: the cells
+    /// are read by [`KEY`], not by `mesh.prisms`.
+    pub(super) fn curved_cells(
+        &self,
+        mesh: &SolidMesh,
+        by_key: bool,
+        said: &mut Vec<Diagnostic>,
+    ) -> Result<(), Diagnostic> {
         let all = worst_points(mesh);
         let below = |limit: f64| -> Option<(usize, CurvedCell)> {
             let bad: Vec<&CurvedCell> = all.iter().filter(|c| c.shape_kept < limit).collect();
@@ -63,7 +67,7 @@ impl SolidCase {
             Some((bad.len(), **worst))
         };
         let folded = all.iter().filter(|c| c.det_j <= 0.0).count();
-        let refused = below(REFUSED).filter(|_| folded > 0 || self.file_order());
+        let refused = below(REFUSED).filter(|_| folded > 0 || by_key);
         let Some((n, c)) = refused.or_else(|| below(WARNED)) else {
             return Ok(());
         };

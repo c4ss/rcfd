@@ -25,7 +25,7 @@ const TABLES: [&str; 5] = ["bodies", "contact_solver", "contacts", "preloads", "
 
 /// The keys of a box; the others of `[bodies.<name>]` are those of a file.
 const BOX_KEYS: [&str; 4] = ["element", "origin", "lengths", "divisions"];
-const FILE_KEYS: [&str; 2] = ["file", "quadratic"];
+const FILE_KEYS: [&str; 3] = ["file", "quadratic", mesh_order::KEY];
 
 /// The tables a contact and a preload do not go with, beside those no table of this module goes with.
 const NOT_WITH_CONTACTS: [&str; 7] = [
@@ -79,6 +79,11 @@ pub fn bodies_schema() -> Schema {
         .field(
             "quadratic",
             Schema::boolean(false).doc("Upgrade a file of Tet4 to Tet10 by mid-edge nodes"),
+        )
+        .field(
+            mesh_order::KEY,
+            Schema::enumeration("linear", &["linear", "file"])
+                .doc("file takes the cells of a .msh as they are, with the nodes in the middle of curved edges"),
         )
         .field(
             "element",
@@ -296,6 +301,8 @@ impl SolidCase {
             let at = |k: &str| format!("bodies.{name}.{k}");
             let from_file = self.given(&at("file"));
             let of_box: Vec<&str> = BOX_KEYS.into_iter().filter(|k| self.given(&at(k))).collect();
+            let order = &self.raw["bodies"][&name];
+            out.extend(self.element_order_error(&format!("bodies.{name}"), order, from_file));
             if from_file {
                 if str_at(&v["bodies"][&name], "file").is_empty() {
                     out.push(diag(t, &at("file"), "required: a file name"));

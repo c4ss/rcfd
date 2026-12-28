@@ -68,7 +68,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`) ([below](#temperature-and-steady-heat-conduction)) |
-| `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
+| `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
 | `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200) |
@@ -95,7 +95,8 @@ in the reason of its end.
 
 `element_order = "file"` reads tetrahedra, hexahedra and prisms and takes neither `quadratic` nor `prisms` beside it. The older
 `prisms = true` reads the same cells. Files with 27-node hexahedra, or with linear and second-order cells together, are read
-by their corners by default, and the warning says which file would work; `"file"` refuses them.
+by their corners by default, and the warning says which file would work; `"file"` refuses them. `[bodies.<name>]` has the same
+key for its file, and the surfaces inside a body that `[preloads.<name>] surface` names are read with it too.
 
 Cells with curved edges are checked at the points where the calculation evaluates them (amendment 1 of the same record). A cell
 folded there or at a node is refused at `mesh.file` with its number, its sets and the position. So is one that keeps less than
@@ -1016,12 +1017,17 @@ interference = 2.0e-5          # m
 - **Bodies.** The meshes stand side by side in the order of their names, and each keeps its nodes. The element set `all` holds
   every body. One file with several bodies is given as `[mesh]`; ties and contacts work with it too, with the names of its sets.
 - **Ties.** `mortar` carries a uniform stress across flat meshes that do not match; `node_to_surface` does not. Name the finer
-  surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one: their facets are flat, so two meshes of
+  surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one unless
+  `element_order = "file"` gives them curved edges: their facets are flat, so two meshes of
   one cylinder of radius `r` lie up to `h^2/(8 r)` apart, `h` the larger facet around the axis (radius 5 mm, facets of 2 mm: 0.1 mm).
   Give a little more than that.
 - **Contacts** carry pressure, and along the surface what [`friction`](#friction-and-the-stages-of-a-loading) allows: nothing
   without the key. The gap is that of the meshes, with `gap` added or `interference` taken off. The displacements are small ones. Name the finer surface first; results
   stand on it. `penalty` changes the number of solves, not the answer: the solve goes on until the overlap is below `tolerance`.
+- **Round surfaces with a small gap or interference** need `element_order = "file"` with second-order cells in the mesh file. The
+  contact then follows the curved faces. With flat facets, `h` long on a radius `r`, the surface is up to `h^2/(8 r)` off the arc,
+  and two meshes that do not match overlap or gape by that much: 0.19 mm for 8 cells on a quarter of radius 40 mm. The faces
+  must be those of tetrahedra or hexahedra; those of prisms are refused.
 - **A fit by heat** needs no interference: give `[temperature]` and the `expansion` of the materials.
 - **A body that nothing holds** is refused by its name. Ties and contacts that are closed at the start hold it; a contact that is
   open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. Without

@@ -26,7 +26,7 @@ use crate::gmsh::{self, classify, Class, Elem, Raw};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_fem::builders::upgrade_to_tet10;
-use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
+use rcfd_fem::convert::{add_interior_surfaces, from_mesh_with, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
@@ -71,7 +71,7 @@ pub fn read_file(path: impl AsRef<Path>, options: &SolidImportOptions) -> Result
 
 /// Reads a `.msh` file held in memory into a solid mesh (ADR 0991).
 pub fn read_bytes(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
-    read(data, options, &ConvertOptions::default())
+    read(data, options, &ConvertOptions::default(), false)
 }
 
 /// [`read_file`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
@@ -85,7 +85,16 @@ pub fn read_file_with_prisms(
 
 /// [`read_bytes`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
 pub fn read_bytes_with_prisms(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
-    read(data, options, &ConvertOptions::with_prisms())
+    read(data, options, &ConvertOptions::with_prisms(), false)
+}
+
+/// [`read_file_with_prisms`] with the named surfaces between cells as surface sets too (F-1651, ADR 1732 B3), except a name
+/// that a surface set has already.
+pub fn read_file_with_interior_surfaces(
+    path: impl AsRef<Path>,
+    options: &SolidImportOptions,
+) -> Result<(SolidMesh, SolidImportReport)> {
+    read(&std::fs::read(path)?, options, &ConvertOptions::with_prisms(), true)
 }
 
 /// What [`read_file_linear`] leaves out of the volume cells of a file (F-1651, ADR 1732 D1).
@@ -160,7 +169,12 @@ fn left_out(raw: &Raw) -> Option<LeftOut> {
     })
 }
 
-fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> Result<(SolidMesh, SolidImportReport)> {
+fn read(
+    data: &[u8],
+    options: &SolidImportOptions,
+    convert: &ConvertOptions,
+    interior: bool,
+) -> Result<(SolidMesh, SolidImportReport)> {
     let raw = gmsh::parse(data)?;
     let shells: Vec<&str> = options.shell_groups.iter().map(String::as_str).collect();
     if !shells.is_empty() {
@@ -183,7 +197,10 @@ fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> 
             strip(&raw, &shell_tags)
         };
         let (flow, _, point_tag) = gmsh::assemble_tagged(copy)?;
-        let mesh = from_mesh_with(&flow, convert).map_err(fem)?;
+        let mut mesh = from_mesh_with(&flow, convert).map_err(fem)?;
+        if interior {
+            add_interior_surfaces(&flow, &mut mesh).map_err(fem)?;
+        }
         for (i, &t) in point_tag.iter().enumerate() {
             tag_node.insert(t, i);
         }

@@ -1185,7 +1185,7 @@ impl SolidCase {
         if self.raw["mesh"].get("prisms").is_some_and(|v| !v.is_boolean()) {
             out.push(diag(t, "mesh.prisms", "expected true or false"));
         }
-        out.extend(self.element_order_error());
+        out.extend(self.element_order_error("mesh", &self.raw["mesh"], self.raw["mesh"]["source"] == "file"));
         for name in sorted_names(&d["node_sets"]) {
             let v = &d["node_sets"][&name];
             let by = str_at(v, "by");
@@ -1548,7 +1548,7 @@ impl SolidCase {
             // F-1040 (ADR 1288 D2): with sections a .msh file is read with their sets as shells.
             if is_msh && self.has_shell_sections() {
                 let mesh = self.read_with_shells(&path)?;
-                self.curved_cells(&mesh, said)?;
+                self.curved_cells(&mesh, self.file_order(), said)?;
                 if m["quadratic"].as_bool().unwrap_or(false) {
                     return upgrade_to_tet10(&mesh)
                         .map(|(m, _)| m)
@@ -1560,11 +1560,17 @@ impl SolidCase {
                 return Err(diag(t, "mesh.file", format!("'{file}': only Gmsh .msh files are read")));
             }
             // F-1160 (ADR 1153 D3): with `mesh.prisms = true` a .msh file is read through the opt-in wedge entry.
-            let mesh = if is_msh && self.prisms() {
+            // F-1651 (ADR 1732 A1, B1): so it is with `element_order` = "file" of `[mesh]` or of the table of a body.
+            let by_key = m[mesh_order::KEY] == "file" || self.file_order();
+            let mesh = if is_msh && (by_key || self.prisms()) {
                 let options = rcfd_io::gmsh_solid::SolidImportOptions::default();
-                let (mesh, _) = rcfd_io::gmsh_solid::read_file_with_prisms(&path, &options)
-                    .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
-                self.curved_cells(&mesh, said)?;
+                let read = if self.given("preloads") {
+                    rcfd_io::gmsh_solid::read_file_with_interior_surfaces(&path, &options)
+                } else {
+                    rcfd_io::gmsh_solid::read_file_with_prisms(&path, &options)
+                };
+                let (mesh, _) = read.map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
+                self.curved_cells(&mesh, by_key, said)?;
                 mesh
             } else {
                 let fv = if is_inp {
@@ -1581,13 +1587,8 @@ impl SolidCase {
                 let mut mesh = rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
                 if self.given("preloads") {
                     // F-1614 (ADR 1697): the named surfaces between elements, which no other table reads
-                    let inside = rcfd_fem::convert::interior_surfaces(&fv, &mesh);
-                    for (name, faces) in inside.map_err(|e| diag(t, "mesh.file", e.to_string()))? {
-                        if mesh.surface_set(&name).is_none() {
-                            mesh.add_surface_set(&name, faces)
-                                .map_err(|e| diag(t, "mesh.file", e.to_string()))?;
-                        }
-                    }
+                    rcfd_fem::convert::add_interior_surfaces(&fv, &mut mesh)
+                        .map_err(|e| diag(t, "mesh.file", e.to_string()))?;
                 }
                 mesh
             };
