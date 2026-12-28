@@ -201,7 +201,7 @@ imbalance it had to remove. rcfd adds that up and says so when it is more than 2
   last line of `rcfd run`, the status of a session, `run_status` and `read_metrics` have it too.
 
 State, exit code and results stay those of the run. How far the values are off depends on the flow: 0.06 to 4 percent in the runs measured. With two phases it can be 2.5 percent before anything is said;
-leave the key out there. Overset meshes are not looked at. The way out for any size of flow is [`solver.flow_abs_tol = 1e-10`](case-schema.md#the-floor-of-the-linear-solves-as-a-part-of-the-flow-solverflow_abs_tol-f-1647-adr-1728).
+leave the key out there. Overset meshes are not looked at. The way out for any size of flow is [`solver.flow_abs_tol = 1e-10`](case-schema.md#the-floor-of-the-linear-solves-as-a-part-of-the-flow-solverflow_abs_tol-f-1647-adr-1728). For a small flow (speed times length below about 1e-5 m2/s) take that one: a smaller `solver.pressure_abs_tol` ends the notice, but the momentum solves have a floor of their own, which left 1.3 percent.
 
 **A steady run** goes on with the rest in its next iteration, but a floor that is too large keeps it from its tolerances. If it ends as `not_converged` and the floor ended the pressure solves of the last 20
 iterations with over a tenth of their first residual left on average, `reason` says so and the `finish` event has `steady_floor` (ADR 1728): `at_floor` (how many of the `window` of 20), `residual_left`,

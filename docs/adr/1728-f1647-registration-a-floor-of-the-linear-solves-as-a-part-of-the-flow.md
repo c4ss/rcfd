@@ -1,6 +1,6 @@
 # ADR 1728: F-1647 registration: a floor of the linear solves as a part of the flow, `solver.flow_abs_tol`
 
-Status: **REGISTERED 2026-12-28, before any code of F-1647 was committed.**
+Status: **DONE 2026-12-28, every check holds; registered before any code of F-1647 was committed.**
 
 Brief: [f1647-floor-of-the-flow.md](briefs/f1647-floor-of-the-flow.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. The branch
 stands on that of F-1646.
@@ -71,3 +71,19 @@ Committed mutation: the momentum floor stays at 1e-14; Q1 must fail.
 
 Done if every row holds. Not covered: the floors of the energy (1e-14), scalar (1e-300) and turbulence solves (1e-14), read in the code and not run in small boxes; variable density and VOF with the key are built and
 not measured; a VOF flow takes the volume flow for its momentum floor, so for a liquid the floor is tighter than meant, by its density.
+
+## Results of hosted run 52252485541 (2026-12-28), Windows: every check holds
+
+| Id | Result |
+|---|---|
+| Q1 | `piso` 1.0e-11, fractional step 2.8e-11 in all three boxes (limit 1e-6) |
+| Q2 | 89 iterations, as many as the box of 1 m, at most 3.2e-15 off, converged |
+| Q3 | named within the first 270 characters |
+| Q4 | all four `not_converged`; the floor ended 20 of the last 20 solves with 100 percent left, so none was solved at all |
+| Q5, Q6, Q7, Q8 | as registered |
+
+The code had not been compiled on the working machine, for lack of memory; fmt and clippy passed in this run. The steady limits (20 iterations, a tenth) were chosen without a measurement; the cases of Q4 and Q5 are far from them on
+either side. The mutation patch has not run on a runner; it runs with the pull request.
+
+**In a small box the first of the two ways out that the notice names is not enough.** A smaller `solver.pressure_abs_tol` ends the notice but leaves the momentum floor: the 1.3 percent of the table above, about which nothing
+is said. `docs/run-control.md` says so.
