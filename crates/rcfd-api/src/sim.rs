@@ -1571,7 +1571,7 @@ pub struct Simulation {
     standing: crate::rotor_outlet::Standing,
     /// The watch of the turbulence quantities (F-1340, ADR 1415).
     range: crate::turbulence_range::RangeWatch,
-    /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425).
+    /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425), or its last step broke down (`broken`, ADR 1731).
     range_stop: bool,
     /// The last step broke down (F-1650, ADR 1731).
     broken: Option<breakdown::Breakdown>,
@@ -3745,10 +3745,9 @@ impl Simulation {
     }
 
     /// Whether the PIMPLE/PISO divergence guard (ADR 0067), the steady divergence guard (ADR 0077) or
-    /// `turbulence.stop_on_runaway` (ADR 1425) stopped the run, or its last step broke down (ADR 1731).
+    /// `turbulence.stop_on_runaway` (ADR 1425) stopped the run.
     pub fn diverged(&self) -> bool {
         self.range_stop
-            || self.broken.is_some()
             || self.steady_diverged.is_some()
             || matches!(&self.engine, Engine::Transient(s) if s.diverged.is_some())
     }
@@ -4538,6 +4537,7 @@ impl Simulation {
         self.time_snap = None;
         if self.broken.take().is_some() {
             // ADR 1731 D5: the caller goes on, for example with a new state
+            self.range_stop = false;
             self.failure = None;
         }
         if let Some(t) = &self.turb {
@@ -5629,7 +5629,6 @@ impl Simulation {
                 self.failure = Some(e);
             }
         }
-        self.watch_finite(&mut summary);
         // ADR 0160 D1, D2: a fixed-step run that the end test stopped within its tolerance of solver.end_time reports
         // solver.end_time: the step's summary, `time()` and the step's monitor abscissae. Applied after every reader above;
         // the solver's own time, and everything computed from it, is unchanged.
@@ -5644,6 +5643,7 @@ impl Simulation {
         self.converged = summary.converged;
         self.watch_growth(&summary);
         self.watch_range(&mut summary);
+        self.watch_finite(&mut summary);
         self.watch_pressure_mode(&summary);
         self.last = Some(summary);
         summary
@@ -5721,7 +5721,7 @@ impl Simulation {
 
     /// The runaway with which `turbulence.stop_on_runaway` ended this run (F-1349, ADR 1425).
     pub fn turbulence_stop(&self) -> Option<&crate::turbulence_range::Runaway> {
-        self.range.found().filter(|_| self.range_stop)
+        self.range.found().filter(|_| self.range_stop && self.broken.is_none())
     }
 
     /// A steady `simplec` run without `solver.simplec_boundary_compensation` whose boundary sets the pressure on a face that is not

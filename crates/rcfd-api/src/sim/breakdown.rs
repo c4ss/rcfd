@@ -24,6 +24,7 @@ impl Simulation {
         cell: Option<usize>,
     ) {
         (step.done, step.converged) = (true, false);
+        (self.done, self.converged, self.range_stop) = (true, false, true);
         self.stop_reason = Some(why.clone());
         self.failure = Some(why);
         self.broken = Some(Breakdown {
@@ -35,7 +36,7 @@ impl Simulation {
 
     /// Ends the run at `step` when a field or a residual is not finite (D2). Reads only.
     pub(super) fn watch_finite(&mut self, step: &mut StepSummary) {
-        // the steady guard has its own message, and its caller may step on
+        // the steady guard has its own message, and its caller may step on; the watch of the turbulence quantities goes first
         if self.failure.is_some() || self.steady_diverged.is_some() {
             return;
         }

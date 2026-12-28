@@ -26,4 +26,6 @@ Base: origin/main if the fault is there.
 - docs/adr/1436-f1357-registration-the-service-reports-a-diverged-run-as-diverged.md 11898
 - docs/adr/1437-f1358-registration-a-non-finite-flow-in-a-coupled-step-ends-as-diverged.md 9632
 - crates/rcfd-api/src/runctl.rs 37927
-- crates/rcfd-api/src/service.rs, the ends of a run 40406
+- crates/rcfd-api/src/service.rs 40406
+
+Of `service.rs` only the ends of a run were read; the size is that of the part.
