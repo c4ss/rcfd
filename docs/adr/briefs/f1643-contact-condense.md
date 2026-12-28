@@ -6,7 +6,7 @@ ADR: 1724
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-28
-Size (lead): not given; not given; not given; not given; 210702
+Size (lead): not given; not given; not given; not given; 165513
 
 The lead gave this work as a message; the agent filed it here, without the numbers of a private case. The reading list is the agent's.
 
@@ -16,7 +16,7 @@ The lead gave this work as a message; the agent filed it here, without the numbe
 
 ## Reading list
 
-- crates/rcfd-fem/src/contact.rs 127189
+- crates/rcfd-fem/src/contact.rs 82000
 - crates/rcfd-linalg/src/sparse_chol.rs 63637
 - docs/adr/1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md 9940
 - crates/rcfd-api/src/solid_case/bodies.rs 9936

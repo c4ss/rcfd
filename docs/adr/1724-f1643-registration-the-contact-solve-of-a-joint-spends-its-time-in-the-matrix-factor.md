@@ -4,7 +4,7 @@ Status: **REGISTERED 2026-12-28, written before any code of F-1643 and before an
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1643-contact-condense.md` ([the brief](briefs/f1643-contact-condense.md)). Rules: `docs/process/agent-rules.md`, version 10. It follows [ADR 1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md), which looked at where the time of an iteration goes and repaired the small part.
 
-Size (agent): done; 0; 0; 0; 210702
+Size (agent): done; 0; 0; 0; 165513
 
 ## The problem
 
@@ -70,14 +70,14 @@ Further on small meshes: `P`, a press fit (interference 10 µm, two blocks); `F`
 | S0 | without the key: the existing contact tests and `baseline_hashes`, unedited | pass | rule 3 | pass | exact | unchanged default output |
 | S1 | `CondensedLdlt` on sparse matrices with a random kept set: `S` against the dense Schur complement, and its solve against `SupernodalLdlt` | `<= 1e-12` relative | [tolerances.md](../process/tolerances.md), only rounding separates the two | 1e-14 | 100 | code verification |
 | S2 | **J1, B5, P, T: displacement, contact force and bolt force with `on` against `off`**, largest difference over the largest value | `<= 1e-8` | tolerances.md, same discrete problem by two routes | 1e-10 | 100 | code verification |
-| S3 | F, with friction: the same, and slip | `<= 1e-6` | the accepted miss of a sticking point is 1e-6 of the face size (ADR 1698) | 1e-9 | 1000 | code verification |
+| S3 | F, with friction: the same, and slip | `<= 1e-6` | the default `tolerance` of `[contact_solver]` in [the case file](../solid-case-file.md), 1e-6 of the face size, which is also the accepted miss of a sticking point | 1e-9 | 1000 | code verification |
 | S4 | the relative residual on the whole model with which every solve of S2 ends | `<= 1e-10` | tolerances.md, linear solver residual | 1e-11 | 10 | code verification |
 | S5 | the second of two loads on one mesh through one handle: no new condensation, and the answer of a fresh solve | 0 new; `<= 1e-8` | as S2 | 0; 1e-10 | exact; 100 | code verification |
 | S6 | a body on fewer than three contact nodes, a coupled friction, and `auto` on a small case: today's bits, and the reason told | equal bits, reason there | D5 | equal | exact | code verification |
-| S7 | **B60 and J60: time of all matrix work with `on` against `off`** | `<= 0.5` | the lead's target, a few factors and not one per iteration | 0.3 | 1.7 | performance |
-| S8 | **B60 and J60: time of all matrix work with `on`, per condensation, over the mean time of one factor with `off`** | `<= 6` | as S7 | 4 | 1.5 | performance |
-| S9 | peak memory at B20, B60, J20, J60, `on` over `off` | reported | - | about 1 | none (reported) | performance |
-| S10 | the ladder: iterations, dense factors, steps of conjugate gradients, seconds, and G | reported | - | - | none (reported) | performance |
+| S7 | **B60 and J60: time of all matrix work with `on` against `off`** | `<= 0.5` | the lead's target, a few factors and not one per iteration | 0.3 | 1.7 | code verification |
+| S8 | **B60 and J60: time of all matrix work with `on`, per condensation, over the mean time of one factor with `off`** | `<= 6` | as S7 | 4 | 1.5 | code verification |
+| S9 | peak memory at B20, B60, J20, J60, `on` over `off` | reported | - | about 1 | none (reported) | code verification |
+| S10 | the ladder: iterations, dense factors, steps of conjugate gradients, seconds, and G | reported | - | - | none (reported) | code verification |
 
 S7 to S10 are measured once per case with the program on one machine with 4 threads, the two ways one after the other.
 
@@ -115,3 +115,5 @@ J condenses twice, for the tightening and for the loads. Of the 154 s of J20, 57
 **The answers.** Displacement within 1.5e-14 of today's way, relative to the largest, contact force and bolt force within 2e-14, the same number of iterations and of closed nodes in all six. The limit of S2 is 1e-8. The last residual on the whole model was at most 2.9e-13 in each (S4: 1e-10).
 
 **What this does not show.** Friction, the press fit, the tied block, the second load and the ways back have not run. `S` of about 60 thousand nodes has `m` near 8400, nine times the work of J20 in each dense factor. In J20 a step takes about 20 ms, bounded by memory, so there the steps are likely to weigh more than here.
+
+**Changes of form above,** made with this addendum for the process report: the word for the kind of S7 to S10, the wording of the source of S3, and the size of the reading list, of which a part of `contact.rs` was not read. No limit, check or estimate changed.
