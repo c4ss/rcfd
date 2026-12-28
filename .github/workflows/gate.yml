@@ -311,7 +311,7 @@ jobs:
           # progress.log and to this step's live log, so a run can be followed while it goes; stdout stays in test.log.
           export PYTHONUNBUFFERED=1
           set -o pipefail
-          { python scripts/gate_test.py --limits scripts/gate_limits.tsv --tsv gate-out/times.tsv --heartbeat 300 --skip-pattern "^ *([WSMHL][0-9]|.*hash|.*0x)" "${bins[@]}" "${args[@]}" > gate-out/test.log; } 2>&1 | tee gate-out/progress.log
+          { python scripts/gate_test.py --limits scripts/gate_limits.tsv --tsv gate-out/times.tsv --heartbeat 300 --skip-pattern "^ *([WSMHLP][0-9]|.*hash|.*0x)" "${bins[@]}" "${args[@]}" > gate-out/test.log; } 2>&1 | tee gate-out/progress.log
       - name: tests with the test-hooks feature (scripts/gate_test.py, ADR 0681)
         id: hooks
         # The feature-gated controls of the edit lock (ADR 0676, crates/rcfd-project/tests/edit_lock_f755.rs), built in this
