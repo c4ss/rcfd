@@ -1,7 +1,8 @@
 # ADR 1704: F-1623 registration: the variable-density solver behind a sudden widening
 
 Status: **DIAGNOSED AND REGISTERED 2026-12-28, before any code of F-1623.** Amendment 1 (the answers, the moving mesh, what a miss of W7
-means) is of the same day, before any code as well. **PARTIAL:** W6 is missed (addendum 2); every other check holds (addendum 3).
+means) is of the same day, before any code as well. **PARTIAL:** W6 is missed (addendum 2); every other check holds (addendum 3). As the default `kept`
+is not fit (addendum 4).
 
 There is no brief file: the lead gave the task as a message. Rules: [agent-rules.md](../process/agent-rules.md), version 10. Read: `varden.rs`,
 `simple.rs`, `convection.rs`, ADR 0005, ADR 0042.
@@ -278,3 +279,42 @@ Proposed status: partial.
 > ADR 1704, 2026-12-28, partial: the variable-density solver gets through a sudden widening at the viscosity of air with fluid.convective_diagonal = "kept", and with solver.simplec_boundary_compensation simplec settles where simple does.
 
 > Gap: with simplec and without solver.simplec_boundary_compensation a converged result moves by 9.6 percent of the pressure range between "net" and "kept" on 1 cm cells, against 5 percent registered (W6). Both keys are off by default.
+
+## Addendum 4: `kept` as the default, counted (2026-12-28)
+
+Hosted Windows run 52205572911: the code with `kept` as the default, `solver.simplec_boundary_compensation` still `false`, and the 17 test files of addendum 1.
+45 of the 58 tests with limits ran; the other 13 are ignored on main as well. **Six tests fail.** All six pass in the last green full gate of main,
+52078297273, so none is a known failure.
+
+| Test | With `kept` | Limit |
+|---|---|---|
+| `varden_transient` `t6_couette_viscous_heating_compressible` | profile error 23.6 percent, heat flow at the bottom 0.36 of the exact one | 1 percent |
+| `varden_transient` `t6_couette_viscous_heating_low_mach` | 23.7 percent, 0.36 | 1 percent |
+| `transient_variable_density` `couette_viscous_heating_from_a_case_file_...` | 23.6 percent (`compressible`; the test stops there) | 1 percent |
+| `varden_ideal_hash`, `end_time_landing_w48k`, `end_time_snap_w48z` | 6 stored hashes move: 1, 3 and 2 | same bits |
+
+Three tests leave a physical limit and three move bits. Addendum 1 expected 7 hashes. The test does not
+compare the seventh, `variable_density-T`, because the last step is absorbed there; whether `kept` moves it is not known.
+
+**Cause of the 23.6 percent.** Not a small shift but a result that lags in time. The gas enters this channel through ends with zero-gradient temperature, at a flow
+Courant number of 5e4. `kept` takes the temperature of that gas from the previous inner iteration, so a cell gets rid of its old value only after about as
+many inner iterations as its Courant number. The test allows 40. Local runs of the case file on the present code, made for the cause and not registered, largest
+temperature above the wall (exact: 0.8648 K):
+
+| Diagonal | Step | Inner iterations | End time | Result |
+|---|---|---|---|---|
+| `net` | 0.5 s | 40 | 20 s | 0.8654 K |
+| `kept` | 0.5 s | 40 | 20 s | 0.1002 K |
+| `kept` | 0.5 s | 400 | 20 s | 0.4349 K |
+| `kept` | 0.05 s | 40 | 20 s | 0.4349 K |
+| `kept` | 0.5 s | 1000 | 20 s | 0.6951 K |
+| `kept` | 0.005 s | 40 | 20 s | 0.8638 K |
+| `kept` | 0.5 s | 1000 | 100 s | 0.8647 K |
+
+The steady state is the right one; the way there is too slow. The runs end with exit status 0 and no warning, and the change between two inner iterations
+is small although the step has not converged.
+
+**Corrections.** Amendment 1 says that `kept` solves the same converged equation in time. That holds only when the inner iterations converge. W7 shows that a
+long step stays bounded, and **not that it is right in time**. The documentation of the key now says both.
+
+**Recommendation:** the default stays `net`.

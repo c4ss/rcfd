@@ -2259,7 +2259,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "convective_diagonal",
-            Schema::enumeration("net", &["net", "kept"]).doc("ideal_gas only: convective part of the diagonal of the momentum and energy equations. net: inflow through boundaries with zero-gradient velocity and the net outflow of a cell are taken off it, which at the viscosity of a gas can leave next to nothing. kept: both go to the right-hand side with the previous value. For runs that diverge where gas comes back in through the outlet, or in the first iterations with a second-order convection scheme. With simplec and a boundary of fixed pressure set solver.simplec_boundary_compensation too: without it the converged flow depends strongly on this diagonal"),
+            Schema::enumeration("net", &["net", "kept"]).doc("ideal_gas only: convective part of the diagonal of the momentum and energy equations. net: inflow through boundaries with zero-gradient velocity and the net outflow of a cell are taken off it, which at the viscosity of a gas can leave next to nothing. kept: both go to the right-hand side with the previous value. For runs that diverge where gas comes back in through the outlet, or in the first iterations with a second-order convection scheme. With simplec and a boundary of fixed pressure set solver.simplec_boundary_compensation too: without it the converged flow depends strongly on this diagonal. With pimple, kept needs about as many fluid.inner_iterations as the flow Courant number of the cells that take gas in; with fewer the result lags in time"),
         )
         .field(
             "pressure_upwind",
