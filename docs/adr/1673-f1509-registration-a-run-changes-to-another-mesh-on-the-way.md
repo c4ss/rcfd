@@ -393,3 +393,38 @@ V4 therefore stays a recorded miss, with its test kept and ignored. V4a makes th
 |---|---|---|---|---|---|---|---|
 | V4a | A1 | V4 with the pairs 24 and 28, 36 and 42, 54 and 63 cells on an edge | 1.5 to 2.5 | tol. order | 2.18; 2.13 | 0.3 | solution verification |
 | W3 | A2 | as registered, second mesh 10 x 4 x 3 | as registered | as registered | 1.1e-3 | 18 | code verification |
+
+## Amendment 9 (2026-12-28, the cause of V8, before the code of it and before its run)
+
+Results of run 52263984963 (Windows): V4a met, orders 2.18 and 2.13. W3 met in both modes: `p V^gamma` 1.09e-3, mass 2e-15 at most per step, ends 3e-16, three meshes with 108, 120 and 105 cells. V4 as before.
+
+**1. Why V8 ends.** The mesh of V8 has very flat tetrahedra: angles between a face and the line of its cells up to 84.6 degrees, the smallest cell 1/90 of the mean. The default scheme `linear_upwind` takes the face value from the gradient of the upwind cell and has no limiter, and this part is taken from the last inner iteration. On such cells the inner iterations shrink the error at first, then a mode grows by a few percent per iteration until the numbers overflow (step 6 on Windows, step 4 on Linux). It is the mechanism of ADR 0077 part B and ADR 0171, there with steady solvers. It is neither the motion of the mesh nor the change of mesh.
+
+| V8 on its first mesh, 33 steps, no change of mesh | Ends in step |
+|---|---|
+| second order, no limiter, for velocity and energy (as registered) | 7 |
+| the same with an own diagonal per component, SIMPLE, relaxation 0.7 or 0.5; a quarter of the step | 7 or 8; at 1/4 of the time |
+| with `convective_diagonal = "kept"` of ADR 1704 (32 steps) | 7 |
+| velocity first order, energy second | 12 |
+| energy first order, velocity second | 7 |
+| **first order for both, density second order as before** | **runs through, 29 inner iterations at most** |
+| Van Leer for both | runs through, but reaches the cap of 200 inner iterations |
+
+At rest too: gas stirred at 11.6 m/s in a still cylinder of tetrahedra whose inner points are shifted at random, 40 steps, program of the main branch. On all three meshes `linear_upwind` ends in compressible mode, on two of them in low-Mach mode; `upwind`, `tvd_minmod` and `tvd_van_leer` run through on all three in both modes. At a viscosity of 0.018 the explicit part of the viscous flux, formed with the same gradient, does the same in step 1; limited or left out, V8 passes it.
+
+**2. The cure is a key that exists.** V8 takes first-order convection of velocity and energy (`solver.convection = "upwind"`). No limit moves: `p V^gamma` at a Mach number of 0.02 does not hang on the scheme. The closed cylinder of F-1504 takes the key as well, by amendment 2 of ADR 1663. A run that needs second order on such a mesh takes `tvd_minmod`.
+
+**3. A second fault behind the first, in the change of mesh.** With the cure V8 comes to its first change, which is refused: "the shape of a round wall does not explain it", 7.4e-6 m from the wall. The bound of amendment 2 looks at the edges of one face. The mesher has divided flat facets of the cylinder further, and a face in the middle of a facet, with flat neighbours on all sides, gets the bound 0. V10 did not see it, since its faces are whole facets.
+
+*Repair.* Neighbouring faces that turn by less than 1e-3 against each other are one facet. A face also gets the bound of its facet: at a round edge of the facet, `w x turn / 3` with the width `w` of the facet from that edge, but at most three times the width of the facet across the edge, and only for faces that lie whole within that distance of the edge. A flat wall that runs on into a round one therefore still allows nothing farther away than that.
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| V8 | A1 | as registered, with first-order convection of velocity and energy | as registered | as registered | as registered | - | code verification |
+| V13a | A1 | V8's cylinders of tetrahedra at rest, 48 against 52, 56 and 60 faces around, both ways: accepted | accepted | point 3 | accepted | none | code verification |
+| V13b | A1 | the same with the flat end 0.1 percent lower | refused, with a place | V11 | refused | none | code verification |
+| V13c | A1 | a prism of tetrahedra with two flat sides that run into half circles; the second file has a dent of 1/100 of the radius in the middle of one flat side, 1e-3 of the volume | refused, with a place | point 3 | refused | none | code verification |
+| N12 | A1 | planted fault: the bound of a facet holds at any distance from its round edge and for its whole width. V13c must fail | accepted | control of V13c | accepted | none | code verification |
+| G7 | B | V8 with one space, before and after part B, with the changes of this amendment on both sides | same bits | as registered | equal | none | unchanged default output |
+
+V8, the closed cylinder of F-1504 in both modes and V13 are run on Linux and on Windows.

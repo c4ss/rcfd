@@ -107,3 +107,9 @@ F-1554 ([ADR 1662](1662-f1554-registration-several-walls-each-with-its-own-motio
 | C4 | A closed box, both ends pushed in by laws of their own (0.2 of the length evenly, 0.15 by a cosine) in 50 steps, both modes: `p V^gamma` at every step | 2 percent | acc. (F-230) | 0.3 percent, the formula of C1 | 6 | code verification |
 | C4 | The same run: mass in each step | 1e-12 | acc. | 1e-14 | 100 | code verification |
 | C4 | The same run: place of both ends against their laws, over the length | 1e-9 | tol. closed form, exact for the discrete problem | 1e-15 | 1e6 | code verification |
+
+## Amendment 2 (2026-12-28, before its run)
+
+C1 to C3 met on Windows and missed on Linux: the run ends at 0.040 s (compressible) and 0.041 s (low Mach) of 0.1 s. The mesher gives another mesh there, 575 cells instead of 589. The cause is that of V8 in amendment 9 of [ADR 1673](1673-f1509-registration-a-run-changes-to-another-mesh-on-the-way.md): the default scheme `linear_upwind` has no limiter, and on very flat tetrahedra its lagged part makes the inner iterations grow. It needs no moving mesh.
+
+The case of C1 to C3 takes `solver.convection = "upwind"`. Limits, steps and motion stay. It must be met on Linux and on Windows. That this cures the Linux mesh of this case as well is what the run shows; before it, it is inferred from V8 and from three meshes at rest.
