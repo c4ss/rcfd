@@ -114,3 +114,12 @@ Two causes, two changes, no limit changed:
 - **N was a fault of the test.** The report names the solver as a static run does, with the shift that its preconditioner needed. The test now takes `cg-ic1` with or without such a shift, and nothing else.
 
 F and N need another run.
+
+## Results 2 (2026-12-28, Windows, hosted run 52206634234, only `solid_case_fatigue_states_f1628`)
+
+| Check | Measured | Limit | Holds |
+| --- | --- | --- | --- |
+| F | every refusal of the list at its key and line, the bad state name among them; a mean above the strength names the two states | an error at the key | yes |
+| N | the solver, iterations and residual of each state; one iteration of `cg` ends with an error that names the state; `tolerance` beside `direct` is refused | met | yes |
+
+A, B, G, I and M hold again; the numbers of M are those of the first run. So A to I and K to N hold on Windows. J, which needs the six constants, and the mutation have not run; until then the item is partial.

@@ -5,6 +5,6 @@
   "base": "7bb910426dcbb7adbebc8fb9b9f9fd3076cfd1ba",
   "status": "partial",
   "note": "ADR 1709, 2026-12-28, partial: [fatigue.states] takes two or more named load states in the place of mean_loads and alternating_loads; each is a static solve, mean and amplitude come from the stress tensors of two states, and the worst pair at every node gives life and damage, with the pair in the report and the .vtu.",
-  "gap": "Checks A to E, G to I and K to M hold on Windows (run 52203365466). F and N failed there and are changed; they need another run. J, which needs six constants of older tests changed with approval, and the mutation have not run.",
+  "gap": "Checks A to I and K to N hold on Windows (runs 52203365466 and 52206634234). J, every existing test, which needs six constants of older tests changed with approval, and the mutation have not run.",
   "follow_ups": []
 }
