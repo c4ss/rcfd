@@ -290,10 +290,8 @@ fn b_the_watch_speaks_above_its_limit_only() {
             .enumerate()
         {
             let reference = if i == 3 { found[0] } else { found[i] };
-            let mut w = ValueWatch {
-                given: Some(g.clone()),
-                ..ValueWatch::default()
-            };
+            let mut w = ValueWatch::default();
+            w.given = Some(g.clone());
             let place = |_| [1.0, 2.0, 3.0];
             if reference == 0.0 {
                 assert!(!w.observe(&state(i, 1e300), 1, place), "{name} without a reference");
