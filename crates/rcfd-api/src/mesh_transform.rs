@@ -253,7 +253,17 @@ pub fn world_coordinate_warnings(case: &Case) -> Vec<RuleDiagnostic> {
                 out.entry(format!("reports.{n}.origin"))
                     .or_insert_with(|| "the moment origin and axis".into());
             }
+            "angular_momentum" => {
+                out.entry(format!("reports.{n}.angular_momentum.axis"))
+                    .or_insert_with(|| "the axis and the centre of the angular momentum".into());
+            }
             _ => {}
+        }
+        // F-1605, ADR 1690 D7
+        let shape = get_s(case, &format!("reports.{n}.region.shape"));
+        if matches!(shape.as_str(), "box" | "cylinder") {
+            out.entry(format!("reports.{n}.region.shape"))
+                .or_insert_with(|| "the region of the report".into());
         }
     }
     for n in names("postprocessing.samples") {
