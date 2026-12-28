@@ -93,3 +93,13 @@ is said. `docs/run-control.md` says so.
 D4 is replaced by amendment 1 of ADR 1727: the notice of a run in time names `solver.flow_abs_tol = 1e-10` alone in a small flow and wherever the user set no floor, and `solver.pressure_abs_tol` alone where they set it and the flow
 is not small. That settles the last paragraph of the results above. Q3 also asks that `solver.pressure_abs_tol` is not named as the way out; its limit is unchanged. F-1646 and F-1647 go to main together, so the slip of
 D7 is never there alone.
+
+## For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1728, 2026-12-28, partial: solver.flow_abs_tol sets the floors of the pressure and the momentum solves as a part of the flow; with 1e-10 boxes of 1, 0.1 and 0.01 mm at 1 mm/s equal their likeness of 1 m to 3e-11 in time and converge in the same 89 iterations. A steady run that the floor keeps from converging says so. Off by default.
+
+> Gap: Every check holds, but amendment 1 changed what the notice names after the first run, so the lead decides on done. The committed mutation has not run yet. Variable density and VOF with the key are built and not measured.
+
+> Follow-up (F-1648, ADR 1729 by the lead's word): The floors of the energy and turbulence solves in small flows. Deps F-1647. Every limit not stated here is registered in the ADR before the run. The absolute floors of the energy, scalar and turbulence solves (1e-14 and 1e-300 now) are measured in boxes and channels of 1, 0.1 and 0.01 mm against the same scaled flow of 1 m, with heat and with k-omega SST. Where one ends a solve too early, solver.flow_abs_tol scales it too, and the small case equals the large one within the limits of ADR 1728 Q1 and Q2. Without the key every result keeps its bits. A planted fault is caught.

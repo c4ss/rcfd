@@ -115,3 +115,11 @@ Checks, limits unchanged:
 | P1, P2 | also: the key named is `solver.pressure_abs_tol` | as measured |
 | P6 | the reference is the box of 1 m, scaled; the quantity is the speed at the point, as in P1, since the mean speed hides the error; the key named is `solver.flow_abs_tol` | 1.3 percent, then 1e-10 |
 | P11, new | P6 with `pressure_abs_tol = 1e-13` set by the user: `solver.flow_abs_tol` is named, and `pressure_abs_tol` is not | over 1 percent, then 1e-10 |
+
+## For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1727, 2026-12-28, partial: a run in time says when solver.pressure_abs_tol, set or built in, ended its pressure solves too early (runs 1.1 to 9.5 percent off), and names one key to set, with which it is right. No result changes.
+
+> Gap: Every check holds, but amendment 1 corrected the reference of the small boxes after the first run, so the lead decides on done. The committed mutation has not run yet. With VOF 2.5 percent can go unsaid; overset meshes are not looked at.
