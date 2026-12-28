@@ -254,9 +254,6 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     let failed = |d: Vec<Diagnostic>| (EXIT_FAIL, diag_text(&d));
     let case = load(a).map_err(invalid)?;
     let setup = case.build().map_err(invalid)?;
-    if let Some(w) = Cost::of(&setup).and_then(|c| c.warning(c.free_memory())) {
-        eprintln!("warning: {w}");
-    }
     let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
     if is_plain(&setup) {
         return solve_plain(a, &case, setup, &out);
@@ -272,12 +269,20 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
             }]
         })
     };
+    warn_memory(&setup);
     let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
     Ok(Done {
         monitors: monitors(report),
         reason: format!("{what} analysis of the solid case done"),
     })
+}
+
+/// ADR 1713 D6: the line of a run that needs more memory than is free, before its solve.
+fn warn_memory(setup: &SolidSetup) {
+    if let Some(w) = Cost::of(setup).and_then(|c| c.warning(c.free_memory())) {
+        eprintln!("warning: {w}");
+    }
 }
 
 /// The values of [`MONITORS`] that `report` has.
@@ -293,6 +298,7 @@ fn monitors(report: &Value) -> Map<String, Value> {
 
 /// A static or a modal case, as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
 fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
+    warn_memory(&setup);
     let mut r = run(setup).map_err(|d| (EXIT_FAIL, diag_text(&d)))?;
     let left_out = shell_warnings(&mut r, a.store_dir.as_deref());
     for w in &left_out {
