@@ -423,3 +423,9 @@ Tried locally before this was written (a trial of D5a with the loop ending on D5
 tolerance worse, 0.31 for 0.064 percent, hence the "and" in D6a. The mutation of amendment 3 stays.
 
 `net` at a loose tolerance is wrong in time without a word too (table). That is the follow-up named in amendment 3, now with numbers.
+
+## Addendum 7: the code of amendment 4 (2026-12-28)
+
+Built as registered; the tests of H1 to H7 are unchanged. Local runs of the program, no hosted run yet: H6 0.31 percent (limit 1), H8 warns, H9 silent, H1 to H3 as
+before; the default tolerance stays at 0.064 percent. With the planted fault H6 is off by 15 percent. With 1000 inner iterations and steps of 0.005 s, 672 steps lag up to 4 s
+and still 672 up to 6 s: once the flow has settled no more are counted.

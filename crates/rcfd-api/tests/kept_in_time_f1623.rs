@@ -1,7 +1,7 @@
-//! F-1623, ADR 1704 amendment 3: a run in time with `fluid.convective_diagonal = "kept"` says when its steps lag. Checks H1 to H6
-//! with the limits registered there before the code; H7 is in `rcfd-mcp`, `kept_in_time_f1623`. The case is the Couette flow of
-//! `transient_variable_density.rs`, whose ends take gas in at a zero-gradient temperature. The planted fault is the mutation patch
-//! beside this file.
+//! F-1623, ADR 1704 amendments 3 and 4: a run in time with `fluid.convective_diagonal = "kept"` says when its steps lag. Checks H1
+//! to H6, H8 and H9 with the limits registered there before the code; H7 is in `rcfd-mcp`, `kept_in_time_f1623`. The case is the
+//! Couette flow of `transient_variable_density.rs`, whose ends take gas in at a zero-gradient temperature. The planted fault is the
+//! mutation patch beside this file.
 
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions, RunOutcome};
@@ -192,4 +192,19 @@ fn h6_the_inner_loop_does_not_stop_on_a_small_change() {
     let off = (kept.rise() / net.rise() - 1.0).abs();
     println!("H6 off by {off:.2e} (limit 1e-2); {}", kept.out.reason);
     assert!(off <= 1e-2, "H6: {off:e}");
+}
+
+#[test]
+fn h8_a_loose_tolerance_does_not_hide_the_lag() {
+    let r = Run::new(&couette(KEPT, 40, 1e-5, 5e-4, 0.1));
+    println!("H8 rise {:.4}; {}", r.rise(), r.out.reason);
+    assert_eq!(r.said().len(), 1, "H8: {}", r.out.reason);
+}
+
+#[test]
+fn h9_a_steady_state_is_quiet() {
+    let text = couette(KEPT, 400, 1e-8, 5e-4, 0.05).replace("viscous_heating = true", "viscous_heating = false");
+    let r = Run::new(&text);
+    println!("H9 {}, rise {:.1e}", r.out.reason, r.rise());
+    assert!(r.quiet(), "H9: {}", r.out.reason);
 }

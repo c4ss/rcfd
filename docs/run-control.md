@@ -160,8 +160,9 @@ scalars, transient runs, and the inner steps of `[mesh.adapt]`. "Not converged" 
 
 `kept` holds a cell that takes gas in back until the inner iterations of the step have caught up. They need several times the flow
 Courant number `u dt / dx` of that cell. With fewer the run is stable and its steady end can be right, but **its values in time are
-wrong**. At the end of each step rcfd computes how much of the change is still held back. A step lags when that is above
-`fluid.inner_tolerance` and above 1 percent of the change over the step, for the temperature or the velocity.
+wrong**. At the end of each step rcfd computes how much of the change is still held back. A step lags when that is above 1 percent of
+the change over the step, or of what `fluid.inner_tolerance` allows if that is larger, for the temperature or the velocity. The inner
+iterations go on until the step does not lag, up to `fluid.inner_iterations`.
 
 * During the run: one `warning` event at the first such step, `kind = "held_back"`.
 * At the end: `reason` of the `finish` event ends with the same sentence, and the event has `held_back`: `steps` (how many lagged),

@@ -194,7 +194,8 @@ impl HeldBack {
     }
 }
 
-/// A step lags when the part left is above this share of the change of the quantity over the step (ADR 1704 D5).
+/// A step lags when the part left is above this share of the change of the quantity over the step, or of the tolerance if that is
+/// larger (ADR 1704 D5a).
 const LAG_SHARE: f64 = 0.01;
 
 /// A converged time level.
@@ -1334,7 +1335,7 @@ impl VarDensitySolver {
                 / a_max;
             change = dp.max(dtemp).max(du);
             if let Some((us, ts)) = &start {
-                // ADR 1704 D5, D6: the change of one iteration does not show what is held back
+                // ADR 1704 D5a, D6a: the change of one iteration does not show what is held back
                 let (u, t) = (&self.u.values, &self.t.values);
                 let apart = |a: &[Vec3], b: &[Vec3], c: usize| vec3::norm(vec3::sub(a[c], b[c]));
                 let ref_t = max_of(t);
@@ -1347,7 +1348,7 @@ impl VarDensitySolver {
                     ("temperature", ct, lt, ref_t, step_t),
                 ]
                 .into_iter()
-                .filter(|&(_, _, left, by, step)| left > tr.tol * by && left > LAG_SHARE * step)
+                .filter(|&(_, _, left, by, step)| left > LAG_SHARE * step.max(tr.tol * by))
                 .map(|(quantity, cell, left, by, _)| HeldBack {
                     quantity,
                     cell,
@@ -1358,7 +1359,7 @@ impl VarDensitySolver {
                 change = change.max(lu / a_max).max(lt / ref_t);
             }
             last = Some(info);
-            if !change.is_finite() || change < tr.tol {
+            if !change.is_finite() || (change < tr.tol && held_back.is_none()) {
                 break;
             }
         }
@@ -1372,7 +1373,7 @@ impl VarDensitySolver {
             time: self.time,
             inner,
             change,
-            converged: change < tr.tol,
+            converged: change < tr.tol && held_back.is_none(),
             last: last.expect("max_inner >= 1"),
             held_back,
         })
