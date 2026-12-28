@@ -362,3 +362,15 @@ Part B is built on F-1593 (walls that keep their shape, ADR 1678) and F-1600 (on
 *Cause.* `sealed_faces` of ADR 1663 takes a fixed face without a velocity for a wall at rest. The velocity of a mass flow inlet is found inside the step, so before the first one it is zero, and each face whose swept flux is not exactly zero but rounding was shut. The fault lies between F-1504 and F-1588 and needs no change of mesh: the first step of any variable-density run with a mass flow inlet on a moving mesh has it. ADR 1671 names that case as not tested.
 
 *Repair, before its code and run.* A face with a given mass flow is never taken for a wall. U1 and its limit stay.
+
+**Second hosted run (52258534364, Linux).**
+
+| Check | Result |
+|---|---|
+| U1 | met: 3e-14 at most in all 7 steps |
+| N11 | fails as it must: 0.20 in the shortened step |
+| G7, W3 in both modes | same bits of all fields in all 102 steps, against the merge without part B |
+| G7, V8 | same bits in the 3 steps that V8 makes; **open**, because V8 itself ends in step 4, on both sides |
+| V8 | **missed**: the mass is not a number in step 4, before the first change of mesh. The same on e5f27ce90, so not from the merge with batch 41. With a viscosity of 0.018 it ends in step 1. Cause not known |
+| V4 | **missed** on e5f27ce90: orders 2.46 and 2.57 against 1.5 to 2.5 |
+| W3 | numbers met (`p V^gamma` 1.1e-3, mass 1e-15, ends 3e-16), but the test fails: it counts a change by the number of cells, and the first two meshes both have 108 |
