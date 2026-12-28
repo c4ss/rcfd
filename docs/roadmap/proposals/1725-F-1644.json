@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1725",
+  "item": "F-1644",
+  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "status": "done",
+  "note": "ADR 1725, 2026-12-28, done on condition that the committed mutation fails as it must in the pull request: a gas run in time whose fluid.inner_tolerance ends its steps too early says so and names the tolerance that will do (1e-5: 29.8 percent off, 1e-6: 8.6 percent, the 1e-8 it names: 0.06 percent), and rule SV322 finds one that is too loose for any flow. No result changes.",
+  "follow_ups": []
+}
