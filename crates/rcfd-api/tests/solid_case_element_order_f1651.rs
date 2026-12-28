@@ -4,6 +4,9 @@
 //!
 //! The cells of Q1 to Q3 and their numbers come from a script that shares no code with rcfd (ADR 1732 A5).
 
+mod curved_ring;
+
+use curved_ring::{msh, rings, Ring};
 use rcfd_api::case::Diagnostic;
 use rcfd_api::solid_case::{self, SolidCase, SolidOutcome, SolidSetup};
 use rcfd_core::vec3::Vec3;
@@ -11,7 +14,6 @@ use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
 use rcfd_fem::curved::worst_points;
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::{ElementKind, SolidMesh};
-use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 
@@ -123,129 +125,16 @@ fn k3_the_key_is_refused_where_it_means_nothing() {
 const INNER: f64 = 1.0;
 const OUTER: f64 = 2.0;
 const HIGH: f64 = 0.25;
-/// Cells through the wall, round the quarter and along the axis.
-const N: [usize; 3] = [4, 8, 1];
 
-/// The nodes of a Gmsh file: the points of the ring by twice their grid numbers, so that a mid-edge node has a place too.
-#[derive(Default)]
-struct Ring {
-    tags: BTreeMap<[usize; 3], usize>,
-    points: Vec<Vec3>,
-}
-
-impl Ring {
-    fn node(&mut self, g: [usize; 3]) -> usize {
-        if let Some(&t) = self.tags.get(&g) {
-            return t;
-        }
-        let of = |k: usize| g[k] as f64 / (2 * N[k]) as f64;
-        let (r, angle) = (INNER + (OUTER - INNER) * of(0), 0.5 * PI * of(1));
-        self.points.push([r * angle.cos(), r * angle.sin(), HIGH * of(2)]);
-        self.tags.insert(g, self.points.len());
-        self.points.len()
-    }
-
-    /// The tags of a cell or a face: its corners, then the nodes at the middle of `edges`.
-    fn cell(&mut self, corners: &[[usize; 3]], edges: &[[usize; 2]]) -> Vec<String> {
-        let mut all = corners.to_vec();
-        all.extend(
-            edges
-                .iter()
-                .map(|&[a, b]| std::array::from_fn(|k| (corners[a][k] + corners[b][k]) / 2)),
-        );
-        all.into_iter().map(|g| self.node(g).to_string()).collect()
-    }
-}
-
-/// The quarter ring with its edges on the arcs, of 20-node hexahedra or of six 10-node tetrahedra in the place of each.
+/// The quarter ring with its edges on the arcs.
 fn ring(tets: bool) -> String {
-    let mut ring = Ring::default();
-    let (mut cells, mut faces) = (Vec::new(), Vec::new());
-    let kind = if tets { ElementKind::Tet10 } else { ElementKind::Hex20 };
-    let mut put = |corners: Vec<[usize; 3]>| {
-        cells.push(ring.cell(&corners, kind.edges()));
-        for f in kind.faces() {
-            let f: Vec<[usize; 3]> = f[..kind.face_corners()].iter().map(|&a| corners[a]).collect();
-            for (group, (k, at)) in [(0, 0), (1, 0), (1, 2 * N[1]), (2, 0), (2, 2 * N[2])]
-                .into_iter()
-                .enumerate()
-            {
-                if f.iter().all(|g| g[k] == at) {
-                    let round: Vec<[usize; 2]> = (0..f.len()).map(|a| [a, (a + 1) % f.len()]).collect();
-                    faces.push((group + 2, ring.cell(&f, &round)));
-                }
-            }
-        }
+    let ring = Ring {
+        name: "solid",
+        radii: [INNER, OUTER],
+        high: HIGH,
+        cells: [4, 8, 1],
     };
-    for k in 0..N[2] {
-        for j in 0..N[1] {
-            for i in 0..N[0] {
-                let at = |d: [usize; 3]| [2 * (i + d[0]), 2 * (j + d[1]), 2 * (k + d[2])];
-                if !tets {
-                    let square = [[0, 0], [1, 0], [1, 1], [0, 1]];
-                    put((0..8)
-                        .map(|a| at([square[a % 4][0], square[a % 4][1], a / 4]))
-                        .collect());
-                    continue;
-                }
-                for (order, even) in [
-                    ([0, 1, 2], true),
-                    ([1, 2, 0], true),
-                    ([2, 0, 1], true),
-                    ([0, 2, 1], false),
-                    ([1, 0, 2], false),
-                    ([2, 1, 0], false),
-                ] {
-                    let mut d = [0; 3];
-                    let mut c = vec![at(d)];
-                    for axis in order {
-                        d[axis] = 1;
-                        c.push(at(d));
-                    }
-                    if !even {
-                        c.swap(1, 2);
-                    }
-                    put(c);
-                }
-            }
-        }
-    }
-    let (volume, face) = if tets { (11, 9) } else { (17, 16) };
-    let mut elements: Vec<String> = cells
-        .iter()
-        .map(|c| format!("{volume} 2 1 1 {}", c.join(" ")))
-        .collect();
-    elements.extend(faces.iter().map(|(g, c)| format!("{face} 2 {g} {g} {}", c.join(" "))));
-    msh(
-        &[
-            "3 1 \"solid\"",
-            "2 2 \"bore\"",
-            "2 3 \"y0\"",
-            "2 4 \"x0\"",
-            "2 5 \"low\"",
-            "2 6 \"high\"",
-        ],
-        &ring.points,
-        &elements,
-    )
-}
-
-/// A Gmsh 2.2 file.
-fn msh(names: &[&str], points: &[Vec3], elements: &[String]) -> String {
-    let mut s = format!(
-        "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$PhysicalNames\n{}\n",
-        names.len()
-    );
-    s += &names.join("\n");
-    s += &format!("\n$EndPhysicalNames\n$Nodes\n{}\n", points.len());
-    for (i, p) in points.iter().enumerate() {
-        s += &format!("{} {:?} {:?} {:?}\n", i + 1, p[0], p[1], p[2]);
-    }
-    s += &format!("$EndNodes\n$Elements\n{}\n", elements.len());
-    for (i, e) in elements.iter().enumerate() {
-        s += &format!("{} {e}\n", i + 1);
-    }
-    s + "$EndElements\n"
+    rings(&[ring], tets)
 }
 
 /// G1, N1, G2.
@@ -256,11 +145,11 @@ fn g1_a_quarter_ring_with_curved_edges_against_its_closed_forms() {
     std::fs::write(dir.join("tet10.msh"), ring(true)).unwrap();
     let held = |name: &str, c: &str| format!("[constraints.{name}]\nset = \"{name}\"\ncomponents = [\"{c}\"]\n\n");
     let rest = [
-        held("x0", "x"),
-        held("y0", "y"),
-        held("low", "z"),
-        held("high", "z"),
-        "[loads.inside]\nkind = \"pressure\"\nset = \"bore\"\npressure = 1.0e6\n".into(),
+        held("solid_x0", "x"),
+        held("solid_y0", "y"),
+        held("solid_low", "z"),
+        held("solid_high", "z"),
+        "[loads.inside]\nkind = \"pressure\"\nset = \"solid_bore\"\npressure = 1.0e6\n".into(),
     ]
     .concat();
     let volume = PI * (OUTER * OUTER - INNER * INNER) * HIGH / 4.0;
@@ -277,7 +166,7 @@ fn g1_a_quarter_ring_with_curved_edges_against_its_closed_forms() {
         let mesh = setup.model.mesh();
         let sum: f64 = (0..mesh.n_elements()).map(|e| mesh.element_volume(e)).sum();
         let off = (sum / volume - 1.0).abs();
-        let bore = mesh.node_set("bore").unwrap().to_vec();
+        let bore = mesh.node_set("solid_bore").unwrap().to_vec();
         let nodes = mesh.nodes().to_vec();
         let run = solid_case::run(setup).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let SolidOutcome::Static { result, .. } = &run.outcome else {
@@ -359,7 +248,7 @@ fn one(p: Vec3) -> [Vec3; 6] {
 fn alone(dir: &Path, mids: [Vec3; 6], keys: &str) -> Result<SolidSetup, Vec<Diagnostic>> {
     let points: Vec<Vec3> = CORNERS.into_iter().chain(mids).collect();
     let text = msh(
-        &["3 1 \"solid\"", "2 2 \"xmin\""],
+        &["3 1 \"solid\"".into(), "2 2 \"xmin\"".into()],
         &points,
         &["11 2 1 1 1 2 3 4 5 6 7 8 9 10".into(), "9 2 2 2 1 4 3 8 10 7".into()],
     );
