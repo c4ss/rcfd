@@ -32,7 +32,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; also a `.msh` of 10-node tetrahedra or 20-node hexahedra with the nodes of the file; read outside the schema; [below](#a-mesh-file-with-second-order-cells)). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
@@ -73,6 +73,24 @@ Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fil
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
 
 `validate_case` warns (SD103, ADR 1597) of a material whose `sqrt(youngs_modulus / density)` is above 3e4 m/s, faster than sound in any solid: a density of 7.85 for steel is g/cm^3, not kg/m^3.
+
+## A mesh file with second-order cells
+
+A Gmsh file may have cells with nodes on their edges: 10-node tetrahedra, 20-node hexahedra. By default a case uses the nodes
+at the corners alone and calculates with linear cells, which are stiffer and have flat faces. The case then says so
+(F-1651, [ADR 1732](adr/1732-f1651-registration-a-solid-case-says-when-it-leaves-out-nodes-of-its-mesh-file.md)), with the
+number of nodes in the file and the number used: `rcfd solid` and `rcfd solid --check` on the error stream and in `warnings`
+of `--json`, every report in `warnings`, `solid_check` in `warnings`, `validate_case` as the warning `MG008`, a project run
+in the reason of its end.
+
+| Key in `[mesh]` | Cells calculated with |
+| --- | --- |
+| none | linear, from the corners |
+| `quadratic = true` | 10-node tetrahedra with nodes in the middle of straight edges; a warning if those of the file lie elsewhere |
+| `prisms = true` | the cells of the file with its own nodes, curved edges included |
+
+The name `prisms` is that of its first use. Files with 27-node hexahedra, or with linear and second-order cells together, are
+read by their corners only, and the warning says which file would work.
 
 ## Example
 

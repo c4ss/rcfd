@@ -11,7 +11,7 @@
 //!
 //! F-1079 (ADR 1077) adds the mesh-topology codes of ADR 0941 on the mesh the checks above build: MG002 a region with
 //! no members, MG003 a face-connected component with no pressure reference of its own, MG005 an element set whose skin
-//! is not a closed manifold, MG006 duplicated points (a warning).
+//! is not a closed manifold, MG006 duplicated points (a warning), MG008 nodes of the mesh file that a solid case does not use (a warning).
 //!
 //! F-1248 (ADR 1298) adds MG007 where the read of a mesh fails `Mesh::validate`: the number of faulty cells and the first of
 //! them, by validate's own checks. The VC110 or VS110 before it names the first fault only.
@@ -1068,6 +1068,22 @@ fn solid(input: &Input) -> Report {
         sets = Some(regions);
     }
     if let Some(s) = &built {
+        // F-1651 (ADR 1732 D4): nodes of the mesh file that the calculation does not use
+        for w in &s.mesh_warnings {
+            let mut v = diag(
+                "MG008",
+                "warning",
+                "mesh_order",
+                &w.path,
+                None,
+                w.message.clone(),
+                "set the key the message names, or export the mesh with the cells you want to calculate with".into(),
+            );
+            if let Some(l) = w.line {
+                v["line"] = json!(l);
+            }
+            out.push(v);
+        }
         topology_solid(s.model.mesh(), &mut out);
         shell_normals::append(raw.as_ref().unwrap_or(&Value::Null), s.model.mesh(), input, &mut out);
     }

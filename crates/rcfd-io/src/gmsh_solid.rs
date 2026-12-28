@@ -5,8 +5,8 @@
 //! node sets [`rcfd_fem::convert::from_mesh`] gives it.
 //!
 //! The volume part is the mesh of `from_mesh(gmsh::read_bytes(..))`, built by the same calls, so a file read with no shell
-//! group whose volume elements are linear gives exactly that mesh. Nothing else in rcfd calls this module: the solid case
-//! and the other readers keep calling [`crate::gmsh::read_file`] and `from_mesh` (ADR 0991 D1).
+//! group whose volume elements are linear gives exactly that mesh. A solid case without `mesh.prisms` and shell sections takes
+//! [`read_file_linear`]: the mesh of [`crate::gmsh::read_file`] and what it leaves out of the file's cells (ADR 1732).
 //!
 //! Mid-edge nodes (ADR 0991 D4): each edge of an element takes the file element's mid-edge node nearest to the edge's
 //! midpoint; the file's order of the mid-edge nodes is not used. A node displaced from its midpoint by less than half the
@@ -30,6 +30,7 @@ use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
+use rcfd_mesh::Mesh;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
@@ -85,6 +86,78 @@ pub fn read_file_with_prisms(
 /// [`read_bytes`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
 pub fn read_bytes_with_prisms(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
     read(data, options, &ConvertOptions::with_prisms())
+}
+
+/// What [`read_file_linear`] leaves out of the volume cells of a file (F-1651, ADR 1732 D1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LeftOut {
+    /// The distinct nodes of the volume cells of the file.
+    pub in_file: usize,
+    /// Those of them that are corners, the nodes of the mesh.
+    pub used: usize,
+    /// The number of volume cells of each Gmsh element type, ascending.
+    pub cells: Vec<(i64, usize)>,
+    /// The largest distance of a mid-edge node of a 10-node tetrahedron or a 20-node hexahedron from the middle of the
+    /// nearest edge of its cell, over the length of that edge; 0 without such cells.
+    pub off_middle: f64,
+}
+
+/// The mesh of [`gmsh::read_file`], which has the corners of the volume cells alone, and what it leaves out of them; `None`
+/// where every volume cell is linear (F-1651, ADR 1732 D1).
+pub fn read_file_linear(path: impl AsRef<Path>) -> Result<(Mesh, Option<LeftOut>)> {
+    let raw = gmsh::parse(&std::fs::read(path)?)?;
+    let left = left_out(&raw);
+    gmsh::assemble_tagged(raw).map(|(m, ..)| (m, left))
+}
+
+fn left_out(raw: &Raw) -> Option<LeftOut> {
+    let (mut all, mut corners) = (BTreeSet::<usize>::new(), BTreeSet::<usize>::new());
+    let mut cells: BTreeMap<i64, usize> = BTreeMap::new();
+    for e in &raw.elems {
+        if let Class::Cell(_, nc) = classify(e.etype) {
+            all.extend(&e.nodes);
+            corners.extend(&e.nodes[..nc]);
+            *cells.entry(e.etype).or_default() += 1;
+        }
+    }
+    if all.len() == corners.len() {
+        return None;
+    }
+    let at: HashMap<usize, Vec3> = raw.nodes.iter().copied().collect();
+    let mut off_middle = 0.0f64;
+    for e in &raw.elems {
+        let kind = match e.etype {
+            11 => ElementKind::Tet10,
+            17 => ElementKind::Hex20,
+            _ => continue,
+        };
+        // a node that the file does not have is refused by the reader
+        let Some(x) = e
+            .nodes
+            .iter()
+            .map(|t| at.get(t).copied())
+            .collect::<Option<Vec<Vec3>>>()
+        else {
+            continue;
+        };
+        for p in &x[kind.corners()..] {
+            let off = kind.edges().iter().map(|&[a, b]| {
+                let (a, b) = (x[a], x[b]);
+                let m = [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1]), 0.5 * (a[2] + b[2])];
+                (d2(*p, m), d2(a, b))
+            });
+            let nearest = off.min_by(|u, v| u.0.total_cmp(&v.0));
+            if let Some((d, edge)) = nearest.filter(|n| n.1 > 0.0) {
+                off_middle = off_middle.max((d / edge).sqrt());
+            }
+        }
+    }
+    Some(LeftOut {
+        in_file: all.len(),
+        used: corners.len(),
+        cells: cells.into_iter().collect(),
+        off_middle,
+    })
 }
 
 fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> Result<(SolidMesh, SolidImportReport)> {

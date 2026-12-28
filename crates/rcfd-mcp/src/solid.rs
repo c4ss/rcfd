@@ -166,8 +166,13 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
     Ok(match load(svc, args)?.setup {
         Ok(s) => {
             let mesh = s.model.mesh();
-            json!({"ok": true, "exit_code": 0, "analysis": analysis_name(&s),
-                   "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}, "diagnostics": []})
+            let mut reply = json!({"ok": true, "exit_code": 0, "analysis": analysis_name(&s),
+                   "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}, "diagnostics": []});
+            // F-1651 (ADR 1732 D4)
+            if !s.mesh_warnings.is_empty() {
+                reply["warnings"] = json!(s.mesh_warning_texts());
+            }
+            reply
         }
         Err(d) => json!({"ok": false, "exit_code": 3, "diagnostics": d}),
     })

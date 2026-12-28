@@ -131,6 +131,7 @@ pub use mode_stress::{
 mod nl_retry;
 pub use nl_retry::increment_warnings;
 mod load_only;
+mod mesh_order;
 mod random_fatigue;
 pub use random_fatigue::{SpectralFatigue, SpectralMethod, SpectralPoint, SpectralStress};
 mod random_keys;
@@ -678,6 +679,8 @@ pub struct SolidSetup {
     pub temperature: Option<TemperatureSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
+    /// What the mesh leaves out of its file, at the key that decides it (F-1651, ADR 1732); empty where nothing is left out.
+    pub mesh_warnings: Vec<Diagnostic>,
     text: String,
 }
 
@@ -1457,7 +1460,8 @@ impl SolidCase {
         SolidAnalysis::Static(StaticOptions::with_solver(solver))
     }
 
-    fn mesh(&self, d: &Value) -> Result<SolidMesh, Diagnostic> {
+    /// The mesh of the case; what it leaves out of its file goes to `said` (F-1651, ADR 1732).
+    fn mesh(&self, d: &Value, said: &mut Vec<Diagnostic>) -> Result<SolidMesh, Diagnostic> {
         let t = &self.text;
         let m = &d["mesh"];
         if str_at(m, "source") == "file" {
@@ -1524,7 +1528,10 @@ impl SolidCase {
                 } else if is_exodus {
                     rcfd_io::exodus::read_file(&path)
                 } else {
-                    rcfd_io::gmsh::read_file(&path)
+                    rcfd_io::gmsh_solid::read_file_linear(&path).map(|(mesh, left)| {
+                        said.extend(left.and_then(|l| self.nodes_left_out(m, &l)));
+                        mesh
+                    })
                 }
                 .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
                 rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?
@@ -1577,7 +1584,7 @@ impl SolidCase {
     /// `validate_case`; [`SolidCase::build`] does not call it.
     pub fn set_names(&self) -> Result<[Vec<String>; 3], Vec<Diagnostic>> {
         let d = self.data();
-        let mesh = self.mesh(&d).map_err(|e| vec![e])?;
+        let mesh = self.mesh(&d, &mut Vec::new()).map_err(|e| vec![e])?;
         point();
         let mesh = self.mapped(mesh).map_err(|e| vec![e])?;
         let mut nodes: Vec<String> = mesh.node_set_names().map(String::from).collect();
@@ -1594,9 +1601,14 @@ impl SolidCase {
     /// The mesh of [`SolidCase::build`] with the case's node sets added, before any material, constraint or load (F-1117,
     /// ADR 1276 D8).
     pub fn mesh_with_sets(&self) -> Result<SolidMesh, Vec<Diagnostic>> {
+        self.mesh_saying(&mut Vec::new())
+    }
+
+    /// [`SolidCase::mesh_with_sets`]; what the mesh leaves out of its file goes to `said` (F-1651, ADR 1732).
+    fn mesh_saying(&self, said: &mut Vec<Diagnostic>) -> Result<SolidMesh, Vec<Diagnostic>> {
         let t = &self.text;
         let d = self.data();
-        let mesh = self.mesh(&d).map_err(|e| vec![e])?;
+        let mesh = self.mesh(&d, said).map_err(|e| vec![e])?;
         point();
         let mut mesh = self.mapped(mesh).map_err(|e| vec![e])?;
         point();
@@ -1643,8 +1655,11 @@ impl SolidCase {
     /// in ascending name order. A missing set, an empty selection, a duplicate name or a refusal of `rcfd-fem` is a
     /// diagnostic with the key and the line.
     pub fn build(&self) -> Result<SolidSetup, Vec<Diagnostic>> {
-        let mesh = self.mesh_with_sets()?;
-        self.build_excluding(&mesh).unwrap_or_else(|| self.build_on(mesh))
+        let mut said = Vec::new();
+        let mesh = self.mesh_saying(&mut said)?;
+        let mut setup = self.build_excluding(&mesh).unwrap_or_else(|| self.build_on(mesh))?;
+        setup.mesh_warnings = said;
+        Ok(setup)
     }
 
     /// [`SolidCase::build`] on the mesh of the model (F-1120, ADR 1279 D2).
@@ -1991,6 +2006,7 @@ impl SolidCase {
             mode_stress,
             temperature,
             ply_request: self.ply_request(),
+            mesh_warnings: Vec::new(),
             text: self.text.clone(),
         })
     }
@@ -2283,6 +2299,7 @@ fn super_report_json(setup: &SolidSetup, model: &SuperelementModel, outcome: &Su
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    mesh_order::add_to_report(&mut r, setup);
     let parts: Vec<Value> = setup
         .superelements
         .iter()
@@ -2452,6 +2469,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     temperature::add_to_report(&mut r, setup);
+    mesh_order::add_to_report(&mut r, setup);
     match outcome {
         SolidOutcome::Static { result, report } => {
             r.insert("analysis".into(), json!("static"));
@@ -2774,7 +2792,7 @@ fn run_plain(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<So
 /// The report of a reduction (ADR 0785 D6).
 fn reduction_report_json(setup: &SolidSetup, reduction: &ReductionSetup, part: &ReducedPart) -> Value {
     let mesh = setup.model.mesh();
-    json!({
+    let mut r = json!({
         "format": REPORT_FORMAT,
         "title": setup.title,
         "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()},
@@ -2788,7 +2806,11 @@ fn reduction_report_json(setup: &SolidSetup, reduction: &ReductionSetup, part: &
             "residual_vectors": part.residual_vectors(),
             "reduced_unknowns": part.n_reduced(),
         },
-    })
+    });
+    if let Value::Object(r) = &mut r {
+        mesh_order::add_to_report(r, setup);
+    }
+    r
 }
 
 /// Writes the report of a run of ADR 0785 with its `outputs`, when the case asks for a report.
@@ -3417,6 +3439,7 @@ fn intermediate_report(setup: &SolidSetup, analysis: &IntermediateAnalysis, outc
     );
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
+    mesh_order::add_to_report(&mut r, setup);
     match outcome {
         IntermediateOutcome::Buckling(b) => {
             r.insert("analysis".into(), json!("buckling"));
@@ -4087,6 +4110,7 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
         .collect();
     r.insert("increments".into(), Value::Array(increments));
     nl_retry::add_to_report(&mut r, o, &run.steps);
+    mesh_order::add_to_report(&mut r, setup);
     Ok(Value::Object(r))
 }
 
@@ -5394,6 +5418,7 @@ fn dynamic_report(setup: &SolidSetup, analysis: &DynamicAnalysis, outcome: &Dyna
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     load_only::add_to_report(&mut r, setup);
+    mesh_order::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
     r.insert("unknowns".into(), json!(dofs.n_equations()));
     match outcome {
@@ -5976,6 +6001,7 @@ fn advanced_report(setup: &SolidSetup, analysis: &AdvancedAnalysis, outcome: &Ad
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     load_only::add_to_report(&mut r, setup);
+    mesh_order::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
     r.insert("unknowns".into(), json!(dofs.n_equations()));
     let AdvancedOutcome::DirectHarmonic(s) = outcome;
@@ -7177,6 +7203,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     shell_sections::add_to_report(&mut r, setup);
+    mesh_order::add_to_report(&mut r, setup);
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
     match outcome {
         Part2Outcome::TimeStepping(h) => {
