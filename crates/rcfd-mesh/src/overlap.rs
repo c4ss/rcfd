@@ -22,6 +22,10 @@ const SLIVER: f64 = 1e-15;
 
 /// Turn between two neighbouring wall faces above which their edge is a corner and not part of a round wall (30 degrees).
 const CORNER: f64 = std::f64::consts::FRAC_PI_6;
+/// Turn below which two neighbouring wall faces lie on one flat facet.
+const FACET: f64 = 1e-3;
+/// How far a round edge is felt on a facet, over the width of the facet across that edge.
+const FELT: f64 = 3.0;
 /// Lacking part of a cell below which it is not looked into, and slack of a depth over the size of the cell.
 const LACK: f64 = 1e-9;
 const SLACK: f64 = 1e-6;
@@ -263,7 +267,7 @@ impl Wall {
             }
         }
         let s = mesh.face_area_vectors();
-        let bound: Vec<f64> = faces
+        let mut bound: Vec<f64> = faces
             .iter()
             .map(|&f| {
                 edges(f).fold(0.0, |deep: f64, (a, b)| {
@@ -283,6 +287,7 @@ impl Wall {
                 })
             })
             .collect();
+        facet_bounds(mesh, &faces, &at, &mut bound);
         let boxes: Vec<(Vec3, Vec3)> = faces
             .iter()
             .map(|&f| bounds(mesh.face_points(f).iter().map(|&p| &x[p])))
@@ -305,6 +310,70 @@ impl Wall {
             }
         });
         out
+    }
+}
+
+/// Raises the bounds of the wall faces to those of the flat facets that they are part of (ADR 1673, amendment 9): a face in the
+/// middle of a facet has no round edge of its own. `at`: the wall faces at each edge.
+fn facet_bounds(mesh: &Mesh, faces: &[usize], at: &HashMap<(usize, usize), Vec<usize>>, bound: &mut [f64]) {
+    let (x, s) = (mesh.points(), mesh.face_area_vectors());
+    let place: HashMap<usize, usize> = faces.iter().enumerate().map(|(i, &f)| (f, i)).collect();
+    // the edges of a face with the wall faces across them and the turn to those
+    let across = |i: usize| {
+        let (f, l) = (faces[i], mesh.face_points(faces[i]));
+        let mut out = Vec::with_capacity(l.len());
+        for (k, &a) in l.iter().enumerate() {
+            let b = l[(k + 1) % l.len()];
+            for &g in at[&(a.min(b), a.max(b))].iter().filter(|&&g| g != f) {
+                out.push((a, b, g, norm(cross(s[f], s[g])).atan2(dot(s[f], s[g]))));
+            }
+        }
+        out
+    };
+    let mut facet = vec![usize::MAX; faces.len()];
+    let mut members: Vec<Vec<usize>> = Vec::new();
+    for start in 0..faces.len() {
+        if facet[start] != usize::MAX {
+            continue;
+        }
+        facet[start] = members.len();
+        let mut list = vec![start];
+        let mut next = 0;
+        while next < list.len() {
+            for (_, _, g, turn) in across(list[next]) {
+                let j = place[&g];
+                if turn < FACET && facet[j] == usize::MAX {
+                    facet[j] = members.len();
+                    list.push(j);
+                }
+            }
+            next += 1;
+        }
+        members.push(list);
+    }
+    for list in members.iter().filter(|l| l.len() > 1) {
+        for &i in list {
+            for (a, b, g, turn) in across(i) {
+                if !(FACET..=CORNER).contains(&turn) {
+                    continue;
+                }
+                let e = sub(x[b], x[a]);
+                let far = |i: usize| {
+                    let points = mesh.face_points(faces[i]).iter();
+                    points.fold(0.0, |m: f64, &p| {
+                        m.max(norm(cross(e, sub(x[p], x[a]))) / norm(e).max(1e-300))
+                    })
+                };
+                let width = |list: &[usize]| list.iter().map(|&i| far(i)).fold(0.0, f64::max);
+                let felt = FELT * width(&members[facet[place[&g]]]);
+                let deep = width(list).min(felt) * turn / 3.0;
+                for &j in list {
+                    if far(j) <= felt {
+                        bound[j] = bound[j].max(deep);
+                    }
+                }
+            }
+        }
     }
 }
 

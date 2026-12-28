@@ -2,11 +2,12 @@
 //! volumes fill every cell), V2 (totals), V3 (a linear field), V4 and V4a (order), V5 (no new extremes), V6 (uniform flow through a
 //! change and the moving steps after it), V7 (the corrected flux), V8 (a gas pushed together through three changes), V9 (a mesh
 //! that lacks a piece) and, of amendment 2, V10 (round walls with other points), V11 (a missing piece within the allowance) and
-//! V12 (what an allowance is limited to). Limits as registered in the ADR before any run. The negative controls N1 to N3 are the mutation patches beside this file.
+//! V12 (what an allowance is limited to), of amendment 9 V13 (flat facets of a round wall that are divided further). Limits as registered in the ADR before any run. The negative controls N1 to N3 and N12 are the mutation patches beside this file.
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::ale::{move_mesh, set_follow_conditions, MeshStep};
 use rcfd_fv::bc::{FixedValue, Symmetry};
+use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::mesh_change::{balance_flux, MeshChange};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
@@ -18,7 +19,7 @@ use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::moved_mesh;
 use rcfd_mesh::overlap::Overlap;
-use rcfd_mesh::surface::{box_surface, cylinder};
+use rcfd_mesh::surface::{box_surface, cylinder, TriSurface};
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
 use rcfd_mesh::Mesh;
 use std::collections::BTreeMap;
@@ -544,6 +545,8 @@ fn v8_a_gas_is_pushed_together_through_three_changes() {
     let t = ScalarField::uniform("T", &g, T0);
     let mut settings = gas_settings(DensityMode::Compressible);
     settings.k = Property::Constant(0.0);
+    // the default has no limiter and runs away on flat tetrahedra (ADR 1673, amendment 9)
+    (settings.convection, settings.energy_convection) = (ConvScheme::Upwind, ConvScheme::Upwind);
     let mut sol = VarDensitySolver::new(g, u, p, t, settings).unwrap();
     let law = |s: &VarDensitySolver| {
         let vol = s.geom.mesh.cell_volumes();
@@ -578,4 +581,86 @@ fn v8_a_gas_is_pushed_together_through_three_changes() {
     }
     println!("V8: p V^gamma off by {:.3} percent (limit 2)", 100.0 * worst);
     assert!(worst <= 0.02, "{worst:e}");
+}
+
+/// The messages of the refusals of a change from `a` to `b` and back.
+fn refused(a: &Arc<FvGeometry>, b: &Arc<FvGeometry>) -> Vec<String> {
+    [(a, b), (b, a)]
+        .into_iter()
+        .filter_map(|(a, b)| MeshChange::with_wall_difference(a.clone(), b.clone(), 4e-3).err())
+        .map(|e| e.to_string())
+        .collect()
+}
+
+fn refused_by_the_shape(name: &str, a: &Arc<FvGeometry>, b: &Arc<FvGeometry>) {
+    let o = Overlap::between(&a.mesh, &b.mesh).unwrap();
+    let part = o.missing.max(o.extra) / o.total;
+    assert!(part <= 4e-3, "{name}: the volume alone refuses it, {part:e}");
+    let e = refused(a, b);
+    println!("{name} ({part:.2e} of the volume): {e:?}");
+    assert_eq!(e.len(), 2, "{name}: accepted");
+    for e in e {
+        assert!(e.contains("round wall does not explain it: at ("), "{e}");
+    }
+}
+
+#[test]
+fn v13_a_divided_facet_has_the_bound_of_the_whole_one() {
+    let old = geometry(tet_drum(48, 0.0, LENGTH));
+    for k in 1..=3 {
+        let new = geometry(tet_drum(48 + 4 * k, 0.04 * k as f64, LENGTH));
+        let e = refused(&old, &new);
+        println!("V13a {} faces around: {e:?}", 48 + 4 * k);
+        assert!(e.is_empty(), "{e:?}");
+    }
+    let lower = geometry(tet_drum(52, 0.04, 0.999 * LENGTH));
+    refused_by_the_shape("V13b", &old, &lower);
+}
+
+/// A prism of height 1 on two half circles of radius 1 (24 faces each) joined by flat sides of length 4 in 10 parts; the middle
+/// of one flat side is pushed in by `dent`.
+fn slot(dent: f64) -> Mesh {
+    let mut ring: Vec<[f64; 2]> = Vec::new();
+    for side in [1.0, -1.0] {
+        for i in 0..24 {
+            let a = PI * (i as f64 / 24.0 - 0.5);
+            ring.push([side * (2.0 + a.cos()), side * a.sin()]);
+        }
+        for i in 0..10 {
+            let x = 2.0 - 0.4 * i as f64;
+            let pushed = side > 0.0 && x.abs() < 0.7;
+            ring.push([side * x, side * if pushed { 1.0 - dent } else { 1.0 }]);
+        }
+    }
+    let (n, layers) = (ring.len(), 3);
+    let mut points: Vec<Vec3> = (0..=layers)
+        .flat_map(|k| ring.iter().map(move |q| [q[0], q[1], k as f64 / layers as f64]))
+        .collect();
+    let mut tris = Vec::new();
+    for k in 0..layers {
+        for i in 0..n {
+            let (a, b) = (k * n + i, k * n + (i + 1) % n);
+            tris.push([a, b, b + n]);
+            tris.push([a, b + n, a + n]);
+        }
+    }
+    let (low, high) = (points.len(), points.len() + 1);
+    points.extend([[0.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+    for i in 0..n {
+        let j = (i + 1) % n;
+        tris.push([low, j, i]);
+        tris.push([high, layers * n + i, layers * n + j]);
+    }
+    let options = TetOptions {
+        size: Some(0.4),
+        ..TetOptions::default()
+    };
+    let names = BTreeMap::from([(0, "wall".into())]);
+    let surface = TriSurface::new(points, tris);
+    tetrahedralize(&surface, &options).unwrap().to_mesh(&names).unwrap()
+}
+
+#[test]
+fn v13_a_dent_in_a_flat_side_beside_a_round_one_is_refused() {
+    refused_by_the_shape("V13c", &geometry(slot(0.0)), &geometry(slot(0.01)));
 }

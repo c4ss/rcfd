@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test mesh_change_f1509 v13_a_dent_in_a_flat_side_beside_a_round_one_is_refused
+--- a/crates/rcfd-mesh/src/overlap.rs
++++ b/crates/rcfd-mesh/src/overlap.rs
+@@ -25,7 +25,7 @@ const CORNER: f64 = std::f64::consts::FRAC_PI_6;
+ /// Turn below which two neighbouring wall faces lie on one flat facet.
+ const FACET: f64 = 1e-3;
+ /// How far a round edge is felt on a facet, over the width of the facet across that edge.
+-const FELT: f64 = 3.0;
++const FELT: f64 = f64::INFINITY;
+ /// Lacking part of a cell below which it is not looked into, and slack of a depth over the size of the cell.
+ const LACK: f64 = 1e-9;
+ const SLACK: f64 = 1e-6;
