@@ -92,3 +92,22 @@ The program was built from this branch and run on this machine on twelve case fi
 | G mean and alternating loads | 3.680551 | 3.680557 without inertia | not run |
 
 Both means of the report are those by hand, and the counts are 27, 0, 27, 27 and 27 of 27 nodes. In F2 with two equal signs the new measure is the stricter one: the mean is 80 MPa against 43.6 MPa. K: three pulls of 401 MPa, a mean of 601.5 MPa, are refused with the point, and `von_mises` takes them; the case is a little above the 200 MPa mean of the table, because exactly at the strength the rounding of the solve decides. H: an unknown value is refused at its line. I: without the key and with `von_mises` the report and the `.vtu` are equal.
+
+## Results 2 (2026-12-28, Windows, hosted run 52240555802, 19 test files by name)
+
+96 tests passed, 3 are ignored in the source and 7 failed. The mutation was caught, 1 of 1.
+
+- **A to E, K and L of the library, F to K of the case file:** all 12 tests passed.
+- **Six failures** are the digests under "Existing tests that move", one in each of the six files, with the values of the last column.
+- **The seventh** is `i_the_schema_gains_the_states_and_four_texts` in `solid_case_fatigue_states_f1628.rs`, a new file of F-1628 that is not on the main branch. The registration missed it: the test takes the additions of F-1628 out of the schema and compares the rest with the digest of the main branch, and `sines` was still in it. It gave 0x0fb0cbbf87c13aa8 for 0xaeaf4948b34f74fa.
+
+M stays open: six constants, the older files that this run did not name, and Linux.
+
+## Amendment 1 (2026-12-28, after Results 2): the test of F-1628 takes this value out too
+
+The lead decided it. The test now also takes `sines` out of the values of `equivalent`, where it must be the last one, and puts the old text of the key back. Its digest is not changed. So it still proves that the schema is that of the main branch plus these named things and nothing else, now for F-1628 and F-1645 together.
+
+Two consequences for the order of the pull requests:
+
+- F-1645 goes to the main branch in the same pull request as F-1628 and F-1633. The branch for it is `f1628-f1633-f1645-fatigue`, F-1645 on top of F-1633, without the estimate of F-1632 and the temperature of F-1575 and F-1640.
+- Check J needs the tables of strength of F-1640. It moves, unchanged, to `solid_case_fatigue_sines_strength_f1645.rs`, which comes with F-1640. So the base of this ADR is now F-1633, and that of J is F-1640.

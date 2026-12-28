@@ -1,5 +1,6 @@
 //! F-1645 (ADR 1726): `fatigue.equivalent = "sines"` in the solid case file, on a block with a uniform stress: states (F), mean
-//! and alternating loads (G), the refusals (H, K), the default (I), strengths over temperature (J). Every value is printed.
+//! and alternating loads (G), the refusals (H, K), the default (I). Every value is printed. Strengths over temperature (J) come
+//! with F-1640, in a file of their own.
 
 #[allow(dead_code)]
 mod random_f565;
@@ -208,19 +209,6 @@ fn i_the_default_stays() {
             assert!(!text.contains(new), "{new}");
         }
     }
-}
-
-#[test]
-fn j_with_strengths_over_temperature() {
-    let model = block(&[("along", "xmax", 0, 100.0), ("across", "ymax", 1, -60.0)]);
-    let text = model
-        + &fatigue(SINES)
-        + "[fatigue.states]\nloaded = [\"along\", \"across\", \"temperature\"]\nrest = [\"temperature\"]\n\n\
-           [temperature]\nreference = 300.0\nuniform = 400.0\n\n[temperature.materials.metal]\n\
-           temperatures = [300.0, 500.0]\nfatigue_strength = [9.0e8, 5.0e8]\nultimate_strength = [6.0e8, 4.0e8]\n";
-    let (r, _) = ok("j", &text);
-    entries("J", &r, 70.0, [20.0, 70.0], safety(70.0, 20.0, 700.0, 500.0), 1e-8);
-    assert_eq!(r["smallest_safety_factor"]["temperature"], 400.0);
 }
 
 #[test]
