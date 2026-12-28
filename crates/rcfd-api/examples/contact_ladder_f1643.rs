@@ -1,10 +1,13 @@
 //! F-1643 (ADR 1724): one contact case of the ladder with the bodies condensed or not, for its time, its peak memory (taken
 //! from outside) and its answer.
 //!
-//! `contact_ladder_f1643 <J|F|T|B|P|G><thousand nodes: 1, 5, 20, 60> <off|on|auto> <folder>`
+//! `contact_ladder_f1643 <J|F|T|B|P|G><thousand nodes: 1, 5, 20, 60> <off|on|auto> <folder>`, or two case
+//! files with contacts, without preloads and stages, the second with another load: `contact_ladder_f1643 <a.toml> <way> <folder>
+//! <b.toml>`. Both are solved in one process, the second with the condensed bodies of the first.
 
-use rcfd_api::solid_case::{run_solid_case_any, watching, CaseRun, SolidOutcome, SolveLine};
-use rcfd_fem::contact::condense::take_work;
+use rcfd_api::solid_case::{run_solid_case_any, watching, CaseRun, SolidCase, SolidOutcome, SolveLine};
+use rcfd_fem::contact::condense::{take_work, Condense, KeptBodies};
+use rcfd_fem::contact::{solve, watch};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::time::Instant;
@@ -12,8 +15,67 @@ use std::time::Instant;
 #[path = "../tests/f1643/cases.rs"]
 mod cases;
 
+fn write_displacement(file: &Path, values: &[f64]) {
+    let mut text = String::new();
+    for u in values {
+        writeln!(text, "{u:e}").unwrap();
+    }
+    std::fs::write(file, text).unwrap();
+}
+
+/// The case files `files` one after the other, with one handle for the condensed bodies.
+fn files_in_turn(files: [&str; 2], way: Condense, dir: &Path) {
+    let kept = KeptBodies::default();
+    for (k, file) in files.into_iter().enumerate() {
+        let begun = Instant::now();
+        let file = Path::new(file);
+        let text = std::fs::read_to_string(file).unwrap();
+        let setup = SolidCase::parse_toml_in(&text, file.parent().unwrap());
+        let setup = setup.unwrap().build().unwrap();
+        let bodies = setup.bodies.as_ref().expect("contacts");
+        assert!(bodies.preloads.is_empty(), "one plain solve");
+        let pairs: Vec<_> = bodies.contacts.iter().map(|(_, p)| p.clone()).collect();
+        let mut options = bodies.options.clone().condense(way);
+        options.kept_bodies = kept.clone();
+        let since = move || begun.elapsed().as_secs_f64();
+        let line = move |i: &watch::Iteration| {
+            let (a, n) = (i.augmentation, i.iteration);
+            println!(
+                "{:9.2} update {a}, iteration {n}: {:.3e}, {} changed",
+                since(),
+                i.residual,
+                i.changes.len()
+            );
+        };
+        let note = move |t: &str| println!("{:9.2} {t}", since());
+        let work = || solve(&setup.model, &[], &[], &pairs, &options);
+        let r = watch::watching(line, || watch::noting(note, work)).unwrap();
+        println!(
+            "load {}: {:.2} s, forces {:?}, {:?}",
+            k + 1,
+            since(),
+            r.forces,
+            r.condensation
+        );
+        println!("{:?}", take_work());
+        write_displacement(
+            &dir.join(format!("displacement{}.txt", k + 1)),
+            r.result.displacement_values(),
+        );
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [first, way, folder, second] = &args[..] {
+        let way = match way.as_str() {
+            "on" => Condense::On,
+            "auto" => Condense::Auto,
+            _ => Condense::Off,
+        };
+        std::fs::create_dir_all(folder).unwrap();
+        return files_in_turn([first, second], way, Path::new(folder));
+    }
     let [name, condense, folder] = &args[..] else {
         panic!("a case, a way and a folder");
     };
@@ -49,9 +111,5 @@ fn main() {
     let SolidOutcome::Static { result, .. } = &run.outcome else {
         panic!("not static")
     };
-    let mut text = String::new();
-    for u in result.displacement_values() {
-        writeln!(text, "{u:e}").unwrap();
-    }
-    std::fs::write(dir.join("displacement.txt"), text).unwrap();
+    write_displacement(&dir.join("displacement.txt"), result.displacement_values());
 }

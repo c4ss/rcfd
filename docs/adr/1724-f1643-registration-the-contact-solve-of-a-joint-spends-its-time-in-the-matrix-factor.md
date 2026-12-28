@@ -117,3 +117,14 @@ J condenses twice, for the tightening and for the loads. Of the 154 s of J20, 57
 **What this does not show.** Friction, the press fit, the tied block, the second load and the ways back have not run. `S` of about 60 thousand nodes has `m` near 8400, nine times the work of J20 in each dense factor. In J20 a step takes about 20 ms, bounded by memory, so there the steps are likely to weigh more than here.
 
 **Changes of form above,** made with this addendum for the process report: the word for the kind of S7 to S10, the wording of the source of S3, and the size of the reading list, of which a part of `contact.rs` was not read. No limit, check or estimate changed.
+
+## Amendment 2 (2026-12-28, before J60, B60 and G are run): when today's way takes too long
+
+Today's way on J60 and B60 is stopped after two hours each. No limit changes. If the stop ends a run:
+
+- Its time is **reckoned, not measured**, and marked so: the mean time of matrix work per iteration that it managed, times the iterations of the condensed run. In the six cases of addendum 1 both ways had the same number of iterations.
+- S7 is judged with that time, and S8 with the mean time of one factor that it managed.
+- With fewer than five iterations done, S7 and S8 are not decided for that case, and count as not met.
+- Its answer cannot be compared, so S2 says nothing at that size. The residual on the whole model of the condensed run is reported.
+
+The committed fault solves with the first factor alone and no longer tests it against the entries of the iteration, which is what the registered fault says: the contact entries of an earlier iteration are kept. The Newton iteration still tests the residual on the whole model, so I expect it to fail by not converging where many points change (J1), not by a wrong answer.
