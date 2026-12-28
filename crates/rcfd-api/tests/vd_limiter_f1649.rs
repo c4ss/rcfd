@@ -395,17 +395,19 @@ fn l5_l6_the_key_and_the_warning() {
     assert!(warned(&simulation(&format!("{head}{sides}[solver]{tail}"))).is_empty());
 }
 
-/// L8: what a divergence says, with the default scheme on flat cells and with `upwind`.
-#[test]
-fn l8_the_message_names_the_scheme_where_it_is_the_cause() {
+/// L8: what a divergence says, with the default scheme on flat cells and with `upwind`, which `control` makes diverge.
+fn messages(control: impl Fn(&MeshFile) -> String) {
     const OLD: &str = "lower solver.dt or the relaxation factors";
     let mut seen = [0, 0];
     for (n, (amp, seed)) in DRUMS.into_iter().enumerate() {
         let file = MeshFile::new(&format!("message-{n}"), drum(amp, seed));
-        for (i, viscosity, solver) in [(0, 1.8e-5, ""), (1, 0.018, "convection = \"upwind\"")] {
-            let mut sim = simulation(&drum_text(&file, "compressible", viscosity, solver));
+        for (i, text) in [drum_text(&file, "compressible", 1.8e-5, ""), control(&file)]
+            .iter()
+            .enumerate()
+        {
+            let mut sim = simulation(text);
             let (_, _, reason) = finish(&mut sim);
-            println!("drum {seed}, {solver}: {reason}");
+            println!("drum {seed}, {i}: {reason}");
             if !reason.contains("diverged") {
                 continue;
             }
@@ -420,4 +422,18 @@ fn l8_the_message_names_the_scheme_where_it_is_the_cause() {
         seen[0] > 0 && seen[1] > 0,
         "a kind of divergence did not happen: {seen:?}"
     );
+}
+
+#[test]
+fn l8_the_message_names_the_scheme_where_it_is_the_cause() {
+    messages(|file| {
+        drum_text(file, "compressible", 1.8e-5, "convection = \"upwind\"")
+            .replace("velocity = [10.0, 3.0, 5.0]", "velocity = [600.0, 180.0, 300.0]")
+    });
+}
+
+#[test]
+#[ignore = "record of the first control (ADR 1730 amendment 1): no drum ends early with upwind at 0.018 Pa s"]
+fn l8_viscous_control_known_miss() {
+    messages(|file| drum_text(file, "compressible", 0.018, "convection = \"upwind\""));
 }
