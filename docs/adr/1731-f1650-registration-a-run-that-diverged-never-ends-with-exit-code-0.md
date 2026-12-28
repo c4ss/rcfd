@@ -67,3 +67,18 @@ A run that blows up and stays finite. The guards of the constant-density solvers
 ## Amendment 1 (2026-12-28, before any run of the checks)
 
 D2 leaves the turbulence quantities out. `turbulence.stop_on_runaway`, on by default, already ends a run in which one of them is not finite, with state `diverged` and code 6. A user who switches it off is promised that the run goes on (`docs/run-control.md`), and D2 as registered would have broken that. No check named these quantities, and no limit changes.
+
+## Results 1 (2026-12-28, Windows, hosted run 52281829391, 38 test files by name)
+
+177 tests passed, 11 are ignored in the source and 2 failed. Both mutations were caught.
+
+| Check | Result |
+| --- | --- |
+| A | 12 of 12 drums end as `diverged`, 6, with the solver's message; 4 of them had finite last residuals of velocity and pressure |
+| B | **not run**: the test wrote the inner iterations of a run in time into a steady case, which the case check refuses |
+| C, D, E, G | hold |
+| F | holds for A and C, asserted in their tests |
+| H | **not run**: the scalar of the good runs had a source and no place to leave, which the case check refuses |
+| I | the existing tests of the other 37 files pass, unedited; the rest runs in the pull request |
+
+The two case texts of the test were corrected: the inner iterations are written for a run in time only, and the scalar has a fixed value at the lid. With a build of the program the corrected texts give what B and H ask for: six of six drums end as 6 with the solver's message, and the two good runs end as 0. The limits are the registered ones.
