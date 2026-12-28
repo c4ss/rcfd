@@ -735,8 +735,9 @@ a `velocity = "symmetry"` side beside a moving end.
 - In a closed volume the pressure level follows from the mass, which a moving wall does not change. The gas gets the work of the
   wall: `VarDensitySolver::wall_work` holds the work it gives to the walls in a step.
 - If the mesh pushes through a wall that the case does not name as moving, the run stops and names the patch.
-- Known fault: a run in which gas is compressed in a round cylinder of tetrahedra can break off with "diverged", depending on
-  the mesh; the cause is not found yet (ADR 1663, addendum 1).
+- On meshes with very flat tetrahedra set `solver.convection = "upwind"`, or `"tvd_minmod"` for second order. The default
+  `linear_upwind` has no limiter in this solver, and there the run can break off with "diverged", also with a mesh at rest. A
+  round cylinder of tetrahedra in which gas is compressed is such a case (ADR 1663, amendment 2).
 - In the library: `VarDensitySolver::advance_moving` with a step of `rcfd_fv::ale::move_mesh`.
 
 ## Layering and compressible ALE (F-230, ADR 0090; case tree F-259, ADR 0191)
