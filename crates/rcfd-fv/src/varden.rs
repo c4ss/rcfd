@@ -21,7 +21,7 @@ use crate::diffusion::laplacian;
 use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::gradient::{green_gauss, least_squares};
+use crate::gradient::{green_gauss, least_squares, limiter, Limiter};
 use crate::pressure::{boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, pressure_bc, PressureBc};
 use crate::realgas::RealGas;
 use crate::simple::{normalised_residual, BodyForce, Coupling};
@@ -214,6 +214,9 @@ pub struct VdSettings {
     pub energy_convection: ConvScheme,
     /// Face-density scheme of the mass flux.
     pub density_scheme: DensityScheme,
+    /// Limiter of the `linear_upwind` extrapolation in the convection of momentum and energy and in the density at the faces
+    /// (ADR 1730); the laplacians keep the full gradient. Off by default (earlier results stay bit-identical).
+    pub linear_upwind_limiter: Option<Limiter>,
     /// Reference cell and value when the pressure level is undetermined.
     pub p_ref: (usize, f64),
     /// H operator from the solved predictor.
@@ -267,6 +270,7 @@ impl VdSettings {
             convection: ConvScheme::LinearUpwind,
             energy_convection: ConvScheme::LinearUpwind,
             density_scheme: DensityScheme::LinearUpwind,
+            linear_upwind_limiter: None,
             p_ref: (0, 0.0),
             h_from_solution: true,
             component_diag_correction: false,
@@ -890,12 +894,23 @@ impl VarDensitySolver {
         out
     }
 
+    /// `grad` times its limiter factor in each cell where `linear_upwind` is limited, else `None` (ADR 1730).
+    fn limited(&self, linear_upwind: bool, cells: &[f64], bvals: &[f64], grad: Option<&[Vec3]>) -> Option<Vec<Vec3>> {
+        let kind = self.settings.linear_upwind_limiter.filter(|_| linear_upwind)?;
+        let grad = grad?;
+        let psi = limiter(&self.geom, cells, bvals, grad, kind);
+        Some(grad.iter().zip(psi).map(|(g, k)| vec3::scale(*g, k)).collect())
+    }
+
     /// Density at the faces for the explicit mass flux, upwinded with the sign of `q`.
     fn density_faces(&self, q: &[f64], rho_b: &[f64]) -> Vec<f64> {
         let g = &self.geom;
         let mesh = &g.mesh;
-        let grad =
+        let mut grad =
             (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| least_squares(g, &self.rho, rho_b));
+        if let Some(limited) = self.limited(true, &self.rho, rho_b, grad.as_deref()) {
+            grad = Some(limited);
+        }
         (0..mesh.n_faces())
             .map(|f| {
                 if f >= g.n_internal {
@@ -1244,7 +1259,20 @@ impl VarDensitySolver {
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
         let gamma: Vec<f64> = tf.iter().map(|&t| s.k.at(t) / s.gas.cp).collect();
-        let mut m = convection(&g, &self.phi, &cells, &field_bc, s.energy_convection, grad.as_deref());
+        let limited = self.limited(
+            s.energy_convection == ConvScheme::LinearUpwind,
+            &cells,
+            &bvals,
+            grad.as_deref(),
+        );
+        let mut m = convection(
+            &g,
+            &self.phi,
+            &cells,
+            &field_bc,
+            s.energy_convection,
+            limited.as_deref().or(grad.as_deref()),
+        );
         m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
         let div = divergence(&g, &self.phi);
         for c in 0..n {
@@ -1403,7 +1431,20 @@ impl VarDensitySolver {
                 bvals[i] = v[k];
             }
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
-            let mut m = convection(&g, &self.phi, &cells, &bc, s.convection, grad.as_deref());
+            let limited = self.limited(
+                s.convection == ConvScheme::LinearUpwind,
+                &cells,
+                &bvals,
+                grad.as_deref(),
+            );
+            let mut m = convection(
+                &g,
+                &self.phi,
+                &cells,
+                &bc,
+                s.convection,
+                limited.as_deref().or(grad.as_deref()),
+            );
             m.add(&laplacian(&g, &mu_f, &bc, grad.as_deref()));
             for c in 0..n {
                 m.a.diag[c] -= div_phi[c];
@@ -1884,5 +1925,41 @@ mod tests {
         assert!((mu.at(273.0) - 1.68e-5).abs() < 1e-18);
         assert!(mu.at(600.0) > mu.at(300.0));
         assert_eq!(Property::Constant(2.0).at(1234.0), 2.0);
+    }
+
+    /// L4 of ADR 1730: beside a jump of the density from 1 to 3 the limited face values stay between the neighbours; the
+    /// unlimited ones do not.
+    #[test]
+    fn the_limited_density_stays_between_its_neighbours() {
+        let mesh = rcfd_mesh::gen::box_2d(8, 1, 1.0, 1.0, false, false).unwrap();
+        let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
+        let gas = IdealGas {
+            r: 287.0,
+            cp: 3.5 * 287.0,
+        };
+        let none = Property::Constant(0.0);
+        let s = VdSettings::new(gas, none, none, Coupling::Simplec);
+        let u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
+        let (p, t) = (
+            ScalarField::uniform("p", &geom, 1e5),
+            ScalarField::uniform("T", &geom, 300.0),
+        );
+        let mut solver = VarDensitySolver::new(geom.clone(), u, p, t, s).unwrap();
+        let cc = geom.mesh.cell_centres();
+        solver.rho = cc.iter().map(|x| if x[0] < 0.5 { 1.0 } else { 3.0 }).collect();
+        let rho_b: Vec<f64> = (geom.n_internal..geom.mesh.n_faces())
+            .map(|f| solver.rho[geom.mesh.owner()[f]])
+            .collect();
+        for (limiter, inside) in [(None, false), (Some(Limiter::BarthJespersen), true)] {
+            solver.settings.linear_upwind_limiter = limiter;
+            for q in [1.0, -1.0] {
+                let faces = solver.density_faces(&vec![q; geom.mesh.n_faces()], &rho_b);
+                let ok = (0..geom.n_internal).all(|f| {
+                    let (a, b) = (solver.rho[geom.mesh.owner()[f]], solver.rho[geom.mesh.neighbour()[f]]);
+                    faces[f] >= a.min(b) - 1e-12 && faces[f] <= a.max(b) + 1e-12
+                });
+                assert_eq!(ok, inside, "{limiter:?}, flow {q}: {:?}", &faces[..geom.n_internal]);
+            }
+        }
     }
 }

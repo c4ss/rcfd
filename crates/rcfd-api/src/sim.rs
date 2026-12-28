@@ -2451,14 +2451,14 @@ impl Simulation {
             crate::periodic_scheme_opt::apply(case, &geom, &mut s)?;
             Engine::Transient(Box::new(PimpleSolver::new(geom.clone(), u, p, s)))
         };
-        let limiter_engine = matches!(engine, Engine::Steady(_))
+        let limiter_engine = matches!(engine, Engine::Steady(_) | Engine::VarDensity(_))
             || (matches!(engine, Engine::Transient(_)) && get_s(case, "solver.time_advance") != "fractional_step");
         if get_s(case, "solver.linear_upwind_limiter") != "none"
             && !(limiter_engine && conv == ConvScheme::LinearUpwind)
         {
             return Err(diag(
                 "solver.linear_upwind_limiter",
-                "the limiter applies only to solver.convection = \"linear_upwind\" with solver.algorithm = \"simple\", \"simplec\", \"piso\" or \"pimple\" (incompressible, constant density; not with solver.time_advance = \"fractional_step\")",
+                "the limiter applies only to solver.convection = \"linear_upwind\" with solver.algorithm = \"simple\", \"simplec\", \"piso\" or \"pimple\" (constant density, not with solver.time_advance = \"fractional_step\"; or a gas of variable density)",
             ));
         }
         if get_s(case, "solver.velocity_correction") != "gradient" && !matches!(engine, Engine::Steady(_)) {
@@ -4237,11 +4237,16 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
-    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand.
+    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730).
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
         match &self.engine {
             Engine::Steady(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
             Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
+            // SV323 (ADR 1730)
+            Engine::VarDensity(_) => {
+                let flat = crate::flat_cells::Steepest::at_risk(&self.case, &self.geom.mesh);
+                flat.iter().map(|s| s.rule()).collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -5053,9 +5058,11 @@ impl Simulation {
                         let finite =
                             si.change.is_finite() && l.res_u.is_finite() && l.res_p.is_finite() && l.res_h.is_finite();
                         if !finite {
+                            let flat = crate::flat_cells::Steepest::at_risk(&self.case, &v.solver.geom.mesh);
                             reason_override = Some(format!(
-                                "variable-density solver diverged at time {} (non-finite inner iteration); lower solver.dt or the relaxation factors",
-                                si.time
+                                "variable-density solver diverged at time {} (non-finite inner iteration); {}",
+                                si.time,
+                                flat.map_or_else(|| "lower solver.dt or the relaxation factors".into(), |s| s.advice())
                             ));
                         }
                         if let Some(w) = short_last_step(v.steps, si.time, dt, self.dt, self.end_time) {
@@ -5099,9 +5106,14 @@ impl Simulation {
                 v.last = Some(i);
                 let finite = i.max_du.is_finite() && i.res_u.is_finite() && i.res_p.is_finite() && i.res_h.is_finite();
                 if !finite {
+                    let flat = crate::flat_cells::Steepest::at_risk(&self.case, &v.solver.geom.mesh);
                     reason_override = Some(format!(
-                        "variable-density solver diverged at iteration {} (non-finite residuals); lower solver.alpha_u / alpha_p / energy.relax",
-                        i.iteration
+                        "variable-density solver diverged at iteration {} (non-finite residuals); {}",
+                        i.iteration,
+                        flat.map_or_else(
+                            || "lower solver.alpha_u / alpha_p / energy.relax".into(),
+                            |s| s.advice()
+                        )
                     ));
                 }
                 let converged = finite && i.res_u < self.tol_u && i.res_p < self.tol_p && i.res_h < self.tol_u;

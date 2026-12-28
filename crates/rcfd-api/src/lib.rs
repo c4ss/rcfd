@@ -30,6 +30,7 @@ pub mod feature_catalogue;
 pub mod feature_toggle;
 pub mod features;
 pub mod fieldstore;
+pub mod flat_cells;
 pub mod fmi;
 mod frame_motion;
 pub mod inertia_from;
