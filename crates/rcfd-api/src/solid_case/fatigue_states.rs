@@ -42,6 +42,20 @@ pub(super) fn key() -> Schema {
     )
 }
 
+/// The names that the settings tree would refuse without their key (ADR 1709 D1); `ext` holds the tables of ADR 0863.
+pub(super) fn name_errors(ext: &Value, errs: &mut Vec<Diagnostic>) {
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    for name in sorted_names(&ext["fatigue"]["states"]) {
+        if name.is_empty() || !name.chars().all(plain) {
+            errs.push(Diagnostic {
+                path: format!("{STATES}.{name}"),
+                line: None,
+                message: "a state name has letters, digits, _ and - only".into(),
+            });
+        }
+    }
+}
+
 impl SolidCase {
     /// Whether the case has the table.
     pub(super) fn fatigue_states(&self) -> bool {
@@ -81,10 +95,6 @@ impl SolidCase {
         let known = sorted_names(&self.data()["loads"]);
         for (i, (name, loads)) in states.iter().enumerate() {
             let key = format!("{STATES}.{name}");
-            let plain = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
-            if name.is_empty() || !name.chars().all(plain) {
-                out.push(diag(t, &key, "a state name has letters, digits, _ and - only"));
-            }
             for n in loads.iter().filter(|n| !known.contains(n)) {
                 let m = format!("load '{n}' does not exist (loads: {})", known.join(", "));
                 out.push(diag(t, &key, m));

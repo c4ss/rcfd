@@ -923,6 +923,7 @@ impl SolidCase {
         collect_errors(&schema(), main, "", &mut errs);
         if let Some(ext) = &ext {
             collect_errors(&intermediate_schema(), ext, "", &mut errs);
+            fatigue_states::name_errors(ext, &mut errs);
         }
         if let Some(nl) = &nl {
             collect_errors(&nonlinear_schema(), nl, "", &mut errs);

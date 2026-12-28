@@ -91,3 +91,26 @@ As built, every state made a factor of its own, and `[solver]` was neither read 
 | N the report names the solver of each state; `cg` with one iteration allowed is an error that names the state; a key of `cg` beside `direct` is refused | met | D14 | met | exact | input refusal |
 
 They join the decision rule. Not covered: `cg` builds its preconditioner for every state, so it costs one static run per state.
+
+## Results 1 (2026-12-28, Windows, hosted run 52203365466, only the new test files)
+
+| Check | Measured | Limit | Holds |
+| --- | --- | --- | --- |
+| A | amplitude, mean and equivalent amplitude 6e-14; safety factor 5.4e-14; life and damage rate 1.5e-12 | 1e-9; 1e-8; 1e-7 | yes |
+| B | the pair; amplitude and mean 2.4e-14; life and damage rate 2.5e-13; safety factor 2.2e-14 | the pair; 1e-9 | yes |
+| C | equal in every printed digit | 1e-12 | yes |
+| D, E | at most 5e-4 of the limit of each value | 1e-12; amendment 1 | yes |
+| F | the refusals of the evaluation hold; in the case file a bad state name was refused without its key and line | an error at the key | **no** |
+| G, H, I | met | exact | yes |
+| K, L | the same bits | exact | yes |
+| M | amplitude, mean and safety factor 1.6e-13; life and damage rate 2.4e-12 | 1e-8; 1e-7 | yes |
+| N | the test stopped at the name of the solver, `cg-ic1, shift 4e-3 after 3 breakdown(s)`, where it expected `cg-ic1` alone; its refusals did not run | met | open |
+
+J and the mutation have not run.
+
+Two causes, two changes, no limit changed:
+
+- **F was a fault of the code.** The settings tree refuses a name with other characters before the refusal of D1 is reached, and it names neither key nor line. The names are now looked at together with the errors of the schema, so the message of D1 comes with its key and line. The rows of F after that one have not run yet.
+- **N was a fault of the test.** The report names the solver as a static run does, with the shift that its preconditioner needed. The test now takes `cg-ic1` with or without such a shift, and nothing else.
+
+F and N need another run.

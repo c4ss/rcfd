@@ -321,7 +321,12 @@ fn m_n_the_states_take_the_solver_of_the_file() {
     let by_cg = states(&cg);
     println!("N {by_cg:#?}");
     assert_eq!(by_cg.len(), 3);
-    assert!(by_cg.iter().all(|s| s["solver"] == "cg-ic1"));
+    // the static solve adds the shift of its preconditioner to the name, where it needs one
+    let cg_ic1 = |s: &Value| {
+        let name = s["solver"].as_str().unwrap();
+        name == "cg-ic1" || name.starts_with("cg-ic1, shift ")
+    };
+    assert!(by_cg.iter().all(cg_ic1));
     assert!(by_cg[..2].iter().all(|s| s["iterations"].as_u64().unwrap() > 1));
     assert!(by_cg.iter().all(|s| number(&s["relative_residual"]) <= 1e-12));
     assert_eq!(
