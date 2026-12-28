@@ -149,6 +149,7 @@ mod rigid_region;
 mod shell_sections;
 mod surface_force;
 pub use shell_sections::shell_sections_schema;
+mod mean_measure;
 mod strength;
 pub use strength::Strengths;
 mod temperature;
@@ -6289,7 +6290,10 @@ fn part2_fields(s: Schema) -> Schema {
         .field("yield_strength", pressure("soderberg: the yield strength"))
         .field(
             "equivalent",
-            Schema::enumeration("von_mises", &["von_mises", "max_principal"]).doc("The equivalent stress"),
+            Schema::enumeration("von_mises", &["von_mises", "max_principal", "sines"]).doc(
+                "The equivalent stress; sines: the von Mises amplitude with the sum of the normal stresses as the mean \
+                 (ADR 1726)",
+            ),
         )
         .field(
             "design_life",
@@ -7088,10 +7092,10 @@ impl SolidCase {
                     Ok(c)
                 }
             });
-        let equivalent = if str_at(v, "equivalent") == "max_principal" {
-            Equivalent::MaxPrincipal
-        } else {
-            Equivalent::VonMises
+        let equivalent = match str_at(v, "equivalent") {
+            "max_principal" => Equivalent::MaxPrincipal,
+            "sines" => Equivalent::Sines,
+            _ => Equivalent::VonMises,
         };
         let spec = match curve {
             Ok(c) => {
@@ -7338,6 +7342,7 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
         }
     };
     let mut report = part2_report(&setup, &analysis, &outcome);
+    mean_measure::add_to_report(&mut report, &analysis, &outcome).map_err(err)?;
     let mut spectral_fatigue = None;
     if let (Part2Outcome::Random { response, .. }, Part2Analysis::Random { fatigue: Some(f), .. }) =
         (&outcome, &analysis)

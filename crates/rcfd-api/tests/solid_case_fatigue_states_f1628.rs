@@ -356,6 +356,10 @@ fn i_the_schema_gains_the_states_and_four_texts() {
     p["mean_loads"]["description"] = json!("The loads of the mean (static) case (required)");
     p["alternating_loads"]["description"] = json!("The loads of the alternating (harmonic) case (required)");
     p["frequency"]["description"] = json!("The angular frequency of the alternating case, rad/s (required)");
+    // F-1645 (ADR 1726, amendment 1): the value `sines`, the last of `equivalent`, and what the text says of it
+    let measures = p["equivalent"]["enum"].as_array_mut().unwrap();
+    assert_eq!(measures.pop(), Some(json!("sines")));
+    p["equivalent"]["description"] = json!("The equivalent stress");
     let digest = v.to_string().bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
     });

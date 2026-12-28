@@ -61,7 +61,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
-| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty) or, in their place, `[fatigue.states]` with the loads of each state ([below](#fatigue-from-named-load-states)); `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`); or, beside `[random_vibration]`, `method` = `narrow-band` / `dirlik` with `stress`, `plane_normal`, `fatigue_strength`, `fatigue_exponent` and `table` ([below](#damage-rate-and-life-of-a-random-stress)) |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty) or, in their place, `[fatigue.states]` with the loads of each state ([below](#fatigue-from-named-load-states)); `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` (default) / `max_principal` / `sines` ([below](#the-mean-stress-of-a-fatigue-check)), `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`); or, beside `[random_vibration]`, `method` = `narrow-band` / `dirlik` with `stress`, `plane_normal`, `fatigue_strength`, `fatigue_exponent` and `table` ([below](#damage-rate-and-life-of-a-random-stress)) |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix) |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
@@ -975,6 +975,31 @@ What this does not cover: one pass counts as one cycle of the worst pair, so wit
 inside a pass are missing and the damage can be too low. The stress on the way between two states is not looked at. Where the
 principal axes turn between states the result is an estimate, because the mean is one signed equivalent stress and no critical
 plane is searched. The states are linear solves: `[nonlinear]` beside them is refused.
+
+### The mean stress of a fatigue check
+
+`equivalent` says how the stress tensors of a cycle become one amplitude and one mean. The amplitude of `von_mises` and `sines`
+is the same, the von Mises stress of half the difference; the mean differs:
+
+| `equivalent` | Mean stress |
+| --- | --- |
+| `von_mises` (default) | the von Mises stress of the mean tensor, with the sign of the sum of its normal stresses |
+| `sines` (F-1645, [ADR 1726](adr/1726-f1645-registration-a-mean-stress-of-fatigue-that-does-not-jump-by-the-criterion-of-sines.md)) | the sum of the three normal stresses of the mean tensor |
+| `max_principal` | the normal stress of the mean tensor in the direction of the largest alternating principal stress |
+
+- **One pulled or pressed axis** gives the same with `von_mises` and `sines`.
+- **Where a part turns from pulled to pressed** the first mean jumps from a large push to a large pull of the same size, and the
+  safety factor with it. The second goes through zero without a jump. A mean of pure shear counts fully in the first and not at
+  all in the second, as in the tests that G. Sines collected (NACA Technical Note 3495, 1955).
+- **Pull from several sides** counts more with `sines`: three equal pulls `p` have the mean `3 p`, where `von_mises` has 0. Near a
+  clamped edge, where the stress grows with every finer mesh, the mean can reach the strength of the correction; the run is then
+  refused with the node.
+- A mean below zero gives no credit with either. `sines` is not for cast iron and other metals with flakes or small cracks, nor for stresses
+  above the yield strength.
+
+With `sines` the report has `mean_measure`, in `largest_damage` and `smallest_safety_factor` also both means at that node
+(`mean_sum_of_normal_stresses`, `mean_signed_von_mises`), and `nodes_with_larger_signed_mean`: the number of nodes where pull and
+push are mixed, so that the mean of `von_mises` is larger in size than the sum. There the two choices give different answers.
 
 ### Fatigue and yield of a hot part
 

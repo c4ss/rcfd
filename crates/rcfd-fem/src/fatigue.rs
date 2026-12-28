@@ -7,7 +7,8 @@
 //!   `sigma_a/(1 - (sigma_m/sigma_u)^2)`, Soderberg `sigma_a/(1 - sigma_m/sigma_y)`; a mean at or above the strength is refused;
 //!   a compressive mean gets no credit unless asked. [`safety_factor`] on the whole stress against a design life.
 //! * Equivalent stresses (D2): [`harmonic_von_mises_amplitude`] (the closed-form maximum over the phase of the von Mises stress
-//!   of `Re((A + i B) e^{i w t})`), [`harmonic_max_principal`], [`signed_von_mises`], [`equivalent_history`].
+//!   of `Re((A + i B) e^{i w t})`), [`harmonic_max_principal`], [`signed_von_mises`], [`sum_of_normal_stresses`],
+//!   [`equivalent_history`].
 //! * Fields (D3): [`FatigueSpec`], [`PointFatigue`], [`FatigueField`] (life, damage per cycle and per second, safety factor at
 //!   every point of a mean and a harmonic stress field), [`StatesFatigue`] (the same from two or more stress states in turn,
 //!   by the worst pair at each point; F-1628, ADR 1709).
@@ -643,6 +644,12 @@ pub fn signed_von_mises(s: &[f64; 6]) -> f64 {
     }
 }
 
+/// The sum of the three normal stresses, the first invariant: the mean stress of the criterion of Sines (NACA TN 3495, 1955,
+/// page 15; F-1645, ADR 1726).
+pub fn sum_of_normal_stresses(s: &[f64; 6]) -> f64 {
+    s[0] + s[1] + s[2]
+}
+
 /// The normal stress of the tensor `s` on the direction `n`.
 fn normal_stress(s: &[f64; 6], n: Vec3) -> f64 {
     let t = [
@@ -661,15 +668,20 @@ pub enum Equivalent {
     /// Largest principal: the harmonic amplitude maximised over the phase, the mean the normal stress of the mean tensor on
     /// the principal direction of the maximising phase.
     MaxPrincipal,
+    /// The criterion of Sines: the amplitude of [`Equivalent::VonMises`], the mean the sum of the normal stresses of the mean
+    /// tensor. It is continuous where that sum passes zero, and zero for a mean of pure shear.
+    Sines,
 }
 
 /// The equivalent stress of each tensor of a proportional history: the signed von Mises stress, or the principal value of
-/// largest modulus with its sign.
+/// largest modulus with its sign. [`Equivalent::Sines`] has no such number, since its amplitude and its mean are different
+/// measures: every value is NaN, which the counting refuses (ADR 1726 D4).
 pub fn equivalent_history(history: &[[f64; 6]], equivalent: Equivalent) -> Vec<f64> {
     history
         .iter()
         .map(|s| match equivalent {
             Equivalent::VonMises => signed_von_mises(s),
+            Equivalent::Sines => f64::NAN,
             Equivalent::MaxPrincipal => {
                 let p = principal(s);
                 if p.values[0].abs() >= p.values[2].abs() {
@@ -735,6 +747,7 @@ impl FatigueSpec {
     pub fn evaluate_harmonic(&self, mean: &[f64; 6], re: &[f64; 6], im: &[f64; 6]) -> Result<PointFatigue> {
         let (amplitude, sm) = match self.equivalent {
             Equivalent::VonMises => (harmonic_von_mises_amplitude(re, im), signed_von_mises(mean)),
+            Equivalent::Sines => (harmonic_von_mises_amplitude(re, im), sum_of_normal_stresses(mean)),
             Equivalent::MaxPrincipal => {
                 let (a, n) = harmonic_max_principal(re, im);
                 (a, normal_stress(mean, n))
@@ -752,6 +765,10 @@ impl FatigueSpec {
         let zero = [0.0; 6];
         match self.equivalent {
             Equivalent::VonMises => self.judge(harmonic_von_mises_amplitude(&half, &zero), signed_von_mises(&mean)),
+            Equivalent::Sines => self.judge(
+                harmonic_von_mises_amplitude(&half, &zero),
+                sum_of_normal_stresses(&mean),
+            ),
             Equivalent::MaxPrincipal => {
                 // the phase of the largest value is that of the start
                 let (amplitude, n) = principal_extreme(&half, &zero, 0.0);
