@@ -81,7 +81,7 @@ For the lead: roadmap entries
 
 ## Results 1 (2026-12-28, the built program on the case texts of the tests; no test has run yet)
 
-The program was built from this branch and run on this machine on nine cases of one block. This is no test run: A to E, L and M and the mutation wait for the hosted run.
+The program was built from this branch and run on this machine on twelve case files of one block. This is no test run: A to E, L and M and the mutation wait for the hosted run.
 
 | Case | Safety, program | By hand | With `von_mises` |
 | --- | --- | --- | --- |
