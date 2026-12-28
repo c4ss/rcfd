@@ -2473,10 +2473,15 @@ impl Simulation {
                 format!("acts on the steady incompressible solver only (solver.algorithm = \"simplec\" with constant density), not on \"{alg}\" as set up here (ADR 1539)"),
             ));
         }
-        if get_b(case, "solver.simplec_boundary_compensation") && !matches!(engine, Engine::Steady(_)) {
+        let compensates = match &engine {
+            Engine::Steady(_) => true,
+            Engine::VarDensity(v) => v.solver.settings.transient.is_none(),
+            _ => false,
+        };
+        if get_b(case, "solver.simplec_boundary_compensation") && !compensates {
             return Err(diag(
                 "solver.simplec_boundary_compensation",
-                "the boundary compensation applies only to the steady incompressible solver (solver.algorithm = \"simplec\", constant density)",
+                "the boundary compensation applies only to the steady solvers of constant and of variable density (solver.algorithm = \"simplec\")",
             ));
         }
         let steady = steady_alg || coupled_alg || matches!(&engine, Engine::Compressible(c) if c.steady);

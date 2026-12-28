@@ -236,6 +236,10 @@ pub struct VdSettings {
     /// sign of the previous flux (F-1624, ADR 1705). By the sign of the predicted flux, the default, the corrected flux of two
     /// cells does not close where the signs differ. Off by default (earlier results stay bit-identical).
     pub pressure_upwind_of_flux: bool,
+    /// SIMPLEC: compensate the old-pressure part of `rAtU - rAU` also on the boundary faces whose flux the pressure sets
+    /// (ADR 0102; here F-1623, ADR 1704 D4), so that the fixed point is that of SIMPLE with the same `alpha_u`. Off by default
+    /// (earlier results stay bit-identical).
+    pub boundary_compensation: bool,
     /// Stagnation inlets.
     pub inlets: Vec<StagnationInlet>,
     /// Linear solver controls for momentum.
@@ -282,6 +286,7 @@ impl VdSettings {
             per_component_rau: false,
             keep_diagonal: false,
             pressure_upwind_of_flux: false,
+            boundary_compensation: false,
             inlets: Vec::new(),
             momentum_solver: SolveControl {
                 tol_abs: 1e-12,
@@ -1153,6 +1158,17 @@ impl VarDensitySolver {
         });
     }
 
+    /// A steady SIMPLEC solver without [`VdSettings::boundary_compensation`] whose boundary sets the pressure somewhere.
+    pub fn uncompensated_outlet(&self) -> bool {
+        let s = &self.settings;
+        if s.coupling != Coupling::Simplec || s.boundary_compensation || s.transient.is_some() {
+            return false;
+        }
+        let pbc = pressure_bc(&self.geom, &self.u, &self.p);
+        (0..pbc.coeffs.len())
+            .any(|i| !self.geom.empty[self.geom.n_internal + i] && !pbc.fixed_u[i] && pbc.coeffs[i].c != 0.0)
+    }
+
     /// Why [`VdSettings::keep_diagonal`] may help a run that diverged without it: gas came in through a boundary with a
     /// zero-gradient velocity, or the convection scheme is above first order. `None` otherwise, and with the setting on.
     pub fn diagonal_hint(&self) -> Option<&'static str> {
@@ -1607,6 +1623,27 @@ impl VarDensitySolver {
                 q[f] += dr * g.lap_coeff[f] * (p_old[nb] - p_old[o]);
             }
         }
+        // ADR 1704 D4: the same on the boundary faces whose flux the pressure sets, zero elsewhere
+        let open_part: Option<Vec<f64>> = (s.boundary_compensation && s.coupling == Coupling::Simplec).then(|| {
+            (n_int..mesh.n_faces())
+                .map(|f| {
+                    if g.empty[f] || pbc.fixed_u[f - n_int] {
+                        return 0.0;
+                    }
+                    let o = mesh.owner()[f];
+                    let dr = match &own_faces {
+                        Some([au, atu]) => atu[f] - au[f],
+                        None => r_atu[o] - r_au[o],
+                    };
+                    dr * vec3::norm(sf[f]) * pbc.coeffs[f - n_int].gradient(p_old[o])
+                })
+                .collect()
+        });
+        if let Some(part) = &open_part {
+            for (q, d) in q[n_int..].iter_mut().zip(part) {
+                *q += d;
+            }
+        }
         if let Some((_c0, c1, c2)) = coef {
             // transient Rhie-Chow: the old-level mass flux replaces the interpolated old momentum (rAU_f times the defects)
             let r_au_f = match &own_faces {
@@ -1814,7 +1851,9 @@ impl VarDensitySolver {
                     0.0
                 } else {
                     let o = mesh.owner()[f];
-                    r_au_f[f] * bf.face[f] - r_atu_f[f] * vec3::norm(sf[f]) * pbc.coeffs[f - n_int].gradient(p_new[o])
+                    let flux = r_au_f[f] * bf.face[f]
+                        - r_atu_f[f] * vec3::norm(sf[f]) * pbc.coeffs[f - n_int].gradient(p_new[o]);
+                    open_part.as_ref().map_or(flux, |part| flux + part[f - n_int])
                 };
             }
             self.reconstruct(&ssf)
