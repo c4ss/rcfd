@@ -471,3 +471,15 @@ V8, G7 on V8, V13 and N12 are run again on both systems.
 | F-1504 C1, C2, C3 in both modes | met, as in run 52268799506 | met, as there |
 
 V4 stays the only recorded miss of part A1.
+
+**Runs 52274675732 and 52275996377 (Linux and Windows): the checks of parts A2 and B**, first with the overlap of this branch, then with the overlap before amendment 9. W1, W2 and G3 to G6 had no hosted run before. Both runs and both systems give the same result.
+
+| Check | Result |
+|---|---|
+| W1 | **missed**: 3.29 percent root mean square (limit 2), 26.9 percent at most (limit 10), at the end, 2 s |
+| W2 | met: each step ends on the time of its change |
+| W3, W4, U1 | met |
+| G1 to G5, H1, H2 | met |
+| G6 | **no result**: with the gap shut at 0.02 the mesh turns over at 0.14 s, before the change; the run refuses with the place |
+
+Neither comes from the repairs of amendments 9 and 10. Their causes are not looked for yet. For W1 the decision rule asks for the second named control, the run without changes on the second mesh. It has not been run.
