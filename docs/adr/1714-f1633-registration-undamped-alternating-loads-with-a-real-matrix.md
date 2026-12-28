@@ -63,3 +63,16 @@ A real solve for `[direct_harmonic]`, for frequencies above the first mode, and 
 For the lead: roadmap entries
 
 - F-1633: the proposal is `docs/roadmap/proposals/1714-F-1633.json`; its status holds only after A to H and the mutation have run.
+
+## Results 1 (2026-12-28, Windows, hosted run 52203365466, only the new test files)
+
+| Check | Measured | Limit | Holds |
+| --- | --- | --- | --- |
+| A | 0 of 378 (Hex8, two materials, rigid set with a spring) and 0 of 486 (Tet10) values differ in a bit, at every frequency, on both vectors | the same bits | yes |
+| B | 0 values differ in a bit: above the first mode, with a loss factor, with a complex load | the same bits | yes |
+| C | refused both ways with the same message, on both paths | the same message | yes |
+| D | met | exact | yes |
+| F | the same bits | the same bits | yes |
+| G | met; the message names `solver.method`, its line and `[fatigue.states]` | met | yes |
+
+E is an ignored test that times the run alone on a machine; it, H and the mutation have not run.
