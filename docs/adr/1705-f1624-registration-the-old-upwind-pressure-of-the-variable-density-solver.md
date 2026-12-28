@@ -76,4 +76,4 @@ A second run, 52202451619, on the code with amendment 2 of ADR 1704 gives the sa
 
 Proposed status: done, once the committed mutation has failed as it must.
 
-> ADR 1705, 2026-12-28, done: with fluid.pressure_upwind = "flux" the mass of every cell closes in a converged run of the variable-density solver, to 3e-11 m/s where it was 3e-3 m/s; off by default.
+> ADR 1705, 2026-12-28, done on condition that the committed mutation fails as it must in the pull request: with fluid.pressure_upwind = "flux" the mass of every cell closes in a converged run of the variable-density solver, to 3e-11 m/s where it was 3e-3 m/s; off by default.
