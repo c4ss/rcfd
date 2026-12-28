@@ -99,6 +99,13 @@ impl Simulation {
             ("transient", "step")
         };
         let place = b.cell.and_then(|c| self.geom.mesh.cell_centres().get(c));
+        if let Some(r) = self.values.now() {
+            // F-1652, ADR 1733 D3
+            return Some(json!({
+                "solver": solver, "kind": "value_range", "quantity": r.quantity, at: b.step, "cell": b.cell,
+                "position": place, "value": r.value, "limit": r.limit, "last_good": b.step.saturating_sub(1),
+            }));
+        }
         Some(json!({
             "solver": solver, "kind": "non_finite", "quantity": b.quantity, at: b.step, "cell": b.cell,
             "position": place, "value": null, "limit": null, "last_good": b.step.saturating_sub(1),

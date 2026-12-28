@@ -49,6 +49,9 @@ cases and its roadmap note states the gap.
 
 ### Added
 
+* Variable-density, free-surface and compressible runs whose speed, temperature, density or mass error explodes but stays finite now
+  give a warning and say so at their end. `solver.value_range_guard = "stop"` ends such a run as `diverged` with exit code 6. The
+  default changes neither results nor exit codes (F-1652).
 * A finite-volume solver for incompressible and compressible flow on unstructured meshes, with a range of turbulence models, heat
   transfer, species transport and one-way coupled particle tracking.
 * Mesh import and export in common formats, a mesh quality check, and VTK output.

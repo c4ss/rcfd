@@ -1156,6 +1156,10 @@ see = "case-schema.md#simplec-with-a-body-force-against-a-wall-solversimplec_wal
 see = "case-schema.md#divergence-guard-of-the-steady-solvers-solversteady_divergence_guard"
 advanced = "A safety check of the solver; its default already watches for trouble."
 
+[keys."solver.value_range_guard"]
+see = "case-schema.md#values-that-explode-but-stay-finite-solvervalue_range_guard"
+advanced = "A safety check of the solver; its default already watches for trouble."
+
 [keys."solver.steps_per_period"]
 advanced = "Fine control of adaptive time stepping; the Courant target alone is enough to start."
 

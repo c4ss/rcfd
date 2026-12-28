@@ -715,6 +715,12 @@ pub fn drive(
     ) {
         outcome.reason = format!("{}; {}", outcome.reason, r.message());
     }
+    // F-1652, ADR 1733 D2: a run whose last values are outside every sensible range says so
+    let range = lock_sim(sim).value_out_of_range().cloned();
+    let range = range.filter(|_| !matches!(outcome.state, "diverged" | "failed"));
+    if let Some(r) = &range {
+        outcome.reason = format!("{}; {}", outcome.reason, r.message());
+    }
     // F-1350, ADR 1426: a run that has not settled names one outlet pressure behind a rotor as a possible cause
     let outlet = lock_sim(sim).rotor_outlet();
     let outlet = outlet.filter(|_| !matches!(outcome.state, "diverged" | "failed"));
@@ -754,6 +760,9 @@ pub fn drive(
     }
     if let Some(g) = growth {
         body["residual_growth"] = g.to_json(true);
+    }
+    if let Some(r) = range {
+        body["value_range"] = r.to_json();
     }
     if let Some(f) = outlet {
         body["rotor_outlet"] = f.to_json();

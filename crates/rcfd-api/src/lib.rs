@@ -99,6 +99,7 @@ pub mod udf;
 pub mod ui;
 pub mod validate_case;
 pub mod validate_case_sd;
+pub mod value_range;
 pub mod vd;
 pub mod vof;
 pub mod wall_force;

@@ -131,7 +131,9 @@ within one launch) and `wall_s`. Events:
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
   passes it on as `divergence`. A run that ended because a step broke down has `kind` `non_finite`; `quantity` and `cell` are
   `null` where the solver names none, and `value` and `limit` are always `null`. A run that diverged ends so also when a step
-  limit, a time limit or a stop falls on the same step. With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
+  limit, a time limit or a stop falls on the same step. A run ended by `solver.value_range_guard = "stop"` has `kind`
+  `value_range`; with the default `warn` the event has `value_range` instead, if the last values were outside every sensible
+  range ([the key](case-schema.md#values-that-explode-but-stay-finite-solvervalue_range_guard)). With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
   `mode`, `steps`, `mean`, `max`, `last`, `estimates`, `cap_bound`, `triggered` and `log` (one
   `[step, correctors, rho, cap_bound, triggered]` per estimate). With `solver.outer_tolerance` above 0 it also has
   `outer_iterations` (ADR 1388): `steps`, `mean`, `max` and `at_cap` (steps that ended at the cap).

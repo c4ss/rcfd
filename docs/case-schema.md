@@ -3823,6 +3823,24 @@ a located message that names the quantity, step, outer iteration, stage and cell
 flow is not finite ends the run in the same way; its message names the iteration of the coupling first (F-1358, ADR 1437). For finite runs below the limit the checks only
 read the state, so results are bit-identical to runs without the key.
 
+## Values that explode but stay finite (`solver.value_range_guard`)
+
+`solver.value_range_guard` (`warn` default, `stop`, `off`) applies to the variable-density solver (`fluid.density = "ideal_gas"`),
+the free-surface solver (`multiphase.enabled`) and `solver.algorithm = "compressible"` (F-1652, ADR 1733). After every iteration or
+step the largest speed, temperature, density and mass error are held against 1000 times what the start, the boundary values and the
+physics of the case explain: given speeds, the speed of sound, and what pressure differences, gravity and surface tension can drive.
+A free-surface run is watched for speed and mass error only, a compressible run not for the mass error.
+
+* `warn`: one `warning` event at the first step outside. If the last step is outside too, the `reason` of the `finish` event says so
+  and the event has `value_range`. **State, exit code and results stay as they are**, so a script that looks only at the exit code does
+  not see it.
+* `stop`: the run ends at the first step outside, with state `diverged` and exit code 6 (`divergence` has `kind` `value_range`).
+  Use it for automated runs. A steady run that would have come back is ended too.
+* `off`: nothing is looked at.
+
+A drive that the reference does not know, such as a strong momentum or heat source or a user function, can cause a false alarm. For
+the other solvers the key has no effect; see the two guards beside this one.
+
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)
 
 `solver.steady_divergence_guard` (`on` default, `off`, `residual_growth`) applies to `solver.algorithm = "simple"`, `"simplec"` and

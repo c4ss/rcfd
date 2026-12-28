@@ -62,6 +62,7 @@ pub(crate) mod sliding_deforming;
 pub(crate) mod sliding_turb;
 mod symmetry_sink;
 mod units;
+mod value_watch;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};
@@ -1573,6 +1574,8 @@ pub struct Simulation {
     range: crate::turbulence_range::RangeWatch,
     /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425), or its last step broke down (`broken`, ADR 1731).
     range_stop: bool,
+    /// The watch of speed, temperature, density and mass error (F-1652, ADR 1733).
+    values: crate::value_range::ValueWatch,
     /// The last step broke down (F-1650, ADR 1731).
     broken: Option<breakdown::Breakdown>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
@@ -2966,6 +2969,7 @@ impl Simulation {
             standing: Default::default(),
             range: Default::default(),
             range_stop: false,
+            values: Default::default(),
             broken: None,
             mode: Default::default(),
             start_speed: 0.0,
@@ -4540,6 +4544,7 @@ impl Simulation {
             self.range_stop = false;
             self.failure = None;
         }
+        self.start_values();
         if let Some(t) = &self.turb {
             self.range.start(&self.geom, &t.wall_faces, &t.model.scalars());
         }
@@ -5644,6 +5649,7 @@ impl Simulation {
         self.watch_growth(&summary);
         self.watch_range(&mut summary);
         self.watch_finite(&mut summary);
+        self.watch_values(&mut summary);
         self.watch_pressure_mode(&summary);
         self.last = Some(summary);
         summary

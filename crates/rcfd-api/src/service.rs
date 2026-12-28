@@ -1951,6 +1951,13 @@ impl Service {
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "turbulence_range", "message": m}));
             }
+            let out = lock(sim).take_value_warning();
+            if let Some(m) = out {
+                // F-1652, ADR 1733: said once, as `runctl::drive` does
+                lock(&s.inner).log.push_back(format!("warning: {m}"));
+                self.events
+                    .emit(&s.id, "warning", json!({"kind": "value_range", "message": m}));
+            }
             let mode = lock(sim).pressure_mode().filter(|n| n.iteration == step.index).cloned();
             if let Some(n) = mode {
                 // F-1346, ADR 1421: said once, as `runctl::drive` does
