@@ -108,3 +108,9 @@ The cause, by reading: at a side with a given pressure the solver takes the volu
 
 **L8, half missed:** the default scheme gives the right message on the four drums that end early. No drum ended early with `upwind` at 0.018 Pa s, so the control showed nothing. That viscosity ended a run on another mesh. A trial with the program found no early end up to 1 Pa s on these drums, but one at a start velocity of (600, 180, 300) m/s, faster than sound.
 **Corrected control:** `upwind`, 1.8e-5 Pa s, that start velocity. The limit stays, and the first control stays as an ignored record.
+
+## Addendum 2, 2026-12-28: unfinished
+
+F-1649 is **not done**. Run 52286487733 gave numbers for Windows only and was cancelled on Linux. Met there: L1, L1m (at most 1.3e-13), L2 (C1 0.363 percent, C2 2.7e-15 at most, C3 2.0482 for 2.0445), L3t (0.35 and 0.02 of the error of `upwind`), L3u, L4, L5 and L6, and the tests of the solver that ran beside them. L3t and L3u are to be met again on the bent mesh.
+
+Open: run 52292743067 has the set-ups of amendment 1 on both systems, `clippy`, `baseline_hashes` and the four planted faults. Its results are not in yet, and nothing here is judged without them.
