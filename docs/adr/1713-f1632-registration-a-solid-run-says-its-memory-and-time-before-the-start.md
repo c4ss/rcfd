@@ -152,3 +152,32 @@ What the numbers say beside the limits:
 
 - **The time from the trial scatters.** Two estimates of the same case of 86 490 equations, seconds apart, gave 916 s and 652 s, a factor of 1.4, while other tests ran. The range of half to double holds both. The rates behind them are about 0.9 to 1.3 thousand million multiply-adds a second, a fifth of those that the table of this record rests on. Whether the solver is as slow there is what D decides.
 - **The cases of C and D may run longer than the 20 s to 120 s of the table** on such a machine, since they were sized with the faster rate. That range describes the runs and is no limit.
+
+## Results 2 (2026-12-28, Windows, hosted run 52230854189, 88 test files by name)
+
+The run took 72 older test files, those that a solid case can touch, and the 16 new ones of this and the neighbouring items, on a branch that holds all of them (F-1575, F-1628, F-1633, F-1632 and F-1640). Of the older files 332 tests passed, 54 are ignored in the source and 6 failed. All six are tests of the digests of the schemas, in the files named under "Existing tests that move" of ADR 1709. They give the values that were computed for them before the run: 0x97a7a9f41773c9c4 in four files, 0x64f24c118316fc6e in `solid_keys_in_schema_f1074.rs` and 0x579a57de96076cc6 in `solid_case_random_fatigue_f605.rs`. No other test failed.
+
+| Check | Measured | Limit | Holds |
+| --- | --- | --- | --- |
+| K | 0 failed beside the six constants of ADR 1709, which this item does not move, in 72 files | 0 failed, every existing test | for these files; the others have not run |
+| Mutation (`solid_cost_f1632.mutation.patch`) | `a_the_plan_has_the_size_of_the_factor` fails | must fail | yes |
+
+C and D, memory and time of real runs, have not run.
+
+## Amendment 2 (2026-12-28, before any run of the new check): contacts, preloads and ties
+
+Contacts and preloads (F-1576, F-1614, F-1639) are on a branch of their own, which knows no estimate, and this branch knows no contact. Where both meet, the estimate would take the factor of `[solver]`, the envelope, for a case that is solved with the supernodal factor: too much memory, and other runs would wait for it without need. So this change belongs to neither branch alone. **It comes with the merge that brings both together**; it is in the trial merge 0724d8aa2 of the branch `solid-trial-4`, in `Cost::of` of `solid_case/cost.rs`:
+
+- With `[contacts]`: one supernodal factor of the stiffness, how often is not known before, marked `approximate`, because the entries of the contact are not in the pattern.
+- With `[preloads]` and no contact: one supernodal factor, made twice (tightening and service), marked `approximate`, because the cut sections add nodes.
+- With `[ties]` alone nothing is added: the case already asks for the supernodal factor, and the ties go through the transformation, so the count is exact.
+
+The help "cg makes no factor" is not said for a contact or a preload.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| N1 kind, number and `approximate` for two blocks in contact, a bar with a preload, and two tied blocks; the kind is that of the factor which the run reports | equal | the solves of ADR 1677 and ADR 1697 | equal | exact | code verification |
+| N2 tied blocks: entries and bytes against the factor of the matrix that the solve makes | equal | D2 | equal | exact | code verification |
+| N3 contact and preload: entries of the estimate over those of the factor with the rows of the contact, and of the model with its cut section | between 0.5 and 2 | the range of D3; the estimate has no better claim | 0.8 | 1.6 | code verification |
+
+The test is `solid_cost_contact_f1632.rs`, on the trial branch, and comes with the same merge. The rule for F-1632 stays A to M; N is a condition of that merge.

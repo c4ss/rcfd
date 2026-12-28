@@ -123,3 +123,14 @@ F and N need another run.
 | N | the solver, iterations and residual of each state; one iteration of `cg` ends with an error that names the state; `tolerance` beside `direct` is refused | met | yes |
 
 A, B, G, I and M hold again; the numbers of M are those of the first run. So A to I and K to N hold on Windows. J, which needs the six constants, and the mutation have not run; until then the item is partial.
+
+## Results 3 (2026-12-28, Windows, hosted run 52230854189, 88 test files by name)
+
+The run took 72 older test files, those that a solid case can touch, and the 16 new ones of this and the neighbouring items, on a branch that holds all of them (F-1575, F-1628, F-1633, F-1632 and F-1640). Of the older files 332 tests passed, 54 are ignored in the source and 6 failed. All six are tests of the digests of the schemas, in the files named under "Existing tests that move" of ADR 1709. They give the values that were computed for them before the run: 0x97a7a9f41773c9c4 in four files, 0x64f24c118316fc6e in `solid_keys_in_schema_f1074.rs` and 0x579a57de96076cc6 in `solid_case_random_fatigue_f605.rs`. No other test failed.
+
+| Check | Measured | Limit | Holds |
+| --- | --- | --- | --- |
+| J | 0 failed beside the six constants, in 72 files | 0 failed, every existing test | for these files; the others have not run |
+| Mutation (`fatigue_states_f1628.mutation.patch`) | `c_the_worst_pair_is_not_that_of_the_largest_amplitude` fails | must fail | yes |
+
+The item stays partial until the six constants are changed with approval and the whole list has run in the pull request.
