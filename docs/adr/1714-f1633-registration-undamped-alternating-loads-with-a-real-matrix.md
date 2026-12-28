@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-28, written before any code of F-1633 and before any run of its checks.** Results go in addenda at the end.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1633-real-alternating](briefs/f1633-real-alternating.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the head of `f1628-fatigue-states` (ADR 1709).
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1633-real-alternating](briefs/f1633-real-alternating.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the head of `f1628-fatigue-states`, ADR 1709.
 
 Size (agent): done; 0; 0; 0; 150000
 
@@ -10,7 +10,7 @@ Read: the files of the brief's reading list, `harmonic_direct.rs` (the entries o
 
 ## What is there
 
-The alternating case of `[fatigue]` solves `(K - w^2 M) x = F` with a complex factor. Without damping every imaginary part is zero. On a part of 49 thousand nodes the complex factor takes 7.0 GB and about 23 minutes, a real one 3.5 GB and about 4 minutes (calculated, ADR 1713). `[solver]` beside `mean_loads` and `alternating_loads` is neither read nor refused.
+The alternating case of `[fatigue]` solves `(K - w^2 M) x = F` with a complex factor. Without damping every imaginary part is zero. On a part of 49 thousand nodes the complex factor takes 7.0 GB and about 23 minutes, a real one 3.5 GB and about 4 minutes (calculated by ADR 1713). `[solver]` beside `mean_loads` and `alternating_loads` is neither read nor refused.
 
 ## Are the numbers the same?
 

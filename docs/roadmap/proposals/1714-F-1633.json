@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1714",
+  "item": "F-1633",
+  "base": "96097d4972933648a80ffda3d9cf6740afd4c8ca",
+  "status": "done",
+  "note": "ADR 1714, 2026-12-28, done: the alternating case of [fatigue] without damping is solved with a real factor below the first natural frequency, with the bits of the complex solve and half its memory; [solver] method cg beside mean_loads and alternating_loads is refused with a message that names [fatigue.states].",
+  "follow_ups": []
+}

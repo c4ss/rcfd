@@ -6735,6 +6735,15 @@ impl SolidCase {
                         seen.push(n);
                     }
                 }
+                // F-1633 (ADR 1714 D5): both cases are solved with a factor
+                if str_at(&main["solver"], "method") == "cg" {
+                    out.push(diag(
+                        t,
+                        "solver.method",
+                        "cg does not apply to mean_loads and alternating_loads, which are solved with a factor: use \
+                         direct, or [fatigue.states], whose states read [solver]",
+                    ));
+                }
                 out.extend(self.fatigue_curve_errors());
             }
             "random_vibration" => {
@@ -7115,7 +7124,8 @@ fn solve_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
         } => {
             let result = solve_static(mean, &StaticOptions::default()).map_err(err)?;
             let field = IntegrationPointField::from_result(mean, &result).map_err(err)?;
-            let solver = DirectHarmonic::new(alternating, &DirectHarmonicOptions::new()).map_err(err)?;
+            let solver =
+                DirectHarmonic::new(alternating, &DirectHarmonicOptions::new().real_undamped(true)).map_err(err)?;
             let load = HarmonicLoad::from_model(alternating).map_err(err)?;
             let response = solver.response(&load, *frequency).map_err(err)?;
             let stress = solver.stress(alternating, &response).map_err(err)?;

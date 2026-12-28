@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test harmonic_real_f1633 c_a_resonance_is_refused_with_the_same_words
+--- a/crates/rcfd-linalg/src/skyline.rs
++++ b/crates/rcfd-linalg/src/skyline.rs
+@@ -383,7 +383,7 @@ impl SkylineLdlt {
+             let scale = a_ii.abs() + sabs;
+             let mut theta = (w + 1.0) * f64::EPSILON * scale;
+             if tau > 0.0 {
+-                theta = theta.max(tau * scale);
++                theta = theta.max(0.0 * scale);
+             }
+             let refused = match opts.pivots {
+                 PivotRule::Positive => di <= theta,

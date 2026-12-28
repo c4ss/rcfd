@@ -829,7 +829,11 @@ of the last step end. At constant strain an increment starts at a residual of ro
 
 **`[fatigue]`** is the stress-life fatigue of F-413 ([ADR 0449](adr/0449-f413-registration-stress-life-rainflow-miner.md))
 of two load cases of the model: the mean case, the static solve of the loads `mean_loads`, and the alternating case, the
-direct harmonic response at `frequency` (rad/s) to the loads `alternating_loads`. The stresses are averaged at the nodes;
+direct harmonic response at `frequency` (rad/s) to the loads `alternating_loads`. Each case makes a factor of its own, so
+`[solver] method = "cg"` is refused here (F-1633,
+[ADR 1714](adr/1714-f1633-registration-undamped-alternating-loads-with-a-real-matrix.md)); on a large mesh, and far below the
+first natural frequency, use `[fatigue.states]` with `cg`. Below the first mode an undamped alternating case takes the memory of
+a static solve with `direct`, above it or with damping twice as much. The stresses are averaged at the nodes;
 the Basquin curve (`fatigue_strength`, `fatigue_exponent`, `endurance`), the mean-stress correction and the equivalent
 stress give the life at every node. Refused: a request without a mean or an alternating case (or with an empty list), a
 load that does not exist, a load in both cases, and the strength of another correction. The report has `analysis` =
