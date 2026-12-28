@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test one_solve_held_walls_f1600 c12_c13_points_held_on_a_round_wall
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+index d80e34fc1..e5a55225a 100644
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1466,7 +1466,7 @@ impl MovingMesh {
+                 .displacement
+             };
+             let mut points: Vec<Vec3> = p0.iter().zip(&displacement).map(|(p, dd)| vec3::add(*p, *dd)).collect();
+-            if let Some(shapes) = shapes {
++            if let Some(shapes) = shapes.filter(|_| self.units.is_none()) {
+                 shapes.hold(p0, &mut points, self.geom0.active);
+             }
+             points

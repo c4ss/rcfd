@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test compressible_moving_threads_f1594 b1_the_moving_step_has_the_bits_of_one_thread
+diff --git a/crates/rcfd-fv/src/compressible.rs b/crates/rcfd-fv/src/compressible.rs
+index b653d481f..034e73012 100644
+--- a/crates/rcfd-fv/src/compressible.rs
++++ b/crates/rcfd-fv/src/compressible.rs
+@@ -1948,7 +1948,7 @@ fn face_sums<T: Copy + Send + Sync, V: Send + Sync>(
+     let values = map_indexed(mesh.n_faces(), value);
+     map_indexed(mesh.n_cells(), |c| {
+         let mut sum = zero;
+-        for f in faces_ascending(mesh, c) {
++        for &f in mesh.cell_faces(c) {
+             if let Some(v) = &values[f] {
+                 add(&mut sum, v, own[f] == c);
+             }

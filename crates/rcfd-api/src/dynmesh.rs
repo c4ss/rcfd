@@ -28,6 +28,7 @@ use rcfd_fv::fsi::{
     relaxation_from_added_mass, strong_step_motion, strong_step_with, BodyCoupling, CouplingStep, Relaxation,
     StrongCoupling, WallPressure,
 };
+use rcfd_fv::mesh_change::{Changed, MeshChange, LARGEST_WALL_DIFFERENCE, SPACE_TOLERANCE};
 use rcfd_fv::motion_mesh::{
     step_explicit, BodyMotion, DofState, FluidLoad, MotionSource, MovingMesh, Prescribed, RigidMap, SolvedSource,
     TimeFn, WorstCell,
@@ -44,7 +45,8 @@ use rcfd_mesh::motion::{moved_mesh, patch_points, EdgeCut};
 use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
 use rcfd_mesh::surface::box_surface;
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
-use rcfd_mesh::Mesh;
+use rcfd_mesh::wall_shape::{ShapeGeometry, ShapeKind, WallDistance};
+use rcfd_mesh::{Mesh, PatchKind};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -60,6 +62,13 @@ pub const TIME_STEP: &str = "dynamic_mesh.compressible.time_step";
 
 /// Path of the optional table of local remeshing (F-305, ADR 1165 D1).
 pub const REMESHING: &str = "dynamic_mesh.remeshing";
+
+/// Path of the optional table of the meshes that a run changes to (F-1509, ADR 1673).
+pub const MESHES: &str = "dynamic_mesh.meshes";
+/// Path of the part of the volume by which the round walls of two such meshes may differ.
+const WALL_DIFFERENCE: &str = "dynamic_mesh.wall_difference";
+/// Smallest part of `solver.dt` between a change of mesh and the start, the end or another change (ADR 1673, amendment 3).
+const SHORTEST_STEP: f64 = 1e-3;
 
 /// The key that repairs a tetrahedral mesh with a face above 85 degrees (F-1328, ADR 1405 D9).
 const LIMIT_FACE_ANGLE: &str = "dynamic_mesh.remeshing.limit_face_angle";
@@ -186,6 +195,9 @@ pub const REGION_COUPLING: &str = "dynamic_mesh.region_coupling";
 
 /// Path of the optional table of walls with motions of their own (F-1554, ADR 1662).
 pub const WALL_MOTIONS: &str = "dynamic_mesh.wall_motions";
+
+/// Path of the optional table of the walls that points slide along (F-1593, ADR 1678).
+pub const SLIDE: &str = "dynamic_mesh.slide";
 
 /// The keys that give a prescribed motion.
 const MOTION_KEYS: [&str; 4] = [
@@ -475,7 +487,14 @@ pub fn schema() -> Schema {
         )
         .field("exponent", Schema::float(1.0).range(0.0, 10.0).doc("Exponent of the inverse-distance or inverse-volume diffusivity"))
         .field("substeps", Schema::int(1).range(1.0, 1000.0).doc("Reserved; only 1 is implemented (the displacement from the initial mesh is solved once per step)"))
-        .field("tolerance", Schema::float(1e-12).range(0.0, 1.0).doc("Relative tolerance of the displacement solve"));
+        .field("tolerance", Schema::float(1e-12).range(0.0, 1.0).doc("Relative tolerance of the displacement solve"))
+        .field(
+            "solves",
+            Schema::enumeration("every_step", &["every_step", "once"])
+                .doc("How often the displacement is solved (F-1600, ADR 1685): every_step (default, every earlier result), or once for each direction of a prescribed motion, at most five in a run (three shifts, two for a turn about a fixed axis), which are added up at every step. The points agree to the tolerance of the solve. Refused for bodies and solved motions and for every deformation but smoothing")
+                .hash_omit_default()
+                .write_omit_default(),
+        );
     let six = Schema::object()
         .doc("Rigid body of motion = six_dof; the flow force on force_patches drives it (loose explicit coupling)")
         .field("mass", Schema::float(0.0).doc("Mass [kg] (> 0 required; 0 = unset)"))
@@ -574,6 +593,56 @@ pub fn schema() -> Schema {
             )
             .optional()
             .doc("Several walls, each with its own prescribed motion, on one stretched mesh (F-1554, ADR 1662): named entries, in place of moving_patches and the displacement and rotation keys of the section. deformation = \"smoothing\" only. The run records the monitors worst_cell_ratio and worst_cell and ends before a cell turns over. Absent = one motion"),
+        )
+        // F-1593, ADR 1678: an optional table, absent from every case that does not write it
+        .field(
+            "slide",
+            Schema::object()
+                .optional()
+                .doc("How the points of a wall that neither moves nor is fixed slide along it while deformation = \"smoothing\" stretches the mesh (F-1593, ADR 1678). With the table the run records the monitor wall_distance, the largest distance of a point from its wall. Absent = faces")
+                .field(
+                    "on",
+                    Schema::enumeration("shape", &["shape", "faces"])
+                        .doc("shape = on the true shape of the wall: plane, cylinder or cone, recognised from the first points or named in walls, else on the first triangles; faces = across the normals of the first faces, which leaves a curved wall (the way of a case without the table)"),
+                )
+                .field(
+                    "walls",
+                    Schema::named(
+                        Schema::object()
+                            .doc("The shape of the patch with this name")
+                            .field(
+                                "shape",
+                                Schema::enumeration("auto", &["auto", "plane", "cylinder", "cone", "surface"])
+                                    .doc("Shape of the whole patch; auto = recognised piece by piece; surface = the first triangles"),
+                            )
+                            .field("point", nums("A point on the plane or on the axis (empty, with axis and radius = fitted to the first points)"))
+                            .field("axis", nums("Normal of the plane, or axis"))
+                            .field("radius", Schema::float(0.0).doc("Radius at point [m]"))
+                            .field("half_angle", Schema::float(0.0).doc("cone: half angle [rad]; the cone opens along axis")),
+                    )
+                    .optional()
+                    .doc("Shapes of walls by the name of their patch, where the recognised one is not the right one"),
+                ),
+        )
+        // F-1509, ADR 1673: an optional table and a key left out of the hash and the text at its default
+        .field(
+            "meshes",
+            Schema::named(
+                Schema::object()
+                    .doc("A mesh that takes over during the run (F-1509, ADR 1673)")
+                    .field("file", Schema::string("").doc("Mesh file (required), read as mesh.file with mesh.scale and mesh.transform. It holds the mesh as it is at its time, with the walls where the motion has brought them and the patches of the first mesh in the same order"))
+                    .field("time", Schema::float(0.0).dim(Dimension::TIME).doc("Time at which this mesh takes over (after 0 and before solver.end_time); the step before ends on it")),
+            )
+            .optional()
+            .doc("Meshes that the run changes to on the way (F-1509, ADR 1673): named entries, used in the order of their times. deformation = \"smoothing\", a prescribed motion, laminar, with piso / pimple or the variable-density solver with an ideal gas. Mass, momentum and energy are carried by the common volumes of the cells. The run records mesh_volume_step and mesh_pressure_step at each change. Absent = one mesh"),
+        )
+        .field(
+            "wall_difference",
+            Schema::float(SPACE_TOLERANCE)
+                .range(0.0, LARGEST_WALL_DIFFERENCE)
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("Part of the volume by which a mesh of [dynamic_mesh.meshes] may differ from the one it takes over from, where round walls have other points (default 1e-6: the same points; largest 4e-3, a round wall of 41 faces). Elsewhere than at such walls a difference is refused"),
         )
         // F-440, ADR 0342 D1: an optional table, absent from every case that does not write it
         .field("force_reports", force_reports_schema())
@@ -895,6 +964,207 @@ fn check_wall_motions(case: &Case, out: &mut Vec<Diagnostic>) {
     }
 }
 
+/// Whether the case writes `[dynamic_mesh.slide]`.
+fn slides(case: &Case) -> bool {
+    case.tree
+        .get("dynamic_mesh")
+        .ok()
+        .is_some_and(|m| m.get("slide").is_some())
+}
+
+/// The shapes of `[dynamic_mesh.slide.walls]`: patch, kind and the geometry when the case gives it.
+fn slide_walls(case: &Case) -> Vec<(String, ShapeKind, Option<ShapeGeometry>)> {
+    let names = case.tree.names(&format!("{SLIDE}.walls")).unwrap_or_default();
+    let one = |n: String| {
+        let at = format!("{SLIDE}.walls.{n}");
+        let kind = match get_s(case, &format!("{at}.shape")).as_str() {
+            "plane" => ShapeKind::Plane,
+            "cylinder" => ShapeKind::Cylinder,
+            "cone" => ShapeKind::Cone,
+            "surface" => ShapeKind::Surface,
+            _ => ShapeKind::Auto,
+        };
+        let given = !floats(case, &format!("{at}.axis")).is_empty();
+        let geometry = given.then(|| ShapeGeometry {
+            point: vec_or(case, &format!("{at}.point"), vec3::ZERO),
+            axis: vec_or(case, &format!("{at}.axis"), [0.0, 0.0, 1.0]),
+            radius: get_f(case, &format!("{at}.radius")),
+            half_angle: get_f(case, &format!("{at}.half_angle")),
+        });
+        (n, kind, geometry)
+    };
+    names.into_iter().map(one).collect()
+}
+
+/// F-1593, ADR 1678: the static checks of `[dynamic_mesh.slide]` (the section is enabled).
+fn check_slide(case: &Case, out: &mut Vec<Diagnostic>) {
+    if !slides(case) {
+        return;
+    }
+    if get_s(case, "dynamic_mesh.deformation") != "smoothing" {
+        out.push(d(SLIDE, "only deformation = \"smoothing\" slides points along walls"));
+    }
+    if crate::sim::has_mesh_sliding(case) {
+        out.push(d(SLIDE, "not available with [mesh.sliding]"));
+    }
+    for (name, kind, _) in slide_walls(case) {
+        let at = format!("{SLIDE}.walls.{name}");
+        let [point, axis] = ["point", "axis"].map(|k| floats(case, &format!("{at}.{k}")));
+        for (k, v) in [("point", &point), ("axis", &axis)] {
+            if !matches!(v.len(), 0 | 3) {
+                out.push(d(&format!("{at}.{k}"), "needs three components"));
+            }
+        }
+        if !axis.is_empty() && axis.iter().all(|a| *a == 0.0) {
+            out.push(d(&format!("{at}.axis"), "the axis must have non-zero length"));
+        }
+        let [radius, angle] = ["radius", "half_angle"].map(|k| get_f(case, &format!("{at}.{k}")));
+        let round = matches!(kind, ShapeKind::Cylinder | ShapeKind::Cone);
+        let given = !point.is_empty() || !axis.is_empty() || radius != 0.0 || angle != 0.0;
+        let whole = !point.is_empty() && !axis.is_empty() && (radius > 0.0) == round;
+        if given && matches!(kind, ShapeKind::Auto | ShapeKind::Surface) {
+            out.push(d(
+                &format!("{at}.shape"),
+                "point, axis, radius and half_angle belong to a plane, a cylinder or a cone",
+            ));
+        } else if given && !whole {
+            out.push(d(
+                &at,
+                "give point and axis together, and with a cylinder or a cone a positive radius; or none of them, to fit the shape to the first points",
+            ));
+        }
+        if angle != 0.0 && (kind != ShapeKind::Cone || angle.abs() >= std::f64::consts::FRAC_PI_2) {
+            out.push(d(&format!("{at}.half_angle"), "the half angle of a cone, below pi / 2"));
+        }
+    }
+}
+
+/// F-1593, ADR 1678: the patches of `[dynamic_mesh.slide.walls]` are walls along which points of `mesh` slide.
+fn check_slide_walls(
+    mesh: &Mesh,
+    classes: &[PatchClass],
+    named: &[(String, ShapeKind, Option<ShapeGeometry>)],
+) -> Result<(), Vec<Diagnostic>> {
+    let mut errs = Vec::new();
+    for (n, ..) in named {
+        let at = format!("{SLIDE}.walls.{n}");
+        match mesh.patches().iter().zip(classes).find(|(p, _)| p.name == *n) {
+            None => errs.push(d(&at, format!("unknown patch '{n}'"))),
+            Some((p, c)) if *c != PatchClass::Slip || matches!(p.kind, PatchKind::Empty | PatchKind::Cyclic) => {
+                errs.push(d(
+                    &at,
+                    format!("no point slides along '{n}': it moves, is fixed or does not bound the flow"),
+                ));
+            }
+            _ => {}
+        }
+    }
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs)
+    }
+}
+
+/// The meshes of [`MESHES`] in the order of their times: name and time.
+pub(crate) fn later_meshes(case: &Case) -> Vec<(String, f64)> {
+    let names = case.tree.names(MESHES).unwrap_or_default();
+    let mut out: Vec<(String, f64)> = names
+        .into_iter()
+        .map(|n| {
+            let time = get_f(case, &format!("{MESHES}.{n}.time"));
+            (n, time)
+        })
+        .collect();
+    out.sort_by(|a, b| a.1.total_cmp(&b.1));
+    out
+}
+
+/// The files that a run of `case` reads for its later meshes, in the order of their times: key and file as written. Empty
+/// unless the section is enabled. A caller that confines `mesh.file` confines these too (ADR 1673 amendment 4).
+pub fn later_mesh_files(case: &Case) -> Vec<(String, String)> {
+    if !enabled(case) {
+        return Vec::new();
+    }
+    let of = |(n, _): (String, f64)| {
+        let key = format!("{MESHES}.{n}.file");
+        let file = get_s(case, &key);
+        (!file.trim().is_empty()).then_some((key, file))
+    };
+    later_meshes(case).into_iter().filter_map(of).collect()
+}
+
+/// F-1509, ADR 1673: the static checks of `[dynamic_mesh.meshes]` (the section is enabled).
+fn check_meshes(case: &Case, out: &mut Vec<Diagnostic>) {
+    let meshes = later_meshes(case);
+    if meshes.is_empty() {
+        if get_f(case, WALL_DIFFERENCE) != SPACE_TOLERANCE {
+            out.push(d(
+                WALL_DIFFERENCE,
+                "this is the difference that a change of mesh allows, and the case has no [dynamic_mesh.meshes]",
+            ));
+        }
+        return;
+    }
+    let real = crate::vd::real_gas(case);
+    let turbulent = !matches!(get_s(case, "turbulence.model").as_str(), "" | "laminar");
+    let body = get_s(case, "dynamic_mesh.motion") == "six_dof" || region_motion(case).is_some();
+    let refused = [
+        (
+            get_s(case, "dynamic_mesh.deformation") != "smoothing",
+            "dynamic_mesh.deformation",
+            "a run changes its mesh with deformation = \"smoothing\" only",
+        ),
+        (
+            body,
+            MESHES,
+            "a run changes its mesh with a prescribed motion only: where a body or a motion of [motions] will be at a later time is not known when the meshes are made",
+        ),
+        (
+            crate::sim::has_mesh_sliding(case),
+            MESHES,
+            "not available with [mesh.sliding]",
+        ),
+        (
+            crate::comp::enabled(case),
+            MESHES,
+            "not available with solver.algorithm = \"compressible\"; use pimple with fluid.density = \"ideal_gas\"",
+        ),
+        (turbulent, MESHES, "not available with a turbulence model"),
+        (real, MESHES, "the variable-density solver changes its mesh with an ideal gas only"),
+        (
+            crate::timectl::requested(case),
+            MESHES,
+            "not available with the adaptive time step: use solver.dt, which is shortened to end on each change",
+        ),
+    ];
+    for (_, key, why) in refused.iter().filter(|(on, ..)| *on) {
+        out.push(d(key, format!("{why} (ADR 1673)")));
+    }
+    let (dt, end) = (get_f(case, "solver.dt"), get_f(case, "solver.end_time"));
+    let room = SHORTEST_STEP * dt;
+    let mut before = (0.0, "the start of the run".to_string());
+    for (n, time) in &meshes {
+        let at = format!("{MESHES}.{n}");
+        if get_s(case, &format!("{at}.file")).trim().is_empty() {
+            out.push(d(&format!("{at}.file"), "name the mesh file"));
+        }
+        let key = format!("{at}.time");
+        if !time.is_finite() || *time <= 0.0 || end - time < room {
+            out.push(d(
+                &key,
+                format!("the change must lie after 0 and before solver.end_time = {end} s, got {time} s"),
+            ));
+        } else if time - before.0 < room {
+            out.push(d(
+                &key,
+                format!("{time} s is less than a thousandth of solver.dt after {}", before.1),
+            ));
+        }
+        before = (*time, format!("'{n}'"));
+    }
+}
+
 /// The prescribed motion of the table `at`: the section itself or an entry of [`WALL_MOTIONS`].
 fn prescribed(case: &Case, at: &str) -> Result<Prescribed, Vec<Diagnostic>> {
     let c = |k: &str, dim| compile_t(case, &format!("{at}.{k}"), dim).map_err(|e| vec![e]);
@@ -934,6 +1204,32 @@ fn check_shared_points(mesh: &Mesh, walls: &[(String, Vec<String>)]) -> Result<(
     Ok(())
 }
 
+/// Path of the key for one smoothing solve per direction of motion (F-1600, ADR 1685).
+const SOLVES: &str = "dynamic_mesh.smoothing.solves";
+
+/// Whether the case solves its smoothing once per direction of motion.
+fn solves_once(case: &Case) -> bool {
+    get_s(case, SOLVES) == "once"
+}
+
+/// F-1600, ADR 1685: why a case with one solve per direction of motion is refused, if it is.
+fn no_single_solve(case: &Case) -> Option<&'static str> {
+    if crate::sim::has_mesh_sliding(case) {
+        Some("[mesh.sliding] solves its own smoothing at every step: leave the key at \"every_step\"")
+    } else if !enabled(case) {
+        None
+    } else if get_s(case, "dynamic_mesh.deformation") != "smoothing" {
+        Some("one solve per direction of motion belongs to dynamic_mesh.deformation = \"smoothing\"")
+    } else if solved_drive(case) {
+        Some(
+            "one solve per direction of motion needs a prescribed motion (shifts and a turn about a fixed axis), not a body or a \
+             solved motion: leave the key at \"every_step\"",
+        )
+    } else {
+        None
+    }
+}
+
 /// Static checks of the `dynamic_mesh` section.
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     // F-342, ADR 0262 D5: the static checks of [mesh.adapt] (empty without the table), with the other mesh-changing tables
@@ -969,6 +1265,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             out.push(d(&format!("{REMESHING}.h0"), format!("h0 must be positive, got {h0}")));
         }
     }
+    if let Some(why) = no_single_solve(case).filter(|_| solves_once(case)) {
+        out.push(d(SOLVES, why));
+    }
     if !enabled(case) {
         return out;
     }
@@ -1001,6 +1300,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     check_expressions(case, "dynamic_mesh", &mut out);
     // F-1554, ADR 1662 (nothing without the table)
     check_wall_motions(case, &mut out);
+    // F-1593, ADR 1678 (nothing without the table)
+    check_slide(case, &mut out);
+    // F-1509, ADR 1673 (nothing without the table)
+    check_meshes(case, &mut out);
     if get_f(case, "dynamic_mesh.smoothing.exponent") < 0.0 {
         out.push(d("dynamic_mesh.smoothing.exponent", "must not be negative"));
     }
@@ -1488,6 +1791,14 @@ pub struct DynMesh {
     walls: Vec<(Vec<String>, Prescribed)>,
     /// The latest time the mesh was placed at.
     placed: f64,
+    /// The distances of sliding points and of a moving rim that the run has last warned of (F-1593, ADR 1678).
+    warned: [f64; 2],
+    /// The distance is a monitor of the run.
+    report_walls: bool,
+    /// The meshes still to come, the next one last (F-1509, ADR 1673).
+    later: Vec<LaterMesh>,
+    /// The part of the volume by which their round walls may differ.
+    wall_difference: f64,
     /// The layer stack of `deformation = "layering"` (ADR 0191; with piso / pimple the extruded stack, ADR 0257 D3).
     layers: Option<Layers>,
     /// ADR 0257 D4: the moving compressible step takes the mesh-speed step `max_dt_ale()`.
@@ -1504,6 +1815,98 @@ pub struct DynMesh {
     cap_warning: Option<serde_json::Value>,
     /// F-440, ADR 0342 D2: the force reports take the corrected wall pressure with `wall_dpdn`.
     report_wall_gradient: bool,
+}
+
+/// A mesh of [`MESHES`] that waits for its time.
+struct LaterMesh {
+    name: String,
+    time: f64,
+    geom: Arc<FvGeometry>,
+}
+
+/// What a change of mesh did, for the monitors of the run.
+pub(crate) struct MeshChanged {
+    /// The time of the change.
+    pub time: f64,
+    /// `V_old/V_new - 1`.
+    pub volume_step: f64,
+    /// Relative step of the mean absolute pressure.
+    pub pressure_step: f64,
+}
+
+/// The two solvers that change their mesh (F-1509, ADR 1673).
+pub(crate) trait ChangesMesh {
+    /// Its time.
+    fn now(&self) -> f64;
+    /// Its present mesh.
+    fn mesh(&self) -> Arc<FvGeometry>;
+    /// The change.
+    fn change(&mut self, change: &MeshChange) -> rcfd_core::Result<Changed>;
+}
+
+impl ChangesMesh for PimpleSolver {
+    fn now(&self) -> f64 {
+        self.time
+    }
+    fn mesh(&self) -> Arc<FvGeometry> {
+        self.geom.clone()
+    }
+    fn change(&mut self, change: &MeshChange) -> rcfd_core::Result<Changed> {
+        self.change_mesh(change)
+    }
+}
+
+impl ChangesMesh for VarDensitySolver {
+    fn now(&self) -> f64 {
+        self.time
+    }
+    fn mesh(&self) -> Arc<FvGeometry> {
+        self.geom.clone()
+    }
+    fn change(&mut self, change: &MeshChange) -> rcfd_core::Result<Changed> {
+        self.change_mesh(change)
+    }
+}
+
+/// The meshes of [`MESHES`], read as `mesh.file` is and checked against the first one, the next one last.
+fn read_meshes(case: &Case, first: &Mesh) -> Result<Vec<LaterMesh>, Vec<Diagnostic>> {
+    let mut out = Vec::new();
+    for (name, time) in later_meshes(case) {
+        let key = format!("{MESHES}.{name}.file");
+        let at = |e: String| vec![d(&key, e)];
+        if let Some(root) = &case.sandbox {
+            if let Some(e) = crate::case::outside_sandbox(root, &case.base_dir, &get_s(case, &key)) {
+                return Err(at(e));
+            }
+        }
+        let mut of = case.clone();
+        for (k, v) in [("mesh.source", "file".to_string()), ("mesh.file", get_s(case, &key))] {
+            of.set(k, Value::from(v)).map_err(|e| at(e.to_string()))?;
+        }
+        let mesh = crate::sim::build_mesh(&of).map_err(|e| {
+            let all: Vec<String> = e.into_iter().map(|e| e.message).collect();
+            at(all.join("; "))
+        })?;
+        let quality = check_case_mesh(case, &mesh);
+        if !quality.is_ok() {
+            return Err(at(format!("the mesh check fails: {}", quality.errors.join("; "))));
+        }
+        let of = |m: &Mesh| {
+            let p = m.patches().iter().map(|p| format!("{} ({:?})", p.name, p.kind));
+            p.collect::<Vec<_>>().join(", ")
+        };
+        if of(&mesh) != of(first) {
+            return Err(at(format!(
+                "a mesh that takes over needs the patches of the first one in the same order: {} against {}",
+                of(&mesh),
+                of(first)
+            )));
+        }
+        let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| at(e.to_string()))?);
+        out.push(LaterMesh { name, time, geom });
+    }
+    out.reverse();
+    Ok(out)
 }
 
 /// The strong coupling of a six-DOF body (ADR 0266 D2) or of a solved motion (ADR 1258).
@@ -1768,6 +2171,7 @@ impl DynMesh {
         // F-350, ADR 0266 D2: the strong coupling of the body (the static checks N1 to N7 first; none without the table)
         let mut errs = Vec::new();
         check_coupling(case, &mut errs);
+        check_meshes(case, &mut errs);
         if !errs.is_empty() {
             return Err(errs);
         }
@@ -1808,42 +2212,134 @@ impl DynMesh {
             }
             _ => None,
         };
+        let mut tech = MovingMesh::new(
+            (*geom.mesh).clone(),
+            FvGeometry::new(geom.mesh.clone()).map_err(|e| vec![d("dynamic_mesh", e.to_string())])?,
+            rigid,
+            moving,
+            follow,
+            rest,
+            classes,
+            method,
+            SolveControl {
+                tol_abs: 1e-16,
+                tol_rel: tol.max(1e-14),
+                max_iter: 5000,
+            },
+            force_patches,
+            get_f(case, "physics.rho"),
+            get_f(case, "physics.nu"),
+            wall_pressure(case),
+        );
+        // F-1600, ADR 1685: off without the key
+        tech.set_one_solve_per_motion(solves_once(case));
         let mut dm = DynMesh {
             report_wall_gradient: report_wall_gradient(case),
             strong,
             records: Vec::new(),
             stop: None,
             cap_warning: None,
-            tech: MovingMesh::new(
-                (*geom.mesh).clone(),
-                FvGeometry::new(geom.mesh.clone()).map_err(|e| vec![d("dynamic_mesh", e.to_string())])?,
-                rigid,
-                moving,
-                follow,
-                rest,
-                classes,
-                method,
-                SolveControl {
-                    tol_abs: 1e-16,
-                    tol_rel: tol.max(1e-14),
-                    max_iter: 5000,
-                },
-                force_patches,
-                get_f(case, "physics.rho"),
-                get_f(case, "physics.nu"),
-                wall_pressure(case),
-            ),
+            tech,
             drive,
             walls,
             placed: f64::NEG_INFINITY,
+            warned: [0.0; 2],
+            report_walls: false,
+            later: read_meshes(case, mesh)?,
+            wall_difference: get_f(case, WALL_DIFFERENCE),
             layers,
             remeshing,
             mesh_speed_step: compressible && get_s(case, TIME_STEP) == "mesh_speed",
         };
-        if !own.is_empty() {
+        if !own.is_empty() || !dm.later.is_empty() {
             dm.tech.watch_cells();
         }
+        if get_s(case, "dynamic_mesh.deformation") == "smoothing" {
+            // F-1593, ADR 1678: measured in every case, held with the table
+            let named = slide_walls(case);
+            check_slide_walls(mesh, &dm.tech.classes, &named)?;
+            dm.tech
+                .watch_walls(named)
+                .map_err(|(n, e)| vec![d(&format!("{SLIDE}.walls.{n}"), e)])?;
+            dm.tech.hold = slides(case) && get_s(case, &format!("{SLIDE}.on")) == "shape";
+            dm.report_walls = slides(case);
+        }
+        dm.rehearse()?;
         Ok(Some(dm))
+    }
+
+    /// F-1509, ADR 1673, amendment 3: every change of mesh is tried before the run, on the mesh that the motion will leave.
+    fn rehearse(&mut self) -> Result<(), Vec<Diagnostic>> {
+        if self.later.is_empty() {
+            return Ok(());
+        }
+        let first = self.tech.geom0.clone();
+        for i in (0..self.later.len()).rev() {
+            let LaterMesh { name, time, geom } = &self.later[i];
+            let (time, new) = (*time, geom.clone());
+            let key = format!("{MESHES}.{name}.file");
+            let at = |e: String| vec![d(&key, format!("at {time} s: {e}"))];
+            self.place_walls(time);
+            let points = self.tech.watched_points(&self.map_at(time)).map_err(at)?;
+            let left = moved_mesh(&self.tech.mesh0, points).map_err(|e| at(e.to_string()))?;
+            let left = Arc::new(FvGeometry::new(Arc::new(left)).map_err(|e| at(e.to_string()))?);
+            MeshChange::with_wall_difference(left, new.clone(), self.wall_difference).map_err(|e| at(e.to_string()))?;
+            self.start_from((*new).clone(), Some(time)).map_err(at)?;
+        }
+        self.start_from(first, None).map_err(|e| vec![d(SLIDE, e)])?;
+        Ok(())
+    }
+
+    /// Goes on from the mesh `geom`, whose walls stand where the motion has them at the time `t`; `None`: at the start.
+    fn start_from(&mut self, geom: FvGeometry, t: Option<f64>) -> Result<(), String> {
+        let misfit = |(n, e): (String, String)| format!("[{SLIDE}.walls.{n}]: {e}");
+        self.tech.start_from(geom).map_err(misfit)?;
+        // F-1593, ADR 1678 amendment 2: the distances are those from the new mesh
+        self.warned = [0.0; 2];
+        if let Drive::Prescribed(p) = &mut self.drive {
+            p.start_at(t);
+        }
+        for (_, p) in &mut self.walls {
+            p.start_at(t);
+        }
+        Ok(())
+    }
+
+    /// The step to take at the time `t` instead of `dt`, so that it ends on the next change of mesh (F-1509, ADR 1673); a rest
+    /// below 1e-6 of the step goes into it.
+    pub(crate) fn step_to_change(&self, t: f64, dt: f64) -> f64 {
+        match self.later.last().map(|m| m.time - t) {
+            Some(left) if left <= dt * (1.0 + 1e-6) => left,
+            _ => dt,
+        }
+    }
+
+    /// Changes the mesh of the solver when its time has come (F-1509, ADR 1673); `None` when it has not.
+    pub(crate) fn change_mesh(&mut self, s: &mut impl ChangesMesh) -> Result<Option<MeshChanged>, String> {
+        let now = s.now();
+        // the step before ended on the time, up to the rounding of the sum
+        let due = |m: &LaterMesh| m.time - now <= 1e-12 * m.time;
+        if !self.later.last().is_some_and(due) {
+            return Ok(None);
+        }
+        let Some(LaterMesh { name, time, geom }) = self.later.pop() else {
+            return Ok(None);
+        };
+        let done = MeshChange::with_wall_difference(s.mesh(), geom.clone(), self.wall_difference)
+            .and_then(|c| s.change(&c))
+            .map_err(|e| format!("change to the mesh '{name}': {e}"))?;
+        self.start_from((*geom).clone(), Some(time))
+            .map_err(|e| format!("change to the mesh '{name}': {e}"))?;
+        Ok(Some(MeshChanged {
+            time: now,
+            volume_step: done.volume_step,
+            pressure_step: done.pressure_step,
+        }))
+    }
+
+    /// True when the run changes to other meshes on the way (F-1509, ADR 1673).
+    pub(crate) fn changes_mesh(&self) -> bool {
+        !self.later.is_empty()
     }
 
     /// F-1554, ADR 1662: the walls with motions of their own get their maps at the time `t`.
@@ -1854,6 +2350,75 @@ impl DynMesh {
     /// The worst cell of the mesh of the last step (F-1554, ADR 1662); `None` without `[dynamic_mesh.wall_motions]`.
     pub fn worst_cell(&self) -> Option<&WorstCell> {
         self.tech.worst.as_ref()
+    }
+
+    /// The wall point that is farthest off its wall in the mesh of the last step (F-1593, ADR 1678).
+    pub fn wall_distance(&self) -> Option<&WallDistance> {
+        self.tech.wall_distance.as_ref()
+    }
+
+    /// The rim point of a moving patch that is farthest off the wall beside it (ADR 1678, amendment 1).
+    pub fn rim_distance(&self) -> Option<&WallDistance> {
+        self.tech.rim_distance.as_ref()
+    }
+
+    /// The value of the monitor `wall_distance`: with `[dynamic_mesh.slide]` only.
+    pub(crate) fn wall_monitor(&self) -> Option<f64> {
+        let both = [self.wall_distance(), self.rim_distance()];
+        let far = both.into_iter().flatten().map(|w| w.distance).reduce(f64::max);
+        far.filter(|_| self.report_walls)
+    }
+
+    /// The warnings of points that have left their wall, those that slide and those of a moving rim: above the limit, and again
+    /// each time the distance has doubled.
+    pub(crate) fn take_wall_warnings(&mut self) -> Vec<Value> {
+        let mut out = Vec::new();
+        for (w, warned) in [&self.tech.wall_distance, &self.tech.rim_distance]
+            .into_iter()
+            .zip(&mut self.warned)
+        {
+            let Some(w) = w
+                .as_ref()
+                .filter(|w| w.distance > w.limit && w.distance >= 2.0 * *warned)
+            else {
+                continue;
+            };
+            *warned = w.distance;
+            let [x, y, z] = w.position;
+            let far = format!(
+                "({x:.4e}, {y:.4e}, {z:.4e}) is {:.3e} m off (the limit is {:.3e} m)",
+                w.distance, w.limit
+            );
+            let what = match &w.moved_by {
+                Some(m) => format!(
+                    "the motion of '{m}' takes its rim off the wall '{}' ({}): a point at {far}, so the wall no longer has its \
+                     shape there; [{SLIDE}] does not change that. Give '{m}' a motion that keeps its rim on the wall, or leave \
+                     a gap between them",
+                    w.patch, w.shape
+                ),
+                None => {
+                    let cure = if self.tech.hold {
+                        "its points meet another wall there without an edge".to_string()
+                    } else {
+                        format!("write [{SLIDE}] on = \"shape\" to keep the points on it")
+                    };
+                    format!(
+                        "the points of the wall '{}' ({}) have left it: one at {far}, so the volume of the mesh is wrong; {cure}",
+                        w.patch, w.shape
+                    )
+                }
+            };
+            let mut body = serde_json::json!({
+                "message": format!("dynamic_mesh: t = {:.6e}: {what}", self.placed),
+                "kind": "wall_off_shape", "time": self.placed, "patch": w.patch, "shape": w.shape, "position": w.position,
+                "distance": w.distance, "limit": w.limit,
+            });
+            if let Some(m) = &w.moved_by {
+                body["moved_by"] = m.as_str().into();
+            }
+            out.push(body);
+        }
+        out
     }
 
     /// The rigid map at `t_new` (F-1065, ADR 1232): the prescribed source's map, or the body's.
@@ -1871,11 +2436,15 @@ impl DynMesh {
     fn new_points(&mut self, t_new: f64) -> Result<Vec<Vec3>, String> {
         self.place_walls(t_new);
         let map = self.map_at(t_new);
-        let before = self.tech.worst.clone();
+        let before = (
+            self.tech.worst.clone(),
+            self.tech.wall_distance.clone(),
+            self.tech.rim_distance.clone(),
+        );
         let points = self.tech.watched_points(&map)?;
         // a look at a time within the step (ADR 1469 DR2) is not the mesh of the step
         if t_new < self.placed {
-            self.tech.worst = before;
+            (self.tech.worst, self.tech.wall_distance, self.tech.rim_distance) = before;
         }
         self.placed = self.placed.max(t_new);
         Ok(points)
@@ -2017,6 +2586,7 @@ impl DynMesh {
         if self.layers.is_some() {
             return self.step_layered(s, dt);
         }
+        self.placed = s.time + dt;
         if self.strong.is_some() {
             return self.step_strong(s, dt);
         }
@@ -2147,6 +2717,9 @@ impl DynMesh {
     /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).
     /// A body and a solved motion are available: their load has the turbulent wall shear (F-1260, ADR 1351 D3).
     pub(crate) fn refuses_turbulence(&self) -> Option<&'static str> {
+        if self.changes_mesh() {
+            return Some("other meshes on the way (the model's fields are sized to the cells)");
+        }
         (self.layers.is_some() || self.remeshing.is_some())
             .then_some("layering or remeshing (the model's fields are sized to the cells)")
     }

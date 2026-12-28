@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test curved_wall_slide_f1593 l1_a_lid_that_goes_down_a_cone_is_told_that_its_rim_leaves_it
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1317,7 +1317,6 @@ impl MovingMesh {
+         }
+         let points = self.points(map)?;
+         self.wall_distance = self.shapes.as_ref().and_then(|s| s.measure(&points));
+-        self.rim_distance = self.shapes.as_ref().and_then(|s| s.measure_rims(&points));
+         let Some(first) = &self.first else {
+             return Ok(points);
+         };

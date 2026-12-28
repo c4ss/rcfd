@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test one_solve_key_f1600 c8_once_gives_the_mesh_of_a_solve_at_every_step
+diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
+index bf5a40448..3bc8211c9 100644
+--- a/crates/rcfd-api/src/dynmesh.rs
++++ b/crates/rcfd-api/src/dynmesh.rs
+@@ -1832,7 +1832,7 @@ impl DynMesh {
+             wall_pressure(case),
+         );
+         // F-1600, ADR 1685: off without the key
+-        tech.set_one_solve_per_motion(solves_once(case));
++        tech.set_one_solve_per_motion(false);
+         let mut dm = DynMesh {
+             report_wall_gradient: report_wall_gradient(case),
+             strong,

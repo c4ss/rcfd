@@ -30,6 +30,7 @@ use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
+mod mesh_change;
 mod moving;
 
 /// Role of the pressure in the equation of state.

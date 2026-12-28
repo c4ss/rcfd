@@ -21,6 +21,13 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   (F-1473, ADR 1606; see [run-control.md](run-control.md#a-run-whose-mesh-or-frame-moves)); k-omega SST runs on the sliding
   annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and
   on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
+* Threads with the compressible solver (F-1594, ADR 1679): the flow step uses several threads from 32 768 cells on; below that it
+  runs on one, whatever `--threads` says. The result does not depend on the number of threads.
+* One smoothing solve per direction of motion (F-1600, ADR 1685): `[dynamic_mesh.smoothing] solves = "once"` solves the stretching once for
+  each direction of a prescribed motion, at most five in a run, and adds the solutions up at every step. The points agree with a solve
+  at every step to the tolerance of the solve; those of the moving walls are the same to the bit. A run shorter than its directions gets
+  slower. Refused at the key for bodies, solved motions, `[mesh.sliding]` and every `deformation` but `smoothing`. With
+  `[dynamic_mesh.slide]` the wall points are still put on their shapes at every step, and a change of mesh solves anew.
 * Gas whose density changes with pressure and temperature (`fluid.density = "ideal_gas"` or `"real_gas"` with
   `solver.algorithm = "pimple"`) runs on a moving mesh too (F-1504, ADR 1663; see "Variable density on a stretching mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
@@ -268,6 +275,72 @@ ends with a message that names step, time, cell, place and the nearest moving wa
 of a gap may thus go to a hundredth. The measure says that the cells are sound, not that the mesh is fine enough for the flow.
 
 Not covered: a solved motion or a body beside such walls, layering, remeshing, `[mesh.sliding]`, a gap that closes.
+
+## Walls that points slide along (F-1593, ADR 1678)
+
+While the mesh stretches, the points of a wall that neither moves nor is fixed slide. In a case that says nothing they move across the
+normals of the first faces. That is right for a flat wall. On a curved wall with irregular triangles, or when the points go round it, they
+leave it, and the volume of the mesh becomes wrong. Every run with `deformation = "smoothing"` measures this and warns
+(`wall_off_shape`) with wall, place, distance and limit. The cure:
+
+```toml
+[dynamic_mesh.slide]
+on = "shape"
+```
+
+The points then stay on the true shape of the wall. A patch is cut at edges sharper than 40 degrees, and each piece is recognised as a
+plane, a cylinder or a cone from its first points; any other piece keeps its first triangles. A point on the edge of two pieces stays on
+both, a corner of three stays where it is. With the table the run records the monitor `wall_distance`. It is not the default because it
+changes the results of such cases. A round wall of few flat sides needs its shape by name:
+
+```toml
+[dynamic_mesh.slide.walls.liner]
+shape = "cylinder"
+```
+
+The limit of the warning is the smaller of what would change the volume of the mesh by 0.1 percent if the whole piece were off by it, and
+of what its flat faces are off a smooth shape anyway.
+
+The rim of a moving patch goes where its motion takes it, also off the wall beside it, as with a lid that moves along the axis of a cone.
+The same warning then names that patch (`moved_by`); the table does not change it.
+
+After a change of mesh (below) shapes, distances and limit are those of the new file.
+
+Not covered: a CAD surface cannot be named.
+`[mesh.sliding]` does not use the table.
+
+## Other meshes on the way (F-1509, ADR 1673)
+
+When the walls move far, one stretched mesh gets too thin somewhere. `[dynamic_mesh.meshes.<name>]` gives the run further mesh files:
+
+```toml
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+moving_patches = ["piston"]
+displacement_expression_x = "0.1 [m/s] * t"
+wall_difference = 1e-4
+
+[dynamic_mesh.meshes.half_way]
+file = "half_way.msh"
+time = 0.2
+```
+
+A file holds the mesh as it is at its time: every wall must stand where its motion has brought it by then. From there on it is
+stretched as the first mesh was. It needs the patches of the first mesh in the same order; cells and points may differ. The step before
+ends on the time of the change. Mass, momentum and energy go over by the common volumes of the cells and are kept to rounding; the
+pressure of the incompressible solver goes over as a mean.
+
+Every change is tried before the first step, on the mesh that the motion will leave, so a file that does not fit ends the case at the
+start with its name. Round walls with other points enclose slightly another volume. `wall_difference` is the part of the whole volume
+that may differ there, up to 4e-3, which is 41 faces around. In a closed space density and pressure then step by that much. The run records
+this as `mesh_volume_step` and `mesh_pressure_step`, and `worst_cell_ratio` at every step, which shows when the next mesh is due.
+
+In a project every file must lie inside it. `run.json` holds the hash of each file under `settings.later_meshes`. When a file changes,
+a design study runs the case again and does not take over an older result.
+
+Not covered: turbulence, a real gas, the explicit compressible solver, `bdf2`, a body or solved motion, `[mesh.sliding]`, periodic patches, the
+adaptive time step, velocity expressions and user functions, a gap that closes.
 
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 

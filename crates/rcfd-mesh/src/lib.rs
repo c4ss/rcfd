@@ -26,6 +26,7 @@ pub mod mesh;
 pub mod motion;
 pub mod non_conformal;
 pub mod octree;
+pub mod overlap;
 pub mod overset;
 pub mod partition;
 pub mod polydual;
@@ -45,5 +46,6 @@ pub mod surface_volume;
 pub mod sweep;
 pub mod tetmesh;
 pub mod transform;
+pub mod wall_shape;
 
 pub use mesh::{BoundarySpec, Mesh, Patch, PatchKind, PeriodicRotation, Zone};
