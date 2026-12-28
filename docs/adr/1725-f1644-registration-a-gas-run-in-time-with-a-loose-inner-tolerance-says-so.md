@@ -114,3 +114,9 @@ what to set: a tolerance ten times smaller with a step ten times shorter, about 
 | L9 | `varden_ideal_hash`, both `end_time` tests, `transient_variable_density` and F-1623's and F-1624's tests green |
 
 fmt and clippy passed in the same run. Addendum 2 (docs only) came after it. The mutation patch has not run on a runner; it runs with the pull request.
+
+## For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1725, 2026-12-28, done on condition that the committed mutation fails as it must in the pull request: a gas run in time whose fluid.inner_tolerance ends its steps too early says so and names the tolerance that will do (1e-5: 29.8 percent off, 1e-6: 8.6 percent, the 1e-8 it names: 0.06 percent), and rule SV322 finds one that is too loose for any flow. No result changes.
