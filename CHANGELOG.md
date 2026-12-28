@@ -30,6 +30,11 @@ the Python functions, output formats or default numerical results; a patch versi
   * `[mesh.adapt]`, `[mesh.overset]` and the consistent pressure correctors now work with `"corrected"`, the last also on periodic
     patches and moving meshes. Their key `solver.consistent_correctors.component_diagonal` is `true` when it is not written; a
     written `false` beside `"corrected"` is an error.
+* **`rcfd solid` refuses `[solver] method = "cg"` beside `[fatigue]` with `mean_loads` and `alternating_loads`.** Such a file ran
+  until now, but the key had no effect: both cases were solved with a factor. The error names the key and its line.
+  * To get the old result, remove the key or write `method = "direct"`; every number stays the same.
+  * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
+    `[solver]`.
 
 ## 0.1.0 - not yet released
 
