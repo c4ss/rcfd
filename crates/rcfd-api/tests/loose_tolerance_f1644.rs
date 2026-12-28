@@ -216,6 +216,20 @@ fn l8_the_check_of_a_case_knows_a_tolerance_too_loose_for_any_flow() {
     let value = d.fix.unwrap()["value"].as_f64().unwrap();
     assert!(found(&long(value)).is_none(), "L8: the fix {value:e} does not pass");
     assert!(found(&long(1e-8)).is_none() && found(&couette(1e-5)).is_none());
-    let water = "[mesh]\ngenerator = \"cavity_2d\"\n[physics]\nnu = 0.01\n[solver]\nalgorithm = \"pimple\"\ndt = 1e-9\nend_time = 1.0\n";
+    let water = r#"
+[mesh]
+generator = "cavity_2d"
+[physics]
+nu = 0.01
+[boundaries.lid]
+velocity = "fixed"
+velocity_value = [1.0, 0.0, 0.0]
+[boundaries.walls]
+velocity = "fixed"
+[solver]
+algorithm = "pimple"
+dt = 1e-9
+end_time = 1.0
+"#;
     assert!(found(water).is_none());
 }

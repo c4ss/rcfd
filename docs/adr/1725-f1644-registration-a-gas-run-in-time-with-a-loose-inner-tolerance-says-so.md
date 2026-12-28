@@ -90,3 +90,9 @@ Committed mutation: a step of one iteration counts as finished; L1 must fail.
 Done if every row holds. Not covered: pressure is not judged; a slow drift after a large change is judged against the whole way; a single cell can be off by more than
 the largest change suggests (a point near a turning value was 11 percent off its own small speed where the mean was off by 0.7 percent, and nothing was said).
 At 1e-7 and steps of 5e-4 s the error of 0.67 percent is below the limit and not reported.
+
+## Addendum 1: the code (2026-12-28)
+
+Built as registered. No existing test, golden, patch or count of another item was edited. The two notices of a run that is not right in time, this one and `held_back`, go
+through one path (`TimeNotice`); a run has at most one. The hosted run 52236136575 stopped at clippy before any test, on two missing doc comments: the working machine had no memory
+for clippy, so it had not run there. The results follow.
