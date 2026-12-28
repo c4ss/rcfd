@@ -63,6 +63,9 @@
 //! `constraints.<name>.rotations` holds the rotations of shell nodes ([`shell_sections_schema`]). F-1041 (ADR 1293): the
 //! ply stresses and failure indices of a layup, `strengths` of a ply material and `loads.<name>.torque_free`.
 //!
+//! F-1619 (ADR 1700): `[loads.<name>] kind = "surface_force"` is a total force on a surface set, a uniform traction over its
+//! area.
+//!
 //! F-1054 (ADR 1581): `[mode_stress]` writes the stress and strain of one mode at a stated amplitude, beside the mean state
 //! ([`mode_stress_schema`]).
 
@@ -134,6 +137,7 @@ mod random_keys;
 pub use load_only::load_only_schema;
 mod rigid_region;
 mod shell_sections;
+mod surface_force;
 pub use shell_sections::shell_sections_schema;
 
 /// Format name written into the report.
@@ -406,13 +410,13 @@ pub fn schema() -> Schema {
             "kind",
             Schema::enumeration(
                 "traction",
-                &["traction", "pressure", "nodal_force", "gravity", "centrifugal"],
+                &["traction", "pressure", "nodal_force", "gravity", "centrifugal", "surface_force"],
             )
             .doc("The kind of load"),
         )
         .field(
             "set",
-            Schema::string("").doc("A surface set (traction, pressure) or a node set (nodal_force); none for gravity"),
+            Schema::string("").doc("A surface set (traction, pressure, surface_force) or a node set (nodal_force); none for gravity"),
         )
         .field(
             "traction",
@@ -428,7 +432,7 @@ pub fn schema() -> Schema {
         .field(
             "force",
             Schema::list(Schema::float(0.0).dim(Dimension::FORCE))
-                .doc("kind = nodal_force: the force on each node (3 forces)"),
+                .doc("kind = nodal_force: the force on each node (3 forces); kind = surface_force: the total force on the surface set, spread evenly over its area (3 forces)"),
         )
         .field(
             "acceleration",
@@ -663,6 +667,8 @@ pub struct SolidSetup {
     pub speed_history_source: Option<Value>,
     /// What the report says of `[load_only]` (ADR 1282); `None` without the table.
     pub load_only: Option<Value>,
+    /// What the report says of the loads `kind = "surface_force"` (ADR 1700); `None` without one.
+    pub surface_forces: Option<Value>,
     /// What the report says of `[shell_sections]` (ADR 1288); `None` without the table.
     pub shell_sections: Option<Value>,
     /// The stress of a mode asked by `[mode_stress]` (ADR 1581); `None` without the table.
@@ -977,6 +983,7 @@ impl SolidCase {
             mode_stress,
         };
         let mut errs = case.semantic_errors();
+        errs.extend(case.surface_force_errors());
         errs.extend(case.excluded_sets_errors());
         errs.extend(case.load_only_errors());
         errs.extend(case.shell_section_errors());
@@ -1210,7 +1217,7 @@ impl SolidCase {
             let own = match kind {
                 "traction" => "traction",
                 "pressure" => "pressure",
-                "nodal_force" => "force",
+                "nodal_force" | surface_force::KIND => "force",
                 "centrifugal" => "axis",
                 _ => "acceleration",
             };
@@ -1222,6 +1229,9 @@ impl SolidCase {
                 if k != own && self.given(&p(k)) {
                     out.push(diag(t, &p(k), format!("does not apply to kind = {kind}")));
                 }
+            }
+            if kind == surface_force::KIND && floats(v, "force").iter().any(|c| !c.is_finite()) {
+                out.push(diag(t, &p("force"), "not finite"));
             }
             // ADR 0852 D1: the centrifugal load and its keys.
             if kind == "centrifugal" {
@@ -1724,6 +1734,7 @@ impl SolidCase {
         let by_name = self.given("fatigue") || self.given("random_vibration.patterns");
         let unloaded = (!patterns.is_empty() || by_name).then(|| model.clone());
         let mut named_loads: Vec<(String, Load)> = Vec::new();
+        let mut surface_forces = Map::new();
         let before_loads = errs.len();
         for name in sorted_names(&d["loads"]) {
             let v = &d["loads"][&name];
@@ -1732,7 +1743,7 @@ impl SolidCase {
             let kind = str_at(v, "kind");
             let mesh = load_only::load_mesh(load_only.as_ref(), &model);
             let missing = match kind {
-                "traction" | "pressure" => mesh.surface_set(set).is_none().then(|| {
+                "traction" | "pressure" | surface_force::KIND => mesh.surface_set(set).is_none().then(|| {
                     let known = list(mesh.surface_set_names().collect());
                     format!("surface set '{set}' does not exist (surface sets: {known})")
                 }),
@@ -1750,6 +1761,16 @@ impl SolidCase {
                 "traction" => Load::traction(set, vec3_of(&floats(v, "traction"))),
                 "pressure" => Load::pressure(set, f64_at(v, "pressure")),
                 "nodal_force" => Load::nodal_force(set, vec3_of(&floats(v, "force"))),
+                surface_force::KIND => match surface_force::traction(mesh, set, vec3_of(&floats(v, "force"))) {
+                    Ok((load, entry)) => {
+                        surface_forces.insert(name.clone(), entry);
+                        load
+                    }
+                    Err(m) => {
+                        errs.push(diag(t, &format!("{path}.set"), m));
+                        continue;
+                    }
+                },
                 "centrifugal" => {
                     let origin = floats(v, "origin");
                     let origin = if origin.is_empty() { [0.0; 3] } else { vec3_of(&origin) };
@@ -1952,6 +1973,7 @@ impl SolidCase {
             speed_history,
             speed_history_source,
             load_only: load_only.map(|l| l.report),
+            surface_forces: (!surface_forces.is_empty()).then_some(Value::Object(surface_forces)),
             shell_sections,
             mode_stress,
             ply_request: self.ply_request(),
@@ -2247,6 +2269,7 @@ fn super_report_json(setup: &SolidSetup, model: &SuperelementModel, outcome: &Su
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     let parts: Vec<Value> = setup
         .superelements
         .iter()
@@ -2412,6 +2435,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     match outcome {
@@ -2849,6 +2873,9 @@ fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<Ca
         let part =
             reduce(&setup.model, &reduction.interface, &reduction.options).map_err(|e| vec![reduction_diag(t, &e)])?;
         let mut report = reduction_report_json(&setup, &reduction, &part);
+        if let Some(r) = report.as_object_mut() {
+            surface_force::add_to_report(r, &setup);
+        }
         let mut written = Vec::new();
         let mut outputs = Map::new();
         let p = out.path(&reduction.file);
@@ -3376,6 +3403,7 @@ fn intermediate_report(setup: &SolidSetup, analysis: &IntermediateAnalysis, outc
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     match outcome {
@@ -3979,6 +4007,7 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
     r.insert("format".into(), json!(REPORT_FORMAT));
     r.insert("title".into(), json!(setup.title));
     r.insert("mesh".into(), json!({"nodes": n, "elements": mesh.n_elements()}));
+    surface_force::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!("nonlinear_static"));
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -5354,6 +5383,7 @@ fn dynamic_report(setup: &SolidSetup, analysis: &DynamicAnalysis, outcome: &Dyna
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
     r.insert("unknowns".into(), json!(dofs.n_equations()));
@@ -5936,6 +5966,7 @@ fn advanced_report(setup: &SolidSetup, analysis: &AdvancedAnalysis, outcome: &Ad
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
     r.insert("unknowns".into(), json!(dofs.n_equations()));
@@ -7137,6 +7168,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
     match outcome {
