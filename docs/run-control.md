@@ -193,19 +193,22 @@ State, exit code and results stay those of the run. The check of a case has the 
 A linear pressure solve ends when its residual has fallen by `solver.pressure_rel_tol`, or is below `solver.pressure_abs_tol`. The residual is the flow that does not
 balance (m3/s, kg/s for a gas, over all cells), so the second is an absolute number that has to fit the size of the flow. If it is too large, every step leaves part of the
 imbalance it had to remove. rcfd adds that up and says so when it is more than 2 percent, counting nothing below 2e-4 of the flow through the cells.
-**The built-in 1e-14 can be too large as well**: water at 1 mm/s in a box of 0.1 mm was 1.6 percent off, in one of 1 mm 0.03 percent.
+**The built-in 1e-14 can be too large as well**: a flow at 1 mm/s was up to 1.3 percent off in boxes of 1 mm and 0.1 mm, and useless in one of 0.01 mm.
 
 * During the run: one `warning` event, `kind = "pressure_floor"`, at the step where it is found.
 * At the end: `reason` of the `finish` event ends with the sentence, and the event has `pressure_floor`: `solves` and `at_floor` (how many pressure solves there were and how many
-  this ended), `residual_left` (the part of their first residual that was left, on average), `share`, `first_step`, `tolerance`, `enough` (the value to set) and `message`. The report page, the
+  this ended), `residual_left` (the part of their first residual that was left, on average), `share`, `first_step`, `tolerance`, `set_key` and `set_value` (what to set) and `message`. The report page, the
   last line of `rcfd run`, the status of a session, `run_status` and `read_metrics` have it too.
 
 State, exit code and results stay those of the run. How far the values are off depends on the flow: 0.06 to 4 percent in the runs measured. With two phases it can be 2.5 percent before anything is said;
-leave the key out there. Overset meshes are not looked at. The way out for any size of flow is [`solver.flow_abs_tol = 1e-10`](case-schema.md#the-floor-of-the-linear-solves-as-a-part-of-the-flow-solverflow_abs_tol-f-1647-adr-1728). For a small flow (speed times length below about 1e-5 m2/s) take that one: a smaller `solver.pressure_abs_tol` ends the notice, but the momentum solves have a floor of their own, which left 1.3 percent.
+leave the key out there. Overset meshes are not looked at.
+
+The sentence names one key. In a small flow, and wherever `solver.pressure_abs_tol` is not set, it is [`solver.flow_abs_tol = 1e-10`](case-schema.md#the-floor-of-the-linear-solves-as-a-part-of-the-flow-solverflow_abs_tol-f-1647-adr-1728): the momentum solves
+have a floor of their own there, which `pressure_abs_tol` does not reach (1.3 percent). Where you set `pressure_abs_tol` and the flow is not small, it is the value that would do.
 
 **A steady run** goes on with the rest in its next iteration, but a floor that is too large keeps it from its tolerances. If it ends as `not_converged` and the floor ended the pressure solves of the last 20
 iterations with over a tenth of their first residual left on average, `reason` says so and the `finish` event has `steady_floor` (ADR 1728): `at_floor` (how many of the `window` of 20), `residual_left`,
-`tolerance`, `flow_abs_tol` (the value to set) and `message`. It is shown in the same places.
+`tolerance`, `set_key` and `set_value` (what to set) and `message`. It is shown in the same places.
 
 ### A run whose turbulence quantities ran away (ADR 1415)
 

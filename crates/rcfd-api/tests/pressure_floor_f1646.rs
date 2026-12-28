@@ -1,5 +1,5 @@
 //! F-1646, ADR 1727: a run in time whose pressure solves end at `solver.pressure_abs_tol` with too much of the imbalance left says so,
-//! with the floor that would do. Checks P1 to P8 with the limits registered there before the code; P9 is in `rcfd-mcp`,
+//! with the floor that would do. Checks P1 to P8 and P11 with the limits registered there before the code; P9 is in `rcfd-mcp`,
 //! `pressure_floor_f1646`, P10 are other tests. The planted fault is the mutation patch beside this file.
 
 use rcfd_api::case::Case;
@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use std::sync::Mutex;
 
 const TELLS: &str = "pressure solves ended at solver.pressure_abs_tol";
+const PRESSURE: &str = "solver.pressure_abs_tol";
 
 /// A lid at 1 m/s over a box of 1 m, 20 steps of 0.02 s; keys of `[solver]` go to the end.
 const BOX: &str = r#"
@@ -214,10 +215,10 @@ impl Run {
     }
 }
 
-/// P1 and P2: `text` with the floor `floor` says it everywhere and `value` is off by more than 1 percent; with the floor named
-/// nothing is said and `value` is within 0.5 percent.
-fn says_and_names(id: &str, text: &str, floor: Option<f64>, value: fn(&Run) -> f64) {
-    let exact = value(&Run::new(text, Some(1e-30)));
+/// P1 and P2: `text` with the floor `floor` says it everywhere and the speed at the point is off by more than 1 percent of
+/// `exact`; it names `key`, with which nothing is said and the speed is within 0.5 percent.
+fn says_and_names(id: &str, text: &str, floor: Option<f64>, exact: f64, key: &str) {
+    let value = Run::point;
     let r = Run::new(text, floor);
     let off = value(&r) / exact - 1.0;
     println!("{id}: off by {off:.2e} (at least 1e-2); {}", r.out.reason);
@@ -231,20 +232,32 @@ fn says_and_names(id: &str, text: &str, floor: Option<f64>, value: fn(&Run) -> f
         "{id}: {field}"
     );
     assert!(off.abs() > 1e-2, "{id}: {off:e}");
-    let enough = field["enough"].as_f64().unwrap();
-    assert!(enough < field["tolerance"].as_f64().unwrap());
-    let r = Run::new(text, Some(enough));
+    let enough = field["set_value"].as_f64().unwrap();
+    assert_eq!(field["set_key"], key, "{id}");
+    assert!(field["message"].as_str().unwrap().contains(&format!("; set {key} = ")));
+    let r = if key == PRESSURE {
+        assert!(enough < field["tolerance"].as_f64().unwrap());
+        Run::new(text, Some(enough))
+    } else {
+        Run::new(&format!("{}flow_abs_tol = {enough:e}\n", floored(text, floor)), None)
+    };
     let off = value(&r) / exact - 1.0;
-    println!("{id}, {enough:e}: off by {off:.2e} (limit 5e-3)");
+    println!("{id}, {key} = {enough:e}: off by {off:.2e} (limit 5e-3)");
     assert!(off.abs() <= 5e-3 && r.quiet(), "{id}: {off:e} {}", r.out.reason);
 }
 
 #[test]
 fn p1_p2_a_loose_floor_is_said_and_the_one_named_will_do() {
-    says_and_names("P1 piso", BOX, Some(1e-4), Run::point);
-    says_and_names("P1 buoyancy", &buoyant(), Some(1e-4), Run::point);
     let fractional = format!("{BOX}time_advance = \"fractional_step\"\n");
-    says_and_names("P1 fractional", &fractional, Some(1e-4), Run::point);
+    let cases = [
+        ("P1 piso", BOX.to_string()),
+        ("P1 buoyancy", buoyant()),
+        ("P1 fractional", fractional),
+    ];
+    for (id, text) in cases {
+        let exact = Run::new(&text, Some(1e-30)).point();
+        says_and_names(id, &text, Some(1e-4), exact, PRESSURE);
+    }
 }
 
 #[test]
@@ -279,7 +292,7 @@ fn p5_a_steady_run_shows_it_as_not_converged() {
 }
 
 #[test]
-fn p6_the_built_in_floor_in_a_small_box() {
+fn p6_p11_a_small_box_needs_the_floor_of_the_flow() {
     let changes = [
         ("lx = 1.0\nly = 1.0", "lx = 1e-4\nly = 1e-4"),
         ("nu = 0.01", "nu = 1e-9"),
@@ -287,7 +300,10 @@ fn p6_the_built_in_floor_in_a_small_box() {
         ("dt = 0.02", "dt = 2e-3"),
         ("end_time = 0.4", "end_time = 4e-2"),
     ];
-    says_and_names("P6", &with(BOX, &changes), None, Run::mean);
+    // the same flow in 1 m at 1 m/s
+    let exact = 1e-3 * Run::new(BOX, None).point();
+    says_and_names("P6", &with(BOX, &changes), None, exact, "solver.flow_abs_tol");
+    says_and_names("P11", &with(BOX, &changes), Some(1e-13), exact, "solver.flow_abs_tol");
 }
 
 #[test]

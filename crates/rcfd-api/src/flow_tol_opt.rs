@@ -44,11 +44,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
 /// equations. Flux and speed count at least as [`REST`]: from rest the relative tolerances end the solves.
 pub(crate) fn floors(geom: &FvGeometry, phi: &[f64], u: &[Vec3], part: f64) -> (f64, f64) {
     let least = |f: usize| REST * vec3::norm(geom.mesh.face_area_vectors()[f]);
-    let through = crate::pressure_floor::through_cells(geom, |f| phi[f].abs().max(least(f)));
-    let (mut mass, mut momentum) = (0.0, 0.0);
-    for (q, v) in through.iter().zip(u) {
-        mass += q * q;
-        momentum += (q * vec3::norm(*v).max(REST)).powi(2);
-    }
-    (part * mass.sqrt(), part * momentum.sqrt())
+    let flux = |f: usize| phi[f].abs().max(least(f));
+    let (mass, momentum) = crate::pressure_floor::norms(geom, flux, u, REST);
+    (part * mass, part * momentum)
 }

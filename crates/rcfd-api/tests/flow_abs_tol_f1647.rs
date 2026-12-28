@@ -134,6 +134,7 @@ fn q3_without_the_key_the_notices_name_it() {
     println!("Q3 {}", r.out.reason);
     let m = r.finish["pressure_floor"]["message"].as_str().unwrap();
     let at = m.find("solver.flow_abs_tol = 1e-10").expect("Q3: the key is not named");
+    assert!(!m.contains("set solver.pressure_abs_tol"), "Q3: {m}");
     assert!(at < 270, "Q3: named at {at}, a notice of the values shows 300");
 }
 

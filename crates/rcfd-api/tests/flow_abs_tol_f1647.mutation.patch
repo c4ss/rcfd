@@ -1,10 +1,10 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test flow_abs_tol_f1647 q1_a_small_box_in_time_is_its_large_likeness
 --- a/crates/rcfd-api/src/flow_tol_opt.rs
 +++ b/crates/rcfd-api/src/flow_tol_opt.rs
-@@ -50,5 +50,5 @@ pub(crate) fn floors(
-         mass += q * q;
-         momentum += (q * vec3::norm(*v).max(REST)).powi(2);
-     }
--    (part * mass.sqrt(), part * momentum.sqrt())
-+    (part * mass.sqrt(), 1e-14 + 0.0 * momentum)
+@@ -46,5 +46,5 @@ pub(crate) fn floors(
+     let least = |f: usize| REST * vec3::norm(geom.mesh.face_area_vectors()[f]);
+     let flux = |f: usize| phi[f].abs().max(least(f));
+     let (mass, momentum) = crate::pressure_floor::norms(geom, flux, u, REST);
+-    (part * mass, part * momentum)
++    (part * mass, 1e-14 + 0.0 * momentum)
  }

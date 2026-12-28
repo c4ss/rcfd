@@ -3,6 +3,7 @@
 
 use crate::flow_tol_opt::ENOUGH;
 use crate::held_back::TimeNotice;
+use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::pressure::PressureEnd;
 use rcfd_fv::FvGeometry;
 use serde_json::{json, Value};
@@ -59,8 +60,8 @@ impl SteadyFloor {
             key: "steady_floor",
             first_step: last,
             fields: json!({
-                "at_floor": at_floor, "window": WINDOW, "residual_left": left, "tolerance": self.tolerance, "flow_abs_tol": ENOUGH,
-                "message": message,
+                "at_floor": at_floor, "window": WINDOW, "residual_left": left, "tolerance": self.tolerance,
+                "set_key": crate::flow_tol_opt::KEY, "set_value": ENOUGH, "message": message,
             }),
             message,
         })
@@ -70,6 +71,8 @@ impl SteadyFloor {
 /// How the pressure solves of a run in time ended.
 #[derive(Debug, Clone, Default)]
 pub struct PressureFloor {
+    /// `solver.pressure_abs_tol` is the user's.
+    own: bool,
     steps: usize,
     solves: usize,
     /// Solves that ended at the absolute tolerance without meeting the relative one, and the sum of the parts of their first
@@ -80,20 +83,38 @@ pub struct PressureFloor {
     flow: f64,
     had: f64,
     left: f64,
+    /// The momentum through the cells, summed over the steps, and the floor of the momentum solves.
+    momentum: f64,
+    momentum_tolerance: f64,
     tolerance: f64,
     first_step: Option<usize>,
 }
 
 impl PressureFloor {
-    /// Add the `solves` of `step` with the absolute tolerance `tolerance`; `flow` is [`flow_norm`] after it. Whether the run is to be
-    /// reported for the first time. A step without a flow is not judged.
-    pub fn add(&mut self, step: usize, tolerance: f64, solves: &[PressureEnd], flow: Option<f64>) -> bool {
-        let (Some(last), Some(flow)) = (solves.last(), flow) else {
+    /// Of a run whose `solver.pressure_abs_tol` is the user's (`own`) or the built-in one.
+    pub fn new(own: bool) -> Self {
+        PressureFloor {
+            own,
+            ..Default::default()
+        }
+    }
+
+    /// Add the `solves` of `step`, whose pressure and momentum solves have the absolute tolerances `tolerances`; `flow` is
+    /// [`flow_norms`] after it. Whether the run is to be reported for the first time. A step without a flow is not judged.
+    pub fn add(
+        &mut self,
+        step: usize,
+        tolerances: (f64, f64),
+        solves: &[PressureEnd],
+        flow: Option<(f64, f64)>,
+    ) -> bool {
+        let (Some(last), Some((flow, momentum))) = (solves.last(), flow) else {
             return false;
         };
         self.steps += 1;
         self.solves += solves.len();
-        self.tolerance = tolerance;
+        (self.tolerance, self.momentum_tolerance) = tolerances;
+        self.momentum += momentum;
         for s in solves.iter().filter(|s| s.at_floor) {
             self.at_floor += 1;
             self.parts += s.left / s.initial;
@@ -109,9 +130,20 @@ impl PressureFloor {
         first
     }
 
-    /// The tolerance that would do: half of the least that is reported at this flow, down to a power of ten and at least one below the
+    /// The key to set and its value (D3, amendment 1). In a small flow, whose momentum solves have too large a floor as well, and
+    /// wherever the user set none it is that of ADR 1728.
+    pub fn way_out(&self) -> (&'static str, f64) {
+        let small = self.momentum_tolerance * self.steps as f64 > SHORT * self.momentum;
+        if self.own && !small {
+            ("solver.pressure_abs_tol", self.enough())
+        } else {
+            (crate::flow_tol_opt::KEY, ENOUGH)
+        }
+    }
+
+    /// The pressure tolerance that would do: half of the least that is reported at this flow, down to a power of ten and at least one below the
     /// present one (D3).
-    pub fn enough(&self) -> f64 {
+    fn enough(&self) -> f64 {
         let least = SHARE * SHORT * self.flow / self.steps.max(1) as f64;
         let t = (0.5 * least).min(self.tolerance / 10.0);
         10f64.powf((t.max(1e-300).log10() + 1e-9).floor())
@@ -119,16 +151,15 @@ impl PressureFloor {
 
     /// One sentence for the user; what counts is in the first 300 characters, as in `held_back.rs`.
     pub fn message(&self) -> String {
+        let (key, value) = self.way_out();
         format!(
             "The values in time can be off by percents: {} of {} pressure solves ended at solver.pressure_abs_tol = {:e} with {:.2} % of their first \
-             residual left on average (found at step {}); set solver.pressure_abs_tol = {:e}, or {} = {ENOUGH:e} for any size of flow (ADR 1727, 1728)",
+             residual left on average (found at step {}); set {key} = {value:e} (ADR 1727)",
             self.at_floor,
             self.solves,
             self.tolerance,
             100.0 * self.parts / self.at_floor.max(1) as f64,
-            self.first_step.unwrap_or(0),
-            self.enough(),
-            crate::flow_tol_opt::KEY
+            self.first_step.unwrap_or(0)
         )
     }
 
@@ -144,29 +175,27 @@ impl PressureFloor {
 
     /// The fields of the `finish` event and of the status.
     pub fn to_json(&self) -> Value {
+        let (key, value) = self.way_out();
         json!({
             "solves": self.solves, "at_floor": self.at_floor, "residual_left": self.parts / self.at_floor.max(1) as f64,
-            "share": self.left / self.had, "first_step": self.first_step, "tolerance": self.tolerance, "enough": self.enough(),
-            "flow_abs_tol": ENOUGH,
+            "share": self.left / self.had, "first_step": self.first_step, "tolerance": self.tolerance, "set_key": key,
+            "set_value": value,
             "message": self.message(),
         })
     }
 }
 
-/// The flow through the cells in the norm of the pressure residual: the L2 norm of half the sum of `|phi|` over the faces of each.
-/// `None` when nothing moves.
-pub fn flow_norm(geom: &FvGeometry, phi: &[f64]) -> Option<f64> {
+/// [`norms`] of the flow; `None` when nothing moves.
+pub fn flow_norms(geom: &FvGeometry, phi: &[f64], u: &[Vec3]) -> Option<(f64, f64)> {
     let areas = geom.mesh.face_area_vectors();
-    let moves = |f: usize| phi[f].abs() > REST * rcfd_core::vec3::norm(areas[f]);
-    if !(0..phi.len()).any(|f| !geom.empty[f] && moves(f)) {
-        return None;
-    }
-    let through = through_cells(geom, |f| phi[f].abs());
-    Some(through.iter().map(|t| t * t).sum::<f64>().sqrt())
+    let moves = |f: usize| phi[f].abs() > REST * vec3::norm(areas[f]);
+    let moving = (0..phi.len()).any(|f| !geom.empty[f] && moves(f));
+    moving.then(|| norms(geom, |f| phi[f].abs(), u, 0.0))
 }
 
-/// Half the sum of `flux` over the faces of each cell.
-pub(crate) fn through_cells(geom: &FvGeometry, flux: impl Fn(usize) -> f64) -> Vec<f64> {
+/// The flow through the cells, half the sum of `flux` over the faces of each, and the momentum it carries at the speeds `u`, at
+/// least `slowest`: L2 norms over the cells, like the residuals of the two equations.
+pub(crate) fn norms(geom: &FvGeometry, flux: impl Fn(usize) -> f64, u: &[Vec3], slowest: f64) -> (f64, f64) {
     let mut through = vec![0.0; geom.n_cells()];
     for f in (0..geom.mesh.n_faces()).filter(|&f| !geom.empty[f]) {
         through[geom.mesh.owner()[f]] += 0.5 * flux(f);
@@ -174,5 +203,10 @@ pub(crate) fn through_cells(geom: &FvGeometry, flux: impl Fn(usize) -> f64) -> V
             through[geom.mesh.neighbour()[f]] += 0.5 * flux(f);
         }
     }
-    through
+    let (mut mass, mut momentum) = (0.0, 0.0);
+    for (q, v) in through.iter().zip(u) {
+        mass += q * q;
+        momentum += (q * vec3::norm(*v).max(slowest)).powi(2);
+    }
+    (mass.sqrt(), momentum.sqrt())
 }

@@ -2989,7 +2989,7 @@ impl Simulation {
             range_stop: false,
             lagging: None,
             loose: Default::default(),
-            pressure_floor: Default::default(),
+            pressure_floor: crate::pressure_floor::PressureFloor::new(get_f(case, "solver.pressure_abs_tol") > 0.0),
             steady_floor: Default::default(),
             flow_tol: crate::flow_tol_opt::settings(case),
             mode: Default::default(),
@@ -5849,23 +5849,52 @@ impl Simulation {
             self.steady_floor.add(tolerance, &end);
             return;
         }
-        let (ends, solver, geom, phi) = match &self.engine {
-            Engine::Transient(s) => (&s.pressure_ends, &s.settings.pressure_solver, &s.geom, &s.phi),
+        let (ends, pressure, momentum, geom, phi, u) = match &self.engine {
+            Engine::Transient(s) => {
+                let c = &s.settings;
+                (
+                    &s.pressure_ends,
+                    &c.pressure_solver,
+                    &c.momentum_solver,
+                    &s.geom,
+                    &s.phi,
+                    &s.u,
+                )
+            }
             Engine::VarDensity(v) => {
                 let s = &v.solver;
-                (&s.pressure_ends, &s.settings.pressure_solver, &s.geom, &s.phi)
+                let c = &s.settings;
+                (
+                    &s.pressure_ends,
+                    &c.pressure_solver,
+                    &c.momentum_solver,
+                    &s.geom,
+                    &s.phi,
+                    &s.u,
+                )
             }
             Engine::Vof(v) => {
                 let s = &v.solver;
-                (&s.pressure_ends, &s.settings.pressure_solver, &s.geom, &s.phi)
+                let c = &s.settings;
+                (
+                    &s.pressure_ends,
+                    &c.pressure_solver,
+                    &c.momentum_solver,
+                    &s.geom,
+                    &s.phi,
+                    &s.u,
+                )
             }
             _ => return,
         };
         if ends.is_empty() {
             return;
         }
-        let flow = crate::pressure_floor::flow_norm(geom, phi);
-        if self.pressure_floor.add(step, solver.tol_abs, ends, flow) {
+        let flow = crate::pressure_floor::flow_norms(geom, phi, &u.values);
+        if self
+            .pressure_floor
+            .add(step, (pressure.tol_abs, momentum.tol_abs), ends, flow)
+        {
             self.landing_warnings
                 .extend(self.pressure_floor.notice().map(|n| n.warning()));
         }
