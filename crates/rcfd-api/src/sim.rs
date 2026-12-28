@@ -1593,6 +1593,8 @@ pub struct Simulation {
     range: crate::turbulence_range::RangeWatch,
     /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425).
     range_stop: bool,
+    /// The warning of `turbulence.time_fallback`, once given (F-1490, ADR 1619).
+    fallback_said: Option<serde_json::Value>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
@@ -2990,6 +2992,7 @@ impl Simulation {
             standing: Default::default(),
             range: Default::default(),
             range_stop: false,
+            fallback_said: None,
             mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
@@ -5663,6 +5666,7 @@ impl Simulation {
         self.converged = summary.converged;
         self.watch_growth(&summary);
         self.watch_range(&mut summary);
+        self.say_time_fallback(summary.index);
         self.watch_pressure_mode(&summary);
         self.last = Some(summary);
         summary
@@ -5731,6 +5735,30 @@ impl Simulation {
             }
         }
         self.range = range;
+    }
+
+    /// The warning of `turbulence.time_fallback` of this run, with its `step` (F-1490, ADR 1619).
+    pub fn time_fallback_notice(&self) -> Option<&serde_json::Value> {
+        self.fallback_said.as_ref()
+    }
+
+    /// F-1490, ADR 1619: one warning at the first step in which cells took the Euler step of `turbulence.time_fallback`.
+    fn say_time_fallback(&mut self, step: usize) {
+        let cells = self.turb.as_ref().and_then(|t| t.model.time_fallbacks());
+        let Some([k, omega]) = cells.filter(|c| self.fallback_said.is_none() && *c != [0, 0]) else {
+            return;
+        };
+        let n = self.geom.n_cells();
+        let w = json!({
+            "message": format!(
+                "turbulence.time_fallback: at step {step}, {k} of {n} cells took the implicit Euler step for k and {omega} for omega, because \
+                 their old values sum below zero under bdf2; such a cell is of first order in time in that step (ADR 1619). This is said \
+                 once; later steps can have more such cells, and a smaller solver.dt fewer"
+            ),
+            "kind": "time_fallback", "step": step, "cells": n, "k": k, "omega": omega,
+        });
+        self.landing_warnings.push(w.clone());
+        self.fallback_said = Some(w);
     }
 
     /// The first turbulence quantity that left its range in this run (F-1340, ADR 1415).
