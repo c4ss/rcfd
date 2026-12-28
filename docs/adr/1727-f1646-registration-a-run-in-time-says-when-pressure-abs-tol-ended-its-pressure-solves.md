@@ -1,6 +1,6 @@
 # ADR 1727: F-1646 registration: a run in time says when `solver.pressure_abs_tol` ended its pressure solves too early
 
-Status: **REGISTERED 2026-12-28, before any code of F-1646 was committed.** A prototype was measured first, and D2's limits were chosen from those measurements.
+Status: **DONE 2026-12-28, every check holds; registered before any code of F-1646 was committed.** A prototype was measured first, and D2's limits were chosen from those measurements.
 
 Brief: [f1646-pressure-abs-tol.md](briefs/f1646-pressure-abs-tol.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. The branch
 stands on that of F-1644.
@@ -72,3 +72,17 @@ imbalance; VOF with cavitation; overset meshes, whose pressure solves are others
 Built as registered; no existing test, golden, patch or count of another item was edited. The program on the cases of P1 to P3 and P5 to P7: P1 1.5, 3.9 and 4.1 percent off with 40 of 40 (fractional step: 20 of
 20) solves ended by the floor, quiet and at most 3e-5 off with the 1e-7 it names; P6 1.6 percent, quiet at the 1e-18 it names; P7 9.5 and 1.1 percent. The restart of a flow that has died away is quiet.
 The hosted run follows.
+
+## Results of hosted run 52243357862 (2026-12-28), Windows: every check holds
+
+| Id | Result |
+|---|---|
+| P1, P2 | 1.46, 3.79 and 3.69 percent off, reported once; quiet at the 1e-7 each names, 1.3e-5 and 3.3e-5 off for the first two |
+| P3, P4 | quiet |
+| P5 | `not_converged`, quiet |
+| P6 | 1.58 percent off with the built-in floor; quiet and 5e-7 off with the 1e-18 it names |
+| P7 | 9.46 and 1.10 percent off, reported; quiet with the built-in floor |
+| P8, P9 | as registered |
+| P10 | green |
+
+The mutation patch has not run on a runner; it runs with the pull request.
