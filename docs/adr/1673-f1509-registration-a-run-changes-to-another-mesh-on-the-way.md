@@ -356,3 +356,9 @@ Part B is built on F-1593 (walls that keep their shape, ADR 1678) and F-1600 (on
 |---|---|---|---|---|---|---|
 | U1 | gas in a box, `mass_flow_expression` rising from 0 at one end, the other end moves in at 1 m/s; steps of 1 ms, one change to a mesh with other cells at 2.5 ms, end at 6 ms: mass gained in each of the 7 steps against `m(end of the step) dt` | 1e-5 of it | closed form of the discrete balance, as F6v of ADR 1671 for one step instead of 400 | 1e-7 | 100 | code verification |
 | N11 | planted fault: the values are set for the end of a full step. U1 must fail | above 1e-2 | control of U1: 0.5 ms of 2.5 ms is 0.2 | 0.2 | 20 | code verification |
+
+**First hosted run of U1 (52257136856): missed.** Five steps hold to 2e-14. The first step on each mesh takes in 4/9 of the mass: five of the nine inlet faces let nothing in.
+
+*Cause.* `sealed_faces` of ADR 1663 takes a fixed face without a velocity for a wall at rest. The velocity of a mass flow inlet is found inside the step, so before the first one it is zero, and each face whose swept flux is not exactly zero but rounding was shut. The fault lies between F-1504 and F-1588 and needs no change of mesh: the first step of any variable-density run with a mass flow inlet on a moving mesh has it. ADR 1671 names that case as not tested.
+
+*Repair, before its code and run.* A face with a given mass flow is never taken for a wall. U1 and its limit stay.
