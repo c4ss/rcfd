@@ -428,3 +428,30 @@ At rest too: gas stirred at 11.6 m/s in a still cylinder of tetrahedra whose inn
 | G7 | B | V8 with one space, before and after part B, with the changes of this amendment on both sides | same bits | as registered | equal | none | unchanged default output |
 
 V8, the closed cylinder of F-1504 in both modes and V13 are run on Linux and on Windows.
+
+## Amendment 10 (2026-12-28, run 52268799506 on Linux and Windows, before the code of it and before its run)
+
+| Check | Linux | Windows |
+|---|---|---|
+| F-1504 C1, C3, closed cylinder, compressible | met, 3.63e-3 and 2.0482 (575 cells) | met, 3.63e-3 and 2.0482 (589 cells) |
+| the same, low Mach | met, 3.63e-3 and 2.0482 | met, 3.63e-3 and 2.0482 |
+| F-1504 C2, mass per step | met, 2.4e-15 at most | met, 2.6e-15 at most |
+| V8 | met: `p V^gamma` 0.328 percent, mass 2.4e-15 at a change, all three changes (1861 cells) | **missed**: the first change is refused (1880 cells) |
+| G7, V8 | met: same bits in all 32 steps | open, V8 ends at the first change on both sides |
+| V13a | **missed**: 52 faces refused | met |
+| V13b | not reached | met |
+| V13c, N12 | **no result**: the mesher finds no mesh for the prism of the test | the same |
+
+The cause of amendment 9 is confirmed for all three cases on both systems.
+
+**1. A third fault: crumbs.** The refused pieces lie inside the gas, millimetres from a wall. They are left over by the arithmetic: common parts below 1e-12 of a cell are not cut away, and where some of them meet, what stays is just above that size. In a survey of 40 changes between cylinders of tetrahedra about half were refused, each for a piece of 1.0e-12 to 1.9e-12 of its cell. V10 has no thin cells and does not show it.
+
+*Repair.* A piece that is left of a cell is looked at only above 1e-9 of the cell, the part below which amendment 2 does not look into a cell at all. The cutting stays as fine as it is.
+
+**2. V13c** is made of hexahedra by the test itself, in place of tetrahedra. Shape, dent and limit stay.
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| V13d | A1 | V8's cylinder with 48 faces around against 50, 52, 56, 60 and 64, each turned by 0, 0.04, 0.08 and 0.12, both ways | all 40 accepted | the survey | accepted | none | code verification |
+
+V8, G7 on V8, V13 and N12 are run again on both systems.
