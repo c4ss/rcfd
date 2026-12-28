@@ -21,12 +21,18 @@ tables (`[constraints.<name>]` and the like) are processed in ascending order of
 wrong type or unit, a missing key or set, a refusal of the model) is reported with its dotted key and line, all problems of a
 file together.
 
+The modes of a slender model may not reach the default `tolerance` with `residual_test` = `relative`, because the rounding of
+its large stiffnesses is in the residual. After the 200 iterations they are then taken as they are if nothing but rounding is
+left and the residual is at most 100 times the tolerance, also a tolerance the case gives. The report then has a sentence under
+`warnings`, which `rcfd solid` prints too, with the residual reached and the tolerance asked. Above that the run ends with a message that names `residual_test = "backward"`, which measures the residual against the size of the matrices
+([ADR 1607](adr/1607-f1481-registration-a-sound-beam-at-the-rounding-floor-of-the-eigensolver.md)).
+
 ## Tables
 
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema), `element_order` = `linear` (default) or `file`, the cells of a `.msh` as the file has them ([below](#a-mesh-file-with-second-order-cells)). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
@@ -71,6 +77,31 @@ Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fil
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
 
 `validate_case` warns (SD103, ADR 1597) of a material whose `sqrt(youngs_modulus / density)` is above 3e4 m/s, faster than sound in any solid: a density of 7.85 for steel is g/cm^3, not kg/m^3.
+
+## A mesh file with second-order cells
+
+A Gmsh file may have cells with nodes on their edges: 10-node tetrahedra, 20-node hexahedra. By default a case uses the nodes
+at the corners alone and calculates with linear cells, which are stiffer and have flat faces. The case then says so
+(F-1651, [ADR 1732](adr/1732-f1651-registration-a-solid-case-says-when-it-leaves-out-nodes-of-its-mesh-file.md)), with the
+number of nodes in the file and the number used: `rcfd solid` and `rcfd solid --check` on the error stream and in `warnings`
+of `--json`, every report in `warnings`, `solid_check` in `warnings`, `validate_case` as the warning `MG008`, a project run
+in the reason of its end.
+
+| Key in `[mesh]` | Cells calculated with |
+| --- | --- |
+| none | linear, from the corners |
+| `quadratic = true` | 10-node tetrahedra with nodes in the middle of straight edges; a warning if those of the file lie elsewhere |
+| `element_order = "file"` | the cells of the file as they are, with its own nodes, curved edges included; linear ones stay linear |
+
+`element_order = "file"` reads tetrahedra, hexahedra and prisms and takes neither `quadratic` nor `prisms` beside it. The older
+`prisms = true` reads the same cells. Files with 27-node hexahedra, or with linear and second-order cells together, are read
+by their corners by default, and the warning says which file would work; `"file"` refuses them.
+
+Cells with curved edges are checked at the points where the calculation evaluates them (amendment 1 of the same record). A cell
+folded there or at a node is refused at `mesh.file` with its number, its sets and the position. So is one that keeps less than
+10 percent of its shape compared with the same cell with straight edges (with `prisms = true` a warning); below 50 percent the
+case warns. A tetrahedron with an edge on a quarter of a circle keeps more than 56 percent, so a mesh with four cells or more
+round a circle seldom gets there.
 
 ## Example
 

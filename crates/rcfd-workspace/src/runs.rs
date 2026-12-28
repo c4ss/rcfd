@@ -486,7 +486,7 @@ impl Workspace {
                         .checkable(&nc)
                         .map(|path| self.check_revision(&path, nc.bytes.clone()))
                         .transpose()?;
-                    if self.asks() && !checked.as_ref().is_some_and(|c| c.refuses()) {
+                    if self.asks_run(site.as_deref()) && !checked.as_ref().is_some_and(|c| c.refuses()) {
                         admitted = Some(
                             self.admit(
                                 &Planned {
@@ -593,7 +593,7 @@ impl Workspace {
             return Ok(out);
         }
         let settings = run_settings(args, set);
-        if self.asks() && admitted.is_none() {
+        if self.asks_run(site.as_deref()) && admitted.is_none() {
             let bytes = rcfd_project::atomic::read(&path).map_err(crate::project_error)?;
             admitted = Some(self.admit(
                 &Planned {
@@ -842,7 +842,7 @@ impl Workspace {
             threads: u64_arg(args, "threads").map(|t| t as usize),
             mem_mb: u64_arg(args, "mem_mb"),
         };
-        let admitted = if self.asks() {
+        let admitted = if self.asks_run(site) {
             settings.priority = over.priority.unwrap_or(settings.priority);
             settings.threads = over.threads.unwrap_or(settings.threads);
             settings.mem_mb = over.mem_mb.or(settings.mem_mb);

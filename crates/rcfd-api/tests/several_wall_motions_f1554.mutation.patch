@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test several_wall_motions_f1554 p1_two_plates_squeeze_the_mesh_evenly
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1320,7 +1320,6 @@ impl MovingMesh {
+             let mut presc = vec![vec3::ZERO; p0.len()];
+             for n in &self.moving {
+                 // F-1554, ADR 1662: a wall with a motion of its own
+-                let map = self.own.iter().find(|(p, _)| p.contains(n)).map_or(map, |(_, m)| m);
+                 for q in patch_points(&self.mesh0, n).unwrap_or_default() {
+                     presc[q] = vec3::sub(map.map_point(p0[q]), p0[q]);
+                 }

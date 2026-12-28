@@ -19,7 +19,7 @@ pub(crate) struct Admission {
     release: Option<Request>,
     upper: Option<f64>,
     bytes: String,
-    reply: Value,
+    reply: Option<Value>,
 }
 
 /// `budget` of a reply: the budget with what the last 24 hours have used.
@@ -57,13 +57,18 @@ fn above(b: Budget, upper: Option<f64>, used: f64) -> Option<String> {
 impl Workspace {
     /// The person's own programs, the Studio and the command line, are not asked; any other caller is, also one without
     /// a name.
-    fn is_client(&self) -> bool {
+    pub(crate) fn is_client(&self) -> bool {
         !matches!(self.actor(), Some(Actor { client, .. }) if client == STUDIO || client == "cli")
     }
 
     /// Whether this caller's runs are held against a budget.
     pub(crate) fn asks(&self) -> bool {
         self.is_client() && person::budget(self.root()).is_some()
+    }
+
+    /// Whether a run of this caller on `site` is held against a budget or leaves the machine (ADR 1596 E5).
+    pub(crate) fn asks_run(&self, site: Option<&str>) -> bool {
+        self.asks() || site.is_some() && self.is_client()
     }
 
     /// The estimate of `p` for this project.
@@ -105,13 +110,14 @@ impl Workspace {
     pub(crate) fn admit(&self, p: &Planned<'_>, reason: Option<String>) -> Result<Admission, RpcError> {
         let root = self.root();
         let version = self.runs().solver_version();
-        let binds = p.binds(version.as_deref());
+        let sent = p.sent(root);
+        let binds = p.binds(version.as_deref(), &sent);
         let admission = |held, release: Option<Request>, upper, estimate: Value| Admission {
             _held: held,
             release,
             upper,
             bytes: hash_bytes(p.bytes),
-            reply: json!({"estimate": estimate, "budget": person::budget(root).map(|b| budget_json(root, b))}),
+            reply: person::budget(root).map(|b| json!({"estimate": estimate, "budget": budget_json(root, b)})),
         };
         // an answer that stands, or a question that does, needs no new trial
         let answered = |held: EditGuard| -> Result<Result<Admission, EditGuard>, RpcError> {
@@ -125,7 +131,8 @@ impl Workspace {
                 Standing::Waits(r) => {
                     // a question that the budget answers by now, because the person raised it or the day went on
                     let upper = r.estimate["seconds_range"][1].as_f64();
-                    let fits = r.state == "open"
+                    let fits = p.site.is_none()
+                        && r.state == "open"
                         && upper.is_some()
                         && person::budget(root).is_none_or(|b| above(b, upper, person::used_today(root)).is_none());
                     if !fits {
@@ -145,19 +152,24 @@ impl Workspace {
             Ok(a) => return Ok(a),
             Err(held) => held,
         };
-        let Some(b) = person::budget(root) else {
-            // the person took the budget away meanwhile
-            return Ok(admission(held, None, e.upper(), e.to_json()));
-        };
-        match above(b, e.upper(), person::used_today(root)) {
-            None => Ok(admission(held, None, e.upper(), e.to_json())),
-            Some(why) => {
-                let at = p.site.map(|s| format!(" on the site {s}")).unwrap_or_default();
-                let sentence = format!("run {}{at}: {}; {why}", p.rel, e.say());
-                let origin = self.origin("start_run", reason);
-                Err(ask(root, &origin, "run", sentence, &binds, e.to_json()))
+        let why = person::budget(root).and_then(|b| above(b, e.upper(), person::used_today(root)));
+        let (kind, sentence) = match (p.site, why) {
+            // it fits, or the person took the budget away meanwhile
+            (None, None) => return Ok(admission(held, None, e.upper(), e.to_json())),
+            (None, Some(why)) => ("run", format!("run {}: {}; {why}", p.rel, e.say())),
+            (Some(s), why) => {
+                let names: Vec<&str> = sent.iter().map(|(name, _)| name.as_str()).collect();
+                let files = match names.is_empty() {
+                    true => "the case leaves".to_string(),
+                    false => format!("the case and {} leave", names.join(", ")),
+                };
+                let why = why.map(|w| format!("; {w}")).unwrap_or_default();
+                let text = format!("run {} on the site {s}: {files} this machine; {}{why}", p.rel, e.say());
+                ("send", text)
             }
-        }
+        };
+        let origin = self.origin("start_run", reason);
+        Err(ask(root, &origin, kind, sentence, &binds, e.to_json()))
     }
 
     /// Submit one run with `f`: under the lock of its admission, and only if the case file at `case` still holds the bytes
@@ -192,7 +204,7 @@ impl Workspace {
         if let Some(r) = a.release {
             used_by(self.root(), r, Some(&id), &self.origin("start_run", reason));
         }
-        Ok((id, Some(a.reply)))
+        Ok((id, a.reply))
     }
 
     /// A tool that computes and has no estimate (ADR 1596 D7): in a project with a budget it needs the person, for these
@@ -218,26 +230,17 @@ impl Workspace {
                 .as_bytes(),
         );
         let origin = self.origin(tool, crate::journal::reason_arg(args).unwrap_or(None));
-        let _held = person::lock(root)?;
-        match standing(root, &binds) {
-            Standing::Released(r) => {
-                let r = consume(root, r)?;
-                used_by(root, r, None, &origin);
-                Ok(true)
-            }
-            Standing::Waits(r) => Err(waits(root, &r)),
-            Standing::New => {
-                let what = args.to_string();
-                let cut: String = what.chars().take(300).collect();
-                let more = if cut.len() < what.len() { "..." } else { "" };
-                let why = person::budget(root).and_then(|b| above(b, None, person::used_today(root)));
-                let sentence = format!(
-                    "{tool} with {cut}{more}: its time is not known; {}",
-                    why.unwrap_or_else(|| "the project has a budget".into())
-                );
-                Err(ask(root, &origin, "compute", sentence, &binds, Value::Null))
-            }
-        }
+        let what = args.to_string();
+        let cut: String = what.chars().take(300).collect();
+        let more = if cut.len() < what.len() { "..." } else { "" };
+        let why = person::budget(root).and_then(|b| above(b, None, person::used_today(root)));
+        let sentence = format!(
+            "{tool} with {cut}{more}: its time is not known; {}",
+            why.unwrap_or_else(|| "the project has a budget".into())
+        );
+        let r = person::pass(root, &origin, "compute", &binds, sentence, Value::Null)?;
+        used_by(root, r, None, &origin);
+        Ok(true)
     }
 
     /// Count `seconds` that the released `tool` computed in the server.

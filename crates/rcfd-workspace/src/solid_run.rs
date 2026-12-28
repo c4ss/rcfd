@@ -185,7 +185,13 @@ pub fn main_args(args: &[String]) -> i32 {
         let line = match (a.refused.first(), load(&a).and_then(|c| c.build().map(|s| (c, s)))) {
             (Some(r), _) => json!({"ok": false, "diagnostics": [{"path": "", "line": null,
                 "message": format!("{r}: a solid case file takes no {r}")}]}),
-            (None, Ok((_, s))) => json!({"ok": true, "cells": s.model.mesh().n_elements()}),
+            (None, Ok((_, s))) => {
+                let mut line = json!({"ok": true, "cells": s.model.mesh().n_elements()});
+                if !s.mesh_warnings.is_empty() {
+                    line["warnings"] = json!(s.mesh_warning_texts());
+                }
+                line
+            }
             (None, Err(d)) => json!({"ok": false, "diagnostics": diag_json(&d)}),
         };
         println!("{line}");
@@ -255,12 +261,26 @@ struct Done {
 /// Reads, builds, solves and writes the case of `a`; an error is the exit code and its reason.
 fn solve(a: &Args) -> Result<Done, (i32, String)> {
     let invalid = |d: Vec<Diagnostic>| (EXIT_INVALID, diag_text(&d));
-    let failed = |d: Vec<Diagnostic>| (EXIT_FAIL, diag_text(&d));
     let case = load(a).map_err(invalid)?;
     let setup = case.build().map_err(invalid)?;
+    // F-1651 (ADR 1732 D4): the report has them too
+    let left_out = setup.mesh_warning_texts();
+    for w in &left_out {
+        eprintln!("warning: {w}");
+    }
+    let mut done = solve_built(a, &case, setup)?;
+    for w in &left_out {
+        done.reason += &format!("; warning: {w}");
+    }
+    Ok(done)
+}
+
+/// [`solve`] of a case that is read and built.
+fn solve_built(a: &Args, case: &SolidCase, setup: SolidSetup) -> Result<Done, (i32, String)> {
+    let failed = |d: Vec<Diagnostic>| (EXIT_FAIL, diag_text(&d));
     let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
     if is_plain(&setup) {
-        return solve_plain(a, &case, setup, &out);
+        return solve_plain(a, case, setup, &out);
     }
     let mut before = || {
         cancel::begin_write();
@@ -273,7 +293,7 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
             }]
         })
     };
-    let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
+    let r = run_solid_case_read(case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
     Ok(Done {
         monitors: monitors(report),

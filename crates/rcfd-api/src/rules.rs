@@ -17,6 +17,7 @@
 //! (or that has none) gives the value. A message's last entry has no condition (ADR 0196 C).
 
 use crate::case::Case;
+use crate::sim::{get_b, get_f, get_s, get_v};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -550,8 +551,10 @@ fn eval(c: &Value, ctx: &Ctx) -> bool {
         return false;
     };
     let Some(v) = lookup(ctx, p) else {
-        // an optional group that is not in the case is off (ADR 1312 D4)
-        return op == "eq" && p.ends_with(".enabled") && c.get("value") == Some(&Value::Bool(false));
+        // an optional group that is not in the case is off (ADR 1312 D4); a text that an entry of a list leaves at its default
+        // may not be written in it and is empty (ADR 1671 addendum 3)
+        let off = op == "eq" && p.ends_with(".enabled") && c.get("value") == Some(&Value::Bool(false));
+        return off || op == "is_empty" && p.starts_with("@.");
     };
     match op {
         "eq" => operand(c).is_some_and(|b| equal(v, &b)),
@@ -611,9 +614,11 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(
         crate::sponge_opts::turning_matched(case)
             .into_iter()
+            .chain(crate::sponge_opts::turning_matched_walls(case))
             .map(turning_sponge_rule),
     );
     mt.extend(crate::bc_cat::strong_vents(case).into_iter().map(strong_vent_rule));
+    mt.extend(unrelaxed_simple_rule(case));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -724,6 +729,64 @@ fn strong_vent_rule((patch, k, limit): (String, f64, f64)) -> RuleDiagnostic {
         ),
         fix: None,
     }
+}
+
+/// Smallest `solver.alpha_u` at which `simple` with `alpha_p` = 1 is known to run away (ADR 1672); below it nothing was measured.
+const UNRELAXED_FROM: f64 = 0.9;
+
+/// SV319 (F-1590, ADR 1672), emitted by code from the case alone: steady `simple` with the pressure relaxation of `simplec`. No fix:
+/// the pair to try is two keys.
+fn unrelaxed_simple_rule(case: &Case) -> Option<RuleDiagnostic> {
+    const KEY: &str = "solver.alpha_p";
+    let alpha_u = get_f(case, "solver.alpha_u");
+    let known = get_s(case, "solver.algorithm") == "simple"
+        && get_f(case, KEY) >= 1.0
+        && alpha_u >= UNRELAXED_FROM
+        && !get_b(case, "solver.frozen_flow")
+        && get_s(case, "solver.pseudo_mode") == "off"
+        && !crate::vd::enabled(case);
+    (known && !start_is_the_flow(case)).then(|| RuleDiagnostic {
+        id: "SV319".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "algorithm = \"simple\" with {KEY} = 1 (the default, which suits simplec) and solver.alpha_u = {alpha_u}: every flow \
+             on record that had to develop with it ran away, most within 15 iterations (ADR 1672). Try solver.alpha_u = 0.7 with \
+             {KEY} = 0.3, or algorithm = \"simplec\""
+        ),
+        fix: None,
+    })
+}
+
+/// Whether the patches only repeat the start velocity and nothing listed here drives the flow: then there is nothing to solve.
+fn start_is_the_flow(case: &Case) -> bool {
+    let start = get_v(case, "initial.velocity", [0.0; 3]);
+    let plain = |at: &str| {
+        let axes = ["x", "y", "z"].iter();
+        axes.map(|c| get_s(case, &format!("{at}.velocity_expression_{c}")))
+            .all(|e| e.trim().is_empty())
+    };
+    let none = |table: &str| case.tree.names(table).unwrap_or_default().is_empty();
+    let undriven = none("sources")
+        && none("zone_sources")
+        && get_v(case, "physics.body_force", [0.0; 3]) == [0.0; 3]
+        && get_f(case, "solver.bulk_velocity") == 0.0
+        && !(get_b(case, "energy.enabled") && get_b(case, "energy.buoyancy"))
+        && !(get_b(case, "particles.enabled") && get_b(case, "particles.two_way"));
+    let patches = case.tree.names("boundaries").unwrap_or_default();
+    undriven
+        && plain("initial")
+        && patches.iter().map(|n| format!("boundaries.{n}")).all(|b| {
+            get_s(case, &format!("{b}.bc_kind")) == "none"
+                && plain(&b)
+                && match get_s(case, &format!("{b}.velocity")).as_str() {
+                    "fixed" => get_v(case, &format!("{b}.velocity_value"), [0.0; 3]) == start,
+                    "zero_gradient" => get_f(case, &format!("{b}.pressure_value")) == 0.0,
+                    "symmetry" => start == [0.0; 3],
+                    _ => false,
+                }
+        })
 }
 
 /// Level of the computed setup rule SV301 (ADR 0156 D7): a pre-run pressure-lag estimate at or above it warns. It lies between
@@ -939,7 +1002,42 @@ pub fn symmetry_sink_rule(s: &crate::sim::SymmetrySink) -> Option<RuleDiagnostic
     })
 }
 
-/// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV313 to SV317) need from a built simulation, taken while the simulation is at hand
+/// The computed setup rule SV308 (F-1333, ADR 1406): symmetry and slip planes oblique to the axes let fluid through.
+pub fn oblique_plane_rule(planes: &[(String, String, rcfd_fv::pressure::ObliqueOpen)]) -> Option<RuleDiagnostic> {
+    const KEY: &str = "solver.oblique_symmetry";
+    if planes.is_empty() {
+        return None;
+    }
+    let list: Vec<String> = planes
+        .iter()
+        .map(|(name, kind, o)| {
+            let tilt = if o.tilt < 0.01 {
+                format!("{:.1e}", o.tilt)
+            } else {
+                format!("{:.2}", o.tilt)
+            };
+            format!(
+                "'{name}' ({kind}: {} of {} faces, up to {tilt} degrees off an axis)",
+                o.open, o.faces
+            )
+        })
+        .collect();
+    Some(RuleDiagnostic {
+        id: "SV308".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "fluid can leave or enter through {}: the pressure equation closes a symmetry or slip plane only where it lies along an \
+             axis, and {KEY} = \"open\" keeps it so. A run can lose flow this way and still converge, or run away (ADR 1403: 1.9 % \
+             of the flow of a channel turned by 45 degrees). Set {KEY} = \"closed\", which closes these planes at any angle",
+            list.join(", ")
+        ),
+        fix: Some(json!({"path": KEY, "value": "closed"})),
+    })
+}
+
+/// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV308, SV313 to SV317) need from a built simulation, taken while the simulation is at hand
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
 #[derive(Debug, Clone)]
 pub struct SimFacts {
@@ -958,6 +1056,8 @@ pub struct SimFacts {
     pub slow_inlet: Option<crate::porous_inlet::SlowInlet>,
     /// Set-ups that cannot be meant (SV315, SV316, SV317, ADR 1597).
     pub slips: Vec<RuleDiagnostic>,
+    /// The symmetry and slip planes that the solver leaves open (SV308, ADR 1406).
+    pub open_planes: Vec<(String, String, rcfd_fv::pressure::ObliqueOpen)>,
 }
 
 impl SimFacts {
@@ -971,12 +1071,13 @@ impl SimFacts {
             wall_push: sim.wall_push(),
             slow_inlet: sim.slow_inlet(),
             slips: sim.setup_slips(),
+            open_planes: sim.oblique_open_planes(),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, then SV314 to SV317 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597): they need a built simulation or its
-/// mesh.
+/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, SV314 to SV317, then SV308 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597,
+/// ADR 1406): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     if let Some(p) = &facts.lag {
@@ -990,6 +1091,7 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
     out.extend(facts.wall_push.as_ref().and_then(|w| w.rule()));
     out.extend(facts.slow_inlet.as_ref().and_then(|w| w.rule()));
     out.extend(facts.slips.iter().cloned());
+    out.extend(oblique_plane_rule(&facts.open_planes));
     out
 }
 
@@ -1072,5 +1174,23 @@ mod tests {
         assert!(!holds(json!({"path": "a.b.enabled", "op": "eq", "value": true})));
         assert!(!holds(json!({"path": "a.b.enabled", "op": "ne", "value": true})));
         assert!(!holds(json!({"path": "a.b.other", "op": "eq", "value": false})));
+    }
+
+    /// ADR 1671 addendum 3: `is_empty` holds for a text that an entry of a list does not write, and for no other path.
+    #[test]
+    fn a_text_not_written_in_an_entry_is_empty() {
+        let settings = json!({"list": {"one": {"text": "x"}, "two": {"text": ""}, "three": {}}});
+        let ctx = Ctx {
+            settings: &settings,
+            mesh: None,
+            item: None,
+        };
+        let n = |op: &str, value: i64| {
+            let w = json!({"path": "@.text", "op": op});
+            eval(&json!({"count": "list", "where": w, "op": "eq", "value": value}), &ctx)
+        };
+        assert!(n("is_empty", 2));
+        assert!(n("non_empty", 1));
+        assert!(!eval(&json!({"path": "list.three.text", "op": "is_empty"}), &ctx));
     }
 }

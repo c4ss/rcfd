@@ -5,6 +5,7 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{cancel, Error, Result};
 use rcfd_linalg::LduAddressing;
 use rcfd_mesh::{Mesh, PatchKind};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Mesh plus the face-based quantities used by every discretisation.
@@ -245,31 +246,61 @@ fn periodic_map(
         vec3::sub(mean(q.faces()), mean(p.faces()))
     };
     let scale = (vec3::norm(shift)).max(1e-30);
+    let tol = 1e-6 * scale.max(mesh.total_volume().cbrt());
+    let target = |f: usize| match rotation {
+        Some(r) => r.apply_point(cf[f]),
+        None => vec3::add(cf[f], shift),
+    };
+    let targets: Vec<Vec3> = p.faces().map(target).collect();
     let mut used = vec![false; q.size];
     let mut out = Vec::with_capacity(p.size);
-    for f in p.faces() {
-        let target = match rotation {
-            Some(r) => r.apply_point(cf[f]),
-            None => vec3::add(cf[f], shift),
-        };
-        let (mut best, mut best_d) = (usize::MAX, f64::INFINITY);
-        for g in q.faces() {
-            let d = vec3::norm(vec3::sub(cf[g], target));
-            if d < best_d {
-                best_d = d;
-                best = g;
+    for found in nearest_within(&targets, &cf[q.faces()], tol) {
+        match found {
+            Some(i) if !used[i] => {
+                used[i] = true;
+                out.push(q.start + i);
+            }
+            _ => {
+                return Err(Error::Mesh(format!(
+                    "periodic patches {patch}/{partner} are not matched by the periodic transform"
+                )))
             }
         }
-        let tol = 1e-6 * scale.max(mesh.total_volume().cbrt());
-        if best_d > tol || used[best - q.start] {
-            return Err(Error::Mesh(format!(
-                "periodic patches {patch}/{partner} are not matched by the periodic transform"
-            )));
-        }
-        used[best - q.start] = true;
-        out.push(best);
     }
     Ok(out)
+}
+
+/// For each target the index of the nearest of `points`, of equal distances the first, or `None` if none is within `tol`
+/// (F-1549, ADR 1655).
+pub fn nearest_within(targets: &[Vec3], points: &[Vec3], tol: f64) -> Vec<Option<usize>> {
+    // cubes so wide, also against the rounding of `x / width`, that a point within `tol` is at most one cube away
+    let largest = points.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs()));
+    let width = (2.0 * tol).max(largest * 2f64.powi(-40));
+    let cube = |p: Vec3| p.map(|x| (x / width).floor() as i64);
+    let mut grid: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+    for (i, p) in points.iter().enumerate() {
+        grid.entry(cube(*p)).or_default().push(i);
+    }
+    let nearest = |t: &Vec3| {
+        let c = cube(*t);
+        let mut best: Option<(f64, usize)> = None;
+        let reach = -1..=1i64;
+        for x in reach.clone() {
+            for y in reach.clone() {
+                for z in reach.clone() {
+                    let near = [c[0].saturating_add(x), c[1].saturating_add(y), c[2].saturating_add(z)];
+                    for &i in grid.get(&near).into_iter().flatten() {
+                        let d = vec3::norm(vec3::sub(points[i], *t));
+                        if d <= tol && best.map_or(true, |(e, j)| d < e || (d == e && i < j)) {
+                            best = Some((d, i));
+                        }
+                    }
+                }
+            }
+        }
+        best.map(|b| b.1)
+    };
+    targets.iter().map(nearest).collect()
 }
 
 #[cfg(test)]

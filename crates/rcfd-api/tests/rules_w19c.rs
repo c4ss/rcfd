@@ -588,6 +588,17 @@ fn e2_zero_false_positives_known_miss() {
     );
 }
 
+/// The lid cavities with `simple` at `alpha_p` = 1 that the tests let run away on purpose (ADR 0077, ADR 0105): SV319 is right there.
+fn runs_away(finding: &str) -> bool {
+    let files = [
+        "w35b_steady_guard",
+        "w36b_limiter",
+        "w37a_velocity_correction",
+        "heat_exchanger",
+    ];
+    files.iter().any(|f| finding.starts_with(&format!("{f}.rs#")))
+}
+
 /// What does hold: no error-level diagnostic on any of the cases, and every warning is a mesh-quality
 /// warning (SV103 aspect ratio; SV101 non-orthogonality, added by Wave 33D for the axial-fan sector
 /// mesh of `rotating_foundation.rs`, whose non-orthogonality really exceeds 70 degrees) about a mesh
@@ -598,7 +609,9 @@ fn e2_no_error_level_false_positives_and_warnings_are_only_sv103() {
     assert!(evaluated >= 30, "under-powered: only {evaluated} case texts evaluated");
     assert!(bad.is_empty(), "error-level false positives:\n{}", bad.join("\n"));
     assert!(
-        warned.iter().all(|w| w.contains("SV103") || w.contains("SV101")),
+        warned
+            .iter()
+            .all(|w| w.contains("SV103") || w.contains("SV101") || (w.contains("SV319") && runs_away(w))),
         "{warned:?}"
     );
 }

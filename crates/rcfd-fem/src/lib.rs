@@ -27,6 +27,7 @@ pub mod conduction;
 pub mod constraint;
 pub mod contact;
 pub mod convert;
+pub mod curved;
 pub mod cyclic;
 pub mod damped;
 pub mod element;

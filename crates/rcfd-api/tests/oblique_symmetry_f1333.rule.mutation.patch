@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test oblique_symmetry_f1333 s1_an_open_plane_is_named_before_the_run
+diff --git a/crates/rcfd-api/src/rules.rs b/crates/rcfd-api/src/rules.rs
+index fec167364..55cca100c 100644
+--- a/crates/rcfd-api/src/rules.rs
++++ b/crates/rcfd-api/src/rules.rs
+@@ -788,7 +788,7 @@ pub fn linear_upwind_wall_rule(r: &WallRisk) -> Option<RuleDiagnostic> {
+ /// The computed setup rule SV308 (F-1333, ADR 1406): symmetry and slip planes oblique to the axes let fluid through.
+ pub fn oblique_plane_rule(planes: &[(String, String, rcfd_fv::pressure::ObliqueOpen)]) -> Option<RuleDiagnostic> {
+     const KEY: &str = "solver.oblique_symmetry";
+-    if planes.is_empty() {
++    if !planes.is_empty() {
+         return None;
+     }
+     let list: Vec<String> = planes

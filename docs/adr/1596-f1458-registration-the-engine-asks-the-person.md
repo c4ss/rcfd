@@ -105,6 +105,40 @@ No limit changes. The first hosted run (51950740824) started no run of T1 and st
 * **T1, tolerances:** 1e-14 in place of 1e-30, the smallest value that `solver.tolerance_u` and `solver.tolerance_p` take. A case that reaches it before its last step misses T3 and is named. The number of steps is at most 10 000 000, the largest that the format takes.
 * **D1:** the Studio's long run has 10 000 000 steps in place of 100 000 000, for the same reason.
 
+## Amendment 3: part 2, the other three questions, registered (2026-12-26, before any code of part 2 and any run of its checks)
+
+The maintainer has approved the added lines in `trash_adr0736.rs`, `case_revisions_f1034.rs` and `sites_adr0739.rs` that part 2 needs (2026-12-26, point 19 of the list of that day). Part 1 stays as registered. Part 2 is its own pull request on top of part 1. The request, the release and the 24 hours are those of D5 and D6; the three questions below are asked in every project, with or without a budget. The Studio and the command line are not asked (D2).
+
+**E1, deleting for good.** `empty_trash` first finds what it would remove. An unknown token is refused as before, and a call that would remove nothing answers as before. Otherwise it is a request that names the number, the size and the first paths, bound to the tokens. After the release the call removes exactly these tokens; what came into the trash later stays. The call writes one journal line, `trash_emptied`, which then holds the number of the request.
+
+**E2, a change of the person** is a journal line of the Studio or of the command line, a line without an actor that is the Studio's save, or an outside change: the file's text is not the one the journal or this client last knew. A line from before ADR 0188 (without a number) says nothing.
+
+**E3, what the client has read.** The server remembers, for its one client and as long as it runs, the text of a file that `read_project_file` gave in full (all pages of one text) or that this client wrote itself. A hash is not a text: the `current_hash` of a refused write and the hash of `hash_project_file` do not count as reading, and after either of them the whole file counts as changed by the person, unless this client knew an earlier text of it: then what differs from that text counts. `runner_config` counts as reading that file.
+
+**E4, overwriting.** `edit_case`, `set_feature` and `refine_case_mesh` change single settings and keep the rest. They are asked for when a setting that they change is one the person changed since the client knew the file. `write_note` and the tools of the server that replace a whole file (`design_create_variant`, `design_ledger_export`, `solid_run`) are asked for when the person changed anything in it; `set_runner_config` by its keys. For `design_create_variant` and `design_ledger_export`, which take no hash, a file that no client has written counts as the person's. A server that has not read the file goes by the whole journal: what the person changed and no client has set since. The request names the file and the settings with their values, and the answer also says that the client can read the file first: then the same call goes through without the person. A release is bound to the tool, the old text and the new text. `define_region` only adds a step and is not asked for; a file moved to the trash can be restored and is not an overwrite.
+
+**E5, sending off the machine.** `start_run` with a `site`, also with `from_run`, is always a request, whatever the budget, before the site is contacted. It names the site and the files that go there and is bound to their contents as well. A budget that would hold the run does not answer it.
+
+**E6, the Studio.** The feed's line of a request holds the sentence and the command that releases it, so the Studio shows it in the project's activity. A button in the Studio is not part of this item.
+
+Not covered by part 2: a file that the person changed with another program, when neither the journal nor this client knew an earlier text and the client got its hash some other way than E3 names; a file that changes between the release of a run for a site and the moment it is sent; the text that a tool's answer shows to the client itself, which leaves the machine with the client's own connection.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 | deleting | project without a budget, two items in the trash; the client calls `empty_trash` with all, with one token, with `older_than_days` 0, with a reason and with unknown arguments: each a request or a refusal, both items stay; after the release of the first and a third item in the trash, the call removes the two and the third stays; the next call is a new request; the Studio's call removes at once | 0 items gone before the release, then exactly 2 | acceptance | same | exact | code verification |
+| G2 | overwriting | the ways of the list below, each on a fresh file | in every way: 1210, the file's bytes as the person left them | acceptance | 0 overwritten | exact | code verification |
+| G3 | not asked | the client's own file; another setting than the person's; after `read_project_file` in full; after the change of another client | 0 requests | E4 | 0 | exact | code verification |
+| G4 | after the release | `edit_case` and `write_note` go through once; the next change of the person asks again | 1, then a request | D6 | same | exact | code verification |
+| G5 | sending | `start_run` with a site, again, with `from_run`, with `new_case`, with a budget that holds it; the site's folder | requests only; no folder of a project on the site, no run | acceptance | 0 | exact | code verification |
+| G6 | the Studio | the feed's text of a request | has the sentence and `rcfd project release` | E6 | same | exact | code verification |
+| R2 | unchanged | all tests of R1 and of `rcfd-mcp`; edited only by the approved lines | 0 failed beyond the approved Linux list (ADR 1380) and the code list of part 1 | rule 3 | 0 | exact | unchanged default output |
+
+**The ways of G2:** 1. the Studio changes a setting, the client sets the same one with the hash of a refused write; 2. with a page of the file read, not all; 3. from a new server; 4. with `set_feature` without a hash; 5. with `refine_case_mesh` after the person changed the counts; 6. a change with another program after the client's own write; 7. the hash from `hash_project_file` alone; 8. `write_note` over a note that the Studio's side or another program changed; 9. `design_create_variant` with `overwrite` and `design_ledger_export` onto the case; 10. `set_runner_config` after the Studio changed the same key; 11. the words and the unknown arguments of W2 and W3; 12. a harmless edit first, then the setting.
+
+**Mutations:** ME the trash is emptied without the question: G1. MF the hash of a refused write counts as reading: G2. MG a budget that holds the run answers the request for a site: G5. **MF is committed beside the test.**
+
+**Decision rule for part 2:** G1 to G6 and R2 met and ME to MG caught: with part 1 complete the item is proposed done. One way of G1, G2 or G5 that gets through: partial, the way is named.
+
 ## Addendum 1: results of part 1 (2026-12-26)
 
 Hosted runs on `ubuntu-24.04`: 51953252833 (T1 to T3, B1 to F, C1, C2, the command line's tests, MB to MD) and 51957487688 (B1 to F again, all tests of `rcfd-workspace` and `rcfd-runner`, `baseline_hashes`, MA), both at 06fa8cae2's code. The first run, 51950740824, gave no result for T1 and D1 (amendment 2).
@@ -137,6 +171,16 @@ The inventory of the Studio's capabilities has ten new rows, five commands and f
 
 > F-1458, gap: Emptying the trash, overwriting unread changes and sending to a site are part 2. Two lines of errors_catalogue_adr0730.rs need the new code 1210 and wait for the maintainer. A client with a shell can go around the question. Runs of hours were not timed.
 
+## Amendment 4: two rules of part 2 made narrower, after the first hosted run of part 2 (2026-12-26)
+
+No limit changes. Run 51973638522 at 5e0c6bded: G2 to G6 were met and the three approved tests passed; G1 failed by a fault of its own; four existing tests met a question that they should not have met. The rules were wrong there, not the tests, so the rules change and no further test is edited. **Both changes ask less than amendment 3 did.**
+
+* **E4, a table and its settings.** A list of changes names a table as well as the settings in it when the table was empty on one side. Then a client that added one entry to `sources` was asked because the person had taken another entry out. Now a table counts only when the list names nothing in it; the settings count as before, so an entry that the person has taken out and the client puts back is still asked for. Seen in `set_feature_f1115` (three tests).
+* **E3, a hash that the client had already.** When a client has given the hash of the file's present text in a call before the server told it that hash, being told it changes nothing. In `journal_f273` the client makes a dry run with the right hash, then a call with a wrong one, and then the edit. A client that has the hash from the server only is asked as before, also after a dry run with it.
+* **G1:** an unknown token of the right form is 1202; the test had used a word that is no token (-32602).
+* **G3** gets two more cases, one for each of the two rules.
+* The page `docs/mcp-tools.md` used a phrase twice that `doc_counts_f1021` counts; the new one is reworded. The hosted script did not build `rcfd-solid-run`, which `structural_run_f990` needs.
+
 ## Addendum 2: the two lines of the error catalogue's test (2026-12-26)
 
 The maintainer approved the edit of `crates/rcfd-api/tests/errors_catalogue_adr0730.rs` on 2026-12-26 (point 22 of the list of that day): lines 219 and 227 each name the new code 1210. Exactly these two lines are changed. With them the test should pass; the checks of the pull request show it. No other existing test changes for part 1.
@@ -144,6 +188,35 @@ The maintainer approved the edit of `crates/rcfd-api/tests/errors_catalogue_adr0
 This replaces, in the gap proposed in addendum 1, the sentence on the two lines that wait:
 
 > F-1458, gap: Emptying the trash, overwriting unread changes and sending to a site are part 2. A client with a shell can go around the question. Runs of hours were not timed.
+
+## Addendum 3: results of part 2 (2026-12-26)
+
+Hosted runs on `ubuntu-24.04`: 51973638522 at 5e0c6bded and, after amendment 4, 51981441825 at the corrected code. Main and addendum 2 were merged in after both runs; that state is checked by clippy only, and by its pull request later.
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| G1 | 0 items gone before the release in all ways, then exactly the 2 released; the third stays; the next call is a new request; the Studio is not asked | exact | yes, second run |
+| G2 | in all 12 ways 1210 and the file's bytes as the person left them | 0 overwritten | yes |
+| G3 | 0 requests, also for the two cases of amendment 4 | 0 | yes |
+| G4 | one write after the release, then a request again | exact | yes |
+| G5 | requests only in all ways; no project folder on the site, no run | 0 | yes |
+| G6 | the feed's line holds the sentence and `rcfd project release` | present | yes |
+| R2 | second run: all of `rcfd-mcp` and `rcfd-workspace`, 0 failed beyond the approved Linux list (`shipped_store_adr0748`, two tests; `solid_nl_transient_f1144`, one); first run: `rcfd-project`, `rcfd-runner` and the four test files of `rcfd-cli`, 0 failed | 0 failed | yes |
+| ME, MF, MG | caught by G1 (by age), G2 (way 1), G5 (first call) | caught | yes |
+
+**What was not run again.** ME and MG and the tests of `rcfd-project`, `rcfd-runner` and `rcfd-cli` ran before amendment 4, which changed `unread.rs` and one call in `write.rs` of `rcfd-workspace`. `baseline_hashes` ran for part 1 only; part 2 changes nothing in the solver or `rcfd-api`.
+
+**Two rules were made narrower after a run** (amendment 4). Four existing tests, not the new ones, showed that they asked too often. The existing tests changed for part 2 are the approved lines in three files and nothing else.
+
+**What still gets through.** A client with a shell or file tools goes around all of these requests; `docs/mcp-tools.md` says so. A file that the person changed with another program is not recognised when neither the journal nor this client knew an earlier text and the server did not name its hash to this client; `set_feature` without a hash is one such case. A server that is started again has forgotten which hashes it named. A release for a site is bound to the files as they are when the run is submitted, not when it is sent.
+
+**On part 1, T1:** `profile_inlet` at 0.574 is near the lower limit of 0.5. Its run took little more than half of the estimated time, so a somewhat larger error of the same kind would miss the limit. Such an error makes the engine ask too early, not too late.
+
+**Decision by the rule: done, when part 1 is complete.** Part 1's one open row, R1, needs `errors_catalogue_adr0730` green in the checks of pull request 1446; until then the item stays partial. Size, actual: done; 0; 0; 2 (the lines of three tests, the lines of the error catalogue); 32158.
+
+### For the lead: roadmap entries
+
+> F-1458, note: ADR 1596, 2026-12-26, done: a client's run above the project's budget, the emptying of the trash, the overwriting of a change of the person that it has not read and a run on a site are numbered requests that only `rcfd project release` in a terminal lets through, once. start_run gives cells, steps, time and disk; eight cases ran in 0.57 to 1.00 times the estimated time (limit 0.5 to 2). 17 ways to start a run, 12 to overwrite and those to delete or send did nothing. A client with a shell can go around it; a change by another program to a file that neither the journal nor the client knew is not recognised.
 
 ## Amendment 5: the tests leave nothing running (2026-12-27)
 
@@ -173,3 +246,17 @@ So the runner came from test `p7` of `probes_f1422.rs`, not from this item's tes
 ## Addendum 5: the guard for the runner of `probes_f1422.rs` (2026-12-27)
 
 The maintainer approved the edit of `crates/rcfd-mcp/tests/probes_f1422.rs` on 2026-12-27 (point 34 of the list of that day): its test `p7` stops its runner at the end, also after a failed check. This is the guard that run 52068381860 used (addendum 4). Lines are added only, and part 1 now holds them.
+
+## Amendment 6: the test of G5 leaves nothing running (2026-12-27)
+
+(Amendment 5 and addendum 4 belong to part 1.) No limit and no case changes. The guard of `person_site_f1458.rs` now cancels each run that has not ended, in the project and on the site's mirror, waits for it and then stops the runners, as amendment 5 does for part 1. It has not run in this form yet.
+
+## Amendment 7: the cases that `migrate_case` makes (2026-12-27, before any run of the check)
+
+Main has the tool `migrate_case` since part 2 was written. It replaces no file, so it asks nothing. The case it makes is kept as the client's own text (E3), as for `new_case`.
+
+| Id | Name | Quantity | Limit | Source | Threshold | Mode | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G7 | a translated case | the person changes one setting of it and a write with the old hash is refused; the client then sets another setting, and the person's | 0 requests, then 1 and the file as before | E3, E4 | exact | exact | code verification |
+
+**MH**, committed beside the test: `migrate_case` keeps no text. Caught by G7.

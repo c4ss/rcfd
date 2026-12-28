@@ -1,0 +1,116 @@
+case file	family	cells
+bench/large/l1_cavity400_simple.toml	cavity_2d	160000
+bench/large/l2_cylinder512_piso.toml	cylinder_ogrid	196608
+bench/large/l3_cube100_simple.toml	box_3d	1000000
+bench/speed/c11_sliding_annulus.toml	annulus_3d_cylindrical_interface	2112
+bench/speed/c2_cavity128_simple.toml	cavity_2d	16384
+bench/speed/c5_flat_plate.toml	box_2d	6000
+bench/speed/s1_static_hex8.toml	solid:box	10240
+bench/speed/s2_static_tet10_amg.toml	solid:box	1280
+bench/speed/s3_modal_hex8.toml	solid:box	640
+cases/axial_fan_cgrid/axial_fan_cgrid.toml	axial_fan_sector	
+cases/axial_fan_sector/axial_fan_sector.toml	axial_fan_sector	
+cases/backward_step/case.json	registry_backward_step	
+cases/cavity/adapt_re100.toml	cavity_2d	576
+cases/cavity/case.json	registry_cavity_2d	
+cases/channel/case.json	registry_channel	
+cases/channel/kepsilon_channel.toml	box_2d	56
+cases/channel/kepsilon_inlet.toml	channel_2d	288
+cases/channel/profile_inlet.toml	channel_2d	480
+cases/channel/sst_channel.toml	box_2d	240
+cases/flat_plate/case.json	registry_channel	
+cases/heated_cavity/case.json	registry_cavity_2d	
+cases/packed_bed/packed_bed.toml	channel_2d	320
+cases/rotating_channel/rotating_channel.toml	box_2d	160
+cases/sod/sod.toml	box_2d	100
+cases/wedge/wedge.toml	wedge_2d	1200
+crates/rcfd-api/tests/f1145_data/cylinder_adr0763.toml	cylinder_ogrid	6300
+crates/rcfd-api/tests/mode_wall_f1051/coriolis.toml	solid:box	40
+crates/rcfd-api/tests/mode_wall_f1051/coriolis_whirl.toml	solid:box	40
+crates/rcfd-api/tests/mode_wall_f1051/coriolis_whirl_backward.toml	solid:box	40
+crates/rcfd-api/tests/mode_wall_f1051/flow.toml	box_3d	63
+crates/rcfd-api/tests/mode_wall_f1051/flow_long.toml	box_3d	72
+crates/rcfd-api/tests/mode_wall_f1051/modal.toml	solid:box	40
+crates/rcfd-api/tests/mode_wall_f1051/prestressed.toml	solid:box	40
+crates/rcfd-api/tests/mode_wall_f1051/rotating.toml	solid:box	40
+crates/rcfd-api/tests/mode_wall_f1051/static.toml	solid:box	40
+crates/rcfd-api/tests/mode_wall_f1051/tet10.toml	solid:box	40
+crates/rcfd-api/tests/mode_wall_f1051/tet10_flat.toml	solid:box	20
+crates/rcfd-api/tests/mode_wall_f1051/tet10_flat_backward.toml	solid:box	20
+crates/rcfd-api/tests/solid_cases/bar_hex8.toml	solid:box	32
+crates/rcfd-api/tests/solid_cases/box_exact_bounds.toml	solid:box	1152
+crates/rcfd-api/tests/solid_cases/cantilever_f381_hex8.toml	solid:box	1152
+crates/rcfd-api/tests/solid_cases/cantilever_hex8.toml	solid:box	1280
+crates/rcfd-api/tests/solid_cases/cantilever_tet10.toml	solid:box	160
+crates/rcfd-api/tests/solid_cases/cantilever_tet10_amg.toml	solid:box	160
+crates/rcfd-api/tests/solid_cases/cantilever_tet10_amg_1e8.toml	solid:box	160
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd01.toml	solid:box	10
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd02.toml	solid:box	10
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd05.toml	solid:box	10
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd06.toml	solid:box	10
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd07.toml	solid:box	10
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd08.toml	solid:box	10
+crates/rcfd-api/tests/wrong_setups_f1460/held/coarse_at_wall/right.toml	box_2d	240
+crates/rcfd-api/tests/wrong_setups_f1460/held/coarse_at_wall/wrong.toml	box_2d	56
+crates/rcfd-api/tests/wrong_setups_f1460/held/fan_housing_turns/right.toml	axial_fan_sector	
+crates/rcfd-api/tests/wrong_setups_f1460/held/fan_housing_turns/wrong.toml	axial_fan_sector	
+crates/rcfd-api/tests/wrong_setups_f1460/held/fan_thrust_reversed/right.toml	channel_2d	1200
+crates/rcfd-api/tests/wrong_setups_f1460/held/fan_thrust_reversed/wrong.toml	channel_2d	1200
+crates/rcfd-api/tests/wrong_setups_f1460/held/laminar_at_high_re/right.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/held/laminar_at_high_re/wrong.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/held/reversed_inlet/right.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/held/reversed_inlet/wrong.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/held/stopped_early/right.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/held/stopped_early/wrong.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/held/unit_length/right.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/held/unit_length/wrong.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/work/fan_rpm_as_rad_per_s/right.toml	axial_fan_sector	
+crates/rcfd-api/tests/wrong_setups_f1460/work/fan_rpm_as_rad_per_s/wrong.toml	axial_fan_sector	
+crates/rcfd-api/tests/wrong_setups_f1460/work/fan_turns_backwards/right.toml	axial_fan_sector	
+crates/rcfd-api/tests/wrong_setups_f1460/work/fan_turns_backwards/wrong.toml	axial_fan_sector	
+crates/rcfd-api/tests/wrong_setups_f1460/work/force_against_walls/right.toml	channel_2d	160
+crates/rcfd-api/tests/wrong_setups_f1460/work/force_against_walls/wrong.toml	channel_2d	160
+crates/rcfd-api/tests/wrong_setups_f1460/work/inlet_into_porous/right.toml	channel_2d	320
+crates/rcfd-api/tests/wrong_setups_f1460/work/inlet_into_porous/wrong.toml	channel_2d	320
+crates/rcfd-api/tests/wrong_setups_f1460/work/intensity_in_percent/right.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/work/intensity_in_percent/wrong.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/work/long_time_step/right.toml	cavity_2d	400
+crates/rcfd-api/tests/wrong_setups_f1460/work/long_time_step/wrong.toml	cavity_2d	400
+crates/rcfd-api/tests/wrong_setups_f1460/work/oblique_symmetry/right.toml	box_2d	200
+crates/rcfd-api/tests/wrong_setups_f1460/work/oblique_symmetry/wrong.toml	box_2d	200
+crates/rcfd-api/tests/wrong_setups_f1460/work/open_room_swings/right.toml	box_2d	400
+crates/rcfd-api/tests/wrong_setups_f1460/work/open_room_swings/wrong.toml	box_2d	400
+crates/rcfd-api/tests/wrong_setups_f1460/work/simplec_outlet_backflow/right.toml	box_2d	800
+crates/rcfd-api/tests/wrong_setups_f1460/work/simplec_outlet_backflow/wrong.toml	box_2d	800
+crates/rcfd-api/tests/wrong_setups_f1460/work/wall_for_outlet/right.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/work/wall_for_outlet/wrong.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/work/wrong_density/right.toml	channel_2d	640
+crates/rcfd-api/tests/wrong_setups_f1460/work/wrong_density/wrong.toml	channel_2d	640
+crates/rcfd-mcp/tests/rotor_rules_f1033/a3.toml	annulus_3d_cylindrical_interface	88
+crates/rcfd-mcp/tests/rotor_rules_f1033/d0.toml	annulus_3d_cylindrical_interface	88
+crates/rcfd-mcp/tests/rotor_rules_f1033/d1.toml	annulus_3d_cylindrical_interface	88
+crates/rcfd-mcp/tests/rotor_rules_f1033/s0.toml	annulus_3d_sector	16
+crates/rcfd-mcp/tests/rotor_rules_f1033/s1.toml	annulus_3d_sector	16
+crates/rcfd-mcp/tests/rotor_rules_f1033/s2.toml	annulus_3d_sector	16
+crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/cavity.toml	cavity_2d	144
+docs/investigations/f1311-linux-gate/rotor-sector-backwards.toml	annulus_3d_sector_cylindrical_interface	352
+example-projects-linux/axial-fan/cases/fan01-passage-upwind.toml	axial_fan_sector	
+example-projects-linux/quick-start/cases/cavity-re100.toml	cavity_2d	1024
+example-projects-linux/quick-start/cases/cavity-re400.toml	cavity_2d	1024
+example-projects-linux/quick-start/cases/heated-cavity-ra1e3.toml	box_2d	1600
+example-projects-linux/quick-start/cases/heated-cavity-ra1e4.toml	box_2d	1600
+example-projects-linux/wind-tunnel/cases/cylinder-re100.toml	cylinder_ogrid	3072
+example-projects-linux/wind-tunnel/cases/cylinder-re200.toml	cylinder_ogrid	3072
+example-projects-linux/wind-tunnel/cases/step-re400.toml	box_2d	8000
+example-projects-linux/wind-tunnel/cases/step-re800.toml	box_2d	8000
+example-projects-linux/wind-tunnel/meshes/naca0012-ogrid.recipe.toml	cylinder_ogrid	6144
+example-projects/axial-fan/cases/fan01-passage-upwind.toml	axial_fan_sector	
+example-projects/quick-start/cases/cavity-re100.toml	cavity_2d	1024
+example-projects/quick-start/cases/cavity-re400.toml	cavity_2d	1024
+example-projects/quick-start/cases/heated-cavity-ra1e3.toml	box_2d	1600
+example-projects/quick-start/cases/heated-cavity-ra1e4.toml	box_2d	1600
+example-projects/wind-tunnel/cases/cylinder-re100.toml	cylinder_ogrid	3072
+example-projects/wind-tunnel/cases/cylinder-re200.toml	cylinder_ogrid	3072
+example-projects/wind-tunnel/cases/step-re400.toml	box_2d	8000
+example-projects/wind-tunnel/cases/step-re800.toml	box_2d	8000
+example-projects/wind-tunnel/meshes/naca0012-ogrid.recipe.toml	cylinder_ogrid	6144

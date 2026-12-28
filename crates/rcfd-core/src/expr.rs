@@ -537,6 +537,30 @@ impl Compiled {
         eval_op(&self.op, slots)
     }
 
+    /// The lookup tables the expression calls, each once.
+    pub fn tables(&self) -> Vec<Arc<Table>> {
+        fn walk(op: &Op, out: &mut Vec<Arc<Table>>) {
+            match op {
+                Op::Const(_) | Op::Slot(_) => {}
+                Op::Neg(a) => walk(a, out),
+                Op::Bin(_, a, b) | Op::Cmp(_, a, b) => {
+                    walk(a, out);
+                    walk(b, out);
+                }
+                Op::Call(_, args) => args.iter().for_each(|a| walk(a, out)),
+                Op::Table(t, _, args) => {
+                    if !out.iter().any(|x| x.name == t.name) {
+                        out.push(t.clone());
+                    }
+                    args.iter().for_each(|a| walk(a, out));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.op, &mut out);
+        out
+    }
+
     /// The constant value, when [`is_constant`](Self::is_constant).
     pub fn constant_value(&self) -> Option<f64> {
         self.constant.then(|| self.eval(&[]))

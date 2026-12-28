@@ -166,8 +166,13 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
     Ok(match load(svc, args)?.setup {
         Ok(s) => {
             let mesh = s.model.mesh();
-            json!({"ok": true, "exit_code": 0, "analysis": analysis_name(&s),
-                   "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}, "diagnostics": []})
+            let mut reply = json!({"ok": true, "exit_code": 0, "analysis": analysis_name(&s),
+                   "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}, "diagnostics": []});
+            // F-1651 (ADR 1732 D4)
+            if !s.mesh_warnings.is_empty() {
+                reply["warnings"] = json!(s.mesh_warning_texts());
+            }
+            reply
         }
         Err(d) => json!({"ok": false, "exit_code": 3, "diagnostics": d}),
     })
@@ -200,15 +205,29 @@ fn diagnostics_error(c: i64, what: &str, diags: Vec<Diagnostic>) -> RpcError {
     }
 }
 
-/// `solid_run {path, out_dir?}`.
-pub(crate) fn run(svc: &Service, args: &Value) -> Result<Value, RpcError> {
-    let Loaded { path, base_dir, setup } = load(svc, args)?;
-    let setup = setup.map_err(|d| diagnostics_error(code::VALIDATION, "the solid case is not valid", d))?;
+/// The files that the run of `args` would write (F-1458, ADR 1596 E4); none when the case is refused anyway.
+pub(crate) fn outputs(svc: &Service, args: &Value) -> Vec<PathBuf> {
+    let Ok(Loaded {
+        base_dir,
+        setup: Ok(setup),
+        ..
+    }) = load(svc, args)
+    else {
+        return Vec::new();
+    };
     let out = match args.get("out_dir").and_then(Value::as_str) {
-        Some(d) => svc.sandbox_path(d)?,
+        Some(d) => match svc.sandbox_path(d) {
+            Ok(d) => d,
+            Err(_) => return Vec::new(),
+        },
         None => base_dir,
     };
-    // ADR 0873 D4: every file the run would write, before anything is written
+    let names = output_names(&setup).into_iter();
+    names.filter(|(_, n)| !n.is_empty()).map(|(_, n)| out.join(n)).collect()
+}
+
+/// Every file a run of `setup` writes, by its case key.
+fn output_names(setup: &SolidSetup) -> Vec<(&str, &str)> {
     let mut names: Vec<(&str, &str)> = vec![("output.vtu", &setup.vtu), ("output.report", &setup.report)];
     if let Some(r) = &setup.reduction {
         names.push(("reduction.file", &r.file));
@@ -222,6 +241,19 @@ pub(crate) fn run(svc: &Service, args: &Value) -> Result<Value, RpcError> {
     if let Some(m) = &setup.mode_stress {
         names.push(("mode_stress.vtu", &m.vtu));
     }
+    names
+}
+
+/// `solid_run {path, out_dir?}`.
+pub(crate) fn run(svc: &Service, args: &Value) -> Result<Value, RpcError> {
+    let Loaded { path, base_dir, setup } = load(svc, args)?;
+    let setup = setup.map_err(|d| diagnostics_error(code::VALIDATION, "the solid case is not valid", d))?;
+    let out = match args.get("out_dir").and_then(Value::as_str) {
+        Some(d) => svc.sandbox_path(d)?,
+        None => base_dir,
+    };
+    // ADR 0873 D4: every file the run would write, before anything is written
+    let names = output_names(&setup);
     for (key, name) in names.iter().filter(|(_, n)| !n.is_empty()) {
         in_sandbox(svc, key, &out.join(name))?;
     }

@@ -46,10 +46,29 @@ fn element_moles(mech: &Mechanism, x: &[f64]) -> Vec<f64> {
 
 /// Equilibrium at given T and P for the element totals of the mole-fraction vector `x0` (one mole of mixture).
 pub fn equilibrium_tp(mech: &Mechanism, x0: &[f64], t: f64, p: f64) -> Result<Equilibrium, EquilError> {
-    equilibrium_tp_guess(mech, x0, t, p, None)
+    equilibrium_tp_guess(mech, x0, t, p, None).or_else(|e| from_hotter(mech, x0, t, p).ok_or(e))
 }
 
-fn equilibrium_tp_guess(
+/// The same state reached by cooling from 3000 K, each step starting from the one before: from the fixed start the iteration
+/// overflows for cold, slightly rich gas. The equilibrium at a temperature and pressure is unique, so the way to it does not
+/// change it (ADR 1674).
+fn from_hotter(mech: &Mechanism, x0: &[f64], t: f64, p: f64) -> Option<Equilibrium> {
+    let mut hot = 3000.0;
+    let mut state = equilibrium_tp_guess(mech, x0, hot, p, None).ok()?;
+    let mut step = 100.0;
+    while hot > t {
+        let next = (hot - step).max(t);
+        match equilibrium_tp_guess(mech, x0, next, p, Some(&state.n)) {
+            Ok(s) => (state, hot) = (s, next),
+            Err(_) if step > 1.0 => step /= 2.0,
+            Err(_) => return None,
+        }
+    }
+    (hot == t).then_some(state)
+}
+
+/// [`equilibrium_tp`] without its fallback, from the amounts `guess` or from the fixed start.
+pub(crate) fn equilibrium_tp_guess(
     mech: &Mechanism,
     x0: &[f64],
     t: f64,
@@ -234,6 +253,38 @@ pub enum Constraint {
     UV,
 }
 
+/// Equilibrium at the enthalpy of `x0` at `t0` and the pressure `p0`. With `fallback` a composition that is not found from the
+/// usual start is reached by cooling, as in [`equilibrium_tp`]; without it the search fails as it always did, which
+/// `mixfrac` relies on (ADR 1674, D5 and D6).
+pub(crate) fn equilibrium_hp(
+    mech: &Mechanism,
+    x0: &[f64],
+    t0: f64,
+    p0: f64,
+    fallback: bool,
+) -> Result<Equilibrium, EquilError> {
+    let at = |t: f64, guess: Option<&[f64]>| match equilibrium_tp_guess(mech, x0, t, p0, guess) {
+        Err(e) if fallback => equilibrium_tp(mech, x0, t, p0).map_err(|_| e),
+        r => r,
+    };
+    let h0 = enthalpy_molar(mech, x0, t0);
+    let scale = h0.abs() + 3.5 * R_GAS * t0;
+    let mut last = None;
+    let tmax = mech
+        .species
+        .iter()
+        .map(|s| s.t_high)
+        .fold(f64::INFINITY, f64::min)
+        .min(6000.0);
+    let t = illinois(250.0, tmax, 1e-9, &mut |t| {
+        let eq = at(t, last.as_ref().map(|e: &Equilibrium| e.n.as_slice()))?;
+        let r = (enthalpy_molar(mech, &eq.n, t) - h0) / scale;
+        last = Some(eq);
+        Ok(r)
+    })?;
+    at(t, None)
+}
+
 /// Equilibrium of the mixture with mole fractions `x0` initially at `t0`, `p0`, under the constraint.
 pub fn equilibrium(
     mech: &Mechanism,
@@ -244,24 +295,7 @@ pub fn equilibrium(
 ) -> Result<Equilibrium, EquilError> {
     match constraint {
         Constraint::TP => equilibrium_tp(mech, x0, t0, p0),
-        Constraint::HP => {
-            let h0 = enthalpy_molar(mech, x0, t0);
-            let scale = h0.abs() + 3.5 * R_GAS * t0;
-            let mut last = None;
-            let tmax = mech
-                .species
-                .iter()
-                .map(|s| s.t_high)
-                .fold(f64::INFINITY, f64::min)
-                .min(6000.0);
-            let t = illinois(250.0, tmax, 1e-9, &mut |t| {
-                let eq = equilibrium_tp_guess(mech, x0, t, p0, last.as_ref().map(|e: &Equilibrium| e.n.as_slice()))?;
-                let r = (enthalpy_molar(mech, &eq.n, t) - h0) / scale;
-                last = Some(eq);
-                Ok(r)
-            })?;
-            equilibrium_tp(mech, x0, t, p0)
-        }
+        Constraint::HP => equilibrium_hp(mech, x0, t0, p0, true),
         Constraint::UV => {
             let u0: f64 = mech
                 .species
@@ -303,5 +337,108 @@ pub fn equilibrium(
             })?;
             solve_at(t, &mut pcur)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::toy;
+
+    /// Every amount of the 364 states of ADR 1674 on two ways: air ratio, amount by `equilibrium_tp`, amount by cooling from
+    /// 2500 K in steps of 10 K, both as shares of the total.
+    fn two_ways() -> Vec<(f64, f64, f64)> {
+        let m = toy::burnt_gas();
+        let mut out = Vec::new();
+        for air in toy::BURNT_AIR_RATIOS {
+            let x0 = toy::burnt_gas_mix(&m, air);
+            for p in toy::BURNT_PRESSURES {
+                let mut cooled = equilibrium_tp_guess(&m, &x0, 2500.0, p, None).unwrap();
+                for t in (30..250).rev().map(|t| f64::from(t) * 10.0) {
+                    cooled = equilibrium_tp_guess(&m, &x0, t, p, Some(&cooled.n)).unwrap();
+                    if t <= 600.0 && t % 50.0 == 0.0 {
+                        let got = equilibrium_tp(&m, &x0, t, p).unwrap();
+                        let total: f64 = got.n.iter().sum();
+                        out.extend(got.n.iter().zip(&cooled.n).map(|(a, b)| (air, a / total, b / total)));
+                    }
+                }
+            }
+        }
+        assert_eq!(out.len(), 364 * m.species.len());
+        out
+    }
+
+    /// ADR 1674 C3 (F-1591), missed with 1.90e42: at exactly the oxygen of complete combustion rounding decides the trace
+    /// amounts of cold gas.
+    #[test]
+    #[ignore = "ADR 1674 C3: known miss, 1.90e42 against 1e-8, at air ratio 1"]
+    fn c3_every_amount_against_cooling_known_miss() {
+        let worst = two_ways()
+            .iter()
+            .fold(0.0_f64, |w, (_, a, b)| w.max((a / b - 1.0).abs()));
+        println!("C3: {worst:.2e}");
+        assert!(worst <= 1e-8, "{worst:e}");
+    }
+
+    /// ADR 1674 C3b to C3d (F-1591).
+    #[test]
+    fn cold_gas_is_the_state_reached_by_cooling() {
+        let (mut share, mut unresolved, mut relative) = (0.0_f64, 0.0_f64, 0.0_f64);
+        for (air, a, b) in two_ways() {
+            let rel = (a / b - 1.0).abs();
+            share = share.max((a - b).abs());
+            if rel > 1e-8 {
+                unresolved = unresolved.max(a.max(b));
+            }
+            if air != 1.0 {
+                relative = relative.max(rel);
+            }
+        }
+        println!("C3b: {share:.2e} of the total; C3c: resolved above {unresolved:.2e}; C3d: {relative:.2e}");
+        assert!(share <= 1e-8, "{share:e}");
+        assert!(unresolved <= 1e-5, "{unresolved:e}");
+        assert!(relative <= 1e-8, "{relative:e}");
+    }
+
+    /// ADR 1674 C4 (F-1591).
+    #[test]
+    fn found_states_keep_their_bits() {
+        let m = toy::burnt_gas();
+        let mut failed = 0;
+        for air in toy::BURNT_AIR_RATIOS {
+            let x0 = toy::burnt_gas_mix(&m, air);
+            for p in toy::BURNT_PRESSURES {
+                for t in (300..=600).step_by(50).map(f64::from) {
+                    let got = equilibrium_tp(&m, &x0, t, p).unwrap();
+                    match equilibrium_tp_guess(&m, &x0, t, p, None) {
+                        Ok(s) => assert_eq!(s, got, "air ratio {air}, {t} K, {p} Pa"),
+                        Err(_) => failed += 1,
+                    }
+                }
+            }
+        }
+        println!("C4: the fixed start fails in {failed} of 364 states");
+        assert!(failed >= 1);
+    }
+
+    /// ADR 1674 C9 (F-1591).
+    #[test]
+    fn fixed_enthalpy_keeps_the_bits_of_the_search_without_fallback() {
+        let m = toy::burnt_gas();
+        let mut failed = 0;
+        for air in toy::BURNT_AIR_RATIOS {
+            let x0 = toy::burnt_gas_mix(&m, air);
+            for p in toy::BURNT_PRESSURES {
+                for t0 in [300.0, 600.0] {
+                    let got = equilibrium(&m, &x0, t0, p, Constraint::HP).unwrap();
+                    match equilibrium_hp(&m, &x0, t0, p, false) {
+                        Ok(s) => assert_eq!(s, got, "air ratio {air}, {t0} K, {p} Pa"),
+                        Err(_) => failed += 1,
+                    }
+                }
+            }
+        }
+        println!("C9: the search without fallback fails in {failed} of 104 states");
+        assert!(failed >= 1);
     }
 }

@@ -210,15 +210,15 @@ impl SolidCase {
     }
 
     /// The meshes of `[bodies]` side by side, with the element set `all`; `None` without the table.
-    pub(super) fn body_mesh(&self, d: &Value) -> Option<Result<SolidMesh, Diagnostic>> {
+    pub(super) fn body_mesh(&self, d: &Value, said: &mut Vec<Diagnostic>) -> Option<Result<SolidMesh, Diagnostic>> {
         let names = self.body_names();
         if names.is_empty() {
             return None;
         }
-        Some(self.assembled(d, &names))
+        Some(self.assembled(d, &names, said))
     }
 
-    fn assembled(&self, d: &Value, names: &[String]) -> Result<SolidMesh, Diagnostic> {
+    fn assembled(&self, d: &Value, names: &[String], said: &mut Vec<Diagnostic>) -> Result<SolidMesh, Diagnostic> {
         let bodies = self.bodies.as_ref().map_or(&Value::Null, |b| &b["bodies"]);
         let mut meshes = Vec::with_capacity(names.len());
         for name in names {
@@ -233,10 +233,21 @@ impl SolidCase {
             for k in BOX_KEYS.iter().chain(&FILE_KEYS) {
                 one["mesh"][k] = body[k].clone();
             }
-            let mesh = self.one_mesh(&one).map_err(|e| {
-                let path = e.path.replacen("mesh", &format!("bodies.{name}"), 1);
-                diag(&self.text, &path, e.message)
-            })?;
+            // the table of this body in the place of `[mesh]`, in the key and in the text
+            let of_body = |e: Diagnostic| {
+                let table = format!("bodies.{name}");
+                let path = e.path.replacen("mesh", &table, 1);
+                diag(
+                    &self.text,
+                    &path,
+                    e.message
+                        .replace("mesh.element_order", &format!("{table}.element_order"))
+                        .replace("mesh.quadratic", &format!("{table}.quadratic")),
+                )
+            };
+            let mut own = Vec::new();
+            let mesh = self.one_mesh(&one, &mut own).map_err(of_body)?;
+            said.extend(own.into_iter().map(of_body));
             meshes.push(mesh);
         }
         let parts: Vec<(&str, &SolidMesh)> = names.iter().map(String::as_str).zip(&meshes).collect();

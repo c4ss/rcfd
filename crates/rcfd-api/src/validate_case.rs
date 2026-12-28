@@ -11,7 +11,7 @@
 //!
 //! F-1079 (ADR 1077) adds the mesh-topology codes of ADR 0941 on the mesh the checks above build: MG002 a region with
 //! no members, MG003 a face-connected component with no pressure reference of its own, MG005 an element set whose skin
-//! is not a closed manifold, MG006 duplicated points (a warning).
+//! is not a closed manifold, MG006 duplicated points (a warning), MG008 nodes of the mesh file that a solid case does not use (a warning).
 //!
 //! F-1248 (ADR 1298) adds MG007 where the read of a mesh fails `Mesh::validate`: the number of faulty cells and the first of
 //! them, by validate's own checks. The VC110 or VS110 before it names the first fault only.
@@ -814,7 +814,7 @@ fn flow(input: &Input) -> Report {
     cancel::point();
     let mut ctx = None;
     let (mut slowed, mut steep, mut pushed, mut inlet) = (None, None, None, None);
-    let mut slips = Vec::new();
+    let (mut slips, mut open) = (Vec::new(), Vec::new());
     if let Some(m) = &mesh {
         match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
             Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
@@ -833,7 +833,7 @@ fn flow(input: &Input) -> Report {
         }
         cancel::point();
         if sem_empty {
-            // SV305 (ADR 1385 D2), SV306 (ADR 1393), SV313 (ADR 1539), SV314 (ADR 1582) and SV315 to SV317 (ADR 1597) need the built simulation
+            // SV305 (ADR 1385 D2), SV306 (ADR 1393), SV308 (ADR 1406), SV313 (ADR 1539), SV314 (ADR 1582) and SV315 to SV317 (ADR 1597) need the built simulation
             let facts = |s: crate::sim::Simulation| {
                 (
                     s.symmetry_sink(),
@@ -841,16 +841,18 @@ fn flow(input: &Input) -> Report {
                     s.wall_push(),
                     s.slow_inlet(),
                     s.setup_slips(),
+                    s.oblique_open_planes(),
                 )
             };
             let built = || crate::sim::Simulation::new(&case).map(facts);
             match catch_unwind(AssertUnwindSafe(built)) {
-                Ok(Ok((sink, faces, push, slow, found))) => {
+                Ok(Ok((sink, faces, push, slow, found, planes))) => {
                     slowed = sink.as_ref().and_then(rules::symmetry_sink_rule);
                     steep = faces.and_then(|s| s.rule());
                     pushed = push.and_then(|w| w.rule());
                     inlet = slow.and_then(|w| w.rule());
                     slips = found;
+                    open = planes;
                 }
                 Ok(Err(ds)) => {
                     for d in ds {
@@ -880,6 +882,7 @@ fn flow(input: &Input) -> Report {
         .chain(pushed)
         .chain(inlet)
         .chain(slips)
+        .chain(rules::oblique_plane_rule(&open))
     {
         let mut v = diag(
             &r.id,
@@ -1065,6 +1068,22 @@ fn solid(input: &Input) -> Report {
         sets = Some(regions);
     }
     if let Some(s) = &built {
+        // F-1651 (ADR 1732 D4): nodes of the mesh file that the calculation does not use
+        for w in &s.mesh_warnings {
+            let mut v = diag(
+                "MG008",
+                "warning",
+                "mesh_order",
+                &w.path,
+                None,
+                w.message.clone(),
+                "set the key the message names, or export the mesh with the cells you want to calculate with".into(),
+            );
+            if let Some(l) = w.line {
+                v["line"] = json!(l);
+            }
+            out.push(v);
+        }
         topology_solid(s.model.mesh(), &mut out);
         shell_normals::append(raw.as_ref().unwrap_or(&Value::Null), s.model.mesh(), input, &mut out);
     }

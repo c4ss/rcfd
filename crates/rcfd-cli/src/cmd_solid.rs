@@ -199,16 +199,22 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     let analysis = analysis_name(&setup);
     let mesh = setup.model.mesh();
     let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
+    // F-1651 (ADR 1732 D4)
+    let left_out = setup.mesh_warning_texts();
     // D1 step 2: --check solves nothing and writes nothing
     if check {
         if as_json {
-            println!(
-                "{}",
-                json!({"ok": true, "exit_code": OK, "analysis": analysis,
-                       "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []})
-            );
+            let mut reply = json!({"ok": true, "exit_code": OK, "analysis": analysis,
+                       "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []});
+            if !left_out.is_empty() {
+                reply["warnings"] = json!(left_out);
+            }
+            println!("{reply}");
         } else {
             println!("{path}: ok ({analysis}, {nodes} nodes, {elements} elements)");
+            for w in &left_out {
+                eprintln!("warning: {w}");
+            }
         }
         return OK;
     }
@@ -238,7 +244,11 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     };
     let (report, written) = report_of(&run);
     let (lines, warns) = match increments_of(&run) {
-        Some((incs, opt_in)) => (increment_lines(&incs, opt_in), warnings(&incs, opt_in)),
+        Some((incs, opt_in)) => {
+            let mut all = warnings(&incs, opt_in);
+            all.extend(left_out);
+            (increment_lines(&incs, opt_in), all)
+        }
         // F-1040 (ADR 1288 addendum 2): the warnings of a report with shell sections
         None => {
             let list = report["warnings"].as_array().into_iter().flatten();
