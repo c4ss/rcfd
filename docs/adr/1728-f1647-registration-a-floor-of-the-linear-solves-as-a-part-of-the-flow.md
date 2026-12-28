@@ -87,3 +87,9 @@ either side. The mutation patch has not run on a runner; it runs with the pull r
 
 **In a small box the first of the two ways out that the notice names is not enough.** A smaller `solver.pressure_abs_tol` ends the notice but leaves the momentum floor: the 1.3 percent of the table above, about which nothing
 is said. `docs/run-control.md` says so.
+
+## Amendment 1: one way out in the notice (2026-12-28, before its code)
+
+D4 is replaced by amendment 1 of ADR 1727: the notice of a run in time names `solver.flow_abs_tol = 1e-10` alone in a small flow and wherever the user set no floor, and `solver.pressure_abs_tol` alone where they set it and the flow
+is not small. That settles the last paragraph of the results above. Q3 also asks that `solver.pressure_abs_tol` is not named as the way out; its limit is unchanged. F-1646 and F-1647 go to main together, so the slip of
+D7 is never there alone.

@@ -86,3 +86,32 @@ The hosted run follows.
 | P10 | green |
 
 The mutation patch has not run on a runner; it runs with the pull request.
+
+## Amendment 1: the reference of the small boxes, and what the notice names (2026-12-28, before its code)
+
+**The reference was wrong.** The errors of the small boxes in "Fault" and in P6 are against the same box with `pressure_abs_tol = 1e-30`, which still had the built-in floor of the momentum solves in it (ADR 1728). Against
+the box of 1 m at 1 m/s, which has the same scaled equations, the built-in floors give:
+
+| Box, lid at 1 mm/s | mean speed | speed at the point | said before, mean speed |
+|---|---|---|---|
+| 1 mm | -1.3 % | -0.5 % | 0.03 % |
+| 0.1 mm | 0.3 % | -1.3 % | 1.6 % |
+| 0.01 mm | -36 % | -116 % | 35 % |
+
+In 0.1 mm the two floors err in opposite ways on the mean speed, so it looks right there and the point does not. The other rows of this record are boxes of 1 m, where the momentum floor does not act (1e-15 in ADR 1728), a pool and
+a gas flow at 5 m/s; they stand.
+
+**D3 and D4, amended: the notice names one way out.**
+- `solver.pressure_abs_tol`, as in D3, where the user set that key and the flow is not small.
+- `solver.flow_abs_tol = 1e-10` (ADR 1728) otherwise. The built-in floor ends a solve too early only in a small flow, and there the momentum floor does too, which `pressure_abs_tol` does not reach.
+
+A flow is small when the floor of its momentum solves is more than 1 percent of the momentum that goes through its cells (the norm of ADR 1728 D1, mean over the steps): the share below which D2 judges nothing, for the other
+equation. The fields `enough` and `flow_abs_tol` become `set_key` and `set_value`, also in `steady_floor`.
+
+Checks, limits unchanged:
+
+| Id | Changed | Estimate |
+|---|---|---|
+| P1, P2 | also: the key named is `solver.pressure_abs_tol` | as measured |
+| P6 | the reference is the box of 1 m, scaled; the quantity is the speed at the point, as in P1, since the mean speed hides the error; the key named is `solver.flow_abs_tol` | 1.3 percent, then 1e-10 |
+| P11, new | P6 with `pressure_abs_tol = 1e-13` set by the user: `solver.flow_abs_tol` is named, and `pressure_abs_tol` is not | over 1 percent, then 1e-10 |
