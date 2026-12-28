@@ -332,7 +332,7 @@ jobs:
         if: always() && steps.tests.outcome != 'skipped'
         timeout-minutes: 120
         run: |
-          python -c "import sys; sys.path.insert(0, 'scripts'); import pr_check; sys.exit(pr_check.mutations('.', sys.argv[1:]))" crates/rcfd-api/tests/solid_case_strength_temperature_f1640.mutation.patch crates/rcfd-fem/tests/fatigue_states_f1628.mutation.patch crates/rcfd-fem/tests/harmonic_real_f1633.mutation.patch crates/rcfd-api/tests/solid_cost_f1632.mutation.patch crates/rcfd-api/tests/solid_case_temperature_f1575.mutation.patch 2>&1 | tee gate-out/mutations.log
+          python -c "import sys; sys.path.insert(0, 'scripts'); import pr_check; sys.exit(pr_check.mutations('.', sys.argv[1:]))" crates/rcfd-fem/tests/fatigue_sines_f1645.mutation.patch 2>&1 | tee gate-out/mutations.log
           exit "${PIPESTATUS[0]}"
       - name: summary
         if: always()
