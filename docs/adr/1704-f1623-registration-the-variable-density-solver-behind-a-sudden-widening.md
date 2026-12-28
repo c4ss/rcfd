@@ -386,3 +386,40 @@ Built as registered: `HeldBack` in `varden.rs`, `held_back.rs`, the tests `kept_
 fault. The code was tried locally on the cases of H1 to H4 before the hosted run: it warned at step 1 in H1 (40 of 40 steps, 0.84 K left at most) and H2 (100 of
 100), and said nothing in H3 and H4. For these rows the hosted run confirms; H5, H6 and H7 are new to it. The patches of F-1623 and F-1624 were made
 again for the moved lines, with the same faults. No existing test, golden or patch of another item was edited.
+
+## Results of hosted run 52220456106 (2026-12-28), Windows
+
+H1 to H5 hold (H1 40 of 40 steps, H2 0.1775 against 0.6464 K, H3 4.0e-5 and 1.4e-5 against 5e-3), and so do W1 to W5, W7 to W14, S1 to S5, M1 and
+the hash of `varden_ideal_hash`. The lead accepted H2 as a run that must warn, and D6. (Run 52217373903 before it stopped at the format check.)
+**Two missed:**
+
+* **H6: 1.33e-2, limit 1e-2.** D6 worked as registered, and is too weak. The tolerance is relative to 300 K, so 1e-7 lets 3e-5 K go in a step whose whole change
+  is 1e-3 K: 3 percent. The estimate of 0.02 percent had been measured at a tolerance of 1e-10. **D5 excused it as well**, since a step whose rest is
+  below the tolerance did not count.
+* **H7:** the notice of the values is there, but such a notice keeps the first sentence of a message, at most 300 characters, and "not to be used" was in the second.
+
+Local runs of that code, 400 inner iterations, steps of 5e-4 s, to 0.1 s; error of the rise against `net` at 1e-10. Nothing was said in any of them:
+
+| `fluid.inner_tolerance` | 1e-5 | 1e-6 | 1e-7 | 1e-8 (default) | 1e-10 |
+|---|---|---|---|---|---|
+| `kept` | -88 % | -25 % | -1.33 % | -0.064 % | 0.001 % |
+| `net` | -30 % | -8.6 % | -0.67 % | not run | 0 |
+
+## Amendment 4 (2026-12-28, before its code is committed)
+
+The limits of H1 to H7 stay, and so do their tests.
+
+* **D5a.** A step lags when `left` of one of the two quantities is above 1 percent of the larger of its change over the step and `fluid.inner_tolerance` times its
+  reference. The tolerance no longer excuses more than a hundredth of itself; that rest keeps a steady flow, whose change is nothing, from being reported for round-off.
+* **D6a.** With `kept` the inner loop ends when D6 is met **and** the step does not lag. It never ends earlier than with D6 alone.
+* **D7a.** The message is one sentence. What it means for the values comes first and what to do stands within the first 300 characters.
+
+| Id | Check | Limit | Estimate |
+|---|---|---|---|
+| H8 | `kept`, 40, 5e-4 s, to 0.1 s, `fluid.inner_tolerance = 1e-5` | warns | silent before |
+| H9 | `kept`, 400, 5e-4 s, to 0.05 s, 1e-8, without viscous heating: the start is the steady state | no warning | none |
+
+Tried locally before this was written (a trial of D5a with the loop ending on D5a alone): H6 0.31 percent, H1, H2 and H3 as before, H9 silent. That loop made the default
+tolerance worse, 0.31 for 0.064 percent, hence the "and" in D6a. The mutation of amendment 3 stays.
+
+`net` at a loose tolerance is wrong in time without a word too (table). That is the follow-up named in amendment 3, now with numbers.
