@@ -5,7 +5,7 @@
   "base": "deb1d5a430a559eb0f7d24f158936566843d7845",
   "status": "partial",
   "note": "ADR 1612, 2026-12-28, partial: a rotating_frame zone that ends inside the mesh ran silently wrong (36.6 % of Omega r in air at rest) and is now refused. With sources.<n>.frame_change = true the plane changes the frame, for laminar flow with simple and simplec: vortices, air at rest and backflow pass within 0.4 % at second order, mass and angular momentum in equals out to rounding. Every turbulence model is refused. No passage with blades was solved: both controls without the plane failed.",
-  "gap": "No turbulent flow over the plane: with k_omega_sst a cut pair whose frame stands still is wrong by 0.23 Omega r in a solid vortex, against 0.05 without a cut, cause unknown (addendum 9), so the models are refused. No passage with blades has been solved; the two controls in one frame failed: one swings, one blows up. The first form of X1, the restart with SST, gave the same bits but missed its bound on the speed with simple, 2.08 against 2 Omega r.",
+  "gap": "No turbulence model has been checked beside frame_change, so all are refused. Every rotating_frame or acceleration source also sets the wall pressure in the whole mesh from the body force alone (F-1635): the error of a vortex in the room grows by it, 0.26 to 0.74 % of Omega r on the coarser mesh of E2 and 0.055 to 0.234 at a viscosity of 1e-4. No passage with blades has been solved; the two controls in one frame failed: one swings, one blows up. The first form of X1, the restart with SST, gave the same bits but missed its bound on the speed with simple, 2.08 against 2 Omega r.",
   "follow_ups": [
     {
       "key": "frame-change-passage",
@@ -13,16 +13,7 @@
       "deps": [
         "F-1484"
       ],
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. First a control: one passage with a hub that ends in front of a duct, wholly in the rotating frame, that comes to rest (range of torque and static rise over 500 iterations at most 1e-4 of their scales). In ADR 1612 the default fan at 0.065 m^3/s swings by 0.35 Pa at a residual of 2e-3, and rom_reference at 0.01836835 m^3/s with a shaft of 0.97 of the hub radius blows up within 250 iterations; why it does is named or said to be unknown. Every run asks diverged() and stores its state. Then the same case with sources.<n>.frame_change and the plane behind the hub: torque within 1 %, static rise within 1 % of rho (Omega r)^2 / 2, with simplec and simple and SST; Spalart-Allmaras within the same limits or the difference explained. The refusal of the turbulence models is lifted only after the item on the cut pair with k-omega SST has named its cause. F-1483 waits for this. No default changes."
-    },
-    {
-      "key": "cut-pair-sst",
-      "title": "A cut pair at rest changes a k-omega SST flow",
-      "deps": [
-        "F-295",
-        "F-1484"
-      ],
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. A mesh is cut at a plane into a conformal pair without shift, turn or change of frame, and joined again as a periodic pair. With k_omega_sst and simplec and simple, on two meshes, velocity, k, omega and eddy viscosity agree with those on the uncut mesh within a registered limit; one flow goes along the cut and one through it, and both settle on the uncut mesh, else the row is not judged. The first flow of ADR 1612, addendum 9 (0.23 Omega r with the cut, 0.05 without) is run as it was. The cause is named by switches of a single term each: eddy viscosity at the face, convection at the pair, the partner of the iteration before, the gradient at the pair; and by the same flow laminar. A term that steady runs cannot switch today gets a switch in the library, off by default. What it means for a sector with seams is stated with one number: SST on a sector against the full annulus, steady. Whether the wall distance must see walls across a seam on a mesh at rest is answered with one case. No default changes; a change of one is proposed with its numbers."
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. First a control: one passage with a hub that ends in front of a duct, wholly in the rotating frame, that comes to rest (range of torque and static rise over 500 iterations at most 1e-4 of their scales). In ADR 1612 the default fan at 0.065 m^3/s swings by 0.35 Pa at a residual of 2e-3, and rom_reference at 0.01836835 m^3/s with a shaft of 0.97 of the hub radius blows up within 250 iterations; why it does is named or said to be unknown. Every run asks diverged() and stores its state. Then the same case with sources.<n>.frame_change and the plane behind the hub: torque within 1 %, static rise within 1 % of rho (Omega r)^2 / 2, with simplec and simple and SST; Spalart-Allmaras within the same limits or the difference explained. The refusal of the turbulence models is lifted only after F-1635 (a body force of zero changes the flow along a curved wall) is answered and k_omega_sst with the plane has been held against the same flow in one frame. F-1483 waits for this. No default changes."
     }
   ]
 }

@@ -461,3 +461,27 @@ with the plane and 0.07 % in the room's frame, and addendum 7 has 0.83 % in E4 f
 **Reading:** largest error above half the length, as in the tests. If the idle source brings it from the value of the room's frame to that of the plane within a quarter, the flag explains what addendum 1 called the cost of the plane. If it adds less than a tenth of the value with the plane, these flows are not touched. Between the two the share is given. I expect E1 untouched, since nothing turns in the room, and E2 to E4 touched.
 
 **Shorter runs, written after the first seven and before the others:** in the three runs of E2 and E3 on the coarser mesh looked at, the residuals had stopped falling by iteration 500, at 1e-11 (velocity) and 3e-10 (pressure), so the 4000 of the tests add nothing. The runs now end at 1000. All are done with that; one counts when its residuals are below 1e-7.
+
+## Addendum 12 (2026-12-28): E2 to E4 are touched, their limits hold; E1, E5 and X1 are not
+
+36 local runs. Largest error in the upper half, in parts of `Omega r`, coarser / finer mesh, `simplec`. "With the plane" is the hosted run of addendum 1; for the coarser mesh it is the finer value times the ratio given there.
+
+| Flow | Room's frame, no source | The same with an idle source | With the plane |
+|---|---|---|---|
+| E1 | 0 / 0 | 0 / 0 | 0.20 / 0.05 % |
+| E2 | 0.26 / 0.07 % | 0.74 / 0.19 % | 0.74 / 0.19 % |
+| E3 | 0.42 / 0.11 % | 1.31 / 0.35 % | 1.3 / 0.36 % |
+| E4 | 0.56 / 0.15 % | 0.94 / 0.25 % | 0.84 / 0.22 % |
+
+`simple` on the coarser mesh is the same within 0.04 %. Both ways of E2 and E3 agree within 0.01 %. Two of the 36 runs, one direction each of E2 and E3 on the finer mesh, ended at residuals of 7e-7 and 2e-7 and do not count by the rule; the other direction does and gives the same numbers.
+
+**By the rule of amendment 10 the flag explains the whole difference in E2, E3 and E4** (within a quarter: 0, 3 and 12 %). So "the plane costs accuracy in the room" in addendum 1 was a wrong reading, and so was the likely source named there: **it is not the plane and not the relative form, but the wall pressure that every rotating frame sets.** Without it the plane should cost nothing measurable in E2 and E3; that is not shown until F-1635 has a repair.
+
+- **E1** is not touched: the air in the room is at rest. Its 0.05 % come from the turning half.
+- **E2 to E4** are touched. The limits (1 %, ratio 2.8) were met with the flag on, against exact solutions, so they stand. The error falls with the square of the cell size with the flag too (ratios 3.7 to 3.9).
+- **E5** is a balance of what leaves one side and enters the other, from one solution. An error in that solution does not enter it.
+- **X1** compares two runs of one case bit by bit. Of its two controls the one in the turning frame has the flag and the one in the room's frame has not. They need only settle, each by itself, and are not compared with each other, so the flag does not change what X1 says. I did not run X1 for this.
+
+**What it means for a user:** the flag acts on the whole mesh, also in the room. At a low viscosity, where wall layers are thin for the mesh, it made 0.055 into 0.234 (addendum 11). That limits `frame_change` as it does any rotating frame on main that covers part of a mesh in which air turns along a curved wall.
+
+The three texts are changed: the refusal at `turbulence.model`, the row in `docs/case-schema.md` and the gap in the proposal. The proposal no longer asks for the item on the cut pair, which is F-1627. The test N1 of this branch, not yet on main, looks for the new words.
