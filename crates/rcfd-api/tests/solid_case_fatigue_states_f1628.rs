@@ -1,6 +1,6 @@
 //! F-1628 (ADR 1709): `[fatigue.states]` of the solid case file, fatigue from named load states. Two states against the
 //! file written by hand (A), three states of a uniform bar against the closed form (B), the refusals (F), the names of the
-//! report and of the `.vtu` (G), the schema (I).
+//! report and of the `.vtu` (G), the schema (I), the solver of the states (M, N, amendment 2).
 
 use rcfd_api::solid_case::{intermediate_schema, run_solid_case_any, CaseRun, SolidCase};
 use serde_json::{json, Value};
@@ -288,6 +288,56 @@ fn g_the_names_of_the_report_and_of_the_vtu() {
     let node = smallest["node"].as_u64().unwrap() as usize;
     assert_eq!(all[node], all.iter().copied().fold(f64::INFINITY, f64::min));
     assert_eq!(smallest["states"], json!(["one", "two"]));
+}
+
+const CG: &str = "\n[solver]\nmethod = \"cg\"\ntolerance = 1.0e-12\n";
+
+#[test]
+fn m_n_the_states_take_the_solver_of_the_file() {
+    let text = bar(0.3, &[("push", [100e6, 0.0, 5.0e4]), ("pull", [-40e6, 0.0, -3.0e4])])
+        + &format!(
+            "[fatigue]\n{}\n[fatigue.states]\npush = [\"push\"]\npull = [\"pull\"]\nrest = []\n{VTU}",
+            curve(1.0, ALL)
+        );
+    let (direct, direct_arrays) = ok("m-direct", &text);
+    let (cg, cg_arrays) = ok("m-cg", &format!("{text}{CG}"));
+    let number = |v: &Value| v.as_f64().unwrap();
+    for k in ["amplitude", "mean", "equivalent_amplitude"] {
+        let of = |r: &Value| [number(&r["largest_damage"][k])];
+        close(k, &of(&cg), &of(&direct), 1e-8);
+    }
+    for (name, limit) in [("safety_factor", 1e-8), ("life", 1e-7), ("damage_rate", 1e-7)] {
+        close(name, array(&cg_arrays, name), array(&direct_arrays, name), limit);
+    }
+    // N: what solved each state, in the order of the names; the state without loads takes no iteration
+    let states = |r: &Value| r["states"].as_array().unwrap().clone();
+    for s in states(&direct) {
+        assert_eq!(
+            (&s["solver"], &s["iterations"]),
+            (&json!("skyline-ldlt"), &json!(0)),
+            "{s}"
+        );
+    }
+    let by_cg = states(&cg);
+    println!("N {by_cg:#?}");
+    assert_eq!(by_cg.len(), 3);
+    assert!(by_cg.iter().all(|s| s["solver"] == "cg-ic1"));
+    assert!(by_cg[..2].iter().all(|s| s["iterations"].as_u64().unwrap() > 1));
+    assert!(by_cg.iter().all(|s| number(&s["relative_residual"]) <= 1e-12));
+    assert_eq!(
+        (&by_cg[2]["name"], &by_cg[2]["iterations"]),
+        (&json!("rest"), &json!(0))
+    );
+    let short = run("n-short", &format!("{text}{CG}max_iterations = 1\n")).unwrap_err();
+    assert!(
+        short.contains("state 'pull'") && short.contains("not converged"),
+        "{short}"
+    );
+    refused(
+        &format!("{text}\n[solver]\ntolerance = 1.0e-9\n"),
+        "solver.tolerance",
+        "applies to method = cg",
+    );
 }
 
 #[test]

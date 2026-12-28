@@ -98,13 +98,13 @@ use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, Rand
 use rcfd_fem::recover::{nodal_average, von_mises, IntegrationPointField};
 use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart, RotatingSector};
 use rcfd_fem::solve::{
-    solve_static, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, SolveReport, StaticOptions,
-    StaticSolver,
+    solve_static, solve_static_kept, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, KeptFactor,
+    SolveReport, StaticOptions, StaticSolver,
 };
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, TransientOptions};
 use rcfd_fem::{
     BlockProperty, Constraint, ElasticSupport, ElementKind, FemError, LinearTerm, Load, Material, SolidFormulation,
-    SolidMesh, SolidModel, SolidResult,
+    SolidMesh, SolidModel, SolidResult, SolverStats,
 };
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
 use rcfd_linalg::eigen::{taking_at_floor, ResidualTest};
@@ -6300,6 +6300,8 @@ pub enum Part2Analysis {
     FatigueStates {
         /// The states, in the order of their names.
         states: Vec<FatigueState>,
+        /// The options of the static solves (`[solver]`).
+        solver: StaticOptions,
         /// The angular frequency of one pass through the states, rad/s.
         frequency: f64,
         /// The curve, correction and equivalent stress.
@@ -7136,10 +7138,11 @@ fn solve_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
         }
         Part2Analysis::FatigueStates {
             states,
+            solver,
             frequency,
             spec,
             ..
-        } => fatigue_states::solve(states, *frequency, spec).map_err(|m| vec![diag(t, table, m)])?,
+        } => fatigue_states::solve(states, solver, *frequency, spec).map_err(|m| vec![diag(t, table, m)])?,
         Part2Analysis::Coriolis {
             speeds,
             options,

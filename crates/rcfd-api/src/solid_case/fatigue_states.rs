@@ -31,6 +31,8 @@ pub struct SolvedState {
     pub displacement: Vec<f64>,
     /// The stress at each node.
     pub stress: Vec<[f64; 6]>,
+    /// What the solver did.
+    pub stats: Option<SolverStats>,
 }
 
 /// The schema of the key.
@@ -127,6 +129,10 @@ impl SolidCase {
         }
         Some(Part2Analysis::FatigueStates {
             states,
+            solver: match self.analysis() {
+                SolidAnalysis::Static(o) => o,
+                SolidAnalysis::Modal(_) => StaticOptions::default(),
+            },
             frequency: f64_at(&self.ext()["fatigue"], "frequency"),
             spec,
             fields: self.fatigue_fields(),
@@ -135,10 +141,10 @@ impl SolidCase {
 }
 
 /// Solves one state. A later stage puts another solve here (D10).
-fn solve_state(state: &FatigueState) -> Result<SolvedState, String> {
+fn solve_state(state: &FatigueState, solver: &StaticOptions, kept: &mut KeptFactor) -> Result<SolvedState, String> {
     let at = |e: FemError| format!("state '{}': {e}", state.name);
     let model = &state.model;
-    let result = solve_static(model, &StaticOptions::default()).map_err(at)?;
+    let result = solve_static_kept(model, solver, kept).map_err(at)?;
     let field = IntegrationPointField::from_result(model, &result).map_err(at)?;
     let stress = nodal_average(model, &field, field.stress(), None)
         .map_err(at)?
@@ -151,12 +157,23 @@ fn solve_state(state: &FatigueState) -> Result<SolvedState, String> {
         loads: state.loads.clone(),
         displacement: result.displacement_values().to_vec(),
         stress,
+        stats: result.stats().cloned(),
     })
 }
 
-/// Solves the states and judges the pairs at the nodes (D3 to D5).
-pub(super) fn solve(states: &[FatigueState], frequency: f64, spec: &FatigueSpec) -> Result<Part2Outcome, String> {
-    let solved = states.iter().map(solve_state).collect::<Result<Vec<_>, _>>()?;
+/// Solves the states, with one factor for all of them (D13), and judges the pairs at the nodes (D3 to D5).
+pub(super) fn solve(
+    states: &[FatigueState],
+    solver: &StaticOptions,
+    frequency: f64,
+    spec: &FatigueSpec,
+) -> Result<Part2Outcome, String> {
+    let mut kept = KeptFactor::default();
+    let solved = states
+        .iter()
+        .map(|s| solve_state(s, solver, &mut kept))
+        .collect::<Result<Vec<_>, _>>()?;
+    drop(kept);
     let stresses: Vec<(&str, &[[f64; 6]])> = solved.iter().map(|s| (s.name.as_str(), s.stress.as_slice())).collect();
     let hz = frequency / (2.0 * std::f64::consts::PI);
     let result = StatesFatigue::evaluate(spec, &stresses, hz).map_err(|e| e.to_string())?;
@@ -171,7 +188,13 @@ pub(super) fn report(r: &mut Map<String, Value>, model: &SolidModel, states: &[S
     r.insert("frequency_hz".into(), json!(field.frequency_hz));
     let entry = |s: &SolvedState| {
         let largest = largest_displacement(model, &s.displacement);
-        json!({"name": s.name, "loads": s.loads, "displacement": largest})
+        let mut v = json!({"name": s.name, "loads": s.loads, "displacement": largest});
+        if let Some(st) = &s.stats {
+            v["solver"] = json!(st.solver());
+            v["iterations"] = json!(st.iterations());
+            v["relative_residual"] = json!(st.relative_residual());
+        }
+        v
     };
     r.insert("states".into(), states.iter().map(entry).collect());
     r.insert("assumptions".into(), json!(ASSUMPTIONS));
