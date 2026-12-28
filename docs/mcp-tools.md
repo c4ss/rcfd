@@ -452,7 +452,7 @@ such an open window `chart`: `state`, `says` (the state, the step, the time so f
 gives the same chart with the `points` {`x`, `y`, `of`} of each series. The time left takes the mean speed so far to last. It
 is null before ten further steps are recorded, for a run that is not running and for one with several stages; for a steady
 run it is the time to `solver.max_iterations`, so the most it can be. `change_scene` changes only the place of such a
-window, and `place_probe` does not take it (1004). The clock of the other windows does not follow it.
+window, and `place_probe` does not take it (1004). The clock of other windows does not follow it.
 
 A `field` panel with `run` and no `snapshot` shows the run's latest snapshot and, while the run is live, follows its new
 snapshots as they are written ([ADR 1031](adr/1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md),
