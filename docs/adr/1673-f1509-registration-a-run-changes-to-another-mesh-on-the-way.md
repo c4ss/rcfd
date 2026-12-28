@@ -376,3 +376,20 @@ Part B is built on F-1593 (walls that keep their shape, ADR 1678) and F-1600 (on
 | W3 | numbers met (`p V^gamma` 1.1e-3, mass 1e-15, ends 3e-16), but the test fails: it counts a change by the number of cells, and the first two meshes both have 108 |
 
 The repair of the mass flow inlet belongs to F-1588 and has gone to its record: ADR 1671, amendment 1, with a check of its own without a change of mesh. The text above stays as it was written.
+
+## Amendment 8 (2026-12-28, the three misses of run 52258534364, before the code of it and before its run)
+
+No limit moves.
+
+**1. V4: the meshes were too coarse.** A separate program does the same transfer on boxes: exact means of the field, least-squares gradient, limiter and common volumes. It gives the orders of the hosted run, 2.46 and 2.57, and splits the error by place. Beside the boundary the gradient is one-sided, so there the error of a new cell falls faster over the whole box (as `h^2.5`) than inside (`h^2`). With 6 cells on an edge that part is 7 times the inner one, with 24 cells 1.4 times, and with 48 cells it is the smaller. The limiter acts on at most 0.3 percent of the cells and is not the cause. The next pair, 48 and 56, has the order 2.18.
+
+V4 therefore stays a recorded miss, with its test kept and ignored. V4a makes the same check where the order settles. Its result is known beforehand from the separate program (2.18 and 2.13), so it is a check of the code against that program and the theory, not a blind one.
+
+**2. W3: the second mesh gets 10 x 4 x 3 = 120 cells** in place of 9 x 4 x 3 = 108, the number of the first. The count of changes by the number of cells then works. Limits stay.
+
+**3. V8: a run to find the cause.** It decides no check. What reading and small cases have shut out: the terms of a symmetry plane that come from the last iterate. For planes whose normals lie in one plane they cannot grow, and a still cylinder of 2520 tetrahedra runs at up to 1e5 times the viscosity of air. What is asked: V8 without a change of mesh, by scheme of convection, by the explicit part of the viscous flux on skewed cells, and with the keys of ADR 1704. The repair, or the key, is written down in an amendment before its own run.
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| V4a | A1 | V4 with the pairs 24 and 28, 36 and 42, 54 and 63 cells on an edge | 1.5 to 2.5 | tol. order | 2.18; 2.13 | 0.3 | solution verification |
+| W3 | A2 | as registered, second mesh 10 x 4 x 3 | as registered | as registered | 1.1e-3 | 18 | code verification |
