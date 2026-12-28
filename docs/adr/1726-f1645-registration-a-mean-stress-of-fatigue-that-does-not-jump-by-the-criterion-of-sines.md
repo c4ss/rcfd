@@ -78,3 +78,17 @@ The credit for a mean below zero. A second fatigue test in the place of the ulti
 For the lead: roadmap entries
 
 - F-1645: the proposal is written with the results.
+
+## Results 1 (2026-12-28, the built program on the case texts of the tests; no test has run yet)
+
+The program was built from this branch and run on this machine on nine cases of one block. This is no test run: A to E, L and M and the mutation wait for the hosted run.
+
+| Case | Safety, program | By hand | With `von_mises` |
+| --- | --- | --- | --- |
+| F (100, -60, 0) MPa | 3.121321 | 3.121321 | 2.477022 |
+| F2 (100, 60, 0) MPa | 3.204353 | 3.204353 | 3.977876 |
+| F2 (-100, 60, 0) MPa | 3.483788 | 3.483788 | 3.483788 |
+| J at 400 K | 2.444651 | 2.444651 | not run |
+| G mean and alternating loads | 3.680551 | 3.680557 without inertia | not run |
+
+Both means of the report are those by hand, and the counts are 27, 0, 27, 27 and 27 of 27 nodes. In F2 with two equal signs the new measure is the stricter one: the mean is 80 MPa against 43.6 MPa. K: three pulls of 401 MPa, a mean of 601.5 MPa, are refused with the point, and `von_mises` takes them; the case is a little above the 200 MPa mean of the table, because exactly at the strength the rounding of the solve decides. H: an unknown value is refused at its line. I: without the key and with `von_mises` the report and the `.vtu` are equal.
