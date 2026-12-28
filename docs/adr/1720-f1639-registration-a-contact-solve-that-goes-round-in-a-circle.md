@@ -63,3 +63,17 @@ Decision: all met: done. Any miss: not merged as done, no limit changed.
 ## Not covered
 
 A circle of nodes that open and close: ADR 0507 D6 counts and names it, and none was seen here. Friction: F-1615 follows by itself. Contactor nodes one of whose points has nothing opposite: they carry no force (ADR 0551), so a joint whose round outlines differ by the height of a chord loses its outermost nodes; seen in the first case (81 points), not changed here.
+
+## Addendum 1, 2026-12-28: first results, on one computer (Windows, 2 threads)
+
+The limits stood in the text before these runs and were not changed. The hosted runs are still to come; C7 and the planted fault have not run.
+
+| Check | Result |
+| --- | --- |
+| C1 | three meshes, tightened and under load: all end; largest residual at an end 2.4e-12 |
+| C2 | preload to 2e-16, forces in balance to 1.5e-14 of the preload |
+| C3 | bolt 8.3e-3, 2.6e-3, 4.7e-3; opening 6.3e-2, 3.4e-2, 1.2e-2 |
+| C4, C5, C6 | met, those of the run as well |
+| N1 | seen |
+
+The wider look has not been completed. Before this decision 9 of the first 128 pairs did not end.
