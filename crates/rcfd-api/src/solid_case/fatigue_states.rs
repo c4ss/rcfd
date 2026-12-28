@@ -240,13 +240,14 @@ pub(super) fn solve(
     })
 }
 
-/// The entries of the report (D7); `hot`: the strengths, the specification and the safety against yield (ADR 1721 D10).
+/// The entries of the report (D7); `hot`: the strengths and the specification (ADR 1721 D10).
 pub(super) fn report(
     r: &mut Map<String, Value>,
     model: &SolidModel,
     states: &[SolvedState],
     result: &StatesFatigue,
-    hot: Option<(&Hot, &FatigueSpec, &[(f64, usize)])>,
+    hot: Option<(&Hot, &FatigueSpec)>,
+    yield_safety: &[(f64, usize)],
 ) {
     let (mesh, field) = (model.mesh(), &result.field);
     let names = |pair: [usize; 2]| pair.map(|i| states[i].name.as_str());
@@ -267,7 +268,7 @@ pub(super) fn report(
     if let Some(p) = field.largest_damage() {
         let mut worst = damage_entry(mesh, field, p);
         worst["states"] = json!(names(result.pairs[p]));
-        if let Some((h, spec, _)) = hot {
+        if let Some((h, spec)) = hot {
             h.add_strengths(&mut worst, spec, p, result.pairs[p]);
         }
         r.insert("largest_damage".into(), worst);
@@ -275,7 +276,7 @@ pub(super) fn report(
     if let Some(p) = result.smallest_safety_factor() {
         let mut least = json!({"node": p, "position": mesh.nodes()[p], "safety_factor": field.points[p].safety_factor,
                                "states": names(result.safety_pairs[p])});
-        if let Some((h, spec, _)) = hot {
+        if let Some((h, spec)) = hot {
             h.add_strengths(&mut least, spec, p, result.safety_pairs[p]);
             let curve = h.spec(spec, p, result.safety_pairs[p]).map(|s| s.curve.clone());
             let allowed = |c: SnCurve| c.strength_at(spec.design_life?).ok();
@@ -283,7 +284,7 @@ pub(super) fn report(
         }
         r.insert("smallest_safety_factor".into(), least);
     }
-    if let Some(v) = hot.and_then(|(h, _, safety)| h.yield_entry(mesh, states, safety)) {
+    if let Some(v) = hot.and_then(|(h, _)| h.yield_entry(mesh, states, yield_safety)) {
         r.insert("smallest_yield_safety_factor".into(), v);
     }
 }

@@ -7366,10 +7366,10 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
             temperature::add_to_report(&mut r, setup);
             let hot = analysis.hot(model).ok().flatten();
             let hot = match (&hot, analysis) {
-                (Some(h), Part2Analysis::FatigueStates { spec, .. }) => Some((h, spec, yield_safety.as_slice())),
+                (Some(h), Part2Analysis::FatigueStates { spec, .. }) => Some((h, spec)),
                 _ => None,
             };
-            fatigue_states::report(&mut r, model, states, result, hot)
+            fatigue_states::report(&mut r, model, states, result, hot, yield_safety)
         }
         Part2Outcome::Coriolis { speeds, .. } => {
             r.insert("analysis".into(), json!("rotating_split"));
