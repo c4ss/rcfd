@@ -47,6 +47,13 @@ pub struct TemperatureSetup {
 pub fn temperature_schema() -> Schema {
     let kelvin = || Schema::float(0.0).dim(Dimension::TEMPERATURE);
     let numbers = |item: Schema, doc: &str| Schema::list(item).doc(doc);
+    // F-1640 (ADR 1721 D1)
+    let strength = |doc: &str| {
+        numbers(
+            Schema::float(0.0).dim(Dimension::PRESSURE),
+            &format!("{doc}; one value without `temperatures` is constant"),
+        )
+    };
     let material = Schema::object()
         .doc("Properties of the entry of [materials] of this name over temperature, linear between the entries")
         .field(
@@ -71,6 +78,22 @@ pub fn temperature_schema() -> Schema {
                 Schema::float(0.0).dim(Dimension::CONDUCTIVITY),
                 "The conductivity; one value without `temperatures` is constant",
             ),
+        )
+        .field(
+            "fatigue_strength",
+            strength("sigma_f of the Basquin curve in place of the number in [fatigue]"),
+        )
+        .field(
+            "endurance",
+            strength("The endurance limit in place of the number in [fatigue]"),
+        )
+        .field(
+            "ultimate_strength",
+            strength("The ultimate strength of goodman and gerber in place of the number in [fatigue]"),
+        )
+        .field(
+            "yield_strength",
+            strength("The yield strength, for the safety against yield and for soderberg"),
         );
     let boundary = Schema::object()
         .doc("A given temperature, a flux, or a film with a gas temperature on a surface")
@@ -168,10 +191,16 @@ fn read_field(text: &str, n: usize) -> Result<Vec<f64>, String> {
 
 /// The key of an error of a static solve: `temperature` for a temperature outside a table, else `solver`.
 pub(super) fn key_of(setup: &SolidSetup, e: &FemError) -> &'static str {
+    let key = setup.temperature.as_ref().and_then(|_| table_of(e));
+    key.unwrap_or("solver")
+}
+
+/// `temperature` for an error that says that a temperature is outside a table.
+pub(super) fn table_of(e: &FemError) -> Option<&'static str> {
     match e {
-        FemError::Element { source, .. } => key_of(setup, source),
-        FemError::InvalidValue { key: "temperature", .. } if setup.temperature.is_some() => "temperature",
-        _ => "solver",
+        FemError::Element { source, .. } => table_of(source),
+        FemError::InvalidValue { key: "temperature", .. } => Some("temperature"),
+        _ => None,
     }
 }
 
@@ -198,7 +227,10 @@ impl SolidCase {
                 format!("does not apply to [analysis] type = \"{kind}\""),
             ));
         }
-        for k in ALL_ANALYSES.iter().chain(&REFUSED_TABLES).filter(|k| self.given(k)) {
+        // F-1640 (ADR 1721 D3): the states of [fatigue.states] take the field.
+        let taken = |k: &str| k == "fatigue" && self.fatigue_states();
+        let refused = ALL_ANALYSES.iter().chain(&REFUSED_TABLES);
+        for k in refused.filter(|k| self.given(k) && !taken(k)) {
             out.push(diag(t, "temperature", format!("does not apply with [{k}]")));
         }
         if self.given("mesh.excluded_sets") {
@@ -295,15 +327,24 @@ impl SolidCase {
         }
         let temperatures = floats(table, "temperatures");
         let mut columns = 0;
-        for key in COLUMNS.iter().map(|c| c.0).chain(["conductivity"]) {
+        let constant = |key: &str| key == "conductivity" || strength::KEYS.contains(&key);
+        for key in COLUMNS
+            .iter()
+            .map(|c| c.0)
+            .chain(["conductivity"])
+            .chain(strength::KEYS)
+        {
             let at = format!("{path}.{key}");
             if !self.given(&at) {
                 continue;
             }
             columns += 1;
+            if strength::KEYS.contains(&key) && !self.fatigue_states() {
+                out.push(diag(t, &at, "applies to [fatigue.states]"));
+            }
             let values = floats(table, key);
             let n = match temperatures.len() {
-                0 if ["conductivity", "expansion"].contains(&key) => 1,
+                0 if constant(key) => 1,
                 n => n,
             };
             if values.len() != n || n == 0 {

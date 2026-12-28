@@ -71,6 +71,8 @@
 //!
 //! F-1575 (ADR 1669): `[temperature]` is a temperature field as a load of the static analysis, given or from the case's own
 //! steady heat solution, with tables of the materials over temperature ([`temperature_schema`]).
+//!
+//! F-1640 (ADR 1721): a state of `[fatigue.states]` takes that field, with strengths over temperature ([`Strengths`]).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::cancel::point;
@@ -146,6 +148,8 @@ mod rigid_region;
 mod shell_sections;
 mod surface_force;
 pub use shell_sections::shell_sections_schema;
+mod strength;
+pub use strength::Strengths;
 mod temperature;
 pub use temperature::{temperature_schema, TemperatureSetup};
 mod mean_measure;
@@ -6415,6 +6419,8 @@ pub enum Part2Analysis {
         spec: FatigueSpec,
         /// `fatigue.fields`, as above, with the worst pair of states at each node.
         fields: bool,
+        /// The strengths over temperature; `None` without `[temperature]` (F-1640, ADR 1721).
+        strengths: Option<Strengths>,
     },
     /// `[rotating]` with `coriolis = true`.
     Coriolis {
@@ -6463,6 +6469,18 @@ impl Part2Analysis {
             Part2Analysis::Random { .. } => "random_vibration",
         }
     }
+
+    /// The strengths at the nodes of `model`, whose loads hold the temperature field of the case.
+    fn hot<'a>(&'a self, model: &'a SolidModel) -> Result<Option<strength::Hot<'a>>, FemError> {
+        match self {
+            Part2Analysis::FatigueStates {
+                states,
+                strengths: Some(s),
+                ..
+            } => strength::Hot::of(model, s, states),
+            _ => Ok(None),
+        }
+    }
 }
 
 /// The outcome of an analysis of ADR 0872.
@@ -6486,6 +6504,9 @@ pub enum Part2Outcome {
         states: Vec<SolvedState>,
         /// The result at every node.
         result: StatesFatigue,
+        /// The smallest safety against yield at every node and its state; empty without `[temperature]` and a yield
+        /// strength (F-1640, ADR 1721 D8).
+        yield_safety: Vec<(f64, usize)>,
     },
     /// The split modes at each speed and the split Campbell table (`None` without `rotating.table`).
     Coriolis {
@@ -6815,6 +6836,7 @@ impl SolidCase {
             "fatigue" if self.fatigue_states() => {
                 out.extend(self.fatigue_states_errors());
                 out.extend(self.fatigue_curve_errors());
+                out.extend(self.strength_errors());
             }
             "fatigue" => {
                 let v = &x["fatigue"];
@@ -6948,7 +6970,9 @@ impl SolidCase {
         if self.given("fatigue.frequency") && !(w.is_finite() && w > 0.0) {
             out.push(diag(t, "fatigue.frequency", format!("{w} must be positive and finite")));
         }
-        required(&mut out, "fatigue.fatigue_strength", "sigma_f of the Basquin curve");
+        if self.strength_number_needed("fatigue_strength") {
+            required(&mut out, "fatigue.fatigue_strength", "sigma_f of the Basquin curve");
+        }
         required(&mut out, "fatigue.fatigue_exponent", "b of the Basquin curve");
         let kind = str_at(v, "mean_stress");
         for (k, applies) in [
@@ -6957,7 +6981,9 @@ impl SolidCase {
         ] {
             let key = format!("fatigue.{k}");
             if applies {
-                required(&mut out, &key, "the strength of the mean-stress correction");
+                if self.strength_number_needed(k) {
+                    required(&mut out, &key, "the strength of the mean-stress correction");
+                }
             } else if self.given(&key) {
                 out.push(diag(t, &key, format!("does not apply to mean_stress = {kind}")));
             }
@@ -7050,22 +7076,24 @@ impl SolidCase {
         let kind = match str_at(v, "mean_stress") {
             "none" => MeanStress::None,
             "gerber" => MeanStress::Gerber {
-                ultimate: f64_at(v, "ultimate_strength"),
+                ultimate: self.any_strength("ultimate_strength"),
             },
             "soderberg" => MeanStress::Soderberg {
-                yield_strength: f64_at(v, "yield_strength"),
+                yield_strength: self.any_strength("yield_strength"),
             },
             _ => MeanStress::Goodman {
-                ultimate: f64_at(v, "ultimate_strength"),
+                ultimate: self.any_strength("ultimate_strength"),
             },
         };
-        let curve = SnCurve::basquin(f64_at(v, "fatigue_strength"), f64_at(v, "fatigue_exponent")).and_then(|c| {
-            if self.given("fatigue.endurance") {
-                c.with_endurance(f64_at(v, "endurance"))
-            } else {
-                Ok(c)
-            }
-        });
+        let curve =
+            SnCurve::basquin(self.any_strength("fatigue_strength"), f64_at(v, "fatigue_exponent")).and_then(|c| {
+                let limit = self.any_strength("endurance");
+                if self.given("fatigue.endurance") || limit > 0.0 {
+                    c.with_endurance(limit)
+                } else {
+                    Ok(c)
+                }
+            });
         let equivalent = match str_at(v, "equivalent") {
             "max_principal" => Equivalent::MaxPrincipal,
             "sines" => Equivalent::Sines,
@@ -7206,7 +7234,8 @@ pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
     telling_floor(|| solve_part2(setup), |r| &mut r.report)
 }
 
-fn solve_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
+fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
+    temperature::solve_heat(&mut setup)?;
     let Some(analysis) = setup.time_random.clone() else {
         return Err(vec![diag(
             &setup.text,
@@ -7259,7 +7288,11 @@ fn solve_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             frequency,
             spec,
             ..
-        } => fatigue_states::solve(states, solver, *frequency, spec).map_err(|m| vec![diag(t, table, m)])?,
+        } => {
+            let hot = analysis.hot(model).map_err(err)?;
+            fatigue_states::solve(states, solver, *frequency, spec, hot.as_ref(), model)
+                .map_err(|(key, m)| vec![diag(t, &key, m)])?
+        }
         Part2Analysis::Coriolis {
             speeds,
             options,
@@ -7392,7 +7425,19 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                 r.insert("largest_damage".into(), damage_entry(mesh, field, p));
             }
         }
-        Part2Outcome::FatigueStates { states, result } => fatigue_states::report(&mut r, model, states, result),
+        Part2Outcome::FatigueStates {
+            states,
+            result,
+            yield_safety,
+        } => {
+            temperature::add_to_report(&mut r, setup);
+            let hot = analysis.hot(model).ok().flatten();
+            let hot = match (&hot, analysis) {
+                (Some(h), Part2Analysis::FatigueStates { spec, .. }) => Some((h, spec, yield_safety.as_slice())),
+                _ => None,
+            };
+            fatigue_states::report(&mut r, model, states, result, hot)
+        }
         Part2Outcome::Coriolis { speeds, .. } => {
             r.insert("analysis".into(), json!("rotating_split"));
             if let Part2Analysis::Coriolis { axis, origin, .. } = analysis {
@@ -7509,12 +7554,17 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
                 &scalars,
             ))
         }
-        Part2Outcome::FatigueStates { states, result } => {
+        Part2Outcome::FatigueStates {
+            states,
+            result,
+            yield_safety,
+        } => {
             let fields = matches!(
                 run.setup.time_random,
                 Some(Part2Analysis::FatigueStates { fields: true, .. })
             );
-            Some(fatigue_states::vtu(model, states, result, fields))
+            let field = rcfd_fem::thermal::temperature_field(model).ok().flatten().map(|f| f.0);
+            Some(fatigue_states::vtu(model, states, result, fields, yield_safety, field))
         }
         _ => None,
     }

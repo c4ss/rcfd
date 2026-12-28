@@ -21,6 +21,7 @@
 use crate::error::{FemError, Result};
 use crate::recover::{principal, von_mises};
 use rcfd_core::vec3::Vec3;
+use std::borrow::Cow;
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -893,6 +894,17 @@ impl StatesFatigue {
     /// Evaluates every point: `states` the name and the stress field of each state, all at the same points,
     /// `frequency_hz` how often the part goes through all states in a second. The stresses may come from any analysis.
     pub fn evaluate(spec: &FatigueSpec, states: &[(&str, &[[f64; 6]])], frequency_hz: f64) -> Result<StatesFatigue> {
+        StatesFatigue::evaluate_with(|_, _| Ok(Cow::Borrowed(spec)), states, frequency_hz)
+    }
+
+    /// As [`StatesFatigue::evaluate`], with the specification of each point and pair of states from `spec_of`, for strengths
+    /// that depend on the temperature (F-1640, ADR 1721). Where two pairs of a point have different specifications, the
+    /// worst is that with the shorter life, and with equal lives that with the larger corrected amplitude.
+    pub fn evaluate_with<'a>(
+        spec_of: impl Fn(usize, [usize; 2]) -> Result<Cow<'a, FatigueSpec>>,
+        states: &[(&str, &[[f64; 6]])],
+        frequency_hz: f64,
+    ) -> Result<StatesFatigue> {
         if !(frequency_hz.is_finite() && frequency_hz >= 0.0) {
             return Err(invalid(
                 "frequency",
@@ -912,11 +924,12 @@ impl StatesFatigue {
         }
         let (mut points, mut pairs, mut safety_pairs) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::new());
         for p in 0..n {
-            let mut worst: Option<(PointFatigue, [usize; 2])> = None;
+            let mut worst: Option<(PointFatigue, [usize; 2], Cow<FatigueSpec>)> = None;
             let mut safety: Option<(f64, [usize; 2])> = None;
             for i in 0..states.len() {
                 for j in i + 1..states.len() {
                     let (a, b) = (&states[i], &states[j]);
+                    let spec = spec_of(p, [i, j])?;
                     let r = spec.evaluate_pair(&a.1[p], &b.1[p]).map_err(|e| match e {
                         FemError::InvalidValue { key, reason } => FemError::InvalidValue {
                             key,
@@ -929,13 +942,20 @@ impl StatesFatigue {
                             safety = Some((f, [i, j]));
                         }
                     }
-                    if !worst.is_some_and(|(w, _)| r.equivalent_amplitude <= w.equivalent_amplitude) {
-                        worst = Some((r, [i, j]));
+                    let worse = match &worst {
+                        None => true,
+                        Some((w, _, of)) if *of == spec || r.life == w.life => {
+                            r.equivalent_amplitude > w.equivalent_amplitude
+                        }
+                        Some((w, _, _)) => r.life < w.life,
+                    };
+                    if worse {
+                        worst = Some((r, [i, j], spec));
                     }
                 }
             }
             // two states or more, so there is a pair
-            if let Some((mut r, pair)) = worst {
+            if let Some((mut r, pair, _)) = worst {
                 r.safety_factor = safety.map(|(f, _)| f);
                 points.push(r);
                 pairs.push(pair);
