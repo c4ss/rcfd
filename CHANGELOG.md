@@ -36,6 +36,12 @@ the Python functions, output formats or default numerical results; a patch versi
   * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
     `[solver]`.
 
+### Added
+
+* `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
+  It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
+  place and counts the nodes where they differ. The default is as before.
+
 ## 0.1.0 - not yet released
 
 The first release. Everything in it is new.
