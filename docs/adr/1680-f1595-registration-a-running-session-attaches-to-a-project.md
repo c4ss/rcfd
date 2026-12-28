@@ -164,3 +164,7 @@ For a person with a Claude account, once the snapshot in use has the waiting ser
 - The comments at the top: `-StudioOnly` shows the windows that Claude has left open, or how it opens one.
 
 `watch.ps1` uses `tools\watch.py` alone, starts no Studio and stays as it is.
+
+## Amendment 3 (2026-12-28): the step of A3 without removing a file
+
+The first full run of the pull request failed an existing test that lets no Studio code remove a file beyond a fixed list, and A3's step was a file that is removed when it is given back. Now Studios only add lines to the file of a step: the process id when one asks for it, the same with a minus when it gives it back. The first running program that has asked and not given back has the step. Of two that start at once both read the same order, so they still cannot both have it. A file above 64 KiB whose step nobody has begins anew; only two Studios that do this at the same moment could stand at one step, one window over the other. Everything else of A3 stays.

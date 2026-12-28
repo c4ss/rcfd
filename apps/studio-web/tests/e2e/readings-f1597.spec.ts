@@ -187,6 +187,9 @@ const open = async (window: string, run: string): Promise<Page> => {
   return page;
 };
 
+/** The window is closed once the engine knows that the person has given the camera back. */
+const closed = (window: string) => expect.poll(async () => (await client.call('close_window', { window })).isError, { timeout: 15_000 }).toBe(false);
+
 let steady = '';
 /** In the air, far from the wing that the camera shows. */
 const AWAY = [1.8, 1.8, 0.5] as const;
@@ -229,7 +232,11 @@ test('G17: a reading appears and the view goes to it, unless the person has the 
   expect(await viewIn(free)).toBe(off);
   await free.getByRole('button', { name: 'Follow readings' }).click();
   await expect(free.locator('.sc-reads')).toHaveAttribute('data-follow', 'true', { timeout: 15_000 });
-  for (const window of ['free', 'touched']) await client.ok('close_window', { window });
+  await client.ok('close_window', { window: 'free' });
+  // the person holds the camera of the other, so no tool closes it (ADR 1556 D7) until they give it back
+  expect(await client.call('close_window', { window: 'touched' })).toMatchObject({ isError: true, answer: { error: { code: 1004, data: { held_by: 'person', control: 'camera', window: 'touched' } } } });
+  await touched.getByRole('button', { name: 'Follow Claude' }).click();
+  await closed('touched');
 });
 
 test('G18: a reading behind the wing is seen free, and the camera stays in the person’s hand', async () => {
@@ -259,7 +266,7 @@ test('G18: a reading behind the wing is seen free, and the camera stays in the p
   await inMiddle(page, two[1]!.n);
   expect(await viewIn(page)).not.toBe(own);
   await expect(page.getByRole('button', { name: 'Resume following' })).toHaveCount(0);
-  await client.ok('close_window', { window: 'behind' });
+  await closed('behind');
 });
 
 test('G19: back to an older reading, and a probe made of it', async () => {

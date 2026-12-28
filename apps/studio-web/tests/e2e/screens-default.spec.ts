@@ -88,7 +88,10 @@ async function launch(...args: string[]) {
   const seen = new Set(app.windows());
   app.on('window', (p) => seen.add(p));
   const p = app.process();
-  const ended = new Promise<number | null>((done) => (p.exitCode !== null ? done(p.exitCode) : p.once('exit', (code) => done(code))));
+  // Playwright ends its own part of the program a moment after the process; a test that is over before fails in its clean-up
+  const gone = new Promise<void>((done) => app.once('close', () => done()));
+  const exit = new Promise<number | null>((done) => (p.exitCode !== null ? done(p.exitCode) : p.once('exit', (code) => done(code))));
+  const ended = Promise.all([exit, gone]).then(([code]) => code);
   const end = (ms: number) => Promise.race([ended, new Promise<never>((_, no) => setTimeout(() => no(new Error(`no end in ${ms} ms`)), ms).unref())]);
   return { app, seen, end };
 }

@@ -151,11 +151,13 @@ test('G16: when the view goes, and a held camera stays', () => {
 test('G16: a camera in the person’s hand is equal bit for bit', () => {
   const c = new SceneCamera();
   const f = new Following();
-  c.go(FRONT, 0);
+  // with 0 ms it is there at once, so no frame of the page is asked for
+  const frame = () => expect(false, 'no frame').toBe(true);
+  c.go(FRONT, 0, frame);
   c.key('ArrowLeft');
   const before = JSON.stringify([c.camera.eye, c.camera.pivot, c.camera.rot]);
   const step = f.next([read(1, { samples: [{ point: [50, 0, 0], cell: 1, value: 1 }] })], { on: true, held: c.moved, now: NOW });
-  if (step && 'go' in step) c.go(viewTo(c.camera, aimOf(step.go).places, null), 0);
+  if (step && 'go' in step) c.go(viewTo(c.camera, aimOf(step.go).places, null), 0, frame);
   expect(JSON.stringify([c.camera.eye, c.camera.pivot, c.camera.rot])).toBe(before);
 });
 
@@ -175,7 +177,7 @@ test('G19: what a pin says to the engine', () => {
   const pin = { what: 'probe', probe: 'reading-4', at: [1, 2, 3], field: 'p', run: null } as const;
   expect(stageCommand(pin)).toEqual(pin);
   expect(argv(pin)).toEqual(['window-probe', 'C:/p', 'flow', 'reading-4', '--set', '{"at":[1,2,3],"field":"p"}', '--reason', 'pinned by the person in the window']);
-  for (const bad of [{ probe: '--set' }, { at: [1, 2] }, { at: [1, 2, null] }, { field: '--x' }, { run: '--run' }, { more: 1 }]) expect(stageCommand({ ...pin, ...bad }), JSON.stringify(bad)).toBeNull();
+  for (const bad of [{ probe: '--set' }, { at: [1, 2] }, { at: [1, 2, null] }, { field: '--x' }, { run: '../r-1' }, { more: 1 }]) expect(stageCommand({ ...pin, ...bad }), JSON.stringify(bad)).toBeNull();
   for (const on of [true, false]) expect(argv({ what: 'follow', on })).toEqual(['window-follow', 'C:/p', on ? '--on' : '--off']);
   expect(stageCommand({ what: 'follow', on: 1 })).toBeNull();
 });

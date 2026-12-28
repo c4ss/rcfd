@@ -5,10 +5,10 @@
 //   screen; the title names the project only with another Studio open.
 // - P10: two Studios write the list of recent projects at the same time, 20 times: it can be read each time.
 import { expect, test } from '@playwright/test';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import { running, WindowPlaces, windowTitle } from '../../src/main/places.js';
+import { MAX_BYTES, running, WindowPlaces, windowTitle } from '../../src/main/places.js';
 import { formatRecent, parseRecent, RecentStore, withOpened } from '../../src/main/project/recent.js';
 import { placeRect, STEP_PX } from '../../src/main/windows.js';
 import { until } from '../support/fake-service.js';
@@ -22,6 +22,15 @@ test.afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+/** The steps in `at` that a program of `alive` has asked for and not given back. */
+const taken = (at: string, alive: ReadonlySet<number>) =>
+  readdirSync(at)
+    .filter((f) => {
+      const lines = readFileSync(path.join(at, f), 'utf8').split('\n');
+      return [...alive].some((pid) => lines.lastIndexOf(String(pid)) > lines.lastIndexOf(`-${pid}`));
+    })
+    .sort();
+
 test('P8: each Studio takes the lowest free step at a place and gives it back', () => {
   const at = path.join(dir, 'window-places');
   const alive = new Set([11, 12, 13]);
@@ -33,12 +42,12 @@ test('P8: each Studio takes the lowest free step at a place and gives it back', 
   expect(a.take('top-right', 'speed')).toBe(0);
   expect(c.take('top-right', 'mast')).toBe(2);
   expect(c.take('left', 'mast')).toBe(0);
-  expect(readdirSync(at).sort()).toEqual(['left.0', 'top-right.0', 'top-right.1']);
+  expect(taken(at, alive)).toEqual(['left.0', 'top-right.0', 'top-right.1']);
   // a step is kept as long as one window is there
   a.leave('wing');
   expect(c.take('top-right', 'mast')).toBe(2);
   a.leave('speed');
-  expect(readdirSync(at).sort()).toEqual(['top-right.1', 'top-right.2']);
+  expect(taken(at, alive)).toEqual(['top-right.1', 'top-right.2']);
   expect(a.take('top-right', 'wing')).toBe(0);
   // 12 ends without a word: its step is free
   alive.delete(12);
@@ -46,7 +55,22 @@ test('P8: each Studio takes the lowest free step at a place and gives it back', 
   expect(c.take('top-right', 'mast')).toBe(1);
   a.end();
   c.end();
-  expect(readdirSync(at)).toEqual([]);
+  expect(taken(at, alive)).toEqual([]);
+});
+
+test('P8: of two that ask at once the first has the step, and a file does not grow for ever', () => {
+  const at = path.join(dir, 'window-places');
+  mkdirSync(at);
+  const file = path.join(at, 'left.0');
+  // 11 has asked before 12, and 13 no longer runs
+  writeFileSync(file, '13\n11\n12\n');
+  const [a, b] = [11, 12].map((pid) => new WindowPlaces(at, pid, (p) => p !== 13)) as [WindowPlaces, WindowPlaces];
+  expect([b.take('left', 'keel'), a.take('left', 'wing')]).toEqual([1, 0]);
+  a.end();
+  b.end();
+  writeFileSync(file, '13\n'.repeat(MAX_BYTES / 3 + 1));
+  expect(a.take('left', 'wing')).toBe(0);
+  expect(statSync(file).size).toBeLessThan(10);
 });
 
 test('P8: another Studio is known while it runs, and the first hears of it', async () => {
@@ -59,7 +83,7 @@ test('P8: another Studio is known while it runs, and the first hears of it', asy
   // a window with the name of the program does not take the program's place
   a.take('left', 'studio');
   a.leave('studio');
-  expect(readdirSync(at)).toEqual(['studio.0']);
+  expect(taken(at, alive)).toEqual(['studio.0']);
   b.begin(() => undefined);
   expect([a.others(), b.others()]).toEqual([true, true]);
   await until(() => (heard > 0 ? true : null), 10_000, 'the first to hear of the second');
