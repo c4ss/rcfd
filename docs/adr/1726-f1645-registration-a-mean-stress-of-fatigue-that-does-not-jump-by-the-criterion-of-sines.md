@@ -10,7 +10,7 @@ Read: the files of the brief's reading list, the setup, run and report of `[fati
 
 ## The source
 
-G. Sines, *Failure of Materials Under Combined Repeated Stresses With Superimposed Static Stresses*, NACA Technical Note 3495, November 1955 (public, [NASA report server](https://ntrs.nasa.gov/citations/19930087814)), read in full for pages 1 to 19. It reviews tests of others and adds some of its own. What it says:
+G. Sines, *Failure of Materials Under Combined Repeated Stresses With Superimposed Static Stresses*, NACA Technical Note 3495, November 1955 (public, [NASA report server](https://ntrs.nasa.gov/citations/19930087814)), read: pages 1 to 18 and the limitations on page 19. It reviews tests of others and adds some of its own. What it says:
 
 - A static pull lowers the alternating stress that a metal stands, a static push raises it, about linearly (page 13).
 - A static torsion does not change the alternating torsion or bending, as long as it stays below the yield strength (pages 13 and 14).
