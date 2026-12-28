@@ -278,9 +278,6 @@ pub(super) fn report(
                                "states": names(result.safety_pairs[p])});
         if let Some((h, spec)) = hot {
             h.add_strengths(&mut least, spec, p, result.safety_pairs[p]);
-            let curve = h.spec(spec, p, result.safety_pairs[p]).map(|s| s.curve.clone());
-            let allowed = |c: SnCurve| c.strength_at(spec.design_life?).ok();
-            least["strength_at_design_life"] = json!(curve.ok().and_then(allowed));
         }
         r.insert("smallest_safety_factor".into(), least);
     }

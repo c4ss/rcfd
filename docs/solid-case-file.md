@@ -67,7 +67,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
-| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
+| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -995,7 +995,8 @@ file = "temperature.csv"
 
 [temperature.materials.alloy]
 temperatures = [293.15, 423.15, 573.15]
-fatigue_strength = ["900 MPa", "780 MPa", "500 MPa"]
+fatigue_strength = ["130 MPa", "110 MPa", "70 MPa"]
+fatigue_strength_cycles = 1.0e7
 ultimate_strength = ["440 MPa", "390 MPa", "250 MPa"]
 yield_strength = ["370 MPa", "340 MPa", "210 MPa"]
 ```
@@ -1005,8 +1006,13 @@ yield_strength = ["370 MPa", "340 MPa", "210 MPa"]
   lies at `reference` everywhere.
 - **The strengths** `fatigue_strength`, `endurance`, `ultimate_strength` and `yield_strength` are linear between the entries. They
   take the place of the number in `[fatigue]` for their material; a material without the column keeps the number, which then
-  holds at every temperature. One value without `temperatures` is constant. `fatigue_strength` is `sigma_f` of the curve: from a
-  strength `S` measured at `N` cycles it is `S / (2 N)^b`.
+  holds at every temperature. One value without `temperatures` is constant.
+- **The cycles of `fatigue_strength`.** Without `fatigue_strength_cycles` the column is `sigma_f` of the curve
+  `sigma_a = sigma_f (2 N)^b`, like the number in `[fatigue]`. A data sheet gives a strength at a number of cycles instead, 100 MPa at
+  1e7 cycles for example; that is not `sigma_f`. Then write `fatigue_strength_cycles = 1.0e7` in the same table, and rcfd converts
+  every entry with the `fatigue_exponent` of the case. The number counts full cycles, not reversals: one cycle has two reversals,
+  which is the 2 in the formula. By hand, with `b` = -0.09: `(2 x 1e7)^-0.09` = 0.2202, so `sigma_f` = 100 / 0.2202 = 454 MPa.
+  The number in `[fatigue]` is always `sigma_f`.
 - **An `endurance` number** beside a table of `fatigue_strength` is refused, because it would hide the fall of the strength. Give it
   as a table too.
 - **Two states with different temperatures** pass a node through all temperatures between them. Each strength is the smallest value
@@ -1017,8 +1023,8 @@ yield_strength = ["370 MPa", "340 MPa", "210 MPa"]
   says that the node yields and not by how much. Without a temperature field, write `uniform` equal to `reference`.
 
 The `.vtu` gains `temperature` and, with `fields = true`, `yield_safety_factor` beside `safety_factor`. In the report
-`largest_damage` and `smallest_safety_factor` also have the `temperature` at which the fatigue strength was taken and the strengths
-used, and the second `strength_at_design_life`. `smallest_yield_safety_factor` has `node`, `position`, `safety_factor`, `state`,
+`largest_damage` and `smallest_safety_factor` also have the `temperature` at which the fatigue strength was taken, `sigma_f`, the
+other strengths used and, with `design_life`, `strength_at_design_life`: the amplitude the curve allows there without a mean stress. `smallest_yield_safety_factor` has `node`, `position`, `safety_factor`, `state`,
 `temperature`, `yield_strength` and `von_mises`.
 
 Not covered: contact and bolt preload together with fatigue, since the states are linear solves; creep, relaxation and the phase

@@ -13,6 +13,8 @@ pub(super) const FIELD: &str = "temperature";
 /// The strengths, as they are named in `[fatigue]` and in the tables of the materials.
 pub(super) const KEYS: [&str; 4] = ["fatigue_strength", "endurance", "ultimate_strength", "yield_strength"];
 const YIELD: usize = 3;
+/// The key that says at how many cycles the column `fatigue_strength` holds (D13).
+pub(super) const CYCLES: &str = "fatigue_strength_cycles";
 
 /// The strengths of one material: a column of the table, or the number of `[fatigue]`.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +42,18 @@ impl SolidCase {
     fn column(&self, name: &str, key: &str) -> Vec<f64> {
         let table = self.temperature.as_ref().and_then(|v| v["materials"].get(name));
         table.map(|v| floats(v, key)).unwrap_or_default()
+    }
+
+    /// The strengths `key` of the material `name`, those of the fatigue as sigma_f: `S / (2 N)^b` of a strength at N cycles.
+    fn strength_column(&self, name: &str, key: &str) -> Vec<f64> {
+        let mut values = self.column(name, key);
+        if key == KEYS[0] && self.given(&format!("temperature.materials.{name}.{CYCLES}")) {
+            let table = self.temperature.as_ref().and_then(|v| v["materials"].get(name));
+            let cycles = table.map_or(0.0, |v| f64_at(v, CYCLES));
+            let part = (2.0 * cycles).powf(f64_at(&self.ext()["fatigue"], "fatigue_exponent"));
+            values.iter_mut().for_each(|s| *s /= part);
+        }
+        values
     }
 
     /// Whether a material has the column `key`, and the first one without it.
@@ -70,7 +84,7 @@ impl SolidCase {
             return number;
         }
         let names = sorted_names(&self.data()["materials"]);
-        let all = names.iter().flat_map(|n| self.column(n, key));
+        let all = names.iter().flat_map(|n| self.strength_column(n, key));
         all.reduce(f64::min).unwrap_or(number)
     }
 
@@ -133,7 +147,7 @@ impl SolidCase {
         let material = |name: String| Material {
             set: str_at(&d["materials"][&name], "element_set").to_string(),
             temperatures: self.column(&name, "temperatures"),
-            columns: KEYS.map(|k| self.column(&name, k)),
+            columns: KEYS.map(|k| self.strength_column(&name, k)),
             name,
         };
         Some(Strengths {
@@ -307,8 +321,14 @@ impl<'a> Hot<'a> {
         entry["temperature"] = json!(strengths[0].map(|s| s.1));
         for (key, s) in KEYS.iter().zip(strengths).filter(|(k, _)| used(k)) {
             if let Some((s, _)) = s {
-                entry[key] = json!(s);
+                // not the name of the file, where the value can be that at a number of cycles
+                let name = if *key == KEYS[0] { "sigma_f" } else { *key };
+                entry[name] = json!(s);
             }
+        }
+        if let Some(n) = base.design_life {
+            let spec = self.spec(base, node, pair).ok();
+            entry["strength_at_design_life"] = json!(spec.and_then(|s| s.curve.strength_at(n).ok()));
         }
     }
 
