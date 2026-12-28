@@ -50,3 +50,36 @@ Decision: all met: part (1) stands, the item is partial. A miss of any check: pa
 ## Not covered
 
 Parts (2) to (4). Second-order files that the flow case reads: its cells have flat faces by construction. `inspect_mesh`, which describes a file and not what a case makes of it.
+
+## Amendment 1 (2026-12-28): part (2) for the single mesh and part (3), registered before their code
+
+At the lead's word. The hosted runs of part (1) were waiting in the queue and had given no result when this was written.
+
+Size (agent): partial; 1; 0; 1; 100000
+
+- **A1, the key.** `mesh.element_order = "linear"` (the default, what a case does today) or `"file"`: the cells of a `.msh` are taken as the file has them, linear, 10-node tetrahedra, 20-node hexahedra, 6- or 15-node prisms, with the nodes of the file. It is the reader of `mesh.prisms = true`, which keeps working as it is. Read from the raw file outside the schema, as `mesh.prisms`, so no digest changes. Refused, at the key: another value; a source other than a `.msh` file; `mesh.quadratic` or `mesh.prisms` beside `"file"`, since one of the two would be without effect. It works with `[shell_sections]`, whose reader keeps the nodes already.
+- **A2, the texts of part (1)** name this key instead of `mesh.prisms = true`. The two assertions of W1 that look for the old text change with it; they are not on main.
+- **A3, the measure.** At a point of a cell let `T = J W^-1`, `J` the Jacobian of the map and `W` that of the ideal cell (the regular tetrahedron; the cube; the prism over an equilateral triangle, as high as its side). `q = 3 (det T)^(2/3) / |T|^2` with the sum of squares of the entries: with the singular values `s` of `T` it is the geometric over the arithmetic mean of `s^2`, so 1 for a scaled and turned ideal cell, 0 for a flat one, and it does not depend on the numbering of a tetrahedron. The *shape kept* by the curving is `q` of the cell over `q` of the same cell with straight edges, at the same point; 1 for a straight cell however thin it is, 0 where `det J <= 0`. Of each second-order cell the smallest value over the points of its stiffness and its mass rule counts.
+- **A4, what follows.** At a point with `det J <= 0`: an error at `mesh.file`, with the number of such cells, the first one, its element sets, the position of the point and `det J`. Such a mesh ended until now in the solve, with a message that names no cell. Shape kept below 0.1: the same error with `element_order = "file"`; with `mesh.prisms = true`, which must keep working, a warning. Below 0.5: a warning, by the ways of D4 and as `MG008`. The library refuses a mesh with `det J <= 0` at a node already (ADR 0271); its message now also has the position of the cell and says that the nodes of the file fold it.
+- **A5, the values 0.1 and 0.5** are choices of this record, from numbers of a script that shares no code with rcfd: a tetrahedron with one edge on an arc of 45, 90 and 110 degrees keeps at least 0.84, 0.57 and 0.40 (three shapes of tetrahedron, arc to either side), and at 110 the worst one folds at a node. Four cells round a circle are the coarsest anyone uses, so a mesh above that gets no warning.
+- **A6.** The check applies to cells read from a `.msh`. It covers the curving alone; a straight cell of a bad shape is as bad with linear cells.
+
+**Should the default change?** No solid case of the repository would change: of its `.msh` files only those of F-1039 and F-1042 have second-order cells, and the one case on such a file sets `mesh.prisms = true`. It would change every result of a user's case on a second-order file, which now warns. That is the maintainer's to decide; this record keeps the default.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K1 `element_order = "file"` on the files of W1, `tet4`, `hex8`, `wedge6` and `wedge15_curved`: nodes and cells of `mesh.prisms = true`; no warning | equal bits | A1 | equal | exact | code verification |
+| K2 `element_order = "linear"`: the mesh and the warning of a case without the key | equal | A1 | equal | exact | unchanged default output |
+| K3 the refusals of A1, each at its key with its line | all | A1 | all | exact | input refusal |
+| G1 a quarter ring, radii 1 and 2, 8 cells round the quarter, Hex20 and Tet10, edges on the arcs: volume against `pi (b^2 - a^2) h / 4` | 1e-5 | the area under a parabola through three points of the arc, by hand: 3.4e-6 | 3.4e-6 | 3 | closed form |
+| N1 the same Tet10 file with `quadratic = true`: volume error | above 5e-3 | `1 - sin(d)/d`, d = 11.25 degrees: 6.4e-3 | 6.4e-3 | 1.3 | negative control |
+| G2 the ring under internal pressure on its curved bore, ends held, nu 0.3: mean radial displacement of the bore nodes against `p a (1 + nu) ((1 - 2 nu) a^2 + b^2) / (E (b^2 - a^2))` | 0.3 % | second-order cells, 4 through the wall | 0.05 % | 6 | closed form |
+| Q1 a tetrahedron with `det J > 0` at all nodes and `< 0` at a point of the stiffness rule, and one at a point of the mass rule alone: error at `mesh.file` with the cell and position, with either key | all | A4 | -0.023; -0.079 | exact | input refusal |
+| Q2 shape kept 0.0305 (script): error with `element_order`, warning with `prisms`; 0.4667: warning; 0.5874: nothing | all | A4 | all | exact | input refusal |
+| Q3 the measure of the library against the script on the five cells of Q1 and Q2 | 1e-9 | same formula, two codes | 1e-14 | 1e5 | code verification |
+| Q4 straight cells, one of them 100 times as long as thick, turned and moved: shape kept 1 | 1e-12 | A3 | 1e-15 | 1e3 | code verification |
+| Q5 a cell folded at a node: error with position | all | A4 | all | exact | input refusal |
+
+Planted fault MU2: the check looks at the first point of each rule only; Q1 must fail.
+
+Decision: all met: part (2) for the single mesh and part (3) stand. A miss of G1, K1, K2, Q1 or Q3: not merged. A miss of another: an ignored `*_known_miss`, named.
