@@ -67,7 +67,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
-| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`) ([below](#temperature-and-steady-heat-conduction)) |
+| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -972,6 +972,59 @@ inside a pass are missing and the damage can be too low. The stress on the way b
 principal axes turn between states the result is an estimate, because the mean is one signed equivalent stress and no critical
 plane is searched. The states are linear solves: `[nonlinear]` beside them is refused.
 
+### Fatigue and yield of a hot part
+
+A state can name `temperature`: it then has the field of [`[temperature]`](#temperature-and-steady-heat-conduction) and its heat
+stress, and the strengths can be tables over temperature (F-1640,
+[ADR 1721](adr/1721-f1640-registration-fatigue-and-yield-safety-with-strengths-over-temperature.md)):
+
+```text
+[fatigue]
+frequency = 10.0
+fatigue_exponent = -0.09
+design_life = 1.0e7
+fields = true
+
+[fatigue.states]
+hot = ["temperature"]
+hot_and_loaded = ["temperature", "pressure"]
+
+[temperature]
+reference = 293.15
+file = "temperature.csv"
+
+[temperature.materials.alloy]
+temperatures = [293.15, 423.15, 573.15]
+fatigue_strength = ["900 MPa", "780 MPa", "500 MPa"]
+ultimate_strength = ["440 MPa", "390 MPa", "250 MPa"]
+yield_strength = ["370 MPa", "340 MPa", "210 MPa"]
+```
+
+- **The heat stress** is part of each state that names `temperature`. With the field in both states, as above, it is mean stress
+  alone. With the field in one state it changes with the load, so half of it is amplitude. A state that does not name the field
+  lies at `reference` everywhere.
+- **The strengths** `fatigue_strength`, `endurance`, `ultimate_strength` and `yield_strength` are linear between the entries. They
+  take the place of the number in `[fatigue]` for their material; a material without the column keeps the number, which then
+  holds at every temperature. One value without `temperatures` is constant. `fatigue_strength` is `sigma_f` of the curve: from a
+  strength `S` measured at `N` cycles it is `S / (2 N)^b`.
+- **An `endurance` number** beside a table of `fatigue_strength` is refused, because it would hide the fall of the strength. Give it
+  as a table too.
+- **Two states with different temperatures** pass a node through all temperatures between them. Each strength is the smallest value
+  of its table on that way. When the strength falls with temperature, this is the value of the hotter state.
+- **Outside a table** nothing is extrapolated: the run is refused before the solve and names the node, its temperature and the state.
+- **Safety against yield** needs a `yield_strength` for every material. At each node and in each state it is the yield strength at
+  that temperature over the von Mises stress; the smallest over the states counts. The stress is linear elastic, so a value below 1
+  says that the node yields and not by how much. Without a temperature field, write `uniform` equal to `reference`.
+
+The `.vtu` gains `temperature` and, with `fields = true`, `yield_safety_factor` beside `safety_factor`. In the report
+`largest_damage` and `smallest_safety_factor` also have the `temperature` at which the fatigue strength was taken and the strengths
+used, and the second `strength_at_design_life`. `smallest_yield_safety_factor` has `node`, `position`, `safety_factor`, `state`,
+`temperature`, `yield_strength` and `von_mises`.
+
+Not covered: contact and bolt preload together with fatigue, since the states are linear solves; creep, relaxation and the phase
+between temperature and stress. Use strengths measured after the time at temperature that the part sees. The estimate of memory and
+time does not count the heat solution of the case.
+
 ### Damage rate and life of a random stress
 
 `[fatigue]` with `method` (F-605, [ADR 1537](adr/1537-f605-registration-spectral-fatigue-in-the-solid-case-file.md)) computes the
@@ -1045,7 +1098,7 @@ temperature = 350.0
 - **The report** has `temperature`: `reference`, the smallest and the largest value with their nodes, and for a heat solution
   `heat`: the heat into the body in W per boundary, across each contact from the first surface to the second, `heat_in`, `heat_out`,
   their `relative_difference`, and the number of solves. The `.vtu` has the point array `temperature`.
-- **Refused:** every analysis but `[analysis] type = "static"`, and `[cyclic]`, `[superelements]`, `[reduction]`, `[load_only]`,
+- **Refused:** every analysis but `[analysis] type = "static"` and [`[fatigue.states]`](#fatigue-and-yield-of-a-hot-part), and `[cyclic]`, `[superelements]`, `[reduction]`, `[load_only]`,
   `[shell_sections]` and `mesh.excluded_sets`.
 
 Not covered: heat in time, radiation, heat sources in the volume, a film that varies over a surface, a resistance that depends on

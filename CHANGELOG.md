@@ -48,6 +48,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* Fatigue of a hot part: a state of `[fatigue.states]` can name `temperature`, and `[temperature.materials.<name>]` takes the
+  fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
+  with the smallest values in the report. See "Fatigue and yield of a hot part" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
 * `rcfd solid --check`, `solid_check` and `start_run` say how much memory and time a large solid case needs, and a run that needs more
   memory than is free warns before it solves. See "Memory and time" in
   [docs/solid-case-file.md](docs/solid-case-file.md).

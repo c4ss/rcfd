@@ -71,3 +71,8 @@ For the lead: roadmap entries
 
 - F-1640: the proposal is `docs/roadmap/proposals/1721-F-1640.json`; its status holds only after A to J and the mutation have run.
 - Proposed follow-up, no number taken: the estimate of ADR 1713 counts the heat solution.
+
+## Amendment 1 (2026-12-28, before any run of a check)
+
+- D4: where several temperatures of the way have the same smallest value, the report names the hottest. So the order of the two states does not matter, and a table of one constant value names the temperature that a number does (check D). H checks it.
+- D5: the look at the nodes also holds for a table that has elastic columns alone. Inside an element the quadratic functions can leave the range of the nodes a little; the solver refuses that as in a static run, with the element.
