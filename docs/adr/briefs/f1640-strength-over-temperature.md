@@ -6,7 +6,7 @@ ADR: 1721
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-28
-Size (lead): not given; not given; not given; not given; not given
+Size (lead): not given; not given; not given; not given; 132018
 
 The lead gave this work as a message; the agent filed it here. The reading list is the agent's.
 
@@ -31,7 +31,7 @@ Base: the branches of F-1628, F-1633 and F-1632 merged with that of F-1575 (4925
 - docs/process/agent-rules.md 16513
 - docs/adr/1709-f1628-registration-fatigue-of-a-solid-from-named-load-states.md 14659
 - docs/adr/1669-f1575-registration-temperature-and-steady-conduction-in-the-solid-case-file.md 14440
-- crates/rcfd-fem/src/fatigue.rs 46908
-- crates/rcfd-fem/src/mat_table.rs 10469
-- crates/rcfd-api/src/solid_case/fatigue_states.rs 12622
-- crates/rcfd-api/src/solid_case/temperature.rs 23159
+- crates/rcfd-fem/src/fatigue.rs 45340
+- crates/rcfd-fem/src/mat_table.rs 9725
+- crates/rcfd-api/src/solid_case/fatigue_states.rs 9729
+- crates/rcfd-api/src/solid_case/temperature.rs 21612
