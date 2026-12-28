@@ -1,7 +1,7 @@
 # ADR 1704: F-1623 registration: the variable-density solver behind a sudden widening
 
-Status: **DIAGNOSED AND REGISTERED 2026-12-28, before any code of F-1623.** The repair waits for the lead's answer to the open points. Results go in an
-addendum at the end.
+Status: **DIAGNOSED AND REGISTERED 2026-12-28, before any code of F-1623.** Amendment 1 (the answers, the moving mesh, what a miss of W7
+means) is of the same day, before any code as well. Results go in an addendum at the end.
 
 There is no brief file: the lead gave the task as a message. Rules: [agent-rules.md](../process/agent-rules.md), version 10. Read: `varden.rs`,
 `simple.rs`, `convection.rs`, ADR 0005, ADR 0042.
@@ -122,3 +122,26 @@ Done if every row holds. W7 has no estimate, a miss there is reported and does n
 1. The default stays `net` by the rule that present results keep their bits. The default case (steady, `linear_upwind`) then still diverges here. Recommended:
    accept now, and decide the default separately, with a count of the hashes that move.
 2. The sign of the old upwind pressure: recommended as an item of its own.
+
+## Amendment 1 (2026-12-28, before any code)
+
+The lead's answers: the default stays `net`; what `kept` as a default would move is counted here and nothing of it is changed; the sign of the old
+upwind pressure is F-1624 (ADR 1705). The branch starts from the state of batch 41, which holds the moving mesh of ADR 1663 and the inlet values of
+ADR 1671. The diagnosis above was made with a build that has the moving mesh and not the inlet values; the lines of the two terms are the same.
+
+**A moving mesh.** There `div(m)` is the sum of the fluxes through the moving faces, `-(rho1 V1 - rho0 V0)/dt`, and the old level enters with its old
+volume. In a step in time `div(m)` is therefore not an error that goes to zero: it is positive in a cell that shrinks or loses gas. `kept` moves it to
+the right-hand side with the value of the previous inner iteration. The equation that the inner iterations converge to is the same, volume change
+included, and so are the sums of mass and energy; only the way there differs. A flow that is even gives `div(m) u` on both sides, so it stays even at
+every inner iteration. A wall that follows the mesh has no flux through it, so (a) does not touch it. A mass flow or a stagnation inlet
+prescribes its velocity and enthalpy, so (a) does not touch those either.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| M1 | even flow through a box whose inner points move for 10 steps (check U1 of ADR 1663) with `kept`, both modes; the test also shows that some cell has `div(m) > 0` | 1e-12, the limit of U1 | ADR 1663 | 1e-14, the estimate of U1 | 100 | code verification |
+
+**W7.** If it is missed, the test does not get another limit. The result names the largest of the steps 1e-2, 3e-2 and 1e-1 s that holds, the row counts as
+missed and the item as partial.
+
+**D3, the words.** The message says that the key may help and when: gas came in through a boundary with zero-gradient velocity while its speed was
+still below that of sound, or the convection scheme is above first order. It does not promise a cure. With `kept` it does not name the key.
