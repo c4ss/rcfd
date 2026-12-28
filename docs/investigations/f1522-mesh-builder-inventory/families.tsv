@@ -1,0 +1,25 @@
+family	way in	case files	test files	tests	tests with a recorded value	ADRs that name it	pages that name it	milestones
+cavity_2d	case key and build_mesh	10	238	918	63	63	5	shock-tube-and-wedge
+box_2d	case key and build_mesh	21	228	1116	114	148	4	fan packed-bed shock-tube-and-wedge
+channel_2d	case key and build_mesh	23	77	339	20	30	3	fan packed-bed shock-tube-and-wedge
+channel_2d_interface	case key and build_mesh	0	10	61	10	13	2	-
+wedge_2d	case key and build_mesh	1	35	127	23	23	4	fan shock-tube-and-wedge
+nozzle_2d	case key and build_mesh	0	13	76	20	13	2	-
+cylinder_ogrid	case key and build_mesh	8	51	282	17	69	2	vortex-shedding
+annulus_3d	case key and build_mesh	0	53	309	25	60	4	-
+annulus_3d_interface	case key and build_mesh	0	14	98	1	17	2	-
+annulus_3d_stage	case key and build_mesh	0	24	157	5	16	2	-
+annulus_3d_sector	case key and build_mesh	3	37	211	28	38	3	-
+annulus_3d_cylindrical_interface	case key	4	81	476	43	29	5	-
+annulus_3d_sector_cylindrical_interface	case key	1	75	452	24	20	3	-
+pipe_sweep	case key and build_mesh	0	16	103	3	21	5	-
+box_3d	case key and build_mesh	3	56	323	18	36	3	-
+axial_fan_sector	case key and build_mesh	10	104	553	40	61	10	fan
+solid:box	case key and build_mesh	26	24	98	19	9	1	-
+solid:fan_blade	case key and build_mesh	0	9	56	16	20	3	-
+registry_cavity_2d	build_mesh	2	4	18	0	5	1	heated-cavity lid-driven-cavity
+registry_channel	build_mesh	2	3	17	0	4	1	flat-plate
+registry_box	build_mesh	0	3	17	0	4	1	-
+registry_backward_step	build_mesh	1	3	17	0	6	1	backward-facing-step
+bladed_rotor_head	build_mesh	0	2	19	0	3	2	-
+bladed_rotor_blade	build_mesh	0	1	10	0	1	2	-

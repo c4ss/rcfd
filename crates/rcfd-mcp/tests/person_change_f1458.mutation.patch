@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test person_change_f1458 g2_no_way_replaces_a_change_the_client_has_not_read
+diff --git a/crates/rcfd-workspace/src/unread.rs b/crates/rcfd-workspace/src/unread.rs
+index 6613371a3..623c03b83 100644
+--- a/crates/rcfd-workspace/src/unread.rs
++++ b/crates/rcfd-workspace/src/unread.rs
+@@ -280,6 +280,9 @@ impl Workspace {
+         let now = hash_bytes(bytes);
+         let known = self.known();
+         let f = known.0.get(&key(rel));
++        if f.is_some_and(|f| f.told.as_deref() == Some(&now)) {
++            return Unread::default();
++        }
+         if let Some((hash, text, left)) = f.and_then(|f| f.seen.as_ref()) {
+             let mut u = left.clone();
+             if *hash != now && !only_clients(&writes(root, rel), hash, &now) {

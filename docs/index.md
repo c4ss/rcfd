@@ -51,6 +51,7 @@ Most task steps live in the reference pages below for now.
 * [Meshing](meshing.md): how the mesh generators and mesh tools build their meshes, and the quality measured; several are
   library-only.
 * [Mesh quality](mesh-quality.md): check a mesh, read its quality report and edit the mesh.
+* [Shape report](shape-report.md): wall thickness, draft, undercut, distance, area and volume of a closed surface.
 * [Dynamic meshes](dynamic-mesh.md): moving meshes and rigid-body dynamics (partial).
 * [Structural solver](structural-solver.md): the finite-element solver for solid parts, its scope, and the fan-blade
   demonstration with its limits (library, solid case file, `rcfd solid` and the MCP tools; not validated against a

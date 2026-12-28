@@ -568,6 +568,12 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0).doc("Kinematic pressure for fixed / freestream conditions"),
         )
         .field(
+            "pressure_expression",
+            Schema::string("").doc("Expression [Pa] of x, y, z and t for the static pressure of a patch, in place of pressure_value: compressible solver with compressible_bc = fixed, pressure_outlet, nonreflecting or farfield, variable-density solver with pressure = fixed. A table over time is called in it, for example \"ramp(t)\" (ADR 1671)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "velocity_expression_x",
             Schema::string("").doc("Expression [m/s] for the x velocity component of a fixed condition (overrides velocity_value; may use x, y, z, t)"),
         )
@@ -725,10 +731,11 @@ pub fn case_schema() -> Schema {
                     "nonreflecting",
                     "impedance",
                     "mass_spring_damper",
+                    "mass_flow",
                 ],
             )
             .doc(
-                "Compressible solver condition: slip = wall / symmetry, extrapolate = supersonic outflow, fixed = free-stream or inflow state from velocity_value, pressure_value (static, Pa) and density_value (or temperature_value through the ideal gas law). Characteristic conditions (ADR 0006): total_inlet = subsonic inflow from total_pressure_value, temperature_value (total) and flow_direction; pressure_outlet = static pressure_value, switches to extrapolation when the outflow is supersonic; farfield = Riemann-invariant free stream from mach_value, flow_angle, pressure_value and temperature_value; nonreflecting = pressure outlet relaxed with reflection_value. Acoustic walls about the ambient pressure pressure_value: impedance = locally reacting wall p - pressure_value = impedance_value * u_n (ADR 0233); mass_spring_damper = the same with a mass, a spring and a damper per area, wall_mass, wall_stiffness, wall_damping (ADR 0243). auto: extrapolate on outlet patches, slip elsewhere",
+                "Compressible solver condition: slip = wall / symmetry, extrapolate = supersonic outflow, fixed = free-stream or inflow state from velocity_value, pressure_value (static, Pa) and density_value (or temperature_value through the ideal gas law). Characteristic conditions (ADR 0006): total_inlet = subsonic inflow from total_pressure_value, temperature_value (total) and flow_direction; pressure_outlet = static pressure_value, switches to extrapolation when the outflow is supersonic; farfield = Riemann-invariant free stream from mach_value, flow_angle, pressure_value and temperature_value; nonreflecting = pressure outlet relaxed with reflection_value; mass_flow = inflow of mass_flow_value or mass_flow_expression along the patch normal, evenly over the patch, at the total temperature temperature_value (ADR 1671). Acoustic walls about the ambient pressure pressure_value: impedance = locally reacting wall p - pressure_value = impedance_value * u_n (ADR 0233); mass_spring_damper = the same with a mass, a spring and a damper per area, wall_mass, wall_stiffness, wall_damping (ADR 0243). auto: extrapolate on outlet patches, slip elsewhere",
             ),
         )
         .field(
@@ -824,8 +831,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "inlet",
-            Schema::enumeration("none", &["none", "stagnation"]).doc(
-                "Variable-density solver (fluid.density = ideal_gas) inlet type: stagnation = total pressure total_pressure_value and total temperature temperature_value, flow direction from the interior (the velocity, pressure and temperature settings of the patch are replaced)",
+            Schema::enumeration("none", &["none", "stagnation", "mass_flow"]).doc(
+                "Variable-density solver (fluid.density = ideal_gas) inlet type: stagnation = total pressure total_pressure_value and total temperature temperature_value, flow direction from the interior (the velocity, pressure and temperature settings of the patch are replaced); mass_flow = inflow of mass_flow_value or mass_flow_expression along the patch normal, evenly over the patch, at the static temperature of temperature = fixed (the velocity and pressure settings are replaced, ADR 1671)",
             ),
         )
         .field(
@@ -834,6 +841,12 @@ pub fn case_schema() -> Schema {
                 .at_least(0.0)
                 .dim(Dimension::PRESSURE)
                 .doc("Total (stagnation) pressure of a stagnation inlet [Pa]"),
+        )
+        .field(
+            "total_pressure_expression",
+            Schema::string("").doc("Expression [Pa] of x, y, z and t for the total pressure, in place of total_pressure_value: compressible_bc = total_inlet, or inlet = stagnation in the variable-density solver (ADR 1671)")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "density_value",
@@ -863,6 +876,12 @@ pub fn case_schema() -> Schema {
         .field(
             "mass_flow_value",
             Schema::float(0.0).doc("mass_flow: mass flow rate [kg/s], positive INTO the domain (negative = a prescribed outflow)"),
+        )
+        .field(
+            "mass_flow_expression",
+            Schema::string("").doc("Expression [kg/s] of t for the mass flow into the domain, in place of mass_flow_value, not negative: compressible_bc = mass_flow, or inlet = mass_flow in the variable-density solver (ADR 1671)")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "mass_flow_shape_expression",
@@ -1422,8 +1441,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "residual_norm",
-            Schema::enumeration("auto", &["auto", "reference", "backward", "scaled", "balance"]).doc(
-                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: auto (default) = balance where simplec_wall_compensation acts, which is where a body force pushes on a wall, an inlet or another face of prescribed velocity in steady simplec, and reference everywhere else; reference = sum|b-Ax| over the variation of the iterate, backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565)",
+            Schema::enumeration("auto", &["auto", "reference", "backward", "scaled", "balance", "speed"]).doc(
+                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: auto (default) = balance where simplec_wall_compensation acts, which is where a body force pushes on a wall, an inlet or another face of prescribed velocity in steady simplec, and reference everywhere else; reference = sum|b-Ax| over the variation of the iterate, backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565); speed = only with algorithm = coupled, on which the values before it have no effect: res_p is divided by at least 1e-4 of what the largest speed would carry through the faces, so that a closed box of one row of cells, through whose faces nothing flows, converges (ADR 1615)",
             )
             .hash_default_as("reference".into()),
         )
@@ -2345,7 +2364,7 @@ pub fn case_schema() -> Schema {
                     )
                     .field(
                         "extrapolation",
-                        Schema::enumeration("error", &["error", "clamp"]).doc("Behaviour outside the data range: error (default) or the nearest edge value"),
+                        Schema::enumeration("error", &["error", "clamp", "periodic"]).doc("Behaviour outside the data range: error (default), the nearest edge value, or periodic = the table repeats along its input t (a grid whose first and last values along t are equal, ADR 1671)"),
                     ),
             )
             .doc("Lookup tables and profiles; callable from expressions as <name>(args) (first output) or <name>_<column>(args)"),

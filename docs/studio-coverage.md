@@ -206,6 +206,7 @@ option is listed under its command.
 - `rcfd post`
 - `rcfd post derive`
 - `rcfd project budget`
+- `rcfd project build-mesh`
 - `rcfd project empty-trash`
 - `rcfd project estimate`
 - `rcfd project hash`
@@ -237,6 +238,7 @@ option is listed under its command.
 - `rcfd sample`
 - `rcfd schema`
 - `rcfd serve`
+- `rcfd shape`
 - `rcfd site check`
 - `rcfd site list`
 - `rcfd solid`
@@ -286,6 +288,7 @@ The commands with options:
 - `rcfd post`
 - `rcfd post derive`
 - `rcfd project budget`
+- `rcfd project build-mesh`
 - `rcfd project empty-trash`
 - `rcfd project estimate`
 - `rcfd project init`
@@ -310,6 +313,7 @@ The commands with options:
 - `rcfd sample`
 - `rcfd schema`
 - `rcfd serve`
+- `rcfd shape`
 - `rcfd site check`
 - `rcfd site list`
 - `rcfd solid`

@@ -7,7 +7,7 @@
 //! SSP-RK schemes; Darwish and Moukalled, Int. J. Heat Mass Transfer 46 (2003) 599-611 for
 //! the unstructured TVD reconstruction.
 
-use crate::compressible_bc::{self, MsdWall, MsdWallFrame, TotalInlet};
+use crate::compressible_bc::{self, MassFlowInlet, MsdWall, MsdWallFrame, TotalInlet};
 use crate::convection::TvdLimiter;
 use crate::field::{rotate, VectorField};
 use crate::geometry::FvGeometry;
@@ -57,6 +57,8 @@ pub enum CompBc {
         /// Specific acoustic impedance [Pa s/m], finite and `>= 0`.
         z: f64,
     },
+    /// Inlet with a given mass flux and total temperature along the face normal (F-1588, ADR 1671 D3).
+    MassFlow(MassFlowInlet),
 }
 
 /// The condition of one face of a mixing plane (F-1206, ADR 1483 D2). It replaces the condition of the patch.
@@ -143,6 +145,8 @@ pub struct CompressibleSolver {
     pub u: Vec<Cons>,
     /// Boundary treatment per mesh patch (indexed like `mesh.patches()`).
     pub bcs: Vec<CompBc>,
+    /// Conditions that replace those of the patch by face, index `face - n_internal` ([`Self::set_face_bcs`]); empty: none.
+    face_bcs: Vec<Option<CompBc>>,
     /// How [`Self::step_ale`] cuts the quads swept by the face edges; with [`EdgeCut::Mean`] the step does not depend on the
     /// point numbers (F-1268, ADR 1353). By the point numbers for a new solver.
     pub edge_cut: EdgeCut,
@@ -221,6 +225,7 @@ impl CompressibleSolver {
             settings,
             u,
             bcs,
+            face_bcs: Vec::new(),
             edge_cut: EdgeCut::ByNumber,
             ls_inv,
             time: 0.0,
@@ -362,6 +367,35 @@ impl CompressibleSolver {
             });
         }
         self.bcs[i] = bc;
+        Ok(())
+    }
+
+    /// Give every face of a patch its own condition, in the order of its faces, in place of the condition of the patch: values
+    /// that vary over the patch or in time (F-1588, ADR 1671). They hold until the next call or [`Self::replace_mesh`].
+    /// Refused for a slip wall and for an impedance, on either side, and for a wrong number of conditions.
+    pub fn set_face_bcs(&mut self, patch: &str, bcs: &[CompBc]) -> Result<()> {
+        let patches = self.geom.mesh.patches();
+        let i = patches
+            .iter()
+            .position(|p| p.name == patch)
+            .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))?;
+        let wall = |b: &CompBc| matches!(b, CompBc::Slip | CompBc::Impedance { .. });
+        let faces = patches[i].faces();
+        if faces.len() != bcs.len() || wall(&self.bcs[i]) || bcs.iter().any(wall) {
+            return Err(Error::InvalidValue {
+                path: format!("patch {patch}"),
+                reason: format!(
+                    "conditions by face need one condition for each of the {} faces and no wall, got {}",
+                    faces.len(),
+                    bcs.len()
+                ),
+            });
+        }
+        let n_int = self.geom.n_internal;
+        self.face_bcs.resize(self.geom.mesh.n_boundary_faces(), None);
+        for (f, bc) in faces.zip(bcs) {
+            self.face_bcs[f - n_int] = Some(*bc);
+        }
         Ok(())
     }
 
@@ -1018,18 +1052,13 @@ impl CompressibleSolver {
     }
 
     /// Ghost state across boundary face `f` of patch `pi`.
-    fn ghost(&self, pi: usize, interior: &Prim, n: Vec3) -> Prim {
-        match self.bcs[pi] {
+    fn ghost(bc: CompBc, interior: &Prim, n: Vec3) -> Prim {
+        match bc {
             CompBc::Slip => interior.mirrored(n),
             CompBc::Extrapolate => *interior,
             CompBc::Fixed(p) => p,
             _ => *interior,
         }
-    }
-
-    /// Boundary face state of the characteristic conditions (None for the ghost-state ones).
-    fn face_state(&self, pi: usize, interior: &Prim, n: Vec3) -> Option<Prim> {
-        static_face_state(self.gas, &self.bcs[pi], interior, n)
     }
 
     /// Weighted least-squares gradients of the five primitive variables.
@@ -1152,8 +1181,10 @@ impl CompressibleSolver {
             }
             let n = vec3::unit(sf[f]);
             let pi = patch_of[f];
+            // F-1588 (ADR 1671): the condition of the face, if it has one of its own
+            let bc = self.face_bcs.get(f - n_int).copied().flatten().unwrap_or(self.bcs[pi]);
             let vn = wn.map_or(0.0, |w| w[f]);
-            let g = if vn != 0.0 && self.bcs[pi] == CompBc::Slip {
+            let g = if vn != 0.0 && bc == CompBc::Slip {
                 // moving slip wall: mirror relative to the wall velocity
                 let v = vec3::scale(n, vn);
                 let mut g = Prim {
@@ -1164,7 +1195,7 @@ impl CompressibleSolver {
                 g.u = vec3::add(g.u, v);
                 g
             } else {
-                self.ghost(pi, &prim[own[f]], n)
+                Self::ghost(bc, &prim[own[f]], n)
             };
             ghost[f - n_int] = g;
             let pr = &prim[own[f]];
@@ -1176,9 +1207,9 @@ impl CompressibleSolver {
                 // F-1206 (ADR 1483 D2): a face of a mixing plane
                 Some(q)
             } else if vn != 0.0 {
-                characteristic_face_state(gas, &self.bcs[pi], pr, n, vn)
+                characteristic_face_state(gas, &bc, pr, n, vn)
             } else {
-                self.face_state(pi, pr, n)
+                static_face_state(gas, &bc, pr, n)
             };
             if let Some(fs) = fs {
                 ghost[f - n_int] = fs;
@@ -1186,7 +1217,7 @@ impl CompressibleSolver {
                 direct[f - n_int] = true;
                 continue;
             }
-            bface[f - n_int] = match self.bcs[pi] {
+            bface[f - n_int] = match bc {
                 CompBc::Slip => Prim {
                     rho: pr.rho,
                     u: vec3::sub(pr.u, vec3::scale(n, vec3::dot(pr.u, n))),
@@ -1196,7 +1227,7 @@ impl CompressibleSolver {
                 CompBc::Fixed(p) => p,
                 _ => *pr,
             };
-            if vn != 0.0 && self.bcs[pi] == CompBc::Slip {
+            if vn != 0.0 && bc == CompBc::Slip {
                 bface[f - n_int].u = vec3::add(bface[f - n_int].u, vec3::scale(n, vn));
             }
         }
@@ -1551,6 +1582,7 @@ impl CompressibleSolver {
             ));
         }
         self.geom = geom;
+        self.face_bcs.clear();
         self.ls_inv = ls_inverse(&self.geom);
         self.u = u;
         self.ale_speeds = None;
@@ -2025,6 +2057,7 @@ fn static_face_state(gas: Gas, bc: &CompBc, interior: &Prim, n: Vec3) -> Option<
         CompBc::NonReflecting { p, sigma } => Some(compressible_bc::pressure_outlet(gas, p, sigma, interior, n)),
         CompBc::FarField(fs) => Some(compressible_bc::far_field(gas, &fs, interior, n)),
         CompBc::Impedance { p, z } => Some(compressible_bc::impedance_wall(gas, p, z, interior, n)),
+        CompBc::MassFlow(m) => Some(compressible_bc::mass_flow_inlet(gas, &m, interior, n)),
         _ => None,
     }
 }
@@ -2055,6 +2088,7 @@ pub fn characteristic_face_state(gas: Gas, bc: &CompBc, interior: &Prim, n: Vec3
         CompBc::NonReflecting { p, sigma } => back(compressible_bc::pressure_outlet(gas, p, sigma, &rel(interior), n)),
         CompBc::FarField(fs) => back(compressible_bc::far_field(gas, &rel(&fs), &rel(interior), n)),
         CompBc::Impedance { p, z } => back(compressible_bc::impedance_wall(gas, p, z, &rel(interior), n)),
+        CompBc::MassFlow(m) => back(compressible_bc::mass_flow_inlet(gas, &m, &rel(interior), n)),
         _ => return None,
     })
 }

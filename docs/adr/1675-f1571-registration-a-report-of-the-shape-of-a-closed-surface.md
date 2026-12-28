@@ -1,0 +1,89 @@
+# ADR 1675: F-1571 registration: a report of the shape of a closed surface: walls, gaps, draft, undercut, area, volume
+
+Status: **REGISTERED 2026-12-27, written before any code of F-1571 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. There is no brief; the lead gave the task as a message. Rules: `docs/process/agent-rules.md`, version 10. Item F-1571 is new with ADR 1665, which waits in pull request 1521. Branch `shape-report` from main 56ed41d39.
+
+Size (agent): partial; 1; 0; 1; 90000
+
+## The task
+
+The acceptance of F-1571, as proposed: "A tool and a command read a closed surface (STL, OBJ, glTF, or named regions of a mesh file) with its length unit and give, in total and for each named region, with the place of each extreme: least and greatest wall thickness, the ratio of the two within a stated distance, the least distance between two named parts, the draft angle against a given direction, the area that is undercut, the least inner radius, area and volume. A spherical shell of radii 50 and 40 mm whose centres are 5 mm apart gives 5 and 15 mm within 1 percent; two spheres their distance within 1 percent of it; a cone frustum of 1.5 degrees its draft within 0.01 degrees; an angle bracket with an inner radius of 3 mm that radius within 2 percent; a plate of 10 mm beside one of 4 mm the ratio 2.5 within 1 percent; the volume equals that of the triangles to 1e-9. For a named round region it gives size, axis and roundness (peak to valley about the least squares circle) by height: [...] An open surface is refused with the place."
+
+**This registration covers the first of two pull requests**: thickness, ratio, distance, draft, undercut, area, volume, the refusal, and the command. The inner radius and the roundness are the second, with a registration of their own.
+
+## What was read
+
+`rcfd_mesh::surface` (triangles with tags, edge groups, signed volume), `rcfd_mesh::surface_remesh` (`closest_on_triangle`; `thickness`, a ray for each vertex against every triangle, for a size field), the readers `rcfd_io::{stl, obj, gltf}`, `read_mesh` and `convert` of the command line, `inspect_mesh` of the workspace, ADR 1599 and its test. Nothing outside the repository was read: every definition below is elementary geometry and is derived here.
+
+## Design
+
+**D1, input.** `rcfd shape <file> --unit <length>`. `.stl`, `.obj`, `.gltf`, `.glb` by the existing readers; every other name by the reader of the other commands, of which all boundary patches are taken. The regions are the solids, objects, nodes or patches with their names. The unit is always required, also for glTF, as ADR 0184 has it. Every length goes in and comes out **in that unit**, so a place can be found again in the drawing; the report states the unit and the metres in it. `--weld <length>` joins points nearer than that; without it only equal points are joined.
+
+**D2, closed.** Each edge must be walked as often in one direction as in the other. Then the signed volume is that of the solid, also where two bodies share an edge. Otherwise the file is refused, with the number of such edges and the ends and region of the first. A surface whose volume is negative as a whole is turned round, with a note. The volume of a region is given where the region is closed by itself, and is null elsewhere.
+
+**D3, points.** Each triangle is halved across its longest edge until no edge is longer than the spacing, `--spacing`, default 1/150 of the diagonal of the bounding box. A point is the centroid of a piece and carries its area. A triangle that was halved has three points more, without area, 1/1000 of the way from its corners to its centroid, so that a linear change of thickness is seen to its end. More than 5 million points are refused, with the spacing that would do.
+
+**D4, the least thickness is the way straight through.** From the point along the inward normal to the first triangle met. It counts as a wall only if the outward normal there is within 45 degrees of the way: in a drafted part the way from a side near its foot leaves through the foot, and its length goes to zero there without any thin wall. The area without an opposite wall is reported. A way that enters a triangle from outside shows parts that overlap or are inside out; those points are counted in a note and used for nothing.
+
+**D5, the greatest thickness is the diameter of the largest ball inside that touches there.** The straight way would give the length of a plate at its end. For a ball with its centre on the inward normal and touching at p, a surface point q allows at most r = |q-p|^2 / (2 (p-q).n). The radius starts at half the straight way and is cut by the nearest surface point to the centre until no point is nearer than r, so it only falls. On a faceted round face the neighbouring facet cuts the ball too early by an amount that the facets set, not the part. So where the cutting facet is within 30 degrees of the own one, and for the 32 largest balls of each entry, the centre is then moved uphill in the distance to the surface, as long as the ball stays within 2 percent of its radius of p. Every ball reported lies inside the part, so the value is never above the true one by more than rounding.
+
+Where two walls meet the ball is larger than either wall. That is wanted: it is the place that freezes last. For two walls t at a right angle with sharp corners, the ball touches both outer faces and the inner corner: sqrt(2) (t - r) = r, a diameter of 2 sqrt(2) t / (1 + sqrt(2)) = 1.1716 t.
+
+**D6, the ratio** is the largest quotient of a ball's diameter (D5) and a straight way (D4) whose surface points are at most `--within` apart. Without `--within` it is not given.
+
+**D7, the distance** of two named regions, `--between a,b`, is exact for the triangles: vertex to triangle, edge to edge, and zero where they cross. With both nearest points. It may be given more than once.
+
+**D8, draft**, `--pull x,y,z`. The angle of a triangle is asin |n.d|, zero for a wall along d. A point is made by the half of the mould that leaves along +d where n.d > 0 and along -d where n.d < 0; a wall along d (less than 0.001 degrees) by either. It is **undercut** when the way out of that half, from the point moved off the surface by 1e-7 of the diagonal, meets the part again; for a wall along d when both ways do. The least draft is over the points that are not undercut. A second area is for a tool that leaves along +d only, such as a core: what faces away from d by more than that, or is blocked along +d. Give it for the region the core makes.
+
+**D9, code.** `rcfd_mesh::shape_report` (geometry, no files) on a tree of boxes, `rcfd_mesh::box_tree`; `rcfd_io::named_surface` (files to a surface with names); `cmd_shape` of the command line, a table or `--json`, `--out <file>`. No new crate. Serial and deterministic.
+
+**D10, the tool.** The size limit of ADR 1599 and the golden of the tool list decide it: an argument `shape` of `inspect_mesh` needs a changed entry in the project golden, which is not mine to change. This pull request stops at the command, and says in its text what the entry would be and how many bytes it needs. `docs/mcp-tools.md` is changed with it, not before.
+
+## Checks
+
+Limits of 1 percent and 0.01 degrees are those of the acceptance; V6 to V8 take the same 1 percent.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| V1 | shell of 50 and 40 mm, centres 5 apart: least and greatest thickness; the places lie on the line of centres, within 2 mm of it | 1 percent of 5 and of 15 | acceptance | 0.3 percent: the chord height of the facets, 0.01 mm | 3 | code verification |
+| V2 | two spheres of 10 and 6, gap 2: the distance | 1 percent | acceptance | 0.2 percent | 5 | code verification |
+| V3 | frustum, 96 sides, 1.5 degrees: least draft of the side region; undercut area | 0.01 degrees; 0 | acceptance | 0.0008 degrees, from tan(a) cos(pi/96) | 12 | code verification |
+| V4 | plate of 10 beside one of 4, flat below: the ratio within 20; least; greatest | 1 percent of 2.5, 4, 10 | acceptance | 1e-9 | 1e7 | code verification |
+| V5 | volume and area of the shell, moved by 1000 in each direction, against the sum over its triangles before the move | 1e-9 relative | acceptance | 1e-12 | 1e3 | code verification |
+| V6 | two walls of 10 at a right angle: greatest thickness 11.716 | 1 percent | acceptance; D5 | 0.2 percent | 5 | code verification |
+| V7 | the frustum of V3, height 50, radius 20 below: least thickness 2 a cos(1.5)/cos(3 degrees), a the inner radius of the top | 1 percent | acceptance; D4 | 0.1 percent | 10 | code verification |
+| V8 | a channel section of closed form: undercut area, two halves; one way | 1 percent | acceptance; D8 | 1e-9 | 1e7 | code verification |
+| V9 | the plate of V4 moved and turned: least, greatest, ratio, draft, undercut area as before | 1 percent; 0.01 degrees | acceptance | 1e-6 | 1e4 | code verification |
+| V10 | a cube with a triangle missing, and one with a triangle turned: refused, 3 edges, the place being an end of an edge of that triangle | exact | acceptance | exact | exact | code verification |
+| V11 | the command: one part as STL, OBJ and GLB gives equal values; a case's box mesh by its patches; names, unit and places; the table has the numbers of the JSON | 1e-6 relative (GLB holds f32); exact | IEEE 754 single precision, 6e-8, on coordinates of 100 with walls of 4 | 3e-6 at most would be a miss; the test's coordinates are whole numbers, so 0 | exact | code verification |
+| V12 | the command refuses: no unit, a unit that is no length, an unknown region, an open file, a zero direction; exit codes 2, 2, 2, 3, 2 and a message that names the thing | exact | D1, D2 | exact | exact | code verification |
+| Q | the other tests that the pull request's check selects, unedited; rustfmt, clippy, `process_report.py --check` | 0 failed; clean | rules 3 and 7 | 0 | exact | unchanged default output |
+
+**Negative controls.** In V7 the straight ways through the foot are shorter than 1 without the rule of D4 (the test measures them with the rule taken out). In V4 the straight way at the end of the plate is its length, more than 10.
+
+**Planted fault, committed as a patch**: the radius of D5 is left at half the straight way. V4 must fail with a greatest thickness of the plate's length.
+
+## Decision rule
+
+V1 to V12 met: this part is done and F-1571 is **partial** until the inner radius, the roundness and the tool are there. A miss becomes an ignored `*_known_miss` test and is said in the addendum.
+
+## Not covered
+
+The inner radius and roundness (second pull request); the surface of a deformed solid result; surfaces that cross themselves (counted in the note of D4 where a way shows it, not looked for); the regions inside a mesh, such as cell zones; whether a given draft or ratio is good enough for a process, which is the reader's rule.
+
+## Question for the lead
+
+May the entry of `inspect_mesh` in the project golden get the argument `shape`? Recommended: yes, as an additive golden edit of rule 3, once this is merged.
+
+## Amendment 1, 2026-12-27, before any code and any run: the places of V1
+
+"Within 2 mm of the line of centres" is wrong by its own estimate. Near the line the thickness is 5 + 2.5 a^2 mm, a the angle seen from the centre; the facets make 0.013 mm of noise, so the least point may lie at a = 0.07, 3.6 mm from the line on the outer sphere. The limit for both places is 6 mm. The limits on the thicknesses stay.
+
+## Amendment 2, 2026-12-27, before any run: the brief, the case of V11, the entry of the tool
+
+The lead's message is now kept as `docs/adr/briefs/f1571-shape-report.md`, written after the registration and the code; it changes no limit.
+
+V11 reads "a case's box mesh": the case is the square cavity generator, whose volume is the area of its lid times its side of 1. V10 also turns a whole cube inside out and asks for its volume and one note (D2). V3 also asks for the area that one tool cannot leave, the foot, within 1 percent.
+
+D10, the text for the entry of `inspect_mesh`: `,"shape":{"description":"walls, draft, volume of a closed surface instead (docs/mcp-tools.md)","type":"object"}`, 111 bytes of compact JSON by count. The list has about 176 bytes left by the lead's figure, which was not measured again here. So it fits; what stops it is the changed entry in the project golden.

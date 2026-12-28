@@ -42,7 +42,8 @@ Library entry points:
 `rcfd_io::obj` and `rcfd_io::gltf` read a triangulated surface for meshing. Both return
 `rcfd_io::common::SurfaceImport { surface, patches, notes }`: an `rcfd_mesh::surface::TriSurface` in metres whose triangle
 tag `k` is patch `patches[k]`, and notes that count what was ignored or changed. `SurfaceImport::patch_names()` gives the
-map that `TetMesh::to_mesh` takes. No case key or CLI command uses them yet (M-FAN-B, [design](designs/m-fan-b.md)).
+map that `TetMesh::to_mesh` takes. `rcfd shape` ([shape report](shape-report.md)) reads them; no case key does yet (M-FAN-B,
+[design](designs/m-fan-b.md)).
 
 * **Units.** The length unit is a required argument (`"m"`, `"mm"`, `"in"`, ...; anything that is not a length is an
   error). It is never guessed, for glTF too. `"m"` leaves coordinates bit-identical.

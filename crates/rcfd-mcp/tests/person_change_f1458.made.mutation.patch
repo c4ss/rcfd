@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test person_change_f1458 g7_a_translated_case_is_the_clients_own
+diff --git a/crates/rcfd-workspace/src/build/migrate.rs b/crates/rcfd-workspace/src/build/migrate.rs
+index f9352afbb..cabfc3c91 100644
+--- a/crates/rcfd-workspace/src/build/migrate.rs
++++ b/crates/rcfd-workspace/src/build/migrate.rs
+@@ -409,7 +409,6 @@ impl Workspace {
+         line.insert("from".into(), json!(format!("{TOOL} {norm}")));
+         line.insert("data_files".into(), json!([]));
+         append(root, "case_created", &origin, line);
+-        self.wrote(&case_rel, t.text.as_bytes(), Default::default());
+         // F-1034 D2: the write stands without its revision, as in new_case
+         let _ = crate::revisions::keep(root, t.text.as_bytes());
+         let mut v = json!({

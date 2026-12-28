@@ -538,6 +538,11 @@ pub fn solid_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<Stri
     if has_beam(model) {
         return beam_vtu_string(model, result);
     }
+    solid_vtu_string_with(model, result, &[])
+}
+
+/// [`solid_vtu_string`] of a model of solid elements, with the point arrays `more` after its own (ADR 1669).
+pub fn solid_vtu_string_with(model: &SolidModel, result: &SolidResult, more: &[FeArray]) -> Result<String> {
     let f = solid_fields(model, result)?;
     let mesh = model.mesh();
     let mut conns: Vec<(u8, Vec<usize>)> = Vec::with_capacity(mesh.blocks().len());
@@ -583,6 +588,7 @@ pub fn solid_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<Stri
     if let Some(r) = &f.reaction {
         point.push(arr("reaction", 3, &r[..]));
     }
+    point.extend_from_slice(more);
     let cell = [arr("stress", 6, &f.element_stress[..])];
     fe_vtu_string(mesh.nodes(), &blocks, &point, &cell)
 }

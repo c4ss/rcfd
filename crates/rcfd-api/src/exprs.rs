@@ -449,7 +449,9 @@ pub fn check_case_expressions(case: &Case) -> Vec<Diagnostic> {
                 .trim()
                 .is_empty()
         });
-        if has_vel_expr && get_s(case, &format!("boundaries.{n}.velocity")) != "fixed" {
+        // the compressible conditions have their own check (ADR 1671 D1)
+        let compressible = crate::comp::enabled(case);
+        if has_vel_expr && !compressible && get_s(case, &format!("boundaries.{n}.velocity")) != "fixed" {
             out.push(Diagnostic {
                 path: format!("boundaries.{n}.velocity"),
                 line: None,
@@ -461,7 +463,8 @@ pub fn check_case_expressions(case: &Case) -> Vec<Diagnostic> {
             ("heat_flux_expression", "temperature", "heat_flux"),
         ] {
             let has = !get_s(case, &format!("boundaries.{n}.{f}")).trim().is_empty();
-            if has && get_s(case, &format!("boundaries.{n}.{mode}")) != want {
+            let taken = f == "temperature_expression" && (compressible || crate::bc_time::takes(case, &n, f));
+            if has && !taken && get_s(case, &format!("boundaries.{n}.{mode}")) != want {
                 out.push(Diagnostic {
                     path: format!("boundaries.{n}.{mode}"),
                     line: None,
