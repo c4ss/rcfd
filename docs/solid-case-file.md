@@ -67,6 +67,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
+| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`) ([below](#temperature-and-steady-heat-conduction)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -925,7 +926,7 @@ components = ["x"]
 
 This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of the checks (`visco_relaxation_cube.toml`,
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
-`crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
+`crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures in time and load histories in time, the time-temperature
 shift of the Prony material, counted fatigue, complex cross-spectra and a spectrum of its own per pattern.
 
 ### Fatigue from named load states
@@ -1002,6 +1003,53 @@ as `N = c S^-m`, the `assumptions`, the number of points, of points without stre
 there is no mean-stress correction and no endurance limit, so the keys of the two load cases above (`mean_loads`, `mean_stress`,
 `endurance`, `equivalent`, `design_life` and the others) are refused beside `method`. The plane is the one given; the file does not look for the
 worst one.
+
+## Temperature and steady heat conduction
+
+`[temperature]` (F-1575, [ADR 1669](adr/1669-f1575-registration-temperature-and-steady-conduction-in-the-solid-case-file.md))
+puts a temperature field on a static analysis: the body expands with `expansion`, and the stress is that of the strain without
+the free expansion. The field is the same everywhere (`uniform`), read from a file, or solved by the case itself from its
+boundaries.
+
+```toml
+[temperature]
+reference = 293.15             # K: no thermal strain at this temperature
+
+[temperature.materials.steel]  # the entry [materials.steel]
+temperatures = [300.0, 900.0]
+youngs_modulus = [2.1e11, 1.6e11]
+expansion = [1.1e-5, 1.4e-5]
+conductivity = [45.0, 30.0]
+
+[temperature.boundaries.gas]
+surface = "bore"
+film_coefficient = 2000.0      # W/(m^2 K)
+gas_temperature = 900.0
+
+[temperature.boundaries.coolant]
+surface = "outside"
+temperature = 350.0
+```
+
+- **A file:** `file = "temperature.csv"` with the first line `node,temperature` and every node of the mesh once, from 0 as in
+  the `.vtu`, in K. With `quadratic = true` the mid-edge nodes are nodes too.
+- **Tables:** linear between the entries. A column that is not given keeps the value of `[materials.<name>]`. `expansion` is the
+  local (tangent) coefficient: the strain is its integral from `reference`, which is not the mean coefficient most data sheets
+  list. A temperature outside a table is refused. `conductivity = [45.0]` without `temperatures` is constant.
+- **The heat solution** is steady. A boundary has a `temperature`, a `flux` (W/m^2 into the body) or a film. A surface without a
+  boundary passes no heat. Every material needs a `conductivity`, and every separate part a given temperature, a film, or a
+  contact to a part that has one.
+- **`[temperature.contacts.<name>]`** with `surfaces = ["a", "b"]` and `resistance` (m^2 K/W) passes heat between two surfaces that
+  lie on each other and share no node. Their nodes need not meet; name the finer surface first. It joins the heat alone: the
+  parts are not joined mechanically and need their own constraints.
+- **The report** has `temperature`: `reference`, the smallest and the largest value with their nodes, and for a heat solution
+  `heat`: the heat into the body in W per boundary, across each contact from the first surface to the second, `heat_in`, `heat_out`,
+  their `relative_difference`, and the number of solves. The `.vtu` has the point array `temperature`.
+- **Refused:** every analysis but `[analysis] type = "static"`, and `[cyclic]`, `[superelements]`, `[reduction]`, `[load_only]`,
+  `[shell_sections]` and `mesh.excluded_sets`.
+
+Not covered: heat in time, radiation, heat sources in the volume, a film that varies over a surface, a resistance that depends on
+the contact pressure. The table has a schema of its own (`temperature_schema`), outside the schema of the file.
 
 ## Mass, centre of mass and inertia of element sets
 
