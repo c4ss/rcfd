@@ -19,7 +19,7 @@ use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::motion::moved_mesh;
 use rcfd_mesh::overlap::Overlap;
-use rcfd_mesh::surface::{box_surface, cylinder, TriSurface};
+use rcfd_mesh::surface::{box_surface, cylinder};
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
 use rcfd_mesh::Mesh;
 use std::collections::BTreeMap;
@@ -371,16 +371,21 @@ fn v9_a_mesh_that_lacks_a_piece_is_refused_with_the_volume() {
 /// A closed cylinder of radius 1 and the given height: `n` flat faces around, turned by `turn` of a face, in 8 rings and 8
 /// layers of prisms, without the cells `(ring, sector, layer)` of `lacking`.
 fn drum(n: usize, turn: f64, height: f64, lacking: &[(usize, usize, usize)]) -> Mesh {
-    let (rings, layers) = (8, 8);
+    let round = |i: usize| 2.0 * PI * (i as f64 + turn) / n as f64;
+    let outline: Vec<[f64; 2]> = (0..n).map(|i| [round(i).cos(), round(i).sin()]).collect();
+    prism(&outline, 8, 8, height, lacking)
+}
+
+/// The prism on `outline`, which its smaller copies about the origin divide into rings.
+fn prism(outline: &[[f64; 2]], rings: usize, layers: usize, height: f64, lacking: &[(usize, usize, usize)]) -> Mesh {
+    let n = outline.len();
     let mut points = Vec::new();
     for k in 0..=layers {
         let z = height * k as f64 / layers as f64;
         points.push([0.0, 0.0, z]);
         for ring in 1..=rings {
-            for i in 0..n {
-                let (r, a) = (ring as f64 / rings as f64, 2.0 * PI * (i as f64 + turn) / n as f64);
-                points.push([r * a.cos(), r * a.sin(), z]);
-            }
+            let r = ring as f64 / rings as f64;
+            points.extend(outline.iter().map(|q| [r * q[0], r * q[1], z]));
         }
     }
     let id = |k: usize, ring: usize, i: usize| {
@@ -617,47 +622,36 @@ fn v13_a_divided_facet_has_the_bound_of_the_whole_one() {
     refused_by_the_shape("V13b", &old, &lower);
 }
 
-/// A prism of height 1 on two half circles of radius 1 (24 faces each) joined by flat sides of length 4 in 10 parts; the middle
-/// of one flat side is pushed in by `dent`.
+#[test]
+fn v13_no_crumb_of_the_cutting_refuses_a_change() {
+    let old = geometry(tet_drum(48, 0.0, LENGTH));
+    let mut bad = Vec::new();
+    for n in [50, 52, 56, 60, 64] {
+        for turn in [0.0, 0.04, 0.08, 0.12] {
+            let new = geometry(tet_drum(n, turn, LENGTH));
+            bad.extend(refused(&old, &new).into_iter().map(|e| format!("{n} {turn}: {e}")));
+        }
+    }
+    println!("V13d: {} of 40 changes refused {bad:?}", bad.len());
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// A prism of height 1 on two half circles of radius 1 (24 faces each) joined by flat sides of length 4 in 10 parts, in 4 rings
+/// and 3 layers; the middle of one flat side is pushed in by `dent`.
 fn slot(dent: f64) -> Mesh {
-    let mut ring: Vec<[f64; 2]> = Vec::new();
+    let mut outline: Vec<[f64; 2]> = Vec::new();
     for side in [1.0, -1.0] {
         for i in 0..24 {
             let a = PI * (i as f64 / 24.0 - 0.5);
-            ring.push([side * (2.0 + a.cos()), side * a.sin()]);
+            outline.push([side * (2.0 + a.cos()), side * a.sin()]);
         }
         for i in 0..10 {
             let x = 2.0 - 0.4 * i as f64;
             let pushed = side > 0.0 && x.abs() < 0.7;
-            ring.push([side * x, side * if pushed { 1.0 - dent } else { 1.0 }]);
+            outline.push([side * x, side * if pushed { 1.0 - dent } else { 1.0 }]);
         }
     }
-    let (n, layers) = (ring.len(), 3);
-    let mut points: Vec<Vec3> = (0..=layers)
-        .flat_map(|k| ring.iter().map(move |q| [q[0], q[1], k as f64 / layers as f64]))
-        .collect();
-    let mut tris = Vec::new();
-    for k in 0..layers {
-        for i in 0..n {
-            let (a, b) = (k * n + i, k * n + (i + 1) % n);
-            tris.push([a, b, b + n]);
-            tris.push([a, b + n, a + n]);
-        }
-    }
-    let (low, high) = (points.len(), points.len() + 1);
-    points.extend([[0.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
-    for i in 0..n {
-        let j = (i + 1) % n;
-        tris.push([low, j, i]);
-        tris.push([high, layers * n + i, layers * n + j]);
-    }
-    let options = TetOptions {
-        size: Some(0.4),
-        ..TetOptions::default()
-    };
-    let names = BTreeMap::from([(0, "wall".into())]);
-    let surface = TriSurface::new(points, tris);
-    tetrahedralize(&surface, &options).unwrap().to_mesh(&names).unwrap()
+    prism(&outline, 4, 3, 1.0, &[])
 }
 
 #[test]

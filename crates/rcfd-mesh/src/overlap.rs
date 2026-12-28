@@ -628,7 +628,11 @@ fn place(
     let slack = SLACK * volume.cbrt();
     let reach = wall.deepest + other_wall.deepest + slack;
     for part in own.iter().flat_map(|p| without(p, &taken, 1e-3 * LACK * volume)) {
-        let centre = volume_and_centre(&part).1;
+        let (left, centre) = volume_and_centre(&part);
+        if left <= LACK * volume {
+            // a crumb of the cutting (ADR 1673, amendment 10)
+            continue;
+        }
         for &x in part.iter().flatten().chain([&centre]) {
             if !by_a_chord(x, reach, slack, (mesh, wall), (other, other_wall)) {
                 let to = |m: &Mesh, w: &Wall| {
