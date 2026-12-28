@@ -61,7 +61,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
-| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`); or, beside `[random_vibration]`, `method` = `narrow-band` / `dirlik` with `stress`, `plane_normal`, `fatigue_strength`, `fatigue_exponent` and `table` ([below](#damage-rate-and-life-of-a-random-stress)) |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty) or, in their place, `[fatigue.states]` with the loads of each state ([below](#fatigue-from-named-load-states)); `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`); or, beside `[random_vibration]`, `method` = `narrow-band` / `dirlik` with `stress`, `plane_normal`, `fatigue_strength`, `fatigue_exponent` and `table` ([below](#damage-rate-and-life-of-a-random-stress)) |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix) |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
@@ -895,6 +895,47 @@ This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
 `crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
 shift of the Prony material, counted fatigue, complex cross-spectra and a spectrum of its own per pattern.
+
+### Fatigue from named load states
+
+`[fatigue.states]` (F-1628, [ADR 1709](adr/1709-f1628-registration-fatigue-of-a-solid-from-named-load-states.md)) is for a part
+that sees two or more loadings in turn, such as push and pull. It takes the place of `mean_loads` and `alternating_loads`:
+
+```text
+[fatigue]
+frequency = 10.0
+fatigue_strength = "900 MPa"
+fatigue_exponent = -0.09
+ultimate_strength = "600 MPa"
+design_life = 1.0e6
+fields = true
+
+[fatigue.states]
+push = ["weight", "gas"]
+pull = ["weight", "inertia"]
+rest = ["weight"]
+```
+
+- Each state is a list of the names of its loads, at least two states. A load may stand in several states, and an empty list is
+  a state without loads. Every load of the case has to be in a state. State names have letters, digits, `_` and `-` only.
+- Each state is a static solve with its loads and all constraints. At every node the mean of two states is half the sum of
+  their stress tensors and the amplitude half the difference; equivalent stress, mean-stress correction, curve and design life
+  are those of `[fatigue]` as above.
+- With more than two states every pair is judged at every node. Life, amplitude, mean and damage are those of the pair with the
+  largest amplitude after the mean-stress correction; the safety factor is the smallest over all pairs.
+- `frequency` (rad/s) is that of one pass through the states. It only gives the damage per second: the states are static, so it
+  has no inertia effect.
+
+The report has `analysis` = `fatigue`, `states` (`name`, `loads` and the largest `displacement` of each), `largest_damage` as
+above with the two `states` of its pair, with `design_life` also `smallest_safety_factor` (`node`, `position`, `safety_factor`,
+`states`), and the `assumptions`. The `.vtu` has `displacement_<state>` for each state; with `fields = true` also `life`,
+`damage_rate`, `safety_factor`, and `state_1` and `state_2`, the pair of the life at the node, counted from 1 in the order of
+`states` in the report.
+
+What this does not cover: one pass counts as one cycle of the worst pair, so with three or more states the smaller cycles
+inside a pass are missing and the damage can be too low. The stress on the way between two states is not looked at. Where the
+principal axes turn between states the result is an estimate, because the mean is one signed equivalent stress and no critical
+plane is searched. The states are linear solves: `[nonlinear]` beside them is refused.
 
 ### Damage rate and life of a random stress
 

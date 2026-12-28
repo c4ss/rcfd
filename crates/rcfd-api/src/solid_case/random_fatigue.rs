@@ -20,9 +20,10 @@ const FILE: &str = "fatigue.csv";
 /// The components in the order of [`RandomStress`].
 const COMPONENTS: [&str; 6] = ["xx", "yy", "zz", "xy", "yz", "zx"];
 /// The keys of `[fatigue]` that only the analysis of ADR 0872 reads (D4).
-const HARMONIC_KEYS: [&str; 10] = [
+const HARMONIC_KEYS: [&str; 11] = [
     "mean_loads",
     "alternating_loads",
+    "states",
     "frequency",
     "endurance",
     "mean_stress",

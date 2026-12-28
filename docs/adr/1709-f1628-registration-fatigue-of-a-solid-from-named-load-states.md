@@ -69,3 +69,9 @@ For the lead: roadmap entries
 
 - F-1628: the proposal is `docs/roadmap/proposals/1709-F-1628.json`; its status holds only after A to J and the mutation have run.
 - Proposed follow-up, no number taken: each state of `[fatigue.states]` from its own nonlinear solve, with contacts, preloads and friction (D10).
+
+## Amendment 1 (2026-12-28, before any run of a check)
+
+Check E asks for the same numbers bit for bit. That holds for von Mises, which takes squares of the amplitude. For the largest principal stress the closed form of the principal values takes a cosine and need not round a tensor and its negative alike. There the limit is 1e-12 relative for the amplitude, 1e-12 of the strength for the mean and 1e-11 for the safety factor (estimate 1e-15); the pairs stay the same.
+
+The six digests on the new schema, computed from the exported schema by a small program that also gives the six old values once `states` and the new texts are taken back: 0x97a7a9f41773c9c4 in the place of 0xaeaf4948b34f74fa (four files), 0x64f24c118316fc6e in the place of 0xa2522fa6b9efe42a and 0x579a57de96076cc6 in the place of 0x0bb60c9a093c4d8c. The text and the hash of the defaults are those of before (0x8a43c41f597ce8e9, 0x9a6949ca431f3dfd).
