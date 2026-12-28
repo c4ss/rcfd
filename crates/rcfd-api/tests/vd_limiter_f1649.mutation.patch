@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test vd_limiter_f1649 l1_flat_drums_run_with_the_limiter
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 57949af69..f11d7610b 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1260,7 +1260,7 @@ impl VarDensitySolver {
+         let tf = self.face_values(&self.t.values, &tb);
+         let gamma: Vec<f64> = tf.iter().map(|&t| s.k.at(t) / s.gas.cp).collect();
+         let limited = self.limited(
+-            s.energy_convection == ConvScheme::LinearUpwind,
++            false,
+             &cells,
+             &bvals,
+             grad.as_deref(),
