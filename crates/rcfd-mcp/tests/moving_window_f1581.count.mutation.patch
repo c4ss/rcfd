@@ -13,10 +13,10 @@ index 972d578e1..9b1d85dd1 100644
          Ok(h)
      }
 diff --git a/crates/rcfd-workspace/src/windows/probes.rs b/crates/rcfd-workspace/src/windows/probes.rs
-index 8ffe731a1..21bf18e24 100644
+index 82d5a9c74..81e925ba4 100644
 --- a/crates/rcfd-workspace/src/windows/probes.rs
 +++ b/crates/rcfd-workspace/src/windows/probes.rs
-@@ -129,7 +129,7 @@ impl Workspace {
+@@ -152,7 +152,7 @@ impl Workspace {
          if let Some(j) = lock().joined.get(&hash) {
              return Ok(*j);
          }
@@ -25,12 +25,12 @@ index 8ffe731a1..21bf18e24 100644
          keep(&mut lock().joined, KEPT, hash, j);
          Ok(j)
      }
-@@ -666,7 +666,7 @@ impl Workspace {
+@@ -693,7 +693,7 @@ impl Workspace {
+             None
+         };
          let (q, c) = place.filter(|_| out.len() == before)?;
-         let mut v = Map::from_iter([("point".to_string(), json!(q)), ("cell".to_string(), json!(c))]);
-         if st.reader.moves() {
--            let joined = rcfd_tsstore::connectivity(&st.mesh);
-+            let joined = st.mesh.n_cells() as u64;
-             v.insert("connectivity".into(), json!(format!("{joined:016x}")));
-         }
-         Some(v)
+-        Some((q, c, st.reader.moves().then(|| rcfd_tsstore::connectivity(&st.mesh))))
++        Some((q, c, st.reader.moves().then(|| st.mesh.n_cells() as u64)))
+     }
+ 
+     /// The probes of `file` after its scene was replaced: those without a run of their own are placed again in the scene's
