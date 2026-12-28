@@ -461,6 +461,15 @@ impl Workspace {
             }
             Err(e) => return Err(err(INTERNAL, format!("import_mesh: {src_rel}: {e}"))),
         };
+        // ADR 1623 D10: a surface has no cells; say which call makes them
+        if crate::build::surface::file_type(&src_rel).is_some() && meta.is_file() {
+            return Err(err(
+                VALIDATION,
+                format!(
+                    "import_mesh: {src_rel} is a surface, not a mesh; make a mesh from it with build_mesh {{name, family: \"surface\", params: {{file: \"{src_rel}\", unit: \"mm\" or the file's unit, size: the longest edge in metres}}}}: each named region becomes a patch"
+                ),
+            ));
+        }
         // the name it will have, as far as it is known before the file is read
         let given_name = args.get("name").and_then(Value::as_str).map(String::from);
         let own_name = || src.file_name().map(|n| n.to_string_lossy().into_owned());

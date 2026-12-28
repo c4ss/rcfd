@@ -5,6 +5,7 @@
 //! AUSM+ fluxes, MUSCL reconstruction, SSP Runge-Kutta; Toro 2009, Shu and
 //! Osher 1988) is selected with `solver.algorithm = "compressible"`.
 
+use crate::bc_time::{replaces, CompValues};
 use crate::case::{Case, Diagnostic};
 use crate::dynmesh::DynMesh;
 use crate::sim::{conv_scheme, get_b, get_f, get_i, get_s, get_v};
@@ -12,7 +13,7 @@ use rcfd_core::expr::Compiled;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Gas, Prim, RiemannSolver, RkScheme};
-use rcfd_fv::compressible_bc::{MsdWall, MsdWallFrame, TotalInlet};
+use rcfd_fv::compressible_bc::{MassFlowInlet, MsdWall, MsdWallFrame, TotalInlet};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::field::rotate;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -165,7 +166,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     for n in &names {
         let b = format!("boundaries.{n}");
         if get_s(case, &format!("{b}.compressible_bc")) == "fixed" {
-            if get_f(case, &format!("{b}.pressure_value")) <= 0.0 {
+            if get_f(case, &format!("{b}.pressure_value")) <= 0.0 && !replaces(case, n, "pressure_expression") {
                 out.push(diag(
                     &format!("{b}.pressure_value"),
                     "a fixed compressible state needs a positive static pressure_value [Pa]",
@@ -173,6 +174,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
             if get_f(case, &format!("{b}.density_value")) <= 0.0
                 && get_f(case, &format!("{b}.temperature_value")) <= 0.0
+                && !replaces(case, n, "temperature_expression")
             {
                 out.push(diag(
                     &format!("{b}.density_value"),
@@ -189,7 +191,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         for c in ["x", "y", "z"] {
             let p = format!("{b}.velocity_expression_{c}");
-            if !get_s(case, &p).trim().is_empty() {
+            if !get_s(case, &p).trim().is_empty() && get_s(case, &format!("{b}.compressible_bc")) != "fixed" {
                 out.push(diag(
                     &p,
                     "velocity expressions are not used by the compressible solver: use compressible_bc = \"fixed\" with velocity_value",
@@ -217,7 +219,12 @@ fn check_characteristic(case: &Case, b: &str, out: &mut Vec<Diagnostic>) {
     let bc = get_s(case, &format!("{b}.compressible_bc"));
     let positive = |key: &str, what: &str, out: &mut Vec<Diagnostic>| {
         let p = format!("{b}.{key}");
-        if get_f(case, &p).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+        let over_time = replaces(
+            case,
+            b.trim_start_matches("boundaries."),
+            &key.replace("_value", "_expression"),
+        );
+        if !over_time && get_f(case, &p).partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             out.push(diag(&p, format!("{bc} needs a positive {what} ({key})")));
         }
     };
@@ -234,6 +241,7 @@ fn check_characteristic(case: &Case, b: &str, out: &mut Vec<Diagnostic>) {
             }
         }
         "pressure_outlet" => positive("pressure_value", "static pressure [Pa]", out),
+        "mass_flow" => positive("temperature_value", "total temperature [K]", out),
         "nonreflecting" => {
             positive("pressure_value", "target static pressure [Pa]", out);
             let p = format!("{b}.reflection_value");
@@ -497,17 +505,28 @@ fn characteristic_bc(case: &Case, geom: &FvGeometry, patch: &str) -> Option<Comp
         },
         "farfield" => {
             let t = get_f(case, &format!("{b}.temperature_value"));
-            let a = (gamma * r * t).sqrt();
             let m = get_f(case, &format!("{b}.mach_value"));
             let ang = get_f(case, &format!("{b}.flow_angle")).to_radians();
-            CompBc::FarField(Prim {
-                rho: p / (r * t),
-                u: [m * a * ang.cos(), m * a * ang.sin(), 0.0],
-                p,
-            })
+            CompBc::FarField(free_stream(gamma, r, p, t, m, ang))
         }
+        // the flux is set by the values over time, which know the area of the patch (ADR 1671 D3)
+        "mass_flow" => CompBc::MassFlow(MassFlowInlet {
+            flux: 0.0,
+            t0: get_f(case, &format!("{b}.temperature_value")),
+            r_gas: r,
+        }),
         _ => return None,
     })
+}
+
+/// The state of a free stream with Mach number `m` at the angle `ang` [rad] in the x-y plane.
+pub(crate) fn free_stream(gamma: f64, r: f64, p: f64, t: f64, m: f64, ang: f64) -> Prim {
+    let a = (gamma * r * t).sqrt();
+    Prim {
+        rho: p / (r * t),
+        u: [m * a * ang.cos(), m * a * ang.sin(), 0.0],
+        p,
+    }
 }
 
 pub(crate) fn get_v_ok(case: &Case, path: &str) -> bool {
@@ -549,6 +568,8 @@ pub(crate) struct CompState {
     /// Steady-mode tolerance on the relative density change.
     pub tol: f64,
     mass0: f64,
+    /// Boundary values over time (F-1588, ADR 1671).
+    values: CompValues,
 }
 
 impl CompState {
@@ -630,9 +651,20 @@ impl CompState {
             steady: get_s(case, "compressible.mode") == "steady",
             tol: get_f(case, "compressible.steady_tolerance"),
             mass0: 0.0,
+            values: CompValues::new(case, geom, |n| {
+                match get_s(case, &format!("boundaries.{n}.compressible_bc")).as_str() {
+                    "fixed" => Some(CompBc::Fixed(boundary_state(case, n))),
+                    _ => characteristic_bc(case, geom, n),
+                }
+            })?,
             solver,
         };
         let _ = n;
+        if st.steady {
+            st.values
+                .set(&mut st.solver, 0.0)
+                .map_err(|e| vec![diag("boundaries", e)])?;
+        }
         st.mass0 = st.solver.totals()[0];
         st.refresh();
         Ok(st)
@@ -669,6 +701,17 @@ impl CompState {
         }
     }
 
+    /// The boundary values at the middle of the step `dt` from now (ADR 1671 D2); those of a steady run stay. The end of the step
+    /// is asked for first, so that no step reaches beyond a table.
+    fn set_values(&mut self, dt: f64) -> Result<(), String> {
+        if self.steady {
+            return Ok(());
+        }
+        let t = self.solver.time;
+        self.values.set(&mut self.solver, t + dt)?;
+        self.values.set(&mut self.solver, t + 0.5 * dt)
+    }
+
     /// Advance one CFL-limited step, clipped to `t_end` for transient runs.
     pub fn advance(&mut self, t_end: Option<f64>) -> Advance {
         let gas = self.solver.gas;
@@ -686,6 +729,9 @@ impl CompState {
         };
         if !(dt.is_finite() && dt > 0.0) {
             return fail(format!("the stable time step is not positive and finite ({dt})"), dt);
+        }
+        if let Err(e) = self.set_values(dt) {
+            return fail(e, dt);
         }
         if let Err(e) = self.solver.step(dt) {
             return fail(e.to_string(), dt);
@@ -742,6 +788,9 @@ impl CompState {
                 format!("the stable time step is not positive and finite ({dt})"),
                 dt,
             ));
+        }
+        if let Err(e) = self.set_values(dt) {
+            return Ok(fail(e, dt));
         }
         let (step, t_new) = (self.solver.steps + 1, self.solver.time + dt);
         let moved = |e: String| crate::dynmesh::failure_message(step, t_new, &e);

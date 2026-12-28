@@ -5,6 +5,7 @@
 //! triangle 12 `f32` (normal, three vertices) and a `u16` attribute. ASCII output uses the shortest representation
 //! that reads back to the same `f64`, so an ASCII round trip is bit exact; binary stores `f32`.
 
+use crate::common::{finish_import, length_factor, SurfaceImport};
 use crate::guard::{check_count, check_file_size, finite};
 use rcfd_core::vec3::{cross, dot, scale, sub, unit, Vec3};
 use rcfd_core::{Error, Result};
@@ -155,15 +156,18 @@ pub fn write_binary(solid: &StlSolid) -> Result<Vec<u8>> {
     Ok(b)
 }
 
+/// The triangle count of a binary file, known by its length; None for any other file.
+fn binary_count(bytes: &[u8]) -> Option<usize> {
+    let n = u32::from_le_bytes(bytes.get(80..84)?.try_into().ok()?) as usize;
+    (n.checked_mul(50)?.checked_add(84)? == bytes.len()).then_some(n)
+}
+
 /// Read an STL file (binary or ASCII, detected as described in ADR 0011 S6). A binary file gives one solid; an ASCII
 /// file one per `solid` block.
 pub fn read_bytes(bytes: &[u8]) -> Result<Vec<StlSolid>> {
     check_file_size(bytes.len(), "STL")?;
-    if bytes.len() >= 84 {
-        let n = u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as usize;
-        if n.checked_mul(50).and_then(|x| x.checked_add(84)) == Some(bytes.len()) {
-            return read_binary(bytes, n).map(|s| vec![s]);
-        }
+    if let Some(n) = binary_count(bytes) {
+        return read_binary(bytes, n).map(|s| vec![s]);
     }
     let head = bytes
         .iter()
@@ -336,6 +340,46 @@ pub fn read_file(path: impl AsRef<std::path::Path>) -> Result<Vec<StlSolid>> {
     check_file_size(meta.len() as usize, "STL")?;
     let b = std::fs::read(path)?;
     read_bytes(&b).map_err(|e| Error::Io(format!("{}: {e}", path.display())))
+}
+
+/// The region of a binary file's triangles and of a solid without a name ([`read_surface`]).
+pub const UNNAMED: &str = "surface";
+
+/// An STL file as a surface with one region per solid, coordinates in metres (F-1497, ADR 1623 D2). STL states no unit, so
+/// `unit` is asked for. Solids of one name are one region; a binary file holds one region, [`UNNAMED`].
+pub fn read_surface(bytes: &[u8], unit: &str) -> Result<SurfaceImport> {
+    let factor = length_factor(unit)?;
+    let solids = read_bytes(bytes)?;
+    let text = binary_count(bytes).is_none();
+    let mut notes = Vec::new();
+    let (mut points, mut tris, mut tags) = (Vec::new(), Vec::new(), Vec::new());
+    let mut names: Vec<String> = Vec::new();
+    for s in &solids {
+        let name = match s.name.trim() {
+            n if text && !n.is_empty() => n,
+            n => {
+                notes.push(match n {
+                    "" => format!("a solid without a name: its region is '{UNNAMED}'"),
+                    _ => format!("a binary file has no region names (its header: '{n}'): its region is '{UNNAMED}'"),
+                });
+                UNNAMED
+            }
+        };
+        let tag = names.iter().position(|x| x == name).unwrap_or_else(|| {
+            names.push(name.to_string());
+            names.len() - 1
+        });
+        for t in &s.triangles {
+            let first = points.len();
+            points.extend(t.iter().map(|v| [v[0] * factor, v[1] * factor, v[2] * factor]));
+            tris.push([first, first + 1, first + 2]);
+            tags.push(tag as u32);
+        }
+    }
+    let mut out = finish_import(points, tris, tags, names, notes, "STL")?;
+    // every triangle of the format has its own vertices, so joining them is no news
+    out.notes.retain(|n| !n.ends_with("coordinates merged"));
+    Ok(out)
 }
 
 /// Triangle soup welded by exact (bitwise) vertex equality.

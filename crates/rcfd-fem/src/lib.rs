@@ -23,6 +23,7 @@ pub mod beam_warping;
 pub mod buckling;
 pub mod builders;
 pub mod cms;
+pub mod conduction;
 pub mod constraint;
 pub mod contact;
 pub mod convert;

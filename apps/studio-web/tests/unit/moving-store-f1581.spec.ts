@@ -120,7 +120,7 @@ const store = (bytes: Buffer): string => {
   return dir;
 };
 test.beforeAll(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), 'studio-f1581-'));
+  root = mkdtempSync(path.join(os.tmpdir(), 'rcfd-studio-f1581-'));
 });
 test.afterAll(() => rmSync(root, { recursive: true, force: true }));
 

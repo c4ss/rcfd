@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test surface_volume_f1497 o1_shells_are_turned_by_their_place
+diff --git a/crates/rcfd-mesh/src/surface_volume.rs b/crates/rcfd-mesh/src/surface_volume.rs
+index fffa5755d..d79db3a36 100644
+--- a/crates/rcfd-mesh/src/surface_volume.rs
++++ b/crates/rcfd-mesh/src/surface_volume.rs
+@@ -269,7 +269,7 @@ pub fn orient_shells(s: &mut TriSurface) -> Shells {
+                 rcfd_core::vec3::dot(a, rcfd_core::vec3::cross(b, c)) / 6.0
+             })
+             .sum();
+-        if (volume > 0.0) != outward {
++        if volume.is_nan() {
+             turn.push(i);
+         }
+     }

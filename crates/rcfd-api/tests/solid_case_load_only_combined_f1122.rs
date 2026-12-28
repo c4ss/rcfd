@@ -301,15 +301,7 @@ fn k_kt_kr_the_exclusion_corrected() {
     combinations(&mut c, "residual_test = \"backward\"\n");
     let key = load_only("near");
     let parts = [key.as_str(), CLAMPED, MODAL];
-    let refusal = |tag: &str, without: Option<&str>, excluded: Option<&str>| {
-        let r = run(tag, &mesh_without(true, without), &text(excluded, &BOTH, &parts)).1;
-        r.expect_err("refused by the eigensolver").remove(0).message
-    };
-    let (a, b) = (
-        refusal("KR_key", None, Some("far")),
-        refusal("KR_hand", Some("far"), None),
-    );
-    c.holds("KR", a == b, &format!("{a} | {b}"));
+    same(&mut c, "KR", true, "far", [&BOTH, &BOTH], &parts);
     c.finish();
 }
 
