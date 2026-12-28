@@ -345,3 +345,14 @@ Part B is built on F-1593 (walls that keep their shape, ADR 1678) and F-1600 (on
 | N9 | planted fault: no separate spaces are given to the solver. G1d must fail | above 1e-4 | control of G1d | 1e-2 | 100 | code verification |
 
 - *N7* changes only the mesh of the test: the slit is one cell high. With the change of mesh before it, the count of the mouths would refuse that mesh, and the run would not show the leak. G1b therefore starts on the shut mesh, and N7 must fail there. In G1a the refusal itself is the failure.
+
+## Amendment 7 (2026-12-28, the merge with F-1588 and F-1333, before the code of it and before any run)
+
+**1. Boundary values over time.** F-1588, ADR 1671, sets the values of a variable-density step before the step, on the mesh of the solver and for the end of the step. Beside a change of mesh that order is wrong twice: the values go to the mesh that is left, so the first step on the new one has the constants of the case, and a step that is shortened to end on a change gets the values of a later time. The change is therefore made first, then the length of the step is found, then the values are set. A run without `[dynamic_mesh.meshes]` keeps its bits: nothing is changed and the length is the same.
+
+**2. Oblique symmetry planes.** The key `solver.oblique_symmetry` of ADR 1406 is kept with the velocity. The velocity on the new mesh takes it over.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| U1 | gas in a box, `mass_flow_expression` rising from 0 at one end, the other end moves in at 1 m/s; steps of 1 ms, one change to a mesh with other cells at 2.5 ms, end at 6 ms: mass gained in each of the 7 steps against `m(end of the step) dt` | 1e-5 of it | closed form of the discrete balance, as F6v of ADR 1671 for one step instead of 400 | 1e-7 | 100 | code verification |
+| N11 | planted fault: the values are set for the end of a full step. U1 must fail | above 1e-2 | control of U1: 0.5 ms of 2.5 ms is 0.2 | 0.2 | 20 | code verification |
