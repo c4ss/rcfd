@@ -16200,5 +16200,61 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A solid case names a sequence of load states (loads and temperature) that repeats. At every node the cycles of the stress are counted and give life, damage and the safety factor for a design life, with the mean-stress corrections of F-413 and stress-life curves given at several temperatures; the safety against yielding of the worst state stands beside it. A bar with two states equals the hand value of its mean and amplitude to 1e-10; a sequence with a small cycle inside a large one equals the sum of the two damages to 1e-10; a harmonic load given as 64 states equals the life of the present [fatigue] block within 2 percent; at a temperature between two curves the strength is that of the stated interpolation to 1e-10. A node where two materials meet is judged in each of them. Where the direction of the largest principal stress turns by more than a stated angle in the cycle, the result says that the method does not cover it. The present [fatigue] block keeps every byte.",
     "note": "Lead (2026-12-27): ADR 1665, item 10, size medium. Counting, curves and corrections are in the library; the case file reaches only one static and one harmonic load, and refuses nodes of two materials."
+  },
+  {
+    "id": "F-1608",
+    "title": "new_case makes a solid case",
+    "phase": 8,
+    "deps": [
+      "F-990",
+      "F-1032"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. new_case with toml text that has materials writes a solid case into cases/. It is checked first by the check of validate_case, confined to the project as a flow case is, and never replaces a file; the journal line and the answer have the form of a flow case's, and the answer also names the kind. A copy of a solid case of the project works too. A solid case with errors is refused with its diagnostics at the keys, and nothing is written. start_run with new_case makes the case and runs it as a project run, which then stands in the run list. Flow cases keep every byte of file and answer. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; code in pull request 1539, tests not run yet."
+  },
+  {
+    "id": "F-1613",
+    "title": "edit_case takes solid cases",
+    "phase": 8,
+    "deps": [
+      "F-1608"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. edit_case sets dotted settings in a solid .toml case file of a project, also inside named tables such as materials.<name>.youngs_modulus. The edited case passes the check of validate_case before anything is written; a refused edit writes nothing and names the key and the line. base_hash and dry_run act as for a flow case, comments are kept, and an accepted edit leaves one journal line and one revision. A setting that does not exist is refused with the nearest names. For a flow case every byte of the replies stays. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; new_case writes a solid case (F-1608), but no tool changes one."
+  },
+  {
+    "id": "F-1614",
+    "title": "Bolt preload in the solid case file",
+    "phase": 7,
+    "deps": [
+      "F-427"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A section through a body of a solid case file is tightened to a given force and then locked while the loads act; the report gives the bolt force under load. A bolt with a clamped sleeve shares an added load by the two stiffnesses while the joint is closed and takes all of it after the joint opens, against the closed form. It works with several bolts, and together with ties and contacts. A case without a preload keeps every byte. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; it also builds on F-1576 (several bodies with ties and contact in the solid case file), which was not on the roadmap when this was entered and becomes a dependency when it is."
+  },
+  {
+    "id": "F-1615",
+    "title": "Friction in contacts of the solid case file",
+    "phase": 7,
+    "deps": [
+      "F-427"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A contact between two bodies of a solid case file takes Coulomb friction with stick and slip. A block on a plane sticks below the friction limit and slips at it, and one curved case is computed; both are compared with closed forms. The report gives the tangential force and the share of the contact that slips. A contact without friction keeps every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; the contact of F-427 is frictionless; F-1576, which brings contact into the solid case file and refuses friction, was not on the roadmap when this was entered and becomes a dependency when it is."
+  },
+  {
+    "id": "F-1616",
+    "title": "Named surfaces of a solid run in Studio",
+    "phase": 8,
+    "deps": [
+      "F-990"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The surfaces of a project run of a solid case carry the names of its mesh in open_window and in every list and display that shows the patches of a flow run. If the mesh was changed since the run, that is told and no name is guessed. Result files and flow runs keep every byte. A planted fault is caught.",
+    "note": "Lead (2026-12-27): asked for by the engine design project; a solid run can be shown (F-990), but its surfaces have no names there."
   }
 ]
