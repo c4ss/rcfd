@@ -6,6 +6,7 @@ mod common;
 
 use common::Checks;
 use rcfd_core::vec3::{cross, dot, sub, Vec3};
+use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::contact::friction::{solve_stages, FrictionNode, Stage};
 use rcfd_fem::contact::{
     solve, ContactOptions, ContactPair, ContactResult, Kinematics, NewtonSolve, QuadraticContactor, Target,
@@ -380,7 +381,7 @@ fn t1_a_belt_on_a_quarter_drum() {
     let (mu, thickness, width, stress) = (0.3, 1e-3, 0.05, 1e-5 * E);
     let turn = PI / 2.0 / CELLS as f64;
     let polar = |r: f64, a: f64, y: f64| [r * a.cos(), y, r * a.sin()];
-    let belt = body(ElementKind::Hex8, [CELLS, 1, 1], |i, j, k| {
+    let strip = body(ElementKind::Hex8, [CELLS, 1, 1], |i, j, k| {
         polar(1.0 + thickness * k, turn * i, width * j)
     });
     // A facet of the drum touches the circle at each node of the belt, so its normal there is the radius.
@@ -394,7 +395,7 @@ fn t1_a_belt_on_a_quarter_drum() {
     });
     let radius = |x: Vec3| x[0].hypot(x[2]);
     let mesh = mesh(
-        belt,
+        strip,
         drum,
         &[
             ("foot", true, &|x| near(radius(x), 1.0)),
@@ -404,17 +405,27 @@ fn t1_a_belt_on_a_quarter_drum() {
             ("floor", false, &|x| near(radius(x), outer)),
         ],
     );
-    let moved = |d: f64| {
-        model(
-            &mesh,
-            0.0,
-            &[("sides", 1, 0.0), ("taut", 0, d)],
-            &[("slack", [0.0, 0.0, -stress])],
-        )
+    let belt = model(
+        &mesh,
+        0.0,
+        &[("sides", 1, 0.0)],
+        &[("slack", [0.0, 0.0, -stress])],
+    );
+    // The end turns about the axis of the drum as it is drawn: a value for the whole end face alike would bend the belt
+    // there and lift it off.
+    let turned = |angle: f64| -> Vec<Prescribed> {
+        let end = mesh.node_set("taut").unwrap().iter();
+        end.map(|&v| Prescribed::new(v, 0, -angle * radius(mesh.nodes()[v])))
+            .collect()
     };
-    let (rest, drawn) = (moved(0.0), moved(-4e-3));
-    let stages = [Stage::new(&rest, 1), Stage::new(&drawn, 4)];
-    let r = solve_stages(&stages, &[pair(10.0 * E, mu)], &options(1e-13), None).unwrap();
+    let stages = [
+        Stage::new(&belt, 1).prescribed(turned(0.0)),
+        Stage::new(&belt, 4).prescribed(turned(4e-3)),
+    ];
+    // The thin belt moves 4e-3 as a whole: rounding leaves up to 2e-9 of its forces.
+    let mut o = options(1e-13);
+    o.newton.residual_tolerance = 1e-8;
+    let r = solve_stages(&stages, &[pair(10.0 * E, mu)], &o, None).unwrap();
     say("T1", &r);
     let last = r.steps.last().unwrap();
     let taut: f64 = mesh

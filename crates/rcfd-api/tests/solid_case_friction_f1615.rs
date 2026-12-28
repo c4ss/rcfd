@@ -454,10 +454,12 @@ fn p1_a_plate_clamped_by_two_bolts_pushed_until_it_slides() {
     let shear: f64 = (own..r.setup.model.mesh().nodes().len())
         .map(|p| reactions[3 * p])
         .sum();
-    println!("P1 push {push:e}, friction {friction:e}, shear of the bolts {shear:e}");
+    // the normals of the bent surface lean a little, so the normal force has a part along the push too
+    let leaning = number(&said["force"][0]);
+    println!("P1 push {push:e}, friction {friction:e}, shear of the bolts {shear:e}, normal force along it {leaning:e}");
     c.at_most(
-        "P1 friction and shear over the push",
-        (push + friction + shear).abs() / push,
+        "P1 contact force and shear over the push",
+        (push + friction + leaning + shear).abs() / push,
         1e-6,
     );
     let first = &said["stages"][0];

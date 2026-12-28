@@ -276,15 +276,13 @@ impl ContactSet {
         }
         let track = self.friction.as_ref()?.borrow();
         let anchor = track.anchors[k][i].as_ref()?;
-        let bound = if track.coupled || track.unknown[k] {
+        let bound = if track.coupled {
             if !active {
                 return None;
             }
-            if track.coupled {
-                p.friction * force
-            } else {
-                f64::INFINITY
-            }
+            p.friction * force
+        } else if track.unknown[k] {
+            f64::INFINITY
         } else {
             p.friction * self.multipliers.borrow()[k][i]
         };
@@ -426,8 +424,9 @@ impl ContactSet {
     }
 
     /// The points whose friction is not settled at the state `all`, each with what it misses by: the slip of a point that
-    /// sticks, m, or the bound against the normal force, N.
-    pub(super) fn unsettled(&self, all: &[Vec<Eval>], slip_tolerance: f64) -> Vec<(usize, f64)> {
+    /// sticks, m, or the bound against the normal force, N. The forces are known no better than to `unbalanced`, the residual
+    /// of the solve, N.
+    pub(super) fn unsettled(&self, all: &[Vec<Eval>], slip_tolerance: f64, unbalanced: f64) -> Vec<(usize, f64)> {
         let Some(track) = &self.friction else {
             return Vec::new();
         };
@@ -446,7 +445,7 @@ impl ContactSet {
                 }
                 let off = p.friction * (normal[k][i] - e.force).abs();
                 let stuck = e.slide.as_ref().filter(|s| !s.sliding).map_or(0.0, |s| norm(s.slip));
-                if (track.unknown[k] && e.active) || (!track.coupled && off > BOUND_TOLERANCE * largest) {
+                if (track.unknown[k] && e.active) || (!track.coupled && off > (p.friction * unbalanced).max(BOUND_TOLERANCE * largest)) {
                     out.push((p.nodes[i], off));
                 } else if stuck > slip_tolerance {
                     out.push((p.nodes[i], stuck));
@@ -586,6 +585,19 @@ pub(super) fn step_share(at_start: f64, mut slope: impl FnMut(f64) -> Result<f64
         }
     }
     Ok(if low.0 > 0.0 { low.0 } else { high.0 })
+}
+
+/// The largest share 1, 1/2, 1/4, ... of a Newton step after which the residual is below `at_start`; the smallest tried if
+/// none is.
+pub(super) fn falling_share(at_start: f64, mut residual: impl FnMut(f64) -> Result<f64>) -> Result<f64> {
+    let mut s = 1.0;
+    for _ in 0..12 {
+        if residual(s)? < (1.0 - 1e-4 * s) * at_start {
+            break;
+        }
+        s *= 0.5;
+    }
+    Ok(s)
 }
 
 /// The contact solve over a path of loads: the stages in order, each in its own load steps, from `start` or from the body

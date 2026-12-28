@@ -1936,6 +1936,30 @@ impl ContactSet {
         Ok(out)
     }
 
+    /// The force that a gap of the size of the faces it is measured over would give at point `i` of `p`: `eps` times this is
+    /// what rounding does to the force of the point.
+    fn gap_force(&self, p: &PairData, i: usize, kin: &Kin) -> f64 {
+        let from = self.reference[kin.nodes[0]];
+        let size = kin.nodes.iter().map(|&v| norm(sub(self.reference[v], from)));
+        p.eps[i] * size.fold(0.0, f64::max)
+    }
+
+    /// The forces of [`ContactSet::gap_force`] of the active points at `u` on every unknown, without sign.
+    fn gap_rounding(&self, u: &[f64]) -> Result<Vec<f64>> {
+        let mut out = vec![0.0; u.len()];
+        for (p, states) in self.pairs.iter().zip(self.evaluate_all(u)?) {
+            for (i, e) in states.iter().enumerate().filter(|(_, e)| e.active) {
+                let Some(kin) = &e.kin else { continue };
+                let force = self.gap_force(p, i, kin);
+                for (a, g) in kin.grad.iter().enumerate() {
+                    let first = self.dofs.equation(kin.nodes[a / 3], 0).expect("checked node");
+                    out[first + a % 3] += force * g.abs();
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// The contactor nodes at the displacement `u` with the current multipliers (nothing is recorded).
     pub fn evaluate(&self, u: &[f64]) -> Result<Vec<ContactNode>> {
         let all = self.evaluate_all(u)?;
@@ -2170,10 +2194,12 @@ struct Solved {
 }
 
 /// What rounding can leave of the residual at `u`: `eps |(|K| |u|)|` as the free unknowns see it, `K` the stiffness `k` with
-/// the entries `more` (the bound of ADR 0604 D1). With `ties` the rows go to the independent unknowns with `|T|`.
+/// the entries `more` (the bound of ADR 0604 D1), and `gaps` what the gaps add to it ([`ContactSet::gap_rounding`]). With
+/// `ties` the rows go to the independent unknowns with `|T|`.
 fn rounding_bound(
     k: &CsrMatrix,
     more: [&[(usize, usize, f64)]; 2],
+    gaps: &[f64],
     u: &[f64],
     free: &[usize],
     ties: Option<&Transformation>,
@@ -2187,6 +2213,7 @@ fn rounding_bound(
     for &(i, j, v) in more.into_iter().flatten() {
         rows[i] += (v * u[j]).abs();
     }
+    rows.iter_mut().zip(gaps).for_each(|(r, g)| *r += g);
     let size = match ties {
         None => norm2(free.iter().map(|&i| rows[i])),
         Some(tr) => {
@@ -2333,11 +2360,12 @@ fn linear_solve(
         // correction so small that rounding keeps the energies above its share. At the last iterate, where the solve would
         // fail, it is accepted if the last three residuals meet the tolerance and are no more than rounding, and the last
         // correction is small against the strain energy.
-        if it == o.max_iterations && it >= 3 {
-            let bound = rounding_bound(k, [&trip, &trip_x], &u, &free, ties);
+        if (it == o.max_iterations && it >= 3) || (set.friction.is_some() && it >= 1) {
+            let bound = rounding_bound(k, [&trip, &trip_x], &set.gap_rounding(&u)?, &u, &free, ties);
             let strain: f64 = u.iter().zip(&internal).map(|(a, b)| a * b).sum();
             let settled = |r: &f64| *r <= o.residual_tolerance && r * reference <= bound;
-            if residuals[it - 2..].iter().all(settled) && e_last <= o.energy_tolerance * strain {
+            let last = if set.friction.is_some() { it - 1 } else { it - 2 };
+            if residuals[last..].iter().all(settled) && e_last <= o.energy_tolerance * strain {
                 return Ok(Solved {
                     reference,
                     rounding: Some(bound / reference),
@@ -2400,15 +2428,13 @@ fn linear_solve(
         }
         e_last = e;
         energies.push(e);
-        if set.searches() && r > o.residual_tolerance {
-            // F-1615: the energy of the state is convex while the bound of friction is held; no step beyond its lowest point.
+        if set.friction.is_some() && r > o.residual_tolerance {
             let mut step = vec![0.0; n];
             match ties {
                 None => free.iter().zip(&du).for_each(|(&q, d)| step[q] = *d),
                 Some(tr) => tr.t().matvec(&du, &mut step),
             }
-            let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
-            let share = friction::step_share(along(&rfull), |s| {
+            let residual = |s: f64| -> Result<Vec<f64>> {
                 let x: Vec<f64> = u.iter().zip(&step).map(|(a, d)| a + s * d).collect();
                 let mut inner = vec![0.0; n];
                 k.matvec(&x, &mut inner);
@@ -2418,8 +2444,16 @@ fn linear_solve(
                     c.add(&x, 1.0, &mut fx, &mut Vec::new())?;
                     inner.iter_mut().zip(&fx).for_each(|(a, b)| *a += b);
                 }
-                Ok(along(f) - along(&inner))
-            })?;
+                Ok(f.iter().zip(&inner).map(|(a, b)| a - b).collect())
+            };
+            let share = if set.searches() {
+                // F-1615: the energy of the state is convex while the bound of friction is held; no step beyond its lowest point.
+                let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
+                friction::step_share(along(&rfull), |s| Ok(along(&residual(s)?)))?
+            } else {
+                // The full tangent has no energy: the residual must fall.
+                friction::falling_share(rn, |s| Ok(seen(&residual(s)?)))?
+            };
             du.iter_mut().for_each(|d| *d *= share);
         }
         match ties {
@@ -2740,6 +2774,7 @@ fn drive(
             run_reference = run_reference.max(out.reference);
             iterations += out.residuals.len() - 1;
             last_residual = *out.residuals.last().expect("one residual at least");
+            let unbalanced = last_residual * out.reference;
             u = out.u;
             let all = set.evaluate_all(&u)?;
             let mut penetration = 0.0f64;
@@ -2765,7 +2800,7 @@ fn drive(
                 step_lengths: out.step_lengths,
                 rounding: out.rounding,
             });
-            let unsettled = set.unsettled(&all, options.penetration_tolerance);
+            let unsettled = set.unsettled(&all, options.penetration_tolerance, unbalanced);
             let accepted = options.max_augmentations == 0 || (over.is_empty() && unsettled.is_empty());
             if accepted {
                 if let Some(s) = out.states {
