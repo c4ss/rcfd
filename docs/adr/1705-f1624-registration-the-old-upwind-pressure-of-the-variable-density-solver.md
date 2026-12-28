@@ -57,3 +57,15 @@ speed of sound, and what the key would move as a default.
 
 Built as registered. A case with constant density refuses the key like the other keys of the gas. No existing test, golden, patch or count was edited.
 **No test has run**; the results follow with the pull request.
+
+## Addendum 2: results (2026-12-28)
+
+Hosted Windows run 52195160951. Every row holds. The committed mutation has not run yet.
+
+| Row | Result | Limit |
+|---|---|---|
+| S1 | worst cell 7.5e-12 to 2.6e-11 m/s, all four runs converged | 1e-7 m/s |
+| S2 | 3.2e-3 (SIMPLEC) and 3.3e-3 m/s (SIMPLE) | at least 1e-4 m/s |
+| S3 | the speed moves by 1.9e-5 and 2.9e-5 of the inlet speed | 1e-2 |
+| S4, `varden_ideal_hash.rs` | same bits | same bits |
+| S5 | ends at 0.02 s, all values finite | as stated |
