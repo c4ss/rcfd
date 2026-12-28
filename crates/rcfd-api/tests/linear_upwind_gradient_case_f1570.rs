@@ -30,16 +30,22 @@ impl Drop for Folder {
 
 const WIDE: &str = "linear_upwind_gradient = \"point_neighbours\"";
 
-/// Flow from `xmin` to `xmax`, no slip on `ymin`, other sides symmetry; `walls` = false: free of any wall.
+/// Flow from `xmin` to `xmax`, no slip on `ymin`, other sides symmetry; `walls` = false: free of any wall. With a turbulence model
+/// the inlet gets its intensity and length.
 fn case(f: &Folder, solver: &str, tables: &str, walls: bool) -> String {
     let speed = if walls { "[0.0, 0.0, 0.0]" } else { "[1.0, 0.0, 0.0]" };
+    let inlet = if tables.contains("[turbulence]") {
+        "turbulence_intensity = 0.05\nturbulence_length = 0.1\n"
+    } else {
+        ""
+    };
     let sides: String = ["ymax", "zmin", "zmax"]
         .iter()
         .map(|s| format!("[boundaries.{s}]\nvelocity = \"symmetry\"\n"))
         .collect();
     format!(
         "[mesh]\nsource = \"file\"\nfile = {:?}\n[physics]\nnu = 0.01\n[initial]\nvelocity = [1.0, 0.0, 0.0]\n\
-         [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
+         [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n{inlet}\
          [boundaries.xmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n\
          [boundaries.ymin]\nvelocity = \"fixed\"\nvelocity_value = {speed}\n{sides}\
          [solver]\nmax_iterations = 100\ndt = 0.02\nend_time = 1.0\n{solver}\n{tables}\n",
@@ -52,13 +58,14 @@ fn sim(text: &str) -> Simulation {
     Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}\n{text}"))
 }
 
-/// The largest change of `field` by the key after five steps, against the size of the field.
-fn change(f: &Folder, solver: &str, tables: &str, walls: bool, field: &str) -> f64 {
+/// The largest change of `field` by the key after `steps` steps of the flow over a wall, against the size of the field.
+fn change(f: &Folder, solver: &str, tables: &str, steps: usize, field: &str) -> f64 {
     let run = |key: &str| {
-        let mut s = sim(&case(f, &format!("{solver}\n{key}"), tables, walls));
+        let mut s = sim(&case(f, &format!("{solver}\n{key}"), tables, true));
         assert_eq!(s.geom.point_fit.is_some(), !key.is_empty());
-        for _ in 0..5 {
+        for _ in 0..steps {
             s.step();
+            assert!(s.failure().is_none(), "{solver}: {:?}", s.failure());
         }
         s.field(field).unwrap()
     };
@@ -81,12 +88,14 @@ fn k7_the_key_reaches_every_served_equation() {
         "algorithm = \"pimple\"",
         "algorithm = \"piso\"\ntime_advance = \"fractional_step\"",
     ] {
-        assert!(change(&f, solver, "", true, "ux") > 1e-5, "{solver}");
+        assert!(change(&f, solver, "", 5, "ux") > 1e-5, "{solver}");
     }
-    // momentum with upwind: only k and omega take the gradient
-    let sst = "[turbulence]\nmodel = \"k_omega_sst\"\nconvection = \"linear_upwind\"";
+    // momentum with upwind: only the turbulence model takes the gradient; omega runs away here from the second step on, with the
+    // old gradient too (F-1617)
+    let model = |name: &str| format!("[turbulence]\nmodel = \"{name}\"\nconvection = \"linear_upwind\"");
     let upwind = "algorithm = \"simplec\"\nconvection = \"upwind\"";
-    assert!(change(&f, upwind, sst, true, "k") > 1e-6);
+    assert!(change(&f, upwind, &model("k_epsilon"), 5, "k") > 1e-6);
+    assert!(change(&f, upwind, &model("k_omega_sst"), 1, "omega") > 1e-6);
     // an even flow: only the temperature has a slope
     let text = |key: &str| {
         let mut lines = case(

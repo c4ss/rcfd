@@ -457,3 +457,20 @@ So for this shape a mean over the iterations gives both numbers as well as a run
 **Pull request 1537, checks seen so far**, at df543f191. `baseline_hashes`, K2, K3, K6 and the refusals of K8 pass. **`k8_the_warning_names_the_key` failed**: its control on bricks used a setting `n` that the cavity mesh does not have, so that case did not load. The assertions before that line had passed, on the severity, the fix, the text and two of the three cases without a warning. The fault is in the new test, not in the key; the case is corrected on the follow-up branch and has not run there yet. The other rows and the planted fault are still open.
 
 **Status stays partial.**
+
+## Addendum 8 (2026-12-28): the checks of pull request 1537, and K7
+
+Run 52198688538 at f6c92e81c, on `windows-latest`: every job that checks a planted fault is green, the fault of this item (K3) among them. Three tests failed. Two are not of this record: `p1` and `p3` of `small_fan_start_up_f1454`. The third is **K7**: its seven runs of the momentum passed (the key moves the velocity by 10 to 14 %), and then the case with k-omega SST did not load, since its inlet had no `turbulence_length`. The fault is in the new test.
+
+**With a length given, that case would have compared nothing**: omega runs away at the second step with `turbulence.convection = "linear_upwind"`, with the old gradient too (F-1617). So K7 now reads the turbulence in two places: k after five steps with `k_epsilon`, and omega after one step with `k_omega_sst`. It also stops if a run fails. No limit is changed; the row of K7 names no turbulence model, this is more than it asks.
+
+Before the next hosted run all 28 case texts of the file were loaded and run for one iteration with a program built from commit df543f191: 24 load and run, and the four of K8 are refused as they should be. The same program gives for K7: velocity 10 to 14 %, k 37 %, omega 52 %, temperature 9.7 %, and in the even flow a velocity that stays within 2e-15. That is a check of the set-up and no evidence.
+
+| Id | State |
+|---|---|
+| A4 | **met**: K8 passes, SV320 comes on tetrahedra and not on the chosen set |
+| A5, K4 | **met**: `baseline_hashes` passes unedited |
+| K1, K2, K3, K5, K6, K8, the planted fault | **met** |
+| K7 | open: corrected here, has not run |
+
+**Status stays partial**: A2 is missed, and K7 has to pass.
