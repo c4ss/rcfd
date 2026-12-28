@@ -36,9 +36,9 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
-| `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
+| `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `surface_force` (`set` a surface set, `force` 3 forces, the total; [below](#a-total-force-on-a-surface)), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
 | `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward`, `free_free` (default `false`; `true` declares that the free rigid-body modes are meant, so `validate_case` raises no SD101 or SD102; [ADR 1084](adr/1084-f1080-registration-solid-rigid-modes-diagnostic.md)) |
-| `[solver]` | static only. `method` = `direct` (default) or `cg`; for `cg`: `preconditioner`, `fill_level` (default 1) and `ordering` = `natural` / `node_rcm` (for `ic_fill` only), `tolerance` (1e-10), `max_iterations` (20000) |
+| `[solver]` | static, and the states of `[fatigue.states]`. `method` = `direct` (default) or `cg`; for `cg`: `preconditioner`, `fill_level` (default 1) and `ordering` = `natural` / `node_rcm` (for `ic_fill` only), `tolerance` (1e-10), `max_iterations` (20000) |
 | `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`); empty = not written |
 | `[superelements.<name>]` | `file` (a reduced part file, relative to the case file), `set` (the node set of the model the part attaches to); both required |
 | `[reduction]` | `interface` (a node set, required), `modes` (fixed-interface modes kept, default 0 = static condensation), `interface_enrichment` (Krylov blocks, default 0 = none), `cutoff` (a plain number in rad/s, default none), `residual_vectors` (default `false`), `load_patterns` (a list of names of loads, default empty), `file` (the part file written, default `part.cms`) |
@@ -61,7 +61,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
-| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`); or, beside `[random_vibration]`, `method` = `narrow-band` / `dirlik` with `stress`, `plane_normal`, `fatigue_strength`, `fatigue_exponent` and `table` ([below](#damage-rate-and-life-of-a-random-stress)) |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty) or, in their place, `[fatigue.states]` with the loads of each state ([below](#fatigue-from-named-load-states)); `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`); or, beside `[random_vibration]`, `method` = `narrow-band` / `dirlik` with `stress`, `plane_normal`, `fatigue_strength`, `fatigue_exponent` and `table` ([below](#damage-rate-and-life-of-a-random-stress)) |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix) |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
@@ -228,13 +228,35 @@ excluded_sets = ["tip"]
   corner when the cut is a boundary, and its patch `defaultFaces` does not hold the cut.
   Node and element numbers in the report and the `.vtu` are those of the reduced mesh.
 - Every node, element and surface set is restricted to what is kept. A nodal force or a traction on a set that loses a part
-  acts on the rest: the total load is smaller. A face between the excluded and the kept region stays in a surface set only as a
+  acts on the rest: the total load is smaller. A `surface_force` puts its whole force on the rest. A face between the excluded and the kept region stays in a surface set only as a
   face of a kept element.
 - A material or a `[properties.<name>]` entry on an element set that is excluded whole is left out; it need not be deleted.
 - A constraint, load, support or any other key that names a set of which nothing is left is refused with its key and line. So are
   an unknown name, a name given twice and an exclusion of every element, at `mesh.excluded_sets`.
 - The key is read outside the schema, so a schema listing and `list_features` do not show it. `validate_case` and `inspect_mesh`
   still list the regions of the whole mesh and give an excluded element set the role `excluded`.
+
+## A total force on a surface
+
+`[loads.<name>] kind = "surface_force"` puts a known force on a surface set, whatever area the mesh gives it (F-1619,
+[ADR 1700](adr/1700-f1619-registration-a-load-given-as-a-total-force-on-a-surface-set.md)):
+
+```toml
+[loads.bolt]
+kind = "surface_force"
+set = "seat"
+force = ["12 kN", 0.0, 0.0]   # the total, not per node and not per area
+```
+
+- It acts as the uniform `traction` force / area. The area is that of the mesh, by the rule of the traction, so the nodal
+  forces add up to `force` on a flat or curved face of any solid element.
+- The report has `surface_forces.<name>` with `set`, `area`, `centre`, `traction` and `resultant`, the sum of the nodal forces.
+  The resultant acts through `centre`. A face that came out too small shows in `area`.
+- Every analysis that takes a `traction` takes it, and one that refuses loads refuses it. So do `[analysis] type = "modal"` and
+  `[cyclic_modal]`, which use no load, and `[fatigue]` if the load is in neither of its cases. The area is that of the start and the
+  direction stays fixed, also with large displacements.
+- A set without area is refused at `loads.<name>.set`. Shells have no surface sets.
+- The force is uniform over the set. The pressure of a pin in a bearing, larger in the middle than at the edge, is not in it.
 
 ## The fan blade and the centrifugal load
 
@@ -807,7 +829,11 @@ of the last step end. At constant strain an increment starts at a residual of ro
 
 **`[fatigue]`** is the stress-life fatigue of F-413 ([ADR 0449](adr/0449-f413-registration-stress-life-rainflow-miner.md))
 of two load cases of the model: the mean case, the static solve of the loads `mean_loads`, and the alternating case, the
-direct harmonic response at `frequency` (rad/s) to the loads `alternating_loads`. The stresses are averaged at the nodes;
+direct harmonic response at `frequency` (rad/s) to the loads `alternating_loads`. Each case makes a factor of its own, so
+`[solver] method = "cg"` is refused here (F-1633,
+[ADR 1714](adr/1714-f1633-registration-undamped-alternating-loads-with-a-real-matrix.md)); on a large mesh, and far below the
+first natural frequency, use `[fatigue.states]` with `cg`. Below the first mode an undamped alternating case takes the memory of
+a static solve with `direct`, above it or with damping twice as much. The stresses are averaged at the nodes;
 the Basquin curve (`fatigue_strength`, `fatigue_exponent`, `endurance`), the mean-stress correction and the equivalent
 stress give the life at every node. Refused: a request without a mean or an alternating case (or with an empty list), a
 load that does not exist, a load in both cases, and the strength of another correction. The report has `analysis` =
@@ -873,6 +899,49 @@ This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
 `crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
 shift of the Prony material, counted fatigue, complex cross-spectra and a spectrum of its own per pattern.
+
+### Fatigue from named load states
+
+`[fatigue.states]` (F-1628, [ADR 1709](adr/1709-f1628-registration-fatigue-of-a-solid-from-named-load-states.md)) is for a part
+that sees two or more loadings in turn, such as push and pull. It takes the place of `mean_loads` and `alternating_loads`:
+
+```text
+[fatigue]
+frequency = 10.0
+fatigue_strength = "900 MPa"
+fatigue_exponent = -0.09
+ultimate_strength = "600 MPa"
+design_life = 1.0e6
+fields = true
+
+[fatigue.states]
+push = ["weight", "gas"]
+pull = ["weight", "inertia"]
+rest = ["weight"]
+```
+
+- Each state is a list of the names of its loads, at least two states. A load may stand in several states, and an empty list is
+  a state without loads. Every load of the case has to be in a state. State names have letters, digits, `_` and `-` only.
+- Each state is a static solve with its loads and all constraints. At every node the mean of two states is half the sum of
+  their stress tensors and the amplitude half the difference; equivalent stress, mean-stress correction, curve and design life
+  are those of `[fatigue]` as above.
+- With more than two states every pair is judged at every node. Life, amplitude, mean and damage are those of the pair with the
+  largest amplitude after the mean-stress correction; the safety factor is the smallest over all pairs.
+- `frequency` (rad/s) is that of one pass through the states. It only gives the damage per second: the states are static, so it
+  has no inertia effect.
+- `[solver]` is that of a static case. With `direct` one factor serves all states, so a further state costs little more. With
+  `cg` each state costs about one static run and needs far less memory; take it for a large mesh.
+
+The report has `analysis` = `fatigue`, `states` (`name`, `loads`, the largest `displacement`, `solver`, `iterations` and `relative_residual` of each), `largest_damage` as
+above with the two `states` of its pair, with `design_life` also `smallest_safety_factor` (`node`, `position`, `safety_factor`,
+`states`), and the `assumptions`. The `.vtu` has `displacement_<state>` for each state; with `fields = true` also `life`,
+`damage_rate`, `safety_factor`, and `state_1` and `state_2`, the pair of the life at the node, counted from 1 in the order of
+`states` in the report.
+
+What this does not cover: one pass counts as one cycle of the worst pair, so with three or more states the smaller cycles
+inside a pass are missing and the damage can be too low. The stress on the way between two states is not looked at. Where the
+principal axes turn between states the result is an estimate, because the mean is one signed equivalent stress and no critical
+plane is searched. The states are linear solves: `[nonlinear]` beside them is refused.
 
 ### Damage rate and life of a random stress
 
@@ -950,7 +1019,7 @@ element_set = "payload"
   of its mass matrix. Gravity, a centrifugal load and the inertia of the dynamic analyses act on it there. The total is
   exact; **the lever arm is not kept**: the moment of the weight about the interface and the rotary inertia of the part are
   lost. Where they matter, give the part its stiffness, or add the moment as a load.
-- **Loads.** A `traction`, `pressure` or `nodal_force` on a set of the part is moved to the shared nodes with its resultant
+- **Loads.** A `traction`, `pressure`, `surface_force` or `nodal_force` on a set of the part is moved to the shared nodes with its resultant
   force and its moment. If the shared nodes lie on one line, a load with a moment is refused.
 - **Refused**: a connected part that shares no node with a deformable element (nodes that only lie at one place are not
   shared); an element in two entries; an element that is not a solid; a `constraints`, `linear_constraints`, `rigid_sets` or
