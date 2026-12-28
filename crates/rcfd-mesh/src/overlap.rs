@@ -12,6 +12,9 @@ use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{cancel, Error, Result};
 use std::collections::HashMap;
 
+mod gap;
+pub use gap::{nearest_cells, Fault, Gap, GapSide, GapSpec, Spaces};
+
 /// Distance from a face plane, over the diagonal of the cell, up to which a face is flat and a cell convex.
 const FLAT: f64 = 1e-13;
 /// Volume of a common part, over the smaller cell, below which it is rounding and is left out.
@@ -49,6 +52,8 @@ pub struct Overlap {
     pub extra: f64,
     /// Volume of the old mesh.
     pub total: f64,
+    /// Of every old cell, the volume that lies in a gap which the new mesh leaves out ([`Gap`]); empty without one.
+    pub left_out: Vec<f64>,
 }
 
 /// A convex polyhedron with its face planes and box.
@@ -441,6 +446,7 @@ impl Overlap {
             missing,
             extra,
             total: old.total_volume(),
+            left_out: Vec::new(),
         })
     }
 
@@ -493,9 +499,15 @@ impl Overlap {
     }
 
     /// Carries a cell density (per volume) with the cell gradients `grad` to the new mesh:
-    /// `Q_new = sum_o (V_o/W_o) w (q_o + g_o . (x - X_o))` over the parts. The total is kept to rounding.
+    /// `Q_new = sum_o (V_o/W_o) w (q_o + g_o . (x - X_o))` over the parts. The total is kept to rounding, but for what lay in
+    /// [`Overlap::left_out`], which `V_o` is without.
     pub fn carry(&self, old: &Mesh, new: &Mesh, q: &[f64], grad: &[Vec3]) -> Vec<f64> {
-        let vo = old.cell_volumes();
+        let kept: Vec<f64>;
+        let mut vo = old.cell_volumes();
+        if !self.left_out.is_empty() {
+            kept = vo.iter().zip(&self.left_out).map(|(v, g)| v - g).collect();
+            vo = &kept;
+        }
         self.parts
             .iter()
             .zip(new.cell_volumes())
@@ -549,11 +561,7 @@ fn place(
     for part in own.iter().flat_map(|p| without(p, &taken, 1e-3 * LACK * volume)) {
         let centre = volume_and_centre(&part).1;
         for &x in part.iter().flatten().chain([&centre]) {
-            let (f, g) = (wall.near(mesh, x, reach), other_wall.near(other, x, reach));
-            let chord = f
-                .iter()
-                .any(|(df, hf)| g.iter().any(|(dg, hg)| df.max(*dg) <= hf + hg + slack));
-            if !chord {
+            if !by_a_chord(x, reach, slack, (mesh, wall), (other, other_wall)) {
                 let to = |m: &Mesh, w: &Wall| {
                     w.faces
                         .iter()
@@ -574,6 +582,13 @@ fn place(
         }
     }
     Ok(())
+}
+
+/// Whether `x` lies as near to a wall of both meshes as the chords of their faces can be from a round wall.
+fn by_a_chord(x: Vec3, reach: f64, slack: f64, (m, w): (&Mesh, &Wall), (other, other_wall): (&Mesh, &Wall)) -> bool {
+    let (f, g) = (w.near(m, x, reach), other_wall.near(other, x, reach));
+    f.iter()
+        .any(|(df, hf)| g.iter().any(|(dg, hg)| df.max(*dg) <= hf + hg + slack))
 }
 
 /// Of every face of the patch `patch` of `new`, the place in the same patch of `old` of the face with the nearest centre.

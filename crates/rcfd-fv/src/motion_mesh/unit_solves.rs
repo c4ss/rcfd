@@ -131,9 +131,10 @@ impl UnitSolves {
             self.solved_for = Some(now);
         }
         let mut sum = Vec::new();
-        for (walls, map) in laws {
+        for (i, (walls, map)) in laws.iter().enumerate() {
+            let before = &laws[..i];
             for (unit, factor) in units_of(map)? {
-                sum.push((self.field(tech, walls, unit, plan)?, factor));
+                sum.push((self.field(tech, before, walls, unit, plan)?, factor));
             }
         }
         let plan = SmoothingPlan::of(plan, &tech.geom0, &tech.classes, tech.method);
@@ -148,10 +149,12 @@ impl UnitSolves {
         }))
     }
 
-    /// The number of the field of `unit` for `walls`, solved if it is not there.
+    /// The number of the field of `unit` for `walls`, solved if it is not there. A point that they share with a wall of the laws
+    /// `before` belongs to that one (ADR 1673 amendment 6): the fields are added up.
     fn field(
         &mut self,
         tech: &MovingMesh,
+        before: &[(Vec<String>, RigidMap)],
         walls: &[String],
         unit: Unit,
         plan: &mut Option<SmoothingPlan>,
@@ -163,6 +166,10 @@ impl UnitSolves {
         let mut prescribed = vec![vec3::ZERO; points.len()];
         for q in walls.iter().filter_map(|n| patch_points(&tech.mesh0, n)).flatten() {
             prescribed[q] = unit.at(points[q]);
+        }
+        let earlier = before.iter().flat_map(|(w, _)| w);
+        for q in earlier.filter_map(|n| patch_points(&tech.mesh0, n)).flatten() {
+            prescribed[q] = vec3::ZERO;
         }
         let solved = smooth_displacement_kept(
             &tech.geom0,

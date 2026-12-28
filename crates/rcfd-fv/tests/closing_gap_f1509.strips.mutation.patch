@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test closing_gap_f1509 h2_strips_on_walls_of_two_motions_count_once
+--- a/crates/rcfd-fv/src/motion_mesh/unit_solves.rs
++++ b/crates/rcfd-fv/src/motion_mesh/unit_solves.rs
+@@ -167,7 +167,7 @@ impl UnitSolves {
+         for q in walls.iter().filter_map(|n| patch_points(&tech.mesh0, n)).flatten() {
+             prescribed[q] = unit.at(points[q]);
+         }
+-        let earlier = before.iter().flat_map(|(w, _)| w);
++        let earlier = before.iter().take(0).flat_map(|(w, _)| w);
+         for q in earlier.filter_map(|n| patch_points(&tech.mesh0, n)).flatten() {
+             prescribed[q] = vec3::ZERO;
+         }

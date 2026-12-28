@@ -22,7 +22,9 @@ use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::{green_gauss, least_squares};
-use crate::pressure::{boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, pressure_bc, PressureBc};
+use crate::pressure::{
+    boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, level_cells, pressure_bc, PressureBc,
+};
 use crate::realgas::RealGas;
 use crate::simple::{normalised_residual, BodyForce, Coupling};
 use rcfd_core::vec3::{self, Vec3};
@@ -32,6 +34,7 @@ use std::sync::Arc;
 
 mod mesh_change;
 mod moving;
+mod spaces;
 
 /// Role of the pressure in the equation of state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,8 +180,11 @@ struct Level {
     p: Vec<f64>,
     /// Thermodynamic pressure (low-Mach mode).
     p_th: f64,
+    /// The same of every space.
+    p_levels: Vec<f64>,
     phi: Vec<f64>,
-    mass: f64,
+    /// Mass of every space.
+    mass: Vec<f64>,
 }
 
 /// Solver settings.
@@ -330,7 +336,7 @@ pub struct VarDensitySolver {
     pub rho: Vec<f64>,
     /// Mass flux (kg/s, positive out of the owner).
     pub phi: Vec<f64>,
-    /// Thermodynamic pressure of the low-Mach mode.
+    /// Thermodynamic pressure of the low-Mach mode; the mean by volume where the mesh has several spaces.
     pub p_th: f64,
     /// Mass of the closed domain (kg per unit depth of the mesh).
     pub mass: f64,
@@ -361,6 +367,8 @@ pub struct VarDensitySolver {
     mesh_flux: Vec<f64>,
     /// Work that the gas gave to the moving boundary in the last moving step (J per unit depth of the mesh, ADR 1663).
     pub wall_work: f64,
+    /// Thermodynamic pressure of every space of a mesh with several ([`FvGeometry::spaces`]); empty with one.
+    p_spaces: Vec<f64>,
 }
 
 fn invert3(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
@@ -394,6 +402,20 @@ impl VarDensitySolver {
         p: ScalarField,
         t: ScalarField,
         settings: VdSettings,
+    ) -> Result<Self> {
+        let n_spaces = geom.spaces.as_ref().map_or(1, |s| s.count());
+        let p_th = vec![settings.reference_pressure; n_spaces];
+        Self::with_levels(geom, u, p, t, settings, p_th)
+    }
+
+    /// [`Self::new`] with the thermodynamic pressure `p_th` of every space of the mesh.
+    fn with_levels(
+        geom: Arc<FvGeometry>,
+        u: VectorField,
+        p: ScalarField,
+        t: ScalarField,
+        settings: VdSettings,
+        p_th: Vec<f64>,
     ) -> Result<Self> {
         let s = &settings;
         if !(s.gas.r > 0.0 && s.gas.cp > s.gas.r) {
@@ -432,7 +454,7 @@ impl VarDensitySolver {
         }
         let p_eos = |c: usize| match s.mode {
             DensityMode::Compressible => p.values[c],
-            DensityMode::LowMach => s.reference_pressure,
+            DensityMode::LowMach => p_th[geom.spaces.as_ref().map_or(0, |s| s.of[c])],
         };
         if (0..geom.n_cells()).any(|c| p_eos(c) <= 0.0 || !p_eos(c).is_finite()) {
             return Err(mismatch("pressure", "the absolute pressure must be positive"));
@@ -449,7 +471,7 @@ impl VarDensitySolver {
         let h = ScalarField::uniform("h0", &geom, 0.0);
         let mut sol = VarDensitySolver {
             geom,
-            p_th: settings.reference_pressure,
+            p_th: p_th[0],
             settings,
             u,
             p,
@@ -472,7 +494,9 @@ impl VarDensitySolver {
             moving: None,
             mesh_flux: Vec::new(),
             wall_work: 0.0,
+            p_spaces: Vec::new(),
         };
+        sol.set_levels(&p_th);
         sol.rec_inv = sol.build_reconstruction();
         sol.h.values = (0..sol.geom.n_cells())
             .map(|c| sol.h_static(sol.p.values[c], sol.t.values[c]) + 0.5 * vec3::dot(sol.u.values[c], sol.u.values[c]))
@@ -719,7 +743,10 @@ impl VarDensitySolver {
     pub fn absolute_pressure(&self) -> Vec<f64> {
         match self.settings.mode {
             DensityMode::Compressible => self.p.values.clone(),
-            DensityMode::LowMach => self.p.values.iter().map(|d| self.p_th + d).collect(),
+            DensityMode::LowMach => {
+                let of = |(c, d): (usize, &f64)| self.level_at(c) + d;
+                self.p.values.iter().enumerate().map(of).collect()
+            }
         }
     }
 
@@ -853,7 +880,11 @@ impl VarDensitySolver {
                 let pb = boundary_values_pbc(g, pbc, p_cells);
                 (0..tb.len()).map(|i| self.rho_eos(pb[i], tb[i])).collect()
             }
-            DensityMode::LowMach => tb.iter().map(|&t| self.settings.gas.rho(self.p_th, t)).collect(),
+            DensityMode::LowMach => {
+                let own = &g.mesh.owner()[g.n_internal..];
+                let of = |(&t, &c): (&f64, &usize)| self.settings.gas.rho(self.level_at(c), t);
+                tb.iter().zip(own).map(of).collect()
+            }
         }
     }
 
@@ -922,17 +953,21 @@ impl VarDensitySolver {
     /// Thermodynamic-pressure and density update after pressure and energy changed.
     fn update_density(&mut self, first_relaxation: bool) {
         let n = self.geom.n_cells();
-        let vol = self.geom.mesh.cell_volumes();
+        let g = self.geom.clone();
+        let vol = g.mesh.cell_volumes();
         let gas = self.settings.gas;
         let a = if first_relaxation { 1.0 } else { self.settings.alpha_rho };
-        if self.settings.mode == DensityMode::LowMach && self.is_closed() {
-            let inv_t: f64 = (0..n).map(|c| vol[c] / self.t.values[c]).sum();
-            self.p_th = self.mass_target() * gas.r / inv_t;
+        if self.settings.mode == DensityMode::LowMach {
+            for s in self.without_level(&self.effective_pbc()) {
+                let cells = (0..n).filter(|&c| self.space_of(c) == s);
+                let inv_t: f64 = cells.map(|c| vol[c] / self.t.values[c]).sum();
+                self.set_level(s, self.mass_target(s) * gas.r / inv_t);
+            }
         }
         for c in 0..n {
             let pe = match self.settings.mode {
                 DensityMode::Compressible => self.p.values[c],
-                DensityMode::LowMach => self.p_th,
+                DensityMode::LowMach => self.level_at(c),
             };
             let target = self.rho_eos(pe, self.t.values[c]);
             self.rho[c] += a * (target - self.rho[c]);
@@ -1076,6 +1111,15 @@ impl VarDensitySolver {
         if let Some((c0, c1, c2)) = self.coef {
             let l1 = &self.levels[0];
             let l2 = (c2 != 0.0).then(|| &self.levels[1]);
+            // with several spaces the rise of the level of each, 0 where a pressure is given
+            let rises = (self.geom.spaces.is_some() && !compressible).then(|| {
+                let mut rises = vec![0.0; l1.p_levels.len()];
+                for s in self.without_level(&self.effective_pbc()) {
+                    let older = l2.map_or(0.0, |l| c2 * l.p_levels[s]);
+                    rises[s] = c0 * self.level(s) + c1 * l1.p_levels[s] + older;
+                }
+                rises
+            });
             let d_pth = c0 * self.p_th + c1 * l1.p_th + l2.map_or(0.0, |l| c2 * l.p_th);
             let closed_lowmach = !compressible && self.is_closed();
             // ADR 1663: the pressure term of a moving cell takes its old volume
@@ -1086,6 +1130,8 @@ impl VarDensitySolver {
                 m.b[c] -= vol[c] * (c1 * l1.rho[c] * l1.e[c] + c2 * r2 * e2);
                 if compressible {
                     m.b[c] += vol_p[c] * (c0 * self.p.values[c] + c1 * l1.p[c] + c2 * p2);
+                } else if let Some(rises) = &rises {
+                    m.b[c] += vol_p[c] * rises[self.space_of(c)] * scale;
                 } else if closed_lowmach {
                     m.b[c] += vol_p[c] * d_pth * scale;
                 }
@@ -1107,19 +1153,23 @@ impl VarDensitySolver {
         }
     }
 
-    /// Mass the closed domain must hold after the iteration in progress: the initial mass for the steady kernel, the
+    /// Mass the closed space `s` must hold after the iteration in progress: the initial mass for the steady kernel, the
     /// discrete balance `(-sum_boundary m_f - c1 M^n - c2 M^(n-1))/c0` of the cell equations in a transient step.
-    fn mass_target(&self) -> f64 {
+    fn mass_target(&self, s: usize) -> f64 {
         let Some((c0, c1, c2)) = self.coef else {
-            return self.mass;
+            return if self.geom.spaces.is_some() {
+                self.masses()[s]
+            } else {
+                self.mass
+            };
         };
         let g = &self.geom;
         let mb: f64 = (g.n_internal..g.mesh.n_faces())
-            .filter(|&f| !g.empty[f])
+            .filter(|&f| !g.empty[f] && self.space_of(g.mesh.owner()[f]) == s)
             .map(|f| self.phi[f])
             .sum();
-        let m2 = if c2 != 0.0 { self.levels[1].mass } else { 0.0 };
-        (-mb - c1 * self.levels[0].mass - c2 * m2) / c0
+        let m2 = if c2 != 0.0 { self.levels[1].mass[s] } else { 0.0 };
+        (-mb - c1 * self.levels[0].mass[s] - c2 * m2) / c0
     }
 
     fn snapshot(&self) -> Level {
@@ -1133,8 +1183,9 @@ impl VarDensitySolver {
             },
             p: self.absolute_pressure(),
             p_th: self.p_th,
+            p_levels: self.p_levels(),
             phi: self.phi.clone(),
-            mass: self.total_mass(),
+            mass: self.masses(),
         }
     }
 
@@ -1665,13 +1716,13 @@ impl VarDensitySolver {
             }
         }
         let res_p = normalised_residual(&pm, &p_old);
-        let closed = !pbc.has_dirichlet();
-        if closed && !(coef.is_some() && compressible) {
+        if !(coef.is_some() && compressible) {
             // the level is pinned at the current value (a zero change); the level itself is restored below
-            let cell = s.p_ref.0;
-            let d = pm.a.diag[cell];
-            pm.a.diag[cell] += d;
-            pm.b[cell] += d * p_old[cell];
+            for cell in level_cells(&g, &pbc, s.p_ref.0) {
+                let d = pm.a.diag[cell];
+                pm.a.diag[cell] += d;
+                pm.b[cell] += d * p_old[cell];
+            }
         }
         // Solve for the pressure change: the flux is then the (exactly differenced) old-pressure part plus a small
         // correction, which keeps round-off in the large absolute pressure out of the mass flux.
@@ -1731,10 +1782,10 @@ impl VarDensitySolver {
         for c in 0..n {
             self.p.values[c] = p_old[c] + s.alpha_p * (p_new[c] - p_old[c]);
         }
-        if closed && !compressible {
-            let shift = s.p_ref.1 - self.p.values[s.p_ref.0];
-            for pv in self.p.values.iter_mut() {
-                *pv += shift;
+        if !compressible {
+            for cell in level_cells(&g, &pbc, s.p_ref.0) {
+                let shift = s.p_ref.1 - self.p.values[cell];
+                self.shift_pressure(self.space_of(cell), shift);
             }
         }
         let grad_corr = green_gauss(&g, &p_new, &bv_new, 0);
@@ -1780,9 +1831,14 @@ impl VarDensitySolver {
         // ---- energy and density ------------------------------------------------------------
         let res_h = self.solve_energy();
         // closed compressible domain: the level comes from the mass, not from the pinned cell
-        if compressible && closed {
+        let spaces = if compressible {
+            self.without_level(&pbc)
+        } else {
+            Vec::new()
+        };
+        for space in spaces {
             let (mut num, mut den) = (0.0, 0.0);
-            for c in 0..n {
+            for c in (0..n).filter(|&c| self.space_of(c) == space) {
                 let psi = self.psi_eos(self.p.values[c], self.t.values[c]);
                 // transient: Newton step on the mass with the actual equation of state (exact for the ideal gas, and
                 // right for a real gas whose density is not proportional to the pressure)
@@ -1794,10 +1850,8 @@ impl VarDensitySolver {
                     };
                 den += vol[c] * psi;
             }
-            let shift = (self.mass_target() - num) / den;
-            for pv in self.p.values.iter_mut() {
-                *pv += shift;
-            }
+            let shift = (self.mass_target(space) - num) / den;
+            self.shift_pressure(space, shift);
         }
         self.update_density(false);
 

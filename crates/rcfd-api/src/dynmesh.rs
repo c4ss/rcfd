@@ -42,6 +42,7 @@ use rcfd_io::native_mesh::{mesh_differences, LayerStackRecord};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::layering::{remap, remap_face_flux, ExtrudedStack, LayerChange, LayerStack, Section};
 use rcfd_mesh::motion::{moved_mesh, patch_points, EdgeCut};
+use rcfd_mesh::overlap::{Fault, GapSpec};
 use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
 use rcfd_mesh::surface::box_surface;
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
@@ -49,6 +50,9 @@ use rcfd_mesh::wall_shape::{ShapeGeometry, ShapeKind, WallDistance};
 use rcfd_mesh::{Mesh, PatchKind};
 use serde_json::Value;
 use std::sync::Arc;
+
+mod gaps;
+use gaps::Gaps;
 
 /// Removal threshold of the layer stack, ADR 0090 D3's registered value (ADR 0191 W2, Q1: no key).
 pub const LAYER_REMOVAL_RATIO: f64 = 0.4;
@@ -631,7 +635,11 @@ pub fn schema() -> Schema {
                 Schema::object()
                     .doc("A mesh that takes over during the run (F-1509, ADR 1673)")
                     .field("file", Schema::string("").doc("Mesh file (required), read as mesh.file with mesh.scale and mesh.transform. It holds the mesh as it is at its time, with the walls where the motion has brought them and the patches of the first mesh in the same order"))
-                    .field("time", Schema::float(0.0).dim(Dimension::TIME).doc("Time at which this mesh takes over (after 0 and before solver.end_time); the step before ends on it")),
+                    .field("time", Schema::float(0.0).dim(Dimension::TIME).doc("Time at which this mesh takes over (after 0 and before solver.end_time); the step before ends on it"))
+                    .field("closes", lst("The two walls between which this mesh leaves a narrow gap out: the space between them is gone and strips of wall shut its two mouths. A wall named here may have no faces in the file (ADR 1673 amendment 5)").hash_omit_default().write_omit_default())
+                    .field("opens", lst("The two walls between which this mesh has a narrow gap that the mesh before left out").hash_omit_default().write_omit_default())
+                    .field("gap_volume", Schema::float(0.0).hash_omit_default().write_omit_default().doc("Volume of that gap [m3], within 1e-6 of the volume of the mesh; at most 1 percent of the space at each mouth"))
+                    .field("separates", Schema::boolean(true).hash_omit_default().write_omit_default().doc("The gap is the only way between two spaces, so shutting it parts them (default); false = there is a way round it")),
             )
             .optional()
             .doc("Meshes that the run changes to on the way (F-1509, ADR 1673): named entries, used in the order of their times. deformation = \"smoothing\", a prescribed motion, laminar, with piso / pimple or the variable-density solver with an ideal gas. Mass, momentum and energy are carried by the common volumes of the cells. The run records mesh_volume_step and mesh_pressure_step at each change. Absent = one mesh"),
@@ -1162,7 +1170,72 @@ fn check_meshes(case: &Case, out: &mut Vec<Diagnostic>) {
             ));
         }
         before = (*time, format!("'{n}'"));
+        check_gap(case, &at, out);
     }
+}
+
+/// ADR 1673 amendment 5: the static checks of the gap of the entry `at` of [`MESHES`].
+fn check_gap(case: &Case, at: &str, out: &mut Vec<Diagnostic>) {
+    let [closes, opens] = ["closes", "opens"].map(|k| strings(case, &format!("{at}.{k}")));
+    let volume = get_f(case, &format!("{at}.gap_volume"));
+    if !closes.is_empty() && !opens.is_empty() {
+        out.push(d(
+            &format!("{at}.opens"),
+            "one change of mesh closes a gap or opens one, not both",
+        ));
+    }
+    for (k, walls) in [("closes", &closes), ("opens", &opens)] {
+        if !walls.is_empty() && (walls.len() != 2 || walls[0] == walls[1]) {
+            out.push(d(&format!("{at}.{k}"), "name the two walls on the sides of the gap"));
+        }
+    }
+    let named = !closes.is_empty() || !opens.is_empty();
+    let key = format!("{at}.gap_volume");
+    if named && (!volume.is_finite() || volume <= 0.0) {
+        out.push(d(&key, "give the volume of the gap in m3, above 0"));
+    } else if !named && volume != 0.0 {
+        out.push(d(
+            &key,
+            "this is the volume of a gap: name its two walls in closes or opens",
+        ));
+    }
+    if !named && !get_b(case, &format!("{at}.separates")) {
+        out.push(d(
+            &format!("{at}.separates"),
+            "this belongs to a gap: name its two walls in closes or opens",
+        ));
+    }
+}
+
+/// The gap of the entry `name` of [`MESHES`].
+fn gap_of(case: &Case, name: &str) -> Option<GapSpec> {
+    let at = format!("{MESHES}.{name}");
+    let [closes, opens] = ["closes", "opens"].map(|k| strings(case, &format!("{at}.{k}")));
+    let walls = if opens.is_empty() { closes } else { opens.clone() };
+    Some(GapSpec {
+        opens: !opens.is_empty(),
+        walls: walls.try_into().ok()?,
+        volume: get_f(case, &format!("{at}.gap_volume")),
+        separates: get_b(case, &format!("{at}.separates")),
+    })
+}
+
+/// The keys of the gaps that open in a run of the low-Mach mode, whose two sides need nearly the same pressure by then.
+pub(crate) fn low_mach_openings(case: &Case) -> Vec<String> {
+    if !enabled(case) || !crate::vd::enabled(case) || get_s(case, "fluid.mode") != "low_mach" {
+        return Vec::new();
+    }
+    let opens = |(n, _): (String, f64)| {
+        let gap = gap_of(case, &n)?;
+        (gap.opens && gap.separates).then(|| format!("{MESHES}.{n}.opens"))
+    };
+    later_meshes(case).into_iter().filter_map(opens).collect()
+}
+
+/// The walls that may have no faces in the first mesh: those of the first gap, when it opens.
+fn bare_at_start(case: &Case) -> Vec<String> {
+    let mut gaps = later_meshes(case).into_iter().filter_map(|(n, _)| gap_of(case, &n));
+    gaps.next().filter(|g| g.opens).map_or(Vec::new(), |g| g.walls.to_vec())
 }
 
 /// The prescribed motion of the table `at`: the section itself or an entry of [`WALL_MOTIONS`].
@@ -1799,6 +1872,8 @@ pub struct DynMesh {
     later: Vec<LaterMesh>,
     /// The part of the volume by which their round walls may differ.
     wall_difference: f64,
+    /// ADR 1673 amendment 5: what the run knows of its gaps; `None` when no change closes or opens one.
+    gaps: Option<Gaps>,
     /// The layer stack of `deformation = "layering"` (ADR 0191; with piso / pimple the extruded stack, ADR 0257 D3).
     layers: Option<Layers>,
     /// ADR 0257 D4: the moving compressible step takes the mesh-speed step `max_dt_ale()`.
@@ -1822,6 +1897,26 @@ struct LaterMesh {
     name: String,
     time: f64,
     geom: Arc<FvGeometry>,
+    /// The gap that it leaves out or opens.
+    gap: Option<GapSpec>,
+}
+
+impl LaterMesh {
+    /// The key that a refusal of its gap belongs to.
+    fn key(&self, fault: Fault) -> String {
+        let walls = if self.gap.as_ref().is_some_and(|g| g.opens) {
+            "opens"
+        } else {
+            "closes"
+        };
+        let key = match fault {
+            Fault::Walls => walls,
+            Fault::Volume => "gap_volume",
+            Fault::Spaces => "separates",
+            Fault::Mesh => "file",
+        };
+        format!("{MESHES}.{}.{key}", self.name)
+    }
 }
 
 /// What a change of mesh did, for the monitors of the run.
@@ -1871,7 +1966,22 @@ impl ChangesMesh for VarDensitySolver {
 /// The meshes of [`MESHES`], read as `mesh.file` is and checked against the first one, the next one last.
 fn read_meshes(case: &Case, first: &Mesh) -> Result<Vec<LaterMesh>, Vec<Diagnostic>> {
     let mut out = Vec::new();
+    let mut bare = bare_at_start(case);
     for (name, time) in later_meshes(case) {
+        let gap = gap_of(case, &name);
+        if let Some(g) = &gap {
+            if let Some(w) = g.walls.iter().find(|w| first.patch(w).is_none()) {
+                let key = if g.opens { "opens" } else { "closes" };
+                return Err(vec![d(
+                    &format!("{MESHES}.{name}.{key}"),
+                    format!("unknown patch '{w}'"),
+                )]);
+            }
+            bare.retain(|w| !g.walls.contains(w));
+            if !g.opens {
+                bare.extend(g.walls.iter().cloned());
+            }
+        }
         let key = format!("{MESHES}.{name}.file");
         let at = |e: String| vec![d(&key, e)];
         if let Some(root) = &case.sandbox {
@@ -1887,6 +1997,7 @@ fn read_meshes(case: &Case, first: &Mesh) -> Result<Vec<LaterMesh>, Vec<Diagnost
             let all: Vec<String> = e.into_iter().map(|e| e.message).collect();
             at(all.join("; "))
         })?;
+        let mesh = with_bare_walls(mesh, first, &bare).map_err(at)?;
         let quality = check_case_mesh(case, &mesh);
         if !quality.is_ok() {
             return Err(at(format!("the mesh check fails: {}", quality.errors.join("; "))));
@@ -1902,11 +2013,45 @@ fn read_meshes(case: &Case, first: &Mesh) -> Result<Vec<LaterMesh>, Vec<Diagnost
                 of(first)
             )));
         }
-        let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| at(e.to_string()))?);
-        out.push(LaterMesh { name, time, geom });
+        let geom = FvGeometry::new(Arc::new(mesh)).map_err(|e| at(e.to_string()))?;
+        let geom = Arc::new(geom.with_spaces());
+        out.push(LaterMesh { name, time, geom, gap });
     }
     out.reverse();
     Ok(out)
+}
+
+/// `mesh` with those of the walls `bare` that it lacks, without faces, in the places they have in `first`. Another patch
+/// without faces is refused where the first mesh has some.
+fn with_bare_walls(mesh: Mesh, first: &Mesh, bare: &[String]) -> Result<Mesh, String> {
+    let mut lacks = false;
+    for p in first.patches() {
+        let may = bare.contains(&p.name);
+        match mesh.patch(&p.name) {
+            None => lacks |= may,
+            Some(q) if q.size == 0 && p.size > 0 && !may => {
+                return Err(format!(
+                    "the patch '{}' has no faces: only a wall named in closes may lose them, until its gap opens",
+                    p.name
+                ))
+            }
+            _ => {}
+        }
+    }
+    if !lacks {
+        return Ok(mesh);
+    }
+    let mut topo = mesh.topology().clone();
+    for (i, p) in first.patches().iter().enumerate() {
+        if bare.contains(&p.name) && mesh.patch(&p.name).is_none() {
+            let i = i.min(topo.patches.len());
+            let mut p = p.clone();
+            p.start = topo.patches.get(i).map_or(topo.owner.len(), |q| q.start);
+            p.size = 0;
+            topo.patches.insert(i, p);
+        }
+    }
+    Mesh::from_topology(topo).map_err(|e| e.to_string())
 }
 
 /// The strong coupling of a six-DOF body (ADR 0266 D2) or of a solved motion (ADR 1258).
@@ -2064,7 +2209,10 @@ impl DynMesh {
         if !errs.is_empty() {
             return Err(errs);
         }
-        check_shared_points(mesh, &own)?;
+        // a run that starts with a gap shut has strips between two motions, which the rehearsal looks at (ADR 1673)
+        if bare_at_start(case).is_empty() {
+            check_shared_points(mesh, &own)?;
+        }
         let rigid = get_s(case, "dynamic_mesh.deformation") == "rigid";
         let classes = mesh
             .patches()
@@ -2247,6 +2395,7 @@ impl DynMesh {
             report_walls: false,
             later: read_meshes(case, mesh)?,
             wall_difference: get_f(case, WALL_DIFFERENCE),
+            gaps: Gaps::new(case, mesh),
             layers,
             remeshing,
             mesh_speed_step: compressible && get_s(case, TIME_STEP) == "mesh_speed",
@@ -2274,18 +2423,24 @@ impl DynMesh {
             return Ok(());
         }
         let first = self.tech.geom0.clone();
+        let mut from = 0.0;
         for i in (0..self.later.len()).rev() {
-            let LaterMesh { name, time, geom } = &self.later[i];
+            self.rehearse_shut(i, from)?;
+            let LaterMesh { name, time, geom, .. } = &self.later[i];
             let (time, new) = (*time, geom.clone());
+            from = time;
             let key = format!("{MESHES}.{name}.file");
             let at = |e: String| vec![d(&key, format!("at {time} s: {e}"))];
             self.place_walls(time);
             let points = self.tech.watched_points(&self.map_at(time)).map_err(at)?;
             let left = moved_mesh(&self.tech.mesh0, points).map_err(|e| at(e.to_string()))?;
             let left = Arc::new(FvGeometry::new(Arc::new(left)).map_err(|e| at(e.to_string()))?);
-            MeshChange::with_wall_difference(left, new.clone(), self.wall_difference).map_err(|e| at(e.to_string()))?;
+            let gap = self.later[i].gap.as_ref();
+            MeshChange::with_gap(left, new.clone(), self.wall_difference, gap)
+                .map_err(|(fault, e)| vec![d(&self.later[i].key(fault), format!("at {time} s: {e}"))])?;
             self.start_from((*new).clone(), Some(time)).map_err(at)?;
         }
+        self.rehearse_last(from)?;
         self.start_from(first, None).map_err(|e| vec![d(SLIDE, e)])?;
         Ok(())
     }
@@ -2322,14 +2477,18 @@ impl DynMesh {
         if !self.later.last().is_some_and(due) {
             return Ok(None);
         }
-        let Some(LaterMesh { name, time, geom }) = self.later.pop() else {
+        let Some(LaterMesh { name, time, geom, gap }) = self.later.pop() else {
             return Ok(None);
         };
-        let done = MeshChange::with_wall_difference(s.mesh(), geom.clone(), self.wall_difference)
+        let done = MeshChange::with_gap(s.mesh(), geom.clone(), self.wall_difference, gap.as_ref())
+            .map_err(|(_, e)| e)
             .and_then(|c| s.change(&c))
             .map_err(|e| format!("change to the mesh '{name}': {e}"))?;
         self.start_from((*geom).clone(), Some(time))
             .map_err(|e| format!("change to the mesh '{name}': {e}"))?;
+        if let Some(gaps) = &mut self.gaps {
+            gaps.look(&geom.mesh, now);
+        }
         Ok(Some(MeshChanged {
             time: now,
             volume_step: done.volume_step,
@@ -2372,7 +2531,7 @@ impl DynMesh {
     /// The warnings of points that have left their wall, those that slide and those of a moving rim: above the limit, and again
     /// each time the distance has doubled.
     pub(crate) fn take_wall_warnings(&mut self) -> Vec<Value> {
-        let mut out = Vec::new();
+        let mut out: Vec<Value> = self.gaps.as_mut().and_then(Gaps::take_note).into_iter().collect();
         for (w, warned) in [&self.tech.wall_distance, &self.tech.rim_distance]
             .into_iter()
             .zip(&mut self.warned)
@@ -2592,11 +2751,15 @@ impl DynMesh {
         }
         self.place_walls(s.time + dt);
         // F-1065, ADR 1232: the explicit step of the interface (the body's load of the start of the step)
-        match &mut self.drive {
+        let info = match &mut self.drive {
             Drive::Prescribed(p) => step_explicit(p, &mut self.tech, s, dt),
             Drive::Body(b) => step_explicit(b.as_mut(), &mut self.tech, s, dt),
             Drive::Solved(m, history) => history.step(m.as_mut(), &mut self.tech, s, dt),
+        }?;
+        if let Some(gaps) = &mut self.gaps {
+            gaps.after_liquid(s, dt);
         }
+        Ok(info)
     }
 
     /// Advance the variable-density solver one step with the mesh moved to its position at the end of the step (F-1504, ADR 1663).
@@ -2605,7 +2768,12 @@ impl DynMesh {
         let mut u = s.u.clone();
         let (step, walls) = self.tech.moved(&s.geom, &mut u, points, dt, EdgeCut::ByNumber)?;
         s.u = u;
-        s.advance_moving(dt, step, walls).map_err(|e| e.to_string())
+        let before = self.gaps.is_some().then(|| s.masses());
+        let info = s.advance_moving(dt, step, walls).map_err(|e| e.to_string())?;
+        if let (Some(gaps), Some(before)) = (&mut self.gaps, before) {
+            gaps.after_gas(s, &before, dt);
+        }
+        Ok(info)
     }
 
     /// One strongly coupled step (F-350, ADR 0266 D2): `rcfd_fv::fsi::strong_step` with the points of the trial body. A
