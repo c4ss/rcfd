@@ -4,7 +4,7 @@
   "item": "F-1632",
   "base": "30110e43e4413e8016370863565591a372e5d9be",
   "status": "partial",
-  "note": "ADR 1713, 2026-12-28, partial, checks not run: the size of the factors of a solid case is counted from the pattern of its matrix before the solve; the check, the tools and the project estimate name memory, free memory and time of a large case, a run warns when too little is free, and the runner books the memory, at most its whole budget.",
-  "gap": "The code is written, but none of the checks A to M and not the mutation have run; C and D need one hosted run by name. A hosted run decides; until then the item is not done.",
+  "note": "ADR 1713, 2026-12-28, partial: the size of the factors of a solid case is counted from the pattern of its matrix before the solve; the check, the tools and the project estimate name memory, free memory and time of a large case, a run warns when too little is free, and the runner books the memory, at most its whole budget.",
+  "gap": "Checks A, B, E to J, L1, L2 and M hold on Windows (run 52203365466). C and D, memory and time of real runs against the estimate, need one hosted Linux run by name; K, every existing test, and the mutation have not run.",
   "follow_ups": []
 }

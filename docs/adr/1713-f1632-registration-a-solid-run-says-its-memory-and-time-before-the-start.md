@@ -132,3 +132,23 @@ The part that the table was computed from is not in the repository; L2 takes a g
 Mutation, as registered (the complex factor counted with 8 bytes): **A** must fail, not B; B lists the factorisations and does not look at bytes.
 
 The decision rule becomes A to M.
+
+## Results 1 (2026-12-28, Windows, hosted run 52203365466, only the new test files)
+
+| Check | Measured | Limit | Holds |
+| --- | --- | --- | --- |
+| A | entries and bytes equal for the real envelope (Hex8, Tet10, a rigid set on springs, a skew roller), the complex envelope and the supernodal factor | equal | yes |
+| B | the listed factorisations of the 15 cases, and of four more only their kind and that the modes are among them | equal | yes |
+| E | 1.73 s for 104 544 equations, beside other tests | 10 s | yes |
+| F, G, H | met; 13.8 GB free | met | yes |
+| I | 3166 MB needed, 1000 MB booked, the whole budget; the other two runs waited; a declared 10 MB booked as it is | met | yes |
+| J, M | met | met | yes |
+| L1 | 3.5007 GB and 6.9979 GB | 3.5 GB and 7.0 GB within 2 % | yes |
+| L2 | 221 678 595 entries of the plan, 221 574 105 of the nodes: 0.05 % | 10 % | yes |
+
+C, D, K and the mutation have not run.
+
+What the numbers say beside the limits:
+
+- **The time from the trial scatters.** Two estimates of the same case of 86 490 equations, seconds apart, gave 916 s and 652 s, a factor of 1.4, while other tests ran. The range of half to double holds both. The rates behind them are about 0.9 to 1.3 thousand million multiply-adds a second, a fifth of those that the table of this record rests on. Whether the solver is as slow there is what D decides.
+- **The cases of C and D may run longer than the 20 s to 120 s of the table** on such a machine, since they were sized with the faster rate. That range describes the runs and is no limit.
