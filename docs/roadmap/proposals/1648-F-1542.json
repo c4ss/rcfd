@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1648",
+  "item": "F-1542",
+  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "status": "partial",
+  "note": "ADR 1648, 2026-12-28, partial: the parameter symmetry of build_mesh cuts a closed volume at one to three planes along the axes and keeps one side of each; the plane is a patch of its own. It compiles without a warning; no check of the record has run yet.",
+  "gap": "Missing for done: the results of every check of ADR 1648 (none has run when this is written).",
+  "follow_ups": []
+}

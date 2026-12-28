@@ -96,3 +96,32 @@ About 2 of 6 job hours, my own bound; the lead gave none.
 The checks of the pull request of F-1527 never gave a result: they were cancelled while they waited for a machine, and the item now goes on in a batch with others. H1 to H3 therefore run before those checks, on the commit of the batch, with F-1534, F-1538, F-1539, F-1542 and F-1606 beside them. The same job first runs the ordinary tests of the two files of this record; if one of them fails, H1 to H3 count for nothing and are repeated after the fault is corrected. Each of H1 to H3 is a process of its own, one after the other. C1 of ADR 1691 runs after them in the same job. Machine, the one run, what a miss means, the 90 minutes and all limits stay as in amendment 1.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`).
+
+## Addendum 1 (2026-12-28): the ordinary tests on ubuntu-24.04, and H1 to H3
+
+Run [52255680129](https://github.com/c4ss/rcfd/actions/runs/52255680129), commit `622ee7d12` (the batch at `07b3a2fef` with one workflow file more), ubuntu-24.04, AMD EPYC 9V74, 4 processors, 15 GB, toolchain 1.99.0, release. In the logs each of H1 to H3 has "running 1 test" and "1 passed"; none was skipped. This is the one run of amendment 1.
+
+| Id | Limit | Estimate | Measured | Met |
+|---|---|---|---|---|
+| B1 | equal bits | equal | 0 of 3001 queries differ on each of the five surfaces | yes |
+| B3 | no new key | none | passes | yes |
+| S1 | at least 95 % | 99 % | 99.99 % of 24 534 edges; mean 0.944 h; 63 762 cells | yes |
+| S2 | 85 degrees; 2 % | 80; 0.5 % | 84.47 degrees; 0.013 % | yes, the angle by 0.5 degrees only |
+| S3 | 0.7 to 1.4; equal bytes | 1.0 | 0.919 on 188 edges; the test passes | yes |
+| X1 | as registered | round-off | passes; 8 388 cells, 69.6 degrees | yes |
+| X2 | 1003 at the place, folder unchanged | as stated | passes | yes |
+| J1 | below 1.5e-6 m | as stated | 8 vertices joined, largest move 8.1e-7 m | yes |
+| J2 | dropped, closed | as stated | 1 vertex joined, 2 triangles dropped | yes |
+| L1 | 1004 before the mesh | 1e9 | stopped at a bound of 1.98e9 cells | yes |
+| H1, 81 920 triangles | 5 minutes | 0.5 minutes | **0.8 s**: remesh 0.4, fill 0.4; 3 288 triangles left, 5 557 cells, 68.7 degrees | yes |
+| H1, 327 680 triangles | 20 minutes | 2 minutes | **2.1 s**: remesh 1.5, fill 0.5; 3 342 triangles left, 5 590 cells, 67.9 degrees | yes |
+| H2 | 1 000 000 cells; 30 minutes | 1.1 million; 5 minutes | **1 353 703 cells in 37.4 s**, 0.7 s of a remesh alone; the check of the mesh 3.4 s more; 82.1 degrees; 37 146 triangles on the surface | yes |
+| H3 | 100 times | 5000 times | **112 times**: 8.2 ms against 922 ms for 200 queries; the tree is built in 0.078 s | yes, by 12 % only |
+
+**What the figures do not say.**
+
+- H1 reads a large surface but makes a small mesh, since at size 0.1 the remesher leaves some 3 300 triangles. A large surface that also stays fine is not measured; the most triangles that a mesh here kept are the 37 146 of H2.
+- The times are of the library calls. Reading the STL file, the recipe and writing the mesh are not in them.
+- My estimate for H3 was wrong by a factor of 45. A query in the tree takes 41 microseconds. Of the 200 places many lie well inside the sphere, where all triangles are nearly equally far and the tree can leave out little; this is a guess, I did not measure it. With so little room another run may fall below 100, so no page gives this factor.
+
+**Open:** the same tests on Windows, B2 on this commit, the committed mutation and G1, which are in the checks of the pull request of the batch; the planted fault of S1, which nobody has run. Until then the item is not done. No row that has a result is missed.

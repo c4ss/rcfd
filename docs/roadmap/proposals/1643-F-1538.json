@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1643",
+  "item": "F-1538",
+  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "status": "partial",
+  "note": "ADR 1643, 2026-12-28, partial: the parameter add of build_mesh takes more files of the same surface, each with its unit and name; vertices with equal coordinates become one. It compiles without a warning; no check of the record has run yet.",
+  "gap": "Missing for done: the results of every check of ADR 1643 (none has run when this is written). Parts that cross each other are not cut, and a STEP or IGES file cannot be added.",
+  "follow_ups": []
+}

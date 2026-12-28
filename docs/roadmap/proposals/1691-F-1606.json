@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1691",
+  "item": "F-1606",
+  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "status": "partial",
+  "note": "ADR 1691, 2026-12-28, partial: a refused or warned mesh names a single short edge that its bad cells hang on, with length, place and patches, and close_edges_below of import_mesh joins such edges into one point. Two refused meshes of a design project were accepted afterwards, at 70.6 and 72.1 degrees. The check costs up to 2.7 s more on a million cells, and only where cells are bad.",
+  "gap": "Missing for done: the checks E, J, R and N1 of ADR 1691, the committed mutation and the planted fault (none has run when this is written; C1 and T1 have).",
+  "follow_ups": []
+}

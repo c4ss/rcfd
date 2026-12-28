@@ -146,3 +146,13 @@ As expected before the run: one edge, at most 70.6 and 72.1 degrees. The report 
 ## Amendment 3 (2026-12-27, before any run of the tests)
 
 R1 gets a row for the solid deck: a CalculiX deck of the repository with the option is refused with 1003 and nothing is written. **Not covered by a test,** though the code refuses them: a closed edge after which two faces have the same points, two cells share two faces, or `Mesh::validate` finds a cell that is not whole. I found no small valid mesh that comes to one of these and not to an earlier refusal.
+
+## Addendum 2 (2026-12-28): C1 and T1
+
+Run [52255680129](https://github.com/c4ss/rcfd/actions/runs/52255680129), commit `622ee7d12` (the batch at `07b3a2fef` with one workflow file more), ubuntu-24.04, AMD EPYC 9V74, 4 processors, toolchain 1.99.0, release.
+
+- **C1** (no limit, reported): 999 900 tetrahedra. The whole mesh check takes 0.82 s with the usual limits, where no cell is bad and no edge is looked at. With a limit of one degree, so that nearly every cell is bad, it takes 3.52 s: **2.7 s more, 4.3 times the time**. My estimate of 20 % was wrong for this extreme. A mesh with a few bad cells lies between the two; that is not measured. In both no short edge is told, which is right for this body.
+- **T1:** the tool list has **98 116 bytes of 99 200** on this commit, with the 103 bytes of D9. The 99 122 of D9 counted texts of other items that are not in this commit.
+- Clippy with warnings as errors passes for `rcfd-mesh`, `rcfd-workspace`, `rcfd-api`, `rcfd-mcp` and `rcfd-cli` with their tests, so the tests of this item compile.
+
+**Open:** E1 to E4, J1 to J5, R1 to R4 and N1 have not run anywhere yet, nor the committed mutation and the planted fault.

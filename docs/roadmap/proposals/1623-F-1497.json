@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1623",
+  "item": "F-1497",
+  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "status": "partial",
+  "note": "ADR 1623, 2026-12-28, partial: build_mesh with the family surface fills a closed STL, OBJ or glTF surface of the project with tetrahedra; named regions become patches, and an open surface is refused by place. All its tests and the committed mutation hold on Windows (run 52201793940).",
+  "gap": "Missing for done: the tests of ADR 1623 on ubuntu-24.04, the planted fault of R1, and a green check of the pull request, for which inspect_mesh_families_f1158 F3 needs the edit that is with the maintainer.",
+  "follow_ups": []
+}

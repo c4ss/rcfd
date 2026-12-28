@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1639",
+  "item": "F-1534",
+  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "status": "partial",
+  "note": "ADR 1639, 2026-12-28, partial: build_mesh takes .step, .stp, .igs and .iges and has them turned into triangles by a Gmsh that the user has installed; scripts and references to other files are refused before Gmsh starts. It compiles without a warning; no check of the record has run yet.",
+  "gap": "Missing for done: the results of every check of ADR 1639 (none has run when this is written). R1, the box and the pipe with a real Gmsh, is skipped where RCFD_GMSH names none, as on the hosted machines, and is then not proven.",
+  "follow_ups": []
+}

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1631",
+  "item": "F-1527",
+  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "status": "partial",
+  "note": "ADR 1631, 2026-12-28, partial: sizes in boxes, a box around a body, joining of vertices that nearly touch, and a search tree for large surfaces. On ubuntu-24.04 (run 52255680129) every row that ran holds: 327 680 triangles to 5 590 cells in 2.1 s, 1 353 703 cells in 37 s, 99.99 % of the edges in range, the tree 112 times as fast against a limit of 100.",
+  "gap": "Missing for done: the tests of ADR 1631 on Windows, B2 (the older mesh tests unedited), the committed mutation, the planted fault of S1 and a green check of the pull request.",
+  "follow_ups": []
+}

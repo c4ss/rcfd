@@ -49,7 +49,8 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   three points lie in a line, which `diagnose` counts as degenerate. With the switch on such a surface is remeshed again
   without those flips; a surface that holds none is the same as with it off.
 * Inscribed-polygon effect: a curvature size with angle theta loses about `1 - sin(theta)/theta` of the volume of a round tube.
-* Closest-point queries are brute force: suitable for a few thousand triangles.
+* Closest-point queries go through a tree of boxes and give the bits of a pass over all triangles (F-1527, [ADR 1631](adr/1631-f1527-registration-large-surfaces-and-sizes-inside-the-volume.md)).
+  `thickness`, for the size by gaps, still compares with every triangle.
 * Not done: anisotropic sizes, geodesic size fields, hard/soft controls, wrapping.
 
 ## Tetrahedral meshing (`rcfd_mesh::tetmesh`, `rcfd_mesh::predicates`)
@@ -650,7 +651,17 @@ Five more parameters, off by default (F-1527, [ADR 1631](adr/1631-f1527-registra
 * `add`: `[{"file": "outlet.stl", "unit": "mm", "name": "outlet"}]`, more files of the same surface, for a CAD program that writes one file for each patch, or for a body and its tunnel (F-1538, [ADR 1643](adr/1643-f1538-registration-a-surface-in-several-files.md)). `name` may be left out; a region without a name is then called after its file. Vertices with equal coordinates become one; where the rims of two files differ in the last digits, `join` closes them. Parts that cross each other are not cut. A STEP or IGES file cannot be added, only given as `file`.
 * `join`: vertices nearer than this, in metres, become one; it must be below `size_min`. The reply's `surface.joined` counts them, with the triangles dropped and the largest move.
 
-There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted. Its run time on surfaces of more than some thousand triangles has not been measured yet.
+There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted.
+
+Run times, measured once on a hosted machine (ubuntu-24.04, 4 processors), without reading and writing the files (ADR 1631):
+
+| Surface | Sizes | Triangles kept | Cells | Time |
+| --- | --- | --- | --- | --- |
+| sphere of radius 1 m, 81 920 triangles | `size` 0.1 | 3 288 | 5 557 | 0.8 s |
+| the same, 327 680 triangles | `size` 0.1 | 3 342 | 5 590 | 2.1 s |
+| duct of 2 x 1 x 1 m | one region of 0.027 over all of it | 37 146 | 1 353 703 | 37 s, and 3 s for the quality check |
+
+A surface with more triangles than these, or one that stays fine over more than some 37 000 triangles, has not been measured.
 
 ### STEP and IGES files (F-1534, ADR 1639)
 

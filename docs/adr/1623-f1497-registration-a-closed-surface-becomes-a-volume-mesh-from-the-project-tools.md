@@ -120,3 +120,13 @@ The tests run on ubuntu-24.04 and Windows. Bits are compared inside one run, not
 ## Cost
 
 About 1 of 4 job hours, my own bound; the lead gave none.
+
+## Addendum 1 (2026-12-28): the checks on Windows
+
+Pull request check [52201793940](https://github.com/c4ss/rcfd/actions/runs/52201793940) of batch 41 (pull request 1534, commit `4b0ade3cd`), Windows, release. The check as a whole is red because of three tests in two other files; one of them, `inspect_mesh_families_f1158` F3, comes from this item: the new family brings the test project to 53 meshes and the list gives 50 when no number is asked for. An edit of that test is with the maintainer. The list itself is right.
+
+- B1, R1, F1, F2, O1, V1, S1, Q1, L1, W1, W2 and W3 pass (12 tests). Q1 prints no numbers in this log, so only its limits are known to hold: 85 degrees and 2 %.
+- T1 passes. N1 passes: `build_mesh_f1088`, `build_mesh_box_3d_f1094`, `cell_limit_mesh_tools_f1365`, `mesh_f272`, `migrate_case_f1102`, `stl_cylinder_in_box`, unedited.
+- The committed mutation makes O1 fail, as registered.
+
+**Open:** the same tests on ubuntu-24.04, which that check does not run; the planted fault of R1, which nobody has run; G1, with the edit named above. No row that has a result is missed but G1.
