@@ -5054,8 +5054,9 @@ impl Simulation {
                             si.change.is_finite() && l.res_u.is_finite() && l.res_p.is_finite() && l.res_h.is_finite();
                         if !finite {
                             reason_override = Some(format!(
-                                "variable-density solver diverged at time {} (non-finite inner iteration); lower solver.dt or the relaxation factors",
-                                si.time
+                                "variable-density solver diverged at time {} (non-finite inner iteration); {}",
+                                si.time,
+                                crate::vd::divergence_advice(&v.solver, "lower solver.dt or the relaxation factors")
                             ));
                         }
                         if let Some(w) = short_last_step(v.steps, si.time, dt, self.dt, self.end_time) {
@@ -5100,8 +5101,9 @@ impl Simulation {
                 let finite = i.max_du.is_finite() && i.res_u.is_finite() && i.res_p.is_finite() && i.res_h.is_finite();
                 if !finite {
                     reason_override = Some(format!(
-                        "variable-density solver diverged at iteration {} (non-finite residuals); lower solver.alpha_u / alpha_p / energy.relax",
-                        i.iteration
+                        "variable-density solver diverged at iteration {} (non-finite residuals); {}",
+                        i.iteration,
+                        crate::vd::divergence_advice(&v.solver, "lower solver.alpha_u / alpha_p / energy.relax")
                     ));
                 }
                 let converged = finite && i.res_u < self.tol_u && i.res_p < self.tol_p && i.res_h < self.tol_u;

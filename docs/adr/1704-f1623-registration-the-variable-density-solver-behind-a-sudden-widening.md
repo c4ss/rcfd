@@ -77,8 +77,8 @@ between iterations. Whether it has a steady state was not examined.
 * From rest with 375 Pa between the start and the outlet, both solvers run away (constant density reaches 8e4 m/s in 300 iterations). With both terms
   changed the gas run still does. That is the start, not this fault. From rest at the pressure of the outlet the repair holds.
 * A second, smaller fault, found on the way: the pressure equation takes the old upwind pressure by the sign of the predicted flux, but its matrix takes
-  it by the sign of the previous flux. Where the two differ, the corrected flux does not close (mass error 1e-3 to 9e-2 in the gas runs, 1e-9 with one
-  sign). It is not the cause: with one sign the case still diverges. It is not part of this item.
+  it by the sign of the previous flux. Where the two differ, the corrected flux does not close (the worst cell keeps 1e-3 to 9e-2 m/s times the
+  largest face, up to 0.2 percent of the inlet speed, in the gas runs, and 1e-9 with one sign). It is not the cause: with one sign the case still diverges. It is not part of this item.
 
 ## Decision proposed
 
@@ -145,3 +145,23 @@ missed and the item as partial.
 
 **D3, the words.** The message says that the key may help and when: gas came in through a boundary with zero-gradient velocity while its speed was
 still below that of sound, or the convection scheme is above first order. It does not promise a cure. With `kept` it does not name the key.
+
+## Addendum 1: the code, and what `kept` as the default would move (2026-12-28)
+
+**Built** as registered: `VdSettings::keep_diagonal`, the key, the message, the tests `sudden_widening_f1623.rs` (W1 to W9) and `widening_moving_f1623.rs`
+(M1), two planted faults. A case with constant density refuses the key like the other keys of the gas. The feature registry holds no conditions for those, so no
+row and no pinned count changes. No existing test, golden or patch was edited. **No test has run**; the results follow with the pull request.
+
+**Stored hashes that `kept` as the default can move**, counted by reading. All other tests that compare bits make both sides in the same run.
+
+| Test | Rows with a state of the variable-density solver | Expected |
+|---|---|---|
+| `varden_ideal_hash.rs` | 1 | moves: a steady nozzle whose start does not balance the mass |
+| `end_time_landing_w48k.rs` | 4 (`variable_density-E`, `-T`, `-J`, `-N`) | move: a heated closed box, its cells near the walls lose gas in every step |
+| `end_time_snap_w48z.rs` | 2 (`s1-variable_density-state`, `-monitor-y`) | move: the same box; the third row holds times only |
+
+That is 7 values in 3 tests. `baseline_hashes.rs` has no variable-density case. The two files `w48` are compared on Windows only.
+
+**Tests with limits.** 14 test files are about this solver (`varden_*` without the hash above, `variable_density`, `transient_variable_density`, `real_gas`,
+the two `vd_*_f1504`), with 58 tests. All of them would run through other iterates. How many leave their limits cannot be read from the text. It needs one
+hosted run of these files with the default changed, which is open.

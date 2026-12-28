@@ -849,6 +849,7 @@
     {"id":"case:expressions.*.definition","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:fluid.acentric_factor","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:fluid.conductivity","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:fluid.convective_diagonal","kind":"case_key","source":"settings.schema","type":"string","enum":["net","kept"]},
     {"id":"case:fluid.critical_pressure","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:fluid.critical_temperature","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:fluid.density","kind":"case_key","source":"settings.schema","type":"string","enum":["constant","ideal_gas","real_gas"]},

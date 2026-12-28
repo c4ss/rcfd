@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sudden_widening_f1623 w1_w5_the_flow_that_comes_back_in_stays_bounded
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1119,7 +1119,7 @@ impl VarDensitySolver {
+     /// the values `cells` and the conditions `bc`; `div` is the net outflow `div(m)` of each cell.
+     fn balance_diagonal(&self, m: &mut FvMatrix, cells: &[f64], bc: &[FaceCoeffs], div: &[f64]) {
+         let keep = self.settings.keep_diagonal;
+-        if keep {
++        if false && keep {
+             lag_boundary_inflow(&self.geom, &self.phi, cells, bc, m);
+         }
+         for c in 0..div.len() {

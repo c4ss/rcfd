@@ -1279,6 +1279,13 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   is `initial.pressure` when positive, else this value), `fluid.density_scheme` (`upwind` | `central` |
   `linear_upwind`), `fluid.relax_density`, `fluid.hydrostatic_init` (start from the hydrostatic state of
   `physics.gravity`).
+* `fluid.convective_diagonal` (F-1623, ADR 1704): `net` (default) or `kept`. In a cell that gas enters through a boundary with
+  zero-gradient velocity, or that loses more gas than it gets, `net` takes the convective part off the diagonal of the momentum and
+  energy equations. At the viscosity of air next to nothing is left, and the run can diverge within a few iterations. This happens
+  behind a sudden widening whose flow comes back in through the outlet, and with `linear_upwind` from a start that does not balance
+  the mass. `kept` moves both terms to the right-hand side with the previous value. A steady result with gas coming back in can differ
+  a little between the two, because it depends on the diagonal. In time both have the same equations. It does not help a start that is far from balance
+  otherwise, such as gas at rest with a pressure step at the outlet.
 * Real gas (`fluid.density = "real_gas"`, ADR 0007): the same solver with a cubic equation of state. Keys: `fluid.eos`
   (`peng_robinson` default | `redlich_kwong`) and `fluid.species` (`N2`, `O2`, `AR`, `CO2`, `CH4`, `H2`, `H2O`; the
   critical temperature, pressure, acentric factor and molar mass come from a built-in table). Or leave `species` empty and

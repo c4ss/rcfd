@@ -15,7 +15,7 @@
 //! (Rhie-Chow `HbyA` interpolation, density-weighted), velocity and flux correction, energy.
 
 use crate::bc::{FaceCoeffs, FixedGradient, FixedValue, Profile};
-use crate::convection::{convection, face_flux, ConvScheme};
+use crate::convection::{convection, face_flux, lag_boundary_inflow, ConvScheme};
 use crate::ddt::TimeScheme;
 use crate::diffusion::laplacian;
 use crate::field::{ScalarField, VectorField};
@@ -227,6 +227,11 @@ pub struct VdSettings {
     /// planes, such as a wedge, runs away without it. [`Self::component_diag_correction`] has no effect with it. Not available
     /// with gravity. Off by default (earlier results stay bit-identical).
     pub per_component_rau: bool,
+    /// Keep the convective part of the momentum and energy diagonals (F-1623, ADR 1704): the inflow through zero-gradient
+    /// boundary faces and `div(m)` of a cell with net outflow go to the right-hand side with the previous value. On the diagonal
+    /// they cancel the outflow of the cell, and at the viscosity of a gas nothing is left to divide the pressure force by. Off by
+    /// default (earlier results stay bit-identical).
+    pub keep_diagonal: bool,
     /// Stagnation inlets.
     pub inlets: Vec<StagnationInlet>,
     /// Linear solver controls for momentum.
@@ -271,6 +276,7 @@ impl VdSettings {
             h_from_solution: true,
             component_diag_correction: false,
             per_component_rau: false,
+            keep_diagonal: false,
             inlets: Vec::new(),
             momentum_solver: SolveControl {
                 tol_abs: 1e-12,
@@ -346,6 +352,8 @@ pub struct VarDensitySolver {
     rec_inv: Vec<[[f64; 3]; 3]>,
     /// Inlet values by patch ([`Self::set_inlet_values`]).
     inlet_values: Vec<(String, InletValues)>,
+    /// Gas came in below the speed of sound through a boundary face with a zero-gradient velocity ([`Self::diagonal_hint`]).
+    inflow_seen: bool,
     /// Simulation time of the transient run (s).
     pub time: f64,
     /// Converged time levels, newest first (at most two).
@@ -464,6 +472,7 @@ impl VarDensitySolver {
             vflux: Vec::new(),
             rec_inv: Vec::new(),
             inlet_values: Vec::new(),
+            inflow_seen: false,
             time: 0.0,
             levels: Vec::new(),
             dt_old: None,
@@ -1106,6 +1115,53 @@ impl VarDensitySolver {
         }
     }
 
+    /// Take the convective terms that weaken the diagonal of `m` as [`VdSettings::keep_diagonal`] says, for the variable with
+    /// the values `cells` and the conditions `bc`; `div` is the net outflow `div(m)` of each cell.
+    fn balance_diagonal(&self, m: &mut FvMatrix, cells: &[f64], bc: &[FaceCoeffs], div: &[f64]) {
+        let keep = self.settings.keep_diagonal;
+        if keep {
+            lag_boundary_inflow(&self.geom, &self.phi, cells, bc, m);
+        }
+        for c in 0..div.len() {
+            if keep && div[c] > 0.0 {
+                m.b[c] += div[c] * cells[c];
+            } else {
+                m.a.diag[c] -= div[c];
+            }
+        }
+    }
+
+    /// Note an inflow through a boundary face whose velocity follows the cell (`bc`), while the state is still a sane one.
+    fn note_inflow(&mut self, bc: &[FaceCoeffs], rho_b: &[f64]) {
+        if self.inflow_seen || self.settings.keep_diagonal {
+            return;
+        }
+        let g = &self.geom;
+        self.inflow_seen = bc.iter().enumerate().any(|(i, co)| {
+            let f = g.n_internal + i;
+            if g.empty[f] || co.a == 0.0 || self.phi[f] >= 0.0 {
+                return false;
+            }
+            let c = g.mesh.owner()[f];
+            let speed = -self.phi[f] / (rho_b[i] * vec3::norm(g.mesh.face_area_vectors()[f]));
+            speed < self.sound_speed_eos(self.p.values[c], self.t.values[c])
+        });
+    }
+
+    /// Why [`VdSettings::keep_diagonal`] may help a run that diverged without it: gas came in through a boundary with a
+    /// zero-gradient velocity, or the convection scheme is above first order. `None` otherwise, and with the setting on.
+    pub fn diagonal_hint(&self) -> Option<&'static str> {
+        if self.settings.keep_diagonal {
+            None
+        } else if self.inflow_seen {
+            Some("gas came in through a boundary with zero-gradient velocity")
+        } else if self.settings.convection != ConvScheme::Upwind {
+            Some("the convection scheme is above first order and the start may not balance the mass of each cell")
+        } else {
+            None
+        }
+    }
+
     /// Mass the closed domain must hold after the iteration in progress: the initial mass for the steady kernel, the
     /// discrete balance `(-sum_boundary m_f - c1 M^n - c2 M^(n-1))/c0` of the cell equations in a transient step.
     fn mass_target(&self) -> f64 {
@@ -1247,9 +1303,7 @@ impl VarDensitySolver {
         let mut m = convection(&g, &self.phi, &cells, &field_bc, s.energy_convection, grad.as_deref());
         m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
         let div = divergence(&g, &self.phi);
-        for c in 0..n {
-            m.a.diag[c] -= div[c];
-        }
+        self.balance_diagonal(&mut m, &cells, &field_bc, &div);
         if compressible {
             // diffusion of the kinetic energy: -div(Gamma grad K) on the right-hand side
             let kin: Vec<f64> = self.u.values.iter().map(|v| 0.5 * vec3::dot(*v, *v)).collect();
@@ -1402,12 +1456,11 @@ impl VarDensitySolver {
                 bc[i] = FaceCoeffs::from_value(0.0, v[k], g.dn[i]);
                 bvals[i] = v[k];
             }
+            self.note_inflow(&bc, &rho_b);
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
             let mut m = convection(&g, &self.phi, &cells, &bc, s.convection, grad.as_deref());
             m.add(&laplacian(&g, &mu_f, &bc, grad.as_deref()));
-            for c in 0..n {
-                m.a.diag[c] -= div_phi[c];
-            }
+            self.balance_diagonal(&mut m, &cells, &bc, &div_phi);
             if let Some((_c0, c1, c2)) = coef {
                 // V [c1 rho^n (u^n - u) + c2 rho^(n-1) (u^(n-1) - u)]: the accumulation with the continuity error removed
                 let l1 = &levels[0];

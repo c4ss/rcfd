@@ -374,6 +374,9 @@ label = "Fluid model"
 help = "Constant density, or a gas whose density changes with pressure and temperature."
 see = "case-schema.md#fluid-variable-density-solver-ideal-gas-and-real-gas-f-050-f-061-adr-0005-adr-0007"
 
+[keys."fluid.convective_diagonal"]
+advanced = "For ideal-gas runs that diverge behind a widening; the default is every earlier result."
+
 [keys."initial"]
 label = "Start values"
 help = "The flow the solver starts from. A good start can save iterations."

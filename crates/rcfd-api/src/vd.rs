@@ -134,12 +134,21 @@ const FLUID_DEFAULT_FLOATS: [(&str, f64); 10] = [
     ("fluid.inner_tolerance", 1e-8),
 ];
 
-const FLUID_DEFAULT_STRINGS: [(&str, &str); 4] = [
+const FLUID_DEFAULT_STRINGS: [(&str, &str); 5] = [
     ("fluid.mode", "compressible"),
     ("fluid.viscosity_model", "constant"),
     ("fluid.density_scheme", "linear_upwind"),
+    ("fluid.convective_diagonal", "net"),
     ("fluid.density", "constant"),
 ];
+
+/// The advice of a diverged run, with `fluid.convective_diagonal` where it may help (F-1623, ADR 1704 D3).
+pub(crate) fn divergence_advice(solver: &VarDensitySolver, advice: &str) -> String {
+    match solver.diagonal_hint() {
+        Some(why) => format!("{advice}. fluid.convective_diagonal = \"kept\" may help: {why}"),
+        None => advice.into(),
+    }
+}
 
 /// Semantic checks: combinations the variable-density solver does not support, with located messages.
 pub fn check(case: &Case) -> Vec<Diagnostic> {
@@ -491,6 +500,7 @@ impl VdState {
         s.h_from_solution = get_s(case, "solver.h_operator") != "previous_iterate";
         s.component_diag_correction = get_s(case, "solver.component_diagonal") == "corrected";
         s.per_component_rau = crate::component_opt::per_component(case);
+        s.keep_diagonal = get_s(case, "fluid.convective_diagonal") == "kept";
         let (mt, mi) = (
             get_f(case, "solver.momentum_rel_tol"),
             get_i(case, "solver.momentum_max_iter"),

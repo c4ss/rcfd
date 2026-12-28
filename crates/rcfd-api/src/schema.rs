@@ -2258,6 +2258,10 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("linear_upwind", &["upwind", "central", "linear_upwind"]).doc("ideal_gas only: face interpolation of the density in the mass flux"),
         )
         .field(
+            "convective_diagonal",
+            Schema::enumeration("net", &["net", "kept"]).doc("ideal_gas only: convective part of the diagonal of the momentum and energy equations. net: inflow through boundaries with zero-gradient velocity and the net outflow of a cell are taken off it, which at the viscosity of a gas can leave next to nothing. kept: both go to the right-hand side with the previous value. For runs that diverge where gas comes back in through the outlet, or in the first iterations with a second-order convection scheme"),
+        )
+        .field(
             "relax_density",
             Schema::float(1.0).range(0.05, 1.0).doc("ideal_gas only: density under-relaxation"),
         )
