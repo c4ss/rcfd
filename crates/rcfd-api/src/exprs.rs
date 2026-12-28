@@ -219,6 +219,8 @@ pub fn report_dimension(kind: &str, field: &str) -> Dimension {
         "heat_flow" => Dimension::POWER,
         "vector_flux" => Dimension::FORCE,
         "swirl_max" => Dimension::VELOCITY,
+        // without a reference speed, see `report_symbols`
+        "angular_momentum" => Dimension::MASS * Dimension::LENGTH.powi(2) / Dimension::TIME,
         "volume_integral" => field_dim * Dimension::LENGTH.powi(3),
         "area_integral" => field_dim * Dimension::LENGTH.powi(2),
         "volume_average"
@@ -229,6 +231,7 @@ pub fn report_dimension(kind: &str, field: &str) -> Dimension {
         | "volume_std"
         | "area_std"
         | "mass_weighted_average"
+        | "mass_average"
         | "area_min"
         | "area_max" => field_dim,
         _ => Dimension::NONE,
@@ -340,6 +343,9 @@ pub fn report_symbols(case: &Case) -> Vec<(String, Dimension)> {
             let field = get_s(case, &format!("reports.{n}.field"));
             let kind = get_s(case, &format!("reports.{n}.type"));
             let mut d = report_dimension(&kind, &field);
+            if kind == "angular_momentum" && crate::region_report::Part::from_case(case, &n).is_ratio() {
+                d = Dimension::NONE;
+            }
             if get_s(case, "solver.algorithm") == "compressible"
                 && field == "p"
                 && matches!(
@@ -354,6 +360,7 @@ pub fn report_symbols(case: &Case) -> Vec<(String, Dimension)> {
                         | "volume_std"
                         | "area_std"
                         | "mass_weighted_average"
+                        | "mass_average"
                         | "area_min"
                         | "area_max"
                 )

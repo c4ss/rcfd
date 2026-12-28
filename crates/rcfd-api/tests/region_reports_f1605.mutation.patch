@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test region_reports_f1605 a1_k1_constant_density
+diff --git a/crates/rcfd-api/src/region_report.rs b/crates/rcfd-api/src/region_report.rs
+index e9cff6cf7..e2477739b 100644
+--- a/crates/rcfd-api/src/region_report.rs
++++ b/crates/rcfd-api/src/region_report.rs
+@@ -302,7 +302,7 @@ impl Part {
+ 
+     fn make_cells(&self, mesh: &Mesh) -> Result<Cells> {
+         match &self.region {
+-            Some(r) => r.cells(mesh),
++            Some(_) => Ok(Cells::all(mesh)),
+             None => Ok(Cells::all(mesh)),
+         }
+     }
