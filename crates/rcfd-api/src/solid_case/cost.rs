@@ -21,6 +21,9 @@ const TRIAL_WORK: f64 = 2e9;
 /// The longest trial of one kind of factor, s (D3).
 const TRIAL_S: f64 = 0.3;
 
+/// How often a contact solve factors its matrix in a load step, as a rule, least and most (ADR 1713, amendment 3).
+const CONTACT_SOLVES: [usize; 2] = [10, 40];
+
 /// The kind of a factor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -267,11 +270,10 @@ impl Cost {
             if n.options.factor == DirectFactor::Envelope {
                 c.help = Some(SUPERNODAL);
             }
-        } else if setup.bodies.as_ref().is_some_and(|b| !b.contacts.is_empty()) {
-            // the entries of the contact are not in the pattern
-            c.approximate = true;
-            let factor = DirectFactor::SupernodalNestedDissection;
-            c.newton(&mut m, "the stiffness of one contact iteration", factor);
+        } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
+            // a preload is tightened first and then loaded
+            let stages = if b.preloads.is_empty() { 1 } else { 2 };
+            c.contact(&mut m, stages * b.options.steps);
         } else if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
             // tightened, then under load, each on its own cut model
             c.approximate = true;
@@ -316,6 +318,21 @@ impl Cost {
             _ => Kind::Envelope,
         };
         self.push(m.factor(what, kind, None, 1, [2, 0]));
+    }
+
+    /// The Newton iterations of a contact, each with a factor of the whole stiffness.
+    fn contact(&mut self, m: &mut Matrix, steps: usize) {
+        // the entries of the contact are not in the pattern
+        self.approximate = true;
+        let mut f = m.factor(
+            "the stiffness of one contact iteration",
+            Kind::Supernodal,
+            None,
+            1,
+            [2, 0],
+        );
+        f.usual = Some(CONTACT_SOLVES.map(|n| n * steps));
+        self.push(f);
     }
 
     fn rotating(&mut self, m: &mut Matrix, o: &RotatingOptions) {

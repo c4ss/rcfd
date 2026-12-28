@@ -1,7 +1,7 @@
 //! F-1632 (ADR 1713, amendment 2): the estimate of a case with contacts, a preload or ties counts the supernodal factor that
 //! its solve makes. N1: kind, number and mark; N2: ties are exact; N3: contacts and preloads within a factor of 2.
 
-use rcfd_api::solid_case::cost::{Cost, Factorisation, Kind};
+use rcfd_api::solid_case::cost::{Cost, Factorisation, Kind, Time};
 use rcfd_api::solid_case::{run, SolidCase, SolidOutcome, SolidRun, SolidSetup};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::constraint::{prescribed_equations, reduce};
@@ -114,6 +114,18 @@ fn n_two_blocks_in_contact() {
     ));
     let (f, approximate) = estimate(&s);
     assert_eq!((f.kind, f.times, approximate), (Kind::Supernodal, None, true));
+    // P5 (amendment 3): the usual number of solves of one load step, in the entries, in the words and in the range
+    assert_eq!(f.usual, Some([10, 40]));
+    let c = Cost::of(&s).unwrap();
+    assert_eq!(
+        c.to_json(None)["factorisations"][0]["usual_times"],
+        serde_json::json!([10, 40])
+    );
+    assert_eq!(c.usual_seconds(3.0), Some([15.0, 240.0]));
+    let Time::Unknown(Some(_), why) = c.time() else {
+        panic!("the number of iterations is not known")
+    };
+    assert!(why.contains("not known before, as a rule 10 to 40 times, "), "{why}");
     let bodies = s.bodies.as_ref().unwrap();
     let pairs: Vec<ContactPair> = bodies.contacts.iter().map(|c| c.1.clone()).collect();
     let set = ContactSet::new(&s.model, &pairs, &bodies.options).unwrap();
