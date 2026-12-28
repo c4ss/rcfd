@@ -291,6 +291,7 @@ impl Workspace {
             ("residual_growth", "residual_growth"),
             ("rotor_outlet", "rotor_outlet"),
             ("held_back", "held_back"),
+            ("loose_tolerance", "loose_tolerance"),
         ] {
             if let Some(m) = finish[of]["message"].as_str() {
                 add(kind, m);
@@ -298,7 +299,13 @@ impl Workspace {
         }
         for (kind, m) in warnings(
             &dir,
-            &["turbulence_range", "residual_growth", "pressure_mode", "held_back"],
+            &[
+                "turbulence_range",
+                "residual_growth",
+                "pressure_mode",
+                "held_back",
+                "loose_tolerance",
+            ],
         ) {
             add(&kind, &m);
         }

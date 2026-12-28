@@ -165,6 +165,24 @@ pub struct StepInfo {
     pub last: VdInfo,
     /// What the step left to do in a cell that [`VdSettings::keep_diagonal`] holds back; `None` when it caught up.
     pub held_back: Option<HeldBack>,
+    /// What the inner iterations left of the velocity and of the temperature when the tolerance ended them; `None` for a step
+    /// that ended at the cap and with [`VdSettings::keep_diagonal`], which has its own measure.
+    pub rest: Option<[InnerRest; 2]>,
+}
+
+/// What a time step left of one quantity because its inner iterations stopped by the tolerance (F-1644, ADR 1725 D1).
+#[derive(Debug, Clone, Copy)]
+pub struct InnerRest {
+    /// `velocity` or `temperature`.
+    pub quantity: &'static str,
+    /// Largest change of a cell over the step, m/s or K.
+    pub step: f64,
+    /// Estimate of the change still to come. The iterations shrink the change by a factor `q` each, so `q / (1 - q)` times the
+    /// last change follows; after a single iteration nothing is known of `q` and the change itself counts. At most `step`: a
+    /// quantity that comes back to where it was is not behind.
+    pub left: f64,
+    /// What `TransientSettings::tol` is relative to: the largest speed of sound or temperature.
+    pub reference: f64,
 }
 
 /// The part of the change of a time step that [`VdSettings::keep_diagonal`] still holds back at its end (F-1623, ADR 1704
@@ -190,6 +208,23 @@ impl HeldBack {
             "m/s"
         } else {
             "K"
+        }
+    }
+}
+
+/// The change still to come after inner iterations with these `changes` ([`InnerRest::left`]).
+fn rest_after(changes: impl Iterator<Item = f64>) -> f64 {
+    let c: Vec<f64> = changes.collect();
+    match c[..] {
+        [] => 0.0,
+        [d] => d,
+        [first, .., last] => {
+            let q = (last / first).powf(1.0 / (c.len() - 1) as f64);
+            if last == 0.0 || first == 0.0 {
+                0.0
+            } else {
+                last * q.min(0.99) / (1.0 - q.min(0.99))
+            }
         }
     }
 }
@@ -1306,7 +1341,9 @@ impl VarDensitySolver {
         let mut change = f64::INFINITY;
         let mut last = None;
         let keep = self.settings.keep_diagonal;
-        let start = keep.then(|| (self.u.values.clone(), self.t.values.clone()));
+        let start = (self.u.values.clone(), self.t.values.clone());
+        let mut changes: Vec<[f64; 2]> = Vec::new();
+        let mut reference = [0.0; 2];
         let mut held_back = None;
         while inner < tr.max_inner {
             let (pa0, t0, u0) = (self.absolute_pressure(), self.t.values.clone(), self.u.values.clone());
@@ -1334,7 +1371,10 @@ impl VarDensitySolver {
                 .fold(0.0, f64::max)
                 / a_max;
             change = dp.max(dtemp).max(du);
-            if let Some((us, ts)) = &start {
+            changes.push([du * a_max, dtemp * max_of(&self.t.values)]);
+            reference = [a_max, max_of(&self.t.values)];
+            if keep {
+                let (us, ts) = &start;
                 // ADR 1704 D5a, D6a: the change of one iteration does not show what is held back
                 let (u, t) = (&self.u.values, &self.t.values);
                 let apart = |a: &[Vec3], b: &[Vec3], c: usize| vec3::norm(vec3::sub(a[c], b[c]));
@@ -1363,6 +1403,19 @@ impl VarDensitySolver {
                 break;
             }
         }
+        let rest = (!keep && change < tr.tol).then(|| {
+            let (us, ts) = &start;
+            let (u, t) = (&self.u.values, &self.t.values);
+            let step_u = u.iter().zip(us).map(|(a, b)| vec3::norm(vec3::sub(*a, *b)));
+            let step_t = t.iter().zip(ts).map(|(a, b)| (a - b).abs());
+            let step = [step_u.fold(0.0, f64::max), step_t.fold(0.0, f64::max)];
+            [0, 1].map(|i| InnerRest {
+                quantity: ["velocity", "temperature"][i],
+                step: step[i],
+                left: rest_after(changes.iter().map(|c| c[i])).min(step[i]),
+                reference: reference[i],
+            })
+        });
         let snap = self.snapshot();
         self.levels.insert(0, snap);
         self.levels.truncate(2);
@@ -1376,6 +1429,7 @@ impl VarDensitySolver {
             converged: change < tr.tol && held_back.is_none(),
             last: last.expect("max_inner >= 1"),
             held_back,
+            rest,
         })
     }
 

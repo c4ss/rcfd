@@ -119,7 +119,8 @@ within one launch) and `wall_s`. Events:
   (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`. A run whose turbulence
   quantities ran away (below) has `kind = "turbulence_range"` and the fields of the `finish` event's `turbulence_runaway`.
   A run in time whose steps `fluid.convective_diagonal = "kept"` holds back (below) has `kind = "held_back"` and the fields of the
-  `finish` event's `held_back`, as they are at its first such step. A steady run whose pressure
+  `finish` event's `held_back`, as they are at its first such step. A gas run in time whose `fluid.inner_tolerance` is too loose for its
+  steps (below) has `kind = "loose_tolerance"` and the fields of the `finish` event's `loose_tolerance`. A steady run whose pressure
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`.
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
@@ -170,6 +171,21 @@ iterations go on until the step does not lag, up to `fluid.inner_iterations`.
   page, the last line of `rcfd run`, the status of a session, `run_status` and `read_metrics` have it too.
 
 State and exit code stay those of the run. What to do: raise `fluid.inner_iterations` or shorten `solver.dt` until the message is gone.
+
+### A gas run in time whose inner tolerance is too loose (ADR 1725)
+
+With `fluid.density = "ideal_gas"` and `pimple` a step ends when its inner iterations change the gas by less than `fluid.inner_tolerance` times the
+largest temperature, pressure or speed of sound. A short step may change it by less than that anyway: then the step stops with part of its change
+missing, and so does every other. rcfd adds up what the steps left, estimated from how fast the iterations closed in, and says so when it is
+more than 1 percent of the way the temperature or the velocity went. A flow that has settled is not reported.
+
+* During the run: one `warning` event, `kind = "loose_tolerance"`, at the step where it is found.
+* At the end: `reason` of the `finish` event ends with the sentence, and the event has `loose_tolerance`: `steps` (that ended by the
+  tolerance), `first_step`, `quantity`, `share` (of its change that is missing, an estimate; the measured error was up to 1.8 times it), `tolerance`,
+  `enough` (the tolerance to set) and `message`. The report page, the last line of `rcfd run`, the status of a session, `run_status` and
+  `read_metrics` have it too.
+
+State, exit code and results stay those of the run. The check of a case has the rule `SV322` for a tolerance that is too loose whatever the gas does.
 
 ### A run whose turbulence quantities ran away (ADR 1415)
 

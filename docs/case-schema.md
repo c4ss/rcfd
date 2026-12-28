@@ -1321,7 +1321,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (a second-order scheme, Euler
   first step; what a run reaches: "Order in time" below), including the density time derivative in continuity, momentum and energy. Each time step runs
   SIMPLE-inner iterations until the largest of `|dP|/max P`, `|dT|/max T` and `|du|/max(sound speed)` between two
-  inner iterations falls below `fluid.inner_tolerance` (1e-8), at most `fluid.inner_iterations` (30, >= 1). Fixed time
+  inner iterations falls below `fluid.inner_tolerance` (1e-8), at most `fluid.inner_iterations` (30, >= 1). The shorter the step, the tighter
+  the tolerance has to be; a run whose tolerance is too loose [says so](run-control.md) (ADR 1725). Fixed time
   steps only (`solver.max_courant` > 0 is an error); the relaxation factors `solver.alpha_u`, `solver.alpha_p`,
   `energy.relax` apply to the inner iterations (ADR 0009 registers `alpha_p = 1`, `energy.relax = 1` for its tests).
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.
@@ -3116,6 +3117,10 @@ channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`u
 
 **SV312** (warning, `solver`, at `boundaries.<patch>.sponge_form`; ADR 1452) needs the case only: a `matched` sponge layer of the compressible solver on a patch that turns with `dynamic_mesh.rotation_angle_expression` (`deformation = "rigid"`, or `smoothing` with
 the patch in `moving_patches`). The matched layer keeps the normal it has at the start, so after a turn it is no longer matched. The fix sets `plain`. An angle that is a plain number gives no warning.
+
+**SV322** (warning, `solver`, at `fluid.inner_tolerance`; [ADR 1725](adr/1725-f1644-registration-a-gas-run-in-time-with-a-loose-inner-tolerance-says-so.md)) needs the case only: a gas run in time (`pimple`) whose
+`fluid.inner_tolerance` times the number of steps `solver.end_time / solver.dt` is above 0.01. Each step may leave that part of the temperature and of the speed of sound undone, so the values in time can be wrong by more than 1 %
+however much the gas changes. The fix sets a power of ten that passes. Most flows change by less and need less; [the run itself](run-control.md) says so when that is so.
 
 **SV318** (warning, `solver`, at `boundaries.<patch>.loss_coefficient`; [ADR 1609](adr/1609-f1477-registration-why-a-strong-vent-fails-with-simplec.md)) needs the case only: a `vent` with `loss_coefficient` K above `3 / solver.alpha_u`
 (3.33 at the default) in a `simplec` case with `pseudo_mode = "off"`. Every face of a vent takes its pressure from the velocity of its own cell, lagged with the weight 0.5; above the limit neighbouring rows of cells can overshoot in

@@ -1989,14 +1989,12 @@ impl Service {
         );
     }
 
-    /// F-1623, ADR 1704 D7: said once, as `runctl::drive` does.
+    /// F-1623, ADR 1704 D7 and F-1644, ADR 1725 D4: said once, as `runctl::drive` does.
     fn say_lagging(&self, s: &Session, sim: &Mutex<Simulation>, step: usize) {
-        let first = lock(sim).lagging().filter(|l| l.first_step == step).cloned();
+        let first = lock(sim).time_notice().filter(|l| l.first_step == step);
         if let Some(l) = first {
-            lock(&s.inner).log.push_back(format!("warning: {}", l.message()));
-            let mut w = l.to_json();
-            w["kind"] = json!("held_back");
-            self.events.emit(&s.id, "warning", w);
+            lock(&s.inner).log.push_back(format!("warning: {}", l.message));
+            self.events.emit(&s.id, "warning", l.warning());
         }
     }
 

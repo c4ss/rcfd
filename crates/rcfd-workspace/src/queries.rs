@@ -61,10 +61,11 @@ fn with_reports(root: &Path, mut s: RunSummary) -> (RunSummary, bool) {
 }
 
 /// Adds `turbulence_runaway` to a reply `v` about the run in `dir`, as the solver's finish event has it and only when the
-/// turbulence quantities of the run ran away (ADR 1534), and likewise `held_back` of a run whose steps lag (ADR 1704 D7).
+/// turbulence quantities of the run ran away (ADR 1534), and likewise `held_back` and
+/// `loose_tolerance` of a run whose steps lag (ADR 1704 D7, ADR 1725 D4).
 pub(crate) fn add_runaway(v: &mut Value, dir: &Path) {
     let metrics = atomic::read_json::<Value>(&dir.join("metrics.json")).unwrap_or(Value::Null);
-    for key in ["turbulence_runaway", "held_back"] {
+    for key in ["turbulence_runaway", "held_back", "loose_tolerance"] {
         if let Some(r) = metrics["solver_finish"].get(key) {
             v[key] = r.clone();
         }

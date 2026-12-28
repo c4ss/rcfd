@@ -41,6 +41,7 @@ pub mod lattice_record;
 pub mod layer_record;
 mod level;
 pub mod linsolver;
+pub mod loose_tolerance;
 pub mod lumped;
 pub mod mesh_exclude;
 pub mod mesh_interfaces;

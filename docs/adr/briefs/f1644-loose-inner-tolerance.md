@@ -6,7 +6,7 @@ ADR: 1725
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-28
-Size (lead): not given; not given; not given; not given; 139448
+Size (lead): not given; not given; not given; not given; 139548
 
 The lead gave this work as a message; the agent filed it here, without paths of the working machine. The reading list and its sum are the agent's.
 

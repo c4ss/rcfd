@@ -4,6 +4,28 @@
 use rcfd_fv::varden::HeldBack;
 use serde_json::{json, Value};
 
+/// A notice that the values of a run in time are not right in time, and why: `held_back` (ADR 1704) or `loose_tolerance`
+/// (ADR 1725). A run has at most one of them.
+#[derive(Debug, Clone)]
+pub struct TimeNotice {
+    /// Its key in the `finish` event and the status, and the `kind` of its `warning` event.
+    pub key: &'static str,
+    /// The step at which it was said.
+    pub first_step: usize,
+    pub message: String,
+    /// The fields under `key`, the message included.
+    pub fields: Value,
+}
+
+impl TimeNotice {
+    /// The `warning` event.
+    pub fn warning(&self) -> Value {
+        let mut w = self.fields.clone();
+        w["kind"] = json!(self.key);
+        w
+    }
+}
+
 /// The steps of a run that ended with a part of their change held back.
 #[derive(Debug, Clone)]
 pub struct Lagging {
@@ -52,6 +74,15 @@ impl Lagging {
             self.worst_step,
             w.cell
         )
+    }
+
+    pub fn notice(&self) -> TimeNotice {
+        TimeNotice {
+            key: "held_back",
+            first_step: self.first_step,
+            message: self.message(),
+            fields: self.to_json(),
+        }
     }
 
     /// The fields of the `finish` event and of the status.
