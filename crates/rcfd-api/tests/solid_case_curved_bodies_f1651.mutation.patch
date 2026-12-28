@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_curved_bodies_f1651 c1_c2_n2_a_shaft_pressed_into_a_ring_on_curved_cells
 diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
-index 02fa7bcff..f725f9b9e 100644
+index b4c64f647..92bc86a56 100644
 --- a/crates/rcfd-api/src/solid_case.rs
 +++ b/crates/rcfd-api/src/solid_case.rs
-@@ -1561,7 +1561,7 @@ impl SolidCase {
+@@ -1558,7 +1558,7 @@ impl SolidCase {
              }
-             // F-1160 (ADR 1153 D3): with `mesh.prisms = true` a .msh file is read through the opt-in wedge entry.
-             // F-1651 (ADR 1732 A1, B1): so it is with `element_order` = "file" of `[mesh]` or of the table of a body.
+             // F-1651 (ADR 1732 A1, B1, B3): with `element_order = "file"` of `[mesh]` or of a body by the same reader as with
+             // `mesh.prisms`, and with the surfaces inside a body that `[preloads]` may name.
 -            let by_key = m[mesh_order::KEY] == "file" || self.file_order();
 +            let by_key = self.file_order();
-             let mesh = if is_msh && (by_key || self.prisms()) {
-                 let options = rcfd_io::gmsh_solid::SolidImportOptions::default();
-                 let read = if self.given("preloads") {
+             if is_msh && (by_key || (self.prisms() && self.given("preloads"))) {
+                 let mesh = self.read_as_in_file(&path)?;
+                 self.curved_cells(&mesh, by_key, said)?;
