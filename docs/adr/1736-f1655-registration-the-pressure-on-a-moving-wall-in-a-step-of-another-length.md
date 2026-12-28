@@ -1,6 +1,6 @@
 # ADR 1736: F-1655 registration: the pressure on a moving wall in a step of another length
 
-Status: **REGISTERED 2026-12-28, part A (does the fault exist) before any run of it; part B (the repair) follows as an amendment before its code.** Results go in addenda; nothing above them is changed after a run.
+Status: **REGISTERED 2026-12-28. Part A (the fault) and part B1 (the form) have results; part B2 (the code, amendment 2) is registered before its code.** Results go in addenda; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Branch `moving-wall-uneven-steps` on top of batch 43 ([ADR 1673](1673-f1509-registration-a-run-changes-to-another-mesh-on-the-way.md)).
 
@@ -116,3 +116,49 @@ The reading is to be checked by a hosted full run in which the new branch of the
 - The overset solver has its own Euler step on a moving mesh. It should show the same fault; it was not run here.
 - BDF2 after its Euler first step (addendum 1).
 - One more Laplace equation is solved in every uneven step with an accelerating wall. Its cost is to be measured on an adaptive run.
+
+## Amendment 2, before any code: part B2
+
+**The decision of the lead (2026-12-28):** a changed default result is a question for the maintainer. Until the answer the repair sits behind a key, so that the answer changes one line. BDF2 after its Euler first step becomes an item of its own.
+
+**The key.** `dynamic_mesh.uneven_steps`: `"plain"` (default, every earlier result) or `"corrected"`. It is left out of the hash and the text at its default, so every case that does not write it keeps both. One constant holds the default. It is refused, at its path, where no code reads it: with `solver.algorithm = "compressible"` (explicit, no false part) and with `[mesh.sliding]`.
+
+**The warning.** With `"plain"` a run says once that a step has a false part. It does so in the first step in which the part `(h1 - h2)/(2 h2)` is above 1 percent either way and the wall speed has changed by more than 1e-3 of the largest mesh speed. The text gives that part in percent, both step lengths, the time and the key. A steady wall and even steps give no warning.
+
+**The equation, derived.** Let a wrong jump `d` of the normal wall speed enter one implicit step of length `h`. Its answer `(u', p')` obeys the momentum equation `rho u'/h = -grad p'` and the mass equation `psi p'/h + div(rho u') = 0`, with `psi = d rho/d p`, and `u' . n = d` on the wall. So with `q = -h p'`, the potential of `rho u'`:
+
+    div(grad q) = psi q / h^2,    dq/dn = rho d on the moved walls,    q = 0 where the pressure is given
+
+- This is in mass form. Amendment 1 had `div((1/rho) grad q)`; that is the same for a uniform density only, and it is replaced.
+- Constant density and `low_mach`: `psi = 0`. A closed `low_mach` space takes up the net flow by its uniform pressure, so there `div(grad q) = rho s` with one `s` for the space.
+- The old momentum gets `+ grad q` with `d = (w1 - w0)(h1 - h2)/(h1 + h2)`, and the old face flux gets the face gradient of `q`. For `psi = 0` the false pressure then cancels exactly. With `psi > 0` and steps long against sound it cancels too. In steps short against sound `q` lives in a layer of thickness `h c` beside the wall and the change is of the order of `h`, as the false part itself is there.
+- The wall gradient `-n . a` gets `+ d/h2`. The load on a body must use the changed one.
+
+**After a change of mesh** the faces of the last step are gone. There `w1 - w0` comes from the wall gradient, `-h2 (dp/dn)`. For a wall that turns this holds the change of direction too, so that one step is right to `(h1 - h2)/(h1 + h2)` of that part.
+
+**Limits for "even" and "steady":** `|h1 - h2| <= 1e-9 h1`, or no change of a wall flux above 1e-9 of the largest mesh flux.
+
+**Not part of it:** BDF2, the explicit solver, sliding meshes (they refuse an adaptive step, so only a cut last step is left; it stays named as open).
+
+| Id | Check | Limit | Source of the limit |
+|---|---|---|---|
+| R1 | the channel of B1 with the code: pressure of the half step over the acceleration, against the even branch; the velocity against `plain` | 0.02; 0.01; `plain` above 0.25 | B1, B2 |
+| R2 | `corrected` with even steps, one of them longer by 1e-13 of itself: velocity, pressure and flux are those of `plain`, bit for bit | equal | by design |
+| R3 | the box of B3 with `corrected`: pressure of the half step against the even step before | 0.02 | B3 |
+| R4 | `low_mach` channel with a density that falls by half along it, half step: pressure drop over `a` times the integral of `rho` | 1 within 0.02; `plain` above 1.25 | closed form |
+| R5 | the same in `compressible` mode with uniform temperature, dt long against sound | 1 within 0.05; `plain` above 1.25 | closed form; A3 has 1.4 percent in even steps |
+| R6 | a closed box of gas pushed by one wall, both modes: pressure less its mean, over the acceleration, against the even branch | 0.05; `plain` above 0.25 | even branch |
+| R7 | `compressible`, `h c` = 0.2 cells, half step: error of the pressure against a run with steps of a tenth | not above 1.1 times that of `plain` | the change must do no harm there |
+| R8 | a corrected step taken back and taken again gives the same bits | equal | strong coupling repeats steps |
+| R9 | an accelerating wall with a change to a mesh of other cells and steps of 0.01 s before and 0.006 s after it: pressure drop of the first step after the change, both kinds of solver | 1 within 0.05; `plain` above 1.25 | closed form |
+| R10a | overset: a cylinder on its own mesh that accelerates over a background, ten even steps and a half step, as today: pressure drop round the cylinder over the acceleration, against the even step before | the fault is there above 1.25 | (h1 + h2)/(2 h2) = 1.5 |
+| R10b | the same with the repair, if R10a shows the fault | 1 within 0.05 | even step |
+| R11 | the key: absent and `"plain"` are one text and one hash; refused at its path where named above | equal | F-1600 |
+| R12 | the warning: once in a run with a Courant target, with the number of the formula to 1e-6; none for `"corrected"`, a steady wall and even steps | as said | the lead |
+| R13 | a case with a Courant target and `"corrected"`: pressure ratio of part A in every step | 1 within 0.02 | A4 |
+| R14 | a body on a spring-free start (`six_dof`, strong coupling) with a half step: its acceleration against the step before | 0.05; `plain` above that | the load must use the changed gradient |
+| T1 | own run, no test: time of R13's kind of run on about 1e5 cells, `corrected` over `plain` | recorded | the cost |
+
+Planted faults, one patch each: N1 the sign of `d` (R1), N2 the wall gradient left as it was (R1), N3 no term in the variable-density solver (R4), N4 the old faces used after a change of mesh (R9), N5 the overset term left out (R10b), N6 the load with the old gradient (R14), N7 the warning in every step (R12).
+
+If R5 or R6 misses in `compressible` mode, that mode refuses `"corrected"` and stays open. If R10b misses, the overset solver stays open.
