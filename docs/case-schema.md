@@ -1980,6 +1980,20 @@ imported mesh). A face belongs to the zone when both its cells do.
 | `actuator_disk` | `thrust` [N] (signed), `direction` (required, non-zero), `profile` = `uniform` (default) \| `linear_r` (force density proportional to the distance from the disk axis; needs `disk_centre`), `disk_centre` [m], `disk_axis` (default `direction`), `torque` [N m] about `disk_axis` (0 = no swirl; needs `disk_centre`), `density` [kg/m^3] (0 = `physics.rho`), `distribution` = `smooth` (default) \| `cell` | actuator disk (ADR 0036): the total force `thrust` is spread over the cells of the zone as a body force; the integral is exactly `thrust` (and `torque`) to round-off. `smooth` spreads the loading over one cell layer around the zone so that edge cells carry no unbalanced half force; `cell` is the raw top-hat (a jet of order sqrt(a dx) forms at the disk edge, see ADR 0036 A4c). Momentum-theory helpers are in `rcfd_fv::actuator`. |
 | `lorentz` | `magnetic_field` [T] (required, non-zero, uniform), `conductivity` sigma [S/m] (required > 0), `applied_electric_field` [V/m] (default 0), `potential` = `none` (default) \| `solve` | MHD Lorentz force `J x B / rho` of a liquid conductor at low magnetic Reynolds number (ADR 0039), `J = sigma (E_ext - grad phi + u x B)`. `potential = none`: `grad phi = 0`, explicit part `J_c x B / rho` with `J_c = sigma E_ext` plus the implicit sink `sigma B^2/rho` (components of `u` perpendicular to `B`); `solve`: the potential equation `-div(sigma grad phi) = -div(sigma (E_ext + u x B))` is solved each iteration with the `boundaries.<patch>.electric*` conditions of the `electric` section (insulated by default; one cell is pinned when no patch fixes the potential). Output fields `lorentz_force_x/y/z` [m/s^2] and `current_density_x/y/z` [A/m^2]. Steady SIMPLE/SIMPLEC only; Joule heating, varying `B` and the induced field are not modelled (ADR 0039). Closed-form check: Hartmann channel flow, `crates/rcfd-api/tests/mhd.rs` |
 
+A `rotating_frame` zone that ends inside the mesh is refused, because the velocity is relative in the zone and absolute
+beside it. Where the zone ends at planes across the axis, one key changes the velocity there (frozen rotor, F-1484,
+[ADR 1612](adr/1612-f1484-registration-a-plane-between-a-turning-passage-and-a-resting-room-changes-the-frame.md)):
+
+| Key | Meaning |
+| --- | --- |
+| `sources.<n>.frame_change` | `true`: the faces between the zone (`box` or `cell_zone`) and the rest become the patches `<n>_frame` and `<n>_room`, joined as a periodic pair, over which the velocity changes its frame and everything else passes. They need no `boundaries` entry. With `simple` and `simplec`, laminar only: every turbulence model is refused, because none has been checked beside it yet ([ADR 1612](adr/1612-f1484-registration-a-plane-between-a-turning-passage-and-a-resting-room-changes-the-frame.md)). `simple` needs `solver.alpha_p` below its default of 1, about 0.3, with or without the plane. Velocities given or read are relative in the zone and absolute outside: a casing that rests is `-Omega x r` as far as the zone reaches and 0 behind it. Refused by name: an edge that is not made of planes across the axis (a cylinder), a second frame or `mrf` zone, motions, energy, scalars, particles, more than one phase, solids, moving, sliding or adapted meshes. `false` (default): no change, and the zone must not end inside the mesh |
+
+**What is shown for the key:** laminar vortices with an exact answer, air at rest and backflow among them, on a sector without
+blades. **Not shown:** any passage with blades and any accuracy of a turbulent flow over the plane.
+
+Not refused without the key, because nothing is wrong there: a zone whose edge is made of boundary patches, a frame at rest,
+two zones of the same frame side by side, an edge at a solid, a frozen flow.
+
 A `rotating_frame` source on `pimple` can take its speed from a motion of `[motions]` (F-1071, ADR 1259):
 
 | Key | Meaning |

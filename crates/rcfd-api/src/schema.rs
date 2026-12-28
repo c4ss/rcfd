@@ -2455,6 +2455,12 @@ pub fn case_schema() -> Schema {
                             .write_omit_default(),
                     )
                     .field(
+                        "frame_change",
+                        Schema::boolean(false).doc("rotating_frame with simple or simplec, laminar: the zone (box or cell_zone) ends inside the mesh at planes across the axis, and the velocity changes its frame there: relative in the zone, absolute outside (frozen rotor, F-1484, ADR 1612). The cut faces become the patches <name>_frame and <name>_room, which need no boundaries entry. Without it such a zone is refused")
+                            .hash_omit_default()
+                            .write_omit_default(),
+                    )
+                    .field(
                         "motion",
                         Schema::string("")
                             .doc("rotating_frame with pimple: the motion of [motions] that gives the frame its speed at every step, about the motion's axis through its origin (F-1071, ADR 1259): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the walls that turn with the frame and the connectors, explicit coupling); the momentum equation gains -dOmega/dt x r. In place of angular_velocity, rotation_axis and rotation_origin. An mrf zone refuses it (MO006). Empty = angular_velocity")
