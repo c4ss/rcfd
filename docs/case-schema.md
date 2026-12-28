@@ -3042,8 +3042,9 @@ Behaviour of a restart:
 * A restart on the same mesh restores the state of the writing engine exactly; what a file lacks is named in a warning
   (F-1317; [run control](run-control.md#checkpoints)). A mesh whose points differ by rounding only, as between Windows and
   Linux, counts as the same mesh, with a warning (F-1353).
-* A steady file starts a transient run on the same mesh (velocity, pressure and flux are taken over, time 0, fresh
-  history).
+* A steady file starts a transient run on the same mesh at time 0; the first step is Euler. Velocity, pressure, flux, the
+  temperature and the state of the turbulence model are taken over; scalars and species are not in a steady file and start from
+  their initial values, with a warning (F-1620; [run control](run-control.md#a-run-in-time-from-a-steady-one)).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
   velocity. The report gives `max_flux_imbalance`, which is not zero (a divergence-free projection is not implemented).
 * A run with `turbulence.model = "k_epsilon"`, `"k_omega_sst"` or `"k_omega_wilcox"` starts from a file of the same model on the same mesh only

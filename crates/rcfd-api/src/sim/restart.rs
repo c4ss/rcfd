@@ -113,6 +113,10 @@ const MIXING: Missing = (
 const OPEN_LEVEL: &str = "their initial values; one without a fixed value keeps its level only if the source of the chemistry or user function sets it";
 const COMPONENTS: Missing = ("the relaxed values of the components", "their first evaluation");
 
+/// The way from a steady file into a run in time (F-1620, ADR 1701 D3).
+pub(super) const START_IN_TIME: &str =
+    "a run in time starts from a steady file with restart.from (--restart-from), at time 0";
+
 /// The words for the user: each state with what it starts from.
 fn in_words(states: &[Missing]) -> String {
     let each: Vec<String> = states
@@ -1019,6 +1023,11 @@ impl Simulation {
                 }
                 s.nu_face = Some(t.nu_face());
             }
+            (Engine::Transient(_), "steady") => {
+                return Err(Error::Other(format!(
+                    "the file is of a steady run and the case is not; {START_IN_TIME}"
+                )))
+            }
             _ => {
                 return Err(Error::Other(format!(
                     "the file is of a {file_engine} run and the case is not"
@@ -1288,7 +1297,31 @@ impl Simulation {
             }
             _ => unreachable!("checked above"),
         }
+        // F-1620, ADR 1701 D2: what the run solves for and the file lacks
+        let anew: Vec<Missing> = [
+            (
+                self.energy.is_some() && t.is_none(),
+                ("the temperature", "its initial value"),
+            ),
+            (
+                self.scalars.is_some(),
+                ("the scalars or species", "their initial values"),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(is, what)| is.then_some(what))
+        .collect();
+        if !anew.is_empty() {
+            report["missing"] = json!(names_of(&anew));
+            self.landing_warnings.push(json!({
+                "kind": "restart_state_missing",
+                "missing": names_of(&anew),
+                "message": format!("the restart file does not hold {}", in_words(&anew)),
+            }));
+        }
         if let (Some(en), Some(t)) = (&mut self.energy, t) {
+            // ADR 1701 D1: the first step in time reads the old level from here
+            en.solver.history = History::new(t.clone());
             en.solver.t.values = t;
         }
         if let Some(d) = rounding {

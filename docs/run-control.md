@@ -42,7 +42,7 @@ rcfd check <case> [--json] [--set path=json]...
 | `--status-json` | write the status stream (below) to stdout, one JSON object per line; all human text goes to stderr |
 | `--status-file f` | additionally write the stream to a file (for another process to tail) |
 | `--status-every n` | iteration event every n steps (default 10); iterations 1-5 and the last one are always reported |
-| `--continue-from f` | restore a checkpoint and continue; the iteration counter and the iteration cap continue from the checkpoint |
+| `--continue-from f` | restore a checkpoint and continue; the iteration counter and the iteration cap continue from the checkpoint. Not from a steady run into a run in time: that is `--restart-from`, [below](#a-run-in-time-from-a-steady-one) |
 | `--interpolate-case c --interpolate-checkpoint f [--interpolate-mode conservative\|nonconservative]` | initialise from a solution of another mesh: `c` is the source case, `f` a checkpoint written for it (F-115). Each cell takes the nearest source cell value plus the least-squares gradient times the offset, clipped to the neighbour range; `conservative` adds one uniform shift so the volume average equals the source's. Velocity, pressure and temperature only; steady laminar SIMPLE/SIMPLEC; not combinable with `--continue-from` (exit 2); a checkpoint of another mesh is exit 1 |
 | `--checkpoint f` | where to write the checkpoint (default `<out>/restart.rcfd`); written when the run is interrupted, hits the time limit or the step cap, and at the end |
 | `--checkpoint-every n` | also write it every n steps |
@@ -358,6 +358,32 @@ mesh), and in `motion` that the motion starts anew. A body starts from the state
 the time, so its expression must not have moved the wall by the time of the file, for example
 `"0.05 [m/s^2] * max(t - 0.24 [s], 0 [s])^2"` for a file at 0.24 s; otherwise the whole way would fall into the first step, and the
 error says how long it is. With `bc_kind` boundaries only a steady file starts such a run on the same mesh.
+
+### A run in time from a steady one
+
+(F-1620, [ADR 1701](adr/1701-f1620-registration-a-run-in-time-that-starts-from-a-steady-run.md).) To see whether a flow that does not
+settle moves by itself, or to skip the long start of a run in time, let the steady run write its restart file and start the run in
+time from it:
+
+```
+rcfd run steady.toml --out steady
+rcfd run in-time.toml --out in-time --restart-from steady/restart.rcfd
+```
+
+The second case has `solver.algorithm = "piso"` or `"pimple"` and the same mesh. `restart.from` in the case and a `chain` do the same;
+`--continue-from` refuses such a file, because it only continues a run of the same kind.
+
+- The run starts at time 0 and its first step is Euler, also with `bdf2`, which has no older level yet.
+- Taken over: velocity, pressure, face fluxes, the temperature (also in solids), and the state of `k_epsilon`, `k_omega_sst` and
+  `k_omega_wilcox`. The model has to be the same, and with a model the mesh too.
+- Scalars, species, and a temperature that the steady run did not solve for start from their initial values. The report has them in
+  `missing`, and one `warning` of `kind = "restart_state_missing"` names them.
+- The viscosity, the density, the schemes and the boundary values are those of the new case. The restart file does not record the fluid, so
+  a start with another one gives no message: check that both cases have the same.
+- A steady flow is not exactly at rest in time: the face velocities depend a little on the relaxation in one run and on the time step in
+  the other. Leave out the first part of the run before you judge whether the flow moves.
+- Until F-1620 the first step took the old time level of the temperature from the initial field of the case, not from the file, so the
+  temperature fell back towards the initial field.
 
 ### A run on a sliding mesh
 

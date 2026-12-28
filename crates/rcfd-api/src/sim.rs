@@ -6722,9 +6722,10 @@ impl Simulation {
         }
         let lagged = self.read_lagged(&c)?;
         let Engine::Steady(s) = &mut self.engine else {
-            return Err(Error::Other(
-                "checkpoints are available for steady SIMPLE/SIMPLEC runs only".into(),
-            ));
+            return Err(Error::Other(format!(
+                "checkpoints are available for steady SIMPLE/SIMPLEC runs only; {}",
+                restart::START_IN_TIME
+            )));
         };
         let u = c.get_f64s("u")?;
         let state = SimpleState {
