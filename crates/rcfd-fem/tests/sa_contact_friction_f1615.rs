@@ -417,10 +417,8 @@ fn t1_a_belt_on_a_quarter_drum() {
         Stage::new(&belt, 1).prescribed(turned(0.0)),
         Stage::new(&belt, 4).prescribed(turned(4e-3)),
     ];
-    // The thin belt moves 4e-3 as a whole: rounding leaves up to 2e-9 of its forces.
-    let mut o = options(1e-13);
-    o.newton.residual_tolerance = 1e-8;
-    let r = solve_stages(&stages, &[pair(10.0 * E, mu)], &o, None).unwrap();
+    // The thin belt moves 4e-3 as a whole: rounding leaves up to 2e-9 of its forces, above the tolerance of the solve.
+    let r = solve_stages(&stages, &[pair(10.0 * E, mu)], &options(1e-13), None).unwrap();
     say("T1", &r);
     let last = r.steps.last().unwrap();
     let taut: f64 = mesh

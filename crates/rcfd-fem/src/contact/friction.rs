@@ -30,6 +30,9 @@ pub fn part_of(model: &SolidModel, loads: impl Fn(usize) -> bool, values: impl F
 /// The bound of a point agrees with `mu` times its normal force within this share of the pair's largest normal force.
 const BOUND_TOLERANCE: f64 = 1e-10;
 
+/// The largest relative residual that a solve with friction may end with when rounding keeps it from falling further.
+pub(super) const ROUNDED: f64 = 1e-8;
+
 /// A stage of a loading ([`solve_stages`]): in `steps` equal steps the loads and the prescribed values go linearly from
 /// those of the stage before to those of `model`, `prescribed` and `forces`.
 #[derive(Debug, Clone)]
@@ -111,6 +114,33 @@ struct Anchor {
     nodes: Vec<usize>,
     weights: Vec<f64>,
     normal: Vec3,
+    /// The directions in which constraints hold the point on both sides alike ([`ContactSet::still`]): it can not slip
+    /// there, and friction leaves them out.
+    still: [bool; 3],
+}
+
+impl Anchor {
+    /// The part of `v` along the surface in the directions in which the point can slip.
+    fn along(&self, v: Vec3) -> Vec3 {
+        tangential(self.free(v), self.normal)
+    }
+
+    /// `v` without the directions in which the point is held.
+    fn free(&self, v: Vec3) -> Vec3 {
+        std::array::from_fn(|j| if self.still[j] { 0.0 } else { v[j] })
+    }
+
+    /// The point with the directions `still` left out. The normal too is taken in those that remain, so that what is left of
+    /// a slip lies along the surface.
+    fn held_in(mut self, still: [bool; 3]) -> Anchor {
+        self.still = still;
+        if still.contains(&true) {
+            let n = self.free(self.normal);
+            let size = norm(n);
+            self.normal = if size > SEARCHED { n.map(|a| a / size) } else { [0.0; 3] };
+        }
+        self
+    }
 }
 
 /// The tangential state of a contact set.
@@ -125,6 +155,8 @@ pub(super) struct Track {
     unknown: Vec<bool>,
     /// Per pair: at some evaluation of the Newton solve every closed point slid.
     adrift: Vec<bool>,
+    /// The values that the stages prescribe, by equation.
+    prescribed: BTreeMap<usize, Vec<f64>>,
 }
 
 /// The updates of the forces in one load step, to go faster to their end (ADR 1698 amendment 4). While no point opens,
@@ -136,6 +168,18 @@ pub(super) struct Updates {
     states: Vec<(bool, bool)>,
     /// The forces found and their change, by update.
     past: Vec<(Vec<f64>, Vec<f64>)>,
+    /// Whether an update of this load step was a mix of several.
+    mixed: bool,
+    /// Whether the load step takes every update as it is found.
+    plain: bool,
+}
+
+/// What a load step starts from beside the displacement, for a second try without the mix.
+pub(super) struct Before {
+    normal: Vec<Vec<f64>>,
+    tangential: Vec<Vec<Vec3>>,
+    unknown: Vec<bool>,
+    held: Choice,
 }
 
 /// The updates that a mix takes at most.
@@ -173,6 +217,7 @@ impl Updates {
                 continue;
             }
             q.iter_mut().chain(&mut g).for_each(|v| *v /= own);
+            self.mixed = true;
             let w = along(&q, &left);
             take(&mut left, w, &q);
             take(&mut mixed, w, &g);
@@ -212,6 +257,7 @@ fn sorted(slot: BTreeMap<usize, f64>, normal: Vec3) -> Anchor {
         nodes: slot.keys().copied().collect(),
         weights: slot.values().copied().collect(),
         normal,
+        still: [false; 3],
     }
 }
 
@@ -227,6 +273,7 @@ impl Track {
             work: pairs.iter().map(|p| vec![0.0; p.nodes.len()]).collect(),
             unknown: vec![false; pairs.len()],
             adrift: vec![false; pairs.len()],
+            prescribed: BTreeMap::new(),
         })
     }
 }
@@ -277,6 +324,40 @@ impl ContactSet {
         self.friction.as_ref().is_some_and(|t| !t.borrow().coupled)
     }
 
+    /// Takes the prescribed values at the end of each stage, for [`ContactSet::still`].
+    pub(super) fn prescribe<'a>(&self, stages: impl Iterator<Item = &'a Vec<(usize, f64)>>) {
+        let Some(track) = &self.friction else { return };
+        let values = &mut track.borrow_mut().prescribed;
+        for &(equation, value) in stages.flatten() {
+            values.entry(equation).or_default().push(value);
+        }
+    }
+
+    /// The directions in which node `v` of the contactor and all that lies opposite have the same prescribed values in every
+    /// stage (ADR 1698 amendment 4). Nothing slips there, so friction has no part in it: the constraints bear what comes.
+    fn still(
+        &self,
+        p: &PairData,
+        v: usize,
+        u: &[f64],
+        grid: Option<&Grid>,
+        values: &BTreeMap<usize, Vec<f64>>,
+    ) -> [bool; 3] {
+        let own: [Option<&Vec<f64>>; 3] =
+            std::array::from_fn(|j| self.dofs.equation(v, 0).and_then(|e| values.get(&(e + j))));
+        if own.iter().all(Option::is_none) {
+            return [false; 3];
+        }
+        let Some(kin) = self.kin(p, u, At::Node(v), grid, None) else {
+            return [false; 3];
+        };
+        let opposite: Vec<usize> = weights(&kin)
+            .filter(|&(n, w)| n != v && w.abs() > SEARCHED)
+            .filter_map(|(n, _)| self.dofs.equation(n, 0))
+            .collect();
+        std::array::from_fn(|j| own[j].is_some() && opposite.iter().all(|e| values.get(&(e + j)) == own[j]))
+    }
+
     /// Starts a load step at the converged displacement `u`: the slip counts from here, over the faces opposite here.
     pub(super) fn begin_step(&self, u: &[f64]) {
         let Some(track) = &self.friction else { return };
@@ -320,8 +401,9 @@ impl ContactSet {
                         sorted(slot, mean.normal)
                     }),
                 };
+                let anchor = anchor.map(|a| a.held_in(self.still(p, p.nodes[i], u, grid.as_ref(), &track.prescribed)));
                 let l = &mut track.tangential[k][i];
-                *l = anchor.as_ref().map_or([0.0; 3], |a| tangential(*l, a.normal));
+                *l = anchor.as_ref().map_or([0.0; 3], |a| a.along(*l));
                 track.anchors[k][i] = anchor;
             }
         }
@@ -356,7 +438,7 @@ impl ContactSet {
                 *a += w * b;
             }
         }
-        let slip = tangential(d, anchor.normal);
+        let slip = anchor.along(d);
         let stiffness = p.tangential_penalty * p.areas[i];
         let l = track.tangential[k][i];
         let trial: Vec3 = std::array::from_fn(|j| l[j] - stiffness * slip[j]);
@@ -404,6 +486,9 @@ impl ContactSet {
                     std::array::from_fn(|b| {
                         let unit = if a == b { 1.0 } else { 0.0 };
                         let along = if slide.sliding { s[a] * s[b] } else { 0.0 };
+                        if anchor.still[a] || anchor.still[b] {
+                            return 0.0;
+                        }
                         stiffness * (unit - n[a] * n[b] - along)
                     })
                 });
@@ -421,7 +506,7 @@ impl ContactSet {
                     continue;
                 };
                 for (&va, &wa) in anchor.nodes.iter().zip(&anchor.weights) {
-                    for (a, sa) in s.iter().enumerate() {
+                    for (a, sa) in s.iter().enumerate().filter(|(a, _)| !anchor.still[*a]) {
                         for (b, g) in kin.grad.iter().enumerate() {
                             let column = first(kin.nodes[b / 3]) + b % 3;
                             push(first(va) + a, column, wa * p.friction * sa * p.eps[i] * g);
@@ -551,6 +636,9 @@ impl ContactSet {
             (!t.unknown.contains(&true)).then(|| self.forces_in_a_row(&t))
         });
         self.update(all);
+        if updates.plain {
+            return;
+        }
         let (Some(track), Some(Some(before))) = (&self.friction, before) else {
             return;
         };
@@ -573,6 +661,35 @@ impl ContactSet {
                 *t = if size > limit { v.map(|a| a * limit / size) } else { v };
             }
         }
+    }
+
+    /// The forces and faces at the start of a load step, with friction.
+    pub(super) fn before_step(&self) -> Option<Before> {
+        let track = self.friction.as_ref()?.borrow();
+        Some(Before {
+            normal: self.multipliers(),
+            tangential: track.tangential.clone(),
+            unknown: track.unknown.clone(),
+            held: self.held.borrow().clone(),
+        })
+    }
+
+    /// After a load step that failed: when a mix had a part in it, puts the state `before` back for a second try without the
+    /// mix, so that the mix never makes a step fail.
+    pub(super) fn again_without_mix(&self, updates: &mut Updates, before: &Option<Before>) -> bool {
+        let (true, Some(b), Some(track)) = (updates.mixed, before, &self.friction) else {
+            return false;
+        };
+        let mut track = track.borrow_mut();
+        self.multipliers.borrow_mut().clone_from(&b.normal);
+        track.tangential.clone_from(&b.tangential);
+        track.unknown.clone_from(&b.unknown);
+        self.held.borrow_mut().clone_from(&b.held);
+        *updates = Updates {
+            plain: true,
+            ..Updates::default()
+        };
+        true
     }
 
     /// Ends a load step at the accepted state `all`: adds its slip and work and gives the friction of every point of the

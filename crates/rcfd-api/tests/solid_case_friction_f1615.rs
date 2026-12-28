@@ -317,7 +317,14 @@ fn m1_m2_n2_a_cylinder_on_a_cylinder_pressed_then_pushed() {
     let (_, push) = press_and_push();
     let whole = push * 2.0 * HALF / fine as f64;
     let found = said["friction_force"][0].as_f64().unwrap();
-    c.at_most("M1 friction force over Q", (found / -whole - 1.0).abs(), 1e-6);
+    // as in P1: the normals lean a little where the push has moved the bodies, so the normal force has a part along it
+    let leaning = said["force"][0].as_f64().unwrap();
+    println!("M1 push {whole:e}, friction {found:e}, normal force along it {leaning:e}");
+    c.at_most(
+        "M1 contact force along the push over Q",
+        ((found + leaning) / -whole - 1.0).abs(),
+        1e-6,
+    );
     let form = HALF * (1.0 - SHARE).sqrt();
     let cell = HALF / fine as f64;
     let (width, off) = stick_zone(&dir, &r);

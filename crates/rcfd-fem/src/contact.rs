@@ -2451,6 +2451,8 @@ fn linear_solve(
     let (mut residuals, mut energies) = (Vec::new(), Vec::new());
     let (mut e_first, mut e_last) = (0.0, 0.0);
     let mut convex = 0;
+    // What rounding may leave of the residual, once it is known.
+    let mut left = 0.0;
     for it in 0..=o.max_iterations {
         let mut fint = vec![0.0; n];
         k.matvec(&u, &mut fint);
@@ -2525,7 +2527,16 @@ fn linear_solve(
             };
             let bound = rounding_bound(k, [&trip, &trip_x], &gaps, &u, &free, ties);
             let strain: f64 = u.iter().zip(&internal).map(|(a, b)| a * b).sum();
-            let settled = |r: &f64| *r <= o.residual_tolerance && r * reference <= bound;
+            left = bound / reference;
+            // A thin body that moves far has more rounding than the tolerance allows: with friction a residual that falls no
+            // more will do up to `ROUNDED`.
+            let stays = set.friction.is_some() && residuals[it] > 0.1 * residuals[it - 1];
+            let most = if stays {
+                o.residual_tolerance.max(friction::ROUNDED)
+            } else {
+                o.residual_tolerance
+            };
+            let settled = |r: &f64| *r <= most && r * reference <= bound;
             let last = if set.friction.is_some() { it - 1 } else { it - 2 };
             if residuals[last..].iter().all(settled) && e_last <= o.energy_tolerance * strain {
                 return Ok(Solved {
@@ -2543,9 +2554,14 @@ fn linear_solve(
         }
         if it == o.max_iterations {
             return Err(fail(format!(
-                "not converged in {} iterations (relative residual {r:e}, energy ratio {:e}){}",
+                "not converged in {} iterations (relative residual {r:e}, energy ratio {:e}{}){}",
                 o.max_iterations,
                 if e_first > 0.0 { e_last / e_first } else { e_last },
+                if set.friction.is_some() {
+                    format!(", of which rounding may leave {left:e}")
+                } else {
+                    String::new()
+                },
                 watch::told(&set.history.borrow().changes)
             )));
         }
@@ -2756,6 +2772,7 @@ fn drive(
             });
         }
     }
+    set.prescribe(ends.iter().map(|e| &e.fixed));
     let k_lin = if tl {
         None
     } else if model
@@ -2802,7 +2819,7 @@ fn drive(
         .collect();
     let mut steps = Vec::with_capacity(plan.len());
     let mut nodes = Vec::new();
-    let mut friction = Vec::new();
+    let mut friction;
     let mut reactions = vec![0.0; n];
     let mut iterations = 0;
     let mut last_residual = 0.0;
@@ -2868,7 +2885,9 @@ fn drive(
         }
         let mut solves = Vec::new();
         let mut updates = Updates::default();
-        for aug in 0..=options.max_augmentations {
+        let (before, start_of_step) = (set.before_step(), u.clone());
+        let mut aug = 0;
+        loop {
             let label = if stages.len() == 1 {
                 format!("load step {step} of {ns}, augmentation {aug}")
             } else {
@@ -2908,6 +2927,13 @@ fn drive(
             };
             let out = match out {
                 Ok(o) => o,
+                Err(_) if set.again_without_mix(&mut updates, &before) => {
+                    set.take_failure();
+                    u.clone_from(&start_of_step);
+                    solves.clear();
+                    aug = 0;
+                    continue;
+                }
                 Err(e) => {
                     let sliding = set.sliding_pairs();
                     let sliding = if sliding.is_empty() {
@@ -3007,6 +3033,12 @@ fn drive(
                 set.update(&all);
                 break;
             }
+            if aug == options.max_augmentations && set.again_without_mix(&mut updates, &before) {
+                u.clone_from(&start_of_step);
+                solves.clear();
+                aug = 0;
+                continue;
+            }
             if aug == options.max_augmentations {
                 if over.is_empty() {
                     return Err(FemError::Solver {
@@ -3030,6 +3062,7 @@ fn drive(
                 });
             }
             set.update_faster(&all, &mut updates);
+            aug += 1;
         }
         steps.push(ContactStep {
             step,
@@ -3039,7 +3072,7 @@ fn drive(
             reactions: reactions.clone(),
             nodes: nodes.clone(),
             stage: at + 1,
-            friction: std::mem::take(&mut friction),
+            friction,
         });
         if step == ns {
             from = Some((f.clone(), Vec::new()));

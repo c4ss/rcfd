@@ -1054,6 +1054,11 @@ steps = 10                      # equal load steps in each stage
   distance. They bear no friction in that step. If it is not 0, take smaller steps or a larger `search_distance`.
 - **The `.vtu`** has also the point arrays `contact_traction` (Pa, along the surface, 3 components), `contact_slip` (m, 3 components)
   and `contact_sliding` (1 where a closed point slides).
+- **Held directions.** Where constraints give both sides of the contact the same value in a direction, as on a plane of symmetry,
+  nothing slips that way, and friction leaves the direction out: the constraint bears what comes, and `reactions` has it.
+- **Rounding.** A thin part that moves far has more rounding in its forces than the usual tolerance of 1e-10: a belt one thousandth of its
+  radius thick, turned by 4e-3, had 2e-9. A solve with friction then ends where the residual falls no more, at 1e-8 at the most;
+  `solver` has the residual reached. An error "not converged" says what rounding may leave.
 - All other results are those at the end of the last stage, and so are the loads told in the report.
 
 Not covered: sliding across many faces, a different coefficient at rest and in motion, friction that depends on speed or
