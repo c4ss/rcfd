@@ -276,9 +276,9 @@ goes by the sign of a flux that differs between the two algorithms (ADR 1705 D3)
 
 Proposed status: partial.
 
-> ADR 1704, 2026-12-28, partial: the variable-density solver gets through a sudden widening at the viscosity of air with fluid.convective_diagonal = "kept", and with solver.simplec_boundary_compensation simplec settles where simple does.
+> ADR 1704, 2026-12-28, partial: the variable-density solver gets through a sudden widening at the viscosity of air with fluid.convective_diagonal = "kept", and with solver.simplec_boundary_compensation simplec settles where simple does; a run in time whose steps the key holds back says so. Off by default.
 
-> Gap: with simplec and without solver.simplec_boundary_compensation a converged result moves by 9.6 percent of the pressure range between "net" and "kept" on 1 cm cells, against 5 percent registered (W6). Both keys are off by default.
+> Gap: With simplec and without solver.simplec_boundary_compensation a converged result moves by 9.6 percent of the pressure range between "net" and "kept" on 1 cm cells, against 5 percent registered (W6). The committed mutations have not run yet.
 
 ## Addendum 4: `kept` as the default, counted (2026-12-28)
 
