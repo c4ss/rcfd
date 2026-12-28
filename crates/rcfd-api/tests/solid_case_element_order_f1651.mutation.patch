@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_element_order_f1651 q1_a_folded_cell_is_refused_with_its_place
+diff --git a/crates/rcfd-fem/src/curved.rs b/crates/rcfd-fem/src/curved.rs
+index bf3f0f685..20e18adf0 100644
+--- a/crates/rcfd-fem/src/curved.rs
++++ b/crates/rcfd-fem/src/curved.rs
+@@ -42,7 +42,7 @@ pub fn worst_points(mesh: &SolidMesh) -> Vec<CurvedCell> {
+         let of = element_for(kind);
+         let mut worst: Option<CurvedCell> = None;
+         for rule in [of.stiffness_rule(), of.mass_rule()] {
+-            for &xi in rule.points() {
++            for &xi in rule.points().iter().take(1) {
+                 let dn = of.shape_derivatives(xi);
+                 let j = jacobian(&x, &dn);
+                 let det_j = det(&j);
