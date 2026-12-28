@@ -429,3 +429,8 @@ tolerance worse, 0.31 for 0.064 percent, hence the "and" in D6a. The mutation of
 Built as registered; the tests of H1 to H7 are unchanged. Local runs of the program, no hosted run yet: H6 0.31 percent (limit 1), H8 warns, H9 silent, H1 to H3 as
 before; the default tolerance stays at 0.064 percent. With the planted fault H6 is off by 15 percent. With 1000 inner iterations and steps of 0.005 s, 672 steps lag up to 4 s
 and still 672 up to 6 s: once the flow has settled no more are counted.
+
+## Results of hosted run 52228373468 (2026-12-28), Windows: every check of amendments 3 and 4 holds
+
+H1 to H9 are green, H6 at 3.06e-3 (limit 1e-2) as measured before, H7 with the whole sentence in the notice, and so are W1 to W5, W7 to W14, S1 to S5, M1 and the hash of
+`varden_ideal_hash`. W6 stays the known miss (0.0957, limit 0.05), so F-1623 stays partial. No mutation patch has run; they run with the pull request.
