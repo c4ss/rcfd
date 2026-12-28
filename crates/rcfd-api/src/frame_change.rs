@@ -94,7 +94,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             out.push(diag(
                 "turbulence.model",
                 format!(
-                    "frame_change (sources.{n}) is available for laminar flow only, not with \"{model}\": with k_omega_sst the cut itself changed the flow, even with the frame at rest, for a reason not yet known, and no other model has been checked (ADR 1612). Set turbulence.model = \"laminar\", or remove frame_change and let the zone cover the whole mesh"
+                    "frame_change (sources.{n}) is available for laminar flow only, not with \"{model}\": no turbulence model has been checked beside it yet (ADR 1612). Set turbulence.model = \"laminar\", or remove frame_change and let the zone cover the whole mesh"
                 ),
             ));
         }

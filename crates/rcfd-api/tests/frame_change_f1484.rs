@@ -485,7 +485,7 @@ fn n1_every_refusal_is_at_its_key_and_names_the_new_one() {
     for name in ["k_omega_sst", "spalart_allmaras"] {
         let found = refusals(&source(&model(name)));
         let says = |m: &str| {
-            ["laminar flow only", name, "the cut itself", "cover the whole mesh"]
+            ["laminar flow only", name, "has been checked", "cover the whole mesh"]
                 .iter()
                 .all(|w| m.contains(w))
         };

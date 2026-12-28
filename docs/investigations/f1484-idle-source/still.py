@@ -32,7 +32,7 @@ def case(name):
     return (
         f'[mesh]\ngenerator = "annulus_3d_sector"\nnx = {8 * m}\nny = {5 * m}\nnz = {10 * m}\nr_in = {INNER}\nr_out = {OUTER}\nlz = {LENGTH}\nsector_angle = 40.0\n'
         f"[physics]\nnu = {nu!r}\nrho = 1.0\n{walls}{STILL if source == 'still' else ''}"
-        f'[solver]\nalgorithm = "{algorithm}"\n{relax}convection = "linear_upwind"\nmax_iterations = 4000\ntolerance_u = 1e-11\ntolerance_p = 1e-11\n'
+        f'[solver]\nalgorithm = "{algorithm}"\n{relax}convection = "linear_upwind"\nmax_iterations = 1000\ntolerance_u = 1e-11\ntolerance_p = 1e-11\n'
     )
 
 
