@@ -83,3 +83,35 @@ Size (agent): partial; 1; 0; 1; 100000
 Planted fault MU2: the check looks at the first point of each rule only; Q1 must fail.
 
 Decision: all met: part (2) for the single mesh and part (3) stand. A miss of G1, K1, K2, Q1 or Q3: not merged. A miss of another: an ignored `*_known_miss`, named.
+
+## Amendment 2 (2026-12-28): part (2) for `[bodies]`, and part (4), registered before their code
+
+Branch `second-order-bodies`, on `contact-friction` 103924cac with part (1) to (3) merged. No run of any part had given a result when this was written.
+
+Size (agent): done; 1; 0; 1; 100000
+
+- **B1, the key.** `[bodies.<name>] element_order` with the values, the meaning, the checks and the refusals of A1 to A4. It stands in the schema of these tables, which is outside the schema of the file. `prisms` is not added there. The warnings of parts (1) and (3) name the table of the body and its key.
+- **B2, what the contact does with a curved face.** Read in the code (ADR 0540, 0551): the contactor's points lie on the face with all its nodes, and the point opposite is the closest one on the curved face of the other body. So the geometry follows the arcs, and with corners alone or `mesh.quadratic` the contact is between the facets. The checks measure it. No file of the contact changes.
+- **B3, preloads.** The surfaces between elements that `[preloads.<name>] surface` names (ADR 1697) are taken from the file by the new reader too, only in a case with `[preloads]`, for `[mesh]` (either key) and for bodies.
+- **B4, not covered.** Contact on the faces of prisms, which the library refuses with the kind of the element. A tie on curved faces is measured here (T1); its integration is over the plane of each face.
+
+**The fit.** The radii and materials of ADR 1677 (0.02, 0.04 and 0.07 m; shaft E 210 GPa, nu 0.3; ring 70 GPa, 0.33; width 5 mm, ends free: plane stress), quarters, but coarse and not matching: 8 cells round the quarter of the shaft and 10 round that of the ring, so that the facets stand up to `r (1 - cos d)` = 0.19 mm off the arc, ten times the interference of 0.02 mm. The second-order edge is off the arc by `r c^2 t^2 (1 - t^2) / 2` with `c = 1 - cos d`: 0.12 um at most and 0.06 um on average for the shaft, 0.05 and 0.03 um for the ring. Closed forms: with `S = (b^2 + a^2)/(b^2 - a^2)/E_s - nu_s/E_s` and `R` the like of the ring with `+ nu_r`, the pressure is `p = i / (b (S + R))` for an interference `i`. A pressure `q` in the bore of the shaft moves its rim out by `u = 2 q a^2 b / (E_s (b^2 - a^2))`; for a clearance `g` the gap is `g - u` while that is positive, and the pressure that of `i = u - g` after.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| C1 interference 0.02 mm, `element_order = "file"`: mean pressure; Tet10 in one file, Tet10 as bodies, Hex20 as bodies | 1 % | half that of P1 of ADR 1677 | 0.2 % from the arcs | 5 | closed form |
+| C2 Tet10 in one file against bodies: normal force | 1e-6 | same problem, other numbering | 1e-9 | 1e3 | code verification |
+| N2 C1 with `quadratic = true`: mean pressure off, or refused as not converged | above 20 % | mean facet error -0.05 mm against 0.02 mm | above 100 % | 5 | negative control |
+| C3 clearance 0.02 mm in the radii of the files, `q` = 100 MPa: every nodal gap against 7.3 um; no force | 0.4 um; 0 | the arcs: 0.17 um at most | 0.2 um | 2 | closed form |
+| C4 the same at 300 MPa: mean pressure | 2 % | that of P1 | 0.4 % | 5 | closed form |
+| N3 C3 with `quadratic = true`: largest gap error, or refused | above 10 um | the facets | 100 um | 10 | negative control |
+| C5 the fit of P3 of ADR 1677 (32 cells round the quarter, both bodies) with `element_order = "file"`: every nodal pressure | 5 % | limit of P3, missed there by the facets at 7.4 % | 1.6 % (its study with arcs) | 3 | closed form |
+| D1 a hollow bolt (radii 10 and 20 mm, 8 cells round the quarter) between fixed ends, preload 10 kN on the surface between its halves: area of the section, shortening `P L / (E A)`; `[mesh]` with either key, and as a body; and with a plane | 1e-5 | the arcs, 3.4e-6 (G1) | 3.4e-6 | 3 | closed form |
+| N4 D1 with `quadratic = true`: area off | above 5e-3 | N1 | 6.4e-3 | 1.3 | negative control |
+| T1 the ring of G2 cut at radius 1.5 into two with 8 and 10 cells round the quarter, tied: mean displacement of the bore | 1 % | tolerance of a tie on round faces, no published one | 0.3 % | 3 | closed form |
+| K4 one body with `element_order = "file"` against `[mesh]`: nodes and cells | equal bits | B1 | equal | exact | code verification |
+| K5 refusals at `bodies.<name>.element_order`: a box, another value, an Exodus file, `quadratic` beside it; a folded cell at `bodies.<name>.file`; the warning of part (1) at `bodies.<name>.file` with the key of the body in its text | all | B1 | all | exact | input refusal |
+
+Planted fault MU3: the key of a body is not looked at when its file is read; C1 must fail.
+
+Decision: C1 to C4, D1, K4, K5 met: parts (2) and (4) stand. If C1, C3 or C4 is missed, `element_order = "file"` with contacts is refused until the cause is known. A miss of C5 or T1 is an ignored `*_known_miss` and is named in the documentation.
