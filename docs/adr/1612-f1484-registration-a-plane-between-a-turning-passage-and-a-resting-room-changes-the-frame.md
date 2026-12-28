@@ -441,12 +441,12 @@ The lead agreed after reading addendum 9.
 
 ## Addendum 11 (2026-12-28): the cause named in addenda 9 and 10 was wrong
 
-**The 0.23 is made neither by the pair nor by SST.** The diagnosis of F-1627 (ADR 1708, branch `f1627-seam-sst`) ran the flow of addendum 9 on the uncut mesh: 0.234 `Omega r` as soon as a `rotating_frame` source with the speed zero is present, 0.055 without one. Laminar the same, and an `acceleration` source of zero does it too. With the cut and
+**The 0.23 is made neither by the pair nor by SST.** The diagnosis of F-1627 (its record 1708 is on branch `f1627-seam-sst`) ran the flow of addendum 9 on the uncut mesh: 0.234 `Omega r` as soon as a `rotating_frame` source with the speed zero is present, 0.055 without one. Laminar the same, and an `acceleration` source of zero does it too. With the cut and
 without a source the error is 0.055, as on the uncut mesh. The row "pair at rest" of addendum 9 had both, a cut and a source at rest, and I read the difference as the cut's.
 
 **What the sources share** is the flag `wall_pressure_trapezoid`: at every wall of the mesh the pressure is set so that its slope in the wall cell equals the body force there. Where the force is zero but the air turns along a curved wall, the slope `u^2 / r` is missing. That this flag is the cause is by reading; it has no key. It gets its own item, F-1635.
 
-**So these words fall:** in addendum 9 "a cut pair is not neutral with SST in this flow" and "there is a sign against it"; in amendment 9 the reason given in the message; in addendum 10 the last two paragraphs, as far as they lead the 0.23 back to the pair. The table of addendum 10 stands as a reading of the code. The pair has an error of its own, smaller and with every model (ADR 1708).
+**So these words fall:** in addendum 9 "a cut pair is not neutral with SST in this flow" and "there is a sign against it"; in amendment 9 the reason given in the message; in addendum 10 the last two paragraphs, as far as they lead the 0.23 back to the pair. The table of addendum 10 stands as a reading of the code. The pair has an error of its own, smaller and with every model; the record of F-1627 has the numbers.
 
 **The refusal of the turbulence models stays, for another reason:** none has been checked beside `frame_change`. The message, the row in the documentation and the gap say so now.
 
