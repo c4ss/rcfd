@@ -107,3 +107,17 @@ F-1554 ([ADR 1662](1662-f1554-registration-several-walls-each-with-its-own-motio
 | C4 | A closed box, both ends pushed in by laws of their own (0.2 of the length evenly, 0.15 by a cosine) in 50 steps, both modes: `p V^gamma` at every step | 2 percent | acc. (F-230) | 0.3 percent, the formula of C1 | 6 | code verification |
 | C4 | The same run: mass in each step | 1e-12 | acc. | 1e-14 | 100 | code verification |
 | C4 | The same run: place of both ends against their laws, over the length | 1e-9 | tol. closed form, exact for the discrete problem | 1e-15 | 1e6 | code verification |
+
+## Addendum 1, 2026-12-28: the closed cylinder breaks off on Linux
+
+C1, C2 and C3 are met on Windows and **missed on Linux**, in both modes. On Linux the solver stops with "diverged (non-finite inner iteration)" in the first half of the run, while the gas is pushed together. The limits stay, no test is skipped, and by the decision rule F-1504 stays partial with this gap until the cause is found and repaired.
+
+| | Linux | Windows |
+|---|---|---|
+| Cells that the mesh generator makes of the same cylinder | 575 | 589 |
+| `compressible` | diverges at 0.040 s of 0.1 s | C1 3.6e-3 (limit 2e-2), C2 2.1e-15 (1e-12), C3 2.0482 for 2.0445 (2e-2) |
+| `low_mach` | diverges at 0.041 s of 0.1 s | C1 3.6e-3, C2 3.1e-15, C3 2.0482 for 2.0445 |
+
+Runs: 52262718830, Linux at 4b0ade3cd and Windows at 560d9aacf; 52261192922, Linux at 560d9aacf with the same two times. So the repair of ADR 1671, amendment 1, which lies between the two commits, is not the cause. The checks of the pull request run on Windows and do not show the failure.
+
+**What is known of the cause.** The two systems differ in the mesh, so the mesh may decide and not the system; this is not shown. Check V8 of F-1509, on a branch of its own, looks alike: gas pushed together in a round cylinder of tetrahedra, which breaks off in step 4 on Linux (1861 cells) and in step 6 on Windows (1880 cells), before its first change of mesh. A common cause is likely and not shown. The closed box of C4 is met on Linux in both modes (1.1e-3), and so are the tests of `varden_moving_f1504.rs`.
