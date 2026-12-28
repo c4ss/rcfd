@@ -102,7 +102,7 @@ For the lead: roadmap entries
 
 **The lead's decision on the open question:** (a). The runner books the estimate, at most its whole budget, and never refuses a run for it. What this changes: two large solid runs that start side by side today run one after the other from now on. A run whose record declares `mem_mb` is booked with that, as today. No existing test pins the booking of a solid run.
 
-**The base has moved.** F-1628 (ADR 1709) and F-1633 (ADR 1714) go in before this item, so its branch now stands on theirs, and D1 follows them:
+**The base has moved.** F-1628, by ADR 1709, and F-1633, by ADR 1714, go in before this item, so its branch now stands on theirs, and D1 follows them:
 
 - `[fatigue]` with `mean_loads` and `alternating_loads` makes two real factorisations, one after the other. The second is complex when a material is viscoelastic, and also above the first natural frequency, which is not known before. The reply says so.
 - `[fatigue.states]` makes one for all states with `direct` and none with `cg`. A state whose loads change the matrix is not looked for; loads do not do that in a case file.
