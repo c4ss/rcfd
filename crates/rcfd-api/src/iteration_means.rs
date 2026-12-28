@@ -317,6 +317,19 @@ impl IterationMeans {
         })
     }
 
+    /// The `warning` of a run that ends before its window has begun (addendum 4 of ADR 1703).
+    pub fn empty_warning(&self) -> Option<Value> {
+        let at = self.at.filter(|_| self.first == 0)?;
+        Some(json!({
+            "kind": "iteration_means_empty", "from": self.from, "iteration": at,
+            "message": format!(
+                "[iteration_means]: the run ended at iteration {at}, before the window that begins at iteration {}, so there are no \
+                 means; a run that settles needs none, otherwise give a smaller iteration_means.from",
+                self.from
+            ),
+        }))
+    }
+
     /// The document of [`FILE`].
     pub fn to_json(&self) -> Value {
         let end = self.at.unwrap_or(0);
