@@ -89,11 +89,13 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
                 format!("frame_change (sources.{n}) is available with simple and simplec, not with \"{alg}\""),
             ));
         }
-        let model = get_s(case, "turbulence.model");
-        if crate::turb::enabled(case) && !matches!(model.as_str(), "k_omega_sst" | "spalart_allmaras") {
+        if crate::turb::enabled(case) {
+            let model = get_s(case, "turbulence.model");
             out.push(diag(
                 "turbulence.model",
-                format!("frame_change (sources.{n}) is available with k_omega_sst and spalart_allmaras, not with \"{model}\""),
+                format!(
+                    "frame_change (sources.{n}) is available for laminar flow only, not with \"{model}\": with k_omega_sst the cut itself changed the flow, even with the frame at rest, for a reason not yet known, and no other model has been checked (ADR 1612). Set turbulence.model = \"laminar\", or remove frame_change and let the zone cover the whole mesh"
+                ),
             ));
         }
         let any = |table: &str| !case.tree.names(table).unwrap_or_default().is_empty();
@@ -355,7 +357,7 @@ pub(crate) fn open_edges(
             out.push(diag(
                 format!("sources.{n}.zone"),
                 format!(
-                    "the rotating frame ends inside the mesh, at {} faces, the first at {}: the velocity is relative in the zone and absolute beside it, and nothing changes it from one to the other, so the flow across would be wrong. Set sources.{n}.frame_change = true if the zone ends at planes across the axis (simple and simplec), or let the zone cover the whole mesh (ADR 1612)",
+                    "the rotating frame ends inside the mesh, at {} faces, the first at {}: the velocity is relative in the zone and absolute beside it, and nothing changes it from one to the other, so the flow across would be wrong. Set sources.{n}.frame_change = true if the zone ends at planes across the axis (simple and simplec, laminar), or let the zone cover the whole mesh (ADR 1612)",
                     at.len(),
                     point(mesh.face_centres()[f])
                 ),

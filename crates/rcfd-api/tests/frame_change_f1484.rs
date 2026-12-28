@@ -427,7 +427,7 @@ fn n1_every_refusal_is_at_its_key_and_names_the_new_one() {
     let transient = "algorithm = \"pimple\"\ndt = 1e-3\nend_time = 1e-2";
     let steady = "algorithm = \"simplec\"";
     let key = "sources.frame.frame_change";
-    let k_epsilon = "[turbulence]\nmodel = \"k_epsilon\"\n";
+    let model = |name: &str| format!("[turbulence]\nmodel = \"{name}\"\n");
     let cases = [
         ("pimple", frame_line(steady, transient), "solver.algorithm"),
         ("compressible", frame_line(steady, "algorithm = \"compressible\""), "solver.algorithm"),
@@ -444,7 +444,9 @@ fn n1_every_refusal_is_at_its_key_and_names_the_new_one() {
                 .replace(KEY, "frame_change = true\nmotion = \"m\"\n"),
             key,
         ),
-        ("k-epsilon", source(k_epsilon), "turbulence.model"),
+        ("k-epsilon", source(&model("k_epsilon")), "turbulence.model"),
+        ("k-omega SST", source(&model("k_omega_sst")), "turbulence.model"),
+        ("Spalart-Allmaras", source(&model("spalart_allmaras")), "turbulence.model"),
         ("energy", source("[energy]\nenabled = true\n"), "energy.enabled"),
         ("scalar", source("[scalars.s]\ndiffusivity = 1.0\n"), "scalars"),
         (
@@ -478,6 +480,20 @@ fn n1_every_refusal_is_at_its_key_and_names_the_new_one() {
         }
     }
     assert!(missed.is_empty(), "N1 not refused by name: {missed:?}");
+
+    // amendment 9: the refusal of a model says why, and what works
+    for name in ["k_omega_sst", "spalart_allmaras"] {
+        let found = refusals(&source(&model(name)));
+        let says = |m: &str| {
+            ["laminar flow only", name, "the cut itself", "cover the whole mesh"]
+                .iter()
+                .all(|w| m.contains(w))
+        };
+        assert!(
+            found.iter().any(|(p, m)| p == "turbulence.model" && says(m)),
+            "N1 {name}: {found:?}"
+        );
+    }
 }
 
 /// A sector whose zone `rotor` ends at a cylinder.
@@ -489,37 +505,86 @@ fn cylinder() -> String {
     )
 }
 
-/// X1: a run over the plane goes on from its restart file with the same bits, turbulent, with both algorithms.
+/// The largest speed in parts of `Omega r`.
+fn fastest(sim: &Simulation) -> f64 {
+    let speeds = sim.velocity().values.iter().map(|u| vec3::norm(*u) / TIP);
+    speeds.fold(0.0, |a, b| if a.is_nan() || b.is_nan() { f64::NAN } else { b.max(a) })
+}
+
+/// Iterations of X1 up to its restart file, after it, and in all.
+const X1: [usize; 3] = [60, 20, 600];
+
+/// The largest speeds of the iterations of `sim` up to `X1[2]` in all, with `done` of them behind it: the peak, and how far
+/// they still range over the last 100.
+fn settling(sim: &mut Simulation, done: usize) -> [f64; 2] {
+    let speeds: Vec<f64> = (done..X1[2])
+        .map(|_| {
+            sim.run(1);
+            fastest(sim)
+        })
+        .collect();
+    let last = &speeds[speeds.len() - 100..];
+    let [low, high] = [f64::min, f64::max].map(|pick| last.iter().copied().fold(last[0], pick));
+    let range = if speeds.iter().all(|s| s.is_finite()) {
+        high - low
+    } else {
+        f64::INFINITY
+    };
+    [speeds.iter().copied().fold(0.0, f64::max), range]
+}
+
+/// X1 (amendment 9): a laminar run over the plane goes on from its restart file with the same bits, with both algorithms. Beside
+/// it the same flow without the plane, in either frame: when one of them does not settle, the row is not judged, and fails.
 #[test]
 fn x1_a_restart_goes_on_with_the_same_bits() {
-    let vortex = Vortex { a: 0.5 * OMEGA, ..REST };
+    let vortex = backflow();
     let dir = std::env::temp_dir().join(format!("rcfd-f1484-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
+    let mut wrong = Vec::new();
     for algorithm in ["simplec", "simple"] {
-        let text = sector(2, 1e-4, vortex, EDGE, &frame(EDGE, KEY))
-            .replace("velocity = \"fixed\"", "velocity = \"fixed\"\nturbulence = \"wall\"")
-            .replace(
-                "[solver]",
-                "[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.015\nomega_initial = 15.0\n[solver]",
-            )
-            .replace("algorithm = \"simplec\"", relaxed(algorithm));
+        let case = |edge: f64, sources: &str| {
+            sector(2, NU, vortex, edge, sources).replace("algorithm = \"simplec\"", relaxed(algorithm))
+        };
+        for (name, text) in [("room", case(0.0, "")), ("turning", case(1.0, &frame(1.0, "")))] {
+            let mut sim = built(&text);
+            sim.run(X1[0] + X1[1]);
+            let early = fastest(&sim);
+            let [peak, range] = settling(&mut sim, X1[0] + X1[1]);
+            println!(
+                "X1 {algorithm} control, {name}: largest speed {early:.3} of Omega r at 80, {peak:.3} later, {:.3} at the end, range {range:.1e}",
+                fastest(&sim)
+            );
+            if sim.diverged() || range > 1e-3 {
+                wrong.push(format!(
+                    "{algorithm}: NOT JUDGED, the control in the {name} frame does not settle"
+                ));
+            }
+        }
+        let text = case(EDGE, &frame(EDGE, KEY));
         let file = dir.join(format!("{algorithm}.rcfd"));
         let mut one = built(&text);
-        one.run(60);
+        one.run(X1[0]);
         one.save_restart(&file).unwrap();
         let mut two = built(&text);
         two.load_restart(&file).unwrap();
-        one.run(20);
-        two.run(20);
-        let speed = one.velocity().values.iter().map(|u| vec3::norm(*u)).fold(0.0, f64::max);
+        one.run(X1[1]);
+        two.run(X1[1]);
+        let speed = fastest(&one);
         let same = one.velocity().values == two.velocity().values
             && one.pressure().values == two.pressure().values
             && one.flux() == two.flux();
+        if !same || one.diverged() || speed.is_nan() || speed >= 2.0 {
+            wrong.push(format!(
+                "{algorithm}: same bits {same}, diverged {}, speed {speed}",
+                one.diverged()
+            ));
+        }
+        let [peak, range] = settling(&mut one, X1[0] + X1[1]);
         println!(
-            "X1 {algorithm}: same bits {same}, largest speed {:.2} of Omega r",
-            speed / TIP
+            "X1 {algorithm} plane: same bits {same}, largest speed {speed:.3} of Omega r at 80, {peak:.3} later, {:.3} at the end, range {range:.1e}",
+            fastest(&one)
         );
-        assert!(same && !one.diverged() && speed < 2.0 * TIP, "X1 {algorithm}: {speed}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
+    assert!(wrong.is_empty(), "X1: {wrong:?}");
 }

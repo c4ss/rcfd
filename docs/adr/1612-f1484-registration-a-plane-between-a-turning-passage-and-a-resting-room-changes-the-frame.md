@@ -399,3 +399,42 @@ Hosted run 52191357871, Linux, commit 3c91644c9 of the gate branch, 4000 iterati
 **A finding about the pair.** With the frame at rest the cut changes no velocity, yet the largest error is 0.23 against 0.05 without a cut, the residuals stop at 1e-2, and the fastest cell lies beside the cut. In the laminar flow E4 the same cut was right within 0.83 %. So a cut pair is not neutral with SST in this flow. The registered words call it "alike" and "does not stay"; by those it is no fault, but the excess of 0.09 and 0.11 at the peak is close to the number I chose, and the error is not small. The cause is not known. It lies in the pair and not in the change of frame, and it adds to the gap: **turbulent accuracy over the plane is not only not shown, there is a sign against it.**
 
 X1 stays recorded as missed: 2.08 against 2 `Omega r`. The bits after the restart are the same in both algorithms.
+
+## Amendment 9 (2026-12-28): laminar only, and a new flow for X1, written before their run
+
+The lead agreed after reading addendum 9.
+
+**Every turbulence model is refused** beside `frame_change`, at `turbulence.model`. The message says why (with SST the cut itself changed the flow, with the frame at rest) and what works (laminar, or one frame for the whole mesh). This narrows D5. N1 gets the rows `k_omega_sst` and `spalart_allmaras` and checks the words. Spalart-Allmaras was never run over a cut; it is refused because nothing speaks for it.
+
+**X1 with another flow.** The flow is that of E4, the vortex with backflow, laminar, 16 x 10 x 20 cells, `simplec` at its defaults and `simple` at 0.7 and 0.3. In run 52135994447 `simple` brought it to residuals of 1e-5 in 300 iterations, with and without the plane.
+
+- 60 iterations, stored, 20 more against 20 from the file. **Limits as before:** the same bits in velocity, pressure and flux; no divergence; the largest speed below 2 `Omega r`.
+- **Control in the same test:** the flow without the plane, wholly in the room's frame and wholly in the turning frame, 600 iterations. It has settled when it has not diverged and its largest speed ranges over at most 1e-3 `Omega r` in the last 100. The plane's run goes on to 600 too, and its peak and range are printed without a limit.
+- **When a control does not settle the row is not judged.** The test then fails and says so. It does not count as passed.
+- I expect about 1.2 `Omega r` with the plane, from the exact flow in the turning frame.
+
+**The earlier miss stays:** X1 with SST and `simple`, 2.08 against 2 `Omega r`, run 52144327031. The new X1 is another flow and does not answer it.
+
+**Decision: partial, laminar only.** The gap names SST at the cut pair.
+
+## Addendum 10 (2026-12-28): whom the cut pair could hit beyond this item, by reading only
+
+**It is the machinery of main.** The cut makes two patches of the kind `Cyclic` that name each other, as `set_periodic` does. With the frame at rest the value that is added to the velocity is zero, so what remains is the condition `Periodic`. The same pair serves the periodic boxes, the seams of the sector meshes, `mesh.periodic_pairs`, and the seams and wrap patches of a sliding sector. `mesh.interfaces` is not among them: it joins two blocks with inner faces.
+
+**What differs between a pair and an inner face with SST, steady, at the defaults:**
+
+| Term | At a pair | Switch today |
+|---|---|---|
+| eddy viscosity of momentum, k and omega at the face | each side takes that of its own cell, so what leaves one side need not enter the other | `turbulence.periodic_seam.diffusivity = "pair"`, also steady |
+| momentum convection with `linear_upwind` | the central value, no non-orthogonal correction | `solver.periodic_scheme = "internal"`, transient only: refused with `simple` and `simplec` |
+| `simplec`: the off-diagonal part of the pressure coefficient, and the coefficient of a body force in the face flux | those of the own cell, without the partner | in the library only (`coupled_offdiag_in_h1`, `coupled_body_pair_mean`) |
+| partner's velocity, k and omega | from the iteration before | `solver.periodic_partner = "implicit"`, transient only |
+| gradient of the velocity by least squares, for `linear_upwind` | reads the mean at the face, not the cell across | `solver.periodic_gradient = "partner_cell"`, also steady |
+
+**What does not differ:** the gradients of k and omega (Green-Gauss with the same mean on this mesh), hence the cross diffusion and the blending functions as formulas; the production, which reads the velocity gradient with the same mean; and the wall distance at this cut, because it is measured to all wall faces of the mesh, wherever the cells are joined.
+
+**Wall distance at a true seam is another matter.** On a mesh at rest SST measures it without the images of the walls across the seam; only the sliding model adds them. Where the nearest wall lies across a seam, as a blade close to it can, the distance is too large. That is a second question and does not explain the number here.
+
+**Whom it could hit:** steady and transient SST on a sector, a periodic box or `mesh.periodic_pairs`, most of all steady runs, which can switch only the first and the last term. How large it is there is not known. The 0.23 `Omega r` comes from one flow, whose exact solution has no flow through the cut and which the same solver does not hold in the turning frame at all. Sector and annulus agree below 1e-8 with the switches set (ADR 1357), so for a transient sector the known terms are all there are. Which of them makes the 0.23 is for the item below; none is shown.
+
+**Proposed item, "A cut pair at rest changes a k-omega SST flow"** (the lead has set aside F-1627 and ADR 1708): its text is in the proposal of this ADR.

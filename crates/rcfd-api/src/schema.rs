@@ -2456,7 +2456,7 @@ pub fn case_schema() -> Schema {
                     )
                     .field(
                         "frame_change",
-                        Schema::boolean(false).doc("rotating_frame with simple or simplec: the zone (box or cell_zone) ends inside the mesh at planes across the axis, and the velocity changes its frame there: relative in the zone, absolute outside (frozen rotor, F-1484, ADR 1612). The cut faces become the patches <name>_frame and <name>_room, which need no boundaries entry. Without it such a zone is refused")
+                        Schema::boolean(false).doc("rotating_frame with simple or simplec, laminar: the zone (box or cell_zone) ends inside the mesh at planes across the axis, and the velocity changes its frame there: relative in the zone, absolute outside (frozen rotor, F-1484, ADR 1612). The cut faces become the patches <name>_frame and <name>_room, which need no boundaries entry. Without it such a zone is refused")
                             .hash_omit_default()
                             .write_omit_default(),
                     )
