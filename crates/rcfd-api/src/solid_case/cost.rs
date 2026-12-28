@@ -6,7 +6,7 @@ use rcfd_fem::assemble::pattern;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
 use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_linalg::skyline::rcm_envelope;
-use rcfd_linalg::sparse_chol::{SupernodalAnalysis, SupernodalLdlt};
+use rcfd_linalg::sparse_chol::{front_rate, SupernodalAnalysis};
 
 /// The memory of a run beside its matrices, bytes: the base of the runner's rule.
 const BASE: u64 = 64 << 20;
@@ -20,8 +20,6 @@ pub const RANGE: f64 = 2.0;
 const TRIAL_WORK: f64 = 2e9;
 /// The longest trial of one kind of factor, s (D3).
 const TRIAL_S: f64 = 0.3;
-/// The order of the dense block that times the supernodal factor.
-const DENSE: usize = 600;
 
 /// The kind of a factor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +70,10 @@ pub struct Factorisation {
     pub bytes: u64,
     /// Bytes of the matrices beside it.
     pub matrices: u64,
+    /// The fronts of a supernodal factor that stand for its work, for the trial of its kernel.
+    pub fronts: Vec<(usize, usize)>,
+    /// How often a run makes it as a rule, least and most, where `times` is `None` and there is such a rule.
+    pub usual: Option<[usize; 2]>,
     /// What could change it.
     pub note: Option<&'static str>,
 }
@@ -157,7 +159,7 @@ impl Matrix {
         matrices: [u64; 2],
     ) -> Factorisation {
         let (mut unknowns, mut stored) = (self.a.n, self.a.col.len() as u64);
-        let (mut entries, mut operations, mut supernodal) = (0, 0.0, 0);
+        let (mut entries, mut operations, mut supernodal, mut fronts) = (0, 0.0, 0, Vec::new());
         match kind {
             Kind::Envelope | Kind::ComplexEnvelope => {
                 (entries, operations) = *self.envelope.get_or_insert_with(|| rcm_envelope(&self.a));
@@ -165,6 +167,7 @@ impl Matrix {
             Kind::Supernodal => {
                 if let Ok(s) = SupernodalAnalysis::nested_dissection(&self.a) {
                     (entries, operations) = (s.factor_entries(), s.operations());
+                    fronts = s.typical_fronts().to_vec();
                     supernodal = (s.storage_bytes() + s.peak_front_bytes(8)) as u64;
                 }
             }
@@ -188,6 +191,8 @@ impl Matrix {
                 _ => envelope_bytes(unknowns, entries, kind == Kind::ComplexEnvelope),
             },
             matrices: stored * (16 * matrices[0] + 24 * matrices[1]),
+            fronts,
+            usual: None,
             note: None,
         }
     }
@@ -399,14 +404,23 @@ impl Cost {
                 Some(_) if f.note == Some(STEPS) => return Time::Unknown(longest, STEPS.into()),
                 Some(n) => sum += n as f64 * s,
                 None => {
-                    return Time::Unknown(
-                        longest,
-                        format!("how often {} is factorised is not known before", f.what),
-                    )
+                    let mut why = format!("how often {} is factorised is not known before", f.what);
+                    if let (Some([a, b]), Some([from, to])) = (f.usual, self.usual_seconds(*s)) {
+                        why += &format!(", as a rule {a} to {b} times, {from:.0} s to {to:.0} s for the run");
+                    }
+                    return Time::Unknown(longest, why);
                 }
             }
         }
         Time::Known(sum)
+    }
+
+    /// The time of the run, s, least and most, from that of its only factorisation, `one`, and how often it is made as a rule.
+    pub fn usual_seconds(&self, one: f64) -> Option<[f64; 2]> {
+        match &self.factorisations[..] {
+            [f] => f.usual.map(|[a, b]| [a as f64 * one / RANGE, b as f64 * one * RANGE]),
+            _ => None,
+        }
     }
 
     /// One sentence when `free` bytes are less than the case needs (D6).
@@ -444,6 +458,9 @@ impl Cost {
             if let Some(n) = f.note {
                 v["note"] = json!(n);
             }
+            if let Some(n) = f.usual {
+                v["usual_times"] = json!(n);
+            }
             v
         };
         let mut v = json!({"memory_bytes": self.memory_bytes, "free_memory_bytes": free,
@@ -471,6 +488,11 @@ impl Cost {
         }
         let mut v = self.to_json(self.free_memory());
         add_time(&mut v, &time);
+        if let Time::Unknown(Some(one), _) = time {
+            if let Some(range) = self.usual_seconds(one) {
+                v["usual_seconds_range"] = json!(range);
+            }
+        }
         Some(v)
     }
 }
@@ -526,17 +548,6 @@ fn rate(f: &Factorisation) -> f64 {
     match f.kind {
         Kind::Envelope => rcfd_linalg::skyline::row_rate(width, TRIAL_S, f.operations),
         Kind::ComplexEnvelope => rcfd_linalg::cskyline::row_rate(width, TRIAL_S, f.operations),
-        Kind::Supernodal => {
-            let n = DENSE;
-            let val = (0..n * n).map(|k| if k % (n + 1) == 0 { 2.0 * n as f64 } else { 1.0 });
-            let ptr = (0..=n).map(|r| r * n).collect();
-            let col = (0..n * n).map(|k| k % n).collect();
-            let a = CsrMatrix::rect(n, n, ptr, col, val.collect());
-            let t0 = std::time::Instant::now();
-            let made = SupernodalLdlt::factor(&a);
-            let s = t0.elapsed().as_secs_f64().max(1e-9);
-            debug_assert!(made.is_ok());
-            (n as f64).powi(3) / 6.0 / s
-        }
+        Kind::Supernodal => front_rate(&f.fronts, TRIAL_S),
     }
 }
