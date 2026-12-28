@@ -88,3 +88,11 @@ S7 to S10 are measured once per case with the program on one machine with 4 thre
 **Not covered.** Contact in time or in modes. Keeping the condensed bodies in a file. More than one contact patch of very different size. A dense factor that uses that `S` has one block per body.
 
 **Runs.** The ladder on the machine of the project, at most 4 threads. The tests with the pull request, on Linux and Windows; at most 1 job hour.
+
+## Amendment 1 (2026-12-28, before the run of the checks it governs)
+
+One small joint had run by hand when this was written (J1 and B1, `on` and `off`). It changes no limit.
+
+- **S6** named a body on fewer than three contact nodes. A contact is between surfaces, and a face has at least three corners that are not in one line, so there is no such body. The row takes in its place thin plates with most nodes at the contact, for which `auto` must decline, and the total Lagrangian body. A body without any contact or constraint fails today as well.
+- **B does not open.** It was described as opening on half of its face. In B1 all points stay closed, because the cover is thick. B is thus the case with few changes and J the one with many, whose joint opens under the preload.
+- **D5, memory.** Three dense matrices of order `m` are alive at once, not two: `S`, `S + C` and the earlier factor. At `m` 20000 that is 4.8 GB.

@@ -1715,7 +1715,7 @@ impl CondensedAnalysis {
     pub fn new(a: &CsrMatrix, kept: &[usize]) -> Result<CondensedAnalysis, SkylineError> {
         validate(a, 1e-12)?;
         assert!(kept.windows(2).all(|w| w[0] < w[1]), "ascending unknowns");
-        assert!(kept.last().is_none_or(|&k| k < a.n), "unknowns of the matrix");
+        assert!(kept.iter().all(|&k| k < a.n), "unknowns of the matrix");
         let mut place = vec![0; a.n];
         kept.iter().for_each(|&k| place[k] = NONE);
         let inside: Vec<usize> = (0..a.n).filter(|&i| place[i] != NONE).collect();
