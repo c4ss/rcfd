@@ -526,7 +526,8 @@ fn step_impl(
         ));
     }
     let map = new.face_map_from(old).map_err(|e| e.to_string())?;
-    let geom = Arc::new(FvGeometry::new(Arc::new(new.mesh.clone())).map_err(|e| e.to_string())?);
+    let geom = old_geom.followed_by(Arc::new(new.mesh.clone()), false);
+    let geom = Arc::new(geom.map_err(|e| e.to_string())?);
     let mesh = &geom.mesh;
     let (n, nf, ni) = (mesh.n_cells(), mesh.n_faces(), mesh.n_internal_faces());
     let (own, nei) = (mesh.owner(), mesh.neighbour());

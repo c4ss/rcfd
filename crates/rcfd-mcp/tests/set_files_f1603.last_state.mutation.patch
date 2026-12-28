@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test set_files_f1603 s8_no_later_entry_hides_an_outside_file
+diff --git a/crates/rcfd-runner/src/files.rs b/crates/rcfd-runner/src/files.rs
+--- a/crates/rcfd-runner/src/files.rs
++++ b/crates/rcfd-runner/src/files.rs
+@@ -172,10 +172,11 @@
+     }
+     let mut case = crate::mesh::case_value(case_text, name).unwrap_or_default();
+     let mut out: Vec<Refused> = Vec::new();
++    let first = case.clone();
+     for entry in set {
+-        let before = case.clone();
+         apply(&mut case, entry);
+-        for r in brought_in(root, dir, &before, &case) {
++        out.clear();
++        for r in brought_in(root, dir, &first, &case) {
+             if !out.contains(&r) {
+                 out.push(r);
+             }

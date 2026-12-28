@@ -141,3 +141,15 @@ The statement of addendum 1 that the item is done waits for this edit and a gree
 The maintainer approved the edit of `crates/rcfd-api/tests/solid_case_load_only_combined_f1122.rs` on 2026-12-27 14:42 UTC (point 38 of the lead's list, patch `eb8a9e31da3cee7d`). It is applied as a commit of its own, word for word the edit that run 52097903696 had.
 
 Existing tests edited: this one. Goldens and mutation patches: none.
+
+## Amendment 2 (2026-12-27, before its code has run): the finish message of a project run
+
+A project run of a solid case (F-1472) writes the sentence of D4 into its report only. Its finish event, which the run list shows, now ends with the same sentence after `; warning: `, in both ways of the driver. Only this warning is added: the texts of all other runs stay.
+
+| Check | Limit | Kind |
+| --- | --- | --- |
+| R the beam of F and `coriolis_whirl` through `rcfd-solid-run` | the finish event is its text of before and the warning of the report, word for word | code verification |
+| R the beam with `backward` and `static` of `mode_wall_f1051` | the text of before, nothing added | unchanged default output |
+| T the existing tests of project runs of solid cases, in the pull request | 0 failed | unchanged default output |
+
+Mutation MU5: the sentence left out of the finish event: R. Committed as a patch.

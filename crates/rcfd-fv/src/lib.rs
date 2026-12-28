@@ -40,6 +40,7 @@ pub mod overset;
 mod own_rau;
 pub mod pimple;
 mod plane_coupling;
+pub mod point_fit;
 pub mod popbal;
 pub mod porous_edge;
 pub mod potential;

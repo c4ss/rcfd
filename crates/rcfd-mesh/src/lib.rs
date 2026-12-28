@@ -9,6 +9,7 @@
 //!   with the normal pointing out of the domain.
 
 pub mod adapt;
+pub mod boundary_layers;
 pub mod edit;
 pub mod fan;
 pub mod fan_cgrid;

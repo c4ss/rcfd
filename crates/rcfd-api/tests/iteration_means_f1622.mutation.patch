@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test iteration_means_f1622 v6_the_sums_of_a_run
+diff --git a/crates/rcfd-api/src/iteration_means.rs b/crates/rcfd-api/src/iteration_means.rs
+--- a/crates/rcfd-api/src/iteration_means.rs
++++ b/crates/rcfd-api/src/iteration_means.rs
+@@ -267,7 +267,7 @@
+             self.first = 0;
+         }
+         self.at = Some(index);
+-        let inside = index >= self.from;
++        let inside = index > self.from;
+         if inside && self.first == 0 {
+             self.first = index;
+         }

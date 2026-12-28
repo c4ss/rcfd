@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_time_fallback_f1490 p6_at_its_default_the_key_changes_nothing
+diff --git a/crates/rcfd-api/src/turb.rs b/crates/rcfd-api/src/turb.rs
+index 95451fc4b..b661019a0 100644
+--- a/crates/rcfd-api/src/turb.rs
++++ b/crates/rcfd-api/src/turb.rs
+@@ -1066,7 +1066,7 @@ impl TurbState {
+         }
+ 
+         // F-1490, ADR 1619
+-        if get_s(case, TIME_FALLBACK_KEY) == "euler" {
++        if get_s(case, "turbulence.model") == "k_omega_sst" {
+             model
+                 .set_option("time_fallback", "euler")
+                 .map_err(|e| vec![diag(TIME_FALLBACK_KEY, e)])?;

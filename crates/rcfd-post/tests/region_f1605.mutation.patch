@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test region_f1605 v1_v3_volume_of_a_box
+diff --git a/crates/rcfd-post/src/region.rs b/crates/rcfd-post/src/region.rs
+index d65ffef85..46989b801 100644
+--- a/crates/rcfd-post/src/region.rs
++++ b/crates/rcfd-post/src/region.rs
+@@ -199,7 +199,7 @@ impl Shape {
+                 inside += v.signum() * clipped(t, &cut);
+             }
+         }
+-        (inside / whole).clamp(0.0, 1.0)
++        (inside / whole).ceil().clamp(0.0, 1.0)
+     }
+ }
+ 
