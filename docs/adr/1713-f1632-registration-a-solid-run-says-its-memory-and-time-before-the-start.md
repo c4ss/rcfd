@@ -193,3 +193,7 @@ The run took `solid_cost_contact_f1632.rs` and `solid_cost_f1632.rs` on the tria
 | N3 | inside the range for the contact and for the preload; the ratios themselves are not in the log, since the gate keeps no printed line of a test that passes | between 0.5 and 2 | yes |
 
 One more change comes with that merge and belongs to neither branch alone: in `solid_case/bodies.rs`, `[contacts]` or `[preloads]` beside `[fatigue.states]` are refused with the reason that each of its states is a linear solve (F-1628 with F-1576 and F-1614).
+
+## Results 4 (2026-12-28, Windows, hosted run 52244283171): the merge with all solid cases
+
+The trial merge of amendment 2, now also with F-1645 (466ed6257), ran 67 test files by name, all 57 files `solid*` of `rcfd-api` among them. 323 tests passed, 35 are ignored in the source and 6 failed. The six are the digests of the schemas, as in Results 2, here with the values that ADR 1726 computed. The check N, the tests of this estimate and those of several bodies, preloads and contacts that go round in a circle (F-1576, F-1614, F-1639) passed side by side. C, D and the rest of K stay open.
