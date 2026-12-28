@@ -570,6 +570,10 @@ fn body_name(mesh: &SolidMesh, part_of: &[Option<usize>], root: usize) -> Option
 }
 
 impl BodiesSetup {
+    fn names(&self) -> Vec<String> {
+        self.contacts.iter().map(|(name, _)| name.clone()).collect()
+    }
+
     pub(super) fn pairs(&self) -> Vec<ContactPair> {
         self.contacts.iter().map(|(_, p)| p.clone()).collect()
     }
@@ -645,14 +649,17 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
         vec![at_table(&setup.text, key, bodies.told(&e))]
     };
     let pairs = bodies.pairs();
+    let names = bodies.names();
     let (solved, last) = match &bodies.stages {
         None => {
-            let solved = contact::solve(&setup.model, &[], &[], &pairs, &bodies.options);
+            let run = || contact::solve(&setup.model, &[], &[], &pairs, &bodies.options);
+            let solved = progress::told(&names, None, &setup.model, run);
             (solved.map_err(failed)?, None)
         }
         Some(s) => {
             let models = s.models(&setup.model);
-            let solved = stages::solve(&models, &pairs, &bodies.options, None).map_err(failed)?;
+            let run = || stages::solve(&models, &pairs, &bodies.options, None);
+            let solved = progress::told(&names, None, &setup.model, run).map_err(failed)?;
             (solved, models.into_iter().last())
         }
     };
@@ -705,20 +712,24 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
     } else {
         let mut last = None;
         let mut tightened = None;
-        let run = |m: &SolidModel, f: &[NodalForceAt]| match (&bodies.stages, tightened.take()) {
-            (None, _) => contact::solve(m, &[], f, &pairs, &bodies.options),
-            // ADR 1698: the tightening is a stage of its own, and the loads go on from its end
-            (Some(_), None) => {
-                let r = stages::tighten(m, f, &pairs, &bodies.options)?;
-                tightened = Some(stages::released(&r));
-                Ok(r)
-            }
-            (Some(s), Some(end)) => {
-                let models = s.models(m);
-                let r = stages::solve(&models, &pairs, &bodies.options, Some(&end));
-                last = models.into_iter().last();
-                r
-            }
+        let names = bodies.names();
+        let mut parts = ["tightening", "under load"].into_iter();
+        let run = |m: &SolidModel, f: &[NodalForceAt]| {
+            progress::told(&names, parts.next(), m, || match (&bodies.stages, tightened.take()) {
+                (None, _) => contact::solve(m, &[], f, &pairs, &bodies.options),
+                // ADR 1698: the tightening is a stage of its own, and the loads go on from its end
+                (Some(_), None) => {
+                    let r = stages::tighten(m, f, &pairs, &bodies.options)?;
+                    tightened = Some(stages::released(&r));
+                    Ok(r)
+                }
+                (Some(s), Some(end)) => {
+                    let models = s.models(m);
+                    let r = stages::solve(&models, &pairs, &bodies.options, Some(&end));
+                    last = models.into_iter().last();
+                    r
+                }
+            })
         };
         let r = preload::solve(&setup.model, &preloads, run, |c| &c.result).map_err(failed)?;
         let model = last.unwrap_or(r.model);
@@ -747,7 +758,6 @@ fn contact_fields(
 ) -> rcfd_fem::Result<ContactFields> {
     let set = ContactSet::new(model, pairs, &bodies.options)?;
     let pressures = set.nodal_pressures(&solved.nodes)?;
-    let forces = set.resultants(solved.result.displacement_values(), &solved.nodes)?;
     let n = model.mesh().nodes().len();
     let (mut pressure, mut gap, mut status) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
     let mut contacts = Map::new();
@@ -769,7 +779,7 @@ fn contact_fields(
         let node = at.and_then(|i| of_pair().nth(i)).map(|(s, _)| s.node);
         let known = |x: f64| x.is_finite().then_some(x);
         let said = json!({
-            "force": forces[k],
+            "force": solved.forces[k],
             "normal_force": of_pair().map(|(s, _)| s.force).sum::<f64>(),
             "largest_pressure": known(largest),
             "largest_pressure_node": node,

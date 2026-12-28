@@ -405,12 +405,7 @@ fn t1_a_belt_on_a_quarter_drum() {
             ("floor", false, &|x| near(radius(x), outer)),
         ],
     );
-    let belt = model(
-        &mesh,
-        0.0,
-        &[("sides", 1, 0.0)],
-        &[("slack", [0.0, 0.0, -stress])],
-    );
+    let belt = model(&mesh, 0.0, &[("sides", 1, 0.0)], &[("slack", [0.0, 0.0, -stress])]);
     // The end turns about the axis of the drum as it is drawn: a value for the whole end face alike would bend the belt
     // there and lift it off.
     let turned = |angle: f64| -> Vec<Prescribed> {

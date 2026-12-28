@@ -456,7 +456,9 @@ fn p1_a_plate_clamped_by_two_bolts_pushed_until_it_slides() {
         .sum();
     // the normals of the bent surface lean a little, so the normal force has a part along the push too
     let leaning = number(&said["force"][0]);
-    println!("P1 push {push:e}, friction {friction:e}, shear of the bolts {shear:e}, normal force along it {leaning:e}");
+    println!(
+        "P1 push {push:e}, friction {friction:e}, shear of the bolts {shear:e}, normal force along it {leaning:e}"
+    );
     c.at_most(
         "P1 contact force and shear over the push",
         (push + friction + leaning + shear).abs() / push,

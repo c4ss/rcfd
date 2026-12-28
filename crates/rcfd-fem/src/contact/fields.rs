@@ -41,7 +41,8 @@ impl ContactSet {
             own.sort_unstable();
             own.dedup();
             let mut sum = [0.0; 3];
-            for (node, state) in entries.by_ref().zip(states) {
+            // the states first: `zip` takes one more from the first when the second has ended
+            for (state, node) in states.into_iter().zip(entries.by_ref()) {
                 let Some(kin) = state.kin.filter(|_| node.force > 0.0) else {
                     continue;
                 };

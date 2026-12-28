@@ -154,3 +154,21 @@ Large sliding across many faces, large rotations, rigid targets, different stati
 **P1.** The plate stands between a base and a cap, which two bolts beside it pull down. The surfaces of the contact are held along the axis across the push, so that all slips have one direction, and the push is 3 times the friction of the preload. The shear of the bolts is the sum of the constraint forces on the upper sides of their sections.
 
 **U1 for M1** runs through library calls on the model the case file builds, with 4 elements to the half-width. **L1** is K2 with a move to one side and back to 0, as a stage can only take a value away, not turn it round. **D1** in the file compares `friction = 0.0` with no key.
+
+## Amendment 4, 2026-12-28: after the first hosted runs
+
+The first small hosted runs of the friction files (Linux, run 52183043404) met K1, K2, R1, L1, D1 and X1, and missed T1, U1 and the second half of P1; M1, M2 and N2 did not end within an hour. The causes were looked for with runs of the same cases on one computer, so the numbers below were seen before this text. No limit is changed.
+
+**The first solve of a contact without a known normal force.** Amendment 2 lets its closed points stick. The code let only the points stick that were closed at the moment, so a point that opened lost its hold along the surface too, the state had no energy to go down along, and the solve went to and fro (T1). Now every point with a face opposite sticks in that solve, closed or open. It is never accepted, as before.
+
+**A solve that has reached rounding ends.** Hundreds of updates start very close to their end, and the energy test of the Newton solve cannot be met there. ADR 1677, amendment 3, takes such a state at the last iterate, so each of these solves used up all its iterations. With friction it is taken at any iterate whose last two residuals meet the tolerance and are no more than rounding; the bound of rounding then has the part of the gaps too. In the same way the bound `mu l_N` is compared with the normal force no closer than the residual of the solve. Without friction the rule of ADR 1677 stays, to the operation.
+
+**The full tangent** has no energy, and whole steps overshot (U1). A step is halved until the residual falls.
+
+**The updates of the forces are mixed.** An update shrinks the error of the forces along a mode of the surface by `k/(k + e)`, with `k` the stiffness of the bodies in that mode and `e` the penalty. On the cylinders the stiffest modes, those of single nodes, kept 0.93 of their error, which means hundreds of solves in each load step. While no point opens, closes, sticks or slides anew, the updates are close to a linear map, and the next forces are taken as the mix of the last ones, 16 at most, whose change would be the least (Anderson, *Journal of the ACM* 12 (1965) 547-560; known to the agent by its use elsewhere, and derived here). The mix is thrown away when a point changes its state or the change grows to more than twice the least one, and it is cut to forces that are allowed: no tension, no friction above its bound. It gives the start of the next solve and nothing else: the tests of the overlap, the slip and the bound stay, on a state in equilibrium. A contact without friction does not use it.
+
+**A circle of faces** (ADR 1720): the rule holds with friction as well. Once faces are held, the slip is measured over them too.
+
+**T1, the set-up.** The end that is drawn got one value of `u_x` for its whole face. That bends the belt at the end and lifts it off. The end now turns about the axis of the drum: `u_x = -angle r`, with the same angle at every node. The relative tolerance of the residual is 1e-8 there, since the thin belt moves by 4e-3 as a whole and rounding leaves up to 2e-9 of its forces; it was 1e-10. The limit of T1 stays 1e-3.
+
+**P1, the sum.** The balance of the plate left out a force. The normals of the bent surface lean a little, so the normal force of the contact has a part along the push as well, about 1.5e-5 of it, which is what the check missed by. The sum now has the friction, that part and the shear of the bolts. The limit stays 1e-6.

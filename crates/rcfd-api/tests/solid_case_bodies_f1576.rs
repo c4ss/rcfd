@@ -1,7 +1,7 @@
 //! F-1576 (ADR 1677): several bodies in the solid case file against closed forms. T1: two tied blocks from two Gmsh files;
 //! P1, P2, P3, N1: a ring pressed on a shaft, by interference and by heat, and what moves P3 (printed only); P4, N2: interference and heat together in two
 //! bars between walls; B1, B2: a bar against a stop across a gap, and the same with the bar made of two tied blocks; L1:
-//! the bits of the library; V1: the `.vtu` and the report; H1: bodies that nothing holds; X1: the refusals. Every value is
+//! the bits of the library; F1: the force of every contact of a stack; V1: the `.vtu` and the report; H1: bodies that nothing holds; X1: the refusals. Every value is
 //! printed.
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidOutcome, SolidRun};
@@ -395,7 +395,11 @@ fn p3_every_nodal_pressure_of_the_fit_known_miss() {
 
 /// `mesh` in Tet10; with `arcs` each mid-edge node lies at the mean radius of its ends, so on the cylinders if they do.
 fn quadratic(mesh: &SolidMesh, arcs: bool) -> SolidMesh {
-    let (flat, middles) = upgrade_to_tet10(mesh).unwrap();
+    let (mut flat, middles) = upgrade_to_tet10(mesh).unwrap();
+    for set in FACES {
+        let nodes = flat.surface_set_nodes(set).unwrap();
+        flat.add_node_set(set, nodes).unwrap();
+    }
     if !arcs {
         return flat;
     }
@@ -414,6 +418,9 @@ fn quadratic(mesh: &SolidMesh, arcs: bool) -> SolidMesh {
     for set in flat.element_set_names() {
         out.add_element_set(set, flat.element_set(set).unwrap().to_vec())
             .unwrap();
+    }
+    for set in flat.node_set_names() {
+        out.add_node_set(set, flat.node_set(set).unwrap().to_vec()).unwrap();
     }
     for set in flat.surface_set_names() {
         out.add_surface_set(set, flat.surface_set(set).unwrap().to_vec())
@@ -712,6 +719,48 @@ fn b2_l1_a_bar_of_two_tied_blocks_against_the_stop() {
     let set = ContactSet::new(&library, &[pair], &options(1e-13)).unwrap();
     let vtu = std::fs::read_to_string(dir.join("result.vtu")).unwrap();
     check_result(&mut c, "bar", &vtu, &r, &direct, &set);
+    c.finish();
+}
+
+#[test]
+fn f1_the_force_of_every_contact_in_a_stack_of_blocks() {
+    let mut c = Checks(Vec::new());
+    let mut text = String::new();
+    for (i, (name, n)) in [("a", 3), ("b", 2), ("c", 4), ("d", 3)].into_iter().enumerate() {
+        text += &format!(
+            "[bodies.{name}]\norigin = [0.0, 0.0, {:?}]\nlengths = [0.1, 0.1, 0.1]\ndivisions = [{n}, {n}, 2]\n\n",
+            0.1 * i as f64
+        );
+    }
+    let mut sets = vec![("a.zmin", 2)];
+    for (x, y) in [
+        ("a.xmin", "a.ymin"),
+        ("b.xmin", "b.ymin"),
+        ("c.xmin", "c.ymin"),
+        ("d.xmin", "d.ymin"),
+    ] {
+        sets.extend([(x, 0), (y, 1)]);
+    }
+    text += &material("all", STIFF, 0.0, 0.0);
+    text += &held(&sets);
+    for (name, a, b) in [("first", "a", "b"), ("second", "c", "b"), ("third", "c", "d")] {
+        let (a, b) = if a < b {
+            (format!("{a}.zmax"), format!("{b}.zmin"))
+        } else {
+            (format!("{a}.zmin"), format!("{b}.zmax"))
+        };
+        text += &format!("[contacts.{name}]\nsurfaces = [\"{a}\", \"{b}\"]\ninterference = 1e-7\n\n");
+    }
+    text += "[loads.push]\nkind = \"traction\"\nset = \"d.zmax\"\ntraction = [0.0, 0.0, -1.0e6]\n";
+    let r = run(&scratch("f1"), &text);
+    println!("F1 {}", r.report["contacts"]);
+    for (name, sign) in [("first", -1.0), ("second", 1.0), ("third", -1.0)] {
+        let of = &r.report["contacts"][name];
+        let found = of["force"][2].as_f64().unwrap();
+        c.at_most(&format!("F1 {name}"), (found - sign * 1.0e4).abs() / 1.0e4, 1e-6);
+        let normal = of["normal_force"].as_f64().unwrap();
+        c.at_most(&format!("F1 {name} normal"), (normal - 1.0e4).abs() / 1.0e4, 1e-6);
+    }
     c.finish();
 }
 

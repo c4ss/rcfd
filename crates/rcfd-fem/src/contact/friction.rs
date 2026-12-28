@@ -127,6 +127,61 @@ pub(super) struct Track {
     adrift: Vec<bool>,
 }
 
+/// The updates of the forces in one load step, to go faster to their end (ADR 1698 amendment 4). While no point opens,
+/// closes, sticks or slides anew, an update is close to a linear map of the forces, and one after the other they shrink the
+/// error by the same share. The next forces are therefore the mix of the last ones whose change would be the least
+/// (Anderson 1965). Only the start of the next solve comes from here: what a step must meet to be done stays as it is.
+#[derive(Default)]
+pub(super) struct Updates {
+    states: Vec<(bool, bool)>,
+    /// The forces found and their change, by update.
+    past: Vec<(Vec<f64>, Vec<f64>)>,
+}
+
+/// The updates that a mix takes at most.
+const MIXED: usize = 15;
+
+impl Updates {
+    /// The mix after an update that found `found`, by `change` away from what it started with.
+    fn mix(&mut self, found: Vec<f64>, change: Vec<f64>, states: Vec<(bool, bool)>) -> Vec<f64> {
+        let size = |v: &[f64]| v.iter().map(|a| a * a).sum::<f64>().sqrt();
+        let least = self.past.iter().map(|(_, c)| size(c)).fold(f64::INFINITY, f64::min);
+        if states != self.states || size(&change) > 2.0 * least {
+            self.past.clear();
+        }
+        self.states = states;
+        self.past.push((found.clone(), change.clone()));
+        if self.past.len() > MIXED + 1 {
+            self.past.remove(0);
+        }
+        let minus = |a: &[f64], b: &[f64]| -> Vec<f64> { a.iter().zip(b).map(|(x, y)| x - y).collect() };
+        let take = |a: &mut [f64], w: f64, b: &[f64]| a.iter_mut().zip(b).for_each(|(x, y)| *x -= w * y);
+        let along = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+        // the differences of the changes, the newest first, made orthogonal, with the same sums of the forces
+        let mut basis: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
+        let (mut mixed, mut left) = (found, change);
+        for pair in self.past.windows(2).rev() {
+            let (mut q, mut g) = (minus(&pair[1].1, &pair[0].1), minus(&pair[1].0, &pair[0].0));
+            let whole = size(&q);
+            for (a, b) in &basis {
+                let w = along(a, &q);
+                take(&mut q, w, a);
+                take(&mut g, w, b);
+            }
+            let own = size(&q);
+            if own.is_nan() || own <= 1e-6 * whole {
+                continue;
+            }
+            q.iter_mut().chain(&mut g).for_each(|v| *v /= own);
+            let w = along(&q, &left);
+            take(&mut left, w, &q);
+            take(&mut mixed, w, &g);
+            basis.push((q, g));
+        }
+        mixed
+    }
+}
+
 /// The tangential state of a point at one displacement.
 pub(super) struct Slide {
     force: Vec3,
@@ -227,6 +282,9 @@ impl ContactSet {
         let Some(track) = &self.friction else { return };
         let track = &mut *track.borrow_mut();
         let normal = self.multipliers.borrow();
+        // the slip is measured over the faces that a circle has fixed (ADR 1720 D2), as the gap is
+        let held = self.held.borrow();
+        let hold = |k: usize, i: usize| held.get(k).and_then(|h: &Vec<Option<usize>>| h[i]);
         track.start = u.to_vec();
         for (k, p) in self.pairs.iter().enumerate().filter(|(_, p)| p.friction > 0.0) {
             track.unknown[k] = !track.coupled && normal[k].iter().all(|&l| l == 0.0);
@@ -234,12 +292,14 @@ impl ContactSet {
             let points: Vec<Option<Kin>> = match &p.points {
                 Some(points) => points
                     .iter()
-                    .map(|g| self.kin(p, u, At::Point(g), grid.as_ref()))
+                    .enumerate()
+                    .map(|(i, g)| self.kin(p, u, At::Point(g), grid.as_ref(), hold(k, i)))
                     .collect(),
                 None => p
                     .nodes
                     .iter()
-                    .map(|&v| self.kin(p, u, At::Node(v), grid.as_ref()))
+                    .enumerate()
+                    .map(|(i, &v)| self.kin(p, u, At::Node(v), grid.as_ref(), hold(k, i)))
                     .collect(),
             };
             for i in 0..p.nodes.len() {
@@ -445,7 +505,8 @@ impl ContactSet {
                 }
                 let off = p.friction * (normal[k][i] - e.force).abs();
                 let stuck = e.slide.as_ref().filter(|s| !s.sliding).map_or(0.0, |s| norm(s.slip));
-                if (track.unknown[k] && e.active) || (!track.coupled && off > (p.friction * unbalanced).max(BOUND_TOLERANCE * largest)) {
+                let known = (p.friction * unbalanced).max(BOUND_TOLERANCE * largest);
+                if (track.unknown[k] && e.active) || (!track.coupled && off > known) {
                     out.push((p.nodes[i], off));
                 } else if stuck > slip_tolerance {
                     out.push((p.nodes[i], stuck));
@@ -472,6 +533,45 @@ impl ContactSet {
                 });
             }
             track.unknown[k] = false;
+        }
+    }
+
+    /// The normal and the tangential multipliers in one row.
+    fn forces_in_a_row(&self, track: &Track) -> Vec<f64> {
+        let normal = self.multipliers.borrow();
+        let tangential = track.tangential.iter().flatten().flatten();
+        normal.iter().flatten().chain(tangential).copied().collect()
+    }
+
+    /// [`ContactSet::update`] and, with friction, the mix with the updates before it in this load step.
+    pub(super) fn update_faster(&self, all: &[Vec<Eval>], updates: &mut Updates) {
+        let before = self.friction.as_ref().map(|t| {
+            let t = t.borrow();
+            // the first solve of a contact that was open has no bound, so it is no update like the others
+            (!t.unknown.contains(&true)).then(|| self.forces_in_a_row(&t))
+        });
+        self.update(all);
+        let (Some(track), Some(Some(before))) = (&self.friction, before) else {
+            return;
+        };
+        let mut track = track.borrow_mut();
+        let found = self.forces_in_a_row(&track);
+        let change = found.iter().zip(&before).map(|(a, b)| a - b).collect();
+        let slides = |e: &Eval| e.slide.as_ref().is_some_and(|s| s.sliding);
+        let states = all.iter().flatten().map(|e| (e.active, slides(e))).collect();
+        let mut mixed = updates.mix(found, change, states).into_iter();
+        let mut normal = self.multipliers.borrow_mut();
+        for (l, e) in normal.iter_mut().flatten().zip(all.iter().flatten()) {
+            let v = mixed.next().expect("as long as made");
+            *l = if e.active { v.max(0.0) } else { 0.0 };
+        }
+        // inside the bound, as every force of friction
+        for ((p, normal), tangential) in self.pairs.iter().zip(normal.iter()).zip(&mut track.tangential) {
+            for (n, t) in normal.iter().zip(tangential) {
+                let v: Vec3 = std::array::from_fn(|_| mixed.next().expect("as long as made"));
+                let (size, limit) = (norm(v), p.friction * n);
+                *t = if size > limit { v.map(|a| a * limit / size) } else { v };
+            }
         }
     }
 

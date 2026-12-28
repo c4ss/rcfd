@@ -303,7 +303,7 @@ impl SolidCase {
             columns += 1;
             let values = floats(table, key);
             let n = match temperatures.len() {
-                0 if key == "conductivity" => 1,
+                0 if ["conductivity", "expansion"].contains(&key) => 1,
                 n => n,
             };
             if values.len() != n || n == 0 {
@@ -315,6 +315,13 @@ impl SolidCase {
                 "expansion" => (values.iter().all(|v| v.is_finite()), "finite"),
                 _ => (values.iter().all(|v| *v > 0.0 && v.is_finite()), "above 0"),
             };
+            if key == "expansion" && temperatures.is_empty() && self.given(&format!("materials.{name}.expansion")) {
+                out.push(diag(
+                    t,
+                    &at,
+                    format!("one value, and materials.{name}.expansion is given too: give one of them"),
+                ));
+            }
             if !ok {
                 out.push(diag(t, &at, format!("{values:?}: every value must be {what}")));
             }
@@ -343,8 +350,17 @@ impl SolidCase {
         if columns.is_empty() {
             return Ok(material);
         }
-        Material::tabulated(material, floats(table, "temperatures"), columns)
-            .map_err(|e| diag(&self.text, &path, e.to_string()))
+        let temperatures = floats(table, "temperatures");
+        // ADR 1720 D6: one value is the constant of the material
+        if let (Material::IsotropicElastic { e, nu, density, .. }, [(column, values)], true) =
+            (&material, &columns[..], temperatures.is_empty())
+        {
+            if let ("expansion", [expansion]) = (column.as_str(), &values[..]) {
+                return Material::isotropic_elastic(*e, *nu, *density, *expansion)
+                    .map_err(|e| diag(&self.text, &path, e.to_string()));
+            }
+        }
+        Material::tabulated(material, temperatures, columns).map_err(|e| diag(&self.text, &path, e.to_string()))
     }
 
     /// Adds a given field to the loads of `model`, or prepares the heat problem; `None` without the table.
