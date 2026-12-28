@@ -1651,6 +1651,8 @@ impl Simulation {
     pub(crate) fn from_geometry(case: &Case, geom: Arc<FvGeometry>) -> std::result::Result<Self, Vec<Diagnostic>> {
         let uinit = get_v(case, "initial.velocity", [0.0; 3]);
         let mut u = VectorField::uniform("U", &geom, uinit);
+        // VOF has a switch of its own and closes these planes with either value (ADR 1538)
+        u.oblique_closed = get_s(case, "solver.oblique_symmetry") == "closed" && !vof::enabled(case);
         let mut p = ScalarField::uniform("p", &geom, get_f(case, "initial.pressure"));
         let energy_on = get_b(case, "energy.enabled");
         let limit_of = |k: &str| {
@@ -3609,6 +3611,16 @@ impl Simulation {
         self.sliding.as_ref().and_then(|s| s.wrap_pairs())
     }
 
+    /// Set the rate [rad/s] that `radial_equilibrium_outlet` on `patch` adds to the swirl, in place of
+    /// `boundaries.<patch>.radial_frame_rate`, from the next step on. For a rotating frame that a motion speeds up: the condition
+    /// takes the velocity of the start of the step, so give the speed of that time before each step (F-1454, ADR 1593). An error if
+    /// the patch has no such condition.
+    pub fn set_radial_frame_rate(&mut self, patch: &str, rate: f64) -> Result<()> {
+        let set = (self.catalogue.as_mut()).is_some_and(|c| c.set_radial_frame_rate(patch, rate));
+        set.then_some(())
+            .ok_or_else(|| Error::Other(format!("'{patch}' is no radial_equilibrium_outlet")))
+    }
+
     /// The PISO/PIMPLE solver of a transient incompressible run (diagnostics and tests), if that is the engine.
     pub fn pimple_solver(&self) -> Option<&PimpleSolver> {
         match &self.engine {
@@ -4230,6 +4242,32 @@ impl Simulation {
             Engine::Transient(s) => crate::porous_inlet::SlowInlet::of(&self.geom, sources, &s.u, &s.p),
             _ => None,
         }
+    }
+
+    /// The symmetry and slip patches of the start mesh that the solver in use leaves open because they lie oblique to the axes
+    /// (SV308, ADR 1406): name, kind and faces. A plane that SV316 names is left to it: its remedy closes the plane too.
+    pub fn oblique_open_planes(&self) -> Vec<(String, String, rcfd_fv::pressure::ObliqueOpen)> {
+        if matches!(self.engine, Engine::Compressible(_))
+            || get_b(&self.case, "solver.frozen_flow")
+            || crate::symmetry_opt::implicit(&self.case)
+        {
+            return Vec::new();
+        }
+        let lagging = crate::setup_slips::lagging_planes(&self.case, &self.geom, self.velocity());
+        rcfd_fv::pressure::oblique_open(&self.geom, self.velocity(), self.pressure())
+            .into_iter()
+            .filter(|o| !lagging.contains(&o.patch))
+            .map(|o| {
+                let name = self.geom.mesh.patches()[o.patch].name.clone();
+                let kind = get_s(&self.case, &format!("boundaries.{name}.velocity"));
+                (name, kind, o)
+            })
+            // the variable-density solver (ADR 0005) and VOF (ADR 1538) close `symmetry` planes at any angle; the first closes slip
+            // walls only along the axes, the second takes none
+            .filter(|(_, kind, _)| {
+                !(matches!(self.engine, Engine::VarDensity(_) | Engine::Vof(_)) && kind == "symmetry")
+            })
+            .collect()
     }
 
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).

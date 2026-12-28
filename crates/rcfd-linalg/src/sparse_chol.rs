@@ -1471,6 +1471,51 @@ impl SupernodalAnalysis {
         &self.order
     }
 
+    /// The order and the count of eliminated columns of every front.
+    fn fronts(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let sizes = self.sym.sn_ptr.windows(2).map(|w| w[1] - w[0]);
+        self.sym.rows.iter().map(Vec::len).zip(sizes)
+    }
+
+    /// Entries of the strict lower factor, before it is made ([`SupernodalLdlt::factor_entries`]).
+    pub fn factor_entries(&self) -> usize {
+        self.fronts().map(|(m, ns)| off(ns, m) - ns).sum()
+    }
+
+    /// Bytes of the factor's arrays ([`SupernodalLdlt::storage_bytes`]).
+    pub fn storage_bytes(&self) -> usize {
+        let arrays: usize = self.fronts().map(|(m, ns)| off(ns, m) + m).sum();
+        8 * (arrays + self.sym.sn_ptr.len() + 2 * self.n)
+    }
+
+    /// The largest front order ([`SupernodalLdlt::max_front`]).
+    pub fn max_front(&self) -> usize {
+        self.fronts().map(|(m, _)| m).max().unwrap_or(0)
+    }
+
+    /// The most bytes of fronts and pending updates at once ([`SupernodalLdlt::peak_front_bytes`]), `bytes` a value.
+    pub fn peak_front_bytes(&self, bytes: usize) -> usize {
+        let update = |m: usize, ns: usize| off(m, m) - off(ns, m);
+        let sizes: Vec<(usize, usize)> = self.fronts().collect();
+        let (mut live, mut peak) = (0, 0);
+        for (s, &(m, ns)) in sizes.iter().enumerate() {
+            live += off(m, m);
+            peak = peak.max(live);
+            for &c in &self.sym.children[s] {
+                live -= update(sizes[c].0, sizes[c].1);
+            }
+            live -= off(ns, m);
+        }
+        bytes * peak
+    }
+
+    /// Multiply-adds of the factorisation, `c^2/2` for a column of `c` entries below the diagonal.
+    pub fn operations(&self) -> f64 {
+        let column = |c: usize| 0.5 * (c as f64) * (c as f64);
+        let front = |(m, ns): (usize, usize)| (0..ns).map(|q| column(m - 1 - q)).sum::<f64>();
+        self.fronts().map(front).sum()
+    }
+
     /// Whether `a` has the analysed pattern: the same dimensions, row pointers and column indices.
     pub fn matches(&self, a: &CsrMatrix) -> bool {
         a.n == self.n && a.ncols == self.ncols && a.row_ptr == self.row_ptr && a.col == self.col

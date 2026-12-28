@@ -62,6 +62,7 @@ use rcfd_linalg::complex::C64;
 use rcfd_linalg::cskyline::{ComplexCsr, ComplexSkylineError, ComplexSkylineLdlt, ComplexSkylineOptions};
 // ADR 0509 (F-594): the complex supernodal factor after nested dissection by the node coordinates.
 use crate::solve::DirectFactor;
+use rcfd_linalg::skyline::{SkylineLdlt, SkylineOptions};
 use rcfd_linalg::sparse_chol::{
     nested_dissection_order_with_points, ComplexSupernodalLdlt, ComplexSupernodalOptions, SparseOrdering,
 };
@@ -282,6 +283,10 @@ pub struct DirectHarmonicOptions {
     pub prestress: Option<Prestress>,
     /// Take Shell4 and Shell3 blocks (ADR 0798 D1; default `false`: refused as before).
     pub shells: bool,
+    /// Solve a frequency at which the matrix and the right-hand side are real with the real envelope factor (F-1633, ADR
+    /// 1714 D1): the bits of the complex solve for half the memory. A refusal of the real factor, as above the first
+    /// natural frequency, takes the complex solve after it. Not with the supernodal factor. Default `false`.
+    pub real_undamped: bool,
 }
 
 impl Default for DirectHarmonicOptions {
@@ -296,6 +301,7 @@ impl Default for DirectHarmonicOptions {
             factor: DirectFactor::Envelope,
             prestress: None,
             shells: false,
+            real_undamped: false,
         }
     }
 }
@@ -315,6 +321,12 @@ impl DirectHarmonicOptions {
     /// The same options with Shell4 and Shell3 blocks taken (ADR 0798 D1).
     pub fn shells(mut self, on: bool) -> DirectHarmonicOptions {
         self.shells = on;
+        self
+    }
+
+    /// The same options with the real factor of an undamped solve (ADR 1714 D1).
+    pub fn real_undamped(mut self, on: bool) -> DirectHarmonicOptions {
+        self.real_undamped = on;
         self
     }
 
@@ -388,6 +400,8 @@ pub struct DirectHarmonic {
     rows_free: Vec<Vec<Entry>>,
     rows_fixed: Vec<Vec<Entry>>,
     resonance_pivot: f64,
+    /// ADR 1714 D1.
+    real_undamped: bool,
     /// The elimination order of the supernodal factor (ADR 0509 D4); `None`: the envelope.
     order: Option<Vec<usize>>,
     /// ADR 0543 D5: `K_sigma` on the mesh pattern of the plain path; `None` without a pre-stress.
@@ -469,6 +483,26 @@ enum Damping {
         temperature: Option<f64>,
         modulus: f64,
     },
+}
+
+/// `a x = b` by the real envelope factor (F-1633, ADR 1714 D1); `None` when an entry has an imaginary part or the factor is
+/// refused. With positive pivots the complex solve gives the same bits and the imaginary part +0.
+fn solve_real(a: &ComplexCsr, b: &[C64], tau: f64) -> Option<Vec<C64>> {
+    if a.val.iter().chain(b).any(|z| z.im != 0.0) {
+        return None;
+    }
+    let real = CsrMatrix::rect(
+        a.n,
+        a.n,
+        a.row_ptr.clone(),
+        a.col.clone(),
+        a.val.iter().map(|z| z.re).collect(),
+    );
+    let ldlt = SkylineLdlt::factor_relative(&real, &SkylineOptions::default(), tau).ok()?;
+    drop(real);
+    // + 0.0: the complex division makes a load of -0 a +0
+    let b: Vec<f64> = b.iter().map(|z| z.re + 0.0).collect();
+    Some(ldlt.solve(&b).into_iter().map(C64::from_real).collect())
 }
 
 /// The part of a viscoelastic material's stiffness (ADR 0491 D1).
@@ -1011,6 +1045,7 @@ impl DirectHarmonic {
                 rows_free: Vec::new(),
                 rows_fixed: Vec::new(),
                 resonance_pivot: options.resonance_pivot,
+                real_undamped: options.real_undamped,
                 order: None,
                 geometric: None,
                 transformed: Some(Box::new(t)),
@@ -1103,6 +1138,7 @@ impl DirectHarmonic {
             rows_free,
             rows_fixed,
             resonance_pivot: options.resonance_pivot,
+            real_undamped: options.real_undamped,
             order,
             geometric,
             transformed: None,
@@ -1401,10 +1437,14 @@ impl DirectHarmonic {
             }
             other => invalid("frequency", format!("omega {omega:e} rad/s: {other}")),
         };
-        let x = match &self.order {
-            None => ComplexSkylineLdlt::factor_with(&a, &opts).map_err(refusal)?.solve(&rhs),
+        let real = (self.real_undamped && self.order.is_none())
+            .then(|| solve_real(&a, &rhs, opts.min_relative_pivot))
+            .flatten();
+        let x = match (real, &self.order) {
+            (Some(x), _) => x,
+            (None, None) => ComplexSkylineLdlt::factor_with(&a, &opts).map_err(refusal)?.solve(&rhs),
             // ADR 0509 D4: the supernodal factor in the order of `new`, the same pivot rule
-            Some(order) => {
+            (None, Some(order)) => {
                 let sopts = ComplexSupernodalOptions {
                     ordering: SparseOrdering::Given(order.clone()),
                     symmetry_tolerance: opts.symmetry_tolerance,
@@ -1677,7 +1717,7 @@ impl DirectHarmonic {
             min_relative_pivot: if damped { 0.0 } else { self.resonance_pivot },
             ..ComplexSkylineOptions::default()
         };
-        let ldlt = ComplexSkylineLdlt::factor_with(&a, &opts).map_err(|e| match e {
+        let refusal = |e: ComplexSkylineError| match e {
             ComplexSkylineError::Pivot {
                 row,
                 pivot,
@@ -1703,8 +1743,15 @@ impl DirectHarmonic {
                 )
             }
             other => invalid("frequency", format!("omega {omega:e} rad/s: {other}")),
-        })?;
-        let q = ldlt.solve(&rhs);
+        };
+        let real = self
+            .real_undamped
+            .then(|| solve_real(&a, &rhs, opts.min_relative_pivot))
+            .flatten();
+        let q = match real {
+            Some(q) => q,
+            None => ComplexSkylineLdlt::factor_with(&a, &opts).map_err(refusal)?.solve(&rhs),
+        };
         let q_re: Vec<f64> = q.iter().map(|z| z.re).collect();
         let q_im: Vec<f64> = q.iter().map(|z| z.im).collect();
         let mut x_re = t.tr.expand(&q_re);

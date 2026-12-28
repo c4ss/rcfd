@@ -224,7 +224,7 @@ impl DeviceSystem {
         launch::rsub(rt, n, &bd, &mut r)?;
         let res0 = self.scratch.dot(rt, n, &r, &r)?.sqrt();
         let mut res = res0;
-        let done = |res: f64| res <= c.tol_abs || res <= c.tol_rel * res0;
+        let done = |res: f64| c.met(res, res0);
         let mut stats = SolveStats {
             iterations: 0,
             initial_residual: res0,
@@ -303,7 +303,7 @@ impl DeviceSystem {
         launch::rsub(rt, n, &bd, &mut r)?;
         let res0 = self.scratch.dot(rt, n, &r, &r)?.sqrt();
         let mut res = res0;
-        let done = |res: f64| res <= c.tol_abs || res <= c.tol_rel * res0;
+        let done = |res: f64| c.met(res, res0);
         let mut stats = SolveStats {
             iterations: 0,
             initial_residual: res0,

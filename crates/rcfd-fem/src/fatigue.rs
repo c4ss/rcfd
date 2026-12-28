@@ -9,7 +9,8 @@
 //! * Equivalent stresses (D2): [`harmonic_von_mises_amplitude`] (the closed-form maximum over the phase of the von Mises stress
 //!   of `Re((A + i B) e^{i w t})`), [`harmonic_max_principal`], [`signed_von_mises`], [`equivalent_history`].
 //! * Fields (D3): [`FatigueSpec`], [`PointFatigue`], [`FatigueField`] (life, damage per cycle and per second, safety factor at
-//!   every point of a mean and a harmonic stress field).
+//!   every point of a mean and a harmonic stress field), [`StatesFatigue`] (the same from two or more stress states in turn,
+//!   by the worst pair at each point; F-1628, ADR 1709).
 //! * Counting (D4): [`turning_points`], [`rainflow`] (the four-point closing of hysteresis loops; residue reported),
 //!   [`rainflow_periodic`] (rotated to the turning point of largest modulus; no residue), [`miner`] (Palmgren-Miner sum).
 //! * Narrow band (D5): [`narrow_band_damage_rate`] `nu0 (sqrt 2 s)^m Gamma(1 + m/2)/c`, [`gamma`], [`ln_gamma`].
@@ -19,6 +20,7 @@
 use crate::error::{FemError, Result};
 use crate::recover::{principal, von_mises};
 use rcfd_core::vec3::Vec3;
+use std::borrow::Cow;
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -641,6 +643,16 @@ pub fn signed_von_mises(s: &[f64; 6]) -> f64 {
     }
 }
 
+/// The normal stress of the tensor `s` on the direction `n`.
+fn normal_stress(s: &[f64; 6], n: Vec3) -> f64 {
+    let t = [
+        s[0] * n[0] + s[3] * n[1] + s[5] * n[2],
+        s[3] * n[0] + s[1] * n[1] + s[4] * n[2],
+        s[5] * n[0] + s[4] * n[1] + s[2] * n[2],
+    ];
+    t[0] * n[0] + t[1] * n[1] + t[2] * n[2]
+}
+
 /// The equivalent stress used for amplitude and mean.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Equivalent {
@@ -725,14 +737,31 @@ impl FatigueSpec {
             Equivalent::VonMises => (harmonic_von_mises_amplitude(re, im), signed_von_mises(mean)),
             Equivalent::MaxPrincipal => {
                 let (a, n) = harmonic_max_principal(re, im);
-                let t = [
-                    mean[0] * n[0] + mean[3] * n[1] + mean[5] * n[2],
-                    mean[3] * n[0] + mean[1] * n[1] + mean[4] * n[2],
-                    mean[5] * n[0] + mean[4] * n[1] + mean[2] * n[2],
-                ];
-                (a, t[0] * n[0] + t[1] * n[1] + t[2] * n[2])
+                (a, normal_stress(mean, n))
             }
         };
+        self.judge(amplitude, sm)
+    }
+
+    /// The fatigue result at one point that goes from the stress `a` to the stress `b` and back: the mean is half the sum
+    /// of the tensors and the amplitude half their difference (F-1628, ADR 1709 D3). The result of
+    /// [`FatigueSpec::evaluate_harmonic`] for these two without an imaginary part.
+    pub fn evaluate_pair(&self, a: &[f64; 6], b: &[f64; 6]) -> Result<PointFatigue> {
+        let mean: [f64; 6] = std::array::from_fn(|k| 0.5 * (a[k] + b[k]));
+        let half: [f64; 6] = std::array::from_fn(|k| 0.5 * (a[k] - b[k]));
+        let zero = [0.0; 6];
+        match self.equivalent {
+            Equivalent::VonMises => self.judge(harmonic_von_mises_amplitude(&half, &zero), signed_von_mises(&mean)),
+            Equivalent::MaxPrincipal => {
+                // the phase of the largest value is that of the start
+                let (amplitude, n) = principal_extreme(&half, &zero, 0.0);
+                self.judge(amplitude, normal_stress(&mean, n))
+            }
+        }
+    }
+
+    /// The result of an equivalent amplitude and an equivalent mean.
+    fn judge(&self, amplitude: f64, sm: f64) -> Result<PointFatigue> {
         let equivalent_amplitude = self.mean.equivalent_amplitude(amplitude, sm)?;
         let life = self.curve.life(equivalent_amplitude)?;
         let damage_per_cycle = if life.is_infinite() { 0.0 } else { 1.0 / life };
@@ -827,6 +856,122 @@ impl FatigueField {
             }
         }
         best
+    }
+}
+
+/// The fatigue result at every point of a part that goes through two or more stress states in turn, judged by the worst
+/// pair of states at each point (F-1628, ADR 1709 D5).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct StatesFatigue {
+    /// The result of the worst pair at each point, that with the largest amplitude after the mean-stress correction. The
+    /// safety factor is the smallest over all pairs.
+    pub field: FatigueField,
+    /// The worst pair at each point, as indices of the states.
+    pub pairs: Vec<[usize; 2]>,
+    /// The pair of the safety factor at each point; empty without a design life.
+    pub safety_pairs: Vec<[usize; 2]>,
+}
+
+impl StatesFatigue {
+    /// Evaluates every point: `states` the name and the stress field of each state, all at the same points,
+    /// `frequency_hz` how often the part goes through all states in a second. The stresses may come from any analysis.
+    pub fn evaluate(spec: &FatigueSpec, states: &[(&str, &[[f64; 6]])], frequency_hz: f64) -> Result<StatesFatigue> {
+        StatesFatigue::evaluate_with(|_, _| Ok(Cow::Borrowed(spec)), states, frequency_hz)
+    }
+
+    /// As [`StatesFatigue::evaluate`], with the specification of each point and pair of states from `spec_of`, for strengths
+    /// that depend on the temperature (F-1640, ADR 1721). Where two pairs of a point have different specifications, the
+    /// worst is that with the shorter life, and with equal lives that with the larger corrected amplitude.
+    pub fn evaluate_with<'a>(
+        spec_of: impl Fn(usize, [usize; 2]) -> Result<Cow<'a, FatigueSpec>>,
+        states: &[(&str, &[[f64; 6]])],
+        frequency_hz: f64,
+    ) -> Result<StatesFatigue> {
+        if !(frequency_hz.is_finite() && frequency_hz >= 0.0) {
+            return Err(invalid(
+                "frequency",
+                format!("{frequency_hz:e} Hz must be finite and >= 0"),
+            ));
+        }
+        if states.len() < 2 {
+            return Err(invalid("states", format!("{} given: at least two", states.len())));
+        }
+        let n = states[0].1.len();
+        if let Some((_, s)) = states.iter().find(|(_, s)| s.len() != n) {
+            return Err(FemError::FieldLength {
+                key: "fatigue states",
+                expected: n,
+                found: s.len(),
+            });
+        }
+        let (mut points, mut pairs, mut safety_pairs) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::new());
+        for p in 0..n {
+            let mut worst: Option<(PointFatigue, [usize; 2])> = None;
+            let mut safety: Option<(f64, [usize; 2])> = None;
+            for i in 0..states.len() {
+                for j in i + 1..states.len() {
+                    let (a, b) = (&states[i], &states[j]);
+                    let spec = spec_of(p, [i, j])?;
+                    let r = spec.evaluate_pair(&a.1[p], &b.1[p]).map_err(|e| match e {
+                        FemError::InvalidValue { key, reason } => FemError::InvalidValue {
+                            key,
+                            reason: format!("states '{}' and '{}', point {p}: {reason}", a.0, b.0),
+                        },
+                        other => other,
+                    })?;
+                    // with other strengths than those of the worst pair so far the lives decide, not the amplitudes
+                    let by_life = match worst {
+                        Some((w, pair)) if r.life != w.life && spec_of(p, pair)? != spec => Some(w.life),
+                        _ => None,
+                    };
+                    match by_life {
+                        Some(life) if r.life > life => {
+                            safety = match (safety, r.safety_factor) {
+                                (Some((least, _)), Some(f)) if f < least => Some((f, [i, j])),
+                                (s, _) => s,
+                            };
+                            continue;
+                        }
+                        Some(_) => worst = None,
+                        None => {}
+                    }
+                    if let Some(f) = r.safety_factor {
+                        if !safety.is_some_and(|(least, _)| f >= least) {
+                            safety = Some((f, [i, j]));
+                        }
+                    }
+                    if !worst.is_some_and(|(w, _)| r.equivalent_amplitude <= w.equivalent_amplitude) {
+                        worst = Some((r, [i, j]));
+                    }
+                }
+            }
+            // two states or more, so there is a pair
+            if let Some((mut r, pair)) = worst {
+                r.safety_factor = safety.map(|(f, _)| f);
+                points.push(r);
+                pairs.push(pair);
+            }
+            safety_pairs.extend(safety.map(|(_, pair)| pair));
+        }
+        Ok(StatesFatigue {
+            field: FatigueField { frequency_hz, points },
+            pairs,
+            safety_pairs,
+        })
+    }
+
+    /// The first point of the smallest safety factor (`None` without a design life).
+    pub fn smallest_safety_factor(&self) -> Option<usize> {
+        let mut best: Option<(usize, f64)> = None;
+        for (p, r) in self.field.points.iter().enumerate() {
+            if let Some(f) = r.safety_factor {
+                if !best.is_some_and(|(_, least)| f >= least) {
+                    best = Some((p, f));
+                }
+            }
+        }
+        best.map(|(p, _)| p)
     }
 }
 

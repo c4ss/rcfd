@@ -247,7 +247,13 @@ impl SolidCase {
                 .chain(&temperature::REFUSED_TABLES)
                 .filter(|k| self.given(k))
             {
-                out.push(at_table(t, table, format!("does not apply with [{k}]")));
+                let states = *k == "fatigue" && self.fatigue_states();
+                let why = if states {
+                    ": each of its states is a linear solve"
+                } else {
+                    ""
+                };
+                out.push(at_table(t, table, format!("does not apply with [{k}]{why}")));
             }
             if self.given("mesh.excluded_sets") {
                 out.push(at_table(t, table, "does not apply with mesh.excluded_sets"));

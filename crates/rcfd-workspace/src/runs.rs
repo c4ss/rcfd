@@ -23,6 +23,7 @@ use crate::{
 use rcfd_api::cancel::{self, begin_write};
 use rcfd_api::case::Case;
 use rcfd_api::facts::{InText, RunTime};
+use rcfd_api::solid_case::cost::Cost;
 use rcfd_runner::client::Client;
 use rcfd_runner::records::{LaunchSettings, RunSettings, RunState, RunStatus};
 use rcfd_runner::started_by::StartedBy;
@@ -692,7 +693,7 @@ impl Workspace {
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
         let dir = path.parent().unwrap_or(self.project.root());
-        rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir)
+        let solid = rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir)
             .map_err(|d| invalid(&format!("{rel}: not a valid solid case file"), d))?;
         let settings = run_settings(args, Vec::new());
         let launch = LaunchSettings::default();
@@ -712,6 +713,11 @@ impl Workspace {
             )?),
             false => None,
         };
+        // ADR 1713 D5; a case that does not build is refused by the runner's check, as before
+        let estimate = match admitted {
+            Some(_) => None,
+            None => solid.build().ok().and_then(|s| Cost::of(&s)?.reply()),
+        };
         let (id, cost) = self.submit_admitted(admitted, Some(&path), reason.clone(), |runs| {
             runs.submit_launch(&path, &settings, &launch)
                 .map_err(|e| err(INTERNAL, e))
@@ -727,6 +733,9 @@ impl Workspace {
         let mut out = json!({"run": id, "case": rel, "state": state_name(st.state)});
         if show_validation {
             out["validation"] = validation;
+        }
+        if let Some(e) = estimate {
+            out["estimate"] = e;
         }
         add_cost(&mut out, cost);
         Ok(Some(out))

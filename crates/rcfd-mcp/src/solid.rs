@@ -6,6 +6,7 @@ use crate::policy::Access;
 use crate::{obj, Tool};
 use rcfd_api::case::Diagnostic;
 use rcfd_api::service::{code, RpcError, Service};
+use rcfd_api::solid_case::cost::Cost;
 use rcfd_api::solid_case::{
     run_solid_case_late, CaseRun, IntermediateAnalysis, Part2Analysis, SolidAnalysis, SolidCase, SolidSetup,
 };
@@ -166,8 +167,13 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
     Ok(match load(svc, args)?.setup {
         Ok(s) => {
             let mesh = s.model.mesh();
-            json!({"ok": true, "exit_code": 0, "analysis": analysis_name(&s),
-                   "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}, "diagnostics": []})
+            let mut v = json!({"ok": true, "exit_code": 0, "analysis": analysis_name(&s),
+                   "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}, "diagnostics": []});
+            // ADR 1713 D5
+            if let Some(e) = Cost::of(&s).and_then(|c| c.reply()) {
+                v["estimate"] = e;
+            }
+            v
         }
         Err(d) => json!({"ok": false, "exit_code": 3, "diagnostics": d}),
     })

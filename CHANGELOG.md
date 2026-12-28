@@ -30,13 +30,38 @@ the Python functions, output formats or default numerical results; a patch versi
   * `[mesh.adapt]`, `[mesh.overset]` and the consistent pressure correctors now work with `"corrected"`, the last also on periodic
     patches and moving meshes. Their key `solver.consistent_correctors.component_diagonal` is `true` when it is not written; a
     written `false` beside `"corrected"` is an error.
+* **`rcfd solid` refuses `[solver] method = "cg"` beside `[fatigue]` with `mean_loads` and `alternating_loads`.** Such a file ran
+  until now, but the key had no effect: both cases were solved with a factor. The error names the key and its line.
+  * To get the old result, remove the key or write `method = "direct"`; every number stays the same.
+  * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
+    `[solver]`.
+
+* **Large solid runs in a project wait for each other.** The runner now books the memory that the factorisation of a solid case needs,
+  counted before the run; it was 4 KB per element, far too little for a large part. A run that needs more than the memory budget books
+  all of it, so it starts alone and is not refused. Two such runs that started side by side until now run one after the other. To book
+  another number, give the run a `mem_mb`.
+* **A small solid case can start within a time budget without a question.** In a project with a budget of time, an assistant's
+  `start_run` of a solid case always asked you first, because its time was not known. For a static case with a direct solve, for
+  fatigue and for the direct harmonic response the time is now estimated before the run. When the upper end of that estimate fits
+  your budget, the run starts at once; otherwise it asks as before. Eigenvalue, nonlinear and `cg` runs still ask, since their time
+  is not known. To be asked for every run, set a smaller budget.
+
+### Added
+
+* Fatigue of a hot part: a state of `[fatigue.states]` can name `temperature`, and `[temperature.materials.<name>]` takes the
+  fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
+  with the smallest values in the report. See "Fatigue and yield of a hot part" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
+* `rcfd solid --check`, `solid_check` and `start_run` say how much memory and time a large solid case needs, and a run that needs more
+  memory than is free warns before it solves. See "Memory and time" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
 
 ## 0.1.0 - not yet released
 
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 1282 roadmap items, 850 are done, 314 partly done and 118 not started; a partly done item works for some
+comes with no warranty. Of the 1287 roadmap items, 850 are done, 314 partly done and 123 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
 ### Added

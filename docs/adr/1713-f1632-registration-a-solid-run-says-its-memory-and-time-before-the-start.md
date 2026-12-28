@@ -1,0 +1,154 @@
+# ADR 1713: F-1632 registration: a solid run says its memory and time before the start
+
+Status: **REGISTERED 2026-12-28, written before any code of F-1632 and before any run of its checks.** Results go in addenda at the end.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1632-solid-run-estimate](briefs/f1632-solid-run-estimate.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: 30110e43e (main).
+
+Size (agent): done; 0; 0; 1; 250000
+
+Read: the files of the brief's reading list, `harmonic_direct.rs`, `solve.rs`, the symbolic parts of `sparse_chol.rs`, `solid_case.rs` (`solve_part2`, `[solver]`), `rcfd-workspace` (`solid_run.rs`, `admit.rs`, the starts in `runs.rs`), the memory rule in `rcfd-runner/src/runner.rs`, `solid_check` and `rcfd solid --check`.
+
+## Why the fatigue case took so long
+
+**What it computes.** `[fatigue]` with `mean_loads` and `alternating_loads` makes two factorisations one after the other: a real one of `K` for the mean case and a complex one of `K - w^2 M` for the alternating case. Both use the envelope after reverse Cuthill-McKee, on one thread. The case has no damping, so the imaginary part of the second matrix is zero everywhere and is stored and multiplied all the same.
+
+**What the static case computes.** The static cases on this mesh say `[solver] method = "cg"`. They have no factor at all; that is why they take a minute. `[fatigue]` does not read `[solver]`, and does not say so: the key is neither used nor refused.
+
+**The sizes.** Computed from the two meshes by a small program (node graph, reverse Cuthill-McKee, three equations a node, constraints left out). A row of envelope width `w` costs about `w^2/2` multiply-adds. The rates are those of the inner loop of `skyline.rs` and `cskyline.rs`, copied into a program of its own and timed on the same machine at the mean width, while other work was running.
+
+| | 8 022 nodes | 49 369 nodes |
+| --- | --- | --- |
+| equations | 24 066 | 148 107 |
+| entries of the envelope | 17.8 million | 437 million |
+| mean width of a row | 742 | 2 951 |
+| real factor | 0.14 GB | 3.5 GB |
+| complex factor | 0.29 GB | 7.0 GB |
+| multiply-adds of one factorisation | 1.3e10 | 1.36e12 |
+| rate, real and complex, 1/s | 5.9e9 and 2.4e9 | 5.3e9 and 1.0e9 |
+| time, real and complex | 2 s and 6 s | 4 min and 23 min |
+
+So the larger case needs about half an hour and more than 7 GB. This is a calculation, not a measured run; it agrees with what was seen (seconds, and no end in ten minutes). Six times the nodes cost a hundred times the work.
+
+**A static solve in its place.** Let `w1` be the lowest natural frequency of the held part and `r = (w/w1)^2 < 1`. In the modes, the undamped response is `sum f_i / (w_i^2 - w^2)` and the static one `sum f_i / w_i^2`. Each part differs by the factor `1/(1 - (w/w_i)^2)`, so in the energy norm the error of the static solve is at most `r/(1 - r)` of the static displacement. At 1 rad/s with a first mode of 1000 rad/s this is 1e-6. The bound holds for the whole field in this norm, not for the stress at one point. It needs a lower bound of `w1`, which a static solve does not give.
+
+**The better way** needs no approximation. Without damping `K - w^2 M` is real, and ADR 0448 D1 states that the complex factor of a real matrix has the real parts of the real factor bit for bit. A real factor gives the same numbers with half the memory and, by the table, about a fifth of the time. That is a follow-up, not this item.
+
+**The named states of F-1628** avoid the complex solve but not the envelope: as built, each state is a static solve with a real factor of its own, 3.5 GB and about 4 minutes each on the larger mesh. The states share one matrix, so one factor would do for all.
+
+## What exists today
+
+- The project tools have an estimate (ADR 1596: `rcfd project estimate`, and `estimate` in the replies of a project with a budget). A solid case gets a time only from an earlier run of the same case, else "time not known (it is not a flow case)". It has no memory.
+- The runner books memory for every run by the rule "64 MB + 4 KB per cell". For the case above it booked 193 MB. `mem_budget_mb` therefore does not protect the machine from a solid run with a factor.
+- `rcfd solid --check` and `solid_check` give nodes and elements only.
+- Nothing in the crates asks the system for its free memory.
+- The parts are there: `assemble::pattern`, `rcm_order`, `envelope_size`, `factor_count` and `SupernodalAnalysis` need no values.
+
+## Design
+
+- **D1, the plan.** A new module `rcfd_api::solid_case::cost` takes a built case and lists its factorisations: matrix, unknowns, real or complex, kind of factor, and how many are made and held at once. It covers static, modal, buckling, prestressed modal, rotating, cyclic, harmonic, transient, nonlinear, contact, direct harmonic, fatigue, random vibration, time stepping, superelements and reduction. The list follows the solver options that the case really gets.
+- **D2, the memory.** The pattern of the free equations in the order of the solver gives the entries exactly: `envelope_size` for the envelope, `factor_count` for the sparse factor, the analysis for the supernodal factor with its largest front. Times 8 or 16 bytes, plus the matrices held beside it (16 bytes per real and 24 per complex entry) and the 64 MB of the runner's rule. On the transformation path (linear constraints, rigid sets, supports) the pattern of the mesh is used and the reply says that it is approximate. With `cg` there is no factor: the matrix alone counts, and the reply says so.
+- **D3, the time.** First an earlier run, as today. Else multiply-adds over a rate. The rate comes from a trial of the solver's own row loop at the mean width of the case, for at most 0.3 s and on the memory that width needs, because the rate falls with the size. For modes, load steps and time steps the number of factorisations is not known before; the reply then gives the time of one and says what repeats it. For `cg` the time is not known. The range is half to twice the value, as for flows.
+- **D4, the free memory.** Linux: `MemAvailable` in `/proc/meminfo`. Windows: one call of PowerShell for `FreePhysicalMemory`, without a window, ended after 5 s; it took 0.5 s here. macOS and every failure: "not known", and no warning. No crate and no unsafe code is added. It is asked only when the estimate is at least 1 GB.
+- **D5, where it is shown.** `rcfd project estimate` always gives it for a solid case, as `memory_bytes`, `free_memory_bytes`, `seconds`, `factorisations` and `warning`. `rcfd solid --check`, `solid_check` and `start_run` of a solid case add one entry `estimate` when the memory is at least 1 GB or the upper end of the time at least 60 s. Below both the replies keep their bytes. `rcfd solid` prints the warning to stderr before it solves, and a project run writes it into its log.
+- **D6, the warning.** When the estimate is above the free memory, one sentence with both numbers, the largest factorisation and what helps for this case: `cg` for a static case, the supernodal factor where the study has that key, a coarser mesh. Nothing is refused.
+- **D7, the runner.** The check before the launch gives the runner the estimate as `mem_mb` when it is at least 1 GB. The runner books the smaller of this and its whole budget, so such a run waits until it is alone and is never refused for it. The event `estimate` holds the full number and the rule. Flow runs and small solid runs are booked as today.
+- **D8, a budget.** With an estimate from D3 a solid run in a project with a budget can be let through by its upper end (ADR 1596 D4). Where the time is only that of one factorisation, it counts as not known, as today.
+- **D9, the docs.** `docs/solid-case-file.md` gets a section on memory and time and says at `alternating_loads` that the case makes a complex factorisation of its own, and that `[solver]` is not read there. The texts in the schema stay, so no digest moves.
+
+## Existing tests
+
+None has to change. These hold the replies exactly and keep them because of the limits in D5 and D7: `solid_run_f990.rs` (D4), `solid_tools_f405.rs` (T1, J1), `solid_cli_f405.rs` (C1), `f1191_solid_run_text.rs`, `solid_nl_transient_f1144.rs` (C3). No tool description changes, so the tools lists stay.
+
+## Checks
+
+New files `crates/rcfd-api/tests/solid_cost_f1632.rs`, `crates/rcfd-cli/tests/solid_cost_f1632.rs` and `crates/rcfd-mcp/tests/solid_cost_f1632.rs`.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A entries of the plan against the factor really made, a block of Hex8 and one of Tet10: real envelope, complex envelope, sparse, supernodal | equal | D2, the same order and pattern | equal | exact | code verification |
+| B the list of factorisations for one small case of every study of D1 against the kind the solver reports or the code path names | equal | D1 | equal | exact | code verification |
+| C memory: the peak of `rcfd solid` on Linux (`VmHWM`) over the estimate, static and fatigue, factor of at least 1 GB | 0.5 to 1.5 | tolerance table, memory as a budget | 1.0 to 1.2 | 1.25 | validation |
+| D time: the run over the estimate from the trial, static and fatigue, runs of 20 s to 120 s | 0.5 to 2 | ADR 1596, acceptance and T1 | 0.8 to 1.4 | 1.4 | validation |
+| E the estimate itself for 100 000 equations | at most 10 s | tolerance table, time as a budget | 3 s | 3 | code verification |
+| F the warning: free memory given as less, equal, more and not known | sentence with both numbers; none; none; none, with "not known" | D4, D6 | met | exact | code verification |
+| G the free memory of this system | on Linux and Windows a number above 0 and at most the installed memory; elsewhere "not known" | D4 | met | exact | code verification |
+| H the replies of a small case, and of one above the limits, from the command line and the tools | without and with `estimate`; the names of D5 | D5 | met | exact | code verification |
+| I the runner: an estimate above the whole budget, beside a small run | starts, but only alone; the event holds the full number | D7 | met | exact | code verification |
+| J `cg`, linear constraints, a modal and a nonlinear case | the words of D2 and D3 for "not known", "approximate" and "one of several" | D2, D3 | met | exact | code verification |
+| K every existing test, unedited | 0 failed | D5, D7 | 0 | exact | unchanged default output |
+
+C and D are heavy: they are ignored tests, run once by name on a hosted machine.
+
+Mutation: the complex factor is counted with 8 bytes. B must fail. Committed as a patch.
+
+## Decision rule
+
+**done** when A to K hold and the mutation is caught; **partial** otherwise.
+
+## Not covered
+
+The time of iterative solves, and of studies whose number of factorisations is not known before. The memory of the results of long transient runs. Other programs that take memory after the start.
+
+## Open questions for the maintainer
+
+1. D7 changes when a large solid run starts: today two of them can start side by side, afterwards the second waits. (a) Book the estimate, capped at the budget. (b) Only show the number and keep booking 4 KB per cell. Recommendation: (a), since the present number is wrong by a factor of 40 for the case above.
+
+For the lead: roadmap entries
+
+- F-1632: the proposal is written with the results.
+- Proposed follow-ups, no numbers taken: (1) the alternating case without damping with a real factor, the same numbers with half the memory; (2) `[fatigue]` reads `[solver]`, or refuses it, and the named states share one factor.
+
+## Amendment 1 (2026-12-28, before any code and before any run of a check)
+
+**The lead's decision on the open question:** (a). The runner books the estimate, at most its whole budget, and never refuses a run for it. What this changes: two large solid runs that start side by side today run one after the other from now on. A run whose record declares `mem_mb` is booked with that, as today. No existing test pins the booking of a solid run.
+
+**The base has moved.** F-1628, by ADR 1709, and F-1633, by ADR 1714, go in before this item, so its branch now stands on theirs, and D1 follows them:
+
+- `[fatigue]` with `mean_loads` and `alternating_loads` makes two real factorisations, one after the other. The second is complex when a material is viscoelastic, and also above the first natural frequency, which is not known before. The reply says so.
+- `[fatigue.states]` makes one for all states with `direct` and none with `cg`. A state whose loads change the matrix is not looked for; loads do not do that in a case file.
+- Of D9 only the section on memory and time is left; what `alternating_loads` and `[solver]` do is described by ADR 1714.
+
+**Details of the design settled while reading for the code:**
+
+- D1: a case file can reach two kinds of factor, the envelope (real and complex) and, in the nonlinear studies, the supernodal one. The other sparse factor is not reachable, so check A leaves it out.
+- D2: linear constraints, rigid sets, supports and the harmonic index 0 of a sector go through the transformation of the solver itself, with a matrix of ones on the pattern of the mesh. The count is then exact there too. "Approximate" stays for a sector at the other indices (two coupled copies: four times the entries), and for superelements (the parts are not in the pattern of the host).
+- D2: an eigenvalue solve holds two factors at once, that of the shifted matrix and that of the Sturm count. A linear transient run holds that of the effective matrix and, at the start, that of the mass matrix.
+- D3: the trial of the row loop stops after 0.3 s or after the work of the case itself, whichever comes first, and uses at most 256 MB. The supernodal rate comes from the factor of one dense block. When the memory is below 1 GB and the work below 2e9 multiply-adds, no trial is made outside `rcfd project estimate`.
+- D4: the question to the system lives in `rcfd_runner::sys`.
+- D8: the estimate replaces "time not known" for small solid cases too, so in a project with a budget a small static case can start without a question.
+
+Checks changed or added; the others stay.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A entries and bytes of the plan against the factor really made: real envelope, complex envelope, supernodal with its largest front; the envelope also with a rigid set on springs | equal | D2 | equal | exact | code verification |
+| I the runner: an estimate above the whole budget beside a small run; two of them; one with `mem_mb` declared | starts, but only alone; one after the other; booked as declared; the event holds the full number and the booked one | the decision above | met | exact | code verification |
+| L1 the sizes of the table above, put into the arithmetic of the estimate (148 107 equations, 436 997 892 entries) | 3.5 GB real and 7.0 GB complex, within 2 % | the table, rounded to two digits | 0.3 % | 6 | code verification |
+| L2 a generated part of that size, a bar of Tet10 with 93 x 23 x 23 nodes: the entries against a count written in the test on the graph of the nodes, three equations a node | within 10 % | two reverse Cuthill-McKee orders of the same graph; no source for the difference, the limit is a choice | 2 % | 5 | code verification |
+| M a budget of one minute: a small static case starts without a question; a nonlinear case still asks | met | D8 | met | exact | code verification |
+
+The part that the table was computed from is not in the repository; L2 takes a generated one in its place.
+
+Mutation, as registered (the complex factor counted with 8 bytes): **A** must fail, not B; B lists the factorisations and does not look at bytes.
+
+The decision rule becomes A to M.
+
+## Results 1 (2026-12-28, Windows, hosted run 52203365466, only the new test files)
+
+| Check | Measured | Limit | Holds |
+| --- | --- | --- | --- |
+| A | entries and bytes equal for the real envelope (Hex8, Tet10, a rigid set on springs, a skew roller), the complex envelope and the supernodal factor | equal | yes |
+| B | the listed factorisations of the 15 cases, and of four more only their kind and that the modes are among them | equal | yes |
+| E | 1.73 s for 104 544 equations, beside other tests | 10 s | yes |
+| F, G, H | met; 13.8 GB free | met | yes |
+| I | 3166 MB needed, 1000 MB booked, the whole budget; the other two runs waited; a declared 10 MB booked as it is | met | yes |
+| J, M | met | met | yes |
+| L1 | 3.5007 GB and 6.9979 GB | 3.5 GB and 7.0 GB within 2 % | yes |
+| L2 | 221 678 595 entries of the plan, 221 574 105 of the nodes: 0.05 % | 10 % | yes |
+
+C, D, K and the mutation have not run.
+
+What the numbers say beside the limits:
+
+- **The time from the trial scatters.** Two estimates of the same case of 86 490 equations, seconds apart, gave 916 s and 652 s, a factor of 1.4, while other tests ran. The range of half to double holds both. The rates behind them are about 0.9 to 1.3 thousand million multiply-adds a second, a fifth of those that the table of this record rests on. Whether the solver is as slow there is what D decides.
+- **The cases of C and D may run longer than the 20 s to 120 s of the table** on such a machine, since they were sized with the faster rate. That range describes the runs and is no limit.
