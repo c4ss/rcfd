@@ -84,3 +84,35 @@ By the decision rule part B follows.
 | B2 | the same: velocity of the half step with and without the repair, largest difference over the largest velocity | below 0.01 |
 | B3 | a closed square box that turns at constant speed with its fluid, ten even steps, then a half step as today: pressure against the even step before | below 0.02, so today's step is right there and the repair does nothing |
 | B4 | the channel of part A with the explicit compressible solver and a last step cut to half | recorded: ratio of the pressure to that of the step before |
+
+## Addendum 2: results of part B1 (2026-12-28)
+
+| Id | Result | Limit | |
+|---|---|---|---|
+| B1 today | 0.503 | above 0.25 | met |
+| B1 repair | 0.0022 | below 0.02 | **met** |
+| B2 | 8.05e-5 | below 0.01 | **met** |
+| B3 | 0.0005 at the half step; the mesh flux of the walls changes by 1.25e-5 of its largest value there, by 1e-13 in even steps | below 0.02 | **met** |
+| B4 | pressure drop 0.00763 before the short last step; 0.00858 to 0.00866 after it, for four lengths of that step; the trend before gives 0.0085 | recorded | no false part |
+
+The first run of B1 and B2 failed: 0.5032 with the repair and 1.1e-2 for the velocity. The program had changed the velocity and the flux of the solver, but the step reads the old values from its history. With the history changed instead (`hist_u`, `phi_hist`) the numbers are those above. Form and limits are as registered. For the code this means: change the history only. The flux that carries momentum and the first guess stay as they are.
+
+**What this does not show.** Only constant density with a real potential field was run with the repair. For `low_mach` the form is derived, not run. For `compressible` the equation of amendment 1 is a proposal and must be derived first. B3 gives another limit for "steady motion": 1e-9 is too tight, since a box that turns steadily changes its mesh flux by 1.25e-5 from one step length to another. That difference is of second order in the angle of a step and belongs to the motion. A repair of that size changes the last digits of steadily turning walls in uneven steps.
+
+## The cases of the repository whose results would change
+
+Found by reading the texts of the cases, the tests and the examples, not by a run. A case counts when it uses the implicit solver with a moving wall whose speed through the mesh changes, and takes a step of another length.
+
+- **`cases/`, examples, bench, goldens, `baseline_hashes`: none.** No file in `cases/` has a moving mesh. `bench/speed/c11_sliding_annulus.toml` has a last step of another length, but its walls are round and turn steadily.
+- **Tests on main: none found.** The cases with a moving wall end after a whole number of steps, are stopped before their last step, or only check what is refused. The tests with steps of alternating length (`ale_bdf2_f345`, `overset_f338`) use BDF2, which stays as it is. The tests with steps from `max_dt` use the explicit solver.
+- **Tests of batch 43 (F-1509), not on main:** `mesh_list_f1509` (W1, W3: the steps are 0.01 s and 0.405/41 s in turn, so the pressure of the first step after each change moves by up to 1.3 percent) and `mesh_change_inflow_f1509` (0.833e-3 s and 0.875e-3 s; its wall has constant speed, so at most the last digits). The limits have room for it.
+- **Runs of users:** every implicit run with an accelerating wall and `max_courant`, `max_courant_rms` or `error_tolerance`, and the last step where `end_time` is no whole number of steps. Pressures and forces change, the velocities practically do not. With `six_dof` or solved motions the force feeds the motion, so the motion changes too.
+
+The reading is to be checked by a hosted full run in which the new branch of the code stops the test: only the tests named here may stop.
+
+## What part B2 has to settle, before its code
+
+- After a change of mesh (F-1509) the faces of the last step are gone. `m0` must then come from the wall velocity.
+- The overset solver has its own Euler step on a moving mesh. It should show the same fault; it was not run here.
+- BDF2 after its Euler first step (addendum 1).
+- One more Laplace equation is solved in every uneven step with an accelerating wall. Its cost is to be measured on an adaptive run.
