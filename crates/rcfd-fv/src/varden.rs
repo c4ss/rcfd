@@ -232,6 +232,10 @@ pub struct VdSettings {
     /// they cancel the outflow of the cell, and at the viscosity of a gas nothing is left to divide the pressure force by. Off by
     /// default (earlier results stay bit-identical).
     pub keep_diagonal: bool,
+    /// Compressible mode: take the old upwind pressure of the linearised mass flux from the cell the matrix takes it from, by the
+    /// sign of the previous flux (F-1624, ADR 1705). By the sign of the predicted flux, the default, the corrected flux of two
+    /// cells does not close where the signs differ. Off by default (earlier results stay bit-identical).
+    pub pressure_upwind_of_flux: bool,
     /// Stagnation inlets.
     pub inlets: Vec<StagnationInlet>,
     /// Linear solver controls for momentum.
@@ -277,6 +281,7 @@ impl VdSettings {
             component_diag_correction: false,
             per_component_rau: false,
             keep_diagonal: false,
+            pressure_upwind_of_flux: false,
             inlets: Vec::new(),
             momentum_solver: SolveControl {
                 tol_abs: 1e-12,
@@ -1667,7 +1672,8 @@ impl VarDensitySolver {
             if compressible {
                 if f < n_int {
                     let (o, nb) = (mesh.owner()[f], mesh.neighbour()[f]);
-                    let up = if q[f] >= 0.0 { o } else { nb };
+                    let sign = if s.pressure_upwind_of_flux { v_prev[f] } else { q[f] };
+                    let up = if sign >= 0.0 { o } else { nb };
                     phid[f] = self.psi_eos(p_old[up], self.t.values[up]) * v_prev[f];
                     p_up_old[f] = p_old[up];
                 } else {

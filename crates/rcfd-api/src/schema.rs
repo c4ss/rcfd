@@ -2262,6 +2262,10 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("net", &["net", "kept"]).doc("ideal_gas only: convective part of the diagonal of the momentum and energy equations. net: inflow through boundaries with zero-gradient velocity and the net outflow of a cell are taken off it, which at the viscosity of a gas can leave next to nothing. kept: both go to the right-hand side with the previous value. For runs that diverge where gas comes back in through the outlet, or in the first iterations with a second-order convection scheme"),
         )
         .field(
+            "pressure_upwind",
+            Schema::enumeration("predicted", &["predicted", "flux"]).doc("ideal_gas only, compressible mode: the flux whose sign picks the upwind cell of the old pressure in the pressure equation. predicted: the flux before the pressure correction; where it points against the flow, the mass of two neighbouring cells does not close exactly. flux: the flux of the previous iteration, as in the matrix, so that every cell closes"),
+        )
+        .field(
             "relax_density",
             Schema::float(1.0).range(0.05, 1.0).doc("ideal_gas only: density under-relaxation"),
         )

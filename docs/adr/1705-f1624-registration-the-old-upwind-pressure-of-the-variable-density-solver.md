@@ -52,3 +52,8 @@ Committed mutation: the sign of `q` with `flux`; S1 must fail.
 
 Done if every row holds. Not covered: a moving mesh by a check of its own (`q` and `v` are both relative to the moving faces there), a flow above the
 speed of sound, and what the key would move as a default.
+
+## Addendum 1: the code (2026-12-28)
+
+Built as registered. A case with constant density refuses the key like the other keys of the gas. No existing test, golden, patch or count was edited.
+**No test has run**; the results follow with the pull request.

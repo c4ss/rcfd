@@ -134,11 +134,12 @@ const FLUID_DEFAULT_FLOATS: [(&str, f64); 10] = [
     ("fluid.inner_tolerance", 1e-8),
 ];
 
-const FLUID_DEFAULT_STRINGS: [(&str, &str); 5] = [
+const FLUID_DEFAULT_STRINGS: [(&str, &str); 6] = [
     ("fluid.mode", "compressible"),
     ("fluid.viscosity_model", "constant"),
     ("fluid.density_scheme", "linear_upwind"),
     ("fluid.convective_diagonal", "net"),
+    ("fluid.pressure_upwind", "predicted"),
     ("fluid.density", "constant"),
 ];
 
@@ -501,6 +502,7 @@ impl VdState {
         s.component_diag_correction = get_s(case, "solver.component_diagonal") == "corrected";
         s.per_component_rau = crate::component_opt::per_component(case);
         s.keep_diagonal = get_s(case, "fluid.convective_diagonal") == "kept";
+        s.pressure_upwind_of_flux = get_s(case, "fluid.pressure_upwind") == "flux";
         let (mt, mi) = (
             get_f(case, "solver.momentum_rel_tol"),
             get_i(case, "solver.momentum_max_iter"),

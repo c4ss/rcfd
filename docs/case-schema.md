@@ -1286,6 +1286,10 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   the mass. `kept` moves both terms to the right-hand side with the previous value. A steady result with gas coming back in can differ
   a little between the two, because it depends on the diagonal. In time both have the same equations. It does not help a start that is far from balance
   otherwise, such as gas at rest with a pressure step at the outlet.
+* `fluid.pressure_upwind` (F-1624, ADR 1705; compressible mode, no effect in low_mach): `predicted` (default) or `flux`. With
+  `predicted` the pressure equation can take the old pressure of a face from the other side than its matrix does. A run then
+  converges with a small mass error between two neighbouring cells, below 1e-3 of the inlet speed in the cases measured; the
+  total balances. `flux` closes every cell.
 * Real gas (`fluid.density = "real_gas"`, ADR 0007): the same solver with a cubic equation of state. Keys: `fluid.eos`
   (`peng_robinson` default | `redlich_kwong`) and `fluid.species` (`N2`, `O2`, `AR`, `CO2`, `CH4`, `H2`, `H2O`; the
   critical temperature, pressure, acentric factor and molar mass come from a built-in table). Or leave `species` empty and
