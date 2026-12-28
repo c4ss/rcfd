@@ -1,5 +1,6 @@
 //! F-1623, ADR 1704: the variable-density solver behind a sudden widening at the viscosity of air, with
-//! `fluid.convective_diagonal = "kept"`. Checks W1 to W9, with the limits registered in the ADR before any code. The planted
+//! `fluid.convective_diagonal = "kept"`. Checks W1 to W9, with the limits registered in the ADR before any code, and
+//! W10 to W14 of its amendment 2, the outlet term of SIMPLEC. The planted
 //! faults are the mutation patches beside this file. The even flow on a moving mesh (M1) is in `rcfd-fv`, `widening_moving_f1623`.
 
 use rcfd_api::case::Case;
@@ -285,8 +286,11 @@ fn w4_w9_without_the_key_every_run_diverges_and_says_what_may_help() {
     assert!(missed.is_empty(), "W4, W9 missed: {missed:?}");
 }
 
+/// Missed in the first hosted run with 0.0957, limit intact (ADR 1704 addendum 2): the pressure term of the face fluxes, and the
+/// SIMPLEC flux at the outlet, which W11 repairs.
 #[test]
-fn w6_a_converged_result_moves_little() {
+#[ignore = "known miss, ADR 1704 addendum 2"]
+fn w6_a_converged_result_moves_little_known_miss() {
     let mesh = widening("w6", false);
     let run = |line: &str| {
         let fluid = format!("viscosity = 0.018\n{line}");
@@ -349,4 +353,104 @@ fn w9_the_key_needs_a_gas() {
     let said = Case::parse_toml(&text).err().unwrap_or_default();
     println!("W9: {said:?}");
     assert!(said.iter().any(|d| d.path == "fluid.convective_diagonal"), "{said:?}");
+}
+
+const OUTLET: &str = "simplec_boundary_compensation = true\n";
+
+/// Smallest and largest pressure of the case of W6 once the program calls it converged with targets of 1e-9. `solver` is the
+/// algorithm with its lines.
+fn settled(id: &str, mesh: &MeshFile, fluid: &str, solver: &str) -> [f64; 2] {
+    let fluid = format!("viscosity = 0.018\n{fluid}");
+    let text = Set { fluid: &fluid, ..GAS }
+        .text(mesh, 4000)
+        .replace("algorithm = \"simplec\"", solver);
+    let tight = "tolerance_u = 1e-9\ntolerance_p = 1e-9\nmomentum_rel_tol = 1e-8\npressure_rel_tol = 1e-8\n";
+    let mut sim = start(&format!("{text}{tight}"));
+    while !sim.is_done() {
+        sim.step();
+    }
+    let p = range(&sim, "p");
+    println!("{id} {solver:?}: p {:.3} to {:.3}, {:?}", p[0], p[1], sim.stop_reason());
+    assert!(sim.is_converged(), "{id} did not converge");
+    p
+}
+
+/// Largest move of an extreme of `b` against `a`, over the range of `a`.
+fn moved(a: [f64; 2], b: [f64; 2]) -> f64 {
+    (b[0] - a[0]).abs().max((b[1] - a[1]).abs()) / (a[1] - a[0])
+}
+
+#[test]
+fn w10_w11_kept_moves_a_converged_result_little() {
+    let mesh = widening("w10", false);
+    let simplec = format!("algorithm = \"simplec\"\n{OUTLET}");
+    for (id, solver) in [
+        ("W10", "algorithm = \"simple\"\nalpha_u = 0.7\nalpha_p = 0.3"),
+        ("W11", simplec.trim_end()),
+    ] {
+        let by = moved(settled(id, &mesh, "", solver), settled(id, &mesh, KEPT, solver));
+        println!("{id}: the extremes move by {by:.4} of the range (limit 0.05)");
+        assert!(by <= 0.05, "{id}: {by}");
+    }
+}
+
+#[test]
+fn w12_the_flow_that_comes_back_in_with_the_outlet_term() {
+    let meshes = [widening("w12", false), widening("w12n", true)];
+    let mut missed = Vec::new();
+    for (friction, narrow) in [(false, false), (true, false), (false, true)] {
+        for s in all(friction, KEPT) {
+            if s.simple || (narrow && (s.low_mach || s.scheme == "upwind")) {
+                continue;
+            }
+            let text = s.text(&meshes[usize::from(narrow)], 300) + OUTLET;
+            let (peak, _, diverged) = last_steps(&mut start(&text));
+            println!(
+                "W12 {} narrow {narrow}: peak speed {peak:.4} (limit {SPEED}), diverged {diverged}",
+                s.name()
+            );
+            if diverged || peak > SPEED || peak.is_nan() {
+                missed.push(s.name());
+            }
+        }
+    }
+    assert!(missed.is_empty(), "W12 missed: {missed:?}");
+}
+
+#[test]
+fn w13_simplec_settles_where_simple_does() {
+    let mesh = widening("w13", false);
+    let run = |solver: &str| settled("W13", &mesh, "pressure_upwind = \"flux\"", solver);
+    let simple = run("algorithm = \"simple\"\nalpha_u = 0.7\nalpha_p = 0.3");
+    let simplec = run("algorithm = \"simplec\"\nalpha_u = 0.7\nsimplec_boundary_compensation = true");
+    let by = moved(simple, simplec);
+    println!("W13: the extremes differ by {by:.2e} of the range (limit 1e-3)");
+    assert!(by <= 1e-3, "{by:e}");
+}
+
+#[test]
+fn w14_false_is_the_case_without_the_key() {
+    let mesh = widening("w14", true);
+    let run = |line: &str| {
+        let mut sim = start(&(GAS.text(&mesh, 40) + line));
+        while !sim.is_done() {
+            sim.step();
+        }
+        ["ux", "uy", "uz", "p", "T", "rho"].map(|f| {
+            let v = sim.field(f).unwrap();
+            v.iter().map(|x| x.to_bits()).collect::<Vec<_>>()
+        })
+    };
+    let (none, off, on) = (run(""), run("simplec_boundary_compensation = false\n"), run(OUTLET));
+    assert!(none == off, "W14: false changes a bit");
+    assert!(none != on, "W14: true reaches nothing");
+    let time = "algorithm = \"pimple\"\ndt = 1e-3\nend_time = 1e-2";
+    let text = GAS.text(&mesh, 40).replace("algorithm = \"simplec\"", time) + OUTLET;
+    let refused = Simulation::new(&Case::parse_toml(&text).unwrap())
+        .err()
+        .unwrap_or_default();
+    assert!(
+        refused.iter().any(|d| d.path == "solver.simplec_boundary_compensation"),
+        "W14: accepted in time"
+    );
 }

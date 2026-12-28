@@ -165,3 +165,85 @@ That is 7 values in 3 tests. `baseline_hashes.rs` has no variable-density case. 
 **Tests with limits.** 14 test files are about this solver (`varden_*` without the hash above, `variable_density`, `transient_variable_density`, `real_gas`,
 the two `vd_*_f1504`), with 58 tests. All of them would run through other iterates. How many leave their limits cannot be read from the text. It needs one
 hosted run of these files with the default changed, which is open.
+
+## Addendum 2: results of the hosted run, and why W6 is missed (2026-12-28)
+
+Hosted Windows run 52195160951 on the code of this record and of ADR 1705. **W6 is missed.** The other rows hold.
+
+| Row | Result | Limit |
+|---|---|---|
+| W1, W2, W3 | largest speed 47.8, 49.6 and 40.5 m/s, no run diverges | 60 m/s |
+| W4, W9 | all 8 runs diverge after 7 to 17 iterations, and the message names the key | as stated |
+| W5 | 299.50 to 300.78 K | 297 to 303 K |
+| **W6** | **the extremes move by 9.57 percent of the range: missed** | 5 percent |
+| W7 | 40.1, 40.1 and 40.8 m/s at steps of 1e-2, 3e-2 and 1e-1 s | 60 m/s |
+| W8, `varden_ideal_hash.rs` | same bits | same bits |
+| M1 | 5.6e-14 (`compressible`), 3.3e-15 (`low_mach`) | 1e-12 |
+
+The limit of W6 stays. In that run `net` also ended at the limit of 600 iterations without meeting its targets, so the row did not have the converged pair it
+asks for.
+
+**Cause.** Measured with local runs of a scratch build with switches in the face fluxes. They were made to find the cause and **were not registered before**;
+none of them counts as a check. Residual targets 1e-11. Range of the pressure in Pa, 1 cm cells, viscosity 0.018, `compressible`:
+
+| | `net` | `kept` | moves by | `kept`, old diagonal in the face fluxes |
+|---|---|---|---|---|
+| SIMPLE | 205.98 | 202.94 | 1.0 percent | 205.98, both extremes equal to `net` in all printed digits |
+| SIMPLEC (the case of W6) | 143.68 | 119.10 | 9.6 percent | 119.10 |
+| SIMPLEC with the outlet term below | 185.13 | 182.87 | 0.9 percent | 185.13, equal to `net` with that term |
+
+"Moves by" is the largest move of one extreme over the range of `net`, as in W6. `low_mach` gives the same picture.
+
+* Not the convergence: 9.6 percent stays with tight targets.
+* About 1 percent is the pressure term of the face fluxes, `rAU = V / a_P`. `kept` changes `a_P` in the cells beside the outlet where gas comes in. With the
+  old `a_P` in this term alone, the result is that of `net`.
+* The rest is a fault that the solver had before: that of [ADR 0102](0102-wave41b-simplec-boundary-compensation-forward-vent.md). With SIMPLEC the flux
+  of a fixed-pressure face carries `rAtU = V / (a_P - sum|a_nb|)`, where the inner faces and the cell carry `rAU`. Nothing takes the difference out at the
+  boundary. So SIMPLEC converges to another flow than SIMPLE, and that flow depends strongly on `a_P`. The constant-density solver has the key
+  `solver.simplec_boundary_compensation` for it; the variable-density solver refuses that key.
+
+**Finer cells.** Mean pressure at the inlet in Pa, `low_mach`. The extremes are no measure here: the largest and smallest pressure do not settle with the
+cells (range 206, 452, 373 and 484 Pa for SIMPLE).
+
+| Cells | SIMPLE `net` / `kept` | SIMPLEC `net` / `kept` | SIMPLEC with the outlet term, `net` / `kept` |
+|---|---|---|---|
+| 1 cm | 45.25 / 43.38 | 13.65 / 7.72 | 35.13 / 33.77 |
+| 1/2 cm | not converged | 39.03 / 39.03 | 82.81 / 80.51 |
+| 1/3 cm | 71.93 / 71.96 | 60.15 / 60.20 | 61.55 / 61.58 |
+| 1/4 cm | 87.71 / 87.73 | 76.53 / 76.57 | 77.32 / 77.34 |
+
+At 1/3 and 1/4 cm `net` and `kept` differ by less than 0.1 percent. At 1/2 cm the state reached depends on the path, and other tolerances gave another one, so
+that row shows no order. The mean pressure itself has not settled at 1/4 cm. At 1 cm `net` is nearer to the finer cells than `kept`, but the outlet term
+brings SIMPLEC nearer by four times as much.
+
+**The old diagonal in the face fluxes, while the momentum equation takes the new one**, is not a repair by itself. In the runs of W1 to W3 it diverges, because at
+the viscosity of air the old diagonal goes to zero or below it. With a floor of 0.3 or 0.5 times the new diagonal all those runs stay below 60 m/s, with 0.1
+six of the 18 do not. In the case of W6 the smallest ratio is 0.308 (SIMPLE), just above such a floor, so a stronger backflow would move converged results all the same. The
+floor would be a tuned number without a reason behind it.
+
+## Amendment 2 (proposed 2026-12-28; accepted by the lead the same day as part of this item, before any code of it)
+
+**D4.** The variable-density solver takes the existing key `solver.simplec_boundary_compensation` with `simplec`, as the constant-density solver does. Default
+`false`, bit-identical. `kept` stays as it is.
+
+The estimates of W10 to W12 were measured before with the scratch build of addendum 2. **These three rows confirm measured numbers; they predict nothing.**
+
+| Id | Check | Limit | Estimate |
+|---|---|---|---|
+| W10 | W6 with SIMPLE, targets 1e-9, both runs converged | 5 percent | 1.0 percent, measured |
+| W11 | W6 with SIMPLEC and the key in both runs, both converged | 5 percent | 0.9 percent, measured |
+| W12 | the SIMPLEC runs of W1 to W3 with `kept` and the key | 60 m/s | 50 m/s, measured |
+| W13 | SIMPLE against SIMPLEC with the key, same `alpha_u`, both converged: pressure extremes | 1e-3 of the range | equal at the fixed point |
+| W14 | the key `false` against a case without it | same bits | equal |
+
+W6 stays on record as missed, for both reasons of addendum 2, and its test is ignored with its limit intact. The item is **partial**.
+
+Set-ups, fixed before the run: `compressible`, `upwind`, viscosity 0.018 and at most 4000 iterations in W10, W11 and W13. W13 runs both algorithms with
+`alpha_u = 0.7` and with `fluid.pressure_upwind = "flux"`, because the default takes the sign of a flux that is not the same in the two algorithms. "Converged"
+means that the program says so. Committed mutation: the outlet term left out; W13 must fail.
+
+**The words.** Where a steady `simplec` run with a face of fixed pressure diverges without the key, the message says in one sentence that `simplec`
+settles to another flow there without it. The documentation of `fluid.convective_diagonal` says the same. Neither promises a cure.
+
+None of the pressures in addendum 2 is accurate. The state at 1/2 cm depends on the path, and the mean pressure at the inlet still changes by a quarter between
+1/3 and 1/4 cm. The numbers compare the variants on one mesh and say nothing about the true pressure.

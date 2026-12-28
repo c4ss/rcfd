@@ -992,7 +992,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "simplec_boundary_compensation",
-            Schema::boolean(false).doc("Steady simplec: add the SIMPLEC flux compensation (rAtU - rAU) snGrad(p_old) |S| on the boundary faces whose flux the pressure sets (fixed-pressure and lagged-pressure conditions such as vent, and periodic seams) as internal faces get it (ADR 0102). Without it a converged boundary flux carries rAtU where internal faces carry rAU (default simplec differs from simple with the same alpha_u by about 5e-3 on a duct with a pressure outlet), and a change of a boundary pressure kicks the cell velocity next to the boundary by (rAtU - rAU) grad(p_old); with a velocity inlet and a vent outlet (K > 0) the vent law feeds that kick back and the run diverges unless 0.5 (rAtU - rAU) (A/V) K |u| < 1. With true the fixed point equals that of simple with the same alpha_u. Default false keeps every earlier result bit-identical; no effect with simple; any non-steady algorithm is an error"),
+            Schema::boolean(false).doc("Steady simplec, of constant density or with fluid.density = ideal_gas or real_gas: add the SIMPLEC flux compensation (rAtU - rAU) snGrad(p_old) |S| on the boundary faces whose flux the pressure sets (fixed-pressure and lagged-pressure conditions such as vent, and periodic seams) as internal faces get it (ADR 0102). Without it a converged boundary flux carries rAtU where internal faces carry rAU (default simplec differs from simple with the same alpha_u by about 5e-3 on a duct with a pressure outlet), and a change of a boundary pressure kicks the cell velocity next to the boundary by (rAtU - rAU) grad(p_old); with a velocity inlet and a vent outlet (K > 0) the vent law feeds that kick back and the run diverges unless 0.5 (rAtU - rAU) (A/V) K |u| < 1. With true the fixed point equals that of simple with the same alpha_u. Default false keeps every earlier result bit-identical; no effect with simple; any non-steady algorithm is an error"),
         )
         .field(
             "simplec_wall_compensation",
@@ -2259,7 +2259,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "convective_diagonal",
-            Schema::enumeration("net", &["net", "kept"]).doc("ideal_gas only: convective part of the diagonal of the momentum and energy equations. net: inflow through boundaries with zero-gradient velocity and the net outflow of a cell are taken off it, which at the viscosity of a gas can leave next to nothing. kept: both go to the right-hand side with the previous value. For runs that diverge where gas comes back in through the outlet, or in the first iterations with a second-order convection scheme"),
+            Schema::enumeration("net", &["net", "kept"]).doc("ideal_gas only: convective part of the diagonal of the momentum and energy equations. net: inflow through boundaries with zero-gradient velocity and the net outflow of a cell are taken off it, which at the viscosity of a gas can leave next to nothing. kept: both go to the right-hand side with the previous value. For runs that diverge where gas comes back in through the outlet, or in the first iterations with a second-order convection scheme. With simplec and a boundary of fixed pressure set solver.simplec_boundary_compensation too: without it the converged flow depends strongly on this diagonal"),
         )
         .field(
             "pressure_upwind",

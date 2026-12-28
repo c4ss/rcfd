@@ -1285,7 +1285,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   behind a sudden widening whose flow comes back in through the outlet, and with `linear_upwind` from a start that does not balance
   the mass. `kept` moves both terms to the right-hand side with the previous value. A steady result with gas coming back in can differ
   a little between the two, because it depends on the diagonal. In time both have the same equations. It does not help a start that is far from balance
-  otherwise, such as gas at rest with a pressure step at the outlet.
+  otherwise, such as gas at rest with a pressure step at the outlet. With `simplec` and a boundary of fixed pressure set
+  `solver.simplec_boundary_compensation = true` too: without it the converged flow depends strongly on this diagonal.
 * `fluid.pressure_upwind` (F-1624, ADR 1705; compressible mode, no effect in low_mach): `predicted` (default) or `flux`. With
   `predicted` the pressure equation can take the old pressure of a face from the other side than its matrix does. A run then
   converges with a small mass error between two neighbouring cells, below 1e-3 of the inlet speed in the cases measured; the
@@ -1638,7 +1639,7 @@ jumps.
 
 ### SIMPLEC boundary compensation (ADR 0102) and `solver.simplec_boundary_compensation`
 
-`solver.simplec_boundary_compensation` (bool, default `false`; steady incompressible solver only, a located error with any
+`solver.simplec_boundary_compensation` (bool, default `false`; steady solver of constant density and, since F-1623 (ADR 1704), the steady variable-density solver; a located error with any
 non-steady algorithm, no effect with `simple`): SIMPLEC adds the flux compensation `(rAtU - rAU)_f snGrad(p_old) |S|` on
 internal faces only. With the key it is also added on every boundary face whose flux the pressure sets (fixed-pressure faces,
 lagged-pressure catalogue conditions such as `vent`, and periodic seam faces), with the same boundary forms the corrected flux
