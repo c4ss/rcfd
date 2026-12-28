@@ -102,3 +102,13 @@ Reading the tests that go through the case schema showed that `feature_registry_
 ## Addendum 3 (2026-12-27): the case of V6, V7 and V9 is changed before its first known result
 
 A run of the case text of the test with `rcfd run` showed that it diverges: `simple` with the default relaxation factors and the default convection scheme on the cavity ends at iteration 14 by the divergence guard. The case now uses `simplec` and `convection = "upwind"`, as the cavity in the tests of `sim.rs` does. With them the residual of the velocity falls to 2.2e-4 of its start in the 40 iterations of the test, and with targets of 1e-6 the run converges in 92. V6 asserts first that the residual has fallen below 1e-2. The rows and limits stay.
+
+## Addendum 4 (2026-12-28): V6 and V9 missed in their first run, a fault of the code; row V10, registered before its code
+
+First known results: V6 and V9 missed, the other rows passed. In V6 the mean field did not exist after iteration 11 with `from` = 11; in V9 it did not exist at the end. The fault is in `Simulation::step`: an iteration before the window took the collector out of the simulation and did not put it back. So every table with `from` above 1 was dropped at the first iteration, without a word: no `iteration_means.json` and no mean field. Neither the tests nor the restart are at fault. The repair keeps the collector; the rows and limits stay. V7 passed with the fault, since it compares the last states only; it now also asserts that the run with the table has its mean field.
+
+The same silence would remain for a run that converges, or is ended, before iteration `from`. D4 is extended: such a run ends with one `warning` event of `kind = "iteration_means_empty"`, which gives `from`, the last iteration and what to do. `iteration_means.json` is written with an empty window, as before.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| V10 | the cavity with `from` = 30 and a stop condition that ends it before: one warning of that kind, an empty window in the file, no mean field in the .vtu; the same case with `from` = 5 has no such warning | exact | D4 | exact | none | code verification |
