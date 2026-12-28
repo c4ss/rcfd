@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1705",
+  "item": "F-1624",
+  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "status": "done",
+  "note": "ADR 1705, 2026-12-28, done on condition that the committed mutation fails as it must in the pull request: with fluid.pressure_upwind = \"flux\" the mass of every cell closes in a converged run of the variable-density solver, to 3e-11 m/s where it was 3e-3 m/s; off by default.",
+  "follow_ups": []
+}
