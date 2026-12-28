@@ -1536,6 +1536,8 @@ pub struct Simulation {
     t_init: f64,
     /// Run-time statistics of transient runs (F-116).
     stats: Option<Statistics>,
+    /// Means over the iterations of a steady run (F-1622, ADR 1703), `None` without `[iteration_means]`.
+    means: Option<crate::iteration_means::IterationMeans>,
     /// Compiled expression of each report (aligned with `reports`; `Some` for expression reports).
     report_exprs: Vec<Option<Compiled>>,
     /// Names of the non-expression reports, in expression-slot order.
@@ -2928,6 +2930,7 @@ impl Simulation {
             props,
             t_init: get_f(case, "initial.temperature"),
             stats,
+            means: None,
             report_exprs,
             report_syms,
             nu,
@@ -3029,6 +3032,7 @@ impl Simulation {
             }
             sim.mixing = Some(crate::mixing_run::MixingRun::new(case, &sim.geom)?);
         }
+        sim.means = sim.new_iteration_means(case)?;
         let mut post_diags = crate::postproc::check_sim(&sim);
         post_diags.extend(sim.level_refusals(case));
         post_diags.extend(crate::decomp::check_mesh(case, &sim.geom.mesh));
@@ -5547,10 +5551,19 @@ impl Simulation {
                 self.monitors.push(&format!("res_{n}"), "", x, v);
             }
         }
+        let in_window = self.means.as_mut().is_some_and(|m| m.begin(summary.index));
         for (r, v) in self.reports.clone().iter().zip(self.eval_all_reports()) {
             if let Ok(v) = v {
                 self.monitors.push(&r.name, &r.unit(), x, v);
+                if let (true, Some(m)) = (in_window, &mut self.means) {
+                    m.add_report(&r.name, v);
+                }
             }
+        }
+        if let (true, Some(mut m)) = (in_window, self.means.take()) {
+            let vals: Vec<Vec<f64>> = m.fields().iter().map(|n| self.field(n).unwrap_or_default()).collect();
+            m.add_fields(&vals);
+            self.means = Some(m);
         }
         if let Some(names) = self.stats.as_ref().map(|s| s.names().to_vec()) {
             if matches!(self.engine, Engine::Transient(_)) {
@@ -5875,6 +5888,9 @@ impl Simulation {
             });
         }
         if let Some(v) = self.stats.as_ref().and_then(|s| s.get(name)) {
+            return Ok(v);
+        }
+        if let Some(v) = self.means.as_ref().and_then(|m| m.get(name)) {
             return Ok(v);
         }
         if let Some(v) = self.scalars.as_ref().and_then(|s| s.field(name)) {
@@ -6609,6 +6625,7 @@ impl Simulation {
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
         restart::check_laminar(&meta)?;
+        self.check_means_window(&meta)?;
         let rounding = self.check_mesh_of_file(&c, &meta)?;
         if meta["energy"].as_bool().unwrap_or(false) != self.energy.is_some() {
             return Err(Error::Io(
@@ -6732,6 +6749,39 @@ impl Simulation {
         }))
     }
 
+    /// What `[iteration_means]` has collected (F-1622, ADR 1703); `None` without the table.
+    pub fn iteration_means(&self) -> Option<&crate::iteration_means::IterationMeans> {
+        self.means.as_ref()
+    }
+
+    /// The collector of `[iteration_means]`, with the refusals that need the simulation: a run in time, a field that it has not
+    /// or whose mean would take the name of another field.
+    fn new_iteration_means(
+        &self,
+        case: &Case,
+    ) -> std::result::Result<Option<crate::iteration_means::IterationMeans>, Vec<Diagnostic>> {
+        let all: Vec<(String, String)> = self.reports.iter().map(|r| (r.name.clone(), r.unit())).collect();
+        let Some(m) = crate::iteration_means::IterationMeans::from_case(case, &all) else {
+            return Ok(None);
+        };
+        if !self.is_steady() {
+            return Err(crate::iteration_means::not_steady());
+        }
+        for f in m.fields() {
+            let mean = format!("{f}{}", crate::iteration_means::SUFFIX);
+            if let Err(e) = self.field(f) {
+                return Err(diag("iteration_means.fields", format!("no mean of '{f}': {e}")));
+            }
+            if self.field(&mean).is_ok() {
+                return Err(diag(
+                    "iteration_means.fields",
+                    format!("the case has a field '{mean}' already"),
+                ));
+            }
+        }
+        Ok(Some(m))
+    }
+
     /// Averaging time accumulated by the run-time statistics (0 when they are off).
     pub fn statistics_time(&self) -> f64 {
         self.stats.as_ref().map_or(0.0, Statistics::time)
@@ -6831,6 +6881,13 @@ impl Simulation {
                     values: VtkValues::Scalar(v),
                 });
             }
+        }
+        let mean_fields = self.means.as_ref().map(|m| m.mean_fields()).unwrap_or_default();
+        for (n, v) in &mean_fields {
+            fields.push(VtkField {
+                name: n,
+                values: VtkValues::Scalar(v),
+            });
         }
         let derived = crate::postproc::derived_cells(self).map_err(Error::Other)?;
         for (n, v) in &derived.vectors {

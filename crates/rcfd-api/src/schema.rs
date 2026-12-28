@@ -2673,6 +2673,8 @@ pub fn case_schema() -> Schema {
             Schema::named(convergence).doc("Convergence and interrupt conditions that stop the run automatically"),
         )
         .field("statistics", statistics)
+        // F-1622, ADR 1703: an optional table
+        .field("iteration_means", crate::iteration_means::schema())
         .field("output", output)
         .field("decomposition", crate::decomp::schema())
         .field("linear_solver", crate::linsolver::schema())
