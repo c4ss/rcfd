@@ -151,3 +151,15 @@ Addendum 1 names a mass flow inlet on a moving mesh as tested by no row. A check
 **Planted fault M4**, committed as `mass_flow_inlet_moving_mesh_f1588.mutation.patch`: such a face is taken for a wall again. F12 must fail in the first step.
 
 The rows join those of the decision rule. Still tested by no row: other values over time on a moving mesh, and a mass flow inlet in the low-Mach mode, with a real gas and in a steady run.
+
+## Addendum 4, 2026-12-28: results of amendment 1
+
+Hosted runs 52261192922 (Linux) and 52262718830 (Windows), at 560d9aacf.
+
+| Row | Limit | Linux | Windows |
+|---|---|---|---|
+| F12, both inlets, both steps | 1e-9 | met, 2.2e-16; no face shut | met, 2.2e-16; no face shut |
+| F12m | 1e-9 | met, 8.0e-14 | met, 8.0e-14 |
+| M4, planted fault | F12 must fail | fails in the first step: 5 of 9 faces shut, 0.556 of the mass missing | not run |
+
+The other rows of `boundary_values_over_time_f1588.rs` were run on Linux with it, all ten tests pass. The first run is red for another reason: two cases of F-1504 without any inlet, which fail in the same way without the repair (ADR 1663, addendum 1).
