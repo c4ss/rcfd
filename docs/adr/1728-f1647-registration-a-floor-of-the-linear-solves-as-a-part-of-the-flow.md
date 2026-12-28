@@ -94,6 +94,10 @@ D4 is replaced by amendment 1 of ADR 1727: the notice of a run in time names `so
 is not small. That settles the last paragraph of the results above. Q3 also asks that `solver.pressure_abs_tol` is not named as the way out; its limit is unchanged. F-1646 and F-1647 go to main together, so the slip of
 D7 is never there alone.
 
+## Results of amendment 1, hosted run 52256851719 (2026-12-28), Windows: every check holds
+
+Q3: `solver.flow_abs_tol = 1e-10` is the one way out named. Q1, Q2 and Q4 to Q8 as before. The run was on the whole stack from F-1623 to F-1647, merged with batch 41.
+
 ## For the lead: roadmap entries
 
 Proposed status: partial.

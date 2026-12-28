@@ -116,6 +116,17 @@ Checks, limits unchanged:
 | P6 | the reference is the box of 1 m, scaled; the quantity is the speed at the point, as in P1, since the mean speed hides the error; the key named is `solver.flow_abs_tol` | 1.3 percent, then 1e-10 |
 | P11, new | P6 with `pressure_abs_tol = 1e-13` set by the user: `solver.flow_abs_tol` is named, and `pressure_abs_tol` is not | over 1 percent, then 1e-10 |
 
+## Results of amendment 1, hosted run 52256851719 (2026-12-28), Windows: every check holds
+
+On the whole stack from F-1623 to F-1647, merged with batch 41; 65 tests green.
+
+| Id | Result |
+|---|---|
+| P1, P2 | 1.46, 3.79 and 3.69 percent off; `solver.pressure_abs_tol = 1e-7` named; with it 1.3e-5, 3.3e-5 and 5.9e-6 off, quiet |
+| P6 | 1.52 percent off at the point against the box of 1 m; `solver.flow_abs_tol = 1e-10` named; with it 3.1e-11 off, quiet |
+| P11 | 116 percent off; the same key named, 3.1e-11 off with it |
+| P3 to P5, P7 to P10 | as before |
+
 ## For the lead: roadmap entries
 
 Proposed status: partial.
