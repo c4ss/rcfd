@@ -28,10 +28,10 @@ Base: the branches of F-1628, F-1633 and F-1632 merged with that of F-1575 (4925
 
 ## Reading list
 
-- docs/process/agent-rules.md
-- docs/adr/1709-f1628-registration-fatigue-of-a-solid-from-named-load-states.md
-- docs/adr/1669-f1575-registration-temperature-and-steady-conduction-in-the-solid-case-file.md
-- crates/rcfd-fem/src/fatigue.rs
-- crates/rcfd-fem/src/mat_table.rs
-- crates/rcfd-api/src/solid_case/fatigue_states.rs
-- crates/rcfd-api/src/solid_case/temperature.rs
+- docs/process/agent-rules.md 16513
+- docs/adr/1709-f1628-registration-fatigue-of-a-solid-from-named-load-states.md 14659
+- docs/adr/1669-f1575-registration-temperature-and-steady-conduction-in-the-solid-case-file.md 14440
+- crates/rcfd-fem/src/fatigue.rs 46908
+- crates/rcfd-fem/src/mat_table.rs 10469
+- crates/rcfd-api/src/solid_case/fatigue_states.rs 12622
+- crates/rcfd-api/src/solid_case/temperature.rs 23159

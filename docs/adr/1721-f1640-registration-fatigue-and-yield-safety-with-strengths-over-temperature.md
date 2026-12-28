@@ -65,12 +65,12 @@ Mutation: every strength is taken at `reference`. A must fail. Committed as a pa
 - Thermo-mechanical fatigue: the phase between temperature and stress, creep, relaxation and the time at temperature. The strengths have to be those after the time at temperature that the part sees.
 - An exponent of the curve that depends on temperature, and curves other than Basquin's.
 - More than one temperature field per case: two states have the same field, or one of them lies at `reference`.
-- The estimate of memory and time (ADR 1713) does not count the heat solution of the case.
+- The estimate of memory and time of F-1632 does not count the heat solution of the case.
 
 For the lead: roadmap entries
 
 - F-1640: the proposal is `docs/roadmap/proposals/1721-F-1640.json`; its status holds only after A to J and the mutation have run.
-- Proposed follow-up, no number taken: the estimate of ADR 1713 counts the heat solution.
+- Proposed follow-up, no number taken: the estimate of F-1632 counts the heat solution.
 
 ## Amendment 1 (2026-12-28, before any run of a check)
 
