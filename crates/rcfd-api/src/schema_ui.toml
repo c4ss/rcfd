@@ -1000,6 +1000,10 @@ advanced = "Fine control of adaptive time stepping; the Courant target alone is 
 [keys."solver.extrapolate_initial"]
 advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits most runs."
 
+[keys."solver.flow_abs_tol"]
+see = "case-schema.md#the-floor-of-the-linear-solves-as-a-part-of-the-flow-solverflow_abs_tol-f-1647-adr-1728"
+advanced = "Inner linear-solver limits; needed for small or slow flows, such as channels below 1 mm."
+
 [keys."solver.fractional_boundary"]
 advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits most runs."
 

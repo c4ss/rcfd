@@ -293,6 +293,7 @@ impl Workspace {
             ("held_back", "held_back"),
             ("loose_tolerance", "loose_tolerance"),
             ("pressure_floor", "pressure_floor"),
+            ("steady_floor", "steady_floor"),
         ] {
             if let Some(m) = finish[of]["message"].as_str() {
                 add(kind, m);
@@ -307,6 +308,7 @@ impl Workspace {
                 "held_back",
                 "loose_tolerance",
                 "pressure_floor",
+                "steady_floor",
             ],
         ) {
             add(&kind, &m);

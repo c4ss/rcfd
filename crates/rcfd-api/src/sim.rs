@@ -1578,6 +1578,9 @@ pub struct Simulation {
     loose: crate::loose_tolerance::LooseTolerance,
     /// How the pressure solves of a run in time ended (F-1646, ADR 1727 D2).
     pressure_floor: crate::pressure_floor::PressureFloor,
+    /// The same of a steady run, and `solver.flow_abs_tol` (F-1647, ADR 1728).
+    steady_floor: crate::pressure_floor::SteadyFloor,
+    flow_tol: Option<(f64, f64)>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
@@ -2987,6 +2990,8 @@ impl Simulation {
             lagging: None,
             loose: Default::default(),
             pressure_floor: Default::default(),
+            steady_floor: Default::default(),
+            flow_tol: crate::flow_tol_opt::settings(case),
             mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
@@ -4557,6 +4562,7 @@ impl Simulation {
             return self.step_adaptive();
         }
         self.time_snap = None;
+        self.scale_floors();
         if let Some(t) = &self.turb {
             self.range.start(&self.geom, &t.wall_faces, &t.model.scalars());
         }
@@ -5789,15 +5795,60 @@ impl Simulation {
 
     /// What makes the values of this run in time not right in time: steps that `fluid.convective_diagonal = "kept"` held back
     /// (F-1623, ADR 1704 D7) or that `fluid.inner_tolerance` ended too early (F-1644, ADR 1725 D4), or pressure solves that
-    /// `solver.pressure_abs_tol` did (F-1646, ADR 1727 D4).
+    /// `solver.pressure_abs_tol` did (F-1646, ADR 1727 D4). And that this floor kept a steady run from converging, once it has
+    /// ended (F-1647, ADR 1728 D5).
     pub fn time_notices(&self) -> Vec<crate::held_back::TimeNotice> {
         let held = self.lagging.as_ref().map(|l| l.notice());
-        let others = [held, self.loose.notice(), self.pressure_floor.notice()];
+        let unsolved = self.is_steady() && self.is_done() && !self.is_converged();
+        let steady = unsolved.then(|| self.steady_floor.notice(self.iteration())).flatten();
+        let others = [held, self.loose.notice(), self.pressure_floor.notice(), steady];
         others.into_iter().flatten().collect()
     }
 
-    /// ADR 1727 D2: judge how the pressure solves of time step `step` ended.
+    /// ADR 1728 D1: `solver.flow_abs_tol` of the flow before this step or iteration as the floors of its linear solves.
+    fn scale_floors(&mut self) {
+        let Some((part, own)) = self.flow_tol else {
+            return;
+        };
+        let (geom, phi, u, pressure, momentum) = match &mut self.engine {
+            Engine::Steady(s) => {
+                let c = &mut s.settings;
+                (&s.geom, &s.phi, &s.u, &mut c.pressure_solver, &mut c.momentum_solver)
+            }
+            Engine::Transient(s) => {
+                let c = &mut s.settings;
+                (&s.geom, &s.phi, &s.u, &mut c.pressure_solver, &mut c.momentum_solver)
+            }
+            Engine::VarDensity(v) => {
+                let s = &mut v.solver;
+                let c = &mut s.settings;
+                (&s.geom, &s.phi, &s.u, &mut c.pressure_solver, &mut c.momentum_solver)
+            }
+            Engine::Vof(v) => {
+                let s = &mut v.solver;
+                let c = &mut s.settings;
+                (&s.geom, &s.phi, &s.u, &mut c.pressure_solver, &mut c.momentum_solver)
+            }
+            Engine::Coupled(_) | Engine::Compressible(_) => return,
+        };
+        let floors = crate::flow_tol_opt::floors(geom, phi, &u.values, part);
+        (pressure.tol_abs, momentum.tol_abs) = (floors.0.min(own), floors.1);
+    }
+
+    /// ADR 1727 D2 and ADR 1728 D5: judge how the pressure solves of time step or iteration `step` ended.
     fn note_pressure_ends(&mut self, step: usize) {
+        let steady = match &self.engine {
+            Engine::Steady(s) => s.pressure_end.map(|e| (s.settings.pressure_solver.tol_abs, e)),
+            Engine::VarDensity(v) if v.solver.settings.transient.is_none() => {
+                let s = &v.solver;
+                s.pressure_ends.last().map(|e| (s.settings.pressure_solver.tol_abs, *e))
+            }
+            _ => None,
+        };
+        if let Some((tolerance, end)) = steady {
+            self.steady_floor.add(tolerance, &end);
+            return;
+        }
         let (ends, solver, geom, phi) = match &self.engine {
             Engine::Transient(s) => (&s.pressure_ends, &s.settings.pressure_solver, &s.geom, &s.phi),
             Engine::VarDensity(v) => {
@@ -6623,7 +6674,12 @@ impl Simulation {
             summary.push(("Turbulence ran away".to_string(), r.message()));
         }
         for l in self.time_notices() {
-            summary.push(("Wrong in time".to_string(), l.message));
+            let what = if l.key == "steady_floor" {
+                "Not converged"
+            } else {
+                "Wrong in time"
+            };
+            summary.push((what.to_string(), l.message));
         }
         if let Some(f) = self.rotor_outlet() {
             summary.push(("Not settled".to_string(), f.message()));

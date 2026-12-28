@@ -708,7 +708,8 @@ pub fn drive(
     if let Some(f) = &outlet {
         outcome.reason = format!("{}; {}", outcome.reason, f.message());
     }
-    // F-1623, ADR 1704 D7 and F-1644, ADR 1725 D4, and F-1646, ADR 1727 D4: a run that is not right in time says so
+    // F-1623, ADR 1704 D7 and F-1644, ADR 1725 D4, and F-1646, ADR 1727 D4: a run that is not right in time says so;
+    // F-1647, ADR 1728 D5: and a steady run that the floor of its pressure solves kept from converging
     let lagging = lock_sim(sim).time_notices();
     let bad = matches!(outcome.state, "diverged" | "failed");
     let lagging = if bad { Vec::new() } else { lagging };

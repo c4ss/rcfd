@@ -1,10 +1,12 @@
 //! A run in time whose pressure solves end at the absolute tolerance `solver.pressure_abs_tol` with too much of the step's mass
-//! imbalance left says so (F-1646, ADR 1727). [`rcfd_fv::pressure::PressureEnd`] is the end of one solve.
+//! imbalance left says so (F-1646, ADR 1727), and so does a steady run that it keeps from converging (F-1647, ADR 1728). [`rcfd_fv::pressure::PressureEnd`] is the end of one solve.
 
+use crate::flow_tol_opt::ENOUGH;
 use crate::held_back::TimeNotice;
 use rcfd_fv::pressure::PressureEnd;
 use rcfd_fv::FvGeometry;
 use serde_json::{json, Value};
+use std::collections::VecDeque;
 
 /// The run is reported when its steps left more than this share of the imbalance they had to remove (D2).
 const SHARE: f64 = 0.02;
@@ -13,7 +15,57 @@ const SHARE: f64 = 0.02;
 const SHORT: f64 = 1e-2;
 
 /// Slower than this, m/s, nothing moves: only round-off and what the solver leaves (D2).
-const REST: f64 = 1e-9;
+pub(crate) const REST: f64 = 1e-9;
+
+/// A steady run is said to be held up when the floor ended the pressure solves of its last [`WINDOW`] iterations with more than
+/// [`HELD`] of their first residual left on average (F-1647, ADR 1728 D5).
+const WINDOW: usize = 20;
+const HELD: f64 = 0.1;
+
+/// How the pressure solves of the last iterations of a steady run ended (F-1647, ADR 1728 D5).
+#[derive(Debug, Clone, Default)]
+pub struct SteadyFloor {
+    /// Per iteration the part of the first residual that was left, 0 if the floor did not end the solve.
+    parts: VecDeque<f64>,
+    tolerance: f64,
+}
+
+impl SteadyFloor {
+    /// Add the pressure solve of an iteration with the absolute tolerance `tolerance`.
+    pub fn add(&mut self, tolerance: f64, end: &PressureEnd) {
+        self.parts
+            .push_back(if end.at_floor { end.left / end.initial } else { 0.0 });
+        if self.parts.len() > WINDOW {
+            self.parts.pop_front();
+        }
+        self.tolerance = tolerance;
+    }
+
+    /// The notice of a run that ended at iteration `last` without converging, if the floor held it up.
+    pub fn notice(&self, last: usize) -> Option<TimeNotice> {
+        let left = self.parts.iter().sum::<f64>() / WINDOW as f64;
+        if self.parts.len() < WINDOW || left <= HELD {
+            return None;
+        }
+        let at_floor = self.parts.iter().filter(|p| **p > 0.0).count();
+        let message = format!(
+            "The floor of the pressure solves keeps this run from converging: solver.pressure_abs_tol = {:e} ended {at_floor} of the last \
+             {WINDOW} with {:.2} % of their first residual left on average; set {} = {ENOUGH:e} (ADR 1728)",
+            self.tolerance,
+            100.0 * left,
+            crate::flow_tol_opt::KEY,
+        );
+        Some(TimeNotice {
+            key: "steady_floor",
+            first_step: last,
+            fields: json!({
+                "at_floor": at_floor, "window": WINDOW, "residual_left": left, "tolerance": self.tolerance, "flow_abs_tol": ENOUGH,
+                "message": message,
+            }),
+            message,
+        })
+    }
+}
 
 /// How the pressure solves of a run in time ended.
 #[derive(Debug, Clone, Default)]
@@ -69,13 +121,14 @@ impl PressureFloor {
     pub fn message(&self) -> String {
         format!(
             "The values in time can be off by percents: {} of {} pressure solves ended at solver.pressure_abs_tol = {:e} with {:.2} % of their first \
-             residual left on average (found at step {}); set solver.pressure_abs_tol = {:e} (ADR 1727)",
+             residual left on average (found at step {}); set solver.pressure_abs_tol = {:e}, or {} = {ENOUGH:e} for any size of flow (ADR 1727, 1728)",
             self.at_floor,
             self.solves,
             self.tolerance,
             100.0 * self.parts / self.at_floor.max(1) as f64,
             self.first_step.unwrap_or(0),
-            self.enough()
+            self.enough(),
+            crate::flow_tol_opt::KEY
         )
     }
 
@@ -94,6 +147,7 @@ impl PressureFloor {
         json!({
             "solves": self.solves, "at_floor": self.at_floor, "residual_left": self.parts / self.at_floor.max(1) as f64,
             "share": self.left / self.had, "first_step": self.first_step, "tolerance": self.tolerance, "enough": self.enough(),
+            "flow_abs_tol": ENOUGH,
             "message": self.message(),
         })
     }
@@ -107,12 +161,18 @@ pub fn flow_norm(geom: &FvGeometry, phi: &[f64]) -> Option<f64> {
     if !(0..phi.len()).any(|f| !geom.empty[f] && moves(f)) {
         return None;
     }
+    let through = through_cells(geom, |f| phi[f].abs());
+    Some(through.iter().map(|t| t * t).sum::<f64>().sqrt())
+}
+
+/// Half the sum of `flux` over the faces of each cell.
+pub(crate) fn through_cells(geom: &FvGeometry, flux: impl Fn(usize) -> f64) -> Vec<f64> {
     let mut through = vec![0.0; geom.n_cells()];
-    for (f, v) in phi.iter().enumerate().filter(|(f, _)| !geom.empty[*f]) {
-        through[geom.mesh.owner()[f]] += 0.5 * v.abs();
+    for f in (0..geom.mesh.n_faces()).filter(|&f| !geom.empty[f]) {
+        through[geom.mesh.owner()[f]] += 0.5 * flux(f);
         if f < geom.n_internal {
-            through[geom.mesh.neighbour()[f]] += 0.5 * v.abs();
+            through[geom.mesh.neighbour()[f]] += 0.5 * flux(f);
         }
     }
-    Some(through.iter().map(|t| t * t).sum::<f64>().sqrt())
+    through
 }

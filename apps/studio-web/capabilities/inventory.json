@@ -1428,6 +1428,7 @@
     {"id":"case:solver.end_time","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.error_tolerance","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.extrapolate_initial","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.flow_abs_tol","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.fractional_boundary","kind":"case_key","source":"settings.schema","type":"string","enum":["kim_moin","plain"]},
     {"id":"case:solver.fractional_form","kind":"case_key","source":"settings.schema","type":"string","enum":["incremental","chorin"]},
     {"id":"case:solver.frozen_flow","kind":"case_key","source":"settings.schema","type":"boolean"},

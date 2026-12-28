@@ -1485,6 +1485,14 @@ pub fn case_schema() -> Schema {
                 .doc("Absolute residual floor of the linear pressure solves (SIMPLE family, coupled); 0 = algorithm default. Lower it to drive the mass imbalance of the flux field to round-off"),
         )
         .field(
+            "flow_abs_tol",
+            Schema::float(0.0)
+                .range(0.0, 1e-4)
+                .doc("Absolute floor of the linear pressure and momentum solves as a part of the flow through the cells, set anew for every time step or iteration (F-1647, ADR 1728); 1e-10 is a good value. Use it for small or slow flows, such as channels below 1 mm: the built-in floors are absolute numbers, so there they end the solves too early (values in time off by percents, steady runs that do not converge). pressure_abs_tol, if it is set and smaller, holds. Not with solver.algorithm = coupled, the compressible solver or mesh.overset (located errors). 0 (default) = the built-in floors")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "pressure_rel_tol",
             Schema::float(0.0)
                 .at_least(0.0)

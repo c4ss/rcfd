@@ -4209,6 +4209,23 @@ porous_pressure_gradient = true
 * Not available (located errors): `coupled`, `compressible`, `fractional_step`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, `[dynamic_mesh]`, `[cosim]`, `[components]`, `[mixing_plane]`, sources other
   than `porous` and `mrf`, `pressure_interpolation = "body_force_weighted"`, `consistent_correctors` and `rhie_chow.step_consistent`.
 
+## The floor of the linear solves as a part of the flow (`solver.flow_abs_tol`, F-1647, ADR 1728)
+
+A linear solve ends when its residual has fallen by its relative tolerance, or is below an absolute floor. The built-in floors (1e-14 for the pressure, 1e-12 to 1e-14 for the momentum)
+do not know the size of the flow: in a box of 0.1 mm at 1 mm/s they end the solves almost at once. With
+
+```toml
+[solver]
+flow_abs_tol = 1e-10
+```
+
+the floors are this part of the flow through the cells (pressure), and of the momentum that it carries, computed anew before every time step or iteration. A small flow is then
+solved as its large likeness is. Use it below about 1 mm or 1 mm/s, or when a run names it.
+
+* Range 0 to 1e-4; 0 (default) leaves the built-in floors. If `solver.pressure_abs_tol` is set too, the smaller of the two holds for the pressure.
+* `simple`, `simplec`, `piso`, `pimple` and the fractional step, also with variable density and VOF. Not with `coupled`, the compressible solver or `mesh.overset` (located errors).
+* The floors of the energy, scalar and turbulence solves stay as they are.
+
 ## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
 
 A `pimple` time step runs `solver.n_outer` outer iterations. With `outer_tolerance` above 0 (default `0` = off) that number is

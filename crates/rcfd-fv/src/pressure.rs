@@ -51,9 +51,10 @@ impl PressureEnd {
     }
 }
 
-/// The end of this thread's last solve by a function of this module.
+/// The end of this thread's last solve by a function of this module, once; `None` for a solve that keeps none (the implicit
+/// non-orthogonal part).
 pub(crate) fn last_end() -> Option<PressureEnd> {
-    LAST_END.get()
+    LAST_END.take()
 }
 
 thread_local! {
