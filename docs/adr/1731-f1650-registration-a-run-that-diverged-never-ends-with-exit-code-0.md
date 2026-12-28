@@ -63,3 +63,7 @@ Mutations: `diverged_end_f1650.mutation.patch`, the breakdown is not marked, as 
 ## Not covered
 
 A run that blows up and stays finite. The guards of the constant-density solvers find that (ADR 0067 and ADR 0077); the variable-density, free-surface and compressible solvers have no such guard. A steady low-Mach drum with a continuity error of 1e17 ends as `not_converged`, 5, and one in time would end as `finished`, 0. That needs a limit of its own and is a proposal for a follow-up. `turbulence.stop_on_runaway = false` keeps a run going by the user's own choice.
+
+## Amendment 1 (2026-12-28, before any run of the checks)
+
+D2 leaves the turbulence quantities out. `turbulence.stop_on_runaway`, on by default, already ends a run in which one of them is not finite, with state `diverged` and code 6. A user who switches it off is promised that the run goes on (`docs/run-control.md`), and D2 as registered would have broken that. No check named these quantities, and no limit changes.

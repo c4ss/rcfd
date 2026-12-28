@@ -53,6 +53,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod adapt;
+mod breakdown;
 mod dynmesh_turb;
 mod overset;
 mod restart;
@@ -1572,6 +1573,8 @@ pub struct Simulation {
     range: crate::turbulence_range::RangeWatch,
     /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425).
     range_stop: bool,
+    /// The last step broke down (F-1650, ADR 1731).
+    broken: Option<breakdown::Breakdown>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
@@ -2963,6 +2966,7 @@ impl Simulation {
             standing: Default::default(),
             range: Default::default(),
             range_stop: false,
+            broken: None,
             mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
@@ -3741,9 +3745,10 @@ impl Simulation {
     }
 
     /// Whether the PIMPLE/PISO divergence guard (ADR 0067), the steady divergence guard (ADR 0077) or
-    /// `turbulence.stop_on_runaway` (ADR 1425) stopped the run.
+    /// `turbulence.stop_on_runaway` (ADR 1425) stopped the run, or its last step broke down (ADR 1731).
     pub fn diverged(&self) -> bool {
         self.range_stop
+            || self.broken.is_some()
             || self.steady_diverged.is_some()
             || matches!(&self.engine, Engine::Transient(s) if s.diverged.is_some())
     }
@@ -3824,6 +3829,9 @@ impl Simulation {
                 "position": r.position.map(num), "value": num(r.value), "limit": num(r.limit),
                 "last_good": r.step.saturating_sub(1),
             }));
+        }
+        if self.broken.is_some() {
+            return self.breakdown_json();
         }
         let cc = self.geom.mesh.cell_centres();
         let pos = |c: Option<usize>| c.filter(|&c| c < cc.len()).map(|c| cc[c].map(num));
@@ -4528,6 +4536,10 @@ impl Simulation {
             return self.step_adaptive();
         }
         self.time_snap = None;
+        if self.broken.take().is_some() {
+            // ADR 1731 D5: the caller goes on, for example with a new state
+            self.failure = None;
+        }
         if let Some(t) = &self.turb {
             self.range.start(&self.geom, &t.wall_faces, &t.model.scalars());
         }
@@ -5575,7 +5587,12 @@ impl Simulation {
             self.stop_reason = Some(e.clone());
             self.failure = Some(e);
         } else if let Some(r) = reason_override {
-            self.stop_reason = Some(r);
+            if summary.converged {
+                self.stop_reason = Some(r);
+            } else {
+                // F-1650, ADR 1731 D1: a solver's own reason that is no steady state is a step that failed
+                self.break_down(&mut summary, r, None, None);
+            }
         } else if summary.converged {
             self.stop_reason = Some(format!(
                 "residual targets met: res_u {:.3e} < {:.3e}, res_p {:.3e} < {:.3e}",
@@ -5612,6 +5629,7 @@ impl Simulation {
                 self.failure = Some(e);
             }
         }
+        self.watch_finite(&mut summary);
         // ADR 0160 D1, D2: a fixed-step run that the end test stopped within its tolerance of solver.end_time reports
         // solver.end_time: the step's summary, `time()` and the step's monitor abscissae. Applied after every reader above;
         // the solver's own time, and everything computed from it, is unchanged.

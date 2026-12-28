@@ -31,7 +31,7 @@ pub mod exit {
     pub const BAD_MESH: u8 = 4;
     /// Steady run stopped without meeting its convergence targets.
     pub const NOT_CONVERGED: u8 = 5;
-    /// Residuals became non-finite.
+    /// The run diverged: a divergence guard ended it, or a residual or field is no longer finite.
     pub const DIVERGED: u8 = 6;
     /// Interrupted through the stop file (or the service); a checkpoint is written when supported.
     pub const INTERRUPTED: u8 = 7;
@@ -670,6 +670,19 @@ pub fn drive(
                     .unwrap_or_else(|| "residuals are not finite".into())
             };
             break finish("diverged", exit::DIVERGED, why);
+        }
+        let failed = {
+            let g = lock_sim(sim);
+            let why = g.failure().filter(|_| step.done).map(String::from);
+            why.map(|why| (why, g.diverged()))
+        };
+        if let Some((why, diverged)) = failed {
+            // F-1650, ADR 1731 D3: before a limit of this launch is looked at
+            break if diverged {
+                finish("diverged", exit::DIVERGED, why)
+            } else {
+                finish("failed", exit::FAIL, why)
+            };
         }
         if opts.checkpoint_every > 0 && steps % opts.checkpoint_every == 0 {
             save(&mut seq, sink, "periodic");

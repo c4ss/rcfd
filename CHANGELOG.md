@@ -39,6 +39,14 @@ rcfd is early-stage software. It has not been validated for engineering decision
 comes with no warranty. Of the 1287 roadmap items, 850 are done, 314 partly done and 123 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
+### Fixed
+
+* A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
+  temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
+  `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,
+  the MCP tools, studies and chains. A step limit or a stop at the very step that failed no longer hides it. Runs whose numbers
+  are all finite are the same as before (F-1650).
+
 ### Added
 
 * A finite-volume solver for incompressible and compressible flow on unstructured meshes, with a range of turbulence models, heat
