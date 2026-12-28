@@ -91,3 +91,13 @@ A data sheet gives the strength at a number of cycles. Written as `sigma_f` it w
 | M the refusals of D13 | an error at the key with its line | D13 | met | exact | input refusal |
 
 They join the decision rule. Follow-up: F-1641, by ADR 1722, the estimate of memory and time counts the heat solution.
+
+## Results 1 (2026-12-28, Windows, hosted run 52225773937, only the two new test files)
+
+I holds. H and the nine tests of the case file failed, for three causes. No limit was changed.
+
+- **H, a fault of the code.** `smallest_between` took the smaller and the larger of the two temperatures first. Of a NaN and a number both are the number, so a NaN temperature was passed over and the strength at the other one returned, where the check wants a refusal. Both ends are now looked up as given. In a case file no NaN could reach it: a field file with one is refused, and D5 refuses one at a node of a table.
+- **A to E, G, K, L, a fault of the tests.** The harness gave a folder for the results that it had not made. The library writes into a folder that exists; `rcfd solid --out` makes it.
+- **F and M, a wrong expectation of the test.** `fatigue_strength_cycles = inf` is refused at its key and line, but by the schema, as "expected number". The test now expects that text.
+
+The case texts were then run once on the maintainer's machine with `rcfd solid` built from the corrected branch, to see that the next hosted run shows results. Largest relative errors there: A and A2 1.1e-14, B 2.9e-15, C 1.2e-14, K 0, L 1.1e-14; D and E equal; every refusal of F and M at its key and line; G as registered. This is no substitute for the hosted run, which decides.

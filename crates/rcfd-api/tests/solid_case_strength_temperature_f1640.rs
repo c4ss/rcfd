@@ -46,16 +46,17 @@ fn scratch(tag: &str) -> PathBuf {
 
 /// The report without the names of the files and the point arrays of the `.vtu`.
 fn run_in(dir: &Path, text: &str) -> Result<(Value, Arrays), String> {
-    let case = dir.join("case.toml");
+    let (case, out) = (dir.join("case.toml"), dir.join("out"));
+    std::fs::create_dir_all(&out).unwrap();
     std::fs::write(&case, text).unwrap();
-    let r = match run_solid_case_any(&case, Some(&dir.join("out"))) {
+    let r = match run_solid_case_any(&case, Some(&out)) {
         Ok(CaseRun::Part2(r)) => r,
         Ok(_) => panic!("not a run of [fatigue]"),
         Err(d) => return Err(format!("{d:?}")),
     };
     let mut report = r.report.clone();
     report.as_object_mut().unwrap().remove("outputs");
-    let vtu = std::fs::read_to_string(dir.join("out").join("result.vtu")).unwrap();
+    let vtu = std::fs::read_to_string(out.join("result.vtu")).unwrap();
     let block = &vtu[vtu.find("<PointData>").unwrap()..vtu.find("</PointData>").unwrap()];
     let array = |e: &str| {
         let (head, rest) = e.split_once('>').unwrap();
@@ -370,9 +371,9 @@ fn f_the_refusals() {
         refused(&hot(NUMBERS, STATES, &wrong), &table("fatigue_strength"), word);
     }
     // M: the cycles of the column
-    for n in ["0.0", "-1.0e7", "inf"] {
+    for (n, word) in [("0.0", "above 0"), ("-1.0e7", "above 0"), ("inf", "expected number")] {
         let text = hot(ultimate, STATES, &format!("{strength}fatigue_strength_cycles = {n}\n"));
-        refused(&text, &table("fatigue_strength_cycles"), "above 0");
+        refused(&text, &table("fatigue_strength_cycles"), word);
     }
     refused(
         &hot(
