@@ -70,7 +70,7 @@ Mutation: every strength is taken at `reference`. A must fail. Committed as a pa
 For the lead: roadmap entries
 
 - F-1640: the proposal is `docs/roadmap/proposals/1721-F-1640.json`; its status holds only after A to J and the mutation have run.
-- Follow-up F-1641 (ADR 1722): the estimate of F-1632 counts the heat solution.
+- Follow-up F-1641, by ADR 1722: the estimate of F-1632 counts the heat solution.
 
 ## Amendment 1 (2026-12-28, before any run of a check)
 
@@ -90,4 +90,4 @@ A data sheet gives the strength at a number of cycles. Written as `sigma_f` it w
 | L the design life equal to `N`, a bar pulled and pushed by the same stress: the safety factor is the entry of the table at the temperature of the node over the stress amplitude; `strength_at_design_life` is that entry | 1e-9 relative | closed form | 1e-12 | 1000 | closed form |
 | M the refusals of D13 | an error at the key with its line | D13 | met | exact | input refusal |
 
-They join the decision rule. Follow-up: F-1641 (ADR 1722), the estimate of memory and time counts the heat solution.
+They join the decision rule. Follow-up: F-1641, by ADR 1722, the estimate of memory and time counts the heat solution.
