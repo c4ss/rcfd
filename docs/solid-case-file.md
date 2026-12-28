@@ -998,10 +998,12 @@ interference = 2.0e-5          # m
   tie there too.
 - **The `.vtu`** has the point arrays `contact_pressure` (Pa), `contact_gap` (m) and `contact_status`: 0 not on the first surface of a
   contact, 1 open, 2 closed, 3 nothing opposite within the search distance.
-- **Nodal pressures scatter; forces do not.** In a ring on a shaft with 32 facets on the quarter and 4 and 5 quadratic cells through the
-  walls, the mean pressure (`normal_force` over the area) was 0.03 % off the closed form and the worst node 7.4 %, on either side of
-  the mean. Take `normal_force` and the mean for a design value, and `contact_pressure` for where the load sits. Read a single node
-  or `largest_pressure` as good to about 10 % on such a mesh, and compare two meshes before you rely on a peak.
+- **Nodal pressures scatter on round surfaces; forces do not.** The facets of a round surface are flat, also with `quadratic = true`,
+  so the pressure is too high at their edges and too low in their middle. In a ring on a shaft with 32 facets on the quarter, the mean
+  pressure (`normal_force` over the area) was 0.03 % off the closed form and the worst node 7.4 %. Take `normal_force` and the mean
+  for a design value, and `contact_pressure` for where the load sits. Read a single node or `largest_pressure` as good to about
+  10 % on such a mesh, and compare two meshes before you rely on a peak.
+- **"Not converged" on round surfaces:** give the two surfaces the same facets around the axis and along it, or change the mesh a little.
 - **Refused:** every analysis but `[analysis] type = "static"`, and the tables `[temperature]` refuses; with contacts also `[solver]`
   (the contact has a direct solve of its own), `[rigid_sets]`, `[supports]`, `[linear_constraints]`, `[cyclic]`, `[mesh_map]` and
   `[properties]`.

@@ -395,7 +395,11 @@ fn p3_every_nodal_pressure_of_the_fit_known_miss() {
 
 /// `mesh` in Tet10; with `arcs` each mid-edge node lies at the mean radius of its ends, so on the cylinders if they do.
 fn quadratic(mesh: &SolidMesh, arcs: bool) -> SolidMesh {
-    let (flat, middles) = upgrade_to_tet10(mesh).unwrap();
+    let (mut flat, middles) = upgrade_to_tet10(mesh).unwrap();
+    for set in FACES {
+        let nodes = flat.surface_set_nodes(set).unwrap();
+        flat.add_node_set(set, nodes).unwrap();
+    }
     if !arcs {
         return flat;
     }
@@ -414,6 +418,9 @@ fn quadratic(mesh: &SolidMesh, arcs: bool) -> SolidMesh {
     for set in flat.element_set_names() {
         out.add_element_set(set, flat.element_set(set).unwrap().to_vec())
             .unwrap();
+    }
+    for set in flat.node_set_names() {
+        out.add_node_set(set, flat.node_set(set).unwrap().to_vec()).unwrap();
     }
     for set in flat.surface_set_names() {
         out.add_surface_set(set, flat.surface_set(set).unwrap().to_vec())
