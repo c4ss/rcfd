@@ -122,6 +122,7 @@ mod motion_reference;
 mod speed_history;
 pub(crate) use motion_reference::CP007;
 pub use speed_history::{speed_history_loads, SpeedHistory};
+pub mod cost;
 mod excluded_sets;
 mod fatigue_fields;
 mod fatigue_states;

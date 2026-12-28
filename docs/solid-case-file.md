@@ -118,6 +118,34 @@ traction = [0.0, 0.0, "-100 kPa"]
   of the reaction vectors over its set's nodes, and `total`), `solver` (name, iterations, restarts, relative residual, shift,
   breakdowns); modal: `frequencies` (Hz), `eigenvalues`, `solver` (iterations, shift, residuals); `outputs` (paths written).
 
+## Memory and time
+
+A direct solve keeps a factor of the matrix in memory, and for a large part that factor is what the run needs. Its size follows from the
+mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR 1713](adr/1713-f1632-registration-a-solid-run-says-its-memory-and-time-before-the-start.md)).
+
+- `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
+  when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
+  `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- A run that needs more memory than is free says so on its error stream before the solve, and goes on. In a project the line is in the
+  run's `log.txt`.
+- In a project the runner books this memory. A run that needs more than the whole budget books the whole budget: it starts when no other
+  run is active, and it is never refused for its size. A `mem_mb` given with the run is booked instead.
+- `rcfd project estimate` and a budget of time use the same numbers.
+
+As an example, a part of 49 thousand Tet10 nodes has 148 thousand equations. A real factor of it takes about 3.5 GB and four minutes, a
+complex one 7 GB and more than 20 minutes.
+
+What the numbers do not hold:
+
+- The time is `null` where the number of factorisations is not known before: eigenvalues, `[nonlinear]`, creep. `why` says so, and the
+  range of one factorisation is given. The steps of a linear transient run are not counted either.
+- With `cg` there is no factor. The matrices are counted, the preconditioner is not, and the time is not known.
+- `approximate` is `true` for the harmonic indices of a sector and for superelements.
+- What is free is asked once. Other programs can take memory later.
+
+To need less: `[solver] method = "cg"` for a static case, `[fatigue.states]` with `cg` for fatigue, `[nonlinear] factor = "supernodal"`,
+or a coarser mesh.
+
 ## The hyperelastic material
 
 A material table with `kind = "hyperelastic"` is a compressible hyperelastic material of `rcfd_fem::mat_hyper` (F-621,

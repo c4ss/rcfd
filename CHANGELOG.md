@@ -36,6 +36,17 @@ the Python functions, output formats or default numerical results; a patch versi
   * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
     `[solver]`.
 
+* **Large solid runs in a project wait for each other.** The runner now books the memory that the factorisation of a solid case needs,
+  counted before the run; it was 4 KB per element, far too little for a large part. A run that needs more than the memory budget books
+  all of it, so it starts alone and is not refused. Two such runs that started side by side until now run one after the other. To book
+  another number, give the run a `mem_mb`.
+
+### Added
+
+* `rcfd solid --check`, `solid_check` and `start_run` say how much memory and time a large solid case needs, and a run that needs more
+  memory than is free warns before it solves. See "Memory and time" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
+
 ## 0.1.0 - not yet released
 
 The first release. Everything in it is new.

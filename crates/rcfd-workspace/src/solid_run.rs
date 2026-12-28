@@ -13,6 +13,7 @@ use rcfd_api::cancel::{self, Token};
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::INTERRUPTED;
 use rcfd_api::runctl::make_event;
+use rcfd_api::solid_case::cost::{Cost, TELL_BYTES};
 use rcfd_api::solid_case::{
     is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, write_mass_properties, write_whole,
     SolidCase, SolidOutcome, SolidRun, SolidSetup,
@@ -182,7 +183,14 @@ pub fn main_args(args: &[String]) -> i32 {
         let line = match (a.refused.first(), load(&a).and_then(|c| c.build().map(|s| (c, s)))) {
             (Some(r), _) => json!({"ok": false, "diagnostics": [{"path": "", "line": null,
                 "message": format!("{r}: a solid case file takes no {r}")}]}),
-            (None, Ok((_, s))) => json!({"ok": true, "cells": s.model.mesh().n_elements()}),
+            (None, Ok((_, s))) => {
+                let mut v = json!({"ok": true, "cells": s.model.mesh().n_elements()});
+                // ADR 1713 D7: the runner books it
+                if let Some(m) = Cost::of(&s).map(|c| c.memory_bytes).filter(|&m| m >= TELL_BYTES) {
+                    v["mem_mb"] = json!(m.div_ceil(1 << 20));
+                }
+                v
+            }
             (None, Err(d)) => json!({"ok": false, "diagnostics": diag_json(&d)}),
         };
         println!("{line}");
@@ -246,6 +254,9 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     let failed = |d: Vec<Diagnostic>| (EXIT_FAIL, diag_text(&d));
     let case = load(a).map_err(invalid)?;
     let setup = case.build().map_err(invalid)?;
+    if let Some(w) = Cost::of(&setup).and_then(|c| c.warning(c.free_memory())) {
+        eprintln!("warning: {w}");
+    }
     let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
     if is_plain(&setup) {
         return solve_plain(a, &case, setup, &out);

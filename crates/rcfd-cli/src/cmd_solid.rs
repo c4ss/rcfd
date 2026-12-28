@@ -5,6 +5,7 @@
 
 use crate::{usage_error, FAIL, INVALID, OK};
 use rcfd_api::case::Diagnostic;
+use rcfd_api::solid_case::cost::{say, Cost};
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidAnalysis, SolidCase, SolidSetup};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -200,19 +201,32 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     let mesh = setup.model.mesh();
     let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
     // D1 step 2: --check solves nothing and writes nothing
+    let cost = Cost::of(&setup);
+    drop(setup);
     if check {
+        let mut v = json!({"ok": true, "exit_code": OK, "analysis": analysis,
+                           "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []});
+        let estimate = cost.and_then(|c| c.reply());
         if as_json {
-            println!(
-                "{}",
-                json!({"ok": true, "exit_code": OK, "analysis": analysis,
-                       "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []})
-            );
+            if let Some(e) = estimate {
+                v["estimate"] = e;
+            }
+            println!("{v}");
         } else {
             println!("{path}: ok ({analysis}, {nodes} nodes, {elements} elements)");
+            if let Some(e) = estimate {
+                println!("{}", say(&e));
+                if let Some(w) = e["warning"].as_str() {
+                    eprintln!("warning: {w}");
+                }
+            }
         }
         return OK;
     }
-    drop(setup);
+    // ADR 1713 D5: before the solve
+    if let Some(w) = cost.and_then(|c| c.warning(c.free_memory())) {
+        eprintln!("warning: {w}");
+    }
     // D1 step 3: the library entry writes the files; a failure of the run or of a file is exit 1
     if let Some(dir) = out {
         if let Err(e) = std::fs::create_dir_all(dir) {
