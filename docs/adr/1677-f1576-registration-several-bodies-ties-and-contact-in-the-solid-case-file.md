@@ -151,3 +151,22 @@ What is known: the mean is 3.3e-4 off, and the total force along x and y agrees 
 The new test `p3_study_of_the_nodal_pressures` changes one of them at a time and prints the pressures at the edges of the facets, in their middle, at the ends and at the planes of symmetry. It decides nothing. Its numbers come as a result here. A finer mesh in the check itself would be another case, not a better result, so the mesh of P3 stays.
 
 The guide now says what a reader may take from nodal pressures.
+
+## Amendment 4, 2026-12-28: after run 52183043404 and the study of P3
+
+Run 52183043404 (Linux, commit b13fa17bc) met every check of this item, R1 and R2 included, P3 aside. The study `p3_study_of_the_nodal_pressures` stopped before its first solve: the meshes it builds had no node sets for the constraints. That is a mistake in the study alone and is corrected. It then ran on the lead's machine (Windows, 2 threads, 112 s), with these distances of the nodal pressures from the closed form:
+
+| Fit | Lowest | Highest |
+| --- | --- | --- |
+| as registered (run 52172476580) | -7.4 % (worst) | +5.5 % |
+| mid-edge nodes on the arcs, all else as registered | -1.3 % | +1.6 % |
+| faces that match along the axis | -3.7 % | +4.6 % |
+| faces that match, on the arcs | -0.8 % | +1.0 % |
+| cells along the radius halved, on the arcs | -0.7 % | +1.1 % |
+| the same with faces that match | -0.13 % | +0.15 % |
+
+**The cause is the chords.** With flat facets the pressure is high at the edges between facets and low in their middle; faces that do not match add to it. With the nodes on the arcs the registered mesh would be inside the limit. The cells along the radius matter little. The estimate in amendment 3, one or two per cent for the chords, was wrong by more than a factor of two.
+
+P3 stays a miss, since `quadratic = true` puts the mid-edge nodes in the middle of straight edges, and the check is on what the case file does. The repair would be a case file that keeps the curved edges of a second-order mesh. That is a feature of its own, not part of this item.
+
+**A second finding.** Two variants of the study with flat facets that do not match, "as registered" and "cells along the radius halved", ended with "not converged in 30 iterations", residual 2e-4 of the forces. The first differs from the registered fit in the order of its nodes and by 1 % in the penalty, and the registered one converges. So the solve on such facets can fail on small differences. It says so and gives no numbers. The likely reason is a point on the edge between two facets that changes its facet from iteration to iteration; that is not shown yet.
