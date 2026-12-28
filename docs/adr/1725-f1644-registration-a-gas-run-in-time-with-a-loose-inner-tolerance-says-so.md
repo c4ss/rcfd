@@ -1,6 +1,6 @@
 # ADR 1725: F-1644 registration: a gas run in time with a loose inner tolerance says so
 
-Status: **REGISTERED 2026-12-28, before any code of F-1644 was committed.** A prototype was measured first; what it showed is marked as measured below.
+Status: **DONE 2026-12-28, every check holds; registered before any code of F-1644 was committed.** A prototype was measured first; what it showed is marked as measured below.
 
 Brief: [f1644-loose-inner-tolerance.md](briefs/f1644-loose-inner-tolerance.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. The branch
 stands on that of F-1623 and F-1624.
@@ -101,3 +101,16 @@ for clippy, so it had not run there. The results follow.
 
 Not covered by the notice: the default 1e-8 is 0.87 percent short at steps of 5e-5 s, just below the limit of 1 percent, so nothing is said. `docs/case-schema.md` now gives that number and
 what to set: a tolerance ten times smaller with a step ten times shorter, about half a percent of the change of one step over the temperature.
+
+## Results of hosted run 52238217487 (2026-12-28), Windows: every check holds
+
+| Id | Result |
+|---|---|
+| L1 | 1e-5: 29.8 percent off, 1e-6: 8.6 percent, both reported once |
+| L2 | the 1e-8 that both name: 0.061 percent off, quiet |
+| L3, L4 | quiet |
+| L5 | 1e-4: 2.2 percent, reported; 1e-5: 0.18 percent, quiet |
+| L6, L7, L8 | as registered |
+| L9 | `varden_ideal_hash`, both `end_time` tests, `transient_variable_density` and F-1623's and F-1624's tests green |
+
+fmt and clippy passed in the same run. Addendum 2 (docs only) came after it. The mutation patch has not run on a runner; it runs with the pull request.
