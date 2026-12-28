@@ -1657,6 +1657,25 @@ retention and the variables written. Details and limits: `docs/run-control.md` (
 `<output directory>/fields/` (ADR 0124; off by default, see `docs/run-control.md`, Field store); `output.store_precision`
 (`"f64"` default, or `"f32"`, lossy, ADR 0133) sets its precision.
 
+## `iteration_means` (F-1622, ADR 1703)
+
+Means over the iterations of a **steady** run. The table is optional; without it nothing changes. Use it when a steady run does not
+settle but keeps cycling about a value: the last state then depends on where the run happened to stop.
+
+- `iteration_means.from`: the first iteration of the window, which ends with the run.
+- `iteration_means.last`: instead of `from`, the last N iterations. For reports only.
+- `iteration_means.reports`: names of the reports (empty = all).
+- `iteration_means.fields`: cell fields such as `ux`, `uy`, `uz`, `p`, `k` (empty = none). They need `from`.
+
+```toml
+[iteration_means]
+from = 1001
+fields = ["ux", "uy", "uz", "p"]
+```
+
+What the run writes, what such a mean is and is not, and what happens at a restart: `docs/run-control.md` (Means over the
+iterations of a steady run).
+
 ## SIMPLEC non-orthogonal compensation (ADR 0050 Part 1)
 
 `solver.simplec_non_orthogonal_compensation` (bool, default `false`): with `solver.algorithm = "simplec"` and

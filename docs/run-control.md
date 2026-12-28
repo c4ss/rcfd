@@ -444,9 +444,42 @@ Settings of the case, honoured by `rcfd run` and by `run.headless` with an `out_
 Not covered:
 
 - Statistics are not part of a restart file (a transient run with statistics.enabled cannot be restarted).
-- No statistics for the compressible solver or steady runs.
+- No statistics for the compressible solver or steady runs. A steady run has means over its iterations instead (next section).
 - No cumulative time-averaging restarts.
 - No time-based (rather than step-based) write interval.
+
+### Means over the iterations of a steady run (F-1622, ADR 1703)
+
+Some steady runs never settle: the residuals stop falling and every report circles about a value. The last state is then one
+arbitrary point of the cycle. The table `[iteration_means]` of the case ([keys](case-schema.md#iteration_means-f-1622-adr-1703))
+averages reports and fields over the iterations from `from` on, or the reports over the `last` N.
+
+`<out>/iteration_means.json` holds the window and, for each report, `mean`, `min`, `max` and, where the values repeat, `period` (in
+iterations), `cycles` (whole cycles in the window), `mean_whole_cycles` (over the last whole cycles only: the number to read) and
+`repeat_error`. The mean fields are in `solution.vtu` and in the snapshots beside the last state, as `ux_iteration_mean` and so on, and
+can be shown like any other field.
+
+**What the mean is not.** An iteration is a step of the solver with under-relaxation and has no length in time. The mean is a mean
+over the states that the solver passed through, each with the same weight:
+
+- It is no time average, and the period is no frequency.
+- `min` and `max` show how far the solver wanders, and say nothing about the unsteadiness of the real flow.
+- The mean fields do not satisfy the flow equations exactly, because these are not linear. Read integrals such as a mass flow or a
+  force from the mean of the report, not from the mean fields.
+
+If the flow itself is unsteady, compute it in time and use `[statistics]`.
+
+**The period** is given only if the window holds at least two whole cycles and the values one period apart differ little:
+`repeat_error` is 0 for an exact repeat, about 1 for values without relation, and at most 0.1 where a period is given. Otherwise
+`period` is `null` and `no_period` says why. Periods above 5000 iterations are not looked for. A value that still drifts slowly while
+it cycles can show a period; its `repeat_error` is then well above 0.
+
+**Whole cycles for the fields.** The mean fields cover the whole window. Read `period` from a first run, then choose `from` and
+`solver.max_iterations` so that the window is a multiple of it: 166 iterations for a period of 83.
+
+**Restart.** The sums are not in a restart file. A run that continues from iteration M is refused if `from` is M or less, because the
+part of the window up to M is lost; give `from` = M + 1 or later. With `last` it runs, and `window.complete` is `false` if fewer than
+N iterations were made since. Runs in time and `[mesh.adapt]` are refused.
 
 ### Field store (ADR 0124)
 

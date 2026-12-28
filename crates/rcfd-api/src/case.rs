@@ -576,6 +576,7 @@ impl Case {
         out.extend(crate::mixing_run::check(self));
         out.extend(crate::properties::check(self));
         out.extend(crate::stats::check(self));
+        out.extend(crate::iteration_means::check(self));
         out.extend(crate::stats::check_output(self));
         out.extend(crate::decomp::check(self));
         out.extend(crate::linsolver::check(self));
