@@ -344,7 +344,7 @@ fn pressure(sim: &Simulation) -> f64 {
 
 fn squeeze(mode: &str) {
     let dir = Folder::new(mode);
-    dir.write("a.rcfdmesh", gas_mesh([9, 4, 3], GAS_CHANGES[0]));
+    dir.write("a.rcfdmesh", gas_mesh([10, 4, 3], GAS_CHANGES[0]));
     dir.write("b.rcfdmesh", gas_mesh([7, 3, 5], GAS_CHANGES[1]));
     let list = later(&[("a.rcfdmesh", GAS_CHANGES[0]), ("b.rcfdmesh", GAS_CHANGES[1])]);
     let mut sim = start(&gas_case(mode, [12, 3, 3], &list), &dir.0).unwrap_or_else(|e| panic!("{e:?}"));
@@ -375,7 +375,7 @@ fn squeeze(mode: &str) {
     println!(
         "W3 {mode}: p V^gamma off by {law:.3e} (limit 2e-2); mass per step {drift:.2e} (limit 1e-10); ends {place:.2e} (limit 1e-9)"
     );
-    assert_eq!(cells, [12 * 3 * 3, 9 * 4 * 3, 7 * 3 * 5]);
+    assert_eq!(cells, [12 * 3 * 3, 10 * 4 * 3, 7 * 3 * 5]);
     assert_eq!(sim.monitors.get("mesh_pressure_step").unwrap().y.len(), 2);
     assert!(law <= 0.02, "{mode}: {law:e}");
     assert!(drift <= 1e-10, "{mode}: {drift:e}");
@@ -398,8 +398,8 @@ fn w3_a_gas_is_pushed_together_through_two_changes_low_mach() {
 fn w4_what_does_not_fit_is_refused_before_the_first_step() {
     let dir = Folder::new("refused");
     let t = GAS_CHANGES[0];
-    dir.write("a.rcfdmesh", gas_mesh([9, 4, 3], t));
-    dir.write("early.rcfdmesh", gas_mesh([9, 4, 3], 0.0));
+    dir.write("a.rcfdmesh", gas_mesh([10, 4, 3], t));
+    dir.write("early.rcfdmesh", gas_mesh([10, 4, 3], 0.0));
     // the same box with everything on one patch
     let whole = gas_mesh([4, 3, 3], t);
     let cells: Vec<Vec<Vec<usize>>> = (0..whole.n_cells())
