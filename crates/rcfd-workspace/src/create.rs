@@ -52,6 +52,18 @@ pub(crate) fn invalid(what: &str, diags: Vec<Diagnostic>) -> RpcError {
     }
 }
 
+/// F-1603 (ADR 1688 D5): the refusal of files outside the project that settings name; `Ok` when there are none.
+pub(crate) fn refuse_files(what: &str, refused: Vec<rcfd_runner::files::Refused>) -> Result<(), RpcError> {
+    if refused.is_empty() {
+        return Ok(());
+    }
+    let diags = refused.into_iter().map(rcfd_api::inputs::located).collect();
+    Err(RpcError {
+        code: crate::REFUSED,
+        ..invalid(what, diags)
+    })
+}
+
 /// True when `text` is read as JSON by `rcfd run` (it starts with `{`, ADR 0149); else TOML.
 pub(crate) fn is_json_text(text: &str) -> bool {
     text.trim_start().starts_with('{')
