@@ -14,8 +14,18 @@ use rcfd_workspace::runs::RunService;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-const TABLE: &str =
-    "[dynamic_mesh]\nenabled = true\n[dynamic_mesh.meshes.second]\nfile = \"../meshes/b.msh\"\ntime = 0.4\n";
+const TABLE: &str = r#"[solver]
+algorithm = "pimple"
+dt = 0.1
+end_time = 1.0
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+moving_patches = ["xmax"]
+[dynamic_mesh.meshes.second]
+file = "../meshes/b.msh"
+time = 0.4
+"#;
 const FILE: &str = "[mesh]\nsource = \"file\"\nfile = \"../meshes/a.msh\"\n";
 const VERSION: &str = "rcfd 1.0";
 
