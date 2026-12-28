@@ -198,38 +198,44 @@ fn guard(value: &str) -> String {
     format!("value_range_guard = \"{value}\"\n")
 }
 
+/// A case whose values explode, with each value of the key (check A).
+fn ways(name: &str, text: impl Fn(&str) -> String) {
+    let [warn, stop, off] = ["warn", "stop", "off"].map(|g| run(&text(g)));
+    println!("{name}: {} {}", warn.out.state, warn.out.reason);
+    println!(
+        "  stop: {} after {}: {}",
+        stop.out.state, stop.out.iterations, stop.out.reason
+    );
+    for r in [&warn, &off] {
+        assert_eq!((r.out.state, r.out.exit_code), ("not_converged", 5), "{}", r.out.reason);
+    }
+    assert!(warn.fields == off.fields, "the watch changed the fields");
+    assert_eq!((warn.warnings.len(), off.warnings.len()), (1, 0));
+    assert!(warn.out.reason.contains(" is out of range: "), "{}", warn.out.reason);
+    assert!(warn.finish["value_range"]["value"].as_f64() > warn.finish["value_range"]["limit"].as_f64());
+    assert!(!off.out.reason.contains("out of range"), "{}", off.out.reason);
+    assert_eq!(off.finish["value_range"], Value::Null);
+    assert_eq!(
+        (stop.out.state, stop.out.exit_code),
+        ("diverged", 6),
+        "{}",
+        stop.out.reason
+    );
+    assert_eq!(stop.finish["divergence"]["kind"], "value_range", "{}", stop.finish);
+    assert_eq!(stop.finish["divergence"]["iteration"], warn.warnings[0]["step"]);
+    assert_eq!(stop.out.reason, warn.warnings[0]["message"]);
+    assert!(stop.warnings.is_empty());
+}
+
 #[test]
-fn a_a_mass_error_that_explodes_is_said_and_can_end_the_run() {
+fn a_values_that_explode_are_said_and_can_end_the_run() {
     let dir = Folder::new("a");
     for seed in 1..=6 {
         let mesh = dir.0.join(format!("drum{seed}.msh"));
         drum(&mesh, seed);
-        let [warn, stop, off] = ["warn", "stop", "off"].map(|g| run(&gas(&mesh, &guard(g))));
-        println!("drum {seed}: {} {}", warn.out.state, warn.out.reason);
-        println!(
-            "  stop: {} after {}: {}",
-            stop.out.state, stop.out.iterations, stop.out.reason
-        );
-        for r in [&warn, &off] {
-            assert_eq!((r.out.state, r.out.exit_code), ("not_converged", 5), "{}", r.out.reason);
-        }
-        assert!(warn.fields == off.fields, "the watch changed the fields");
-        assert_eq!((warn.warnings.len(), off.warnings.len()), (1, 0));
-        assert!(warn.out.reason.contains(" is out of range: "), "{}", warn.out.reason);
-        assert!(warn.finish["value_range"]["value"].as_f64() > warn.finish["value_range"]["limit"].as_f64());
-        assert!(!off.out.reason.contains("out of range"), "{}", off.out.reason);
-        assert_eq!(off.finish["value_range"], Value::Null);
-        assert_eq!(
-            (stop.out.state, stop.out.exit_code),
-            ("diverged", 6),
-            "{}",
-            stop.out.reason
-        );
-        assert_eq!(stop.finish["divergence"]["kind"], "value_range", "{}", stop.finish);
-        assert_eq!(stop.finish["divergence"]["iteration"], warn.warnings[0]["step"]);
-        assert_eq!(stop.out.reason, warn.warnings[0]["message"]);
-        assert!(stop.warnings.is_empty());
+        ways(&format!("drum {seed}"), |g| gas(&mesh, &guard(g)));
     }
+    ways("heated cavity", |g| good(4, &guard(g)));
 }
 
 /// What a case gives, for a gas, a fast gas and two liquids, each with its references of speed, temperature and density.
@@ -309,7 +315,8 @@ fn b_the_watch_speaks_above_its_limit_only() {
     }
 }
 
-/// Two boxes of gas (compressible solver), a falling column of water, and a heated cavity in time and steady.
+/// Two boxes of gas (compressible solver), a falling column of water, a heated cavity in time and steady, and number 4: the steady
+/// one with the default relaxation factors, whose speed grows until it is out of range at iteration 15.
 fn good(which: usize, more: &str) -> String {
     match which {
         0 => format!(
@@ -371,8 +378,10 @@ end_time = 1e-2
         _ => {
             let solver = if which == 2 {
                 "algorithm = \"pimple\"\ntime_scheme = \"euler\"\ndt = 0.05\nend_time = 0.5\n"
+            } else if which == 3 {
+                "algorithm = \"simple\"\nmax_iterations = 40\nalpha_u = 0.7\nalpha_p = 0.3\n"
             } else {
-                "algorithm = \"simple\"\nmax_iterations = 20\n"
+                "algorithm = \"simple\"\nmax_iterations = 40\n"
             };
             format!(
                 r#"[mesh]

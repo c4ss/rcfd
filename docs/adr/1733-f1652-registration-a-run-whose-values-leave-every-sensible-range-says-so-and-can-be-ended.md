@@ -48,3 +48,9 @@ Mutation: `value_range_f1652.mutation.patch`, the computed speed enters the refe
 ## Not covered
 
 A runaway that ends below 1000 times its reference. Low temperatures and densities. A run whose reference is zero.
+
+## Amendment 1 (2026-12-28, before any hosted run of a check)
+
+A small case that explodes on any system was found while the texts of the test were tried: a heated cavity of 10 by 10 cells, steady, variable density, with the default relaxation factors. Its speed grows with every iteration, is out of range at iteration 15 and stands at a continuity error of 1e75 m/s at iteration 300; with `alpha_u` 0.7 and `alpha_p` 0.3 the same case converges in 84 iterations. Check A takes it as a seventh case, and check D the converging one. No limit changes.
+
+A run in time that explodes and stays finite was looked for and not found: twelve drums and five cavities with coarse steps and few inner iterations stayed bounded. So the exit code 0 of such a run is known from the code only.
