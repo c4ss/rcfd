@@ -111,3 +111,10 @@ Two consequences for the order of the pull requests:
 
 - F-1645 goes to the main branch in the same pull request as F-1628 and F-1633. The branch for it is `f1628-f1633-f1645-fatigue`, F-1645 on top of F-1633, without the estimate of F-1632 and the temperature of F-1575 and F-1640.
 - Check J needs the tables of strength of F-1640. It moves, unchanged, to `solid_case_fatigue_sines_strength_f1645.rs`, which comes with F-1640. So the base of this ADR is now F-1633, and that of J is F-1640.
+
+## Results 3 (2026-12-28, Windows, hosted runs 52244279583 and 52244283171)
+
+- **The branch for the pull request** (d03cc17de, run 52244279583): `solid_case_fatigue_states_f1628.rs` with amendment 1, `solid_case_fatigue_sines_f1645.rs` and `fatigue_sines_f1645.rs` pass. So the schema without the additions of F-1628 and F-1645 has the digest of the main branch again.
+- **The trial merge** with contacts, preloads, friction, temperature and the estimate (466ed6257, run 52244283171): 67 test files by name, all 57 files `solid*` of `rcfd-api` among them. 323 tests passed, 35 are ignored in the source and 6 failed: the digests under "Existing tests that move", one in each of the six files, with the values of the last column. Check J passed there in its own file.
+
+A to L hold. M stays open: the six constants, the rest of the test list and Linux.
