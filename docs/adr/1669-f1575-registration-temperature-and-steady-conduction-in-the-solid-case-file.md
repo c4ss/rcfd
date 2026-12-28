@@ -133,3 +133,29 @@ For the lead: roadmap entries. Status: partial.
 Gap:
 
 > Not run yet: the existing solid case tests, which show that a case without the new table keeps every byte; the planted fault; and a new test file with the refusals that the first run left out (ten more analyses and tables, mesh.excluded_sets, a shell) and a flux given in the case file. No limit was missed.
+
+## Addendum 2: the planted fault, the second test file and the measured numbers (2026-12-28, Windows, hosted run 52230854189)
+
+The run kept the output of the tests, so the numbers that addendum 1 misses are here, for Windows.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 temperatures; heat at the bore, the joint and the outside | 0.5 %; 0.5 % | 0.020 %; 0.007 % | yes |
+| N1 the closed form without the joint is off by more than | 0.5 % | 7.7 % | yes |
+| S1 temperatures; heat | 0.5 %; 0.5 % | 0.15 %; 2.0e-13 | yes |
+| S2 in the library; from the case file, against the closed form and against the library | 1e-9 | 3.0e-16; 2.2e-16 and 0 | yes |
+| J1 temperatures; heat | 0.5 %; 0.5 % | 0.011 %; 9.0e-8 | yes |
+| C2 in C1, S1, S2, J1 | 1e-10 | at most 1.7e-13 | yes |
+| T1 radial, hoop, axial stress | 2 % | 0.66 %, 0.60 %, 0.18 % | yes |
+| B1; F1 | 1e-9 | 1.5e-15; 2.9e-15 | yes |
+| L1, V1 | equal | equal | yes |
+| X1 with `solid_case_temperature_more_f1575.rs`: the analyses and tables that the first run left out, `mesh.excluded_sets`, a shell | all | all | yes |
+| X2 | refused | refused | yes |
+| MU1 the planted fault | C1 fails | `c1_c2_n1_l1_v1_the_cylinder_of_two_materials` fails | yes |
+| D1 | 0 failed, unedited | 72 older files: 332 passed, 6 failed | **open**, see below |
+
+The estimate of S1 was 0.05 %; it is 0.15 %, three times that, and within the limit by 3.4.
+
+The six failures of D1 are tests of the digests of the schemas. Their constants are moved by F-1628, by ADR 1709, which is on the branch that ran; this item puts its table in a schema of its own. That they pass without F-1628 has not been shown by a run here. `solid_case_temperature_more_f1575.rs` has not run on Linux.
+
+Decision: **partial** until D1 has passed.
