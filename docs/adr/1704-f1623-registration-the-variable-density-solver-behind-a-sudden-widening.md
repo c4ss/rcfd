@@ -221,10 +221,12 @@ the viscosity of air the old diagonal goes to zero or below it. With a floor of 
 six of the 18 do not. In the case of W6 the smallest ratio is 0.308 (SIMPLE), just above such a floor, so a stronger backflow would move converged results all the same. The
 floor would be a tuned number without a reason behind it.
 
-## Amendment 2, PROPOSED, not in force (2026-12-28)
+## Amendment 2 (proposed 2026-12-28; accepted by the lead the same day as part of this item, before any code of it)
 
 **D4.** The variable-density solver takes the existing key `solver.simplec_boundary_compensation` with `simplec`, as the constant-density solver does. Default
 `false`, bit-identical. `kept` stays as it is.
+
+The estimates of W10 to W12 were measured before with the scratch build of addendum 2. **These three rows confirm measured numbers; they predict nothing.**
 
 | Id | Check | Limit | Estimate |
 |---|---|---|---|
@@ -234,4 +236,14 @@ floor would be a tuned number without a reason behind it.
 | W13 | SIMPLE against SIMPLEC with the key, same `alpha_u`, both converged: pressure extremes | 1e-3 of the range | equal at the fixed point |
 | W14 | the key `false` against a case without it | same bits | equal |
 
-W6 stays on record as missed. No line of code of D4 is written.
+W6 stays on record as missed, for both reasons of addendum 2, and its test is ignored with its limit intact. The item is **partial**.
+
+Set-ups, fixed before the run: `compressible`, `upwind`, viscosity 0.018 and at most 4000 iterations in W10, W11 and W13. W13 runs both algorithms with
+`alpha_u = 0.7` and with `fluid.pressure_upwind = "flux"`, because the default takes the sign of a flux that is not the same in the two algorithms. "Converged"
+means that the program says so. Committed mutation: the outlet term left out; W13 must fail.
+
+**The words.** Where a steady `simplec` run with a face of fixed pressure diverges without the key, the message says in one sentence that `simplec`
+settles to another flow there without it. The documentation of `fluid.convective_diagonal` says the same. Neither promises a cure.
+
+None of the pressures in addendum 2 is accurate. The state at 1/2 cm depends on the path, and the mean pressure at the inlet still changes by a quarter between
+1/3 and 1/4 cm. The numbers compare the variants on one mesh and say nothing about the true pressure.
