@@ -1,0 +1,90 @@
+# ADR 1724: F-1643 registration: a contact solve that factors the linear bodies once
+
+Status: **REGISTERED 2026-12-28, written before any code of F-1643 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1643-contact-condense.md` ([the brief](briefs/f1643-contact-condense.md)). Rules: `docs/process/agent-rules.md`, version 10. It follows [ADR 1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md), which looked at where the time of an iteration goes and repaired the small part.
+
+Size (agent): done; 0; 0; 0; 210702
+
+## The problem
+
+ADR 1720 ranks the parts of an iteration, in words and without a table of times:
+
+| Part of one iteration, several ten thousand unknowns | Share, by ADR 1720 |
+|---|---|
+| Numbers of the factor | the most by far |
+| Order and symbolic phase, when the pattern changed | second |
+| Adding up and reducing the matrix | third |
+| Search and contact forces | next to nothing |
+
+Each load step has several updates of the contact forces, each update several iterations, and each iteration factors the matrix of all bodies anew. Only the entries at the contact change. The bodies are linear, so the rest of the matrix is the same from the first iteration to the last.
+
+## The design
+
+**D1, the condensed bodies.** After ties and constraints are applied, `K` is split into the unknowns `c` that a contact entry can touch and all others, `i`. `c` holds the nodes of both surfaces of every contact, taken through the ties. With `c` ordered last,
+
+`K_ii = L D L^T`, `S = K_cc - K_ci K_ii^-1 K_ic`.
+
+`S` is what the multifrontal factor leaves when it stops before the first column of `c`. `rcfd-linalg` gets that stop: `CondensedLdlt`, on the kernel of `SupernodalLdlt`, which keeps its bits. `i` is ordered by nested dissection of its own pattern.
+
+**D2, an iteration.** The Newton iteration stays as it is, with its residual `r` on the whole model, its updates and its tests. Only its linear solve changes: with the contact entries `C` of the iteration,
+
+`(S + C) x_c = r_c - K_ci K_ii^-1 r_i`, then `x_i = K_ii^-1 (r_i - K_ic x_c)`.
+
+This is the same linear system, solved in another order. So the residual of the whole model is tested in every iteration, not only at the end of a step.
+
+**D3, fewer dense factors.** With `m` unknowns in `c` a dense factor of `S + C` takes `m^3/3` multiply-adds. A joint of 60 thousand nodes whose whole split face is in contact has `m` about 8700, and `m^3/3` is 2e11. That is as much as a sparse factor of the whole model, so D2 alone would gain nothing there. The proposal did not see this. Therefore the dense factor of an earlier iteration is kept and used as the preconditioner of conjugate gradients on `S + C`. If few contact points changed, `C` differs from the earlier one by a matrix of low rank, and conjugate gradients then need few steps (at most the number of different eigenvalues, in exact arithmetic). A step costs about `2 m^2`. It stops at `1e-12` of the right-hand side. It is given up, and `S + C` factored, after `max(10, m/20)` steps, which together cost at most about 0.3 of a dense factor, or when a direction without positive curvature appears. When the dense factor refuses a pivot, the iteration takes the tangent without its curvature part, as today.
+
+**D4, the choice.** `[contact_solver] condense = "off"` (default, today's bits), `"on"` or `"auto"`; `ContactOptions::condense` in the library. `auto` condenses when `P + 4 m^3/3 < 10 F`, with `P` the multiply-adds of D1 and `F` those of one factor of today, both counted from the patterns before any number is computed. The 4 and the 10 are my guesses of the dense factors and of the iterations; the ladder below reports what they are.
+
+**D5, back to today's way,** with the reason told in the progress line, in the result and in the report:
+
+- `auto` finds no gain, with both numbers;
+- `m` is above 20000 (3.2 GB for `S` and its factor);
+- `K_ii` refuses a pivot: a body is not held without its contact nodes;
+- the total Lagrangian body, the coupled friction of ADR 1698 (its tangent is not symmetric), or a contribution other than the contact.
+
+**D6, once per mesh, material and constraints.** The condensed bodies are kept over the updates, load steps and stages of a solve. A handle in the options keeps them over solves in one process, compared by the bits of `K` and by `c`. The tightening and the loads of a preloaded case have different constraints, so they condense once each. Between two runs of the program nothing is kept; that would be a file of the size of the factor, and is left as a follow-up.
+
+**D7, the progress line.** One line when the bodies are condensed (unknowns, contact unknowns, seconds) or why not. The lines of the iterations stay.
+
+**Published source.** Static condensation of linear bodies to their interface unknowns: Guyan, *AIAA Journal* 3 (1965) 380, known to me and not read again; here it is exact because the problem is static. The partial factor as Schur complement follows from the block elimination above.
+
+## The cases
+
+General ones, made for this. `J` is the joint of ADR 1720: a base and a cover of 20 x 20 x 15 mm, Tet10, meshes that do not match, nut, bolt and head tied beside them, 5 kN of preload, then 2 kN of lift. `B` is base and cover alone: the base held below, the cover held in `x` and `y` on two sides and pressed by 20 MPa on half its top, so that part of the joint opens. `B` has only contact to hold the cover in `z`.
+
+| Case | Cells of the cover and of the base | Nodes, about |
+|---|---|---|
+| J1 | 3,4,2 and 2,3,2 | 1000 |
+| J5, B5 | 7,7,4 and 8,8,4 | 5000 |
+| J20, B20 | 12,12,7 and 13,13,7 | 20000 |
+| J60, B60 | 18,18,10 and 19,19,10 | 60000 |
+
+Further on small meshes: `P`, a press fit (interference 10 µm, two blocks); `F`, `J1` with friction 0.15 and two stages; `T`, `J1` with the cover tied to a third block. For scale, `G`: the cover and the base as one block of the same number of cells without contact, by the `cg` solver.
+
+## Checks
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S0 | without the key: the existing contact tests and `baseline_hashes`, unedited | pass | rule 3 | pass | exact | unchanged default output |
+| S1 | `CondensedLdlt` on sparse matrices with a random kept set: `S` against the dense Schur complement, and its solve against `SupernodalLdlt` | `<= 1e-12` relative | [tolerances.md](../process/tolerances.md), only rounding separates the two | 1e-14 | 100 | code verification |
+| S2 | **J1, B5, P, T: displacement, contact force and bolt force with `on` against `off`**, largest difference over the largest value | `<= 1e-8` | tolerances.md, same discrete problem by two routes | 1e-10 | 100 | code verification |
+| S3 | F, with friction: the same, and slip | `<= 1e-6` | the accepted miss of a sticking point is 1e-6 of the face size (ADR 1698) | 1e-9 | 1000 | code verification |
+| S4 | the relative residual on the whole model with which every solve of S2 ends | `<= 1e-10` | tolerances.md, linear solver residual | 1e-11 | 10 | code verification |
+| S5 | the second of two loads on one mesh through one handle: no new condensation, and the answer of a fresh solve | 0 new; `<= 1e-8` | as S2 | 0; 1e-10 | exact; 100 | code verification |
+| S6 | a body on fewer than three contact nodes, a coupled friction, and `auto` on a small case: today's bits, and the reason told | equal bits, reason there | D5 | equal | exact | code verification |
+| S7 | **B60 and J60: time of all matrix work with `on` against `off`** | `<= 0.5` | the lead's target, a few factors and not one per iteration | 0.3 | 1.7 | performance |
+| S8 | **B60 and J60: time of all matrix work with `on`, per condensation, over the mean time of one factor with `off`** | `<= 6` | as S7 | 4 | 1.5 | performance |
+| S9 | peak memory at B20, B60, J20, J60, `on` over `off` | reported | - | about 1 | none (reported) | performance |
+| S10 | the ladder: iterations, dense factors, steps of conjugate gradients, seconds, and G | reported | - | - | none (reported) | performance |
+
+S7 to S10 are measured once per case with the program on one machine with 4 threads, the two ways one after the other.
+
+**Planted faults,** one patch: the contact entries of the first iteration are kept for all later ones. S2 must fail. By hand, not committed: the sign of one update of `S`; S1 must fail.
+
+**Decision rule.** Done if S0 to S8 hold and the fault is caught. If S1 to S5 miss, the key is not delivered. If S7 or S8 misses, partial, and the numbers say from what size on it pays.
+
+**Not covered.** Contact in time or in modes. Keeping the condensed bodies in a file. More than one contact patch of very different size. A dense factor that uses that `S` has one block per body.
+
+**Runs.** The ladder on the machine of the project, at most 4 threads. The tests with the pull request, on Linux and Windows; at most 1 job hour.
