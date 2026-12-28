@@ -42,8 +42,9 @@ fn in_time(algorithm: &str, scheme: &str) -> String {
     format!("algorithm = \"{algorithm}\"\ntime_scheme = \"{scheme}\"\nn_outer = 2\ndt = 0.02\nend_time = 1.0\n")
 }
 
-/// A channel between two walls, periodic along the flow and driven by a body force: the flow does not change along it.
-fn channel(ny: usize, nu: f64, force: f64, tables: &str, solver: &str) -> String {
+/// A channel between two walls, periodic along the flow and driven by its upper wall: the flow does not change along it. A run in
+/// time takes no `physics.body_force`. With `wall` 0 it is a wall at rest, which every turbulence model takes.
+fn channel(ny: usize, nu: f64, wall: f64, tables: &str, solver: &str) -> String {
     let (warm, cold, start) = if tables.contains("[energy]") {
         (
             "temperature = \"fixed\"\ntemperature_value = 1.0\n",
@@ -53,21 +54,23 @@ fn channel(ny: usize, nu: f64, force: f64, tables: &str, solver: &str) -> String
     } else {
         ("", "", "")
     };
+    let moves = if wall == 0.0 { "fixed" } else { "moving_wall" };
     format!(
         "[mesh]\ngenerator = \"box_2d\"\nnx = 6\nny = {ny}\nlx = 1.0\nly = 1.0\nperiodic_x = true\n\
-         [physics]\nnu = {nu}\nrho = 1.0\ncp = 1.0\nconductivity = 0.1\nbody_force = [{force}, 0.0, 0.0]\n\
+         [physics]\nnu = {nu}\nrho = 1.0\ncp = 1.0\nconductivity = 0.1\n\
          [initial]\nvelocity = [0.5, 0.0, 0.0]\n{start}\
-         [boundaries.ymin]\nvelocity = \"fixed\"\n{warm}[boundaries.ymax]\nvelocity = \"fixed\"\n{cold}\
+         [boundaries.ymin]\nvelocity = \"fixed\"\n{warm}[boundaries.ymax]\nvelocity = \"{moves}\"\n\
+         velocity_value = [{wall:?}, 0.0, 0.0]\n{cold}\
          {tables}[solver]\n{solver}"
     )
 }
 
 fn laminar(tables: &str, solver: &str) -> String {
-    channel(12, 0.1, 0.8, tables, solver)
+    channel(12, 0.1, 1.0, tables, solver)
 }
 
 fn turbulent(tables: &str, solver: &str) -> String {
-    channel(12, 1e-4, 0.002, tables, solver)
+    channel(12, 1e-4, 1.0, tables, solver)
 }
 
 fn sim(text: &str) -> Simulation {
@@ -177,11 +180,16 @@ fn a4_what_is_refused_says_why() {
     for (what, text, file, why) in [
         (
             "another mesh",
-            channel(14, 1e-4, 0.002, SST, &pimple),
+            channel(14, 1e-4, 1.0, SST, &pimple),
             &sst,
             "another mesh",
         ),
-        ("another model", turbulent(KE, &pimple), &sst, "k_omega_sst"),
+        (
+            "another model",
+            channel(12, 1e-4, 0.0, KE, &pimple),
+            &sst,
+            "k_omega_sst",
+        ),
         ("no model", turbulent("", &pimple), &sst, "k_omega_sst"),
         ("a laminar file", turbulent(SST, &pimple), &plain, "no turbulence state"),
     ] {
