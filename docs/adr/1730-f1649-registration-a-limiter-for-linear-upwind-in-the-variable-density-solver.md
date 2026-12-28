@@ -96,3 +96,15 @@ Made with a release build of the program on Windows after the code of D1 stood. 
 Single steps reach the cap with every scheme, `upwind` too. The limiter costs no more iterations than the unlimited scheme, and about twice those of `upwind`.
 
 **Choice made after the sweep, before the tests ran.** The six drums of L1 have moves of 1.4 and 1.5 mm and are picked by the mesh alone (77.5 to 84.5 degrees, no cell turned over), since most meshes at 1.6 mm have cells turned over.
+
+## Amendment 1, 2026-12-28: two set-ups were wrong, before the corrected run
+
+The first run of the tests (52286487733, Windows) met L1, L1m, L2, L3t, L3u, L4, L5 and L6 and missed L3 and L8.
+
+**L3, missed:** order 1.08 for the speed (limit 1.5) and 1.69 for the temperature. The limiter is not the cause: without it the orders are the same, 1.08 and 1.69, and the errors at 80 cells differ by 0.05 percent (6.351e-5 and 6.354e-5). L3x did not run after this.
+The cause, by reading: at a side with a given pressure the solver takes the volume flux from the cell and not from the face (`boundary_hby_a`: "the owner value elsewhere"). That is exact only where the velocity does not change along the normal of that side. The flow of L3 leaves at 30 degrees, so its velocity does change there, and an error of first order enters through the outlet with every scheme. This is a limit of the outlet that was there before; it is not changed here.
+
+**Corrected set-up.** The flow goes along x and depends on y only, so nothing changes along the normal of the outlet. The mesh is bent instead: `y -> y + 0.1 sin^2(pi x) sin(pi y)`, which is straight at the inlet and the outlet and oblique to the flow between them. Speed and temperature have the same two profiles across y, with waves of 2 (no extremum) and 2 pi. The two long sides have the exact values and no flux through them. The checks L3, L3x, L3t and L3u keep their limits. The first set-up stays as an ignored record.
+
+**L8, half missed:** the default scheme gives the right message on the four drums that end early. No drum ended early with `upwind` at 0.018 Pa s, so the control showed nothing. That viscosity ended a run on another mesh. A trial with the program found no early end up to 1 Pa s on these drums, but one at a start velocity of (600, 180, 300) m/s, faster than sound.
+**Corrected control:** `upwind`, 1.8e-5 Pa s, that start velocity. The limit stays, and the first control stays as an ignored record.
