@@ -160,7 +160,7 @@ test('T4, steps 1 to 4: the wing, its stress and back, two probes and their curv
   // (launchStudio waits for the page without a project, which this start does not have, or only for a moment)
   const { executable } = JSON.parse(readFileSync(path.join(appRoot, 'out', 'packaged.json'), 'utf8')) as { executable: string };
   const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && !e[0].startsWith('RCFD_STUDIO_')));
-  const app = await electron.launch({ executablePath: executable, ...launchArgs([`--user-data-dir=${userData}`, project]), env: { ...env, RCFD_STUDIO_CLAUDE: path.join(at, 'no-claude', 'claude.exe') } });
+  const app = await electron.launch({ executablePath: executable, ...launchArgs([`--user-data-dir=${userData}`, '--pages', project]), env: { ...env, RCFD_STUDIO_CLAUDE: path.join(at, 'no-claude', 'claude.exe') } });
   studio = { app, page: await app.firstWindow() };
   await expect(studio.page.getByRole('heading', { level: 1, name: /Wing trial/ })).toBeVisible({ timeout: 30_000 });
   client = await McpClient.start();

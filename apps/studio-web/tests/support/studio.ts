@@ -44,7 +44,7 @@ export async function launchStudio(serviceEnv: Record<string, string>, args: rea
   const dir = all['RCFD_STUDIO_STATE_DIR'] || userData || '';
   const spec = currentSpec();
   if (dir) noteLaunch({ dir, ...(spec ? { spec } : {}) });
-  const app = await electron.launch({ executablePath: executable, ...launchArgs(args), env: all });
+  const app = await electron.launch({ executablePath: executable, ...launchArgs(['--pages', ...args]), env: all });
   const pid = app.process().pid;
   if (dir && pid !== undefined) noteLaunch({ dir, studioPid: pid, ...(spec ? { spec } : {}) });
   const page = await app.firstWindow();

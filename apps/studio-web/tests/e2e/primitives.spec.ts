@@ -17,7 +17,7 @@ const consoleErrors: string[] = [];
 
 test.beforeAll(async () => {
   const { executable } = JSON.parse(readFileSync(path.join(root, 'out', 'packaged.json'), 'utf8')) as { executable: string };
-  app = await electron.launch({ executablePath: executable, ...launchArgs() });
+  app = await electron.launch({ executablePath: executable, ...launchArgs(['--pages']) });
   page = await app.firstWindow();
   page.on('console', (m) => {
     if (m.type() === 'error') consoleErrors.push(m.text());

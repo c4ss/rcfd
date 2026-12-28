@@ -152,12 +152,38 @@ fn flow_builds() -> Vec<(&'static str, &'static str, Value)> {
             "bladed_rotor_head",
             json!({"passage": true, "twist": [40.0, 20.0]}),
         ),
+        // ADR 1623: a closed surface of the project, F-1497; `make_q` writes its file
+        ("v1", "surface", json!({"file": "duct.stl", "unit": "m", "size": 0.25})),
     ]
 }
 
-/// ADR 1088, ADR 1253: a build of a registry family or of the fan passage, whose file's `recipe_counts` is empty.
+/// The surface of `v1`: a box of 2 x 1 x 1 m.
+fn duct() -> String {
+    // corners by the bits x, y, z; each side counter-clockwise seen from outside
+    let sides = [
+        [0, 1, 3, 2],
+        [4, 6, 7, 5],
+        [0, 4, 5, 1],
+        [2, 3, 7, 6],
+        [0, 2, 6, 4],
+        [1, 5, 7, 3],
+    ];
+    let mut text = String::from("solid walls\n");
+    for q in sides {
+        for t in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
+            text += "facet normal 0 0 0\nouter loop\n";
+            for v in t {
+                text += &format!("vertex {} {} {}\n", 2 * (v >> 2), (v >> 1) & 1, v & 1);
+            }
+            text += "endloop\nendfacet\n";
+        }
+    }
+    text + "endsolid walls\n"
+}
+
+/// ADR 1088, ADR 1253, ADR 1623: a build of a registry family, of the fan passage or of a surface, whose file's `recipe_counts` is empty.
 fn no_counts(family: &str) -> bool {
-    family.starts_with("registry_") || family == "axial_fan_sector"
+    family.starts_with("registry_") || matches!(family, "axial_fan_sector" | "surface")
 }
 
 /// The solid builds of Q: (name, family, params).
@@ -185,6 +211,7 @@ fn make_q(root: &Path, s: &McpServer) {
     std::fs::copy(data().join("cad_export.msh"), m.join("a.msh")).unwrap();
     std::fs::copy(data().join("solid_blade.msh"), m.join("solid_blade.msh")).unwrap();
     copy_dir(&data().join("rotor_sector"), &m.join("rotor_sector"));
+    std::fs::write(root.join("duct.stl"), duct()).unwrap();
     for (name, family, params) in flow_builds().into_iter().chain(solid_builds()) {
         let r = call(
             s,
@@ -275,7 +302,7 @@ fn k0_the_families_built_are_every_build_family() {
         .chain(solid_builds())
         .map(|(_, f, _)| f.to_string())
         .collect();
-    let all = listed == built && built.len() == 22;
+    let all = listed == built && built.len() == 23;
     println!(
         "K0: listed {listed:?}, built {built:?} ({} names): {}",
         built.len(),
@@ -354,9 +381,9 @@ fn f1_flow_families_report_the_file_own() {
     println!(
         "F1: {} builds, {bad} differing items: {}",
         flow_builds().len(),
-        met(bad == 0 && flow_builds().len() == 20)
+        met(bad == 0 && flow_builds().len() == 21)
     );
-    assert_eq!(flow_builds().len(), 20, "F1: the registered builds");
+    assert_eq!(flow_builds().len(), 21, "F1: the registered builds");
     assert_eq!(bad, 0, "F1 missed");
 }
 
@@ -489,9 +516,9 @@ fn f3_list_meshes_gives_the_origin_of_every_family() {
     }
     let r6 = rows.iter().find(|r| r["path"] == "meshes/r6.rcfdmesh");
     let used = r6.is_some_and(|r| r["used_by"] == json!(["cases/r6.toml"]));
-    let all = origins_ok == 25 && want.len() == 25 && others_bad.is_empty() && used;
+    let all = origins_ok == 26 && want.len() == 26 && others_bad.is_empty() && used;
     println!(
-        "F3: {} rows (total {}), {origins_ok} of 25 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
+        "F3: {} rows (total {}), {origins_ok} of 26 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
         rows.len(),
         l["total"],
         others_bad,

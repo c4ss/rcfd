@@ -1096,7 +1096,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 7 - Scripting API, CLI and settings tree
 
-28 items: 22 done, 1 partly done, 5 not started.
+30 items: 22 done, 1 partly done, 7 not started.
 
 - [x] **F-080** Case definition file (TOML/JSON) generated from the settings tree plus JSON schema
   - depends on: F-005, F-015
@@ -1214,10 +1214,18 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-274, F-1292, F-1571
   - acceptance: Every limit not stated here is registered in the ADR before the run. A study of the design loop names numbers of a Gmsh script of the project as parameters and values of the shape report as constraints; mesh, checks, run and record follow without a script of the user. A duct of elliptical section with fixed area and one number, developed laminar flow: the study ends at a pressure loss within 1 percent of that of the circle. With the height held to at most 0.8 of the diameter of that circle it ends on the limit within 1 percent, with 1.101 times the loss of the circle within 2 percent (closed form (a^2 + b^2)/(2 a b)). A shape that breaks a limit is recorded with the measured value and costs no flow run; one that does not mesh is a failed candidate with Gmsh's message. A stopped study goes on and ends with the same record. A Gmsh script can start programs, so it runs only after the user has allowed it in a setting that no tool call can change. Studies without a script keep their files byte for byte.
   - note: Lead (2026-12-27): ADR 1665, item 3, size medium. First half of N8 of ADR 1626. Gmsh is started as in F-1534 (branch cad-into-surface); that part is shared when it is on main. STEP files have no numbers to vary; a CAD program that writes one file per shape is served by the list of files.
+- [ ] **F-1614** Bolt preload in the solid case file
+  - depends on: F-427
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A section through a body of a solid case file is tightened to a given force and then locked while the loads act; the report gives the bolt force under load. A bolt with a clamped sleeve shares an added load by the two stiffnesses while the joint is closed and takes all of it after the joint opens, against the closed form. It works with several bolts, and together with ties and contacts. A case without a preload keeps every byte. A planted fault is caught.
+  - note: Lead (2026-12-27): asked for by the engine design project; it also builds on F-1576 (several bodies with ties and contact in the solid case file), which was not on the roadmap when this was entered and becomes a dependency when it is.
+- [ ] **F-1615** Friction in contacts of the solid case file
+  - depends on: F-427
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A contact between two bodies of a solid case file takes Coulomb friction with stick and slip. A block on a plane sticks below the friction limit and slips at it, and one curved case is computed; both are compared with closed forms. The report gives the tangential force and the share of the contact that slips. A contact without friction keeps every bit. A planted fault is caught.
+  - note: Lead (2026-12-27): asked for by the engine design project; the contact of F-427 is frictionless; F-1576, which brings contact into the solid case file and refuses friction, was not on the roadmap when this was entered and becomes a dependency when it is.
 
 ## Phase 8 - AI assistant and desktop app integration
 
-240 items: 161 done, 42 partly done, 37 not started.
+243 items: 161 done, 42 partly done, 40 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -2225,6 +2233,18 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1481** A modal analysis of a sound beam ends without an error at the default settings
   - depends on: F-1460
   - acceptance: Every limit not stated here is registered in the ADR before the run. The beam of ADR 1597 (2 m, 0.1 m square, 40 x 2 x 2 Hex8, held at one end) asked for three modes at the default settings gives its frequencies within 1e-8 of those with four modes and residual_test = "backward", or the message names the setting to change. The cause, the last of an equal pair of modes left out or rounding, is shown by a control. Results of cases that converge today keep their bits.
+- [ ] **F-1608** new_case makes a solid case
+  - depends on: F-990, F-1032
+  - acceptance: Every limit not stated here is registered in the ADR before the run. new_case with toml text that has materials writes a solid case into cases/. It is checked first by the check of validate_case, confined to the project as a flow case is, and never replaces a file; the journal line and the answer have the form of a flow case's, and the answer also names the kind. A copy of a solid case of the project works too. A solid case with errors is refused with its diagnostics at the keys, and nothing is written. start_run with new_case makes the case and runs it as a project run, which then stands in the run list. Flow cases keep every byte of file and answer. A planted fault is caught.
+  - note: Lead (2026-12-27): asked for by the engine design project; code in pull request 1539, tests not run yet.
+- [ ] **F-1613** edit_case takes solid cases
+  - depends on: F-1608
+  - acceptance: Every limit not stated here is registered in the ADR before the run. edit_case sets dotted settings in a solid .toml case file of a project, also inside named tables such as materials.<name>.youngs_modulus. The edited case passes the check of validate_case before anything is written; a refused edit writes nothing and names the key and the line. base_hash and dry_run act as for a flow case, comments are kept, and an accepted edit leaves one journal line and one revision. A setting that does not exist is refused with the nearest names. For a flow case every byte of the replies stays. A planted fault is caught.
+  - note: Lead (2026-12-27): asked for by the engine design project; new_case writes a solid case (F-1608), but no tool changes one.
+- [ ] **F-1616** Named surfaces of a solid run in Studio
+  - depends on: F-990
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The surfaces of a project run of a solid case carry the names of its mesh in open_window and in every list and display that shows the patches of a flow run. If the mesh was changed since the run, that is told and no name is guessed. Result files and flow runs keep every byte. A planted fault is caught.
+  - note: Lead (2026-12-27): asked for by the engine design project; a solid run can be shown (F-990), but its surfaces have no names there.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 

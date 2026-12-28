@@ -461,8 +461,10 @@ impl Workspace {
         if !self.is_client() || !path.is_file() {
             return Ok(());
         }
-        let full = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        let Some(rel) = rcfd_project::paths::rel_string(self.root(), &full) else {
+        // both in their full form: a root spelled another way (a short Windows name, a link) is the same folder
+        let whole = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        let full = whole(path);
+        let Some(rel) = rcfd_project::paths::rel_string(&whole(self.root()), &full) else {
             return Ok(());
         };
         let old = atomic::read(&full).map_err(project_error)?;
