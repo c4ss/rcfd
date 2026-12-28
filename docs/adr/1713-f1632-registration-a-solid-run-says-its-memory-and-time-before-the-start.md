@@ -181,3 +181,15 @@ The help "cg makes no factor" is not said for a contact or a preload.
 | N3 contact and preload: entries of the estimate over those of the factor with the rows of the contact, and of the model with its cut section | between 0.5 and 2 | the range of D3; the estimate has no better claim | 0.8 | 1.6 | code verification |
 
 The test is `solid_cost_contact_f1632.rs`, on the trial branch, and comes with the same merge. The rule for F-1632 stays A to M; N is a condition of that merge.
+
+## Results 3 (2026-12-28, Windows, hosted run 52237312476): the check N of amendment 2
+
+The run took `solid_cost_contact_f1632.rs` and `solid_cost_f1632.rs` on the trial branch, which holds contacts, preloads, ties and this estimate. All 3 and all 8 tests passed.
+
+| Check | Measured | Limit | Holds |
+| --- | --- | --- | --- |
+| N1 | kind, number and `approximate` as named in amendment 2 for the contact, the preload and the ties; the run reports the supernodal factor | equal | yes |
+| N2 | entries and bytes of the tied blocks equal to those of the factor that the solve makes | equal | yes |
+| N3 | inside the range for the contact and for the preload; the ratios themselves are not in the log, since the gate keeps no printed line of a test that passes | between 0.5 and 2 | yes |
+
+One more change comes with that merge and belongs to neither branch alone: in `solid_case/bodies.rs`, `[contacts]` or `[preloads]` beside `[fatigue.states]` are refused with the reason that each of its states is a linear solve (F-1628 with F-1576 and F-1614).
