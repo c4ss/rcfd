@@ -102,7 +102,7 @@ use rcfd_fem::{
     SolidMesh, SolidModel, SolidResult,
 };
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
-use rcfd_linalg::eigen::ResidualTest;
+use rcfd_linalg::eigen::{taking_at_floor, ResidualTest};
 use rcfd_linalg::precond::IcOptions;
 use rcfd_linalg::CsrMatrix;
 use rcfd_mesh::fan_design::ComputerFan;
@@ -2200,6 +2200,10 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
 /// Runs a built case with superelements (no file written): the parts attached in their order, then the static solve or
 /// the modal analysis of the combined model (ADR 0785 D4).
 pub fn run_superelements(setup: SolidSetup) -> Result<SuperRun, Vec<Diagnostic>> {
+    telling_floor(|| solve_superelements(setup), |r| &mut r.report)
+}
+
+fn solve_superelements(setup: SolidSetup) -> Result<SuperRun, Vec<Diagnostic>> {
     let mut model =
         SuperelementModel::new(setup.model.clone()).map_err(|e| vec![superelements_diag(&setup, e.to_string())])?;
     for entry in &setup.superelements {
@@ -2327,6 +2331,26 @@ fn isotropic_material(v: &Value) -> rcfd_fem::Result<Material> {
     )
 }
 
+/// Runs `solve`, which may take modes at the rounding floor of the model, and says it in the `warnings` of the report where
+/// it did (ADR 1607 D4).
+fn telling_floor<R>(
+    solve: impl FnOnce() -> Result<R, Vec<Diagnostic>>,
+    report: impl FnOnce(&mut R) -> &mut Value,
+) -> Result<R, Vec<Diagnostic>> {
+    let (run, taken) = taking_at_floor(solve);
+    let mut run = run?;
+    let worst = taken.iter().max_by(|a, b| a.residual.total_cmp(&b.residual));
+    if let (Some(w), Value::Object(r)) = (worst, report(&mut run)) {
+        let m = format!(
+            "the modes were taken at the rounding floor of the model: after {} iterations their largest relative residual is \
+             {:e}, above the tolerance {:e} asked; residual_test = \"backward\" measures it against the size of the matrices",
+            w.iterations, w.residual, w.tolerance
+        );
+        shell_sections::warn(r, m);
+    }
+    Ok(run)
+}
+
 /// Runs a built case (no file written). A case with a table of ADR 0785 is refused: [`run_solid_case_any`] runs it.
 /// So is one with `[mode_stress]`, whose fields are written with the files.
 pub fn run(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
@@ -2341,6 +2365,10 @@ pub fn run(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
 }
 
 fn run_setup(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
+    telling_floor(|| solve_setup(setup), |r| &mut r.report)
+}
+
+fn solve_setup(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
     if let Some(d) = other_entry(&setup) {
         return Err(vec![d]);
     }
@@ -3288,6 +3316,10 @@ impl SolidCase {
 
 /// Runs a built case with a table of ADR 0863 (no file written).
 pub fn run_intermediate(setup: SolidSetup) -> Result<IntermediateRun, Vec<Diagnostic>> {
+    telling_floor(|| solve_intermediate(setup), |r| &mut r.report)
+}
+
+fn solve_intermediate(setup: SolidSetup) -> Result<IntermediateRun, Vec<Diagnostic>> {
     let Some(analysis) = setup.intermediate.clone() else {
         return Err(vec![diag(
             &setup.text,
@@ -5038,6 +5070,10 @@ impl SolidCase {
 
 /// Runs a built case with a table of ADR 0866 (no file written).
 pub fn run_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
+    telling_floor(|| solve_dynamic(setup), |r| &mut r.report)
+}
+
+fn solve_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
     let Some(analysis) = setup.dynamic.clone() else {
         return Err(vec![diag(
             &setup.text,
@@ -6959,6 +6995,10 @@ impl SolidCase {
 
 /// Runs a built case with an analysis of ADR 0872 (no file written).
 pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
+    telling_floor(|| solve_part2(setup), |r| &mut r.report)
+}
+
+fn solve_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
     let Some(analysis) = setup.time_random.clone() else {
         return Err(vec![diag(
             &setup.text,

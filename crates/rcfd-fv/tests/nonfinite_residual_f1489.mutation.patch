@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-fv --release --test nonfinite_residual_f1489
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 56c2e99f4..75a403c94 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -2212,5 +2212,5 @@ impl SteadyGuard {
+         }
+         // last, so that a run that trips on its state keeps that record (F-1489, ADR 1618)
+-        if self.runaway && info.overflow {
++        if self.runaway && info.overflow && info.iteration == 0 {
+             return trip("non_finite", "linear residual", None, f64::INFINITY, f64::NAN);
+         }

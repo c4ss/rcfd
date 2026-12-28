@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-linalg --release --test nonfinite_residual_f1489
+diff --git a/crates/rcfd-linalg/src/solvers.rs b/crates/rcfd-linalg/src/solvers.rs
+index 3160312a9..96e2fd26a 100644
+--- a/crates/rcfd-linalg/src/solvers.rs
++++ b/crates/rcfd-linalg/src/solvers.rs
+@@ -66,5 +66,5 @@ impl SolveControl {
+     /// initial residual, with the state untouched and not converged.
+     pub fn met(&self, res: f64, res0: f64) -> bool {
+-        res.is_finite() && (res <= self.tol_abs || (res0.is_finite() && res <= self.tol_rel * res0))
++        res <= self.tol_abs || res <= self.tol_rel * res0
+     }
+ }

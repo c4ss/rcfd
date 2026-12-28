@@ -140,6 +140,9 @@ pub struct VectorField {
     pub name: String,
     /// Cell values.
     pub values: Vec<Vec3>,
+    /// Of a velocity: symmetry and slip planes are closed at any angle to the axes, not only along them (ADR 1406). It is kept
+    /// here because every solver hands its velocity to [`crate::pressure::pressure_bc`]. Default off.
+    pub oblique_closed: bool,
     bcs: Vec<Box<dyn Bc>>,
 }
 
@@ -149,6 +152,7 @@ impl VectorField {
         VectorField {
             name: name.into(),
             values: vec![value; geom.n_cells()],
+            oblique_closed: false,
             bcs: default_bcs(geom),
         }
     }

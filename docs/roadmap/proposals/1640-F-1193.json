@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1640",
+  "item": "F-1193",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1640, 2026-12-27, partial: the passage builder and its test are deleted with the mesh builders; ADR 1158 repeats from commit 346f807b8.",
+  "gap": "The mesh was built and met its checks (ADR 1158), but its builder is deleted (ADR 1640). To be made again from a blade surface of the published tables, without a builder: this needs a volume mesh from a surface, layers in the tip gap and matching rotational faces (ADR 1626, N1, N4, N5)."
+}

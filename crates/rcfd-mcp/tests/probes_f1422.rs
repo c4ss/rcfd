@@ -478,6 +478,17 @@ fn p6_a_wrong_value_is_refused_at_its_key_and_changes_nothing() {
     assert_eq!(files(&p.dir), before, "a file changed");
 }
 
+/// The project whose runner ends with the test, also after a failed check: a runner that stays holds its program file, and
+/// the next build cannot replace it.
+struct Stop(PathBuf);
+
+impl Drop for Stop {
+    fn drop(&mut self) {
+        let runner = common::binaries().with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
+        let _ = rcfd_runner::client::Client::new(&self.0, runner).shutdown(std::time::Duration::from_secs(20));
+    }
+}
+
 /// The run of the cavity case, ended.
 fn cavity_run(c: &mut Mcp) -> String {
     let run = ok(&c.call("start_run", json!({"case": "cases/cavity.toml"})))["run"]
@@ -494,6 +505,7 @@ fn cavity_run(c: &mut Mcp) -> String {
 #[test]
 fn p7_a_probe_as_a_monitor_is_recorded_by_the_next_run() {
     let p = proj("p7");
+    let _stop = Stop(p.dir.clone());
     let mut c = client(&p.dir);
     let first = cavity_run(&mut c);
     let scene = json!({"version": 1, "run": first, "objects": {"box": {"show": "surface", "field": "p"}}});

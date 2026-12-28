@@ -276,6 +276,12 @@ Every answer that carries a value of a run says what became of that run ([ADR 15
 row of `list_runs` and `compare_runs`; `value_states` by run id in `read_metrics`, `list_windows`, `sample_field` with `window`, `place_probe` and `seek`.
 The same record from the command line: `rcfd project run-state <dir> <run>`.
 
+The answers of the design tools that carry values of runs say it too ([ADR 1610](adr/1610-f1479-registration-evaluations-and-pages-say-what-became-of-their-runs.md)): `design_run_study`, `design_evaluate`,
+`design_get_metrics`, `design_compare_variants`, `design_list_study`, `design_run_operating_map`, `design_ledger_query` and `design_ledger_rerun_check`. `value_runs` has
+one row for each evaluation at a condition whose values the answer has: `index` or `point`, `condition`, `run`, `state`. `value_states` has the records by run id, for at most 5 runs. An
+evaluation that no run of the project is known for (made before 2026-12-27, in the server, or given to `design_record`) has `run` null and `not_known`. A page of
+`export_view` has a line under each panel for a run that did not meet its own rule, and the record in the panel's provenance.
+
 - `state`: `running`; `stopped_early` (cancelled, failed, a time or step limit); `own_rule_not_met` (at its iteration limit or by an interrupt
   condition); `own_rule_met` (its residual targets, a stop condition of the case, its end time, or a solid case solved); `ran_away`; `not_known`.
   **`own_rule_met` does not say that the value is right**: a run can stand still and be wrong.
@@ -295,6 +301,8 @@ Errors added by these tools:
 - 1200: the file changed since its hash was read (`data.current_hash`, null when the file is absent).
 - 1201: another cooperating writer held the file's edit lock for 2 s.
 - 1202: no such run, file, field or snapshot.
+- 1210: only the person can let this through, and nothing was started (`data.request`: `number`, `kind`, `sentence`,
+  `state`, `estimate`; `data.budget`). See [the budget](#the-budget-and-the-persons-release).
 
 The tools that change the project (`edit_case`, `set_feature`, `migrate_case`, `write_note`, `new_case`, `import_mesh`, `set_runner_config`, `refine_case_mesh`, `start_run`, `pause_run`,
 `resume_run`, `cancel_run`, and the trash tools `trash_run`, `trash_results`, `trash_case`, `restore_trash`, `empty_trash`) take an optional `reason`: a string of at most 500 characters (longer, or not a string: -32602, nothing done),
@@ -468,6 +476,25 @@ Each line has `t`, `kind`, `who` (the command), `seq` (one more than the last, g
 
 Which Claude Code session an `mcp` actor belongs to is not recorded: no way to link the server's process to a session has been
 checked (ADR 0188 Q4).
+
+### The budget and the person's release
+
+A project can have a budget of computing time for one run and for the last 24 hours, set by the person in a terminal with
+`rcfd project budget <dir> --run 1h --day 8h` ([ADR 1596](adr/1596-f1458-registration-the-engine-asks-the-person.md)). Without
+one, runs start as before.
+
+With a budget `start_run` first finds cells, steps, time and disk, from an earlier run of the same case or from a trial of a
+few seconds. If the upper end of the time fits, the run starts, and the reply has `estimate` and `budget`. If not, the answer
+is error 1210 with a numbered request, and nothing starts. The person reads it with `rcfd project requests <dir>` and answers
+with `rcfd project release <dir> <n>` or `refuse`. Then the same call goes through once, within a day, as long as the case,
+its mesh, the entries and the options are the same. No argument and no second call does this. The runs of all clients and of
+the Studio count for the day. `start_run {dry_run: true}` shows the estimate without asking.
+
+`design_run_study`, `design_evaluate`, `design_run_operating_map`, `design_uq`, `design_sobol` and `solid_run` have no
+estimate, so in a project with a budget each call is a request.
+
+This holds for the tools of the project, not for a shell: a client with a shell or file tools can edit `.rcfd` or imitate a
+terminal. Start the client without them if the budget must hold, as [the trial of the windows](windows-trial.md) does.
 
 ### Project mode: the session tools that are not offered
 

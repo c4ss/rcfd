@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_process_report_f1533.py
+diff --git a/scripts/process_report.py b/scripts/process_report.py
+index e9228cecb..40167a814 100644
+--- a/scripts/process_report.py
++++ b/scripts/process_report.py
+@@ -1109,7 +1109,7 @@ def sec_v(root):
+         now = builder_uses(new, read(root, new))
+         was = builder_uses(old, git(root, "show", f"{base}:{old}")) if now and old else Counter()
+         for name, n in sorted(now.items()):
+-            if n > was[name]:
++            if n < was[name]:
+                 key = f"{new}: {name}"
+                 if key in allowed:
+                     rep.append(f"new use that the list allows ({allowed.pop(key)}): {key}")

@@ -1234,6 +1234,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "oblique_symmetry",
+            Schema::enumeration("open", &["open", "closed"])
+                .doc("Symmetry and slip planes (velocity = symmetry, shear, partial_slip, marangoni) that do not lie along an axis (F-1333, ADR 1406): open = the pressure equation treats them as open, so fluid can leave or enter through them (default, kept so that earlier results do not change; the warning SV308 names such planes); closed = no fluid passes at any angle, face by face, as for a plane along an axis. Use closed wherever such a plane is tilted, a curved patch included. Nothing changes for planes along the axes. Not available with the coupled solver when a plane is oblique")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "consistent_correctors",
             Schema::object()
                 .optional()
@@ -1879,6 +1886,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("automatic", &["automatic", "low_re"]).doc(
                 "k_omega_sst wall treatment: automatic (Spalding law blend, y+ about 1 to the log layer) or low_re (k = 0 and the Menter omega on the wall, nu_t = 0 at the wall; needs y+ of order 1)",
             ),
+        )
+        .field(
+            "wall_omega_production",
+            Schema::enumeration("limited", &["limited", "bounded"])
+                .doc("Production of omega in the wall cells of k_omega_sst with wall_omega automatic and y+ up to 5 (F-1488, ADR 1616): limited (default, every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell, and omega can run away when k vanishes there; bounded keeps it at or below gamma S^2, S being the gradient of that law, as the published production does by itself; on finer meshes with bdf2 omega can still run away from cells off the wall")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "sst_variant",
