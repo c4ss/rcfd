@@ -5,7 +5,7 @@
 //! node sets [`rcfd_fem::convert::from_mesh`] gives it.
 //!
 //! The volume part is the mesh of `from_mesh(gmsh::read_bytes(..))`, built by the same calls, so a file read with no shell
-//! group whose volume elements are linear gives exactly that mesh. A solid case without `mesh.prisms` and shell sections takes
+//! group whose volume elements are linear gives exactly that mesh. A solid case without `mesh.element_order`, `mesh.prisms` and shell sections takes
 //! [`read_file_linear`]: the mesh of [`crate::gmsh::read_file`] and what it leaves out of the file's cells (ADR 1732).
 //!
 //! Mid-edge nodes (ADR 0991 D4): each edge of an element takes the file element's mid-edge node nearest to the edge's
@@ -452,7 +452,21 @@ fn quadratic(
         coords[m.node] = Some(pos(t)?);
         tag_node.insert(t, m.node);
     }
-    let out = project_mid_edge_nodes(&up, &mids, |m, _| coords[m.node]).map_err(fem)?;
+    let out = project_mid_edge_nodes(&up, &mids, |m, _| coords[m.node]).map_err(|e| {
+        // F-1651 (ADR 1732 A4): where the cell is
+        let FemError::InvertedElement {
+            element, local_node, ..
+        } = e
+        else {
+            return fem(e);
+        };
+        let node = up.element_nodes(element)[local_node];
+        let p = coords[node].unwrap_or(up.nodes()[node]);
+        Error::Io(format!(
+            "{e} at ({:.6e}, {:.6e}, {:.6e}): the mid-edge nodes of the file fold this cell",
+            p[0], p[1], p[2]
+        ))
+    })?;
     report.mid_edge_nodes = mids.len();
     report.notes.push(format!(
         "{} mid-edge nodes taken from the file, matched to their edges by geometry ({} {} elements)",

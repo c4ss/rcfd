@@ -1,5 +1,5 @@
 //! ADR 1732, F-1651 (part 1): a solid case says when it leaves out nodes of its mesh file. W1 the warning with both counts and
-//! the key; W2 `mesh.quadratic`; W3 the key it names takes the nodes; W4 the mesh stays; W5 quiet on linear files; W6 the
+//! the key; W2 `mesh.quadratic`; W3 `mesh.prisms` takes the nodes; W4 the mesh stays; W5 quiet on linear files; W6 the
 //! report of every analysis.
 //!
 //! The files are those of F-1039 in `crates/rcfd-io/tests/data`; their counts were taken by a script of its own (ADR 1732).
@@ -105,7 +105,7 @@ fn w1_the_nodes_left_out_are_said_with_both_counts_and_the_key() {
             && w[0]
                 .message
                 .contains(&format!("have {all} nodes and only the {used} at"))
-            && w[0].message.contains("mesh.prisms = true")
+            && w[0].message.contains("mesh.element_order = \"file\"")
             && w[0].message.contains("no key takes them") != helps;
         if !ok {
             bad.push(file.to_string());
@@ -147,9 +147,9 @@ fn w2_nodes_in_the_middle_of_straight_edges_are_no_loss() {
     assert!(bad.is_empty(), "W2: {bad:?}");
 }
 
-/// W3: what the warning says of `mesh.prisms` is true.
+/// W3 (the key that the warning names: K1 in `solid_case_element_order_f1651.rs`).
 #[test]
-fn w3_the_key_it_names_takes_the_nodes_of_the_file() {
+fn w3_prisms_takes_the_nodes_of_the_file() {
     for (i, (file, all, _)) in FILES.into_iter().enumerate() {
         let s = built(&folder(&format!("w3-{i}"), file), &case(file, "prisms = true\n"));
         let m = s.model.mesh();

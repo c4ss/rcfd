@@ -32,7 +32,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; also a `.msh` of 10-node tetrahedra or 20-node hexahedra with the nodes of the file; read outside the schema; [below](#a-mesh-file-with-second-order-cells)). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema), `element_order` = `linear` (default) or `file`, the cells of a `.msh` as the file has them ([below](#a-mesh-file-with-second-order-cells)). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
@@ -87,10 +87,17 @@ in the reason of its end.
 | --- | --- |
 | none | linear, from the corners |
 | `quadratic = true` | 10-node tetrahedra with nodes in the middle of straight edges; a warning if those of the file lie elsewhere |
-| `prisms = true` | the cells of the file with its own nodes, curved edges included |
+| `element_order = "file"` | the cells of the file as they are, with its own nodes, curved edges included; linear ones stay linear |
 
-The name `prisms` is that of its first use. Files with 27-node hexahedra, or with linear and second-order cells together, are
-read by their corners only, and the warning says which file would work.
+`element_order = "file"` reads tetrahedra, hexahedra and prisms and takes neither `quadratic` nor `prisms` beside it. The older
+`prisms = true` reads the same cells. Files with 27-node hexahedra, or with linear and second-order cells together, are read
+by their corners by default, and the warning says which file would work; `"file"` refuses them.
+
+Cells with curved edges are checked at the points where the calculation evaluates them (amendment 1 of the same record). A cell
+folded there or at a node is refused at `mesh.file` with its number, its sets and the position. So is one that keeps less than
+10 percent of its shape compared with the same cell with straight edges (with `prisms = true` a warning); below 50 percent the
+case warns. A tetrahedron with an edge on a quarter of a circle keeps more than 56 percent, so a mesh with four cells or more
+round a circle seldom gets there.
 
 ## Example
 

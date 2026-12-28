@@ -913,10 +913,12 @@ impl SolidCase {
         let without_excluded = excluded_sets::without_key(main);
         let main = without_excluded.as_ref().unwrap_or(main);
         // F-1160 (ADR 1153 D1): `mesh.prisms` is read from the raw file, outside the schema.
-        let without_prisms = main["mesh"].get("prisms").map(|_| {
+        // F-1651 (ADR 1732 A1): `mesh.element_order` likewise.
+        let outside = ["prisms", mesh_order::KEY];
+        let without_prisms = outside.iter().any(|k| main["mesh"].get(*k).is_some()).then(|| {
             let mut v = main.clone();
             if let Some(m) = v["mesh"].as_object_mut() {
-                m.remove("prisms");
+                outside.iter().for_each(|k| drop(m.remove(*k)));
             }
             v
         });
@@ -1057,9 +1059,10 @@ impl SolidCase {
         }
     }
 
-    /// `mesh.prisms` (ADR 1153 D1), read from the raw file; absent or not a boolean: false.
+    /// Whether the cells of a `.msh` file are read as they are: `mesh.prisms` (ADR 1153 D1) or `mesh.element_order` =
+    /// "file" (F-1651, ADR 1732 A1), read from the raw file.
     fn prisms(&self) -> bool {
-        self.raw["mesh"]["prisms"].as_bool().unwrap_or(false)
+        self.raw["mesh"]["prisms"].as_bool().unwrap_or(false) || self.file_order()
     }
 
     fn given(&self, path: &str) -> bool {
@@ -1153,6 +1156,7 @@ impl SolidCase {
         if self.raw["mesh"].get("prisms").is_some_and(|v| !v.is_boolean()) {
             out.push(diag(t, "mesh.prisms", "expected true or false"));
         }
+        out.extend(self.element_order_error());
         for name in sorted_names(&d["node_sets"]) {
             let v = &d["node_sets"][&name];
             let by = str_at(v, "by");
@@ -1507,6 +1511,7 @@ impl SolidCase {
             // F-1040 (ADR 1288 D2): with sections a .msh file is read with their sets as shells.
             if is_msh && self.has_shell_sections() {
                 let mesh = self.read_with_shells(&path)?;
+                self.curved_cells(&mesh, said)?;
                 if m["quadratic"].as_bool().unwrap_or(false) {
                     return upgrade_to_tet10(&mesh)
                         .map(|(m, _)| m)
@@ -1519,9 +1524,11 @@ impl SolidCase {
             }
             // F-1160 (ADR 1153 D3): with `mesh.prisms = true` a .msh file is read through the opt-in wedge entry.
             let mesh = if is_msh && self.prisms() {
-                rcfd_io::gmsh_solid::read_file_with_prisms(&path, &rcfd_io::gmsh_solid::SolidImportOptions::default())
-                    .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?
-                    .0
+                let options = rcfd_io::gmsh_solid::SolidImportOptions::default();
+                let (mesh, _) = rcfd_io::gmsh_solid::read_file_with_prisms(&path, &options)
+                    .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
+                self.curved_cells(&mesh, said)?;
+                mesh
             } else {
                 let fv = if is_inp {
                     rcfd_io::calculix::read_file(&path)
