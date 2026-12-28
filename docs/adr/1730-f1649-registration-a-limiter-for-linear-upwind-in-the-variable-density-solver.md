@@ -1,0 +1,68 @@
+# ADR 1730: F-1649 registration: a limiter for linear_upwind in the variable-density solver, and a set-up that says when it is needed
+
+Status: **REGISTERED 2026-12-28, written before any code of F-1649 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 10. The lead's message of 2026-12-28 is the brief. Brief: [docs/adr/briefs/f1649-vd-linear-upwind-limiter.md](briefs/f1649-vd-linear-upwind-limiter.md). Base: 51d5a401a.
+
+Size (agent): done; 0; 0; 0; 300000
+
+Read: `varden.rs`, `gradient.rs`, the limiter in `simple.rs` and `pimple.rs`, the rules SV302 and SV306, [ADR 0081](0081-wave36b-solver-robustness-follow-ups.md) part L, [ADR 0172](0172-job49j-set-up-warnings-sv301-at-the-settled-step-one-warning-path-linear-upwind-wall-risk-sv302-guard-hint-and-correctors-in-the-plots.md) D3 and D4, and [ADR 1663](1663-f1504-registration-the-variable-density-solver-on-a-mesh-that-stretches.md) amendment 2.
+
+## The question
+
+On very flat tetrahedra a run of the variable-density solver ends with "diverged" at the default `solver.convection = "linear_upwind"`, with a mesh at rest too. A diagnosis made before this text (three meshes of a closed drum, 2520 tetrahedra, 40 steps, compressible and low Mach):
+
+| Smallest cell / mean | `linear_upwind`, compressible | low Mach | `upwind`, `tvd_minmod`, `tvd_van_leer` |
+|---|---|---|---|
+| 0.013 | ends in step 2 | ends | 40 steps |
+| 0.052 | step 9 | ends | 40 steps |
+| 0.095 | step 10 | 40 steps | 40 steps |
+
+A quarter of the time step, more relaxation and SIMPLE in place of SIMPLEC did not help. First order had to act on momentum **and** energy.
+
+**Why.** The matrix holds the first-order part. The rest, `grad(u)_U . (x_f - x_U)`, is taken from the last inner iteration. On a flat cell the least-squares gradient is a difference over the thickness `h`, while `|x_f - x_U|` is of the size of the cell's width `w`. An error `e` of one cell comes back as about `(w/h) e` on its faces, and the iterations grow where that is more than the implicit part takes away. With a smaller time step the same holds as long as the flux through a face is large against `rho V / dt`, and `V` is small in just these cells. A limiter bounds the face value by the cell's neighbours, so `(w/h) e` cannot appear.
+
+## Design
+
+- **D1, the solver.** `VdSettings::linear_upwind_limiter: Option<Limiter>`, `None` by default. With a value and a `linear_upwind` scheme the gradient is multiplied by its limiter factor in the convection of each velocity component, in the convection of the energy (total enthalpy, or temperature in the low-Mach mode), and in the density at the faces. The laplacians keep the full gradient, as in `simple.rs`. With `None` no operation is added, so all bits stay.
+- **D2, the case.** `solver.linear_upwind_limiter = "barth_jespersen"` is accepted with a gas of variable density, steady and in time, on fixed and moving meshes. With another scheme it stays an error at the key. No new key.
+- **D3, the set-up.** A new warning **SV323**: variable density, `linear_upwind` without limiter, and an internal face whose angle between its normal and the line between the two cell centres is at or above a level. It names the angle, the place and the three ways out. No automatic fix, since each costs accuracy.
+- **D4, the level is measured, by this rule and not by judgement.** Family A: the drum of the diagnosis (24 faces around, 4 rings, 5 layers, radius and length 0.05 m), inner points moved by 0 to 1.6 mm in steps of 0.2 mm, four seeds, two modes, 40 steps, start velocity (10, 3, 5) m/s, step 1.5625e-4 s. The level is the largest whole number of degrees that is not above the steepest face of any run of A that ends early. It is then tried on family B, which had no part in it: 16 around, 3 rings, 8 layers, radius 0.03 m, length 0.1 m, points moved by 0 to 2.0 mm in steps of 0.25 mm, four other seeds, start velocity (30, -5, 12) m/s, step 6e-5 s.
+- **D5, the message.** A run in time or steady that ends with "diverged" names the limiter, a TVD scheme and `upwind` where SV323 holds for the mesh at that moment, and says that a smaller time step does not help. In every other case the text stays as it is.
+
+## Checks
+
+Tests: `crates/rcfd-fv/tests/varden_limiter_f1649.rs`, a unit test in `varden.rs`, and `crates/rcfd-api/tests/vd_limiter_f1649.rs`. The sweep of D4 is a script with the program; its table goes into the results.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L1 | six drums as in A, made by the test: with the limiter 40 steps in both modes; without it at least one ends early in each mode | all; at least 1 | the brief | all; 4 | exact | code verification |
+| L1m | the same limited runs: change of the mass over the run | 1e-9 | tolerance table, closed form exact for the discrete problem | 1e-12 | 1000 | code verification |
+| L1s | the sweep: no run of A or B ends early with the limiter where `upwind` goes through | 0 | the brief | 0 | exact | code verification |
+| L2 | the closed cylinder of F-1504 with the limiter, both modes: C1, C2, C3 as in ADR 1663 | 2 percent; 1e-12; 2 percent | ADR 1663 | 0.4 percent; 3e-15; 0.2 percent | 5 | code verification |
+| L3 | order, smooth flow without extrema, squares, 20, 40, 80 cells a side: L2 error of speed and temperature, order of the finer pair | at least 1.5 each | tolerance table, within 0.5 of the formal order 2 | 1.9 | 1.3 | solution verification |
+| L3x | the same with a profile that has a maximum and a minimum inside | at least 1.5 each | the same | 1.8 | 1.2 | solution verification |
+| L3t | the flow of L3 on triangles: L2 error with the limiter against that of `upwind`, finest mesh | at most 1/2 | the brief ("not first order everywhere") | 1/5 | 2.5 | solution verification |
+| L3u | control: `upwind` in L3, order of the finer pair | at most 1.2 | formal order 1 | 0.95 | 1.3 | solution verification |
+| L4 | the density at the faces beside a jump of 1 to 3: within the values of the neighbours with the limiter, outside them without | met | D1 | met | exact | code verification |
+| L5 | the key: accepted with an ideal gas, steady and in time; refused with `upwind` and `tvd_minmod` at the key | met | D2 | met | exact | code verification |
+| L6 | SV323 on a drum of L1, silent with the limiter, with `upwind`, with `tvd_minmod`, at constant density and on a box of hexahedra | met | D3 | met | exact | code verification |
+| L7 | family B: share of the runs that end early whose steepest face is at or above the level of A | at least 0.9 | the brief; the share is mine | 1 | 1.1 | code verification |
+| L8 | the message of an early end on a drum names the limiter, `tvd_minmod` and `upwind`, and not a lower `solver.dt`; an early end with `upwind` keeps the old text | met | D5 | met | exact | code verification |
+| L9 | unedited: the hash test of the ideal gas, the tests of the solver, `baseline_hashes` | pass | rule 3 | pass | exact | unchanged default output |
+
+**The flow of L3.** Inviscid gas at constant pressure, all of it moving in one direction `d` at 30 degrees to the axis; speed and temperature depend on the distance across `d` only. Then `u . grad u = 0`, `u . grad T = 0` and `div(rho u) = 0`, so it is an exact steady solution for any two profiles, and momentum, energy and density are all convected. Speed 20 (1 + 0.3 s) m/s and temperature 300 (1 + 0.2 s) K with `s = sin` of the distance across: less than half a wave without an extremum for L3, a full wave for L3x. Values on the two inflow sides, exact gradients on the two outflow sides, the pressure given there.
+
+**Reported without a limit.** How many runs of A and B at or above the level go through all the same (false alarms); inner iterations of the limited runs beside `upwind`; the ratio of the limited to the unlimited error in L3.
+
+**Planted faults**, each committed as a patch. M1: the energy is not limited; L1 must fail. M2: the factor is 0, which is first order; L3 must fail. M3: the density is not limited; L4 must fail. M4: the message always names the time step; L8 must fail.
+
+**Decision rule.** Done if every row is met on Linux and on Windows and every planted fault is caught. If L1 or L1s is missed, the limiter is kept as an option only if L2 to L5 hold, SV323 and the message name the schemes that did run and not the limiter, and the item is partial.
+
+## Not covered
+
+- The default scheme is not changed: that would change every result of the solver.
+- The explicit viscous flux on faces far from orthogonal has a limit of its own at a large viscosity (seen at 0.018 Pa s). No convection scheme cures that.
+- `linear_upwind` for the density alone, beside another scheme for momentum, stays without limiter; it ran on the three meshes of the diagnosis.
+- Limiters other than Barth-Jespersen, and a check of the level on meshes of other kinds than drums.
+- No comparison with a measurement.
