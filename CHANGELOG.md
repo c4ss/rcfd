@@ -40,6 +40,11 @@ the Python functions, output formats or default numerical results; a patch versi
   counted before the run; it was 4 KB per element, far too little for a large part. A run that needs more than the memory budget books
   all of it, so it starts alone and is not refused. Two such runs that started side by side until now run one after the other. To book
   another number, give the run a `mem_mb`.
+* **A small solid case can start within a time budget without a question.** In a project with a budget of time, an assistant's
+  `start_run` of a solid case always asked you first, because its time was not known. For a static case with a direct solve, for
+  fatigue and for the direct harmonic response the time is now estimated before the run. When the upper end of that estimate fits
+  your budget, the run starts at once; otherwise it asks as before. Eigenvalue, nonlinear and `cg` runs still ask, since their time
+  is not known. To be asked for every run, set a smaller budget.
 
 ### Added
 
