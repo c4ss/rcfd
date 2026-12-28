@@ -372,3 +372,30 @@ This replaces the table of amendment 7 and adds a fourth set-up.
 | a control diverges, or its own last 500 iterations stay above 1 `Omega r` | the flow has no steady solution to be compared with. It says nothing for or against the plane, and X1 needs another flow |
 
 If the two algorithms fall in different rows, each is stated for itself and the worse one decides about the merge.
+
+## Addendum 9 (2026-12-28): the control of X1
+
+Hosted run 52191357871, Linux, commit 3c91644c9 of the gate branch, 4000 iterations each. No run diverged and none reached the tolerance of 1e-11. Speeds and errors in parts of `Omega r`; the exact largest speed is 0.5.
+
+| Algorithm | Set-up | At 80 | Peak, iteration | Largest of the last 500 | Largest error at the end | Residuals at the end |
+|---|---|---|---|---|---|---|
+| `simplec` | room's frame | 0.47 | 0.47, 1456 | 0.47 | 0.055 | 4e-6, 8e-10 |
+| `simplec` | turning frame | 2.06 | **2.51**, 1867 | 2.33 | 1.75 | 0.16, 0.022 |
+| `simplec` | pair at rest | 0.52 | 0.56, 858 | 0.56 | 0.23 | 0.018, 2e-4 |
+| `simplec` | plane | 1.62 | 2.10, 825 | 2.05 | 1.11 | 0.060, 0.009 |
+| `simple` | room's frame | 0.46 | 0.47, 3600 | 0.47 | 0.050 | 1e-6, 2e-9 |
+| `simple` | turning frame | 1.90 | **2.20**, 1612 | 2.05 | 1.48 | 0.074, 0.076 |
+| `simple` | pair at rest | 0.45 | 0.59, 3013 | 0.59 | 0.23 | 0.007, 5e-4 |
+| `simple` | plane | 2.08 | 2.11, 78 | 1.46 | 1.12 | 0.009, 0.030 |
+
+**Outcome by amendment 8, both algorithms: the fifth row.** The control in the turning frame stays above 1 `Omega r` in its last 500 iterations. The flow has no steady solution in that frame to be compared with. The run says nothing for or against the plane, and X1 needs another flow. "Start-up" is not the outcome: the speed does not die out.
+
+**What the numbers show beside that.**
+
+- A speed above 2 `Omega r` needs no plane: the turning frame alone gives a higher peak than the plane, with both algorithms.
+- With the plane the peak is at the outer wall, 8.5 cells from the plane, inside the turning zone.
+- Why the turning frame swings here and the room's frame does not is not known. It is the same flow.
+
+**A finding about the pair.** With the frame at rest the cut changes no velocity, yet the largest error is 0.23 against 0.05 without a cut, the residuals stop at 1e-2, and the fastest cell lies beside the cut. In the laminar flow E4 the same cut was right within 0.83 %. So a cut pair is not neutral with SST in this flow. The registered words call it "alike" and "does not stay"; by those it is no fault, but the excess of 0.09 and 0.11 at the peak is close to the number I chose, and the error is not small. The cause is not known. It lies in the pair and not in the change of frame, and it adds to the gap: **turbulent accuracy over the plane is not only not shown, there is a sign against it.**
+
+X1 stays recorded as missed: 2.08 against 2 `Omega r`. The bits after the restart are the same in both algorithms.
