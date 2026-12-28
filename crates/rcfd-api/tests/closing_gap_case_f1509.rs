@@ -388,36 +388,61 @@ fn g5_an_incompressible_fluid_with_a_closed_space() {
 
 // ---- G6 ---------------------------------------------------------------------------------------------------------------
 
-/// Mass in the upper chamber when the gap shuts at the height `gap`; the plate comes down at 1 m/s from 0.16 m.
-fn caught(gap: f64) -> f64 {
+/// Mass in the upper chamber when the gap shuts at the height `gap`; the plate comes down at 1 m/s from 0.16 m. An open mesh takes
+/// over at each halving of the gap on the way.
+fn caught(mode: &str, gap: f64) -> f64 {
     const END: f64 = 0.2;
+    let ends = |t: f64| [0.0, HEIGHT - 1.5 * t];
     let t = 0.16 - gap;
     let first = Valve::new(0.16, false, COARSE);
     let shut = Valve {
-        ends: [0.0, HEIGHT - 1.5 * t],
+        ends: ends(t),
         ..Valve::new(gap, true, OTHER)
     };
-    let dir = Folder::new(&format!("caught_{}", (1000.0 * gap).round()));
+    let dir = Folder::new(&format!("caught_{mode}_{}", (1000.0 * gap).round()));
     dir.write("first.rcfdmesh", first.mesh());
     dir.write("shut.rcfdmesh", shut.mesh());
-    let motions = closes(t, gap_volume(gap))
-        + &motion("plate", &format!("-min(1 [m/s] * t, {t} [m])"))
-        + &motion("top", "-1.5 [m/s] * t");
-    let mut sim = start(&gas_case("low_mach", END, &motions), &dir.0).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut motions = String::new();
+    for (name, g) in [("half", 0.08), ("quarter", 0.04)] {
+        if g > 1.5 * gap {
+            let t = 0.16 - g;
+            let open = Valve {
+                ends: ends(t),
+                ..Valve::new(g, false, COARSE)
+            };
+            dir.write(&format!("{name}.rcfdmesh"), open.mesh());
+            motions += &format!("[dynamic_mesh.meshes.{name}]\nfile = \"{name}.rcfdmesh\"\ntime = {t}\n");
+        }
+    }
+    motions += &closes(t, gap_volume(gap));
+    motions += &motion("plate", &format!("-min(1 [m/s] * t, {t} [m])"));
+    motions += &motion("top", "-1.5 [m/s] * t");
+    let text = gas_case(mode, END, &motions).replacen("[solver]\n", "[solver]\nconvection = \"upwind\"\n", 1);
+    let mut sim = start(&text, &dir.0).unwrap_or_else(|e| panic!("{e:?}"));
     while !sim.is_done() {
         step(&mut sim);
     }
+    assert!((sim.time() / END - 1.0).abs() <= 1e-12, "ended at {} s", sim.time());
     assert_eq!(values(&sim, "mesh_spaces").last(), Some(&2.0));
     sides(&sim, "rho", &shut)[1][1]
 }
 
-#[test]
-fn g6_the_mass_caught_settles_as_the_gap_shuts_later() {
-    let m = [0.08, 0.04, 0.02].map(caught);
+fn settles(mode: &str) {
+    let m = [0.08, 0.04, 0.02].map(|gap| caught(mode, gap));
     let (a, b) = ((m[0] - m[1]).abs(), (m[1] - m[2]).abs());
     println!(
-        "G6: {m:.6?} kg; differences {a:.3e} and {b:.3e}, ratio {:.3} (limit 0.7)",
+        "G6 {mode}: {m:.6?} kg; differences {a:.3e} and {b:.3e}, ratio {:.3} (limit 0.7)",
         b / a
     );
     assert!(b < 0.7 * a, "{a:e} {b:e}");
+}
+
+#[test]
+fn g6_the_mass_caught_settles_as_the_gap_shuts_later_low_mach() {
+    settles("low_mach");
+}
+
+#[test]
+fn g6_the_mass_caught_settles_as_the_gap_shuts_later_compressible() {
+    settles("compressible");
 }

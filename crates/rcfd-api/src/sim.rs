@@ -1474,7 +1474,7 @@ fn short_step_before_change(step: usize, time: f64, d: f64, dt: f64) -> Option<s
         serde_json::json!({
             "message": format!(
                 "the step before the change of mesh at {time} s is {d:.3e} s, {:.2e} of solver.dt = {dt} s: the pressure of a much \
-                 shorter step can be inaccurate (ADR 0145); choose the time of the change as a whole number of steps",
+                 shorter step can be inaccurate (ADR 0145); choose the times of the changes further apart",
                 d / dt
             ),
             "kind": "short_step_before_change", "step": step, "time": time, "dt": d, "dt_proposed": dt, "fraction": d / dt,
@@ -4642,7 +4642,7 @@ impl Simulation {
             Engine::VarDensity(v) => {
                 changed = change_mesh_when_due(&mut self.dynmesh, &mut v.solver, &mut self.geom, &mut self.monitors);
                 if let Some(dm) = &self.dynmesh {
-                    wanted = dm.step_to_change(v.solver.time, wanted);
+                    wanted = dm.step_to_change(v.solver.time, wanted, self.end_time);
                 }
                 let dt = fixed_step(v.solver.time, wanted, self.end_time).0;
                 v.set_values(dt).err().filter(|_| changed.is_ok())
@@ -5269,10 +5269,10 @@ impl Simulation {
                 // ADR 0145 D1: the solver's own fixed or legacy-Courant step absorbs a rounding remainder into the last
                 // whole step; the step-doubling error control lands by itself (ADR 0050), its local clamp is unchanged
                 let fixed = planned.is_none() && !self.timectl.as_ref().is_some_and(|c| c.ctl.settings.error_tol > 0.0);
-                // F-1509, ADR 1673: the step ends on the time of the next mesh
+                // F-1509, ADR 1673: equal steps up to the time of the next mesh
                 let wanted = dt;
                 if let Some(dm) = &self.dynmesh {
-                    dt = dm.step_to_change(s.time, dt);
+                    dt = dm.step_to_change(s.time, dt, self.end_time);
                 }
                 let before_change = dt;
                 let proposed = dt;

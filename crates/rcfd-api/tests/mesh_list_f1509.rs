@@ -221,6 +221,21 @@ fn w1_w2_a_cylinder_oscillates_through_four_changes() {
         assert!(near <= 1e-12 && (done / t - 1.0).abs() <= 1e-12);
     }
     assert!((many.time() / END - 1.0).abs() <= 1e-12);
+    // W8: equal steps from one change to the next
+    let steps = &many.monitors.get("dt").unwrap().y;
+    let (mut from, mut start, mut apart) = (0, 0.0, 0.0f64);
+    for t in CHANGES.into_iter().chain([END]) {
+        let n = ((t - start) / DT - 1e-6).ceil() as usize;
+        let leg = &steps[from..from + n];
+        let sum: f64 = leg.iter().sum();
+        println!("W8 up to {t}: {n} steps of {:.6e} s", leg[0]);
+        assert!((sum / (t - start) - 1.0).abs() <= 1e-9, "{sum:e}");
+        apart = leg.iter().map(|d| (d / leg[0] - 1.0).abs()).fold(apart, f64::max);
+        (from, start) = (from + n, t);
+    }
+    println!("W8: steps of one leg differ by {apart:.1e} (limit 1e-9)");
+    assert_eq!(from, steps.len());
+    assert!(apart <= 1e-9, "{apart:e}");
     println!("W2 volume steps {:?}", changes.y);
     assert!(many.monitors.get("worst_cell_ratio").is_some());
 

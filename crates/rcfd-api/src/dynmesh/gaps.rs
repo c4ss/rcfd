@@ -211,11 +211,10 @@ impl DynMesh {
         let movers: Vec<(String, Vec<usize>)> = (self.tech.moving.iter())
             .map(|n| (n.clone(), patch_points(&mesh, n).unwrap_or_default()))
             .collect();
-        let dt = gaps.dt;
-        let steps = ((to - from) / dt * (1.0 - 1e-9)).ceil().max(1.0) as usize;
+        let (dt, steps) = super::even_step(to - from, gaps.dt);
         for k in 1..=steps {
             cancel::step(k);
-            let t = (from + k as f64 * dt).min(to);
+            let t = if k == steps { to } else { from + k as f64 * dt };
             for (s, points) in &strips {
                 for &q in points {
                     let [a, b] = [0, 1].map(|k| self.carried(&s.walls[k], x[q], t));

@@ -635,7 +635,7 @@ pub fn schema() -> Schema {
                 Schema::object()
                     .doc("A mesh that takes over during the run (F-1509, ADR 1673)")
                     .field("file", Schema::string("").doc("Mesh file (required), read as mesh.file with mesh.scale and mesh.transform. It holds the mesh as it is at its time, with the walls where the motion has brought them and the patches of the first mesh in the same order"))
-                    .field("time", Schema::float(0.0).dim(Dimension::TIME).doc("Time at which this mesh takes over (after 0 and before solver.end_time); the step before ends on it"))
+                    .field("time", Schema::float(0.0).dim(Dimension::TIME).doc("Time at which this mesh takes over (after 0 and before solver.end_time); equal steps of at most solver.dt lead up to it"))
                     .field("closes", lst("The two walls between which this mesh leaves a narrow gap out: the space between them is gone and strips of wall shut its two mouths. A wall named here may have no faces in the file (ADR 1673 amendment 5)").hash_omit_default().write_omit_default())
                     .field("opens", lst("The two walls between which this mesh has a narrow gap that the mesh before left out").hash_omit_default().write_omit_default())
                     .field("gap_volume", Schema::float(0.0).hash_omit_default().write_omit_default().doc("Volume of that gap [m3], within 1e-6 of the volume of the mesh; at most 1 percent of the space at each mouth"))
@@ -1143,7 +1143,7 @@ fn check_meshes(case: &Case, out: &mut Vec<Diagnostic>) {
         (
             crate::timectl::requested(case),
             MESHES,
-            "not available with the adaptive time step: use solver.dt, which is shortened to end on each change",
+            "not available with the adaptive time step: use solver.dt, which is made shorter so that a step ends on each change",
         ),
     ];
     for (_, key, why) in refused.iter().filter(|(on, ..)| *on) {
@@ -1870,6 +1870,8 @@ pub struct DynMesh {
     report_walls: bool,
     /// The meshes still to come, the next one last (F-1509, ADR 1673).
     later: Vec<LaterMesh>,
+    /// The case names meshes to change to, also when all of them have taken over.
+    changes: bool,
     /// The part of the volume by which their round walls may differ.
     wall_difference: f64,
     /// ADR 1673 amendment 5: what the run knows of its gaps; `None` when no change closes or opens one.
@@ -1890,6 +1892,15 @@ pub struct DynMesh {
     cap_warning: Option<serde_json::Value>,
     /// F-440, ADR 0342 D2: the force reports take the corrected wall pressure with `wall_dpdn`.
     report_wall_gradient: bool,
+}
+
+/// The time `left` in the fewest equal steps that are not longer than `dt`: the step and their number. `dt` itself where it goes
+/// into `left` a whole number of times, up to 1e-6 of a step; the last step takes what is left. A short step beside a long one
+/// would put a false force on a wall that is accelerated (ADR 1673 amendment 11).
+fn even_step(left: f64, dt: f64) -> (f64, usize) {
+    let n = (left / dt - 1e-6).ceil().max(1.0);
+    let whole = n > 1.0 && (left / dt - n).abs() <= 1e-6;
+    (if whole { dt } else { left / n }, n as usize)
 }
 
 /// A mesh of [`MESHES`] that waits for its time.
@@ -2394,13 +2405,15 @@ impl DynMesh {
             warned: [0.0; 2],
             report_walls: false,
             later: read_meshes(case, mesh)?,
+            changes: false,
             wall_difference: get_f(case, WALL_DIFFERENCE),
             gaps: Gaps::new(case, mesh),
             layers,
             remeshing,
             mesh_speed_step: compressible && get_s(case, TIME_STEP) == "mesh_speed",
         };
-        if !own.is_empty() || !dm.later.is_empty() {
+        dm.changes = !dm.later.is_empty();
+        if !own.is_empty() || dm.changes {
             dm.tech.watch_cells();
         }
         if get_s(case, "dynamic_mesh.deformation") == "smoothing" {
@@ -2460,12 +2473,14 @@ impl DynMesh {
         Ok(())
     }
 
-    /// The step to take at the time `t` instead of `dt`, so that it ends on the next change of mesh (F-1509, ADR 1673); a rest
-    /// below 1e-6 of the step goes into it.
-    pub(crate) fn step_to_change(&self, t: f64, dt: f64) -> f64 {
-        match self.later.last().map(|m| m.time - t) {
-            Some(left) if left <= dt * (1.0 + 1e-6) => left,
-            _ => dt,
+    /// The step to take at the time `t` instead of `dt` (F-1509, ADR 1673 amendment 11): equal steps up to the next change of
+    /// mesh, whose last one ends on it, and after the last change up to the end of the run.
+    pub(crate) fn step_to_change(&self, t: f64, dt: f64, end: f64) -> f64 {
+        match self.later.last() {
+            Some(m) => even_step(m.time - t, dt).0,
+            // the last step to the end is cut by the run itself
+            None if self.changes && end - t > dt => even_step(end - t, dt).0,
+            None => dt,
         }
     }
 

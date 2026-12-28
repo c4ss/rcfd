@@ -4,7 +4,7 @@ diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
 +++ b/crates/rcfd-api/src/sim.rs
 @@ -4644,7 +4644,7 @@
                  if let Some(dm) = &self.dynmesh {
-                     wanted = dm.step_to_change(v.solver.time, wanted);
+                     wanted = dm.step_to_change(v.solver.time, wanted, self.end_time);
                  }
 -                let dt = fixed_step(v.solver.time, wanted, self.end_time).0;
 +                let dt = fixed_step(v.solver.time, self.dt, self.end_time).0;

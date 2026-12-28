@@ -327,9 +327,10 @@ time = 0.2
 ```
 
 A file holds the mesh as it is at its time: every wall must stand where its motion has brought it by then. From there on it is
-stretched as the first mesh was. It needs the patches of the first mesh in the same order; cells and points may differ. The step before
-ends on the time of the change. Mass, momentum and energy go over by the common volumes of the cells and are kept to rounding; the
-pressure of the incompressible solver goes over as a mean.
+stretched as the first mesh was. It needs the patches of the first mesh in the same order; cells and points may differ. The steps up to
+a change, and from the last change to the end, are of equal length and at most `solver.dt`, so that one ends on each change: a single
+short step would put a false force on a wall that is accelerated. Mass, momentum and energy go over by the common volumes of the cells
+and are kept to rounding; the pressure of the incompressible solver goes over as a mean.
 
 Every change is tried before the first step, on the mesh that the motion will leave, so a file that does not fit ends the case at the
 start with its name. Round walls with other points enclose slightly another volume. `wall_difference` is the part of the whole volume

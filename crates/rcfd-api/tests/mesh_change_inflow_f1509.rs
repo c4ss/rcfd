@@ -1,5 +1,5 @@
 //! F-1509, ADR 1673 amendment 7: boundary values over time (F-1588, ADR 1671) in a run that changes its mesh. Check U1: the
-//! mass that enters in every step, also in the one shortened to end on the change and in the first one on the new mesh. The
+//! mass that enters in every step, also in the last one before the change and in the first one on the new mesh. The
 //! negative control N11 is the mutation patch beside this file.
 
 use rcfd_api::case::Case;
@@ -111,12 +111,12 @@ fn u1_the_mass_that_enters_follows_time_through_a_change_of_mesh() {
             sim.geom.n_cells()
         );
         worst = worst.max(e);
-        ends.push((now * 1e4).round() as i64);
+        ends.push((now * 1e6).round() as i64);
         cells.push(sim.geom.n_cells());
         (time, before) = (now, m);
     }
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(ends, [10, 20, 25, 35, 45, 55, 60]);
+    assert_eq!(ends, [833, 1667, 2500, 3375, 4250, 5125, 6000]);
     assert_eq!(cells, [108, 108, 108, 81, 81, 81, 81]);
     assert!(worst <= 1e-5, "{worst:e}");
 }
