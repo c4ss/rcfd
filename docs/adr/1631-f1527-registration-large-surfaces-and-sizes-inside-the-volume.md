@@ -90,3 +90,9 @@ About 2 of 6 job hours, my own bound; the lead gave none.
 - **A miss.** A time above its limit in H1 or H2, or fewer than 1 000 000 cells in H2, makes F-1527 partial, with the stage that took the longest named and a follow-up item proposed for it. H3 below 100 times is the same. A mesh that `check_mesh` rejects in H1 or H2 is a fault of the mesher at that size: also partial, and `docs/meshing.md` then names the largest size that was checked. The job stops after 90 minutes; what has no result by then is a miss.
 - **Pages.** `docs/meshing.md` gives no run time and no cell count before that run.
 - **Limits** stay as registered.
+
+## Amendment 2 (2026-12-28, before any run of H1 to H3): the order of the runs
+
+The checks of the pull request of F-1527 never gave a result: they were cancelled while they waited for a machine, and the item now goes on in a batch with others. H1 to H3 therefore run before those checks, on the commit of the batch, with F-1534, F-1538, F-1539, F-1542 and F-1606 beside them. The same job first runs the ordinary tests of the two files of this record; if one of them fails, H1 to H3 count for nothing and are repeated after the fault is corrected. Each of H1 to H3 is a process of its own, one after the other. C1 of ADR 1691 runs after them in the same job. Machine, the one run, what a miss means, the 90 minutes and all limits stay as in amendment 1.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`).
