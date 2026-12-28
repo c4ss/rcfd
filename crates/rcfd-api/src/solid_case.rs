@@ -1556,22 +1556,27 @@ impl SolidCase {
                 }
                 return Ok(mesh);
             }
+            // F-1651 (ADR 1732 A1, B1, B3): with `element_order = "file"` of `[mesh]` or of a body by the same reader as with
+            // `mesh.prisms`, and with the surfaces inside a body that `[preloads]` may name.
+            let by_key = m[mesh_order::KEY] == "file" || self.file_order();
+            if is_msh && (by_key || (self.prisms() && self.given("preloads"))) {
+                let mesh = self.read_as_in_file(&path)?;
+                self.curved_cells(&mesh, by_key, said)?;
+                if m["quadratic"].as_bool().unwrap_or(false) {
+                    return upgrade_to_tet10(&mesh)
+                        .map(|(m, _)| m)
+                        .map_err(|e| diag(t, "mesh.quadratic", e.to_string()));
+                }
+                return Ok(mesh);
+            }
             if !is_msh && !is_exodus && !is_inp {
                 return Err(diag(t, "mesh.file", format!("'{file}': only Gmsh .msh files are read")));
             }
             // F-1160 (ADR 1153 D3): with `mesh.prisms = true` a .msh file is read through the opt-in wedge entry.
-            // F-1651 (ADR 1732 A1, B1): so it is with `element_order` = "file" of `[mesh]` or of the table of a body.
-            let by_key = m[mesh_order::KEY] == "file" || self.file_order();
-            let mesh = if is_msh && (by_key || self.prisms()) {
-                let options = rcfd_io::gmsh_solid::SolidImportOptions::default();
-                let read = if self.given("preloads") {
-                    rcfd_io::gmsh_solid::read_file_with_interior_surfaces(&path, &options)
-                } else {
-                    rcfd_io::gmsh_solid::read_file_with_prisms(&path, &options)
-                };
-                let (mesh, _) = read.map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
-                self.curved_cells(&mesh, by_key, said)?;
-                mesh
+            let mesh = if is_msh && self.prisms() {
+                rcfd_io::gmsh_solid::read_file_with_prisms(&path, &rcfd_io::gmsh_solid::SolidImportOptions::default())
+                    .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?
+                    .0
             } else {
                 let fv = if is_inp {
                     rcfd_io::calculix::read_file(&path)
@@ -1592,6 +1597,9 @@ impl SolidCase {
                 }
                 mesh
             };
+            if is_msh && self.prisms() {
+                self.curved_cells(&mesh, false, said)?;
+            }
             if m["quadratic"].as_bool().unwrap_or(false) {
                 return upgrade_to_tet10(&mesh)
                     .map(|(m, _)| m)

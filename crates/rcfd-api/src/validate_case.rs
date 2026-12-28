@@ -1084,6 +1084,8 @@ fn solid(input: &Input) -> Report {
             }
             out.push(v);
         }
+    }
+    if let Some(s) = &built {
         topology_solid(s.model.mesh(), &mut out);
         shell_normals::append(raw.as_ref().unwrap_or(&Value::Null), s.model.mesh(), input, &mut out);
     }
