@@ -62,6 +62,19 @@ fn said(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+/// Where a probe stands: its point, its cell and, when the mesh moves, the connectivity the cell's number belongs to.
+type Place = (V3, usize, Option<u64>);
+
+/// Writes `place` into the probe `p`.
+fn put(p: &mut Map<String, Value>, (q, c, joined): Place) {
+    p.remove("connectivity");
+    p.insert("point".into(), json!(q));
+    p.insert("cell".into(), json!(c));
+    if let Some(j) = joined {
+        p.insert("connectivity".into(), json!(format!("{j:016x}")));
+    }
+}
+
 /// Why a point of a moving mesh has no course over time (F-1581, ADR 1667 D3).
 fn no_course(run: &str) -> String {
     format!("the mesh of {run} moves, so another cell is at this point at every time: a course is given for a probe on a patch")
@@ -697,12 +710,13 @@ impl Workspace {
             return Ok(place.clone());
         }
         let mut out = Issues::new();
-        let place = self.stand(Some(&json!(run)), n, &asked, Some(0), &mut out);
+        let stood = self.stand(Some(&json!(run)), n, &asked, Some(0), &mut out);
         let why = || {
             out.first()
                 .map_or_else(String::new, |i| format!("run {run}: {} {}", i.key, i.reason))
         };
-        let place = place.ok_or_else(why)?;
+        let mut place = Map::new();
+        put(&mut place, stood.ok_or_else(why)?);
         keep(&mut lock().placed, KEPT, key, place.clone());
         Ok(place)
     }
@@ -716,7 +730,7 @@ impl Workspace {
         p: &Map<String, Value>,
         first: Option<usize>,
         out: &mut Issues,
-    ) -> Option<Map<String, Value>> {
+    ) -> Option<Place> {
         let k = |s: &str| format!("probes.{name}.{s}");
         let before = out.len();
         let Some(run) = p.get("run").or(scene_run) else {
@@ -809,12 +823,7 @@ impl Workspace {
             None
         };
         let (q, c) = place.filter(|_| out.len() == before)?;
-        let mut v = Map::from_iter([("point".to_string(), json!(q)), ("cell".to_string(), json!(c))]);
-        if st.reader.moves() {
-            let joined = rcfd_tsstore::connectivity(&st.mesh);
-            v.insert("connectivity".into(), json!(format!("{joined:016x}")));
-        }
-        Some(v)
+        Some((q, c, st.reader.moves().then(|| rcfd_tsstore::connectivity(&st.mesh))))
     }
 
     /// The probes of `file` after its scene was replaced: those without a run of their own are placed again in the scene's
@@ -851,8 +860,7 @@ impl Workspace {
                 Some(place) => {
                     if let Some(p) = probes[&n].as_object_mut() {
                         p.remove("on");
-                        p.remove("connectivity");
-                        p.extend(place);
+                        put(p, place);
                     }
                 }
                 None => {
@@ -1076,12 +1084,10 @@ impl Workspace {
                 answer["did"] = json!("removed");
             } else {
                 let scene_run = file["scene"].get("run").cloned().or(on.as_ref().map(|r| json!(r)));
-                let Some(place) = self.stand(scene_run.as_ref(), &name, &p, None, &mut out) else {
+                let Some((q, c, joined)) = self.stand(scene_run.as_ref(), &name, &p, None, &mut out) else {
                     return Err(refused(&out));
                 };
-                let c = place["cell"].as_u64().unwrap_or(0) as usize;
-                p.remove("connectivity");
-                p.extend(place);
+                put(&mut p, (q, c, joined));
                 let run = p.get("run").cloned().or(scene_run).unwrap_or(Value::Null);
                 if is(&p, "monitor") {
                     let field = p["field"].as_str().unwrap_or_default();

@@ -212,3 +212,9 @@ None.
 - The outlet in radial equilibrium of a frame that speeds up: has nothing to do with how the mesh was made.
 
 A note, no item: the tests of this item, the coarse passage and the annulus of O1 to O3, build their meshes with generators. Whoever removes the generators has to give them mesh files.
+
+## Addendum: the test of the coarse passage and the runaway stop (2026-12-28)
+
+P1 and P3 of `small_fan_start_up_f1454.rs` were recorded before `turbulence.stop_on_runaway` became true by default (F-1340, merged a few hours before this item). Omega does run away in these short runs on a coarse mesh: 4.1e14 at step 5 in P1 and 5.6e10 at step 7 in P3, against 2e7 explained by the start, the boundaries and the speed. With the new default both ended as diverged on main (run 52205887605). The case of the test now sets `stop_on_runaway = false`, as in the runs that were recorded; no limit changed, and all five tests passed (run 52206883222).
+
+So P1 and P3 check the procedure: that a cut in the run-up does not show, and that the detour gives its verdict. **They say nothing about the flow of the fan.**
