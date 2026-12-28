@@ -36,21 +36,21 @@ impl Lagging {
         false
     }
 
-    /// The sentence for the user.
+    /// One sentence for the user. A notice of the values keeps its first 300 characters (`rcfd-workspace`), so what counts is in front.
     pub fn message(&self) -> String {
         let (w, n) = (&self.worst, self.steps);
         format!(
-            "fluid.convective_diagonal = \"kept\" holds the solution back in time: {n} step{} so far ended before the inner iterations \
-             had caught up, the first at step {}; the most left was up to {:.3e} {} of {} in cell {} at step {}. The values in time are \
-             not to be used until this is gone: raise fluid.inner_iterations to several times the flow Courant number of the cells that \
-             take gas in, or shorten solver.dt (ADR 1704)",
+            "The values in time are not to be used until this is gone: fluid.convective_diagonal = \"kept\" holds the solution back, {n} \
+             step{} so far (first: {}) ended with up to {:.3e} {} of {} still to come (step {}, cell {}); raise \
+             fluid.inner_iterations or shorten solver.dt, it takes several inner iterations for each unit of the flow Courant number \
+             where gas comes in (ADR 1704)",
             if n == 1 { "" } else { "s" },
             self.first_step,
             w.left,
             w.unit(),
             w.quantity,
-            w.cell,
-            self.worst_step
+            self.worst_step,
+            w.cell
         )
     }
 
