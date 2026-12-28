@@ -1,7 +1,7 @@
 # ADR 1704: F-1623 registration: the variable-density solver behind a sudden widening
 
 Status: **DIAGNOSED AND REGISTERED 2026-12-28, before any code of F-1623.** Amendment 1 (the answers, the moving mesh, what a miss of W7
-means) is of the same day, before any code as well. Results go in an addendum at the end.
+means) is of the same day, before any code as well. **PARTIAL:** W6 is missed (addendum 2); every other check holds (addendum 3).
 
 There is no brief file: the lead gave the task as a message. Rules: [agent-rules.md](../process/agent-rules.md), version 10. Read: `varden.rs`,
 `simple.rs`, `convection.rs`, ADR 0005, ADR 0042.
@@ -247,3 +247,34 @@ settles to another flow there without it. The documentation of `fluid.convective
 
 None of the pressures in addendum 2 is accurate. The state at 1/2 cm depends on the path, and the mean pressure at the inlet still changes by a quarter between
 1/3 and 1/4 cm. The numbers compare the variants on one mesh and say nothing about the true pressure.
+
+## Addendum 3: results of amendment 2 (2026-12-28)
+
+Hosted Windows run 52202451619. **W10 to W14 hold**, and W1 to W5, W7 to W9 and M1 hold again. W6 is ignored as the known miss.
+
+**W13, the only row that predicts something new.** SIMPLE and SIMPLEC with the outlet term settle to the same extremes within 8.5e-5 of the range, limit 1e-3:
+
+| | Smallest | Largest |
+|---|---|---|
+| SIMPLE | 101180.573 Pa | 101386.549 Pa |
+| SIMPLEC with the key | 101180.556 Pa | 101386.550 Pa |
+
+The prediction was "equal at the fixed point". The 0.02 Pa left at the smallest pressure were not looked into. The targets of 1e-9 and the upwind density, which still
+goes by the sign of a flux that differs between the two algorithms (ADR 1705 D3), are both possible.
+
+| Row | Result | Limit |
+|---|---|---|
+| W10 (confirms) | 1.00 percent | 5 percent |
+| W11 (confirms) | 0.87 percent | 5 percent |
+| W12 (confirms) | largest speed 49.2 m/s in 9 runs, none diverges | 60 m/s |
+| W14 | `false`: same bits; `true` changes the result; refused with `pimple` | as stated |
+
+**Not covered by a test:** the outlet term together with gravity. The committed mutations have not run yet.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1704, 2026-12-28, partial: the variable-density solver gets through a sudden widening at the viscosity of air with fluid.convective_diagonal = "kept", and with solver.simplec_boundary_compensation simplec settles where simple does.
+
+> Gap: with simplec and without solver.simplec_boundary_compensation a converged result moves by 9.6 percent of the pressure range between "net" and "kept" on 1 cm cells, against 5 percent registered (W6). Both keys are off by default.
