@@ -1,6 +1,6 @@
 //! F-1640 (ADR 1721): fatigue and yield safety with strengths over temperature. A bar whose weakest place is not that of the
 //! largest stress (A, A2), a restrained bar with heat stress as mean stress (B), a strength with a dip (C), the bits of the
-//! number (D, E), the refusals (F), the names (G). Every value is printed.
+//! number (D, E), the refusals (F, M), the names (G), strengths at a number of cycles (K, L). Every value is printed.
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase};
 use serde_json::{json, Value};
@@ -154,7 +154,7 @@ fn weight_on_a_bar(tag: &str, dir: &Path, source: &str, tables: &str) {
         close("its temperature", &[number(&entry["temperature"])], &[500.0], 1e-9);
     }
     for (entry, key, want) in [
-        (least, "fatigue_strength", 5e8),
+        (least, "sigma_f", 5e8),
         (least, "ultimate_strength", 4e8),
         (least, "strength_at_design_life", allowed(5e8)),
         (first, "yield_strength", 2.5e8),
@@ -247,7 +247,7 @@ fn c_the_smallest_strength_on_the_way_between_two_temperatures() {
     close("safety", safety, &vec![want; safety.len()], 1e-9);
     for entry in ["smallest_safety_factor", "largest_damage"] {
         assert_eq!(report[entry]["temperature"], 400.0, "{entry}");
-        assert_eq!(report[entry]["fatigue_strength"], 6e8, "{entry}");
+        assert_eq!(report[entry]["sigma_f"], 6e8, "{entry}");
         assert_eq!(report[entry]["ultimate_strength"], 6e8, "{entry}");
     }
     // no yield strength, so nothing about yield
@@ -369,6 +369,20 @@ fn f_the_refusals() {
         let wrong = format!("fatigue_strength = {values}\n");
         refused(&hot(NUMBERS, STATES, &wrong), &table("fatigue_strength"), word);
     }
+    // M: the cycles of the column
+    for n in ["0.0", "-1.0e7", "inf"] {
+        let text = hot(ultimate, STATES, &format!("{strength}fatigue_strength_cycles = {n}\n"));
+        refused(&text, &table("fatigue_strength_cycles"), "above 0");
+    }
+    refused(
+        &hot(
+            NUMBERS,
+            STATES,
+            "conductivity = [1.0, 1.0]\nfatigue_strength_cycles = 1.0e7\n",
+        ),
+        &table("fatigue_strength_cycles"),
+        "applies to the column",
+    );
     // D3: the name of the field
     refused(
         &hot(ultimate, "one = [\"pull\"]\ntwo = []", strength),
@@ -424,6 +438,72 @@ fn f_the_refusals() {
     }
 }
 
+/// A bar with a linear field from 300 to 500 K, pulled, and pushed when `push` is.
+fn at_cycles(tag: &str, push: bool, table: &str) -> (Vec<f64>, (Value, Arrays)) {
+    let start = bar("") + PULL;
+    let x = places(&start);
+    let dir = scratch(tag);
+    let rows = x
+        .iter()
+        .enumerate()
+        .map(|(n, x)| format!("{n},{:?}\n", line(300.0, 500.0, *x)));
+    let csv = String::from("node,temperature\n") + &rows.collect::<String>();
+    std::fs::write(dir.join("field.csv"), csv).unwrap();
+    let (load, other) = if push {
+        let load = "[loads.push]\nkind = \"traction\"\nset = \"xmax\"\ntraction = [-1.0e8, 0.0, 0.0]\n\n";
+        (load, "\"temperature\", \"push\"")
+    } else {
+        ("", "\"temperature\"")
+    };
+    let states = format!("one = [\"temperature\", \"pull\"]\ntwo = [{other}]");
+    let text = start
+        + load
+        + &fatigue("ultimate_strength = 6.0e8\n", &states)
+        + "[temperature]\nreference = 300.0\nfile = \"field.csv\"\n\n[temperature.materials.metal]\n\
+           temperatures = [300.0, 500.0]\n"
+        + table
+        + FILES;
+    let run = run_in(&dir, &text).unwrap_or_else(|d| panic!("{tag}: {d}\n{text}"));
+    (x, run)
+}
+
+#[test]
+fn k_strengths_at_a_number_of_cycles_are_sigma_f_converted_by_hand() {
+    let (s, n) = ([1.3e8, 8.0e7], 5e8_f64);
+    let given = format!("fatigue_strength = {s:?}\nfatigue_strength_cycles = {n:?}\n");
+    let by_hand = format!("fatigue_strength = {:?}\n", s.map(|s| s / (2.0 * n).powf(B)));
+    let (_, (report, arrays)) = at_cycles("k-given", false, &given);
+    let (_, (want, want_arrays)) = at_cycles("k-hand", false, &by_hand);
+    println!("K {report:#}\n{by_hand}");
+    assert_eq!(arrays.len(), want_arrays.len());
+    for ((name, got), (other, want)) in arrays.iter().zip(&want_arrays) {
+        assert_eq!(name, other);
+        close(name, got, want, 1e-12);
+    }
+    for (entry, factor) in [("largest_damage", "life"), ("smallest_safety_factor", "safety_factor")] {
+        for key in [factor, "sigma_f", "strength_at_design_life", "temperature"] {
+            close(key, &[number(&report[entry][key])], &[number(&want[entry][key])], 1e-12);
+        }
+        assert_eq!(report[entry]["node"], want[entry]["node"]);
+    }
+    // the example of the docs: 100 MPa at 1e7 cycles
+    close("sigma_f of the docs", &[1e8 / 2e7_f64.powf(B)], &[454.04e6], 1e-5);
+}
+
+#[test]
+fn l_at_the_cycles_of_the_table_the_safety_is_a_simple_ratio() {
+    // the design life of `fatigue`
+    let table = format!("fatigue_strength = [1.3e8, 8.0e7]\nfatigue_strength_cycles = {DESIGN:?}\n");
+    let (x, (report, arrays)) = at_cycles("l", true, &table);
+    println!("L {report:#}");
+    // pulled and pushed by 100 MPa: that is the amplitude, without a mean
+    let want: Vec<f64> = x.iter().map(|x| line(1.3e8, 8.0e7, *x) / 1e8).collect();
+    close("safety", array(&arrays, "safety_factor"), &want, 1e-9);
+    let least = &report["smallest_safety_factor"];
+    close("smallest", &[number(&least["safety_factor"])], &[0.8], 1e-9);
+    close("strength", &[number(&least["strength_at_design_life"])], &[8.0e7], 1e-9);
+}
+
 #[test]
 fn g_the_names_of_the_report_and_of_the_vtu() {
     let table =
@@ -461,7 +541,7 @@ fn g_the_names_of_the_report_and_of_the_vtu() {
         "safety_factor",
         "states",
         "temperature",
-        "fatigue_strength",
+        "sigma_f",
         "ultimate_strength",
         "strength_at_design_life",
     ];
@@ -476,7 +556,8 @@ fn g_the_names_of_the_report_and_of_the_vtu() {
         "von_mises",
     ];
     assert_eq!(keys(&report["smallest_yield_safety_factor"]), set(&first));
-    assert_eq!(report["largest_damage"]["fatigue_strength"], 7e8);
+    assert_eq!(report["largest_damage"]["sigma_f"], 7e8);
+    assert!(report["largest_damage"]["strength_at_design_life"].is_f64());
     assert_eq!(report["temperature"]["max"], 350.0);
     assert_eq!(report["states"][0]["loads"], json!(["pull", "temperature"]));
     let (report, arrays) = ok("g-plain", &text.replace("fields = true\n", ""));

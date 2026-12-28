@@ -81,7 +81,14 @@ pub fn temperature_schema() -> Schema {
         )
         .field(
             "fatigue_strength",
-            strength("sigma_f of the Basquin curve in place of the number in [fatigue]"),
+            strength("sigma_f of the Basquin curve in place of the number in [fatigue], or the strength at fatigue_strength_cycles"),
+        )
+        .field(
+            strength::CYCLES,
+            Schema::float(0.0).doc(
+                "The cycles N (not reversals) at which the column fatigue_strength holds: sigma_f = S / (2 N)^b. Without it \
+                 the column is sigma_f",
+            ),
         )
         .field(
             "endurance",
@@ -327,7 +334,7 @@ impl SolidCase {
         }
         let temperatures = floats(table, "temperatures");
         let mut columns = 0;
-        let constant = |key: &str| key == "conductivity" || strength::KEYS.contains(&key);
+        let constant = |key: &str| ["conductivity", "expansion"].contains(&key) || strength::KEYS.contains(&key);
         for key in COLUMNS
             .iter()
             .map(|c| c.0)
@@ -365,6 +372,16 @@ impl SolidCase {
             }
             if !ok {
                 out.push(diag(t, &at, format!("{values:?}: every value must be {what}")));
+            }
+        }
+        let at = format!("{path}.{}", strength::CYCLES);
+        if self.given(&at) {
+            let n = f64_at(table, strength::CYCLES);
+            if !(n > 0.0 && n.is_finite()) {
+                out.push(diag(t, &at, format!("{n}: a number of cycles above 0")));
+            }
+            if !self.given(&format!("{path}.fatigue_strength")) {
+                out.push(diag(t, &at, "applies to the column fatigue_strength of this table"));
             }
         }
         if columns == 0 {
