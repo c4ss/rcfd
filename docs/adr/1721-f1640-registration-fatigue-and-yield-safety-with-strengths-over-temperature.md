@@ -70,9 +70,24 @@ Mutation: every strength is taken at `reference`. A must fail. Committed as a pa
 For the lead: roadmap entries
 
 - F-1640: the proposal is `docs/roadmap/proposals/1721-F-1640.json`; its status holds only after A to J and the mutation have run.
-- Proposed follow-up, no number taken: the estimate of F-1632 counts the heat solution.
+- Follow-up F-1641 (ADR 1722): the estimate of F-1632 counts the heat solution.
 
 ## Amendment 1 (2026-12-28, before any run of a check)
 
 - D4: where several temperatures of the way have the same smallest value, the report names the hottest. So the order of the two states does not matter, and a table of one constant value names the temperature that a number does (check D). H checks it.
 - D5: the look at the nodes also holds for a table that has elastic columns alone. Inside an element the quadratic functions can leave the range of the nodes a little; the solver refuses that as in a static run, with the element.
+
+## Amendment 2 (2026-12-28, before any run of a check, on the lead's request)
+
+A data sheet gives the strength at a number of cycles. Written as `sigma_f` it would give a wrong safety without a word.
+
+- **D13, the cycles of the column.** `fatigue_strength_cycles` in `[temperature.materials.<name>]` says at how many cycles `N` the column `fatigue_strength` holds. Each entry `S` is then read as `sigma_f = S / (2 N)^b` with the exponent `b` of the case. Without the key the column is `sigma_f`, as registered. `N` counts full cycles, not reversals; one cycle is two reversals, hence `2 N`. With `S` = 100 MPa at `N` = 1e7 and `b` = -0.09, `(2e7)^-0.09` = 0.220246 and `sigma_f` = 454.0 MPa. Refused: a value that is not above 0 and finite, and the key without the column. The key belongs to the table alone; the number in `[fatigue]` stays `sigma_f`.
+- **D10, changed.** The report entry of the fatigue strength is named `sigma_f`, not `fatigue_strength`, so that it is not taken for the entry of the file. With `design_life`, `largest_damage` has `strength_at_design_life` too.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K a file with strengths at `N` = 5e8 against the same file with `sigma_f` converted by hand, design life 1e6: every array of the `.vtu`, the numbers of the two report entries | 1e-12 relative | D13 | 1e-15 | 1000 | code verification |
+| L the design life equal to `N`, a bar pulled and pushed by the same stress: the safety factor is the entry of the table at the temperature of the node over the stress amplitude; `strength_at_design_life` is that entry | 1e-9 relative | closed form | 1e-12 | 1000 | closed form |
+| M the refusals of D13 | an error at the key with its line | D13 | met | exact | input refusal |
+
+They join the decision rule. Follow-up: F-1641 (ADR 1722), the estimate of memory and time counts the heat solution.
