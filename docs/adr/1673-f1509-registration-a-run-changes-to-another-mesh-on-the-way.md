@@ -483,3 +483,29 @@ V4 stays the only recorded miss of part A1.
 | G6 | **no result**: with the gap shut at 0.02 the mesh turns over at 0.14 s, before the change; the run refuses with the place |
 
 Neither comes from the repairs of amendments 9 and 10. Their causes are not looked for yet. For W1 the decision rule asks for the second named control, the run without changes on the second mesh. It has not been run.
+
+## Amendment 11 (2026-12-28, W1 and G6, before the code of it and before its hosted run)
+
+Small runs with the program on one machine came before this amendment. Their numbers are named below, so W1, G6 and W8 are not blind checks. No limit moves.
+
+**1. W1: the second control.** The run without changes on each of the other three meshes, against the one on the first mesh: 0.32, 0.37 and 0.21 percent root mean square, 0.8 percent at most. The meshes are not the cause, and the control does not excuse the miss. The run with four changes to the *same* mesh, only without the smoothing, misses as the registered one does: 3.25 percent and 26.9 percent. So what is carried over is not the cause either.
+
+**2. The cause: one short step.** The differences are single steps: 0.805, 1.2, 1.605 and the end at 2, not 0.4. These are the steps cut short to end on a change, and the last one; 0.4 is a whole number of steps. With the Euler scheme the wall has over a step the mean speed of that step, which belongs to its middle. The solver divides the change of that speed by the length `h2` of the new step, but the middles are `(h1 + h2)/2` apart. The force of a wall with the acceleration `a` and the added mass `m` is then off by `m a (h1 - h2)/(2 h2)`. At the end that is `0.0785 x 1.234 x 0.5 = 0.0484`; found is 0.0486. A smaller `dt` does not help, the ratio of the steps counts.
+
+*Repair.* The time to the next change, and from the last change to the end, is divided into equal steps, the fewest that are not longer than `solver.dt`. Steps now differ by about one part in the number of steps of a leg instead of by any factor. A leg that is a whole number of steps keeps `solver.dt`, and a run without `[dynamic_mesh.meshes]` takes the present lines. This replaces point 3 of amendment 3; the warning `short_step_before_change` is left for a leg that is itself shorter than 0.05 `dt`.
+
+What stays: a run without changes whose `solver.end_time` is not a whole number of steps has the same error in the force on a moving wall in its last step. That is outside this item.
+
+**3. U1** lists the ends of its steps. They become 0.833, 1.667, 2.5, 3.375, 4.25, 5.125 and 6 ms in place of 1, 2, 2.5, 3.5, 4.5, 5.5 and 6 ms.
+
+**4. G6: the set-up, two faults.** (a) One mesh was moved from a gap of 0.16 to 0.02; beside the seat it turns over. The run now changes to an open mesh at each halving, 0.08 and 0.04, on the way to a smaller gap. (b) With the default convection the run then ends at 0.138 s with values that are not finite, as V8 did (amendment 9), here on boxes in a jet of more than 20 m/s through a narrow gap. G6 takes `solver.convection = "upwind"`.
+
+*What G6 can say.* With one uniform pressure the mass caught follows from the volumes alone: at a fifth of the speed it is the same to all digits. The low-Mach row therefore checks the program and not the physics, against the remark in amendment 5. In the compressible mode the pressure on both sides differs, so the check is made there too.
+
+| Id | Part | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| W1 | A2 | as registered | 2 percent; 10 percent | as registered | 0.5; 2 percent | 4 | solution verification |
+| W8 | A2 | the run of W1: steps of one leg against each other; steps of a leg against the fewest not longer than `dt` | 1e-9; equal | point 2 | 1e-13; equal | 1e4 | code verification |
+| N13 | A2 | planted fault: one short step before a change. W1 and W8 must fail | above the limits | control of W1 | 3.3 percent | 1.6 | code verification |
+| G6 | B | as registered, set-up of point 4, low Mach | 0.7 | as registered | 0.518 | 1.35 | solution verification |
+| G6c | B | the same, compressible | 0.7 | as G6 | 0.430 | 1.6 | solution verification |
