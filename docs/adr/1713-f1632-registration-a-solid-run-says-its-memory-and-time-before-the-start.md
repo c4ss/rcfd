@@ -223,7 +223,7 @@ The larger model has 1.27 times the equations and 2.8 times the work. So the usu
 - The analysis names three fronts, those in which 1/6, 1/2 and 5/6 of the work are reached when the fronts are sorted by size. The trial runs the solver's own kernel on panels of empty fronts of these orders, for 0.3 s in all, with the threads of the solver. A front is cut at order 8000 (256 MB).
 - Not in it: order, symbolic phase, assembly of the matrix and of the fronts. They make a real iteration slower than the estimate. The range has to hold them.
 - A factorisation can carry the number of times that a run makes it as a rule. The reply then adds `usual_times`, `usual_seconds_range` and the same words in `why`. `seconds` stays `null`, so a budget still asks (D8).
-- For contact that number is **10 to 40 for each load step**. In 34 finished contact solves seen in design work (12 to 25 thousand nodes, one load step, with and without preload) it was 14 to 32. The range of the run is the least number times half the time of one, to the largest times double. Simple contacts that close at once can need fewer.
+- For contact that number is **10 to 40 for each load step**, and twice that with a preload, which is tightened first and then loaded. In 34 finished contact solves seen in design work (12 to 25 thousand nodes, one load step) it was 14 to 32, and 15 to 24 while tightening. The range of the run is the least number times half the time of one, to the largest times double. Simple contacts that close at once can need fewer.
 - As by amendment 2, the lines for `[contacts]` come with the merge that brings contact and estimate together. They stand in one function there, so that a contact solve that factors its bodies only once (F-1643) has one place to change. The multiply-adds are counted in one function, `SupernodalAnalysis::operations`.
 
 | Check | Limit | Source | Estimate | Margin | Kind |
@@ -237,3 +237,26 @@ The larger model has 1.27 times the equations and 2.8 times the work. So the usu
 **Planted fault:** the trial counts a tenth of its work. P4 must fail. A patch of its own.
 
 P1, P2 and P4 join the rule for **done**; P5 is a condition of the merge, as N is.
+
+## Amendment 4 (2026-12-28, after the first ladder of P1 and before the second): the fronts have to be set up too
+
+**The first ladder of P1, as designed in amendment 3: missed.** Windows, 8 cores with 16 threads, the machine fully busy with other work. The ratio is the middle of three factors over the middle of three estimates.
+
+| Case | Equations | Multiply-adds | Factor, s | Estimate, s | Ratio | 0.5 to 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Hex8, 40 x 24 x 24 | 75 000 | 6.9e10 | 10.9 | 6.4 | 1.69 | yes |
+| Hex8, 120 x 14 x 14 | 81 000 | 2.9e10 | 6.2 | 6.0 | 1.04 | yes |
+| Tet10, 16 x 14 x 14 | 80 736 | 2.8e11 | 49.1 | 12.9 | 3.80 | **no** |
+| Tet10, 40 x 8 x 8 | 69 360 | 1.1e11 | 31.4 | 8.3 | 3.76 | **no** |
+| two blocks in contact | 12 741 | 1.8e9 | 1.3 | 0.3 | 4.18 | **no** |
+| two blocks in contact | 35 697 | 1.7e10 | 7.9 | 4.4 | 1.81 | yes |
+| two blocks in contact | 57 993 | 5.1e10 | 17.2 | 7.8 | 2.19 | **no** |
+| two blocks in contact | 98 729 | 1.9e11 | 40.5 | 11.7 | 3.46 | **no** |
+
+**Why.** The phases of the factor were timed one by one on four blocks of Tet10. Setting up the fronts and handing them over, on one thread, takes a third to nearly a half of the whole time: about 7 to 8 ns for each entry of a front. Supernodes are often a few columns wide in fronts of thousands of rows, so the same entries are copied many times. Multiply-adds alone do not see that. Panels of few columns are also dearer for each multiply-add than full ones.
+
+**The change.** The time is now the sum of three parts, each counted from the analysis: the entries of all fronts, the entries that all panels change, and those times the columns of their panel. The trial gives the price of each: one front of the middle order is set up and handed over, and panels of two and of 32 columns are taken in fronts of the three orders of amendment 3. Each price is the middle one of at least three tries. The trial is 0.9 s long in place of 0.3 s. While it was built, the four blocks gave ratios from 0.4 to 2.3 with a middle near 1.4; the outliers came with changes of the other load.
+
+**The limits of P1, P2 and P4 stay.** The ladder is made anew with the same cases.
+
+**The planted fault** becomes: the estimate is a tenth of its sum. P4 must fail.

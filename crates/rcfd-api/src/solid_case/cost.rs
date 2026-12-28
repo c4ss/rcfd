@@ -6,7 +6,7 @@ use rcfd_fem::assemble::pattern;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
 use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_linalg::skyline::rcm_envelope;
-use rcfd_linalg::sparse_chol::{front_rate, SupernodalAnalysis};
+use rcfd_linalg::sparse_chol::{FrontWork, SupernodalAnalysis};
 
 /// The memory of a run beside its matrices, bytes: the base of the runner's rule.
 const BASE: u64 = 64 << 20;
@@ -20,6 +20,8 @@ pub const RANGE: f64 = 2.0;
 const TRIAL_WORK: f64 = 2e9;
 /// The longest trial of one kind of factor, s (D3).
 const TRIAL_S: f64 = 0.3;
+/// The trial of a supernodal factor, s (amendment 4).
+const FRONT_TRIAL_S: f64 = 0.9;
 
 /// How often a contact solve factors its matrix in a load step, as a rule, least and most (ADR 1713, amendment 3).
 const CONTACT_SOLVES: [usize; 2] = [10, 40];
@@ -73,8 +75,8 @@ pub struct Factorisation {
     pub bytes: u64,
     /// Bytes of the matrices beside it.
     pub matrices: u64,
-    /// The fronts of a supernodal factor that stand for its work, for the trial of its kernel.
-    pub fronts: Vec<(usize, usize)>,
+    /// What the numbers of a supernodal factor take, for the trial of its kernel.
+    pub fronts: Option<FrontWork>,
     /// How often a run makes it as a rule, least and most, where `times` is `None` and there is such a rule.
     pub usual: Option<[usize; 2]>,
     /// What could change it.
@@ -162,7 +164,7 @@ impl Matrix {
         matrices: [u64; 2],
     ) -> Factorisation {
         let (mut unknowns, mut stored) = (self.a.n, self.a.col.len() as u64);
-        let (mut entries, mut operations, mut supernodal, mut fronts) = (0, 0.0, 0, Vec::new());
+        let (mut entries, mut operations, mut supernodal, mut fronts) = (0, 0.0, 0, None);
         match kind {
             Kind::Envelope | Kind::ComplexEnvelope => {
                 (entries, operations) = *self.envelope.get_or_insert_with(|| rcm_envelope(&self.a));
@@ -170,7 +172,7 @@ impl Matrix {
             Kind::Supernodal => {
                 if let Ok(s) = SupernodalAnalysis::nested_dissection(&self.a) {
                     (entries, operations) = (s.factor_entries(), s.operations());
-                    fronts = s.typical_fronts().to_vec();
+                    fronts = Some(s.front_work());
                     supernodal = (s.storage_bytes() + s.peak_front_bytes(8)) as u64;
                 }
             }
@@ -409,7 +411,7 @@ impl Cost {
 
     /// The time by the rates of this machine, from a trial of the loops of each kind (D3).
     pub fn time(&self) -> Time {
-        let each = self.factorisations.iter().map(|f| f.operations / rate(f));
+        let each = self.factorisations.iter().map(seconds);
         let each: Vec<f64> = each.collect();
         let longest = each.iter().copied().reduce(f64::max);
         if self.iterative {
@@ -559,12 +561,12 @@ fn gb(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / 1e9)
 }
 
-/// Multiply-adds in a second of the factor `f` on this machine (D3).
-fn rate(f: &Factorisation) -> f64 {
+/// The time of the factor `f` on this machine, s (D3).
+fn seconds(f: &Factorisation) -> f64 {
     let width = f.entries / f.unknowns.max(1);
-    match f.kind {
-        Kind::Envelope => rcfd_linalg::skyline::row_rate(width, TRIAL_S, f.operations),
-        Kind::ComplexEnvelope => rcfd_linalg::cskyline::row_rate(width, TRIAL_S, f.operations),
-        Kind::Supernodal => front_rate(&f.fronts, TRIAL_S),
+    match (f.kind, &f.fronts) {
+        (Kind::Supernodal, Some(w)) => w.seconds(FRONT_TRIAL_S),
+        (Kind::ComplexEnvelope, _) => f.operations / rcfd_linalg::cskyline::row_rate(width, TRIAL_S, f.operations),
+        _ => f.operations / rcfd_linalg::skyline::row_rate(width, TRIAL_S, f.operations),
     }
 }

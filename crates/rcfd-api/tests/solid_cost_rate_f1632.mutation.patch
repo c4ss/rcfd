@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_cost_rate_f1632 p_the_factor_takes_about_the_time_of_the_estimate
 diff --git a/crates/rcfd-linalg/src/sparse_chol.rs b/crates/rcfd-linalg/src/sparse_chol.rs
-index 2b0d4a3ff..a4c76e1e5 100644
+index 0768dba46..cb3d9ae40 100644
 --- a/crates/rcfd-linalg/src/sparse_chol.rs
 +++ b/crates/rcfd-linalg/src/sparse_chol.rs
-@@ -1181,7 +1181,7 @@ fn front_seconds(m: usize, ns: usize, seconds: f64) -> f64 {
-         let made = partial_factor(&mut front, m, ns, 0, &diag, &width, &|_, _, _| None, &mut d);
-         took += t0.elapsed().as_secs_f64().max(1e-9);
-         debug_assert!(made.is_ok());
--        work += panel_work(m, ns).max(1.0);
-+        work += 0.1 * panel_work(m, ns).max(1.0);
+@@ -1193,7 +1193,7 @@ impl FrontWork {
+             let column = (full - thin).max(0.0) / (NB - 2) as f64;
+             self.updates * (thin - 2.0 * column).max(0.0) + self.products * column
+         });
+-        self.entries * set_up / off(m, m) as f64 + kernel.iter().sum::<f64>() / 3.0
++        0.1 * (self.entries * set_up / off(m, m) as f64 + kernel.iter().sum::<f64>() / 3.0)
      }
-     took / work
  }
+ 
