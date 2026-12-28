@@ -856,6 +856,12 @@ help = "One named number the run computes."
 label = "Reference area"
 help = "The area that turns a force into a coefficient."
 
+[keys."reports.*.angular_momentum"]
+label = "Angular momentum"
+help = "The axis the turning of the gas is measured about, and the speed it is compared with."
+advanced = "Angular momentum reports only."
+see = "case-schema.md#angular-momentum-reportsnangular_momentum-f-1499-adr-1624"
+
 [keys."reports.*.component"]
 label = "Force part"
 help = "Which part of the force to report: total, pressure only or viscous only."
@@ -879,12 +885,24 @@ help = "The field to average, integrate or probe, such as p or T."
 [keys."reports.*.l_ref"]
 advanced = "Moment reports only."
 
+[keys."reports.*.opening"]
+label = "Opening"
+help = "Reference values of the discharge coefficient and the flow coefficient of an opening."
+advanced = "Discharge and flow coefficient reports only."
+see = "case-schema.md#flow-through-an-opening-reportsnopening-f-1499-adr-1624"
+
 [keys."reports.*.origin"]
 advanced = "Moment reports only."
 
 [keys."reports.*.patch"]
 label = "Boundary"
 help = "The boundary the report measures, for forces, flow rates and heat flows."
+
+[keys."reports.*.region"]
+label = "Region"
+help = "The part of the volume the report takes: a box, a cylinder or a cell zone. Without it the report takes every cell."
+advanced = "Volume mean, mass mean and angular momentum reports only."
+see = "case-schema.md#reports-over-a-part-of-the-volume-reportsnregion-f-1605-adr-1690"
 
 [keys."reports.*.scalar"]
 advanced = "Scalar reports only."

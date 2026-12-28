@@ -526,6 +526,121 @@ Surfaces (plane, sphere, cylinder, cone and general quadric cuts, iso-clip, offs
 rakes, point clouds and case difference fields are library objects (`rcfd_post::surfaces`, `rcfd_post::compare`) without
 case-tree keys.
 
+### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
+
+Two report types measure the flow through an opening, such as an orifice, a nozzle, a valve or a grille. They read a patch by
+name, so they work on a mesh of any source, an imported one included. Neither has a unit.
+
+| `type` | Value |
+|---|---|
+| `discharge_coefficient`, `form = "compressible"` | `mdot sqrt(R T0) / (A p0) (p0/p1)^(1/gamma) {2 gamma/(gamma-1) [1 - (p1/p0)^((gamma-1)/gamma)]}^(-1/2)` (Thobois et al. 2005, Eq. 1) |
+| `discharge_coefficient`, `form = "incompressible"` | `Q / (A V0)` with `V0 = sqrt(2 (p0 - p1) / density)`, `A` the narrowest area of the opening (Theodorakakos 2024, Eq. 1) |
+| `flow_coefficient` | `Q / (A V0)` with `A` the area of the connection of the opening (the same source) |
+
+`mdot` is the mass flow through `patch`, as `mass_flow` reports it, and `Q = mdot / density`. **No reference value is guessed**: a
+key that the type needs and that is not set is an error before the run, and so is one that the type does not use.
+
+| Key | For | Meaning |
+|---|---|---|
+| `form` | discharge | `compressible` or `incompressible`. `compressible` needs a run whose density varies, and a pressure ratio above the critical one |
+| `reference_area` | both | m^2. For a sector or a half model the area of that part |
+| `flow` | both | `out` (default) or `in`: which way the flow goes through the patch |
+| `upstream_pressure`, `downstream_pressure` | both | Pa, **absolute**; the upstream one is the stagnation pressure in the compressible form. Also absolute in a constant-density run, whose boundary pressures are kinematic: only the difference counts there |
+| `upstream_temperature`, `gas_constant`, `gamma` | discharge, compressible | stagnation temperature [K], J/(kg K), ratio of the specific heats |
+| `density` | flow; discharge, incompressible | kg/m^3; in a constant-density run it must be `physics.rho` |
+
+```toml
+[physics]
+rho = 1.2
+
+[reports.cd]
+type = "discharge_coefficient"
+patch = "outlet"
+
+[reports.cd.opening]
+form = "incompressible"
+reference_area = 3.1e-4         # the narrowest area, measured on the geometry
+upstream_pressure = 101325.0
+downstream_pressure = 98825.0
+density = 1.2
+```
+
+Refused before the run: a missing or unused key, a patch that carries no flow (a wall, a symmetry plane, a side of a periodic
+pair) or that the mesh lacks, and a multiphase run. While the run goes, a flow against `flow` makes the report an error that says
+so; the run and its other reports go on. The report does not check that the pressures you name are those of the run: compare them
+with an `area_average` of `p` on the patches. The numbers are those of the formulas; no agreement with a measured opening is shown
+yet.
+
+### Angular momentum (`[reports.<n>.angular_momentum]`, F-1499, ADR 1624)
+
+The type `angular_momentum` says how strongly the gas turns as a whole about an axis: `L = sum m ((x - centre) x u) . axis` over the
+cells, in kg m^2/s, with `m` the density times the volume of a cell. With a `reference_speed` it is `L / (I reference_speed)`, `I`
+the moment of inertia of the same cells: the ratio to a body that turns at that speed, without a unit. A gas that turns like a body
+at the reference speed gives 1. Two halves that turn against each other give 0.
+
+| Key | Meaning |
+|---|---|
+| `axis` | the axis [x, y, z], any length; needed |
+| `centre` | a point on the axis [m]; needed |
+| `reference_speed` | rad/s, its sign counts; 0 (default) = no ratio |
+
+The sum takes every cell, or those of a region (next section). On a rotationally periodic sector the axis must be that of the
+sector, and `L` is that of the one sector.
+
+### Reports over a part of the volume (`[reports.<n>.region]`, F-1605, ADR 1690)
+
+The types `volume_average`, `mass_average` (the mean of `field` weighted by the mass of the cells) and `angular_momentum` take a part
+of the volume with the table `[reports.<n>.region]`. Without it they take every cell.
+
+| `shape` | Keys |
+|---|---|
+| `"box"` | `box_min`, `box_max`: two corners [x, y, z] [m], sides along the axes |
+| `"cylinder"` | `start`, `end`: the ends of its axis [x, y, z] [m]; `radius` [m] |
+| `"zone"` | `zone`: name of a cell zone |
+
+```toml
+[reports.pressure_at_the_top]
+type = "volume_average"
+field = "p"
+
+[reports.pressure_at_the_top.region]
+shape = "box"
+box_min = [0.0, 0.0, 0.07]
+box_max = [0.1, 0.1, 0.1]
+
+[reports.turning]
+type = "angular_momentum"
+
+[reports.turning.angular_momentum]
+axis = [0.0, 0.0, 1.0]
+centre = [0.05, 0.05, 0.0]
+reference_speed = 100.0
+
+[reports.turning.region]
+shape = "cylinder"
+start = [0.05, 0.05, 0.02]
+end = [0.05, 0.05, 0.1]
+radius = 0.04
+
+[convergence.turning_has_settled]
+monitor = "turning"
+type = "window_range"
+window = 20
+tolerance = 0.001
+```
+
+A cell on the edge of a box or a cylinder counts with the part of its volume that is inside, and with its own value. For cells of
+size `h` and a region of length `l`, the mean of a field that changes evenly is wrong by at most `h^2 / (4 l^2)` of its change over
+the region: 1.6 % with four cells across, 0.25 % with ten. A mean over a region thinner than a cell is just the value of that cell.
+
+The reports are made after every iteration or step like all others: they are drawn during the run, and a condition of
+`[convergence.<n>]` can stop the run on them. A box and a cylinder stand still when the mesh moves, and cells enter and leave them; a
+zone moves with its cells. The numbers do not depend on the threads or on `decomposition`. For a mesh of one layer (`box_2d`) the box
+must reach through the layer.
+
+Refused before the run: a missing or unused key, a region that no cell of the mesh is in, a zone that the mesh lacks, the table on
+another type, and for `mass_average` and `angular_momentum` cells of a solid in the region and a multiphase run.
+
 ## Mesh generators and boundary-layer inflation
 
 ### Mesh generator parameters
