@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_cost_rate_f1632 p_the_factor_takes_about_the_time_of_the_estimate
+diff --git a/crates/rcfd-linalg/src/sparse_chol.rs b/crates/rcfd-linalg/src/sparse_chol.rs
+index 0768dba46..cb3d9ae40 100644
+--- a/crates/rcfd-linalg/src/sparse_chol.rs
++++ b/crates/rcfd-linalg/src/sparse_chol.rs
+@@ -1193,7 +1193,7 @@ impl FrontWork {
+             let column = (full - thin).max(0.0) / (NB - 2) as f64;
+             self.updates * (thin - 2.0 * column).max(0.0) + self.products * column
+         });
+-        self.entries * set_up / off(m, m) as f64 + kernel.iter().sum::<f64>() / 3.0
++        0.1 * (self.entries * set_up / off(m, m) as f64 + kernel.iter().sum::<f64>() / 3.0)
+     }
+ }
+ 

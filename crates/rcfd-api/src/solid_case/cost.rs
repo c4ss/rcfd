@@ -6,7 +6,7 @@ use rcfd_fem::assemble::pattern;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
 use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_linalg::skyline::rcm_envelope;
-use rcfd_linalg::sparse_chol::{SupernodalAnalysis, SupernodalLdlt};
+use rcfd_linalg::sparse_chol::{FrontWork, SupernodalAnalysis};
 
 /// The memory of a run beside its matrices, bytes: the base of the runner's rule.
 const BASE: u64 = 64 << 20;
@@ -20,8 +20,11 @@ pub const RANGE: f64 = 2.0;
 const TRIAL_WORK: f64 = 2e9;
 /// The longest trial of one kind of factor, s (D3).
 const TRIAL_S: f64 = 0.3;
-/// The order of the dense block that times the supernodal factor.
-const DENSE: usize = 600;
+/// The trial of a supernodal factor, s (amendment 4).
+const FRONT_TRIAL_S: f64 = 0.9;
+
+/// How often a contact solve factors its matrix in a load step, as a rule, least and most (ADR 1713, amendment 3).
+const CONTACT_SOLVES: [usize; 2] = [10, 40];
 
 /// The kind of a factor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +75,10 @@ pub struct Factorisation {
     pub bytes: u64,
     /// Bytes of the matrices beside it.
     pub matrices: u64,
+    /// What the numbers of a supernodal factor take, for the trial of its kernel.
+    pub fronts: Option<FrontWork>,
+    /// How often a run makes it as a rule, least and most, where `times` is `None` and there is such a rule.
+    pub usual: Option<[usize; 2]>,
     /// What could change it.
     pub note: Option<&'static str>,
 }
@@ -157,7 +164,7 @@ impl Matrix {
         matrices: [u64; 2],
     ) -> Factorisation {
         let (mut unknowns, mut stored) = (self.a.n, self.a.col.len() as u64);
-        let (mut entries, mut operations, mut supernodal) = (0, 0.0, 0);
+        let (mut entries, mut operations, mut supernodal, mut fronts) = (0, 0.0, 0, None);
         match kind {
             Kind::Envelope | Kind::ComplexEnvelope => {
                 (entries, operations) = *self.envelope.get_or_insert_with(|| rcm_envelope(&self.a));
@@ -165,6 +172,7 @@ impl Matrix {
             Kind::Supernodal => {
                 if let Ok(s) = SupernodalAnalysis::nested_dissection(&self.a) {
                     (entries, operations) = (s.factor_entries(), s.operations());
+                    fronts = Some(s.front_work());
                     supernodal = (s.storage_bytes() + s.peak_front_bytes(8)) as u64;
                 }
             }
@@ -188,6 +196,8 @@ impl Matrix {
                 _ => envelope_bytes(unknowns, entries, kind == Kind::ComplexEnvelope),
             },
             matrices: stored * (16 * matrices[0] + 24 * matrices[1]),
+            fronts,
+            usual: None,
             note: None,
         }
     }
@@ -262,11 +272,10 @@ impl Cost {
             if n.options.factor == DirectFactor::Envelope {
                 c.help = Some(SUPERNODAL);
             }
-        } else if setup.bodies.as_ref().is_some_and(|b| !b.contacts.is_empty()) {
-            // the entries of the contact are not in the pattern
-            c.approximate = true;
-            let factor = DirectFactor::SupernodalNestedDissection;
-            c.newton(&mut m, "the stiffness of one contact iteration", factor);
+        } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
+            // a preload is tightened first and then loaded
+            let stages = if b.preloads.is_empty() { 1 } else { 2 };
+            c.contact(&mut m, stages * b.options.steps);
         } else if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
             // tightened, then under load, each on its own cut model
             c.approximate = true;
@@ -311,6 +320,21 @@ impl Cost {
             _ => Kind::Envelope,
         };
         self.push(m.factor(what, kind, None, 1, [2, 0]));
+    }
+
+    /// The Newton iterations of a contact, each with a factor of the whole stiffness.
+    fn contact(&mut self, m: &mut Matrix, steps: usize) {
+        // the entries of the contact are not in the pattern
+        self.approximate = true;
+        let mut f = m.factor(
+            "the stiffness of one contact iteration",
+            Kind::Supernodal,
+            None,
+            1,
+            [2, 0],
+        );
+        f.usual = Some(CONTACT_SOLVES.map(|n| n * steps));
+        self.push(f);
     }
 
     fn rotating(&mut self, m: &mut Matrix, o: &RotatingOptions) {
@@ -387,7 +411,7 @@ impl Cost {
 
     /// The time by the rates of this machine, from a trial of the loops of each kind (D3).
     pub fn time(&self) -> Time {
-        let each = self.factorisations.iter().map(|f| f.operations / rate(f));
+        let each = self.factorisations.iter().map(seconds);
         let each: Vec<f64> = each.collect();
         let longest = each.iter().copied().reduce(f64::max);
         if self.iterative {
@@ -399,14 +423,23 @@ impl Cost {
                 Some(_) if f.note == Some(STEPS) => return Time::Unknown(longest, STEPS.into()),
                 Some(n) => sum += n as f64 * s,
                 None => {
-                    return Time::Unknown(
-                        longest,
-                        format!("how often {} is factorised is not known before", f.what),
-                    )
+                    let mut why = format!("how often {} is factorised is not known before", f.what);
+                    if let (Some([a, b]), Some([from, to])) = (f.usual, self.usual_seconds(*s)) {
+                        why += &format!(", as a rule {a} to {b} times, {from:.0} s to {to:.0} s for the run");
+                    }
+                    return Time::Unknown(longest, why);
                 }
             }
         }
         Time::Known(sum)
+    }
+
+    /// The time of the run, s, least and most, from that of its only factorisation, `one`, and how often it is made as a rule.
+    pub fn usual_seconds(&self, one: f64) -> Option<[f64; 2]> {
+        match &self.factorisations[..] {
+            [f] => f.usual.map(|[a, b]| [a as f64 * one / RANGE, b as f64 * one * RANGE]),
+            _ => None,
+        }
     }
 
     /// One sentence when `free` bytes are less than the case needs (D6).
@@ -444,6 +477,9 @@ impl Cost {
             if let Some(n) = f.note {
                 v["note"] = json!(n);
             }
+            if let Some(n) = f.usual {
+                v["usual_times"] = json!(n);
+            }
             v
         };
         let mut v = json!({"memory_bytes": self.memory_bytes, "free_memory_bytes": free,
@@ -471,6 +507,11 @@ impl Cost {
         }
         let mut v = self.to_json(self.free_memory());
         add_time(&mut v, &time);
+        if let Time::Unknown(Some(one), _) = time {
+            if let Some(range) = self.usual_seconds(one) {
+                v["usual_seconds_range"] = json!(range);
+            }
+        }
         Some(v)
     }
 }
@@ -520,23 +561,12 @@ fn gb(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / 1e9)
 }
 
-/// Multiply-adds in a second of the factor `f` on this machine (D3).
-fn rate(f: &Factorisation) -> f64 {
+/// The time of the factor `f` on this machine, s (D3).
+fn seconds(f: &Factorisation) -> f64 {
     let width = f.entries / f.unknowns.max(1);
-    match f.kind {
-        Kind::Envelope => rcfd_linalg::skyline::row_rate(width, TRIAL_S, f.operations),
-        Kind::ComplexEnvelope => rcfd_linalg::cskyline::row_rate(width, TRIAL_S, f.operations),
-        Kind::Supernodal => {
-            let n = DENSE;
-            let val = (0..n * n).map(|k| if k % (n + 1) == 0 { 2.0 * n as f64 } else { 1.0 });
-            let ptr = (0..=n).map(|r| r * n).collect();
-            let col = (0..n * n).map(|k| k % n).collect();
-            let a = CsrMatrix::rect(n, n, ptr, col, val.collect());
-            let t0 = std::time::Instant::now();
-            let made = SupernodalLdlt::factor(&a);
-            let s = t0.elapsed().as_secs_f64().max(1e-9);
-            debug_assert!(made.is_ok());
-            (n as f64).powi(3) / 6.0 / s
-        }
+    match (f.kind, &f.fronts) {
+        (Kind::Supernodal, Some(w)) => w.seconds(FRONT_TRIAL_S),
+        (Kind::ComplexEnvelope, _) => f.operations / rcfd_linalg::cskyline::row_rate(width, TRIAL_S, f.operations),
+        _ => f.operations / rcfd_linalg::skyline::row_rate(width, TRIAL_S, f.operations),
     }
 }
