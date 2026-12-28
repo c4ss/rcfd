@@ -151,6 +151,9 @@ mod shell_sections;
 mod surface_force;
 pub use shell_sections::shell_sections_schema;
 mod mean_measure;
+// F-1656 (ADR 1737)
+mod states_contact;
+// F-1640 (ADR 1721)
 mod strength;
 pub use strength::Strengths;
 mod temperature;
@@ -2024,7 +2027,7 @@ impl SolidCase {
         } else {
             None
         };
-        let time_random = self.part2_setup(&model, unloaded.as_ref(), &named_loads, &mut errs);
+        let mut time_random = self.part2_setup(&model, unloaded.as_ref(), &named_loads, &mut errs);
         if errs.is_empty() {
             errs = self.shell_model_errors(&model);
         }
@@ -2045,7 +2048,10 @@ impl SolidCase {
         let shell_sections = self.shell_sections_report(model.mesh());
         let mode_stress = self.mode_stress_setup(&model)?;
         let temperature = self.temperature_setup(&mut model)?;
+        let own = model.constraints().len();
         let bodies = self.bodies_setup(&mut model)?;
+        states_contact::prepare(&mut time_random, &model.constraints()[own..], bodies.as_ref())
+            .map_err(|e| vec![diag(t, "fatigue.states", e.to_string())])?;
         let o = &d["output"];
         Ok(SolidSetup {
             model,
@@ -2826,19 +2832,22 @@ fn run_file(path: &Path, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> 
     run_plain(&case, setup, out)
 }
 
+/// `failed` with the place of the last state of a contact solve that ended without a solution, which goes into the folder of
+/// `out` (ADR 1720 D4).
+fn with_last_state(mut failed: Vec<Diagnostic>, vtu: &str, text: &str, out: &mut Output) -> Vec<Diagnostic> {
+    progress::keep_last_state(&mut failed, vtu, |name, state| {
+        let p = out.path(name);
+        out.write(&p, state, text, "output.vtu")?;
+        Ok(p.display().to_string())
+    });
+    failed
+}
+
 fn run_plain(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> {
     out.or_in(&case.base_dir);
     let t = case.text.as_str();
     let vtu = setup.vtu.clone();
-    let mut run = run_setup(setup).map_err(|mut failed| {
-        // ADR 1720 D4
-        progress::keep_last_state(&mut failed, &vtu, |name, text| {
-            let p = out.path(name);
-            out.write(&p, text, t, "output.vtu")?;
-            Ok(p.display().to_string())
-        });
-        failed
-    })?;
+    let mut run = run_setup(setup).map_err(|failed| with_last_state(failed, &vtu, t, out))?;
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
         let p = out.path(&run.setup.vtu);
@@ -3025,7 +3034,12 @@ fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<Ca
         return Ok(CaseRun::Superelements(Box::new(run)));
     }
     if setup.time_random.is_some() {
-        return write_part2(run_part2(setup)?, out).map(|r| CaseRun::Part2(Box::new(r)));
+        let (vtu, touching) = (setup.vtu.clone(), setup.bodies.is_some());
+        let run = run_part2(setup).map_err(|failed| match touching {
+            true => with_last_state(failed, &vtu, t, out),
+            false => failed,
+        })?;
+        return write_part2(run, out).map(|r| CaseRun::Part2(Box::new(r)));
     }
     if setup.advanced.is_some() {
         return write_advanced(run_advanced(setup)?, out).map(|r| CaseRun::Advanced(Box::new(r)));
@@ -7245,6 +7259,7 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             "no analysis of ADR 0872 ([time_stepping], [fatigue], [random_vibration], [rotating] coriolis) in this case",
         )]);
     };
+    let states_in_contact = states_contact::solve(&mut setup, &analysis)?;
     let t = setup.text.as_str();
     let table = analysis.table();
     let err = |e: FemError| vec![diag(t, table, e.to_string())];
@@ -7292,8 +7307,12 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             ..
         } => {
             let hot = analysis.hot(model).map_err(err)?;
-            fatigue_states::solve(states, solver, *frequency, spec, hot.as_ref(), model)
-                .map_err(|(key, m)| vec![diag(t, &key, m)])?
+            let failed = |(key, m): (String, String)| vec![diag(t, &key, m)];
+            let solved = match states_in_contact {
+                Some(solved) => solved,
+                None => fatigue_states::solve(states, solver, hot.as_ref(), model).map_err(failed)?,
+            };
+            fatigue_states::judge(solved, *frequency, spec, hot.as_ref()).map_err(failed)?
         }
         Part2Analysis::Coriolis {
             speeds,
@@ -7438,7 +7457,8 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                 (Some(h), Part2Analysis::FatigueStates { spec, .. }) => Some((h, spec)),
                 _ => None,
             };
-            fatigue_states::report(&mut r, model, states, result, hot, yield_safety)
+            fatigue_states::report(&mut r, model, states, result, hot, yield_safety);
+            states_contact::add_to_report(&mut r, setup);
         }
         Part2Outcome::Coriolis { speeds, .. } => {
             r.insert("analysis".into(), json!("rotating_split"));
@@ -7566,7 +7586,16 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
                 Some(Part2Analysis::FatigueStates { fields: true, .. })
             );
             let field = rcfd_fem::thermal::temperature_field(model).ok().flatten().map(|f| f.0);
-            Some(fatigue_states::vtu(model, states, result, fields, yield_safety, field))
+            let contact = states_contact::arrays(&run.setup, states);
+            Some(fatigue_states::vtu(
+                model,
+                states,
+                result,
+                fields,
+                yield_safety,
+                field,
+                &contact,
+            ))
         }
         _ => None,
     }

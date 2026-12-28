@@ -215,6 +215,15 @@ const CG: &str = "[solver] method = \"cg\" makes no factor";
 const STATES: &str = "[fatigue.states] with [solver] method = \"cg\" makes no factor";
 const SUPERNODAL: &str = "[nonlinear] factor = \"supernodal\" is smaller on most large meshes";
 
+/// The number of states of a fatigue check with contacts or preloads, and its bodies.
+fn states_of(setup: &SolidSetup) -> Option<(usize, &BodiesSetup)> {
+    let Some(Part2Analysis::FatigueStates { states, .. }) = &setup.time_random else {
+        return None;
+    };
+    let b = setup.bodies.as_ref()?;
+    (!(b.contacts.is_empty() && b.preloads.is_empty())).then_some((states.len(), b))
+}
+
 impl Cost {
     /// The cost of a built case. `None` when its equations cannot be counted; the run then says why.
     pub fn of(setup: &SolidSetup) -> Option<Cost> {
@@ -244,6 +253,19 @@ impl Cost {
             match &setup.analysis {
                 SolidAnalysis::Static(o) => c.solve(&mut m, "the combined stiffness", o),
                 SolidAnalysis::Modal(_) => c.push(m.eigen("the modes of the combined model")),
+            }
+        } else if let Some((n, b)) = states_of(setup) {
+            // ADR 1737 D15: tightened once, then each state; a cycle goes through them again until it repeats
+            let first = usize::from(!b.preloads.is_empty());
+            let passes = match b.path {
+                StatePath::Cycle { .. } => CYCLE_PASSES,
+                StatePath::Separate => [1, 1],
+            };
+            if b.contacts.is_empty() {
+                // the states have one factor, unless their temperatures change the stiffness
+                c.cut_sections(&mut m, first + if setup.temperature.is_some() { n } else { 1 });
+            } else {
+                c.contact(&mut m, passes.map(|p| (first + p * n) * b.options.steps));
             }
         } else if let Some(a) = &setup.time_random {
             c.part2(a, &mut m);
@@ -275,17 +297,10 @@ impl Cost {
         } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
             // a preload is tightened first and then loaded
             let stages = if b.preloads.is_empty() { 1 } else { 2 };
-            c.contact(&mut m, stages * b.options.steps);
+            c.contact(&mut m, [stages * b.options.steps; 2]);
         } else if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
             // tightened, then under load, each on its own cut model
-            c.approximate = true;
-            c.push(m.factor(
-                "the stiffness with the cut sections",
-                Kind::Supernodal,
-                Some(2),
-                1,
-                [2, 0],
-            ));
+            c.cut_sections(&mut m, 2);
         } else {
             match &setup.analysis {
                 SolidAnalysis::Static(o) => {
@@ -322,8 +337,16 @@ impl Cost {
         self.push(m.factor(what, kind, None, 1, [2, 0]));
     }
 
-    /// The Newton iterations of a contact, each with a factor of the whole stiffness.
-    fn contact(&mut self, m: &mut Matrix, steps: usize) {
+    /// `times` linear solves of a model with cut sections.
+    fn cut_sections(&mut self, m: &mut Matrix, times: usize) {
+        self.approximate = true;
+        let what = "the stiffness with the cut sections";
+        self.push(m.factor(what, Kind::Supernodal, Some(times), 1, [2, 0]));
+    }
+
+    /// The Newton iterations of a contact, each with a factor of the whole stiffness; `steps`: the load steps of the run,
+    /// least and most.
+    fn contact(&mut self, m: &mut Matrix, steps: [usize; 2]) {
         // the entries of the contact are not in the pattern
         self.approximate = true;
         let mut f = m.factor(
@@ -333,7 +356,7 @@ impl Cost {
             1,
             [2, 0],
         );
-        f.usual = Some(CONTACT_SOLVES.map(|n| n * steps));
+        f.usual = Some([0, 1].map(|k| CONTACT_SOLVES[k] * steps[k]));
         self.push(f);
     }
 

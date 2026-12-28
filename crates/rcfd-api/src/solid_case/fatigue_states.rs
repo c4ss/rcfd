@@ -112,7 +112,9 @@ impl SolidCase {
             if let Some(w) = loads.windows(2).find(|w| w[0] == w[1]) {
                 out.push(diag(t, &key, format!("load '{}' is twice in this state", w[0])));
             }
-            if let Some((other, _)) = states[..i].iter().find(|(_, l)| l == loads) {
+            // ADR 1737 D3: in a cycle with friction the same loads can stand at two places of a pass
+            let same = states[..i].iter().find(|(_, l)| l == loads);
+            if let Some((other, _)) = same.filter(|_| !self.states_cycle()) {
                 out.push(diag(t, &key, format!("has the same loads as the state '{other}'")));
             }
         }
@@ -166,7 +168,30 @@ impl SolidCase {
 /// The key and the message of an error of the run.
 type Failed = (String, String);
 
-/// Solves one state, with the temperature load `heat`. A later stage puts another solve here (D10).
+/// The solved state from the result of its `model`.
+pub(super) fn solved(state: &FatigueState, model: &SolidModel, result: &SolidResult) -> rcfd_fem::Result<SolvedState> {
+    let field = IntegrationPointField::from_result(model, result)?;
+    let stress = nodal_average(model, &field, field.stress(), None)?
+        .into_iter()
+        .enumerate()
+        .map(|(n, s)| {
+            s.ok_or_else(|| FemError::InvalidValue {
+                key: "stress",
+                reason: format!("node {n} has no stress"),
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(SolvedState {
+        name: state.name.clone(),
+        loads: state.loads.clone(),
+        displacement: result.displacement_values().to_vec(),
+        stress,
+        stats: result.stats().cloned(),
+    })
+}
+
+/// Solves one state of a case without contacts and preloads, with the temperature load `heat`; the others are solved in
+/// [`super::states_contact`].
 fn solve_state(
     state: &FatigueState,
     heat: Option<Load>,
@@ -185,42 +210,32 @@ fn solve_state(
     }
     let model = heated.as_ref().unwrap_or(&state.model);
     let result = solve_static_kept(model, solver, kept).map_err(at)?;
-    let field = IntegrationPointField::from_result(model, &result).map_err(at)?;
-    let stress = nodal_average(model, &field, field.stress(), None)
-        .map_err(at)?
-        .into_iter()
-        .enumerate()
-        .map(|(n, s)| s.ok_or_else(|| ("fatigue".to_string(), format!("node {n} has no stress"))))
-        .collect::<Result<_, _>>()?;
-    Ok(SolvedState {
-        name: state.name.clone(),
-        loads: state.loads.clone(),
-        displacement: result.displacement_values().to_vec(),
-        stress,
-        stats: result.stats().cloned(),
-    })
+    solved(state, model, &result).map_err(at)
 }
 
-/// Solves the states, with one factor for all of them (D13), and judges the pairs at the nodes (D3 to D5), with the
-/// strengths at the temperatures of the nodes where the case has a field (ADR 1721).
+/// Solves the states, with one factor for all of them (D13).
 pub(super) fn solve(
     states: &[FatigueState],
     solver: &StaticOptions,
-    frequency: f64,
-    spec: &FatigueSpec,
     hot: Option<&Hot>,
     whole: &SolidModel,
-) -> Result<Part2Outcome, Failed> {
+) -> Result<Vec<SolvedState>, Failed> {
     if let Some(h) = hot {
         h.check(whole, states)?;
     }
     let mut kept = KeptFactor::default();
-    let solved = states
-        .iter()
-        .enumerate()
-        .map(|(k, s)| solve_state(s, hot.map(|h| h.load(k)), solver, &mut kept))
-        .collect::<Result<Vec<_>, _>>()?;
-    drop(kept);
+    let one = |(k, s)| solve_state(s, hot.map(|h| h.load(k)), solver, &mut kept);
+    states.iter().enumerate().map(one).collect()
+}
+
+/// Judges the pairs of the solved states at the nodes (D3 to D5), with the strengths at the temperatures of the nodes where
+/// the case has a field (ADR 1721).
+pub(super) fn judge(
+    solved: Vec<SolvedState>,
+    frequency: f64,
+    spec: &FatigueSpec,
+    hot: Option<&Hot>,
+) -> Result<Part2Outcome, Failed> {
     let stresses: Vec<(&str, &[[f64; 6]])> = solved.iter().map(|s| (s.name.as_str(), s.stress.as_slice())).collect();
     let hz = frequency / (2.0 * std::f64::consts::PI);
     let failed = |e: FemError| ("fatigue".to_string(), e.to_string());
@@ -286,7 +301,7 @@ pub(super) fn report(
     }
 }
 
-/// The `.vtu` text (D8).
+/// The `.vtu` text (D8); `contact`: more point arrays (ADR 1737 D12).
 pub(super) fn vtu(
     model: &SolidModel,
     states: &[SolvedState],
@@ -294,6 +309,7 @@ pub(super) fn vtu(
     fields: bool,
     yield_safety: &[(f64, usize)],
     temperature: Option<&[f64]>,
+    contact: &[(String, Vec<f64>)],
 ) -> rcfd_core::Result<String> {
     let names: Vec<String> = states.iter().map(|s| format!("displacement_{}", s.name)).collect();
     let values: Vec<Vec<f64>> = states.iter().map(|s| node_array(model, &s.displacement)).collect();
@@ -310,5 +326,6 @@ pub(super) fn vtu(
     if let Some(field) = temperature {
         scalars.push(("temperature", field.to_vec()));
     }
+    scalars.extend(contact.iter().map(|(name, v)| (name.as_str(), v.clone())));
     point_arrays_scalars_vtu(model, &names, &values, &scalars)
 }

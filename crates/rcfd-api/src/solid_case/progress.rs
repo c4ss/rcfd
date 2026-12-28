@@ -12,7 +12,7 @@ use std::rc::Rc;
 pub struct SolveLine {
     /// The line for a log.
     pub text: String,
-    /// The same for a program: `stage` (with preloads), `load_step`, `load_steps`, `augmentation`, `iteration`, `residual` and
+    /// The same for a program: `stage` (with preloads or the states of a fatigue check), `load_step`, `load_steps`, `augmentation`, `iteration`, `residual` and
     /// `changed`, the number of points per contact.
     pub value: Value,
 }
@@ -47,7 +47,7 @@ type State = (Vec<f64>, Vec<Change>);
 /// state is kept for [`write_last_state`].
 pub(super) fn told<T>(
     names: &[String],
-    stage: Option<&'static str>,
+    stage: Option<&str>,
     model: &SolidModel,
     solve: impl FnOnce() -> rcfd_fem::Result<T>,
 ) -> rcfd_fem::Result<T> {
@@ -55,11 +55,12 @@ pub(super) fn told<T>(
     let last: Rc<RefCell<Option<State>>> = Rc::default();
     let kept = last.clone();
     let names = names.to_vec();
+    let stage = stage.map(str::to_string);
     let sink = SINK.with(|s| s.borrow().clone());
     let watch = move |i: &watch::Iteration| {
         *kept.borrow_mut() = Some((i.displacement.to_vec(), i.changes.to_vec()));
         if let Some(sink) = &sink {
-            (sink.borrow_mut())(&line(&names, stage, i));
+            (sink.borrow_mut())(&line(&names, stage.as_deref(), i));
         }
     };
     let solved = watch::watching(watch, solve);
@@ -72,7 +73,7 @@ pub(super) fn told<T>(
     solved
 }
 
-fn line(names: &[String], stage: Option<&'static str>, i: &watch::Iteration) -> SolveLine {
+fn line(names: &[String], stage: Option<&str>, i: &watch::Iteration) -> SolveLine {
     let mut changed = Map::new();
     let mut said = Vec::new();
     for (k, name) in names.iter().enumerate() {

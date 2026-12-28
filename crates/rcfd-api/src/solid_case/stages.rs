@@ -208,6 +208,14 @@ fn of_pair<'a>(
 }
 
 impl Stages {
+    /// The way to a state of `[fatigue.states]` with these loads, for the report (ADR 1737).
+    pub(super) fn of_state(&self, loads: &[String]) -> Stages {
+        Stages {
+            named: Some(vec![loads.to_vec()]),
+            ..self.clone()
+        }
+    }
+
     /// The model at the end of each stage.
     pub(super) fn models(&self, model: &SolidModel) -> Vec<SolidModel> {
         let Some(named) = &self.named else {
