@@ -12,6 +12,7 @@ pub struct TimeNotice {
     pub key: &'static str,
     /// The step at which it was said.
     pub first_step: usize,
+    /// The sentence for the user.
     pub message: String,
     /// The fields under `key`, the message included.
     pub fields: Value,
@@ -76,6 +77,7 @@ impl Lagging {
         )
     }
 
+    /// The notice of these steps.
     pub fn notice(&self) -> TimeNotice {
         TimeNotice {
             key: "held_back",
