@@ -507,6 +507,9 @@ it cycles can show a period; its `repeat_error` is then well above 0.
 part of the window up to M is lost; give `from` = M + 1 or later. With `last` it runs, and `window.complete` is `false` if fewer than
 N iterations were made since. Runs in time and `[mesh.adapt]` are refused.
 
+**A run that ends too early.** A run that converges or is stopped by a condition before iteration `from` has no means. It ends with a
+`warning` event of `kind = "iteration_means_empty"` (`from`, `iteration`), and the window in the file is empty.
+
 ### Field store (ADR 0124)
 
 The field store is off by default. With `output.store_interval = N` (steps or iterations) or

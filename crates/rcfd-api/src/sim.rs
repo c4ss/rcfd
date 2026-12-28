@@ -5587,7 +5587,8 @@ impl Simulation {
                 }
             }
         }
-        if let (true, Some(mut m)) = (in_window, self.means.take()) {
+        // taken only inside the window: before it the collector stays where it is
+        if let Some(mut m) = in_window.then(|| self.means.take()).flatten() {
             let vals: Vec<Vec<f64>> = m.fields().iter().map(|n| self.field(n).unwrap_or_default()).collect();
             m.add_fields(&vals);
             self.means = Some(m);
@@ -5668,6 +5669,11 @@ impl Simulation {
         self.watch_range(&mut summary);
         self.say_time_fallback(summary.index);
         self.watch_pressure_mode(&summary);
+        if summary.done {
+            if let Some(w) = self.means.as_ref().and_then(|m| m.empty_warning()) {
+                self.landing_warnings.push(w);
+            }
+        }
         self.last = Some(summary);
         summary
     }

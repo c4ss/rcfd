@@ -1,6 +1,7 @@
 // ADR 1703: the record of this file, the primary ADR of its tests.
 //! F-1622 (ADR 1703): means over the iterations of a steady run. V1 to V5 series in closed form, V6 the sums of a run, V7 the run is
-//! the same with and without the table, V8 refusals, V9 restart.
+//! the same with and without the table, V8 refusals, V9 restart,
+//! V10 a run that ends before the window.
 
 use rcfd_api::case::Case;
 use rcfd_api::iteration_means::{period, repeat_error, summary, FILE};
@@ -245,6 +246,7 @@ fn v7_the_run_is_the_same_without_the_table() {
         );
     }
     assert_eq!(plain.monitors, means.monitors);
+    assert!(means.field("uy_iteration_mean").is_ok());
     assert!(plain.iteration_means().is_none());
     let dir = tmp("plain");
     write_results(&plain, &dir).unwrap();
@@ -252,6 +254,38 @@ fn v7_the_run_is_the_same_without_the_table() {
     let vtu = std::fs::read(dir.join("solution.vtu")).unwrap();
     assert!(!String::from_utf8_lossy(&vtu).contains("iteration_mean"));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn v10_a_run_that_ends_before_the_window_says_so() {
+    let stop = "[convergence.settled]\nmonitor = \"res_u\"\ntype = \"below\"\ntolerance = 0.01\n";
+    for (from, empty) in [(30, true), (5, false)] {
+        let mut s = sim(&with(&format!(
+            "{stop}[iteration_means]\nfrom = {from}\nfields = [\"ux\"]\n"
+        )));
+        let n = s.run(40);
+        assert!(s.is_done() && n > 5 && n < 30, "{n} iterations: {:?}", s.stop_reason());
+        let said: Vec<Value> = s
+            .take_runtime_warnings()
+            .into_iter()
+            .filter(|w| w["kind"] == "iteration_means_empty")
+            .collect();
+        assert_eq!(said.len(), usize::from(empty), "{said:?}");
+        let dir = tmp(&format!("early_{from}"));
+        write_results(&s, &dir).unwrap();
+        let doc: Value = serde_json::from_slice(&std::fs::read(dir.join(FILE)).unwrap()).unwrap();
+        assert_eq!(doc["window"]["iterations"] == 0, empty, "{doc}");
+        let vtu = std::fs::read(dir.join("solution.vtu")).unwrap();
+        let named = String::from_utf8_lossy(&vtu).contains("ux_iteration_mean");
+        assert_eq!(named, !empty);
+        if empty {
+            assert_eq!(
+                (&said[0]["from"], &said[0]["iteration"]),
+                (&Value::from(30), &Value::from(n))
+            );
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
 
 #[test]
