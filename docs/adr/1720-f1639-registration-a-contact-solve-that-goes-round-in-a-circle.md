@@ -77,3 +77,10 @@ The limits stood in the text before these runs and were not changed. The hosted 
 | N1 | seen |
 
 The wider look has not been completed. Before this decision 9 of the first 128 pairs did not end.
+
+## Addendum 2, 2026-12-28: the first hosted runs
+
+- **Linux**, run 52227550275, the 9 test files named for it (`solid_case_joint_f1639`, `solid_run_contact_f1639`, `solid_case_bodies_f1576`, `solid_case_preload_f1614`, and 5 of the contact solve): C1 to C6 and N1 are met. Two tests are red, `b_contact_default_bits_f615` and `b1_contact_default_bits`. Both compare with a hash recorded on Windows, and both stand on the approved list of tests that Linux leaves out.
+- **Windows**, run 52229384040, those two tests and the two new files: all green. So a contact solve that does not go round has the bits it had (D3).
+
+C7 with all existing files and the planted fault have still to run.
