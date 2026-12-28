@@ -438,3 +438,24 @@ The lead agreed after reading addendum 9.
 **Whom it could hit:** steady and transient SST on a sector, a periodic box or `mesh.periodic_pairs`, most of all steady runs, which can switch only the first and the last term. How large it is there is not known. The 0.23 `Omega r` comes from one flow, whose exact solution has no flow through the cut and which the same solver does not hold in the turning frame at all. Sector and annulus agree below 1e-8 with the switches set (ADR 1357), so for a transient sector the known terms are all there are. Which of them makes the 0.23 is for the item below; none is shown.
 
 **Proposed item, "A cut pair at rest changes a k-omega SST flow"** (the lead has set aside F-1627 and ADR 1708): its text is in the proposal of this ADR.
+
+## Addendum 11 (2026-12-28): the cause named in addenda 9 and 10 was wrong
+
+**The 0.23 is made neither by the pair nor by SST.** The diagnosis of F-1627 (ADR 1708, branch `f1627-seam-sst`) ran the flow of addendum 9 on the uncut mesh: 0.234 `Omega r` as soon as a `rotating_frame` source with the speed zero is present, 0.055 without one. Laminar the same, and an `acceleration` source of zero does it too. With the cut and
+without a source the error is 0.055, as on the uncut mesh. The row "pair at rest" of addendum 9 had both, a cut and a source at rest, and I read the difference as the cut's.
+
+**What the sources share** is the flag `wall_pressure_trapezoid`: at every wall of the mesh the pressure is set so that its slope in the wall cell equals the body force there. Where the force is zero but the air turns along a curved wall, the slope `u^2 / r` is missing. That this flag is the cause is by reading; it has no key. It gets its own item, F-1635.
+
+**So these words fall:** in addendum 9 "a cut pair is not neutral with SST in this flow" and "there is a sign against it"; in amendment 9 the reason given in the message; in addendum 10 the last two paragraphs, as far as they lead the 0.23 back to the pair. The table of addendum 10 stands as a reading of the code. The pair has an error of its own, smaller and with every model (ADR 1708).
+
+**The refusal of the turbulence models stays, for another reason:** none has been checked beside `frame_change`. The message, the row in the documentation and the gap say so now.
+
+## Amendment 10 (2026-12-28): are E1 to E5 and X1 touched by the idle source, written before the runs
+
+**They carry the flag, and one of their controls does not.** With `frame_change` the source sets the flag for the whole mesh, the room included. The control "wholly in the room's frame" has no source and so no flag; the control "wholly in the turning frame" has it. So the flag can be part of the error that E1 to E4 show outside the zone. Two numbers point there: addendum 1 has 0.19 % in E2
+with the plane and 0.07 % in the room's frame, and addendum 7 has 0.83 % in E4 for a pair at rest and 0.36 % in the room's frame.
+
+**The limits are not in doubt.** E1 to E4 are held against exact solutions, with the flag on, so what it does is inside the 0.05 to 0.36 % measured. E5 is a balance and X1 compares bits of two runs of the same case; neither asks how right the flow is.
+
+**Runs, to say how much of the error is the flag's:** `docs/investigations/f1484-idle-source/still.py`, a local program (not a commit of main), the uncut sector wholly in the room's frame, without a source and with a rotating frame of speed zero in the lower half; E1, E2 and E3 both ways, E4; `simplec` on both meshes, `simple` (0.7, 0.3) on the coarser.
+**Reading:** largest error above half the length, as in the tests. If the idle source brings it from the value of the room's frame to that of the plane within a quarter, the flag explains what addendum 1 called the cost of the plane. If it adds less than a tenth of the value with the plane, these flows are not touched. Between the two the share is given. I expect E1 untouched, since nothing turns in the room, and E2 to E4 touched.
