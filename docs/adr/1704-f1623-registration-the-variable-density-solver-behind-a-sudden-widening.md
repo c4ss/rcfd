@@ -318,3 +318,64 @@ is small although the step has not converged.
 long step stays bounded, and **not that it is right in time**. The documentation of the key now says both.
 
 **Recommendation:** the default stays `net`.
+
+## Addendum 5: which of the numbers of addendum 4 is what (2026-12-28)
+
+"23.6 percent" and "0.1002 K" are two quantities of the same wrong run.
+
+* The tests give the **largest departure of any cell from the exact profile, over the scale** `mu U^2 / (2 k) = 3.4615 K`. The exact profile rises by at most a
+  quarter of that scale, so 23.6 percent of the scale is 0.82 K. That is 95 percent of the largest exact rise.
+* The table gives the **largest temperature rise above the wall** in the channel at the end: 0.1002 K where 0.8648 K is exact. It is 12 percent of the right value.
+
+## Amendment 3 (2026-12-28, before any code of it): a run in time with `kept` says when it lags
+
+**What was measured first**, with local runs of the present code to choose the measure; not registered and no check. Largest temperature rise in the Couette case in K:
+
+| Diagonal | Step | Courant number | Inner iterations | at 0.5 s | at 20 s |
+|---|---|---|---|---|---|
+| `net` | 0.005 s | 500 | 40 | 0.6464 | 0.8654 |
+| `kept` | 0.005 s | 500 | 40 | **0.1775** | 0.8638 |
+| `kept` | 0.005 s | 500 | 1000 | 0.6390 | |
+| `kept` | 0.0005 s | 50 | 40 | 0.5589 | |
+| `kept` | 0.0005 s | 50 | 400 | 0.6463 | |
+
+So the run with steps of 0.005 s, whose end looked right in addendum 4, is wrong in time by a factor of 3.6. The lead asked for a check that it does **not**
+warn. **That check would register a false statement**, so H2 below asks for the opposite, and H3 takes steps that are right in time.
+
+**D5, the measure.** `kept` adds `d >= 0` to the diagonal of a cell and `d` times the value before to the right side. After an inner iteration the
+equation without this part has the residual `d (x_new - x_before)`, exactly, with the coefficients of that iteration. Divided by the time term it is
+
+`left = d |x_new - x_before| / (rho V c0)`, with `c0` the coefficient of the new level (`1 / dt` for Euler).
+
+The rows of the equation without the held-back part sum to `rho V c0`, or more at a fixed value. With off-diagonals of one sign, as for upwind and diffusion, `left` is
+therefore an upper bound of the change that part still keeps back. It is the change of one iteration times about the Courant number. It is taken for the
+temperature and for the velocity, over the same references as the inner change (largest temperature, largest speed of sound).
+
+**A step lags** when `left` of one of the two is above `fluid.inner_tolerance` and above 1 percent of the change of that quantity over the step.
+
+**D6, the inner loop.** With `kept` the inner change that is compared with `fluid.inner_tolerance` is the larger of the present one and `left`. Without this the
+loop can stop on a small change per iteration, and more inner iterations would not help. `net` is not touched.
+
+**D7, where it is said.** Once at the first step that lags, as a `warning` event with `kind = "held_back"`: standard error, the record of the run, and the log and events of a
+session. At the end, with the number of such steps: the `reason` and the field `held_back` of the `finish` event, the last line of `rcfd run`, the
+report page, the status of a session, and the replies about a project run. The sentence has the number of steps, the largest change left with its
+quantity and step, what to do (more `fluid.inner_iterations` or a shorter `solver.dt`), and that the values in time are not to be used until it is
+gone. Exit code and state stay.
+
+`crates/rcfd-api/tests/kept_in_time_f1623.rs`, the Couette case of `transient_variable_density.rs`, `compressible`:
+
+| Id | Check | Limit | Estimate |
+|---|---|---|---|
+| H1 | `kept`, 40 inner iterations, steps of 0.5 s, to 20 s | one warning event, at step 1; `reason`, `finish` and status have the number of steps, at least 10 | all or nearly all of 40 |
+| H2 | `kept`, 40, 0.005 s, to 0.5 s | warns; the rise is below half of that with `net` | 0.27, measured |
+| H3 | `kept`, 40, 5e-5 s, to 0.02 s, and 400, 5e-4 s, to 0.1 s | no warning; the rise within 0.5 percent of `net` | 0.02 percent, measured |
+| H4 | `net`, 40, 0.5 s | no warning, no field; the stored hashes keep their bits | equal |
+| H5 | H1 in a session of the service | one warning event, and the status has the field | as stated |
+| H6 | `kept`, 400, 5e-4 s, to 0.1 s, `fluid.inner_tolerance = 1e-7` | the rise within 1 percent of `net` | 0.02 percent; without D6 the loop stops after one iteration |
+| H7 | a project run with the field in its finish event: status, and notices of its values (`rcfd-workspace`) | both have the sentence | as stated |
+
+Committed mutation: `d / (rho V c0)` left out of `left`; H6 must fail.
+
+**Follow-up, named and not built.** `net` has a held-back part of its own in time: the under-relaxation, `(1 - alpha) / alpha` times the diagonal. The same
+expression with that `d` costs one pass over the cells and would tell the same of every run in time, but its bound is far less sharp, because that diagonal
+holds the neighbours as well. It needs its own item with its own limit.
