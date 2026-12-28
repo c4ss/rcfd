@@ -4635,10 +4635,17 @@ impl Simulation {
         }
         let frozen = self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some());
         // F-1588 (ADR 1671 D2, D5): the boundary values of the step; without them the step is not taken
+        // F-1509, ADR 1673 amendment 7: before them another mesh when its time has come, and a step that ends on the next change
+        let mut changed = Ok(());
+        let mut wanted = self.dt;
         let no_values = match &mut self.engine {
             Engine::VarDensity(v) => {
-                let dt = fixed_step(v.solver.time, self.dt, self.end_time).0;
-                v.set_values(dt).err()
+                changed = change_mesh_when_due(&mut self.dynmesh, &mut v.solver, &mut self.geom, &mut self.monitors);
+                if let Some(dm) = &self.dynmesh {
+                    wanted = dm.step_to_change(v.solver.time, wanted);
+                }
+                let dt = fixed_step(v.solver.time, wanted, self.end_time).0;
+                v.set_values(dt).err().filter(|_| changed.is_ok())
             }
             _ => None,
         };
@@ -5103,10 +5110,6 @@ impl Simulation {
             Engine::VarDensity(v) if v.solver.settings.transient.is_some() => {
                 // transient variable density (ADR 0009): one time step of SIMPLE-inner iterations; a rounding remainder is
                 // absorbed into the last whole step (ADR 0145 D1)
-                // F-1509, ADR 1673: another mesh when its time has come, and a step that ends on the time of the next
-                let changed =
-                    change_mesh_when_due(&mut self.dynmesh, &mut v.solver, &mut self.geom, &mut self.monitors);
-                let wanted = (self.dynmesh.as_ref()).map_or(self.dt, |dm| dm.step_to_change(v.solver.time, self.dt));
                 let (dt, last) = fixed_step(v.solver.time, wanted, self.end_time);
                 fixed_end = true;
                 let step = match &mut self.dynmesh {
