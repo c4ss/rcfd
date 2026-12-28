@@ -290,12 +290,16 @@ impl Workspace {
             ("turbulence_range", "turbulence_runaway"),
             ("residual_growth", "residual_growth"),
             ("rotor_outlet", "rotor_outlet"),
+            ("held_back", "held_back"),
         ] {
             if let Some(m) = finish[of]["message"].as_str() {
                 add(kind, m);
             }
         }
-        for (kind, m) in warnings(&dir, &["turbulence_range", "residual_growth", "pressure_mode"]) {
+        for (kind, m) in warnings(
+            &dir,
+            &["turbulence_range", "residual_growth", "pressure_mode", "held_back"],
+        ) {
             add(&kind, &m);
         }
         if !notices.is_empty() {

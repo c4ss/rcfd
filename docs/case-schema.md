@@ -1286,7 +1286,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   the mass. `kept` moves both terms to the right-hand side with the previous value. A steady result with gas coming back in can differ
   a little between the two, because it depends on the diagonal. In time (`pimple`) `kept` holds a cell that takes gas in back until
   the inner iterations have caught up: they need about as many as the flow Courant number `u dt / dx` of that cell. With fewer the run
-  stays bounded and is **wrong in time**, without a warning; take shorter steps or more `fluid.inner_iterations`. It does not help a start that is far from balance
+  stays bounded and is **wrong in time**, and says so ([run control](run-control.md)); take shorter steps or more `fluid.inner_iterations`. It does not help a start that is far from balance
   otherwise, such as gas at rest with a pressure step at the outlet. With `simplec` and a boundary of fixed pressure set
   `solver.simplec_boundary_compensation = true` too: without it the converged flow depends strongly on this diagonal.
 * `fluid.pressure_upwind` (F-1624, ADR 1705; compressible mode, no effect in low_mach): `predicted` (default) or `flux`. With

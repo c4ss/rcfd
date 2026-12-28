@@ -379,3 +379,10 @@ Committed mutation: `d / (rho V c0)` left out of `left`; H6 must fail.
 **Follow-up, named and not built.** `net` has a held-back part of its own in time: the under-relaxation, `(1 - alpha) / alpha` times the diagonal. The same
 expression with that `d` costs one pass over the cells and would tell the same of every run in time, but its bound is far less sharp, because that diagonal
 holds the neighbours as well. It needs its own item with its own limit.
+
+## Addendum 6: the code of amendment 3 (2026-12-28)
+
+Built as registered: `HeldBack` in `varden.rs`, `held_back.rs`, the tests `kept_in_time_f1623.rs` in `rcfd-api` (H1 to H6) and `rcfd-mcp` (H7), one planted
+fault. The code was tried locally on the cases of H1 to H4 before the hosted run: it warned at step 1 in H1 (40 of 40 steps, 0.84 K left at most) and H2 (100 of
+100), and said nothing in H3 and H4. For these rows the hosted run confirms; H5, H6 and H7 are new to it. The patches of F-1623 and F-1624 were made
+again for the moved lines, with the same faults. No existing test, golden or patch of another item was edited.

@@ -1,7 +1,7 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test pressure_upwind_f1624 s1_every_cell_closes_in_a_converged_run
 --- a/crates/rcfd-fv/src/varden.rs
 +++ b/crates/rcfd-fv/src/varden.rs
-@@ -1672,7 +1672,7 @@ impl VarDensitySolver {
+@@ -1797,7 +1797,7 @@ impl VarDensitySolver {
              if compressible {
                  if f < n_int {
                      let (o, nb) = (mesh.owner()[f], mesh.neighbour()[f]);

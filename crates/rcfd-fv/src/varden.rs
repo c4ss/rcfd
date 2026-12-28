@@ -163,7 +163,39 @@ pub struct StepInfo {
     pub converged: bool,
     /// Diagnostics of the last inner iteration.
     pub last: VdInfo,
+    /// What the step left to do in a cell that [`VdSettings::keep_diagonal`] holds back; `None` when it caught up.
+    pub held_back: Option<HeldBack>,
 }
+
+/// The part of the change of a time step that [`VdSettings::keep_diagonal`] still holds back at its end (F-1623, ADR 1704
+/// amendment 3). The setting adds `d` to the diagonal of a cell and `d` times the value before to the right side, so after an inner
+/// iteration the equation without it has the residual `d (x_new - x_before)`. Over the time term `rho V c0` that bounds the change
+/// still to come from above, as the rows of the rest sum to `rho V c0` at least (with off-diagonals of one sign).
+#[derive(Debug, Clone, Copy)]
+pub struct HeldBack {
+    /// `temperature` or `velocity`.
+    pub quantity: &'static str,
+    /// The cell with the largest part left.
+    pub cell: usize,
+    /// That part, K or m/s.
+    pub left: f64,
+    /// The same over the reference of the inner change: the largest temperature or speed of sound.
+    pub relative: f64,
+}
+
+impl HeldBack {
+    /// The unit of [`HeldBack::left`].
+    pub fn unit(&self) -> &'static str {
+        if self.quantity == "velocity" {
+            "m/s"
+        } else {
+            "K"
+        }
+    }
+}
+
+/// A step lags when the part left is above this share of the change of the quantity over the step (ADR 1704 D5).
+const LAG_SHARE: f64 = 0.01;
 
 /// A converged time level.
 #[derive(Debug, Clone)]
@@ -364,6 +396,8 @@ pub struct VarDensitySolver {
     inlet_values: Vec<(String, InletValues)>,
     /// Gas came in below the speed of sound through a boundary face with a zero-gradient velocity ([`Self::diagonal_hint`]).
     inflow_seen: bool,
+    /// What `keep_diagonal` added to the diagonal in the last inner iteration of a time step: velocity, then temperature.
+    held: [Vec<f64>; 2],
     /// Simulation time of the transient run (s).
     pub time: f64,
     /// Converged time levels, newest first (at most two).
@@ -483,6 +517,7 @@ impl VarDensitySolver {
             rec_inv: Vec::new(),
             inlet_values: Vec::new(),
             inflow_seen: false,
+            held: Default::default(),
             time: 0.0,
             levels: Vec::new(),
             dt_old: None,
@@ -1126,9 +1161,15 @@ impl VarDensitySolver {
     }
 
     /// Take the convective terms that weaken the diagonal of `m` as [`VdSettings::keep_diagonal`] says, for the variable with
-    /// the values `cells` and the conditions `bc`; `div` is the net outflow `div(m)` of each cell.
-    fn balance_diagonal(&self, m: &mut FvMatrix, cells: &[f64], bc: &[FaceCoeffs], div: &[f64]) {
+    /// the values `cells` and the conditions `bc`; `div` is the net outflow `div(m)` of each cell. Returns what a time step holds
+    /// back with it, per cell; empty otherwise.
+    fn balance_diagonal(&self, m: &mut FvMatrix, cells: &[f64], bc: &[FaceCoeffs], div: &[f64]) -> Vec<f64> {
         let keep = self.settings.keep_diagonal;
+        let mut held = if keep && self.coef.is_some() {
+            m.a.diag.clone()
+        } else {
+            Vec::new()
+        };
         if keep {
             lag_boundary_inflow(&self.geom, &self.phi, cells, bc, m);
         }
@@ -1139,6 +1180,20 @@ impl VarDensitySolver {
                 m.a.diag[c] -= div[c];
             }
         }
+        for (c, h) in held.iter_mut().enumerate() {
+            *h = m.a.diag[c] - (*h - div[c]);
+        }
+        held
+    }
+
+    /// The largest part of a change `step[c]` that the diagonal `held` still holds back, as (cell, part).
+    fn left_of(&self, held: &[f64], step: impl Fn(usize) -> f64) -> (usize, f64) {
+        let c0 = self.coef.map_or(1.0, |c| c.0);
+        let vol = self.geom.mesh.cell_volumes();
+        held.iter()
+            .enumerate()
+            .map(|(c, d)| (c, d.max(0.0) * step(c) / (self.rho[c] * vol[c] * c0)))
+            .fold((0, 0.0), |a, b| if b.1 > a.1 { b } else { a })
     }
 
     /// Note an inflow through a boundary face whose velocity follows the cell (`bc`), while the state is still a sane one.
@@ -1249,6 +1304,9 @@ impl VarDensitySolver {
         let mut inner = 0;
         let mut change = f64::INFINITY;
         let mut last = None;
+        let keep = self.settings.keep_diagonal;
+        let start = keep.then(|| (self.u.values.clone(), self.t.values.clone()));
+        let mut held_back = None;
         while inner < tr.max_inner {
             let (pa0, t0, u0) = (self.absolute_pressure(), self.t.values.clone(), self.u.values.clone());
             let info = self.iterate();
@@ -1275,6 +1333,30 @@ impl VarDensitySolver {
                 .fold(0.0, f64::max)
                 / a_max;
             change = dp.max(dtemp).max(du);
+            if let Some((us, ts)) = &start {
+                // ADR 1704 D5, D6: the change of one iteration does not show what is held back
+                let (u, t) = (&self.u.values, &self.t.values);
+                let apart = |a: &[Vec3], b: &[Vec3], c: usize| vec3::norm(vec3::sub(a[c], b[c]));
+                let ref_t = max_of(t);
+                let (cu, lu) = self.left_of(&self.held[0], |c| apart(u, &u0, c));
+                let (ct, lt) = self.left_of(&self.held[1], |c| (t[c] - t0[c]).abs());
+                let step_u = (0..u.len()).map(|c| apart(u, us, c)).fold(0.0, f64::max);
+                let step_t = t.iter().zip(ts).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+                held_back = [
+                    ("velocity", cu, lu, a_max, step_u),
+                    ("temperature", ct, lt, ref_t, step_t),
+                ]
+                .into_iter()
+                .filter(|&(_, _, left, by, step)| left > tr.tol * by && left > LAG_SHARE * step)
+                .map(|(quantity, cell, left, by, _)| HeldBack {
+                    quantity,
+                    cell,
+                    left,
+                    relative: left / by,
+                })
+                .max_by(|a, b| a.relative.total_cmp(&b.relative));
+                change = change.max(lu / a_max).max(lt / ref_t);
+            }
             last = Some(info);
             if !change.is_finite() || change < tr.tol {
                 break;
@@ -1292,6 +1374,7 @@ impl VarDensitySolver {
             change,
             converged: change < tr.tol,
             last: last.expect("max_inner >= 1"),
+            held_back,
         })
     }
 
@@ -1324,7 +1407,7 @@ impl VarDensitySolver {
         let mut m = convection(&g, &self.phi, &cells, &field_bc, s.energy_convection, grad.as_deref());
         m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
         let div = divergence(&g, &self.phi);
-        self.balance_diagonal(&mut m, &cells, &field_bc, &div);
+        self.held[1] = self.balance_diagonal(&mut m, &cells, &field_bc, &div);
         if compressible {
             // diffusion of the kinetic energy: -div(Gamma grad K) on the right-hand side
             let kin: Vec<f64> = self.u.values.iter().map(|v| 0.5 * vec3::dot(*v, *v)).collect();
@@ -1481,7 +1564,12 @@ impl VarDensitySolver {
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
             let mut m = convection(&g, &self.phi, &cells, &bc, s.convection, grad.as_deref());
             m.add(&laplacian(&g, &mu_f, &bc, grad.as_deref()));
-            self.balance_diagonal(&mut m, &cells, &bc, &div_phi);
+            let held = self.balance_diagonal(&mut m, &cells, &bc, &div_phi);
+            if n_active == 1.0 {
+                self.held[0] = held;
+            } else {
+                self.held[0].iter_mut().zip(&held).for_each(|(a, b)| *a = a.max(*b));
+            }
             if let Some((_c0, c1, c2)) = coef {
                 // V [c1 rho^n (u^n - u) + c2 rho^(n-1) (u^(n-1) - u)]: the accumulation with the continuity error removed
                 let l1 = &levels[0];
