@@ -161,6 +161,8 @@ impl VarDensitySolver {
             .fold(0.0, f64::max);
         let pbc = self.effective_pbc();
         let ub = self.u.boundary_values(new);
+        // the velocity of a mass flow inlet is found in the step and is zero before the first one (ADR 1673 amendment 7)
+        let given = self.set_flow_faces();
         let mut sealed: Vec<bool> = wall_dpdn.iter().map(|g| g.is_finite()).collect();
         for (pi, patch) in new.mesh.patches().iter().enumerate() {
             let slip = self.u.bc(pi).type_name() == "symmetry";
@@ -180,7 +182,8 @@ impl VarDensitySolver {
                         ),
                     ));
                 }
-                sealed[i] = pbc.fixed_u[i] && (slip || vec3::dot(ub[i], sf[f]) == 0.0);
+                let still = vec3::dot(ub[i], sf[f]) == 0.0 && given.get(i) != Some(&true);
+                sealed[i] = pbc.fixed_u[i] && (slip || still);
             }
         }
         Ok(sealed)
