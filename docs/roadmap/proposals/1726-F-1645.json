@@ -5,6 +5,6 @@
   "base": "0c7a7af36d556e33bad380fc8f63270d86e9dc4c",
   "status": "partial",
   "note": "ADR 1726, 2026-12-28, partial: fatigue.equivalent = \"sines\" takes the sum of the normal stresses of the mean tensor as the mean stress (criterion of Sines, NACA TN 3495), for [fatigue.states], also with strengths over temperature, and for mean_loads with alternating_loads. It passes zero without a jump, where the signed von Mises stress of the default jumps. The report gives both means at the weakest place and the number of nodes where they differ in size.",
-  "gap": "The checks A to L hold on Windows and the mutation is caught (run 52240555802). Open: the digest of the schema in the six constants of ADR 1709, which needs the approval of the maintainer, the whole test list and Linux. Not covered: a credit for a mean below zero, and a second fatigue test in the place of the ultimate strength.",
+  "gap": "The checks A to L hold on Windows and the mutation is caught (runs 52240555802, 52244283171). Open: the digest of the schema in the six constants of ADR 1709, which needs the approval of the maintainer, the whole test list and Linux. Not covered: a credit for a mean below zero, and a second fatigue test in the place of the ultimate strength.",
   "follow_ups": []
 }
