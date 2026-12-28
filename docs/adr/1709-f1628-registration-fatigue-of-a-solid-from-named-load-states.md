@@ -75,3 +75,19 @@ For the lead: roadmap entries
 Check E asks for the same numbers bit for bit. That holds for von Mises, which takes squares of the amplitude. For the largest principal stress the closed form of the principal values takes a cosine and need not round a tensor and its negative alike. There the limit is 1e-12 relative for the amplitude, 1e-12 of the strength for the mean and 1e-11 for the safety factor (estimate 1e-15); the pairs stay the same.
 
 The six digests on the new schema, computed from the exported schema by a small program that also gives the six old values once `states` and the new texts are taken back: 0x97a7a9f41773c9c4 in the place of 0xaeaf4948b34f74fa (four files), 0x64f24c118316fc6e in the place of 0xa2522fa6b9efe42a and 0x579a57de96076cc6 in the place of 0x0bb60c9a093c4d8c. The text and the hash of the defaults are those of before (0x8a43c41f597ce8e9, 0x9a6949ca431f3dfd).
+
+## Amendment 2 (2026-12-28, before any run of a check)
+
+As built, every state made a factor of its own, and `[solver]` was neither read nor refused. On a part of 49 thousand nodes that is 3.5 GB and about four minutes for each state (ADR 1713), against one minute for a static run with `method = "cg"`. By the lead's decision:
+
+- **D13, one factor.** The states differ in their loads only. With the direct solver the first state makes the factor and the others use it. The factor is kept with its matrix and is used again only for a matrix with the same entries; for any other it is made anew. So the numbers are those of one factor per state, also where a load changes the matrix.
+- **D14, the solver.** Every state is solved by `[solver]` as a static case is, with its defaults: `direct` or `cg` with the same keys and the same refusals. The report gives per state `solver`, `iterations` and `relative_residual`. No schema changes: `[solver]` is a key of every solid case.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K states with one factor against a static solve of each: displacements, reactions, residual; on the plain path and with a rigid set; the count of factors | the same bits; one factor | D13 | equal | exact | code verification |
+| L a state with another constraint among them | the same bits; a new factor | D13 | equal | exact | code verification |
+| M `method = "cg"` at the tolerance 1e-12 against `direct`, two states and one without loads: amplitude, mean and safety factor; life and damage rate | 1e-8; 1e-7 relative | tolerance table, same discrete problem by two routes; the life goes with the power 11 of the stress | 1e-10; 1e-9 | 100; 100 | code verification |
+| N the report names the solver of each state; `cg` with one iteration allowed is an error that names the state; a key of `cg` beside `direct` is refused | met | D14 | met | exact | input refusal |
+
+They join the decision rule. Not covered: `cg` builds its preconditioner for every state, so it costs one static run per state.
