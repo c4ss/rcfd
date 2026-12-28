@@ -172,6 +172,8 @@ pub(super) struct Updates {
     mixed: bool,
     /// Whether the load step takes every update as it is found.
     plain: bool,
+    /// Whether every point sticks in the first solve of the load step.
+    sticks: bool,
 }
 
 /// What a load step starts from beside the displacement, for a second try without the mix.
@@ -569,7 +571,7 @@ impl ContactSet {
     }
 
     /// The points whose friction is not settled at the state `all`, each with what it misses by: the slip of a point that
-    /// sticks, m, or the bound against the normal force, N. The forces are known no better than to `unbalanced`, the residual
+    /// sticks, m, or the change of the force of one that slides, as a slip, m, or the bound against the normal force, N. The forces are known no better than to `unbalanced`, the residual
     /// of the solve, N.
     pub(super) fn unsettled(&self, all: &[Vec<Eval>], slip_tolerance: f64, unbalanced: f64) -> Vec<(usize, f64)> {
         let Some(track) = &self.friction else {
@@ -589,12 +591,16 @@ impl ContactSet {
                     continue;
                 }
                 let off = p.friction * (normal[k][i] - e.force).abs();
-                let stuck = e.slide.as_ref().filter(|s| !s.sliding).map_or(0.0, |s| norm(s.slip));
+                // the slip of a point that sticks; for one that slides, the slip that the change of its force stands for
+                let missed = e.slide.as_ref().map_or(0.0, |s| {
+                    let change = norm(sub(s.force, track.tangential[k][i]));
+                    change / (p.tangential_penalty * p.areas[i])
+                });
                 let known = (p.friction * unbalanced).max(BOUND_TOLERANCE * largest);
                 if (track.unknown[k] && e.active) || (!track.coupled && off > known) {
                     out.push((p.nodes[i], off));
-                } else if stuck > slip_tolerance {
-                    out.push((p.nodes[i], stuck));
+                } else if missed > slip_tolerance {
+                    out.push((p.nodes[i], missed));
                 }
             }
         }
@@ -674,19 +680,32 @@ impl ContactSet {
         })
     }
 
-    /// After a load step that failed: when a mix had a part in it, puts the state `before` back for a second try without the
-    /// mix, so that the mix never makes a step fail.
-    pub(super) fn again_without_mix(&self, updates: &mut Updates, before: &Option<Before>) -> bool {
-        let (true, Some(b), Some(track)) = (updates.mixed, before, &self.friction) else {
+    /// After a load step that failed: puts the state `before` back for another try, if one is left. A mix that had a part in
+    /// it is left out first, so that it never makes a step fail. Then the points stick in the first solve, as they do in a
+    /// contact without a normal force: the bound from the step before can be too low for the load of this one, and the body
+    /// would slide away before the normal force has grown.
+    pub(super) fn try_again(&self, updates: &mut Updates, before: &Option<Before>) -> bool {
+        let (Some(b), Some(track)) = (before, &self.friction) else {
             return false;
         };
         let mut track = track.borrow_mut();
+        let plain = updates.plain || updates.mixed;
+        let sticks = updates.sticks || plain == updates.plain;
+        if track.coupled && plain == updates.plain || (plain, sticks) == (updates.plain, updates.sticks) {
+            return false;
+        }
         self.multipliers.borrow_mut().clone_from(&b.normal);
         track.tangential.clone_from(&b.tangential);
         track.unknown.clone_from(&b.unknown);
+        if sticks {
+            for (unknown, p) in track.unknown.iter_mut().zip(&self.pairs) {
+                *unknown = p.friction > 0.0;
+            }
+        }
         self.held.borrow_mut().clone_from(&b.held);
         *updates = Updates {
-            plain: true,
+            plain,
+            sticks,
             ..Updates::default()
         };
         true

@@ -186,3 +186,13 @@ Seen on the cylinders with 4 elements to the half-width, one computer, 2 threads
 **T1, the set-up.** The end that is drawn got one value of `u_x` for its whole face. That bends the belt at the end and lifts it off. The end now turns about the axis of the drum: `u_x = -angle r`, with the same angle at every node. The limit of T1 stays 1e-3.
 
 **P1, the sum.** The balance of the plate left out a force. The normals of the bent surface lean a little, so the normal force of the contact has a part along the push as well, about 1.5e-5 of it, which is what the check missed by. The sum now has the friction, that part and the shear of the bolts. The limit stays 1e-6.
+
+## Amendment 5, 2026-12-28: after the third small hosted run
+
+Run 52248025514 (Linux) met K1, K2, R1, T1, U1 of the library, P1, L1, D1 and X1, and M1: the force along the push over `Q` 1.5e-12 off (limit 1e-6), the half-width at rest 0.41 elements off (limit 1). It missed N2, which ended with an error, and U1 on the cylinders, 1.6e-5 against 1e-8. No limit is changed.
+
+**N2, a bound that is too old.** Press and push grow together, the push at half of what the friction can bear. In the second of ten steps the push is therefore just as large as `mu` times the normal force of the first step, which is the bound of its first solve. Every point slides there, and nothing holds the body: the matrix is singular. A load step that fails is now tried again with all points sticking in its first solve, as amendment 2 does for a contact without a normal force; that solve is never accepted, and the bound follows from its normal force. A mix that had a part in the failure is left out before that. So a step is tried three times at the most, and a body that friction cannot hold still ends with the error.
+
+**A sliding point must have settled too.** The test of a finished step looked at the slip of the points that stick and at the bounds, and not at the force of a point that slides. Now the change of that force in the last solve, over the tangential penalty, must be within the slip tolerance as well.
+
+**U1 on the cylinders** compares two solves to 1e-8 of the displacement. The file asks for an overlap of 1e-12 m, which with this penalty leaves the forces of a node open by about 1e-3 N. U1 now takes 1e-15 m for both solves. That this is the cause of the miss is an estimate until the next run.

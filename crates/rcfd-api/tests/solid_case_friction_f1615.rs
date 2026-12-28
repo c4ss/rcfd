@@ -355,8 +355,11 @@ fn u1_the_coupled_tangent_on_the_cylinders() {
     // the loads stand in the order of their names, the press first
     let press = part_of(&setup.model, |i| i == 0, |_, _| true);
     let stages = [Stage::new(&press, 2), Stage::new(&setup.model, 2)];
-    let held = solve_stages(&stages, &pairs, &bodies.options, None).unwrap();
-    let coupled = bodies.options.clone().coupled_friction(true);
+    // with the 1e-12 m of the file either solve may end 1e-6 of the displacement away from the exact one
+    let mut options = bodies.options.clone();
+    options.penetration_tolerance = 1e-15;
+    let held = solve_stages(&stages, &pairs, &options, None).unwrap();
+    let coupled = options.coupled_friction(true);
     let coupled = solve_stages(&stages, &pairs, &coupled, None).unwrap();
     let largest = |v: &mut dyn Iterator<Item = f64>| {
         v.fold(

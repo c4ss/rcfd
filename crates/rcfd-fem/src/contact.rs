@@ -2927,7 +2927,7 @@ fn drive(
             };
             let out = match out {
                 Ok(o) => o,
-                Err(_) if set.again_without_mix(&mut updates, &before) => {
+                Err(_) if set.try_again(&mut updates, &before) => {
                     set.take_failure();
                     u.clone_from(&start_of_step);
                     solves.clear();
@@ -3033,7 +3033,7 @@ fn drive(
                 set.update(&all);
                 break;
             }
-            if aug == options.max_augmentations && set.again_without_mix(&mut updates, &before) {
+            if aug == options.max_augmentations && set.try_again(&mut updates, &before) {
                 u.clone_from(&start_of_step);
                 solves.clear();
                 aug = 0;
