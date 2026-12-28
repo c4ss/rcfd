@@ -161,7 +161,7 @@ impl VarDensitySolver {
             .fold(0.0, f64::max);
         let pbc = self.effective_pbc();
         let ub = self.u.boundary_values(new);
-        // the velocity of a mass flow inlet is found in the step and is zero before the first one (ADR 1673 amendment 7)
+        // the velocity of a mass flow inlet is found in the step and is zero before the first one (ADR 1671 amendment 1)
         let given = self.set_flow_faces();
         let mut sealed: Vec<bool> = wall_dpdn.iter().map(|g| g.is_finite()).collect();
         for (pi, patch) in new.mesh.patches().iter().enumerate() {

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mass_flow_inlet_moving_mesh_f1588 f12_every_inlet_face_lets_the_given_mass_in_from_the_first_step
+diff --git a/crates/rcfd-fv/src/varden/moving.rs b/crates/rcfd-fv/src/varden/moving.rs
+--- a/crates/rcfd-fv/src/varden/moving.rs
++++ b/crates/rcfd-fv/src/varden/moving.rs
+@@ -177,7 +177,7 @@
+                         ),
+                     ));
+                 }
+-                let still = vec3::dot(ub[i], sf[f]) == 0.0 && given.get(i) != Some(&true);
++                let still = vec3::dot(ub[i], sf[f]) == 0.0;
+                 sealed[i] = pbc.fixed_u[i] && (slip || still);
+             }
+         }

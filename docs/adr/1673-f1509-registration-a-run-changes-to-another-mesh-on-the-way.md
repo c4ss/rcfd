@@ -374,3 +374,5 @@ Part B is built on F-1593 (walls that keep their shape, ADR 1678) and F-1600 (on
 | V8 | **missed**: the mass is not a number in step 4, before the first change of mesh. The same on e5f27ce90, so not from the merge with batch 41. With a viscosity of 0.018 it ends in step 1. Cause not known |
 | V4 | **missed** on e5f27ce90: orders 2.46 and 2.57 against 1.5 to 2.5 |
 | W3 | numbers met (`p V^gamma` 1.1e-3, mass 1e-15, ends 3e-16), but the test fails: it counts a change by the number of cells, and the first two meshes both have 108 |
+
+The repair of the mass flow inlet belongs to F-1588 and has gone to its record: ADR 1671, amendment 1, with a check of its own without a change of mesh. The text above stays as it was written.
