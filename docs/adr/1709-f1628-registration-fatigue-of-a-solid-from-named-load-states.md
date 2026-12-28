@@ -78,7 +78,7 @@ The six digests on the new schema, computed from the exported schema by a small 
 
 ## Amendment 2 (2026-12-28, before any run of a check)
 
-As built, every state made a factor of its own, and `[solver]` was neither read nor refused. On a part of 49 thousand nodes that is 3.5 GB and about four minutes for each state (ADR 1713), against one minute for a static run with `method = "cg"`. By the lead's decision:
+As built, every state made a factor of its own, and `[solver]` was neither read nor refused. On a part of 49 thousand nodes that is 3.5 GB and about four minutes for each state by ADR 1713, against one minute for a static run with `method = "cg"`. By the lead's decision:
 
 - **D13, one factor.** The states differ in their loads only. With the direct solver the first state makes the factor and the others use it. The factor is kept with its matrix and is used again only for a matrix with the same entries; for any other it is made anew. So the numbers are those of one factor per state, also where a load changes the matrix.
 - **D14, the solver.** Every state is solved by `[solver]` as a static case is, with its defaults: `direct` or `cg` with the same keys and the same refusals. The report gives per state `solver`, `iterations` and `relative_residual`. No schema changes: `[solver]` is a key of every solid case.
