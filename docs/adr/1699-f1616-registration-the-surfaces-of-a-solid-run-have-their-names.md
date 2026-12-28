@@ -72,3 +72,20 @@ In such a run every set is a zone and `defaultFaces` stays what the store has: t
 - Overlapping groups of a `.msh` file: its reader gives a shared face to one group before the solid case sees it.
 - An existing run on a mesh whose rebuilding takes long: the names are found once for the server and once for each picture of a zone.
 - The old field view, which shows the whole surface.
+
+## Addendum 1 (2026-12-28): the first hosted runs
+
+Selected gate on Windows, on the merge with batches 41 and 42; 16 test files, chosen by name.
+
+| Run | Commit | fmt, clippy, feature isolation | Tests |
+|---|---|---|---|
+| 52255880538 | 5a282d010 | pass | 123 passed, 4 failed, 1 ignored |
+| 52259332936 | 6d20ddecf | pass | 126 passed, 1 failed, 1 ignored |
+
+**S1 to S8 are met** in the second run. In the first, S5 and S6 passed and the test of the others stopped in S4: it read the refusal of `patch` in `derive_picture` as an answer of the tool, but the schema refuses it before, as a JSON-RPC error (-32602). The test now reads it so. S7 and S8 ran for the first time in the second run. Nothing in the program was changed between the two.
+
+The other failures of the first run were not of this item: a directory link in the set-up of `attach_f1595.rs`, and a line end after the tool list golden. Both are repaired.
+
+**T1 is open.** The existing tests of the selection pass but one: `v1` of `value_state_f1456.rs` reads the mesh of a run whose mesh moves as one mesh for the whole run, which F-1580 refuses. The test and the field store are the same as in batch 42. The full gate has not run on this merge.
+
+**Also open:** U1 and U2 (Studio unit tests, not part of these runs), and the planted faults, which are only known to apply. So there is no verdict yet.
