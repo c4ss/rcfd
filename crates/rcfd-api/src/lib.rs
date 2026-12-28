@@ -100,6 +100,7 @@ pub mod turb;
 pub mod turbulence_range;
 pub mod udf;
 pub mod ui;
+mod upwind_gradient_opt;
 pub mod validate_case;
 pub mod validate_case_sd;
 pub mod vd;

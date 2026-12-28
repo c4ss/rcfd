@@ -1014,7 +1014,7 @@ impl SimFacts {
 }
 
 /// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, SV314 to SV317, then SV308 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597,
-/// ADR 1406): they need a built simulation or its mesh.
+/// ADR 1406) and SV320 (ADR 1670): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     if let Some(p) = &facts.lag {
@@ -1029,6 +1029,7 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
     out.extend(facts.slow_inlet.as_ref().and_then(|w| w.rule()));
     out.extend(facts.slips.iter().cloned());
     out.extend(oblique_plane_rule(&facts.open_planes));
+    out.extend(crate::upwind_gradient_opt::rule(case, mesh));
     out
 }
 

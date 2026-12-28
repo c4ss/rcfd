@@ -4486,6 +4486,28 @@ Measured (ADR 0081):
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
 
+## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
+
+`linear_upwind` carries a cell value to the face with the gradient of the cell, fitted to neighbouring cells.
+
+- `face_neighbours` (default): the cells across the faces. A tetrahedron has only four, and on such meshes the scheme can make
+  waves grow: a steady run can run away, or stand near 1e-3 with `linear_upwind_limiter = "barth_jespersen"`.
+- `point_neighbours`: every cell that shares a point with the cell. In the study of
+  [ADR 1670](adr/1670-f1570-registration-why-steady-flow-on-tetrahedra-does-not-settle.md) (laminar flow past two bodies, no
+  limiter) the runs then settled in about 155 iterations. That is no promise for other flows: with a limiter, a turbulence model or
+  steep faces the residuals can still stop above the tolerance, or the run can still diverge. With
+  `solver.linear_upwind_limiter = "barth_jespersen"` the residuals can still stop near 1e-4; `"none"` lets them fall further, but
+  the speed can overshoot at corners, so check its largest value.
+
+It acts on the convection of the momentum and of each quantity whose own scheme is `linear_upwind`; `turbulence.convection` is
+`upwind` by default and then stays as it is. The diffusion, the pressure gradient, the sources of the turbulence model and the
+neighbour values that bound the limiter do not change. Every algorithm but `compressible` takes it, on a moving mesh too, where
+the fit follows the cells. It is refused with variable density, `multiphase`, `mesh.overset`, `solids`,
+`periodic_scheme = "internal"` and `mesh.sliding.sector_as_annulus`.
+
+The set-up rule SV320 names this key before a run with `convection = "linear_upwind"` when at least half of the cells are
+tetrahedra.
+
 ## Gradient options of the energy and scalar diffusion term (`solver.gradient_*`)
 
 The diffusion term `-div(gamma grad phi)` has an explicit non-orthogonal (secondary-gradient) part on skewed cells, built from
