@@ -3,7 +3,8 @@
 //! `rcfd run`. It solves the case with the library entry of `rcfd_api::solid_case` (the solver unchanged), writes the
 //! `.vtu` and the report into `--out` as `run_solid_case_file` writes them, the displacement and stress of a static result
 //! as cell fields into the run's field store (`--store-dir`), and its status stream (`--status-file`, `rcfd-status`
-//! events): one `iteration` event whose `monitors` are the report's values, then `finish`.
+//! events): one `iteration` event whose `monitors` are the report's values, then `finish`. Before them a contact solve gives
+//! one `solve` event per iteration, and the same as a line to standard error (ADR 1720).
 //!
 //! F-1472 (ADR 1605): every other analysis runs through `run_solid_case_read`, which writes the files `rcfd solid` writes.
 //! When the stop file (`--stop-file`) appears, the run ends as `interrupted`, before its first file or with all of them
@@ -14,14 +15,16 @@ use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::INTERRUPTED;
 use rcfd_api::runctl::make_event;
 use rcfd_api::solid_case::{
-    is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, write_mass_properties, write_whole,
-    SolidCase, SolidOutcome, SolidRun, SolidSetup,
+    is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, watching, write_last_state,
+    write_mass_properties, write_whole, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine,
 };
 use rcfd_post::solid_output::solid_fields;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// Exit code of a refused case or command line (ADR 0840 D2).
@@ -188,14 +191,23 @@ pub fn main_args(args: &[String]) -> i32 {
         println!("{line}");
         return if line["ok"] == true { 0 } else { EXIT_INVALID };
     }
-    let mut s = Stream::open(a.status_file.as_deref());
+    let s = Rc::new(RefCell::new(Stream::open(a.status_file.as_deref())));
     if let Some(r) = a.refused.first() {
         eprintln!("error: {r}: a solid case file takes no {r}");
-        return s.finish(EXIT_INVALID, &format!("{r}: a solid case file takes no {r}"));
+        return s
+            .borrow_mut()
+            .finish(EXIT_INVALID, &format!("{r}: a solid case file takes no {r}"));
     }
     let token = Token::new();
     watch(a.stop_file.clone(), token.clone());
-    let done = cancel::run(&token, || solve(&a));
+    let stream = s.clone();
+    // ADR 1720 D4: every iteration of a contact solve, in the log and in the stream
+    let say = move |l: &SolveLine| {
+        eprintln!("{}", l.text);
+        stream.borrow_mut().put("solve", l.value.clone());
+    };
+    let done = cancel::run(&token, || watching(say, || solve(&a)));
+    let mut s = s.borrow_mut();
     // a cancel after the first write: every file is whole, and the run still ends as cancelled
     let stopped = a.stop_file.as_ref().is_some_and(|f| f.exists());
     match done {
@@ -282,7 +294,14 @@ fn monitors(report: &Value) -> Map<String, Value> {
 
 /// A static or a modal case, as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
 fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
-    let mut r = run(setup).map_err(|d| (EXIT_FAIL, diag_text(&d)))?;
+    let vtu = setup.vtu.clone();
+    let mut r = run(setup).map_err(|mut d| {
+        // ADR 1720 D4: the last state of a contact solve without a solution, under a name that says so
+        if std::fs::create_dir_all(out).is_ok() {
+            write_last_state(&mut d, out, &vtu);
+        }
+        (EXIT_FAIL, diag_text(&d))
+    })?;
     let left_out = shell_warnings(&mut r, a.store_dir.as_deref());
     for w in &left_out {
         eprintln!("warning: {w}");

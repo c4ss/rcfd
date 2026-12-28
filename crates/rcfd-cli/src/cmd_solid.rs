@@ -5,7 +5,7 @@
 
 use crate::{usage_error, FAIL, INVALID, OK};
 use rcfd_api::case::Diagnostic;
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidAnalysis, SolidCase, SolidSetup};
+use rcfd_api::solid_case::{run_solid_case_any, watching, CaseRun, SolidAnalysis, SolidCase, SolidSetup, SolveLine};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -220,7 +220,9 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             return FAIL;
         }
     }
-    let run = match run_solid_case_any(path, out.map(Path::new)) {
+    // ADR 1720 D4: a contact solve says every iteration
+    let say = |l: &SolveLine| eprintln!("{}", l.text);
+    let run = match watching(say, || run_solid_case_any(path, out.map(Path::new))) {
         Ok(r) => r,
         Err(diags) => {
             if as_json {

@@ -142,6 +142,8 @@ mod temperature;
 pub use temperature::{temperature_schema, TemperatureSetup};
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
+mod progress;
+pub use progress::{watching, write_last_state, SolveLine};
 mod preloads;
 pub use preloads::PreloadSetup;
 
@@ -2758,9 +2760,18 @@ fn run_file(path: &Path, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> 
 }
 
 fn run_plain(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> {
-    let mut run = run_setup(setup)?;
     out.or_in(&case.base_dir);
     let t = case.text.as_str();
+    let vtu = setup.vtu.clone();
+    let mut run = run_setup(setup).map_err(|mut failed| {
+        // ADR 1720 D4
+        progress::keep_last_state(&mut failed, &vtu, |name, text| {
+            let p = out.path(name);
+            out.write(&p, text, t, "output.vtu")?;
+            Ok(p.display().to_string())
+        });
+        failed
+    })?;
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
         let p = out.path(&run.setup.vtu);
@@ -2865,7 +2876,7 @@ pub fn run_solid_case_late(
 
 /// [`run_solid_case_any`] for a case that is read and built, as a project run has it (F-1472, ADR 1605 D1): `before` is
 /// called once, before the first file. Each file is written whole or not at all, and one whose name leads out of `out_dir`
-/// is refused. A run that fails writes nothing.
+/// is refused. A run that fails writes nothing but the last state of a contact solve, marked as no solution (ADR 1720 D4).
 pub fn run_solid_case_read(
     case: &SolidCase,
     setup: SolidSetup,
