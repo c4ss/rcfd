@@ -18,7 +18,8 @@ use crate::ddt::{History, TimeScheme};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::motion_mesh::restart::{array, find};
-use crate::pressure::{boundary_hby_a, pressure_bc_with};
+use crate::pressure::{boundary_hby_a, pressure_bc_with, PressureControls};
+use crate::uneven::{self, FalsePart, Shift, UnevenSteps};
 use rcfd_core::vec3::{self, Vec3};
 use std::sync::Arc;
 
@@ -37,6 +38,8 @@ pub struct AleStep {
     /// Cell volumes at the old-old time of a three-level (BDF2) moving step (F-345, ADR 0379 D2); `None` on a two-level
     /// step, which takes [`fix_ddt`](Self::fix_ddt).
     pub vol_older: Option<Vec<f64>>,
+    /// The change of the old momentum in a step of another length (F-1655, ADR 1736); its defect is in `defect`.
+    pub(crate) shift: Option<Shift>,
 }
 
 /// What the next BDF2 moving step needs of the last one (F-345, ADR 0379 D5).
@@ -207,12 +210,44 @@ impl PimpleSolver {
         self.step_ale_hooked(dt, new_geom, mesh_flux, wall_dpdn, Some(hook))
     }
 
+    /// What an implicit Euler moving step of another length than the one before does (F-1655, ADR 1736); [`UnevenSteps::Plain`]
+    /// for a new solver. BDF2 and the sliding steps do not read it.
+    pub fn set_uneven_steps(&mut self, mode: UnevenSteps) {
+        self.uneven.mode = mode;
+    }
+
+    /// The first step whose pressure at an accelerating wall has a false part above 1 percent, once ([`UnevenSteps::Plain`]).
+    pub fn take_false_part(&mut self) -> Option<FalsePart> {
+        self.uneven.told.take()
+    }
+
+    /// The wall gradients that the last moving step used, where it changed those it was given ([`UnevenSteps::Corrected`]). A
+    /// load of that step takes these.
+    pub fn retimed_walls(&self) -> Option<&[f64]> {
+        self.uneven.walls.as_deref()
+    }
+
+    /// The change of the old momentum of the Euler step `dt` onto `new`, with `wall_dpdn` changed to fit.
+    fn retime(&mut self, dt: f64, new: &FvGeometry, mesh_flux: &[f64], wall_dpdn: &mut [f64]) -> Option<Shift> {
+        let jump = self.uneven.begin(self.time, dt, new, mesh_flux, wall_dpdn)?;
+        let s = &self.settings;
+        let pbc = pressure_bc_with(new, &self.u, &self.p, s.implicit_symmetry);
+        let ctl = PressureControls {
+            p_ref: s.p_ref,
+            non_orth_correctors: s.non_orth_correctors,
+            solver: s.pressure_solver,
+            amg: s.amg_pressure,
+            linear: s.linear,
+        };
+        Some(uneven::solve(new, &pbc, &jump, None, &ctl))
+    }
+
     fn step_ale_hooked(
         &mut self,
         dt: f64,
         new_geom: Arc<FvGeometry>,
         mut mesh_flux: Vec<f64>,
-        wall_dpdn: Vec<f64>,
+        mut wall_dpdn: Vec<f64>,
         hook: Option<&mut OuterHook>,
     ) -> Result<StepInfo, String> {
         // ADR 0379 D1: BDF2 only with the opt-in
@@ -268,6 +303,12 @@ impl PimpleSolver {
         };
         if !bdf2_on {
             self.ale_bdf2 = None;
+            let shift = self.retime(dt, &new_geom, &mesh_flux, &mut wall_dpdn);
+            if let Some(q) = shift.as_ref().filter(|_| self.settings.ddt_correction) {
+                for (d, q) in defect.iter_mut().zip(&q.defect) {
+                    *d += q;
+                }
+            }
             self.geom = new_geom;
             self.ale = Some(AleStep {
                 mesh_flux,
@@ -275,6 +316,7 @@ impl PimpleSolver {
                 defect,
                 wall_dpdn,
                 vol_older: None,
+                shift,
             });
             // F-1048, ADR 1295 D1: with a turbulence closure when one is lent, else `step`
             let info = match hook {
@@ -317,6 +359,7 @@ impl PimpleSolver {
             defect,
             wall_dpdn,
             vol_older,
+            shift: None,
         });
         // without a history the step is the implicit Euler moving step (ADR 0379 D5)
         if !three_level {
@@ -578,6 +621,7 @@ impl PimpleSolver {
             defect,
             wall_dpdn,
             vol_older,
+            shift: None,
         });
         // ADR 0352 D2: the step-consistent face coefficient is not defined across a sliding interface; this step keeps the
         // default one
@@ -740,6 +784,7 @@ impl PimpleSolver {
         }
         self.hist_u = [0, 1, 2].map(|k| History::new(u.iter().map(|v| v[k]).collect()));
         self.phi_hist = History::new(phi.clone());
+        self.uneven.faces_changed();
         self.geom = geom;
         self.u.values = u;
         self.p.values = p;
