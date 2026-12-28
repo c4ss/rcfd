@@ -1148,6 +1148,44 @@ fn partial_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     Ok(split)
 }
 
+/// Multiply-adds in a second of the numeric phase of [`SupernodalLdlt`] on this machine now, about, for a factor whose work
+/// lies in equal parts in `fronts` ([`SupernodalAnalysis::typical_fronts`]): its own kernel takes a panel of each, over and
+/// over, for about `seconds` in all. Order, symbolic phase and assembly are not in it (F-1632).
+pub fn front_rate(fronts: &[(usize, usize)], seconds: f64) -> f64 {
+    let share = 1.0 / fronts.len().max(1) as f64;
+    let each = |&(m, ns): &(usize, usize)| share * front_seconds(m.clamp(1, TRIAL_FRONT), ns.min(NB), share * seconds);
+    1.0 / fronts.iter().map(each).sum::<f64>()
+}
+
+/// The largest front of [`front_rate`], 256 MB.
+const TRIAL_FRONT: usize = 8000;
+
+/// Multiply-adds of the first `ns` columns of a front of order `m`, `c^2/2` for a column of `c` entries below the diagonal.
+fn panel_work(m: usize, ns: usize) -> f64 {
+    (0..ns).map(|q| 0.5 * ((m - 1 - q) as f64).powi(2)).sum()
+}
+
+/// The time of one multiply-add, s, in the first `ns` columns of a front of order `m`: [`partial_factor`] over and over, at
+/// least once and for `seconds`.
+fn front_seconds(m: usize, ns: usize, seconds: f64) -> f64 {
+    let ns = ns.clamp(1, m);
+    let big = 1e3 * m as f64;
+    let mut front = vec![1.0; off(m, m)];
+    (0..m).for_each(|c| front[off(c, m)] = big);
+    let (diag, width, mut d) = (vec![big; ns], vec![0; ns], vec![0.0; ns]);
+    let (mut took, mut work) = (0.0, 0.0);
+    while took < seconds {
+        front[..off(ns, m)].fill(1.0);
+        (0..ns).for_each(|c| front[off(c, m)] = big);
+        let t0 = std::time::Instant::now();
+        let made = partial_factor(&mut front, m, ns, 0, &diag, &width, &|_, _, _| None, &mut d);
+        took += t0.elapsed().as_secs_f64().max(1e-9);
+        debug_assert!(made.is_ok());
+        work += panel_work(m, ns).max(1.0);
+    }
+    took / work
+}
+
 /// The symbolic phase of the supernodal factor (ADR 0503 D2), from the pattern of the permuted matrix only (ADR 0566 D1):
 /// the row counts, the column structure of the strict lower triangle, the fundamental supernodes, their children and the
 /// rows of each front.
@@ -1511,9 +1549,23 @@ impl SupernodalAnalysis {
 
     /// Multiply-adds of the factorisation, `c^2/2` for a column of `c` entries below the diagonal.
     pub fn operations(&self) -> f64 {
-        let column = |c: usize| 0.5 * (c as f64) * (c as f64);
-        let front = |(m, ns): (usize, usize)| (0..ns).map(|q| column(m - 1 - q)).sum::<f64>();
-        self.fronts().map(front).sum()
+        self.fronts().map(|(m, ns)| panel_work(m, ns)).sum()
+    }
+
+    /// The orders and eliminated columns of three fronts that stand for the work, for [`front_rate`] (F-1632): with the
+    /// fronts from small to large, those in which 1/6, 1/2 and 5/6 of [`SupernodalAnalysis::operations`] are reached.
+    pub fn typical_fronts(&self) -> [(usize, usize); 3] {
+        let mut fronts: Vec<(usize, usize)> = self.fronts().collect();
+        fronts.sort_unstable();
+        let all = self.operations();
+        [1.0, 3.0, 5.0].map(|sixths| {
+            let mut left = all * sixths / 6.0;
+            let at = fronts.iter().find(|&&(m, ns)| {
+                left -= panel_work(m, ns);
+                left <= 0.0
+            });
+            *at.or(fronts.last()).unwrap_or(&(1, 1))
+        })
     }
 
     /// Whether `a` has the analysed pattern: the same dimensions, row pointers and column indices.

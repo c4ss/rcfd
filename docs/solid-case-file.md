@@ -139,6 +139,8 @@ What the numbers do not hold:
 
 - The time is `null` where the number of factorisations is not known before: eigenvalues, `[nonlinear]`, creep. `why` says so, and the
   range of one factorisation is given. The steps of a linear transient run are not counted either.
+- The time of a factorisation comes from a trial of the solver's own loops for 0.3 s, with what else the machine does at that moment.
+  Building the matrix and ordering it are not in it.
 - With `cg` there is no factor. The matrices are counted, the preconditioner is not, and the time is not known.
 - `approximate` is `true` for the harmonic indices of a sector and for superelements.
 - What is free is asked once. Other programs can take memory later.
