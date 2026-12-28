@@ -1,7 +1,7 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sudden_widening_f1623 w13_simplec_settles_where_simple_does
 --- a/crates/rcfd-fv/src/varden.rs
 +++ b/crates/rcfd-fv/src/varden.rs
-@@ -1624,7 +1624,7 @@ impl VarDensitySolver {
+@@ -1712,7 +1712,7 @@ impl VarDensitySolver {
              }
          }
          // ADR 1704 D4: the same on the boundary faces whose flux the pressure sets, zero elsewhere

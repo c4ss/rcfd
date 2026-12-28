@@ -708,6 +708,12 @@ pub fn drive(
     if let Some(f) = &outlet {
         outcome.reason = format!("{}; {}", outcome.reason, f.message());
     }
+    // F-1623, ADR 1704 D7: a run in time whose steps lag says how many did
+    let lagging = lock_sim(sim).lagging().cloned();
+    let lagging = lagging.filter(|_| !matches!(outcome.state, "diverged" | "failed"));
+    if let Some(l) = &lagging {
+        outcome.reason = format!("{}; {}", outcome.reason, l.message());
+    }
     if let Some(h) = store {
         if let Err(m) = h.finish(&lock_sim(sim)) {
             sink(&event(
@@ -744,6 +750,9 @@ pub fn drive(
     }
     if let Some(f) = outlet {
         body["rotor_outlet"] = f.to_json();
+    }
+    if let Some(l) = lagging {
+        body["held_back"] = l.to_json();
     }
     if let Some(c) = lock_sim(sim).outer_summary() {
         // ADR 1388 D5: only with solver.outer_tolerance

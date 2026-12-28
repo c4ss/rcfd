@@ -1,6 +1,6 @@
 # ADR 1705: F-1624 registration: the old upwind pressure of the variable-density solver
 
-Status: **REGISTERED 2026-12-28, before any code of F-1624.** Results go in an addendum at the end.
+Status: **REGISTERED 2026-12-28, before any code of F-1624.** Every check holds (addendum 2).
 
 There is no brief file: the item comes from ADR 1704, where the fault was found, and the lead's answer to it. Rules:
 [agent-rules.md](../process/agent-rules.md), version 10. The branch stands on that of F-1623.
@@ -69,3 +69,11 @@ Hosted Windows run 52195160951. Every row holds. The committed mutation has not 
 | S3 | the speed moves by 1.9e-5 and 2.9e-5 of the inlet speed | 1e-2 |
 | S4, `varden_ideal_hash.rs` | same bits | same bits |
 | S5 | ends at 0.02 s, all values finite | as stated |
+
+A second run, 52202451619, on the code with amendment 2 of ADR 1704 gives the same numbers.
+
+### For the lead: roadmap entries
+
+Proposed status: done, once the committed mutation has failed as it must.
+
+> ADR 1705, 2026-12-28, done: with fluid.pressure_upwind = "flux" the mass of every cell closes in a converged run of the variable-density solver, to 3e-11 m/s where it was 3e-3 m/s; off by default.

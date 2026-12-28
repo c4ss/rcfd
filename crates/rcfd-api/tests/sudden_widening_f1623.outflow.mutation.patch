@@ -1,7 +1,7 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sudden_widening_f1623 w3_the_start_that_does_not_balance_the_mass
 --- a/crates/rcfd-fv/src/varden.rs
 +++ b/crates/rcfd-fv/src/varden.rs
-@@ -1123,7 +1123,7 @@ impl VarDensitySolver {
+@@ -1174,7 +1174,7 @@ impl VarDensitySolver {
              lag_boundary_inflow(&self.geom, &self.phi, cells, bc, m);
          }
          for c in 0..div.len() {

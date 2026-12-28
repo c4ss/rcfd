@@ -1,0 +1,65 @@
+//! A run in time with `fluid.convective_diagonal = "kept"` whose steps lag says so (F-1623, ADR 1704 amendment 3).
+//! [`rcfd_fv::varden::HeldBack`] is the measure of one step.
+
+use rcfd_fv::varden::HeldBack;
+use serde_json::{json, Value};
+
+/// The steps of a run that ended with a part of their change held back.
+#[derive(Debug, Clone)]
+pub struct Lagging {
+    /// The first such step.
+    pub first_step: usize,
+    /// How many there are so far.
+    pub steps: usize,
+    /// The one with the largest part left, over the reference of its quantity.
+    pub worst: HeldBack,
+    /// Its step.
+    pub worst_step: usize,
+}
+
+impl Lagging {
+    /// Count what `step` left into the record `so_far`; whether it is the first.
+    pub fn count(so_far: &mut Option<Lagging>, step: usize, left: HeldBack) -> bool {
+        let Some(l) = so_far else {
+            *so_far = Some(Lagging {
+                first_step: step,
+                steps: 1,
+                worst: left,
+                worst_step: step,
+            });
+            return true;
+        };
+        l.steps += 1;
+        if left.relative > l.worst.relative {
+            (l.worst, l.worst_step) = (left, step);
+        }
+        false
+    }
+
+    /// The sentence for the user.
+    pub fn message(&self) -> String {
+        let (w, n) = (&self.worst, self.steps);
+        format!(
+            "fluid.convective_diagonal = \"kept\" holds the solution back in time: {n} step{} so far ended before the inner iterations \
+             had caught up, the first at step {}; the most left was up to {:.3e} {} of {} in cell {} at step {}. The values in time are \
+             not to be used until this is gone: raise fluid.inner_iterations to several times the flow Courant number of the cells that \
+             take gas in, or shorten solver.dt (ADR 1704)",
+            if n == 1 { "" } else { "s" },
+            self.first_step,
+            w.left,
+            w.unit(),
+            w.quantity,
+            w.cell,
+            self.worst_step
+        )
+    }
+
+    /// The fields of the `finish` event and of the status.
+    pub fn to_json(&self) -> Value {
+        let w = &self.worst;
+        json!({
+            "steps": self.steps, "first_step": self.first_step, "quantity": w.quantity, "left": w.left, "unit": w.unit(),
+            "cell": w.cell, "step": self.worst_step, "message": self.message(),
+        })
+    }
+}

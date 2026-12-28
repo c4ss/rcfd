@@ -1572,6 +1572,8 @@ pub struct Simulation {
     range: crate::turbulence_range::RangeWatch,
     /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425).
     range_stop: bool,
+    /// The steps that `fluid.convective_diagonal = "kept"` held back (F-1623, ADR 1704 D7).
+    lagging: Option<crate::held_back::Lagging>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
@@ -2978,6 +2980,7 @@ impl Simulation {
             standing: Default::default(),
             range: Default::default(),
             range_stop: false,
+            lagging: None,
             mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
@@ -5067,6 +5070,13 @@ impl Simulation {
                         if let Some(w) = short_last_step(v.steps, si.time, dt, self.dt, self.end_time) {
                             self.landing_warnings.push(w);
                         }
+                        if let (true, Some(left)) = (finite, si.held_back) {
+                            if crate::held_back::Lagging::count(&mut self.lagging, v.steps, left) {
+                                let mut w = self.lagging.as_ref().map_or(Value::Null, |l| l.to_json());
+                                w["kind"] = json!("held_back");
+                                self.landing_warnings.push(w);
+                            }
+                        }
                         self.monitors.push("res_T", "", si.time, l.res_h);
                         self.monitors.push("inner_iterations", "", si.time, si.inner as f64);
                         self.monitors.push("dt", "s", si.time, dt);
@@ -5764,6 +5774,11 @@ impl Simulation {
             }
         }
         self.range = range;
+    }
+
+    /// The steps of this run in time that `fluid.convective_diagonal = "kept"` held back (F-1623, ADR 1704 D7).
+    pub fn lagging(&self) -> Option<&crate::held_back::Lagging> {
+        self.lagging.as_ref()
     }
 
     /// The first turbulence quantity that left its range in this run (F-1340, ADR 1415).
@@ -6568,6 +6583,9 @@ impl Simulation {
         if let Some(r) = self.turbulence_runaway() {
             summary.push(("Turbulence ran away".to_string(), r.message()));
         }
+        if let Some(l) = self.lagging() {
+            summary.push(("Wrong in time".to_string(), l.message()));
+        }
         if let Some(f) = self.rotor_outlet() {
             summary.push(("Not settled".to_string(), f.message()));
         }
@@ -6617,6 +6635,9 @@ impl Simulation {
         }
         if let Some(r) = self.turbulence_runaway() {
             v["turbulence_runaway"] = r.to_json();
+        }
+        if let Some(l) = self.lagging() {
+            v["held_back"] = l.to_json();
         }
         if let Some(f) = self.done.then(|| self.rotor_outlet()).flatten() {
             v["rotor_outlet"] = f.to_json();

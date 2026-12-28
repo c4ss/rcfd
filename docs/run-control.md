@@ -118,7 +118,8 @@ within one launch) and `wall_s`. Events:
   has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`. A steady run whose residuals have grown
   (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`. A run whose turbulence
   quantities ran away (below) has `kind = "turbulence_range"` and the fields of the `finish` event's `turbulence_runaway`.
-  A steady run whose pressure
+  A run in time whose steps `fluid.convective_diagonal = "kept"` holds back (below) has `kind = "held_back"` and the fields of the
+  `finish` event's `held_back`, as they are at its first such step. A steady run whose pressure
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`.
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
@@ -154,6 +155,20 @@ degrees or more.
 
 Not reported: growth of less than ten times, a residual that is high from the start, the residuals of energy, turbulence and
 scalars, transient runs, and the inner steps of `[mesh.adapt]`. "Not converged" is the only word there.
+
+### A run in time that lags with `fluid.convective_diagonal = "kept"` (ADR 1704)
+
+`kept` holds a cell that takes gas in back until the inner iterations of the step have caught up. They need several times the flow
+Courant number `u dt / dx` of that cell. With fewer the run is stable and its steady end can be right, but **its values in time are
+wrong**. At the end of each step rcfd computes how much of the change is still held back. A step lags when that is above
+`fluid.inner_tolerance` and above 1 percent of the change over the step, for the temperature or the velocity.
+
+* During the run: one `warning` event at the first such step, `kind = "held_back"`.
+* At the end: `reason` of the `finish` event ends with the same sentence, and the event has `held_back`: `steps` (how many lagged),
+  `first_step`, `quantity`, `left` with its `unit`, `cell` and `step` (the most that was left, an upper bound), and `message`. The report
+  page, the last line of `rcfd run`, the status of a session, `run_status` and `read_metrics` have it too.
+
+State and exit code stay those of the run. What to do: raise `fluid.inner_iterations` or shorten `solver.dt` until the message is gone.
 
 ### A run whose turbulence quantities ran away (ADR 1415)
 

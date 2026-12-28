@@ -1,7 +1,8 @@
 # ADR 1704: F-1623 registration: the variable-density solver behind a sudden widening
 
 Status: **DIAGNOSED AND REGISTERED 2026-12-28, before any code of F-1623.** Amendment 1 (the answers, the moving mesh, what a miss of W7
-means) is of the same day, before any code as well. Results go in an addendum at the end.
+means) is of the same day, before any code as well. **PARTIAL:** W6 is missed (addendum 2); every other check holds (addendum 3). As the default `kept`
+is not fit (addendum 4).
 
 There is no brief file: the lead gave the task as a message. Rules: [agent-rules.md](../process/agent-rules.md), version 10. Read: `varden.rs`,
 `simple.rs`, `convection.rs`, ADR 0005, ADR 0042.
@@ -247,3 +248,141 @@ settles to another flow there without it. The documentation of `fluid.convective
 
 None of the pressures in addendum 2 is accurate. The state at 1/2 cm depends on the path, and the mean pressure at the inlet still changes by a quarter between
 1/3 and 1/4 cm. The numbers compare the variants on one mesh and say nothing about the true pressure.
+
+## Addendum 3: results of amendment 2 (2026-12-28)
+
+Hosted Windows run 52202451619. **W10 to W14 hold**, and W1 to W5, W7 to W9 and M1 hold again. W6 is ignored as the known miss.
+
+**W13, the only row that predicts something new.** SIMPLE and SIMPLEC with the outlet term settle to the same extremes within 8.5e-5 of the range, limit 1e-3:
+
+| | Smallest | Largest |
+|---|---|---|
+| SIMPLE | 101180.573 Pa | 101386.549 Pa |
+| SIMPLEC with the key | 101180.556 Pa | 101386.550 Pa |
+
+The prediction was "equal at the fixed point". The 0.02 Pa left at the smallest pressure were not looked into. The targets of 1e-9 and the upwind density, which still
+goes by the sign of a flux that differs between the two algorithms (ADR 1705 D3), are both possible.
+
+| Row | Result | Limit |
+|---|---|---|
+| W10 (confirms) | 1.00 percent | 5 percent |
+| W11 (confirms) | 0.87 percent | 5 percent |
+| W12 (confirms) | largest speed 49.2 m/s in 9 runs, none diverges | 60 m/s |
+| W14 | `false`: same bits; `true` changes the result; refused with `pimple` | as stated |
+
+**Not covered by a test:** the outlet term together with gravity. The committed mutations have not run yet.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1704, 2026-12-28, partial: the variable-density solver gets through a sudden widening at the viscosity of air with fluid.convective_diagonal = "kept", and with solver.simplec_boundary_compensation simplec settles where simple does.
+
+> Gap: with simplec and without solver.simplec_boundary_compensation a converged result moves by 9.6 percent of the pressure range between "net" and "kept" on 1 cm cells, against 5 percent registered (W6). Both keys are off by default.
+
+## Addendum 4: `kept` as the default, counted (2026-12-28)
+
+Hosted Windows run 52205572911: the code with `kept` as the default, `solver.simplec_boundary_compensation` still `false`, and the 17 test files of addendum 1.
+45 of the 58 tests with limits ran; the other 13 are ignored on main as well. **Six tests fail.** All six pass in the last green full gate of main,
+52078297273, so none is a known failure.
+
+| Test | With `kept` | Limit |
+|---|---|---|
+| `varden_transient` `t6_couette_viscous_heating_compressible` | profile error 23.6 percent, heat flow at the bottom 0.36 of the exact one | 1 percent |
+| `varden_transient` `t6_couette_viscous_heating_low_mach` | 23.7 percent, 0.36 | 1 percent |
+| `transient_variable_density` `couette_viscous_heating_from_a_case_file_...` | 23.6 percent (`compressible`; the test stops there) | 1 percent |
+| `varden_ideal_hash`, `end_time_landing_w48k`, `end_time_snap_w48z` | 6 stored hashes move: 1, 3 and 2 | same bits |
+
+Three tests leave a physical limit and three move bits. Addendum 1 expected 7 hashes. The test does not
+compare the seventh, `variable_density-T`, because the last step is absorbed there; whether `kept` moves it is not known.
+
+**Cause of the 23.6 percent.** Not a small shift but a result that lags in time. The gas enters this channel through ends with zero-gradient temperature, at a flow
+Courant number of 5e4. `kept` takes the temperature of that gas from the previous inner iteration, so a cell gets rid of its old value only after about as
+many inner iterations as its Courant number. The test allows 40. Local runs of the case file on the present code, made for the cause and not registered, largest
+temperature above the wall (exact: 0.8648 K):
+
+| Diagonal | Step | Inner iterations | End time | Result |
+|---|---|---|---|---|
+| `net` | 0.5 s | 40 | 20 s | 0.8654 K |
+| `kept` | 0.5 s | 40 | 20 s | 0.1002 K |
+| `kept` | 0.5 s | 400 | 20 s | 0.4349 K |
+| `kept` | 0.05 s | 40 | 20 s | 0.4349 K |
+| `kept` | 0.5 s | 1000 | 20 s | 0.6951 K |
+| `kept` | 0.005 s | 40 | 20 s | 0.8638 K |
+| `kept` | 0.5 s | 1000 | 100 s | 0.8647 K |
+
+The steady state is the right one; the way there is too slow. The runs end with exit status 0 and no warning, and the change between two inner iterations
+is small although the step has not converged.
+
+**Corrections.** Amendment 1 says that `kept` solves the same converged equation in time. That holds only when the inner iterations converge. W7 shows that a
+long step stays bounded, and **not that it is right in time**. The documentation of the key now says both.
+
+**Recommendation:** the default stays `net`.
+
+## Addendum 5: which of the numbers of addendum 4 is what (2026-12-28)
+
+"23.6 percent" and "0.1002 K" are two quantities of the same wrong run.
+
+* The tests give the **largest departure of any cell from the exact profile, over the scale** `mu U^2 / (2 k) = 3.4615 K`. The exact profile rises by at most a
+  quarter of that scale, so 23.6 percent of the scale is 0.82 K. That is 95 percent of the largest exact rise.
+* The table gives the **largest temperature rise above the wall** in the channel at the end: 0.1002 K where 0.8648 K is exact. It is 12 percent of the right value.
+
+## Amendment 3 (2026-12-28, before any code of it): a run in time with `kept` says when it lags
+
+**What was measured first**, with local runs of the present code to choose the measure; not registered and no check. Largest temperature rise in the Couette case in K:
+
+| Diagonal | Step | Courant number | Inner iterations | at 0.5 s | at 20 s |
+|---|---|---|---|---|---|
+| `net` | 0.005 s | 500 | 40 | 0.6464 | 0.8654 |
+| `kept` | 0.005 s | 500 | 40 | **0.1775** | 0.8638 |
+| `kept` | 0.005 s | 500 | 1000 | 0.6390 | |
+| `kept` | 0.0005 s | 50 | 40 | 0.5589 | |
+| `kept` | 0.0005 s | 50 | 400 | 0.6463 | |
+
+So the run with steps of 0.005 s, whose end looked right in addendum 4, is wrong in time by a factor of 3.6. The lead asked for a check that it does **not**
+warn. **That check would register a false statement**, so H2 below asks for the opposite, and H3 takes steps that are right in time.
+
+**D5, the measure.** `kept` adds `d >= 0` to the diagonal of a cell and `d` times the value before to the right side. After an inner iteration the
+equation without this part has the residual `d (x_new - x_before)`, exactly, with the coefficients of that iteration. Divided by the time term it is
+
+`left = d |x_new - x_before| / (rho V c0)`, with `c0` the coefficient of the new level (`1 / dt` for Euler).
+
+The rows of the equation without the held-back part sum to `rho V c0`, or more at a fixed value. With off-diagonals of one sign, as for upwind and diffusion, `left` is
+therefore an upper bound of the change that part still keeps back. It is the change of one iteration times about the Courant number. It is taken for the
+temperature and for the velocity, over the same references as the inner change (largest temperature, largest speed of sound).
+
+**A step lags** when `left` of one of the two is above `fluid.inner_tolerance` and above 1 percent of the change of that quantity over the step.
+
+**D6, the inner loop.** With `kept` the inner change that is compared with `fluid.inner_tolerance` is the larger of the present one and `left`. Without this the
+loop can stop on a small change per iteration, and more inner iterations would not help. `net` is not touched.
+
+**D7, where it is said.** Once at the first step that lags, as a `warning` event with `kind = "held_back"`: standard error, the record of the run, and the log and events of a
+session. At the end, with the number of such steps: the `reason` and the field `held_back` of the `finish` event, the last line of `rcfd run`, the
+report page, the status of a session, and the replies about a project run. The sentence has the number of steps, the largest change left with its
+quantity and step, what to do (more `fluid.inner_iterations` or a shorter `solver.dt`), and that the values in time are not to be used until it is
+gone. Exit code and state stay.
+
+`crates/rcfd-api/tests/kept_in_time_f1623.rs`, the Couette case of `transient_variable_density.rs`, `compressible`:
+
+| Id | Check | Limit | Estimate |
+|---|---|---|---|
+| H1 | `kept`, 40 inner iterations, steps of 0.5 s, to 20 s | one warning event, at step 1; `reason`, `finish` and status have the number of steps, at least 10 | all or nearly all of 40 |
+| H2 | `kept`, 40, 0.005 s, to 0.5 s | warns; the rise is below half of that with `net` | 0.27, measured |
+| H3 | `kept`, 40, 5e-5 s, to 0.02 s, and 400, 5e-4 s, to 0.1 s | no warning; the rise within 0.5 percent of `net` | 0.02 percent, measured |
+| H4 | `net`, 40, 0.5 s | no warning, no field; the stored hashes keep their bits | equal |
+| H5 | H1 in a session of the service | one warning event, and the status has the field | as stated |
+| H6 | `kept`, 400, 5e-4 s, to 0.1 s, `fluid.inner_tolerance = 1e-7` | the rise within 1 percent of `net` | 0.02 percent; without D6 the loop stops after one iteration |
+| H7 | a project run with the field in its finish event: status, and notices of its values (`rcfd-workspace`) | both have the sentence | as stated |
+
+Committed mutation: `d / (rho V c0)` left out of `left`; H6 must fail.
+
+**Follow-up, named and not built.** `net` has a held-back part of its own in time: the under-relaxation, `(1 - alpha) / alpha` times the diagonal. The same
+expression with that `d` costs one pass over the cells and would tell the same of every run in time, but its bound is far less sharp, because that diagonal
+holds the neighbours as well. It needs its own item with its own limit.
+
+## Addendum 6: the code of amendment 3 (2026-12-28)
+
+Built as registered: `HeldBack` in `varden.rs`, `held_back.rs`, the tests `kept_in_time_f1623.rs` in `rcfd-api` (H1 to H6) and `rcfd-mcp` (H7), one planted
+fault. The code was tried locally on the cases of H1 to H4 before the hosted run: it warned at step 1 in H1 (40 of 40 steps, 0.84 K left at most) and H2 (100 of
+100), and said nothing in H3 and H4. For these rows the hosted run confirms; H5, H6 and H7 are new to it. The patches of F-1623 and F-1624 were made
+again for the moved lines, with the same faults. No existing test, golden or patch of another item was edited.
