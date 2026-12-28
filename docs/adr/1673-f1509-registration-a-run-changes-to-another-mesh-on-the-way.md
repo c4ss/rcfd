@@ -455,3 +455,19 @@ The cause of amendment 9 is confirmed for all three cases on both systems.
 | V13d | A1 | V8's cylinder with 48 faces around against 50, 52, 56, 60 and 64, each turned by 0, 0.04, 0.08 and 0.12, both ways | all 40 accepted | the survey | accepted | none | code verification |
 
 V8, G7 on V8, V13 and N12 are run again on both systems.
+
+**Run 52271764957 (Linux and Windows).** Everything is met on both systems.
+
+| Check | Linux | Windows |
+|---|---|---|
+| V8 | `p V^gamma` 0.328 percent; mass 2.4e-15 at most at a change (1861 cells) | 0.328 percent; 1.4e-15 at most (1880 cells) |
+| G7, V8 | same bits in all 32 steps | same bits in all 32 steps |
+| V4a | 2.18; 2.13 | 2.18; 2.13 |
+| V13a | all three accepted, both ways | the same |
+| V13b, V13c | refused, with a place, both ways | the same |
+| V13d | 0 of 40 refused | 0 of 40 refused |
+| N12 | V13c fails as it must: the dent is accepted | the same |
+| V1 to V3, V5 to V7, V9 to V12 | met | met |
+| F-1504 C1, C2, C3 in both modes | met, as in run 52268799506 | met, as there |
+
+V4 stays the only recorded miss of part A1.

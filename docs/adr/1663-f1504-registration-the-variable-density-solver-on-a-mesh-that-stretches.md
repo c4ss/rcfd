@@ -113,3 +113,11 @@ F-1554 ([ADR 1662](1662-f1554-registration-several-walls-each-with-its-own-motio
 C1 to C3 met on Windows and missed on Linux: the run ends at 0.040 s (compressible) and 0.041 s (low Mach) of 0.1 s. The mesher gives another mesh there, 575 cells instead of 589. The cause is that of V8 in amendment 9 of [ADR 1673](1673-f1509-registration-a-run-changes-to-another-mesh-on-the-way.md): the default scheme `linear_upwind` has no limiter, and on very flat tetrahedra its lagged part makes the inner iterations grow. It needs no moving mesh.
 
 The case of C1 to C3 takes `solver.convection = "upwind"`. Limits, steps and motion stay. It must be met on Linux and on Windows. That this cures the Linux mesh of this case as well is what the run shows; before it, it is inferred from V8 and from three meshes at rest.
+
+**Runs 52268799506 and 52271764957.** Met on both systems and in both modes.
+
+| Check | Limit | Linux, 575 cells | Windows, 589 cells |
+|---|---|---|---|
+| C1 | 2 percent | 0.363 percent | 0.363 percent |
+| C2 | 1e-12 | 2.4e-15 at most | 2.6e-15 at most |
+| C3 | 2 percent of 2.0445 | 2.0482 | 2.0482 |
