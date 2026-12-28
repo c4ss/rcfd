@@ -85,6 +85,7 @@ dt = {dt}
 end_time = 0.1
 alpha_u = 0.9
 alpha_p = 1.0
+convection = "upwind"
 momentum_rel_tol = 1e-8
 momentum_max_iter = 2000
 pressure_rel_tol = 1e-8
