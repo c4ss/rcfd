@@ -515,3 +515,7 @@ What stays: a run without changes whose `solver.end_time` is not a whole number 
 ## Amendment 12 (2026-12-28, the set-up of W6, before its code and before its run)
 
 The case text of W6 names later meshes and nothing else. The case file is refused, because a change of mesh needs `deformation = "smoothing"` and a transient solver (amendment 3, point 5). The text gets both, with an end time after the change. What W6 compares, and its limits, stay. N5, N6 and the faults of `rcfd-api` are run with it.
+
+**Run 52285270385 (Linux and Windows).** W5, W6 and W7 are met on both systems. The planted faults of U1, W3, W5 and W6 and N13 are caught on Linux, N13 by W8, which comes first in the test; W1 under that fault is the miss measured in runs 52274675732 and 52275996377. With run 52280974391 all 13 planted faults of this item are caught, and clippy is clean for the five packages.
+
+**State of the item.** Every registered check of A1, A2 and B is met on both systems except V4, which stays a recorded miss (amendment 8). D1 is decided by the gate of the pull request.
