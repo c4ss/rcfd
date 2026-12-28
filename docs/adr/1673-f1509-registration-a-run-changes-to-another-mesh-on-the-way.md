@@ -509,3 +509,9 @@ What stays: a run without changes whose `solver.end_time` is not a whole number 
 | N13 | A2 | planted fault: one short step before a change. W1 and W8 must fail | above the limits | control of W1 | 3.3 percent | 1.6 | code verification |
 | G6 | B | as registered, set-up of point 4, low Mach | 0.7 | as registered | 0.518 | 1.35 | solution verification |
 | G6c | B | the same, compressible | 0.7 | as G6 | 0.430 | 1.6 | solution verification |
+
+**Run 52280974391 (Linux and Windows), first result.** The same on both systems: W1 0.530 percent root mean square and 2.80 percent at most; W8 1.6e-14, with 40, 41, 40, 41 and 40 steps; G6 0.518 and 0.430; U1 2.8e-13 at most. All other checks of the solvers are met. W6 had never run before and gives no result, see amendment 12. The planted faults of `rcfd-api` did not run, because the script of the run ended early.
+
+## Amendment 12 (2026-12-28, the set-up of W6, before its code and before its run)
+
+The case text of W6 names later meshes and nothing else. The case file is refused, because a change of mesh needs `deformation = "smoothing"` and a transient solver (amendment 3, point 5). The text gets both, with an end time after the change. What W6 compares, and its limits, stay. N5, N6 and the faults of `rcfd-api` are run with it.
