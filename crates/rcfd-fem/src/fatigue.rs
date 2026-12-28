@@ -907,7 +907,7 @@ impl StatesFatigue {
         }
         let (mut points, mut pairs, mut safety_pairs) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::new());
         for p in 0..n {
-            let mut worst: Option<(PointFatigue, [usize; 2], Cow<FatigueSpec>)> = None;
+            let mut worst: Option<(PointFatigue, [usize; 2])> = None;
             let mut safety: Option<(f64, [usize; 2])> = None;
             for i in 0..states.len() {
                 for j in i + 1..states.len() {
@@ -920,25 +920,34 @@ impl StatesFatigue {
                         },
                         other => other,
                     })?;
+                    // with other strengths than those of the worst pair so far the lives decide, not the amplitudes
+                    let by_life = match worst {
+                        Some((w, pair)) if r.life != w.life && spec_of(p, pair)? != spec => Some(w.life),
+                        _ => None,
+                    };
+                    match by_life {
+                        Some(life) if r.life > life => {
+                            safety = match (safety, r.safety_factor) {
+                                (Some((least, _)), Some(f)) if f < least => Some((f, [i, j])),
+                                (s, _) => s,
+                            };
+                            continue;
+                        }
+                        Some(_) => worst = None,
+                        None => {}
+                    }
                     if let Some(f) = r.safety_factor {
                         if !safety.is_some_and(|(least, _)| f >= least) {
                             safety = Some((f, [i, j]));
                         }
                     }
-                    let worse = match &worst {
-                        None => true,
-                        Some((w, _, of)) if *of == spec || r.life == w.life => {
-                            r.equivalent_amplitude > w.equivalent_amplitude
-                        }
-                        Some((w, _, _)) => r.life < w.life,
-                    };
-                    if worse {
-                        worst = Some((r, [i, j], spec));
+                    if !worst.is_some_and(|(w, _)| r.equivalent_amplitude <= w.equivalent_amplitude) {
+                        worst = Some((r, [i, j]));
                     }
                 }
             }
             // two states or more, so there is a pair
-            if let Some((mut r, pair, _)) = worst {
+            if let Some((mut r, pair)) = worst {
                 r.safety_factor = safety.map(|(f, _)| f);
                 points.push(r);
                 pairs.push(pair);
