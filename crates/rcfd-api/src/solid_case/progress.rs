@@ -12,7 +12,7 @@ use std::rc::Rc;
 pub struct SolveLine {
     /// The line for a log.
     pub text: String,
-    /// The same for a program: `stage` (with preloads), `load_step`, `load_steps`, `augmentation`, `iteration`, `residual` and
+    /// The same for a program, `note` for a line that is no iteration, else `stage` (with preloads), `load_step`, `load_steps`, `augmentation`, `iteration`, `residual` and
     /// `changed`, the number of points per contact.
     pub value: Value,
 }
@@ -62,7 +62,21 @@ pub(super) fn told<T>(
             (sink.borrow_mut())(&line(&names, stage, i));
         }
     };
-    let solved = watch::watching(watch, solve);
+    let sink = SINK.with(|s| s.borrow().clone());
+    let note = move |text: &str| {
+        if let Some(sink) = &sink {
+            let of = stage.map_or(String::new(), |s| format!(", {s}"));
+            let mut value = json!({ "note": text });
+            if let Some(s) = stage {
+                value["stage"] = json!(s);
+            }
+            (sink.borrow_mut())(&SolveLine {
+                text: format!("contact{of}: {text}"),
+                value,
+            });
+        }
+    };
+    let solved = watch::watching(watch, || watch::noting(note, solve));
     if matches!(solved, Err(FemError::Solver { .. })) {
         if let Some(state) = last.take() {
             let text = vtu(model, &state).ok();

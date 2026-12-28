@@ -14,6 +14,7 @@ use super::stages::{self, FrictionFields, Stages};
 use super::*;
 use rcfd_fem::constraint::parts;
 use rcfd_fem::contact::fields::loose_bodies;
+use rcfd_fem::contact::condense::Condense;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel};
@@ -64,6 +65,8 @@ struct ContactFields {
     contacts: Value,
     steps: Value,
     friction: Option<FrictionFields>,
+    /// What became of the key `condense`, when it is given.
+    condensed: Option<Value>,
 }
 
 /// The schema of the tables.
@@ -149,6 +152,13 @@ pub fn bodies_schema() -> Schema {
             Schema::int(30)
                 .at_least(1.0)
                 .doc("Newton iterations of one solve; absent with friction = 200"),
+        )
+        .field(
+            "condense",
+            Schema::enumeration("off", &["off", "on", "auto"]).doc(
+                "on factors the bodies once and iterates on their contact nodes only; auto does so where that is \
+                 estimated to be faster; off factors all in every iteration",
+            ),
         );
     Schema::object()
         .doc("The bodies, ties, contacts and preloads of a solid case file (F-1576, ADR 1677; F-1614, ADR 1697)")
@@ -532,6 +542,11 @@ impl SolidCase {
             // ADR 1698: the limit of friction settles in the updates, and the points that slide change with it
             options = options.max_augmentations(400).max_cycles(200);
         }
+        options = options.condense(match solver["condense"].as_str() {
+            Some("on") => Condense::On,
+            Some("auto") => Condense::Auto,
+            _ => Condense::Off,
+        });
         if self.given("contact_solver.search_distance") {
             options = options.search_distance(f64_at(solver, "search_distance"));
         }
@@ -815,6 +830,16 @@ fn contact_fields(
         steps: steps.collect(),
         contacts: Value::Object(contacts),
         friction,
+        condensed: solved.condensation.as_ref().map(|c| {
+            json!({
+                "condensed": c.refused.is_none(),
+                "why_not": c.refused,
+                "unknowns": c.unknowns.0,
+                "contact_unknowns": c.unknowns.1,
+                "dense_factors": c.dense_factors,
+                "steps_between": c.steps,
+            })
+        }),
     })
 }
 
@@ -830,5 +855,8 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     if let Some(s) = &b.solved {
         r.insert("contacts".into(), s.contacts.clone());
         r.insert("contact_steps".into(), s.steps.clone());
+        if let Some(c) = &s.condensed {
+            r.insert("contact_condensation".into(), c.clone());
+        }
     }
 }

@@ -56,6 +56,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
+pub mod condense;
 pub mod fields;
 pub mod friction;
 pub mod watch;
@@ -224,6 +225,10 @@ pub struct ContactOptions {
     /// `false`, the default, holds it during the solve and moves it between solves). The tangent is then not symmetric and
     /// is factored by [`EnvelopeLu`] whatever [`ContactOptions::factor`] says: for a check on small meshes.
     pub coupled_friction: bool,
+    /// Whether the linear bodies are condensed to their contact nodes (F-1643, ADR 1724); off by default.
+    pub condense: condense::Condense,
+    /// The condensed bodies of the last solve with these options or a clone of them.
+    pub kept_bodies: condense::KeptBodies,
 }
 
 impl ContactOptions {
@@ -243,7 +248,14 @@ impl ContactOptions {
             quadratic_contactor: QuadraticContactor::GaussPoints,
             curvature_fallback: false,
             coupled_friction: false,
+            condense: condense::Condense::Off,
+            kept_bodies: condense::KeptBodies::default(),
         }
+    }
+    /// The same options with the linear bodies condensed or not (F-1643, ADR 1724 D4).
+    pub fn condense(mut self, c: condense::Condense) -> ContactOptions {
+        self.condense = c;
+        self
     }
     /// The same options with the bound of friction coupled to the normal force inside a Newton solve, or not.
     pub fn coupled_friction(mut self, on: bool) -> ContactOptions {
@@ -448,6 +460,8 @@ pub struct ContactResult {
     /// The force of each pair on its contactor surface at load factor 1, N ([`ContactSet::resultants`] with the faces of the
     /// solve, ADR 1720).
     pub forces: Vec<Vec3>,
+    /// What became of [`ContactOptions::condense`]; `None` when it is off.
+    pub condensation: Option<condense::Condensation>,
 }
 
 /// ADR 0571 (F-638): the traction of a mortar pair recovered at one load-rule point of a contactor face.
@@ -2386,6 +2400,8 @@ impl Factored {
 struct FactorCache {
     last: Option<(CsrMatrix, Factored)>,
     analysis: Option<SupernodalAnalysis>,
+    /// The bodies condensed to their contact nodes (ADR 1724).
+    condensed: Option<condense::Condensed>,
 }
 
 /// Factors `a` into `cache` by `factor` unless the cached matrix has the same bits.
@@ -2398,6 +2414,7 @@ fn factor_cached(
         c.row_ptr == a.row_ptr && c.col == a.col && c.val.iter().zip(&a.val).all(|(x, y)| x.to_bits() == y.to_bits())
     });
     if !same {
+        condense::count(|w| w.sparse_factors += 1);
         let l = if factor == DirectFactor::Envelope {
             Factored::Envelope(EnvelopeLu::factor(a)?)
         } else if factor == DirectFactor::SupernodalNestedDissection {
@@ -2574,30 +2591,63 @@ fn linear_solve(
                 Some(tr) => Ok((tr.reduce(&kt, &rfull)?.0, tr.transpose_times(&rfull))),
             }
         };
-        let (matrix, rhs) = build(&trip)?;
-        let mut du = if rhs.is_empty() {
-            Vec::new()
-        } else {
-            match factor_cached(&matrix, factor, cache) {
-                Ok(()) => {}
-                Err(SkylineError::Pivot { .. }) => {
-                    // ADR 0507 amendment 2: the exact tangent is indefinite; this iteration takes eps G G^T.
-                    let all = set.evaluate_all(&u)?;
-                    let mut scratch = vec![0.0; n];
-                    let mut tc = Vec::new();
-                    set.force_and_tangent(&all, &mut scratch, Some(&mut tc), false, false);
-                    let (convex_matrix, _) = build(&tc)?;
-                    factor_cached(&convex_matrix, factor, cache).map_err(|e| {
-                        fail(format!(
-                            "tangent factorisation at Newton iteration {it} (without the curvature part): {e}"
-                        ))
-                    })?;
-                    convex += 1;
-                }
-                Err(e) => return Err(fail(format!("tangent factorisation at Newton iteration {it}: {e}"))),
+        let begun = std::time::Instant::now();
+        let (rhs, mut du) = match &mut cache.condensed {
+            // ADR 1724 D2: the same system, solved at the contact nodes first.
+            Some(bodies) => {
+                let rhs: Vec<f64> = match ties {
+                    None => free.iter().map(|&i| rfull[i]).collect(),
+                    Some(tr) => tr.transpose_times(&rfull),
+                };
+                let du = match bodies.solve(&trip, &rhs) {
+                    Err(SkylineError::Pivot { .. }) => {
+                        let all = set.evaluate_all(&u)?;
+                        let mut tc = Vec::new();
+                        set.force_and_tangent(&all, &mut vec![0.0; n], Some(&mut tc), false, false);
+                        convex += 1;
+                        bodies.solve(&tc, &rhs)
+                    }
+                    other => other,
+                };
+                let du = du.map_err(|e| {
+                    fail(format!(
+                        "tangent factorisation at Newton iteration {it} (condensed bodies): {e}"
+                    ))
+                })?;
+                (rhs, du)
             }
-            cache.last.as_ref().expect("factored").1.solve(&rhs)
+            None => {
+                let (matrix, rhs) = build(&trip)?;
+                let du = if rhs.is_empty() {
+                    Vec::new()
+                } else {
+                    match factor_cached(&matrix, factor, cache) {
+                        Ok(()) => {}
+                        Err(SkylineError::Pivot { .. }) => {
+                            // ADR 0507 amendment 2: the exact tangent is indefinite; this iteration takes eps G G^T.
+                            let all = set.evaluate_all(&u)?;
+                            let mut scratch = vec![0.0; n];
+                            let mut tc = Vec::new();
+                            set.force_and_tangent(&all, &mut scratch, Some(&mut tc), false, false);
+                            let (convex_matrix, _) = build(&tc)?;
+                            factor_cached(&convex_matrix, factor, cache).map_err(|e| {
+                                fail(format!(
+                                    "tangent factorisation at Newton iteration {it} (without the curvature part): {e}"
+                                ))
+                            })?;
+                            convex += 1;
+                        }
+                        Err(e) => return Err(fail(format!("tangent factorisation at Newton iteration {it}: {e}"))),
+                    }
+                    cache.last.as_ref().expect("factored").1.solve(&rhs)
+                };
+                (rhs, du)
+            }
         };
+        condense::count(|w| {
+            w.solves += 1;
+            w.seconds += begun.elapsed().as_secs_f64();
+        });
         if du.iter().any(|v| !v.is_finite()) {
             return Err(fail(format!("non-finite correction at Newton iteration {it}")));
         }
@@ -2797,6 +2847,22 @@ fn drive(
     // ADR 0566 D2: one analysis of the supernodal factor shared over the steps and augmentations.
     let reuse = FactorReuse::new();
     let mut cache = FactorCache::default();
+    let mut condensation = None;
+    if options.condense != condense::Condense::Off {
+        condensation = match &k_lin {
+            Some(k) => {
+                let first = (ends[0].fixed.as_slice(), ends[0].ties.as_ref());
+                match condense::condensed(k, first, &set, !extra.is_empty(), options)? {
+                    Ok(c) => {
+                        cache.condensed = Some(c);
+                        None
+                    }
+                    Err(told) => Some(told),
+                }
+            }
+            None => Some(condense::Condensation::not_linear(n)),
+        };
+    }
     let mut run_reference = 0.0f64;
     // F-1615: the unsymmetric tangent takes the envelope.
     let factor = if options.coupled_friction && set.friction.is_some() {
@@ -3092,5 +3158,6 @@ fn drive(
         nodes,
         states,
         end,
+        condensation: cache.condensed.map(|c| c.told).or(condensation),
     })
 }
