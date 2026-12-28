@@ -96,3 +96,22 @@ One small joint had run by hand when this was written (J1 and B1, `on` and `off`
 - **S6** named a body on fewer than three contact nodes. A contact is between surfaces, and a face has at least three corners that are not in one line, so there is no such body. The row takes in its place thin plates with most nodes at the contact, for which `auto` must decline, and the total Lagrangian body. A body without any contact or constraint fails today as well.
 - **B does not open.** It was described as opening on half of its face. In B1 all points stay closed, because the cover is thick. B is thus the case with few changes and J the one with many, whose joint opens under the preload.
 - **D5, memory.** Three dense matrices of order `m` are alive at once, not two: `S`, `S + C` and the earlier factor. At `m` 20000 that is 4.8 GB.
+
+## Addendum 1 (2026-12-28): the first condensed cases
+
+Interim. Run by hand with `examples/contact_ladder_f1643.rs` (release build of the code commit `F-1643: condensed bodies in the contact solve`), 4 threads, Windows, one run each, on a machine that others were using too. The seconds are therefore rough. No registered test has run yet, and J60, B60 and G are still to do, so S7 and S8 are open.
+
+| Case | Nodes | Unknowns, at the contact | Iterations | Matrix work `off`, s | Matrix work `on`, s | Ratio | One factor `off`, s | `on` per condensation, in such factors | Peak `off`, `on`, MB |
+|---|---|---|---|---|---|---|---|---|---|
+| J1 | 890 | 2120, 266 | 28 | 4.5 | 0.36 | 0.08 | 0.16 | 1.1 | 57, 38 |
+| J5 | 5026 | 13838, 1478 | 27 | 66 | 9.0 | 0.14 | 2.4 | 1.8 | 415, 310 |
+| J20 | 20710 | 59466, 3958 | 35 | 1155 | 154 | 0.13 | 33 | 2.3 | 2425, 2262 |
+| B1 | 625 | 1537, 266 | 5 | 0.64 | 0.08 | 0.12 | 0.13 | 0.6 | 45, 32 |
+| B5 | 4761 | 13255, 1478 | 3 | 6.6 | 2.0 | 0.31 | 2.2 | 0.9 | 393, 245 |
+| B20 | 20445 | 58883, 3958 | 4 | 269 | 25 | 0.09 | 67 | 0.4 | 3367, 1165 |
+
+J condenses twice, for the tightening and for the loads. Of the 154 s of J20, 57 s are the two condensations; the other 97 s are 7 dense factors and 4508 steps of conjugate gradients.
+
+**The answers.** Displacement within 1.5e-14 of today's way, relative to the largest, contact force and bolt force within 2e-14, the same number of iterations and of closed nodes in all six. The limit of S2 is 1e-8. The last residual on the whole model was at most 2.9e-13 in each (S4: 1e-10).
+
+**What this does not show.** Friction, the press fit, the tied block, the second load and the ways back have not run. `S` of about 60 thousand nodes has `m` near 8400, nine times the work of J20 in each dense factor. In J20 a step takes about 20 ms, bounded by memory, so there the steps are likely to weigh more than here.
