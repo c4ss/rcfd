@@ -6,7 +6,7 @@ use rcfd_api::case::Case;
 use rcfd_api::flat_cells::{Steepest, LEVEL};
 use rcfd_api::rules::dynamic_setup_diagnostics;
 use rcfd_api::sim::Simulation;
-use rcfd_core::vec3::{self, Vec3};
+use rcfd_core::vec3::Vec3;
 use rcfd_io::native_mesh::{write_file, NativeMesh};
 use rcfd_mesh::mesh::{BoundarySpec, Mesh, PatchKind};
 use rcfd_mesh::surface::cylinder;
