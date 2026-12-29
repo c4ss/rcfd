@@ -51,6 +51,7 @@ Size: medium, one pull request after F-1628 and F-1640.
 - The report gives damage at the worst node with the share of each block, the life in passes through all blocks, and the factor on all loads at which the damage is 1, since a designer needs that and not only a damage.
 - Two things must be decided by the user and are refused without: whether cycles below the endurance limit count (after a larger one they do), and the allowed sum if it is not 1.
 - The large cycle between blocks, from the lowest state of one to the highest of another, is counted once for each pass and named, since a sum block by block misses it.
+- The slope of the strength line may change with temperature, not only its height, and a block may have a temperature field of its own.
 - Small cycles within a block stay with F-1579.
 - With contact a factor on a load is no factor on the stress, so each block needs its own solves. That way comes when F-1656 is there; until then it is refused with this reason.
 
@@ -64,12 +65,13 @@ Size: medium to large, one or two pull requests.
 - A finished run with contact gives its deformed bodies like any other. A node outside the finished mesh by more than a stated distance is refused with its place; between flat and curved faces a small distance is normal.
 - To settle first: whether the result file holds enough digits and the order of the cells, or whether a run writes a file of its own for this.
 
-### F-1660, ADR 1742: a gap that depends on the place
+### F-1660, ADR 1742: a gap that depends on the place, and a body that starts open
 
-Size: small, one pull request.
+Size: small to medium, one or two pull requests.
 
 - `gap` and `interference` also take an expression of `x`, `y`, `z` in the language of the case file, or a table over one or two coordinates, also in cylinder coordinates about a given axis.
 - It is evaluated at the points of the contact in the undeformed place. The report gives its smallest and largest value; a value larger than a stated share of the cell size is warned of, since such a shape belongs into the mesh.
+- A body that touches nothing at the start and is held by nothing else is brought to touch by its load, instead of being refused. The way is chosen at the registration; what holds the body until then must carry no force in the result, and the report shows that. A body whose load moves it away from every contact is still refused. One mesh then serves loads in opposite directions.
 - One mesh then serves a sweep over many shapes. With F-1643 the condensed bodies stay the same too, so such a sweep should cost little.
 
 ### F-1661, ADR 1743: a solid run can be stopped and continued
@@ -111,7 +113,7 @@ Size: large, after F-1663. Split at its registration if the parts do not hold to
 No limit changes. What the complaints add goes into their registrations by amendment before the runs concerned:
 
 - **F-1643:** its case of 60 thousand nodes is about the size where a designer waits longest today, so its time and memory are what counts, not those of the small cases. Friction decides whether it may be used at all, since the other contacts of such a part have it.
-- **F-1656:** all bodies of one case are judged in one run, each with the strengths of its material, with contact, gap, preload, heat stress and strengths over temperature together; a general case with all of them at once is among its checks.
+- **F-1656:** all bodies of one case are judged in one run, each with the strengths of its material, with contact, gap, preload, heat stress and strengths over temperature together; a general case with all of them at once is among its checks. The mean stress by von Mises and by Sines comes from the same run, with the lower safety as a field, since the lower one decides.
 
 ## Not taken
 
