@@ -360,8 +360,33 @@ fn i_the_schema_gains_the_states_and_four_texts() {
     let measures = p["equivalent"]["enum"].as_array_mut().unwrap();
     assert_eq!(measures.pop(), Some(json!("sines")));
     p["equivalent"]["description"] = json!("The equivalent stress");
-    let digest = v.to_string().bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    });
-    assert_eq!(digest, 0xaeaf_4948_b34f_74fa, "{digest:#018x}");
+    let digest = |v: &Value| {
+        v.to_string().bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+    };
+    // the digest that F-973, F-1142, F-1028 and F-1080 had before this item
+    assert_eq!(digest(&v), 0xaeaf_4948_b34f_74fa, "{:#018x}", digest(&v));
+    let mut less = |keys: &[(&str, &str)]| {
+        for (table, key) in keys {
+            let p = v.pointer_mut(&format!("/properties/{table}/properties")).unwrap();
+            assert!(p.as_object_mut().unwrap().remove(*key).is_some(), "{table}.{key}");
+        }
+        digest(&v)
+    };
+    // the digest that F-605 had, which leaves out its four keys
+    let rest = less(&["method", "stress", "plane_normal", "table"].map(|k| ("fatigue", k)));
+    assert_eq!(rest, 0x0bb6_0c9a_093c_4d8c, "{rest:#018x}");
+    // the digest that F-1074 had, which leaves out these too
+    let rest = less(&[
+        ("fatigue", "fields"),
+        ("rotating", "campbell"),
+        ("transient", "speed_history"),
+        ("random_vibration", "table"),
+        ("random_vibration", "stress_table"),
+        ("random_vibration", "patterns"),
+        ("random_vibration", "correlation"),
+        ("rigid_sets/additionalProperties", "element_set"),
+    ]);
+    assert_eq!(rest, 0xa252_2fa6_b9ef_e42a, "{rest:#018x}");
 }

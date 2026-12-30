@@ -118,3 +118,7 @@ Two consequences for the order of the pull requests:
 - **The trial merge** with contacts, preloads, friction, temperature and the estimate (466ed6257, run 52244283171): 67 test files by name, all 57 files `solid*` of `rcfd-api` among them. 323 tests passed, 35 are ignored in the source and 6 failed: the digests under "Existing tests that move", one in each of the six files, with the values of the last column. Check J passed there in its own file.
 
 A to L hold. M stays open: the six constants, the rest of the test list and Linux.
+
+## The six checksums (2026-12-28)
+
+The maintainer approved the change of the six stored checksums on 2026-12-28. They have the values of the last column of "Existing tests that move"; in `solid_case_random_fatigue_f605.rs` the printed text beside the constant changes with it. No other line of these files changes. `i_the_schema_gains_the_states_and_four_texts` now shows all three old checksums: with the settings of F-1628 and F-1645 taken out the schema has 0xaeaf4948b34f74fa again, without the four keys of F-605 0x0bb60c9a093c4d8c, and without the other keys of F-1074 0xa2522fa6b9efe42a.

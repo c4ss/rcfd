@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1624",
+  "item": "F-1499",
+  "base": "22f532716969c38748f24b0ae49ceea02a6a23e7",
+  "status": "done",
+  "note": "ADR 1624, 2026-12-27, done: the report types discharge_coefficient (compressible and incompressible form), flow_coefficient and angular_momentum (the moment of momentum of the gas about a given axis, or its ratio to a body turning at a given speed) run from a case file on a mesh of any source, equal to the library to 1e-12; every reference value is named by the user, and a set-up without a meaning is refused by name before the run. Not shown: agreement with a measured opening.",
+  "follow_ups": []
+}

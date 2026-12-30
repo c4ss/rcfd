@@ -236,7 +236,15 @@ impl PimpleSolver {
             } else {
                 None
             };
-            let mut m = convection(&g, &phi_conv, &conv_cells, &bc, s.convection, grad.as_deref());
+            let wide = crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, &bv, &[]);
+            let mut m = convection(
+                &g,
+                &phi_conv,
+                &conv_cells,
+                &bc,
+                s.convection,
+                wide.as_deref().or(grad.as_deref()),
+            );
             if share != 0.0 {
                 crate::convection::central_into_matrix(&g, &phi_conv, &conv_cells, &bc, share, &linked, &mut m);
             }

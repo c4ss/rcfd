@@ -39,6 +39,8 @@ pub struct FvGeometry {
     pub coupled_face: Vec<bool>,
     /// Shared matrix addressing.
     pub addressing: Arc<LduAddressing>,
+    /// The fit of the `linear_upwind` gradient over the point neighbours; `None`: over the cells across the faces (ADR 1670).
+    pub point_fit: Option<Arc<crate::point_fit::PointFit>>,
 }
 
 impl FvGeometry {
@@ -130,7 +132,35 @@ impl FvGeometry {
             periodic_rot,
             coupled_face,
             addressing,
+            point_fit: None,
         })
+    }
+
+    /// This geometry with the `linear_upwind` gradient fitted over the point neighbours (F-1570, ADR 1670 amendment 3).
+    pub fn with_point_fit(mut self) -> Self {
+        self.point_fit = Some(Arc::new(crate::point_fit::PointFit::new(&self)));
+        self
+    }
+
+    /// The geometry of `mesh`, which takes the place of this one's in a run: with the fit over the point neighbours, formed from the
+    /// new cells, if this one has it. `same_cells`: `mesh` is this mesh with its points moved, so its neighbours stay.
+    pub fn followed_by(&self, mesh: Arc<Mesh>, same_cells: bool) -> Result<Self> {
+        let mut next = Self::new(mesh)?;
+        next.point_fit = match &self.point_fit {
+            Some(fit) if same_cells => Some(Arc::new(fit.moved(&next))),
+            Some(_) => return Ok(next.with_point_fit()),
+            None => None,
+        };
+        Ok(next)
+    }
+
+    /// An error if `next`, which takes the place of this geometry in a run, does not keep its fit of the `linear_upwind` gradient.
+    pub(crate) fn same_fit(&self, next: &Self) -> std::result::Result<(), String> {
+        if self.point_fit.is_some() == next.point_fit.is_some() {
+            Ok(())
+        } else {
+            Err("the new mesh does not keep the choice of solver.linear_upwind_gradient (ADR 1670)".into())
+        }
     }
 
     /// Number of cells.

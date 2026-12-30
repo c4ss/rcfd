@@ -70,7 +70,7 @@ pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools
 pub(crate) use sliding::{
     check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, late_stop, schema as sliding_schema,
-    sector_not_annulus,
+    sector_as_annulus, sector_not_annulus,
 };
 pub use sliding::{
     is_planar as has_planar_sliding, planar_cells as planar_sliding_cells, planar_mesh as planar_sliding_mesh,
@@ -1136,6 +1136,14 @@ pub enum ReportKind {
     VectorFlux,
     /// Largest swirl about the axis `direction` through `origin` over a cell zone (F-1203, ADR 1155).
     SwirlMax,
+    /// Discharge coefficient of the mass flow through a patch (F-1499, ADR 1624).
+    DischargeCoefficient,
+    /// Flow coefficient of the mass flow through a patch (F-1499, ADR 1624).
+    FlowCoefficient,
+    /// Angular momentum of the gas about an axis, or its ratio to a body turning at a reference speed (F-1499, ADR 1624).
+    AngularMomentum,
+    /// Mean of a field over the volume, weighted by the mass of the cells (F-1605, ADR 1690).
+    MassAverage,
 }
 
 /// A report definition read from the settings tree.
@@ -1175,6 +1183,10 @@ pub struct ReportDef {
     pub scalar: String,
     /// Cell zone of a `swirl_max` report, empty = every cell (F-1203, ADR 1155).
     pub zone: String,
+    /// Reference values of the flow through an opening (F-1499, ADR 1624).
+    pub opening: crate::opening::Opening,
+    /// Region of the report and axis of an angular momentum (F-1605, ADR 1690).
+    pub part: crate::region_report::Part,
 }
 
 impl ReportDef {
@@ -1208,6 +1220,10 @@ impl ReportDef {
                     "area_max" => ReportKind::AreaMax,
                     "vector_flux" => ReportKind::VectorFlux,
                     "swirl_max" => ReportKind::SwirlMax,
+                    "discharge_coefficient" => ReportKind::DischargeCoefficient,
+                    "flow_coefficient" => ReportKind::FlowCoefficient,
+                    "angular_momentum" => ReportKind::AngularMomentum,
+                    "mass_average" => ReportKind::MassAverage,
                     _ => ReportKind::VolumeAverage,
                 };
                 ReportDef {
@@ -1227,6 +1243,8 @@ impl ReportDef {
                     statistic: get_s(case, &p("statistic")),
                     scalar: get_s(case, &p("scalar")),
                     zone: get_s(case, &p("swirl.zone")),
+                    opening: crate::opening::Opening::from_case(case, &n),
+                    part: crate::region_report::Part::from_case(case, &n),
                     name: n,
                 }
             })
@@ -1241,6 +1259,7 @@ impl ReportDef {
             ReportKind::HeatFlow => "W".into(),
             ReportKind::VectorFlux => "N".into(),
             ReportKind::Expression => self.expr_unit.clone(),
+            ReportKind::AngularMomentum if !self.part.is_ratio() => "kg m^2/s".into(),
             _ => String::new(),
         }
     }
@@ -1536,6 +1555,8 @@ pub struct Simulation {
     t_init: f64,
     /// Run-time statistics of transient runs (F-116).
     stats: Option<Statistics>,
+    /// Means over the iterations of a steady run (F-1622, ADR 1703), `None` without `[iteration_means]`.
+    means: Option<crate::iteration_means::IterationMeans>,
     /// Compiled expression of each report (aligned with `reports`; `Some` for expression reports).
     report_exprs: Vec<Option<Compiled>>,
     /// Names of the non-expression reports, in expression-slot order.
@@ -1572,6 +1593,8 @@ pub struct Simulation {
     range: crate::turbulence_range::RangeWatch,
     /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425).
     range_stop: bool,
+    /// The warning of `turbulence.time_fallback`, once given (F-1490, ADR 1619).
+    fallback_said: Option<serde_json::Value>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
@@ -1649,6 +1672,7 @@ impl Simulation {
 
     /// The simulation of `case` on the geometry `geom`: the whole of [`Simulation::new`] after the mesh (ADR 0262 D3).
     pub(crate) fn from_geometry(case: &Case, geom: Arc<FvGeometry>) -> std::result::Result<Self, Vec<Diagnostic>> {
+        let geom = crate::upwind_gradient_opt::geometry(case, geom);
         let uinit = get_v(case, "initial.velocity", [0.0; 3]);
         let mut u = VectorField::uniform("U", &geom, uinit);
         // VOF has a switch of its own and closes these planes with either value (ADR 1538)
@@ -2016,6 +2040,7 @@ impl Simulation {
         if let Some(c) = &mut catalogue {
             c.refresh(&geom, &mut u, &mut p, &vec![0.0; geom.mesh.n_faces()]);
         }
+        crate::frame_change::set_velocity(case, &geom, &mut u);
         if let Ok(names) = case.tree.names("boundaries") {
             for n in names {
                 if geom.mesh.patch(&n).is_none() {
@@ -2116,6 +2141,8 @@ impl Simulation {
                     | ReportKind::AreaMin
                     | ReportKind::AreaMax
                     | ReportKind::VectorFlux
+                    | ReportKind::DischargeCoefficient
+                    | ReportKind::FlowCoefficient
             );
             if needs_patch && geom.mesh.patch(&r.patch).is_none() {
                 errs.push(Diagnostic {
@@ -2132,6 +2159,8 @@ impl Simulation {
                 });
             }
         }
+        errs.extend(crate::opening::check_mesh(case, &geom.mesh));
+        errs.extend(crate::region_report::check_mesh(case, &geom.mesh, cht.as_ref()));
         if !errs.is_empty() {
             return Err(errs);
         }
@@ -2681,6 +2710,11 @@ impl Simulation {
         } else {
             Sources::from_case(case, &geom, init_fields.as_ref())?
         };
+        // F-1484, ADR 1612: a rotating_frame zone that ends inside the mesh without a change of the frame
+        let edges = crate::frame_change::open_edges(case, &geom, init_fields.as_ref());
+        if !edges.is_empty() {
+            return Err(edges);
+        }
         // ADR 0183 P-C: a rotating frame on the transient engine (pimple; sources::check refuses it with piso) gets the seam
         // body-force pair mean of rAU (ADR 0080); other sources leave it off
         if let (Engine::Transient(s), Some(src)) = (&mut engine, &sources) {
@@ -2928,6 +2962,7 @@ impl Simulation {
             props,
             t_init: get_f(case, "initial.temperature"),
             stats,
+            means: None,
             report_exprs,
             report_syms,
             nu,
@@ -2963,6 +2998,7 @@ impl Simulation {
             standing: Default::default(),
             range: Default::default(),
             range_stop: false,
+            fallback_said: None,
             mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
@@ -3029,6 +3065,7 @@ impl Simulation {
             }
             sim.mixing = Some(crate::mixing_run::MixingRun::new(case, &sim.geom)?);
         }
+        sim.means = sim.new_iteration_means(case)?;
         let mut post_diags = crate::postproc::check_sim(&sim);
         post_diags.extend(sim.level_refusals(case));
         post_diags.extend(crate::decomp::check_mesh(case, &sim.geom.mesh));
@@ -5547,10 +5584,20 @@ impl Simulation {
                 self.monitors.push(&format!("res_{n}"), "", x, v);
             }
         }
+        let in_window = self.means.as_mut().is_some_and(|m| m.begin(summary.index));
         for (r, v) in self.reports.clone().iter().zip(self.eval_all_reports()) {
             if let Ok(v) = v {
                 self.monitors.push(&r.name, &r.unit(), x, v);
+                if let (true, Some(m)) = (in_window, &mut self.means) {
+                    m.add_report(&r.name, v);
+                }
             }
+        }
+        // taken only inside the window: before it the collector stays where it is
+        if let Some(mut m) = in_window.then(|| self.means.take()).flatten() {
+            let vals: Vec<Vec<f64>> = m.fields().iter().map(|n| self.field(n).unwrap_or_default()).collect();
+            m.add_fields(&vals);
+            self.means = Some(m);
         }
         if let Some(names) = self.stats.as_ref().map(|s| s.names().to_vec()) {
             if matches!(self.engine, Engine::Transient(_)) {
@@ -5626,7 +5673,13 @@ impl Simulation {
         self.converged = summary.converged;
         self.watch_growth(&summary);
         self.watch_range(&mut summary);
+        self.say_time_fallback(summary.index);
         self.watch_pressure_mode(&summary);
+        if summary.done {
+            if let Some(w) = self.means.as_ref().and_then(|m| m.empty_warning()) {
+                self.landing_warnings.push(w);
+            }
+        }
         self.last = Some(summary);
         summary
     }
@@ -5694,6 +5747,30 @@ impl Simulation {
             }
         }
         self.range = range;
+    }
+
+    /// The warning of `turbulence.time_fallback` of this run, with its `step` (F-1490, ADR 1619).
+    pub fn time_fallback_notice(&self) -> Option<&serde_json::Value> {
+        self.fallback_said.as_ref()
+    }
+
+    /// F-1490, ADR 1619: one warning at the first step in which cells took the Euler step of `turbulence.time_fallback`.
+    fn say_time_fallback(&mut self, step: usize) {
+        let cells = self.turb.as_ref().and_then(|t| t.model.time_fallbacks());
+        let Some([k, omega]) = cells.filter(|c| self.fallback_said.is_none() && *c != [0, 0]) else {
+            return;
+        };
+        let n = self.geom.n_cells();
+        let w = json!({
+            "message": format!(
+                "turbulence.time_fallback: at step {step}, {k} of {n} cells took the implicit Euler step for k and {omega} for omega, because \
+                 their old values sum below zero under bdf2; such a cell is of first order in time in that step (ADR 1619). This is said \
+                 once; later steps can have more such cells, and a smaller solver.dt fewer"
+            ),
+            "kind": "time_fallback", "step": step, "cells": n, "k": k, "omega": omega,
+        });
+        self.landing_warnings.push(w.clone());
+        self.fallback_said = Some(w);
     }
 
     /// The first turbulence quantity that left its range in this run (F-1340, ADR 1415).
@@ -5875,6 +5952,9 @@ impl Simulation {
             });
         }
         if let Some(v) = self.stats.as_ref().and_then(|s| s.get(name)) {
+            return Ok(v);
+        }
+        if let Some(v) = self.means.as_ref().and_then(|m| m.get(name)) {
             return Ok(v);
         }
         if let Some(v) = self.scalars.as_ref().and_then(|s| s.field(name)) {
@@ -6147,6 +6227,26 @@ impl Simulation {
         })
     }
 
+    /// The coefficients of an opening (F-1499, ADR 1624 D3).
+    fn eval_opening(&self, r: &ReportDef) -> Result<f64> {
+        let g = &self.geom;
+        let out = match &self.engine {
+            Engine::Compressible(_) => ig::mass_flux(g, &r.patch, self.flux(), 1.0)?,
+            Engine::VarDensity(v) => v.solver.mass_flow(&r.patch)?,
+            _ => ig::mass_flux(g, &r.patch, self.flux(), self.rho)?,
+        };
+        r.opening
+            .coefficient(&r.patch, out, r.kind == ReportKind::FlowCoefficient)
+    }
+
+    /// Density of every cell in a run with one phase (F-1499, ADR 1624 D3).
+    fn cell_density(&self) -> Result<Vec<f64>> {
+        match &self.engine {
+            Engine::Compressible(_) | Engine::VarDensity(_) => self.field("rho"),
+            _ => Ok(vec![self.rho; self.geom.n_cells()]),
+        }
+    }
+
     /// Evaluate one report definition on the current solution.
     pub fn eval_report(&self, r: &ReportDef) -> Result<f64> {
         let g = &self.geom;
@@ -6269,6 +6369,16 @@ impl Simulation {
                 ig::force_coefficient(pick(wall(r.origin)?.0), r.direction, self.rho, r.u_ref, r.a_ref)
             }
             ReportKind::Moment => vec3::dot(wall(r.origin)?.1, vec3::unit(r.direction)),
+            // F-1605, ADR 1690: over a part of the volume
+            ReportKind::VolumeAverage if r.part.has_region() => r.part.cells(&g.mesh)?.mean(&self.field(&r.field)?),
+            ReportKind::MassAverage => r
+                .part
+                .cells(&g.mesh)?
+                .mass_mean(&self.cell_density()?, &self.field(&r.field)?),
+            ReportKind::AngularMomentum => {
+                r.part
+                    .angular_momentum(&g.mesh, &self.cell_density()?, &self.velocity().values)?
+            }
             ReportKind::VolumeAverage => ig::volume_average(g, &self.field(&r.field)?),
             ReportKind::VolumeIntegral => ig::volume_integral(g, &self.field(&r.field)?),
             ReportKind::AreaAverage => ig::patch_average(g, &r.patch, &self.boundary_field(&r.field)?)?,
@@ -6360,6 +6470,7 @@ impl Simulation {
                     r.direction,
                 )
             }
+            ReportKind::DischargeCoefficient | ReportKind::FlowCoefficient => self.eval_opening(r)?,
             ReportKind::Minimum => self.field(&r.field)?.into_iter().fold(f64::INFINITY, f64::min),
             ReportKind::Maximum => self.field(&r.field)?.into_iter().fold(f64::NEG_INFINITY, f64::max),
             ReportKind::YPlus => {
@@ -6609,6 +6720,7 @@ impl Simulation {
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
         restart::check_laminar(&meta)?;
+        self.check_means_window(&meta)?;
         let rounding = self.check_mesh_of_file(&c, &meta)?;
         if meta["energy"].as_bool().unwrap_or(false) != self.energy.is_some() {
             return Err(Error::Io(
@@ -6622,9 +6734,10 @@ impl Simulation {
         }
         let lagged = self.read_lagged(&c)?;
         let Engine::Steady(s) = &mut self.engine else {
-            return Err(Error::Other(
-                "checkpoints are available for steady SIMPLE/SIMPLEC runs only".into(),
-            ));
+            return Err(Error::Other(format!(
+                "checkpoints are available for steady SIMPLE/SIMPLEC runs only; {}",
+                restart::START_IN_TIME
+            )));
         };
         let u = c.get_f64s("u")?;
         let state = SimpleState {
@@ -6732,6 +6845,39 @@ impl Simulation {
         }))
     }
 
+    /// What `[iteration_means]` has collected (F-1622, ADR 1703); `None` without the table.
+    pub fn iteration_means(&self) -> Option<&crate::iteration_means::IterationMeans> {
+        self.means.as_ref()
+    }
+
+    /// The collector of `[iteration_means]`, with the refusals that need the simulation: a run in time, a field that it has not
+    /// or whose mean would take the name of another field.
+    fn new_iteration_means(
+        &self,
+        case: &Case,
+    ) -> std::result::Result<Option<crate::iteration_means::IterationMeans>, Vec<Diagnostic>> {
+        let all: Vec<(String, String)> = self.reports.iter().map(|r| (r.name.clone(), r.unit())).collect();
+        let Some(m) = crate::iteration_means::IterationMeans::from_case(case, &all) else {
+            return Ok(None);
+        };
+        if !self.is_steady() {
+            return Err(crate::iteration_means::not_steady());
+        }
+        for f in m.fields() {
+            let mean = format!("{f}{}", crate::iteration_means::SUFFIX);
+            if let Err(e) = self.field(f) {
+                return Err(diag("iteration_means.fields", format!("no mean of '{f}': {e}")));
+            }
+            if self.field(&mean).is_ok() {
+                return Err(diag(
+                    "iteration_means.fields",
+                    format!("the case has a field '{mean}' already"),
+                ));
+            }
+        }
+        Ok(Some(m))
+    }
+
     /// Averaging time accumulated by the run-time statistics (0 when they are off).
     pub fn statistics_time(&self) -> f64 {
         self.stats.as_ref().map_or(0.0, Statistics::time)
@@ -6831,6 +6977,13 @@ impl Simulation {
                     values: VtkValues::Scalar(v),
                 });
             }
+        }
+        let mean_fields = self.means.as_ref().map(|m| m.mean_fields()).unwrap_or_default();
+        for (n, v) in &mean_fields {
+            fields.push(VtkField {
+                name: n,
+                values: VtkValues::Scalar(v),
+            });
         }
         let derived = crate::postproc::derived_cells(self).map_err(Error::Other)?;
         for (n, v) in &derived.vectors {
