@@ -6,6 +6,137 @@ use super::*;
 use rcfd_fem::fatigue::{signed_von_mises, sum_of_normal_stresses};
 
 const MEASURE: &str = "sum of the normal stresses";
+const SIGNED: &str = "signed von Mises";
+/// How often the stress of a point is halved until its mean is below the strength (ADR 1737 D21).
+const HALVINGS: i32 = 60;
+
+/// The smallest safety factor of a node by both measures of the mean (F-1656, ADR 1737 D19).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lower {
+    /// The factor.
+    pub factor: f64,
+    /// The pair of states it belongs to.
+    pub pair: [usize; 2],
+    /// Whether the signed von Mises mean gives it, not the sum of the normal stresses.
+    pub signed: bool,
+    /// The place that decides at the node.
+    place: usize,
+}
+
+/// The safety at the nodes by the signed von Mises mean, and the lower one of both measures.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BothMeasures {
+    /// By the signed von Mises mean alone.
+    pub von_mises: Vec<f64>,
+    /// By the measure that gives less.
+    pub lower: Vec<Lower>,
+}
+
+/// The safety factor of a pair by `spec`; a mean at or above the strength gives a factor below 1 (D21).
+fn factor(spec: &FatigueSpec, a: &[f64; 6], b: &[f64; 6]) -> Result<Option<f64>, FemError> {
+    let mut first = None;
+    for k in 0..HALVINGS {
+        let part = 0.5_f64.powi(k);
+        match spec.evaluate_pair(&a.map(|s| s * part), &b.map(|s| s * part)) {
+            Ok(r) => return Ok(r.safety_factor.map(|f| f * part)),
+            Err(e) => first = first.or(Some(e)),
+        }
+    }
+    first.map_or(Ok(None), Err)
+}
+
+/// Both measures for a result by the sum of the normal stresses, whose points are still the places (D19); `None` for
+/// another measure or without a design life.
+pub(super) fn both(
+    spec: &FatigueSpec,
+    hot: Option<&strength::Hot>,
+    states: &[SolvedState],
+    sines: &StatesFatigue,
+    places: &Places,
+) -> Result<Option<BothMeasures>, FemError> {
+    if spec.equivalent != Equivalent::Sines || spec.design_life.is_none() {
+        return Ok(None);
+    }
+    let mut signed = spec.clone();
+    signed.equivalent = Equivalent::VonMises;
+    let mut by_signed: Vec<Lower> = Vec::with_capacity(places.len());
+    for place in 0..places.len() {
+        let mut least: Option<Lower> = None;
+        for i in 0..states.len() {
+            for j in i + 1..states.len() {
+                let pair = [i, j];
+                let (a, b) = (&states[i].stress[place], &states[j].stress[place]);
+                let found = match hot {
+                    Some(h) => factor(&*h.spec(&signed, place, pair)?, a, b)?,
+                    None => factor(&signed, a, b)?,
+                };
+                let Some(factor) = found else { return Ok(None) };
+                if !least.is_some_and(|l| factor >= l.factor) {
+                    least = Some(Lower {
+                        factor,
+                        pair,
+                        signed: true,
+                        place,
+                    });
+                }
+            }
+        }
+        by_signed.extend(least);
+    }
+    let of_both = |s: &Lower| {
+        let own = sines.field.points[s.place].safety_factor;
+        match own {
+            Some(factor) if factor <= s.factor => Lower {
+                factor,
+                pair: sines.safety_pairs[s.place],
+                signed: false,
+                place: s.place,
+            },
+            _ => *s,
+        }
+    };
+    let lower: Vec<Lower> = by_signed.iter().map(of_both).collect();
+    let at_nodes = |all: &[Lower]| -> Vec<Lower> {
+        let least = places.decide(|a, b| all[b].factor < all[a].factor);
+        least.into_iter().map(|p| all[p]).collect()
+    };
+    Ok(Some(BothMeasures {
+        von_mises: at_nodes(&by_signed).iter().map(|l| l.factor).collect(),
+        lower: at_nodes(&lower),
+    }))
+}
+
+impl BothMeasures {
+    /// The places that decide at the nodes.
+    pub(super) fn places(&self) -> Vec<usize> {
+        self.lower.iter().map(|l| l.place).collect()
+    }
+
+    /// The entry of the report (D20).
+    pub(super) fn entry(
+        &self,
+        mesh: &SolidMesh,
+        states: &[SolvedState],
+        hot: Option<(&strength::Hot, &FatigueSpec)>,
+    ) -> Option<Value> {
+        let mut best: Option<usize> = None;
+        for (n, l) in self.lower.iter().enumerate() {
+            if !best.is_some_and(|b| l.factor >= self.lower[b].factor) {
+                best = Some(n);
+            }
+        }
+        let node = best?;
+        let l = &self.lower[node];
+        let names = l.pair.map(|k| states[k].name.as_str());
+        let measure = if l.signed { SIGNED } else { MEASURE };
+        let mut entry = json!({"node": node, "position": mesh.nodes()[node], "safety_factor": l.factor,
+                               "states": names, "mean_measure": measure});
+        if let Some((h, spec)) = hot {
+            h.add_strengths(&mut entry, spec, l.place, l.pair);
+        }
+        Some(entry)
+    }
+}
 
 /// Whether the signed von Mises stress is larger in size than the sum, beyond rounding: pull and push are mixed (D6).
 fn signed_is_larger(mean: &[f64; 6]) -> bool {

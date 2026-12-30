@@ -114,11 +114,7 @@ impl SolidCase {
             let m = "contact_solver.state_path is required: with friction a state depends on the way to it. \"separate\": each \
                      state is reached on its own from the tightened bodies or the bodies without load. \"cycle\": the states \
                      follow one another in the order of contact_solver.cycle until they repeat, as in service";
-            out.push(at_table(
-                t,
-                if self.given(TABLE) { TABLE } else { "contacts" },
-                m,
-            ));
+            out.push(at_table(t, if self.given(TABLE) { TABLE } else { "contacts" }, m));
             return out;
         }
         if !self.states_cycle() {
@@ -366,9 +362,12 @@ pub(super) fn solve(
         vec![at_table(t, key, format!("{what}: {}", bodies.told(&e)))]
     };
     let places = Places::of(&setup.model).map_err(|e| failed("the materials", e))?;
-    let hot = analysis.hot(&setup.model, &places).map_err(|e| failed("the strengths", e))?;
+    let hot = analysis
+        .hot(&setup.model, &places)
+        .map_err(|e| failed("the strengths", e))?;
     if let Some(h) = &hot {
-        h.check(&setup.model, states).map_err(|(key, m)| vec![diag(t, &key, m)])?;
+        h.check(&setup.model, states)
+            .map_err(|(key, m)| vec![diag(t, &key, m)])?;
     }
     let mut shared = Shared {
         states,

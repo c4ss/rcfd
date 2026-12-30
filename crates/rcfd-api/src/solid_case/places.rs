@@ -28,6 +28,8 @@ pub struct Deciding {
     pub safety: Vec<usize>,
     /// On the safety against yield; empty without one.
     pub yielding: Vec<usize>,
+    /// On the lower safety factor of both measures of the mean (ADR 1737 D19); empty without them.
+    pub lower: Vec<usize>,
 }
 
 impl Places {
@@ -137,7 +139,7 @@ impl Places {
         Deciding {
             life,
             safety,
-            yielding: Vec::new(),
+            ..Deciding::default()
         }
     }
 
@@ -185,6 +187,7 @@ impl Places {
             ("largest_damage", &deciding.life),
             ("smallest_safety_factor", &deciding.safety),
             ("smallest_yield_safety_factor", &deciding.yielding),
+            ("smallest_safety_factor_of_both", &deciding.lower),
         ] {
             let Some(entry) = r.get_mut(key) else { continue };
             let node = entry["node"].as_u64().and_then(|n| of.get(n as usize));

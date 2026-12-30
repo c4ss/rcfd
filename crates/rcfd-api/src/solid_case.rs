@@ -151,6 +151,7 @@ mod shell_sections;
 mod surface_force;
 pub use shell_sections::shell_sections_schema;
 mod mean_measure;
+pub use mean_measure::{BothMeasures, Lower};
 mod places;
 pub use places::{Deciding, Places};
 mod strength;
@@ -6530,6 +6531,8 @@ pub enum Part2Outcome {
         /// The smallest safety against yield at every node and its state; empty without `[temperature]` and a yield
         /// strength (F-1640, ADR 1721 D8).
         yield_safety: Vec<(f64, usize)>,
+        /// The safety by both measures of the mean, with `equivalent = "sines"` and a design life (F-1656, ADR 1737 D19).
+        both: Option<BothMeasures>,
         /// Where the part was judged (F-1665, ADR 1747).
         places: Places,
         /// The place that decides at every node.
@@ -7468,6 +7471,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
             states,
             result,
             yield_safety,
+            both,
             places,
             deciding,
         } => {
@@ -7477,7 +7481,15 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                 (Some(h), Part2Analysis::FatigueStates { spec, .. }) => Some((h, spec)),
                 _ => None,
             };
-            fatigue_states::report(&mut r, model, states, (result, deciding), hot, yield_safety);
+            fatigue_states::report(
+                &mut r,
+                model,
+                states,
+                (result, deciding),
+                hot,
+                yield_safety,
+                both.as_ref(),
+            );
             let numbers = |entry: usize| !hot.is_some_and(|(h, _)| !h.uses_numbers(entry));
             places.add_to_report(&mut r, model, &setup.material_names, deciding, numbers);
             states_contact::add_to_report(&mut r, setup);
@@ -7604,6 +7616,7 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
             states,
             result,
             yield_safety,
+            both,
             ..
         } => {
             let fields = matches!(
@@ -7617,7 +7630,7 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
                 states,
                 result,
                 fields,
-                yield_safety,
+                (yield_safety, both.as_ref()),
                 field,
                 &contact,
             ))

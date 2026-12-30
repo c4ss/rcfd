@@ -244,7 +244,9 @@ pub(super) fn judge(
         None => StatesFatigue::evaluate(spec, &stresses, hz),
     }
     .map_err(failed)?;
+    let both = mean_measure::both(spec, hot, &solved, &result, places).map_err(failed)?;
     let mut deciding = places.to_nodes(&mut result.field);
+    deciding.lower = both.as_ref().map(|b| b.places()).unwrap_or_default();
     result.pairs = deciding.life.iter().map(|&p| result.pairs[p]).collect();
     result.safety_pairs = deciding.safety.iter().map(|&p| result.safety_pairs[p]).collect();
     let mut yield_safety = match hot {
@@ -259,6 +261,7 @@ pub(super) fn judge(
         states: solved,
         result,
         yield_safety,
+        both,
         places: places.clone(),
         deciding,
     })
@@ -272,6 +275,7 @@ pub(super) fn report(
     (result, deciding): (&StatesFatigue, &Deciding),
     hot: Option<(&Hot, &FatigueSpec)>,
     yield_safety: &[(f64, usize)],
+    both: Option<&BothMeasures>,
 ) {
     let (mesh, field) = (model.mesh(), &result.field);
     let names = |pair: [usize; 2]| pair.map(|i| states[i].name.as_str());
@@ -305,6 +309,9 @@ pub(super) fn report(
         }
         r.insert("smallest_safety_factor".into(), least);
     }
+    if let Some(v) = both.and_then(|b| b.entry(mesh, states, hot)) {
+        r.insert("smallest_safety_factor_of_both".into(), v);
+    }
     if let Some(v) = hot.and_then(|(h, _)| h.yield_entry(mesh, states, yield_safety, &deciding.yielding)) {
         r.insert("smallest_yield_safety_factor".into(), v);
     }
@@ -316,7 +323,7 @@ pub(super) fn vtu(
     states: &[SolvedState],
     result: &StatesFatigue,
     fields: bool,
-    yield_safety: &[(f64, usize)],
+    (yield_safety, both): (&[(f64, usize)], Option<&BothMeasures>),
     temperature: Option<&[f64]>,
     contact: &[(String, Vec<f64>)],
 ) -> rcfd_core::Result<String> {
@@ -330,6 +337,10 @@ pub(super) fn vtu(
         }
         if !yield_safety.is_empty() {
             scalars.push(("yield_safety_factor", yield_safety.iter().map(|y| y.0).collect()));
+        }
+        if let Some(b) = both {
+            scalars.push(("safety_factor_von_mises", b.von_mises.clone()));
+            scalars.push(("safety_factor_lower", b.lower.iter().map(|l| l.factor).collect()));
         }
     }
     if let Some(field) = temperature {
