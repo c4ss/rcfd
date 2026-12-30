@@ -20,3 +20,13 @@ The second stage of F-1628 (D10 of [ADR 1709](../1709-f1628-registration-fatigue
 - Cases without contact keep their bits.
 - F-1643 condenses the contact solve; several states are where that pays most. Agree on how a second state uses the first.
 - General closed forms or limit cases, planted faults, no existing test edited. No test on the machine of the project, no hosted run before the lead says so.
+
+Added by the lead on 2026-12-30: what ADR 1738 says of this item, on top of the branch of F-1665.
+
+## Reading list
+
+- crates/rcfd-api/src/solid_case/fatigue_states.rs 12370
+- crates/rcfd-api/src/solid_case/bodies.rs 36174
+- crates/rcfd-api/src/solid_case/stages.rs 14716
+- crates/rcfd-api/src/solid_case/preloads.rs 6424
+- crates/rcfd-fem/src/preload.rs 22356

@@ -68,3 +68,19 @@ What D17 names; a coefficient of friction that changes; wear; states whose way b
 For the lead: roadmap entries
 
 - F-1656: the proposal is `docs/roadmap/proposals/1737-F-1656.json`, written with the code.
+
+## Amendment 1 (2026-12-30, before the code of the item compiled and before any run of its checks)
+
+ADR 1738 adds two demands: all bodies of a case are judged in one run, each with the strengths of its material, with contact, gap, preload, heat stress and strengths over temperature together; and the mean stress by von Mises and by Sines comes from the same run, with the lower safety as a field.
+
+- **D18, one run for all bodies.** Nothing is refused because two of these meet in a case. The places of ADR 1747 are those of the cut mesh, so a node of a cut section, or one shared by two materials, is judged as there.
+- **D19, both measures of the mean.** `equivalent = "sines"` with `[fatigue.states]` and `design_life` also gives the safety by the signed von Mises mean, at every place over all pairs of states, with the same strengths, and the lower of both. The amplitude is the same for both. No key is added, so the digests of the schemas stay. What the report and the `.vtu` said before stays by Sines.
+- **D20, where it stands.** With `fields = true` the `.vtu` gets `safety_factor_von_mises` and `safety_factor_lower`. The report gets `smallest_safety_factor_of_both`: node, position, factor, the pair of states, `mean_measure` (`"sum of the normal stresses"` or `"signed von Mises"`), the strengths and the material as in `smallest_safety_factor`. With equal factors Sines is named. Without `design_life` there is no safety factor and nothing is added.
+- **D21, a von Mises mean at or above the strength** is no error here, since the run asked for Sines: the factor on all stresses is then below 1 and is given. It follows from the factor of a part of the stress: a stress `k` times as large has a factor `k` times as small.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K three bodies of two materials with a section tightened by a preload, a contact that closes a gap, a temperature field with another expansion in each body, and strengths over temperature; three states. Each state against the static case with its loads: displacement. Then, from the displacements of the static cases, by formulas written out in the test: stress of each material at its nodes, amplitude, both means, strengths by straight lines between the rows, safety by Goodman, the lower one, and the material of the worst node | same bits; safety 1e-9 relative at every node | D1; one problem by two routes, the second one of floats alone | equal; 1e-13 | exact; 10000 | code verification |
+| L a block under two stresses, two states, with mixed signs, with two pulls and with more push than pull: the safety by both measures and the lower one, by hand; the von Mises one against the case with `equivalent = "von_mises"`; a mean of von Mises above the ultimate strength with a sum below it | 1e-8 relative | tolerances.md, a uniform stress is exact for the elements | 1e-11 | 1000 | closed form |
+
+**Planted fault (3):** the lower safety takes the larger one: L must fail. The decision rule now names A to L and three faults.
