@@ -115,3 +115,13 @@ Size (agent): done; 1; 0; 1; 100000
 Planted fault MU3: the key of a body is not looked at when its file is read; C1 must fail.
 
 Decision: C1 to C4, D1, K4, K5 met: parts (2) and (4) stand. If C1, C3 or C4 is missed, `element_order = "file"` with contacts is refused until the cause is known. A miss of C5 or T1 is an ignored `*_known_miss` and is named in the documentation.
+
+## Amendment 3 (2026-12-30): three inputs of W5 and W6 corrected after runs 52296467267 and 52296471423
+
+W5 and W6 failed in both runs (Windows, Linux) because of their input files. No limit and no code of the item changes.
+
+- **W5, `gmsh_f1039_mixed_v4.1.msh`:** the case is refused, "surface group 'fin' has a face that belongs to no cell". This reader always refused such a file; its shell faces need `[shell_sections]`. The purpose, a linear file with a node outside the solid, is met by a file written in the test: one hexahedron, and a line element to a ninth node.
+- **W6, rotating:** `[rotating]` refuses a load. The case now has none.
+- **W6, time stepping:** "not converged in 20 iterations (relative residual 6.5e-16, energy ratio 1.3e-5)". With the creep coefficient 1e-30 nothing creeps, so the step starts at its answer and the energy test compares rounding with rounding. The coefficient is now 1e-21, about a thousandth of the elastic strain. A step without creep is then still refused by the solver, which is a defect outside this item (follow-up).
+
+The other twelve cases of W6 had the warning once, and the tetrahedra and hexahedra of W5 had none.
