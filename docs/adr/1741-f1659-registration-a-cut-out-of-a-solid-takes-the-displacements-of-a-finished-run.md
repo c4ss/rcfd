@@ -1,0 +1,87 @@
+# ADR 1741: F-1659 registration: a cut-out of a solid takes the displacements and temperature of a finished run
+
+Status: **REGISTERED 2026-12-30, written before any code of F-1659 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under [the rules](../process/agent-rules.md), version 10. The scope is ADR 1738 (branch `scope-solid-gaps`), entry F-1659. Branch `solid-cut-out`. Base: 8d337e2b4 (`lead-batch49-1230`, still being put together).
+
+Size (agent): done; 1; 0; 1; 400000
+
+Acceptance of the item: a case on a finer mesh of a piece of a body takes, on its named cut faces, the displacements of a finished run by the shape functions of the cell each node lies in, and the temperature everywhere. The same mesh cut out gives the stress of the finished run within 1e-8. A field that the elements hold exactly is passed on exactly to another mesh, within 1e-10. A plate with a hole, coarse as a whole and fine in the cut-out, gives the peak stress of the whole plate meshed finely within 2 percent, in a small part of its time. The report compares the stress of both runs on the cut faces, and a cut too close to the hole is named by it. A finished run with contact serves as well. A node outside the finished mesh is refused with its place. A planted fault is caught.
+
+## Settled first: the result file is enough
+
+Read in the code at the base, not measured:
+
+- **Digits.** `rcfd_io::vtk::fe_vtu_string` writes 64-bit values as text in the shortest form that reads back to the same bits. Points, `displacement` and `temperature` lose nothing.
+- **Cells.** The file has all cells with all their nodes, mid-edge nodes included, and the points in their undeformed place. The node orders of Tet4, Hex8, Tet10 and Hex20 are those of the library.
+- **Missing.** The names of bodies, sets, loads and materials, the reference temperature, and the kind of analysis. Prisms: no `.vtu` is written for them today, so a finished run with prisms can not serve.
+
+So a run writes no file of its own, and results that exist already can be used. What is missing by name comes from the case file of the finished run, if the user names it (D6).
+
+## Design
+
+- **D1, the keys.**
+
+  ```toml
+  [cut_out]
+  result = "whole/result.vtu"   # required: the .vtu of a finished static run
+  surfaces = ["cut"]            # required: the cut faces of this mesh
+  distance = 1.0e-5             # optional, m: how far a node may lie outside
+  case = "whole/case.toml"      # optional: names what the cut-out left out
+
+  [temperature]
+  reference = 293.15
+  cut_out = true                # the field of the finished run at every node
+  ```
+
+  Both tables have schemas of their own beside the schema of the file, like `[bodies]`. Paths are relative to the case, and the project tools refuse one outside the project as they do for a mesh.
+- **D2, the value at a node.** The cell that holds the node is found by a grid of boxes and by solving the map of the cell for the local coordinates. The value is the sum over the shape functions of that cell. No nearest node is used. On the border of two cells of one body both give the same value.
+- **D3, a node outside.** Flat and curved faces of one body do not lie on each other. A node outside every cell takes the cell with the nearest point, and the shape functions are continued to the node, so that a linear field stays exact. The distance is that to the nearest point of the cell. Above `distance` the case is refused with the node, its place and the distance. The default is 0.05 of the longest edge of that cell: the height of an arc over its chord is `tan(a/4)/2` of the chord, and that is 0.049 for 16 cells round a circle. The report has the largest distance and how many nodes lay outside.
+- **D4, bodies.** Where bodies touch, a place has two displacements. The bodies of the finished run are told apart by their cells: parts that share no node. The centres of the cells of the cut-out at the cut faces say which part belongs to a body of the cut-out, and all its nodes are looked up in that part alone. A body of the cut-out whose centres lie in two parts is refused with a place in each. So two tied bodies, or the two sides of a preloaded section, are cut out as two bodies.
+- **D5, the constraints.** Each component of each node of the cut faces is prescribed. A node that also stands in `[constraints]` keeps that value if the two differ by at most 1e-6 of the largest displacement on the cut faces, as on a plane of symmetry; else the case is refused with the node. The constraint needs no other change of the solve: the static and the contact solve take prescribed values for single nodes already.
+- **D6, what was left out.** With `case`, the report lists the loads, contacts, ties and preloads of the finished case whose names are missing here, and says of each whether a surface or set of its name exists in this mesh. A different `reference` temperature, or a material of the same name with other values, is a warning. Without `case` the report says that this was not looked at. A finished file with `temperature` and a case without `[temperature] cut_out` is refused, unless `cut_out = false` is written, since the heat strain would be missing.
+- **D7, the check of the cut.** For each cell of the cut-out with a face on a cut face, the displacements of the finished run are taken at all its nodes, and the library's own stress of a cell is computed from them, with the materials and temperature of the cut-out. The report gives for each cut surface the difference to the stress of the cut-out: the root of the sum over the cells of volume times squared difference, over the same sum of the stress of the cut-out; and the largest difference with its place. Above 10 percent there is a warning: the cut is too close to the detail, or the finished mesh too coarse there. It is a sign and no bound, and the text says so. The force on each cut surface is in the report as well.
+- **D8, refused by name.** Every analysis but `static`; `[fatigue.states]`, `[preloads]` and stages of a loading in the cut-out; the tables that `[temperature]` refuses; `mesh.excluded_sets`; a file that is not an ASCII `.vtu` of one piece, has cells other than the four kinds, has no `displacement`, or has a value that is not finite; the file `*.not-a-solution.vtu`.
+- **D9.** A case without `[cut_out]` keeps every byte.
+
+New code: a reader of the file in `rcfd-io`, the search and the shape functions in `rcfd-fem`, the table in `rcfd-api/src/solid_case/cut_out.rs`. No file of the contact changes.
+
+## Checks
+
+New tests only, hosted on Windows and Linux. All meshes are written by the tests. "Difference of stress" is the largest component difference over the largest von Mises stress. Static solves are direct.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R1 write and read a file of each of the four kinds: points, cells, displacement, temperature | equal bits | digits above | equal | exact | code verification |
+| S1 a block with a hole under tension and heat, some of its cells as a mesh of their own, other node numbers; Tet4, Hex8, Tet10, Hex20: difference of stress in all cells | 1e-8 | acceptance | 1e-12, rounding of the solve | 1e4 | code verification |
+| S2 S1: the difference of D7 on the cut | 1e-8 | D7 | 1e-12 | 1e4 | code verification |
+| E1 a linear displacement and temperature, from each kind to another mesh of each kind, 16 pairs: values at the nodes over the largest | 1e-10 | acceptance | 1e-14 | 1e4 | code verification |
+| E2 a quadratic field from straight Tet10 and Hex20 to another mesh: the same | 1e-10 | acceptance; both hold it | 1e-14 | 1e4 | code verification |
+| N1 E2 from Tet4 | above 1e-3 | a linear cell can not hold it: `h^2/8` of the second derivative | 1e-2 | 10 | negative control |
+| E3 E1 with all nodes of one cut face 1e-3 of an edge outside | 1e-10 | D3 | 1e-14 | 1e4 | code verification |
+| H1 a quarter plate with a hole (half width 10 radii) under tension, coarse Tet10; cut-out at 4 radii with the fine cells of the plate that is meshed finely as a whole: peak stress against that plate | 2 % | acceptance | 0.5 %: the coarse plate has the far field | 4 | against a finer solution |
+| H2 H1: peak of the coarse plate against the same | above 4 % | the cut-out must be what helps | 10 % | 2.5 | negative control |
+| H3 H1: time of the cut-out, look-up included, over that of the fine plate, same threads | 0.25 | "a small part" | 0.1 | 2.5 | cost |
+| H4 H1: the difference of D7 for the cut at 4 radii: no warning | 10 % | D7 | 2 % | 5 | behaviour |
+| N2 the cut at 1.1 radii on the same coarse plate: the warning at `cut_out.surfaces`, with the value | above 10 % | D7 | 25 %; the least certain estimate here | 2.5 | negative control |
+| C1 a press fit of a ring on a shaft with contact; the ring alone cut out with its bore as cut face, same cells: difference of stress | 1e-8 | S1; the contact enters by the displacement alone | 1e-9: the contact solve ends at a residual of 1e-10 | 10 | code verification |
+| C2 C1, nodes of the bore: the displacement is that of the ring and not of the shaft | equal to 1e-12 m; the shaft's is more than 1e-6 m off | D4 | interference 2e-5 m | 20 | behaviour |
+| C3 half of the fit along the axis, both bodies and the contact given again, same cells: mean pressure against the finished run on that half | 1 % | the tolerance of the contact, about 1e-4 of the interference | 0.05 % | 20 | code verification |
+| T1 a hot block that is held everywhere: a finished file, written by the test, with `u = 0` and one temperature; all faces of another mesh are cut faces: the direct stresses against `-E a (T - T0) / (1 - 2 nu)` | 1e-8 | E1 | 1e-12 | 1e4 | closed form |
+| F1 S1: the forces on the cut faces, of the constraints and of the loads of the cut-out sum to zero, over the load | 1e-9 | equilibrium | 1e-12 | 1e3 | conservation |
+| X1 refusals and warnings, each at its key: a node outside with its place and distance, a body over two parts, a constraint that differs, every entry of D8, a finished field of temperature that is not taken, a path outside the project | all | D3 to D8 | all | exact | input refusal |
+| X2 D6 with and without `case`: the lists | as written in the test | D6 | equal | exact | behaviour |
+| K1 the existing tests, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+Planted fault MU1: the value of the nearest node is taken in the place of the shape functions; E1 must fail. Planted fault MU2: all bodies are searched for each node, the first found counts; C2 must fail.
+
+## Decision
+
+- All met: done.
+- H3 alone missed: partial, with the time as an ignored `*_known_miss`.
+- H4 or N2 missed: the warning of D7 is not switched on; the values stay in the report without a judgement, and the item is partial.
+- A miss of R1, S1, E1, E2, E3, C1, C2, T1, F1 or X1: not merged. No limit is changed.
+
+## Not covered
+
+A finished run with prisms or shells. A cut-out of a modal, nonlinear or time dependent run. Several load states in one cut-out: one case for each state. A finished run with large rotations: the kind of analysis is not in the file; with `case` such a run is refused. What the detail does back to the whole part: if its stiffness changes much, the displacements on the cut are no longer right, and D7 may not show it.
