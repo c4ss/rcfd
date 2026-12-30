@@ -108,6 +108,24 @@ Size: large, after F-1663. Split at its registration if the parts do not hold to
 - Heat stress from a given temperature field, whose load falls with the material that is removed.
 - A limit on the stress in place of a share of the volume, which is the question a designer asks. It is the uncertain part: such limits are hard for the method, so its first registration is a study with an open end.
 
+## Added 2026-12-30, from two new complaints
+
+### F-1665, ADR 1747: fatigue at a node where two materials meet
+
+Size: small, one pull request after F-1628, F-1640 and F-1645. It goes before F-1656, since every part with an insert stops at it.
+
+- `[fatigue]` and `[fatigue.states]` refuse such a node today, because they average the stress over all cells at it. The static report already averages over each material alone, by `nodal_average_per_material`.
+- Each material at the node is judged with its own stress and its own strengths, at the temperature there. The field shows the lower safety and the higher damage; the report names the material of the worst node.
+- Said in the report: at the edge where a joint of two materials meets a free surface the stress grows with every finer mesh. F-1657 judges that place.
+
+### F-1666, ADR 1748: a face that stays flat and moves freely
+
+Size: small, one pull request.
+
+- A node set whose nodes share one unknown displacement along a direction, free or under a given total force. Within the face the nodes move freely, which a rigid set does not allow. The library already solves linear equations between nodes.
+- The report gives the displacement found and the force on the face. It serves a slice out of a long part or a row, also with heat, in static cases and in load states.
+- Beside contact, preload and modes it is taken where the equations allow it, and refused by name elsewhere.
+
 ## Amended: the two items already begun
 
 No limit changes. What the complaints add goes into their registrations by amendment before the runs concerned:
@@ -123,4 +141,4 @@ No limit changes. What the complaints add goes into their registrations by amend
 
 For the lead: roadmap entries
 
-- New items F-1657 to F-1664, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
+- New items F-1657 to F-1666, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
