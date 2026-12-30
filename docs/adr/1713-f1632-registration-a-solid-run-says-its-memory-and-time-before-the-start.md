@@ -311,3 +311,21 @@ So the memory was told too small as well, by a factor of more than two, and the 
 **Planted fault:** the entries of the contact are left out. P6 must fail. A patch of its own.
 
 P6 and P7 are conditions of the merge. Contacts are only on the branch of the trial merge, so code and checks stand there, in one function.
+
+## Results 6 (2026-12-30): with the contact in the pattern P1 and P2 hold
+
+Same machine and cases, the changed estimate, one ladder.
+
+| Equations | Multiply-adds | P1: factor, s | Estimate, s | Ratio | P2: run, s | Iterations | One, s | Over the estimate | Range told for the run |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 741 | 8.2e9 | 1.00 | 0.64 | 1.55 | 11.4 | 7 | 1.63 | 1.76 (reported) | 4.6 s to 74 s |
+| 35 697 | 7.2e10 | 8.26 | 6.63 | 1.25 | 74.5 | 9 | 8.28 | **1.61** | 26 s to 413 s |
+| 57 993 | 2.2e11 | 18.89 | 15.94 | 1.19 | 111.8 | 6 | 18.63 | **1.71** | 54 s to 870 s |
+| 98 729 | 6.4e11 | 48.80 | 47.37 | 1.03 | 281.0 | 6 | 46.83 | **1.36** | 173 s to 2764 s |
+
+- P1 holds on the eight cases: the four without contact from results 5, which the change does not touch, and the four here.
+- P2 holds on the three counted sizes. The estimate is on the low side in every case; it leaves out the assembly, the search and the set-up of the matrix.
+- P3: the range told for the whole run held all four. These contacts took 6 to 9 iterations, fewer than the 10 that the range starts from, so the lower end is the thin one for a simple contact.
+- The memory told for these cases is now that of the matrix with the contact.
+
+**Still open:** P4 with its planted fault, P5, P6 and P7 with theirs, and C and D have not run. They need a hosted run. All times are from one machine.
