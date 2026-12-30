@@ -54,3 +54,19 @@ A runaway that ends below 1000 times its reference. Low temperatures and densiti
 A small case that explodes on any system was found while the texts of the test were tried: a heated cavity of 10 by 10 cells, steady, variable density, with the default relaxation factors. Its speed grows with every iteration, is out of range at iteration 15 and stands at a continuity error of 1e75 m/s at iteration 300; with `alpha_u` 0.7 and `alpha_p` 0.3 the same case converges in 84 iterations. Check A takes it as a seventh case, and check D the converging one. No limit changes.
 
 A run in time that explodes and stays finite was looked for and not found: twelve drums and five cavities with coarse steps and few inner iterations stayed bounded. So the exit code 0 of such a run is known from the code only.
+
+## Results 1 (2026-12-30, Windows, hosted run 52848989785, 57 test files by name)
+
+365 tests passed, 59 are ignored in the source and 2 failed. The mutation was caught. An earlier run, 52287077749, ended at the format step and ran no test.
+
+| Check | Result |
+| --- | --- |
+| A, B, D, E | hold |
+| C | 180 readings outside the test file of this item. The largest ratio in a run that ends well is 9.5, the speed in the venturi of the free-surface solver. One reading is above 100, see below |
+| F | **missed**: two tests of F-1650 failed by a fault of this item |
+
+**The fault.** With the default `"warn"`, a run that the solver itself ended with a message was given `divergence.kind` `value_range` as soon as an earlier step had been outside the range. D2 and D4 promise that the default changes nothing and that a step with a message of its own keeps it. The watch now names the kind only where it ended the run itself. The tests of F-1650 found it and are unchanged. They and the tests of this item run again before the pull request.
+
+**The reading above 100.** `p3_variable_density_mach_and_isentropic_total_pressure` of `postprocessing` reaches 281 times the reference of the density. The test stops its nozzle after 3 iterations and compares two formulas on that state. The same case run by the program ends as `not_converged`, 5, after 3, 20 and 100 iterations, and diverges at iteration 172. So it is no run that ends well, and by its own words row C does not count it: C holds. It is named here since it was looked into only after its number was seen. It shows no warning, as 281 is below the limit of 1000.
+
+For the maintainer's choice of a default: with `"stop"` as the default none of these 180 would have ended differently. Between the good runs and the limit is a factor of about 100. Drives that the reference does not know, as named in D2, are not among these tests in number.
