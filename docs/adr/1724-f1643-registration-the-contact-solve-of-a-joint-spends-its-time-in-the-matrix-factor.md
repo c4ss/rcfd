@@ -174,3 +174,20 @@ F5 with the ladder program on the machine of the project (Windows, 4 threads, on
 | Peak memory, MB | 451 | 315 |
 
 Displacement 1.3e-14, contact force 4.4e-15, friction force 4.4e-14, largest slip 3.6e-14 and bolt 4.4e-16 apart, relative (limit of S11: 1e-6). 73 % of the closed area slides at the end, so the case is one of real slip. The gain is larger than without friction, because the iterations are many and few points change in each: 19 dense factors served 178 iterations.
+
+## Addendum 4 (2026-12-30): the tests on Windows
+
+[Run 52848965179](https://github.com/c4ss/rcfd/actions/runs/52848965179), windows-latest, green in every step.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| S0 | the six tests of recorded bits of `rcfd-fem`, the one of `rcfd-linalg`, all contact tests, the case files with bodies, preload, friction and joint, and `baseline_hashes` | pass | yes |
+| S1 | passed | 1e-12 | yes |
+| S2 | J1, T1, P1, B5: displacement 1.2e-14, contact force 2.1e-14, bolt 5.1e-15 off at most | 1e-8 | yes |
+| S3 | F1: displacement 1.1e-14, friction force 1.5e-13, largest slip 2.1e-14 off | 1e-6 | yes |
+| S4 | largest last residual | 1e-10 | yes: 2.9e-13 |
+| S5 | second load: no condensation, the same bits as a fresh solve; another material: one | 0 and 1; 1e-8 | yes |
+| S6 | thin plates under `auto`, coupled friction, total Lagrangian: equal bits, each with its reason | all | yes |
+| Faults | both caught, S2 and S1 fail | caught | yes |
+
+So the change moved none of the recorded bits. Open are the rows of the ladder: S7 to S12.
