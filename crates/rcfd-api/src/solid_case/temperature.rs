@@ -12,7 +12,7 @@ use rcfd_fem::thermal::temperature_field;
 use rcfd_io::vtk::FeArray;
 
 /// The tables a temperature does not go with.
-const REFUSED_TABLES: [&str; 7] = [
+pub(super) const REFUSED_TABLES: [&str; 7] = [
     "cyclic",
     "load_only",
     "mode_stress",
@@ -502,18 +502,25 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     r.insert("temperature".into(), entry);
 }
 
-/// The `.vtu` text of a static result with the point array `temperature`; `None` without the table.
+/// The `.vtu` text of a static result with the point array `temperature` and those of the contacts (ADR 1677); `None`
+/// without either.
 pub(super) fn static_vtu(setup: &SolidSetup, result: &SolidResult) -> Option<rcfd_core::Result<String>> {
-    setup.temperature.as_ref()?;
-    let (values, _) = temperature_field(&setup.model).ok()??;
-    let array = FeArray {
-        name: "temperature",
-        components: 1,
-        values,
-    };
+    let mut arrays = Vec::new();
+    if setup.temperature.is_some() {
+        let (values, _) = temperature_field(&setup.model).ok()??;
+        arrays.push(FeArray {
+            name: "temperature",
+            components: 1,
+            values,
+        });
+    }
+    arrays.extend(setup.bodies.iter().flat_map(|b| b.arrays()));
+    if arrays.is_empty() {
+        return None;
+    }
     Some(rcfd_post::solid_output::solid_vtu_string_with(
         &setup.model,
         result,
-        &[array],
+        &arrays,
     ))
 }

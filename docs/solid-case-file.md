@@ -69,6 +69,10 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`) ([below](#temperature-and-steady-heat-conduction)) |
+| `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
+| `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
+| `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h) |
+| `[contact_solver]` | `steps` (default 1), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -1048,6 +1052,65 @@ temperature = 350.0
 
 Not covered: heat in time, radiation, heat sources in the volume, a film that varies over a surface, a resistance that depends on
 the contact pressure. The table has a schema of its own (`temperature_schema`), outside the schema of the file.
+
+## Several bodies, ties and contact
+
+Bodies that share no node are joined by a tie or meet in contact (F-1576,
+[ADR 1677](adr/1677-f1576-registration-several-bodies-ties-and-contact-in-the-solid-case-file.md)).
+
+```toml
+[bodies.shaft]
+file = "shaft.msh"
+quadratic = true
+
+[bodies.ring]
+file = "ring.msh"
+quadratic = true
+
+[materials.steel]
+element_set = "shaft.all"
+youngs_modulus = "210 GPa"
+poisson_ratio = 0.3
+
+[materials.aluminium]
+element_set = "ring.all"
+youngs_modulus = "70 GPa"
+poisson_ratio = 0.33
+
+[contacts.fit]
+surfaces = ["shaft.outside", "ring.bore"]
+interference = 2.0e-5          # m
+```
+
+- **Bodies.** The meshes stand side by side in the order of their names, and each keeps its nodes. The element set `all` holds
+  every body. One file with several bodies is given as `[mesh]`; ties and contacts work with it too, with the names of its sets.
+- **Ties.** `mortar` carries a uniform stress across flat meshes that do not match; `node_to_surface` does not. Name the finer
+  surface first. A surface farther away than `tolerance` is refused.
+- **Contacts** carry pressure and no friction; the key `friction` is refused, since friction does not exist. The gap is that of the
+  meshes, with `gap` added or `interference` taken off. The displacements are small ones. Name the finer surface first; results
+  stand on it. `penalty` changes the number of solves, not the answer: the solve goes on until the overlap is below `tolerance`.
+- **A fit by heat** needs no interference: give `[temperature]` and the `expansion` of the materials.
+- **A body that nothing holds** is refused by its name. Ties and contacts that are closed at the start hold it; a contact that is
+  open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. Without
+  friction a ring on a shaft still turns and slides, so it needs constraints for both.
+- **The report** has `ties` (rows, largest distance) and `contacts`: per contact the `force` on its first surface (N, a vector), the
+  `normal_force`, the largest pressure with its node, the smallest and the largest gap, the number of `closed_nodes` and the penalty;
+  `contact_steps` has the solves of each load step. `reactions` of a constraint that shares nodes with a tie hold the force of the
+  tie there too.
+- **The `.vtu`** has the point arrays `contact_pressure` (Pa), `contact_gap` (m) and `contact_status`: 0 not on the first surface of a
+  contact, 1 open, 2 closed, 3 nothing opposite within the search distance.
+- **Nodal pressures scatter on round surfaces; forces do not.** The facets of a round surface are flat, also with `quadratic = true`,
+  so the pressure is too high at their edges and too low in their middle. In a ring on a shaft with 32 facets on the quarter, the mean
+  pressure (`normal_force` over the area) was 0.03 % off the closed form and the worst node 7.4 %. Take `normal_force` and the mean
+  for a design value, and `contact_pressure` for where the load sits. Read a single node or `largest_pressure` as good to about
+  10 % on such a mesh, and compare two meshes before you rely on a peak.
+- **"Not converged" on round surfaces:** give the two surfaces the same facets around the axis and along it, or change the mesh a little.
+- **Refused:** every analysis but `[analysis] type = "static"`, and the tables `[temperature]` refuses; with contacts also `[solver]`
+  (the contact has a direct solve of its own), `[rigid_sets]`, `[supports]`, `[linear_constraints]`, `[cyclic]`, `[mesh_map]` and
+  `[properties]`.
+
+Not covered: friction, large rotations in contact, rigid targets, ties in modes. On curved faces with 6 or 8 nodes the edge of a
+small contact spot is less exact than the pressure (ADR 0551). The tables have a schema of their own (`bodies_schema`).
 
 ## Mass, centre of mass and inertia of element sets
 

@@ -258,6 +258,8 @@ above (the fan-blade demonstration is F-387) are not repeated.
 
 ### Loads, constraints, statics and substructures
 
+* Several bodies in the solid case file, joined by ties or in contact with gaps and interference; the linear contact solve
+  takes ties, and a body that nothing holds is named (F-1576).
 * Nodal forces, prescribed displacements, reactions; free rigid-body motions and mechanisms are refused. Assembly
   gives the same bits for 1 and 8 threads; the static solve is direct by default, CG the alternative (F-374).
   Traction, pressure, gravity, centrifugal load and a body force field as consistent nodal loads (F-375, F-523).

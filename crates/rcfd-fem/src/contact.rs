@@ -36,13 +36,14 @@
 //!   damped by a line search on the energy; the contact set's trial forces ([`Contribution::add_trial_force`]) record
 //!   nothing. With `curvature_fallback` it converges the punch whose contactor starts lifted (ADR 0607 diagnosis).
 
-use crate::assemble::stiffness;
+use crate::assemble::{stiffness, stiffness_with_materials};
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
 use crate::element::ElementState;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
 use crate::mesh::{ElementKind, FaceRef};
-use crate::model::{Constraint, DofMap, SolidModel, SolidResult, SolverStats};
+use crate::model::{Constraint, DofMap, Material, SolidModel, SolidResult, SolverStats};
+use crate::mpc::{transformation, uses_transformation, Transformation};
 use crate::nonlinear::{add_triplets, initial_states, solve_from_reusing, Contribution, FactorReuse, NewtonOptions};
 use crate::solve::DirectFactor;
 use rcfd_core::vec3::{add, cross, dot, norm, sub, Vec3};
@@ -51,6 +52,8 @@ use rcfd_linalg::sparse_chol::{SparseLdlt, SupernodalLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+
+pub mod fields;
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -121,6 +124,8 @@ pub struct ContactPair {
     pub penalty: f64,
     /// Initial-gap offsets `(node, g0)` added to the gap of contactor nodes (default 0).
     pub initial_gaps: Vec<(usize, f64)>,
+    /// Added to every gap of the pair, on every kind of face (F-1576, ADR 1677; default 0): below 0 an interference.
+    pub offset: f64,
 }
 
 impl ContactPair {
@@ -131,7 +136,13 @@ impl ContactPair {
             target,
             penalty,
             initial_gaps: Vec::new(),
+            offset: 0.0,
         }
+    }
+    /// The same pair with `offset` added to all its gaps: an interference `d` is the offset `-d` (ADR 1677).
+    pub fn offset(mut self, offset: f64) -> ContactPair {
+        self.offset = offset;
+        self
     }
     /// The same pair with the initial-gap offset `g0` at the contactor node `node`.
     pub fn initial_gap(mut self, node: usize, g0: f64) -> ContactPair {
@@ -362,6 +373,9 @@ pub struct NewtonSolve {
     /// The step lengths of the line search of the total Lagrangian body with `NewtonOptions::line_search` (ADR 0607 D1),
     /// one per correction; empty otherwise.
     pub step_lengths: Vec<f64>,
+    /// Of a solve accepted at the rounding of its forces (linear body, ADR 1677 amendment 3): the bound of that rounding
+    /// over the reference of the residual. `None` for a solve that met both tolerances.
+    pub rounding: Option<f64>,
 }
 
 /// One load step of the driver.
@@ -1375,7 +1389,13 @@ impl ContactSet {
             };
             let nodes: Vec<usize> = nodes;
             let areas: Vec<f64> = areas;
-            let mut offsets = vec![0.0; nodes.len()];
+            if !p.offset.is_finite() {
+                return Err(FemError::InvalidValue {
+                    key: "offset",
+                    reason: format!("pair {k}: {:e} is not finite", p.offset),
+                });
+            }
+            let mut offsets = vec![p.offset; nodes.len()];
             if points.is_some() && !p.initial_gaps.is_empty() {
                 return Err(FemError::InvalidValue {
                     key: "initial gap",
@@ -1400,7 +1420,7 @@ impl ContactSet {
                         reason: format!("pair {k}: {g0:e} at node {node} is not finite"),
                     });
                 }
-                offsets[i] = g0;
+                offsets[i] = p.offset + g0;
             }
             let target = match &p.target {
                 Target::RigidPlane { point, normal } => {
@@ -2079,6 +2099,7 @@ fn norm2(v: impl Iterator<Item = f64>) -> f64 {
 
 struct Solved {
     reference: f64,
+    rounding: Option<f64>,
     convex: usize,
     step_lengths: Vec<f64>,
     u: Vec<f64>,
@@ -2086,6 +2107,40 @@ struct Solved {
     energies: Vec<f64>,
     states: Option<Vec<ElementState>>,
     internal: Vec<f64>,
+}
+
+/// What rounding can leave of the residual at `u`: `eps |(|K| |u|)|` as the free unknowns see it, `K` the stiffness `k` with
+/// the entries `more` (the bound of ADR 0604 D1). With `ties` the rows go to the independent unknowns with `|T|`.
+fn rounding_bound(
+    k: &CsrMatrix,
+    more: [&[(usize, usize, f64)]; 2],
+    u: &[f64],
+    free: &[usize],
+    ties: Option<&Transformation>,
+) -> f64 {
+    let mut rows: Vec<f64> = (0..k.n)
+        .map(|i| {
+            let row = k.row_ptr[i]..k.row_ptr[i + 1];
+            row.map(|p| (k.val[p] * u[k.col[p]]).abs()).sum()
+        })
+        .collect();
+    for &(i, j, v) in more.into_iter().flatten() {
+        rows[i] += (v * u[j]).abs();
+    }
+    let size = match ties {
+        None => norm2(free.iter().map(|&i| rows[i])),
+        Some(tr) => {
+            let t = tr.t();
+            let mut seen = vec![0.0; tr.independent().len()];
+            for (i, r) in rows.iter().enumerate() {
+                for p in t.row_ptr[i]..t.row_ptr[i + 1] {
+                    seen[t.col[p]] += t.val[p].abs() * r;
+                }
+            }
+            norm2(seen.into_iter())
+        }
+    };
+    f64::EPSILON * size
 }
 
 /// The factor of the linear body's reduced tangent (ADR 0533 D2).
@@ -2124,12 +2179,15 @@ fn factor_cached(
 }
 
 /// Newton for the linear body (ADR 0507 D3): `K u + f_c(u) + f_extra(u) = f` on the free equations, the criteria of ADR
-/// 0404 D5, the reduced tangent by a sparse `L D L^T` (`factor`, ADR 0533), reused while its bits do not change.
+/// 0404 D5, the reduced tangent by a sparse `L D L^T` (`factor`, ADR 0533), reused while its bits do not change. With
+/// `ties` (ADR 1677) `u = T q + g` holds at `start` and the corrections are `T dq`: the tangent is `T^T K T` and the
+/// residual `T^T r`.
 #[allow(clippy::too_many_arguments)]
 fn linear_solve(
     k: &CsrMatrix,
     f: &[f64],
     fixed: &[(usize, f64)],
+    ties: Option<&Transformation>,
     start: &[f64],
     set: &ContactSet,
     extra: &[&dyn Contribution],
@@ -2175,10 +2233,15 @@ fn linear_solve(
             }
         }
         let rfull: Vec<f64> = f.iter().zip(&fint).map(|(a, b)| a - b).collect();
-        let rn = norm2(free.iter().map(|&i| rfull[i]));
+        // What the free unknowns see of a force: with ties the independent ones, and the ties' share of the others.
+        let seen = |v: &[f64]| match ties {
+            None => norm2(free.iter().map(|&i| v[i])),
+            Some(tr) => norm2(tr.transpose_times(v).into_iter()),
+        };
+        let rn = seen(&rfull);
         // ADR 0507 amendment 2: the reference is at least the largest of the run's earlier converged solves.
         // ADR 0507 amendment 3: and at least |K u| and |f_c| over every equation (the pattern of ADR 0479 D2).
-        let reference = norm2(free.iter().map(|&i| f[i]))
+        let reference = seen(f)
             .max(norm2(fint.iter().copied()))
             .max(elastic_norm)
             .max(contact_norm)
@@ -2191,6 +2254,7 @@ fn linear_solve(
         if it >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * e_first {
             return Ok(Solved {
                 reference,
+                rounding: None,
                 convex,
                 step_lengths: Vec::new(),
                 u,
@@ -2199,6 +2263,28 @@ fn linear_solve(
                 states: None,
                 internal,
             });
+        }
+        // ADR 1677 amendment 3: a solve that starts close to its answer, as those after the first augmentation do, has a first
+        // correction so small that rounding keeps the energies above its share. At the last iterate, where the solve would
+        // fail, it is accepted if the last three residuals meet the tolerance and are no more than rounding, and the last
+        // correction is small against the strain energy.
+        if it == o.max_iterations && it >= 3 {
+            let bound = rounding_bound(k, [&trip, &trip_x], &u, &free, ties);
+            let strain: f64 = u.iter().zip(&internal).map(|(a, b)| a * b).sum();
+            let settled = |r: &f64| *r <= o.residual_tolerance && r * reference <= bound;
+            if residuals[it - 2..].iter().all(settled) && e_last <= o.energy_tolerance * strain {
+                return Ok(Solved {
+                    reference,
+                    rounding: Some(bound / reference),
+                    convex,
+                    step_lengths: Vec::new(),
+                    u,
+                    residuals,
+                    energies,
+                    states: None,
+                    internal,
+                });
+            }
         }
         if it == o.max_iterations {
             return Err(fail(format!(
@@ -2211,13 +2297,16 @@ fn linear_solve(
             let mut kt = k.clone();
             add_triplets(&mut kt, contact);
             add_triplets(&mut kt, &trip_x);
-            reduce(&kt, &rfull, &zero)
+            match ties {
+                None => reduce(&kt, &rfull, &zero).map(|s| (s.matrix, s.rhs)),
+                Some(tr) => Ok((tr.reduce(&kt, &rfull)?.0, tr.transpose_times(&rfull))),
+            }
         };
-        let sys = build(&trip)?;
-        let du = if sys.free().is_empty() {
+        let (matrix, rhs) = build(&trip)?;
+        let du = if rhs.is_empty() {
             Vec::new()
         } else {
-            match factor_cached(&sys.matrix, factor, cache) {
+            match factor_cached(&matrix, factor, cache) {
                 Ok(()) => {}
                 Err(SkylineError::Pivot { .. }) => {
                     // ADR 0507 amendment 2: the exact tangent is indefinite; this iteration takes eps G G^T.
@@ -2225,8 +2314,8 @@ fn linear_solve(
                     let mut scratch = vec![0.0; n];
                     let mut tc = Vec::new();
                     set.force_and_tangent(&all, &mut scratch, Some(&mut tc), false, false);
-                    let convex_sys = build(&tc)?;
-                    factor_cached(&convex_sys.matrix, factor, cache).map_err(|e| {
+                    let (convex_matrix, _) = build(&tc)?;
+                    factor_cached(&convex_matrix, factor, cache).map_err(|e| {
                         fail(format!(
                             "tangent factorisation at Newton iteration {it} (without the curvature part): {e}"
                         ))
@@ -2235,22 +2324,51 @@ fn linear_solve(
                 }
                 Err(e) => return Err(fail(format!("tangent factorisation at Newton iteration {it}: {e}"))),
             }
-            cache.as_ref().expect("factored").1.solve(&sys.rhs)
+            cache.as_ref().expect("factored").1.solve(&rhs)
         };
         if du.iter().any(|v| !v.is_finite()) {
             return Err(fail(format!("non-finite correction at Newton iteration {it}")));
         }
-        let e = du.iter().zip(&sys.rhs).map(|(a, b)| a * b).sum::<f64>().abs();
+        let e = du.iter().zip(&rhs).map(|(a, b)| a * b).sum::<f64>().abs();
         if it == 0 {
             e_first = e;
         }
         e_last = e;
         energies.push(e);
-        for (&q, d) in sys.free().iter().zip(&du) {
-            u[q] += d;
+        match ties {
+            None => {
+                for (&q, d) in free.iter().zip(&du) {
+                    u[q] += d;
+                }
+            }
+            Some(tr) => {
+                let mut step = vec![0.0; n];
+                tr.t().matvec(&du, &mut step);
+                for (a, d) in u.iter_mut().zip(&step) {
+                    *a += d;
+                }
+            }
         }
     }
     unreachable!("the loop returns at max_iterations")
+}
+
+/// The transformation of the model's linear constraints for the linear body (ADR 1677); `None` without one. A rigid set, a
+/// cyclic constraint and an elastic support are refused.
+fn ties_of(model: &SolidModel, prescribed: &[Prescribed]) -> Result<Option<Transformation>> {
+    if !uses_transformation(model) {
+        return Ok(None);
+    }
+    let taken = |c: &Constraint| matches!(c, Constraint::Displacement { .. } | Constraint::Linear { .. });
+    if !model.supports().is_empty() || !model.constraints().iter().all(taken) {
+        return Err(FemError::InvalidValue {
+            key: "constraint",
+            reason: "the contact solve takes prescribed displacements and linear constraints (ties); not rigid sets, cyclic \
+                     constraints or elastic supports (ADR 1677)"
+                .to_string(),
+        });
+    }
+    transformation(model, prescribed).map(Some)
 }
 
 /// The contact solve (ADR 0507 D3) without extra contributions: see [`solve_with`].
@@ -2305,7 +2423,19 @@ pub fn solve_with(
             }
         }
     }
-    let k_lin = if tl { None } else { Some(stiffness(model)?) };
+    // ADR 1677: the linear body takes ties; the other constraints of the transformation path were passed over before.
+    let ties = if tl { None } else { ties_of(model, prescribed)? };
+    let k_lin = if tl {
+        None
+    } else if model
+        .materials()
+        .iter()
+        .any(|(_, m)| !matches!(m, Material::IsotropicElastic { .. }))
+    {
+        Some(stiffness_with_materials(model, None)?)
+    } else {
+        Some(stiffness(model)?)
+    };
     let mut states = if tl {
         initial_states(model)?
     } else {
@@ -2335,8 +2465,19 @@ pub fn solve_with(
             .iter()
             .map(|p| Prescribed::new(p.node, p.component, lf * p.value))
             .collect();
-        for &(eq, v) in &fixed_step {
-            u[eq] = v;
+        match &ties {
+            None => {
+                for &(eq, v) in &fixed_step {
+                    u[eq] = v;
+                }
+            }
+            Some(tr) => {
+                let q: Vec<f64> = tr.independent().iter().map(|&i| u[i]).collect();
+                tr.t().matvec(&q, &mut u);
+                for (a, g) in u.iter_mut().zip(tr.g()) {
+                    *a += lf * g;
+                }
+            }
         }
         let mut solves = Vec::new();
         for aug in 0..=options.max_augmentations {
@@ -2347,6 +2488,7 @@ pub fn solve_with(
                 list.extend_from_slice(extra);
                 solve_from_reusing(model, &pres_step, &fstep, &u, &states, &newton_tl, &list, &reuse).map(|e| Solved {
                     reference: 0.0,
+                    rounding: None,
                     // ADR 0570 D3: the iterations taken without the curvature part (0 without the option).
                     convex: set.history.borrow().fallbacks,
                     step_lengths: e.step_lengths,
@@ -2361,6 +2503,7 @@ pub fn solve_with(
                     k_lin.as_ref().expect("linear"),
                     &fstep,
                     &fixed_step,
+                    ties.as_ref(),
                     &u,
                     &set,
                     extra,
@@ -2414,6 +2557,7 @@ pub fn solve_with(
                 penetration,
                 convex_iterations: out.convex,
                 step_lengths: out.step_lengths,
+                rounding: out.rounding,
             });
             let accepted = options.max_augmentations == 0 || over.is_empty();
             if accepted {
@@ -2436,8 +2580,18 @@ pub fn solve_with(
                         }
                     }
                     reactions = vec![0.0; n];
-                    for &(eq, _) in &fixed {
-                        reactions[eq] = total[eq] - fstep[eq];
+                    match &ties {
+                        None => {
+                            for &(eq, _) in &fixed {
+                                reactions[eq] = total[eq] - fstep[eq];
+                            }
+                        }
+                        // As the static solve: the force of the constraints at every unknown that has one.
+                        Some(tr) => {
+                            for eq in (0..n).filter(|&eq| tr.is_constrained(eq)) {
+                                reactions[eq] = total[eq] - fstep[eq];
+                            }
+                        }
                     }
                     nodes = set.evaluate(&u)?;
                 }
@@ -2466,7 +2620,7 @@ pub fn solve_with(
             nodes: nodes.clone(),
         });
     }
-    let nf = n - fixed.len();
+    let nf = ties.as_ref().map_or(n - fixed.len(), |tr| tr.independent().len());
     let result = SolidResult::new(dofs, u)?
         .with_reactions(reactions)?
         .with_stats(SolverStats::new(SOLVER_NAME, nf, iterations, last_residual));
