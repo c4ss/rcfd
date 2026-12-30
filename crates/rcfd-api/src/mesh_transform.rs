@@ -129,16 +129,19 @@ pub fn string_angle(path: &str, value: &Value) -> Option<String> {
 }
 
 /// The mesh of `case` after its transform: the mesh itself (bit for bit) without one, else rotated. A rotation that
-/// would break a rotationally periodic pair of the mesh is refused at `mesh.transform.rotate_origin` (D5).
+/// would break a rotationally periodic pair of the mesh is refused at `mesh.transform.rotate_origin` (D5). The last step of
+/// every mesh build, so the edge of a zone that changes the frame is cut at its end (F-1484, ADR 1612).
 pub fn apply(case: &Case, mesh: Mesh) -> Result<Mesh, Vec<Diagnostic>> {
     let Some(r) = rotation(case) else {
-        return Ok(mesh);
+        return crate::frame_change::cut(case, mesh);
     };
     let o = origin(case).map_err(|m| vec![diag(ORIGIN, m)])?;
     if let Some(m) = rcfd_mesh::transform::periodic_conflict(&mesh, o) {
         return Err(vec![diag(ORIGIN, m)]);
     }
-    rcfd_mesh::transform::rotate_z(&mesh, r.deg, o).map_err(|e| vec![diag("mesh.transform", e.to_string())])
+    let mesh =
+        rcfd_mesh::transform::rotate_z(&mesh, r.deg, o).map_err(|e| vec![diag("mesh.transform", e.to_string())])?;
+    crate::frame_change::cut(case, mesh)
 }
 
 /// Last path segments of the settings that hold a point, a box corner or an axis (D6, corrected by amendment 2: sample
@@ -250,7 +253,17 @@ pub fn world_coordinate_warnings(case: &Case) -> Vec<RuleDiagnostic> {
                 out.entry(format!("reports.{n}.origin"))
                     .or_insert_with(|| "the moment origin and axis".into());
             }
+            "angular_momentum" => {
+                out.entry(format!("reports.{n}.angular_momentum.axis"))
+                    .or_insert_with(|| "the axis and the centre of the angular momentum".into());
+            }
             _ => {}
+        }
+        // F-1605, ADR 1690 D7
+        let shape = get_s(case, &format!("reports.{n}.region.shape"));
+        if matches!(shape.as_str(), "box" | "cylinder") {
+            out.entry(format!("reports.{n}.region.shape"))
+                .or_insert_with(|| "the region of the report".into());
         }
     }
     for n in names("postprocessing.samples") {

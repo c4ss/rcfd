@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test opening_reports_f1499 r1_r4_k2_constant_density
+diff --git a/crates/rcfd-api/src/opening.rs b/crates/rcfd-api/src/opening.rs
+index cde71efe8..026fa1270 100644
+--- a/crates/rcfd-api/src/opening.rs
++++ b/crates/rcfd-api/src/opening.rs
+@@ -347,7 +347,7 @@ impl Opening {
+                 self.gamma,
+             );
+         }
+-        let q = mdot / self.density;
++        let q = mdot;
+         let c = lib::flow_coefficients_incompressible(q, self.area, self.area, self.p_up - self.p_down, self.density)?;
+         Ok(if flow_coefficient { c.cf } else { c.cd })
+     }
