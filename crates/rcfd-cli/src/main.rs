@@ -188,9 +188,9 @@ COMMANDS:
                                --check validates and builds without solving; --json prints the result as JSON;
                                exit 3 for an invalid case, 1 for a failed run or file
                                a static case with contacts: --checkpoint saves the state of the solve every 120 s,
-                               or every n iterations, and at its end; --continue-from goes on from such a file, or
-                               without friction starts other loads on the same mesh from it; --stop-file ends any
-                               case when this file appears, with the state saved and no result (exit 7)
+                               or every n iterations, and at its end; --continue-from goes on from such a file;
+                               --stop-file ends any case when this file appears, with the state saved and no
+                               result (exit 7)
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every

@@ -388,8 +388,6 @@ pub(super) enum Begin {
     Anew,
     /// Within or at the end of the same solve.
     Within(Box<KeptSolve>),
-    /// At the end of the last load step of a solve with other loads.
-    From(ContactState),
 }
 
 /// What a run took over from the state it was given.
@@ -399,8 +397,6 @@ pub struct Continued {
     pub load_steps: usize,
     /// The iterations that were made.
     pub iterations: usize,
-    /// Whether a solve started from the end of one with other loads.
-    pub other_loads: bool,
 }
 
 /// Is told of every state: whether a solve ended with it, and how to get the bytes. They take time only when they are made.
@@ -528,31 +524,20 @@ impl Keep {
         if let Some(why) = s.prints.differs(prints) {
             return refuse(&format!("it is of {why}"));
         }
-        let same = s.prints.loads == prints.loads;
-        if !same && prints.friction {
-            return refuse("it is of other loads, and with friction the result depends on the way of the loading");
+        if s.prints.loads != prints.loads {
+            return refuse(if prints.friction {
+                "it is of other loads, and with friction the result depends on the way of the loading"
+            } else {
+                "it is of other loads or another number of load steps"
+            });
         }
         // it stays in the state until the solve has told its first
         k.now = Some(s.clone());
-        if same {
-            let within = s.inside.as_ref().map_or(0, |i| i.newton.residuals.len());
-            let continued = k.continued.get_or_insert_with(Continued::default);
-            continued.load_steps += s.steps.len();
-            continued.iterations += s.iterations + within;
-            return Ok(Begin::Within(Box::new(s)));
-        }
-        let (Some(load), false) = (s.load, s.steps.is_empty()) else {
-            return refuse("it is of other loads and holds no finished load step to start from");
-        };
-        k.continued.get_or_insert_with(Continued::default).other_loads = true;
-        let tangential = s.set.normal.iter().map(|p| vec![[0.0; 3]; p.len()]).collect();
-        Ok(Begin::From(ContactState {
-            displacement: s.u,
-            load,
-            normal: s.set.normal,
-            tangential,
-            faces: s.set.held,
-        }))
+        let within = s.inside.as_ref().map_or(0, |i| i.newton.residuals.len());
+        let continued = k.continued.get_or_insert_with(Continued::default);
+        continued.load_steps += s.steps.len();
+        continued.iterations += s.iterations + within;
+        Ok(Begin::Within(Box::new(s)))
     }
 
     /// Takes the state of the present solve, `ended` when it is its last.

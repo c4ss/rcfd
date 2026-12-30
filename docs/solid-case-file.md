@@ -1114,11 +1114,9 @@ A static case with `[contacts]` can save the state of its solve and go on from i
 - `--continue-from <file>` goes on at the iteration where the state was taken. A finished tightening is not solved again. The
   answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
   iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.
-- A file of another mesh, material, constraint, tie or contact is refused and says which.
-- With other loads, or another `steps`, the end of the last finished load step is the start. The answer then differs from that
-  of a fresh run by what the overlap `tolerance` leaves open. With friction this is refused, since the way of the loading counts.
+- A file of another mesh, material, constraint, tie or contact, of other loads or another `steps` is refused and says which.
 
-The report of a continued run has `continued`: `from`, `load_steps_before`, `iterations_before` and `other_loads`. Other cases
+The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases
 refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with
 contacts saves its state as `output/restart.rcfd`, also when it is cancelled, and `start_run` with `continue_from` goes on from it.
 

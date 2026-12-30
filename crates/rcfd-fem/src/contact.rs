@@ -2959,10 +2959,6 @@ fn drive(
     let mut kept_steps: Vec<std::sync::Arc<ContactStep>> = Vec::new();
     let mut load = None;
     let mut within = None;
-    let start = match &begin {
-        keep::Begin::From(s) => Some(s),
-        _ => start,
-    };
     if let Some(s) = start {
         set.resume(s)?;
         u.clone_from(&s.displacement);

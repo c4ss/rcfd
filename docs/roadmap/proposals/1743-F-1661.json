@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1743",
+  "item": "F-1661",
+  "base": "4f52ac82e6feab8ddbf79ae45e8e14f6f628af4e",
+  "status": "partial",
+  "note": "TO FILL IN",
+  "follow_ups": [
+    {
+      "title": "The solve of a [nonlinear] solid case is saved and continued",
+      "deps": [
+        "F-1661"
+      ],
+      "acceptance": "A static nonlinear solid case takes --checkpoint and --continue-from as a contact case does. A run stopped within a load step and continued gives the result of the run without a stop within 1e-10, with plastic and with hyperelastic material. A file of another case is refused by name. A planted fault is caught."
+    }
+  ]
+}

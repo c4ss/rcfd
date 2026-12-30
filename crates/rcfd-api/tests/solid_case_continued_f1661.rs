@@ -336,8 +336,11 @@ fn k6_k9_a_file_of_another_case_is_refused_by_name() {
     c.finish();
 }
 
+/// A miss of the first run on Linux: the normal force of J was 9.3e-5 off (limit 1e-8), as the overlap tolerance leaves it
+/// open in a joint with a preload. By the decision rule other loads are refused, so this can not run.
 #[test]
-fn k7_k8_other_loads_start_from_the_end_of_the_first() {
+#[ignore = "known miss of ADR 1743 K7; other loads are refused"]
+fn k7_k8_other_loads_start_from_the_end_of_the_first_known_miss() {
     let mut c = Checks(Vec::new());
     for (kind, full, less) in [("J", "5000000.0", "3750000.0"), ("B", "-20000000.0", "-15000000.0")] {
         let dir = folder(&format!("loads-{kind}"));
@@ -375,6 +378,33 @@ fn k7_k8_other_loads_start_from_the_end_of_the_first() {
             &format!("K7 {kind}"),
             said["other_loads"] == true,
             &format!("said: {said}"),
+        );
+    }
+    c.finish();
+}
+
+/// The decision rule after the miss of K7: without friction other loads are refused too.
+#[test]
+fn other_loads_and_other_steps_are_refused_without_friction() {
+    let mut c = Checks(Vec::new());
+    let dir = folder("loads-refused");
+    let file = dir.join("state");
+    let first = case("J", cells("1"), "condense = \"on\"");
+    let (end, _) = run(&dir, &first, &save(&file), None);
+    solved(end);
+    let less = first.replace("5000000.0", "3750000.0");
+    let steps = first.replace("condense = \"on\"", "condense = \"on\"\nsteps = 2");
+    for (what, text) in [("loads", less), ("steps", steps)] {
+        assert_ne!(text, first);
+        let (end, lines) = run(&dir, &text, &from(&file), None);
+        let said = match end {
+            End::Refused(m) => m,
+            _ => "not refused".to_string(),
+        };
+        c.holds(
+            &format!("other {what}"),
+            said.contains("it is of other loads") && lines.is_empty(),
+            &said,
         );
     }
     c.finish();

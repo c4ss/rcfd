@@ -170,7 +170,6 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>) {
             "from": file.map(|f| f.display().to_string()),
             "load_steps_before": c.load_steps,
             "iterations_before": c.iterations,
-            "other_loads": c.other_loads,
         });
         r.insert("continued".into(), said);
     }

@@ -90,3 +90,50 @@ Cases of ADR 1724 at size 1: `F` (bolted joint, preload, friction 0.15, load put
 - The help text of `rcfd solid` and the list of capabilities get added lines and a changed usage line; the lead decides on the golden files.
 
 **Runs.** Tests on Linux and Windows, one job each, about 1 job hour. K12 and K13 by hand with the program, one run each.
+
+## Amendment 1 (2026-12-30, after the first run on Linux and before the next): K7 missed, other loads are refused
+
+**What was found.** K7 for J, the joint with a preload: the normal force from the end of the full load is 9.3e-5 off a fresh solve (limit 1e-8). B met it with 4.4e-13, and K8 held for both (1.97 and 0.94 of 10).
+
+**Why.** The reason given for the limit, that the force follows from balance, is wrong for a joint with a preload. There balance fixes only the force of the bolt less that of the contact, and that difference is the same in every solve. How the two share it depends on the overlap, which is determined only to the tolerance of the case. Measured with the program on J1 at 0.75 of the load, contact force against a fresh solve in one load step:
+
+| `tolerance`, m | fresh, in 3 load steps | from the end of the full load |
+|---|---|---|
+| default | 4.3e-5 | 9.3e-5 |
+| 1e-10 | 3.5e-7 | 1.9e-6 |
+| 1e-11 | 4.0e-8 | 2.6e-7 |
+| 1e-12 | 2.0e-9 | 1.9e-8 |
+
+So the difference falls with the tolerance, and two fresh solves differ in the same way. It is up to 10 times smaller between those two.
+
+**What is done.** The limit stays and K7 is a miss. By the decision rule other loads are refused, also without friction, and so is another number of load steps; the item is partial. The refusal is one commit, which can be taken back alone. The test of K7 and K8 stays as `k7_k8_..._known_miss`, ignored. A new test wants the refusal.
+
+**A proposal for a later check**, not judged here: at `tolerance = 1e-12` the force from another load within 1e-6 of a fresh solve, and at the default tolerance within 10 times the difference of two fresh solves with different load steps.
+
+**A row of K6 was wrong in the test.** The other section of the preload was no valid section, so the case itself was refused. The test now turns the normal of the section around. The limit is the same.
+
+## Addendum 1 (2026-12-30): the first run on Linux, and K12 and K13
+
+Run 52860628504 (ubuntu-24.04), before amendment 1:
+
+| Id | Result | Held |
+|---|---|---|
+| K1 to K3 | F stopped in 11 phases, `condense` off and on: all within the limits; with `off` equal bits and the same lines | yes |
+| K4 | 13 kills, each continued from what the kill left; 0 off at the end | yes |
+| K5 | 13 cuts, 24 changed bytes, one byte more, a file of `rcfd run`: all refused; a half file beside the whole one does no harm | yes |
+| K6 | mesh, material, constraint, tie, friction, penalty refused by name; the row of the section was a fault of the test | not decided |
+| K7 | J 9.3e-5, B 4.4e-13 (limit 1e-8) | **no** |
+| K8 | J 1.97, B 0.94 (limit 10) | yes |
+| K9 | other load, preload and stages refused with friction | yes |
+| K10 | `.vtu` and report equal; `baseline_hashes` and the case files pass; six tests of recorded bits in `rcfd-fem` fail | Linux can not decide those six |
+| K11 | program and project run: exit 7, no result, continued with 0 off | yes |
+| Faults | the committed one: K1 fails by up to 4e-3; the checksum not tested: K5 fails | caught |
+
+The six tests are among the seven that addendum 2 of ADR 1724 names: their bits were recorded on Windows.
+
+By hand on Windows, J20 with `condense = on`, one run each, 4 threads:
+
+- K12: 81.6 s with two saves of 2.6 and 5.2 MB, together 0.025 s, a share of 3.1e-4 (limit 0.02). Held. Both saves came at the end of a solve, because no solve took 120 s.
+- K13: stopped under load, then continued: the first new iteration after 19.0 s, of which 17.7 s were the condensation. The answer was 7e-15 off.
+
+F with 5 thousand nodes, stopped and killed by hand: 0 off with `condense = off`, 1.8e-14 with `on`.
