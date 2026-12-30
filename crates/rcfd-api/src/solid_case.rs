@@ -82,7 +82,9 @@ use rcfd_fem::builders::{computer_fan_blade_tet10, hex_box, tet_box, upgrade_to_
 use rcfd_fem::cms::superelement::{SuperModes, SuperStatic, SuperelementModel};
 use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
 use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
-use rcfd_fem::fatigue::{Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve};
+use rcfd_fem::fatigue::{
+    Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve, StatesFatigue,
+};
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::gyro::{SectorSplitCampbell, SplitCampbell, SplitModes};
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicSolver, ModalBasis, ModalDamping};
@@ -99,13 +101,13 @@ use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, Rand
 use rcfd_fem::recover::{nodal_average, von_mises, IntegrationPointField};
 use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart, RotatingSector};
 use rcfd_fem::solve::{
-    solve_static, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, SolveReport, StaticOptions,
-    StaticSolver,
+    solve_static, solve_static_kept, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, KeptFactor,
+    SolveReport, StaticOptions, StaticSolver,
 };
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, TransientOptions};
 use rcfd_fem::{
     BlockProperty, Constraint, ElasticSupport, ElementKind, FemError, LinearTerm, Load, Material, SolidFormulation,
-    SolidMesh, SolidModel, SolidResult,
+    SolidMesh, SolidModel, SolidResult, SolverStats,
 };
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
 use rcfd_linalg::eigen::{taking_at_floor, ResidualTest};
@@ -125,6 +127,8 @@ pub(crate) use motion_reference::CP007;
 pub use speed_history::{speed_history_loads, SpeedHistory};
 mod excluded_sets;
 mod fatigue_fields;
+mod fatigue_states;
+pub use fatigue_states::{FatigueState, SolvedState};
 mod mass_props;
 mod mode_stress;
 pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
@@ -144,6 +148,7 @@ mod surface_force;
 pub use shell_sections::shell_sections_schema;
 mod temperature;
 pub use temperature::{temperature_schema, TemperatureSetup};
+mod mean_measure;
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -930,6 +935,7 @@ impl SolidCase {
         collect_errors(&schema(), main, "", &mut errs);
         if let Some(ext) = &ext {
             collect_errors(&intermediate_schema(), ext, "", &mut errs);
+            fatigue_states::name_errors(ext, &mut errs);
         }
         if let Some(nl) = &nl {
             collect_errors(&nonlinear_schema(), nl, "", &mut errs);
@@ -6187,15 +6193,25 @@ fn part2_fields(s: Schema) -> Schema {
     let names = |doc: &str| Schema::list(Schema::string("")).doc(doc);
     let pressure = |doc: &str| Schema::float(0.0).dim(Dimension::PRESSURE).doc(doc);
     let fatigue = Schema::object()
-        .doc("High-cycle fatigue of a mean and an alternating load case (ADR 0449, ADR 0872 D3)")
-        .field("mean_loads", names("The loads of the mean (static) case (required)"))
-        .field(
-            "alternating_loads",
-            names("The loads of the alternating (harmonic) case (required)"),
+        .doc(
+            "High-cycle fatigue of a mean and an alternating load case (ADR 0449, ADR 0872 D3), or of two or more load \
+             states in turn (ADR 1709)",
         )
         .field(
+            "mean_loads",
+            names("The loads of the mean (static) case (required without states)"),
+        )
+        .field(
+            "alternating_loads",
+            names("The loads of the alternating (harmonic) case (required without states)"),
+        )
+        .field("states", fatigue_states::key())
+        .field(
             "frequency",
-            Schema::float(0.0).doc("The angular frequency of the alternating case, rad/s (required)"),
+            Schema::float(0.0).doc(
+                "The angular frequency of the alternating case, or how often the part goes through all states, rad/s \
+                 (required)",
+            ),
         )
         .field("fatigue_strength", pressure("sigma_f of the Basquin curve (required)"))
         .field(
@@ -6212,7 +6228,10 @@ fn part2_fields(s: Schema) -> Schema {
         .field("yield_strength", pressure("soderberg: the yield strength"))
         .field(
             "equivalent",
-            Schema::enumeration("von_mises", &["von_mises", "max_principal"]).doc("The equivalent stress"),
+            Schema::enumeration("von_mises", &["von_mises", "max_principal", "sines"]).doc(
+                "The equivalent stress; sines: the von Mises amplitude with the sum of the normal stresses as the mean \
+                 (ADR 1726)",
+            ),
         )
         .field(
             "design_life",
@@ -6324,6 +6343,19 @@ pub enum Part2Analysis {
         /// `fatigue.fields`: the life, damage rate and safety factor at the nodes in the `.vtu` (F-533, ADR 1271 D1).
         fields: bool,
     },
+    /// `[fatigue.states]`: two or more load states in turn (F-1628, ADR 1709).
+    FatigueStates {
+        /// The states, in the order of their names.
+        states: Vec<FatigueState>,
+        /// The options of the static solves (`[solver]`).
+        solver: StaticOptions,
+        /// The angular frequency of one pass through the states, rad/s.
+        frequency: f64,
+        /// The curve, correction and equivalent stress.
+        spec: FatigueSpec,
+        /// `fatigue.fields`, as above, with the worst pair of states at each node.
+        fields: bool,
+    },
     /// `[rotating]` with `coriolis = true`.
     Coriolis {
         /// The axis.
@@ -6366,7 +6398,7 @@ impl Part2Analysis {
     pub fn table(&self) -> &'static str {
         match self {
             Part2Analysis::TimeStepping { .. } => "time_stepping",
-            Part2Analysis::Fatigue { .. } => "fatigue",
+            Part2Analysis::Fatigue { .. } | Part2Analysis::FatigueStates { .. } => "fatigue",
             Part2Analysis::Coriolis { .. } => "rotating",
             Part2Analysis::Random { .. } => "random_vibration",
         }
@@ -6387,6 +6419,13 @@ pub enum Part2Outcome {
         response: HarmonicResponse,
         /// The fatigue result at every node.
         field: FatigueField,
+    },
+    /// The solved states and the fatigue result of the worst pair at the nodes (F-1628, ADR 1709).
+    FatigueStates {
+        /// The states, in the order of their names.
+        states: Vec<SolvedState>,
+        /// The result at every node.
+        result: StatesFatigue,
     },
     /// The split modes at each speed and the split Campbell table (`None` without `rotating.table`).
     Coriolis {
@@ -6713,6 +6752,10 @@ impl SolidCase {
                     ));
                 }
             }
+            "fatigue" if self.fatigue_states() => {
+                out.extend(self.fatigue_states_errors());
+                out.extend(self.fatigue_curve_errors());
+            }
             "fatigue" => {
                 let v = &x["fatigue"];
                 let mut seen: Vec<String> = Vec::new();
@@ -6739,26 +6782,16 @@ impl SolidCase {
                         seen.push(n);
                     }
                 }
-                required(
-                    &mut out,
-                    "fatigue.frequency",
-                    "the angular frequency of the alternating case",
-                );
-                positive(&mut out, "fatigue.frequency", f64_at(v, "frequency"));
-                required(&mut out, "fatigue.fatigue_strength", "sigma_f of the Basquin curve");
-                required(&mut out, "fatigue.fatigue_exponent", "b of the Basquin curve");
-                let kind = str_at(v, "mean_stress");
-                for (k, applies) in [
-                    ("ultimate_strength", kind == "goodman" || kind == "gerber"),
-                    ("yield_strength", kind == "soderberg"),
-                ] {
-                    let key = format!("fatigue.{k}");
-                    if applies {
-                        required(&mut out, &key, "the strength of the mean-stress correction");
-                    } else if self.given(&key) {
-                        out.push(diag(t, &key, format!("does not apply to mean_stress = {kind}")));
-                    }
+                // F-1633 (ADR 1714 D5): both cases are solved with a factor
+                if str_at(&main["solver"], "method") == "cg" {
+                    out.push(diag(
+                        t,
+                        "solver.method",
+                        "cg does not apply to mean_loads and alternating_loads, which are solved with a factor: use \
+                         direct, or [fatigue.states], whose states read [solver]",
+                    ));
                 }
+                out.extend(self.fatigue_curve_errors());
             }
             "random_vibration" => {
                 let v = &x["random_vibration"];
@@ -6829,6 +6862,45 @@ impl SolidCase {
                 }
             }
             _ => {}
+        }
+        out
+    }
+
+    /// The refusals of the frequency, the curve and the correction of `[fatigue]`.
+    fn fatigue_curve_errors(&self) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let v = &self.ext()["fatigue"];
+        let mut out = Vec::new();
+        let states = self.fatigue_states();
+        let of = if states {
+            "one pass through the states"
+        } else {
+            "the alternating case"
+        };
+        let frequency = format!("the angular frequency of {of}");
+        let required = |out: &mut Vec<Diagnostic>, key: &str, what: &str| {
+            if !self.given(key) {
+                out.push(diag(t, key, format!("required: {what}")));
+            }
+        };
+        required(&mut out, "fatigue.frequency", &frequency);
+        let w = f64_at(v, "frequency");
+        if self.given("fatigue.frequency") && !(w.is_finite() && w > 0.0) {
+            out.push(diag(t, "fatigue.frequency", format!("{w} must be positive and finite")));
+        }
+        required(&mut out, "fatigue.fatigue_strength", "sigma_f of the Basquin curve");
+        required(&mut out, "fatigue.fatigue_exponent", "b of the Basquin curve");
+        let kind = str_at(v, "mean_stress");
+        for (k, applies) in [
+            ("ultimate_strength", kind == "goodman" || kind == "gerber"),
+            ("yield_strength", kind == "soderberg"),
+        ] {
+            let key = format!("fatigue.{k}");
+            if applies {
+                required(&mut out, &key, "the strength of the mean-stress correction");
+            } else if self.given(&key) {
+                out.push(diag(t, &key, format!("does not apply to mean_stress = {kind}")));
+            }
         }
         out
     }
@@ -6934,10 +7006,10 @@ impl SolidCase {
                 Ok(c)
             }
         });
-        let equivalent = if str_at(v, "equivalent") == "max_principal" {
-            Equivalent::MaxPrincipal
-        } else {
-            Equivalent::VonMises
+        let equivalent = match str_at(v, "equivalent") {
+            "max_principal" => Equivalent::MaxPrincipal,
+            "sines" => Equivalent::Sines,
+            _ => Equivalent::VonMises,
         };
         let spec = match curve {
             Ok(c) => {
@@ -6953,6 +7025,9 @@ impl SolidCase {
                 return None;
             }
         };
+        if self.fatigue_states() {
+            return self.fatigue_states_setup(unloaded, named_loads, spec, errs);
+        }
         match (case("mean_loads"), case("alternating_loads")) {
             (Ok(mean), Ok(alternating)) => Some(Part2Analysis::Fatigue {
                 mean: Box::new(mean),
@@ -7096,7 +7171,8 @@ fn solve_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
         } => {
             let result = solve_static(mean, &StaticOptions::default()).map_err(err)?;
             let field = IntegrationPointField::from_result(mean, &result).map_err(err)?;
-            let solver = DirectHarmonic::new(alternating, &DirectHarmonicOptions::new()).map_err(err)?;
+            let solver =
+                DirectHarmonic::new(alternating, &DirectHarmonicOptions::new().real_undamped(true)).map_err(err)?;
             let load = HarmonicLoad::from_model(alternating).map_err(err)?;
             let response = solver.response(&load, *frequency).map_err(err)?;
             let stress = solver.stress(alternating, &response).map_err(err)?;
@@ -7117,6 +7193,13 @@ fn solve_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
                 field: fatigue,
             }
         }
+        Part2Analysis::FatigueStates {
+            states,
+            solver,
+            frequency,
+            spec,
+            ..
+        } => fatigue_states::solve(states, solver, *frequency, spec).map_err(|m| vec![diag(t, table, m)])?,
         Part2Analysis::Coriolis {
             speeds,
             options,
@@ -7168,6 +7251,7 @@ fn solve_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
         }
     };
     let mut report = part2_report(&setup, &analysis, &outcome);
+    mean_measure::add_to_report(&mut report, &analysis, &outcome).map_err(err)?;
     let mut spectral_fatigue = None;
     if let (Part2Outcome::Random { response, .. }, Part2Analysis::Random { fatigue: Some(f), .. }) =
         (&outcome, &analysis)
@@ -7198,6 +7282,20 @@ fn largest_displacement(model: &SolidModel, u: &[f64]) -> Value {
         }
     }
     json!({"magnitude": best, "node": node})
+}
+
+/// `largest_damage` of the report of `[fatigue]`: the result at node `p`.
+fn damage_entry(mesh: &SolidMesh, field: &FatigueField, p: usize) -> Value {
+    let x = &field.points[p];
+    let life = if x.life.is_finite() {
+        json!(x.life)
+    } else {
+        json!("infinite")
+    };
+    json!({"node": p, "position": mesh.nodes()[p], "amplitude": x.amplitude, "mean": x.mean,
+           "equivalent_amplitude": x.equivalent_amplitude, "life": life,
+           "damage_per_cycle": x.damage_per_cycle, "damage_rate": field.damage_rate(p),
+           "safety_factor": x.safety_factor})
 }
 
 fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Outcome) -> Value {
@@ -7231,21 +7329,10 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
             r.insert("analysis".into(), json!("fatigue"));
             r.insert("frequency_hz".into(), json!(field.frequency_hz));
             if let Some(p) = field.largest_damage() {
-                let x = &field.points[p];
-                let life = if x.life.is_finite() {
-                    json!(x.life)
-                } else {
-                    json!("infinite")
-                };
-                r.insert(
-                    "largest_damage".into(),
-                    json!({"node": p, "position": mesh.nodes()[p], "amplitude": x.amplitude, "mean": x.mean,
-                           "equivalent_amplitude": x.equivalent_amplitude, "life": life,
-                           "damage_per_cycle": x.damage_per_cycle, "damage_rate": field.damage_rate(p),
-                           "safety_factor": x.safety_factor}),
-                );
+                r.insert("largest_damage".into(), damage_entry(mesh, field, p));
             }
         }
+        Part2Outcome::FatigueStates { states, result } => fatigue_states::report(&mut r, model, states, result),
         Part2Outcome::Coriolis { speeds, .. } => {
             r.insert("analysis".into(), json!("rotating_split"));
             if let Part2Analysis::Coriolis { axis, origin, .. } = analysis {
@@ -7333,7 +7420,8 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
 }
 
 /// The `.vtu` text of a run of ADR 0872: `displacement` of the last step end (time stepping); `mean_displacement`, `re_1`,
-/// `im_1` (fatigue; with `fatigue.fields` then `life`, `damage_rate`, `safety_factor`); `None` for the other analyses.
+/// `im_1` (fatigue; with `fatigue.fields` then `life`, `damage_rate`, `safety_factor`), or with `[fatigue.states]`
+/// `displacement_<state>` (with the fields then also `state_1`, `state_2`); `None` for the other analyses.
 pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
     let model = &run.setup.model;
     match &run.outcome {
@@ -7360,6 +7448,13 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
                 ],
                 &scalars,
             ))
+        }
+        Part2Outcome::FatigueStates { states, result } => {
+            let fields = matches!(
+                run.setup.time_random,
+                Some(Part2Analysis::FatigueStates { fields: true, .. })
+            );
+            Some(fatigue_states::vtu(model, states, result, fields))
         }
         _ => None,
     }
