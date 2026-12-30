@@ -650,6 +650,9 @@ pub(super) fn analysis(analysis: SolidAnalysis, setup: Option<&BodiesSetup>) -> 
 
 /// Solves a case with contacts or preloads; `None` for a case without either.
 pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResult, SolveReport)>, Vec<Diagnostic>> {
+    if let Some(b) = &mut setup.bodies {
+        b.options.keep = checkpoint::current();
+    }
     if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
         return solve_preloads(setup).map(Some);
     }
@@ -858,5 +861,6 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
         if let Some(c) = &s.condensed {
             r.insert("contact_condensation".into(), c.clone());
         }
+        checkpoint::add_to_report(r);
     }
 }

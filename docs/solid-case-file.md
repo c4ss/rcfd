@@ -1100,6 +1100,28 @@ force = 1.0e4                   # N
 
 Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, creep and settling.
 
+## Stopping and continuing a contact solve
+
+A static case with `[contacts]` can save the state of its solve and go on from it later (F-1661,
+[ADR 1743](adr/1743-f1661-registration-a-solid-run-can-be-stopped-and-continued.md)):
+
+    rcfd solid case.toml --out run1 --checkpoint run1/state --stop-file run1/stop
+    rcfd solid case.toml --out run2 --checkpoint run2/state --continue-from run1/state
+
+- `--checkpoint <file>` saves every 120 s, at the end of each solve, and when the run is stopped. `--checkpoint-every <n>`
+  saves at every `n`-th iteration instead. The file is replaced in one piece, so a run that is killed leaves the last whole one.
+- `--stop-file <file>` ends any solid run when that file appears: exit 7, no result, the state saved.
+- `--continue-from <file>` goes on at the iteration where the state was taken. A finished tightening is not solved again. The
+  answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
+  iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.
+- A file of another mesh, material, constraint, tie or contact is refused and says which.
+- With other loads, or another `steps`, the end of the last finished load step is the start. The answer then differs from that
+  of a fresh run by what the overlap `tolerance` leaves open. With friction this is refused, since the way of the loading counts.
+
+The report of a continued run has `continued`: `from`, `load_steps_before`, `iterations_before` and `other_loads`. Other cases
+refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with
+contacts saves its state as `output/restart.rcfd`, also when it is cancelled, and `start_run` with `continue_from` goes on from it.
+
 ## Mass, centre of mass and inertia of element sets
 
 **`[mass_properties]`** (F-1068, [ADR 1028](adr/1028-f1068-registration-set-mass-properties-and-inertia-from.md)) asks for

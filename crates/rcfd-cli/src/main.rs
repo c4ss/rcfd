@@ -181,11 +181,16 @@ COMMANDS:
                                or circ:r): one section gives the amplitudes, two or more the waves towards +x
                                and -x with their powers (rcfd-duct-modes format, docs/acoustics.md)
     solid <case.toml> [--out <dir>] [--check] [--json]
+        [--checkpoint <file> [--checkpoint-every <n>]] [--continue-from <file>] [--stop-file <file>]
                                run a solid case file (docs/solid-case-file.md) as the library entry
                                run_solid_case_any does: its files into --out (default: the case file's folder) and
                                a summary on stdout, with each nonlinear increment's inertia and retry flag;
                                --check validates and builds without solving; --json prints the result as JSON;
                                exit 3 for an invalid case, 1 for a failed run or file
+                               a static case with contacts: --checkpoint saves the state of the solve every 120 s,
+                               or every n iterations, and at its end; --continue-from goes on from such a file, or
+                               without friction starts other loads on the same mesh from it; --stop-file ends any
+                               case when this file appears, with the state saved and no result (exit 7)
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every

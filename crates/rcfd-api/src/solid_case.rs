@@ -147,6 +147,8 @@ mod progress;
 pub use progress::{watching, write_last_state, SolveLine};
 mod preloads;
 pub use preloads::PreloadSetup;
+mod checkpoint;
+pub use checkpoint::{takes_checkpoint, with_checkpoint, Checkpoint};
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";

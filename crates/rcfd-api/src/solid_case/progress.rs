@@ -40,6 +40,18 @@ pub fn watching<T>(sink: impl FnMut(&SolveLine) + 'static, work: impl FnOnce() -
     work()
 }
 
+/// A line of the run that belongs to no solve; nothing without a sink, or while the sink itself speaks.
+pub(super) fn note(text: &str) {
+    let sink = SINK.with(|s| s.borrow().clone());
+    let Some(sink) = sink else { return };
+    if let Ok(mut say) = sink.try_borrow_mut() {
+        say(&SolveLine {
+            text: text.to_string(),
+            value: json!({ "note": text }),
+        });
+    };
+}
+
 /// The last iteration of a solve: the displacement and what changed.
 type State = (Vec<f64>, Vec<Change>);
 

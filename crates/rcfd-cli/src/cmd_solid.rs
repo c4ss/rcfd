@@ -1,13 +1,20 @@
 //! `rcfd solid <case.toml> [--out <dir>] [--check] [--json]` (F-405, ADR 0873 D1 to D3): a solid case file
 //! (docs/solid-case-file.md) run through the library entry `run_solid_case_any`, which writes its files; `--check` loads
 //! and builds the case without solving. Exit 3 for a case the reader or the build refuses, 1 for a run or a file that
-//! failed, 2 for a usage error.
+//! failed, 2 for a usage error, 7 for a run that `--stop-file` ended. F-1661 (ADR 1743 D8): `--checkpoint`,
+//! `--checkpoint-every` and `--continue-from` for a static case with contacts.
 
 use crate::{usage_error, FAIL, INVALID, OK};
+use rcfd_api::cancel;
 use rcfd_api::case::Diagnostic;
-use rcfd_api::solid_case::{run_solid_case_any, watching, CaseRun, SolidAnalysis, SolidCase, SolidSetup, SolveLine};
+use rcfd_api::runctl::exit::INTERRUPTED;
+use rcfd_api::solid_case::{
+    run_solid_case_any, run_solid_case_late, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint,
+    SolidAnalysis, SolidCase, SolidSetup, SolveLine,
+};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
 pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
@@ -156,10 +163,35 @@ fn print_diagnostics(path: &str, diags: &[Diagnostic]) {
     }
 }
 
+/// The run of `path` until it ends or the file `stop` appears; `None` for one that was stopped (ADR 1743 D8).
+fn run_until(path: &str, out: Option<&str>, stop: Option<&Path>) -> Option<Result<CaseRun, Vec<Diagnostic>>> {
+    let Some(stop) = stop.map(Path::to_path_buf) else {
+        return Some(run_solid_case_any(path, out.map(Path::new)));
+    };
+    let token = cancel::Token::new();
+    let own = token.clone();
+    std::thread::spawn(move || {
+        while !stop.exists() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        own.cancel();
+    });
+    let base = Path::new(path).parent().unwrap_or(Path::new(""));
+    let mut before = || {
+        cancel::begin_write();
+        Ok(())
+    };
+    cancel::run(&token, || {
+        run_solid_case_late(path, out.map_or(base, Path::new), &mut before)
+    })
+}
+
 pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     let mut pos: Vec<&str> = Vec::new();
     let mut out: Option<&str> = None;
     let (mut check, mut as_json) = (false, false);
+    let mut keep = Checkpoint::default();
+    let mut stop: Option<PathBuf> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -168,6 +200,25 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
                     return usage_error("solid: --out needs a folder");
                 };
                 out = Some(v.as_str());
+                i += 1;
+            }
+            "--checkpoint" | "--continue-from" | "--stop-file" => {
+                let Some(v) = args.get(i + 1) else {
+                    return usage_error(&format!("solid: {} needs a file", args[i]));
+                };
+                let place = match args[i].as_str() {
+                    "--checkpoint" => &mut keep.file,
+                    "--continue-from" => &mut keep.from,
+                    _ => &mut stop,
+                };
+                *place = Some(v.into());
+                i += 1;
+            }
+            "--checkpoint-every" => {
+                let Some(n) = args.get(i + 1).and_then(|v| v.parse().ok()).filter(|n| *n > 0) else {
+                    return usage_error("solid: --checkpoint-every needs a number of iterations, at least 1");
+                };
+                keep.every = Some(n);
                 i += 1;
             }
             "--check" => check = true,
@@ -180,6 +231,9 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     let [path] = pos[..] else {
         return usage_error("solid takes exactly one solid case file");
     };
+    if keep.every.is_some() && keep.file.is_none() {
+        return usage_error("solid: --checkpoint-every goes with --checkpoint");
+    }
     // D1 step 1: an invalid case is exit 3
     let built = SolidCase::load(path).and_then(|case| case.build());
     let setup = match built {
@@ -196,6 +250,14 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             return INVALID;
         }
     };
+    let options = [
+        ("--checkpoint", keep.file.is_some()),
+        ("--continue-from", keep.from.is_some()),
+    ];
+    if let Some(Err(d)) = options.iter().find(|o| o.1).map(|o| takes_checkpoint(&setup, o.0)) {
+        eprintln!("error: {}: {}", d.path, d.message);
+        return crate::USAGE_ERR;
+    }
     let analysis = analysis_name(&setup);
     let mesh = setup.model.mesh();
     let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
@@ -222,9 +284,18 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     }
     // ADR 1720 D4: a contact solve says every iteration
     let say = |l: &SolveLine| eprintln!("{}", l.text);
-    let run = match watching(say, || run_solid_case_any(path, out.map(Path::new))) {
-        Ok(r) => r,
-        Err(diags) => {
+    let work = || run_until(path, out, stop.as_deref());
+    let run = match watching(say, || with_checkpoint(&keep, work)) {
+        Ok(None) => {
+            let m = "stopped by the stop file; no result was written";
+            if as_json {
+                println!("{}", json!({"ok": false, "exit_code": INTERRUPTED, "stopped": true}));
+            }
+            eprintln!("{path}: {m}");
+            return INTERRUPTED;
+        }
+        Ok(Some(Ok(r))) => r,
+        Ok(Some(Err(diags))) | Err(diags) => {
             if as_json {
                 println!(
                     "{}",

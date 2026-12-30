@@ -647,8 +647,8 @@ impl Workspace {
 
     /// ADR 0840 D4: `start_run {case}` of a solid case file (its text has a table of materials,
     /// `rcfd_runner::mesh::solid_case`): parsed as one (1003 with its diagnostics), refused (-32602) with `set`, `store`
-    /// `plan`, `run_time`, `dry_run`, `continue_from`, `max_steps` or `site`, else submitted with no plan and no entries;
-    /// the reply `{run, case, state}`. `None` for every other start, which goes on as before.
+    /// `plan`, `run_time`, `dry_run`, `max_steps` or `site`, else submitted with no plan and no entries, `continue_from` as
+    /// for a flow case (ADR 1743 D8); the reply `{run, case, state}`. `None` for every other start, which goes on as before.
     fn start_solid(
         &self,
         args: &Value,
@@ -671,7 +671,7 @@ impl Workspace {
             return Ok(None);
         }
         let given = |k: &str| args.get(k).is_some_and(|v| !v.is_null());
-        let mut with: Vec<&str> = ["set", "run_time", "dry_run", "continue_from", "max_steps", "site"]
+        let mut with: Vec<&str> = ["set", "run_time", "dry_run", "max_steps", "site"]
             .into_iter()
             .filter(|k| given(k))
             .collect();
@@ -695,7 +695,7 @@ impl Workspace {
         rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir)
             .map_err(|d| invalid(&format!("{rel}: not a valid solid case file"), d))?;
         let settings = run_settings(args, Vec::new());
-        let launch = LaunchSettings::default();
+        let launch = self.launch_arg(args)?;
         let admitted = match self.asks() {
             true => Some(self.admit(
                 &Planned {
