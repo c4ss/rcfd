@@ -12,7 +12,7 @@
 use super::preloads::{preload_schema, PreloadSetup};
 use super::stages::{self, FrictionFields, Stages};
 use super::*;
-use rcfd_fem::constraint::parts;
+use rcfd_fem::constraint::{parts, Prescribed};
 use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
@@ -378,8 +378,12 @@ impl SolidCase {
     }
 
     /// Adds the ties to `model`, prepares the contacts and the preloads and refuses a body that nothing holds; `None` without
-    /// the tables.
-    pub(super) fn bodies_setup(&self, model: &mut SolidModel) -> Result<Option<BodiesSetup>, Vec<Diagnostic>> {
+    /// the tables. `held` are the displacements that a cut-out prescribes (ADR 1741).
+    pub(super) fn bodies_setup(
+        &self,
+        model: &mut SolidModel,
+        held: &[Prescribed],
+    ) -> Result<Option<BodiesSetup>, Vec<Diagnostic>> {
         let Some(v) = &self.bodies else {
             return Ok(None);
         };
@@ -434,7 +438,18 @@ impl SolidCase {
             solved: None,
         };
         setup.stages = self.stages(&v["contact_solver"], &setup.contacts);
-        self.refuse_loose(model, &setup, "nothing holds it")?;
+        if held.is_empty() {
+            self.refuse_loose(model, &setup, "nothing holds it")?;
+        } else {
+            let mut with_cut = model.clone();
+            for p in held {
+                let row = vec![LinearTerm::new(p.node, p.component, 1.0)];
+                with_cut
+                    .add_constraint(Constraint::linear(row, p.value))
+                    .map_err(|e| vec![at_table(t, cut_out::TABLE, e.to_string())])?;
+            }
+            self.refuse_loose(&with_cut, &setup, "nothing holds it")?;
+        }
         setup.preloads = self.preload_sections(&v["preloads"], model.mesh())?;
         if !setup.preloads.is_empty() {
             // ADR 1697: while the sections are tightened their two sides move apart
@@ -658,7 +673,7 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
     let names = bodies.names();
     let (solved, last) = match &bodies.stages {
         None => {
-            let run = || contact::solve(&setup.model, &[], &[], &pairs, &bodies.options);
+            let run = || contact::solve(&setup.model, cut_out::prescribed(setup), &[], &pairs, &bodies.options);
             let solved = progress::told(&names, None, &setup.model, run);
             (solved.map_err(failed)?, None)
         }

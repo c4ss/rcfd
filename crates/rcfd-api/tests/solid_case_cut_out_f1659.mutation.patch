@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cut_out_f1659 c1_c2_c3_a_finished_run_with_contact
+diff --git a/crates/rcfd-api/src/solid_case/cut_out.rs b/crates/rcfd-api/src/solid_case/cut_out.rs
+--- a/crates/rcfd-api/src/solid_case/cut_out.rs
++++ b/crates/rcfd-api/src/solid_case/cut_out.rs
+@@ -287,7 +287,7 @@
+         let bodies = self.bodies_of(mesh, &part_of, &surfaces, &sampler, takes_heat)?;
+         let place = |node: usize| {
+             let body = part_of[node].and_then(|r| bodies.get(&r))?;
+-            sampler.find(mesh.nodes()[node], Some(*body), f64::INFINITY)
++            sampler.find(mesh.nodes()[node], Some(*body).filter(|_| false), f64::INFINITY)
+         };
+         let limit = |p: &Place| match self.given("cut_out.distance") {
+             true => f64_at(v, "distance"),

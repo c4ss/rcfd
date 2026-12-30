@@ -70,6 +70,7 @@ pub mod refine;
 pub mod rigid_stiffening;
 pub mod rotating;
 pub mod rotor;
+pub mod sample;
 pub mod shell;
 pub mod shell3;
 pub mod shell3_curvature;

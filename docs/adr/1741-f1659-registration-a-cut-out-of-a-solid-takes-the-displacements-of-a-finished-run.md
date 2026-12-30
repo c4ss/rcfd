@@ -85,3 +85,21 @@ Planted fault MU1: the value of the nearest node is taken in the place of the sh
 ## Not covered
 
 A finished run with prisms or shells. A cut-out of a modal, nonlinear or time dependent run. Several load states in one cut-out: one case for each state. A finished run with large rotations: the kind of analysis is not in the file; with `case` such a run is refused. What the detail does back to the whole part: if its stiffness changes much, the displacements on the cut are no longer right, and D7 may not show it.
+
+## Amendment 1, 2026-12-30: nodes away from the cut, and two keys; before any run
+
+No limit is changed. Found while the code was written.
+
+- **D3, only nodes on the cut faces are refused for their distance.** The detail is what the cut-out changes: a fillet that the finished mesh does not have puts nodes where it has no cell. Such a node needs no displacement, only a temperature. It takes the value at the closest point of the body, not continued if it is farther away than `distance`. The report has the number of these nodes and their largest distance under `temperature`. The nodes that D7 needs beside the cut follow the same rule.
+- **D6, the opt-out** is `[cut_out] temperature = false` and not `[temperature] cut_out = false`: a table `[temperature]` asks for a `reference`, which a case without heat does not have.
+- **D8, also refused:** `[linear_constraints]` and `[rigid_sets]`, which bind nodes that the cut prescribes, and `friction`, whose solve goes through stages.
+- **X1** has a node of an added fillet that is taken, beside the node on the cut face that is refused.
+
+## Amendment 2, 2026-12-30: how the tests measure, written before any run
+
+No limit is changed.
+
+- **S1, S2, F1:** the block with a hole is a quarter of a ring from the box generator with `[mesh_map]`, since a case file has Hex20 only there. The cut-out is the inner half of its cells, numbered anew. Pressure on the bore, tension on the outside, and the heat solution of the case between a hot bore and a cold outside.
+- **C3:** the mean is that of `contact_pressure` over the nodes of the first surface below the cut. The nodes in the cut plane have faces on one side only in the cut-out, and on both in the finished run.
+- **H1 to H3, N2:** hole radius 10 mm, thickness 5 mm, one cell through it. Coarse: 6 cells around the quarter, rings at 1, 2 and 4 radii and 3 more to the edge. Fine: 32 around, 16 equal rings to 4 radii, and 54 beyond, so that none is longer along the radius than those inside. The ring cells of the cut-out are those of the fine plate; for N2 it has 2 rings to 1.1 radii. The peak is the largest von Mises stress at a node on the edge of the hole. The solve is the envelope factor, whose cost grows with the number of rings alone, so H3 is expected near 16/70 = 0.23 and not at 0.1. Each time is the smaller of two runs.
+- **F1:** the forces are summed over the nodes once each. The force of a cut face in the report also holds that of a constraint at the nodes they share.

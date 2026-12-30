@@ -68,7 +68,8 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
-| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
+| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
+| `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out) ([below](#a-cut-out-of-a-finished-run)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
@@ -1068,8 +1069,8 @@ worst one.
 
 `[temperature]` (F-1575, [ADR 1669](adr/1669-f1575-registration-temperature-and-steady-conduction-in-the-solid-case-file.md))
 puts a temperature field on a static analysis: the body expands with `expansion`, and the stress is that of the strain without
-the free expansion. The field is the same everywhere (`uniform`), read from a file, or solved by the case itself from its
-boundaries.
+the free expansion. The field is the same everywhere (`uniform`), read from a file, solved by the case itself from its
+boundaries, or taken from a finished run ([`[cut_out]`](#a-cut-out-of-a-finished-run)).
 
 ```toml
 [temperature]
@@ -1111,6 +1112,50 @@ temperature = 350.0
 
 Not covered: heat in time, radiation, heat sources in the volume, a film that varies over a surface, a resistance that depends on
 the contact pressure. The table has a schema of its own (`temperature_schema`), outside the schema of the file.
+
+## A cut-out of a finished run
+
+For the stress in a small detail, mesh a piece of the body around it finely and take the rest from a run that is finished (F-1659,
+[ADR 1741](adr/1741-f1659-registration-a-cut-out-of-a-solid-takes-the-displacements-of-a-finished-run.md)). The cut faces of the
+piece get the displacements of that run, and every node its temperature if you ask for it.
+
+```text
+[mesh]
+source = "file"
+file = "fillet.msh"
+quadratic = true
+
+[cut_out]
+result = "../whole/result.vtu"   # relative to this file
+surfaces = ["cut"]
+case = "../whole/case.toml"
+
+[temperature]
+reference = 293.15
+cut_out = true
+```
+
+- **What the finished run needs:** its `.vtu`, from a static run on tetrahedra or hexahedra, with or without contact. Any run that
+  wrote one will do.
+- **What you repeat:** the materials, the loads that act on the piece, and the constraints and contacts in it. The cut-out knows
+  nothing of them. With `case` the report lists under `left_out` the loads, contacts, ties and preloads of the finished case that are
+  not in this one, and which of their sets this mesh has; other values of a material or another `reference` are a warning.
+- **Where to cut.** Far enough from the detail that the coarse run is right there, two or three times its size. The report compares
+  the stress of both runs in the cells at each cut face, `stress_difference`; above 10 % there is a warning. It is a sign and no
+  proof: the detail can also change the stiffness of the whole part, and that is not seen here. Move the cut out and compare.
+- **Nodes beside the finished mesh.** The flat faces of a coarse mesh do not follow a round surface. A node of a cut face may lie
+  outside by up to `distance`; farther away it is refused with its place. Nodes away from the cut may lie anywhere, such as in a
+  fillet that the finished mesh does not have: they take the temperature of the closest place.
+- **Bodies.** Each body of the cut-out is looked up in one body of the finished run. Two bodies that a tie joins, or the two sides of
+  a preloaded section, share no node: cut them out as two bodies. A contact inside the cut-out is given again, with its table.
+- **A node that is also in `[constraints]`**, as on a plane of symmetry, keeps the value there if the finished run agrees.
+- **The report** has `cut_out`: the nodes on the cut faces, how many lay outside and how far, and for each surface its `force` (N; with
+  that of a constraint at the nodes they share), `stress_difference`, and the largest difference in Pa with its place.
+- **Refused:** every analysis but `[analysis] type = "static"`, the tables `[temperature]` refuses, `[preloads]`, `friction` and
+  `stages` in the cut-out (the finished run may have them), `[rigid_sets]`, `[linear_constraints]` and `mesh.excluded_sets`.
+
+Not covered: finished runs with prisms, shells or large rotations, and several load states in one case. The table has a schema of its
+own (`cut_out_schema`).
 
 ## Several bodies, ties and contact
 
