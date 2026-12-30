@@ -56,6 +56,9 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
+#[macro_use]
+pub mod keep;
+
 pub mod condense;
 pub mod fields;
 pub mod friction;
@@ -229,6 +232,8 @@ pub struct ContactOptions {
     pub condense: condense::Condense,
     /// The condensed bodies of the last solve with these options or a clone of them.
     pub kept_bodies: condense::KeptBodies,
+    /// The states of the solves with these options or a clone of them, to go on from (F-1661, ADR 1743); off by default.
+    pub keep: keep::Keep,
 }
 
 impl ContactOptions {
@@ -250,11 +255,17 @@ impl ContactOptions {
             coupled_friction: false,
             condense: condense::Condense::Off,
             kept_bodies: condense::KeptBodies::default(),
+            keep: keep::Keep::default(),
         }
     }
     /// The same options with the linear bodies condensed or not (F-1643, ADR 1724 D4).
     pub fn condense(mut self, c: condense::Condense) -> ContactOptions {
         self.condense = c;
+        self
+    }
+    /// The same options with a handle for the states of the solves (F-1661, ADR 1743 D9).
+    pub fn keep(mut self, k: keep::Keep) -> ContactOptions {
+        self.keep = k;
         self
     }
     /// The same options with the bound of friction coupled to the normal force inside a Newton solve, or not.
@@ -2452,6 +2463,7 @@ fn linear_solve(
     cache: &mut FactorCache,
     floor: f64,
     (step, augmentation): ((usize, usize), usize),
+    hook: keep::Hook,
 ) -> Result<Solved> {
     let n = k.n;
     let mut is_fixed = vec![false; n];
@@ -2470,7 +2482,38 @@ fn linear_solve(
     let mut convex = 0;
     // What rounding may leave of the residual, once it is known.
     let mut left = 0.0;
-    for it in 0..=o.max_iterations {
+    if let Some(s) = hook.from {
+        // ADR 1743 D1: at the top of the iteration in which the state was taken
+        set.carry(&s.set);
+        let mut h = set.history.borrow_mut();
+        (h.sets, h.events, h.faces, h.last) = (s.sets, s.events, s.faces, s.last);
+        (u, residuals, energies, convex) = (s.u, s.residuals, s.energies, s.convex);
+        [e_first, e_last, left] = s.numbers;
+        if residuals.len() > o.max_iterations {
+            return Err(fail(format!(
+                "the checkpoint is at Newton iteration {}, beyond the {} iterations allowed",
+                residuals.len(),
+                o.max_iterations
+            )));
+        }
+    }
+    for it in residuals.len()..=o.max_iterations {
+        if let Some(say) = hook.say {
+            let h = set.history.borrow();
+            say(keep::InNewton {
+                set: set.carried(),
+                u: u.clone(),
+                residuals: residuals.clone(),
+                energies: energies.clone(),
+                numbers: [e_first, e_last, left],
+                convex,
+                sets: h.sets.clone(),
+                events: h.events,
+                faces: h.faces.clone(),
+                last: h.last.clone(),
+            });
+        }
+        rcfd_core::cancel::point();
         let mut fint = vec![0.0; n];
         k.matvec(&u, &mut fint);
         let internal = fint.clone();
@@ -2871,7 +2914,23 @@ fn drive(
     let reuse = FactorReuse::new();
     let mut cache = FactorCache::default();
     let mut condensation = None;
-    if options.condense != condense::Condense::Off {
+    let planned: usize = stages.iter().map(|s| s.steps).sum();
+    // ADR 1743: where the solve begins, by the state of an earlier run.
+    let mut prints = None;
+    let mut begin = keep::Begin::Anew;
+    if options.keep.is_on() {
+        if tl || !extra.is_empty() {
+            return Err(FemError::InvalidValue {
+                key: "keep",
+                reason: "the state is kept for the linear body without other contributions alone".to_string(),
+            });
+        }
+        let p = keep::Prints::of(stages, &ends, pairs, options, start);
+        begin = options.keep.begin(&p)?;
+        prints = Some(p);
+    }
+    let ended = matches!(&begin, keep::Begin::Within(s) if s.steps.len() == planned);
+    if options.condense != condense::Condense::Off && !ended {
         condensation = match &k_lin {
             Some(k) => {
                 let first = (ends[0].fixed.as_slice(), ends[0].ties.as_ref());
@@ -2896,24 +2955,47 @@ fn drive(
     let mut u = vec![0.0; n];
     // What a stage starts from; `None` for the body without load.
     let mut from: Option<(Vec<f64>, Vec<f64>)> = None;
+    // What the steps kept for a later run bear, and the loads that `u` balances.
+    let mut kept_steps: Vec<std::sync::Arc<ContactStep>> = Vec::new();
+    let mut load = None;
+    let mut within = None;
+    let start = match &begin {
+        keep::Begin::From(s) => Some(s),
+        _ => start,
+    };
     if let Some(s) = start {
         set.resume(s)?;
         u.clone_from(&s.displacement);
         from = Some((s.load.clone(), Vec::new()));
+        load = Some(s.load.clone());
     }
     let plan: Vec<(usize, usize)> = stages
         .iter()
         .enumerate()
         .flat_map(|(i, s)| (1..=s.steps).map(move |k| (i, k)))
         .collect();
-    let mut steps = Vec::with_capacity(plan.len());
+    let mut steps: Vec<ContactStep> = Vec::with_capacity(plan.len());
     let mut nodes = Vec::new();
     let mut friction;
     let mut reactions = vec![0.0; n];
     let mut iterations = 0;
     let mut last_residual = 0.0;
-    let planned = plan.len();
-    for (at, step) in plan {
+    if let keep::Begin::Within(s) = begin {
+        if ended {
+            options.keep.finished((*s).clone());
+        }
+        let s = *s;
+        set.carry(&s.set);
+        steps.extend(s.steps.iter().map(|x| (**x).clone()));
+        if let Some(last) = steps.last() {
+            nodes.clone_from(&last.nodes);
+            reactions.clone_from(&last.reactions);
+        }
+        (kept_steps, u, load, from) = (s.steps, s.u, s.load, s.from);
+        (iterations, last_residual, run_reference) = (s.iterations, s.last_residual, s.reference);
+        (within, condensation) = (s.inside, s.told);
+    }
+    for (at, step) in plan.into_iter().skip(steps.len()) {
         let (stage, StageEnd { f, fixed, ties }) = (&stages[at], &ends[at]);
         let prescribed = &stage.prescribed;
         let ns = stage.steps;
@@ -2944,6 +3026,19 @@ fn drive(
             }
             Some(_) => fixed.clone(),
         };
+        let kept = prints.as_ref().map(|p| keep::KeptSolve {
+            prints: p.clone(),
+            steps: kept_steps.clone(),
+            u: u.clone(),
+            load: load.clone(),
+            from: from.clone(),
+            set: set.carried(),
+            iterations,
+            last_residual,
+            reference: run_reference,
+            inside: None,
+            told: None,
+        });
         set.begin_step(&u);
         let pres_step: Vec<Prescribed> = prescribed
             .iter()
@@ -2976,6 +3071,10 @@ fn drive(
         let mut updates = Updates::default();
         let (before, start_of_step) = (set.before_step(), u.clone());
         let mut aug = 0;
+        let mut newton = None;
+        if let Some(s) = within.take() {
+            (solves, updates, aug, newton) = (s.solves, s.updates, s.augmentation, Some(s.newton));
+        }
         loop {
             let label = if stages.len() == 1 {
                 format!("load step {step} of {ns}, augmentation {aug}")
@@ -2999,6 +3098,23 @@ fn drive(
                     internal: e.internal_force,
                 })
             } else {
+                let state = |newton: keep::InNewton| {
+                    let Some(kept) = &kept else { return };
+                    let inside = keep::InStep {
+                        solves: solves.clone(),
+                        updates: updates.clone(),
+                        augmentation: aug,
+                        newton,
+                    };
+                    let now = keep::KeptSolve {
+                        iterations,
+                        last_residual,
+                        reference: run_reference,
+                        inside: Some(inside),
+                        ..kept.clone()
+                    };
+                    options.keep.state(now, false);
+                };
                 linear_solve(
                     k_lin.as_ref().expect("linear"),
                     &fstep,
@@ -3012,6 +3128,10 @@ fn drive(
                     &mut cache,
                     run_reference,
                     ((steps.len() + 1, planned), aug),
+                    keep::Hook {
+                        from: newton.take(),
+                        say: kept.is_some().then_some(&state),
+                    },
                 )
             };
             let out = match out {
@@ -3163,9 +3283,30 @@ fn drive(
             stage: at + 1,
             friction,
         });
+        if prints.is_some() {
+            kept_steps.extend(steps.last().cloned().map(std::sync::Arc::new));
+            load = Some(fstep);
+        }
         if step == ns {
             from = Some((f.clone(), Vec::new()));
         }
+    }
+    let condensation = cache.condensed.map(|c| c.told).or(condensation);
+    if let (Some(prints), false) = (prints, ended) {
+        let state = keep::KeptSolve {
+            prints,
+            steps: kept_steps,
+            u: u.clone(),
+            load,
+            from,
+            set: set.carried(),
+            iterations,
+            last_residual,
+            reference: run_reference,
+            inside: None,
+            told: condensation.clone(),
+        };
+        options.keep.state(state, true);
     }
     let StageEnd { f, fixed, ties } = ends.pop().expect("one stage at least");
     let end = set.state(u.clone(), f);
@@ -3181,6 +3322,6 @@ fn drive(
         nodes,
         states,
         end,
-        condensation: cache.condensed.map(|c| c.told).or(condensation),
+        condensation,
     })
 }

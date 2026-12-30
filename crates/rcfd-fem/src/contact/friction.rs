@@ -166,7 +166,7 @@ pub(super) struct Track {
 /// closes, sticks or slides anew, an update is close to a linear map of the forces, and one after the other they shrink the
 /// error by the same share. The next forces are therefore the mix of the last ones whose change would be the least
 /// (Anderson 1965). Only the start of the next solve comes from here: what a step must meet to be done stays as it is.
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Updates {
     states: Vec<(bool, bool)>,
     /// The forces found and their change, by update.
@@ -178,6 +178,31 @@ pub(super) struct Updates {
     /// Whether every point sticks in the first solve of the load step.
     sticks: bool,
 }
+
+stored!(Updates {
+    states,
+    past,
+    mixed,
+    plain,
+    sticks
+});
+
+/// What the tangential state carries besides what [`ContactSet::begin_step`] finds again from the start of the step.
+#[derive(Debug, Clone)]
+pub(super) struct TrackState {
+    tangential: Vec<Vec<Vec3>>,
+    slip: Vec<Vec<Vec3>>,
+    work: Vec<Vec<f64>>,
+    unknown: Vec<bool>,
+    adrift: Vec<bool>,
+}
+stored!(TrackState {
+    tangential,
+    slip,
+    work,
+    unknown,
+    adrift
+});
 
 /// What a load step starts from beside the displacement, for a second try without the mix.
 pub(super) struct Before {
@@ -749,6 +774,30 @@ impl ContactSet {
             }
         }
         out
+    }
+
+    /// The tangential state for [`keep`](super::keep); `None` without friction.
+    pub(super) fn track_state(&self) -> Option<TrackState> {
+        let t = self.friction.as_ref()?.borrow();
+        Some(TrackState {
+            tangential: t.tangential.clone(),
+            slip: t.slip.clone(),
+            work: t.work.clone(),
+            unknown: t.unknown.clone(),
+            adrift: t.adrift.clone(),
+        })
+    }
+
+    /// Puts back a tangential state of the same pairs.
+    pub(super) fn set_track_state(&self, s: &TrackState) {
+        if let Some(track) = &self.friction {
+            let t = &mut *track.borrow_mut();
+            t.tangential.clone_from(&s.tangential);
+            t.slip.clone_from(&s.slip);
+            t.work.clone_from(&s.work);
+            t.unknown.clone_from(&s.unknown);
+            t.adrift.clone_from(&s.adrift);
+        }
     }
 
     /// The multipliers of the set with the displacement and the load they balance.
