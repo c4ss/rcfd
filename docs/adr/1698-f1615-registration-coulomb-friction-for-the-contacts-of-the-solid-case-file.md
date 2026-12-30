@@ -213,3 +213,11 @@ Both solves meet a circle and hold their faces from then on (D2 of [ADR 1720](17
 **A state carries its faces.** `ContactState` has the faces held at its end (`faces`, empty when none is), and a solve that starts from it holds them. Without this a path that goes on from a state, as the loads after a tightening do, could change faces at the joint.
 
 **U1 on the cylinders** compares the two tangents over the same faces: the default is solved once, and then both are solved from rest with the faces of its end held. The check now also asks that both end with the same faces; else it compares two problems. The tolerance is 1e-14 m. The limit stays 1e-8.
+
+## Amendment 7, 2026-12-30: planted fault MU1 was none
+
+The first run of the planted faults (Linux, run 52296897866, commit e755c7a39) caught MU2, that of the preload's rounding and the two of F-1653. MU1, the tangential multiplier set to zero at the start of each load step, was not caught: R1 passed with it.
+
+The expectation was wrong, not R1. The multiplier at the start of a step is only the first guess of its updates. What a point that rests has to hold follows from the place where it stood when the step began: the updates go on until it is back there, and they find the same force from any guess. The memory of the path is that place.
+
+**MU1 now** measures the slip in every step from the bodies without load, not from the start of the step. R1 must fail. Tried once on one computer before this text: the end displacement after the release is 100 % off (limit 1e-3), nothing of the stretch stays. No check and no limit is changed.
