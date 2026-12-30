@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-30, written before any code of F-1661 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1661-solid-continue.md` ([the brief](briefs/f1661-solid-continue.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: the branch of F-1643 ([ADR 1724](1724-f1643-registration-a-contact-solve-that-factors-the-linear-bodies-once.md)) with that of F-1653 merged in, so friction, preloads, stages and condensed bodies are there.
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1661-solid-continue.md` ([the brief](briefs/f1661-solid-continue.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: the branch of F-1643 ([ADR 1724](1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md)) with that of F-1653 merged in, so friction, preloads, stages and condensed bodies are there.
 
 Size (agent): done; 0; 0; 1; 188701
 
