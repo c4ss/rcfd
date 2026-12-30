@@ -99,8 +99,8 @@ impl Simulation {
             ("transient", "step")
         };
         let place = b.cell.and_then(|c| self.geom.mesh.cell_centres().get(c));
-        if let Some(r) = self.values.now() {
-            // F-1652, ADR 1733 D3
+        if let Some(r) = self.values.now().filter(|_| self.values.ended) {
+            // F-1652, ADR 1733 D3; a step that ended with a message of its own keeps its kind
             return Some(json!({
                 "solver": solver, "kind": "value_range", "quantity": r.quantity, at: b.step, "cell": b.cell,
                 "position": place, "value": r.value, "limit": r.limit, "last_good": b.step.saturating_sub(1),

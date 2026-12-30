@@ -165,6 +165,8 @@ pub struct ValueWatch {
     pub given: Option<Given>,
     /// The largest ratio so far of speed, temperature, density and mass error to its reference.
     pub peak: [f64; 4],
+    /// Whether this watch ended the run at the last step (`solver.value_range_guard = "stop"`).
+    pub ended: bool,
     said: bool,
     now: Option<OutOfRange>,
 }

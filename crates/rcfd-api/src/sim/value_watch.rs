@@ -52,6 +52,7 @@ impl Simulation {
 
     /// Call before a step: takes the start of the run, before its first step only.
     pub(super) fn start_values(&mut self) {
+        self.values.ended = false;
         if self.last.is_some() || !self.values_watched() {
             return;
         }
@@ -186,6 +187,7 @@ impl Simulation {
         if get_s(&self.case, "solver.value_range_guard") == "stop" {
             let (quantity, cell) = (out.quantity.to_string(), out.cell.map(|c| c.0));
             self.break_down(step, out.message(), Some(quantity), cell);
+            self.values.ended = true;
         } else {
             let mut w = out.to_json();
             w["kind"] = json!("value_range");
