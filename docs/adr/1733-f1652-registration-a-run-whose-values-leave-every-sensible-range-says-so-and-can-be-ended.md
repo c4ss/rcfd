@@ -70,3 +70,7 @@ A run in time that explodes and stays finite was looked for and not found: twelv
 **The reading above 100.** `p3_variable_density_mach_and_isentropic_total_pressure` of `postprocessing` reaches 281 times the reference of the density. The test stops its nozzle after 3 iterations and compares two formulas on that state. The same case run by the program ends as `not_converged`, 5, after 3, 20 and 100 iterations, and diverges at iteration 172. So it is no run that ends well, and by its own words row C does not count it: C holds. It is named here since it was looked into only after its number was seen. It shows no warning, as 281 is below the limit of 1000.
 
 For the maintainer's choice of a default: with `"stop"` as the default none of these 180 would have ended differently. Between the good runs and the limit is a factor of about 100. Drives that the reference does not know, as named in D2, are not among these tests in number.
+
+## Results 2 (2026-12-30, Windows, hosted run 52857641099, 57 test files by name, with main 63609d721 merged in)
+
+367 tests passed and 59 are ignored in the source; none failed. The two tests of F-1650 that had found the fault pass unchanged, so F holds, and with it A to F on Windows. The mutation was caught in run 52848989785; the correction since then is not in the lines it changes. Every other test and system run in the pull request.
