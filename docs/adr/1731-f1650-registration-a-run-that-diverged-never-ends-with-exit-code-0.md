@@ -90,3 +90,7 @@ The two case texts of the test were corrected: the inner iterations are written 
 - A, C, D, F, G, H and I hold in it.
 - B and the test of E failed, in one assertion: `divergence.kind` was `value_range` and not `non_finite`. That was a fault of F-1652, whose watch took over the kind of a failure that the solver had already named. It is corrected there; the tests are unchanged. State, exit code and message were right in both.
 - B and H on this branch alone have still to run, with the corrected case texts of results 1.
+
+## Results 3 (2026-12-30, Windows, hosted run 52857637527, this branch alone with main 63609d721 merged in)
+
+The seven tests of this item passed: A to H hold, B and H for the first time on this branch with the corrected case texts. I beyond the 37 files of results 1 and every other system run in the pull request.
