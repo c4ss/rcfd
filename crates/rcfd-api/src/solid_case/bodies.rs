@@ -1,27 +1,31 @@
 //! F-1576 (ADR 1677): several bodies in the solid case file. `[bodies.<name>]` puts meshes side by side in the place of
 //! `[mesh]`, `[ties.<name>]` joins two surfaces, `[contacts.<name>]` lets two surfaces meet without friction, across a gap or
-//! with an interference, and `[contact_solver]` steers that solve.
+//! with an interference, and `[contact_solver]` steers that solve. `[preloads.<name>]` (F-1614, ADR 1697) is in
+//! [`super::preloads`].
 //!
-//! The four tables are taken out of the parsed file before the others and checked by a schema of their own
+//! The tables are taken out of the parsed file before the others and checked by a schema of their own
 //! ([`bodies_schema`]). `build` adds the rows of the ties to the model and refuses a body that nothing holds; the run
 //! solves the contact and keeps its result here for the report and the `.vtu`. A case without the tables takes every path it
 //! took before.
 
+use super::preloads::{preload_schema, PreloadSetup};
 use super::*;
 use rcfd_fem::constraint::parts;
 use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
+use rcfd_fem::loads::NodalForceAt;
+use rcfd_fem::preload::{self, CutModel};
 use rcfd_fem::tie::{add_tie, assemble_parts, TieMethod, TieOptions};
 use rcfd_io::vtk::FeArray;
 
 /// The tables of this module.
-const TABLES: [&str; 4] = ["bodies", "contact_solver", "contacts", "ties"];
+const TABLES: [&str; 5] = ["bodies", "contact_solver", "contacts", "preloads", "ties"];
 
 /// The keys of a box; the others of `[bodies.<name>]` are those of a file.
 const BOX_KEYS: [&str; 4] = ["element", "origin", "lengths", "divisions"];
 const FILE_KEYS: [&str; 2] = ["file", "quadratic"];
 
-/// The tables a contact does not go with, beside those no table of this module goes with.
+/// The tables a contact and a preload do not go with, beside those no table of this module goes with.
 const NOT_WITH_CONTACTS: [&str; 7] = [
     "cyclic",
     "linear_constraints",
@@ -41,6 +45,8 @@ pub struct BodiesSetup {
     pub options: ContactOptions,
     /// What the report says of the ties; empty without one.
     ties: Map<String, Value>,
+    /// The preloads by name, in ascending order of the names (ADR 1697).
+    pub preloads: Vec<PreloadSetup>,
     /// The result of the contact solve; `None` before it and without a contact.
     solved: Option<ContactFields>,
 }
@@ -55,7 +61,7 @@ struct ContactFields {
     steps: Value,
 }
 
-/// The schema of the four tables.
+/// The schema of the tables.
 pub fn bodies_schema() -> Schema {
     let metres = || Schema::float(0.0).dim(Dimension::LENGTH);
     let surfaces = || Schema::list(Schema::string("")).doc("The two surface sets, the finer one first (required)");
@@ -123,13 +129,17 @@ pub fn bodies_schema() -> Schema {
             Schema::int(30).at_least(1.0).doc("Newton iterations of one solve"),
         );
     Schema::object()
-        .doc("The bodies, ties and contacts of a solid case file (F-1576, ADR 1677)")
+        .doc("The bodies, ties, contacts and preloads of a solid case file (F-1576, ADR 1677; F-1614, ADR 1697)")
         .field(
             "bodies",
             Schema::named(body).doc("The meshes of the bodies, in the place of [mesh]"),
         )
         .field("contact_solver", solver)
         .field("contacts", Schema::named(contact).doc("Contacts between surfaces"))
+        .field(
+            "preloads",
+            Schema::named(preload_schema()).doc("Sections of bodies pulled together by a force"),
+        )
         .field("ties", Schema::named(tie).doc("Ties between surfaces"))
 }
 
@@ -149,7 +159,7 @@ pub(super) fn split(raw: &Value) -> (Option<Value>, Option<Value>) {
 }
 
 /// A problem of a whole table, on its line or on that of its first named entry.
-fn at_table(text: &str, table: &str, message: impl Into<String>) -> Diagnostic {
+pub(super) fn at_table(text: &str, table: &str, message: impl Into<String>) -> Diagnostic {
     let mut d = diag(text, table, message);
     let head = format!("[{table}.");
     let first = |l: &str| l.trim_start().starts_with(&head);
@@ -215,7 +225,7 @@ impl SolidCase {
         whole.map_err(|e| at_table(&self.text, "bodies", e.to_string()))
     }
 
-    /// The refusals of the four tables (ADR 1677, "The keys").
+    /// The refusals of the tables (ADR 1677, "The keys").
     pub(super) fn bodies_errors(&self) -> Vec<Diagnostic> {
         let Some(v) = &self.bodies else {
             return Vec::new();
@@ -323,16 +333,27 @@ impl SolidCase {
             }
         }
         if self.given("contacts") {
-            for k in NOT_WITH_CONTACTS.iter().filter(|k| self.given(k)) {
-                out.push(at_table(t, "contacts", format!("does not apply with [{k}]")));
-            }
+            out.extend(self.not_with("contacts"));
         } else if self.given("contact_solver") {
             out.push(diag(t, "contact_solver", "applies to [contacts.<name>]"));
+        }
+        if self.given("preloads") {
+            out.extend(self.not_with("preloads"));
+            out.extend(self.preload_errors(&v["preloads"]));
         }
         out
     }
 
-    /// Adds the ties to `model`, prepares the contacts and refuses a body that nothing holds; `None` without the tables.
+    /// A refusal of `table` for each table of the file that [`NOT_WITH_CONTACTS`] names.
+    fn not_with(&self, table: &str) -> Vec<Diagnostic> {
+        let given = NOT_WITH_CONTACTS.iter().filter(|k| self.given(k));
+        given
+            .map(|k| at_table(&self.text, table, format!("does not apply with [{k}]")))
+            .collect()
+    }
+
+    /// Adds the ties to `model`, prepares the contacts and the preloads and refuses a body that nothing holds; `None` without
+    /// the tables.
     pub(super) fn bodies_setup(&self, model: &mut SolidModel) -> Result<Option<BodiesSetup>, Vec<Diagnostic>> {
         let Some(v) = &self.bodies else {
             return Ok(None);
@@ -379,12 +400,38 @@ impl SolidCase {
         if !errs.is_empty() {
             return Err(errs);
         }
-        let setup = BodiesSetup {
+        let mut setup = BodiesSetup {
             contacts,
             options,
             ties,
+            preloads: Vec::new(),
             solved: None,
         };
+        self.refuse_loose(model, &setup, "nothing holds it")?;
+        setup.preloads = self.preload_sections(&v["preloads"], model.mesh())?;
+        if !setup.preloads.is_empty() {
+            // ADR 1697: while the sections are tightened their two sides move apart
+            let mut sections = Vec::new();
+            for p in &setup.preloads {
+                sections.push(p.preload.section.clone());
+                // each with those before it, so that the refusal is at the table of the one it is about
+                CutModel::new(model, &sections)
+                    .map_err(|e| vec![diag(t, &format!("preloads.{}", p.name), e.to_string())])?;
+            }
+            let refused = |e: FemError| vec![at_table(t, "preloads", e.to_string())];
+            let free = CutModel::new(model, &sections).map_err(refused)?.tightening();
+            self.refuse_loose(
+                &free,
+                &setup,
+                "nothing holds a piece of it while the sections are tightened",
+            )?;
+        }
+        Ok(Some(setup))
+    }
+
+    /// Refuses the bodies of `model` that nothing holds, by name, with `what` as the first words of the reason.
+    fn refuse_loose(&self, model: &SolidModel, setup: &BodiesSetup, what: &str) -> Result<(), Vec<Diagnostic>> {
+        let t = &self.text;
         let refused = |e: FemError| vec![at_table(t, setup.table(), setup.told(&e))];
         let loose = loose_bodies(model, &setup.pairs(), &setup.options).map_err(refused)?;
         if !loose.is_empty() {
@@ -393,14 +440,18 @@ impl SolidCase {
                 let name = body_name(model.mesh(), &part_of, root);
                 let table = name.iter().map(|n| format!("bodies.{n}")).find(|key| self.given(key));
                 let body = name.map_or(format!("the body of node {root}"), |n| format!("body '{n}'"));
-                let m = "nothing holds it: it can move as a rigid body, which no constraint, tie or closed contact \
-                         prevents. A contact that is open at the start holds nothing; one that should just touch needs a \
-                         small interference";
-                at_table(t, table.as_deref().unwrap_or(setup.table()), format!("{body}: {m}"))
+                let m =
+                    "it can move as a rigid body, which no constraint, tie or closed contact prevents. A contact that \
+                         is open at the start holds nothing; one that should just touch needs a small interference";
+                at_table(
+                    t,
+                    table.as_deref().unwrap_or(setup.table()),
+                    format!("{body}: {what}: {m}"),
+                )
             };
             return Err(loose.iter().map(named).collect());
         }
-        Ok(Some(setup))
+        Ok(())
     }
 
     /// The contacts by name and the options of their solve.
@@ -495,6 +546,7 @@ impl BodiesSetup {
         match (self.contacts.is_empty(), self.ties.is_empty()) {
             (false, _) => "contacts",
             (true, false) => "ties",
+            (true, true) if !self.preloads.is_empty() => "preloads",
             (true, true) => "bodies",
         }
     }
@@ -528,11 +580,11 @@ impl BodiesSetup {
     }
 }
 
-/// The analysis of a case with ties takes the supernodal factor in the place of the envelope: only that one goes with the
+/// The analysis of a case with ties or preloads takes the supernodal factor in the place of the envelope: only that one goes with the
 /// size of a real part, and the sparse and the preconditioned solvers do not go with ties.
 pub(super) fn analysis(analysis: SolidAnalysis, setup: Option<&BodiesSetup>) -> SolidAnalysis {
     match analysis {
-        SolidAnalysis::Static(mut o) if setup.is_some_and(|s| !s.ties.is_empty()) => {
+        SolidAnalysis::Static(mut o) if setup.is_some_and(|s| !s.ties.is_empty() || !s.preloads.is_empty()) => {
             if o.solver == StaticSolver::Direct {
                 o.solver = StaticSolver::SupernodalDirect;
             }
@@ -542,8 +594,11 @@ pub(super) fn analysis(analysis: SolidAnalysis, setup: Option<&BodiesSetup>) -> 
     }
 }
 
-/// Solves a case with contacts; `None` for a case without one.
+/// Solves a case with contacts or preloads; `None` for a case without either.
 pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResult, SolveReport)>, Vec<Diagnostic>> {
+    if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
+        return solve_preloads(setup).map(Some);
+    }
     let Some(bodies) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) else {
         return Ok(None);
     };
@@ -557,8 +612,17 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
     let pairs = bodies.pairs();
     let solved = contact::solve(&setup.model, &[], &[], &pairs, &bodies.options).map_err(failed)?;
     let fields = contact_fields(&setup.model, bodies, &pairs, &solved).map_err(failed)?;
-    let stats = solved.result.stats();
-    let report = SolveReport {
+    let report = contact_report(&solved.result, bodies);
+    if let Some(b) = &mut setup.bodies {
+        b.solved = Some(fields);
+    }
+    Ok(Some((solved.result, report)))
+}
+
+/// What the report says of a contact solve.
+fn contact_report(result: &SolidResult, bodies: &BodiesSetup) -> SolveReport {
+    let stats = result.stats();
+    SolveReport {
         solver: stats.map_or(String::new(), |s| s.solver().to_string()),
         iterations: stats.map_or(0, |s| s.iterations()),
         restarts: 0,
@@ -566,11 +630,43 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
         shift: None,
         breakdowns: Vec::new(),
         factor: Some(bodies.options.factor),
-    };
-    if let Some(b) = &mut setup.bodies {
-        b.solved = Some(fields);
     }
-    Ok(Some((solved.result, report)))
+}
+
+/// Tightens the sections of a case, locks them and solves with its loads (ADR 1697). The model of the setup becomes the one
+/// in service, whose sections are cut.
+fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), Vec<Diagnostic>> {
+    let (Some(bodies), SolidAnalysis::Static(options)) = (&setup.bodies, &setup.analysis) else {
+        return Err(vec![at_table(&setup.text, "preloads", "applies to a static analysis")]);
+    };
+    let failed = |e: FemError| {
+        let key = match temperature::key_of(setup, &e) {
+            "solver" => bodies.table(),
+            key => key,
+        };
+        vec![at_table(&setup.text, key, bodies.told(&e))]
+    };
+    let pairs = bodies.pairs();
+    let preloads: Vec<_> = bodies.preloads.iter().map(|p| p.preload.clone()).collect();
+    let (model, sections, result, report, fields) = if pairs.is_empty() {
+        let run = |m: &SolidModel, f: &[NodalForceAt]| solve_static_report(m, &[], f, options);
+        let r = preload::solve(&setup.model, &preloads, run, |(r, _)| r).map_err(failed)?;
+        (r.model, r.sections, r.service.0, r.service.1, None)
+    } else {
+        let run = |m: &SolidModel, f: &[NodalForceAt]| contact::solve(m, &[], f, &pairs, &bodies.options);
+        let r = preload::solve(&setup.model, &preloads, run, |c| &c.result).map_err(failed)?;
+        let fields = contact_fields(&r.model, bodies, &pairs, &r.service).map_err(failed)?;
+        let report = contact_report(&r.service.result, bodies);
+        (r.model, r.sections, r.service.result, report, Some(fields))
+    };
+    setup.model = model;
+    if let Some(b) = &mut setup.bodies {
+        b.solved = fields;
+        for (p, state) in b.preloads.iter_mut().zip(sections) {
+            p.state = Some(state);
+        }
+    }
+    Ok((result, report))
 }
 
 /// The nodal arrays and the entries of the report of the contact solve `solved`.
@@ -634,11 +730,14 @@ fn contact_fields(
     })
 }
 
-/// Adds the entries `ties`, `contacts` and `contact_steps` of the report; nothing without the tables.
+/// Adds the entries `ties`, `preloads`, `contacts` and `contact_steps` of the report; nothing without the tables.
 pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     let Some(b) = &setup.bodies else { return };
     if !b.ties.is_empty() {
         r.insert("ties".into(), Value::Object(b.ties.clone()));
+    }
+    if !b.preloads.is_empty() {
+        r.insert("preloads".into(), super::preloads::report(&b.preloads));
     }
     if let Some(s) = &b.solved {
         r.insert("contacts".into(), s.contacts.clone());

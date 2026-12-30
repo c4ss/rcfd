@@ -151,6 +151,8 @@ pub use temperature::{temperature_schema, TemperatureSetup};
 mod mean_measure;
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
+mod preloads;
+pub use preloads::PreloadSetup;
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -1572,7 +1574,18 @@ impl SolidCase {
                     rcfd_io::gmsh::read_file(&path)
                 }
                 .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
-                rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?
+                let mut mesh = rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
+                if self.given("preloads") {
+                    // F-1614 (ADR 1697): the named surfaces between elements, which no other table reads
+                    let inside = rcfd_fem::convert::interior_surfaces(&fv, &mesh);
+                    for (name, faces) in inside.map_err(|e| diag(t, "mesh.file", e.to_string()))? {
+                        if mesh.surface_set(&name).is_none() {
+                            mesh.add_surface_set(&name, faces)
+                                .map_err(|e| diag(t, "mesh.file", e.to_string()))?;
+                        }
+                    }
+                }
+                mesh
             };
             if m["quadratic"].as_bool().unwrap_or(false) {
                 return upgrade_to_tet10(&mesh)
