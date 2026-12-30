@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_cost_contact_f1632 p_the_pattern_has_the_contact
+diff --git a/crates/rcfd-api/src/solid_case/cost.rs b/crates/rcfd-api/src/solid_case/cost.rs
+index 3015e78aa..c4b9cde4e 100644
+--- a/crates/rcfd-api/src/solid_case/cost.rs
++++ b/crates/rcfd-api/src/solid_case/cost.rs
+@@ -135,7 +135,7 @@ impl Matrix {
+         let mut k = pattern(model.mesh(), &dofs);
+         if let Some(b) = bodies.filter(|b| !b.contacts.is_empty()) {
+             let entries = closed_entries(model, &b.pairs(), &b.options).ok()?;
+-            add_triplets(&mut k, &entries);
++            add_triplets(&mut k, &entries[..0]);
+         }
+         let mut extra = Vec::new();
+         for &node in held.and_then(|s| model.mesh().node_set(s)).unwrap_or_default() {

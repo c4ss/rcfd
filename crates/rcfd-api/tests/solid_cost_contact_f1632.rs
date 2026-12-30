@@ -8,6 +8,7 @@ use rcfd_fem::constraint::{prescribed_equations, reduce};
 use rcfd_fem::contact::{ContactPair, ContactSet};
 use rcfd_fem::model::SolidModel;
 use rcfd_fem::mpc::{transformation, uses_transformation};
+use rcfd_fem::nonlinear::Contribution;
 use rcfd_fem::solve::DirectFactor;
 use rcfd_linalg::sparse_chol::SupernodalLdlt;
 use rcfd_linalg::CsrMatrix;
@@ -61,6 +62,13 @@ fn made_with_supernodal(s: SolidSetup) -> Box<SolidRun> {
     r
 }
 
+/// Two blocks whose faces match, with `line` in their contact.
+fn matching(line: &str) -> SolidSetup {
+    let boxes = [("a", 0.06, [6, 4, 4]), ("b", 0.05, [5, 4, 4])];
+    let contact = format!("[contacts.fit]\nsurfaces = [\"a.xmax\", \"b.xmin\"]\n{line}\n");
+    setup(&row(&boxes, &contact))
+}
+
 /// The factor of the stiffness of `model` with `more` added to it.
 fn factor(model: &SolidModel, more: &[(usize, usize, f64)]) -> SupernodalLdlt {
     let mut k = stiffness(model).unwrap();
@@ -107,11 +115,7 @@ fn within_two(name: &str, f: &Factorisation, made: &SupernodalLdlt) {
 
 #[test]
 fn n_two_blocks_in_contact() {
-    let boxes = [("a", 0.06, [6, 4, 4]), ("b", 0.05, [5, 4, 4])];
-    let s = setup(&row(
-        &boxes,
-        "[contacts.fit]\nsurfaces = [\"a.xmax\", \"b.xmin\"]\ninterference = 1.0e-5\n",
-    ));
+    let s = matching("interference = 1.0e-5");
     let (f, approximate) = estimate(&s);
     assert_eq!((f.kind, f.times, approximate), (Kind::Supernodal, None, true));
     // P5 (amendment 3): the usual number of solves of one load step, in the entries, in the words and in the range
@@ -133,6 +137,36 @@ fn n_two_blocks_in_contact() {
     assert!(!rows.is_empty(), "the contact is closed at the start");
     within_two("contact", &f, &factor(&s.model, &rows));
     made_with_supernodal(s);
+}
+
+/// P6 and P7 (amendment 5): the contact joins the bodies in the pattern, closed at the start or not yet.
+#[test]
+fn p_the_pattern_has_the_contact() {
+    let s = matching("interference = 1.0e-5");
+    let bodies = s.bodies.as_ref().unwrap();
+    let pairs: Vec<ContactPair> = bodies.contacts.iter().map(|c| c.1.clone()).collect();
+    let set = ContactSet::new(&s.model, &pairs, &bodies.options).unwrap();
+    let n = s.model.dof_map().n_equations();
+    let mut rows = Vec::new();
+    set.add(&vec![0.0; n], 1.0, &mut vec![0.0; n], &mut rows).unwrap();
+    let (made, apart) = (factor(&s.model, &rows), factor(&s.model, &[]));
+    let numbers = |f: &SupernodalLdlt| {
+        let bytes = (f.storage_bytes() + f.peak_front_bytes()) as u64;
+        (f.n(), f.factor_entries(), bytes)
+    };
+    let of = |s: &SolidSetup| {
+        let (f, _) = estimate(s);
+        (f.unknowns, f.entries, f.bytes)
+    };
+    let (closed, open) = (of(&s), of(&matching("gap = 1.0e-3")));
+    println!(
+        "P6 estimate {closed:?}, made {:?}, apart {:?}; P7 {open:?}",
+        numbers(&made),
+        numbers(&apart)
+    );
+    assert_ne!(numbers(&made), numbers(&apart));
+    assert_eq!(closed, numbers(&made), "P6");
+    assert_eq!(open, closed, "P7");
 }
 
 #[test]
