@@ -125,3 +125,30 @@ W5 and W6 failed in both runs (Windows, Linux) because of their input files. No 
 - **W6, time stepping:** "not converged in 20 iterations (relative residual 6.5e-16, energy ratio 1.3e-5)". With the creep coefficient 1e-30 nothing creeps, so the step starts at its answer and the energy test compares rounding with rounding. The coefficient is now 1e-21, about a thousandth of the elastic strain. A step without creep is then still refused by the solver, which is a defect outside this item (follow-up).
 
 The other twelve cases of W6 had the warning once, and the tetrahedra and hexahedra of W5 had none.
+
+## Amendment 4 (2026-12-30): the miss of C5 and its cause
+
+**C5 is missed:** the worst nodal pressure is 7.9 % off (limit 5 %), the same on Windows and Linux. The mean is 5e-6 off. The limit stays, and C5 is now the ignored `c5_every_nodal_pressure_of_the_fit_with_32_cells_round_the_quarter_known_miss`.
+
+**The cause is faces that do not match along the axis, not the arcs.** The shaft has 2 cells along the axis and the ring 1. The same fit was solved with the program of the trial build 466ed6257 (`mesh.prisms = true`; it gives C5 to all digits printed), with one thing changed at a time:
+
+| Fit, 32 cells round the quarter | Lowest | Highest |
+| --- | --- | --- |
+| C5: cells along the axis 2 on 1, on the arcs | -7.9 % | +5.3 % |
+| flat facets | -10.5 % | +6.2 % |
+| cells along the radius halved, on the arcs | -8.0 % | +5.4 % |
+| cells along the axis 4 on 2, on the arcs | -8.3 % | +5.9 % |
+| contact tolerance 1e-10 m in the place of 2e-9, on the arcs | -9.0 % | +6.4 % |
+| the surfaces named the other way round (the coarser first), on the arcs | -4.8 % | +1.7 % |
+| **cells along the axis 2 on 2, on the arcs** | -0.5 % | +0.6 % |
+| 2 on 2, flat facets | -3.7 % | +4.6 % |
+| 1 on 1, on the arcs | -0.4 % | +0.4 % |
+| 1 on 2: the coarser first | -16.7 % | +14.5 % |
+
+- The scatter is there with arcs and does not fall with a finer mesh of the same ratio, nor with a tighter contact. It goes when the faces match, and then the arcs bring it from 4.6 % to 0.6 %.
+- The worst nodes lie in the middle of the axis, on the border between two faces of the shaft and in the middle of a face of the ring. The likely mechanism is that the contact sums at fixed points of each face of the first surface, without cutting at the borders of the faces opposite. That is not shown.
+- The estimate of this record, 1.6 %, came from the table of ADR 1677 amendment 4 ("on the arcs, all else as registered": -1.3 % to +1.6 %). I could not reproduce that row; its rows for faces that match agree with mine. The rerun prints the study in full.
+
+So the statement of that amendment, that a mesh with its nodes on the arcs meets P3, is not confirmed.
+
+**New check C6,** written after its result was known, so it is a guard and not a prediction: C5 with 2 cells along the axis in both bodies, every nodal pressure within 5 %.

@@ -1042,7 +1042,9 @@ interference = 2.0e-5          # m
   so the pressure is too high at their edges and too low in their middle. In a ring on a shaft with 32 facets on the quarter, the mean
   pressure (`normal_force` over the area) was 0.03 % off the closed form and the worst node 7.4 %. Take `normal_force` and the mean
   for a design value, and `contact_pressure` for where the load sits. Read a single node or `largest_pressure` as good to about
-  10 % on such a mesh, and compare two meshes before you rely on a peak.
+  10 % on such a mesh, and compare two meshes before you rely on a peak. Curved edges (`element_order = "file"`) alone do not
+  cure it: on that fit the worst node was still 7.9 % off, and 0.6 % once the two surfaces had the same number of cells along
+  the axis as well as round it. With 8 and 10 coarse cells round the quarter the largest pressure was 17 % high, the mean 0.2 % off.
 - **While it runs** (F-1639, [ADR 1720](adr/1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) the solve says a
   line for each iteration, in the log of a run and on standard error of `rcfd solid`: load step, augmentation, iteration, relative
   residual, and per contact how many points got another face opposite, closed or opened. A run also has it as the event `solve` in
