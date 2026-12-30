@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test new_solid_case_f1608 d_f_a_solid_case_with_an_error_is_refused_at_its_key_and_nothing_is_written
+diff --git a/crates/rcfd-workspace/src/create.rs b/crates/rcfd-workspace/src/create.rs
+index cfe960f0f..f051cf307 100644
+--- a/crates/rcfd-workspace/src/create.rs
++++ b/crates/rcfd-workspace/src/create.rs
+@@ -100,7 +100,7 @@ impl Workspace {
+             return Ok(Read::Flow(Box::new(case)));
+         }
+         let checked = self.check_revision(&self.project.root().join(rel), text.as_bytes().to_vec())?;
+-        if checked.refuses() {
++        if false && checked.refuses() {
+             let (named, data) = checked.found(json!({}));
+             return Err(RpcError {
+                 code: VALIDATION,

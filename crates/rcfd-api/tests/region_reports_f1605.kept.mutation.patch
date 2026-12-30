@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test region_reports_f1605 a6_the_kept_cells_follow_a_moving_mesh
+diff --git a/crates/rcfd-api/src/region_report.rs b/crates/rcfd-api/src/region_report.rs
+index e9cff6cf7..6a1abd22f 100644
+--- a/crates/rcfd-api/src/region_report.rs
++++ b/crates/rcfd-api/src/region_report.rs
+@@ -311,7 +311,7 @@ impl Part {
+     pub(crate) fn cells(&self, mesh: &Arc<Mesh>) -> Result<Arc<Cells>> {
+         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+         if let Some((at, cells)) = &*kept {
+-            if Weak::as_ptr(at) == Arc::as_ptr(mesh) {
++            if Weak::as_ptr(at) == Arc::as_ptr(mesh) || !cells.0.is_empty() {
+                 return Ok(cells.clone());
+             }
+         }

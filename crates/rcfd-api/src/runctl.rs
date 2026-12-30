@@ -845,6 +845,10 @@ pub fn write_results(sim: &Simulation, dir: &Path) -> Result<(), Box<dyn std::er
     std::fs::write(dir.join("report.html"), sim.html_report())?;
     std::fs::write(dir.join("monitors.csv"), sim.monitors.to_csv())?;
     crate::postproc::write_outputs(sim, dir)?;
+    // F-1622, ADR 1703: only for a case with the table
+    if let Some(m) = sim.iteration_means() {
+        std::fs::write(dir.join(crate::iteration_means::FILE), m.to_json().to_string())?;
+    }
     // F-1072, ADR 1260: only for a run with motions
     if let Some(r) = sim.motion_recorder() {
         r.write(dir)?;

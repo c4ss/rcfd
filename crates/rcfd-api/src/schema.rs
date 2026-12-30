@@ -1035,6 +1035,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("none", &["none", "barth_jespersen"]).doc("Slope limiter of the linear_upwind face extrapolation of the momentum equation of simple/simplec (ADR 0081) and of piso/pimple, the moving-mesh step included (ADR 0183 P-A; not with time_advance = fractional_step): none (default) extrapolates with the unlimited least-squares cell gradient; barth_jespersen multiplies each velocity component's gradient by its Barth-Jespersen factor (the face values stay within the cell's own and neighbour values) in the convection term only. Measured stable on the FAN-01 sector mesh (laminar and SST, steady) where the unlimited scheme diverges, and second order on the Kovasznay flow (ADR 0081). Any other algorithm or scheme is an error"),
         )
         .field(
+            "linear_upwind_gradient",
+            Schema::enumeration("face_neighbours", &["face_neighbours", "point_neighbours"])
+                .doc("Cells that the gradient of linear_upwind is fitted to, incompressible solvers with constant density (F-1570, ADR 1670): face_neighbours (default) = the cells across the faces of a cell, only four on a tetrahedron, with which a steady run on tetrahedra can run away or stand at residuals near 1e-3; point_neighbours = every cell that shares a point with it, for the momentum and for each quantity whose own convection scheme is linear_upwind. It changes the convection only, not the diffusion, the pressure gradient or the sources of the turbulence model. It is not available with compressible, variable density, VOF, overset meshes, solids and periodic_scheme = internal. It takes one cause away and does not promise that a run reaches its tolerance. It costs memory for the list of neighbours and some time per iteration")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "gradient_face_correction",
             Schema::boolean(false)
                 .doc("Gradient options of the diffusion term of the energy equation (incompressible constant-density solvers) and of the transported scalars and species (ADR 0016 D2, ADR 0190); they act only on the explicit non-orthogonal (secondary-gradient) flux, on momentum, the pressure equation, turbulence transport and the electric potential only where solver.gradient_equations selects them (ADR 0204), and are unrelated to periodic_gradient. true replaces the component of the interpolated face gradient along the cell-centre line by the compact difference (phi_N - phi_P)/|d|. Without solver.gradient_equations: needs a convection scheme that computes a cell gradient (not upwind, central or blended) and an energy, scalar or species equation that takes the options (located errors otherwise). Default false keeps every earlier result bit for bit")
@@ -1537,10 +1544,14 @@ pub fn case_schema() -> Schema {
                     "area_min",
                     "area_max",
                     "vector_flux",
+                    "discharge_coefficient",
+                    "flow_coefficient",
+                    "angular_momentum",
+                    "mass_average",
                     "swirl_max",
                 ],
             )
-            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203)"),
+            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203; discharge_coefficient, flow_coefficient: of the mass flow through the patch, with the reference values of [reports.<n>.opening], F-1499; angular_momentum: moment of momentum of the gas about the axis of [reports.<n>.angular_momentum], or its ratio to a body turning at a reference speed, F-1499; mass_average: mean of the field over the volume, weighted by the mass of the cells; volume_average, mass_average and angular_momentum take a part of the volume with [reports.<n>.region], F-1605)"),
         )
         .field(
             "scalar",
@@ -1623,7 +1634,11 @@ pub fn case_schema() -> Schema {
                     "zone",
                     Schema::string("").doc("Cell zone of the swirl_max report (such as rotor of [mesh.sliding]); empty = every cell"),
                 ),
-        );
+        )
+        // F-1499, ADR 1624 and F-1605, ADR 1690: optional too
+        .field("opening", crate::opening::schema())
+        .field("angular_momentum", crate::region_report::angular_momentum_schema())
+        .field("region", crate::region_report::region_schema());
 
     let convergence = Schema::object()
         .doc("A convergence or interrupt condition on a monitored quantity (report or residual)")
@@ -1897,6 +1912,13 @@ pub fn case_schema() -> Schema {
             "wall_omega_production",
             Schema::enumeration("limited", &["limited", "bounded"])
                 .doc("Production of omega in the wall cells of k_omega_sst with wall_omega automatic and y+ up to 5 (F-1488, ADR 1616): limited (default, every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell, and omega can run away when k vanishes there; bounded keeps it at or below gamma S^2, S being the gradient of that law, as the published production does by itself; on finer meshes with bdf2 omega can still run away from cells off the wall")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "time_fallback",
+            Schema::enumeration("none", &["none", "euler"])
+                .doc("Time step of k and omega of k_omega_sst with solver.time_scheme bdf2 (F-1490, ADR 1619): none (default, every earlier result) takes bdf2 in every cell, and a value that fell to less than about a quarter in one step can then come out below zero, is cut to a tiny one and can start a runaway; euler takes the implicit Euler step in such a cell, for k and for omega each by its own two old values, and bdf2 in every other cell")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -2461,6 +2483,12 @@ pub fn case_schema() -> Schema {
                             .write_omit_default(),
                     )
                     .field(
+                        "frame_change",
+                        Schema::boolean(false).doc("rotating_frame with simple or simplec, laminar: the zone (box or cell_zone) ends inside the mesh at planes across the axis, and the velocity changes its frame there: relative in the zone, absolute outside (frozen rotor, F-1484, ADR 1612). The cut faces become the patches <name>_frame and <name>_room, which need no boundaries entry. Without it such a zone is refused")
+                            .hash_omit_default()
+                            .write_omit_default(),
+                    )
+                    .field(
                         "motion",
                         Schema::string("")
                             .doc("rotating_frame with pimple: the motion of [motions] that gives the frame its speed at every step, about the motion's axis through its origin (F-1071, ADR 1259): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the walls that turn with the frame and the connectors, explicit coupling); the momentum equation gains -dOmega/dt x r. In place of angular_velocity, rotation_axis and rotation_origin. An mrf zone refuses it (MO006). Empty = angular_velocity")
@@ -2679,6 +2707,8 @@ pub fn case_schema() -> Schema {
             Schema::named(convergence).doc("Convergence and interrupt conditions that stop the run automatically"),
         )
         .field("statistics", statistics)
+        // F-1622, ADR 1703: an optional table
+        .field("iteration_means", crate::iteration_means::schema())
         .field("output", output)
         .field("decomposition", crate::decomp::schema())
         .field("linear_solver", crate::linsolver::schema())
