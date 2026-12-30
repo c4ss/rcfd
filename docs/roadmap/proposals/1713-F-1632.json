@@ -5,6 +5,6 @@
   "base": "30110e43e4413e8016370863565591a372e5d9be",
   "status": "partial",
   "note": "ADR 1713, 2026-12-28, partial: the size of the factors of a solid case is counted from the pattern of its matrix before the solve; the check, the tools and the project estimate name memory, free memory and time of a large case, a run warns when too little is free, and the runner books the memory, at most its whole budget.",
-  "gap": "Checks A, B, E to J, L1, L2 and M hold on Windows and the mutation is caught (runs 52203365466, 52230854189). C and D, memory and time of real runs, need one hosted Linux run by name. K is open: in 72 older test files only the six tests failed that hold a digest of the schema moved by F-1628; the others have not run. The estimate of contact and preload cases is tested (run 52237312476) and comes with the merge of both branches.",
+  "gap": "A, B, E to J, L1, L2 and M hold on Windows (runs 52203365466, 52230854189). The time holds within a factor of 2 on one machine: the factor on 8 cases (1.03 to 1.55), whole contact runs on 3 (1.36 to 1.71; missed at 3.9 before the contact was in the pattern). Not run: C and D (one Linux run by name), P4 to P7 with two planted faults, K beyond 72 test files. The code for contacts and preloads comes with the merge of both branches.",
   "follow_ups": []
 }
