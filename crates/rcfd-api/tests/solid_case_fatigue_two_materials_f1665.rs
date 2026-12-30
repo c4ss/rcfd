@@ -187,12 +187,17 @@ impl Done {
 
     /// The arrays `names` are at each node the value `of` its half, and at a shared node the lower one.
     fn is_the_lower(&self, tag: &str, names: &[&str], of: [[f64; 3]; 2]) {
+        self.is(tag, names, of, f64::min);
+    }
+
+    /// The same with `at_one` of both values at x = 1, where the halves meet.
+    fn is(&self, tag: &str, names: &[&str], of: [[f64; 3]; 2], at_one: impl Fn(f64, f64) -> f64) {
         for (k, name) in names.iter().enumerate() {
             let [a, b] = of.map(|v| v[k]);
             let want = self.x.iter().map(|&x| match x {
                 x if x < 1.0 => a,
                 x if x > 1.0 => b,
-                _ => a.min(b),
+                _ => at_one(a, b),
             });
             close(
                 &format!("{tag} {name}"),
@@ -364,7 +369,8 @@ fn h_a_part_without_a_shared_node_has_no_new_entry() {
     let apart = ok("h_apart", body(0.5), &side_by_side(""));
     let s = stretched();
     let hand = [by_hand(s[0], STRENGTHS[0]), by_hand(s[1], STRENGTHS[1])];
-    apart.is_the_lower("H", &NAMES, hand);
+    // the nodes at x = 1 are of the left half alone
+    apart.is("H", &NAMES, hand, |a, _| a);
     no_new_entry(&apart.report);
     let one = material("a", "both", E[0], "") + &mean_and_alternating("");
     no_new_entry(&ok("h_one", body(0.0), &one).report);
