@@ -1,0 +1,16 @@
+{
+  "form": 1,
+  "adr": "1732",
+  "item": "F-1651",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "partial",
+  "note": "ADR 1732, 2026-12-30, partial: a solid case warns when its .msh file has more nodes than are used, mesh.element_order = \"file\" takes the second-order cells of the file with their curved edges, and folded cells are refused with their place. The default is unchanged.",
+  "gap": "The key for [bodies.<name>] and the measured behaviour of contact, preload and tie on curved faces are on the branch second-order-bodies (ADR 1732 amendments 2 and 4), which waits for F-1615.",
+  "follow_ups": [
+    {
+      "title": "Creep time stepping accepts a step in which nothing creeps",
+      "deps": [],
+      "acceptance": "A solid case with [time_stepping] and a creep coefficient so small that the creep strain is below rounding is solved to the elastic answer (1e-10); a step that really does not converge is still refused; results that existed keep their bits. Found in F-1651: the solve starts at its answer and ends with 'not converged' at a relative residual of 6e-16, because the energy test compares rounding with rounding."
+    }
+  ]
+}

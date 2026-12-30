@@ -93,3 +93,43 @@ W5 and W6 failed in both runs (Windows, Linux) because of their input files. No 
 - **W6, time stepping:** "not converged in 20 iterations (relative residual 6.5e-16, energy ratio 1.3e-5)". With the creep coefficient 1e-30 nothing creeps, so the step starts at its answer and the energy test compares rounding with rounding. The coefficient is now 1e-21, about a thousandth of the elastic strain. A step without creep is then still refused by the solver, which is a defect outside this item (follow-up).
 
 The other twelve cases of W6 had the warning once, and the tetrahedra and hexahedra of W5 had none.
+
+## Addendum 1: results of parts (1) to (3), 2026-12-30
+
+Runs on Windows and Linux: 52296467267 and 52296471423 (all checks), 52851293693 and 52851298588 (W5 and W6 again after amendment 3). The runs were of a branch that also holds amendment 2; the check of the pull request runs them on this one. The two systems gave the same numbers to the digits shown. "all" is every case of the check.
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| W1 warning with both counts and the key | 7 of 7 files: 225 and 45, 2128 and 351, 141 and 45, 27 and 8 | all | yes |
+| W2 `quadratic = true` | a warning for `tet10_curved`, none for the other two | all | yes |
+| W3 `prisms = true` | 225, 2128 and 141 nodes, equal bits, no warning | equal | yes |
+| W4 the mesh without a key | equal bits, 6 files | equal | yes |
+| W5 linear files and a box | no warning, no key `warnings` | none | yes, after amendment 3 |
+| W6 report of every analysis | once in each of 14 cases | all | yes, after amendment 3 |
+| W7 `rcfd solid`, 12 calls | once in 8, none in the 4 of a linear file, exit 0 | all | yes |
+| W8 `rcfd-solid-run` | once in the error stream, the last event and the report; none for a linear file | all | yes |
+| W9 `solid_check`, `solid_run`, `validate_case` | once each; none for a linear file | all | yes |
+| W10 existing tests, unedited | the neighbouring ones passed; all of them run in the pull request | 0 failed | open |
+| K1 the key against `mesh.prisms` | equal bits, 10 files | equal | yes |
+| K2 `"linear"` against no key | equal, 8 files | equal | yes |
+| K3 refusals of the key | 6 of 6 at the key with its line | all | yes |
+| G1 volume of the quarter ring, Hex20; Tet10 | 3.09e-6; 3.09e-6 | 1e-5 | yes |
+| N1 the same with straight edges | 6.41e-3 | above 5e-3 | yes |
+| G2 displacement of the bore, Hex20; Tet10 | 5.4e-5; 2.4e-4 (straight edges 4.2e-3) | 3e-3 | yes |
+| Q1 cells folded at an integration point | refused at `mesh.file` with cell and position, det J -0.0587 and -0.0790, either key | all | yes |
+| Q2 shape kept 0.031; 0.467; 0.587 | refused, a warning with `prisms`; warning; nothing | all | yes |
+| Q3 the measure against the script | 1e-15 or less off | 1e-9 | yes |
+| Q4 thin straight cells | 4e-16 | 1e-12 | yes |
+| Q5 a cell folded at a node | refused with cell and position | all | yes |
+
+MU1 and MU2: caught. W1 and Q1, the tests that their patches name, failed in run 52852833117 (Linux). That run held MU1, MU2 and MU3 (amendment 2) in one build; the check of the pull request takes each alone.
+
+Size (actual): partial; 3; 0; 2; 400000
+
+**For the lead: roadmap entries**
+
+> F-1651: partial. A solid case warns when its `.msh` file has more nodes than the calculation uses, and `mesh.element_order = "file"` takes the second-order cells of the file as they are; folded cells are refused with their place. Bodies and curved contact are on the branch `second-order-bodies`.
+
+> The proposal is `docs/roadmap/proposals/1732-F-1651.json`.
+
+> The default stays `"linear"`. A change would touch no solid case of the repository and every user's case on a second-order file without a key; that is the maintainer's to decide.
