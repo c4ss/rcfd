@@ -193,3 +193,121 @@ The run took `solid_cost_contact_f1632.rs` and `solid_cost_f1632.rs` on the tria
 | N3 | inside the range for the contact and for the preload; the ratios themselves are not in the log, since the gate keeps no printed line of a test that passes | between 0.5 and 2 | yes |
 
 One more change comes with that merge and belongs to neither branch alone: in `solid_case/bodies.rs`, `[contacts]` or `[preloads]` beside `[fatigue.states]` are refused with the reason that each of its states is a linear solve (F-1628 with F-1576 and F-1614).
+
+## Results 4 (2026-12-28, Windows, hosted run 52244283171): the merge with all solid cases
+
+The trial merge of amendment 2, now also with F-1645 (466ed6257), ran 67 test files by name, all 57 files `solid*` of `rcfd-api` among them. 323 tests passed, 35 are ignored in the source and 6 failed. The six are the digests of the schemas, as in Results 2, here with the values that ADR 1726 computed. The check N, the tests of this estimate and those of several bodies, preloads and contacts that go round in a circle (F-1576, F-1614, F-1639) passed side by side. C, D and the rest of K stay open.
+
+## Amendment 3 (2026-12-28, after a look at real runs and before the changed estimate has given any number): the speed of the supernodal factor
+
+**What was seen.** For two bodies in contact with 31.5 thousand nodes the check said 264 s to 1057 s for one factorisation. Runs of such models took 25 s to 60 s for a whole iteration.
+
+**What was measured,** with the solver itself on the patterns of two such models, on a machine with 16 threads that did other work at the same time:
+
+| | 24 800 nodes | 31 500 nodes |
+| --- | --- | --- |
+| equations | 72 559 | 92 483 |
+| multiply-adds, counted | 1.22e11 | 3.46e11 |
+| order of the largest front | 5 878 | 9 282 |
+| order and symbolic phase | 2.4 s | 2.2 s |
+| numeric factorisation, three times | 15.7 s, 18.6 s, 17.2 s | 40.9 s, 33.3 s, 34.8 s |
+| its speed, multiply-adds a second | 6.6e9 to 7.8e9 | 8.5e9 to 1.04e10 |
+| **the estimate until now, three times** | **321 s, 544 s, 513 s** | **1124 s, 1121 s, 771 s** |
+
+**The count is right, the assumed speed was 15 to 35 times too small.** The trial of D3 timed the whole factor of a dense matrix of order 600: check, order, symbolic phase and numbers. For a dense matrix the first three take most of the time (0.073 s of 0.088 s), while for a real case they are a tenth. And a front of order 600 hardly gains from several threads, where the fronts of a large case do. No check could see it: C and D use the envelope, and have not run.
+
+The larger model has 1.27 times the equations and 2.8 times the work. So the usual growth with the size is no safe guide, and the count is needed.
+
+**The change.**
+
+- The analysis names three fronts, those in which 1/6, 1/2 and 5/6 of the work are reached when the fronts are sorted by size. The trial runs the solver's own kernel on panels of empty fronts of these orders, for 0.3 s in all, with the threads of the solver. A front is cut at order 8000 (256 MB).
+- Not in it: order, symbolic phase, assembly of the matrix and of the fronts. They make a real iteration slower than the estimate. The range has to hold them.
+- A factorisation can carry the number of times that a run makes it as a rule. The reply then adds `usual_times`, `usual_seconds_range` and the same words in `why`. `seconds` stays `null`, so a budget still asks (D8).
+- For contact that number is **10 to 40 for each load step**, and twice that with a preload, which is tightened first and then loaded. In 34 finished contact solves seen in design work (12 to 25 thousand nodes, one load step) it was 14 to 32, and 15 to 24 while tightening. The range of the run is the least number times half the time of one, to the largest times double. Simple contacts that close at once can need fewer.
+- As by amendment 2, the lines for `[contacts]` come with the merge that brings contact and estimate together. They stand in one function there, so that a contact solve that factors its bodies only once (F-1643) has one place to change. The multiply-adds are counted in one function, `SupernodalAnalysis::operations`.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| P1 the time of the numeric factorisation (middle of three) over the estimate of one, blocks of Hex8 and Tet10 and two blocks in contact, 20 to 100 thousand equations, on the machine of the project | 0.5 to 2 | the range of D3 | 1.2 | 1.7 | performance |
+| P2 a whole contact run over its number of iterations, over the estimate of one, same machine, two blocks of which a part opens, three sizes from 5 to 30 thousand nodes | 0.5 to 2 for work above 1e10 multiply-adds; smaller ones reported | as P1; below that size the parts that are left out weigh more | 1.4 | 1.4 | performance |
+| P3 the iterations of the runs of P2, and their time against `usual_seconds_range` | reported | - | 10 to 25, inside | none (reported) | performance |
+| P4 as P1 in the test suite, one block of about 20 thousand equations | 0.25 to 4 | wider than P1, because the machines of the suite do other tests at the same time; the old trial misses it | 1.2 | 3 | performance |
+| P5 the words and entries of `usual`: the reply of a contact case, and none for `[nonlinear]` | as named | above | met | exact | code verification |
+
+**Planted fault:** the trial counts a tenth of its work. P4 must fail. A patch of its own.
+
+P1, P2 and P4 join the rule for **done**; P5 is a condition of the merge, as N is.
+
+## Amendment 4 (2026-12-28, after the first ladder of P1 and before the second): the fronts have to be set up too
+
+**The first ladder of P1, as designed in amendment 3: missed.** Windows, 8 cores with 16 threads, the machine fully busy with other work. The ratio is the middle of three factors over the middle of three estimates.
+
+| Case | Equations | Multiply-adds | Factor, s | Estimate, s | Ratio | 0.5 to 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Hex8, 40 x 24 x 24 | 75 000 | 6.9e10 | 10.9 | 6.4 | 1.69 | yes |
+| Hex8, 120 x 14 x 14 | 81 000 | 2.9e10 | 6.2 | 6.0 | 1.04 | yes |
+| Tet10, 16 x 14 x 14 | 80 736 | 2.8e11 | 49.1 | 12.9 | 3.80 | **no** |
+| Tet10, 40 x 8 x 8 | 69 360 | 1.1e11 | 31.4 | 8.3 | 3.76 | **no** |
+| two blocks in contact | 12 741 | 1.8e9 | 1.3 | 0.3 | 4.18 | **no** |
+| two blocks in contact | 35 697 | 1.7e10 | 7.9 | 4.4 | 1.81 | yes |
+| two blocks in contact | 57 993 | 5.1e10 | 17.2 | 7.8 | 2.19 | **no** |
+| two blocks in contact | 98 729 | 1.9e11 | 40.5 | 11.7 | 3.46 | **no** |
+
+**Why.** The phases of the factor were timed one by one on four blocks of Tet10. Setting up the fronts and handing them over, on one thread, takes a third to nearly a half of the whole time: about 7 to 8 ns for each entry of a front. Supernodes are often a few columns wide in fronts of thousands of rows, so the same entries are copied many times. Multiply-adds alone do not see that. Panels of few columns are also dearer for each multiply-add than full ones.
+
+**The change.** The time is now the sum of three parts, each counted from the analysis: the entries of all fronts, the entries that all panels change, and those times the columns of their panel. The trial gives the price of each: one front of the middle order is set up and handed over, and panels of two and of 32 columns are taken in fronts of the three orders of amendment 3. Each price is the middle one of at least three tries. The trial is 0.9 s long in place of 0.3 s. While it was built, the four blocks gave ratios from 0.4 to 2.3 with a middle near 1.4; the outliers came with changes of the other load.
+
+**The limits of P1, P2 and P4 stay.** The ladder is made anew with the same cases.
+
+**The planted fault** becomes: the estimate is a tenth of its sum. P4 must fail.
+
+## Results 5 (2026-12-30): P1 holds, P2 misses
+
+Same machine and cases as in the first ladder, less other load. The ratios are the middle of three over the middle of three. A run of this ladder was stopped after two cases on 2026-12-28 (1.54 and 1.16, not used here).
+
+| P1 case | Factor, s | Estimate, s | Ratio | 0.5 to 2 |
+| --- | --- | --- | --- | --- |
+| Hex8, 40 x 24 x 24 | 6.68 | 4.65 | 1.44 | yes |
+| Hex8, 120 x 14 x 14 | 3.08 | 2.01 | 1.53 | yes |
+| Tet10, 16 x 14 x 14 | 27.98 | 23.82 | 1.17 | yes |
+| Tet10, 40 x 8 x 8 | 12.83 | 10.12 | 1.27 | yes |
+| two blocks, 12 741 equations | 0.49 | 0.38 | 1.28 | yes |
+| two blocks, 35 697 | 2.89 | 1.97 | 1.47 | yes |
+| two blocks, 57 993 | 6.46 | 4.92 | 1.31 | yes |
+| two blocks, 98 729 | 24.23 | 20.95 | 1.16 | yes |
+
+| P2 case | Run, s | Iterations | One, s | Estimate, s | Ratio | 0.5 to 2 | Range told for the run (P3) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 741 equations | 11.8 | 7 | 1.68 | 0.43 | 3.89 | reported | 2.2 s to 34.5 s |
+| 35 697 | 73.2 | 9 | 8.13 | 2.03 | 4.00 | **no** | 10 s to 163 s |
+| 57 993 | 114.7 | 6 | 19.12 | 4.90 | 3.91 | **no** | 25 s to 392 s |
+| 98 729 | 255.2 | 6 | 42.53 | 10.99 | 3.87 | **no** | 55 s to 879 s |
+
+The range told for the whole run held all four, but only because two errors cancel: too little time for one iteration, and 10 iterations as the least where these simple contacts took 6 to 9.
+
+## Amendment 5 (2026-12-30, after the miss of P2 and before the changed estimate has run): the contact joins the bodies in the matrix
+
+**Why P2 missed.** P1 factors the pattern that the estimate counts, and in that pattern the two bodies are apart. The matrix of the solve has the entries of the contact too, which tie the unknowns of both surfaces together. The first form of the estimate left them out and said "approximately". They were taken to be few, which they are; the fill they bring is not:
+
+| Equations | Multiply-adds, apart | with the contact | Bytes of the factor, apart | with the contact |
+| --- | --- | --- | --- | --- |
+| 35 697 | 1.7e10 | 7.2e10 | 0.29 GB | 0.71 GB |
+| 57 993 | 5.1e10 | 2.2e11 | 0.61 GB | 1.46 GB |
+| 98 729 | 1.9e11 | 6.4e11 | 1.43 GB | 3.07 GB |
+
+So the memory was told too small as well, by a factor of more than two, and the warning of D6 could stay out. N3 did not see it: its blocks have 4 by 4 faces in contact, and its limit is a factor of 2.
+
+**The change.** The pattern gets the entries of the contacts, with every point closed that has a face opposite within the search distance. This is the most that the solve can get; with a gap that stays open the estimate is too high. The word "approximately" stays.
+
+**Seen before this was written,** one try each: the estimate with these entries is 3.7 s, 10.7 s and 30.3 s for the three larger cases. An iteration took 6.6 s, 17 s and 42.5 s, so P2 should come to 1.4 to 1.8. The margin of P2 is thinner than registered. Its limits stay.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| P1, the four contact cases | as before, now on the pattern with the contact | as before | 1.3 | 1.5 | performance |
+| P2 anew, the same four cases | as before | as before | 1.4 to 1.8 | 1.1 | performance |
+| P6 two blocks with matching faces, all closed at the start: unknowns, entries and bytes of the estimate against those of a factor of stiffness plus contact tangent | equal | the same pattern | equal | exact | code verification |
+| P7 the same blocks with a gap: the entries of P6 | equal | the rule above | equal | exact | code verification |
+
+**Planted fault:** the entries of the contact are left out. P6 must fail. A patch of its own.
+
+P6 and P7 are conditions of the merge. Contacts are only on the branch of the trial merge, so code and checks stand there, in one function.

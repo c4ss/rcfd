@@ -1148,6 +1148,95 @@ fn partial_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     Ok(split)
 }
 
+/// The largest front of the trial of [`FrontWork::seconds`], 256 MB.
+const TRIAL_FRONT: usize = 8000;
+
+/// Multiply-adds of the first `ns` columns of a front of order `m`, `c^2/2` for a column of `c` entries below the diagonal.
+fn panel_work(m: usize, ns: usize) -> f64 {
+    (0..ns).map(|q| 0.5 * ((m - 1 - q) as f64).powi(2)).sum()
+}
+
+/// What the numeric phase of [`SupernodalLdlt`] has to do (F-1632, ADR 1713 amendment 4). A front is set up from its children
+/// once, and each panel of it changes every later entry, whether the panel has one column or [`NB`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FrontWork {
+    /// The orders of the fronts in which 1/6, 1/2 and 5/6 of the multiply-adds are reached, from small to large.
+    pub orders: [usize; 3],
+    /// Entries of all fronts.
+    pub entries: f64,
+    /// Entries changed by all panels.
+    pub updates: f64,
+    /// The same, each times the columns of its panel.
+    pub products: f64,
+}
+
+impl FrontWork {
+    /// The time of the numeric phase on this machine now, s, about, from a trial of about `trial` seconds: the set-up of the
+    /// middle one of `orders`, and panels of two columns and full panels in each.
+    pub fn seconds(&self, trial: f64) -> f64 {
+        let orders = self.orders.map(|m| m.clamp(1, TRIAL_FRONT));
+        let each = trial / 7.0;
+        let m = orders[1];
+        let (child, local): (Vec<f64>, Vec<usize>) = (vec![1.0; off(m - 1, m - 1)], (1..m).collect());
+        let set_up = repeated(each, || {
+            let t0 = std::time::Instant::now();
+            let mut front = vec![0.0; off(m, m)];
+            extend_add(&mut front, m, &child, &local);
+            let rest = front.split_off(off(1, m));
+            front.shrink_to_fit();
+            let took = t0.elapsed().as_secs_f64();
+            std::hint::black_box((front, rest));
+            took
+        });
+        let kernel = orders.map(|m| {
+            let (thin, full) = (panel_seconds(m, 2, each), panel_seconds(m, NB, each));
+            let column = (full - thin).max(0.0) / (NB - 2) as f64;
+            self.updates * (thin - 2.0 * column).max(0.0) + self.products * column
+        });
+        self.entries * set_up / off(m, m) as f64 + kernel.iter().sum::<f64>() / 3.0
+    }
+}
+
+/// The time of a panel of `nb` columns in a front of order `m`, s for each entry that it changes.
+fn panel_seconds(m: usize, nb: usize, trial: f64) -> f64 {
+    let (nb, big) = (nb.min(m), 1e3 * m as f64);
+    let (diag, width, mut d) = (vec![big; nb], vec![0; nb], vec![0.0; nb]);
+    let mut front = vec![1.0; off(m, m)];
+    (0..m).for_each(|c| front[off(c, m)] = big);
+    let took = repeated(trial, || {
+        front[..off(nb, m)].fill(1.0);
+        (0..nb).for_each(|c| front[off(c, m)] = big);
+        let t0 = std::time::Instant::now();
+        let made = partial_factor(&mut front, m, nb, 0, &diag, &width, &|_, _, _| None, &mut d);
+        debug_assert!(made.is_ok());
+        t0.elapsed().as_secs_f64()
+    });
+    took / (off(m, m) - off(nb, m)).max(1) as f64
+}
+
+/// The middle one of the times that `run` gives, called at least three times and until they fill `seconds`.
+fn repeated(seconds: f64, mut run: impl FnMut() -> f64) -> f64 {
+    let mut took = Vec::new();
+    while took.len() < 3 || took.iter().sum::<f64>() < seconds {
+        took.push(run().max(1e-9));
+    }
+    took.sort_unstable_by(f64::total_cmp);
+    took[took.len() / 2]
+}
+
+/// Adds the packed lower triangle `child` to that of `front`, of order `m`: its row `t` is the row `local[t]` there.
+fn extend_add<T: FrontScalar>(front: &mut [T], m: usize, child: &[T], local: &[usize]) {
+    let mc = local.len();
+    for tc in 0..mc {
+        let oc = off(tc, mc);
+        let lt = local[tc];
+        let ol = off(lt, m);
+        for u in tc..mc {
+            front[ol + (local[u] - lt)] += child[oc + (u - tc)];
+        }
+    }
+}
+
 /// The symbolic phase of the supernodal factor (ADR 0503 D2), from the pattern of the permuted matrix only (ADR 0566 D1):
 /// the row counts, the column structure of the strict lower triangle, the fundamental supernodes, their children and the
 /// rows of each front.
@@ -1317,7 +1406,6 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         for &ch in &children[s] {
             let upd = pending[ch].take().expect("a child's update");
             let rc = &rows[ch][sn_ptr[ch + 1] - sn_ptr[ch]..];
-            let mc = rc.len();
             local.clear();
             let mut t = ns;
             for &g in rc {
@@ -1330,14 +1418,7 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
                     local.push(t);
                 }
             }
-            for tc in 0..mc {
-                let oc = off(tc, mc);
-                let lt = local[tc];
-                let ol = off(lt, m);
-                for u in tc..mc {
-                    front[ol + (local[u] - lt)] += upd[oc + (u - tc)];
-                }
-            }
+            extend_add(&mut front, m, &upd, &local);
             live -= bytes * upd.len();
         }
         // 2. partial factorisation
@@ -1511,9 +1592,38 @@ impl SupernodalAnalysis {
 
     /// Multiply-adds of the factorisation, `c^2/2` for a column of `c` entries below the diagonal.
     pub fn operations(&self) -> f64 {
-        let column = |c: usize| 0.5 * (c as f64) * (c as f64);
-        let front = |(m, ns): (usize, usize)| (0..ns).map(|q| column(m - 1 - q)).sum::<f64>();
-        self.fronts().map(front).sum()
+        self.fronts().map(|(m, ns)| panel_work(m, ns)).sum()
+    }
+
+    /// What the numeric phase has to do, for a guess of its time.
+    pub fn front_work(&self) -> FrontWork {
+        let mut fronts: Vec<(usize, usize)> = self.fronts().collect();
+        fronts.sort_unstable();
+        let operations = self.operations();
+        let order = |sixths: f64| {
+            let mut left = sixths / 6.0 * operations;
+            let at = fronts.iter().find(|&&(m, ns)| {
+                left -= panel_work(m, ns);
+                left <= 0.0
+            });
+            at.or(fronts.last()).map_or(1, |f| f.0)
+        };
+        let mut w = FrontWork {
+            orders: [order(1.0), order(3.0), order(5.0)],
+            entries: 0.0,
+            updates: 0.0,
+            products: 0.0,
+        };
+        for (m, ns) in fronts {
+            w.entries += off(m, m) as f64;
+            for p0 in (0..ns).step_by(NB) {
+                let nb = (ns - p0).min(NB);
+                let update = (off(m, m) - off(p0 + nb, m)) as f64;
+                w.updates += update;
+                w.products += update * nb as f64;
+            }
+        }
+        w
     }
 
     /// Whether `a` has the analysed pattern: the same dimensions, row pointers and column indices.
