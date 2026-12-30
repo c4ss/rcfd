@@ -65,3 +65,20 @@ Planted fault: every place takes the strengths of the first material at its node
 For the lead: roadmap entries
 
 - F-1665: the proposal is `docs/roadmap/proposals/1747-F-1665.json`; its status holds only after A to J and the planted fault have run.
+
+## Results 1 (2026-12-30, Windows, hosted run 52859981171, 18 test files by name)
+
+101 tests passed, 8 are ignored in the source and 1 failed. The planted fault was caught.
+
+| Check | Result |
+| --- | --- |
+| A | holds: largest difference 1.0e-14; `b`, `b`, `a` |
+| B | holds: 4.2e-14 |
+| C | holds: 7.9e-14 |
+| D | holds: 1.5e-15 |
+| E | holds: every array has the same bits |
+| F, G, I | hold; I with 0 difference on 18 shared nodes |
+| H | **failed**, by the test: see below |
+| J | the 16 other files of the run passed; the whole list runs in the pull request |
+
+**H.** The test file also held the values of the body with a gap against the values by hand, which the table does not ask. It took for the nodes at x = 1 the lower of both materials, as in A. In this body the halves stand apart, and those nine nodes are of the left half alone. The program gave the value of the left material, which is right. The test now says so; no limit and no code of the program changed. The part of H that the table names, no new entry in the report, comes after this in the test and has not run yet.
