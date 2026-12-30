@@ -54,7 +54,7 @@ fn kind_of(case: &Case, motion: &str) -> String {
 }
 
 /// Whether the key `path` holds its default.
-fn default(case: &Case, path: &str) -> bool {
+pub(crate) fn default(case: &Case, path: &str) -> bool {
     match (case.get(path), case.tree.schema_at(path)) {
         (Ok(v), Ok(s)) => v == s.default_value(),
         _ => true,
