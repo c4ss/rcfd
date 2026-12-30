@@ -521,13 +521,16 @@ pub fn first_equal_materials(model: &SolidModel) -> Vec<usize> {
         .collect()
 }
 
+/// The averages at one node, each with the index of its material.
+pub type MaterialAverages = Vec<(usize, [f64; 6])>;
+
 /// As [`nodal_average_per_material`], each average with the index of its material in [`SolidModel::materials`], the first of
 /// equal ones (F-1665, ADR 1747 D8).
 pub fn nodal_average_by_material(
     model: &SolidModel,
     field: &IntegrationPointField,
     values: &[[f64; 6]],
-) -> Result<Vec<Vec<(usize, [f64; 6])>>> {
+) -> Result<Vec<MaterialAverages>> {
     check_field(model, field, values)?;
     let mesh = model.mesh();
     // the first table of equal values stands for the material

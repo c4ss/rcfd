@@ -84,10 +84,10 @@ fn stretched() -> [f64; 2] {
     E.map(|e| e * STRETCH)
 }
 
-/// Both halves pulled along y, each by the stress `s`.
-fn pulls(s: [f64; 2]) -> String {
+/// Both halves pulled along y, each by the stress `s`, by loads with the names `left` and `right` and the ending `end`.
+fn pulls(s: [f64; 2], end: &str) -> String {
     let one = |(set, s): (&str, f64)| {
-        format!("[loads.{set}]\nkind = \"traction\"\nset = \"{set}_end\"\ntraction = [0.0, {s:?}, 0.0]\n\n")
+        format!("[loads.{set}{end}]\nkind = \"traction\"\nset = \"{set}_end\"\ntraction = [0.0, {s:?}, 0.0]\n\n")
     };
     [("left", s[0]), ("right", s[1])].map(one).concat()
 }
@@ -210,7 +210,7 @@ fn side_by_side(more: &str) -> String {
     material("a", "left", E[0], "")
         + &material("b", "right", E[1], "")
         + &held(&["xmin", "ymin", "zmin"])
-        + &pulls(stretched())
+        + &pulls(stretched(), "")
         + &fatigue(more)
         + STATES
         + LEVEL
@@ -276,10 +276,11 @@ fn b_in_a_row_and_cooled() {
 fn mean_and_alternating(more: &str) -> String {
     let [strength, ultimate, _] = STRENGTHS[0];
     let numbers = format!(
-        "mean_loads = [\"left\", \"right\"]\nalternating_loads = [\"left\", \"right\"]\nfatigue_strength = {strength:?}\n\
+        "mean_loads = [\"left\", \"right\"]\nalternating_loads = [\"left_2\", \"right_2\"]\nfatigue_strength = {strength:?}\n\
          ultimate_strength = {ultimate:?}\n{more}"
     );
-    held(&["xmin", "ymin", "zmin"]) + &pulls(stretched().map(|s| 0.5 * s)) + &fatigue(&numbers)
+    let half = stretched().map(|s| 0.5 * s);
+    held(&["xmin", "ymin", "zmin"]) + &pulls(half, "") + &pulls(half, "_2") + &fatigue(&numbers)
 }
 
 #[test]
@@ -318,7 +319,7 @@ fn d_both_means_are_those_of_the_material() {
 fn e_equal_materials_are_one() {
     let one = material("a", "both", E[0], "");
     let two = material("a", "left", E[0], "") + &material("b", "right", E[0], "");
-    let loads = held(&["xmin", "ymin", "zmin"]) + &pulls([1e8, 6e7]) + &fatigue("") + STATES + LEVEL;
+    let loads = held(&["xmin", "ymin", "zmin"]) + &pulls([1e8, 6e7], "") + &fatigue("") + STATES + LEVEL;
     let one = ok("e_one", body(0.0), &(one + &loads + &table("a", STRENGTHS[0])));
     let tables = table("a", STRENGTHS[0]) + &table("b", STRENGTHS[0]);
     let two = ok("e_two", body(0.0), &(two + &loads + &tables));

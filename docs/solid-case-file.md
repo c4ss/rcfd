@@ -114,7 +114,7 @@ traction = [0.0, 0.0, "-100 kPa"]
 - Where elements of two materials share a node, the nodal stress is averaged over each material alone, weighted by the element volumes, and
   the arrays and the report show the material whose average has the largest von Mises stress there (the first in the order of the tables if
   equal; [ADR 1333](adr/1333-f1256-registration-nodal-stress-per-material-in-a-static-solid-case.md)). The stress jumps across such an interface;
-  the element stress shows both sides. `[fatigue]` still refuses such a mesh.
+  the element stress shows both sides. For `[fatigue]` see [below](#fatigue-where-two-materials-meet).
 - The report (`format` = `rcfd-solid-report/1`): `mesh` counts, `unknowns`; static: `displacement` (largest magnitude and its
   node, componentwise minimum and maximum), `stress` (largest nodal and element von Mises), `reactions` (per constraint the sum
   of the reaction vectors over its set's nodes, and `total`), `solver` (name, iterations, restarts, relative residual, shift,
@@ -1056,6 +1056,26 @@ other strengths used and, with `design_life`, `strength_at_design_life`: the amp
 Not covered: contact and bolt preload together with fatigue, since the states are linear solves; creep, relaxation and the phase
 between temperature and stress. Use strengths measured after the time at temperature that the part sees. The estimate of memory and
 time does not count the heat solution of the case.
+
+### Fatigue where two materials meet
+
+A node that joins cells of two materials, at an insert or a liner for example, is judged once for each material (F-1665,
+[ADR 1747](adr/1747-f1665-registration-fatigue-at-a-node-where-two-materials-meet.md)), with `[fatigue.states]` and with `mean_loads` and
+`alternating_loads`:
+
+- **The stress** is averaged over the cells of that material alone, since the stress jumps across the joint.
+- **The strengths** are those of its table in `[temperature.materials]`, at the temperature of the node. The numbers in `[fatigue]`
+  hold for every material without a table of its own. Two different materials seldom have the same strength, so give each its
+  table; without a temperature field write `uniform` equal to `reference`.
+- **The node** shows the shorter life, the higher damage and the lower safety. Fatigue and yield can come from different
+  materials at the same node.
+
+If materials share nodes, the entries of the report for the worst places have `material`, and `material_interface` has the number of
+shared `nodes`, a `note`, and `same_strengths`: the materials there that use the numbers of `[fatigue]`, if there are two or more.
+At the edge where a joint of two materials meets a free surface the stress grows with every finer mesh. A worst node there says
+more of the mesh than of the part. Whether the joint itself holds is not judged.
+
+Two material tables with equal elastic data count as one material; where their strengths differ, the smaller one counts.
 
 ### Damage rate and life of a random stress
 
