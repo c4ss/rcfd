@@ -85,7 +85,7 @@ use rcfd_fem::cms::superelement::{SuperModes, SuperStatic, SuperelementModel};
 use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
 use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
 use rcfd_fem::fatigue::{
-    Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve, StatesFatigue,
+    Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, PointFatigue, SnCurve, StatesFatigue,
 };
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::gyro::{SectorSplitCampbell, SplitCampbell, SplitModes};
@@ -100,7 +100,7 @@ use rcfd_fem::mpc::modal_analysis_mpc;
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
 use rcfd_fem::nonlinear::{self, solve_in_time, NewtonOptions, NonlinearResult, TimeHistory, TimeSteppingOptions};
 use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, RandomSolver, Spectrum};
-use rcfd_fem::recover::{nodal_average, von_mises, IntegrationPointField};
+use rcfd_fem::recover::{von_mises, IntegrationPointField};
 use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart, RotatingSector};
 use rcfd_fem::solve::{
     solve_static, solve_static_kept, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, KeptFactor,
@@ -150,6 +150,8 @@ mod shell_sections;
 mod surface_force;
 pub use shell_sections::shell_sections_schema;
 mod mean_measure;
+mod places;
+pub use places::{Deciding, Places};
 mod strength;
 pub use strength::Strengths;
 mod temperature;
@@ -694,6 +696,8 @@ pub struct SolidSetup {
     pub temperature: Option<TemperatureSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
+    /// The element set and the name of every material table (ADR 1747 D6).
+    material_names: Vec<(String, String)>,
     text: String,
 }
 
@@ -2024,6 +2028,7 @@ impl SolidCase {
             mode_stress,
             temperature,
             ply_request: self.ply_request(),
+            material_names: self.material_names(),
             text: self.text.clone(),
         })
     }
@@ -6411,14 +6416,14 @@ impl Part2Analysis {
         }
     }
 
-    /// The strengths at the nodes of `model`, whose loads hold the temperature field of the case.
-    fn hot<'a>(&'a self, model: &'a SolidModel) -> Result<Option<strength::Hot<'a>>, FemError> {
+    /// The strengths at the `places` of `model`, whose loads hold the temperature field of the case.
+    fn hot<'a>(&'a self, model: &'a SolidModel, places: &'a Places) -> Result<Option<strength::Hot<'a>>, FemError> {
         match self {
             Part2Analysis::FatigueStates {
                 states,
                 strengths: Some(s),
                 ..
-            } => strength::Hot::of(model, s, states),
+            } => strength::Hot::of(model, places, s, states),
             _ => Ok(None),
         }
     }
@@ -6438,6 +6443,10 @@ pub enum Part2Outcome {
         response: HarmonicResponse,
         /// The fatigue result at every node.
         field: FatigueField,
+        /// Where the part was judged (F-1665, ADR 1747).
+        places: Places,
+        /// The place that decides at every node.
+        deciding: Deciding,
     },
     /// The solved states and the fatigue result of the worst pair at the nodes (F-1628, ADR 1709).
     FatigueStates {
@@ -6448,6 +6457,10 @@ pub enum Part2Outcome {
         /// The smallest safety against yield at every node and its state; empty without `[temperature]` and a yield
         /// strength (F-1640, ADR 1721 D8).
         yield_safety: Vec<(f64, usize)>,
+        /// Where the part was judged (F-1665, ADR 1747).
+        places: Places,
+        /// The place that decides at every node.
+        deciding: Deciding,
     },
     /// The split modes at each speed and the split Campbell table (`None` without `rotating.table`).
     Coriolis {
@@ -7206,21 +7219,20 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             let load = HarmonicLoad::from_model(alternating).map_err(err)?;
             let response = solver.response(&load, *frequency).map_err(err)?;
             let stress = solver.stress(alternating, &response).map_err(err)?;
-            let nodal = |values: &[[f64; 6]]| -> Result<Vec<[f64; 6]>, Vec<Diagnostic>> {
-                nodal_average(mean, &field, values, None)
-                    .map_err(err)?
-                    .into_iter()
-                    .enumerate()
-                    .map(|(n, s)| s.ok_or_else(|| vec![diag(t, table, format!("node {n} has no stress"))]))
-                    .collect()
-            };
+            let places = Places::of(mean).map_err(err)?;
+            let refused = |m: String| vec![diag(t, table, m)];
+            let nodal = |values: &[[f64; 6]]| places.stress(mean, &field, values).map_err(refused);
             let (nm, nr, ni) = (nodal(field.stress())?, nodal(&stress.re)?, nodal(&stress.im)?);
             let hz = frequency / (2.0 * std::f64::consts::PI);
-            let fatigue = FatigueField::harmonic(spec, Some(&nm), &nr, &ni, hz).map_err(err)?;
+            let mut fatigue = FatigueField::harmonic(spec, Some(&nm), &nr, &ni, hz)
+                .map_err(|e| refused(places.error(mean, &setup.material_names, e.to_string())))?;
+            let deciding = places.to_nodes(&mut fatigue);
             Part2Outcome::Fatigue {
                 mean: result,
                 response,
                 field: fatigue,
+                places,
+                deciding,
             }
         }
         Part2Analysis::FatigueStates {
@@ -7230,9 +7242,10 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             spec,
             ..
         } => {
-            let hot = analysis.hot(model).map_err(err)?;
-            fatigue_states::solve(states, solver, *frequency, spec, hot.as_ref(), model)
-                .map_err(|(key, m)| vec![diag(t, &key, m)])?
+            let places = Places::of(model).map_err(err)?;
+            let hot = analysis.hot(model, &places).map_err(err)?;
+            fatigue_states::solve(states, solver, *frequency, spec, hot.as_ref(), (model, &places))
+                .map_err(|(key, m)| vec![diag(t, &key, places.error(model, &setup.material_names, m))])?
         }
         Part2Analysis::Coriolis {
             speeds,
@@ -7359,25 +7372,35 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                 .collect();
             r.insert("steps".into(), json!(steps));
         }
-        Part2Outcome::Fatigue { field, .. } => {
+        Part2Outcome::Fatigue {
+            field,
+            places,
+            deciding,
+            ..
+        } => {
             r.insert("analysis".into(), json!("fatigue"));
             r.insert("frequency_hz".into(), json!(field.frequency_hz));
             if let Some(p) = field.largest_damage() {
                 r.insert("largest_damage".into(), damage_entry(mesh, field, p));
             }
+            places.add_to_report(&mut r, model, &setup.material_names, deciding, |_| true);
         }
         Part2Outcome::FatigueStates {
             states,
             result,
             yield_safety,
+            places,
+            deciding,
         } => {
             temperature::add_to_report(&mut r, setup);
-            let hot = analysis.hot(model).ok().flatten();
+            let hot = analysis.hot(model, places).ok().flatten();
             let hot = match (&hot, analysis) {
                 (Some(h), Part2Analysis::FatigueStates { spec, .. }) => Some((h, spec)),
                 _ => None,
             };
-            fatigue_states::report(&mut r, model, states, result, hot, yield_safety)
+            fatigue_states::report(&mut r, model, states, (result, deciding), hot, yield_safety);
+            let numbers = |entry: usize| !hot.is_some_and(|(h, _)| !h.uses_numbers(entry));
+            places.add_to_report(&mut r, model, &setup.material_names, deciding, numbers);
         }
         Part2Outcome::Coriolis { speeds, .. } => {
             r.insert("analysis".into(), json!("rotating_split"));
@@ -7479,7 +7502,9 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
                 &[node_array(model, &last.u)],
             ))
         }
-        Part2Outcome::Fatigue { mean, response, field } => {
+        Part2Outcome::Fatigue {
+            mean, response, field, ..
+        } => {
             let scalars = match &run.setup.time_random {
                 Some(Part2Analysis::Fatigue { fields: true, .. }) => fatigue_fields::arrays(field),
                 _ => Vec::new(),
@@ -7499,6 +7524,7 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
             states,
             result,
             yield_safety,
+            ..
         } => {
             let fields = matches!(
                 run.setup.time_random,

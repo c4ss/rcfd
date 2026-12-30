@@ -505,15 +505,33 @@ pub fn nodal_average_per_material(
     field: &IntegrationPointField,
     values: &[[f64; 6]],
 ) -> Result<Vec<Vec<[f64; 6]>>> {
-    check_field(model, field, values)?;
-    let mesh = model.mesh();
+    let all = nodal_average_by_material(model, field, values)?;
+    Ok(all
+        .into_iter()
+        .map(|at| at.into_iter().map(|(_, s)| s).collect())
+        .collect())
+}
+
+/// The index of each entry of [`SolidModel::materials`] in that list, or that of the first entry with an equal material.
+pub fn first_equal_materials(model: &SolidModel) -> Vec<usize> {
     let all = model.materials();
-    // the first table of equal values stands for the material
-    let first: Vec<usize> = all
-        .iter()
+    all.iter()
         .enumerate()
         .map(|(k, (_, m))| all.iter().position(|(_, o)| o == m).unwrap_or(k))
-        .collect();
+        .collect()
+}
+
+/// As [`nodal_average_per_material`], each average with the index of its material in [`SolidModel::materials`], the first of
+/// equal ones (F-1665, ADR 1747 D8).
+pub fn nodal_average_by_material(
+    model: &SolidModel,
+    field: &IntegrationPointField,
+    values: &[[f64; 6]],
+) -> Result<Vec<Vec<(usize, [f64; 6])>>> {
+    check_field(model, field, values)?;
+    let mesh = model.mesh();
+    // the first table of equal values stands for the material
+    let first = first_equal_materials(model);
     let materials = model.material_indices()?;
     // per node: (material, sum of w v, sum of w)
     let mut sums: Vec<Vec<(usize, [f64; 6], f64)>> = vec![Vec::new(); mesh.nodes().len()];
@@ -541,7 +559,7 @@ pub fn nodal_average_per_material(
             at.sort_by_key(|s| s.0);
             at.into_iter()
                 .filter(|s| s.2 > 0.0)
-                .map(|(_, sum, w)| sum.map(|x| x / w))
+                .map(|(m, sum, w)| (m, sum.map(|x| x / w)))
                 .collect()
         })
         .collect())
