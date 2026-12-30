@@ -152,3 +152,97 @@ The other twelve cases of W6 had the warning once, and the tetrahedra and hexahe
 So the statement of that amendment, that a mesh with its nodes on the arcs meets P3, is not confirmed.
 
 **New check C6,** written after its result was known, so it is a guard and not a prediction: C5 with 2 cells along the axis in both bodies, every nodal pressure within 5 %.
+## Addendum 1: results of parts (1) to (3), 2026-12-30
+
+Runs on Windows and Linux: 52296467267 and 52296471423 (all checks), 52851293693 and 52851298588 (W5 and W6 again after amendment 3). The runs were of a branch that also holds amendment 2; the check of the pull request runs them on this one. The two systems gave the same numbers to the digits shown. "all" is every case of the check.
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| W1 warning with both counts and the key | 7 of 7 files: 225 and 45, 2128 and 351, 141 and 45, 27 and 8 | all | yes |
+| W2 `quadratic = true` | a warning for `tet10_curved`, none for the other two | all | yes |
+| W3 `prisms = true` | 225, 2128 and 141 nodes, equal bits, no warning | equal | yes |
+| W4 the mesh without a key | equal bits, 6 files | equal | yes |
+| W5 linear files and a box | no warning, no key `warnings` | none | yes, after amendment 3 |
+| W6 report of every analysis | once in each of 14 cases | all | yes, after amendment 3 |
+| W7 `rcfd solid`, 12 calls | once in 8, none in the 4 of a linear file, exit 0 | all | yes |
+| W8 `rcfd-solid-run` | once in the error stream, the last event and the report; none for a linear file | all | yes |
+| W9 `solid_check`, `solid_run`, `validate_case` | once each; none for a linear file | all | yes |
+| W10 existing tests, unedited | the neighbouring ones passed; all of them run in the pull request | 0 failed | open |
+| K1 the key against `mesh.prisms` | equal bits, 10 files | equal | yes |
+| K2 `"linear"` against no key | equal, 8 files | equal | yes |
+| K3 refusals of the key | 6 of 6 at the key with its line | all | yes |
+| G1 volume of the quarter ring, Hex20; Tet10 | 3.09e-6; 3.09e-6 | 1e-5 | yes |
+| N1 the same with straight edges | 6.41e-3 | above 5e-3 | yes |
+| G2 displacement of the bore, Hex20; Tet10 | 5.4e-5; 2.4e-4 (straight edges 4.2e-3) | 3e-3 | yes |
+| Q1 cells folded at an integration point | refused at `mesh.file` with cell and position, det J -0.0587 and -0.0790, either key | all | yes |
+| Q2 shape kept 0.031; 0.467; 0.587 | refused, a warning with `prisms`; warning; nothing | all | yes |
+| Q3 the measure against the script | 1e-15 or less off | 1e-9 | yes |
+| Q4 thin straight cells | 4e-16 | 1e-12 | yes |
+| Q5 a cell folded at a node | refused with cell and position | all | yes |
+
+MU1 and MU2: caught. W1 and Q1, the tests that their patches name, failed in run 52852833117 (Linux). That run held MU1, MU2 and MU3 (amendment 2) in one build; the check of the pull request takes each alone.
+
+Size (actual): partial; 3; 0; 2; 400000
+
+**For the lead: roadmap entries**
+
+> F-1651: partial. A solid case warns when its `.msh` file has more nodes than the calculation uses, and `mesh.element_order = "file"` takes the second-order cells of the file as they are; folded cells are refused with their place. Bodies and curved contact are on the branch `second-order-bodies`.
+
+> The proposal is `docs/roadmap/proposals/1732-F-1651.json`.
+
+> The default stays `"linear"`. A change would touch no solid case of the repository and every user's case on a second-order file without a key; that is the maintainer's to decide.
+
+## Amendment 5 (2026-12-30): amendment 4 was wrong on the study of ADR 1677; what decides C5
+
+The study `p3_study_of_the_nodal_pressures` was run again with its lines shown (runs 52851293693 Windows, 52851298588 Linux). "On the arcs, all else as registered" gave -1.25 % to +1.58 %. **So that row of ADR 1677 amendment 4 is right, and the two sentences of amendment 4 above that doubt it are withdrawn.** C5 has the same fit and gives -7.9 % to +5.3 %.
+
+Run 52855729479 (Linux, a test for this run only) put both meshes through one library call, with penalty 4.5e15 and tolerance 1e-9, and took each body from either:
+
+| Shaft from | Ring from | Lowest | Highest |
+| --- | --- | --- | --- |
+| study | study | -1.3 % | +1.6 % |
+| study | file of C5 | -1.1 % | +1.4 % |
+| file of C5 | study | -8.1 % | +5.4 % |
+| file of C5 | file of C5 | -7.9 % | +5.3 % |
+
+- The two meshes have the same cells and faces, with nodes at most 0.07 mm apart (inside the walls the study places mid-edge nodes a little differently; that alone does not matter, see amendment 4's program, which gave -8.0 % to +5.4 % with those places). **What differs is the order of the nodes in the cells:** no cell has the same one. It is the order in the first surface that counts.
+- The contact sums over a triangle with a rule of nine points that lie closer to one corner than to the others, and the order of the nodes says to which. Where the faces of the two bodies match, any order is good: 0.6 % and 1.0 %. Where they do not, the function summed has kinks inside the triangle, and the error depends on where the points lie.
+- So C5 needs both: faces that do not match, and an order that does not suit. The order that suits is chance; a file from a mesh program has any order. With the order of the nodes in the cells of C5 drawn at random the worst node was 8 % off, twice.
+
+That the rule is the cause follows from this and from reading the code; it was not shown by changing the rule. The repair would be to cut the faces at the borders of the faces opposite, or a rule that treats the corners alike with more points. It is a follow-up, in the files of the contact.
+
+C5 stays a known miss and its limit stays.
+
+## Addendum 2: results of parts (2) for bodies and (4), 2026-12-30
+
+Runs 52296467267 (Windows) and 52296471423 (Linux); C6 in 52851293693 and 52851298588. The two systems gave the same numbers to the digits shown, C2 aside.
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| C1 mean pressure: Tet10 in one file; Tet10 bodies; Hex20 bodies | 1.70e-3; 1.70e-3; 1.71e-3 | 1e-2 | yes |
+| C2 one file against bodies | 1.2e-12 Windows, 1.6e-13 Linux | 1e-6 | yes |
+| N2 C1 with straight edges | 1.32 off | above 0.2 | yes |
+| C3 gap; force | 9.7e-8 m; 0 | 4e-7 m; 0 | yes |
+| C4 mean pressure after closing | 3.06e-3 | 2e-2 | yes |
+| N3 C3 with straight edges | 1.20e-4 m | above 1e-5 m | yes |
+| C5 every nodal pressure | 7.92e-2 (mean 4.8e-6) | 5e-2 | **no**, known miss |
+| C6 the same with faces that match (a guard, written after its result was known) | 6.01e-3 | 5e-2 | yes |
+| D1 area; shortening, four forms | 3.09e-6; 3.10e-6 | 1e-5 | yes |
+| N4 D1 with straight edges | 6.41e-3 | above 5e-3 | yes |
+| T1 mean displacement of the bore | 2.39e-4 | 1e-2 | yes |
+| K4 body against `[mesh]` | equal bits | equal | yes |
+| K5 refusals and the warning | all | all | yes |
+
+MU3: C1, the test that its patch names, failed in run 52852833117 (Linux). That run held MU1, MU2 and MU3 in one build, so it does not show that MU3 alone is caught; the check of the pull request takes each alone.
+
+Existing tests: those of bodies, preloads, prisms and shell sections passed in the first two runs; all of them run in the pull request.
+
+By the decision of amendment 2, parts (2) and (4) stand, and C5 is named in [the case file page](../solid-case-file.md).
+
+Size (actual): done; 5; 0; 2; 500000
+
+**For the lead: roadmap entries**
+
+> F-1651: done when the checks of the second pull request pass. The proposal `docs/roadmap/proposals/1732-F-1651.json` replaces the partial one of the first pull request.
+
+> ADR 1677 amendment 4 stands: with the nodes on the arcs its mesh is inside the limit of P3. It holds for the order of the nodes of that mesh and not for every file.

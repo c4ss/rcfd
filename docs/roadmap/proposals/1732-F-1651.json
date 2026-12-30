@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1732",
+  "item": "F-1651",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "done",
+  "note": "ADR 1732, 2026-12-30, done on condition that the checks of its second pull request pass: a solid case warns when its .msh file has more nodes than are used; element_order = \"file\", for [mesh] and for each body, takes the second-order cells with their curved edges; folded cells are refused with their place. Contact, press fit, preload and tie on curved faces are measured against closed forms. Known miss C5: single nodal pressures up to 7.9 % off where the faces of the two bodies do not match (limit 5 %); the mean is 5e-6 off.",
+  "follow_ups": [
+    {
+      "title": "Contact pressure at single nodes where the faces of two bodies do not match",
+      "deps": [],
+      "acceptance": "C5 of ADR 1732 (a fit with 32 cells round the quarter and 2 cells on 1 along the axis) meets its limit of 5 % at every node with the nodes of the cells in any order, by an integration that is cut at the borders of the faces opposite or by a rule that treats the corners of a triangle alike; the mean pressures of ADR 1677 and 1732 stay inside their limits. Measured in F-1651: 1.6 % or 7.9 % for one geometry, by the order of the nodes in the cells alone."
+    },
+    {
+      "title": "Creep time stepping accepts a step in which nothing creeps",
+      "deps": [],
+      "acceptance": "A solid case with [time_stepping] and a creep coefficient so small that the creep strain is below rounding is solved to the elastic answer (1e-10); a step that really does not converge is still refused; results that existed keep their bits. Found in F-1651: the solve starts at its answer and ends with 'not converged' at a relative residual of 6e-16, because the energy test compares rounding with rounding."
+    }
+  ]
+}
