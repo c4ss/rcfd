@@ -305,7 +305,7 @@ fn k6_k9_a_file_of_another_case_is_refused_by_name() {
         ),
         (
             "section",
-            with("origin = [0.02, 0.0, 0.0]", "origin = [0.02, 0.0, 0.003]"),
+            with("normal = [0.0, 0.0, 1.0]", "normal = [0.0, 0.0, -1.0]"),
             "section of a preload",
         ),
         ("loads", with("5000000.0", "4000000.0"), "friction"),
