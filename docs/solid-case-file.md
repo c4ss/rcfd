@@ -72,7 +72,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
-| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -1004,6 +1004,11 @@ With `sines` the report has `mean_measure`, in `largest_damage` and `smallest_sa
 (`mean_sum_of_normal_stresses`, `mean_signed_von_mises`), and `nodes_with_larger_signed_mean`: the number of nodes where pull and
 push are mixed, so that the mean of `von_mises` is larger in size than the sum. There the two choices give different answers.
 
+**Both measures in one run.** With `[fatigue.states]`, `equivalent = "sines"` and `design_life` the safety is also taken with the signed
+von Mises mean, and the lower of both decides. The report has it as `smallest_safety_factor_of_both`, whose `mean_measure` says
+which one it was; with `fields = true` the `.vtu` has `safety_factor_von_mises` and `safety_factor_lower` beside `safety_factor`, which
+stays that of `sines`. A von Mises mean above the strength gives a factor below 1 and no error.
+
 ### Fatigue and yield of a hot part
 
 A state can name `temperature`: it then has the field of [`[temperature]`](#temperature-and-steady-heat-conduction) and its heat
@@ -1059,9 +1064,43 @@ The `.vtu` gains `temperature` and, with `fields = true`, `yield_safety_factor` 
 other strengths used and, with `design_life`, `strength_at_design_life`: the amplitude the curve allows there without a mean stress. `smallest_yield_safety_factor` has `node`, `position`, `safety_factor`, `state`,
 `temperature`, `yield_strength` and `von_mises`.
 
-Not covered: contact and bolt preload together with fatigue, since the states are linear solves; creep, relaxation and the phase
+With contacts and preloads see [the next section](#fatigue-with-contacts-friction-and-preloads). Not covered: creep, relaxation and the phase
 between temperature and stress. Use strengths measured after the time at temperature that the part sees. The estimate of memory and
 time does not count the heat solution of the case.
+
+### Fatigue with contacts, friction and preloads
+
+`[fatigue.states]` works in a case with `[bodies]`, `[ties]`, `[contacts]` and `[preloads]`, also with `[temperature]` (F-1656,
+[ADR 1737](adr/1737-f1656-registration-fatigue-states-with-contacts-friction-and-preloads.md)). All bodies are judged in one run,
+each with the strengths of its material. The bolts are tightened once, then each state is solved with its loads and the
+sections locked. With contact the stress is no sum of the stresses of single loads, so `mean_loads` and `alternating_loads` stay
+refused there.
+
+Without friction a state depends on its loads only. **With friction the way to it counts**, so the file has to say what is meant:
+
+```text
+[contact_solver]
+steps = 10
+state_path = "cycle"            # or "separate"
+cycle = ["fired", "idle"]       # all states, in the order of one pass
+```
+
+- **`"separate"`**: each state is reached on its own from the tightened bodies, or from the bodies without load. This is a part
+  that is loaded once.
+- **`"cycle"`**: the states follow one another in the order of `cycle`, again and again, until they repeat. This is a part in
+  service. The two can differ much: in a bar pulled over a rough floor the amplitude is a third smaller at one place, and zero
+  instead of an eighth of the pull at another.
+- **It repeats** when the stress of no state changes from one pass to the next by more than `repeat_tolerance` (default 1e-3) of the
+  largest difference between two states. Without that after `max_passes` (default 20) the run ends with an error: friction can carry a
+  part a little further in every pass, and there is no cycle then.
+- **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
+  refused, since the states are the stages.
+- **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
+  the `number` and the last `change`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
+- **Time.** Each state is a contact solve, and `"cycle"` goes through all of them two times or more.
+
+Not covered: `[nonlinear]` beside the states, tightening in an order, the stress on the way between two states, a coefficient of
+friction that changes, wear.
 
 ### Fatigue where two materials meet
 
@@ -1223,7 +1262,7 @@ interference = 2.0e-5          # m
 - **"Not converged"** names the contacts whose points still change, how many, and some of their places. The last state is written to
   `<name of output.vtu>.not-a-solution.vtu`. It shows where the solve is stuck (`not_a_solution_changing` = 1) and nothing else: its
   displacement is not in equilibrium. A point that goes to and fro between two faces no longer stops a solve.
-- **Refused:** every analysis but `[analysis] type = "static"`, and the tables `[temperature]` refuses; with contacts also `[solver]`
+- **Refused:** every analysis but `[analysis] type = "static"` and [`[fatigue.states]`](#fatigue-with-contacts-friction-and-preloads), and the tables `[temperature]` refuses; with contacts also `[solver]`
   (the contact has a direct solve of its own), `[rigid_sets]`, `[supports]`, `[linear_constraints]`, `[cyclic]`, `[mesh_map]` and
   `[properties]`.
 

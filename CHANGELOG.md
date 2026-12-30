@@ -51,6 +51,9 @@ the Python functions, output formats or default numerical results; a patch versi
 * `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
   It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
   place and counts the nodes where they differ. The default is as before.
+* Fatigue with contacts, friction and bolt preloads: `[fatigue.states]` now works beside `[bodies]`, `[ties]`, `[contacts]` and
+  `[preloads]`, for all bodies in one run. With friction `[contact_solver] state_path` says whether each state is reached on its own or
+  the states repeat as in service. With `equivalent = "sines"` a run also gives the safety by the von Mises mean and the lower of both.
 * Fatigue where two materials meet: `[fatigue]` and `[fatigue.states]` refused a node that joins cells of different materials, so a part
   with an insert got no result. Each material at such a node now has its own stress and its own strengths, the node shows the lower
   safety, and the report names the material.

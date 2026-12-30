@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1737",
+  "item": "F-1656",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "partial",
+  "note": "ADR 1737, 2026-12-30, partial until its checks have run: [fatigue.states] with [bodies], [ties], [contacts], friction, [preloads], [temperature] and strengths over temperature, all bodies in one run. The bolts are tightened once and each state is solved with locked sections. With friction [contact_solver] state_path is required: separate states, or a cycle until it repeats. With equivalent = sines the safety by the signed von Mises mean and the lower of both come from the same run, in the report and as point fields.",
+  "gap": "Every check A to L and the three planted faults still have to run; they are registered. Not covered: [nonlinear] beside the states, plasticity and large displacements; smaller cycles inside a pass and the stress on the way between two states; tightening one bolt after another; wear and a changing coefficient of friction. The lower safety of both means needs equivalent = sines and a design life. A case near the size of a real part has not been timed.",
+  "follow_ups": []
+}

@@ -84,3 +84,10 @@ ADR 1738 adds two demands: all bodies of a case are judged in one run, each with
 | L a block under two stresses, two states, with mixed signs, with two pulls and with more push than pull: the safety by both measures and the lower one, by hand; the von Mises one against the case with `equivalent = "von_mises"`; a mean of von Mises above the ultimate strength with a sum below it | 1e-8 relative | tolerances.md, a uniform stress is exact for the elements | 1e-11 | 1000 | closed form |
 
 **Planted fault (3):** the lower safety takes the larger one: L must fail. The decision rule now names A to L and three faults.
+
+## Amendment 2 (2026-12-30, before any run of the test files)
+
+While the cases of the tests were tried with the built program, B, C, D and the displacements of K gave what the table says. No limit changes. Two texts do:
+
+- **K has five bodies**, not three: a bolt with the section, two sleeves of light metal, a cap and a stop over it. With one sleeve beside the bolt the cap tips, and the contact solve of the tightening ends with the error of ADR 1720; a static case does the same. So this is the shape of the case and not the item.
+- **E is held** at the end of the bar over the four nodes of its end face, as many passes as the cycle took.
