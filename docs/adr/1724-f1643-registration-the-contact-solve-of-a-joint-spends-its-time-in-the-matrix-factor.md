@@ -161,3 +161,16 @@ If S3 or S11 misses, `condense` is refused with friction, whatever the other row
 | Faults | the committed one: S2 fails; the sign of one update of `S`: S1 fails by 0.4 to 0.8 | caught | yes |
 
 **The seven older tests** are `sa_supernodal_f624_bits` of `rcfd-linalg` and, of `rcfd-fem`, `sa_contact_f601_default_bits`, `sa_contact_f615_default_bits`, `sa_contact_project_f604_default_bits`, `sa_newton_f618_default_bits`, `sa_newton_f624_bits` and `sa_newton_reuse_f624`. All seven are rows of part A of `docs/investigations/f1311-linux-gate/skip-list.tsv`: their hashes were recorded on Windows and the gate on Linux skips them. For the first, ADR 1618 (its section on the tests, on main) records the four numbers that Linux gives without this change; they are the four of this run. For the other six the run on Windows decides S0. The singular pivot at node 387 is the recorded outcome of one of their cases and no new failure.
+
+## Addendum 3 (2026-12-30): friction at 5 thousand nodes, by hand
+
+F5 with the ladder program on the machine of the project (Windows, 4 threads, one run each, other programs at work). S11 is judged by the ladder on the runner; this came first.
+
+| | `off` | `on` |
+|---|---|---|
+| Iterations, tightening and loads in two stages | 178 | 178 |
+| Matrix work, s | 396 | 16 |
+| Whole run, s | 430 | 44 |
+| Peak memory, MB | 451 | 315 |
+
+Displacement 1.3e-14, contact force 4.4e-15, friction force 4.4e-14, largest slip 3.6e-14 and bolt 4.4e-16 apart, relative (limit of S11: 1e-6). 73 % of the closed area slides at the end, so the case is one of real slip. The gain is larger than without friction, because the iterations are many and few points change in each: 19 dense factors served 178 iterations.
