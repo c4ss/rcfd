@@ -16,7 +16,7 @@ use rcfd_api::runctl::exit::INTERRUPTED;
 use rcfd_api::runctl::make_event;
 use rcfd_api::solid_case::{
     is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, watching, write_last_state,
-    write_mass_properties, write_whole, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine,
+    write_mass_properties, write_whole, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine, AT_FLOOR,
 };
 use rcfd_post::solid_output::solid_fields;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
@@ -286,6 +286,7 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     for w in &left_out {
         reason += &format!("; warning: {w}");
     }
+    reason += &floor_text(report);
     Ok(Done {
         monitors: monitors(report),
         reason,
@@ -299,6 +300,17 @@ fn mesh_warnings(setup: &SolidSetup) -> Vec<String> {
         eprintln!("warning: {w}");
     }
     left_out
+}
+
+/// The warning of modes taken at the rounding floor, for the finish event (ADR 1607, amendment 2); empty without it.
+fn floor_text(report: &Value) -> String {
+    let mut list = report["warnings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    list.find(|w| w.starts_with(AT_FLOOR))
+        .map_or(String::new(), |w| format!("; warning: {w}"))
 }
 
 /// The values of [`MONITORS`] that `report` has.
@@ -344,6 +356,7 @@ fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Res
     for w in of_mesh.iter().chain(&left_out) {
         reason += &format!("; warning: {w}");
     }
+    reason += &floor_text(&r.report);
     Ok(Done {
         monitors: monitors(&r.report),
         reason,

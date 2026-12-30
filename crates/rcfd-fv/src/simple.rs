@@ -22,7 +22,7 @@ use crate::diffusion::{
 use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::gradient::{green_gauss, least_squares, least_squares_partner};
+use crate::gradient::{green_gauss, least_squares, least_squares_partner, point_neighbour_gradient};
 use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, corrected_flux, face_interpolate, pressure_bc, solve_pressure_parts_src,
     PressureBc, PressureControls,
@@ -1110,13 +1110,15 @@ impl SimpleSolver {
                 crate::bc::round_fixed_values(&mut bc);
             }
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
+            let pk: Vec<(usize, Vec3, f64)> = partners.iter().map(|&(i, d, v)| (i, d, v[k])).collect();
+            // ADR 1670 amendment 3 (opt-in): the convection's gradient over the point neighbours
+            let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &pk);
             let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
-                let pk: Vec<(usize, Vec3, f64)> = partners.iter().map(|&(i, d, v)| (i, d, v[k])).collect();
                 Some(least_squares_partner(&g, &cells, &bvals, &pk))
             } else {
                 None
             };
-            let mut limited = match (self.linear_upwind_limiter, &grad) {
+            let mut limited = match (self.linear_upwind_limiter, wide.as_ref().or(grad.as_ref())) {
                 (Some(kind), Some(gr)) if s.convection == ConvScheme::LinearUpwind => {
                     let psi = match &self.frozen_limiter {
                         Some(f) => f[k].clone(),
@@ -1131,6 +1133,7 @@ impl SimpleSolver {
                 }
                 _ => None,
             };
+            limited = limited.or(wide);
             if let (Some(hook), Some(gr)) = (&self.conv_gradient_hook, &grad) {
                 let mut v = limited.take().unwrap_or_else(|| gr.clone());
                 hook(k, &cells, &bvals, &mut v);

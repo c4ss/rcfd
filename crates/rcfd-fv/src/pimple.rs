@@ -2555,13 +2555,22 @@ impl PimpleSolver {
                 } else {
                     None
                 };
+                // ADR 1670 amendment 4 (opt-in): the convection's gradient over the point neighbours
+                let fitted =
+                    |b: &[f64]| crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, b, &[]);
+                let wide = fitted(&bv);
                 // F-885 (ADR 0824, opt-in): the convection gradient with the extrapolated field's boundary values
                 let grad_e: Option<Vec<Vec3>> = match (&grad, &ub_extrapolated) {
                     (Some(_), Some(ue)) => {
                         let bve: Vec<f64> = ue.iter().map(|v| v[k]).collect();
-                        Some(least_squares(&g, &conv_cells, &bve))
+                        Some(fitted(&bve).unwrap_or_else(|| least_squares(&g, &conv_cells, &bve)))
                     }
                     _ => None,
+                };
+                // `grad` is the convection's from here on, `grad_faces` the one over the faces where they differ
+                let (grad, grad_faces) = match wide {
+                    Some(wide) => (Some(wide), grad),
+                    None => (grad, None),
                 };
                 // F-885 (ADR 0820, opt-in): the convection's gradient of the step's first outer iteration kept for the later
                 // ones (ADR 0824: of the second with `outer_frozen_convection_gradient_second`)
@@ -2620,9 +2629,9 @@ impl PimpleSolver {
                     Some(gs) => gs[k].as_deref(),
                     // F-885 (ADR 0820, opt-in): the Laplacian's gradient of the step's first outer iteration kept for the
                     // later ones
-                    None => match (&grad, s.outer_frozen_laplacian_gradient) {
+                    None => match (grad_faces.as_ref().or(grad.as_ref()), s.outer_frozen_laplacian_gradient) {
                         (Some(gr), true) => Some(frozen_grad_lap[k].get_or_insert_with(|| gr.clone()).as_slice()),
-                        _ => grad.as_deref(),
+                        (gr, _) => gr.map(|v| v.as_slice()),
                     },
                 };
                 if let Some(fr) = field_now.as_mut() {

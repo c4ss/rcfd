@@ -14,7 +14,8 @@ In a project, `start_run` (or the Studio) runs any solid case file as a project 
 [ADR 1605](adr/1605-f1472-registration-a-project-runs-a-solid-case-of-every-analysis.md)): the files of the case are in the
 run's `output` folder, with the bytes `rcfd solid` gives but for the paths in the report. Only a static case also stores its
 displacement and stress as fields for the canvas. A cancel ends the solve; the run then has no file, or all of them whole when
-the writing had begun. A file name that leads out of `output` is refused, for a static or modal case it is still taken as given.
+the writing had begun. `new_case` writes a solid case into `cases/`, from its text or as a copy, and `start_run` with `new_case` also
+runs it (F-1608, [ADR 1695](adr/1695-f1608-registration-new-case-makes-a-solid-case.md)). A file name that leads out of `output` is refused, for a static or modal case it is still taken as given.
 
 Values are SI numbers or unit strings (`"200 GPa"`, `"1 MPa"`, `"7850 kg/m^3"`) checked against the dimension of the key. Named
 tables (`[constraints.<name>]` and the like) are processed in ascending order of their names. Every problem (an unknown key, a
@@ -36,7 +37,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
-| `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
+| `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `surface_force` (`set` a surface set, `force` 3 forces, the total; [below](#a-total-force-on-a-surface)), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
 | `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward`, `free_free` (default `false`; `true` declares that the free rigid-body modes are meant, so `validate_case` raises no SD101 or SD102; [ADR 1084](adr/1084-f1080-registration-solid-rigid-modes-diagnostic.md)) |
 | `[solver]` | static only. `method` = `direct` (default) or `cg`; for `cg`: `preconditioner`, `fill_level` (default 1) and `ordering` = `natural` / `node_rcm` (for `ic_fill` only), `tolerance` (1e-10), `max_iterations` (20000) |
 | `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`); empty = not written |
@@ -259,13 +260,35 @@ excluded_sets = ["tip"]
   corner when the cut is a boundary, and its patch `defaultFaces` does not hold the cut.
   Node and element numbers in the report and the `.vtu` are those of the reduced mesh.
 - Every node, element and surface set is restricted to what is kept. A nodal force or a traction on a set that loses a part
-  acts on the rest: the total load is smaller. A face between the excluded and the kept region stays in a surface set only as a
+  acts on the rest: the total load is smaller. A `surface_force` puts its whole force on the rest. A face between the excluded and the kept region stays in a surface set only as a
   face of a kept element.
 - A material or a `[properties.<name>]` entry on an element set that is excluded whole is left out; it need not be deleted.
 - A constraint, load, support or any other key that names a set of which nothing is left is refused with its key and line. So are
   an unknown name, a name given twice and an exclusion of every element, at `mesh.excluded_sets`.
 - The key is read outside the schema, so a schema listing and `list_features` do not show it. `validate_case` and `inspect_mesh`
   still list the regions of the whole mesh and give an excluded element set the role `excluded`.
+
+## A total force on a surface
+
+`[loads.<name>] kind = "surface_force"` puts a known force on a surface set, whatever area the mesh gives it (F-1619,
+[ADR 1700](adr/1700-f1619-registration-a-load-given-as-a-total-force-on-a-surface-set.md)):
+
+```toml
+[loads.bolt]
+kind = "surface_force"
+set = "seat"
+force = ["12 kN", 0.0, 0.0]   # the total, not per node and not per area
+```
+
+- It acts as the uniform `traction` force / area. The area is that of the mesh, by the rule of the traction, so the nodal
+  forces add up to `force` on a flat or curved face of any solid element.
+- The report has `surface_forces.<name>` with `set`, `area`, `centre`, `traction` and `resultant`, the sum of the nodal forces.
+  The resultant acts through `centre`. A face that came out too small shows in `area`.
+- Every analysis that takes a `traction` takes it, and one that refuses loads refuses it. So do `[analysis] type = "modal"` and
+  `[cyclic_modal]`, which use no load, and `[fatigue]` if the load is in neither of its cases. The area is that of the start and the
+  direction stays fixed, also with large displacements.
+- A set without area is refused at `loads.<name>.set`. Shells have no surface sets.
+- The force is uniform over the set. The pressure of a pin in a bearing, larger in the middle than at the edge, is not in it.
 
 ## The fan blade and the centrifugal load
 
@@ -1178,7 +1201,7 @@ element_set = "payload"
   of its mass matrix. Gravity, a centrifugal load and the inertia of the dynamic analyses act on it there. The total is
   exact; **the lever arm is not kept**: the moment of the weight about the interface and the rotary inertia of the part are
   lost. Where they matter, give the part its stiffness, or add the moment as a load.
-- **Loads.** A `traction`, `pressure` or `nodal_force` on a set of the part is moved to the shared nodes with its resultant
+- **Loads.** A `traction`, `pressure`, `surface_force` or `nodal_force` on a set of the part is moved to the shared nodes with its resultant
   force and its moment. If the shared nodes lie on one line, a load with a moment is refused.
 - **Refused**: a connected part that shares no node with a deformable element (nodes that only lie at one place are not
   shared); an element in two entries; an element that is not a solid; a `constraints`, `linear_constraints`, `rigid_sets` or

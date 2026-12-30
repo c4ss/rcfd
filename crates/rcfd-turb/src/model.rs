@@ -215,6 +215,11 @@ pub trait TurbulenceModel: Send {
     fn restore_state(&mut self, _state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
         Err(format!("the turbulence model '{}' takes no restart state", self.key()))
     }
+    /// Cells of the last solve of k and of omega that took the implicit Euler step in place of BDF2 (option `time_fallback`, F-1490,
+    /// ADR 1619); `None` for a model without that option.
+    fn time_fallbacks(&self) -> Option<[usize; 2]> {
+        None
+    }
     /// Explicit momentum source (acceleration per cell, ADR 0032) that a closure adds beyond the eddy viscosity, for
     /// example the divergence of the Reynolds stress of a stress-transport model; `None` for eddy-viscosity models.
     fn momentum_source(&self, _u: &VectorField) -> Option<Vec<[f64; 3]>> {
@@ -650,6 +655,14 @@ impl TurbulenceModel for SstModel {
             };
             return Ok(());
         }
+        if name == "time_fallback" {
+            self.m.time_fallback = match value {
+                "none" => false,
+                "euler" => true,
+                other => return Err(format!("time_fallback = '{other}': use none or euler")),
+            };
+            return Ok(());
+        }
         if name != "periodic_diffusivity" {
             return Err(format!("the model '{}' has no option '{name}'", self.key()));
         }
@@ -659,6 +672,9 @@ impl TurbulenceModel for SstModel {
             other => return Err(format!("periodic_diffusivity = '{other}': use owner or pair")),
         };
         self.m.set_periodic_diffusivity(mode).map_err(|e| e.to_string())
+    }
+    fn time_fallbacks(&self) -> Option<[usize; 2]> {
+        Some(self.m.time_fallbacks())
     }
 }
 
