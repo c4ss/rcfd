@@ -128,3 +128,19 @@ Today's way on J60 and B60 is stopped after two hours each. No limit changes. If
 - Its answer cannot be compared, so S2 says nothing at that size. The residual on the whole model of the condensed run is reported.
 
 The committed fault solves with the first factor alone and no longer tests it against the entries of the iteration, which is what the registered fault says: the contact entries of an earlier iteration are kept. The Newton iteration still tests the residual on the whole model, so I expect it to fail by not converging where many points change (J1), not by a wrong answer.
+
+## Amendment 3 (2026-12-30, after the first run of the tests, before J60, B60, G and the larger friction cases)
+
+[Run 52297630656](https://github.com/c4ss/rcfd/actions/runs/52297630656) (ubuntu-24.04) ended red. What it says is in addendum 2; this changes what the next runs do.
+
+- **S5, a fault of the test.** The last part expects one condensation for another material and found two, because the count also held that of the fresh solve before it. The count is now taken anew before that part. The limit stays.
+- **Where the ladder runs.** J60 and B60 may need more memory than this machine has free, and it is not quiet. They run on one ubuntu-24.04 runner (4 threads, 16 GB), all of them in one job, so that both ways see the same machine. The time of an iteration that a stopped run managed is taken from the times of its progress lines, so it holds the assembly too.
+- **S9 gets a limit.** ADR 1738 names memory as the second half of the complaint, at about 60 thousand nodes.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S9 | **peak memory of B60 and J60, `on` over `off`**; a stopped run counts with the peak it reached | `<= 1` | the condensed way must fit wherever today's fits | 0.7 | 1.4 | code verification |
+| S11 | **friction, F5** (F on the mesh of J5): as S3 | `<= 1e-6` | as S3 | 1e-12 | 1e6 | code verification |
+| S12 | friction, F20 with `on`: time and peak memory | reported | - | - | none (reported) | code verification |
+
+If S3 or S11 misses, `condense` is refused with friction, whatever the other rows say. S11 runs with the ladder.

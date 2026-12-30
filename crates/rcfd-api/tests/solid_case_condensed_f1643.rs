@@ -180,6 +180,7 @@ fn s5_a_second_load_does_not_condense_again() {
         SAME,
     );
     // another matrix does not take the kept bodies
+    take_work();
     let (model, _, _) = setup(&second.replace("poisson_ratio = 0.3", "poisson_ratio = 0.25"));
     solve(&model, &[], &[], &pairs, &options).unwrap();
     let made = take_work().condensations;
