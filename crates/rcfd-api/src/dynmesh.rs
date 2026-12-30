@@ -1802,7 +1802,7 @@ impl DynMesh {
             let sources = stack
                 .face_sources(&change, &old.mesh, &mesh)
                 .map_err(|e| e.to_string())?;
-            let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| e.to_string())?);
+            let geom = Arc::new(old.followed_by(Arc::new(mesh), false).map_err(|e| e.to_string())?);
             let (vo, vn) = (old.mesh.cell_volumes(), geom.mesh.cell_volumes());
             let u = remap(&change, &s.u.values, vo, vn);
             let p1: Vec<[f64; 1]> = s.p.values.iter().map(|x| [*x]).collect();

@@ -127,6 +127,9 @@ impl Workspace {
         } else {
             None
         };
+        // F-1603 (ADR 1688): nor does an edit name another file outside the project
+        let (had, has) = (orig.tree.to_json(), expected.tree.to_json());
+        crate::create::refuse_files(&norm, rcfd_runner::files::brought_in(root, &base_dir, &had, &has))?;
         let with_mesh = |mut v: Value| {
             if let Some((mesh, q)) = &mesh_check {
                 let budget = TEXT_BUDGET.saturating_sub(text_len(&v) + 16);
@@ -134,7 +137,7 @@ impl Workspace {
             }
             v
         };
-        let want = expected.tree.to_json();
+        let want = has;
         let minimal = apply_sets(text, is_json, set.iter().map(|(k, v)| (k.as_str(), v)));
         let (new_text, form) = match minimal.filter(|t| parse(t).is_ok_and(|c| c.tree.to_json() == want)) {
             Some(t) => (t, "minimal"),

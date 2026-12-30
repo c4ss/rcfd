@@ -42,7 +42,7 @@ use rcfd_core::Result;
 use rcfd_fv::convection::{convection, ConvScheme};
 use rcfd_fv::ddt::{add_ddt, History, TimeScheme};
 use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
-use rcfd_fv::gradient::{green_gauss, least_squares};
+use rcfd_fv::gradient::{green_gauss, least_squares, point_neighbour_gradient};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
@@ -670,7 +670,15 @@ impl KEpsilon {
         } else {
             None
         };
-        let mut m = convection(g, phi, &cells, &bc, self.convection, grad.as_deref());
+        let wide = point_neighbour_gradient(g, self.convection, &cells, &bvals, &[]);
+        let mut m = convection(
+            g,
+            phi,
+            &cells,
+            &bc,
+            self.convection,
+            wide.as_deref().or(grad.as_deref()),
+        );
         let gamma: Vec<f64> = nut_f.iter().map(|&nt| self.nu + nt / gamma_t).collect();
         m.add(&laplacian_opt(
             g,

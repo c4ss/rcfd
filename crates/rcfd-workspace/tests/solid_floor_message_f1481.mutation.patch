@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test solid_floor_message_f1481 the_finish_event_says_the_floor
+diff --git a/crates/rcfd-workspace/src/solid_run.rs b/crates/rcfd-workspace/src/solid_run.rs
+index 1432c293c..61d9c76b5 100644
+--- a/crates/rcfd-workspace/src/solid_run.rs
++++ b/crates/rcfd-workspace/src/solid_run.rs
+@@ -276,7 +276,7 @@ fn floor_text(report: &Value) -> String {
+         .into_iter()
+         .flatten()
+         .filter_map(Value::as_str);
+-    list.find(|w| w.starts_with(AT_FLOOR))
++    list.find(|w| w.starts_with(AT_FLOOR) && w.is_empty())
+         .map_or(String::new(), |w| format!("; warning: {w}"))
+ }
+ 
