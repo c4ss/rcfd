@@ -576,8 +576,8 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     r.insert("temperature".into(), entry);
 }
 
-/// The `.vtu` text of a static result with the point array `temperature` and those of the contacts (ADR 1677); `None`
-/// without either.
+/// The `.vtu` text of a static result with the point array `temperature`, those of the contacts (ADR 1677) and those of the
+/// error of the stress (ADR 1739); `None` without any.
 pub(super) fn static_vtu(setup: &SolidSetup, result: &SolidResult) -> Option<rcfd_core::Result<String>> {
     let mut arrays = Vec::new();
     if setup.temperature.is_some() {
@@ -589,6 +589,13 @@ pub(super) fn static_vtu(setup: &SolidSetup, result: &SolidResult) -> Option<rcf
         });
     }
     arrays.extend(setup.bodies.iter().flat_map(|b| b.arrays()));
+    // F-1657 (ADR 1739 D7)
+    let errors = setup.stress_error.iter().flat_map(|s| s.arrays());
+    arrays.extend(errors.map(|(name, values)| FeArray {
+        name,
+        components: 1,
+        values,
+    }));
     if arrays.is_empty() {
         return None;
     }

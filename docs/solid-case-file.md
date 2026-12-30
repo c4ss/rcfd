@@ -73,6 +73,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
 | `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200) |
+| `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -1258,6 +1259,41 @@ force = 1.0e4                   # N
   along the normal.
 
 Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, creep and settling.
+
+## How far the stress can be trusted
+
+The largest stress of a run is a number whether the mesh can give it or not. `[stress_error]` says which
+(F-1657, [ADR 1739](adr/1739-f1657-registration-a-solid-result-says-how-far-its-stress-can-be-trusted.md)):
+
+```text
+[stress_error]
+limit = 0.1     # default: above this share of the stress the cells are too coarse
+```
+
+It applies to a static case, also with heat, several bodies, contact and preload, and to `[fatigue]`. Every other analysis refuses it.
+Without the table a run gives the same files as before.
+
+- **The likely error** is the difference between the stress of each cell and a smooth stress fitted through its neighbours. The `.vtu`
+  has it as `stress_error` (Pa) and `stress_error_relative`, a share of the von Mises stress there. It is large where the mesh should
+  be finer.
+- **The report** has the entry `stress_error`: `relative_error_of_model` (energy), and for `largest_stress` its node, `likely_error`,
+  `relative`, by which share the stress falls within one cell, and `findings`. Each finding also stands in `warnings`:
+
+| Finding | Meaning | What to do |
+| --- | --- | --- |
+| `inner_edge` | the surface turns inwards by 30 degrees or more without a radius. The stress grows with every finer mesh | model the radius; until then do not use the value |
+| `material_edge` | two materials meet at the surface. The stress grows here too | judge the stress a little away from the edge |
+| `coarse` | the likely error is above `limit`, or the stress falls by more than 1/3 within a quadratic cell or 1/4 within a linear one | a finer mesh here |
+
+- **With `[fatigue]`** the report judges the largest stress of each state, and `smallest_safety_factor` has the likely error of the
+  amplitude and of the mean there and `safety_factor_with_error`, the safety factor with both added to the bad side. It is `null` when
+  the mean stress then reaches the strength. It needs `design_life`.
+- **It is an estimate and no bound.** On a plate with a hole the true error was 8 to 20 times smaller than the likely one, so it says
+  more about whether to trust a value than about how far it is off.
+- **Not named:** the edge of a held or a loaded face, the edge of a contact, and a single force. The stress can grow with every finer
+  mesh there too; `coarse` is often a sign of it.
+- `not_judged` counts nodes for which no error can be given, for example in a plate with one layer of cells. It needs cells whose
+  corners lie inside the part.
 
 ## Mass, centre of mass and inertia of element sets
 

@@ -20,11 +20,12 @@ use crate::assemble::element_dofs;
 use crate::element::element_for;
 use crate::error::{FemError, Result};
 use crate::material::Matrix6;
-use crate::mesh::ElementKind;
+use crate::mesh::{ElementKind, FaceRef};
 use crate::model::SolidModel;
 use crate::quadrature::{self, QuadratureRule};
 use crate::thermal;
 use rcfd_core::vec3::Vec3;
+use std::collections::BTreeMap;
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -223,7 +224,7 @@ impl Recovery {
         Ok(self.interpolate(mesh.element_nodes(element), &n))
     }
 
-    fn interpolate(&self, nodes: &[usize], n: &[f64]) -> [f64; 6] {
+    pub(crate) fn interpolate(&self, nodes: &[usize], n: &[f64]) -> [f64; 6] {
         let mut s = [0.0; 6];
         for (&node, na) in nodes.iter().zip(n) {
             let v = self.nodal[node].expect("a node of a solid element has a value");
@@ -294,7 +295,7 @@ fn worker_count(threads: Option<usize>, len: usize) -> usize {
 }
 
 /// `f(0..n)` in order, computed by contiguous ranges on `threads` workers.
-fn parallel_map<T, F>(n: usize, threads: Option<usize>, f: F) -> Vec<T>
+pub(crate) fn parallel_map<T, F>(n: usize, threads: Option<usize>, f: F) -> Vec<T>
 where
     T: Send,
     F: Fn(usize) -> T + Sync,
@@ -325,7 +326,7 @@ where
 }
 
 /// Inverse of a 6 x 6 matrix by Gauss-Jordan elimination with partial pivoting; `None` if singular.
-fn invert6(a: &Matrix6) -> Option<Matrix6> {
+pub(crate) fn invert6(a: &Matrix6) -> Option<Matrix6> {
     let mut a = *a;
     let mut inv = [[0.0; 6]; 6];
     for (i, row) in inv.iter_mut().enumerate() {
@@ -367,7 +368,7 @@ fn apply6(d: &Matrix6, v: &[f64; 6]) -> [f64; 6] {
     std::array::from_fn(|r| (0..6).map(|c| d[r][c] * v[c]).sum())
 }
 
-fn quadratic_form(c: &Matrix6, v: &[f64; 6]) -> f64 {
+pub(crate) fn quadratic_form(c: &Matrix6, v: &[f64; 6]) -> f64 {
     let mut s = 0.0;
     for r in 0..6 {
         for k in 0..6 {
@@ -534,9 +535,9 @@ impl Grid {
 // -------------------------------------------------------------------------------------------------------- the recovery
 
 /// What every element contributes: its sampling points and raw stresses.
-struct Samples {
-    positions: Vec<Vec3>,
-    stress: Vec<[f64; 6]>,
+pub(crate) struct Samples {
+    pub(crate) positions: Vec<Vec3>,
+    pub(crate) stress: Vec<[f64; 6]>,
 }
 
 /// The checked model data: material index and elasticity of every element.
@@ -689,9 +690,7 @@ fn recover_prepared(
     options: &PatchOptions,
 ) -> Result<Recovery> {
     let mesh = model.mesh();
-    let ne = mesh.n_elements();
-    let n_nodes = mesh.nodes().len();
-    let samples: Vec<Samples> = parallel_map(ne, options.threads, |e| {
+    let samples: Vec<Samples> = parallel_map(mesh.n_elements(), options.threads, |e| {
         element_samples(model, prepared, displacement, e).map_err(|source| FemError::Element {
             element: e,
             source: Box::new(source),
@@ -699,65 +698,10 @@ fn recover_prepared(
     })
     .into_iter()
     .collect::<Result<_>>()?;
-
-    // Boundary nodes: every node of a face of one element.
-    let mut boundary = vec![false; n_nodes];
-    for faces in mesh.face_incidence().values() {
-        if faces.len() == 1 {
-            for node in mesh.face_nodes(faces[0]) {
-                boundary[node] = true;
-            }
-        }
-    }
-    // Corner nodes and their elements (ascending); nodes of solid elements.
-    let mut in_solid = vec![false; n_nodes];
-    let mut star: Vec<Vec<usize>> = vec![Vec::new(); n_nodes];
-    for e in 0..ne {
-        let kind = mesh.element_kind(e);
-        let nodes = mesh.element_nodes(e);
-        for &n in nodes {
-            in_solid[n] = true;
-        }
-        for &n in &nodes[..kind.corners()] {
-            star[n].push(e);
-        }
-    }
-    let centres: Vec<usize> = (0..n_nodes).filter(|&n| !star[n].is_empty() && !boundary[n]).collect();
-    // A patch across a material interface is refused (D2).
-    for &c in &centres {
-        let first = prepared.materials[star[c][0]];
-        for &e in &star[c][1..] {
-            let m = prepared.materials[e];
-            if m != first && model.materials()[m].1 != model.materials()[first].1 {
-                return Err(FemError::InvalidValue {
-                    key: "patch recovery",
-                    reason: format!(
-                        "the patch of node {c} joins elements of the material sets '{}' and '{}' with different \
-                         materials (ADR 0478 D2)",
-                        model.materials()[first].0,
-                        model.materials()[m].0
-                    ),
-                });
-            }
-        }
-    }
-    let outcomes = parallel_map(centres.len(), options.threads, |k| {
-        let c = centres[k];
-        fit_patch(model, &samples, c, &star[c], options)
-    });
-    let mut fits = Vec::new();
-    let mut short = Vec::new();
-    let mut fit_of = vec![None; n_nodes];
-    for o in outcomes {
-        match o {
-            Outcome::Solved(f) => {
-                fit_of[f.centre] = Some(fits.len());
-                fits.push(f);
-            }
-            Outcome::Short(s) => short.push(s),
-        }
-    }
-    if fits.is_empty() {
+    let faces = mesh.face_incidence();
+    let (recovery, centres) = recover_samples(model, &prepared.materials, &samples, &faces, &|_| true, options)?;
+    if recovery.fits.is_empty() {
+        let short = &recovery.short;
         let mut list: Vec<String> = short
             .iter()
             .take(20)
@@ -775,21 +719,94 @@ fn recover_prepared(
             key: "patch recovery",
             reason: format!(
                 "no patch can be solved (ADR 0478 D3): {} interior corner nodes, {} short patches{}{}",
-                centres.len(),
+                centres,
                 short.len(),
                 if list.is_empty() { "" } else { ": " },
                 list.join("; ")
             ),
         });
     }
+    Ok(recovery)
+}
+
+/// The recovery from the samples of the elements that `part` names, as if the mesh had no others, and the number of its
+/// interior corner nodes. Without a solved patch no node has a value. `faces`: [`crate::mesh::SolidMesh::face_incidence`].
+pub(crate) fn recover_samples(
+    model: &SolidModel,
+    materials: &[usize],
+    samples: &[Samples],
+    faces: &BTreeMap<Vec<usize>, Vec<FaceRef>>,
+    part: &dyn Fn(usize) -> bool,
+    options: &PatchOptions,
+) -> Result<(Recovery, usize)> {
+    let mesh = model.mesh();
+    let n_nodes = mesh.nodes().len();
+    // Boundary nodes: every node of a face of one element.
+    let mut boundary = vec![false; n_nodes];
+    for faces in faces.values() {
+        let mut own = faces.iter().filter(|f| part(f.element));
+        if let (Some(&face), None) = (own.next(), own.next()) {
+            for node in mesh.face_nodes(face) {
+                boundary[node] = true;
+            }
+        }
+    }
+    // Corner nodes and their elements (ascending); nodes of solid elements.
+    let mut in_solid = vec![false; n_nodes];
+    let mut star: Vec<Vec<usize>> = vec![Vec::new(); n_nodes];
+    for e in (0..mesh.n_elements()).filter(|&e| part(e)) {
+        let kind = mesh.element_kind(e);
+        let nodes = mesh.element_nodes(e);
+        for &n in nodes {
+            in_solid[n] = true;
+        }
+        for &n in &nodes[..kind.corners()] {
+            star[n].push(e);
+        }
+    }
+    let centres: Vec<usize> = (0..n_nodes).filter(|&n| !star[n].is_empty() && !boundary[n]).collect();
+    // A patch across a material interface is refused (D2).
+    for &c in &centres {
+        let first = materials[star[c][0]];
+        for &e in &star[c][1..] {
+            let m = materials[e];
+            if m != first && model.materials()[m].1 != model.materials()[first].1 {
+                return Err(FemError::InvalidValue {
+                    key: "patch recovery",
+                    reason: format!(
+                        "the patch of node {c} joins elements of the material sets '{}' and '{}' with different \
+                         materials (ADR 0478 D2)",
+                        model.materials()[first].0,
+                        model.materials()[m].0
+                    ),
+                });
+            }
+        }
+    }
+    let outcomes = parallel_map(centres.len(), options.threads, |k| {
+        let c = centres[k];
+        fit_patch(model, samples, c, &star[c], options)
+    });
+    let mut fits = Vec::new();
+    let mut short = Vec::new();
+    let mut fit_of = vec![None; n_nodes];
+    for o in outcomes {
+        match o {
+            Outcome::Solved(f) => {
+                fit_of[f.centre] = Some(fits.len());
+                fits.push(f);
+            }
+            Outcome::Short(s) => short.push(s),
+        }
+    }
     let positions: Vec<Vec3> = fits.iter().map(|f| f.origin).collect();
-    let grid = Grid::new(&positions);
     let mut nodal = vec![None; n_nodes];
     let mut sources = vec![Vec::new(); n_nodes];
+    let grid = (!positions.is_empty()).then(|| Grid::new(&positions));
     for n in 0..n_nodes {
-        if !in_solid[n] {
+        let (true, Some(grid)) = (in_solid[n], &grid) else {
             continue;
-        }
+        };
         let x = mesh.nodes()[n];
         let chosen: Vec<usize> = match fit_of[n] {
             Some(k) => vec![k],
@@ -806,13 +823,14 @@ fn recover_prepared(
         nodal[n] = Some(s.map(|v| v / count));
         sources[n] = chosen.iter().map(|&k| fits[k].centre).collect();
     }
-    Ok(Recovery {
+    let recovery = Recovery {
         nodal,
         sources,
         fits,
         fit_of,
         short,
-    })
+    };
+    Ok((recovery, centres.len()))
 }
 
 /// The recovered nodal stress of a displacement (one value per unknown of `model.dof_map()`). Refuses a displacement of

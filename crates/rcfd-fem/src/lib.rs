@@ -75,6 +75,7 @@ pub mod shell3;
 pub mod shell3_curvature;
 pub mod shell_corot;
 pub mod solve;
+pub mod stress_error;
 pub mod thermal;
 pub mod tie;
 pub mod transient;

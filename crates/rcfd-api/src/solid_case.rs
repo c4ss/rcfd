@@ -73,6 +73,9 @@
 //! steady heat solution, with tables of the materials over temperature ([`temperature_schema`]).
 //!
 //! F-1640 (ADR 1721): a state of `[fatigue.states]` takes that field, with strengths over temperature ([`Strengths`]).
+//!
+//! F-1657 (ADR 1739): `[stress_error]` gives the likely error of the stress and judges the place of the largest one
+//! ([`stress_error_schema`]).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::cancel::point;
@@ -160,6 +163,8 @@ mod progress;
 pub use progress::{watching, write_last_state, SolveLine};
 mod preloads;
 pub use preloads::PreloadSetup;
+mod stress_error;
+pub use stress_error::{stress_error_schema, StressErrorSetup};
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -644,6 +649,8 @@ pub struct SolidCase {
     temperature: Option<Value>,
     /// F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]`; `None` without one of them.
     bodies: Option<Value>,
+    /// F-1657 (ADR 1739): `[stress_error]` with its default; `None` without it.
+    stress_error: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -702,6 +709,8 @@ pub struct SolidSetup {
     pub temperature: Option<TemperatureSetup>,
     /// The ties and contacts of `[bodies]`, `[ties]` and `[contacts]` (ADR 1677); `None` without one of the tables.
     pub bodies: Option<BodiesSetup>,
+    /// `[stress_error]` (ADR 1739); `None` without the table.
+    pub stress_error: Option<StressErrorSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     text: String,
@@ -917,8 +926,11 @@ impl SolidCase {
         // F-1054 (ADR 1581): `[mode_stress]` likewise, first.
         // F-1575 (ADR 1669): `[temperature]` before it.
         // F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]` before that.
-        let (without_bo, bo) = bodies::split(&raw);
-        let rest = without_bo.as_ref().unwrap_or(&raw);
+        // F-1657 (ADR 1739): `[stress_error]` before all.
+        let (without_se, se) = stress_error::split(&raw);
+        let rest = without_se.as_ref().unwrap_or(&raw);
+        let (without_bo, bo) = bodies::split(rest);
+        let rest = without_bo.as_ref().unwrap_or(rest);
         let (without_te, te) = temperature::split(rest);
         let rest = without_te.as_ref().unwrap_or(rest);
         let (without_ms, ms) = mode_stress::split(rest);
@@ -972,6 +984,9 @@ impl SolidCase {
         }
         if let Some(bo) = &bo {
             collect_errors(&bodies_schema(), bo, "", &mut errs);
+        }
+        if let Some(se) = &se {
+            collect_errors(&stress_error_schema(), se, "", &mut errs);
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
@@ -1028,6 +1043,14 @@ impl SolidCase {
             ),
             None => None,
         };
+        let stress_error = match &se {
+            Some(v) => {
+                let v = SettingsTree::from_json(stress_error_schema(), v)
+                    .map_err(|e| vec![diag(text, "stress_error", e.to_string())])?;
+                Some(v.to_json()["stress_error"].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -1041,6 +1064,7 @@ impl SolidCase {
             mode_stress,
             temperature,
             bodies,
+            stress_error,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1050,6 +1074,7 @@ impl SolidCase {
         errs.extend(case.mode_stress_errors());
         errs.extend(case.temperature_errors());
         errs.extend(case.bodies_errors());
+        errs.extend(case.stress_error_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -2069,6 +2094,7 @@ impl SolidCase {
             mode_stress,
             temperature,
             bodies,
+            stress_error: self.stress_error_setup(),
             ply_request: self.ply_request(),
             text: self.text.clone(),
         })
@@ -2506,6 +2532,7 @@ fn solve_setup(mut setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
             modal_analysis(&setup.model, o).map_err(|e| vec![diag(&setup.text, "analysis", e.to_string())])?,
         ),
     };
+    stress_error::of_static(&mut setup, &outcome)?;
     let report = report_json(&setup, &outcome).map_err(|e| vec![diag(&setup.text, "output.report", e)])?;
     Ok(SolidRun {
         setup,
@@ -2579,6 +2606,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
                     json!({"von_mises_max": vm, "von_mises_max_node": vm_node,
                            "element_von_mises_max": evm, "element_von_mises_max_element": evm_el}),
                 );
+                stress_error::add_to_report(&mut r, setup.stress_error.as_ref());
             }
             let mut reactions = Map::new();
             if let Some(re) = result.reactions() {
@@ -7344,7 +7372,12 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             }
         }
     };
+    let own = stress_error::of_fatigue(&setup, &analysis, &outcome)
+        .map_err(|e| vec![diag(t, "stress_error", e.to_string())])?;
     let mut report = part2_report(&setup, &analysis, &outcome);
+    if let Value::Object(r) = &mut report {
+        stress_error::add_to_report(r, own.as_ref());
+    }
     mean_measure::add_to_report(&mut report, &analysis, &outcome).map_err(err)?;
     let mut spectral_fatigue = None;
     if let (Part2Outcome::Random { response, .. }, Part2Analysis::Random { fatigue: Some(f), .. }) =
@@ -7355,6 +7388,9 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             report["fatigue"] = f.report(&points);
             spectral_fatigue = Some(points);
         }
+    }
+    if own.is_some() {
+        setup.stress_error = own;
     }
     Ok(Part2Run {
         setup,
@@ -7530,6 +7566,11 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
 /// `displacement_<state>` (with the fields then also `state_1`, `state_2`); `None` for the other analyses.
 pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
     let model = &run.setup.model;
+    // F-1657 (ADR 1739 D7)
+    let errors = || -> Vec<(&'static str, Vec<f64>)> {
+        let of = run.setup.stress_error.iter().flat_map(|s| s.arrays());
+        of.map(|(name, v)| (name, v.clone())).collect()
+    };
     match &run.outcome {
         Part2Outcome::TimeStepping(h) => {
             let last = h.steps.last()?;
@@ -7540,10 +7581,11 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
             ))
         }
         Part2Outcome::Fatigue { mean, response, field } => {
-            let scalars = match &run.setup.time_random {
+            let mut scalars = match &run.setup.time_random {
                 Some(Part2Analysis::Fatigue { fields: true, .. }) => fatigue_fields::arrays(field),
                 _ => Vec::new(),
             };
+            scalars.extend(errors());
             Some(point_arrays_scalars_vtu(
                 model,
                 &["mean_displacement".to_string(), "re_1".to_string(), "im_1".to_string()],
@@ -7565,7 +7607,15 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
                 Some(Part2Analysis::FatigueStates { fields: true, .. })
             );
             let field = rcfd_fem::thermal::temperature_field(model).ok().flatten().map(|f| f.0);
-            Some(fatigue_states::vtu(model, states, result, fields, yield_safety, field))
+            Some(fatigue_states::vtu(
+                model,
+                states,
+                result,
+                fields,
+                yield_safety,
+                field,
+                errors(),
+            ))
         }
         _ => None,
     }

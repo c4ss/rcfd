@@ -403,7 +403,7 @@ fn check_field(model: &SolidModel, field: &IntegrationPointField, values: &[[f64
     Ok(())
 }
 
-fn extrapolate(kind: ElementKind, values: &[[f64; 6]]) -> Vec<[f64; 6]> {
+pub(crate) fn extrapolate(kind: ElementKind, values: &[[f64; 6]]) -> Vec<[f64; 6]> {
     extrapolation_matrix(kind)
         .iter()
         .map(|row| {

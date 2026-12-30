@@ -286,7 +286,7 @@ pub(super) fn report(
     }
 }
 
-/// The `.vtu` text (D8).
+/// The `.vtu` text (D8), with the arrays `errors` of ADR 1739 after the others.
 pub(super) fn vtu(
     model: &SolidModel,
     states: &[SolvedState],
@@ -294,6 +294,7 @@ pub(super) fn vtu(
     fields: bool,
     yield_safety: &[(f64, usize)],
     temperature: Option<&[f64]>,
+    errors: Vec<(&'static str, Vec<f64>)>,
 ) -> rcfd_core::Result<String> {
     let names: Vec<String> = states.iter().map(|s| format!("displacement_{}", s.name)).collect();
     let values: Vec<Vec<f64>> = states.iter().map(|s| node_array(model, &s.displacement)).collect();
@@ -310,5 +311,6 @@ pub(super) fn vtu(
     if let Some(field) = temperature {
         scalars.push(("temperature", field.to_vec()));
     }
+    scalars.extend(errors);
     point_arrays_scalars_vtu(model, &names, &values, &scalars)
 }
