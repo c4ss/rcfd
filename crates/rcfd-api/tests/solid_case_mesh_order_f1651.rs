@@ -193,6 +193,11 @@ fn w4_the_mesh_without_the_key_stays() {
     }
 }
 
+/// A cube of side 2 of one 8-node hexahedron, and a line element to a ninth node that no cell has.
+const WITH_A_LINE: &str = "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$PhysicalNames\n2\n2 2 \"xmin\"\n3 1 \"solid\"\n\
+     $EndPhysicalNames\n$Nodes\n9\n1 0 0 0\n2 2 0 0\n3 2 2 0\n4 0 2 0\n5 0 0 2\n6 2 0 2\n7 2 2 2\n8 0 2 2\n9 5 5 5\n\
+     $EndNodes\n$Elements\n3\n1 5 2 1 1 1 2 3 4 5 6 7 8\n2 3 2 2 2 1 5 8 4\n3 1 2 0 1 7 9\n$EndElements\n";
+
 /// W5.
 #[test]
 fn w5_a_linear_mesh_gives_no_warning() {
@@ -200,11 +205,12 @@ fn w5_a_linear_mesh_gives_no_warning() {
     let files = [
         "gmsh_f1039_tet4_v4.1.msh",
         "gmsh_f1039_hex8_v4.1.msh",
-        "gmsh_f1039_mixed_v4.1.msh",
+        "with_a_line.msh",
         "",
     ];
     for (i, file) in files.into_iter().enumerate() {
-        let dir = folder(&format!("w5-{i}"), files[i.min(2)]);
+        let dir = folder(&format!("w5-{i}"), files[i.min(1)]);
+        std::fs::write(dir.join("with_a_line.msh"), WITH_A_LINE).unwrap();
         let text = if file.is_empty() {
             generated.clone()
         } else {
@@ -226,7 +232,7 @@ fn w6_the_report_of_every_analysis_has_the_warning_once() {
     let dir = folder("w6", file);
     let steel = [STEEL, TIP, CLAMP, PULL].concat();
     let creep = "[creep_materials.alloy]\nyoungs_modulus = 2.0e11\npoisson_ratio = 0.3\ndensity = 7850.0\n\
-                 coefficient = 1.0e-30\nstress_exponent = 3.0\ntime_exponent = 0.0\n\n";
+                 coefficient = 1.0e-21\nstress_exponent = 3.0\ntime_exponent = 0.0\n\n";
     let part = "[reduction]\ninterface = \"xmin\"\nmodes = 2\nfile = \"part.cms\"\n";
     let held = "[constraints.held]\nset = \"tip\"\ncomponents = [\"x\", \"y\", \"z\"]\n\n";
     let host = "[loads.own]\nkind = \"gravity\"\nacceleration = [0.0, 0.0, -9.81]\n\n\
@@ -240,7 +246,13 @@ fn w6_the_report_of_every_analysis_has_the_warning_once() {
         ("prestressed modal", of("[prestressed_modal]\nmodes = 2\n")),
         (
             "rotating",
-            of("[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 50.0]\nmodes = 2\n"),
+            [
+                STEEL,
+                TIP,
+                CLAMP,
+                "[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 50.0]\nmodes = 2\n",
+            ]
+            .concat(),
         ),
         ("harmonic", of("[harmonic]\nmodes = 2\nfrequencies = [100.0]\n")),
         (
