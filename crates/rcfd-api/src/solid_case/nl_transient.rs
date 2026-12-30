@@ -4,8 +4,8 @@
 //! undeformed body or the steady spin of ADR 0479 D5. A case without the keys reads none of this.
 
 use super::{
-    diag, f64_at, floats, match_tolerance, point_arrays_vtu, sorted_names, str_at, write_report_any, Output, SolidCase,
-    SolidSetup, REPORT_FORMAT,
+    diag, f64_at, floats, match_tolerance, point_arrays_vtu, sorted_names, str_at, surface_force, write_report_any,
+    Output, SolidCase, SolidSetup, REPORT_FORMAT,
 };
 use crate::case::Diagnostic;
 use rcfd_core::settings::Schema;
@@ -398,6 +398,7 @@ fn report(
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!("nonlinear_transient"));
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
     r.insert(

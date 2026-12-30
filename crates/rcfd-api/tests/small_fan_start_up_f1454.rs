@@ -412,7 +412,7 @@ fn coarse() -> Case {
             "n_up": 6, "n_chord": 22, "n_down": 12, "n_side": 6, "n_nose": 3, "n_core": 2, "n_span": 14, "n_gap": 8, "n_bl": 3
         }},
         "physics": {"nu": 1.5e-5, "rho": RHO},
-        "turbulence": {"model": "k_omega_sst"},
+        "turbulence": {"model": "k_omega_sst", "stop_on_runaway": false},
         "initial": {"velocity": [0.0, 0.0, INFLOW], "velocity_expression_x": ex, "velocity_expression_y": ey},
         "boundaries": {
             "inlet": {

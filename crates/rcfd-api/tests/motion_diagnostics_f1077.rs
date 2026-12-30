@@ -190,6 +190,8 @@ fn frame(kind: &str, zone: &str, motion: &str) -> String {
 }
 
 const IN_ROTOR: &str = "zone = \"cell_zone\"\ncell_zone = \"rotor\"";
+/// All cells of `whole.rcfdmesh`: a frame that ends inside the mesh is refused (ADR 1612).
+const IN_WHOLE: &str = "zone = \"cell_zone\"\ncell_zone = \"whole\"";
 
 fn turns(more: &str) -> String {
     format!("\n[motions.spin]\nkind = \"prescribed\"\naxis = [0.0, 0.0, 1.0]\nangular_velocity = 1.0\n{more}\n")
@@ -268,6 +270,7 @@ fn folder(name: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     write_mesh(&dir.join("box.rcfdmesh"), box_with(&[]));
     write_mesh(&dir.join("void.rcfdmesh"), box_with(&[("void", Vec::new())]));
+    write_mesh(&dir.join("whole.rcfdmesh"), box_with(&[("whole", (0..64).collect())]));
     write_mesh(&dir.join("pair.rcfdmesh"), two_blocks());
     dir
 }
@@ -648,8 +651,11 @@ fn seeds() -> Vec<(&'static str, String, Vec<Want>)> {
         ),
         (
             "MO005 a frame",
-            boxed(turns("") + &frame("rotating_frame", IN_ROTOR, "spin")),
-            vec![("MO005", "warning", "motions.spin.axis", Some("rotor"))],
+            room(
+                "whole.rcfdmesh",
+                &(turns("origin = [2.0, 0.0, 0.0]") + &frame("rotating_frame", IN_WHOLE, "spin")),
+            ),
+            vec![("MO005", "warning", "motions.spin.axis", Some("whole"))],
         ),
         (
             "MO101 a sliding pair",
@@ -778,11 +784,17 @@ fn clean() -> Vec<(&'static str, String)> {
         ("a sector about its axis", no_table(&sector(), &rotor(&run))),
         (
             "a frame about its zone",
-            boxed(turns("origin = [0.75, 0.25, 0.0]") + &frame("rotating_frame", IN_ROTOR, "spin")),
+            room(
+                "whole.rcfdmesh",
+                &(turns("origin = [0.75, 0.25, 0.0]") + &frame("rotating_frame", IN_WHOLE, "spin")),
+            ),
         ),
         (
             "a solved frame with walls",
-            boxed(motor("spin", "origin = [0.75, 0.25, 0.0]") + &frame("rotating_frame", IN_ROTOR, "spin")),
+            room(
+                "whole.rcfdmesh",
+                &(motor("spin", "origin = [0.75, 0.25, 0.0]") + &frame("rotating_frame", IN_WHOLE, "spin")),
+            ),
         ),
         ("a rotor with a wall", turning("fixed", &rotor(""))),
         (
