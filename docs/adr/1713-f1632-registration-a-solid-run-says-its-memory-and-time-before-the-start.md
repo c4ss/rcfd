@@ -260,3 +260,54 @@ P1, P2 and P4 join the rule for **done**; P5 is a condition of the merge, as N i
 **The limits of P1, P2 and P4 stay.** The ladder is made anew with the same cases.
 
 **The planted fault** becomes: the estimate is a tenth of its sum. P4 must fail.
+
+## Results 5 (2026-12-30): P1 holds, P2 misses
+
+Same machine and cases as in the first ladder, less other load. The ratios are the middle of three over the middle of three. A run of this ladder was stopped after two cases on 2026-12-28 (1.54 and 1.16, not used here).
+
+| P1 case | Factor, s | Estimate, s | Ratio | 0.5 to 2 |
+| --- | --- | --- | --- | --- |
+| Hex8, 40 x 24 x 24 | 6.68 | 4.65 | 1.44 | yes |
+| Hex8, 120 x 14 x 14 | 3.08 | 2.01 | 1.53 | yes |
+| Tet10, 16 x 14 x 14 | 27.98 | 23.82 | 1.17 | yes |
+| Tet10, 40 x 8 x 8 | 12.83 | 10.12 | 1.27 | yes |
+| two blocks, 12 741 equations | 0.49 | 0.38 | 1.28 | yes |
+| two blocks, 35 697 | 2.89 | 1.97 | 1.47 | yes |
+| two blocks, 57 993 | 6.46 | 4.92 | 1.31 | yes |
+| two blocks, 98 729 | 24.23 | 20.95 | 1.16 | yes |
+
+| P2 case | Run, s | Iterations | One, s | Estimate, s | Ratio | 0.5 to 2 | Range told for the run (P3) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 741 equations | 11.8 | 7 | 1.68 | 0.43 | 3.89 | reported | 2.2 s to 34.5 s |
+| 35 697 | 73.2 | 9 | 8.13 | 2.03 | 4.00 | **no** | 10 s to 163 s |
+| 57 993 | 114.7 | 6 | 19.12 | 4.90 | 3.91 | **no** | 25 s to 392 s |
+| 98 729 | 255.2 | 6 | 42.53 | 10.99 | 3.87 | **no** | 55 s to 879 s |
+
+The range told for the whole run held all four, but only because two errors cancel: too little time for one iteration, and 10 iterations as the least where these simple contacts took 6 to 9.
+
+## Amendment 5 (2026-12-30, after the miss of P2 and before the changed estimate has run): the contact joins the bodies in the matrix
+
+**Why P2 missed.** P1 factors the pattern that the estimate counts, and in that pattern the two bodies are apart. The matrix of the solve has the entries of the contact too, which tie the unknowns of both surfaces together. The first form of the estimate left them out and said "approximately". They were taken to be few, which they are; the fill they bring is not:
+
+| Equations | Multiply-adds, apart | with the contact | Bytes of the factor, apart | with the contact |
+| --- | --- | --- | --- | --- |
+| 35 697 | 1.7e10 | 7.2e10 | 0.29 GB | 0.71 GB |
+| 57 993 | 5.1e10 | 2.2e11 | 0.61 GB | 1.46 GB |
+| 98 729 | 1.9e11 | 6.4e11 | 1.43 GB | 3.07 GB |
+
+So the memory was told too small as well, by a factor of more than two, and the warning of D6 could stay out. N3 did not see it: its blocks have 4 by 4 faces in contact, and its limit is a factor of 2.
+
+**The change.** The pattern gets the entries of the contacts, with every point closed that has a face opposite within the search distance. This is the most that the solve can get; with a gap that stays open the estimate is too high. The word "approximately" stays.
+
+**Seen before this was written,** one try each: the estimate with these entries is 3.7 s, 10.7 s and 30.3 s for the three larger cases. An iteration took 6.6 s, 17 s and 42.5 s, so P2 should come to 1.4 to 1.8. The margin of P2 is thinner than registered. Its limits stay.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| P1, the four contact cases | as before, now on the pattern with the contact | as before | 1.3 | 1.5 | performance |
+| P2 anew, the same four cases | as before | as before | 1.4 to 1.8 | 1.1 | performance |
+| P6 two blocks with matching faces, all closed at the start: unknowns, entries and bytes of the estimate against those of a factor of stiffness plus contact tangent | equal | the same pattern | equal | exact | code verification |
+| P7 the same blocks with a gap: the entries of P6 | equal | the rule above | equal | exact | code verification |
+
+**Planted fault:** the entries of the contact are left out. P6 must fail. A patch of its own.
+
+P6 and P7 are conditions of the merge. Contacts are only on the branch of the trial merge, so code and checks stand there, in one function.
