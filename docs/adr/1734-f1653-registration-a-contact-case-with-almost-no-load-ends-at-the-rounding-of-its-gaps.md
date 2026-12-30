@@ -50,3 +50,19 @@ Decision: all met: done. Any miss: not merged as done, no limit changed.
 ## Not covered
 
 Large displacements (`[nonlinear]` in the library's contact solve) keep their tests. The residual could be made smaller by gaps taken from differences instead of positions, as ADR 0507 amendment 3 did for planes; that would change the bits of every contact with faces.
+
+## Addendum 1, 2026-12-30: results
+
+Hosted runs of commit fd234c430: Linux 52848721618 and Windows 52848796125, each 46 tests, 0 failed, 11 ignored by their own registrations. A passing test keeps its values out of the log of a hosted run, so the values are from the same tests' code run as a program on one computer (Windows), after the registration and before the hosted runs.
+
+| Check | Value | Limit | Linux, Windows |
+| --- | --- | --- | --- |
+| L1 force along z at 1e3; 3e2; 1e2 Pa | 7.6e-12; 4.9e-9; 3.1e-9 | 1e-6 | met |
+| L2 normal force at 3e2 Pa against 3e4 Pa | 7.8e-8 | 1e-4 | met |
+| N1 three iterations | refused, residual 8.9e-2 named with its limit | refused | met |
+| N2 a penalty of 1e18 N/m^3 | refused, residual 1.4e-7 named with its limit, and the advice | refused | met |
+| E1 contact, rounding, friction, bodies, preload, joint | 0 failed | 0 failed | met |
+
+Planted faults (Linux, run 52853725795): both are caught. Without the limit of 1e-8 N2 ends instead of being refused; without the gaps in the bound L1 does not converge.
+
+Open: the other existing tests of solid cases run with the pull request.
