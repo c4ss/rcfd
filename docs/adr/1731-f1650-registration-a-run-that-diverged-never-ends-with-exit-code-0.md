@@ -82,3 +82,11 @@ D2 leaves the turbulence quantities out. `turbulence.stop_on_runaway`, on by def
 | I | the existing tests of the other 37 files pass, unedited; the rest runs in the pull request |
 
 The two case texts of the test were corrected: the inner iterations are written for a run in time only, and the scalar has a fixed value at the lid. With a build of the program the corrected texts give what B and H ask for: six of six drums end as 6 with the solver's message, and the two good runs end as 0. The limits are the registered ones.
+
+## Results 2 (2026-12-30, Windows, hosted run 52848989785, 57 test files by name, together with F-1652)
+
+365 tests passed, 59 are ignored in the source and 2 failed. The run was one of this branch with F-1652 on top.
+
+- A, C, D, F, G, H and I hold in it.
+- B and the test of E failed, in one assertion: `divergence.kind` was `value_range` and not `non_finite`. That was a fault of F-1652, whose watch took over the kind of a failure that the solver had already named. It is corrected there; the tests are unchanged. State, exit code and message were right in both.
+- B and H on this branch alone have still to run, with the corrected case texts of results 1.
