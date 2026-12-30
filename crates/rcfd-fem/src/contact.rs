@@ -48,12 +48,14 @@ use crate::nonlinear::{add_triplets, initial_states, solve_from_reusing, Contrib
 use crate::solve::DirectFactor;
 use rcfd_core::vec3::{add, cross, dot, norm, sub, Vec3};
 use rcfd_linalg::skyline::SkylineError;
-use rcfd_linalg::sparse_chol::{SparseLdlt, SupernodalLdlt};
+use rcfd_linalg::sparse_chol::{SparseLdlt, SupernodalAnalysis, SupernodalLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 
 pub mod fields;
+pub mod watch;
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -406,6 +408,9 @@ pub struct ContactResult {
     pub nodes: Vec<ContactNode>,
     /// The committed element states (total Lagrangian; empty states for the linear body).
     pub states: Vec<ElementState>,
+    /// The force of each pair on its contactor surface at load factor 1, N ([`ContactSet::resultants`] with the faces of the
+    /// solve, ADR 1720).
+    pub forces: Vec<Vec3>,
 }
 
 /// ADR 0571 (F-638): the traction of a mortar pair recovered at one load-rule point of a contactor face.
@@ -515,6 +520,8 @@ struct Kin {
     /// The second derivative (row-major, `3 nodes` square); `None` for a plane.
     hess: Option<Vec<f64>>,
     face: Option<FaceRef>,
+    /// The index of `face` in the target's faces.
+    index: Option<usize>,
     local: [f64; 2],
 }
 
@@ -533,7 +540,20 @@ struct History {
     failure: Option<FemError>,
     /// Calls of the fallback tangent since `begin` (ADR 0570 D3).
     fallbacks: usize,
+    /// The target faces of the contactor points at every evaluation since `begin`, as one number each (ADR 1720 D1).
+    faces: Vec<u64>,
+    /// The faces and the closed points of the last evaluation, and what changed in it (ADR 1720 D4).
+    last: Option<(Choice, Vec<bool>)>,
+    changes: Vec<watch::Change>,
 }
+
+/// The target face of every contactor point of every pair, by its index in the target; `None` without one.
+type Choice = Vec<Vec<Option<usize>>>;
+
+/// How far beyond its edges a face is taken, in its own coordinates: when it is searched (ADR 0507 amendment 2) and while it
+/// is held (ADR 1720 D2).
+const SEARCHED: f64 = 1e-2;
+const HELD: f64 = 2.0 * SEARCHED;
 
 /// The contact contribution (ADR 0507 D5): the pairs, their node areas and multipliers, the search and the cycle record.
 pub struct ContactSet {
@@ -545,6 +565,8 @@ pub struct ContactSet {
     max_cycles: usize,
     multipliers: RefCell<Vec<Vec<f64>>>,
     history: RefCell<History>,
+    /// ADR 1720 D2: the faces held, from the first Newton solve whose points went round in a circle on; empty before.
+    held: RefCell<Choice>,
     /// ADR 0570 D3: whether the set offers the driver its tangent without the curvature part.
     fallback: bool,
 }
@@ -624,6 +646,7 @@ fn mortar_kin(pk: &[Option<Kin>], coeffs: &[(usize, f64)]) -> Option<Kin> {
         grad,
         hess,
         face: None,
+        index: None,
         local: [0.0; 2],
     })
 }
@@ -972,9 +995,9 @@ fn expand(p: &GaussPoint, grad: &[f64], hess: Option<&[f64]>) -> (Vec<f64>, Opti
 }
 
 /// The closest point of `xs` on a face of any shape (ADR 0540 D3): `(xi, gap, normal, gradient, second derivative)` over
-/// the coordinates `xs, x_1 .. x_k`, or `None` when the projection does not converge inside the face.
+/// the coordinates `xs, x_1 .. x_k`, or `None` when the projection does not converge inside the face grown by `tol`.
 #[allow(clippy::type_complexity)]
-fn project_general(xs: Vec3, x: &[Vec3], shape: Shape) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
+fn project_general(xs: Vec3, x: &[Vec3], shape: Shape, tol: f64) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
     let k = x.len();
     let tri = shape.corners() == 3;
     let mut xi = if tri { [1.0 / 3.0, 1.0 / 3.0] } else { [0.0; 2] };
@@ -1029,8 +1052,6 @@ fn project_general(xs: Vec3, x: &[Vec3], shape: Shape) -> Option<([f64; 2], f64,
     if !converged {
         return None;
     }
-    // ADR 0507 amendment 2, ADR 0540 D3: one percent beyond the face.
-    let tol = 1e-2;
     let inside = if tri {
         xi[0] >= -tol && xi[1] >= -tol && xi[0] + xi[1] <= 1.0 + tol
     } else {
@@ -1136,9 +1157,9 @@ fn mul2(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
 }
 
 /// The closest point of `xs` on the bilinear face `x` (ADR 0507 D1): `(xi, gap, normal, gradient, second derivative)` over
-/// the 15 coordinates `xs, x_0 .. x_3`, or `None` when the projection does not converge inside the face.
+/// the 15 coordinates `xs, x_0 .. x_3`, or `None` when the projection does not converge inside the face grown by `tol`.
 #[allow(clippy::type_complexity)]
-fn project(xs: Vec3, x: &[Vec3; 4]) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
+fn project(xs: Vec3, x: &[Vec3; 4], tol: f64) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
     let twist = [0.25, -0.25, 0.25, -0.25];
     let x12 = comb(&twist, x);
     let mut xi = [0.0f64; 2];
@@ -1177,8 +1198,8 @@ fn project(xs: Vec3, x: &[Vec3; 4]) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Ve
     if !converged {
         return None;
     }
-    // ADR 0507 amendment 2: the bilinear face extended by one percent of its half-width beyond its edges.
-    let tol = 1.0 + 1e-2;
+    // ADR 0507 amendment 2: the bilinear face extended beyond its edges by `tol` of its half-width.
+    let tol = 1.0 + tol;
     if xi[0].abs() > tol || xi[1].abs() > tol {
         return None;
     }
@@ -1513,6 +1534,7 @@ impl ContactSet {
             max_cycles: options.max_cycles,
             multipliers: RefCell::new(multipliers),
             history: RefCell::new(History::default()),
+            held: RefCell::new(Vec::new()),
             fallback: options.curvature_fallback,
         })
     }
@@ -1679,7 +1701,16 @@ impl ContactSet {
     /// The per-face tests of the search (ADR 0507 D1): the box, the projection, the gap within the reach and the smallest
     /// `|g|` (ties to the face visited first).
     #[allow(clippy::too_many_arguments)]
-    fn try_face(&self, u: &[f64], at: At, xs: Vec3, tf: &TargetFace, geo: &FaceGeo, best: &mut Option<Kin>) {
+    fn try_face(
+        &self,
+        u: &[f64],
+        at: At,
+        xs: Vec3,
+        (index, tf): (usize, &TargetFace),
+        geo: &FaceGeo,
+        tol: f64,
+        best: &mut Option<Kin>,
+    ) {
         let inside = (0..3).all(|i| xs[i] >= geo.lo[i] && xs[i] <= geo.hi[i]);
         if !inside {
             return;
@@ -1687,7 +1718,7 @@ impl ContactSet {
         let reach = geo.reach;
         let projected = if tf.shape == Shape::Quad4 {
             let x = [geo.x[0], geo.x[1], geo.x[2], geo.x[3]];
-            project(xs, &x).map(|(xi, _, n, grad, hess)| {
+            project(xs, &x, tol).map(|(xi, _, n, grad, hess)| {
                 let g = match at {
                     At::Node(node) => {
                         self.face_gap(u, node, &[tf.nodes[0], tf.nodes[1], tf.nodes[2], tf.nodes[3]], xi, n)
@@ -1697,7 +1728,7 @@ impl ContactSet {
                 (xi, g, n, grad, hess)
             })
         } else {
-            project_general(xs, &geo.x, tf.shape).map(|(xi, _, n, grad, hess)| {
+            project_general(xs, &geo.x, tf.shape, tol).map(|(xi, _, n, grad, hess)| {
                 let g = self.general_face_gap(u, at, tf, xi, n);
                 (xi, g, n, grad, hess)
             })
@@ -1729,6 +1760,7 @@ impl ContactSet {
                 grad,
                 hess: Some(hess),
                 face: Some(tf.face),
+                index: Some(index),
                 local: xi,
             });
         }
@@ -1744,7 +1776,7 @@ impl ContactSet {
         }
     }
 
-    fn kin(&self, pair: &PairData, u: &[f64], at: At, grid: Option<&Grid>) -> Option<Kin> {
+    fn kin(&self, pair: &PairData, u: &[f64], at: At, grid: Option<&Grid>, held: Option<usize>) -> Option<Kin> {
         match (&pair.target, at) {
             (TargetData::Plane { point, normal }, At::Node(node)) => Some(Kin {
                 nodes: vec![node],
@@ -1754,6 +1786,7 @@ impl ContactSet {
                 grad: normal.to_vec(),
                 hess: None,
                 face: None,
+                index: None,
                 local: [0.0; 2],
             }),
             (TargetData::Plane { point, normal }, At::Point(p)) => {
@@ -1769,6 +1802,7 @@ impl ContactSet {
                     grad,
                     hess: None,
                     face: None,
+                    index: None,
                     local: [0.0; 2],
                 })
             }
@@ -1789,12 +1823,21 @@ impl ContactSet {
                     grad,
                     hess: Some(hess),
                     face: None,
+                    index: None,
                     local: [0.0; 2],
                 })
             }
             (TargetData::Faces(faces), _) => {
                 let xs = self.at_position(u, at);
                 let mut best: Option<Kin> = None;
+                // ADR 1720 D2: the face held, while the point stays on it.
+                if let Some(f) = held {
+                    let geo = self.face_geo(u, &faces[f]);
+                    self.try_face(u, at, xs, (f, &faces[f]), &geo, HELD, &mut best);
+                    if best.is_some() {
+                        return best;
+                    }
+                }
                 match grid {
                     Some(gr) => {
                         for &f in gr.candidates(xs) {
@@ -1802,16 +1845,16 @@ impl ContactSet {
                             if Self::excluded(at, &tf.nodes) {
                                 continue;
                             }
-                            self.try_face(u, at, xs, tf, &gr.geo[f], &mut best);
+                            self.try_face(u, at, xs, (f, tf), &gr.geo[f], SEARCHED, &mut best);
                         }
                     }
                     None => {
-                        for tf in faces {
+                        for (f, tf) in faces.iter().enumerate() {
                             if Self::excluded(at, &tf.nodes) {
                                 continue;
                             }
                             let geo = self.face_geo(u, tf);
-                            self.try_face(u, at, xs, tf, &geo, &mut best);
+                            self.try_face(u, at, xs, (f, tf), &geo, SEARCHED, &mut best);
                         }
                     }
                 }
@@ -1821,6 +1864,11 @@ impl ContactSet {
     }
 
     fn evaluate_all(&self, u: &[f64]) -> Result<Vec<Vec<Eval>>> {
+        self.evaluate_faces(u).map(|(all, _)| all)
+    }
+
+    /// [`ContactSet::evaluate_all`] and the target face of every contactor point.
+    fn evaluate_faces(&self, u: &[f64]) -> Result<(Vec<Vec<Eval>>, Choice)> {
         if u.len() != self.dofs.n_equations() {
             return Err(FemError::FieldLength {
                 key: "displacement",
@@ -1829,6 +1877,9 @@ impl ContactSet {
             });
         }
         let lam = self.multipliers.borrow();
+        let held = self.held.borrow();
+        let hold = |k: usize, i: usize| held.get(k).and_then(|h: &Vec<Option<usize>>| h[i]);
+        let mut choice = Vec::with_capacity(self.pairs.len());
         let mut out = Vec::with_capacity(self.pairs.len());
         for (k, p) in self.pairs.iter().enumerate() {
             let grid = self.grid(p, u);
@@ -1836,7 +1887,8 @@ impl ContactSet {
             let point_kin: Option<Vec<Option<Kin>>> = match (&p.mortar, &p.points) {
                 (Some(_), Some(pts)) => Some(
                     pts.iter()
-                        .map(|g| self.kin(p, u, At::Point(g), grid.as_ref()))
+                        .enumerate()
+                        .map(|(i, g)| self.kin(p, u, At::Point(g), grid.as_ref(), hold(k, i)))
                         .collect(),
                 ),
                 _ => None,
@@ -1850,7 +1902,7 @@ impl ContactSet {
                             Some(pts) => At::Point(&pts[i]),
                             None => At::Node(node),
                         };
-                        self.kin(p, u, at, grid.as_ref())
+                        self.kin(p, u, at, grid.as_ref(), hold(k, i))
                     }
                 };
                 let (gap, force, active) = match &kin {
@@ -1874,9 +1926,88 @@ impl ContactSet {
                     active,
                 });
             }
+            let face = |kn: &Option<Kin>| kn.as_ref().and_then(|kn| kn.index);
+            choice.push(match &point_kin {
+                Some(pk) => pk.iter().map(face).collect(),
+                None => v.iter().map(|e| face(&e.kin)).collect(),
+            });
             out.push(v);
         }
-        Ok(out)
+        Ok((out, choice))
+    }
+
+    /// Notes which contactor points have another face, opened or closed since the last evaluation of the solve.
+    fn changed(&self, all: &[Vec<Eval>], choice: &Choice) {
+        use watch::{Change, Changed};
+        let closed: Vec<bool> = all.iter().flatten().map(|e| e.active).collect();
+        let mut h = self.history.borrow_mut();
+        let mut changes = Vec::new();
+        if let Some((faces, before)) = &h.last {
+            let mut entry = 0;
+            for (pair, p) in self.pairs.iter().enumerate() {
+                let point = |i: usize| match &p.points {
+                    Some(points) => {
+                        let g = &points[i];
+                        let mut x = [0.0; 3];
+                        for (&v, w) in g.nodes.iter().zip(&g.weights) {
+                            for k in 0..3 {
+                                x[k] += w * self.reference[v][k];
+                            }
+                        }
+                        (x, g.nodes.clone())
+                    }
+                    None => (self.reference[p.nodes[i]], vec![p.nodes[i]]),
+                };
+                for i in (0..choice[pair].len()).filter(|&i| choice[pair][i] != faces[pair][i]) {
+                    let ((place, nodes), what) = (point(i), Changed::Face);
+                    changes.push(Change {
+                        pair,
+                        place,
+                        nodes,
+                        what,
+                    });
+                }
+                for i in (0..p.nodes.len()).filter(|&i| closed[entry + i] != before[entry + i]) {
+                    let what = if closed[entry + i] {
+                        Changed::Closed
+                    } else {
+                        Changed::Opened
+                    };
+                    // the entries of a mortar pair are nodes
+                    let (place, nodes) = match &p.mortar {
+                        Some(_) => (self.reference[p.nodes[i]], vec![p.nodes[i]]),
+                        None => point(i),
+                    };
+                    changes.push(Change {
+                        pair,
+                        place,
+                        nodes,
+                        what,
+                    });
+                }
+                entry += p.nodes.len();
+            }
+        }
+        h.changes = changes;
+        h.last = Some((choice.clone(), closed));
+    }
+
+    /// ADR 1720: holds the faces of `choice` from here on when this solve had them before and left them, and goes on with the
+    /// faces of the points that left the one held.
+    fn hold(&self, choice: Choice) {
+        let mut held = self.held.borrow_mut();
+        if held.is_empty() {
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            choice.hash(&mut hash);
+            let now = hash.finish();
+            let faces = &mut self.history.borrow_mut().faces;
+            let back = faces.last().is_some_and(|&last| last != now) && faces.contains(&now);
+            faces.push(now);
+            if !back {
+                return;
+            }
+        }
+        *held = choice;
     }
 
     /// The contactor nodes at the displacement `u` with the current multipliers (nothing is recorded).
@@ -2069,8 +2200,10 @@ impl Contribution for ContactSet {
         force: &mut [f64],
         tangent: &mut Vec<(usize, usize, f64)>,
     ) -> Result<()> {
-        let all = self.evaluate_all(u)?;
+        let (all, choice) = self.evaluate_faces(u)?;
         self.record(&all)?;
+        self.changed(&all, &choice);
+        self.hold(choice);
         self.force_and_tangent(&all, force, Some(tangent), true, false);
         Ok(())
     }
@@ -2158,22 +2291,36 @@ impl Factored {
     }
 }
 
+/// The last factor with its matrix, and the analysis of the last pattern (ADR 1720 D5).
+#[derive(Default)]
+struct FactorCache {
+    last: Option<(CsrMatrix, Factored)>,
+    analysis: Option<SupernodalAnalysis>,
+}
+
 /// Factors `a` into `cache` by `factor` unless the cached matrix has the same bits.
 fn factor_cached(
     a: &CsrMatrix,
     factor: DirectFactor,
-    cache: &mut Option<(CsrMatrix, Factored)>,
+    cache: &mut FactorCache,
 ) -> std::result::Result<(), SkylineError> {
-    let same = cache.as_ref().is_some_and(|(c, _)| {
+    let same = cache.last.as_ref().is_some_and(|(c, _)| {
         c.row_ptr == a.row_ptr && c.col == a.col && c.val.iter().zip(&a.val).all(|(x, y)| x.to_bits() == y.to_bits())
     });
     if !same {
         let l = if factor == DirectFactor::SupernodalNestedDissection {
-            Factored::Supernodal(SupernodalLdlt::factor(a)?)
+            // ADR 1720 D5: the order and the symbolic phase are those of the last pattern while it stays.
+            if !cache.analysis.as_ref().is_some_and(|s| s.matches(a)) {
+                cache.analysis = Some(SupernodalAnalysis::nested_dissection(a)?);
+            }
+            Factored::Supernodal(SupernodalLdlt::factor_analysed(
+                a,
+                cache.analysis.as_ref().expect("made above"),
+            )?)
         } else {
             Factored::Sparse(SparseLdlt::factor(a)?)
         };
-        *cache = Some((a.clone(), l));
+        cache.last = Some((a.clone(), l));
     }
     Ok(())
 }
@@ -2193,8 +2340,9 @@ fn linear_solve(
     extra: &[&dyn Contribution],
     o: &NewtonOptions,
     factor: DirectFactor,
-    cache: &mut Option<(CsrMatrix, Factored)>,
+    cache: &mut FactorCache,
     floor: f64,
+    (step, augmentation): ((usize, usize), usize),
 ) -> Result<Solved> {
     let n = k.n;
     let mut is_fixed = vec![false; n];
@@ -2251,6 +2399,14 @@ fn linear_solve(
             return Err(fail(format!("non-finite residual at Newton iteration {it}")));
         }
         residuals.push(r);
+        watch::say(&watch::Iteration {
+            step,
+            augmentation,
+            iteration: it,
+            residual: r,
+            changes: &set.history.borrow().changes,
+            displacement: &u,
+        });
         if it >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * e_first {
             return Ok(Solved {
                 reference,
@@ -2288,9 +2444,10 @@ fn linear_solve(
         }
         if it == o.max_iterations {
             return Err(fail(format!(
-                "not converged in {} iterations (relative residual {r:e}, energy ratio {:e})",
+                "not converged in {} iterations (relative residual {r:e}, energy ratio {:e}){}",
                 o.max_iterations,
-                if e_first > 0.0 { e_last / e_first } else { e_last }
+                if e_first > 0.0 { e_last / e_first } else { e_last },
+                watch::told(&set.history.borrow().changes)
             )));
         }
         let build = |contact: &[(usize, usize, f64)]| {
@@ -2324,7 +2481,7 @@ fn linear_solve(
                 }
                 Err(e) => return Err(fail(format!("tangent factorisation at Newton iteration {it}: {e}"))),
             }
-            cache.as_ref().expect("factored").1.solve(&rhs)
+            cache.last.as_ref().expect("factored").1.solve(&rhs)
         };
         if du.iter().any(|v| !v.is_finite()) {
             return Err(fail(format!("non-finite correction at Newton iteration {it}")));
@@ -2448,7 +2605,7 @@ pub fn solve_with(
     }
     // ADR 0566 D2: one analysis of the supernodal factor shared over the steps and augmentations.
     let reuse = FactorReuse::new();
-    let mut cache = None;
+    let mut cache = FactorCache::default();
     let mut run_reference = 0.0f64;
     let mut u = vec![0.0; n];
     let ns = options.steps;
@@ -2511,6 +2668,7 @@ pub fn solve_with(
                     options.factor,
                     &mut cache,
                     run_reference,
+                    ((step, ns), aug),
                 )
             };
             let out = match out {
@@ -2624,7 +2782,9 @@ pub fn solve_with(
     let result = SolidResult::new(dofs, u)?
         .with_reactions(reactions)?
         .with_stats(SolverStats::new(SOLVER_NAME, nf, iterations, last_residual));
+    let forces = set.resultants(result.displacement_values(), &nodes)?;
     Ok(ContactResult {
+        forces,
         result,
         steps,
         nodes,

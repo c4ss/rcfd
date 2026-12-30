@@ -537,6 +537,10 @@ fn body_name(mesh: &SolidMesh, part_of: &[Option<usize>], root: usize) -> Option
 }
 
 impl BodiesSetup {
+    fn names(&self) -> Vec<String> {
+        self.contacts.iter().map(|(name, _)| name.clone()).collect()
+    }
+
     fn pairs(&self) -> Vec<ContactPair> {
         self.contacts.iter().map(|(_, p)| p.clone()).collect()
     }
@@ -610,7 +614,10 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
         vec![at_table(&setup.text, key, bodies.told(&e))]
     };
     let pairs = bodies.pairs();
-    let solved = contact::solve(&setup.model, &[], &[], &pairs, &bodies.options).map_err(failed)?;
+    let solved = progress::told(&bodies.names(), None, &setup.model, || {
+        contact::solve(&setup.model, &[], &[], &pairs, &bodies.options)
+    })
+    .map_err(failed)?;
     let fields = contact_fields(&setup.model, bodies, &pairs, &solved).map_err(failed)?;
     let report = contact_report(&solved.result, bodies);
     if let Some(b) = &mut setup.bodies {
@@ -653,7 +660,13 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let r = preload::solve(&setup.model, &preloads, run, |(r, _)| r).map_err(failed)?;
         (r.model, r.sections, r.service.0, r.service.1, None)
     } else {
-        let run = |m: &SolidModel, f: &[NodalForceAt]| contact::solve(m, &[], f, &pairs, &bodies.options);
+        let names = bodies.names();
+        let mut stages = ["tightening", "under load"].into_iter();
+        let run = |m: &SolidModel, f: &[NodalForceAt]| {
+            progress::told(&names, stages.next(), m, || {
+                contact::solve(m, &[], f, &pairs, &bodies.options)
+            })
+        };
         let r = preload::solve(&setup.model, &preloads, run, |c| &c.result).map_err(failed)?;
         let fields = contact_fields(&r.model, bodies, &pairs, &r.service).map_err(failed)?;
         let report = contact_report(&r.service.result, bodies);
@@ -678,7 +691,6 @@ fn contact_fields(
 ) -> rcfd_fem::Result<ContactFields> {
     let set = ContactSet::new(model, pairs, &bodies.options)?;
     let pressures = set.nodal_pressures(&solved.nodes)?;
-    let forces = set.resultants(solved.result.displacement_values(), &solved.nodes)?;
     let n = model.mesh().nodes().len();
     let (mut pressure, mut gap, mut status) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
     let mut contacts = Map::new();
@@ -700,7 +712,7 @@ fn contact_fields(
         let node = at.and_then(|i| of_pair().nth(i)).map(|(s, _)| s.node);
         let known = |x: f64| x.is_finite().then_some(x);
         let said = json!({
-            "force": forces[k],
+            "force": solved.forces[k],
             "normal_force": of_pair().map(|(s, _)| s.force).sum::<f64>(),
             "largest_pressure": known(largest),
             "largest_pressure_node": node,

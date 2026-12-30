@@ -1037,7 +1037,8 @@ temperature = 350.0
   the `.vtu`, in K. With `quadratic = true` the mid-edge nodes are nodes too.
 - **Tables:** linear between the entries. A column that is not given keeps the value of `[materials.<name>]`. `expansion` is the
   local (tangent) coefficient: the strain is its integral from `reference`, which is not the mean coefficient most data sheets
-  list. A temperature outside a table is refused. `conductivity = [45.0]` without `temperatures` is constant.
+  list. A temperature outside a table is refused. `conductivity = [45.0]` or `expansion = [1.2e-5]` without `temperatures` is
+  constant; the second stands for `expansion` of `[materials.<name>]`, so give one of the two.
 - **The heat solution** is steady. A boundary has a `temperature`, a `flux` (W/m^2 into the body) or a film. A surface without a
   boundary passes no heat. Every material needs a `conductivity`, and every separate part a given temperature, a film, or a
   contact to a part that has one.
@@ -1085,7 +1086,9 @@ interference = 2.0e-5          # m
 - **Bodies.** The meshes stand side by side in the order of their names, and each keeps its nodes. The element set `all` holds
   every body. One file with several bodies is given as `[mesh]`; ties and contacts work with it too, with the names of its sets.
 - **Ties.** `mortar` carries a uniform stress across flat meshes that do not match; `node_to_surface` does not. Name the finer
-  surface first. A surface farther away than `tolerance` is refused.
+  surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one: their facets are flat, so two meshes of
+  one cylinder of radius `r` lie up to `h^2/(8 r)` apart, `h` the larger facet around the axis (radius 5 mm, facets of 2 mm: 0.1 mm).
+  Give a little more than that.
 - **Contacts** carry pressure and no friction; the key `friction` is refused, since friction does not exist. The gap is that of the
   meshes, with `gap` added or `interference` taken off. The displacements are small ones. Name the finer surface first; results
   stand on it. `penalty` changes the number of solves, not the answer: the solve goes on until the overlap is below `tolerance`.
@@ -1104,7 +1107,13 @@ interference = 2.0e-5          # m
   pressure (`normal_force` over the area) was 0.03 % off the closed form and the worst node 7.4 %. Take `normal_force` and the mean
   for a design value, and `contact_pressure` for where the load sits. Read a single node or `largest_pressure` as good to about
   10 % on such a mesh, and compare two meshes before you rely on a peak.
-- **"Not converged" on round surfaces:** give the two surfaces the same facets around the axis and along it, or change the mesh a little.
+- **While it runs** (F-1639, [ADR 1720](adr/1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) the solve says a
+  line for each iteration, in the log of a run and on standard error of `rcfd solid`: load step, augmentation, iteration, relative
+  residual, and per contact how many points got another face opposite, closed or opened. A run also has it as the event `solve` in
+  its status file. In a solve that goes well the residual falls to 1e-10 or less within some iterations, again after each augmentation.
+- **"Not converged"** names the contacts whose points still change, how many, and some of their places. The last state is written to
+  `<name of output.vtu>.not-a-solution.vtu`. It shows where the solve is stuck (`not_a_solution_changing` = 1) and nothing else: its
+  displacement is not in equilibrium. A point that goes to and fro between two faces no longer stops a solve.
 - **Refused:** every analysis but `[analysis] type = "static"`, and the tables `[temperature]` refuses; with contacts also `[solver]`
   (the contact has a direct solve of its own), `[rigid_sets]`, `[supports]`, `[linear_constraints]`, `[cyclic]`, `[mesh_map]` and
   `[properties]`.
