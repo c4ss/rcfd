@@ -144,3 +144,20 @@ The committed fault solves with the first factor alone and no longer tests it ag
 | S12 | friction, F20 with `on`: time and peak memory | reported | - | - | none (reported) | code verification |
 
 If S3 or S11 misses, `condense` is refused with friction, whatever the other rows say. S11 runs with the ladder.
+
+## Addendum 2 (2026-12-30): the tests on Linux
+
+[Run 52297630656](https://github.com/c4ss/rcfd/actions/runs/52297630656), ubuntu-24.04, the tree of `725191366` and a workflow file. It ended red.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| S1 | seven matrices of 27 to 729 unknowns, 0 to 414 kept: `S` 2.2e-15, solution 1.2e-15, product 8.9e-16 off at most | 1e-12 | yes |
+| S2 | J1, T1, P1, B5: displacement 1.2e-14, contact force 2.1e-14, bolt 5.1e-15 off at most | 1e-8 | yes |
+| S3 | F1: displacement 1.1e-14, friction force 1.5e-13, largest slip 2.1e-14 off | 1e-6 | yes |
+| S4 | largest last residual of J1, T1, P1, B5 | 1e-10 | yes: 2.9e-13 |
+| S5 | second load: no condensation, the bits of a fresh solve; the last part miscounted (amendment 3) | 0; 1e-8 | not decided |
+| S6 | thin plates under `auto`, coupled friction, total Lagrangian: equal bits, each with its reason | all | yes |
+| S0 | `baseline_hashes` and the case files with bodies, preload, friction and joint pass; seven tests of recorded bits fail | pass | Linux can not decide it |
+| Faults | the committed one: S2 fails; the sign of one update of `S`: S1 fails by 0.4 to 0.8 | caught | yes |
+
+**The seven older tests** are `sa_supernodal_f624_bits` of `rcfd-linalg` and, of `rcfd-fem`, `sa_contact_f601_default_bits`, `sa_contact_f615_default_bits`, `sa_contact_project_f604_default_bits`, `sa_newton_f618_default_bits`, `sa_newton_f624_bits` and `sa_newton_reuse_f624`. All seven are rows of part A of `docs/investigations/f1311-linux-gate/skip-list.tsv`: their hashes were recorded on Windows and the gate on Linux skips them. For the first, ADR 1618 (its section on the tests, on main) records the four numbers that Linux gives without this change; they are the four of this run. For the other six the run on Windows decides S0. The singular pivot at node 387 is the recorded outcome of one of their cases and no new failure.
