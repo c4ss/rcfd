@@ -30,7 +30,7 @@ pub struct SolvedState {
     pub loads: Vec<String>,
     /// The displacement, one value per unknown.
     pub displacement: Vec<f64>,
-    /// The stress at each node.
+    /// The stress at each place of [`Places`]: at the nodes, then that of the further materials of shared nodes.
     pub stress: Vec<[f64; 6]>,
     /// What the solver did.
     pub stats: Option<SolverStats>,
@@ -168,19 +168,17 @@ impl SolidCase {
 /// The key and the message of an error of the run.
 type Failed = (String, String);
 
-/// The solved state from the result of its `model`.
-pub(super) fn solved(state: &FatigueState, model: &SolidModel, result: &SolidResult) -> rcfd_fem::Result<SolvedState> {
+/// The solved state from the result of its `model`, whose places are `places`.
+pub(super) fn solved(
+    state: &FatigueState,
+    model: &SolidModel,
+    result: &SolidResult,
+    places: &Places,
+) -> rcfd_fem::Result<SolvedState> {
     let field = IntegrationPointField::from_result(model, result)?;
-    let stress = nodal_average(model, &field, field.stress(), None)?
-        .into_iter()
-        .enumerate()
-        .map(|(n, s)| {
-            s.ok_or_else(|| FemError::InvalidValue {
-                key: "stress",
-                reason: format!("node {n} has no stress"),
-            })
-        })
-        .collect::<Result<_, _>>()?;
+    let stress = places
+        .stress(model, &field, field.stress())
+        .map_err(|reason| FemError::InvalidValue { key: "stress", reason })?;
     Ok(SolvedState {
         name: state.name.clone(),
         loads: state.loads.clone(),
@@ -197,6 +195,7 @@ fn solve_state(
     heat: Option<Load>,
     solver: &StaticOptions,
     kept: &mut KeptFactor,
+    places: &Places,
 ) -> Result<SolvedState, Failed> {
     let at = |e: FemError| {
         let key = temperature::table_of(&e).unwrap_or("fatigue");
@@ -210,7 +209,7 @@ fn solve_state(
     }
     let model = heated.as_ref().unwrap_or(&state.model);
     let result = solve_static_kept(model, solver, kept).map_err(at)?;
-    solved(state, model, &result).map_err(at)
+    solved(state, model, &result, places).map_err(at)
 }
 
 /// Solves the states, with one factor for all of them (D13).
@@ -218,49 +217,59 @@ pub(super) fn solve(
     states: &[FatigueState],
     solver: &StaticOptions,
     hot: Option<&Hot>,
-    whole: &SolidModel,
+    (whole, places): (&SolidModel, &Places),
 ) -> Result<Vec<SolvedState>, Failed> {
     if let Some(h) = hot {
         h.check(whole, states)?;
     }
     let mut kept = KeptFactor::default();
-    let one = |(k, s)| solve_state(s, hot.map(|h| h.load(k)), solver, &mut kept);
+    let one = |(k, s)| solve_state(s, hot.map(|h| h.load(k)), solver, &mut kept, places);
     states.iter().enumerate().map(one).collect()
 }
 
-/// Judges the pairs of the solved states at the nodes (D3 to D5), with the strengths at the temperatures of the nodes where
-/// the case has a field (ADR 1721).
+/// Judges the pairs of the solved states at the places (D3 to D5), with the strengths at the temperatures of the nodes where
+/// the case has a field (ADR 1721); a node has the worst of its places.
 pub(super) fn judge(
     solved: Vec<SolvedState>,
     frequency: f64,
     spec: &FatigueSpec,
     hot: Option<&Hot>,
+    places: &Places,
 ) -> Result<Part2Outcome, Failed> {
     let stresses: Vec<(&str, &[[f64; 6]])> = solved.iter().map(|s| (s.name.as_str(), s.stress.as_slice())).collect();
     let hz = frequency / (2.0 * std::f64::consts::PI);
     let failed = |e: FemError| ("fatigue".to_string(), e.to_string());
-    let result = match hot {
-        Some(h) => StatesFatigue::evaluate_with(|node, pair| h.spec(spec, node, pair), &stresses, hz),
+    let mut result = match hot {
+        Some(h) => StatesFatigue::evaluate_with(|place, pair| h.spec(spec, place, pair), &stresses, hz),
         None => StatesFatigue::evaluate(spec, &stresses, hz),
     }
     .map_err(failed)?;
-    let yield_safety = match hot {
+    let mut deciding = places.to_nodes(&mut result.field);
+    result.pairs = deciding.life.iter().map(|&p| result.pairs[p]).collect();
+    result.safety_pairs = deciding.safety.iter().map(|&p| result.safety_pairs[p]).collect();
+    let mut yield_safety = match hot {
         Some(h) => h.yield_safety(&solved).map_err(failed)?,
         None => Vec::new(),
     };
+    if !yield_safety.is_empty() {
+        deciding.yielding = places.decide(|a, b| yield_safety[b].0 < yield_safety[a].0);
+        yield_safety = deciding.yielding.iter().map(|&p| yield_safety[p]).collect();
+    }
     Ok(Part2Outcome::FatigueStates {
         states: solved,
         result,
         yield_safety,
+        places: places.clone(),
+        deciding,
     })
 }
 
-/// The entries of the report (D7); `hot`: the strengths and the specification (ADR 1721 D10).
+/// The entries of the report (D7); `deciding`: the places of the result at the nodes; `hot`: the strengths and the specification (ADR 1721 D10).
 pub(super) fn report(
     r: &mut Map<String, Value>,
     model: &SolidModel,
     states: &[SolvedState],
-    result: &StatesFatigue,
+    (result, deciding): (&StatesFatigue, &Deciding),
     hot: Option<(&Hot, &FatigueSpec)>,
     yield_safety: &[(f64, usize)],
 ) {
@@ -284,7 +293,7 @@ pub(super) fn report(
         let mut worst = damage_entry(mesh, field, p);
         worst["states"] = json!(names(result.pairs[p]));
         if let Some((h, spec)) = hot {
-            h.add_strengths(&mut worst, spec, p, result.pairs[p]);
+            h.add_strengths(&mut worst, spec, deciding.life[p], result.pairs[p]);
         }
         r.insert("largest_damage".into(), worst);
     }
@@ -292,11 +301,11 @@ pub(super) fn report(
         let mut least = json!({"node": p, "position": mesh.nodes()[p], "safety_factor": field.points[p].safety_factor,
                                "states": names(result.safety_pairs[p])});
         if let Some((h, spec)) = hot {
-            h.add_strengths(&mut least, spec, p, result.safety_pairs[p]);
+            h.add_strengths(&mut least, spec, deciding.safety[p], result.safety_pairs[p]);
         }
         r.insert("smallest_safety_factor".into(), least);
     }
-    if let Some(v) = hot.and_then(|(h, _)| h.yield_entry(mesh, states, yield_safety)) {
+    if let Some(v) = hot.and_then(|(h, _)| h.yield_entry(mesh, states, yield_safety, &deciding.yielding)) {
         r.insert("smallest_yield_safety_factor".into(), v);
     }
 }

@@ -164,8 +164,10 @@ pub(super) struct Hot<'a> {
     /// The field and the reference temperature.
     pub(super) field: &'a [f64],
     pub(super) reference: f64,
-    /// The materials at each node, as indices of `strengths.materials`; `usize::MAX` for one without a table.
-    at_node: Vec<Vec<usize>>,
+    /// Where the part is judged.
+    places: &'a Places,
+    /// For each entry of the model's materials its index in `strengths.materials`; `usize::MAX` for one without a table.
+    of_set: Vec<usize>,
     /// Which states have the field.
     heated: Vec<bool>,
 }
@@ -174,6 +176,7 @@ impl<'a> Hot<'a> {
     /// `None` without a temperature field.
     pub(super) fn of(
         model: &'a SolidModel,
+        places: &'a Places,
         strengths: &'a Strengths,
         states: &[FatigueState],
     ) -> Result<Option<Hot<'a>>, FemError> {
@@ -186,22 +189,27 @@ impl<'a> Hot<'a> {
             .iter()
             .map(|(set, _)| index(set).unwrap_or(usize::MAX))
             .collect();
-        let mesh = model.mesh();
-        let mut at_node = vec![Vec::new(); mesh.nodes().len()];
-        for (e, &m) in model.material_indices()?.iter().enumerate() {
-            for &n in mesh.element_nodes(e) {
-                if !at_node[n].contains(&of_set[m]) {
-                    at_node[n].push(of_set[m]);
-                }
-            }
-        }
         Ok(Some(Hot {
             strengths,
             field,
             reference,
-            at_node,
+            places,
+            of_set,
             heated: states.iter().map(|s| s.loads.iter().any(|l| l == FIELD)).collect(),
         }))
+    }
+
+    /// The strengths of the materials at a place, `None` for one without a table.
+    fn materials(&self, place: usize) -> impl Iterator<Item = Option<&Material>> {
+        let entries = self.places.entries(place).iter();
+        entries.map(|&e| self.strengths.materials.get(self.of_set[e]))
+    }
+
+    /// Whether the material `entry` of the model takes a number of `[fatigue]`.
+    pub(super) fn uses_numbers(&self, entry: usize) -> bool {
+        let own = self.strengths.materials.get(self.of_set[entry]);
+        let without = |k: usize| own.is_none_or(|m| m.columns[k].is_empty());
+        (0..KEYS.len()).any(|k| self.strengths.numbers[k].is_some() && without(k))
     }
 
     /// The temperature of a node in a state.
@@ -221,8 +229,9 @@ impl<'a> Hot<'a> {
 
     /// Refuses a temperature outside a table (D5): the key and the message.
     pub(super) fn check(&self, model: &SolidModel, states: &[FatigueState]) -> Result<(), (String, String)> {
-        for (node, materials) in self.at_node.iter().enumerate() {
-            for m in materials.iter().filter_map(|&m| self.strengths.materials.get(m)) {
+        for place in 0..self.places.len() {
+            let node = self.places.node(place);
+            for m in self.materials(place).flatten() {
                 let (Some(first), Some(last)) = (m.temperatures.first(), m.temperatures.last()) else {
                     continue;
                 };
@@ -245,12 +254,12 @@ impl<'a> Hot<'a> {
         Ok(())
     }
 
-    /// The smallest strengths of a node on the way between two states (D4, D6).
-    pub(super) fn strengths(&self, node: usize, [i, j]: [usize; 2]) -> Result<AtNode, FemError> {
+    /// The smallest strengths of a place on the way between two states (D4, D6).
+    pub(super) fn strengths(&self, place: usize, [i, j]: [usize; 2]) -> Result<AtNode, FemError> {
+        let node = self.places.node(place);
         let (a, b) = (self.temperature(node, i), self.temperature(node, j));
         let mut out: AtNode = [None; 4];
-        for &m in &self.at_node[node] {
-            let material = self.strengths.materials.get(m);
+        for material in self.materials(place) {
             for (k, least) in out.iter_mut().enumerate() {
                 let own = material.map(|m| (&m.temperatures, &m.columns[k]));
                 let one = match own {
@@ -266,14 +275,14 @@ impl<'a> Hot<'a> {
         Ok(out)
     }
 
-    /// The specification of a node for a pair: `base` with the strengths of the node.
+    /// The specification of a place for a pair: `base` with the strengths of the place.
     pub(super) fn spec(
         &self,
         base: &FatigueSpec,
-        node: usize,
+        place: usize,
         pair: [usize; 2],
     ) -> Result<Cow<'static, FatigueSpec>, FemError> {
-        let [fatigue, endurance, ultimate, yielding] = self.strengths(node, pair)?.map(|s| s.map(|s| s.0));
+        let [fatigue, endurance, ultimate, yielding] = self.strengths(place, pair)?.map(|s| s.map(|s| s.0));
         let mut spec = base.clone();
         if let Some(s) = fatigue {
             spec.curve = SnCurve::basquin(s, self.strengths.exponent)?;
@@ -289,16 +298,16 @@ impl<'a> Hot<'a> {
         Ok(Cow::Owned(spec))
     }
 
-    /// The smallest safety against yield of each node with its state (D8); empty without a yield strength.
+    /// The smallest safety against yield of each place with its state (D8); empty without a yield strength.
     pub(super) fn yield_safety(&self, states: &[SolvedState]) -> Result<Vec<(f64, usize)>, FemError> {
-        let mut out = Vec::with_capacity(self.at_node.len());
-        for node in 0..self.at_node.len() {
+        let mut out = Vec::with_capacity(self.places.len());
+        for place in 0..self.places.len() {
             let mut least: Option<(f64, usize)> = None;
             for (k, state) in states.iter().enumerate() {
-                let Some((strength, _)) = self.strengths(node, [k, k])?[YIELD] else {
+                let Some((strength, _)) = self.strengths(place, [k, k])?[YIELD] else {
                     return Ok(Vec::new());
                 };
-                let safety = strength / von_mises(&state.stress[node]);
+                let safety = strength / von_mises(&state.stress[place]);
                 if !least.is_some_and(|(s, _)| safety >= s) {
                     least = Some((safety, k));
                 }
@@ -308,9 +317,9 @@ impl<'a> Hot<'a> {
         Ok(out)
     }
 
-    /// Adds to an entry of the report the strengths of a node for the pair it was judged by (D10).
-    pub(super) fn add_strengths(&self, entry: &mut Value, base: &FatigueSpec, node: usize, pair: [usize; 2]) {
-        let Ok(strengths) = self.strengths(node, pair) else {
+    /// Adds to an entry of the report the strengths of a place for the pair it was judged by (D10).
+    pub(super) fn add_strengths(&self, entry: &mut Value, base: &FatigueSpec, place: usize, pair: [usize; 2]) {
+        let Ok(strengths) = self.strengths(place, pair) else {
             return;
         };
         let used = |key: &str| match base.mean.kind {
@@ -327,17 +336,18 @@ impl<'a> Hot<'a> {
             }
         }
         if let Some(n) = base.design_life {
-            let spec = self.spec(base, node, pair).ok();
+            let spec = self.spec(base, place, pair).ok();
             entry["strength_at_design_life"] = json!(spec.and_then(|s| s.curve.strength_at(n).ok()));
         }
     }
 
-    /// `smallest_yield_safety_factor` of the report (D10).
+    /// `smallest_yield_safety_factor` of the report (D10); `safety` at the nodes, `places` those that decide there.
     pub(super) fn yield_entry(
         &self,
         mesh: &SolidMesh,
         states: &[SolvedState],
         safety: &[(f64, usize)],
+        places: &[usize],
     ) -> Option<Value> {
         let mut best: Option<usize> = None;
         for (n, (s, _)) in safety.iter().enumerate() {
@@ -346,12 +356,12 @@ impl<'a> Hot<'a> {
             }
         }
         let node = best?;
-        let (factor, k) = safety[node];
-        let (strength, temperature) = self.strengths(node, [k, k]).ok()?[YIELD]?;
+        let ((factor, k), place) = (safety[node], *places.get(node)?);
+        let (strength, temperature) = self.strengths(place, [k, k]).ok()?[YIELD]?;
         Some(
             json!({"node": node, "position": mesh.nodes()[node], "safety_factor": factor, "state": states[k].name,
                     "temperature": temperature, "yield_strength": strength,
-                    "von_mises": von_mises(&states[k].stress[node])}),
+                    "von_mises": von_mises(&states[k].stress[place])}),
         )
     }
 }

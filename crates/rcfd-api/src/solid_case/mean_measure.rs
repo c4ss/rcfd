@@ -24,17 +24,27 @@ pub(super) fn add_to_report(
     if spec.equivalent != Equivalent::Sines {
         return Ok(());
     }
+    let (Part2Outcome::Fatigue { deciding, .. } | Part2Outcome::FatigueStates { deciding, .. }) = outcome else {
+        return Ok(());
+    };
+    // the material that decides at a node (ADR 1747)
+    let place = |p: usize, safety: bool| if safety { deciding.safety[p] } else { deciding.life[p] };
     // the mean tensor of a node; `safety`: that of the pair of the safety factor, not of the life
     let mean: Box<dyn Fn(usize, bool) -> [f64; 6]> = match (analysis, outcome) {
-        (Part2Analysis::Fatigue { mean: model, .. }, Part2Outcome::Fatigue { mean: result, .. }) => {
+        (
+            Part2Analysis::Fatigue { mean: model, .. },
+            Part2Outcome::Fatigue {
+                mean: result, places, ..
+            },
+        ) => {
             let field = IntegrationPointField::from_result(model, result)?;
-            let nodal = nodal_average(model, &field, field.stress(), None)?;
             // the solve has refused a node without a stress
-            Box::new(move |p, _| nodal[p].unwrap_or_default())
+            let stress = places.stress(model, &field, field.stress()).unwrap_or_default();
+            Box::new(move |p, safety| stress.get(place(p, safety)).copied().unwrap_or_default())
         }
         (_, Part2Outcome::FatigueStates { states, result, .. }) => Box::new(move |p, safety| {
             let pairs = if safety { &result.safety_pairs } else { &result.pairs };
-            let [a, b] = pairs[p].map(|k| &states[k].stress[p]);
+            let [a, b] = pairs[p].map(|k| &states[k].stress[place(p, safety)]);
             std::array::from_fn(|k| 0.5 * (a[k] + b[k]))
         }),
         _ => return Ok(()),

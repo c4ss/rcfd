@@ -755,20 +755,14 @@ impl Workspace {
             )?),
             false => None,
         };
-        // ADR 1713 D5; a case that does not build is refused by the runner's check, as before
-        let estimate = match admitted {
-            Some(_) => None,
-            None => std::str::from_utf8(bytes)
-                .ok()
-                .and_then(|t| {
-                    rcfd_api::solid_case::SolidCase::parse_toml_in(t, dir)
-                        .ok()?
-                        .build()
-                        .ok()
-                })
-                .and_then(|s| Cost::of(&s)?.reply()),
-        };
         let (validation, created) = ready()?;
+        // ADR 1713 D5; a case that does not build is refused by the runner's check, as before
+        let estimate = || {
+            let text = std::str::from_utf8(bytes).ok()?;
+            let solid = rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir).ok()?;
+            Cost::of(&solid.build().ok()?)?.reply()
+        };
+        let estimate = admitted.is_none().then(estimate).flatten();
         let (id, cost) = self.submit_admitted(admitted, Some(path), reason.clone(), |runs| {
             runs.submit_launch(path, &settings, &launch)
                 .map_err(|e| err(INTERNAL, e))

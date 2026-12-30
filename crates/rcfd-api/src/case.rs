@@ -564,6 +564,7 @@ impl Case {
         out.extend(crate::registers::check(self));
         out.extend(crate::init::check(self));
         out.extend(crate::sources::check(self));
+        out.extend(crate::frame_change::check(self));
         out.extend(crate::lumped::check(self));
         out.extend(crate::radiation::check(self));
         out.extend(crate::scalars::check(self));

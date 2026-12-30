@@ -51,6 +51,9 @@ the Python functions, output formats or default numerical results; a patch versi
 * `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
   It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
   place and counts the nodes where they differ. The default is as before.
+* Fatigue where two materials meet: `[fatigue]` and `[fatigue.states]` refused a node that joins cells of different materials, so a part
+  with an insert got no result. Each material at such a node now has its own stress and its own strengths, the node shows the lower
+  safety, and the report names the material.
 * Fatigue of a hot part: a state of `[fatigue.states]` can name `temperature`, and `[temperature.materials.<name>]` takes the
   fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
   with the smallest values in the report. See "Fatigue and yield of a hot part" in

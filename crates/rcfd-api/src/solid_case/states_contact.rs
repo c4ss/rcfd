@@ -220,6 +220,8 @@ struct Shared<'a> {
     hot: Option<&'a strength::Hot<'a>>,
     solver: &'a StaticOptions,
     kept: KeptFactor,
+    /// Where the part with its sections cut is judged.
+    places: Places,
     tightened: Option<Tightened<Solution>>,
 }
 
@@ -314,7 +316,7 @@ impl Shared<'_> {
             (Some(t), Some(cut)) => t.sections(cut, solution.result())?,
             _ => Vec::new(),
         };
-        let solved = fatigue_states::solved(state, &model, solution.result())?;
+        let solved = fatigue_states::solved(state, &model, solution.result(), &self.places)?;
         let end = match solution {
             Solution::Contact(c) if self.rough() => Some(c.end),
             _ => None,
@@ -363,7 +365,8 @@ pub(super) fn solve(
         let key = temperature::table_of(&e).unwrap_or(bodies.table());
         vec![at_table(t, key, format!("{what}: {}", bodies.told(&e)))]
     };
-    let hot = analysis.hot(&setup.model).map_err(|e| failed("the strengths", e))?;
+    let places = Places::of(&setup.model).map_err(|e| failed("the materials", e))?;
+    let hot = analysis.hot(&setup.model, &places).map_err(|e| failed("the strengths", e))?;
     if let Some(h) = &hot {
         h.check(&setup.model, states).map_err(|(key, m)| vec![diag(t, &key, m)])?;
     }
@@ -375,9 +378,12 @@ pub(super) fn solve(
         hot: hot.as_ref(),
         solver,
         kept: KeptFactor::default(),
+        places: places.clone(),
         tightened: None,
     };
     shared.tighten(&setup.model).map_err(|e| failed("the tightening", e))?;
+    let (whole, _) = (shared.locked(setup.model.clone())).map_err(|e| failed("the locked sections", e))?;
+    shared.places = Places::of(&whole).map_err(|e| failed("the materials", e))?;
     let start = shared.start();
     let in_state = |k: usize, e: FemError| failed(&format!("state '{}'", states[k].name), e);
     let (solved, found) = match &bodies.path {
@@ -431,8 +437,6 @@ pub(super) fn solve(
             }
         }
     };
-    let whole = shared.locked(setup.model.clone());
-    let (whole, _) = whole.map_err(|e| failed("the locked sections", e))?;
     setup.model = whole;
     if let Some(b) = &mut setup.bodies {
         b.found = Some(found);
