@@ -47,17 +47,25 @@ impl Writer {
             self.iterations += 1;
         }
         if ended || due {
-            self.save(&bytes());
+            self.save(bytes);
         }
     }
 
-    fn save(&mut self, bytes: &[u8]) {
+    fn save(&mut self, bytes: &dyn Fn() -> Vec<u8>) {
         let Some(file) = &self.file else { return };
+        let begun = Instant::now();
+        let bytes = bytes();
+        let done = replace(file, &bytes);
         self.last = Instant::now();
-        match replace(file, bytes) {
+        match done {
             Ok(()) => {
                 self.newer = false;
-                progress::note(&format!("checkpoint written to {}", file.display()));
+                progress::note(&format!(
+                    "checkpoint of {:.1} MB written in {:.3} s to {}",
+                    bytes.len() as f64 / 1e6,
+                    (self.last - begun).as_secs_f64(),
+                    file.display()
+                ));
             }
             Err(e) => progress::note(&format!("the checkpoint {} could not be written: {e}", file.display())),
         }
@@ -94,7 +102,7 @@ impl Drop for AtEnd {
     fn drop(&mut self) {
         let mut w = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(bytes) = self.keep.bytes().filter(|_| w.newer) {
-            w.save(&bytes);
+            w.save(&|| bytes.clone());
         }
         CURRENT.with(|c| *c.borrow_mut() = self.before.take());
     }
