@@ -30,7 +30,7 @@ pub fn part_of(model: &SolidModel, loads: impl Fn(usize) -> bool, values: impl F
 /// The bound of a point agrees with `mu` times its normal force within this share of the pair's largest normal force.
 const BOUND_TOLERANCE: f64 = 1e-10;
 
-/// The largest relative residual that a solve with friction may end with when rounding keeps it from falling further.
+/// The largest relative residual that a solve may end with when rounding keeps it from falling further (ADR 1698, ADR 1734).
 pub(super) const ROUNDED: f64 = 1e-8;
 
 /// A stage of a loading ([`solve_stages`]): in `steps` equal steps the loads and the prescribed values go linearly from

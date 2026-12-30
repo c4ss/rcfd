@@ -213,3 +213,36 @@ Both solves meet a circle and hold their faces from then on (D2 of [ADR 1720](17
 **A state carries its faces.** `ContactState` has the faces held at its end (`faces`, empty when none is), and a solve that starts from it holds them. Without this a path that goes on from a state, as the loads after a tightening do, could change faces at the joint.
 
 **U1 on the cylinders** compares the two tangents over the same faces: the default is solved once, and then both are solved from rest with the faces of its end held. The check now also asks that both end with the same faces; else it compares two problems. The tolerance is 1e-14 m. The limit stays 1e-8.
+
+## Amendment 7, 2026-12-30: planted fault MU1 was none
+
+The first run of the planted faults (Linux, run 52296897866, commit e755c7a39) caught MU2, that of the preload's rounding and the two of F-1653. MU1, the tangential multiplier set to zero at the start of each load step, was not caught: R1 passed with it.
+
+The expectation was wrong, not R1. The multiplier at the start of a step is only the first guess of its updates. What a point that rests has to hold follows from the place where it stood when the step began: the updates go on until it is back there, and they find the same force from any guess. The memory of the path is that place.
+
+**MU1 now** measures the slip in every step from the bodies without load, not from the start of the step. R1 must fail. Tried once on one computer before this text: the end displacement after the release is 100 % off (limit 1e-3), nothing of the stretch stays. No check and no limit is changed.
+
+## Addendum 1, 2026-12-30: results
+
+Hosted runs of commit 103924cac, amendment 6 included: Linux 52284186862 and Windows 52284191330. Both files of this item and those of F-1576, F-1614 and F-1639 pass on both: 33 tests, 0 failed, 1 ignored by its own registration. A passing test keeps its values out of the log of a hosted run, so the values below are from the same tests' code run as a program on one computer (Windows), or from the run named.
+
+| Check | Value | Limit | Linux, Windows |
+| --- | --- | --- | --- |
+| K1 Hex8; Tet10: traction; slip | 1.4e-15, 9.3e-15; 9.5e-17, 2.9e-16 | 1e-6 | met |
+| K2 friction force over `mu N`, there and back | 4.1e-15; 5.2e-15 | 1e-6 | met |
+| R1 end displacement, pulled; released | 6.2e-5; 3.7e-4 | 1e-3 | met |
+| N1 without the release | 1.0 away | more than 1e-2 | met |
+| T1 ratio of the forces of the belt | 2.4e-4 | 1e-3 | met |
+| M1 force along the push; half-width at rest | 1.5e-12; 0.41 elements (run 52248025514) | 1e-6; 1 element | met |
+| M2 | printed, decides nothing | none | |
+| N2 press and push together | | more than 1 element away | met |
+| P1 both parts | | 1e-6; 1e-6 | met |
+| U1 K2; R1; the cylinders over the same faces | 1.5e-13; 1.4e-9; 4.3e-10 | 1e-8 | met |
+| L1, X1 | | equal bits; all | met |
+| D1 `friction = 0`, and one stage, against the solve without | equal bits | equal bits | met |
+
+Time: the test of M1, M2 and N2 takes 19 to 23 minutes on a hosted computer, U1 on the cylinders 8 to 9. N2 needs its second try in two of its ten steps; most of its time goes into the ordinary updates.
+
+Planted faults (Linux, run 52853725795): all three are caught. MU1 as amendment 7 has it: R1 misses its end displacement after the release by 100 %. MU2: K2 finds half of the friction force. That of F-1614 for the solve at rounding: H1 of the preload test fails.
+
+Open: the part of D1 that asks for every existing test of contact, solid cases and preloads. Only the three files named above have run; the others run with the pull request.
