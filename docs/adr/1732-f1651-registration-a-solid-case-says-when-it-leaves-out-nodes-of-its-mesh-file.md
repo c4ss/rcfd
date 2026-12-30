@@ -209,7 +209,7 @@ Run 52855729479 (Linux, a test for this run only) put both meshes through one li
 - The contact sums over a triangle with a rule of nine points that lie closer to one corner than to the others, and the order of the nodes says to which. Where the faces of the two bodies match, any order is good: 0.6 % and 1.0 %. Where they do not, the function summed has kinks inside the triangle, and the error depends on where the points lie.
 - So C5 needs both: faces that do not match, and an order that does not suit. The order that suits is chance; a file from a mesh program has any order. With the order of the nodes in the cells of C5 drawn at random the worst node was 8 % off, twice.
 
-That the rule is the cause follows from this and from reading the code; it was not shown by changing the rule. The repair would be to cut the faces at the borders of the faces opposite, or a rule that treats the corners alike with more points. It is a follow-up, in the files of the contact.
+That the rule is the cause follows from this and from reading the code; it was not shown by changing the rule. The repair would be to cut the faces at the borders of the faces opposite, or a rule that treats the corners alike with more points. It is F-1667, ADR 1749, in the files of the contact; that item first shows the cause by changing the rule in a trial.
 
 C5 stays a known miss and its limit stays.
 
@@ -237,12 +237,12 @@ MU3: C1, the test that its patch names, failed in run 52852833117 (Linux). That 
 
 Existing tests: those of bodies, preloads, prisms and shell sections passed in the first two runs; all of them run in the pull request.
 
-By the decision of amendment 2, parts (2) and (4) stand, and C5 is named in [the case file page](../solid-case-file.md).
+By the decision of amendment 2, parts (2) and (4) stand, and C5 is named in [the case file page](../solid-case-file.md). C5 is a registered limit that was missed, so the item is **partial**.
 
-Size (actual): done; 5; 0; 2; 500000
+Size (actual): partial; 5; 0; 2; 500000
 
 **For the lead: roadmap entries**
 
-> F-1651: done when the checks of the second pull request pass. The proposal `docs/roadmap/proposals/1732-F-1651.json` replaces the partial one of the first pull request.
+> F-1651: partial, because C5 misses its limit (F-1667, ADR 1749). The proposal `docs/roadmap/proposals/1732-F-1651.json` replaces the partial one of the first pull request.
 
 > ADR 1677 amendment 4 stands: with the nodes on the arcs its mesh is inside the limit of P3. It holds for the order of the nodes of that mesh and not for every file.
