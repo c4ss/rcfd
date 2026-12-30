@@ -71,6 +71,29 @@ impl ContactSet {
     }
 }
 
+/// Entries on the pattern that the contacts of `pairs` add to the stiffness when every point with a target face within the
+/// search distance is closed: the most that a solve from the undeformed mesh meets (ADR 1713, amendment 5).
+pub fn closed_entries(
+    model: &SolidModel,
+    pairs: &[ContactPair],
+    options: &ContactOptions,
+) -> Result<Vec<(usize, usize, f64)>> {
+    let nodes = model.mesh().nodes();
+    let size = |c: usize| {
+        let of = nodes.iter().map(|x| x[c]);
+        of.clone().fold(f64::MIN, f64::max) - of.fold(f64::MAX, f64::min)
+    };
+    // more overlap than any gap between two points of the mesh
+    let overlap = 2.0 * (0..3).map(size).sum::<f64>();
+    let closed: Vec<ContactPair> = pairs.iter().map(|p| p.clone().offset(-overlap)).collect();
+    let set = ContactSet::new(model, &closed, options)?;
+    let n = model.dof_map().n_equations();
+    let all = set.evaluate_all(&vec![0.0; n])?;
+    let mut entries = Vec::new();
+    set.force_and_tangent(&all, &mut vec![0.0; n], Some(&mut entries), false, true);
+    Ok(entries)
+}
+
 /// The bodies (the parts of the mesh that elements join, each by its smallest node) that keep a rigid motion under the
 /// prescribed displacements, the linear constraints (ties) and the contacts closed at the start (ADR 1677). A model with a
 /// rigid set, a cyclic constraint, an elastic support or nodes that turn gives none: the solve judges it.

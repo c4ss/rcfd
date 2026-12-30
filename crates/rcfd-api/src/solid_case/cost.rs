@@ -4,7 +4,9 @@
 use super::*;
 use rcfd_fem::assemble::pattern;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
+use rcfd_fem::contact::fields::closed_entries;
 use rcfd_fem::mpc::{transformation, uses_transformation};
+use rcfd_fem::nonlinear::add_triplets;
 use rcfd_linalg::skyline::rcm_envelope;
 use rcfd_linalg::sparse_chol::{FrontWork, SupernodalAnalysis};
 
@@ -127,10 +129,14 @@ struct Matrix {
 
 impl Matrix {
     /// The free equations of `model`, also without those of the node set `held`; through the transformation of the solver
-    /// where it takes that.
-    fn of(model: &SolidModel, held: Option<&str>) -> Option<Matrix> {
+    /// where it takes that. The contacts of `bodies` join the surfaces that may meet (amendment 5).
+    fn of(model: &SolidModel, held: Option<&str>, bodies: Option<&BodiesSetup>) -> Option<Matrix> {
         let dofs = model.dof_map();
         let mut k = pattern(model.mesh(), &dofs);
+        if let Some(b) = bodies.filter(|b| !b.contacts.is_empty()) {
+            let entries = closed_entries(model, &b.pairs(), &b.options).ok()?;
+            add_triplets(&mut k, &entries);
+        }
         let mut extra = Vec::new();
         for &node in held.and_then(|s| model.mesh().node_set(s)).unwrap_or_default() {
             extra.extend((0..dofs.components(node)).map(|component| Prescribed {
@@ -226,11 +232,11 @@ impl Cost {
             help: None,
         };
         let held = setup.reduction.as_ref().map(|r| r.interface.as_str());
-        let mut m = Matrix::of(&setup.model, held)?;
+        let mut m = Matrix::of(&setup.model, held, setup.bodies.as_ref())?;
         let mut dense = 0;
         if let Some(r) = &setup.reduction {
             let interior = m.a.n;
-            let interface = Matrix::of(&setup.model, None)?.a.n.saturating_sub(interior);
+            let interface = Matrix::of(&setup.model, None, None)?.a.n.saturating_sub(interior);
             // the coupling blocks of the stiffness and the mass, both ways, and the constraint modes
             dense = 5 * 8 * (interior * interface) as u64;
             c.push(m.factor("the interior stiffness", Kind::Envelope, Some(1), 1, [4, 0]));
@@ -324,7 +330,7 @@ impl Cost {
 
     /// The Newton iterations of a contact, each with a factor of the whole stiffness.
     fn contact(&mut self, m: &mut Matrix, steps: usize) {
-        // the entries of the contact are not in the pattern
+        // a contact that stays open has fewer entries than the pattern
         self.approximate = true;
         let mut f = m.factor(
             "the stiffness of one contact iteration",

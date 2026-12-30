@@ -547,7 +547,7 @@ impl BodiesSetup {
         self.contacts.iter().map(|(name, _)| name.clone()).collect()
     }
 
-    fn pairs(&self) -> Vec<ContactPair> {
+    pub(super) fn pairs(&self) -> Vec<ContactPair> {
         self.contacts.iter().map(|(_, p)| p.clone()).collect()
     }
 
