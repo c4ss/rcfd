@@ -90,6 +90,15 @@ fn step(sol: &mut VarDensitySolver, u: f64) {
         "a step ended with a change of {:.1e} left",
         info.change
     );
+    // the largest change may pass over a value that is no number
+    let speeds = sol.u.values.iter().flatten();
+    assert!(sol
+        .t
+        .values
+        .iter()
+        .chain(&sol.p.values)
+        .chain(speeds)
+        .all(|x| x.is_finite()));
 }
 
 /// The mass, its error and that of the energy so far.
