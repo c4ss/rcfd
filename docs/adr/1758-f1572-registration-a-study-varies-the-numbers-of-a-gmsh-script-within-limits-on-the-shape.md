@@ -112,3 +112,23 @@ A miss of E, L, F, C, S or N: not merged as it is. B missed: the part is taken o
 
 - The base of the code: on top of `cad-into-surface`, or after it is on main?
 - `RCFD_GMSH_SCRIPTS` as the form of the permission is a choice of this record. The maintainer may want another, such as an answer for each script.
+
+## Amendment 1 (2026-12-31, with the first code, before any run)
+
+The limits on the shape (D7, D8) do not need Gmsh, so they are written first, on main. No limit above changes.
+
+- **D9, more in the signature.** The signature of a store leaves the constraints out, since they only weigh results. A limit on the shape decides which candidates have a run. With a wider limit a record without a run would have been taken for a result. So the limits on the shape are part of the signature. A study without one keeps its signature.
+- **D7, when regions are looked for.** The names are checked at every reading of the study, the regions and values on the base mesh only when the study is created, since that builds the mesh.
+- **D7, the mesh that is measured** is that of each condition. Conditions with the same `mesh` table share one measurement.
+
+New file `crates/rcfd-api/tests/shape_limits_f1572.rs`:
+
+| Check | Limit | Source | Kind |
+| --- | --- | --- | --- |
+| K1 eleven values of a box of 1 x 2 x 3, of the whole, a region and a pair | 1e-9 relative (takes the values of L3) | D7 | code verification |
+| K2 four heights of a cavity, two above the limit: runs; measured height; status, message and violation of the two; the best record | 2; 1e-12; as D8 says; one with a run | acceptance, D8 | code verification |
+| K3 `nelder_mead` from outside the limit towards an optimum outside it | ends within 1 % below the limit | acceptance, D8 | code verification |
+| K4 wrong names, regions that are not there, a shape value as objective | refused with the metric named | D7 | input refused |
+| K5 signature: another limit on the shape; a limit on a report | differs; equal to that without | D9 | code verification |
+
+**Planted faults:** (1) of the registration is caught by K3 and (2) by K2, in this process; both stay to be caught by E2 and L2 as well.

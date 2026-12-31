@@ -7,6 +7,7 @@ use super::nsga2::{self, Crossover, MoFitness};
 use super::optim::{self, Coefficients, DeOptions, Fitness, InitialSimplex, NmOptions, OptResult, Stop};
 use super::pareto;
 use super::sampling;
+use super::shape;
 use super::store::{key_of, CondResult, Record, Store};
 use super::study_ledger::{self, LedgerSink};
 use serde_json::Value;
@@ -588,7 +589,7 @@ impl<'a> Study<'a> {
     /// Fitness (scalar objective and violation) of a record; a record with an unusable condition is `FAILED`.
     pub fn fitness_of(&self, rec: &Record) -> Fitness {
         let Some(obj) = self.objective_vector(rec) else {
-            return Fitness::FAILED;
+            return Fitness::new(f64::INFINITY, self.violation_without_objective(rec));
         };
         let f: f64 = obj.iter().zip(&self.def.objectives).map(|(v, o)| v * o.weight).sum();
         Fitness::new(f, self.violation_of(rec))
@@ -616,6 +617,20 @@ impl<'a> Study<'a> {
                 q.map(|q| o.robust.apply(&q))
             })
             .collect()
+    }
+
+    /// The violation of a record without a usable objective: that of the limits on the shape for a candidate that they
+    /// stopped before its run (ADR 1758 D8), else infinite.
+    fn violation_without_objective(&self, rec: &Record) -> f64 {
+        if !rec.conditions.iter().any(|c| c.status == shape::STATUS) {
+            return f64::INFINITY;
+        }
+        shape::limits(&self.def)
+            .map(|c| {
+                let at = |r: &CondResult| r.metrics.get(&c.metric).map_or(f64::INFINITY, |&v| shape::excess(c, v));
+                rec.conditions.iter().map(at).fold(0.0, f64::max)
+            })
+            .sum()
     }
 
     /// Total constraint violation (worst case over the conditions, normalised); infinite when a metric is missing.
@@ -789,7 +804,7 @@ impl<'a> Study<'a> {
                     let rec = &self.store.records()[p];
                     match self.objective_vector(rec) {
                         Some(o) => MoFitness::new(o, self.violation_of(rec)),
-                        None => MoFitness::failed(m),
+                        None => MoFitness::new(vec![f64::INFINITY; m], self.violation_without_objective(rec)),
                     }
                 })
                 .collect())
