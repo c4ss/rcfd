@@ -27,6 +27,10 @@ fn cycle(name: &str, start: f64) {
     let open = sim.status_json()["gas_balance"]["open_steps"].clone();
     let (mass, energy) = (last("mass_error"), last("energy_error"));
     let field = sim.field("T").unwrap();
+    assert!(
+        field.iter().all(|t| t.is_finite()),
+        "{name}: a temperature is no number"
+    );
     let mesh = &sim.geom.mesh;
     let at_open = mesh.patch("open").unwrap().faces().map(|f| field[mesh.owner()[f]]);
     let t = at_open.fold(0.0, f64::max);

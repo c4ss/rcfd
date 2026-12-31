@@ -87,3 +87,11 @@ The duct of tetrahedra with gas of 900 K, `linear_upwind` and a fixed temperatur
 | Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
 | M9 | M4 (closed box of tetrahedra, warm walls, one moving) with `linear_upwind`: `energy_error` | 1e-5, as M4 | M4 | 1e-7 | 100 | code verification |
+
+## Addendum, 2026-12-31: the planted fault
+
+Hosted run 53028404119: M3 fails, as it must (`mass_error` 0.15 where the sum by hand gives 3.9e-9).
+
+## Addendum, 2026-12-31: the advice of `gas_steps_open`
+
+The message named more `fluid.inner_iterations`. By hand on a port of tetrahedra that did nothing (309 of 600 steps at a limit of 300, 312 at 100), while half the time step ended every step (ADR 1782, addendum 3). The message now names the smaller `solver.dt` first and says when more iterations help. Row M9 has its number from hosted run 53031319438: energy 2.6e-8, met; M3 to M5 and M8 as in the runs before.

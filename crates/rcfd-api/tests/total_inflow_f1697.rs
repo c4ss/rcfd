@@ -34,6 +34,7 @@ fn port(backflow: &str) -> (f64, usize) {
         open += usize::from(sim.monitors.last("inner_iterations").unwrap() >= 100.0);
         if n > 500 {
             let flow = sim.report_values()[0].1.as_ref().unwrap().value;
+            assert!(flow.is_finite(), "step {n}: no number for the flow");
             (lo, hi) = (lo.min(flow), hi.max(flow));
         }
     }
