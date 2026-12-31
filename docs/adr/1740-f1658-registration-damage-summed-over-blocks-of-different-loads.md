@@ -124,3 +124,7 @@ The check on the sandbox has a file of its own, `crates/rcfd-mcp/tests/damage_sa
 **The case of J asked for more than D9 says.** Its two materials had the same elastic data and the same expansion and differed only in their strength. For the stress they are one material, so no node has a stress of its own for each, and by F-1665 the report names a material only where that is so. The damage itself was right: the lower strength decided at the shared nodes too.
 
 In the test the weaker material now has another expansion. The case stands at the reference temperature, so no stress changes. The built program then names it (`weak`), and does not without that change. No limit and no code of the program changed. The new J has not run as a test yet.
+
+## Results 2 (2026-12-31, Windows, hosted run 52881986931)
+
+The two test files that failed in results 1 pass, J of this record with the corrected case and F of ADR 1737 with the corrected hand value. With that every check A to K holds on Windows and the three planted faults were caught. **Decision:** partial, since Linux and the whole test list have not run; both run in the pull request.
