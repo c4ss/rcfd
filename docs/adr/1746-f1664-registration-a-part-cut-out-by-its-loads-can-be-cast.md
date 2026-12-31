@@ -94,3 +94,42 @@ Taken on the maintainer's standing instruction of 2026-11-11 (take the recommend
 - The block of G1 asks for a volume share of 0.7 and not 0.4: it is very small, and M9 would refuse it. The share has no part in the slopes.
 - D1 and D2 use a block of 45 x 45 x 65 cells, so that 64 steps lie between the first and the last layer.
 - K1 is checked in two ways: the filtered field and the densities against the filter and the projection alone, and by the test files of ADR 1745, which stay as they are and must pass.
+
+## Amendment 2, 2026-12-31: registration of the second part, heat, before any code of it
+
+A temperature field is given and does not change with the part. The load of the heat falls with the material taken away.
+
+### Design
+
+- **T1, the load.** `F(rho) = sum of k(rho) g_e` over the cells, `k = E_min + rho^p (1 - E_min)` as for the stiffness, `g_e` the load of the full cell for its nodal temperatures, from the same routine as the static solver, so the element with incompatible modes is counted.
+- **T2, what is made small.** The compliance is a bad aim with heat (the open paper, section 1): a part that grows against its supports makes it larger or smaller without a meaning. The aim here is twice the elastic energy. Let `K u = f`, the forces alone, and `K v = F`, the heat alone. The stress of `v` is in balance with itself, so its work on the strain of `u` is 0, and the energy of both together is the sum of the two:
+  `J = sum w_l f_l . u_l + w_T (sum k c_e - F . v)`, `c_e = integral of e C e` over the full cell, `e = a dT`. The first term is the compliance of ADR 1745. This split is derived here; the paper has one second solve for the sum.
+- **T3, the gradient.** `dJ/dk = - sum w_l u^T K0 u + w_T (c_e - 2 v . g_e + v^T K0 v)`. The second bracket is twice the elastic energy of the full cell under heat, so it is never negative. The heat always asks for less material and the forces always for more. The heat needs one more solve in a round, for all load cases together.
+- **T4, the update.** The rule of ADR 1745 D7 gets the heat below: `x sqrt(a / (b + price v))`, `a` from the forces and `b` from the heat, both at least 0, with the same limits on the move. This is the minimum of the separable model `a x0^2 / x + (b + price v) x`. Without heat it is the old rule, bit for bit. The price is not below 0: if the volume stays under the share at a price of 0, the part is lighter than asked, the run says so and it is no error.
+- **T5, the keys.** `[temperature]` with `reference` and `uniform` or `file`, and the `expansion` of the material, as in a static case. `layout.heat_weight` is `w_T`; not given, it is the sum of the weights of the cases, as if each acted on the hot part. Refused by name: `boundaries`, `contacts` and `cut_out` (that field depends on the part), values over temperature, a material without `expansion`, `heat_weight` without `[temperature]`.
+- **T6, the rest.** The report has the energy of the heat for the part, for the part without its skin and for the full block. The state file has `v` too. A layout without `[temperature]` keeps every byte.
+
+### Checks
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| H1 slope of `J` with forces and a temperature that varies in space, small block of G1, without and with a mould: largest relative difference to central differences | 1e-5 | acceptance | 1e-7 | 100 | code verification |
+| H2 full block, two load cases, a temperature that varies: `u + v` against the static solver, relative to the largest | 1e-7 | the same element | 1e-9 | 100 | code against code |
+| H3 the energy of that static run from its reactions and strains, against the sum of T2 | 1e-7 | T2 | 1e-9 | 100 | derived identity |
+| H4 all nodes held, uniform: energy against `3 E (a dT)^2 V / (1 - 2 nu)` | 1e-10 | closed form | 1e-13 | 1000 | closed form |
+| H5 a block that can grow freely, uniform: energy over that of H4 | 1e-8 | closed form, 0 | 1e-12 | 1000 | closed form |
+| H6 a beam held at both ends with a force in the middle, hot so that the energy of the heat in the layout made without heat is as large as its compliance: `J` of the layout made with heat over `J` of that one, both with the same volume share | 0.9 | the method must gain by it | 0.7 | - | behaviour |
+| H7 the same, volume over the share asked | at most 1.001 | T4 | 1.0 | - | behaviour |
+| H8 the same, `J` in the last 5 rounds, spread | 1 % | the update must settle | 0.2 % | 5 | behaviour |
+| K2 a layout without `[temperature]`: the test files of ADR 1745 and of the first part | pass | T6 | pass | exact | unchanged default output |
+| R2 stopped and continued; 1 and 4 threads, with heat | equal bits | ADR 1745 | equal | exact | behaviour |
+| C2 a case file, `uniform` and `file`, against the library | equal bits | T5 | equal | exact | behaviour |
+| X2 every refusal of T5 at its key | all | T5 | all | exact | behaviour |
+
+Planted fault MU3: `2 v . g_e` counted once; H1 must fail.
+
+Decision: H6 or H8 missed: partial, with the value, as an ignored `*_known_miss`. A miss of any other: not merged as it is. No limit is changed.
+
+Not covered: a temperature that changes with the part, a stiffness or expansion that changes with temperature, stress as a limit (the third part). A small energy of the heat does not say that the largest stress is small.
+
+Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation): the elastic energy as the aim, and the sum of the weights as the default of `heat_weight`.
