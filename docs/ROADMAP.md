@@ -1142,7 +1142,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 5 - Compressible flow
 
-21 items: 3 done, 5 partly done, 13 not started.
+23 items: 3 done, 5 partly done, 15 not started.
 
 - [x] **F-060** Density-based compressible solver (HLLC/Roe/AUSM, MUSCL, explicit RK plus implicit option)
   - depends on: F-022, F-024
@@ -1229,6 +1229,14 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - acceptance: Every limit not stated here is registered in the ADR before the run. The limiter that the constant-density solvers have works in the variable-density solver, as an option. On a set of meshes with flat tetrahedra none of the runs with it ends early. The set-up warns before the run when a mesh needs it, and a run that diverges there names the settings that help. Without the option every bit stays. A planted fault is caught.
   - gap: On triangles the speed has 0.55 of the error of upwind where 0.5 was registered, with and without the limiter: the mass flux is of first order there, probably for want of a skewness correction. A step of the temperature still overshoots by 14 percent of the jump (45 without), and a steady limited run can stall near 1e-3. The default stays without a limiter, so a user on flat cells has to set the key.
   - note: Lead (2026-12-31): ADR 1730. ADR 1730, 2026-12-31, partial: solver.linear_upwind_limiter = barth_jespersen works for a gas of variable density, on momentum, energy and density, off by default. In 114 runs on 57 meshes of flat tetrahedra none ends early with it, 16 do without. The warning SV323 names meshes with faces of 72 degrees or more, and a divergence there names the limiter, tvd_minmod and upwind instead of a smaller time step. Second order on squares; on triangles its error is that of the unlimited scheme (1.005 for the speed, 1.10 for the temperature). Runs 52899196094 and 52904892765.
+- [ ] **F-1696** A temperature at an opening that holds only for gas that comes in
+  - depends on: F-1555
+  - acceptance: Every limit not stated here is registered in the ADR before the run. At an opening through which gas flows both ways the case gives the temperature of the gas that comes in, and gas that leaves keeps its own. Where gas only comes in the result is that of a given temperature, where it only leaves that of a free one. Over a cycle out and in again mass and energy are kept. Without the key every bit stays. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1781. Size small to medium, one pull request. Its balance of mass and energy is that of F-1695.
+- [ ] **F-1697** Second-order convection on tetrahedra stays stable when gas flows back into an opening
+  - depends on: F-1555
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A gas run with second-order convection on tetrahedra, which diverges today while gas comes back in through an opening, runs to its end, or the check before the run names the danger and the setting that helps. The record says where the divergence starts, at the opening or inside, and shows it by a control that removes only that cause. A steady flow through a port is among the cases. No default changes in this item. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1782, scope only. Size not known before the cause is found. Until then the limiter of the gradient (linear_upwind_limiter) or tvd_van_leer runs through.
 - [ ] **F-1700** A gas of several species in the low-Mach mode
   - depends on: F-1555
   - acceptance: Every limit not stated here is registered in the ADR before the run. The mixture of F-1555 also runs in the mode for slow flow, where the pressure of the gas does not follow the flow. The checks of F-1555 hold there: two gases that mix in a closed box, the mass of each species, the energy, and a uniform mixture that stays uniform. A case without species keeps its bits. A planted fault is caught.
@@ -1317,7 +1325,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 7 - Scripting API, CLI and settings tree
 
-34 items: 25 done, 1 partly done, 8 not started.
+35 items: 25 done, 1 partly done, 9 not started.
 
 - [x] **F-080** Case definition file (TOML/JSON) generated from the settings tree plus JSON schema
   - depends on: F-005, F-015
@@ -1460,10 +1468,14 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1632, F-1666
   - acceptance: Every limit not stated here is registered in the ADR before the run. A static solid case with [flat_faces], [ties], [linear_constraints], [rigid_sets] or [supports] takes [solver] method = cg with every preconditioner that a held face can use, also in the states of [fatigue.states]. Displacement and stress agree with the direct solver within 1e-6 of the largest value, also for an oblique face, for two faces that share an edge and on tied bodies. A free face needs hardly more memory than the same face held, within registered factors. The check of a case refuses exactly what the run refuses, with the same key. A body that is free to move is refused before the solve. The library keeps every byte unless a caller asks. Three planted faults are caught.
   - note: Lead (2026-12-31): ADR 1738. Added 2026-12-31, ADR 1756, from a complaint: the check accepted cg with a flat face and the run then stopped. Size small to medium, one pull request after F-1632 and F-1666. Contacts and preloads have a factor of their own and stay out.
+- [ ] **F-1692** The section of a bolt preload may lie on a flat face that moves freely
+  - depends on: F-1614, F-1666
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A bolt that is cut in half by a symmetry plane can be tightened while that plane stays flat and moves freely as the part grows with heat. The result agrees with the one found by hand between two runs with the plane held, and with the whole bolt. A section on any other linear equation is refused with the node and the reason. Cases without such a section keep their files bit for bit. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1777. Size small, one pull request.
 
 ## Phase 8 - AI assistant and desktop app integration
 
-257 items: 173 done, 44 partly done, 40 not started.
+259 items: 173 done, 44 partly done, 42 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -2539,6 +2551,14 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-997
   - acceptance: Every limit not stated here is registered in the ADR before the run. When a run service of a project calculates with another build of rcfd than the tools, start_run, its dry run, runner_config, rcfd-runner config, ensure and start and the Studio name its solver or warn in one sentence with the way out. If no run is queued, running or paused, the service of the later build takes over by the clean shutdown; else it stays and the next start or ensure after the runs have ended hands over. Two builds used on purpose never replace each other in turn, and one command turns the direction round. run.json names the version that calculates the run, or unknown until its launch. A service of before this item is recognised, and a run at work is adopted by the service of the later build and ends once. With one build every answer stays as it was. Shown on Windows and Linux; a planted fault is caught.
   - note: Lead (2026-12-31): ADR 1738. Added 2026-12-31, ADR 1761, from a complaint: after an update the old service went on calculating with the old solver, nothing said so, and run.json named the new version. Size small to medium, one pull request.
+- [ ] **F-1685** The check before a start looks at the case as it will run
+  - depends on: F-1034
+  - acceptance: Every limit not stated here is registered in the ADR before the run. Settings given together with the start of a run count in the check that is made before it: one that repairs the case lets it start, one that breaks it is refused before anything waits in the queue. The answer to a mesh import or a new case without a length unit says at once where the unit goes. A start without such settings behaves as before. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1769. Size small, one pull request.
+- [ ] **F-1689** A slow engine is not a failed one: the Studio waits while a large project is read
+  - depends on: none
+  - acceptance: Every limit not stated here is registered in the ADR before the run. Opening a project does not read its old files from end to end. While a project is opened the Studio waits as long as the engine runs, and after a few seconds a small window says that it reads. After a real failure it gives the reason and offers another try. The tools of Claude tell a Studio that still reads from one that is not there. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1773. Size small, one pull request.
 - [ ] **F-1716** Further charts in the windows: a curve over speed or load, and the history of a case's runs
   - depends on: F-1532
   - acceptance: Each limit is registered before the code. A chart takes at least two further sources beside the progress of a run: the watched values of several runs over a named setting of their cases (a torque curve over the speed), and the end values of the runs of one case in the order they were made (the history). Each point names its run, and one of a run that has not met its own rule is drawn as such, in the words of value_states. The page of F-1532 draws them without a change of its own that knows the source; a two-dimensional map is either drawn or registered as its own item. Every value equals that of read_metrics for its run, digit by digit. The four-window limit, pin, close and return hold. A planted fault is caught.
@@ -2546,7 +2566,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
-901 items: 530 done, 216 partly done, 155 not started.
+910 items: 530 done, 216 partly done, 164 not started.
 
 - [~] **F-055** Volume-of-fluid free-surface multiphase (interface compression) and surface tension
   - depends on: F-029, F-125
@@ -6432,6 +6452,42 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1556, F-1683
   - acceptance: Every limit not stated here is registered in the ADR before the run. Not started; every limit is registered in the ADR before a run. rcfd calculates ignition delays, and then flame speeds, of a stand-in for petrol with a mechanism whose licence allows it, and states the range of pressure, temperature and mixture in which it was checked. Ignition delays of iso-octane, heptane and their mixtures, also at the low temperatures where knock begins, are compared with open measurements. A table for knock is made in hours, not days, on a common computer. A reduced mechanism reproduces the ignition delays and flame speeds of the large one over the registered range within registered limits.
   - note: Lead (2026-12-31): ADR 1768 (to be written). The petrol part of C3Mech (iso-octane, heptane, toluene) has 4915 species; one flat flame would need about 87 GB by estimate. Three ways: (1) a mechanism of medium size with an open licence, for ignition delays only: the iso-octane mechanism of Lawrence Livermore National Laboratory of 2009 with 878 species, in the repository of Zero-RK; (2) rcfd reduces a large mechanism itself by a published method (Niemeyer and Sung, arXiv 1405.3745) and checks the result against the large one; (3) sparse matrices and calculated derivatives for the large one, ignition delays only. Recommended: first (1), since a table for knock needs only ignition delays, then (2), which brings toluene and the flame. The first step is small, the reduction large.
+- [ ] **F-1686** A run that ends on a squeezed mesh says so, and warns long before
+  - depends on: F-1554
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A run that ends because the moving mesh pressed a cell flat gives that as the reason, with the cell, its place, the nearest moving wall and what helps, and no longer says that the solver broke down. Long before that point the run warns once with the same facts. This holds for every mesh that is stretched by smoothing. No result changes. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1770. Size small, one pull request.
+- [ ] **F-1687** A solid result names the material and the body of each cell
+  - depends on: none
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The result file of a solid case with several materials or bodies holds for each cell the number of its material, its body and its element set, with the names. The report gives the largest stress and the smallest safety for each material and each body, with the place. A case of one material without named bodies keeps its files byte for byte. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1771. Size small, one pull request.
+- [ ] **F-1688** A stretched mesh is solved until its cells stand still
+  - depends on: none
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The smoothing methods that make cells stiffer near a moving wall or where they are small no longer stop before the inner points have reached their places: the solve goes on until one more pass would move no cell by more than the tolerance. When that is not reached, the run says so once. A compressible run ends with the reason when a cell is pressed flat. The default method keeps every bit. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1772. Size small, one pull request.
+- [ ] **F-1690** A check moves the mesh through its whole motion without the flow
+  - depends on: F-1509, F-1600, F-1688
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A command takes the mesh of a case through its whole motion, also over a change of mesh, without calculating the flow. For each time it gives how much of its first size the worst cell has left, and where. It tries the smoothing of the case and the others, and names the one that leaves the most. The numbers equal those of the run with the flow. The mesh check of the tools of Claude gives the same. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1775. Size small, one pull request.
+- [ ] **F-1691** A first speed for the flame in the case file, and an earlier end of a search that fails
+  - depends on: F-1604
+  - acceptance: Every limit not stated here is registered in the ADR before the run. The case file can give the speed with which the search for a flat flame begins. When the usual first speed finds no flame, a rough speed calculated from the mixture itself is tried next. A search that will fail ends earlier than today, by a rule that ends none of the registered searches that succeed. A case that solves today keeps every bit. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1776. Size small, one pull request.
+- [ ] **F-1693** Friction heat of a fast gas with turbulence and with moving walls
+  - depends on: F-1503, F-1585
+  - acceptance: Every limit not stated here is registered in the ADR before the run. With friction heat switched on, the wall heat of a turbulent gas is right with a resolved wall layer and with a wall function, at walls at rest and at moving ones: between a wall at rest and a moving one, the heat that leaves equals friction times wall speed. The temperature of a wall without heat loss agrees with published measurements at three Mach numbers. A fast run with friction heat switched off says once how much wall temperature is missing. Runs with it switched off keep every bit. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1778, scope only: its limits are proposals until the registration. Size small to medium.
+- [ ] **F-1694** A check before the run reports the gap between contact surfaces and how they lie to each other
+  - depends on: F-1681
+  - acceptance: Every limit not stated here is registered in the ADR before the run. Before a solid case with contact runs, the check gives for each contact the smallest and the largest gap or overlap with the place, how far the two surfaces are from parallel, how many points have no partner on the other surface, and how far the largest overhang reaches over its edge. On plane and curved surfaces whose position is known the numbers agree with the closed form. No result of a run changes. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1779 (to be written). Size not known before the record.
+- [ ] **F-1695** A gas run says when it does not keep its mass or its energy
+  - depends on: none
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A run in time with a gas of variable density, with openings and on a moving mesh too, adds up what each step lost or gained of its mass and, where that can be said, of its energy. When the sum passes a limit, or when many steps ended before their equations were solved, the run warns once with the number and what helps, and the report says that the result is not sound. No result changes. A planted fault is caught.
+  - note: Lead (2026-12-31): ADR 1780. Size small, one pull request.
+- [ ] **F-1698** How far aside a tie takes a point that lies beyond the edge of the other surface
+  - depends on: F-1679
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A point tied to a surface but lying beyond its edge is held a little beside the nearest point of that edge. On registered cases the record gives how far beside, and what it changes in the displacements and the stresses, for each tie method. It lists the existing tests that a repair would touch. The repair changes results, so it is a question to the maintainer or gets a key of its own. No result changes in this item.
+  - note: Lead (2026-12-31): ADR 1783. Size small, a measurement.
 - [ ] **F-1707** Why a strong vent still fails from rest with simplec
   - depends on: F-1477
   - acceptance: Every limit not stated here is registered in the ADR before the run. Measured in ADR 1609 with solver.simplec_boundary_compensation = true and a weight of 1/(1 + alpha_u K) on the difference between the rows of a vent, the mean staying at 0.5: with K = 10 a channel with symmetry walls between a total pressure of 2 Pa and the vent still fails from rest, 1e73 m/s after 1000 iterations, while the three other channels settle to 7e-13; with K = 40 the channel with symmetry walls fails with a given flow at iteration 150 and between two pressures at iteration 327. The linear model of scripts/f1477_vent_modes.py, which starts from a settled flow, says that all three settle. The cause is named and shown by a control that removes only it. If one change then lets all of them settle on the closed solution, it is built behind the key, SV318 falls silent where it holds, and K = 1 and 2.5 keep their bits; otherwise the reason is on record. No default changes and no bit without the key.

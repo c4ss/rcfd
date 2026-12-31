@@ -17668,6 +17668,156 @@
     "note": "Lead (2026-12-31): ADR 1768 (to be written). The petrol part of C3Mech (iso-octane, heptane, toluene) has 4915 species; one flat flame would need about 87 GB by estimate. Three ways: (1) a mechanism of medium size with an open licence, for ignition delays only: the iso-octane mechanism of Lawrence Livermore National Laboratory of 2009 with 878 species, in the repository of Zero-RK; (2) rcfd reduces a large mechanism itself by a published method (Niemeyer and Sung, arXiv 1405.3745) and checks the result against the large one; (3) sparse matrices and calculated derivatives for the large one, ignition delays only. Recommended: first (1), since a table for knock needs only ignition delays, then (2), which brings toluene and the flame. The first step is small, the reduction large."
   },
   {
+    "id": "F-1685",
+    "title": "The check before a start looks at the case as it will run",
+    "phase": 8,
+    "deps": [
+      "F-1034"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Settings given together with the start of a run count in the check that is made before it: one that repairs the case lets it start, one that breaks it is refused before anything waits in the queue. The answer to a mesh import or a new case without a length unit says at once where the unit goes. A start without such settings behaves as before. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1769. Size small, one pull request."
+  },
+  {
+    "id": "F-1686",
+    "title": "A run that ends on a squeezed mesh says so, and warns long before",
+    "phase": 9,
+    "deps": [
+      "F-1554"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run that ends because the moving mesh pressed a cell flat gives that as the reason, with the cell, its place, the nearest moving wall and what helps, and no longer says that the solver broke down. Long before that point the run warns once with the same facts. This holds for every mesh that is stretched by smoothing. No result changes. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1770. Size small, one pull request."
+  },
+  {
+    "id": "F-1687",
+    "title": "A solid result names the material and the body of each cell",
+    "phase": 9,
+    "deps": [],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The result file of a solid case with several materials or bodies holds for each cell the number of its material, its body and its element set, with the names. The report gives the largest stress and the smallest safety for each material and each body, with the place. A case of one material without named bodies keeps its files byte for byte. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1771. Size small, one pull request."
+  },
+  {
+    "id": "F-1688",
+    "title": "A stretched mesh is solved until its cells stand still",
+    "phase": 9,
+    "deps": [],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The smoothing methods that make cells stiffer near a moving wall or where they are small no longer stop before the inner points have reached their places: the solve goes on until one more pass would move no cell by more than the tolerance. When that is not reached, the run says so once. A compressible run ends with the reason when a cell is pressed flat. The default method keeps every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1772. Size small, one pull request."
+  },
+  {
+    "id": "F-1689",
+    "title": "A slow engine is not a failed one: the Studio waits while a large project is read",
+    "phase": 8,
+    "deps": [],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Opening a project does not read its old files from end to end. While a project is opened the Studio waits as long as the engine runs, and after a few seconds a small window says that it reads. After a real failure it gives the reason and offers another try. The tools of Claude tell a Studio that still reads from one that is not there. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1773. Size small, one pull request."
+  },
+  {
+    "id": "F-1690",
+    "title": "A check moves the mesh through its whole motion without the flow",
+    "phase": 9,
+    "deps": [
+      "F-1509",
+      "F-1600",
+      "F-1688"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A command takes the mesh of a case through its whole motion, also over a change of mesh, without calculating the flow. For each time it gives how much of its first size the worst cell has left, and where. It tries the smoothing of the case and the others, and names the one that leaves the most. The numbers equal those of the run with the flow. The mesh check of the tools of Claude gives the same. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1775. Size small, one pull request."
+  },
+  {
+    "id": "F-1691",
+    "title": "A first speed for the flame in the case file, and an earlier end of a search that fails",
+    "phase": 9,
+    "deps": [
+      "F-1604"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The case file can give the speed with which the search for a flat flame begins. When the usual first speed finds no flame, a rough speed calculated from the mixture itself is tried next. A search that will fail ends earlier than today, by a rule that ends none of the registered searches that succeed. A case that solves today keeps every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1776. Size small, one pull request."
+  },
+  {
+    "id": "F-1692",
+    "title": "The section of a bolt preload may lie on a flat face that moves freely",
+    "phase": 7,
+    "deps": [
+      "F-1614",
+      "F-1666"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A bolt that is cut in half by a symmetry plane can be tightened while that plane stays flat and moves freely as the part grows with heat. The result agrees with the one found by hand between two runs with the plane held, and with the whole bolt. A section on any other linear equation is refused with the node and the reason. Cases without such a section keep their files bit for bit. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1777. Size small, one pull request."
+  },
+  {
+    "id": "F-1693",
+    "title": "Friction heat of a fast gas with turbulence and with moving walls",
+    "phase": 9,
+    "deps": [
+      "F-1503",
+      "F-1585"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With friction heat switched on, the wall heat of a turbulent gas is right with a resolved wall layer and with a wall function, at walls at rest and at moving ones: between a wall at rest and a moving one, the heat that leaves equals friction times wall speed. The temperature of a wall without heat loss agrees with published measurements at three Mach numbers. A fast run with friction heat switched off says once how much wall temperature is missing. Runs with it switched off keep every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1778, scope only: its limits are proposals until the registration. Size small to medium."
+  },
+  {
+    "id": "F-1694",
+    "title": "A check before the run reports the gap between contact surfaces and how they lie to each other",
+    "phase": 9,
+    "deps": [
+      "F-1681"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Before a solid case with contact runs, the check gives for each contact the smallest and the largest gap or overlap with the place, how far the two surfaces are from parallel, how many points have no partner on the other surface, and how far the largest overhang reaches over its edge. On plane and curved surfaces whose position is known the numbers agree with the closed form. No result of a run changes. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1779 (to be written). Size not known before the record."
+  },
+  {
+    "id": "F-1695",
+    "title": "A gas run says when it does not keep its mass or its energy",
+    "phase": 9,
+    "deps": [],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run in time with a gas of variable density, with openings and on a moving mesh too, adds up what each step lost or gained of its mass and, where that can be said, of its energy. When the sum passes a limit, or when many steps ended before their equations were solved, the run warns once with the number and what helps, and the report says that the result is not sound. No result changes. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1780. Size small, one pull request."
+  },
+  {
+    "id": "F-1696",
+    "title": "A temperature at an opening that holds only for gas that comes in",
+    "phase": 5,
+    "deps": [
+      "F-1555"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. At an opening through which gas flows both ways the case gives the temperature of the gas that comes in, and gas that leaves keeps its own. Where gas only comes in the result is that of a given temperature, where it only leaves that of a free one. Over a cycle out and in again mass and energy are kept. Without the key every bit stays. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1781. Size small to medium, one pull request. Its balance of mass and energy is that of F-1695."
+  },
+  {
+    "id": "F-1697",
+    "title": "Second-order convection on tetrahedra stays stable when gas flows back into an opening",
+    "phase": 5,
+    "deps": [
+      "F-1555"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A gas run with second-order convection on tetrahedra, which diverges today while gas comes back in through an opening, runs to its end, or the check before the run names the danger and the setting that helps. The record says where the divergence starts, at the opening or inside, and shows it by a control that removes only that cause. A steady flow through a port is among the cases. No default changes in this item. A planted fault is caught.",
+    "note": "Lead (2026-12-31): ADR 1782, scope only. Size not known before the cause is found. Until then the limiter of the gradient (linear_upwind_limiter) or tvd_van_leer runs through."
+  },
+  {
+    "id": "F-1698",
+    "title": "How far aside a tie takes a point that lies beyond the edge of the other surface",
+    "phase": 9,
+    "deps": [
+      "F-1679"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A point tied to a surface but lying beyond its edge is held a little beside the nearest point of that edge. On registered cases the record gives how far beside, and what it changes in the displacements and the stresses, for each tie method. It lists the existing tests that a repair would touch. The repair changes results, so it is a question to the maintainer or gets a key of its own. No result changes in this item.",
+    "note": "Lead (2026-12-31): ADR 1783. Size small, a measurement."
+  },
+  {
     "id": "F-1700",
     "title": "A gas of several species in the low-Mach mode",
     "phase": 5,
