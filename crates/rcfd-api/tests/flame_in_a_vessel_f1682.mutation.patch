@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test flame_in_a_vessel_f1682 p1_a_plane_flame_on_boxes_has_the_speed_given
+diff --git a/crates/rcfd-fv/src/varden/flame.rs b/crates/rcfd-fv/src/varden/flame.rs
+index 42b766b05..ce4841a62 100644
+--- a/crates/rcfd-fv/src/varden/flame.rs
++++ b/crates/rcfd-fv/src/varden/flame.rs
+@@ -317,8 +317,8 @@ impl VarDensitySolver {
+         // rho_u S, sigma, S
+         let state: Vec<(f64, f64, f64)> = (0..n)
+             .map(|i| {
+-                let (_, rho, sigma, speed) = flame.state(self.p.values[i]);
+-                (rho * speed, sigma, speed)
++                let (_, _, sigma, speed) = flame.state(self.p.values[i]);
++                (self.rho[i] * speed, sigma, speed)
+             })
+             .collect();
+         let b: Vec<f64> = (0..n).map(|i| volume_share(c[i], state[i].1)).collect();
