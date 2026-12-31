@@ -599,7 +599,9 @@ is a little oblique there, and a note says so. `--format` is `text`, `json` (als
   area step up there; the spread then is no measure of error, and a note names the place. End the line before the join to judge one branch.
 - **Where a duct parts** the flow of a cut is still that of one branch or of both, never a part of one. It is a little less sure
   there, since the flow changes much from cell to cell, and it matters little whether the line runs in the middle. A note names
-  the place when the spread is above 0.2 percent.
+  the place when the spread is above 0.2 percent. The cause is as a rule the cut and not the run: the file has the velocities of
+  the cells, whose sum over a cut is not exactly the solver's own flow. Such an error changes its sign when the cut moves a
+  little, and it shrinks with finer cells.
 - **Two runs.** With `--against` both are cut at the same places, each on its own mesh and with its own density.
   `difference` has `p_total` and `lost` of the first run less the other's.
 - **Liquid or gas.** The case of the run says how the total pressure follows from the static one: `p + rho u^2 / 2` at constant
