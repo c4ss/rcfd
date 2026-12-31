@@ -20,7 +20,7 @@ Acceptance of the item: from a block, its held places, several weighted load cas
 - Ferrari, Sigmund, "A new generation 99 line Matlab code for compliance topology optimization and its extension to 3D", arXiv 2005.05436v1: equations 1 (projection), 2 (filter), 3 to 7 (problem, stiffness law, gradient), 9, 10 and 11 (update). Called FS. Equation 8 there writes the chain in another order than the one derived in D4; D4 is used, and G1 decides.
 - Amir, Aage, Lazarov, "On multigrid-CG for efficient topology optimization", the authors' version at structopt.net.technion.ac.il, doi 10.1007/s00158-013-1015-5: section 4.1 and example 5.2 (80 x 40 x 40 cells, 50 rounds, 18 iterations a round on average). Called AAL. The numbers of its figure 2 did not survive the conversion to text and are not used.
 - The paper of the 88 line code could not be read: its host has a broken certificate, which was not worked around.
-- In the repository: ADR 0305 and 0370 (numbers of `amg`), ADR 1713 amendment 6 (17.9 GB for `cg` with `ic_fill` on 557 000 nodes), `hex8x`, `hex_box`, the solid case, its progress lines and the cancel tokens.
+- In the repository: ADR 0305 and 0370 (numbers of `amg`), ADR 1713 amendment 6 (what `cg` with `ic_fill` holds), `hex8x`, `hex_box`, the solid case, its progress lines and the cancel tokens.
 
 The program texts printed in FS and AAL are not used. The code is written from the equations.
 
