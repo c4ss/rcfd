@@ -149,3 +149,33 @@ May rcfd's propane work rest on C3MechCore 4.2.0 although it is a release candid
 - M4 stands in the output of M2 and M3, not in a test of its own.
 - **D8, found while building.** Two more places copy a reaction and would have lost the table without a word: the JSON form of a mechanism and the scaling of a rate for sensitivities. Both now carry it. A mechanism without a table keeps its JSON bytes.
 - **R8**, new: the JSON form reads back equal; a rate scaled by 2 is twice the rate within 1e-12; a mechanism without a table has no such key. Code verification.
+
+## Amendment 2 (2026-12-31): the first run
+
+Local, Windows, release build, four tests at a time with one thread each, at low priority on a busy machine. No limit is changed.
+
+| Check | Result | Verdict |
+|---|---|---|
+| R1 | largest relative error 4.8e-15 (limit 1e-12) | met |
+| R2 | equal bits | met |
+| R3 | net over forward rate at most 2.3e-15 (limit 1e-8) | met |
+| R4 | 9.5e-12 (limit 1e-6) | met |
+| R5, R6, R7, R8 | as registered | met |
+| M1 | 118 species, 1020 reactions, 215 tables, no imbalance of elements | met |
+| M3, mean | geometric mean of computed over measured 1.162 (limit 1.22) | met |
+| M3, single | 17 of 22 inside their factor, 18 registered | **missed** |
+
+| M2 | Measured, cm/s | Computed | Verdict | Optimised FFCM-2, as printed on its pages |
+|---|---|---|---|---|
+| 1 atm, ratio 0.8 | 29.35 +- 2.10 | 31.27 | met | 28.59 |
+| 1 atm, ratio 1.1 | 41.64 +- 2.09 | 42.95 | met | 39.66 |
+| 1 atm, ratio 1.3 | 33.28 +- 2.10 | 35.68 | **missed** | 32.61 |
+| 5 atm, ratio 0.8 | 16.33 +- 2.0 | 20.82 | **missed** | 17.89 |
+| 5 atm, ratio 1.1 | 25.57 +- 2.0 | 29.51 | **missed** | 25.75 |
+| 5 atm, ratio 1.3 | 20.51 +- 2.0 | 21.69 | met | 18.53 |
+
+**What the misses are.** All six speeds are above the measurement, and all six are 8 to 17 percent above FFCM-2, a different mechanism in a different code. The five delays outside their factor are too long, by 1.58 to 1.78. No cause is shown. The reader is checked by R1 to R4 against closed forms, so the tables over pressure are read and used as defined. Open are the rates of the mechanism, our transport and our flame solver. ADR 1668 has misses of the same kind, two of them too fast and lean, with another mechanism. F-1604 compares the solver with another code on one mechanism and is the next step to tell them apart. Until then a table of flame speeds of propane from rcfd can be up to 27 percent too fast at 5 atm.
+
+**M4, time.** One flame took 2 to 10 minutes on one thread, one ignition delay 19 seconds on average. A table of 5 pressures, 4 temperatures and 7 mixtures is 140 flames: about 1 to 6 hours on four threads. This is derived from the single flames, no table was run.
+
+The missed rows are ignored tests named `known_miss`, with their limits. Proposed: `partial`. The planted fault and N1 wait for the hosted run.
