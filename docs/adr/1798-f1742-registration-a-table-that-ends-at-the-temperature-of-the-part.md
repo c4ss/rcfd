@@ -1,0 +1,50 @@
+# ADR 1798: F-1742 registration: a table over temperature that ends at the temperature of the part
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1742 and before any run of its checks.** Results go in addenda at the end.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: [agent-rules.md](../process/agent-rules.md), version 10. The brief is the lead's message of 2026-12-31. Base: the branch of F-1738 ([ADR 1794](1794-f1738-registration-metal-that-yields-in-a-solid-case.md)), since one of the places is only there.
+
+Size (agent): done; 1; 0; 0; 100000
+
+Read: `mat_table.rs`, `conduction.rs` and `thermal.rs` of `rcfd-fem`; `strength.rs` and `solver.rs` of the solid case; ADR 1794.
+
+## The problem
+
+The temperature at a point of a cell is the reference plus a sum over the nodes. With `uniform` at the last entry of a table that sum can lie one rounding step beyond it, and the run is refused: `temperature 573.150000 K is outside the table [293.150000, 573.150000] K`. The message contradicts itself, and the case is sound. It happens without any yielding, for example with `youngs_modulus` from 293.15 to 573.15 K and `uniform = 573.15`.
+
+## Design
+
+- **D1.** A temperature that lies outside a table by at most 1e-12 of that end's temperature counts as the end. The value is that of the end, bit for bit; nothing is extrapolated. A sum over 20 nodes errs by some 20 times 1.1e-16, so 1e-12 has a margin of about 500.
+- **D2.** The rule stands once, in `mat_table.rs`. All tables over temperature go through it: elastic constants, expansion, conductivity, yield strength and hardening, the strengths of `[fatigue.states]`, and the two checks of the solid case that compare for themselves (`strength.rs`, `solver.rs`).
+- **D3.** Inside the table every result keeps its bits. A temperature truly outside stays refused with the same message.
+- **D4.** The step that ADR 1794 amendment 2 took for itself in `contact/yielding.rs` is taken out again.
+
+No key, no default and no output changes.
+
+## Checks
+
+New files `crates/rcfd-fem/tests/table_end_f1742.rs` and `crates/rcfd-api/tests/solid_case_table_end_f1742.rs`.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| T1 `interpolate` beyond the upper end by 1 rounding step, 1e-14 and 9e-13 of it: the value of the end | equal bits | D1 | equal | exact | code verification |
+| T2 the same below the lower end | equal bits | D1 | equal | exact | code verification |
+| T3 beyond either end by 1e-9 of it, and NaN and infinity: refused as before | said | D3 | met | exact | input refusal |
+| T4 `interpolate` at 1000 places inside, ends and entries included, against the formula of ADR 0452 written out in the test | equal bits | D3 | equal | exact | unchanged default output |
+| T5 `integrate` and `smallest_between` with an end beyond by one rounding step against the call with the end itself | equal bits | D1 | equal | exact | code verification |
+| U1 a bar between fixed ends from a file, `uniform` at the last entry of a table of `youngs_modulus`, 20 different last entries: the stress is `-E alpha dT` with the last value | 1e-10 | tolerance table, closed form exact for the discrete problem | 1e-13 | 1000 | code verification |
+| U2 the same with `uniform` at the first entry, cooled | 1e-10 | as U1 | 1e-13 | 1000 | code verification |
+| U3 `uniform` 0.001 K beyond either end | refused at `temperature` | D3 | met | exact | input refusal |
+| U4 how many of the 20 cases of U1 and of U2 the code before refuses | at least one each | negative control, from the planted fault | some | - | negative control |
+
+**Planted fault:** the tolerance is 0. U1 and U2 must fail, and T1 and T2.
+
+**Decision rule.** The item is done when T1 to U3 hold and the fault is caught on every system the hosted runs use.
+
+## Not covered
+
+- Tables over other things than temperature, and the tables of the flow solvers.
+
+For the lead: roadmap entries
+
+- F-1742: the proposal is `docs/roadmap/proposals/1798-F-1742.json`, written with the code.
