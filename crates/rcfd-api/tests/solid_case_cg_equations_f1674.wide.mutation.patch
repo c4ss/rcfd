@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cg_equations_f1674 c_d_a_flat_face_costs_hardly_more_than_a_held_one
+diff --git a/crates/rcfd-fem/src/mpc/wide.rs b/crates/rcfd-fem/src/mpc/wide.rs
+index 3c10b127b..a3c1cb5fb 100644
+--- a/crates/rcfd-fem/src/mpc/wide.rs
++++ b/crates/rcfd-fem/src/mpc/wide.rs
+@@ -84,7 +84,7 @@ pub fn wide_unknowns(tr: &Transformation) -> Vec<usize> {
+     let mut followers = vec![0usize; tr.t().ncols];
+     tr.t().col.iter().for_each(|&j| followers[j] += 1);
+     // one of the entries is that of the unknown itself
+-    (0..followers.len()).filter(|&j| followers[j] > WIDE + 1).collect()
++    (0..followers.len()).filter(|&j| followers[j] > usize::MAX - WIDE).collect()
+ }
+ 
+ /// Where the blocks of the rows of `a` start and end (D4): the consecutive rows of one node with the same pattern, and the

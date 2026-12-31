@@ -184,6 +184,8 @@ impl Matrix {
             k.val.fill(1.0);
             let t = transformation(model, &extra).ok()?;
             let a = t.reduce(&k, &vec![0.0; t.n_unknowns()]).ok()?.0;
+            // before there is a copy
+            drop(k);
             let wide = wide_unknowns(&t);
             if !wide.is_empty() {
                 let mut own = a.clone();
