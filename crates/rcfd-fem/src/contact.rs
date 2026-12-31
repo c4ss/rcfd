@@ -64,6 +64,7 @@ pub mod condense;
 mod covered;
 pub mod fields;
 pub mod friction;
+mod normals;
 pub mod place;
 pub mod points;
 pub mod watch;
@@ -655,6 +656,8 @@ struct PairData {
     mortar: Option<Vec<Vec<(usize, f64)>>>,
     /// Of a pair that cuts its faces: what lies opposite each node (F-1699, ADR 1784).
     cover: Option<covered::Cover>,
+    /// Of such a pair: the normal of the target at each corner of each face (F-1744, ADR 1800).
+    normals: Option<Vec<Vec<Vec3>>>,
 }
 
 /// With small sliding: what stays the same in every state, per pair. The gaps are those of the undeformed model.
@@ -1726,7 +1729,7 @@ impl ContactSet {
                 }
             }
             let (mut areas, mut points, mut mortar): (Vec<f64>, _, _) = (areas, points, mortar);
-            let mut cover = None;
+            let (mut cover, mut normals) = (None, None);
             if let (true, false, Target::Surface(set)) = (cut, by_points, &p.target) {
                 let opposite = surface_faces(model, set)?;
                 let parts = covered::points(&reference, &contactor, &opposite, options.search_distance);
@@ -1735,6 +1738,7 @@ impl ContactSet {
                 (areas, cover) = (covered, Some(said));
                 points = Some(parts.into_iter().map(|q| q.0).collect());
                 mortar = Some(lists);
+                normals = Some(normals::of(&reference, &opposite));
             }
             let eps = areas.iter().map(|a| p.penalty * a).collect();
             out.push(PairData {
@@ -1749,6 +1753,7 @@ impl ContactSet {
                 points,
                 mortar,
                 cover,
+                normals,
             });
         }
         let multipliers = out.iter().map(|p| vec![0.0; p.nodes.len()]).collect();
@@ -2094,6 +2099,9 @@ impl ContactSet {
             return self.kin_at(pair, u, at, grid, held);
         };
         let mut kin = self.kin_at(pair, unmoved, at, grid, None)?;
+        if let Some(n) = &pair.normals {
+            kin = normals::turned(kin, n);
+        }
         if pair.ignore_drawn {
             kin.gap = 0.0;
         }
@@ -3826,8 +3834,10 @@ fn drive(
                     solver: SOLVER_NAME,
                     reason: format!(
                         "{label}: the gap tolerance {:e} (penetration, or gap at an active node) not met after {} \
-                         augmentations; nodes and |gap|: {over:?}",
-                        options.penetration_tolerance, options.max_augmentations
+                         augmentations{}; nodes and |gap|: {over:?}",
+                        options.penetration_tolerance,
+                        options.max_augmentations,
+                        set.sliding_pairs()
                     ),
                 });
             }
