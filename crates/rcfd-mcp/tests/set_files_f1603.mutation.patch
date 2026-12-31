@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test set_files_f1603 s1_s3_each_key_is_refused_before_anything_is_written
+diff --git a/crates/rcfd-runner/src/files.rs b/crates/rcfd-runner/src/files.rs
+--- a/crates/rcfd-runner/src/files.rs
++++ b/crates/rcfd-runner/src/files.rs
+@@ -73,7 +73,7 @@
+ 
+ /// Why `file` at `key` is refused: it, or the mesh that an inside recipe names, lies outside `root`.
+ fn refusal(root: &Path, dir: &Path, key: &str, file: &str) -> Option<String> {
+-    let why = outside(root, dir, file).or_else(|| {
++    let why = outside(root, dir, file).filter(|_| key.is_empty()).or_else(|| {
+         let recipe = dir.join(file);
+         if key != "mesh.file" || !crate::mesh::is_recipe(&recipe) {
+             return None;

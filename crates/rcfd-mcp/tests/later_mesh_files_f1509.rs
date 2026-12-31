@@ -12,6 +12,8 @@ use serde_json::{json, Value};
 
 const KEY: &str = "dynamic_mesh.meshes.second.file";
 const PLACE: &str = "the project folder";
+/// The words of the rule for what an entry of `set` or an edit names (F-1603, ADR 1688).
+const OUTSIDE: &str = "outside the sandbox";
 
 /// A gas between two walls, one of which moves; at 0.02 s the run changes to the mesh `file`.
 fn case(file: &str) -> String {
@@ -61,8 +63,8 @@ time = 0.02
     )
 }
 
-/// The refusal of the call: its code. One of its diagnostics is at [`KEY`] and names the place.
-fn refused(what: &str, r: &Value) -> i64 {
+/// The refusal of the call: its code. One of its diagnostics is at [`KEY`] and says `place`.
+fn refused(what: &str, r: &Value, place: &str) -> i64 {
     let e = &r["structuredContent"]["error"];
     println!("W5 {what}: {e}");
     let found = e["data"]["diagnostics"]
@@ -71,7 +73,7 @@ fn refused(what: &str, r: &Value) -> i64 {
     let found: Vec<&Value> = found.iter().filter(|d| d["path"] == KEY).collect();
     assert_eq!(found.len(), 1, "{what}: {r}");
     let text = found[0]["message"].as_str().unwrap();
-    assert!(text.contains(KEY) && text.contains(PLACE), "{what}: {text}");
+    assert!(text.contains(place), "{what}: {text}");
     err_code(r)
 }
 
@@ -112,19 +114,19 @@ fn w5_a_later_mesh_outside_the_project_is_refused_at_its_key() {
 
         for tool in ["check_case_mesh", "preview_mesh"] {
             let r = call(&s, tool, json!({"case": "cases/out.toml"}));
-            assert_eq!(refused(&format!("{how}, {tool}"), &r), 1004);
+            assert_eq!(refused(&format!("{how}, {tool}"), &r, PLACE), 1004);
         }
         let r = call(&s, "start_run", json!({"case": "cases/out.toml"}));
-        assert_eq!(refused(&format!("{how}, start_run"), &r), 1003);
+        assert_eq!(refused(&format!("{how}, start_run"), &r, PLACE), 1003);
 
         // a good place in the file, another one from the caller
         let set = json!([format!("{KEY}=\"{file}\"")]);
         let r = call(&s, "start_run", json!({"case": "cases/inside.toml", "set": set}));
-        assert_eq!(refused(&format!("{how}, start_run with set"), &r), 1004);
+        assert_eq!(refused(&format!("{how}, start_run with set"), &r, OUTSIDE), 1004);
         let mut edit = json!({"path": "cases/inside.toml", "base_hash": hash_bytes(inside.as_bytes()), "set": {}});
         edit["set"][KEY] = json!(file);
         let r = call(&s, "edit_case", edit);
-        assert_eq!(refused(&format!("{how}, edit_case"), &r), 1004);
+        assert_eq!(refused(&format!("{how}, edit_case"), &r, OUTSIDE), 1004);
         let now = std::fs::read_to_string(dir.join("cases/inside.toml")).unwrap();
         assert_eq!(now, inside, "{how}: edit_case wrote");
         assert_eq!(runs(), 0, "{how}: a run was queued");

@@ -1322,6 +1322,10 @@ impl CoupledNonOrth {
             };
             m.b[e.r] -= flux[e.f] * (ho - up);
         }
+        assert!(
+            geom.point_fit.is_none(),
+            "the scheme on coupled faces: not supported with the gradient over the point neighbours (ADR 1670)"
+        );
         m
     }
 

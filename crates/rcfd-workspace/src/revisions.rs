@@ -116,6 +116,7 @@ pub fn check(root: &Path, path: &Path, bytes: &[u8], text: &str, is_json: bool) 
 }
 
 /// A case checked by the gate and not yet kept.
+#[derive(Debug, Clone)]
 pub(crate) struct Checked {
     rel: String,
     bytes: Vec<u8>,
@@ -126,6 +127,41 @@ impl Checked {
     /// Whether the gate refuses it: an error-level diagnostic stands.
     pub(crate) fn refuses(&self) -> bool {
         count(&self.report, "error") > 0
+    }
+
+    /// The error-level diagnostics: the first [`NAMED`] in words, and `data` with `diagnostics`, as many as the text budget
+    /// takes.
+    pub(crate) fn found(&self, mut data: Value) -> (String, Value) {
+        let errors = count(&self.report, "error");
+        let mut found: Vec<&Value> = self
+            .report
+            .diagnostics
+            .iter()
+            .filter(|d| d["severity"] == "error")
+            .collect();
+        let str_of = |v: &Value| v.as_str().unwrap_or_default().to_string();
+        let mut named: Vec<String> = found
+            .iter()
+            .take(NAMED)
+            .map(|d| {
+                format!(
+                    "{} at {}: {}",
+                    str_of(&d["code"]),
+                    str_of(&d["path"]),
+                    str_of(&d["message"])
+                )
+            })
+            .collect();
+        if errors > NAMED {
+            named.push(format!("and {} more", errors - NAMED));
+        }
+        data["diagnostics"] = json!(found);
+        while !found.is_empty() && text_len(&data) > TEXT_BUDGET / 2 {
+            found.pop();
+            data["diagnostics"] = json!(found);
+            data["diagnostics_omitted"] = json!(errors - found.len());
+        }
+        (named.join("; "), data)
     }
 }
 
@@ -169,30 +205,7 @@ impl Workspace {
         if errors == 0 {
             return Ok(summary);
         }
-        let mut found: Vec<&Value> = report.diagnostics.iter().filter(|d| d["severity"] == "error").collect();
-        let str_of = |v: &Value| v.as_str().unwrap_or_default().to_string();
-        let mut named: Vec<String> = found
-            .iter()
-            .take(NAMED)
-            .map(|d| {
-                format!(
-                    "{} at {}: {}",
-                    str_of(&d["code"]),
-                    str_of(&d["path"]),
-                    str_of(&d["message"])
-                )
-            })
-            .collect();
-        if errors > NAMED {
-            named.push(format!("and {} more", errors - NAMED));
-        }
-        let mut data = summary;
-        data["diagnostics"] = json!(found);
-        while !found.is_empty() && text_len(&data) > TEXT_BUDGET / 2 {
-            found.pop();
-            data["diagnostics"] = json!(found);
-            data["diagnostics_omitted"] = json!(errors - found.len());
-        }
+        let (named, mut data) = checked.found(summary);
         let made = match created {
             Some(c) => {
                 data["created"] = c.clone();
@@ -205,7 +218,7 @@ impl Workspace {
             message: format!(
                 "{rel}: revision {hash}: {errors} error-level diagnostic{}; nothing was queued{made}: {}",
                 if errors == 1 { "" } else { "s" },
-                named.join("; ")
+                named
             ),
             data: Some(data),
         })

@@ -320,7 +320,7 @@ fn gram(dofs: &DofMap, nodes: &[[f64; 3]], members: &[usize], fixed: &[bool], c:
 
 /// The value of component `comp` of the rigid motion `q = (a, L w)` at the scaled position `y` (ADR 0275 arithmetic 1):
 /// translations for components 0 to 2, the rotation itself for components 3 to 5 (none in the basic tier).
-fn rigid_row(comp: usize, y: [f64; 3]) -> [f64; 6] {
+pub(crate) fn rigid_row(comp: usize, y: [f64; 3]) -> [f64; 6] {
     match comp {
         0 => [1.0, 0.0, 0.0, 0.0, y[2], -y[1]],
         1 => [0.0, 1.0, 0.0, -y[2], 0.0, y[0]],

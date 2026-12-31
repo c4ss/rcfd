@@ -250,7 +250,8 @@ pub fn iterate_with_implicit(e: &mut EnergySolver, phi: &[f64], implicit: &[f64]
         None => uniform_gamma(&g, e.alpha),
     };
     let grad = e.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
-    let mut m = convection(&g, phi, &cells, &bc, e.convection, grad.as_deref());
+    let wide = crate::gradient::point_neighbour_gradient(&g, e.convection, &cells, &bvals, &[]);
+    let mut m = convection(&g, phi, &cells, &bc, e.convection, wide.as_deref().or(grad.as_deref()));
     m.add(&laplacian_opt(
         &g,
         &gamma,

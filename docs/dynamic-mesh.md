@@ -563,6 +563,7 @@ and the cross-diffusion source, which is divided by omega, becomes 1e10 there. U
 on both and with `piso` on the sector. It starts in a cell at the outer wall: k falls to its lower limit there, and the production of omega, which divides the production of the law of the wall by the eddy viscosity of that cell, then multiplies omega by up to 6 in every sweep.
 On that mesh implicit Euler, a quarter of the time step, or `wall_omega = "low_re"` kept omega in its range. `low_re` needs `y+` near 1. **A finer mesh did not help**: with 2 and 4 times the cells it ran away at the same time step, and at a time step made smaller in step with the cells.
 The run says so at the first step outside; look for `turbulence_runaway`.
+Two opt-in keys take out the two causes found: `turbulence.wall_omega_production = "bounded"` (ADR 1616) and `turbulence.time_fallback = "euler"` (ADR 1619). With both, omega stayed in range on these cases and on every finer mesh tried.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 

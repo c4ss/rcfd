@@ -211,6 +211,12 @@ impl FsStore {
         tags: &RunTags,
     ) -> io::Result<String> {
         let text = from.text;
+        // F-1603 (ADR 1688): a file that an entry of set names lies inside the project, asked before the mesh is hashed
+        let refused = crate::files::set_files(&self.root, from.mesh_dir, text, from.name, &settings.set);
+        if !refused.is_empty() {
+            let list: Vec<String> = refused.iter().map(ToString::to_string).collect();
+            return Err(bad(list.join("; ")));
+        }
         let (mesh, mesh_hash) = self.mesh_of(from, &settings.set);
         let runs = self.root.join("runs");
         std::fs::create_dir_all(&runs)?;

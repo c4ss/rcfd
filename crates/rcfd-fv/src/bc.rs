@@ -508,6 +508,32 @@ impl Bc for Periodic {
     }
 }
 
+/// The velocity condition of a plane between two frames of reference (F-1484, ADR 1612 D3): a [`Periodic`] pair whose
+/// partner value is first brought into the frame of the reader.
+#[derive(Debug, Clone)]
+pub struct FrameChange {
+    /// What is added to the velocity of the partner cell, per face of the patch.
+    pub shift: std::sync::Arc<Vec<Vec3>>,
+}
+
+impl Bc for FrameChange {
+    fn type_name(&self) -> &'static str {
+        "frameChange"
+    }
+    fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
+        let (mut q, dn) = ctx.partner.expect("a frame change needs a partner value");
+        q[comp] += self.shift[ctx.local_face][comp];
+        let partner = Some((q, dn));
+        Periodic.coeffs(&BcCtx { partner, ..*ctx }, comp)
+    }
+    fn is_coupled(&self) -> bool {
+        true
+    }
+    fn clone_box(&self) -> Box<dyn Bc> {
+        Box::new(self.clone())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

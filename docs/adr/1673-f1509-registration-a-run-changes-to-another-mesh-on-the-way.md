@@ -519,3 +519,9 @@ The case text of W6 names later meshes and nothing else. The case file is refuse
 **Run 52285270385 (Linux and Windows).** W5, W6 and W7 are met on both systems. The planted faults of U1, W3, W5 and W6 and N13 are caught on Linux, N13 by W8, which comes first in the test; W1 under that fault is the miss measured in runs 52274675732 and 52275996377. With run 52280974391 all 13 planted faults of this item are caught, and clippy is clean for the five packages.
 
 **State of the item.** Every registered check of A1, A2 and B is met on both systems except V4, which stays a recorded miss (amendment 8). D1 is decided by the gate of the pull request.
+
+## Amendment 13 (2026-12-31, one rule for files named by `set`, before its run)
+
+F-1603 ([ADR 1688](1688-f1603-registration-files-named-by-set-stay-inside-the-project.md)) is in the main branch, so point 3 of amendment 11 applies: `dynamic_mesh.meshes.*.file` joins its table of settings that name a file, and the own check of `start_run` with `set` and of `edit_case` goes. Both still refuse at the key with code 1004, before the file is opened. The words are those of ADR 1688 ("outside the sandbox"), and W5 asks for these in the two rows. New with the table: a later mesh given as a recipe is judged with its source, and an entry that switches `[dynamic_mesh]` on is judged for the files that are then read.
+
+A later mesh also takes the choice of `solver.linear_upwind_gradient` (ADR 1670): it is given to every later geometry, and a mesh that only moves keeps its separate spaces.
