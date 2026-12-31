@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1783",
+  "item": "F-1698",
+  "base": "54e13c5ed0d95348fd40fbb2df084ac7cb60b341",
+  "status": "partial",
+  "note": "ADR 1783, 2026-12-31, partial: measured what it does that a tied node beyond an edge is tied a little aside: in a usual ring the greatest stress moves by less than 0.01 % and that at one place at the tie by up to 1.6 %; mortar, the default, keeps every bit, and no existing test moves.",
+  "gap": "The repair changes results of node_to_surface and takes ties that are refused today, so it waits for a decision.",
+  "follow_ups": []
+}
