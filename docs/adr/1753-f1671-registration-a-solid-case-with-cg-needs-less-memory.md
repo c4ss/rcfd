@@ -105,3 +105,11 @@ A, B, K and the planted faults run hosted.
 The three planted faults are caught, each at its own assertion: the values after a breakdown (A, the pivots), the left-out row (B, the reactions), and the fault of the level that belongs to F-1632 (the entries).
 
 F-1671 stays partial until Linux and the pull request have run.
+
+## Results 3 (2026-12-31, hosted, Linux: run 52893241282 of commit a5124cc12)
+
+The same 37 files: 144 tests passed, one failed, 26 are ignored. **A, B and H hold.** The run had no planted faults; they were caught on Windows.
+
+The failed one is `s1_basic_files_give_the_same_report_and_vtu` of `si_solid_case_default_bits`. Its hashes were recorded on Windows. It is on the list of tests that a gate on Linux leaves out (docs/investigations/f1311-linux-gate/skip-list.tsv, the maintainer, 2026-12-23), and a selected run runs it all the same. All nine hashes of the reports agree here; five of the field files do not. It passes on Windows. So it says nothing about this change on Linux, neither for nor against it: that the field files keep their bits is shown on Windows only.
+
+F-1671 stays partial until the whole test list has run in the pull request.
