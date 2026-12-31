@@ -1027,7 +1027,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1605](1605-f1472-registration-a-project-runs-a-solid-case-of-every-analysis.md) | F-1472 registration: a project runs a solid case of every analysis | REGISTERED | 2026-12-27 | 2 | F-1472 | done |
 | [1626](1626-f1522-plan-for-the-complete-removal-of-the-mesh-builders.md) | F-1522 plan for the complete removal of the mesh builders | PROPOSED | 2026-12-27 | 0 | F-1522 | done |
 
-## Claude and the MCP server (100)
+## Claude and the MCP server (101)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1131,6 +1131,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1680](1680-f1595-registration-a-running-session-attaches-to-a-project.md) | F-1595 registration: a session that is running attaches to a project, and two projects have windows at once | REGISTERED | 2026-12-27 | 0 | F-1595 | partial |
 | [1688](1688-f1603-registration-files-named-by-set-stay-inside-the-project.md) | F-1603 registration: a file that a `set` entry names stays inside the project | REGISTERED | 2026-12-27 | 0 | F-1603 | todo |
 | [1695](1695-f1608-registration-new-case-makes-a-solid-case.md) | F-1608 registration: new_case makes a solid case | REGISTERED | 2026-12-27 | 0 | F-1608 | done |
+| [1761](1761-f1677-registration-the-run-service-of-another-version-is-named-and-hands-over.md) | F-1677 registration: the run service of another version is named, and hands over when it is idle | REGISTERED | 2026-12-31 | 2 | F-1677 | todo |
 
 ## Studio desktop app (102)
 

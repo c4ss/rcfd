@@ -120,6 +120,11 @@ impl RunService {
         self.client.runner_running()
     }
 
+    /// The service and its solver, with a warning when that is another build than the tools' ([`Client::service`]).
+    pub fn service(&self) -> Value {
+        self.client.service()
+    }
+
     /// Start the project's runner, detached, unless one is alive; waits up to 10 s for it to hold the lock.
     pub fn ensure_runner(&self) -> Result<(), String> {
         begin_write();
@@ -682,6 +687,7 @@ impl Workspace {
         if let Some(v) = validation.filter(|_| show_validation) {
             out["validation"] = v;
         }
+        self.add_other_build(&mut out);
         add_cost(&mut out, cost);
         Ok(out)
     }
@@ -774,8 +780,17 @@ impl Workspace {
         if show_validation {
             out["validation"] = validation;
         }
+        self.add_other_build(&mut out);
         add_cost(&mut out, cost);
         Ok(out)
+    }
+
+    /// ADR 1761 D4: `service` in the answer of `start_run`, only when the service calculates with another build than that
+    /// of these tools.
+    fn add_other_build(&self, out: &mut Value) {
+        if let Some(service) = self.runs.client.other_service() {
+            out["service"] = service;
+        }
     }
 
     /// What `start_run` would do (ADR 0737 P2 `dry_run`), written nowhere: the case, the `--set` entries, the store and
@@ -806,7 +821,8 @@ impl Workspace {
             }
             (None, None) => Value::Null,
         };
-        let running = self.runs.runner_running();
+        let mut runner = self.runs.service();
+        runner["would_start"] = json!(runner["running"] == false);
         json!({
             "dry_run": true,
             "case": rel,
@@ -816,7 +832,7 @@ impl Workspace {
             "check": check,
             "memory_mb": memory["mb"],
             "memory": memory,
-            "runner": {"running": running, "would_start": !running},
+            "runner": runner,
         })
     }
 
@@ -938,6 +954,7 @@ impl Workspace {
         if let Some(s) = site {
             out["site"] = json!(s);
         }
+        self.add_other_build(&mut out);
         add_cost(&mut out, cost);
         Ok(out)
     }
