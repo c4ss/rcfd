@@ -72,3 +72,33 @@ Decision: all met on Linux and Windows and both faults caught: done, once the ch
 - A pin that only the roundness of the hole keeps from moving sideways: it is held once two or more points with different normals are closed. On a coarse mesh with one closed row of points it is refused as free to move.
 - A condensed solve with springs is not tested here, since F-1643 is not in this base. The first of the two branches to be merged after the other gets that test.
 - The approach is a chain of solves of the size of the case, by estimate 8 to 20 of them, since a body has to find its place. Moving the mesh by hand stays the quicker way when only one direction is needed.
+
+## Addendum 1, 2026-12-31: results
+
+Hosted runs of commit 6b0212f50: the new file, eight other files of solid cases and the contact and tie tests of the library. Windows 52872653742: 138 passed, 0 failed. Linux 52872650059: 134 passed, 4 failed: `sa_contact_f601_default_bits`, `sa_contact_f615_default_bits`, `sa_contact_project_f604_default_bits` (`b1_contact_default_bits`) and `sa_tie_default_bits`. Their hashes were recorded on Windows and they stand in the list of tests that do not hold on Linux (`docs/investigations/f1311-linux-gate/skip-list.tsv`, class A); the full gate leaves them out there, a selected run does not. To see that this change is not the cause, the same four ran on the base without it (baca5cd54, Linux, run 52877640676): they fail there too, and all 40 lines of hashes they print are the same.
+
+A passing test keeps its values out of the log of a hosted run, so the values are from the same tests' code run as a program on one computer (Windows), after the registration and before the hosted runs. After that run the lines of `ContactSet::new` that add the gap by the place moved behind the initial gaps of single nodes, so that an existing planted fault still applies; no check uses both. The hosted runs are of the final code.
+
+| Check | Value | Limit | Linux, Windows |
+| --- | --- | --- | --- |
+| G1 a constant expression against the number | equal bytes | equal | met |
+| G2 force; largest pressure | 2.8e-5; 4.5e-4 | 5e-3; 2e-2 | met |
+| G3 by `s`; by a table; by `theta` | 2.0e-14; 7.7e-14; 4.2e-14 | 1e-9 | met |
+| G4 smallest and largest over 20 um | 1.017; 1.298 | 1 to 1.05; 1.235 to 1.3 | met |
+| G5 the warning | at 20 %, not at G2 | as said | met |
+| X1 refusals | 8 of 8 | all | met |
+| O1 force; displacement, both ways | at most 7.5e-14; 3.9e-13 | 1e-6 | met |
+| O2 both contacts | at most 2.2e-13 | 1e-6 | met |
+| O3 force; largest pressure, up and down | at most 1.7e-13; 4.0e-3 | 5e-3; 2e-2 | met |
+| O4 `share_held`; reactions | at most 1.9e-7; 1.7e-13 | 1e-6 | met |
+| O5 contact force; preload | 4.3e-14; 2.2e-16 | 1e-6 | met |
+| X2 refusals | 7 of 7 | all | met |
+| E1 existing tests | as said above | 0 failed | met on Windows; on Linux but for the four known ones |
+
+An approach took 5 to 8 solves with springs and one without. In X2 the body that can turn is a block held along one line and pressed with its flat end on a wall, in the place of a round pin; a block that can slide is tested besides.
+
+Planted faults (Linux, run 52877583337): both are caught. With the wrong sign and no average the fit of G2 opens and its force is off by the whole; with the springs left at the first place O1 is refused.
+
+Further limit, seen while writing: `F` of D7 is the largest load on a loose body, for all of them. A loose body whose own load is far smaller than that of another one moves slowly, and may be refused after 60 solves or as one that no load moves. It is refused, not given a wrong result.
+
+Open: the other existing tests of solid cases run with the pull request.
