@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-28. Part A (the fault) and part B1 (the form) have results; part B2 (the code, amendment 2) is registered before its code.** Results go in addenda; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Branch `moving-wall-uneven-steps` on top of batch 43 ([ADR 1673](1673-f1509-registration-a-run-changes-to-another-mesh-on-the-way.md)).
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Branch `moving-wall-uneven-steps` on top of batch 43 (ADR 1673); since amendment 3 on main without batch 43.
 
 Size (agent): unknown before part A
 
@@ -162,3 +162,16 @@ The reading is to be checked by a hosted full run in which the new branch of the
 Planted faults, one patch each: N1 the sign of `d` (R1), N2 the wall gradient left as it was (R1), N3 no term in the variable-density solver (R4), N4 the old faces used after a change of mesh (R9), N5 the overset term left out (R10b), N6 the load with the old gradient (R14), N7 the warning in every step (R12).
 
 If R5 or R6 misses in `compressible` mode, that mode refuses `"corrected"` and stays open. If R10b misses, the overset solver stays open.
+
+## Amendment 3 (2026-12-31), before any run of the code of part B2
+
+**The base.** The item goes into main before batch 43 (F-1509, a run that changes to another mesh on the way). It now stands on main without that batch, as the branch `uneven-steps`. The link to ADR 1673 at the top became a name, since that page is not on main. Nothing else above is changed.
+
+- **R9** is run with the constant-density solver only, whose `replace_mesh` is on main (layering uses it). The variable-density solver cannot change its mesh on main. That half of R9 goes with batch 43, whose change of mesh must tell the solver that the faces are new (`faces_changed`). The new mesh of R9 has the same number of boundary faces in another order, so that N4 cannot be seen by the count alone.
+- **The overset solver in a case.** `[mesh.overset]` refuses `[dynamic_mesh]`, but it has the fault when its component moves and turns at once. It therefore reads `dynamic_mesh.uneven_steps` too, and gives the warning.
+- **Overset options of the library** that change its pressure rows (geometry corrections, a prescribed fringe flux, a fixed fringe pressure, exact parts) are refused with the repair. No case reaches them.
+- **R7** is set as: a wall that starts from rest with constant acceleration, ten steps of `h` and one of `h/2`; the reference takes the same way with steps of `h/10`.
+- **R8** takes another step length in between, as an iteration with a rejected step would.
+- **R10** has a cylinder that starts from rest in fluid at rest. The pressure drop is the pressure force on the cylinder.
+- **R14** has a body without a spring that falls by its weight against a column of fluid of its own mass, so a load that is 1.5 times too large shows as 20 percent.
+- **T1** is measured in the hosted run, as no benchmark runs on the machine of the lead. It is recorded and has no limit.
