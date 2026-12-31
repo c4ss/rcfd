@@ -3,7 +3,7 @@
 - Status: registered 2026-12-31, before any code of F-1573 and any run of its checks. Results go in addenda; nothing above them is changed after a run.
 - Item: F-1573 (ADR 1665, item 4). The common part is `rcfd_mesh::reshape` of F-1662 (ADR 1744).
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1573-reshape](briefs/f1573-reshape.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: 0c93c0475, the branch that joins the solid work.
-- No vendor code or document was used. Bernstein polynomials and the compact radial functions of Wendland (1995) are textbook mathematics.
+- No vendor code or document was used. Bernstein polynomials and radial functions of compact support (the Wendland kind) are textbook mathematics.
 
 Acceptance, from the roadmap: "A case on a mesh file moves named regions by a lattice of control points or by displacements at given points, in three dimensions; the mesh inside follows and all other regions keep their points bit for bit. A sphere in a box of tetrahedra stretched to an ellipsoid of half axes 1.2, 1 and 0.8 of its radius: the volume of the mesh equals the box less the moved triangles to 1e-12 and that of the ellipsoid within 1 percent, and check_mesh passes. With wall layers the first cell height changes by at most 5 percent where the stretch along the normal is 1. A shape that turns a cell over is refused with cell and place. All numbers zero give the bits of the case without the key. The numbers can be parameters of a study: the ellipse of F-1572 reached by reshaping a round duct gives its loss within 1 percent of the meshed one."
 
