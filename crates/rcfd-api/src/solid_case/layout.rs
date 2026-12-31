@@ -5,12 +5,16 @@
 
 use super::*;
 use rcfd_core::cancel;
+use rcfd_core::vec3::unit;
 use rcfd_fem::layout::heat::Heat;
 use rcfd_fem::layout::mould::{Mould, Sweeps};
+use rcfd_fem::layout::surface::{PartSurface, FREE};
 use rcfd_fem::layout::{spread_force, Grid, Keep, Layout, LoadCase, Options, Outcome, Problem, Round, State};
+use rcfd_io::stl::{write_ascii, StlSolid};
 use rcfd_io::vtk::{fe_vtu_string, FeArray, FeCellBlock, VTK_HEXAHEDRON};
 use rcfd_mesh::octree::SurfaceIndex;
-use rcfd_mesh::surface::{diagnose, DiagOptions};
+use rcfd_mesh::shape_report::{shape_report, ShapeOptions};
+use rcfd_mesh::surface::{diagnose, DiagOptions, TriSurface};
 use std::time::Instant;
 
 /// The table of this module.
@@ -40,6 +44,69 @@ const A_START: &str =
     "This is the start of a design and not a finished part. Stress, buckling, fatigue and contact were \
                        not looked at.";
 
+/// The shape of a place of `[layout.full]` or `[layout.empty]`.
+#[derive(Debug, Clone)]
+enum Shape {
+    Box {
+        low: Vec3,
+        high: Vec3,
+    },
+    Cylinder {
+        origin: Vec3,
+        axis: Vec3,
+        radius: f64,
+        axial: Option<[f64; 2]>,
+    },
+    Band {
+        origin: Vec3,
+        axis: Vec3,
+        least: f64,
+        most: f64,
+    },
+    File(TriSurface),
+}
+
+/// A place of the case.
+#[derive(Debug, Clone)]
+struct Place {
+    shape: Shape,
+    /// The place is what is not in the shape.
+    outside: bool,
+    keep: Keep,
+}
+
+impl Place {
+    /// Whether a point is in the place.
+    fn rule(&self) -> Box<dyn Fn(Vec3) -> bool + '_> {
+        let outside = self.outside;
+        match &self.shape {
+            Shape::Box { low, high } => Box::new(move |p| (0..3).all(|a| p[a] >= low[a] && p[a] <= high[a]) != outside),
+            Shape::Cylinder {
+                origin,
+                axis,
+                radius,
+                axial,
+            } => Box::new(move |p| {
+                let (h, r) = axial_radial(p, *origin, *axis);
+                (r <= *radius && !axial.is_some_and(|[a, b]| h < a || b < h)) != outside
+            }),
+            Shape::Band {
+                origin,
+                axis,
+                least,
+                most,
+            } => Box::new(move |p| {
+                let r = axial_radial(p, *origin, *axis).1;
+                (*least <= r && r <= *most) != outside
+            }),
+            Shape::File(surface) => {
+                let index = SurfaceIndex::new(surface);
+                Box::new(move |p| index.inside(p) != outside)
+            }
+        }
+    }
+}
+
 /// The layout of a built case.
 #[derive(Debug, Clone)]
 pub struct LayoutSetup {
@@ -53,6 +120,24 @@ pub struct LayoutSetup {
     continue_from: Option<PathBuf>,
     /// What tells this problem from another one.
     mark: String,
+    /// `output.surface`: the file of the smooth surface; empty for none.
+    pub surface_file: String,
+    /// The places of the case, in the order in which they are applied.
+    places: Vec<Place>,
+    /// The node sets of the holds and the loads, which become regions of the surface.
+    sets: Vec<(String, Vec<usize>)>,
+}
+
+impl LayoutSetup {
+    /// The part of `end` as a closed surface with named regions (ADR 1745 amendment 5).
+    pub fn surface(&self, end: &Outcome) -> rcfd_fem::error::Result<PartSurface> {
+        let rules: Vec<_> = self.places.iter().map(|p| (p.rule(), p.keep)).collect();
+        let keep = |p: Vec3| {
+            let last = rules.iter().rev().find(|(inside, _)| inside(p));
+            last.map_or(Keep::Design, |(_, keep)| *keep)
+        };
+        self.layout.surface(&end.densities, &self.sets, Some(&keep))
+    }
 }
 
 /// A run of `[layout]`.
@@ -261,12 +346,22 @@ impl SolidCase {
 
     /// The refusals of the table (ADR 1745 D15).
     pub(super) fn layout_errors(&self) -> Vec<Diagnostic> {
-        let Some(v) = &self.layout else {
-            return Vec::new();
-        };
         let t = &self.text;
         let d = self.data();
+        let surface = str_at(&d["output"], "surface").to_ascii_lowercase();
+        let Some(v) = &self.layout else {
+            let m = "applies to [layout]: the surface of the part that it finds";
+            let there = !surface.is_empty();
+            return there.then(|| diag(t, "output.surface", m)).into_iter().collect();
+        };
         let mut out = Vec::new();
+        if !surface.is_empty() && !surface.ends_with(".stl") {
+            out.push(diag(
+                t,
+                "output.surface",
+                "the surface is written as .stl: give a name that ends so",
+            ));
+        }
         for k in sorted_names(&self.raw)
             .iter()
             .filter(|k| !ALLOWED.contains(&k.as_str()))
@@ -467,21 +562,14 @@ impl SolidCase {
         out
     }
 
-    /// The cells of a place.
-    fn place_cells(&self, at: &str, v: &Value, grid: &Grid) -> Result<Vec<usize>, Diagnostic> {
+    /// A place and its cells.
+    fn place(&self, at: &str, v: &Value, keep: Keep, grid: &Grid) -> Result<(Place, Vec<usize>), Diagnostic> {
         let t = &self.text;
-        let by = str_at(v, "by");
-        let outside = v["outside"] == true;
-        let cells = |inside: &dyn Fn(Vec3) -> bool| -> Vec<usize> {
-            (0..grid.cells())
-                .filter(|&c| inside(grid.centre(c)) != outside)
-                .collect()
-        };
-        let found = match by {
-            "box" => {
-                let (lo, hi) = (three(v, "box_min"), three(v, "box_max"));
-                cells(&|p| (0..3).all(|a| p[a] >= lo[a] && p[a] <= hi[a]))
-            }
+        let shape = match str_at(v, "by") {
+            "box" => Shape::Box {
+                low: three(v, "box_min"),
+                high: three(v, "box_max"),
+            },
             "surface_file" => {
                 let key = format!("{at}.file");
                 let file = str_at(v, "file");
@@ -497,26 +585,40 @@ impl SolidCase {
                 if diagnose(&surface, &DiagOptions::default()).free_edges > 0 {
                     return Err(diag(t, &key, "the surface is not closed: it has no inside"));
                 }
-                let index = SurfaceIndex::new(&surface);
-                cells(&|p| index.inside(p))
+                Shape::File(surface)
             }
-            _ => {
-                let (o, a) = origin_and_axis(v);
-                let axial = floats(v, "axial");
-                cells(&|p| {
-                    let (h, r) = axial_radial(p, o, a);
-                    if by == "cylinder" {
-                        r <= f64_at(v, "radius") && (axial.len() != 2 || (axial[0] <= h && h <= axial[1]))
-                    } else {
-                        f64_at(v, "r_min") <= r && r <= f64_at(v, "r_max")
+            by => {
+                let (origin, axis) = origin_and_axis(v);
+                if by == "cylinder" {
+                    let axial = floats(v, "axial");
+                    Shape::Cylinder {
+                        origin,
+                        axis,
+                        radius: f64_at(v, "radius"),
+                        axial: (axial.len() == 2).then(|| [axial[0], axial[1]]),
                     }
-                })
+                } else {
+                    Shape::Band {
+                        origin,
+                        axis,
+                        least: f64_at(v, "r_min"),
+                        most: f64_at(v, "r_max"),
+                    }
+                }
             }
         };
+        let place = Place {
+            shape,
+            outside: v["outside"] == true,
+            keep,
+        };
+        let inside = place.rule();
+        let found: Vec<usize> = (0..grid.cells()).filter(|&c| inside(grid.centre(c))).collect();
+        drop(inside);
         if found.is_empty() {
             return Err(diag(t, at, "the centre of no cell is in this place"));
         }
-        Ok(found)
+        Ok((place, found))
     }
 
     /// The problem of the case; `None` without the table. `unloaded` is the model without its loads, `field` the
@@ -573,11 +675,15 @@ impl SolidCase {
         }
         let mut errs = Vec::new();
         let mut keep = vec![Keep::Design; grid.cells()];
+        let mut places = Vec::new();
         for (kind, what) in [("full", Keep::Full), ("empty", Keep::Empty)] {
             for name in sorted_names(&v[kind]) {
                 point();
-                match self.place_cells(&format!("{TABLE}.{kind}.{name}"), &v[kind][&name], &grid) {
-                    Ok(cells) => cells.into_iter().for_each(|c| keep[c] = what),
+                match self.place(&format!("{TABLE}.{kind}.{name}"), &v[kind][&name], what, &grid) {
+                    Ok((place, cells)) => {
+                        cells.into_iter().for_each(|c| keep[c] = what);
+                        places.push(place);
+                    }
                     Err(e) => errs.push(e),
                 }
             }
@@ -585,6 +691,25 @@ impl SolidCase {
         let forces = self.nodal_forces(v, model, loads, &mut errs);
         if !errs.is_empty() {
             return Err(errs);
+        }
+        let mut sets: Vec<(String, Vec<usize>)> = Vec::new();
+        let mut also = |name: &str, nodes: Vec<usize>| match sets.iter_mut().find(|s| s.0 == name) {
+            Some(s) => s.1.extend(nodes),
+            None => sets.push((name.to_string(), nodes)),
+        };
+        for (name, f) in &forces {
+            let loaded = (0..grid.nodes()).filter(|&n| f[3 * n..3 * n + 3].iter().any(|&f| f != 0.0));
+            let load = [&d["loads"][name], &v["forces"][name]];
+            let known = load.iter().flat_map(|l| [str_at(l, "set"), str_at(l, "surface")]);
+            also(
+                known.into_iter().find(|s| !s.is_empty()).unwrap_or(name),
+                loaded.collect(),
+            );
+        }
+        for c in model.constraints() {
+            if let Constraint::Displacement { set, .. } = c {
+                also(set, mesh.node_set(set).unwrap_or(&[]).to_vec());
+            }
         }
         let (mut case_names, mut cases) = (Vec::new(), Vec::new());
         let sum = |names: &[&String]| {
@@ -662,6 +787,9 @@ impl SolidCase {
             density: f64_at(&material, "density"),
             continue_from,
             mark,
+            surface_file: str_at(&d["output"], "surface").to_string(),
+            places,
+            sets,
         }))
     }
 
@@ -908,6 +1036,16 @@ pub(super) fn run(mut setup: SolidSetup, out: &mut Output) -> Result<LayoutRun, 
         outputs.insert("vtu".into(), json!(path.to_string_lossy()));
         written.push(path);
     }
+    if !own.surface_file.is_empty() {
+        let path = out.path(&own.surface_file);
+        let wrong = |m: String| vec![diag(&t, "output.surface", m)];
+        let part = own.surface(&outcome).map_err(|e| wrong(e.to_string()))?;
+        let text = stl_text(&part).map_err(|e| wrong(e.to_string()))?;
+        out.write(&path, &text, &t, "output.surface")?;
+        outputs.insert("surface".into(), json!(path.to_string_lossy()));
+        written.push(path);
+        surface_report(&mut report, &own, &part).map_err(|e| wrong(e.to_string()))?;
+    }
     let name = setup.report.clone();
     write_report_any(&mut report, outputs, &name, out, &t, &mut written)?;
     setup.layout = Some(own);
@@ -919,6 +1057,79 @@ pub(super) fn run(mut setup: SolidSetup, out: &mut Output) -> Result<LayoutRun, 
         report,
         written,
     })
+}
+
+/// The surface as an ASCII STL in metres, one solid for each region, with all digits.
+fn stl_text(part: &PartSurface) -> rcfd_core::Result<String> {
+    let s = &part.surface;
+    let mut text = String::new();
+    for (tag, name) in part.regions.iter().enumerate() {
+        let mut solid = StlSolid {
+            name: name.clone(),
+            triangles: Vec::new(),
+            stored_normals: Vec::new(),
+        };
+        for i in (0..s.n_tris()).filter(|&i| s.tags[i] as usize == tag) {
+            solid.triangles.push(s.tri_points(i));
+            solid.stored_normals.push(unit(s.tri_area_vector(i)));
+        }
+        text += &write_ascii(&solid)?;
+    }
+    Ok(text)
+}
+
+/// Adds what is known of the surface to the report (ADR 1745 D24 to D26).
+fn surface_report(report: &mut Value, own: &LayoutSetup, part: &PartSurface) -> rcfd_core::Result<()> {
+    let pull = own.layout.options().mould.map(|m| {
+        let mut d = [0.0; 3];
+        d[m.axis] = if m.up { 1.0 } else { -1.0 };
+        d
+    });
+    let options = ShapeOptions {
+        pull,
+        ..ShapeOptions::default()
+    };
+    let shape = shape_report(&part.surface, &part.regions, &options)?;
+    let areas: Map<String, Value> = shape
+        .regions
+        .iter()
+        .filter_map(|r| Some((r.name.clone()?, json!(r.area))))
+        .collect();
+    let free = shape.regions.iter().find(|r| r.name.as_deref() == Some(FREE));
+    report["layout"]["surface"] = json!({
+        "file": own.surface_file,
+        "triangles": part.surface.n_tris(),
+        "volume": part.volume,
+        "level": part.level,
+        "areas": areas,
+        "pieces_left_out": {"count": part.left_out.0, "volume": part.left_out.1},
+        "hollows": part.hollows,
+        "shape": shape.total,
+        "shape_of_the_free_surface": free,
+        "notes": shape.notes,
+    });
+    let mut warnings = Vec::new();
+    if part.left_out.0 > 0 {
+        warnings.push(format!(
+            "output.surface: {} pieces of {:.3e} m^3 together carry nothing and are not in the file.",
+            part.left_out.0, part.left_out.1
+        ));
+    }
+    if part.hollows > 0 {
+        warnings.push(format!(
+            "output.surface: the part has {} closed hollows, which no mould and no powder leaves.",
+            part.hollows
+        ));
+    }
+    for set in &part.without_surface {
+        warnings.push(format!(
+            "output.surface: no triangle belongs to '{set}', so its hold or load has no region in the file."
+        ));
+    }
+    if let Some(all) = report["warnings"].as_array_mut() {
+        all.extend(warnings.into_iter().map(Value::from));
+    }
+    Ok(())
 }
 
 fn vtu(model: &SolidModel, end: &Outcome) -> rcfd_core::Result<String> {

@@ -40,7 +40,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `surface_force` (`set` a surface set, `force` 3 forces, the total; [below](#a-total-force-on-a-surface)), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
 | `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward`, `free_free` (default `false`; `true` declares that the free rigid-body modes are meant, so `validate_case` raises no SD101 or SD102; [ADR 1084](adr/1084-f1080-registration-solid-rigid-modes-diagnostic.md)) |
 | `[solver]` | static, and the states of `[fatigue.states]`. `method` = `direct` (default) or `cg`; for `cg`: `preconditioner`, `fill_level` (default 1) and `ordering` = `natural` / `node_rcm` (for `ic_fill` only), `tolerance` (1e-10), `max_iterations` (20000) |
-| `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`); empty = not written |
+| `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`), `surface` (with `[layout]`: an `.stl` file, [below](#a-part-cut-out-of-a-block-by-its-loads)); empty = not written |
 | `[superelements.<name>]` | `file` (a reduced part file, relative to the case file), `set` (the node set of the model the part attaches to); both required |
 | `[reduction]` | `interface` (a node set, required), `modes` (fixed-interface modes kept, default 0 = static condensation), `interface_enrichment` (Krylov blocks, default 0 = none), `cutoff` (a plain number in rad/s, default none), `residual_vectors` (default `false`), `load_patterns` (a list of names of loads, default empty), `file` (the part file written, default `part.cms`) |
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
@@ -1438,6 +1438,14 @@ radius = "8 mm"
   every surface moved inwards. Show the cells above `half_density` of the report to see the part.
 - **The report** has `layout`: for each case the compliance of the part and that of the full block, the volume and its share, the
   mass if the material has a `density`, the history of the rounds, and `ended`: `rounds` if all were done, or `stopped`.
+- **The part as a surface.** `surface = "part.stl"` in `[output]` writes the part as a closed smooth surface in metres. It has the volume
+  of the part, the sides of the block are flat, and places in `[layout.full]` and `[layout.empty]` are cut at their own shape, so a
+  bore is round. The file has a region for each node set with a hold or a load, `free` for the surface that the loads have shaped, and
+  `fixed` for the rest. `build_mesh` with the family `surface` and `unit = "m"` makes a mesh of tetrahedra from it, whose patches
+  have these names. Then compute that mesh with the same holds, and with `kind = "surface_force"` for the loads: the layout does not
+  look at stress. `layout.surface` in the report has the volume, the areas of the regions, and the wall thickness and draft as
+  [`rcfd shape`](shape-report.md) gives them. Pieces that carry nothing are left out and closed hollows are counted, each with a
+  warning.
 - **A part that is cast** needs a mould that can leave it (F-1664,
   [ADR 1746](adr/1746-f1664-registration-a-part-cut-out-by-its-loads-can-be-cast.md)):
 

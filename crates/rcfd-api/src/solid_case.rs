@@ -579,6 +579,11 @@ pub fn schema() -> Schema {
         .field(
             "report",
             Schema::string("report.json").doc("The JSON report (empty: none)"),
+        )
+        .field(
+            "surface",
+            Schema::string("")
+                .doc("With [layout]: the part as a closed smooth surface, an .stl file in metres (empty: none)"),
         );
     let superelement = Schema::object()
         .doc("A reduced part of ADR 0469 attached to the model at a node set (ADR 0536)")
