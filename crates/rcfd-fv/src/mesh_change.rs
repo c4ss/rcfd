@@ -281,10 +281,21 @@ impl MeshChange {
 
     /// A cell density (per volume) on the new mesh, with limited gradients; its total is kept to rounding.
     pub fn carry(&self, q: &[f64], bvals: &[f64]) -> Vec<f64> {
+        self.carry_with(q, bvals, false)
+    }
+
+    /// As [`Self::carry`], for a positive density that differs by orders of magnitude between cells (`rho omega`, F-1585, ADR
+    /// 1774): where the walls differ, what is lacking of the total is made up in proportion to the value of every cell. Spread
+    /// evenly, a small part of the wall cells' share would be a multiple of the value far from the walls.
+    pub fn carry_in_proportion(&self, q: &[f64], bvals: &[f64]) -> Vec<f64> {
+        self.carry_with(q, bvals, true)
+    }
+
+    fn carry_with(&self, q: &[f64], bvals: &[f64], in_proportion: bool) -> Vec<f64> {
         let mut r = self.filled(q, bvals);
         if let Some(sides) = &self.sides {
             if self.even.is_some() {
-                sides.even_out(q, &mut r);
+                sides.even_out(q, &mut r, in_proportion);
             }
             self.hand_over(q, &mut r);
         } else if self.even.is_some() {
@@ -292,8 +303,13 @@ impl MeshChange {
             let total = |q: &[f64], m: &Mesh| q.iter().zip(m.cell_volumes()).map(|(q, v)| q * v).sum::<f64>();
             let step = old.total_volume() / new.total_volume();
             r.iter_mut().for_each(|x| *x *= step);
-            let lacking = (total(q, old) - total(&r, new)) / new.total_volume();
-            r.iter_mut().for_each(|x| *x += lacking);
+            if in_proportion {
+                let factor = total(q, old) / total(&r, new);
+                r.iter_mut().for_each(|x| *x *= factor);
+            } else {
+                let lacking = (total(q, old) - total(&r, new)) / new.total_volume();
+                r.iter_mut().for_each(|x| *x += lacking);
+            }
         }
         r
     }

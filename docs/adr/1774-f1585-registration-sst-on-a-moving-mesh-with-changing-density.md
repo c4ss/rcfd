@@ -127,3 +127,16 @@ Valve about 40,000 cells. Opening: 1100 steps, held still: 450 steps each; at an
 4. The two edits of existing tests go to the maintainer together, when the code is ready.
 
 **The valve's mode.** V1 to V4 run in `compressible`, as registered, with `energy.viscous_heating` off: the gas in the gap reaches about Mach 0.2, where the key changes a wall temperature by less than 1 percent.
+
+## Amendment 2 (2026-12-31, with the code, before any run of its checks)
+
+The code is written; **no test of it has run.** Choices that the record above leaves open:
+
+- **Where two round walls differ (ADR 1673, amendment 2)** the density gets what is lacking of its total as an even addition. For `rho k` and `rho omega` it is made up in proportion to the value of each cell. The total of omega sits in the wall cells; an even share of it would be a multiple of the value in the core. T2 judges the totals either way.
+- **Eddy viscosity after a change of mesh.** The next pass computes it from k and omega, as registered. Until then a result file shows the carried mean of the old one.
+- **Given wall distances.** A model of the library that was built with wall distances but without the names of its walls refuses to follow a mesh, because nothing could renew them. A case file always names them.
+- **Q1 and Q2, "slip walls".** The walls that move have the velocity of the gas beside them, the others are symmetry planes. A symmetry plane cannot push gas in this solver (ADR 1663, R2). Nothing sticks to either, so the closed form is the same. 16,000 steps are one stroke; there are two.
+- **W1 and T2** share one run in `varden_sst_moving_f1585.rs`: a box of tetrahedra, 12 moving steps, 3 changes of mesh. T1, with its own totals for T2, and the valve are not written yet.
+- **G1** runs with a first cell centre at 1e-5 m and at 2e-3 m; the y+ of both is printed. If it is not below 1 and above 30, the row has not been checked as registered and that is written down.
+
+The refusal of the other models on a moving mesh keeps its words. The registry condition `dm_meshes_turbulence` lets `k_omega_sst` with `ideal_gas` through.

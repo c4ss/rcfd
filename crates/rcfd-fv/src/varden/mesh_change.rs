@@ -2,7 +2,7 @@
 //!
 //! Compressible mode: mass, momentum and `rho e + rho u^2/2` are carried; the velocity follows from the momentum, the
 //! temperature from the inner energy and the pressure from the equation of state. Low-Mach mode: mass and momentum are
-//! carried, the uniform pressure of every space keeps `P V`. The flux through the new faces fits the rate of change that the last step had.
+//! carried, the uniform pressure of every space keeps `P V`. A turbulence model carries its own fields (ADR 1774). The flux through the new faces fits the rate of change that the last step had.
 
 use super::{mismatch, DensityMode, VarDensitySolver};
 use crate::ddt::TimeScheme;
@@ -10,7 +10,7 @@ use crate::mesh_change::{balance_flux, Changed, MeshChange};
 use crate::pressure::{boundary_values_pbc, closed_spaces, divergence};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::Result;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 impl VarDensitySolver {
     /// Changes to the mesh of `change` between two steps; the carried state is the old time level of the next one. Implicit
@@ -29,10 +29,8 @@ impl VarDensitySolver {
         if self.settings.real.is_some() {
             return refuse("the variable-density solver changes its mesh with an ideal gas only");
         }
-        if self.closure.is_some() || self.sources.is_some() {
-            return refuse(
-                "the variable-density solver does not carry a turbulence model or given sources to another mesh yet",
-            );
+        if self.sources.is_some() {
+            return refuse("the variable-density solver does not carry given sources to another mesh");
         }
         let (g, new) = (&self.geom, &change.new);
         let gas = self.settings.gas;
@@ -107,6 +105,7 @@ impl VarDensitySolver {
         next.mass = next.total_mass();
         let pbc = next.effective_pbc();
         let left = balance_flux(new, &pbc, &mut next.phi, rate)?;
+        let old_rho_b = rho_b;
         let rho_b = next.boundary_density(&pbc, &next.p.values);
         let rho_f = next.face_values(&next.rho, &rho_b);
         for f in 0..next.phi.len() {
@@ -116,6 +115,13 @@ impl VarDensitySolver {
             } else {
                 next.phi[f] / rho_f[f]
             };
+        }
+        // F-1585, ADR 1774: the turbulence model goes along; the last thing that can fail
+        if let Some(closure) = self.closure.clone() {
+            let mut model = closure.lock().unwrap_or_else(PoisonError::into_inner);
+            model.change_mesh(change, &self.rho, &old_rho_b, &next.rho)?;
+            drop(model);
+            next.closure = Some(closure);
         }
         // on a mesh that moves the next step reads the flux as one through faces that stood still
         if !self.mesh_flux.is_empty() {

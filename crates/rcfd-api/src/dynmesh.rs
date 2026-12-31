@@ -1124,7 +1124,7 @@ fn check_meshes(case: &Case, out: &mut Vec<Diagnostic>) {
         return;
     }
     let real = crate::vd::real_gas(case);
-    let turbulent = !matches!(get_s(case, "turbulence.model").as_str(), "" | "laminar");
+    let turbulent = !matches!(get_s(case, "turbulence.model").as_str(), "" | "laminar") && !crate::vd::takes_sst(case);
     let body = get_s(case, "dynamic_mesh.motion") == "six_dof" || region_motion(case).is_some();
     let refused = [
         (
@@ -1559,7 +1559,8 @@ fn check_gas(case: &Case, out: &mut Vec<Diagnostic>) {
             "the variable-density solver takes deformation = \"smoothing\" only (ADR 1663)",
         ));
     }
-    if crate::turb::enabled(case) {
+    // F-1585, ADR 1774: k-omega SST in the ideal gas moves with the mesh
+    if crate::turb::enabled(case) && !crate::vd::takes_sst(case) {
         out.push(d(
             "turbulence.model",
             "a turbulence model is not available with fluid.density other than \"constant\" on a moving mesh (ADR 1646)",

@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test varden_sst_moving_f1585 w1_the_wall_distance_is_that_of_the_present_mesh
+diff --git a/crates/rcfd-turb/src/sst/variable_density.rs b/crates/rcfd-turb/src/sst/variable_density.rs
+--- a/crates/rcfd-turb/src/sst/variable_density.rs
++++ b/crates/rcfd-turb/src/sst/variable_density.rs
+@@ -319,7 +319,6 @@
+                 reason: "the moved mesh does not have the cells and faces of the turbulence model".into(),
+             });
+         }
+-        self.wall_dist = self.distance_on(geom)?;
+         self.wall_cells = nearest_walls(geom, &self.walls);
+         self.geom = geom.clone();
+         self.mesh_flux = Some(mesh_flux.to_vec());

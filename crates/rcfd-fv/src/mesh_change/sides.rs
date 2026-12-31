@@ -86,8 +86,8 @@ impl Sides {
     }
 
     /// Where round walls differ, each side for itself: a uniform density takes the step of the volume, and what is then
-    /// lacking of the total is spread evenly.
-    pub(super) fn even_out(&self, q: &[f64], r: &mut [f64]) {
+    /// lacking of the total is spread evenly, or in proportion to the values.
+    pub(super) fn even_out(&self, q: &[f64], r: &mut [f64], in_proportion: bool) {
         let n = self.old.count().max(self.new.count());
         let (mut held, mut total) = (vec![0.0; n], vec![0.0; n]);
         for (list, q) in self.of_old.iter().zip(q) {
@@ -104,7 +104,11 @@ impl Sides {
             }
             cells.iter().for_each(|&c| r[c] *= held[s] / room);
             let now: f64 = cells.iter().map(|&c| r[c] * self.room[c]).sum();
-            cells.iter().for_each(|&c| r[c] += (total[s] - now) / room);
+            if in_proportion && now > 0.0 {
+                cells.iter().for_each(|&c| r[c] *= total[s] / now);
+            } else {
+                cells.iter().for_each(|&c| r[c] += (total[s] - now) / room);
+            }
         }
     }
 }

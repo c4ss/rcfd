@@ -20,6 +20,9 @@
 //! The walls of [`VarDensitySst::with_walls`] have the automatic treatment of [`super`] with the density and viscosity of the
 //! wall face, and for heat and mass fractions the law [`SpaldingLaw::t_plus`]. Without them every boundary face takes the value
 //! of its field's condition.
+//!
+//! On a moving mesh (F-1585, ADR 1774) `m` is the mass flux through the moving faces and `D` has the volume that the faces sweep
+//! added; the old level holds the old mass of a cell, and the wall distance is computed afresh.
 
 use super::{
     blend_constant, blend_f1, blend_f2, cross_diffusion, cross_diffusion_split, limited_production, strain_magnitude,
@@ -34,6 +37,7 @@ use rcfd_fv::convection::{convection, ConvScheme};
 use rcfd_fv::ddt::{History, TimeScheme};
 use rcfd_fv::diffusion::laplacian;
 use rcfd_fv::gradient::{green_gauss, least_squares};
+use rcfd_fv::mesh_change::MeshChange;
 use rcfd_fv::pressure::divergence;
 use rcfd_fv::varden::EddyClosure;
 pub use rcfd_fv::varden::GasState;
@@ -41,6 +45,10 @@ use rcfd_fv::{FvGeometry, ScalarField};
 use rcfd_linalg::vecops::map_costly;
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
+
+/// Smallest k (m^2/s^2) and omega (1/s) that a sweep leaves.
+const K_FLOOR: f64 = 1e-12;
+const OMEGA_FLOOR: f64 = 1e-10;
 
 /// Time levels of the step in progress.
 #[derive(Clone)]
@@ -194,6 +202,20 @@ struct WallFace {
     y_plus: f64,
 }
 
+/// Of every cell with a wall face, `(cell, entry of walls)` of the nearest one.
+fn nearest_walls(geom: &FvGeometry, walls: &[WallFace]) -> Vec<(usize, usize)> {
+    let distance = |i: usize| geom.dn[walls[i].face - geom.n_internal];
+    let mut nearest = vec![usize::MAX; geom.n_cells()];
+    for (i, w) in walls.iter().enumerate() {
+        let best = &mut nearest[geom.mesh.owner()[w.face]];
+        if *best == usize::MAX || distance(i) < distance(*best) {
+            *best = i;
+        }
+    }
+    let with_wall = nearest.into_iter().enumerate().filter(|&(_, i)| i != usize::MAX);
+    with_wall.collect()
+}
+
 /// k-omega SST with a variable density: steady, or transient after [`VarDensitySst::begin_step`].
 #[derive(Clone)]
 pub struct VarDensitySst {
@@ -222,6 +244,8 @@ pub struct VarDensitySst {
     wall_dist: Vec<f64>,
     f1: Vec<f64>,
     started: bool,
+    /// Mesh flux of the faces (m^3/s) during a step in which the mesh moves (F-1585, ADR 1774).
+    mesh_flux: Option<Vec<f64>>,
 }
 
 impl VarDensitySst {
@@ -249,6 +273,7 @@ impl VarDensitySst {
             wall_dist,
             f1: vec![1.0; n],
             started: false,
+            mesh_flux: None,
             geom,
         })
     }
@@ -257,26 +282,100 @@ impl VarDensitySst {
     pub fn with_walls(geom: Arc<FvGeometry>, walls: &[&str], k0: f64, omega0: f64) -> Result<Self> {
         let mut s = Self::new(geom.clone(), wall_distance(&geom.mesh, walls)?, k0, omega0)?;
         s.wall_names = walls.iter().map(|w| w.to_string()).collect();
-        let distance = |f: usize| geom.dn[f - geom.n_internal];
-        let mut nearest = vec![usize::MAX; geom.n_cells()];
-        for (i, face) in patch_faces(&geom, walls).into_iter().enumerate() {
-            s.walls.push(WallFace {
-                face,
-                mu: 0.0,
-                mu_t: 0.0,
-                u_plus: 0.0,
-                y_plus: 0.0,
+        let at_rest = |face| WallFace {
+            face,
+            mu: 0.0,
+            mu_t: 0.0,
+            u_plus: 0.0,
+            y_plus: 0.0,
+        };
+        s.walls = patch_faces(&geom, walls).into_iter().map(at_rest).collect();
+        s.wall_cells = nearest_walls(&geom, &s.walls);
+        Ok(s)
+    }
+
+    /// The wall distance on another geometry, computed as for a new model.
+    fn distance_on(&self, geom: &FvGeometry) -> Result<Vec<f64>> {
+        if !self.wall_names.is_empty() {
+            let names: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+            return wall_distance(&geom.mesh, &names);
+        }
+        if self.wall_dist.iter().any(|d| d.is_finite()) {
+            return Err(Error::InvalidValue {
+                path: "dynamic_mesh.enabled".into(),
+                reason: "a turbulence model with given wall distances cannot follow a mesh: name its walls".into(),
             });
-            let best = &mut nearest[geom.mesh.owner()[face]];
-            if *best == usize::MAX || distance(face) < distance(s.walls[*best].face) {
-                *best = i;
+        }
+        Ok(vec![f64::INFINITY; geom.n_cells()])
+    }
+
+    /// Follows the mesh to `geom`, whose cells and faces are those of the present one; `mesh_flux` (m^3/s, one value per face)
+    /// counts in the rate of volume change until [`Self::mesh_stands`] (F-1585, ADR 1774). Call it before
+    /// [`Self::begin_step`], which then takes the old mass of the cells over their new volume.
+    pub fn mesh_moves(&mut self, geom: &Arc<FvGeometry>, mesh_flux: &[f64]) -> Result<()> {
+        if geom.n_cells() != self.geom.n_cells() || mesh_flux.len() != self.geom.mesh.n_faces() {
+            return Err(Error::InvalidValue {
+                path: "dynamic_mesh.enabled".into(),
+                reason: "the moved mesh does not have the cells and faces of the turbulence model".into(),
+            });
+        }
+        self.wall_dist = self.distance_on(geom)?;
+        self.wall_cells = nearest_walls(geom, &self.walls);
+        self.geom = geom.clone();
+        self.mesh_flux = Some(mesh_flux.to_vec());
+        Ok(())
+    }
+
+    /// The moving step is over: the faces stand still again.
+    pub fn mesh_stands(&mut self) {
+        self.mesh_flux = None;
+    }
+
+    /// Goes over to the mesh of `change` between two steps: `rho k` and `rho omega` are carried with their totals and divided by
+    /// the carried density `rho_new`. The next sweep computes the eddy viscosity from them; until then it is the mean of the
+    /// old one, for output. `rho` and `rho_b` are the density of the old cells and boundary faces.
+    pub fn change_mesh(&mut self, change: &MeshChange, rho: &[f64], rho_b: &[f64], rho_new: &[f64]) -> Result<()> {
+        let (g, new) = (self.geom.clone(), &change.new);
+        let wall_dist = self.distance_on(new)?;
+        let carried = |q: &CarriedScalar, floor: f64| {
+            let times = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| a * b).collect::<Vec<f64>>();
+            let b = times(&q.field.boundary_values(&g), rho_b);
+            let mut v = change.carry_in_proportion(&times(&q.field.values, rho), &b);
+            v.iter_mut().zip(rho_new).for_each(|(v, r)| *v = (*v / r).max(floor));
+            q.field.on_mesh(v, change.faces())
+        };
+        let (k, omega) = (carried(&self.k, K_FLOOR), carried(&self.omega, OMEGA_FLOOR));
+        let own = &g.mesh.owner()[g.n_internal..];
+        let at_faces = |q: &[f64]| own.iter().map(|&c| q[c]).collect::<Vec<f64>>();
+        let mu_t = change.carry_mean(&self.mu_t, &at_faces(&self.mu_t));
+        let f1 = change.carry_mean(&self.f1, &at_faces(&self.f1));
+        // every wall face takes the state of the nearest old one, which the next sweep replaces
+        let mut walls = Vec::with_capacity(self.walls.len());
+        for name in &self.wall_names {
+            let place = |m: &rcfd_mesh::Mesh| m.patches().iter().position(|p| p.name == *name);
+            let (Some(a), Some(b)) = (place(&g.mesh), place(&new.mesh)) else {
+                continue;
+            };
+            let first = g.mesh.patches()[a].faces().start;
+            for (face, &from) in new.mesh.patches()[b].faces().zip(&change.faces()[b]) {
+                let old = self.walls.iter().find(|w| w.face == first + from);
+                walls.extend(old.map(|w| WallFace { face, ..*w }));
             }
         }
-        s.wall_cells = (0..nearest.len())
-            .filter(|&c| nearest[c] != usize::MAX)
-            .map(|c| (c, nearest[c]))
-            .collect();
-        Ok(s)
+        self.wall_cells = nearest_walls(new, &walls);
+        for (q, field) in [(&mut self.k, k), (&mut self.omega, omega)] {
+            q.field = field;
+            q.held.clear();
+            q.levels = q.levels.take().map(|l| Levels {
+                rho: History::new(rho_new.to_vec()),
+                q: History::new(q.field.values.clone()),
+                ..l
+            });
+        }
+        (self.walls, self.wall_dist, self.mu_t, self.f1) = (walls, wall_dist, mu_t, f1);
+        self.geom = new.clone();
+        self.mesh_flux = None;
+        Ok(())
     }
 
     /// `(face, y+)` of every wall face in the last sweep.
@@ -345,7 +444,11 @@ impl VarDensitySst {
         let (kv, wv) = (self.k.field.values.clone(), self.omega.field.values.clone());
 
         // rate of volume change, and the magnitude of the deviatoric strain
-        let volume_flux: Vec<f64> = gas.mass_flux.iter().zip(gas.rho_face).map(|(m, r)| m / r).collect();
+        let mut volume_flux: Vec<f64> = gas.mass_flux.iter().zip(gas.rho_face).map(|(m, r)| m / r).collect();
+        if let Some(moved) = &self.mesh_flux {
+            // the mass flux is the one through the moving faces; the gas itself swells by what the faces sweep too
+            volume_flux.iter_mut().zip(moved).for_each(|(v, m)| *v += m);
+        }
         let dil: Vec<f64> = divergence(&g, &volume_flux)
             .iter()
             .zip(vol)
@@ -439,7 +542,7 @@ impl VarDensitySst {
             &diffusivity(SIGMA_K),
             |c| gas.rho[c] * (production[c] + squeeze(c) * kv[c]),
             |c| gas.rho[c] * (BETA_STAR * wv[c] + stretch(c)),
-            1e-12,
+            K_FLOOR,
         );
         let cross: Vec<(f64, f64)> = (0..n)
             .map(|c| cross_diffusion_split((1.0 - f1[c]) * cd[c], wv[c]))
@@ -453,7 +556,7 @@ impl VarDensitySst {
                 gas.rho[c] * (made + squeeze(c) * wv[c] + cross[c].0)
             },
             |c| gas.rho[c] * (blend_constant(f1[c], BETA) * wv[c] + stretch(c) + cross[c].1),
-            1e-10,
+            OMEGA_FLOOR,
         );
 
         // under-relaxed only between the sweeps of a steady run
@@ -493,6 +596,18 @@ impl VarDensitySst {
 impl EddyClosure for VarDensitySst {
     fn begin_step(&mut self, dt: f64, scheme: TimeScheme, rho: &[f64]) -> Result<()> {
         VarDensitySst::begin_step(self, dt, scheme, rho)
+    }
+
+    fn mesh_moves(&mut self, geom: &Arc<FvGeometry>, mesh_flux: &[f64]) -> Result<()> {
+        VarDensitySst::mesh_moves(self, geom, mesh_flux)
+    }
+
+    fn mesh_stands(&mut self) {
+        VarDensitySst::mesh_stands(self)
+    }
+
+    fn change_mesh(&mut self, change: &MeshChange, rho: &[f64], rho_b: &[f64], rho_new: &[f64]) -> Result<()> {
+        VarDensitySst::change_mesh(self, change, rho, rho_b, rho_new)
     }
 
     fn update(&mut self, gas: &GasState) -> f64 {

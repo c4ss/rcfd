@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test varden_sst_moving_f1585 q1_gas_squeezed_from_all_sides_and_let_out_follows_the_closed_form
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1511,7 +1511,7 @@
+         if let Some(closure) = &self.closure {
+             let mut model = closure.lock().unwrap_or_else(PoisonError::into_inner);
+             // a moving step has scaled the old density by `V0/V1`
+-            let moved = self.levels.first().filter(|_| self.moving.is_some());
++            let moved = self.levels.first().filter(|_| false);
+             model.begin_step(dt, tr.scheme, moved.map_or(&self.rho, |l| &l.rho))?;
+         }
+         if self.levels.is_empty() {
