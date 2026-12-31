@@ -49,3 +49,23 @@ W7 asks for a colour distance over 20 between body and ground. With H1 the body 
 
 - What hides a place is found once per reading. When the clock then moves and another object comes before the place, nothing changes until the next reading, as D7 has it.
 - Turning the view so that a hidden place is in open sight.
+
+## Addendum 1 (2026-12-31): the design as registered fails H2
+
+Run 53021414359 (Windows): H1 10 of 10 green. **H2: W7 40 of 40 red.** At its second time the test finds the wall at pixel 228 and expects 229.06, 1.06 away with a limit of 1; in the opaque body it was 229 in all 36 repeats of the first run that came so far. The camera is where the scene has it (H1), so what differs is that the body is now faint in every repeat. Why the edge of the faint body is found one pixel further out was not looked into.
+
+The pull request's check of the planted faults (run 53021339491) caught M1 and M2.
+
+## Amendment 1 (2026-12-31, after run 53021414359, before the code of it and before any run with it)
+
+The failure shows more than a pixel. With D1 a hidden reading always makes the body faint, and D7 keeps it so until the next reading: whoever then plays the run sees a faint body at all times, for a value that belongs to one of them.
+
+**D3.** What hides a reading is faint only while the window shows the time it was read at. When the window shows another time that ends, and it does not come back with the clock. A reading of another time than the one shown makes nothing faint; whether the view moves for it is as in D2.
+
+This takes the place of "until the next reading" in D7 of ADR 1682 where the time changes first. H2 keeps its limit, 0 red of 40, and nothing of W7 is changed.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| H4 | in the last window of H1, after its body is faint: a seek to another time, then back | nothing is faint at the other time, nor after the way back; the camera is the scene's | D3 | as stated | exact | code verification |
+
+**Planted fault** M3: the body stays faint at another time (H4 must fail). **Done** now needs H1 to H4 and the three faults.
