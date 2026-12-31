@@ -97,3 +97,21 @@ A `stagnation` inlet at the opening is no way out: it takes the total pressure w
 | I9 | with the hints the list of warnings of the same case is the one without them, and earlier tests of the rules pass unedited | same | no regression |
 
 **Planted fault:** SV324 also with `total`. I8 must fail.
+
+## Addendum 2, 2026-12-31: by hand with a turbulence model and with meshes that change
+
+The solver of this branch has no turbulence model. A local merge with the branches of F-1503 and F-1585 (k-omega SST, a mesh in motion, `[dynamic_mesh.meshes]`) was run by hand, `linear_upwind` limited, one run each. Not tests, and no limits were set before.
+
+| Case | `backflow_pressure` | Result |
+|---|---|---|
+| round port, 2116 tetrahedra, SST, 300 steps | `total` | runs; mass 3e-8, energy 5e-8 |
+| the same | `static` | diverges at 8.2 ms; the message names the opening and the key |
+| port of bricks, 1632 tetrahedra, SST, 600 steps: spread of the flow over the last 100 steps | `total` | 1.5 percent |
+| the same | `static` | 13.7 percent |
+| a plate that closes on its seat and opens again, twice open, 22 mesh changes, both ends open, a pressure that swings by 2500 Pa, 1358 steps, laminar | `total` | runs; mass 8e-10, energy 2e-7 |
+| the same with SST | `total` | runs; mass 1e-9, energy 2e-7 |
+| the same, laminar and SST | `static` | runs; energy 2e-7 |
+
+So the key works with SST and on a mesh in motion, as long as the opening itself is at rest. Gas that comes in brings `k` and `omega` of the cell behind the opening, since an opening has a zero gradient for both; no value for the outside can be given. When the mesh changes, the conditions as given go to the new mesh and the state of the faces follows from the flux there; that part belongs to the merge and has no test yet.
+
+**A miss to expect in I4.** On the port of bricks, 312 of 600 steps used up their 100 inner iterations with `total`, laminar (limit 30). The estimate of 0 came from the round port. The mass was still kept to 4e-7. The row stays as registered.
