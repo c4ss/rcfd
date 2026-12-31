@@ -225,7 +225,8 @@ server calls the library, and the numbers are the library's.
   (0, or 3 for an invalid case), `analysis` the analysis the file asks for (`static`, `modal`, `reduction`,
   `superelements`, `nonlinear` or the name of the analysis table, such as `buckling` or `random_vibration`), and each
   diagnostic `{path, line, message}` names its dotted key and line. A refused case is a result with `ok` false, not an
-  error.
+  error. `warnings` and `notes` are there when there is one; a note says what may be wanted, such as a flat face that holds several
+  bodies ([ADR 1799](adr/1799-f1743-registration-a-node-set-of-one-body-and-a-step-between-flat-faces.md)).
 - `solid_run {path, out_dir?}` (class `write_files`) runs the file through `solid_case::run_solid_case_any` and writes its
   files (the `.vtu`, the report, a part file or a Campbell table) into `out_dir`, by default the case file's folder.
   The result is `{ok, analysis, report, written}`: the report as the library made it (with `outputs`), and the paths

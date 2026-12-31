@@ -394,6 +394,9 @@ fn mesh_warnings(setup: &SolidSetup) -> Vec<String> {
     for w in &left_out {
         eprintln!("warning: {w}");
     }
+    for n in setup.flat_face_notes() {
+        eprintln!("note: {n}");
+    }
     left_out
 }
 
