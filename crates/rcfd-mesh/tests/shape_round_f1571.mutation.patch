@@ -8,7 +8,7 @@ index 1a8cc4266..7f43eb510 100644
              let v = s.points[tri[k]];
              let (e1, e2) = (sub(s.points[tri[(k + 1) % 3]], v), sub(s.points[tri[(k + 2) % 3]], v));
 -            let weight = 1.0 / (dot(e1, e1) * dot(e2, e2));
-+            let weight = 1.0;
++            let weight = 1.0f64;
              if weight.is_finite() {
                  let r = joined.root(3 * t + k);
                  sums[r] = add(sums[r], scale(cross(e1, e2), weight));
