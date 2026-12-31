@@ -3,7 +3,7 @@
 - Status: registered 2026-12-31, before any code of F-1752 and before the runs named "by hand" below at 16 and 24 cells with a turbulence model were read
 - Item: F-1752
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
-- Branch `f1752-change-along-the-wall`, on `f1747-velocity-at-the-face-centre` ([ADR 1803](1803-f1747-registration-the-split-of-the-pressure-loss-on-tetrahedra.md)), because the turbulent rows need both
+- Branch `f1752-change-along-the-wall`, on `f1747-velocity-at-the-face-centre` ([ADR 1803](1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md)), because the turbulent rows need both
 
 ## The error
 
