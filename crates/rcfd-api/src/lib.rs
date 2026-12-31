@@ -104,6 +104,7 @@ pub mod ui;
 mod upwind_gradient_opt;
 pub mod validate_case;
 pub mod validate_case_sd;
+pub mod value_range;
 pub mod vd;
 pub mod vof;
 pub mod wall_force;

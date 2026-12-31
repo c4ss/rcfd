@@ -53,6 +53,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod adapt;
+mod breakdown;
 mod dynmesh_turb;
 mod overset;
 mod restart;
@@ -61,6 +62,7 @@ pub(crate) mod sliding_deforming;
 pub(crate) mod sliding_turb;
 mod symmetry_sink;
 mod units;
+mod value_watch;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};
@@ -1591,8 +1593,12 @@ pub struct Simulation {
     standing: crate::rotor_outlet::Standing,
     /// The watch of the turbulence quantities (F-1340, ADR 1415).
     range: crate::turbulence_range::RangeWatch,
-    /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425).
+    /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425), or its last step broke down (`broken`, ADR 1731).
     range_stop: bool,
+    /// The watch of speed, temperature, density and mass error (F-1652, ADR 1733).
+    values: crate::value_range::ValueWatch,
+    /// The last step broke down (F-1650, ADR 1731).
+    broken: Option<breakdown::Breakdown>,
     /// The warning of `turbulence.time_fallback`, once given (F-1490, ADR 1619).
     fallback_said: Option<serde_json::Value>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
@@ -2998,6 +3004,8 @@ impl Simulation {
             standing: Default::default(),
             range: Default::default(),
             range_stop: false,
+            values: Default::default(),
+            broken: None,
             fallback_said: None,
             mode: Default::default(),
             start_speed: 0.0,
@@ -3862,6 +3870,9 @@ impl Simulation {
                 "last_good": r.step.saturating_sub(1),
             }));
         }
+        if self.broken.is_some() {
+            return self.breakdown_json();
+        }
         let cc = self.geom.mesh.cell_centres();
         let pos = |c: Option<usize>| c.filter(|&c| c < cc.len()).map(|c| cc[c].map(num));
         if let Some(d) = &self.steady_diverged {
@@ -4565,6 +4576,12 @@ impl Simulation {
             return self.step_adaptive();
         }
         self.time_snap = None;
+        if self.broken.take().is_some() {
+            // ADR 1731 D5: the caller goes on, for example with a new state
+            self.range_stop = false;
+            self.failure = None;
+        }
+        self.start_values();
         if let Some(t) = &self.turb {
             self.range.start(&self.geom, &t.wall_faces, &t.model.scalars());
         }
@@ -5622,7 +5639,12 @@ impl Simulation {
             self.stop_reason = Some(e.clone());
             self.failure = Some(e);
         } else if let Some(r) = reason_override {
-            self.stop_reason = Some(r);
+            if summary.converged {
+                self.stop_reason = Some(r);
+            } else {
+                // F-1650, ADR 1731 D1: a solver's own reason that is no steady state is a step that failed
+                self.break_down(&mut summary, r, None, None);
+            }
         } else if summary.converged {
             self.stop_reason = Some(format!(
                 "residual targets met: res_u {:.3e} < {:.3e}, res_p {:.3e} < {:.3e}",
@@ -5673,6 +5695,8 @@ impl Simulation {
         self.converged = summary.converged;
         self.watch_growth(&summary);
         self.watch_range(&mut summary);
+        self.watch_finite(&mut summary);
+        self.watch_values(&mut summary);
         self.say_time_fallback(summary.index);
         self.watch_pressure_mode(&summary);
         if summary.done {
@@ -5780,7 +5804,7 @@ impl Simulation {
 
     /// The runaway with which `turbulence.stop_on_runaway` ended this run (F-1349, ADR 1425).
     pub fn turbulence_stop(&self) -> Option<&crate::turbulence_range::Runaway> {
-        self.range.found().filter(|_| self.range_stop)
+        self.range.found().filter(|_| self.range_stop && self.broken.is_none())
     }
 
     /// A steady `simplec` run without `solver.simplec_boundary_compensation` whose boundary sets the pressure on a face that is not

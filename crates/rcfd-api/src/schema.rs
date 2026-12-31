@@ -1021,6 +1021,12 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("on", &["on", "off", "residual_growth"]).doc("Divergence guard of the steady simple/simplec/coupled solvers (ADR 0077): on stops the run with a located error (state diverged, exit 6) when the continuity grows by 1e6 over 50 iterations above 1e-6 of the reference speed, the largest cell speed exceeds 1e6 times, or the pressure range 1e12 times, their references taken after the first iteration; off keeps only the always-active check of non-finite residuals, velocity, pressure and flux; residual_growth does what on does and also ends the run (state diverged, exit 6) when a flow residual has been above 10 times its lowest level for 50 iterations (ADR 1387), which every other value only reports. The checks only read the state"),
         )
         .field(
+            "value_range_guard",
+            Schema::enumeration("warn", &["warn", "stop", "off"]).doc("Watch of the variable-density, free-surface and compressible solvers for values that explode but stay finite (F-1652, ADR 1733): speed, temperature, density and mass error above 1000 times what the start, the boundary values and the physics of the case explain. warn (default) gives one warning and says so at the end; stop ends the run (state diverged, exit 6); off does not look. The watch only reads the state. The other solvers have guards of their own")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "periodic_gradient",
             Schema::enumeration("face_value", &["face_value", "partner_cell"]).doc("Least-squares velocity gradient of the steady simple/simplec momentum equation on periodic (cyclic) faces (ADR 0077): face_value uses the interpolated face value at the face centre (historical; not exact for linear fields where the cells are not aligned across the seam), partner_cell uses the partner cell mapped into the owner's frame (exact for linear fields). Only used with a gradient-based convection scheme or non-orthogonal correctors"),
         )

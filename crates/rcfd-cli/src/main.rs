@@ -861,6 +861,10 @@ fn cmd_run(args: &[String]) -> u8 {
     if let Some(g) = sim.residual_growth().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", g.message(true));
     }
+    // F-1652, ADR 1733: the last line of a run whose last values are outside every sensible range
+    if let Some(r) = sim.value_out_of_range().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", r.message());
+    }
     // F-1340, ADR 1415: and of a run whose turbulence quantities ran away
     if let Some(r) = sim.turbulence_runaway().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", r.message());

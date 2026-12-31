@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test value_range_f1652 b_the_watch_speaks_above_its_limit_only
+diff --git a/crates/rcfd-api/src/value_range.rs b/crates/rcfd-api/src/value_range.rs
+index a02083c7a..d304efa96 100644
+--- a/crates/rcfd-api/src/value_range.rs
++++ b/crates/rcfd-api/src/value_range.rs
+@@ -180,6 +180,7 @@ impl ValueWatch {
+         self.now = None;
+         let Some(given) = &self.given else { return false };
+         let [speed, temperature, density] = given.references();
++        let speed = speed.max(v.speed.0);
+         let at = |(x, c): (f64, usize)| (x, Some(c));
+         for (i, (quantity, value, reference)) in [
+             ("speed", Some(at(v.speed)), speed),
