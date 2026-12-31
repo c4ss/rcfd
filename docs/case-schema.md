@@ -2154,10 +2154,15 @@ time = 0.0
   a few times the tolerance: on the 5 mm tetrahedra above 4e-6 at 1e-6 and up to 4e-5 at 1e-5, with walls of 300 K as without. On other vessels 1e-5 can pass the limit
   of 1e-4, and the run then says "not sound"; its message names the setting. `solver.momentum_rel_tol` and `solver.pressure_rel_tol` of 1e-2
   save another fifth. The step may let the front pass 0.3 of a cell.
-* A wall of given temperature takes heat from the gas. The flame does not go out near it: there is no quenching. The hot
-  gas is cooled in a layer much thinner than a cell of a usual mesh, and there is no wall function: **the wall heat depends on the mesh.** On the
-  eighth of a sphere above with walls of 300 K it was 2.8 J with cells of 5 mm, 3.7 J with 3.3 mm and 4.4 J with 2.5 mm. Layers of flat cells at the wall are
-  needed for it. `energy_error` does not show this: it says that the heat is counted, not that it is right.
+* **The heat into a cold wall depends on the mesh, and a real vessel cannot be meshed finely enough for it.** A wall of given temperature
+  takes heat from the gas, but the flame does not go out near it (no quenching), and there is no wall function. The gas cools in a layer
+  about `alpha/S` thick (heat diffusivity over flame speed): some 60 micrometres for a hydrocarbon in air at 1 bar, and less at higher
+  pressure, about as one over the pressure. The heat of the first milliseconds settles only with cells near that length: with 0.4 mm it was
+  a third of what 0.05 mm gave (ADR 1786). On the eighth of a sphere above with walls of 300 K it was 2.8 J with cells of 5 mm, 3.7 J with
+  3.3 mm and 4.4 J with 2.5 mm, still growing. Thin layers at the wall alone do not cure it, because the peak then follows the thickness
+  of the front, and the one constant conductivity takes about 30 percent off on every mesh. `energy_error` does not show this: it says that
+  the heat is counted, not that it is right. Do not take the wall heat, or what follows from it, such as the fall of the pressure after the
+  burn, as a prediction.
 * The time step should let the front pass less than one cell; it travels at about `speed` times the ratio of the densities. The warning
   `flame_step` says when it does not.
 * Fields `burnt` (mass share of burnt gas) and every species; monitors `flame_pressure` [Pa] (mean over the vessel),
