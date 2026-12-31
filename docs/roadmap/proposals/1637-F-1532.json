@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1637",
+  "item": "F-1532",
+  "base": "74b676252cb5a2f137376beecc1cd49d3570acdf",
+  "status": "done",
+  "note": "ADR 1637, 2026-12-27, done if the hosted checks of its pull request pass: open_window takes, in place of objects, a chart of the progress of one run: the residuals with their targets and up to eight watched values over the iteration or the time, live while the run computes, with the state, the step, the time so far, the time left where there is a basis for it, and what is unusual in the words of the solver and of value_states. The person can zoom the curves by wheel, drag and key, pin the window and stop the run. The form of a chart names no residuals: named series over one named axis, limits as lines and a sentence of state, so that a further screen is a further source. No tool was added and the request list did not change; the sentence that tells Claude of the kind in open_window's description waits for the maintainer.",
+  "follow_ups": [
+    {
+      "key": "chart-sources",
+      "title": "Further screens from the same chart: a curve over speed or load, a map, and the history of a case's runs",
+      "deps": [
+        "F-1532"
+      ],
+      "acceptance": "Each limit is registered before the code. A chart takes at least two further sources beside the progress of a run: the watched values of several runs over a named setting of their cases (a torque curve over the speed), and the end values of the runs of one case in the order they were made (the history). Each point names its run, and one of a run that has not met its own rule is drawn as such, in the words of value_states. The page of F-1532 draws them without a change of its own that knows the source; a two-dimensional map is either drawn or registered as its own item. Every value equals that of read_metrics for its run, digit by digit. The four-window limit, pin, close and return hold. A planted fault is caught."
+    }
+  ]
+}

@@ -44,6 +44,9 @@ surface chemistry, no sensitivity analysis.
   `flame` (needs `mechanism.transport`, see "Flat premixed flame"),
   `psr` (needs `residence_time`; optional `inlet_temperature`, default `temperature`, and `blowout`), `equilibrium`
   (`constraint` `TP`, `HP` (default) or `UV`).
+* Trace amounts of an equilibrium: with exactly the oxygen of complete combustion and below about 600 K, mole fractions
+  below about 1e-10 (O2, CO, H2, OH, NO) are not resolved. Read them as "none"; their digits depend on rounding
+  (ADR 1674, F-1611). In rich or lean gas they are resolved.
 * `energy`: `adiabatic` (default) or `isothermal`.
 * `composition`: `{"mole": {...}}` or `{"mass": {...}}`.
 * Batch output: `ignition_delay_max_dTdt` (time of the maximum dT/dt, null if the temperature rises by less than

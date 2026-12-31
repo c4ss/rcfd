@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test coupled_res_p_f1487 v1_v2_v4_a_solved_box_converges_and_no_other
+diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
+index 5588d20d8..084dc4297 100644
+--- a/crates/rcfd-fv/src/coupled.rs
++++ b/crates/rcfd-fv/src/coupled.rs
+@@ -1105,5 +1105,5 @@ impl CoupledSolver {
+             let num: f64 = (0..n).map(|c| (rhs[nk * n + c] - r0[nk * n + c]).abs()).sum();
+             let mut den: f64 = 0.5 * self.phi.iter().map(|v| v.abs()).sum::<f64>();
+-            if self.speed_scale && den > 0.0 {
++            if self.speed_scale && den < 0.0 {
+                 let speeds = self.u.values.iter().chain(&ub).map(|v| vec3::norm(*v));
+                 let area: f64 = (0..mesh.n_faces())

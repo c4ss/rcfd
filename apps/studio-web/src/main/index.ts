@@ -30,6 +30,9 @@
 //   (src/main/theme.ts), and nativeTheme.themeSource and each window's background colour follow it, so a dark start
 //   shows no white ground before the page paints.
 //
+// - Screens only (F-1521, ADR 1625): with --screens and a project folder there is no main window, only the windows of
+//   the project that Claude has opened, and the Studio ends by itself without one (src/main/screens.ts).
+//
 // Service and file I/O live in this process, never in the renderer.
 import {
   app,
@@ -72,6 +75,7 @@ import { engineConfig, recentFile } from './project/config.js';
 import { chooseEngine, defaultEngine, locateClaude } from './engine/locate.js';
 import { ClaudeCode } from './claudecode/register.js';
 import { launchTerminal, runClaude } from './claudecode/terminal.js';
+import { projectCli, rcfdBeside } from './project/create.js';
 import { ProjectHome } from './project/home.js';
 import { RecentStore } from './project/recent.js';
 import { PortBridge, type PortLike } from './service/bridge.js';
@@ -80,6 +84,7 @@ import { serviceConfig } from './service/config.js';
 import type { KeepRunner, RunnerChoice } from '../shared/runner-lifetime.js';
 import { deriveEngine } from './data/derive.js';
 import { DataPorts } from './data/port.js';
+import { ScreensLife, screensOnly } from './screens.js';
 import { placeRect, SceneWindowSet, type SceneNative } from './windows.js';
 import { WINDOW_HASH } from '../shared/windows.js';
 import { DataRoots } from './data/roots.js';
@@ -114,6 +119,10 @@ const isFile = (p: string): boolean => {
  */
 const switches = engineSwitches(process.argv, process.defaultApp === true, process.cwd());
 for (const p of switches.problems) console.error(`rcfd Studio: ${p}`);
+/** F-837: `rcfd-studio <PROJECT_DIR>`. */
+const asked = projectArgument(process.argv, process.defaultApp === true, process.cwd());
+/** F-1521 (ADR 1625): only the project's windows, no main window. */
+const SCREENS = screensOnly(process.argv);
 const engineChoice = chooseEngine(process.env, switches, defaultEngine(process.env, app.isPackaged, process.resourcesPath, app.getAppPath()), isFile);
 
 /** The solver service (src/main/service/config.ts names the switches and variables that choose it). */
@@ -174,6 +183,7 @@ const mainWindows = (): BrowserWindow[] => BrowserWindow.getAllWindows().filter(
 /** The project home (F-805): the engine's project server (src/main/project/config.ts). */
 const projects = new ProjectHome({
   engine,
+  ...(SCREENS ? { startServer: (exe: string, folder: string) => ProjectServer.start(exe, folder, undefined, { canvas: true, screens: true }) } : {}),
   keepRunner,
   recent: new RecentStore(recentFile(process.env, app.getPath('userData'))),
   // F-848 (ADR 0739 Q8): the Where choice of each project, beside the recent list; the sites file opens in the system's editor
@@ -218,7 +228,8 @@ const caseEditor = new CaseEditor({
 projects.onState(() => caseEditor.projectChanged());
 // F-820: an installed Studio's own service starts when a project is first opened (start() runs once)
 projects.onState((s) => {
-  if (s.project) service.start();
+  // F-1521: a window reads its stores and pictures without it
+  if (s.project && !SCREENS) service.start();
 });
 // F-810: the open project's folder is a data root (roots.ts), so its runs' stores are read by route local
 projects.onState((s) => {
@@ -674,6 +685,37 @@ function openScene(name: string, place: string, closed: () => void): SceneNative
 const scenes = new SceneWindowSet({ make: openScene, close: (name) => projects.window('close', name), follows: (name) => projects.windowFollows(name) });
 projects.onState((s) => scenes.update(s.project));
 
+/** F-1521 (ADR 1625 D3): how long the reason of a failed start stays on the screen. */
+const SCREENS_FAILED_MS = 60_000;
+/** F-1521: the project's windows and nothing else, until none is open. */
+function showScreens(folder: string | null): void {
+  const failed = async (why: string): Promise<void> => {
+    console.error(`rcfd Studio: ${why}`);
+    if (!HEADLESS) {
+      const options = { type: 'error' as const, title: 'rcfd Studio', message: 'The windows of the project cannot be shown.', detail: why, signal: AbortSignal.timeout(SCREENS_FAILED_MS) };
+      await dialog.showMessageBox(options).catch(() => undefined);
+    }
+    await projects.shutdown().catch(() => undefined);
+    app.exit(1);
+  };
+  if (!folder) return void failed('--screens needs the project folder: rcfd-studio --screens <PROJECT_DIR>');
+  // the folder it was started in, often the project's, is not held
+  process.chdir(path.dirname(process.execPath));
+  const life = new ScreensLife({
+    open: () => projects.open(folder),
+    close: () => projects.close(),
+    reconnect: () => projects.refresh(),
+    list: async () => {
+      if (!engine.configured) return null;
+      const r = await projectCli(rcfdBeside(engine.path), ['project', 'window-list', folder]);
+      return r.ok ? { open: Number(r.result['open']), studios: Number(r.result['studios']) } : null;
+    },
+    end: (why) => (why === null ? quitWithoutAsking() : void failed(why)),
+  });
+  projects.onState((s) => life.update(s));
+  void projects.init().then(() => projects.open(folder));
+}
+
 void app.whenReady().then(() => {
   hardenSession();
   registerIpc();
@@ -682,15 +724,18 @@ void app.whenReady().then(() => {
   nativeTheme.on('updated', () => {
     if (theme.setting === 'system') themeTargets.setBackground(themeBackground());
   });
+  if (SCREENS) return showScreens(asked);
   // F-820: the engine's own rcfd starts with the first project; at launch only a service left running is found again (G7)
   if (serviceSetup.mode === 'spawn' && serviceSetup.start === 'project') void service.findRunning();
   else service.start();
   // F-837: `rcfd-studio <PROJECT_DIR>` opens that folder (after the recent list is read, so it goes to its head)
-  const asked = projectArgument(process.argv, process.defaultApp === true, process.cwd());
   void projects.init().then(() => (asked ? projects.open(asked) : undefined));
   openWindow();
 });
-app.on('window-all-closed', () => app.quit());
+// F-1521: without a main window the rule of src/main/screens.ts decides
+app.on('window-all-closed', () => {
+  if (!SCREENS) app.quit();
+});
 
 // ---- F-837: save or discard before closing (the page asks: src/renderer/case/closeGuard.tsx)
 //

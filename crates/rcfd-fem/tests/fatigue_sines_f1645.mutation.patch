@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test fatigue_sines_f1645 e_pressure_alone_and_three_pulls
+diff --git a/crates/rcfd-fem/src/fatigue.rs b/crates/rcfd-fem/src/fatigue.rs
+index 92e291dfb..f79410fc7 100644
+--- a/crates/rcfd-fem/src/fatigue.rs
++++ b/crates/rcfd-fem/src/fatigue.rs
+@@ -647,7 +647,7 @@ pub fn signed_von_mises(s: &[f64; 6]) -> f64 {
+ /// The sum of the three normal stresses, the first invariant: the mean stress of the criterion of Sines (NACA TN 3495, 1955,
+ /// page 15; F-1645, ADR 1726).
+ pub fn sum_of_normal_stresses(s: &[f64; 6]) -> f64 {
+-    s[0] + s[1] + s[2]
++    s[0] + s[1]
+ }
+ 
+ /// The normal stress of the tensor `s` on the direction `n`.

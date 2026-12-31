@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_preload_f1614 a1_a_bar_between_fixed_ends_tightened_and_warmed
+diff --git a/crates/rcfd-fem/src/preload.rs b/crates/rcfd-fem/src/preload.rs
+index 893753b89..56e927de0 100644
+--- a/crates/rcfd-fem/src/preload.rs
++++ b/crates/rcfd-fem/src/preload.rs
+@@ -475,7 +475,7 @@ impl CutModel {
+             for &(q, p) in pairs {
+                 for (c, along) in n.iter().enumerate() {
+                     let terms = vec![LinearTerm::new(p, c, 1.0), LinearTerm::new(q, c, -1.0)];
+-                    constraints.push(Constraint::linear(terms, -along * length));
++                    constraints.push(Constraint::linear(terms, -0.5 * along * length));
+                 }
+             }
+         }

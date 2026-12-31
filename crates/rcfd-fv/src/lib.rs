@@ -40,6 +40,7 @@ pub mod overset;
 mod own_rau;
 pub mod pimple;
 mod plane_coupling;
+pub mod point_fit;
 pub mod popbal;
 pub mod porous_edge;
 pub mod potential;
@@ -65,6 +66,7 @@ pub mod sources;
 pub mod sponge;
 pub mod stepctl;
 pub mod thermal_bc;
+pub mod uneven;
 pub mod varden;
 pub mod viscoelastic;
 pub mod vof;
@@ -73,8 +75,8 @@ pub mod waves;
 pub mod wetsteam;
 
 pub use bc::{
-    Bc, BcCtx, Directed, Empty, FaceCoeffs, FixedGradient, FixedValue, Freestream, Mixed, Periodic, Profile, Switched,
-    Symmetry, ZeroGradient,
+    Bc, BcCtx, Directed, Empty, FaceCoeffs, FixedGradient, FixedValue, FrameChange, Freestream, Mixed, Periodic,
+    Profile, Switched, Symmetry, ZeroGradient,
 };
 pub use field::{ScalarField, VectorField};
 pub use fvmatrix::FvMatrix;

@@ -1,21 +1,33 @@
 //! The command `new_case` (ADR 0173 R1 and W3, ADR 0186 G3): a new case file `cases/<name>.<ext>` made from exactly one
 //! source (a shipped example with the data files it reads, a built-in template, TOML text, a settings object or a copy
 //! of a project case), validated through `rcfd-api` before anything is written, and created without ever replacing a
-//! file ([`crate::cases::create_with`]). `start_run` with `new_case` makes the case the same way and then runs it.
+//! file ([`crate::cases::create_with`]). TOML text and a copy may be a solid case (F-1608, ADR 1695). `start_run` with
+//! `new_case` makes the case the same way and then runs it.
 //!
 //! A creation leaves one `case_created` line in the project journal, with the caller's `reason` (ADR 0188 J4, J5).
 
 use crate::cases::{check_name, create_by};
 use crate::examples::EXAMPLES;
 use crate::journal::reason_arg;
+use crate::revisions::Checked;
 use crate::templates::TEMPLATES;
 use crate::{err, project_error, str_arg, RpcError, Workspace, INTERNAL, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_project::records::hash_bytes;
 use serde_json::{json, Value};
+use std::path::Path;
 
 /// The sources of a new case, one of which `new_case` takes.
 pub const SOURCES: [&str; 5] = ["example", "template", "toml", "settings", "copy"];
+
+/// A new case as it was read.
+#[derive(Debug, Clone)]
+pub(crate) enum Read {
+    /// A flow case (for the start plan).
+    Flow(Box<Case>),
+    /// A solid case, with its check, which has no error.
+    Solid(Checked),
+}
 
 /// A new case checked and validated, not yet written.
 #[derive(Debug, Clone)]
@@ -28,8 +40,8 @@ pub(crate) struct NewCase {
     pub(crate) companions: Vec<(String, Vec<u8>)>,
     /// Where it comes from (`example <source>`, `template <name>`, `toml`, `settings`, `copy <path>`).
     pub(crate) from: String,
-    /// The case as validated (for the start plan).
-    pub(crate) case: Case,
+    /// The case as validated.
+    pub(crate) read: Read,
 }
 
 /// A validation refusal (1003) with its located diagnostics.
@@ -50,6 +62,18 @@ pub(crate) fn invalid(what: &str, diags: Vec<Diagnostic>) -> RpcError {
         ),
         data: Some(json!({"diagnostics": diags})),
     }
+}
+
+/// F-1603 (ADR 1688 D5): the refusal of files outside the project that settings name; `Ok` when there are none.
+pub(crate) fn refuse_files(what: &str, refused: Vec<rcfd_runner::files::Refused>) -> Result<(), RpcError> {
+    if refused.is_empty() {
+        return Ok(());
+    }
+    let diags = refused.into_iter().map(rcfd_api::inputs::located).collect();
+    Err(RpcError {
+        code: crate::REFUSED,
+        ..invalid(what, diags)
+    })
 }
 
 /// True when `text` is read as JSON by `rcfd run` (it starts with `{`, ADR 0149); else TOML.
@@ -78,6 +102,25 @@ impl Workspace {
         } else {
             Case::parse_toml_with(text, &dir, Some(root))
         }
+    }
+
+    /// TOML or JSON `text` of the new file `rel`: a solid case (`rcfd_runner::mesh::solid_case`) passes the check of
+    /// `validate_case`, any other text is a flow case. `what` begins a refusal (1003).
+    fn read_new(&self, rel: &str, text: &str, json: bool, what: String) -> Result<Read, RpcError> {
+        if json || !rcfd_runner::mesh::solid_case(text.as_bytes(), Path::new(rel)) {
+            let case = self.parse_in_cases(text, json).map_err(|d| invalid(&what, d))?;
+            return Ok(Read::Flow(Box::new(case)));
+        }
+        let checked = self.check_revision(&self.project.root().join(rel), text.as_bytes().to_vec())?;
+        if checked.refuses() {
+            let (named, data) = checked.found(json!({}));
+            return Err(RpcError {
+                code: VALIDATION,
+                message: format!("{what}: {named}"),
+                data: Some(data),
+            });
+        }
+        Ok(Read::Solid(checked))
     }
 
     /// Check and validate the new case of `new_case`'s arguments; nothing is written.
@@ -148,7 +191,8 @@ impl Workspace {
         let rel = check_name(name, &ext, &self.case_files())
             .map_err(|m| err(REFUSED, format!("new_case: name '{name}': {m}")))?;
         let refused = |what: String| move |d: Vec<Diagnostic>| invalid(&what, d);
-        let (bytes, companions, from, case) = match source {
+        let flow = |case: Case| Read::Flow(Box::new(case));
+        let (bytes, companions, from, read) = match source {
             "example" => {
                 let src = str_arg(args, "example");
                 let ex = EXAMPLES.iter().find(|e| e.source == src).expect("checked above");
@@ -160,7 +204,7 @@ impl Workspace {
                     .iter()
                     .map(|c| (format!("cases/{}", c.name()), c.bytes().to_vec()))
                     .collect();
-                (ex.bytes().to_vec(), companions, format!("example {src}"), case)
+                (ex.bytes().to_vec(), companions, format!("example {src}"), flow(case))
             }
             "template" => {
                 let t = str_arg(args, "template");
@@ -168,14 +212,17 @@ impl Workspace {
                 let case = self
                     .parse_in_cases(text, false)
                     .map_err(refused(format!("{rel}: the template {t} is not a valid case")))?;
-                (text.as_bytes().to_vec(), Vec::new(), format!("template {t}"), case)
+                (
+                    text.as_bytes().to_vec(),
+                    Vec::new(),
+                    format!("template {t}"),
+                    flow(case),
+                )
             }
             "toml" => {
                 let text = text_arg("toml")?;
-                let case = self
-                    .parse_in_cases(text, false)
-                    .map_err(refused(format!("{rel}: the toml text is not a valid case")))?;
-                (text.as_bytes().to_vec(), Vec::new(), "toml".to_string(), case)
+                let read = self.read_new(&rel, text, false, format!("{rel}: the toml text is not a valid case"))?;
+                (text.as_bytes().to_vec(), Vec::new(), "toml".to_string(), read)
             }
             "settings" => {
                 if !args["settings"].is_object() {
@@ -187,7 +234,7 @@ impl Workspace {
                 let case = self
                     .parse_in_cases(&text, true)
                     .map_err(refused(format!("{rel}: the settings are not a valid case")))?;
-                (text.into_bytes(), Vec::new(), "settings".to_string(), case)
+                (text.into_bytes(), Vec::new(), "settings".to_string(), flow(case))
             }
             _ => {
                 let src = str_arg(args, "copy");
@@ -201,11 +248,10 @@ impl Workspace {
                 };
                 let text = std::str::from_utf8(&bytes)
                     .map_err(|e| err(VALIDATION, format!("new_case: copy: {src} is not UTF-8 text ({e})")))?;
-                let case = self.parse_in_cases(text, is_json_text(text)).map_err(refused(format!(
-                    "{rel}: the copy of {src} is not a valid case in cases/"
-                )))?;
+                let what = format!("{rel}: the copy of {src} is not a valid case in cases/");
+                let read = self.read_new(&rel, text, is_json_text(text), what)?;
                 let from = format!("copy {}", self.rel(&path));
-                (bytes, Vec::new(), from, case)
+                (bytes, Vec::new(), from, read)
             }
         };
         Ok(NewCase {
@@ -213,7 +259,7 @@ impl Workspace {
             bytes,
             companions,
             from,
-            case,
+            read,
         })
     }
 
@@ -234,13 +280,18 @@ impl Workspace {
         })?;
         // F-1034 D2: the write stands without its revision (start_run keeps it again)
         let _ = crate::revisions::keep(self.project.root(), &nc.bytes);
-        Ok(json!({
+        self.wrote(&nc.rel, &nc.bytes, Default::default());
+        let mut out = json!({
             "path": nc.rel,
             "hash": hash_bytes(&nc.bytes),
             "bytes": nc.bytes.len(),
             "from": nc.from,
             "data_files": data.iter().map(|(p, w)| json!({"path": p, "written": w})).collect::<Vec<_>>(),
-        }))
+        });
+        if matches!(nc.read, Read::Solid(_)) {
+            out["kind"] = json!("solid");
+        }
+        Ok(out)
     }
 
     pub(crate) fn new_case(&self, args: &Value) -> Result<Value, RpcError> {

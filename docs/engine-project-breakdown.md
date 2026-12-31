@@ -1,5 +1,7 @@
 # Small-car engine project: breakdown into stages
 
+**Since 2026-12-27 the engine is an example project outside rcfd, and rcfd gets general items only: read [ADR 1661](adr/1661-f1524-plan-the-engine-as-an-example-project-and-what-the-core-lacks.md) first.**
+
 Status: plan (2026-12-16), written at the maintainer's request ("scope the engine milestone starting from port flow").
 This is a plan, not a claim of capability. The evidence, the code references, the public data with their licences, and
 the candidate items E1 to E27 are in [ADR 1220](adr/1220-engine-milestone-scoping-record.md).

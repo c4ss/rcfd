@@ -401,7 +401,8 @@ fn v1_every_tool_says_what_became_of_each_run() {
         );
         look("render_field", run, &record(&ok(&c.call("render_field", of_field))));
         let mut r = Reader::open(&dir.join("runs").join(id).join("fields")).unwrap();
-        let q = r.mesh().unwrap().cell_centres()[0];
+        let last = r.snapshots().len() - 1;
+        let q = r.mesh_at(last).unwrap().cell_centres()[0];
         let cut = json!({"run": id, "kind": "slice", "field": "p", "axis": "z", "at": q[2]});
         look("derive_picture", run, &record(&ok(&c.call("derive_picture", cut))));
         let points = json!({"run": id, "field": "p", "points": [q]});
@@ -524,7 +525,8 @@ fn v1_every_tool_says_what_became_of_each_run() {
         ];
         if !without.contains(name) {
             let mut r = Reader::open(&dir.join("runs").join(id).join("fields")).unwrap();
-            let q = r.mesh().unwrap().cell_centres()[0];
+            let last = r.snapshots().len() - 1;
+            let q = r.mesh_at(last).unwrap().cell_centres()[0];
             asked.extend([
                 ("field_summary", json!({"run": id, "field": "p"})),
                 ("render_field", json!({"run": id, "field": "p"})),

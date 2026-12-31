@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_moving_f1504 e1_the_energy_changes_by_the_work_of_the_wall
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -991,7 +991,7 @@
+             let d_pth = c0 * self.p_th + c1 * l1.p_th + l2.map_or(0.0, |l| c2 * l.p_th);
+             let closed_lowmach = !compressible && self.is_closed();
+             // ADR 1663: the pressure term of a moving cell takes its old volume
+-            let vol_p = self.moving.as_ref().map_or(vol, |m| &m.vol_old);
++            let vol_p = self.moving.as_ref().map_or(vol, |_| vol);
+             for c in 0..n {
+                 let (r2, e2, p2) = l2.map_or((0.0, 0.0, 0.0), |l| (l.rho[c], l.e[c], l.p[c]));
+                 m.a.diag[c] -= vol[c] * (c1 * l1.rho[c] + c2 * r2);

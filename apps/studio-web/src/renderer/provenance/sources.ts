@@ -50,6 +50,21 @@ export function seriesValue(o: {
   };
 }
 
+/** F-1532: the last value of a series of a run's progress, as the engine read it from the run's lines. */
+export function chartValue(o: { run: string; name: string; shown: string; value: number; unit: string | null; step: number }): NumberSource {
+  return {
+    quantity: o.name,
+    shown: o.shown,
+    exact: String(o.value),
+    unit: o.unit ? { kind: 'engine', unit: o.unit, from: 'the report of the run’s case (its kind’s unit)' } : { kind: 'none', why: o.unit === '' ? 'a residual has no unit' : `the engine gives no unit for ${o.name}` },
+    run: o.run,
+    snapshot: { none: 'none: the last line of residuals.jsonl, not a snapshot' },
+    step: o.step,
+    file: `runs/${o.run}/residuals.jsonl`,
+    readBy: 'list_windows or sample_field (rcfd-mcp, read-only): the last line recorded',
+  };
+}
+
 /** The snapshot counter ("snapshot 3 of 24"): the store's index, or the residual samples of a run without fields. */
 export function counterValue(o: { run: string; shown: string; stop: StopFacts | null }): NumberSource {
   const fields = o.stop !== null && o.stop.snapshot !== null;
@@ -427,6 +442,26 @@ interface OfProject {
 }
 
 const NO_BUDGET_UNIT = 'runner_config names no unit of its keys';
+
+/** F-1596: a tick of the legend of a mesh's measure in a window: of the mesh, so of no run. */
+export function meshTick(o: OfProject & { mesh: string; quantity: string; shown: string; value: number; index: number; ticks: number; lo: number; hi: number; unit: string; asked: boolean }): ProjectNumberSource {
+  return {
+    quantity: `legend of ${o.quantity}`,
+    shown: o.shown,
+    exact: String(o.value),
+    unit: o.unit === '' ? { kind: 'none', why: 'the measure is a ratio' } : { kind: 'engine', unit: o.unit, from: 'the engine’s unit of this measure' },
+    folder: o.folder,
+    file: `.rcfd/scenes/${o.mesh}/store.rts`,
+    readBy: 'list_windows (rcfd-mcp), the window’s draw',
+    readAt: null,
+    engine: o.engine,
+    more: [
+      ['Tick', `${o.index + 1} of ${o.ticks}: ${o.index === 0 ? 'the bottom' : o.index === o.ticks - 1 ? 'the top' : 'an even division'} of the range`],
+      ['Range', `${o.lo} to ${o.hi}, ${o.asked ? 'given in the scene' : 'the least and the greatest of the object’s values, found by the engine'}`],
+      ['Rounded', 'by the Studio, to 5 significant figures'],
+    ],
+  };
+}
 
 /** A budget of the runner as the budgets file sets it, or as typed and not written. */
 export function budgetValue(o: OfProject & { key: string; path: string; hash: string | null; exists: boolean; inFile: number | undefined; typed: number }): ProjectNumberSource {

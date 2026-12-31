@@ -341,7 +341,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         // ADR 0988 (F-1088) D9: a mesh built by a named family into meshes/, right after import_mesh (amendment 2)
         Tool {
             name: "build_mesh",
-            description: "Build a mesh into meshes/ by a named build family: runs the family's build code (today's generator, unchanged) with params and writes meshes/<name>.rcfdmesh (the native mesh file: the mesh, its regions, the provided structures and the recipe) and meshes/<name>.recipe.json ({form: 1, steps: [{kind: \"build\", family, params: {p: {value, default}} with every default filled in, rcfd_version}]}); one journal line. Families: cavity_2d (params nx, ny, lx, ly). Never replaces a file: an existing name is refused (1004). An unknown family, an unknown parameter or a value the generator refuses is refused (error 1003, data.diagnostics with the place in the arguments as a JSON pointer, the valid names and the generator's own message) and nothing is written. Returns the patches, zones and sets as import_mesh lists them, the provided structures and mesh_file, the value a case under cases/ names as mesh.file (with mesh.source = \"file\"). With verify = true (name only): rebuilds the file from its recipe and reports whether the bytes are equal; writes nothing.",
+            description: "Build a mesh into meshes/ by a named build family: runs the family's build code (today's generator, unchanged) with params and writes meshes/<name>.rcfdmesh (the native mesh file: the mesh, its regions, the provided structures and the recipe) and meshes/<name>.recipe.json ({form: 1, steps: [{kind: \"build\", family, params: {p: {value, default}} with every default filled in, rcfd_version}]}); one journal line. Families: cavity_2d (params nx, ny, lx, ly). Family surface makes a volume mesh from a closed STL, OBJ or glTF file of the project (params file, unit of the file, size = longest edge in m): each named region becomes a patch; an open surface is refused by place. Never replaces a file: an existing name is refused (1004). An unknown family, an unknown parameter or a value the generator refuses is refused (error 1003, data.diagnostics with the place in the arguments as a JSON pointer, the valid names and the generator's own message) and nothing is written. Returns the patches, zones and sets as import_mesh lists them, the provided structures and mesh_file, the value a case under cases/ names as mesh.file (with mesh.source = \"file\"). With verify = true (name only): rebuilds the file from its recipe and reports whether the bytes are equal; writes nothing.",
             access: Access::WriteFiles,
             schema: || {
                 obj(
@@ -592,7 +592,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         // ADR 1533 (F-1421): named windows, each with one scene; before the trash, since tests on main fix the end of the list
         Tool {
             name: "open_window",
-            description: "Open a named window of the Studio with a scene: named objects in one 3D picture. A new window needs scene; a closed one comes back with its scene and camera without it; an open one is reused, and a scene given takes the place of its scene. At most four windows are open at a time (1004 names them). scene is {version: 1, run: a run that stores fields, objects: {<name>: object, 1 to 16}, camera?}. An object is {show, run?: its own run in place of the scene's, field?: what colours it, range?: [low, high], opacity?: above 0 to 1} with, by show: surface {patch?: one patch, default the whole outer surface; without field a plain body}, cut {field, axis: x, y or z, at: the plane's coordinate (m)}, iso {of: the field, level: its value, field?: another field for the colour}, streamlines {seeds?: 1 to 1000, default 10; coloured by speed}. camera is {frame?: [object names], default all, from?: the side the eye is on: three-quarter (default), x, -x, y, -y, z, -z, above, below, upstream, downstream, upstream-above, downstream-above} or {eye: [x, y, z], target: [x, y, z], up?}; the engine works it out and returns it as view. The last stored snapshot is shown. A wrong scene is refused (1003) with every key, the reason and what is possible in data.errors, and nothing changes. With no Studio open, error 1002 says so.",
+            description: "Open a named window of the Studio with a scene: named objects in one 3D picture. A new window needs scene; a closed one comes back with its scene and camera without it; an open one is reused, and a scene given takes the place of its scene. At most four windows are open at a time (1004 names them). scene is {version: 1, run: a run that stores fields, objects: {<name>: object, 1 to 16}, camera?}. An object is {show, run?: its own run in place of the scene's, field?: what colours it, range?: [low, high], opacity?: above 0 to 1} with, by show: surface {patch?: one patch, default the whole outer surface; without field a plain body}, cut {field, axis: x, y or z, at: the plane's coordinate (m)}, iso {of: the field, level: its value, field?: another field for the colour}, streamlines {seeds?: 1 to 1000, default 10; coloured by speed}. camera is {frame?: [object names], default all, from?: the side the eye is on: three-quarter (default), x, -x, y, -y, z, -z, above, below, upstream, downstream, upstream-above, downstream-above} or {eye: [x, y, z], target: [x, y, z], up?}; the engine works it out and returns it as view. The last stored snapshot is shown. In place of run, mesh: a mesh file of the project or a case shows the mesh itself, surface and cut coloured by patch, non_orthogonality, skewness or aspect_ratio; the window follows the mesh while it is made and then a run on it. edges: true on a surface or cut draws the cells' edges. To watch a run while it computes, scene is {version: 1, chart: {of: progress, run, watch?: [1 to 8 names of watched values]}}: its residuals and watched values as live curves, with the state, the time so far and the time left; list_windows returns the same in words (chart.says, chart.unusual). A wrong scene is refused (1003) with every key, the reason and what is possible in data.errors, and nothing changes. With no Studio open, error 1002 says so.",
             access: Access::WriteFiles,
             schema: || {
                 obj(
@@ -908,9 +908,21 @@ impl ProjectTools {
         self
     }
 
+    /// The Studio program the window tools may start (`rcfd-mcp --studio`, ADR 1625 D5), or why it may not be started.
+    pub fn with_studio(mut self, program: PathBuf) -> Result<Self, String> {
+        self.ws = self.ws.with_studio(program)?;
+        Ok(self)
+    }
+
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); none without this call.
     pub fn with_max_cells(mut self, max_cells: usize) -> Self {
         self.ws = self.ws.with_max_cells(max_cells);
+        self
+    }
+
+    /// Only read the project (`rcfd-mcp --read-only`, ADR 1681 R1).
+    pub fn with_read_only(mut self, read_only: bool) -> Self {
+        self.ws = self.ws.with_read_only(read_only);
         self
     }
 

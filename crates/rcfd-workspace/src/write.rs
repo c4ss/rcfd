@@ -12,6 +12,7 @@
 use crate::case_text::apply_sets;
 use crate::journal::{change, put_list, reason_arg};
 use crate::meshes::{check_object, is_mesh_key};
+use crate::unread::{put_request, Overwrite};
 use crate::{
     err, project_error as perr, str_arg, text_len, RpcError, Workspace, CONFLICT, PARAMS, REFUSED, TEXT_BUDGET,
     VALIDATION,
@@ -53,15 +54,24 @@ impl Workspace {
     }
 
     /// The bytes of the case file at `path`, refused with 1200 when they are not those of `base`.
-    pub(crate) fn case_bytes(path: &std::path::Path, norm: &str, base: Option<&str>) -> Result<Vec<u8>, RpcError> {
+    pub(crate) fn case_bytes(
+        &self,
+        path: &std::path::Path,
+        norm: &str,
+        base: Option<&str>,
+    ) -> Result<Vec<u8>, RpcError> {
         let bytes = atomic::read(path).map_err(perr)?;
         if base.is_some_and(|b| !hash_matches(b, &bytes)) {
             let now = hash_bytes(&bytes);
+            self.told(norm, Some(&now));
             return Err(RpcError {
                 code: CONFLICT,
                 message: format!("{norm}: changed since it was read (now {now}); read it again"),
                 data: Some(json!({"current_hash": now})),
             });
+        }
+        if base.is_some() {
+            self.had(norm, &hash_bytes(&bytes));
         }
         Ok(bytes)
     }
@@ -76,7 +86,7 @@ impl Workspace {
         if set.is_empty() && !dry_run {
             return Err(err(PARAMS, "set: give at least one {setting path: value} (an empty set only with dry_run, which checks the file as it is)"));
         }
-        let bytes = Self::case_bytes(&path, &norm, Some(base))?;
+        let bytes = self.case_bytes(&path, &norm, Some(base))?;
         let old_hash = hash_bytes(&bytes);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{norm} is not UTF-8 text ({e})")))?;
@@ -127,6 +137,9 @@ impl Workspace {
         } else {
             None
         };
+        // F-1603 (ADR 1688): nor does an edit name another file outside the project
+        let (had, has) = (orig.tree.to_json(), expected.tree.to_json());
+        crate::create::refuse_files(&norm, rcfd_runner::files::brought_in(root, &base_dir, &had, &has))?;
         let with_mesh = |mut v: Value| {
             if let Some((mesh, q)) = &mesh_check {
                 let budget = TEXT_BUDGET.saturating_sub(text_len(&v) + 16);
@@ -134,7 +147,7 @@ impl Workspace {
             }
             v
         };
-        let want = expected.tree.to_json();
+        let want = has;
         let minimal = apply_sets(text, is_json, set.iter().map(|(k, v)| (k.as_str(), v)));
         let (new_text, form) = match minimal.filter(|t| parse(t).is_ok_and(|c| c.tree.to_json() == want)) {
             Some(t) => (t, "minimal"),
@@ -161,8 +174,11 @@ impl Workspace {
                 "old_hash": old_hash, "new_hash": new_hash, "values": values}),
             ));
         }
+        // F-1458 (ADR 1596 E4): a change of the person that this client has not read is not replaced without the person
+        let over = self.change_settings("edit_case", &norm, &bytes, new_text.as_bytes(), reason.clone())?;
         // ADR 0188 J5: each setting set, with the value the case read before and after
         let mut extra = self.origin("edit_case", reason).fields();
+        put_request(&mut extra, over.request.as_ref());
         put_list(
             &mut extra,
             "changes",
@@ -171,7 +187,8 @@ impl Workspace {
                 .collect(),
         );
         let r = atomic::replace_if_hash_with(root, &norm, Some(base), new_text.as_bytes(), "edit_case", extra)
-            .map_err(perr)?;
+            .map_err(|e| self.told_by(&norm, perr(e)))?;
+        self.wrote(&norm, new_text.as_bytes(), over);
         // F-1034 D2: the write stands without its revision (start_run keeps it again)
         let _ = crate::revisions::keep(root, new_text.as_bytes());
         Ok(with_mesh(
@@ -192,15 +209,23 @@ impl Workspace {
             return Err(err(REFUSED, format!("{norm} is a directory")));
         }
         let base = args.get("base_hash").and_then(Value::as_str);
-        let r = atomic::replace_if_hash_with(
-            self.project.root(),
-            &norm,
-            base,
-            str_arg(args, "text").as_bytes(),
-            "write_note",
-            self.origin("write_note", reason).fields(),
-        )
-        .map_err(perr)?;
+        let text = str_arg(args, "text").as_bytes();
+        // F-1458 (ADR 1596 E4); a stale or missing hash is refused below as before
+        let over = match (base, path.is_file()) {
+            (Some(b), true) => {
+                let old = atomic::read(&path).map_err(perr)?;
+                match hash_matches(b, &old) && old != text {
+                    true => self.replace_text("write_note", &norm, &old, text, reason.clone())?,
+                    false => Overwrite::default(),
+                }
+            }
+            _ => Overwrite::default(),
+        };
+        let mut extra = self.origin("write_note", reason).fields();
+        put_request(&mut extra, over.request.as_ref());
+        let r = atomic::replace_if_hash_with(self.project.root(), &norm, base, text, "write_note", extra)
+            .map_err(|e| self.told_by(&norm, perr(e)))?;
+        self.wrote(&norm, text, over);
         Ok(
             json!({"path": r.rel, "created": r.old_hash.is_none(), "old_hash": r.old_hash,
             "new_hash": r.new_hash}),

@@ -1555,6 +1555,8 @@ pub struct PimpleSolver {
     pub(crate) ale_bdf2_opt_in: bool,
     /// What the next BDF2 moving step needs of the last one (ADR 0379 D5); `None` without the opt-in.
     pub(crate) ale_bdf2: Option<moving::AleHistory>,
+    /// The last moving steps, for a step of another length (F-1655, ADR 1736).
+    pub(crate) uneven: crate::uneven::StepWatch,
     /// The old Rhie-Chow defects of the side seams of a sliding step (ADR 1350); empty without `sliding_seam_ddt`.
     seam_ddt: moving::SeamDefect,
     /// The turbulence closure of a sliding step in progress (F-1046, ADR 1273 D1); empty otherwise.
@@ -1686,6 +1688,7 @@ impl PimpleSolver {
             ale: None,
             ale_bdf2_opt_in: false,
             ale_bdf2: None,
+            uneven: Default::default(),
             seam_ddt: Default::default(),
             closure: Default::default(),
             fs_q: Vec::new(),
@@ -1735,6 +1738,7 @@ impl PimpleSolver {
             ale: None,
             ale_bdf2_opt_in: self.ale_bdf2_opt_in,
             ale_bdf2: self.ale_bdf2.clone(),
+            uneven: Default::default(),
             seam_ddt: Default::default(),
             closure: Default::default(),
             fs_q: self.fs_q.clone(),
@@ -2555,13 +2559,22 @@ impl PimpleSolver {
                 } else {
                     None
                 };
+                // ADR 1670 amendment 4 (opt-in): the convection's gradient over the point neighbours
+                let fitted =
+                    |b: &[f64]| crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, b, &[]);
+                let wide = fitted(&bv);
                 // F-885 (ADR 0824, opt-in): the convection gradient with the extrapolated field's boundary values
                 let grad_e: Option<Vec<Vec3>> = match (&grad, &ub_extrapolated) {
                     (Some(_), Some(ue)) => {
                         let bve: Vec<f64> = ue.iter().map(|v| v[k]).collect();
-                        Some(least_squares(&g, &conv_cells, &bve))
+                        Some(fitted(&bve).unwrap_or_else(|| least_squares(&g, &conv_cells, &bve)))
                     }
                     _ => None,
+                };
+                // `grad` is the convection's from here on, `grad_faces` the one over the faces where they differ
+                let (grad, grad_faces) = match wide {
+                    Some(wide) => (Some(wide), grad),
+                    None => (grad, None),
                 };
                 // F-885 (ADR 0820, opt-in): the convection's gradient of the step's first outer iteration kept for the later
                 // ones (ADR 0824: of the second with `outer_frozen_convection_gradient_second`)
@@ -2620,9 +2633,9 @@ impl PimpleSolver {
                     Some(gs) => gs[k].as_deref(),
                     // F-885 (ADR 0820, opt-in): the Laplacian's gradient of the step's first outer iteration kept for the
                     // later ones
-                    None => match (&grad, s.outer_frozen_laplacian_gradient) {
+                    None => match (grad_faces.as_ref().or(grad.as_ref()), s.outer_frozen_laplacian_gradient) {
                         (Some(gr), true) => Some(frozen_grad_lap[k].get_or_insert_with(|| gr.clone()).as_slice()),
-                        _ => grad.as_deref(),
+                        (gr, _) => gr.map(|v| v.as_slice()),
                     },
                 };
                 if let Some(fr) = field_now.as_mut() {
@@ -2677,6 +2690,9 @@ impl PimpleSolver {
                             a.fix_ddt_bdf2(&mut m, &vol, &self.hist_u[k].old, older, c1, c2, dt)
                         }
                         _ => a.fix_ddt(&mut m, &vol, &self.hist_u[k].old, dt),
+                    }
+                    if let Some(q) = &a.shift {
+                        q.add_to(&mut m, &vol, k, dt);
                     }
                 }
                 if let Some(ts) = &transposed {

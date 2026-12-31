@@ -1,0 +1,39 @@
+file	class	code lines	unit test lines	in the shipped code called from
+crates/rcfd-mesh/src/gen.rs	block	967	185	crates/rcfd-api/examples/small_mesh_ladder.rs crates/rcfd-api/src/design/adjoint.rs crates/rcfd-api/src/sim.rs crates/rcfd-api/src/sim/overset.rs crates/rcfd-api/src/sim/sliding.rs crates/rcfd-io/src/cases.rs crates/rcfd-io/src/registry.rs crates/rcfd-mesh/src/layering.rs
+crates/rcfd-mesh/src/sweep.rs	block	475	0	crates/rcfd-api/src/sim.rs crates/rcfd-mesh/src/valve_axisym.rs
+crates/rcfd-fem/src/builders.rs	block	346	0	crates/rcfd-api/examples/speed_bench.rs crates/rcfd-api/src/solid_case.rs crates/rcfd-io/src/gmsh_solid.rs
+crates/rcfd-mesh/src/fan_mesh.rs	parametric	654	0	crates/rcfd-api/src/fan_case.rs
+crates/rcfd-mesh/src/fan_cgrid.rs	parametric	2085	0	crates/rcfd-api/src/fan_case.rs
+crates/rcfd-mesh/src/fan_offset.rs	parametric	1306	272	-
+crates/rcfd-mesh/src/fan_gap.rs	parametric	183	0	-
+crates/rcfd-mesh/src/rear_duct.rs	parametric	350	0	crates/rcfd-api/src/fan_case.rs
+crates/rcfd-mesh/src/radial_impeller.rs	parametric	369	0	-
+crates/rcfd-mesh/src/stacked_blade.rs	parametric	145	0	-
+crates/rcfd-mesh/src/rotor_head.rs	parametric	617	47	crates/rcfd-workspace/src/build.rs crates/rcfd-workspace/src/build/rotor_blade.rs crates/rcfd-workspace/src/build/rotor_head.rs
+crates/rcfd-mesh/src/valve_axisym.rs	parametric	181	0	-
+crates/rcfd-mesh/src/fan.rs	geometry	472	0	-
+crates/rcfd-mesh/src/fan_design.rs	geometry	1060	17	-
+crates/rcfd-api/src/fan_case.rs	case hook	528	0	-
+crates/rcfd-api/src/refine.rs	case hook	160	0	-
+crates/rcfd-api/src/built.rs	case hook	89	0	-
+crates/rcfd-workspace/src/build.rs	build_mesh	718	0	-
+crates/rcfd-workspace/src/build/fan.rs	build_mesh	175	0	-
+crates/rcfd-workspace/src/build/migrate.rs	build_mesh	360	0	-
+crates/rcfd-workspace/src/build/migrate_text.rs	build_mesh	270	35	-
+crates/rcfd-workspace/src/build/refined.rs	build_mesh	120	13	-
+crates/rcfd-workspace/src/build/registry.rs	build_mesh	178	0	-
+crates/rcfd-workspace/src/build/rotor_blade.rs	build_mesh	104	0	-
+crates/rcfd-workspace/src/build/rotor_head.rs	build_mesh	208	0	-
+crates/rcfd-workspace/src/build/solid.rs	build_mesh	326	0	-
+crates/rcfd-workspace/src/build/variant.rs	build_mesh	148	0	-
+crates/rcfd-mesh/src/surface.rs	kept: meshes any surface or changes a mesh	770	0	
+crates/rcfd-mesh/src/surface_remesh.rs	kept: meshes any surface or changes a mesh	859	0	
+crates/rcfd-mesh/src/tetmesh.rs	kept: meshes any surface or changes a mesh	1656	0	
+crates/rcfd-mesh/src/octree.rs	kept: meshes any surface or changes a mesh	833	0	
+crates/rcfd-mesh/src/inflate.rs	kept: meshes any surface or changes a mesh	140	0	
+crates/rcfd-mesh/src/remesh.rs	kept: meshes any surface or changes a mesh	1357	509	
+crates/rcfd-mesh/src/polydual.rs	kept: meshes any surface or changes a mesh	260	0	
+crates/rcfd-mesh/src/adapt.rs	kept: meshes any surface or changes a mesh	837	0	
+crates/rcfd-mesh/src/layering.rs	kept: meshes any surface or changes a mesh	423	237	
+crates/rcfd-mesh/src/edit.rs	kept: meshes any surface or changes a mesh	596	0	
+crates/rcfd-mesh/src/overset.rs	kept: meshes any surface or changes a mesh	1084	244	

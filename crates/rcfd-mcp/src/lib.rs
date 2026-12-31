@@ -746,7 +746,12 @@ impl McpServer {
     /// `execute` (ADR 0196 B). Without this call the tool list and every answer are those of a server without a project.
     pub fn with_project(mut self, project: project::ProjectTools) -> Self {
         // ADR 1448 D3: the project tools have the server's cell limit
-        self.project = Some(project.with_max_cells(self.svc.config().max_cells));
+        let read_only = matches!(self.policy.approval, policy::Approval::ReadOnly);
+        self.project = Some(
+            project
+                .with_max_cells(self.svc.config().max_cells)
+                .with_read_only(read_only),
+        );
         self
     }
 
@@ -875,6 +880,8 @@ impl McpServer {
                 Access::Read => Ok(()),
                 _ => ws.outside_dot(args),
             };
+            // amendment 3, E4: what replaces a whole file replaces nothing that the person changed unread
+            let asked = asked.and_then(|()| self.replaces(ws, name, args));
             let asked = asked.and_then(|()| match COMPUTES.contains(&name) {
                 true => ws.admit_tool(name, args).map(|r| released = r),
                 false => Ok(()),
@@ -892,7 +899,27 @@ impl McpServer {
         if let Some(ws) = own.filter(|_| released && !PROJECT_EXECUTE.contains(&name)) {
             ws.count_tool(name, t0.elapsed().as_secs_f64());
         }
+        // ADR 1681 R2: what this call may have changed is drawn by who may write, so that a server that only reads shows it
+        if let Some(ws) = ws.filter(|_| tool.access != Access::Read && out["isError"] != true) {
+            ws.draw_windows();
+        }
         Ok(out)
+    }
+
+    /// Ask the person before a tool of the server's own replaces a file with a change that this client has not read (F-1458,
+    /// ADR 1596 E4). An argument the tool itself refuses is left to it.
+    fn replaces(&self, ws: &rcfd_workspace::Workspace, name: &str, args: &Value) -> Result<(), RpcError> {
+        let of = |key: &str| {
+            let given = args.get(key).and_then(Value::as_str)?;
+            self.service().sandbox_path(given).ok()
+        };
+        let (files, no_hash) = match name {
+            "design_create_variant" if args["overwrite"] == true => (of("path").into_iter().collect(), true),
+            "design_ledger_export" => (of("out").into_iter().collect(), true),
+            "solid_run" => (solid::outputs(self.service(), args), false),
+            _ => (Vec::new(), false),
+        };
+        files.iter().try_for_each(|f| ws.replace_file(name, f, no_hash, args))
     }
 
     fn dispatch(&self, name: &str, args: &Value) -> Result<Value, RpcError> {

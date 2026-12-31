@@ -30,17 +30,55 @@ the Python functions, output formats or default numerical results; a patch versi
   * `[mesh.adapt]`, `[mesh.overset]` and the consistent pressure correctors now work with `"corrected"`, the last also on periodic
     patches and moving meshes. Their key `solver.consistent_correctors.component_diagonal` is `true` when it is not written; a
     written `false` beside `"corrected"` is an error.
+* **`rcfd solid` refuses `[solver] method = "cg"` beside `[fatigue]` with `mean_loads` and `alternating_loads`.** Such a file ran
+  until now, but the key had no effect: both cases were solved with a factor. The error names the key and its line.
+  * To get the old result, remove the key or write `method = "direct"`; every number stays the same.
+  * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
+    `[solver]`.
+
+### Added
+
+* `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
+  turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
+  file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
+  [docs/meshing.md](docs/meshing.md).
+* A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
+  `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
+  and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
+* Friction in these contacts: `friction` is one coefficient of Coulomb friction, and `[contact_solver] stages` gives the order of the
+  loads. The report names the friction force, the share that slides and the largest slip.
+* `rcfd solid` writes every iteration of a contact solve to its error stream. A solve that finds no solution says which test failed
+  and where, and writes its last state.
+* Fatigue of a hot part: a state of `[fatigue.states]` can name `temperature`, and `[temperature.materials.<name>]` takes the
+  fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
+  with the smallest values in the report. See "Fatigue and yield of a hot part" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
+* `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
+  It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
+  place and counts the nodes where they differ. The default is as before.
 
 ## 0.1.0 - not yet released
 
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 1282 roadmap items, 850 are done, 314 partly done and 118 not started; a partly done item works for some
+comes with no warranty. Of the 1328 roadmap items, 850 are done, 314 partly done and 164 not started; a partly done item works for some
 cases and its roadmap note states the gap.
+
+### Fixed
+
+* A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
+  temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
+  `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,
+  the MCP tools, studies and chains. A step limit or a stop at the very step that failed no longer hides it. Runs whose numbers
+  are all finite are the same as before (F-1650).
 
 ### Added
 
+* Variable-density, free-surface and compressible runs whose speed, temperature, density or mass error explodes but stays finite now
+  give a warning and say so at their end. `solver.value_range_guard = "stop"` ends such a run as `diverged` with exit code 6. The
+  default changes neither results nor exit codes (F-1652).
 * A finite-volume solver for incompressible and compressible flow on unstructured meshes, with a range of turbulence models, heat
   transfer, species transport and one-way coupled particle tracking.
 * Mesh import and export in common formats, a mesh quality check, and VTK output.

@@ -12,6 +12,7 @@ mod cmd_fwh;
 mod cmd_gapc;
 mod cmd_map;
 mod cmd_project;
+mod cmd_shape;
 mod cmd_solid;
 mod cmd_study;
 mod cmd_w19c;
@@ -141,9 +142,11 @@ COMMANDS:
     post derive <store dir> --kind iso|streamlines|slice|cut_surface --out <file.glb> [--field f] [--level v]
         [--colour-by f] [--rake x0,y0,z0,x1,y1,z1,n | --seeds <json>] [--direction forward|backward|both]
         [--max-steps n] [--max-length l] [--min-speed s] [--step-fraction f] [--axis x|y|z --at v [--keep below|above]]
-        [--vectors] [--snapshot i | --step s | --time t]
+        [--vectors] [--whole] [--edges] [--patch <patch>] [--snapshot i | --step s | --time t]
                                a derived picture of a stored field (runs/<id>/fields) as a GLB in metres, the file of the
                                project tool derive_picture (ADR 0738); prints its reply as JSON
+                               also --kind edges: the sides of the faces, of one --patch when given; a slice takes
+                               --whole (whole cells) and --edges (their sides)
     serve [--addr <host:port>] [--root <dir>] [--stdio] [--cosim <case>] [--ui] [--journal-dir <dir>]
         [--allow-unauthenticated-remote]
                                start the solver service (JSON-RPC 2.0, newline-delimited); it has no authentication,
@@ -186,6 +189,13 @@ COMMANDS:
                                a summary on stdout, with each nonlinear increment's inertia and retry flag;
                                --check validates and builds without solving; --json prints the result as JSON;
                                exit 3 for an invalid case, 1 for a failed run or file
+    shape <file> --unit <length> [--within <l>] [--pull x,y,z] [--between a,b]... [--spacing <l>] [--weld <l>]
+        [--json] [--out <file.json>]
+                               the shape of a closed surface (.stl, .obj, .gltf, .glb, or the boundary patches of a
+                               mesh or case), in total and for each region, with the place of each extreme: least
+                               and greatest wall thickness, their ratio within a distance, draft and undercut
+                               against a direction, the distance of two regions, area and volume; all lengths in
+                               the given unit (docs/shape-report.md); exit 3 for a surface that is not closed
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every
@@ -199,8 +209,13 @@ COMMANDS:
     project empty-trash <dir> [--token <token>]... [--older-than-days <n>] [--reason <text>]
                                remove trashed items for good
     project hash <path>        the fnv64 hash of a mesh file or OpenFOAM mesh folder, as run.json mesh_hash (JSON)
+    project build-mesh <dir> <name> (--family <family> [--param <key=value>]... | --verify) [--reason <text>]
+                               build meshes/<name>.rcfdmesh by a family of build_mesh, or check it against its recipe;
+                               family surface: a closed STL, OBJ or glTF file (--param file=, unit=, size= in m) (JSON)
     project migrate-case <dir> <case> [--name <name>] [--reason <text>]
                                a new case on a built mesh file from a case with a mesh generator, comments kept (JSON)
+    project mesh-making <dir> <mesh> (--stage <stage> --state <state> [--surface <file.stl>] | --end <done|failed>) ...
+                               for a script that makes a mesh: what it is doing, shown in the windows of that mesh (JSON)
     project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]
                                open, bring back or reuse a named Studio window with one scene (JSON)
     project window-change <dir> <window> (--object <name> (--set <json|file> | --remove) | --camera <json|file> | --place <place>)
@@ -340,6 +355,7 @@ fn dispatch(args: &[String]) -> u8 {
         "fwh" => cmd_fwh::cmd_fwh(rest),
         "duct-modes" => cmd_duct_modes::cmd_duct_modes(rest),
         "solid" => cmd_solid::cmd_solid(rest),
+        "shape" => cmd_shape::cmd_shape(rest),
         "site" => cmd_site(rest),
         other => usage_error(&format!("unknown command '{other}'")),
     }
@@ -860,6 +876,10 @@ fn cmd_run(args: &[String]) -> u8 {
     // F-1315, ADR 1387: the last line of a run whose residuals have grown
     if let Some(g) = sim.residual_growth().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", g.message(true));
+    }
+    // F-1652, ADR 1733: the last line of a run whose last values are outside every sensible range
+    if let Some(r) = sim.value_out_of_range().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", r.message());
     }
     // F-1340, ADR 1415: and of a run whose turbulence quantities ran away
     if let Some(r) = sim.turbulence_runaway().filter(|_| outcome.state != "diverged") {

@@ -333,6 +333,30 @@ pub fn from_mesh_with(mesh: &Mesh, options: &ConvertOptions) -> Result<SolidMesh
     Ok(out)
 }
 
+/// The named surfaces between cells of `mesh` (its face zones) as faces of `solid`, which [`from_mesh`] made of it and which
+/// has no set of them (ADR 1697): each face by the element of the smaller index. A zone without a face is left out.
+pub fn interior_surfaces(mesh: &Mesh, solid: &SolidMesh) -> Result<Vec<(String, Vec<FaceRef>)>> {
+    let zones: Vec<_> = mesh.face_zones().iter().filter(|z| !z.ids.is_empty()).collect();
+    if zones.is_empty() {
+        return Ok(Vec::new());
+    }
+    let inc = solid.face_incidence();
+    let named = |name: &str, f: usize| {
+        let faces = inc.get(&sorted(mesh.face_points(f)));
+        faces
+            .and_then(|m| m.iter().min().copied())
+            .ok_or_else(|| FemError::InvalidValue {
+                key: "surface",
+                reason: format!("face {f} of '{name}' is not the face of an element"),
+            })
+    };
+    let one = |z: &&rcfd_mesh::Zone| {
+        let faces: Result<Vec<FaceRef>> = z.ids.iter().map(|&f| named(&z.name, f)).collect();
+        Ok((z.name.clone(), faces?))
+    };
+    zones.iter().map(one).collect()
+}
+
 /// A [`SolidMesh`] of Tet4 from the tetrahedral mesher's output (ADR 0413 D3): nodes `tm.points`, element `i` the cell `i`
 /// (positively oriented as `TetMesh` stores it, the Tet4 convention). The boundary triangles give a surface set and a node set
 /// per tag, named `names[tag]` or, as [`TetMesh::to_mesh`] names its patches, `wall` for tag 0 and `wall<k>` for tag `k`; plus

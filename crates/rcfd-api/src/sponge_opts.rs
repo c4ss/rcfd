@@ -131,6 +131,25 @@ pub(crate) fn turning_matched(case: &Case) -> Vec<String> {
         .collect()
 }
 
+/// [`turning_matched`] for the walls with motions of their own (F-1554, ADR 1662).
+pub(crate) fn turning_matched_walls(case: &Case) -> Vec<String> {
+    if !(crate::dynmesh::enabled(case) && get_s(case, "solver.algorithm") == "compressible") {
+        return Vec::new();
+    }
+    let mut turning = Vec::new();
+    for n in crate::dynmesh::wall_motions(case) {
+        let at = format!("{}.{n}", crate::dynmesh::WALL_MOTIONS);
+        let angle = get_s(case, &format!("{at}.rotation_angle_expression"));
+        if !angle.trim().is_empty() && angle.trim().parse::<f64>().is_err() {
+            turning.extend(crate::dynmesh::strings(case, &format!("{at}.patches")));
+        }
+    }
+    sponged(case, &case.tree.names("boundaries").unwrap_or_default())
+        .into_iter()
+        .filter(|n| get_s(case, &key(n, "sponge_form")) == "matched" && turning.contains(n))
+        .collect()
+}
+
 /// The frame of the sponge layers of the case.
 pub(crate) fn frame(case: &Case, names: &[String]) -> SpongeFrame {
     let frame = sponged(case, names)

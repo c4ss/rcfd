@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test frame_change_f1484 c1_a_linear_field_has_one_value_and_one_gradient_on_the_plane
+diff --git a/crates/rcfd-api/src/frame_change.rs b/crates/rcfd-api/src/frame_change.rs
+index 4c06fffe9..aef1ce8a3 100644
+--- a/crates/rcfd-api/src/frame_change.rs
++++ b/crates/rcfd-api/src/frame_change.rs
+@@ -268,7 +268,7 @@ pub(crate) fn set_velocity(case: &Case, geom: &FvGeometry, u: &mut VectorField)
+     for n in changing(case) {
+         let (omega, origin) = frame(case, &n);
+         // read from the zone the velocity becomes relative, read from the room absolute
+-        for (side, sign) in [("frame", -1.0), ("room", 1.0)] {
++        for (side, sign) in [("frame", 1.0), ("room", -1.0)] {
+             let name = format!("{n}_{side}");
+             let Some(pi) = geom.mesh.patches().iter().position(|p| p.name == name) else {
+                 continue;

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_limiter_f1649 l3_the_limited_scheme_is_of_second_order
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 57949af69..5e141ede4 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -899,7 +899,7 @@ impl VarDensitySolver {
+         let kind = self.settings.linear_upwind_limiter.filter(|_| linear_upwind)?;
+         let grad = grad?;
+         let psi = limiter(&self.geom, cells, bvals, grad, kind);
+-        Some(grad.iter().zip(psi).map(|(g, k)| vec3::scale(*g, k)).collect())
++        Some(grad.iter().zip(psi).map(|(g, k)| vec3::scale(*g, 0.0 * k)).collect())
+     }
+ 
+     /// Density at the faces for the explicit mass flux, upwinded with the sign of `q`.
