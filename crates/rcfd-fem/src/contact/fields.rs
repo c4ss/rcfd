@@ -71,8 +71,9 @@ impl ContactSet {
     }
 }
 
-/// Entries on the pattern that the contacts of `pairs` add to the stiffness when every point with a target face within the
-/// search distance is closed: the most that a solve from the undeformed mesh meets (ADR 1713, amendment 5).
+/// The places in the stiffness that the contacts of `pairs` have when every point with a target face within the search
+/// distance is closed: the most that a solve from the undeformed mesh meets (ADR 1713, amendment 5). Each place comes once,
+/// by rows, with the value 1 (ADR 1788).
 pub fn closed_entries(
     model: &SolidModel,
     pairs: &[ContactPair],
@@ -88,10 +89,75 @@ pub fn closed_entries(
     let closed: Vec<ContactPair> = pairs.iter().map(|p| p.clone().offset(-overlap)).collect();
     let set = ContactSet::new(model, &closed, options)?;
     let n = model.dof_map().n_equations();
-    let all = set.evaluate_all(&vec![0.0; n])?;
-    let mut entries = Vec::new();
-    set.force_and_tangent(&all, &mut vec![0.0; n], Some(&mut entries), false, true);
-    Ok(entries)
+    let mut rows = Rows::new(n);
+    // the places of each point go into the rows at once: all points together have each place many times
+    let (all, _) = set.evaluate_each(&vec![0.0; n], true, |eps, e| {
+        let Some(kin) = e.kin.as_mut() else { return };
+        let hess = kin.hess.take();
+        if !e.active {
+            return;
+        }
+        let first = |v: usize| set.dofs.equation(v, 0).expect("checked node");
+        let eqs: Vec<usize> = kin
+            .nodes
+            .iter()
+            .flat_map(|&v| [0, 1, 2].map(|j| first(v) + j))
+            .collect();
+        let m = eqs.len();
+        for (r, &row) in eqs.iter().enumerate() {
+            for (s, &column) in eqs.iter().enumerate() {
+                // where the matrix of `force_and_tangent` has an entry
+                let v = eps * kin.grad[r] * kin.grad[s];
+                if v != 0.0 || hess.as_ref().is_some_and(|h| v - e.force * h[m * r + s] != 0.0) {
+                    rows.add(row, column);
+                }
+            }
+        }
+    })?;
+    let mut of_friction = Vec::new();
+    set.friction_force(&all, &mut vec![0.0; n], Some(&mut of_friction));
+    for (row, column, _) in of_friction {
+        rows.add(row, column);
+    }
+    Ok(rows.entries())
+}
+
+/// The columns of the entries of each row, each kept once.
+struct Rows {
+    columns: Vec<Vec<u32>>,
+    /// So many are sorted in each row, without a second one.
+    sorted: Vec<u32>,
+}
+
+impl Rows {
+    fn new(n: usize) -> Rows {
+        assert!(u32::try_from(n).is_ok(), "fewer unknowns than 2^32");
+        Rows {
+            columns: vec![Vec::new(); n],
+            sorted: vec![0; n],
+        }
+    }
+
+    fn add(&mut self, row: usize, column: usize) {
+        let list = &mut self.columns[row];
+        list.push(column as u32);
+        // sorted again only when twice as long, so that a row costs little more than its places
+        if list.len() >= 64 + 2 * self.sorted[row] as usize {
+            list.sort_unstable();
+            list.dedup();
+            self.sorted[row] = list.len() as u32;
+        }
+    }
+
+    fn entries(self) -> Vec<(usize, usize, f64)> {
+        let mut out = Vec::new();
+        for (row, mut list) in self.columns.into_iter().enumerate() {
+            list.sort_unstable();
+            list.dedup();
+            out.extend(list.into_iter().map(|c| (row, c as usize, 1.0)));
+        }
+        out
+    }
 }
 
 /// The bodies (the parts of the mesh that elements join, each by its smallest node) that keep a rigid motion under the

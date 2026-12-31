@@ -31,6 +31,8 @@ use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod fit;
+#[cfg(test)]
+mod search_tests;
 pub use fit::{surface_fit, Overhang, SurfaceFit};
 
 /// The work package that fills this module; `None` once it has landed.
@@ -289,6 +291,43 @@ impl Face {
         Ok(best)
     }
 
+    /// Twice the largest offset of a middle node from the middle of its edge. The face is the one through its corners plus
+    /// these offsets, each times a function; those are not below 0 and add up to 2 at most, so the face lies within this of
+    /// the box of its nodes.
+    fn bulge(&self) -> f64 {
+        let c = self.corners();
+        let off = |a: usize| {
+            let (p, q) = (self.x[a - c], self.x[(a - c + 1) % c]);
+            distance(self.x[a], [0, 1, 2].map(|i| 0.5 * (p[i] + q[i])))
+        };
+        2.0 * (c..self.n()).map(off).fold(0.0, f64::max)
+    }
+
+    /// Whether the foot of `p` surely lies outside this face, by more than [`INSIDE_SLACK`] and rounding: said only of faces
+    /// with straight edges that are a triangle or a parallelogram.
+    fn surely_outside(&self, p: Vec3) -> bool {
+        let x = &self.x;
+        let (a, b) = (sub(x[1], x[0]), sub(x[self.corners() - 1], x[0]));
+        let skew = match self.is_triangle() {
+            true => 0.0,
+            false => distance(x[2], [0, 1, 2].map(|i| x[1][i] + b[i])),
+        };
+        let r = sub(p, x[0]);
+        let (aa, ab, bb) = (dot(a, a), dot(a, b), dot(b, b));
+        let det = aa * bb - ab * ab;
+        // flat enough that the offsets move the foot by far less than the room below, also of a point far away
+        let small = aa.min(bb).sqrt();
+        let far = 1.0 + norm(r) / small;
+        if !(det > 1e-4 * aa * bb && (self.bulge() + skew) * far * far < 1e-9 * small) {
+            return false;
+        }
+        let u = (bb * dot(a, r) - ab * dot(b, r)) / det;
+        let v = (aa * dot(b, r) - ab * dot(a, r)) / det;
+        const ROOM: f64 = 1e-4;
+        let over = if self.is_triangle() { u + v } else { u.max(v) };
+        u < -ROOM || v < -ROOM || over > 1.0 + ROOM
+    }
+
     fn bbox(&self) -> (Vec3, Vec3) {
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
@@ -333,6 +372,8 @@ struct Buckets {
     lo: Vec3,
     cell: f64,
     cells: BTreeMap<[i64; 3], Vec<usize>>,
+    /// Each face lies in its box.
+    boxes: Vec<(Vec3, Vec3)>,
 }
 
 impl Buckets {
@@ -348,6 +389,13 @@ impl Buckets {
             lo,
             cell,
             cells: BTreeMap::new(),
+            boxes: faces
+                .iter()
+                .map(|f| {
+                    let ((lo, hi), more) = (f.bbox(), f.bulge());
+                    (lo.map(|x| x - more), hi.map(|x| x + more))
+                })
+                .collect(),
         };
         for (k, f) in faces.iter().enumerate() {
             let (l, h) = f.bbox();
@@ -370,6 +418,61 @@ impl Buckets {
 
     fn near(&self, p: Vec3) -> &[usize] {
         self.cells.get(&self.key(p)).map_or(&[], |v| v.as_slice())
+    }
+
+    /// [`Buckets::near`] in the order of a length that the distance to the face is not below, then of the faces (ADR 1788).
+    fn nearest_first(&self, p: Vec3) -> Vec<(f64, usize)> {
+        let size = p.iter().fold(self.cell, |a, c| a.max(c.abs()));
+        let least = |&k: &usize| {
+            let (lo, hi) = self.boxes[k];
+            let out = norm([0, 1, 2].map(|i| (lo[i] - p[i]).max(p[i] - hi[i]).max(0.0)));
+            // with room for rounding
+            ((out * (1.0 - 1e-9) - 1e-12 * size).max(0.0), k)
+        };
+        let mut out: Vec<(f64, usize)> = self.near(p).iter().map(least).collect();
+        out.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        out
+    }
+
+    /// The nearest of `faces` within the padding, of two as near the first: its distance, its place, the face coordinates.
+    fn nearest(&self, faces: &[Face], p: Vec3) -> Result<Option<(f64, usize, [f64; 2])>> {
+        let mut best: Option<(f64, usize, [f64; 2])> = None;
+        for (least, k) in self.nearest_first(p) {
+            if best.is_some_and(|b| least > b.0) {
+                break;
+            }
+            let (at, d) = faces[k].nearest(p)?;
+            if best.map_or(true, |b| d < b.0 || (d == b.0 && k < b.1)) {
+                best = Some((d, k, at));
+            }
+        }
+        Ok(best)
+    }
+
+    /// The one of `faces` that a tied node takes: one with the foot inside before one without, then the nearest, then the
+    /// first. Whether the foot is inside, the distance, the place of the face, the face coordinates.
+    #[allow(clippy::type_complexity)]
+    fn tied(&self, faces: &[Face], p: Vec3) -> Result<Option<(bool, f64, usize, [f64; 2])>> {
+        let mut best: Option<(bool, f64, usize, [f64; 2])> = None;
+        for (least, k) in self.nearest_first(p) {
+            if let Some((inside, ..)) = best.filter(|b| least > b.1) {
+                if inside {
+                    break;
+                }
+                // farther than the best, so it wins only with its foot inside
+                if faces[k].surely_outside(p) {
+                    continue;
+                }
+            }
+            let (uv, d, inside) = faces[k].project(p)?;
+            let better = best.map_or(true, |(bi, bd, bk, _)| {
+                (inside && !bi) || (inside == bi && (d < bd || (d == bd && k < bk)))
+            });
+            if better {
+                best = Some((inside, d, k, uv));
+            }
+        }
+        Ok(best)
     }
 
     /// The faces of every cell the box `[lo, hi]` touches, ascending.
@@ -474,13 +577,7 @@ pub(crate) fn facing_points(
     for f in &faces {
         for (uv, w) in crate::loads::face_rule(f.n())? {
             let (x, xu, xv, n) = f.eval(uv)?;
-            let mut best: Option<(f64, usize, [f64; 2])> = None;
-            for &k in buckets.near(x) {
-                let (at, d) = others[k].nearest(x)?;
-                if best.map_or(true, |b| d < b.0) {
-                    best = Some((d, k, at));
-                }
-            }
+            let best = buckets.nearest(&others, x)?;
             let Some((_, k, at)) = best.filter(|b| b.0 <= within) else {
                 far.push(x);
                 continue;
@@ -591,17 +688,7 @@ pub(crate) fn weights(
     let mut weights_of: Vec<Vec<(usize, f64)>> = Vec::with_capacity(slave_nodes.len());
     for &s in &slave_nodes {
         let p = mesh.nodes()[s];
-        let mut best: Option<(bool, f64, usize, [f64; 2])> = None;
-        for &k in buckets.near(p) {
-            let (uv, d, inside) = masters[k].project(p)?;
-            let better = match best {
-                None => true,
-                Some((bi, bd, _, _)) => (inside && !bi) || (inside == bi && d < bd),
-            };
-            if better {
-                best = Some((inside, d, k, uv));
-            }
-        }
+        let best = buckets.tied(&masters, p)?;
         let Some((_, d, k, uv)) = best.filter(|b| b.1 <= tolerance) else {
             let d = best.map_or_else(
                 || {

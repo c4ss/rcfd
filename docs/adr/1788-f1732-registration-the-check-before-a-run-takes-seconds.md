@@ -60,3 +60,7 @@ New file `crates/rcfd-api/tests/solid_check_time_f1732.rs` (T1, T2) and `crates/
 
 - The time of a mortar tie, whose dense matrix grows with the square of its nodes.
 - What the estimate counts: ADR 1764.
+
+## Amendment 1 (2026-12-31, before the first run of a test)
+
+The tie search is not public, so T3 is a test inside the crate, `crates/rcfd-fem/src/tie/search_tests.rs`, and T4 is `crates/rcfd-fem/tests/contact_search_f1732.rs`. T3 compares the face, the face coordinates, the distance and whether the foot is inside; coefficients are a function of these. T4 has one more part: the places that the estimate counts for a closed contact are those of the tangent with every point closed, each once. No limit changes.
