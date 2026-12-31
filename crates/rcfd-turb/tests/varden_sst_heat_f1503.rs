@@ -16,6 +16,7 @@ use rcfd_mesh::gen::{box_2d_graded, expansion_for_end_cell, Grading};
 use rcfd_mesh::layers::{first_cell_height_from_y_plus, flat_plate_u_tau};
 use rcfd_turb::sst::variable_density::VarDensitySst;
 use rcfd_turb::KOmegaSst;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 const PR: f64 = 0.71;
@@ -26,12 +27,20 @@ fn largest(v: &[f64]) -> f64 {
     v.iter().map(|x| x.abs()).fold(0.0, f64::max)
 }
 
+/// What one iteration leaves: the fields, and the friction and heat of the wall faces from a tenth of the length on.
+type State = (Vec<Vec<f64>>, Vec<f64>);
+
 /// Iterate until the last ten changes of every field are below 1e-9 of its largest value, at most 20000 times (the rule of ADR
-/// 1646). Prints the changes on the way; returns whether it settled.
-fn settle(name: &str, mut step: impl FnMut() -> Vec<Vec<f64>>) -> bool {
-    let (mut old, mut quiet) = (step(), 0);
-    for it in 2..=20_000 {
-        let new = step();
+/// 1646). A run that ends there without it has settled too if, in its last 1000 iterations, every wall value stayed within
+/// 1e-6 of itself and every field changed by less than 1e-7 per iteration (amendment 7). Prints the changes on the way, and
+/// which of the two rules held; returns whether one did.
+fn settle(name: &str, mut step: impl FnMut() -> State) -> bool {
+    const LAST: usize = 20_000;
+    const WINDOW: usize = 1000;
+    let ((mut old, _), mut quiet) = (step(), 0);
+    let (mut range, mut largest_change): (Vec<[f64; 2]>, f64) = (Vec::new(), 0.0);
+    for it in 2..=LAST {
+        let (new, wall) = step();
         let change: Vec<f64> = new
             .iter()
             .zip(&old)
@@ -40,24 +49,41 @@ fn settle(name: &str, mut step: impl FnMut() -> Vec<Vec<f64>>) -> bool {
         if it % 1000 == 0 {
             println!("{name}: iteration {it}, changes {change:?}");
         }
-        if new.iter().flatten().any(|x| !x.is_finite()) {
+        if new.iter().flatten().chain(&wall).any(|x| !x.is_finite()) {
             println!("{name}: not finite at iteration {it}");
             return false;
         }
         quiet = if change.iter().all(|c| *c < 1e-9) { quiet + 1 } else { 0 };
         if quiet == 10 {
-            println!("{name}: settled after {it} iterations");
+            println!("{name}: settled after {it} iterations (first rule)");
             return true;
+        }
+        if it > LAST - WINDOW {
+            if range.is_empty() {
+                range = wall.iter().map(|v| [*v; 2]).collect();
+            }
+            for (r, v) in range.iter_mut().zip(&wall) {
+                *r = [r[0].min(*v), r[1].max(*v)];
+            }
+            largest_change = change.iter().fold(largest_change, |a, c| a.max(*c));
         }
         old = new;
     }
-    println!("{name}: NOT settled after 20000 iterations");
-    false
+    let apart = range.iter().map(|[a, b]| (b - a) / a.abs().max(b.abs()));
+    let apart = apart.fold(0.0, f64::max);
+    let held = !range.is_empty() && apart <= 1e-6 && largest_change <= 1e-7;
+    println!(
+        "{name}: NOT settled by the first rule after {LAST} iterations; in the last {WINDOW} the wall values stayed within {apart:.1e} \
+         (limit 1e-6), the fields changed by at most {largest_change:.1e} (limit 1e-7): {}",
+        if held { "settled by the second rule" } else { "NOT settled" }
+    );
+    held
 }
 
 /// A flow over the wall `ymin` below a symmetry plane.
 struct Setup {
     geom: Arc<FvGeometry>,
+    length: f64,
     nu: f64,
     k: f64,
     omega: f64,
@@ -90,7 +116,14 @@ impl Setup {
     fn new(n: [usize; 2], l: [f64; 2], grading: [Grading; 2], nu: f64, [k, omega]: [f64; 2]) -> Setup {
         let mesh = box_2d_graded(n[0], n[1], l[0], l[1], grading, false, false).unwrap();
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
-        Setup { geom, nu, k, omega }
+        let length = l[0];
+        Setup {
+            geom,
+            length,
+            nu,
+            k,
+            omega,
+        }
     }
 
     fn velocity(&self) -> VectorField {
@@ -136,6 +169,8 @@ impl Setup {
         let mut s = VdSettings::new(gas, mu, k, Coupling::Simplec);
         s.reference_pressure = r;
         s.alpha_u = 0.8;
+        // as a case file has it: averaged, the symmetry plane brakes the flow along it (amendment 7)
+        s.component_diag_correction = true;
         let level = if mach.is_some() {
             r
         } else {
@@ -153,33 +188,39 @@ impl Setup {
         }
         let model = Arc::new(Mutex::new(model));
         flow.closure = Some(model.clone());
+        let mu_w = mu.at(t_wall);
+        let (faces, laminar) = (self.wall(), vec![PR; g.mesh.n_faces()]);
+        let wall = |flow: &VarDensitySolver, m: &VarDensitySst| -> Vec<WallPoint> {
+            let (mu_t, heat) = (m.mu_t_faces(), m.heat_faces(&laminar));
+            let y_plus: BTreeMap<usize, f64> = m.y_plus().into_iter().collect();
+            let point = |&(f, c): &(usize, usize)| {
+                let y = g.dn[f - g.n_internal];
+                WallPoint {
+                    x: g.mesh.cell_centres()[c][0],
+                    shear: (mu_w + mu_t[f]) * flow.u.values[c][0] / y,
+                    heat: gas.cp * (mu_w / PR + heat[f]) * (t_wall - flow.t.values[c]) / y,
+                    y_plus: y_plus[&f],
+                }
+            };
+            faces.iter().map(point).collect()
+        };
+        let start = self.length / 10.0;
         let settled = settle(name, || {
             flow.iterate();
             let m = model.lock().unwrap();
-            vec![
+            let fields = vec![
                 flow.u.values.iter().map(|v| v[0]).collect(),
                 m.k.field.values.clone(),
                 m.omega.field.values.clone(),
                 flow.t.values.clone(),
-            ]
+            ];
+            let points = wall(&flow, &m);
+            let judged = points.iter().filter(|w| w.x >= start);
+            (fields, judged.flat_map(|w| [w.shear, w.heat]).collect())
         });
-
-        let m = model.lock().unwrap();
-        let mu_w = mu.at(t_wall);
-        let mu_t = m.mu_t_faces();
-        let heat = m.heat_faces(&vec![PR; g.mesh.n_faces()]);
-        let y_plus: Vec<(usize, f64)> = m.y_plus();
-        let faces = self.wall().into_iter().map(|(f, c)| {
-            let y = g.dn[f - g.n_internal];
-            WallPoint {
-                x: g.mesh.cell_centres()[c][0],
-                shear: (mu_w + mu_t[f]) * flow.u.values[c][0] / y,
-                heat: gas.cp * (mu_w / PR + heat[f]) * (t_wall - flow.t.values[c]) / y,
-                y_plus: y_plus.iter().find(|w| w.0 == f).unwrap().1,
-            }
-        });
+        let wall = wall(&flow, &model.lock().unwrap());
         Gas {
-            wall: faces.collect(),
+            wall,
             cp: gas.cp,
             settled,
             flow,
@@ -236,27 +277,39 @@ fn a2_a_slightly_heated_plate_has_the_friction_of_the_incompressible_one() {
     s.convection = ConvScheme::LinearUpwind;
     let p = plate.scalar("p", 0.0, &[("xmax", 0.0)]);
     let mut flow = SimpleSolver::new(g.clone(), plate.velocity(), p, s);
+    flow.component_diag_correction = true;
     let mut model = KOmegaSst::new(g.clone(), plate.nu, &["ymin"], plate.k, plate.omega).unwrap();
     model.relax_turb = 0.6;
     for (q, v) in [(&mut model.k, plate.k), (&mut model.omega, plate.omega)] {
         q.set_bc(&g, "xmin", Box::new(FixedValue::scalar(v))).unwrap();
     }
+    let faces = plate.wall();
+    let friction_at = |flow: &SimpleSolver, model: &KOmegaSst| -> Vec<(f64, f64)> {
+        let nut: BTreeMap<usize, f64> = model.wall_nut.iter().copied().collect();
+        let at = |&(f, c): &(usize, usize)| {
+            let shear = (plate.nu + nut[&f]) * flow.u.values[c][0] / g.dn[f - g.n_internal];
+            (g.mesh.cell_centres()[c][0], shear)
+        };
+        faces.iter().map(at).collect()
+    };
     let settled = settle("A2 incompressible", || {
         model.update(&flow.u, &flow.phi);
         flow.nu_face = Some(model.nu_face());
         flow.iterate();
-        vec![
+        let fields = vec![
             flow.u.values.iter().map(|v| v[0]).collect(),
             model.k.values.clone(),
             model.omega.values.clone(),
-        ]
+        ];
+        let wall = friction_at(&flow, &model)
+            .into_iter()
+            .filter(|w| w.0 >= 0.1 * plate.length);
+        (fields, wall.map(|w| w.1).collect())
     });
     let gas = plate.gas("A2 gas", 1.01, Some(0.2), Property::Constant(plate.nu));
 
     let mut friction = 0.0_f64;
-    for ((f, c), w) in plate.wall().into_iter().zip(&gas.wall) {
-        let nut = model.wall_nut.iter().find(|n| n.0 == f).unwrap().1;
-        let old = (plate.nu + nut) * flow.u.values[c][0] / g.dn[f - g.n_internal];
+    for ((_, old), w) in friction_at(&flow, &model).into_iter().zip(&gas.wall) {
         if (0.2..=1.99).contains(&w.x) {
             friction = friction.max((w.shear / old - 1.0).abs());
         }
