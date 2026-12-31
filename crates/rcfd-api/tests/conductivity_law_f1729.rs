@@ -11,11 +11,11 @@ fn start(text: &str) -> Result<Simulation, Vec<Diagnostic>> {
     Simulation::new(&Case::parse_toml(text)?)
 }
 
-/// Steady heat flow through `n` cells of gas at rest between 300 and 900 K, over the closed form, minus one.
-fn error_of_the_heat(n: usize) -> f64 {
+/// Steady heat flow through `n` cells of gas at rest between 300 and 900 K. The mesh is one cell of `0.1 / n` thick.
+fn heat(n: usize, law: &str) -> f64 {
     let text = format!(
         "[mesh]\ngenerator = \"box_2d\"\nnx = {n}\nny = 2\nlx = 0.1\nly = 0.02\n\
-         [fluid]\ndensity = \"ideal_gas\"\nmode = \"low_mach\"\nreference_pressure = 1e5\n{LAW}\
+         [fluid]\ndensity = \"ideal_gas\"\nmode = \"low_mach\"\nreference_pressure = 1e5\n{law}\
          [energy]\nenabled = true\nrelax = 1.0\n[initial]\ntemperature = 600.0\n\
          [solver]\nalgorithm = \"simplec\"\nmax_iterations = 400\ntolerance_u = 1e-14\ntolerance_p = 1e-14\n\
          [boundaries.xmin]\nvelocity = \"fixed\"\ntemperature = \"fixed\"\ntemperature_value = 300.0\n\
@@ -35,8 +35,14 @@ fn error_of_the_heat(n: usize) -> f64 {
         (cold + hot).abs() <= 1e-7 * cold,
         "not steady: {cold} W out, {hot} W out"
     );
-    let exact = 0.03 * (900.0_f64.powf(1.7) - 300.0_f64.powf(1.7)) / (1.7 * 300.0_f64.powf(0.7) * 0.1) * 0.02;
-    cold / exact - 1.0
+    cold
+}
+
+/// The heat with the law over that with a constant conductivity, which these cells have exactly, against the closed form.
+fn error_of_the_heat(n: usize) -> f64 {
+    let found = heat(n, LAW) / heat(n, "conductivity = 0.03\n");
+    let exact = (900.0_f64.powf(1.7) - 300.0_f64.powf(1.7)) / (1.7 * 300.0_f64.powf(0.7) * 600.0);
+    found / exact - 1.0
 }
 
 #[test]
