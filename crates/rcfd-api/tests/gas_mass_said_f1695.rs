@@ -26,6 +26,8 @@ fn run(name: &str, s: &Setting) -> Told {
     };
     let start = report(&sim, "mass");
     let (mut out, mut came, mut worst, mut warned) = (0.0, 0.0, 0.0_f64, Vec::new());
+    // the mass before and at the start of the step, and the change that the weights of the time scheme give
+    let (mut older, mut old, mut changed) = (start, start, 0.0);
     for n in 1..=s.steps.min(100) {
         sim.run(1);
         assert_eq!(sim.failure(), None, "{name}: step {n}");
@@ -33,7 +35,13 @@ fn run(name: &str, s: &Setting) -> Told {
             out += w;
             came -= w.min(0.0);
         }
-        worst = worst.max(((report(&sim, "mass") - start + out) / (start + came)).abs());
+        let now = report(&sim, "mass");
+        changed += match (s.scheme, n) {
+            ("bdf2", 2..) => 1.5 * (now - old) - 0.5 * (old - older),
+            _ => now - old,
+        };
+        (older, old) = (old, now);
+        worst = worst.max(((changed + out) / (start + came)).abs());
         warned.extend(sim.take_runtime_warnings());
     }
     warned.retain(|w| w["kind"].as_str().is_some_and(|k| k.starts_with("gas_")));
@@ -130,6 +138,7 @@ fn m5_bdf2_a_real_gas_and_low_mach() {
         };
         let told = run(name, &s);
         assert!(told.mass <= 1e-6, "{name}: {:.3e}", told.mass);
+        assert!((told.mass - told.by_hand).abs() <= 1e-10, "{name}");
         assert_eq!(told.energy, None, "{name}");
     }
 }
