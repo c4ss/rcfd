@@ -164,3 +164,20 @@ Asked for by the lead, before the hosted run was read. D10 refused checkpoints o
 | U8 | by hand: three states that the program before wrote (without friction, with friction, ten load steps) go on with this program and with that one: the result files | equal bytes | D14 | equal | none | unchanged default output |
 
 By hand before the hosted run: U8 met for all three states. Against the run without a stop the pressures of each differ by at most 2.4e-13 of the largest, with either program. The default against the program before, 28 cases with one and ten load steps, some with friction: 27 of them solved before, and their result files have equal bytes. So have 24 of the reports; the other three, pairs of blocks with a mismatch of up to 0.03 or 0.3 of a cell, got the new warning and its entry. The last case, a mismatch of up to 0.03 in one load step, ended in an error before and solves now by the second try.
+
+## Addendum 1, 2026-12-31: the hosted runs
+
+Code: `ff1dbb2b8`. Every check of parts 1 and 2 and of the amendments 2 and 3 is met on both systems.
+
+| Run | What | Result |
+| --- | --- | --- |
+| [53009380761](https://github.com/c4ss/rcfd/actions/runs/53009380761), Windows | 59 test files: the three new ones and those of contact, joints, preload, states and projects | 250 passed, 1 failed, 42 ignored |
+| [53012682397](https://github.com/c4ss/rcfd/actions/runs/53012682397), Linux | the new tests; the six patches with planted faults | 13 passed; all six caught |
+| [53020158173](https://github.com/c4ss/rcfd/actions/runs/53020158173), Windows | the test that failed in the first run, with the runner built | passed |
+
+- **The failure of the first run** was one of the workflow: `k11_a_cancelled_project_run_is_continued` needs the program `rcfd-runner`, which the workflow had not built, and it stopped at once. The third run built it. It is one run more than the two planned.
+- **No existing test was edited**, and none turned red by the new warning.
+- U1: 5e-13. U2: at most 2.5e-5 between one step and ten, 0.3 % with the other pin. U3: 1.0 %. U4: one case of fifteen has two answers with `"finite"`, 81 % apart, and it is told. U7: no difference. W1: at most 0.5 % of the largest pressure, up to 63 iterations.
+- On a larger bolted joint of a user the option converged in one load step and agreed with ten.
+
+**Decision: done.** Size (actual): done; 0; 0; 0; not measured.
