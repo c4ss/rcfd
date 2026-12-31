@@ -89,3 +89,12 @@ L8 to L12 are run by hand with one program each, old and new in turn, three time
 - A start from another load across runs of the program: F-1670.
 
 **Runs.** Tests on Linux and Windows, one job each, together about 1 job hour. L8 to L12 by hand on the machine of the project.
+
+## Amendment 1 (2026-12-31, after trials by hand, before any run of the registered checks): two more means
+
+The code of D1 to D4 was tried on J5, F5, J20 and B20. The displacements were within 1.3e-14 of those of F-1643. In J20 the matrix work without the condensations fell to 19.4 s. Of 0.55 s in each iteration, 0.17 s made the change of low rank, 0.2 s were the sparse passes before and after the dense part, and 0.06 to 0.1 s put the contact entries together. No limit changes. Added:
+
+- **D6, the columns of `W` are kept** with the factor. From one iteration to the next the changed rows are nearly the same, and the columns and the products `G` depend on the factor and the row alone. Only rows that are new get a column. When more than `m/2` would be kept, those that are not needed now are dropped.
+- **D7, the sparse passes of the condensed bodies** go through the tree of the factor level by level: the parts of a level do not depend on each other, so the threads share them. Within a part they use the dense passes of D3. The order of every sum is fixed, so L4 holds for them too. `SupernodalLdlt`, which today's way uses, is not touched. This was listed under "not covered".
+
+L1 now covers the change of low rank with columns kept from another set of rows, and the solve of the condensed bodies stays under S1 of ADR 1724, limit 1e-12, unedited.
