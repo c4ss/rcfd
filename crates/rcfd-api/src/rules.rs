@@ -620,6 +620,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(crate::bc_cat::strong_vents(case).into_iter().map(strong_vent_rule));
     mt.extend(unrelaxed_simple_rule(case));
     mt.extend(crate::loose_tolerance::loose_for_any(case).map(loose_tolerance_rule));
+    mt.extend(crate::vd::opening_hints(case));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));

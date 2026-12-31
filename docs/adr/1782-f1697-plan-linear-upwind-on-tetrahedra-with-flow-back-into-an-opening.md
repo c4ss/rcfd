@@ -81,3 +81,39 @@ A `stagnation` inlet at the opening is no way out: it takes the total pressure w
 **Planted fault:** the total pressure taken where gas leaves in place of where it comes in. I1 must fail.
 
 **Not claimed:** a measured port flow, turbulence, a real gas, an opening that moves, whether two diameters behind a bend is a good place for an opening (it is not).
+
+## Amendment 1, 2026-12-31, before the code and the runs of rows I8 and I9
+
+**Fault in the test of I1.** In hosted run 53028404119, with the planted fault in, I1 passed. Its measure took the largest deviation with a function that skips not-a-number, so a run that diverged would count as exact. That the faulty run diverged is an inference until the next hosted run. The test now fails when the change of a step is not finite. The limit stays. The fault made I2 fail in that run, which I2 was not meant to show. Until I1 fails with the fault, the fault counts as not caught.
+
+**D4. Two hints before a run**, severity `info`, shown where the rules are shown and never as a warning. Both need `density = "ideal_gas"`, `mode = "compressible"`, `algorithm = "pimple"` and an opening: `velocity = "zero_gradient"`, `pressure = "fixed"`, no `inlet`.
+
+- **SV324**, at `boundaries.<name>.backflow_pressure`: it is `static`, so nothing bounds the speed of gas that may come in there. Fix `total`. It cannot know whether gas will come in, and says so.
+- **SV325**, at `boundaries.<name>.temperature_inflow_only`: `temperature = "fixed"` at a value more than 5 percent away from `initial.temperature` and the key is off, so gas that leaves is held at that temperature too. Fix `true`. Not with a temperature given by an expression or a table, whose value the rule does not know.
+
+| Row | Check | Limit | Kind |
+|---|---|---|---|
+| I8 | the duct of ADR 1780 with cold gas outside and hot inside: both hints, as `info`, with their fixes; each goes away when its fix is set; none for a steady run, `low_mach`, `real_gas`, a wall, an inlet, or (SV325) a temperature 1 percent away | all | code verification |
+| I9 | with the hints the list of warnings of the same case is the one without them, and earlier tests of the rules pass unedited | same | no regression |
+
+**Planted fault:** SV324 also with `total`. I8 must fail.
+
+## Addendum 2, 2026-12-31: by hand with a turbulence model and with meshes that change
+
+The solver of this branch has no turbulence model. A local merge with the branches of F-1503 and F-1585 (k-omega SST, a mesh in motion, `[dynamic_mesh.meshes]`) was run by hand, `linear_upwind` limited, one run each. Not tests, and no limits were set before.
+
+| Case | `backflow_pressure` | Result |
+|---|---|---|
+| round port, 2116 tetrahedra, SST, 300 steps | `total` | runs; mass 3e-8, energy 5e-8 |
+| the same | `static` | diverges at 8.2 ms; the message names the opening and the key |
+| port of bricks, 1632 tetrahedra, SST, 600 steps: spread of the flow over the last 100 steps | `total` | 1.5 percent |
+| the same | `static` | 13.7 percent |
+| a plate that closes on its seat and opens again, twice open, 22 mesh changes, both ends open, a pressure that swings by 2500 Pa, 1358 steps, laminar | `total` | runs; mass 8e-10, energy 2e-7 |
+| the same with SST | `total` | runs; mass 1e-9, energy 2e-7 |
+| the same, laminar and SST | `static` | runs; energy 2e-7 |
+
+So the key works with SST and on a mesh in motion, as long as the opening itself is at rest. Gas that comes in brings `k` and `omega` of the cell behind the opening, since an opening has a zero gradient for both; no value for the outside can be given. When the mesh changes, the conditions as given go to the new mesh and the state of the faces follows from the flux there; that part belongs to the merge and has no test yet.
+
+**A miss to expect in I4.** On the port of bricks, 312 of 600 steps used up their 100 inner iterations with `total`, laminar (limit 30). The estimate of 0 came from the round port. The mass was still kept to 4e-7. The row stays as registered.
+
+Two more runs of the plate, both with gas of 900 K at the start, 300 K given for gas that comes in (`temperature_inflow_only`) and `total`: laminar mass 3.7e-6, energy 4.5e-5; SST 3.0e-6 and 5.5e-5. They run to the end and stay below the 1e-4 from which a run is called not sound, but by a factor of 2 only; 32 and 25 of 1358 steps used up their inner iterations.

@@ -4,6 +4,7 @@
 use crate::bc_time::{replaces, VdValues};
 use crate::case::{Case, Diagnostic};
 use crate::gas_balance::GasBalance;
+use crate::rules::{RuleDiagnostic, Severity};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
 use rcfd_core::eos_data::critical_data;
 use rcfd_core::fluids::{CubicEos, CubicKind, R_UNIVERSAL};
@@ -491,6 +492,67 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 &format!("{b}.turbulence"),
                 "turbulence roles do not apply to the variable-density solver",
             ));
+        }
+    }
+    out
+}
+
+/// SV324 and SV325 (F-1697, ADR 1782 amendment 1): what an opening of a gas run in time does to gas that comes in or leaves.
+/// Information, since the case does not show which way the gas will flow.
+pub(crate) fn opening_hints(case: &Case) -> Vec<RuleDiagnostic> {
+    let is = |key: &str, want: &str| get_s(case, key) == want;
+    let mut out = Vec::new();
+    if !is("fluid.density", "ideal_gas") || !is("fluid.mode", "compressible") || !is("solver.algorithm", "pimple") {
+        return out;
+    }
+    let mut hint = |id: &str, path: String, message: String, value: serde_json::Value| {
+        out.push(RuleDiagnostic {
+            id: id.into(),
+            severity: Severity::Info,
+            category: "boundaries".into(),
+            message,
+            fix: Some(serde_json::json!({"path": path, "value": value})),
+            path,
+        });
+    };
+    for n in case.tree.names("boundaries").unwrap_or_default() {
+        let b = format!("boundaries.{n}");
+        let at = |key: &str| format!("{b}.{key}");
+        if !is(&at("velocity"), "zero_gradient") || !is(&at("pressure"), "fixed") || !is(&at("inlet"), "none") {
+            continue;
+        }
+        if is(&at("backflow_pressure"), "static") {
+            hint(
+                "SV324",
+                at("backflow_pressure"),
+                format!(
+                    "if gas comes in through '{n}' during the run, nothing bounds its speed: the pressure given there is held as the \
+                     static pressure, and a jet can feed itself, up to a wrong flow without a sign or a divergence (ADR 1782). \
+                     \"total\" takes it as the total pressure of the gas that comes in and changes nothing while gas leaves"
+                ),
+                "total".into(),
+            );
+        }
+        let (given, start) = (
+            get_f(case, &at("temperature_value")),
+            get_f(case, "initial.temperature"),
+        );
+        let known = !replaces(case, &n, "temperature_expression") && is(&at("temperature_udf"), "");
+        if is(&at("temperature"), "fixed")
+            && !get_b(case, &at("temperature_inflow_only"))
+            && known
+            && (given - start).abs() > 0.05 * start
+        {
+            hint(
+                "SV325",
+                at("temperature_inflow_only"),
+                format!(
+                    "'{n}' holds {given} K also where gas leaves, and the gas inside starts at {start} K: a run in which gas of \
+                     another temperature leaves there does not keep its mass (ADR 1781). With true the temperature holds only for \
+                     gas that comes in"
+                ),
+                true.into(),
+            );
         }
     }
     out
