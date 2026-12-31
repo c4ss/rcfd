@@ -346,3 +346,9 @@ Run 52979257436, `ubuntu-24.04`, release build; hashes on Windows. The rows of t
 | U | `baseline_hashes`, `varden_ideal_hash`, `varden_limits`, `varden_transient` and 24 test files of `rcfd-api` on the paths this item touches, all unedited | equal bits | yes for these; the full gate has not run |
 
 **Still open:** A2 (friction and velocity of a heated plate), C1 to C5 (heat transfer against correlations), and the cause of the falling pressure order at the other sides in M2. So the item stays partial. **The heat transfer of this model in real flows is not proven yet.**
+
+## Note on the merge with F-1509 and F-1623 (2026-12-31)
+
+**Inner loop.** ADR 1704 (D5a, D6a) judges velocity and temperature also by what `fluid.convective_diagonal = "kept"` holds back. k and omega need no such measure: their sweep always takes the whole mass balance out of the diagonal, with either value of the key, so that part is zero. Their production does stand on the right side with the value of the sweep before. A script without space (constant shear, loss by diffusion, one Euler step, F2 = 1) says what that costs: when the change of a sweep is below the tolerance, k and omega are at most one tolerance away from the end, for `omega dt` from 0.1 to 1000. What grows is the number of sweeps, about 25 at `omega dt` = 10 and 156 at 100 for a tolerance of 1e-8. The default allows 30, and such a step is then counted as not converged. This was not measured in a flow.
+
+**Change of mesh.** `VarDensitySolver::change_mesh` refuses a solver with a turbulence model or given sources, because it would drop them without a word. A case file cannot get there: turbulence on a moving mesh is refused before. F-1585 lifts it.
