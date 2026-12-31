@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test solid_cost_joint_f1680 j_the_range_by_the_kind_of_cell
+diff --git a/crates/rcfd-api/src/solid_case/cost.rs b/crates/rcfd-api/src/solid_case/cost.rs
+index a6d80090d..fd64c213c 100644
+--- a/crates/rcfd-api/src/solid_case/cost.rs
++++ b/crates/rcfd-api/src/solid_case/cost.rs
+@@ -385,7 +385,7 @@ const EQUATIONS: &str = "the equations";
+ const MEASURED: [f64; 2] = [1.0, 1.5];
+ const MEASURED_CONDENSED: [f64; 2] = [0.6, 1.0];
+ /// With `condense` and cells with nodes on their edges (ADR 1764, amendment 1).
+-const MEASURED_CONDENSED_EDGES: [f64; 2] = [0.5, 1.0];
++const MEASURED_CONDENSED_EDGES: [f64; 2] = [0.6, 1.0];
+ /// The unknowns of the largest of these runs.
+ const MEASURED_TO: usize = 78_000;
+ /// What the system library of Linux keeps of the memory that an iteration of a contact gives back, over the bytes of a
