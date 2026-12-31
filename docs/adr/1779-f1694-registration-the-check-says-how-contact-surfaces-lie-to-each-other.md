@@ -104,3 +104,35 @@ By hand, with the built program on Windows. The numbers of the checks come from 
 No limit was changed. **Decision:** done on Linux.
 
 **What the check cannot see:** it looks at the undeformed mesh. It says nothing of points that slide beyond an edge under load, of rigid targets and heat contacts, or of how wrong the pressure is.
+
+## Amendment 2 (2026-12-31, a proposal, before any change of the code)
+
+**The fault.** The seat of a bolt head over a clearance hole always gives the warning of D5: the hole is wider than the shank, so the inner ring of the seat hangs over it, and since the plate goes beyond the head too, no order of the surfaces cures it. A warning that comes with every bolted joint is not read any more.
+
+**The general case.** A quarter of a head, a ring from 5 to 9 mm in cells of 0.4 by 0.7 mm of linear tetrahedra, on a plate with a hole, meshed on its own; the program of 9ede2877f:
+
+| Hole, radius | Points of the seat beyond the plate | Of them on the outline of the seat | What it is |
+| --- | --- | --- | --- |
+| 5.5 mm | 34 of 187, by up to 0.50 mm | 19 of 52 | more than a whole face over the hole: geometry |
+| 5.1 mm | 17 of 187, by up to 0.10 mm | 17 of 52 | a quarter of a face over the hole: most of its area lies on the plate and is lost |
+
+Both give the same warning today. Only the second should.
+
+**The rule.** The measure is the face and not a length, so cells that are longer one way than the other count rightly.
+
+- **D8, geometry.** A point on the outline of the first surface that lies beyond the second, and with it the middle of each face of its own surface that it belongs to, is a real overhang: about half a face or more. It stays in the line with the counts and lengths, with the words that the edge of the other surface carries there. No warning.
+- **D9, a little beside.** A point on the outline that lies beyond while the middle of one of its faces lies opposite the second surface: more than about half of that face is on the other body, and its force goes to the points beside it. This is the warning, with the number of such points, the largest distance among them and a place, and the cure: the same outline for both, or half a face of difference or more. The border is the one that the run names.
+- **D10, inside the outline.** Behind a real overhang one row of points lies beyond by a part of a face. Those count for the warning only when they are at most 5 % of a face beyond, which is the border of the run (ADR 1765 D13). So the check names the points that the run names, but for those that slide.
+- **D11, two numbers explained.** The line counts all points beyond the outline; the warning and the run count those that lose an area that should bear. The text for users says so. `--json` gets `a_little_beside` in `first_over_second` with the number, the largest distance and its place. The keys that are there stay.
+- **D12, ties.** The same rule: a point a little beside is tied to the edge.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| F12 the head over the hole of 5.5 mm: points beyond, points a little beside, warnings; faces of 3, 4, 6 and 8 nodes | 34 and 0 for 3 nodes, by hand for the others; none | the radii of the rings | equal | exact | code verification |
+| F13 the same with 5.1 mm | all 17 of the inner ring; one warning | the radii of the rings | equal | exact | code verification |
+| F14 two boxes shifted by 0.2, 0.45, 0.55 and 1 cell | warning, warning, none, none | the border of half a face | met | 0.05 cells | code verification |
+| F15 a row inside the outline at 3 % and at 10 % of a face beyond | warning, none | D10 | met | exact | code verification |
+
+F8 shifts by a whole cell and expects the warning. That becomes geometry: the test, which is not in main, then asks for the line without a warning, and has a shift of 0.2 cells for the warning in check, run and report.
+
+**What the rule gives up.** The row behind a real overhang loses up to half its area too. In the case above the rows stand 0.1 mm beyond the edge with either hole, and the points beside them carry the same part too much. For the geometry this can only be cured by a ring of nodes at the edge of the hole, so it is said in the text for users and not in a warning. Where two outlines cross, one or two points at each crossing are a little beside and give the warning; that is true, and small.
