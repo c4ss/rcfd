@@ -1,0 +1,19 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_one_condensation_f1672 n1_n4_n5_a_joint_condenses_once
+diff --git a/crates/rcfd-fem/src/contact/condense.rs b/crates/rcfd-fem/src/contact/condense.rs
+index 3f2126006..d3edfc985 100644
+--- a/crates/rcfd-fem/src/contact/condense.rs
++++ b/crates/rcfd-fem/src/contact/condense.rs
+@@ -190,7 +190,12 @@ impl View {
+         }
+         let place = |&(j, v): &(usize, f64)| kept.binary_search(&j).ok().map(|j| (j, v));
+         let basis: Option<Places> = b.kept.iter().map(|&i| whole(i).iter().map(place).collect()).collect();
+-        let basis = basis.ok_or(OTHER_HELD)?;
++        let mut basis = basis.ok_or(OTHER_HELD)?;
++        for i in 1..basis.len() {
++            if basis[..i].contains(&basis[i]) {
++                basis[i].clear();
++            }
++        }
+         Ok(Some(View { kept, basis, inner }))
+     }
+ 

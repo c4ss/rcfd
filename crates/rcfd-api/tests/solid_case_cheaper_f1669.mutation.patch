@@ -1,6 +1,6 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cheaper_f1669 l5_a_further_load_through_one_handle
 diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
-index 5acf1ff2f..060fe12cd 100644
+index 5acf1ff2f..04e516e82 100644
 --- a/crates/rcfd-fem/src/contact.rs
 +++ b/crates/rcfd-fem/src/contact.rs
 @@ -2839,6 +2839,10 @@ pub fn solve_with(
@@ -14,17 +14,17 @@ index 5acf1ff2f..060fe12cd 100644
  /// The loads and prescribed values at the end of a stage.
  struct StageEnd {
      f: Vec<f64>,
-@@ -3084,6 +3088,10 @@ fn drive(
-         let mut updates = Updates::default();
-         let (before, start_of_step) = (set.before_step(), u.clone());
-         let mut aug = 0;
+@@ -3088,6 +3092,10 @@ fn drive(
+         if let Some(s) = within.take() {
+             (solves, updates, aug, newton) = (s.solves, s.updates, s.augmentation, Some(s.newton));
+         }
 +        let further = cache.condensed.as_ref().is_some_and(|c| c.told.reused);
 +        if further {
 +            LEFT.with(|l| set.multipliers.borrow_mut().clone_from(&l.borrow()));
 +        }
-         let mut newton = None;
-         if let Some(s) = within.take() {
-             (solves, updates, aug, newton) = (s.solves, s.updates, s.augmentation, Some(s.newton));
+         loop {
+             let label = if stages.len() == 1 {
+                 format!("load step {step} of {ns}, augmentation {aug}")
 @@ -3253,6 +3261,13 @@ fn drive(
                  }
                  friction = set.commit_friction(&all);

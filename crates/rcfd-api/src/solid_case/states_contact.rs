@@ -244,6 +244,7 @@ impl Shared<'_> {
     fn tighten(&mut self, whole: &SolidModel) -> rcfd_fem::Result<()> {
         let Some(cut) = self.cut(whole)? else { return Ok(()) };
         let (bodies, pairs) = (self.bodies, &self.pairs);
+        bodies.options.kept_bodies.keep_also(cut.lengths());
         let forces: Vec<f64> = bodies.preloads.iter().map(|p| p.preload.force).collect();
         // ADR 1742 D11: a body that starts open stays on its springs, as stiff as for its largest load in a state
         let mut load = 0.0f64;

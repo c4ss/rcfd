@@ -351,7 +351,8 @@ fn condensed_bytes(setup: &SolidSetup, b: &BodiesSetup) -> u64 {
     if b.options.condense == Condense::Off {
         return 0;
     }
-    let m = most_kept(&setup.model, &b.pairs(), &b.options).unwrap_or(0) as u64;
+    // and the two unknowns of each section (ADR 1754)
+    let m = (most_kept(&setup.model, &b.pairs(), &b.options).unwrap_or(0) + 2 * b.preloads.len()) as u64;
     3 * 8 * m * (m + 1) / 2
 }
 

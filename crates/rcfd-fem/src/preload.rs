@@ -450,6 +450,13 @@ impl CutModel {
         self.model.on_mesh(mesh, constraints, cold.collect())
     }
 
+    /// The unknowns, as node and component, that carry the length of each section: free while it is tightened, and moving as
+    /// one when it is locked.
+    pub fn lengths(&self) -> Vec<(usize, usize)> {
+        let of = |(n, pairs): &Sides| [(pairs[0].0, largest(*n)), (pairs[0].1, largest(*n))];
+        self.sections.iter().flat_map(of).collect()
+    }
+
     /// The forces that pull the sides of each section together, one of `forces` each.
     pub fn pull(&self, forces: &[f64]) -> Vec<NodalForceAt> {
         let of = |((n, pairs), &f): (&Sides, &f64)| {
