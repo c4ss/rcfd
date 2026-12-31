@@ -2,7 +2,9 @@
 
 Status: **REGISTERED 2026-12-31, before any run of its checks.** The diagnosis and the trial below were made first, by hand on one computer (Windows); their numbers are given, so that a reader can tell which limits were set with knowledge. Results go in addenda at the end.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Builds on F-1615 ([ADR 1698](1698-f1615-registration-coulomb-friction-for-the-contacts-of-the-solid-case-file.md)), F-1639 ([ADR 1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)), F-1667 ([ADR 1749](1749-f1667-registration-the-contact-pressure-at-single-nodes-where-the-faces-do-not-match.md)) and F-1673 ([ADR 1755](1755-f1673-registration-friction-iterations-that-do-not-grow-with-the-mesh.md)).
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1678-friction-points.md` ([the brief](briefs/f1678-friction-points.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: `5be6e7a62`, the branch `solid-trial-9`. Builds on F-1615 ([ADR 1698](1698-f1615-registration-coulomb-friction-for-the-contacts-of-the-solid-case-file.md)), F-1639 ([ADR 1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)), F-1667 ([ADR 1749](1749-f1667-registration-the-contact-pressure-at-single-nodes-where-the-faces-do-not-match.md)) and F-1673 ([ADR 1755](1755-f1673-registration-friction-iterations-that-do-not-grow-with-the-mesh.md)).
+
+Size (agent): done; 0; 0; 0; 48790
 
 ## The problem
 

@@ -178,6 +178,7 @@ stored!(NewtonSolve {
     penetration,
     convex_iterations,
     step_lengths,
+    other_faces,
     rounding
 });
 stored!(ContactStep {
@@ -219,6 +220,7 @@ pub(super) struct InNewton {
     /// The energies of the first and of the last correction, and what rounding leaves of the residual.
     pub(super) numbers: [f64; 3],
     pub(super) convex: usize,
+    pub(super) step_lengths: Vec<f64>,
     /// The record of the solve ([`History`]).
     pub(super) sets: Vec<Vec<bool>>,
     pub(super) events: usize,
@@ -232,6 +234,7 @@ stored!(InNewton {
     energies,
     numbers,
     convex,
+    step_lengths,
     sets,
     events,
     faces,
@@ -430,7 +433,7 @@ impl PartialEq for Keep {
 }
 
 /// The first bytes of a state, with the number of its form.
-const FIRST: &[u8] = b"rcfd solid checkpoint 3\n";
+const FIRST: &[u8] = b"rcfd solid checkpoint 4\n";
 
 fn bytes_of<'a>(solves: impl Iterator<Item = &'a KeptSolve>) -> Vec<u8> {
     let mut body = Vec::new();

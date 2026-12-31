@@ -985,6 +985,16 @@ pub(super) fn step_share(at_start: f64, mut slope: impl FnMut(f64) -> Result<f64
     Ok(if low.0 > 0.0 { low.0 } else { high.0 })
 }
 
+/// The first of the shares `from`, 4 `from`, 16 `from`, ... of a step after which the energy rises, at most 1. For a step so
+/// long that the body would pass through the other one: the lowest point is the first on the way (F-1681, ADR 1765).
+pub(super) fn first_rise(from: f64, mut slope: impl FnMut(f64) -> Result<f64>) -> Result<f64> {
+    let mut s = from;
+    while s < 1.0 && slope(s)? > 0.0 {
+        s *= 4.0;
+    }
+    Ok(s.min(1.0))
+}
+
 /// The largest share 1, 1/2, 1/4, ... of a Newton step after which the residual is below `at_start`; the smallest tried if
 /// none is.
 pub(super) fn falling_share(at_start: f64, mut residual: impl FnMut(f64) -> Result<f64>) -> Result<f64> {

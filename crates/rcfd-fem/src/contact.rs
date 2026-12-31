@@ -447,8 +447,13 @@ pub struct NewtonSolve {
     /// 0570, else 0).
     pub convex_iterations: usize,
     /// The step lengths of the line search of the total Lagrangian body with `NewtonOptions::line_search` (ADR 0607 D1),
-    /// one per correction; empty otherwise.
+    /// one per correction; and those of a solve of the linear body that began again with steps that end at the lowest energy
+    /// (F-1681, ADR 1765). Empty otherwise.
     pub step_lengths: Vec<f64>,
+    /// Where faces are held (ADR 1720 D2): how many closed points would have another face opposite, or be open, if they
+    /// were free to choose at this state, and the largest change of their gap, m. The state is then one of several near
+    /// each other. With friction only with `symmetric_points`; `None` where no face is held.
+    pub other_faces: Option<(usize, f64)>,
     /// Of a solve accepted at the rounding of its forces (linear body, ADR 1677 amendment 3): the bound of that rounding
     /// over the reference of the residual. `None` for a solve that met both tolerances.
     pub rounding: Option<f64>,
@@ -643,6 +648,10 @@ type Choice = Vec<Vec<Option<usize>>>;
 /// is held (ADR 1720 D2).
 const SEARCHED: f64 = 1e-2;
 const HELD: f64 = 2.0 * SEARCHED;
+
+/// The share of its stiffness that an open point keeps where the matrix is singular without it (F-1681, ADR 1765). It
+/// changes the length of a step and not the state in which the solve ends.
+const LOOSE: f64 = 1e-6;
 
 /// The contact contribution (ADR 0507 D5): the pairs, their node areas and multipliers, the search and the cycle record.
 pub struct ContactSet {
@@ -2123,15 +2132,43 @@ impl ContactSet {
     /// face at `past`, just beyond `u`, this holds the faces at `u` and says so. With `symmetric_points` alone, so that no
     /// other result changes.
     fn hold_at_border(&self, u: &[f64], past: &[f64]) -> Result<bool> {
-        if !self.symmetric_points {
+        if !self.symmetric_points && !self.damped() {
             return Ok(false);
         }
         let ((_, here), (_, beyond)) = (self.evaluate_faces(u)?, self.evaluate_faces(past)?);
         let border = here != beyond;
         if border {
-            *self.held.borrow_mut() = here;
+            // a point beside the target gets the face that it is about to come over: it would else go into the body unseen
+            let both = here.into_iter().zip(beyond);
+            *self.held.borrow_mut() = both
+                .map(|(h, b)| h.into_iter().zip(b).map(|(h, b)| h.or(b)).collect())
+                .collect();
         }
         Ok(border)
+    }
+
+    /// [`NewtonSolve::other_faces`] at `u`.
+    fn other_faces(&self, u: &[f64]) -> Result<Option<(usize, f64)>> {
+        if self.held.borrow().is_empty() || (self.friction.is_some() && !self.symmetric_points) {
+            return Ok(None);
+        }
+        let (all, here) = self.evaluate_faces(u)?;
+        let held = self.held.take();
+        let free = self.evaluate_faces(u);
+        *self.held.borrow_mut() = held;
+        let (nearest, there) = free?;
+        let mut found = (0, 0.0f64);
+        for ((a, b), (f, g)) in all.iter().zip(&nearest).zip(here.iter().zip(&there)) {
+            // a mortar pair has its own points, whose faces have no one state each
+            for i in 0..a.len().min(f.len()) {
+                if f[i] != g[i] && (a[i].active || b[i].active) {
+                    found.0 += 1;
+                    let gap = |e: &Eval| if e.gap.is_finite() { e.gap } else { 0.0 };
+                    found.1 = found.1.max((gap(&a[i]) - gap(&b[i])).abs());
+                }
+            }
+        }
+        Ok(Some(found))
     }
 
     /// The force that a gap of the size of the faces it is measured over would give at point `i` of `p`: `eps` times this is
@@ -2299,15 +2336,42 @@ impl ContactSet {
         }
     }
 
+    /// The tangent without its curvature part and, for each open point with a face opposite, [`LOOSE`] of the stiffness that
+    /// it has when closed (F-1681, ADR 1765): a body that touches nothing gets a long step, which the search then cuts back.
+    fn loose_tangent(&self, all: &[Vec<Eval>]) -> Vec<(usize, usize, f64)> {
+        let mut t = Vec::new();
+        self.force_and_tangent(all, &mut vec![0.0; self.dofs.n_equations()], Some(&mut t), false, false);
+        for (p, ev) in self.pairs.iter().zip(all) {
+            for (i, e) in ev.iter().enumerate().filter(|(_, e)| !e.active) {
+                let Some(kn) = &e.kin else { continue };
+                let eqs: Vec<usize> = kn
+                    .nodes
+                    .iter()
+                    .flat_map(|&v| {
+                        let e0 = self.dofs.equation(v, 0).expect("checked node");
+                        [e0, e0 + 1, e0 + 2]
+                    })
+                    .collect();
+                for (&row, a) in eqs.iter().zip(&kn.grad) {
+                    for (&column, b) in eqs.iter().zip(&kn.grad) {
+                        t.push((row, column, LOOSE * p.eps[i] * a * b));
+                    }
+                }
+            }
+        }
+        t
+    }
+
     /// Records the active set of an evaluation and returns the cycle error when the events exceed the count (D6).
     fn record(&self, all: &[Vec<Eval>]) -> Result<()> {
         self.note_sliding(all);
         let flags: Vec<bool> = all.iter().flat_map(|v| v.iter().map(|e| e.active)).collect();
         let mut h = self.history.borrow_mut();
+        let damped = h.events > self.max_cycles;
         let k = h.sets.len();
         if k >= 1 && h.sets[k - 1] != flags && h.sets[..k - 1].contains(&flags) {
             h.events += 1;
-            if h.events > self.max_cycles {
+            if h.events > self.max_cycles && !damped {
                 let prev = h.sets[k - 1].clone();
                 let switched: Vec<bool> = flags.iter().zip(&prev).map(|(a, b)| a != b).collect();
                 let nodes = self.flag_nodes(&switched);
@@ -2386,6 +2450,12 @@ impl ContactSet {
             }
             _ => self.reference[p.nodes[i]],
         }
+    }
+
+    /// Whether this solve ends each step at the lowest energy (F-1681, ADR 1765). It begins with more circles than are
+    /// allowed, which no other solve has at any iterate, so a saved state says it too.
+    fn damped(&self) -> bool {
+        self.history.borrow().events > self.max_cycles
     }
 
     /// Sets the multipliers to the forces of the state `all` (the Uzawa update, D2).
@@ -2585,12 +2655,14 @@ fn linear_solve(
     let mut convex = 0;
     // What rounding may leave of the residual, once it is known.
     let mut left = 0.0;
+    let mut step_lengths = Vec::new();
     if let Some(s) = hook.from {
         // ADR 1743 D1: at the top of the iteration in which the state was taken
         set.carry(&s.set);
         let mut h = set.history.borrow_mut();
         (h.sets, h.events, h.faces, h.last) = (s.sets, s.events, s.faces, s.last);
         (u, residuals, energies, convex) = (s.u, s.residuals, s.energies, s.convex);
+        step_lengths = s.step_lengths;
         [e_first, e_last, left] = s.numbers;
         if residuals.len() > o.max_iterations {
             return Err(fail(format!(
@@ -2610,6 +2682,7 @@ fn linear_solve(
                 energies: energies.clone(),
                 numbers: [e_first, e_last, left],
                 convex,
+                step_lengths: step_lengths.clone(),
                 sets: h.sets.clone(),
                 events: h.events,
                 faces: h.faces.clone(),
@@ -2669,7 +2742,7 @@ fn linear_solve(
                 reference,
                 rounding: None,
                 convex,
-                step_lengths: Vec::new(),
+                step_lengths,
                 u,
                 residuals,
                 energies,
@@ -2717,7 +2790,7 @@ fn linear_solve(
                     reference,
                     rounding: Some(left),
                     convex,
-                    step_lengths: Vec::new(),
+                    step_lengths,
                     u,
                     residuals,
                     energies,
@@ -2767,6 +2840,7 @@ fn linear_solve(
             }
         };
         let begun = std::time::Instant::now();
+        let mut loose = false;
         let (rhs, mut du) = match &mut cache.condensed {
             // ADR 1724 D2: the same system, solved at the contact nodes first.
             Some(bodies) => {
@@ -2780,7 +2854,13 @@ fn linear_solve(
                         let mut tc = Vec::new();
                         set.force_and_tangent(&all, &mut vec![0.0; n], Some(&mut tc), false, false);
                         convex += 1;
-                        bodies.solve(&tc, &rhs)
+                        match bodies.solve(&tc, &rhs) {
+                            Err(SkylineError::Pivot { .. }) if set.damped() => {
+                                loose = true;
+                                bodies.solve(&set.loose_tangent(&all), &rhs)
+                            }
+                            other => other,
+                        }
                     }
                     other => other,
                 };
@@ -2805,7 +2885,14 @@ fn linear_solve(
                             let mut tc = Vec::new();
                             set.force_and_tangent(&all, &mut scratch, Some(&mut tc), false, false);
                             let (convex_matrix, _) = build(&tc)?;
-                            factor_cached(&convex_matrix, factor, cache).map_err(|e| {
+                            let factored = match factor_cached(&convex_matrix, factor, cache) {
+                                Err(SkylineError::Pivot { .. }) if set.damped() => {
+                                    loose = true;
+                                    factor_cached(&build(&set.loose_tangent(&all))?.0, factor, cache)
+                                }
+                                other => other,
+                            };
+                            factored.map_err(|e| {
                                 fail(format!(
                                     "tangent factorisation at Newton iteration {it} (without the curvature part): {e}"
                                 ))
@@ -2832,7 +2919,7 @@ fn linear_solve(
         }
         e_last = e;
         energies.push(e);
-        if set.friction.is_some() && r > o.residual_tolerance {
+        if (set.friction.is_some() || set.damped()) && r > o.residual_tolerance {
             let mut step = vec![0.0; n];
             match ties {
                 None => free.iter().zip(&du).for_each(|(&q, d)| step[q] = *d),
@@ -2850,13 +2937,23 @@ fn linear_solve(
                 }
                 Ok(f.iter().zip(&inner).map(|(a, b)| a - b).collect())
             };
-            let share = if set.searches() {
+            let share = if set.searches() || set.damped() {
                 // F-1615: the energy of the state is convex while the bound of friction is held; no step beyond its lowest point.
                 let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
-                let search = || friction::step_share(along(&rfull), |s| Ok(along(&residual(s)?)));
+                let reach = if loose {
+                    friction::first_rise(LOOSE, |s| Ok(along(&residual(s)?)))?
+                } else {
+                    1.0
+                };
+                let search = || Ok(reach * friction::step_share(along(&rfull), |s| Ok(along(&residual(reach * s)?)))?);
                 let share = search()?;
-                let past = || u.iter().zip(&step).map(|(a, d)| a + friction::STANDS * d).collect::<Vec<f64>>();
-                if share < friction::STANDS && set.hold_at_border(&u, &past())? {
+                let past = || {
+                    u.iter()
+                        .zip(&step)
+                        .map(|(a, d)| a + friction::STANDS * reach * d)
+                        .collect::<Vec<f64>>()
+                };
+                if share < friction::STANDS * reach && set.hold_at_border(&u, &past())? {
                     search()?
                 } else {
                     share
@@ -2866,6 +2963,9 @@ fn linear_solve(
                 friction::falling_share(rn, |s| Ok(seen(&residual(s)?)))?
             };
             du.iter_mut().for_each(|d| *d *= share);
+            if set.damped() {
+                step_lengths.push(share);
+            }
         }
         match ties {
             None => {
@@ -3197,6 +3297,7 @@ fn drive(
                 format!("stage {}, load step {step} of {ns}, augmentation {aug}", at + 1)
             };
             set.begin(&label);
+            let held = set.held.borrow().clone();
             let out = if tl {
                 let mut list: Vec<&dyn Contribution> = vec![&set];
                 list.extend_from_slice(extra);
@@ -3230,24 +3331,55 @@ fn drive(
                     };
                     options.keep.state(now, false);
                 };
-                linear_solve(
-                    k_lin.as_ref().expect("linear"),
-                    &fstep,
-                    &fixed_step,
-                    ties.as_ref(),
-                    &u,
-                    &set,
-                    extra,
-                    &options.newton,
-                    factor,
-                    &mut cache,
-                    run_reference,
-                    ((steps.len() + 1, planned), aug),
-                    keep::Hook {
-                        from: newton.take(),
-                        say: kept.is_some().then_some(&state),
-                    },
-                )
+                // a second try that was interrupted goes on and gets no third
+                let resumed = newton.as_ref().is_some_and(|s| s.events > set.max_cycles);
+                let mut solve = |from: Option<keep::InNewton>| {
+                    linear_solve(
+                        k_lin.as_ref().expect("linear"),
+                        &fstep,
+                        &fixed_step,
+                        ties.as_ref(),
+                        &u,
+                        &set,
+                        extra,
+                        &options.newton,
+                        factor,
+                        &mut cache,
+                        run_reference,
+                        ((steps.len() + 1, planned), aug),
+                        keep::Hook {
+                            from,
+                            say: kept.is_some().then_some(&state),
+                        },
+                    )
+                };
+                match solve(newton.take()) {
+                    // with friction every solve does so, and a contribution need have no energy
+                    Err(first) if set.friction.is_none() && extra.is_empty() && !resumed => {
+                        let reason = match set.take_failure().unwrap_or(first) {
+                            FemError::Solver { reason, .. } => reason,
+                            other => other.to_string(),
+                        };
+                        watch::note(&format!(
+                            "{label}: the solve did not end ({reason}); it starts again and ends each step at the lowest energy"
+                        ));
+                        set.held.borrow_mut().clone_from(&held);
+                        set.begin(&label);
+                        set.history.borrow_mut().events = set.max_cycles + 1;
+                        // the state left behind is that of the second try, so the message is too
+                        solve(None).map_err(|again| match again {
+                            FemError::Solver { solver, reason } => FemError::Solver {
+                                solver,
+                                reason: format!(
+                                    "{reason}. Whole Newton steps did not end either, before these that end at the lowest \
+                                     energy"
+                                ),
+                            },
+                            other => other,
+                        })
+                    }
+                    out => out,
+                }
             };
             let out = match out {
                 Ok(o) => o,
@@ -3314,6 +3446,7 @@ fn drive(
                 penetration,
                 convex_iterations: out.convex,
                 step_lengths: out.step_lengths,
+                other_faces: set.other_faces(&u)?,
                 rounding: out.rounding,
             });
             let unsettled = set.unsettled(&all, options.penetration_tolerance, unbalanced);

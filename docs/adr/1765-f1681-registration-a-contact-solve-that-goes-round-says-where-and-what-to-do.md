@@ -2,7 +2,9 @@
 
 Status: **REGISTERED 2026-12-31 in two parts.** Part 1, the message, before any hosted run of its checks. Part 2, the way out, gets its limits in an amendment before its code. Results go in addenda at the end.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Builds on F-427 ([ADR 0507](0507-f427-registration-frictionless-contact-augmented-lagrangian.md)), F-1639 ([ADR 1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) and F-1643 ([ADR 1724](1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md)). Source: a complaint of a design session, passed on by the lead.
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1681-contact-circle.md` ([the brief](briefs/f1681-contact-circle.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: `5be6e7a62`, the branch `solid-trial-9`. Builds on F-427 ([ADR 0507](0507-f427-registration-frictionless-contact-augmented-lagrangian.md)), F-1639 ([ADR 1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) and F-1643 ([ADR 1724](1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md)). Source: a complaint of a design session, passed on by the lead.
+
+Size (agent): done; 0; 0; 0; 66034
 
 ## The problem
 

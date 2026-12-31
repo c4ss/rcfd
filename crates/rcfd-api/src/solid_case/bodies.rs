@@ -78,6 +78,8 @@ pub(super) struct ContactFields {
     friction: Option<FrictionFields>,
     /// How the bodies came to touch, one entry per solve with a body that did not (ADR 1742).
     open_start: Vec<Value>,
+    /// What [`circles`] says of the tightening and of this solve.
+    pub(super) circles: Vec<Value>,
     /// What became of the key `condense`, when it is given.
     pub(super) condensed: Option<Value>,
 }
@@ -936,6 +938,9 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let fields = contact_fields(&model, bodies, bodies.stages.as_ref(), &pairs, &r.service, earlier);
         let mut fields = fields.map_err(failed)?;
         fields.open_start = opened;
+        let mut before = circles("tightening", &r.tightened, bodies.stages.is_some());
+        before.append(&mut fields.circles);
+        fields.circles = before;
         let report = contact_report(&r.service.result, bodies);
         (model, r.sections, r.service.result, report, Some(fields))
     };
@@ -1022,6 +1027,7 @@ pub(super) fn contact_fields(
         contacts: Value::Object(contacts),
         friction,
         open_start: Vec::new(),
+        circles: circles("under load", solved, stages.is_some()),
         condensed: solved.condensation.as_ref().map(|c| {
             json!({
                 "condensed": c.refused.is_none(),
@@ -1037,6 +1043,28 @@ pub(super) fn contact_fields(
     })
 }
 
+/// What the report says of the load steps of `solved` that got out of a circle or off a border of two faces (F-1681, ADR
+/// 1765; F-1678, ADR 1762): the solves begun again, and the points that would now have another face. With `friction` no
+/// solve begins again. A face once held stays held, so the later steps say it too.
+pub(super) fn circles(during: &str, solved: &contact::ContactResult, friction: bool) -> Vec<Value> {
+    let mut found = friction;
+    let mut said = Vec::new();
+    for (k, s) in solved.steps.iter().enumerate() {
+        let again = s.solves.iter().filter(|x| !x.step_lengths.is_empty()).count();
+        found |= again > 0;
+        let held = s.solves.last().and_then(|x| x.other_faces).filter(|_| found);
+        if again > 0 || held.is_some() {
+            said.push(json!({
+                "while": during,
+                "load_step": k + 1,
+                "solves_begun_again": again,
+                "points_between_two_faces": held.map(|(number, gap)| json!({"number": number, "gap": gap})),
+            }));
+        }
+    }
+    said
+}
+
 /// Adds the entries `ties`, `preloads`, `contacts` and `contact_steps` of the report; nothing without the tables.
 pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     let Some(b) = &setup.bodies else { return };
@@ -1050,6 +1078,9 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
         r.insert("contact_steps".into(), s.steps.clone());
         if !s.open_start.is_empty() {
             r.insert("open_start".into(), json!(s.open_start));
+        }
+        if !s.circles.is_empty() {
+            r.insert("contact_out_of_circles".into(), json!(s.circles));
         }
         if let Some(c) = &s.condensed {
             r.insert("contact_condensation".into(), c.clone());

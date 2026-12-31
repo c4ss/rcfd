@@ -1,6 +1,6 @@
 //! F-1678 (ADR 1762): contact with friction and `symmetric_points`. A Newton step of a contact with friction stops at the
-//! lowest point of the energy, and where that is the border of two target faces the solve stood still. R1, R3: two pressed
-//! and pushed cylinders, the case of F-1615; R2, R4: a block on a plate whose flat faces do not match. The press fit with
+//! lowest point of the energy, and where that is the border of two target faces the solve stood still. R1: two pressed
+//! and pushed cylinders, the case of F-1615; R2: a block on a plate whose flat faces do not match. The press fit with
 //! the key is Q2 of `solid_case_contact_points_f1667.rs`. Every value is printed.
 
 use rcfd_api::solid_case::SolidCase;
