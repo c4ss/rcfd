@@ -147,7 +147,8 @@ fn r13_every_step_of_a_run_with_a_courant_target() {
 }
 
 /// The acceleration of a falling body in the last step, half as long as the others, over that in the step before.
-fn fall(key: &str) -> f64 {
+/// `cells`: along the channel.
+fn fall(key: &str, cells: usize) -> f64 {
     let mass = 0.04; // that of the fluid in the channel
     let body = format!(
         "motion = \"six_dof\"\n{key}[dynamic_mesh.six_dof]\nmass = {mass}\ninertia = [1.0, 1.0, 1.0]\n\
@@ -156,6 +157,7 @@ fn fall(key: &str) -> f64 {
     );
     let solver = "dt = 0.01\nend_time = 0.105\n";
     let text = channel(solver, &body, "").replace("rho = 1.0\n", "rho = 1.0\ngravity = [1.0, 0.0, 0.0]\n");
+    let text = text.replace("nx = 10\n", &format!("nx = {cells}\n"));
     let mut sim = Simulation::new(&case(&text)).unwrap();
     let (mut v, mut a) = (0.0, Vec::new());
     while !sim.is_done() {
@@ -172,7 +174,10 @@ fn fall(key: &str) -> f64 {
 
 #[test]
 fn r14_a_body_that_falls_against_a_column_of_fluid() {
-    let (plain, corrected) = (fall(PLAIN), fall(CORRECTED));
-    println!("R14: plain {plain:.4}, corrected {corrected:.4} (limit 1 within 0.05)");
-    assert!((plain - 1.0).abs() > 0.05 && (corrected - 1.0).abs() <= 0.05);
+    // R14b: over two cells the wall gradient carries a quarter of the load
+    for (id, cells) in [("R14", 10), ("R14b", 2)] {
+        let (plain, corrected) = (fall(PLAIN, cells), fall(CORRECTED, cells));
+        println!("{id}: plain {plain:.4}, corrected {corrected:.4} (limit 1 within 0.05)");
+        assert!((plain - 1.0).abs() > 0.05 && (corrected - 1.0).abs() <= 0.05, "{id}");
+    }
 }

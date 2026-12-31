@@ -1,8 +1,8 @@
 # ADR 1736: F-1655 registration: the pressure on a moving wall in a step of another length
 
-Status: **REGISTERED 2026-12-28. Part A (the fault) and part B1 (the form) have results; part B2 (the code, amendment 2) is registered before its code.** Results go in addenda; nothing above them is changed after a run.
+Status: **PARTIAL 2026-12-31. The repair works behind the key `dynamic_mesh.uneven_steps`, off by default; every check is met.** N6 is shown with a program of its own, not yet by a hosted run (addendum 6). Open: the default, sliding meshes with a cut last step, BDF2 after its first step, and a change of mesh with variable density. Nothing registered is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Branch `moving-wall-uneven-steps` on top of batch 43 (ADR 1673); since amendment 3 on main without batch 43.
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Branch `uneven-steps`, first `moving-wall-uneven-steps` on top of batch 43 (ADR 1673); since amendment 3 on main without batch 43.
 
 Size (agent): unknown before part A
 
@@ -242,3 +242,14 @@ Runs 52909762343 (Windows) and 52909764993 (Ubuntu 24.04), both on the state of 
 | R14b | R14 with two cells along the channel, so that the half cell is a quarter of the column | 1 within 0.05 |
 
 N6 is set against the test of R14 and R14b. R14 and its limit stay.
+
+## Addendum 6: R14b and N6 (2026-12-31)
+
+Own program on Windows with the set-up of the test, built once as it is and once with the patch of N6:
+
+| Cells | `plain` | `corrected` | `corrected` with N6 |
+|---|---|---|---|
+| 10 (R14) | 0.6675 | 1.0002 | 0.9816 |
+| 2 (R14b) | 0.6675 | 1.0002 | **0.9094** |
+
+R14b is met, and with N6 it misses its limit of 0.05, so the test fails as it should. No hosted run has done this yet: the one run per system for this item was used before. The check of planted faults in the pull request does it.
