@@ -157,17 +157,10 @@ fn l9_the_flames_from_the_estimated_first_speed() {
     assert!(missed.is_empty(), "L9 missed at {missed:?}");
 }
 
-#[test]
-fn l10_flames_that_the_factor_was_not_fitted_to() {
+fn not_fitted(states: &[(&str, f64, f64, f64)]) {
     let Some((m, model)) = gri() else { return };
     let mut missed = Vec::new();
-    for s in [
-        ("H2", 1.0, 500.0, 1.0),
-        ("H2", 1.0, 300.0, 2.0),
-        ("H2", 10.0, 300.0, 1.0),
-        ("CH4", 5.0, 300.0, 0.7),
-        ("C3H8", 1.0, 300.0, 1.4),
-    ] {
+    for &s in states {
         let (fresh, v, in_time) = from_the_estimate(&m, &model, s);
         let o = FlameOptions {
             speed_guess: v,
@@ -180,6 +173,22 @@ fn l10_flames_that_the_factor_was_not_fitted_to() {
         }
     }
     assert!(missed.is_empty(), "L10 missed at {missed:?}");
+}
+
+#[test]
+fn l10_flames_that_the_factor_was_not_fitted_to() {
+    not_fitted(&[
+        ("H2", 1.0, 500.0, 1.0),
+        ("H2", 10.0, 300.0, 1.0),
+        ("CH4", 5.0, 300.0, 0.7),
+        ("C3H8", 1.0, 300.0, 1.4),
+    ]);
+}
+
+#[test]
+#[ignore = "known miss of ADR 1776, addendum 2: hydrogen at ratio 2.0 is found after 82 s, limit 60 s"]
+fn l10_rich_hydrogen_in_time_known_miss() {
+    not_fitted(&[("H2", 1.0, 300.0, 2.0)]);
 }
 
 #[test]

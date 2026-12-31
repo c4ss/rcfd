@@ -90,3 +90,19 @@ Hosted run 52987007336, commit 0d17ba07b for the code, three jobs: the code of 7
 | L10 | five states not used for the factor: hydrogen 1.0 at 500 K, hydrogen 2.0, hydrogen 1.0 at 10 atm, methane 0.7 at 5 atm, propane 1.4 (else 300 K, 1 atm) | found, within 0.1 percent of the speed when started again from the result, each within 60 s |
 
 The planted fault stays the one of L3.
+
+## Addendum 2 (2026-12-31): second run
+
+Hosted run 52999076591.
+
+| Row | Result | |
+|---|---|---|
+| L8 | equal bits | met |
+| L9 | all thirteen found after 1 to 9 s, at most 0.04 percent from the known speed; hydrogen at 1.0 after 3.7 s and at 1.4 after 6.6 s | met |
+| L10 | four of five found after 3 to 4 s, at most 0.03 percent from the second start | met |
+| L10, hydrogen at 2.0 | the right speed, but after 82 s; the estimate was 1.31 m/s, the flame runs at 3.02 | **missed** (time) |
+
+**What the miss says.** The rough speed falls short in rich hydrogen, by more the richer the gas. There the factor of six leaves the first grid too wide, and the search takes a minute or two instead of seconds. The factor is not fitted again to this state.
+For rich hydrogen a number for `first_speed` is the better choice. The miss stays as an ignored test.
+
+The run ended before the planted fault and before the bits of L5; both are in the third run, whose code differs only in the tests.
