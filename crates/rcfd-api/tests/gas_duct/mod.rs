@@ -85,6 +85,8 @@ pub struct Setting<'a> {
     pub fluid: &'a str,
     pub scheme: &'a str,
     pub more: &'a str,
+    /// Steps up to the end of the run.
+    pub steps: usize,
 }
 
 pub const REAL: &str = "eos = \"peng_robinson\"\nspecies = \"N2\"\n";
@@ -100,6 +102,7 @@ impl Setting<'_> {
             fluid: IDEAL,
             scheme: "euler",
             more: MOVES,
+            steps: 400,
         }
     }
 
@@ -108,7 +111,7 @@ impl Setting<'_> {
             "[mesh]\nsource = \"file\"\nfile = {:?}\n[fluid]\n{}viscosity = 1.8e-5\nconductivity = 0.03\nreference_pressure = 1e5\n\
              [energy]\nenabled = true\nrelax = 1.0\n[initial]\ntemperature = {:?}\npressure = 1e5\n\
              [boundaries.side]\nvelocity = \"symmetry\"\n[boundaries.open]\n{}[boundaries.piston]\n{}\
-             [solver]\nalgorithm = \"pimple\"\ntime_scheme = \"{}\"\ndt = {DT:?}\nend_time = 0.1\nconvection = \"upwind\"\n\
+             [solver]\nalgorithm = \"pimple\"\ntime_scheme = \"{}\"\ndt = {DT:?}\nend_time = {:?}\nconvection = \"upwind\"\n\
              momentum_rel_tol = 1e-6\npressure_rel_tol = 1e-6\n\
              [reports.mass]\ntype = \"volume_integral\"\nfield = \"rho\"\n\
              [reports.out_open]\ntype = \"mass_flow\"\npatch = \"open\"\n\
@@ -119,6 +122,7 @@ impl Setting<'_> {
             self.open,
             self.piston,
             self.scheme,
+            self.steps as f64 * DT,
             self.more,
         );
         let said = |e: Vec<Diagnostic>| -> String { e.iter().map(|d| format!("\n  {d}")).collect() };
