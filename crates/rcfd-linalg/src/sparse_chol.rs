@@ -1019,6 +1019,22 @@ fn symbolic_rows<T>(c: &Permuted<T>) -> (Vec<usize>, Vec<usize>, Vec<usize>) {
     (parent, counts, rows)
 }
 
+/// The trapezoids of the supernodes one after the other in one piece of memory (F-1680, ADR 1764): the system gives that
+/// back when the factor goes, which it does not do with the many small pieces of its supernodes.
+#[derive(Debug, Clone, PartialEq)]
+struct Trapezoids<T> {
+    all: Vec<T>,
+    /// Where each begins, and the end of the last.
+    start: Vec<usize>,
+}
+
+impl<T> std::ops::Index<usize> for Trapezoids<T> {
+    type Output = [T];
+    fn index(&self, s: usize) -> &[T] {
+        &self.all[self.start[s]..self.start[s + 1]]
+    }
+}
+
 /// The supernodes, fronts and values of a supernodal factor of either scalar (ADR 0503 D2, D3; ADR 0509 D1).
 #[derive(Debug, Clone, PartialEq)]
 struct Supernodal<T> {
@@ -1029,7 +1045,7 @@ struct Supernodal<T> {
     /// The rows of each supernode's front: its columns, then the rows below them.
     rows: Vec<Vec<usize>>,
     /// The packed lower trapezoid of each supernode (the first `n_s` columns of its front; the diagonal slot holds `d`).
-    values: Vec<Vec<T>>,
+    values: Trapezoids<T>,
     d: Vec<T>,
     max_front: usize,
     split_fronts: usize,
@@ -1366,7 +1382,7 @@ fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>, stop:
 }
 
 /// The values, pivots, largest front, split fronts and peak front bytes of a numeric factorisation.
-type Numeric<T> = (Vec<Vec<T>>, Vec<T>, usize, usize, usize);
+type Numeric<T> = (Trapezoids<T>, Vec<T>, usize, usize, usize);
 
 /// The numeric phase of ADR 0503 D3 on the symbolic phase `sym`, with the diagonal `diag` of the permuted matrix and the
 /// values `colval` of its strict lower triangle in the column structure of `sym`. With `rest` (ADR 1724 D1) it stops before
@@ -1393,7 +1409,13 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     // numeric (D3)
     let bytes = std::mem::size_of::<T>();
     let mut d = vec![T::ZERO; stop];
-    let mut values: Vec<Vec<T>> = Vec::with_capacity(nsn);
+    let sizes = || (0..nsn).map(|s| (rows[s].len(), sn_ptr[s + 1] - sn_ptr[s]));
+    let mut values = Trapezoids {
+        all: Vec::with_capacity(sizes().map(|(m, ns)| off(ns, m)).sum()),
+        start: vec![0],
+    };
+    // one front after the other in the same memory
+    let mut front: Vec<T> = Vec::with_capacity(sizes().map(|(m, _)| off(m, m)).max().unwrap_or(0));
     let mut pending: Vec<Option<Vec<T>>> = vec![None; nsn];
     let (mut live, mut peak, mut max_front, mut split_fronts) = (0usize, 0usize, 0usize, 0usize);
     let mut local: Vec<usize> = Vec::new();
@@ -1404,7 +1426,8 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         let r = &rows[s];
         let m = r.len();
         max_front = max_front.max(m);
-        let mut front = vec![T::ZERO; off(m, m)];
+        front.clear();
+        front.resize(off(m, m), T::ZERO);
         live += bytes * front.len();
         peak = peak.max(live);
         // 1. assembly: the entries of C, then the children's update matrices in increasing order
@@ -1449,7 +1472,7 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         live -= bytes * front.len();
         let at = off(ns, m);
         if m > ns {
-            let upd = front.split_off(at);
+            let upd = &front[at..];
             match rest.as_mut().filter(|_| r[ns] >= stop) {
                 Some((_, left)) => {
                     // the parent is not eliminated: every row of the update is one of the rest
@@ -1463,19 +1486,19 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
                 }
                 None => {
                     live += bytes * upd.len();
-                    pending[s] = Some(upd);
+                    pending[s] = Some(upd.to_vec());
                 }
             }
         }
-        front.shrink_to_fit();
-        values.push(front);
+        values.all.extend_from_slice(&front[..at]);
+        values.start.push(values.all.len());
     }
     Ok((values, d, max_front, split_fronts, peak))
 }
 
 impl<T: FrontScalar> Supernodal<T> {
     fn factor_entries(&self) -> usize {
-        self.values.iter().map(Vec::len).sum::<usize>() - self.d.len()
+        self.values.all.len() - self.d.len()
     }
 
     fn supernodes(&self) -> usize {
@@ -1837,7 +1860,7 @@ impl SupernodalLdlt {
 
     /// Bytes of the factor's arrays, 8 each: values and row indices of the supernodes, supernode pointers, `D` and order.
     pub fn storage_bytes(&self) -> usize {
-        let v: usize = self.f.values.iter().map(Vec::len).sum();
+        let v = self.f.values.all.len();
         let r: usize = self.f.rows.iter().map(Vec::len).sum();
         8 * (v + r + self.f.sn_ptr.len() + 2 * self.n)
     }
@@ -2000,7 +2023,7 @@ impl CondensedLdlt {
         let rest = Some((stop, &mut schur[..]));
         let (values, d, max_front, split_fronts, peak) =
             numeric(&sym, &diag, &colval, &positive_pivot, rest).map_err(refused)?;
-        let ns = values.len();
+        let ns = values.start.len() - 1;
         let Symbolic {
             mut sn_ptr,
             col_sn,
@@ -2128,7 +2151,7 @@ impl CondensedLdlt {
 
     /// Bytes of the factor and of the Schur complement.
     pub fn storage_bytes(&self) -> usize {
-        let v: usize = self.f.values.iter().map(Vec::len).sum();
+        let v = self.f.values.all.len();
         let r: usize = self.f.rows.iter().map(Vec::len).sum();
         8 * (v + r + self.schur.len() + 2 * self.order.len())
     }
