@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1732",
   "item": "F-1651",
-  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
   "status": "partial",
   "note": "ADR 1732, 2026-12-30, partial (C5 missed; the rest on condition that the checks of its second pull request pass): a solid case warns when its .msh file has more nodes than are used; element_order = \"file\", for [mesh] and for each body, takes the second-order cells with their curved edges; folded cells are refused with their place. Contact, press fit, preload and tie on curved faces are measured against closed forms. Missed, C5: single nodal pressures up to 7.9 % off where the faces of the two bodies do not match (limit 5 %); the mean is 5e-6 off.",
   "gap": "The registered limit C5 of ADR 1732 is missed: every nodal contact pressure of a press fit on curved faces within 5 %; the worst node is 7.9 % off where the faces of the two bodies do not match along the axis. The mean pressure is 5e-6 off, and with matching faces the worst node is 0.6 % off. The cause and its repair are F-1667.",

@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1751",
   "item": "F-1669",
-  "base": "4f52ac82e6feab8ddbf79ae45e8e14f6f628af4e",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
   "status": "partial",
   "note": "ADR 1751, 2026-12-31, partial: with condensed bodies the matrix work of the iterations fell from 42 to 9 s on a bolted joint of 20 thousand nodes, and that of a second load from 18 to 4.4 s: a change of low rank to the dense factor, fewer steps, shared passes. Peak memory 0.62 of before. Same answers within the limits of ADR 1724. No choice depends on the clock.",
   "gap": "L6 and L9 of ADR 1751: a second load takes as many iterations as a fresh one, since a start from the displacement of the first ended in another state of equilibrium, 4.3e-5 off (limit 1e-8); and the pressed pair of 5 thousand nodes takes 1.13 of its former time without condensations (limit 1.1), 14 ms more.",

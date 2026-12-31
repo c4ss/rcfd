@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1744",
   "item": "F-1662",
-  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
   "status": "partial",
   "note": "ADR 1744, 2026-12-31, partial: [growth] in the solid case file moves a named surface until its von Mises stress or its safety against fatigue is even, within limits for radius, wall and move, for several load cases, with every round saved; rcfd_mesh::reshape is the common part for F-1573",
   "gap": "The checks hold hosted on Windows and Linux and the planted faults are caught (Windows); the whole test list has to run in the pull request. With a limit at work the highest place can rise again in later rounds; a warning names the better round. A spoilt cell ends the run: nothing is meshed again. No contacts, ties or several bodies.",

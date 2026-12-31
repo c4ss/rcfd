@@ -253,3 +253,8 @@ Size (actual): done; 4 further registrations; 0 heavy runs on the shared machine
 **For the lead: roadmap entries**
 
 > F-1571: done, ADR 1675. `rcfd shape` and the argument `shape` of `inspect_mesh` report the walls, gaps, draft, undercut, inner radii, roundness, area and volume of a closed surface, of a mesh, and of a deformed solid result, with the place of each extreme. All registered limits are met. The proposal is `docs/roadmap/proposals/1675-F-1571.json`.
+
+## Addendum 3, 2026-12-31: the planted fault of part one, and the tool list after the merge
+
+- The patch of part one now carries the form that addendum 2 ran, `(0..100).take(0)` in the place of `0..0`. It plants the same fault, and its test and its line `# expect-fail` stay. V4 caught it in run 52940676115.
+- The golden of the tool list is that of main with the argument `shape` of `inspect_mesh`, 111 bytes more. No other entry differs.

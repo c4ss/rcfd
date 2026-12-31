@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1741",
   "item": "F-1659",
-  "base": "8d337e2b461abbb2b6442b978de2ff2d35f1b435",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
   "status": "done",
   "note": "ADR 1741, 2026-12-31, [cut_out] of the solid case file: a piece of a part on a finer mesh takes the displacements of a finished static run on its cut faces, and its temperature everywhere, from the .vtu that the run wrote. Exact on the same cells; on a plate with a hole the peak is 1.0 % off the finely meshed plate (coarse plate 5.2 %) in 9 to 13 % of its time. The report compares the stress of both runs at the cut and lists loads and contacts that are left out.",
   "follow_ups": []

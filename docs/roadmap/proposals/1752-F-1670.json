@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1752",
   "item": "F-1670",
-  "base": "9f48bee4ef734192ff5389a34396bd0ae9fdb5e0",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
   "status": "done",
   "note": "ADR 1752, 2026-12-31, done as a study: no contact solve starts from the answer to another load. Its answer is proven independent of the start only against a rigid plane without friction, which no case has. Between two bodies one point near the border of two faces gives two states of equilibrium, 4e-5 apart in 3 of 32 pairs, and only a fresh solve tells them apart. The refusal of rcfd solid now says so and names the states of one case as the way."
 }
