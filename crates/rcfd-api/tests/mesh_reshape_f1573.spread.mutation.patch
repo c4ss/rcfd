@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_reshape_f1573 t_a_move_that_spoils_a_cell
+diff --git a/crates/rcfd-mesh/src/morph.rs b/crates/rcfd-mesh/src/morph.rs
+index ee902e684..2d36c282b 100644
+--- a/crates/rcfd-mesh/src/morph.rs
++++ b/crates/rcfd-mesh/src/morph.rs
+@@ -317,7 +317,7 @@ pub fn settle(
+             }
+         }
+         for e in own {
+-            stiff[e] = (stiff[e] * STIFFER).min(STIFFEST);
++            stiff[e] = (stiff[e] * 1.0).min(STIFFEST);
+         }
+     }
+     match best {

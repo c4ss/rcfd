@@ -46,8 +46,15 @@ the Python functions, output formats or default numerical results; a patch versi
   your budget, the run starts at once; otherwise it asks as before. Eigenvalue, nonlinear and `cg` runs still ask, since their time
   is not known. To be asked for every run, set a smaller budget.
 
+* **`rcfd solid --check` refuses a temperature outside a table** of `[temperature.materials.<name>]` where the file says it: `uniform`,
+  and `reference` for a table with `expansion`. Until now only the run did. The error names `[temperature]` and its line.
+
 ### Added
 
+* `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows
+  without being made again. A study can vary the numbers. Where a move would spoil a cell it is spread over more cells first; if that
+  does not help, the message names the cell, its place and the largest share of the move that still works. See "A surface shaped by a
+  few numbers" in [docs/case-schema.md](docs/case-schema.md).
 * `gap` and `interference` of a contact in the solid case file take an expression of the place, also about an axis, and `table` reads them
   from a CSV file. `[contact_solver] open_start = true` lets the load bring a body to touch that touches nothing at the start, such as a
   pin with clearance. See [docs/solid-case-file.md](docs/solid-case-file.md).

@@ -109,6 +109,17 @@ fn solve(diagonal: &[f64], mut b: Vec<Vec3>, mut apply: impl FnMut(&[Vec3], &mut
 /// The move of every point: `given` for the listed ones, zero for the fixed ones, and between them the smooth one that
 /// solves a Laplace equation on `edges` with weights of 1 over the squared length, across or along what holds a point.
 pub fn follow(points: &[Vec3], edges: &[[usize; 2]], hold: &[Hold], given: &[(usize, Vec3)]) -> Result<Vec<Vec3>> {
+    follow_with(points, edges, hold, given, |_| 1.0)
+}
+
+/// [`follow`] with the weight of every edge times `stiff` of its number (F-1573, ADR 1757 D7).
+pub fn follow_with(
+    points: &[Vec3],
+    edges: &[[usize; 2]],
+    hold: &[Hold],
+    given: &[(usize, Vec3)],
+    stiff: impl Fn(usize) -> f64,
+) -> Result<Vec<Vec3>> {
     let n = points.len();
     let mut out = vec![[0.0; 3]; n];
     let mut open: Vec<bool> = hold.iter().map(|h| *h != Hold::Fixed).collect();
@@ -119,9 +130,9 @@ pub fn follow(points: &[Vec3], edges: &[[usize; 2]], hold: &[Hold], given: &[(us
     let mut diagonal = vec![0.0; n];
     let mut b = vec![[0.0; 3]; n];
     let mut inner = Vec::new();
-    for &[i, j] in edges {
+    for (e, &[i, j]) in edges.iter().enumerate() {
         let d = sub(points[i], points[j]);
-        let w = 1.0 / dot(d, d);
+        let w = stiff(e) / dot(d, d);
         if !w.is_finite() {
             return Err(Error::Mesh(format!("points {i} and {j} are at one place")));
         }

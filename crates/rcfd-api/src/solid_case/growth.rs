@@ -4,7 +4,7 @@
 //! The table is taken out of the parsed file and checked by a schema of its own ([`growth_schema`]). A case without it takes
 //! the path it took before.
 
-mod shape;
+pub(super) mod shape;
 
 use super::*;
 use rcfd_core::cancel;

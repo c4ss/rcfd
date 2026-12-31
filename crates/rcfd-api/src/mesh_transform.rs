@@ -130,8 +130,10 @@ pub fn string_angle(path: &str, value: &Value) -> Option<String> {
 
 /// The mesh of `case` after its transform: the mesh itself (bit for bit) without one, else rotated. A rotation that
 /// would break a rotationally periodic pair of the mesh is refused at `mesh.transform.rotate_origin` (D5). The last step of
-/// every mesh build, so the edge of a zone that changes the frame is cut at its end (F-1484, ADR 1612).
+/// every mesh build, so `[mesh.reshape]` acts at its beginning (F-1573, ADR 1757 D10), and the edge of a zone that changes
+/// the frame is cut at its end (F-1484, ADR 1612).
 pub fn apply(case: &Case, mesh: Mesh) -> Result<Mesh, Vec<Diagnostic>> {
+    let mesh = crate::mesh_reshape::apply(case, mesh)?;
     let Some(r) = rotation(case) else {
         return crate::frame_change::cut(case, mesh);
     };

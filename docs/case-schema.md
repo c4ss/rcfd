@@ -1174,6 +1174,54 @@ An entry can still name what is no longer there. `validate_case` reports VC261 a
 (`mesh.periodic_pairs`, `mesh.interfaces`, `mixing_plane`, `solids`) and VC265 at a `boundaries` entry or a source on an excluded region
 ([ADR 1301](adr/1301-f1118-registration-checks-of-region-participation.md)); each message names the excluded zone.
 
+### A surface shaped by a few numbers (`[mesh.reshape]`, F-1573)
+
+`[mesh.reshape]` moves named surfaces to a new shape and lets the mesh inside follow, so that a shape can be varied without a new
+mesh ([ADR 1757](adr/1757-f1573-registration-a-named-surface-is-reshaped-by-a-few-numbers.md)). The same table works in the
+[solid case file](solid-case-file.md), where surfaces are surface sets.
+
+```toml
+[mesh]
+source = "file"
+file = "duct.msh"
+
+[mesh.reshape]
+surfaces = ["wall"]            # these take the new shape: patches or face zones
+slide = ["inlet", "outlet"]    # flat ones whose points may move within their plane
+
+# a round duct of radius 1 becomes oval: the box around the wall is pulled in x and pressed in y
+[mesh.reshape.numbers.oval]
+value = 0.25
+at = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]]
+move = [[-1, 0.8, 0], [1, 0.8, 0], [-1, -0.8, 0], [1, -0.8, 0], [-1, 0.8, 0], [1, 0.8, 0], [-1, -0.8, 0], [1, -0.8, 0]]
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `surfaces` | required | the surfaces that take the new shape |
+| `slide` | empty | flat surfaces whose points may move within their plane. Every other surface keeps its points to the last bit |
+| `method` | `lattice` | `lattice`: control points in a box, smooth between them and linear with two along an axis. `points`: a smooth displacement that takes the given one at each place |
+| `box_min`, `box_max` | the box around the surfaces | `lattice`: the box |
+| `counts` | `[2, 2, 2]` | `lattice`: control points along x, y and z, 1 to 20 |
+| `radius` | required with `points` | how far the displacement of a place reaches |
+| `numbers.<name>.value` | 0 | the number, a length |
+| `numbers.<name>.at` | required | the control points it moves, as `[i, j, k]` from 0, or with `points` the places in m |
+| `numbers.<name>.move` | required | for each of them the displacement per unit of the number |
+
+The displacements of all numbers add up. A study varies one with `path = "mesh.reshape.numbers.oval.value"`. With all numbers 0 the
+mesh is the one that was read, to the last bit. The table acts after `mesh.scale` and `[mesh.exclude]` and before `[mesh.transform]`.
+
+**The mesh** keeps its cells, patches, zones and node sets. Thin cells at a wall move with it almost as a whole, so layers of prisms
+keep their heights. Surfaces of kind `empty` slide by themselves.
+
+**When a cell would be spoiled**, that is turned over, folded, or with a face that leans by more than the 85 degrees of the mesh
+check, the move is spread over more cells, up to 30 times. If that does not help the case is refused. The message names the cell, its
+place, the nearest point of the surface, and the largest share of the move that still works with the value of each number at that share.
+
+**Refused:** a surface that moves where it meets one that stays; a `slide` surface that is not flat; periodic patches; and the table
+together with `[mesh.sliding]`, `[mesh.overset]`, `[mesh.adapt]`, `dynamic_mesh.enabled` or `[cosim]`. No new cells are made, so a
+large change of shape needs a new mesh.
+
 ### Solution-adaptive steady runs (`[mesh.adapt]`, F-342, ADR 0262)
 
 The optional table `[mesh.adapt]` runs the adaptive loop of `rcfd_fv::adaptive` (ADR 0242, criteria of ADR 0247): a

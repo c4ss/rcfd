@@ -172,6 +172,7 @@ pub use temperature::{temperature_schema, TemperatureSetup};
 mod cut_out;
 pub use cut_out::{cut_out_schema, CutOutSetup};
 mod growth;
+mod reshape;
 pub use growth::{growth_schema, GrowthRun, GrowthSetup};
 mod layout;
 pub use layout::{layout_schema, LayoutRun, LayoutSetup};
@@ -687,6 +688,8 @@ pub struct SolidCase {
     growth: Option<Value>,
     /// F-1663 (ADR 1745): `[layout]` with its defaults and units read; `None` without it.
     layout: Option<Value>,
+    /// F-1573 (ADR 1757): `[mesh.reshape]` with its defaults and units read; `None` without it.
+    reshape: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -985,6 +988,9 @@ impl SolidCase {
         // F-1662 (ADR 1744): `[growth]` first of all.
         let (without_gr, gr) = growth::split(&raw);
         let rest = without_gr.as_ref().unwrap_or(&raw);
+        // F-1573 (ADR 1757): `[mesh.reshape]` next.
+        let (without_re, re) = reshape::split(rest);
+        let rest = without_re.as_ref().unwrap_or(rest);
         // F-1663 (ADR 1745): `[layout]` next.
         let (without_la, la) = layout::split(rest);
         let rest = without_la.as_ref().unwrap_or(rest);
@@ -1070,6 +1076,9 @@ impl SolidCase {
         }
         if let Some(gr) = &gr {
             collect_errors(&growth_schema(), gr, "", &mut errs);
+        }
+        if let Some(re) = &re {
+            collect_errors(&reshape::table_schema(), re, "", &mut errs);
         }
         if let Some(la) = &la {
             collect_errors(&layout_schema(), la, "", &mut errs);
@@ -1177,6 +1186,14 @@ impl SolidCase {
             }
             None => None,
         };
+        let reshape = match &re {
+            Some(v) => {
+                let v = SettingsTree::from_json(reshape::table_schema(), v)
+                    .map_err(|e| vec![diag(text, crate::mesh_reshape::TABLE, e.to_string())])?;
+                Some(v.to_json()["mesh"]["reshape"].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -1197,6 +1214,7 @@ impl SolidCase {
             flat_faces,
             growth,
             layout,
+            reshape,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1211,6 +1229,7 @@ impl SolidCase {
         errs.extend(case.damage_errors());
         errs.extend(case.flat_faces_errors());
         errs.extend(case.growth_errors());
+        errs.extend(case.reshape_errors());
         errs.extend(case.layout_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
@@ -1889,7 +1908,8 @@ impl SolidCase {
         if !errs.is_empty() {
             return Err(errs);
         }
-        Ok(mesh)
+        // the sets above are those of the mesh before the move (ADR 1757 D9)
+        self.reshaped(mesh)
     }
 
     /// Builds the model by the library calls (ADR 0438 D4): mesh, node sets, materials, constraints, loads, each named table
