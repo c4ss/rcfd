@@ -6,7 +6,7 @@ ADR: 1805
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-31
-Size (lead): partial; 3; 0; 0; 118000
+Size (lead): partial; 3; 0; 0; 116385
 
 The lead gave this work in a message; the agent filed it here, because no brief file was issued. The message gave no size: the Size (lead) line is the agent's.
 
@@ -14,7 +14,7 @@ The lead gave this work in a message; the agent filed it here, because no brief 
 
 - docs/process/agent-rules.md 16513
 - docs/adr/1627-f1523-registration-prism-layers-around-any-closed-surface.md 15455
-- docs/adr/1623-f1497-registration-a-closed-surface-becomes-a-volume-mesh-from-the-project-tools.md 13500
+- docs/adr/1623-f1497-registration-a-closed-surface-becomes-a-volume-mesh-from-the-project-tools.md 12242
 - crates/rcfd-mesh/src/boundary_layers.rs 37138
 - crates/rcfd-workspace/src/build/surface.rs 17163
 - crates/rcfd-workspace/src/import_report.rs 17874

@@ -4,7 +4,7 @@ Status: **REGISTERED 2026-12-31, written before any code of F-1749 and before an
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1749-layers-on-named-walls.md` ([the brief](briefs/f1749-layers-on-named-walls.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): partial; 3; 0; 0; 118000
+Size (agent): partial; 3; 0; 0; 116385
 
 The complaint: a user brings a finished tetrahedral mesh of a shape with a mirror plane, an inlet and an outlet, and wants layers on the walls only. Nothing here does that. They wrote a script of their own.
 
