@@ -34,7 +34,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | --- | --- |
 | top level | `title` |
 | `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema), `element_order` = `linear` (default) or `file`, the cells of a `.msh` as the file has them ([below](#a-mesh-file-with-second-order-cells)). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
-| `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
+| `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)); `body` = a name or a list: only the nodes of these bodies ([below](#node-sets-of-one-body)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
 | `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `surface_force` (`set` a surface set, `force` 3 forces, the total; [below](#a-total-force-on-a-surface)), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
@@ -320,6 +320,24 @@ r_max = 0.027203125
 by = "surface"
 surface = "pressure"
 ```
+
+### Node sets of one body
+
+A selector takes the nodes of every body that it meets. `body` keeps those of one body, or of a list of bodies (F-1743,
+[ADR 1799](adr/1799-f1743-registration-a-node-set-of-one-body-and-a-step-between-flat-faces.md)). It goes with every `by`:
+
+```text
+[node_sets.head_end]
+box_min = [0.0999, -1.0, -1.0]
+box_max = [0.1001, 1.0, 1.0]
+body = "head"                   # or ["head", "bolt"]
+```
+
+- The name is that of a table `[bodies.<name>]`, or of an element set of the mesh where one file holds several bodies.
+- An unknown name is refused with the names there are, and so is a selection without a node of the body.
+- **A surface of one body does it too, without a box:** `by = "surface"` with `surface = "head.xmax"` has the nodes of that face of the
+  body `head`. For a body from a mesh file the surface is a group of the file, `head.<group>`. Where such a face exists it is the
+  shorter way.
 
 ## Element sets excluded from the model
 
@@ -1877,7 +1895,52 @@ force = 0.0                     # N, the total force along the direction; 0 = fr
 - **Refused:** every other analysis, the tables `[temperature]` refuses, `[rigid_sets]`, a face that a constraint or another flat face
   already holds along its direction, and a section of a preload through its nodes whose plane does not hold the direction.
 
-Not covered: a face that may also turn, two cuts that move against each other, and large displacements. The slice is kept straight; the
+**Several bodies on one plane.** Where bodies end on one plane and each is to move by itself, give each a face of its own, on a node set
+with [`body`](#node-sets-of-one-body). Here two plates and the half of a bolt end at `x = 0.1`; the cut of the preload goes through
+nodes of that plane, which is taken because the direction of the face lies in the plane of the cut:
+
+```text
+[node_sets.lower_end]
+box_min = [0.0999, -1.0, -1.0]
+box_max = [0.1001, 1.0, 1.0]
+body = "lower"
+
+[node_sets.upper_end]
+box_min = [0.0999, -1.0, -1.0]
+box_max = [0.1001, 1.0, 1.0]
+body = "upper"
+
+[node_sets.bolt_end]
+box_min = [0.0999, -1.0, -1.0]
+box_max = [0.1001, 1.0, 1.0]
+body = "bolt"
+
+[flat_faces.lower]
+set = "lower_end"
+direction = [1.0, 0.0, 0.0]
+
+[flat_faces.upper]
+set = "upper_end"
+direction = [1.0, 0.0, 0.0]
+
+[flat_faces.bolt]
+set = "bolt_end"
+direction = [1.0, 0.0, 0.0]
+
+[preloads.bolt]
+element_set = "bolt.all"
+origin = [0.1, 0.0, 0.02]
+normal = [0.0, 0.0, 1.0]
+force = 2.0e3
+```
+
+- **One face over all bodies** forces them to the same movement. That may be wanted; `--check` and the run say it as a note, and the
+  entry of the face in the report has `bodies` and `note`.
+- **Do not cut one body into two faces by boxes beside each other.** Each face has a displacement of its own, so the body can get a step
+  between them. `--check` and the run warn of two faces on one plane that hold nodes of the same body, and after the run the
+  `warnings` of the report say how far they have moved apart, for `[fatigue.states]` in the state where it is most (F-1743).
+
+Not covered: two faces on two bodies that a tie joins, where nothing is said; a face that may also turn, two cuts that move against each other, and large displacements. The slice is kept straight; the
 bending moment that takes is not in the report.
 
 ## Mass, centre of mass and inertia of element sets

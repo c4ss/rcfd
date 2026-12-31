@@ -665,7 +665,7 @@ impl SolidCase {
 
 /// The name of the body whose smallest node is `root`: that of its table in `[bodies]`, else of the smallest element set
 /// that holds all of it; `None` where only the set `all` does.
-fn body_name(mesh: &SolidMesh, part_of: &[Option<usize>], root: usize) -> Option<String> {
+pub(super) fn body_name(mesh: &SolidMesh, part_of: &[Option<usize>], root: usize) -> Option<String> {
     let inside = |e: usize| part_of[mesh.element_nodes(e)[0]] == Some(root);
     let size = (0..mesh.n_elements()).filter(|&e| inside(e)).count();
     let holds = |set: &&str| {

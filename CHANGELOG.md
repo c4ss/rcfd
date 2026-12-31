@@ -54,6 +54,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `body` in `[node_sets.<name>]` of a solid case takes only the nodes of one body or of a list of bodies, with every selector.
+* A solid case with `[flat_faces]` says when two faces on one plane hold nodes of the same body, which can then get a step between them,
+  before the run and with the distance after it. It also says when one face forces several bodies to the same movement. See "A face
+  that stays flat and moves freely" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * `tolerance` in `[temperature.contacts.<name>]` of a solid case says how far apart the two surfaces may be, for a joint drawn with a
   gap. The message for surfaces that are too far apart says how many points, how far and where.
 * `rcfd solid --check` and `solid_check` now find what a run with `[ties]`, `[contacts]`, `[preloads]` or `[temperature]` was only

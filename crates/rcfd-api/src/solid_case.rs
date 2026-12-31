@@ -188,6 +188,7 @@ pub use stress_error::{stress_error_schema, StressErrorSetup};
 mod checkpoint;
 pub use checkpoint::{takes_checkpoint, with_checkpoint, Checkpoint};
 mod flat_faces;
+mod node_set_body;
 mod solver;
 // F-1679 (ADR 1763)
 mod before;
@@ -385,6 +386,13 @@ pub fn schema() -> Schema {
         .field(
             "surface",
             Schema::string("").doc("surface: a surface set of the mesh; the nodes of its faces"),
+        )
+        .field(
+            node_set_body::KEY,
+            opt_in(Schema::list(Schema::string(""))).doc(
+                "Only the nodes of these bodies: a name or a list of names of [bodies] or of element sets (ADR 1799); \
+                 absent = of every body",
+            ),
         );
     let material = Schema::object()
         .doc("An isotropic linear elastic material on an element set")
@@ -968,7 +976,7 @@ fn vec3_of(x: &[f64]) -> Vec3 {
 impl SolidCase {
     /// Parses TOML text; relative paths resolve against `base_dir`. Every schema problem is returned with its key and line.
     pub fn parse_toml_in(text: &str, base_dir: &Path) -> Result<SolidCase, Vec<Diagnostic>> {
-        let raw: Value = toml::from_str(text).map_err(|e| {
+        let mut raw: Value = toml::from_str(text).map_err(|e| {
             let line = e
                 .span()
                 .map(|s| text[..s.start.min(text.len())].matches('\n').count() + 1);
@@ -978,6 +986,7 @@ impl SolidCase {
                 message: e.message().to_string(),
             }]
         })?;
+        node_set_body::as_lists(&mut raw);
         // ADR 0863 D1: the tables of the intermediate analyses are taken out and checked against their own schema; a file
         // without them takes the path it took before.
         // ADR 0867 D1: the table `[nonlinear]` likewise, against its own schema.
@@ -1879,7 +1888,8 @@ impl SolidCase {
             let v = &d["node_sets"][&name];
             if str_at(v, "by") != "box" {
                 // F-1028 (ADR 0949 D2): a cylinder, a radius band or a surface; the box below is unchanged.
-                match self.select_nodes(&mesh, &name, v) {
+                let nodes = self.select_nodes(&mesh, &name, v);
+                match nodes.and_then(|n| self.of_bodies(&mesh, &name, v, n)) {
                     Ok(nodes) => {
                         if let Err(e) = mesh.add_node_set(&name, nodes) {
                             errs.push(diag(t, &format!("node_sets.{name}"), e.to_string()));
@@ -1903,8 +1913,15 @@ impl SolidCase {
                     &format!("node_sets.{name}.box_min"),
                     format!("the box of node set '{name}' selects no node"),
                 ));
-            } else if let Err(e) = mesh.add_node_set(&name, nodes) {
-                errs.push(diag(t, &format!("node_sets.{name}"), e.to_string()));
+                continue;
+            }
+            match self.of_bodies(&mesh, &name, v, nodes) {
+                Ok(nodes) => {
+                    if let Err(e) = mesh.add_node_set(&name, nodes) {
+                        errs.push(diag(t, &format!("node_sets.{name}"), e.to_string()));
+                    }
+                }
+                Err(e) => errs.push(e),
             }
         }
         if !errs.is_empty() {
@@ -2277,6 +2294,7 @@ impl SolidCase {
             b.sections_on(t, &model)?;
         }
         flat_faces::carry_motions(&mut flat_faces, &model);
+        flat_faces::neighbours(&mut flat_faces, &model);
         states_contact::prepare(&mut time_random, &model.constraints()[own..], bodies.as_ref())
             .and_then(|()| flat_faces::prepare(&mut time_random, &flat_faces))
             .map_err(|e| vec![diag(t, "fatigue.states", e.to_string())])?;
@@ -2822,6 +2840,10 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     };
     if let Some(v) = faces {
         r.insert("flat_faces".into(), v);
+    }
+    if let SolidOutcome::Static { result, .. } = outcome {
+        let solved = (None, model, result.displacement_values());
+        flat_faces::add_steps(&mut r, &setup.flat_faces, &[solved]);
     }
     match outcome {
         SolidOutcome::Static { result, report } => {

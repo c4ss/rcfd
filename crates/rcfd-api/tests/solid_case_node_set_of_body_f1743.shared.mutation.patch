@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_node_set_of_body_f1743 a_each_body_moves_by_itself
+diff --git a/crates/rcfd-api/src/solid_case/flat_faces.rs b/crates/rcfd-api/src/solid_case/flat_faces.rs
+index c3d0d3e36..513cb5a29 100644
+--- a/crates/rcfd-api/src/solid_case/flat_faces.rs
++++ b/crates/rcfd-api/src/solid_case/flat_faces.rs
+@@ -549,7 +549,7 @@ pub(super) fn neighbours(faces: &mut [FlatFace], model: &SolidModel) {
+             let [low, high] = span(&mut faces[j].nodes.iter().copied(), d);
+             let near = low <= hi + ONE_PLANE * size && lo <= high + ONE_PLANE * size;
+             let shared = named(&mut on[i].intersection(&on[j]));
+-            if dot(left, left).sqrt() <= HELD && near && !shared.is_empty() {
++            if dot(left, left).sqrt() <= HELD && near {
+                 faces[i].beside.push((j, shared));
+             }
+         }
