@@ -311,3 +311,176 @@ Commit d1cf17f74, 79 test files: F-1662, F-1663 (first part), F-1664, F-1669, F-
 - **Windows** (run 52924152675): 291 passed, 0 failed, 56 ignored.
 - **Linux** (run 52924155759): 288 passed, 3 failed, 57 ignored. The three are the hashes recorded on Windows of addendum 3.
 - `solid_nl_transient_f1144` was left out of both runs; its recorded values wait for the maintainer.
+
+## Amendment 5, 2026-12-31: registration of the second part, the smooth surface, before any code of it
+
+PR 1531 (F-1571) is in main. The limits S1 to S3 stand as they were written. Branch `solid-layout-surface`, on `solid-trial-8` d1cf17f74.
+
+### Design
+
+- **D19, the key.** `output.surface = "part.stl"`, empty by default. The run writes the part as an ASCII STL in metres with one solid for each region, with all digits, so that equal points are equal bits. `build_mesh` with the family `surface` (ADR 1623) and `rcfd shape` read it as it is. Library: `rcfd_fem::layout::surface`.
+- **D20, the surface is a level of the filtered field.** The points of the lattice are the middles of the cells, with one ring of points outside the block. Each box of eight points is cut into the same six tetrahedra along one diagonal (Kuhn), which fit together. In each tetrahedron the surface is one or two triangles between the points inside and those outside; a point of the surface belongs to an edge of the lattice and is made once. So the surface is closed and every edge has two triangles, whatever the numbers are (marching tetrahedra; the repository has them for pictures in `rcfd_post::iso`, ADR 0738, on another cutting and without places). The triangle looks from the inner points to the outer ones.
+- **D21, inside or not.** A full cell is inside. An empty cell and the ring are outside. A design cell is inside if its field is at least the level. The field is that before the projection, which falls over several cells, so the surface has no steps; the projected density has nothing but steps.
+- **D22, the level is found** so that the volume of the surface is that of the part, `sum rho V`, by halving between 0.05 and 0.95, to 1e-6 of the volume.
+- **D23, walls that are known are cut where they are.** Between a cell and the ring the point lies in the middle, which is the side of the block. Where the two ends of an edge differ in the places of the case (`layout.full`, `layout.empty`), the point is found on the edge by halving with the rule of the place itself. So a bore is round to the accuracy of its chords, and a flat pad is flat. Between other cells the point is where the field, taken as linear, has the level; a full cell that is no place of the case (at a load) counts with its field, at least the level and 0.05. A point stays 1 % of the edge away from both ends, so that no triangle has no area.
+- **D24, pieces.** Pieces that hang together along the lattice are looked at: one without a loaded node and without a full cell carries nothing and is left out, with a warning that gives their number and volume. Closed hollows stay and are counted, with a warning: no mould and no powder leaves them.
+- **D25, holds and loads go along as regions.** A triangle on the side of the block or on an empty place belongs to each node set of a constraint or a load that contains the grid node nearest to its middle, among nodes that touch a cell that is not empty. The region has the name of the set; of two sets, both names joined with `_and_`. The rest of these triangles is the region `fixed`, and the surface that the loads have shaped is `free`. A set without a triangle is named in a warning. So the mesh of the file has the patches on which the next case puts its holds and loads.
+- **D26, the report.** `layout.surface`: file, triangles, volume, level, regions with their areas, pieces left out, hollows, and the numbers of the report of F-1571 for the whole and for the region `free`, with the direction of the mould if there is one.
+- **D27.** Without the key nothing changes, not a byte.
+
+### Checks
+
+New test files `layout_surface.rs` (library) and `solid_case_layout_surface_f1663.rs` (case file). S1 to S3 use the beam W1 (32 x 16 x 16 cells, 40 rounds).
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| S1 as registered; and the same for random numbers with random full and empty cells | all edges once each way; taken | acceptance | all | exact | exact by construction |
+| S2 as registered | 1 % | acceptance | 1e-4 | 100 | conservation |
+| S3 as registered: Tet10 on a mesh of the file, edges of one cell; the end held, the force spread over its region; `J` over that of the part | 10 % | acceptance | 5 % | 2 | mesh convergence |
+| S4 a field that falls linearly along a slanted direction: largest distance of the points from the plane, over the cell | 1e-9 | D20, linear on every edge | 1e-14 | large | exact by construction |
+| S5 a block with a round bore as an empty place: points of the bore, distance from the cylinder over the cell | 1e-6, but for those held 1 % from an end: 0.02 | D23 | 1e-9 | - | closed form |
+| S6 a held side and a loaded square: area of the regions over the area that their nodes stand for | 1 +- 0.1 | D25 | 1.0 | - | conservation |
+| S7 an island without load is left out; a hollow is counted | both | D24 | both | exact | behaviour |
+| S8 a case file: the file is there, read by `named_surface`, closed, with the regions; the same bits as from the library, and with 1 and 4 threads; without the key the report and the files have the bytes of before | all | D19, D26, D27 | all | exact | behaviour |
+| S1 of ADR 1746: the beam with a mould of 3 degrees, one and two sided, region `free` | undercut 0; least draft 0.9 of that asked | ADR 1746 | 0; **0.6 and 0** | - | acceptance |
+
+**Told before the run: the draft half of the last check will probably be missed.** A small trial outside the repository swept five random boxes and cut them as in D20. No triangle was undercut. The least draft of a single triangle was 0.53 to 0.64 of that asked with one side, on 0.1 % of the area at most 0.75. With two sides, 4 % of the area had less than half of it, down to 0: where the two halves meet, one cell high. The report of F-1571 gives the least triangle. The limit stays; a miss is a known miss of F-1664.
+
+Planted fault MS1: the point on an edge is made from its first end alone, so that two triangles no longer share it; S1 must fail.
+
+Decision: S1 to S7 met: the second part is done. The four misses of the first part stay, so F-1663 stays partial.
+
+Not covered: a smoothing of the steps at round full places that a coarse grid gives, a CAD body, and the choice of the case file for the static run, which the user writes.
+
+Size (agent): partial; 1; 0; 0; 400000
+
+## Amendment 6, 2026-12-31: after the first hosted run of the second part, before the next one
+
+Runs 52931279697 (Windows) and 52932368858 (Linux), commit 3a2efcc99, with the same numbers to six digits:
+
+| Check | Measured | Met |
+| --- | --- | --- |
+| S1 the beam, random numbers, a plane, a bore, an island | every edge once each way; taken by the report | yes |
+| S2 volume | 6.0e-7 | yes |
+| S3 static run | none: the mesher of tetrahedra gave up on the surface | **no** |
+| S4 slanted plane | 9.5e-3 cells, limit 1e-9 | **no** |
+| S5, S6, S7 | 6.2e-13 cells; 1.086 and 1.000; one piece left out, one hollow | yes |
+| S8 | the files and regions are right; a distance from the bore that the test adds was 0.0875 cells; the threads were not reached | open |
+| S1 of ADR 1746 | undercut 37 mm^2 with one side, 38 mm^2 with two, least draft 0 | **no** |
+
+**Two causes in the surface.**
+
+1. **The rim (D20).** The ring lay half a cell outside. The edges that run slantwise to it cut the side half a cell beside the place where the free surface arrives. So every rim had small triangles that look back under the part.
+2. **Tiny edges (D23).** Points held 1 % from an end of their edge lie 0.01 cells apart about a point of the lattice. The normals of such triangles are noise. The remesher takes them for sharp edges, keeps the points, and the mesher of tetrahedra runs out of points beside them.
+
+**What changes.** Limits stay.
+
+- **D28, the sides are part of the lattice.** The outermost points of the lattice lie on the sides of the block. Their field goes on along the line through the last two cells; with a mould only along the pull, and across it with the value of the cell, since lines of neighbouring columns can cross and give an undercut. What the part covers of a side is cut out of the side and closes the surface. This replaces the ring of D20 and the half way of D23.
+- **D29, short edges are drawn together.** An edge below 0.3 cells is drawn into one of its ends if the surface stays closed, a point of a rim (between a side, a named region and the free surface) stays on that rim, no triangle turns by more than 45 degrees from the mean of its sheet about the point or loses its area, and, with a mould, the normals keep their range along the pull. All points stay where D20 puts them; there are fewer.
+- **D30.** The volume in the report is that of the surface that is written.
+
+**Tests, not limits:**
+
+- S4 did not except the points held by D23, as S5 does. That was a fault of the registration. The check stays as it was registered, as a known miss. Beside it a new one takes the held points out: they are fewer than a fifth, and off by at most 0.01 of the longest edge, 0.0174 cells.
+- S8 measured the bore on all points within 0.1 cells of it, and so also on the free surface that ends there. It now takes the triangles of `fixed` inside the block. The limit of 0.02 cells stays.
+- S1 also asks that no triangle is without area.
+- S1 of ADR 1746 is split by one and two sides, since the causes differ.
+
+**Seen in a trial program outside the repository, before the run:** the beam gives 4850 triangles in place of 9768. Its mesh with edges of one cell takes 0.9 s, with 0.7 cells 2.9 s. With one side there is no undercut and the least draft is 2.1 degrees of the 3 asked. **With two sides 22 mm^2, 2 % of the free surface, stay an undercut.** Neighbouring columns part at different heights, and the surface between them waves about the vertical there. So S1 of ADR 1746 will be missed for two sides, and for the draft (2.7 asked) also with one. Both are known misses of F-1664.
+
+Planted fault MS1 stays, at its new line.
+
+Decision as before; a missed S4 makes the second part partial with that miss named.
+
+## Amendment 7, 2026-12-31: after the second hosted run of the second part
+
+Run 52945518988 (Linux, 42aa8f1da and the printed values): S1, S2, S4, S5, S7, S8 are met, and with a mould of one side there is no undercut. Two checks failed.
+
+**S6, area of the held side 1.125, limit 1 +- 0.1.** By D25 a triangle belongs to the set of its nearest node. Nodes on an edge of the block lie on two sides, so the held end went on for half a cell round the edge onto the four sides beside it: 288 cells in place of 256. That holds the part where the case does not. The first run had 1.086 only because the rims were cut slantwise.
+
+- **D31.** A node on an edge of the block counts for the side into which its set goes on from there. A set that goes on into neither side, such as a line or a single node on the edge, counts for both, as before.
+
+**S3, `J` of the static run over that of the layout 0.8247, limit 1 +- 0.1.** This is a miss and stays one. The mesher works now (9887 nodes), and a finer mesh does not bring the two together. By the trial program outside the repository, on the same beam:
+
+| | `J`, J |
+| --- | --- |
+| the layout, with grey cells at its surface | 9.82e-2 |
+| the same volume of only full and empty cells | 8.95e-2 |
+| Tet10 on the surface, edges of 1, 0.7 and 0.5 cells | 8.09e-2, 7.71e-2, 7.70e-2 |
+
+So the static run has converged and the layout is too soft: a grey cell counts with its density for the volume and with the third power of it for the stiffness (9 %), and steps of cells carry less than a smooth surface of the same volume (the rest). **The part is stiffer than the layout says, by a fifth here.** For a choice between layouts on one grid that does not matter; as a number for the part it does, and the documentation now says to take the static run.
+
+- **S3b, new and set after these numbers:** the static run goes through, and its `J` is between 0.7 and 1.1 of that of the layout. It guards the way from the surface to the run and proves no accuracy.
+- **S4** is met as registered (6e-15 cells): D29 draws the held points of the plane into their neighbours. So the known miss that amendment 6 announced for it is not needed, and its second form is taken out.
+
+Decision: with S3 missed, the second part is partial, and that miss is named beside the four of the first part.
+
+## Addendum 5, 2026-12-31: results of the second part, the smooth surface
+
+Commit 633459490 with the printed values: Windows 52950943965, Linux 52953440992. In both 17 passed, 0 failed, 3 ignored, which are the known misses. The systems agree to 5e-4.
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| S1 beam, random numbers with random full and empty cells, plane, bore, island, two moulds | every edge once each way, no triangle without area, taken by the report | all | yes |
+| S2 volume | 1.6e-3 | 1 % | yes |
+| S3 `J` of the static run over that of the layout | 0.824 and 0.825 | 1 +- 0.1 | **no** |
+| S3b (amendment 7) | 0.824 and 0.825 | 0.7 to 1.1 | yes |
+| S4 slanted plane | 6.0e-15 cells | 1e-9 | yes |
+| S5 round bore | 6.2e-13 cells; no point held near an end | 1e-6 | yes |
+| S6 held side; loaded square | 1.0000; 1.0000 | 1 +- 0.1 | yes |
+| S7 island; hollow | one left out; one counted | both | yes |
+| S8 case file | file, regions and bits equal to the library, with 1 and 4 threads; bore 6e-13 cells; nothing new without the key | all | yes |
+| S1 of ADR 1746 | [addendum 2 there](1746-f1664-registration-a-part-cut-out-by-its-loads-can-be-cast.md) | | **no** |
+
+- **Planted fault MS1** (one point for all edges that begin at a point of the lattice): S1 fails with 45 458 wrong edges (run 52937801771, on 42aa8f1da).
+- **The first form of the surface** (amendment 5) failed S3, S4 and S8, the second (amendment 6) S3 and S6. Their numbers stand in amendments 6 and 7.
+- **S2** is 1.6e-3 and not 6e-7 as at first, since D29 moves the surface a little. The report gives the volume of the file.
+
+**Decision:** S3 is missed, so the second part is partial, and F-1663 stays partial with five misses.
+
+Size (actual): partial; 2 further registrations (amendments 6 and 7); 0 heavy runs on the shared machine; 0 questions; bytes read not measured. The trial program outside the repository was run about fifteen times, for at most two minutes each.
+
+**For the lead: roadmap entries**
+
+> F-1663: partial, ADR 1745. `[layout]` cuts a part out of a block by its loads, and `output.surface` writes it as a closed smooth STL with a region for each hold and load, which `build_mesh` and `rcfd shape` read. Missed: B3 0.111 (0.10), W1 0.080 (0.03), W1b 0.033 (0.03), N2 1.07 (2), S3 0.82 (1 +- 0.1: the part is stiffer than the layout says). The proposal is `docs/roadmap/proposals/1745-F-1663.json`.
+
+## Amendment 8, 2026-12-31: a surface with a bore does not mesh; before any hosted run of the repair
+
+**Found by the study of ADR 1746, amendment 7** (run 52937267032, Windows, on 42aa8f1da): a block with a round bore gave a closed surface, and the mesher of tetrahedra gave up on it as it had on the first form. So S3, on a beam without places, says too little about "it can be meshed as it is". The two parts of that study, a bracket on a bolt and an L-shaped one, both fail.
+
+**The cause, by the trial program outside the repository.** The surface has no fault: no triangle cuts another one, and it is a closed manifold. The recovery of the boundary in `rcfd_mesh::tetmesh` halves every edge of the surface that the tetrahedra lack. If the edge is a diagonal that is not the Delaunay one, the halves make thinner triangles whose edges are missing in turn, without end. ADR 1468 found this for flat faces and turns their diagonals. The triangles of a lattice, and the remesher, which turns edges to even out the number of neighbours, leave many such diagonals on faces that are nearly flat, and there ADR 1468 does nothing.
+
+Three other causes were looked at first and are not the cause: folds of 180 degrees that a collapse of the remesher makes in one of the two parts (without them the mesher gave up as before), the short edges that D29 leaves, and halving at powers of two of the length instead of in the middle.
+
+- **D32, `TetOptions::nearly_flat`**, in degrees, 0 and off by default. With it, the ways of today stop when the recovery has added 2 points for each point of the surface and 10 000. Then the surface is tried with the Delaunay diagonals of all pairs of triangles of one tag, if both new triangles stay within that angle of the larger of the two old ones, and only if that fails too do the ways of today go on to their end. So the mesh changes only where the recovery alone needed more points than that; the parts here need 2 to 944 for some thousands. (Without the early stop a try goes on to 100 points for each, and the first of the two parts had no mesh after six and a half minutes.) The points stay; between them the surface can move, and an edge of the shape between two badly shaped triangles can be cut off a little. `TetReport::edges_turned` counts it.
+- `volume_mesh`, and with it `build_mesh` of the family `surface`, uses 40 degrees and says in the notes of the mesh that edges were turned. Keeping the edges of the shape that turn by more than 40, 78 or 100 degrees was tried: then up to five of the six trials failed.
+
+In the trial, without the refinement, both parts mesh with edges of 1.4, 1 and 0.7 cells, with 2 to 204 points added on the surface; before, the mesher stopped at 10 000 and more. The limits below were written after these six trials. Then `volume_mesh` itself, with its refinement, meshed both parts with edges of 1 and 0.7 cells in 21 to 107 seconds, with 142 to 284 edges turned, the volume 0.2 to 0.7 % too small and no face above the limit of 85 degrees. So S9 confirms on both systems what the trial has shown.
+
+| Check | Limit | Source | Estimate | Kind |
+| --- | --- | --- | --- | --- |
+| S9 the two parts, cut out by their loads: `volume_mesh` with edges of one cell and of 0.7 cells | all four give a mesh; its volume within 1 % of the surface; a patch for each region | "it can be meshed as it is" | all; 0.7 % | behaviour |
+| S10 a beam of S1: `volume_mesh` and the same call with `nearly_flat` 0 | equal cells and points, no edge turned | D32 | exact | behaviour |
+
+Planted fault MS2: the try with turned edges gets the surface as it is given. S9 must fail.
+
+If S9 is missed, the case is named and the documentation says so.
+
+## Addendum 6, 2026-12-31: results of the repair of the mesher
+
+S9: Windows 52975610066, Linux 52975614580. S10: Linux 52978175541, Windows 52982992383, on 06e911abb with the printed values.
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| S9 the part with a bore, edges of 1 and 0.7 cells | a mesh in both; volume off by 3.3e-3 and 1.7e-3; a patch for each region | a mesh, 1 %, all | yes |
+| S9 the L-shaped part, the same | a mesh in both; 6.6e-3 and 3.3e-3; a patch for each region | the same | yes |
+| S10 the beam | equal meshes, no edge turned | equal | yes |
+
+- **MS2** is caught by both tests of S9 (run 52978502966).
+- **S10 failed at first through its test**: that had another beam than the one of S1, and the mesher gives up on it without the new option, in both runs of S9. The test now has the beam that is registered; the limit is as it was.
+- The tests of the mesher, of ADR 1468 and of `build_mesh` that are on `main` pass in both runs of S9.
+- **It does not repair every surface.** The study of ADR 1746 wanted twelve more meshes of parts of its own. On one the mesher gave up, and on another the test reached its limit of an hour, most likely in the mesher as well. Another edge length can help; the documentation says so.
+
+The decision of addendum 5 stands: partial, for its five misses. S9 and S10 add none.
+
+Size (actual): partial; 1 further registration (amendment 8); 0 heavy runs on the shared machine; 0 questions; bytes read not measured.

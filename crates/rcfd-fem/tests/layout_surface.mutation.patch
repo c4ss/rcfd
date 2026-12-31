@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_surface s1_closed_whatever_the_numbers_are
+diff --git a/crates/rcfd-fem/src/layout/surface.rs b/crates/rcfd-fem/src/layout/surface.rs
+--- a/crates/rcfd-fem/src/layout/surface.rs
++++ b/crates/rcfd-fem/src/layout/surface.rs
+@@ -593,7 +593,7 @@ impl Layout {
+         let mut sheets = Vec::new();
+         lattice.triangles(level, |t, side| {
+             let tri = t.map(|e| {
+-                *numbers.entry(e).or_insert_with(|| {
++                *numbers.entry((e.0, 7)).or_insert_with(|| {
+                     surface.points.push(lattice.point(e, level));
+                     surface.points.len() - 1
+                 })

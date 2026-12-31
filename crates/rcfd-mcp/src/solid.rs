@@ -254,6 +254,9 @@ fn output_names(setup: &SolidSetup) -> Vec<(&str, &str)> {
     if let Some(m) = &setup.mode_stress {
         names.push(("mode_stress.vtu", &m.vtu));
     }
+    if let Some(l) = &setup.layout {
+        names.push(("output.surface", &l.surface_file));
+    }
     names
 }
 

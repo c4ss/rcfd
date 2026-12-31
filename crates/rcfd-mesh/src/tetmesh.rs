@@ -49,6 +49,10 @@ pub struct TetOptions {
     /// `false` leaves the mesh as the refinement and the quality pass made it. With `true` a surface that cannot be meshed as
     /// it is gets a second try with other diagonals on its flat faces (ADR 1468), which with `false` stays an error.
     pub limit_face_angle: bool,
+    /// Opt-in, in degrees, 0 is off (ADR 1745 D32): a surface whose recovery adds more than 2 points for each of its own and
+    /// 10000 is tried with the Delaunay diagonals of all pairs of triangles of one tag, if no new triangle turns by more than
+    /// this from the larger of the two. The points stay, but where the pair is not flat the surface moves between them.
+    pub nearly_flat: f64,
 }
 
 impl Default for TetOptions {
@@ -62,6 +66,7 @@ impl Default for TetOptions {
             max_steiner_factor: 100,
             quality_sweeps: 0,
             limit_face_angle: true,
+            nearly_flat: 0.0,
         }
     }
 }
@@ -90,6 +95,8 @@ pub struct TetReport {
     /// Faces above the 85 degree limit that are left, every face if `to_mesh` refuses the mesh (0 when `limit_face_angle` is
     /// off or the mesh was not refined).
     pub angle_left: usize,
+    /// Surface edges turned by the try with [`TetOptions::nearly_flat`].
+    pub edges_turned: usize,
 }
 
 /// A tetrahedral mesh with its conforming boundary surface.
@@ -1180,6 +1187,12 @@ fn build(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
 /// The surface with every diagonal of a flat pair of triangles of one tag exchanged that is not the Delaunay one in the plane,
 /// or `None` if there is none (ADR 1468 D1). Shape, points and tags stay. A triangle of three points in a line goes with it.
 fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
+    delaunay(surface, None).map(|(s, _)| s)
+}
+
+/// [`flat_delaunay`] and the number of exchanges; with `nearly` not only for flat pairs, but where no new triangle turns
+/// from the larger old one by more than the angle of this cosine.
+fn delaunay(surface: &TriSurface, nearly: Option<f64>) -> Option<(TriSurface, usize)> {
     let mut s = surface.clone();
     let mut edges: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
     let key = |a: usize, b: usize| (a.min(b), a.max(b));
@@ -1189,8 +1202,10 @@ fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
         }
     }
     let mut todo: Vec<(usize, usize)> = edges.keys().rev().copied().collect();
-    let mut changed = false;
-    while let Some((a, b)) = todo.pop() {
+    let mut turned = 0;
+    // pairs that are not flat could go round in a circle
+    let most = nearly.map_or(usize::MAX, |_| 100 * todo.len());
+    while let Some((a, b)) = todo.pop().filter(|_| turned < most) {
         let (i, j) = match edges.get(&(a, b)).map(Vec::as_slice) {
             Some(&[i, j]) if s.tags[i] == s.tags[j] => (i, j),
             _ => continue,
@@ -1208,11 +1223,14 @@ fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
         }
         let p = |x: usize| s.points[x];
         let normal = |t: [usize; 3]| cross(sub(p(t[1]), p(t[0])), sub(p(t[2]), p(t[0])));
-        let n = add(normal(ti), normal(tj));
+        let (ni, nj) = (normal(ti), normal(tj));
         let l = norm(sub(p(u), p(v)));
-        if dot(normal(ti), sub(p(d), p(u))).abs() > 1e-14 * l * l * l {
-            continue;
-        }
+        let (n, least) = match nearly {
+            Some(cosine) if norm(ni) > norm(nj) => (ni, cosine),
+            Some(cosine) => (nj, cosine),
+            None if dot(ni, sub(p(d), p(u))).abs() > 1e-14 * l * l * l => continue,
+            None => (add(ni, nj), 0.0),
+        };
         // cosine and sine of the angles at c and d: not Delaunay if they add up to more than 180 degrees
         let angle = |x: usize| {
             let (e, f) = (sub(p(u), p(x)), sub(p(v), p(x)));
@@ -1220,7 +1238,11 @@ fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
         };
         let ((c1, s1), (c2, s2)) = (angle(c), angle(d));
         let new = [[c, u, d], [c, d, v]];
-        if s1 * c2 + c1 * s2 >= -1e-12 * c1.hypot(s1) * c2.hypot(s2) || new.iter().any(|&t| dot(n, normal(t)) <= 0.0) {
+        if s1 * c2 + c1 * s2 >= -1e-12 * c1.hypot(s1) * c2.hypot(s2)
+            || new
+                .iter()
+                .any(|&t| dot(n, normal(t)) <= least * norm(n) * norm(normal(t)))
+        {
             continue;
         }
         edges.remove(&(a, b));
@@ -1234,9 +1256,9 @@ fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
         s.tris[i] = new[0];
         s.tris[j] = new[1];
         todo.extend([key(c, u), key(u, d), key(d, v), key(v, c)]);
-        changed = true;
+        turned += 1;
     }
-    changed.then_some(s)
+    (turned > 0).then_some((s, turned))
 }
 
 /// The points inserted and the surface recovered. With the repair on, a surface that is not recovered, or only with ever
@@ -1257,6 +1279,29 @@ fn recovered(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx
         Some(Ok(c)) => Ok(c),
         _ => recover_as_given(surface, opt, spaced, 0.0),
     }
+}
+
+/// [`recovered`]; with [`TetOptions::nearly_flat`] it gives up early, at 2 added points for each of the surface and 10000,
+/// and the Delaunay diagonals of nearly flat pairs are tried before it goes on to its end (ADR 1745 D32).
+fn recovered_or_turned(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
+    if opt.nearly_flat <= 0.0 {
+        return recovered(surface, opt, spaced);
+    }
+    let few = TetOptions {
+        max_steiner_factor: opt.max_steiner_factor.min(2),
+        ..opt.clone()
+    };
+    let as_given = recovered(surface, &few, spaced).map(|c| (c, 0));
+    let made = as_given.or_else(|e| {
+        let (s, turned) = delaunay(surface, Some(opt.nearly_flat.to_radians().cos())).ok_or(e)?;
+        recover_as_given(&s, &few, spaced, 0.0).map(|c| (c, turned))
+    });
+    let Ok((mut c, turned)) = made else {
+        return recovered(surface, opt, spaced);
+    };
+    c.budget = opt.max_steiner_factor * c.rep.input_points + 10000;
+    c.rep.edges_turned = turned;
+    Ok(c)
 }
 
 /// One attempt of [`recovered`]; `spaced` and `shortest` as in [`Ctx`].
@@ -1300,7 +1345,7 @@ fn recover_as_given(surface: &TriSurface, opt: &TetOptions, spaced: bool, shorte
 
 /// The mesher up to the optional quality pass; `spaced` as in [`Ctx`].
 fn build_once(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
-    let mut ctx = recovered(surface, opt, spaced)?;
+    let mut ctx = recovered_or_turned(surface, opt, spaced)?;
     ctx.classify()?;
     ctx.rep.flips += ctx.improve(opt.sliver_q);
     if opt.refine {
