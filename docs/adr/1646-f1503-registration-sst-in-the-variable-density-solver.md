@@ -346,3 +346,19 @@ Run 52979257436, `ubuntu-24.04`, release build; hashes on Windows. The rows of t
 | U | `baseline_hashes`, `varden_ideal_hash`, `varden_limits`, `varden_transient` and 24 test files of `rcfd-api` on the paths this item touches, all unedited | equal bits | yes for these; the full gate has not run |
 
 **Still open:** A2 (friction and velocity of a heated plate), C1 to C5 (heat transfer against correlations), and the cause of the falling pressure order at the other sides in M2. So the item stays partial. **The heat transfer of this model in real flows is not proven yet.**
+
+## Amendment 6 (2026-12-31, with the plate and the channel, before any run of A2 and C1 to C5)
+
+The lead gave the word for these runs: two hosted runs at most. The table leaves some choices open, and they are fixed here. No limit changes. The tests are `varden_sst_heat_f1503.rs`.
+
+- **All runs** stop by the rule of this record: ten changes below 1e-9 of the largest value, within 20000 iterations. A run that does not get there is a miss of its rows; its numbers are printed all the same. SIMPLEC, `linear_upwind`, velocity relaxed by 0.8, k and omega by 0.6.
+- **Gas:** Pr 0.71 and Pr_t 0.9 everywhere. In C1 to C5 viscosity and conductivity follow Sutherland's law of air from 300 K. In A2 both are constant, so that only the density differs from the incompressible run.
+- **Plate:** mesh, speed, length and free stream of `flat_plate_sst.rs`, heated from its leading edge. A2 judges the largest relative difference of the friction over the wall faces, and the largest difference of the velocity over the free stream speed in the column nearest to `x = 0.97`.
+- **C2:** 140 by 60 cells, the first cell centre at y+ 30 at the end of the plate, 30 layers growing by 1.1. y+ is therefore higher at the three places that are judged, and it is printed.
+- **C3, the coarse mesh:** 70 by 55 cells, first cell twice as high, 35 layers growing by 1.21.
+- **C1 and C2** use Eq. 6.102 for the friction inside Eq. 6.111, not the friction of the run. The friction of the run is printed.
+- **Channel:** height 1 from the wall to the symmetry plane, so the hydraulic diameter is 4 and the length 200. The first cell centre lies at y+ 0.5. The gas enters with a uniform speed, 4 percent turbulence and an eddy viscosity of 10 times the laminar one. The Nusselt and Reynolds numbers use the local mean temperature, weighted with the mass flow, and the mean mass flux of the section.
+- **C5** takes the exponent 0.23 of Eq. 7.47 for heating and for cooling, as p. 371 prints it.
+- **F2, fourth fault:** properties of the cell in place of those of the wall face, in friction and in heat, judged with C4. I expect that C4 does **not** catch it: the first cell lies at y+ 0.5, where the two temperatures are close, and the limit is 20 percent. It will be named either way.
+
+**Known beforehand:** nothing of these rows has been run, not even on a coarse mesh. The estimates of the table stand.
