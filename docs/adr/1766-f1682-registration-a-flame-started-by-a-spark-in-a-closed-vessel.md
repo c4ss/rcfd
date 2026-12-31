@@ -157,3 +157,61 @@ Existing tests, goldens and mutation patches edited: none.
 - Size: one pull request with given values, one with local ones after F-1503.
 
 Keys kept free for both: `flame.turbulence`, `flame.table` (F-1556), `flame.fuel` (F-1558). The present keys keep their meaning: `flame.speed` stays the speed without turbulence.
+
+## Amendment 3, 2026-12-31, after the first run: the time a ball takes
+
+**The first run missed five rows.** Hosted run 52973860972, branch at d8b80bc7a. No limit changes.
+
+| Row | First run | Limit |
+|---|---|---|
+| A1 | entropy of the fresh gas 1.21e-6 | 1e-6 |
+| P2 | speed on tetrahedra +10 percent, way +8.5 percent (50 bricks; the finer one did not run) | 2 percent |
+| V2 | energy 1.03e-8 (mass 6.7e-14, elements 7.2e-14 are within) | 1e-8 |
+| W1 | balance of the energy 1.84e-8 | 1e-8 |
+| B1, B2 | no numbers: the runs on the slender cones stopped in the first steps | 1 and 2 percent |
+
+V1 (-2.6e-7 of the end pressure), V3, C1, C2, N1, P1 and P3 are within.
+
+**A trial of the time to burn.** A user compared a ball in a closed sphere with a calculation of a thin flame: right end pressure, wrong time. No row holds that time on a mesh of usual fineness. A case of my own with the program: a cone of a sphere of 0.05 m (sides of 0.2 of the radius), 1 m/s, a spark ball of 5 mm, the gas of the checks, the closed form of B1 for a thin flame from a point. In brackets the thin flame.
+
+| Cells along R | across the front | front/R | burnt gas at the end of the spark, over a ball of 5 mm | 10 % of the rise (ms) | 90 % (ms) | 10 to 90 % |
+|---|---|---|---|---|---|---|
+| 20 | 5 | 0.25 | 5.0 | 6.25 (6.71) | 14.36 (13.06) | +28 % |
+| 20 | 3 | 0.15 | 2.3 | 6.51 | 13.86 | +16 % |
+| 40 | 5 | 0.125 | 1.9 | 6.57 | 13.63 | +11 % |
+| 40 | 3 | 0.075 | 1.3 | 6.67 | 13.42 | +6 % |
+| 80 | 5 | 0.062 | 1.2 | 6.70 | 13.34 | +5 % |
+| 80 | 3 | 0.037 | 1.1 | 6.73 | 13.25 | +3 % |
+
+**Three faults, one hiding another.**
+
+1. *The spark ball is too heavy.* The profile `1/(1 + exp((r-R)/L))` holds `1 + (pi L/R)^2` times the volume of the ball. With `L = 0.6 R` that is five times as much burnt gas, and the flame is ahead by the time it takes to burn that. Repair: the middle of the front is placed so that the smooth ball holds the volume of the sharp one.
+2. *The end at a wall is too slow.* At 75 percent of the rise a thin flame is 2 percent of the radius away from the wall. A front of 5 cells has met the wall long before; the part of `b` that has not passed the wall is missing in the sum of `|grad b|`, and the rate falls. Repair: a boundary face that the front meets head on counts with `b` times its area, until 98 percent of the volume there is burnt. A front that travels along a wall adds nothing.
+3. *On tetrahedra the flame is too fast* (P2). The gradient of a cell scatters, and the sum of its sizes counts the scatter as surface. Repair: the sum takes the part of the gradient along a normal that is smoothed twice over the neighbours. In a plane front this sum is the section exactly, whatever the scatter. This fault makes up for the second one on tetrahedra, so a right total time there proves nothing.
+
+The upper bound of `f` becomes 100 in place of 20. With the right mass a spark ball of `L = 0.6 R` has no burnt core, the source `c^2 (1-c)` is weak in it, and the bound of 20 held it back.
+
+*A trial of the first two repairs* in Python (shells as in the trial before the registration, `sigma = 7`, a ball of `0.1 R`), errors against the thin flame from a point:
+
+| Cells along R, across the front | as before: 10 %, 90 %, 10 to 90 % | repaired |
+|---|---|---|
+| 20, 5 | -3, +12, +29 % | +8, +5, +1.2 % |
+| 40, 5 | 0, +6, +13 % | +3, +2, +0.4 % |
+| 40, 3 | +2, +4, +7 % | +3, +2, +0.4 % |
+| 80, 5 | +1, +3, +6 % | +2, +1, +0.1 % |
+
+With the bound of 20 the first row is late by 45 percent.
+
+**The other rows.** A1: the table of the isentrope has 4000 steps in place of 2000; its error falls with the square. B1, B2: the size of a cell was the volume over its smallest face; at the tip of a cone that is 0.6 m, and the front was as thick. It is now twice the largest distance from the centre of a cell to one of its faces, or the cube root of the volume if that is larger; for a brick this is the longest side as before. The cones become 0.2 of the radius wide and begin at 1 percent of it. V2, W1: the inner iterations end at 1e-11 in place of 1e-10; the error of the energy is their sum over 400 steps.
+
+**New rows**, registered before their first run:
+
+| Check | Quantity | Setting | Limit |
+|---|---|---|---|
+| B4 | time from the spark to 10 percent of the rise; time from 10 to 90 percent; burnt gas at the end of the spark over that of a sharp ball | the cone of the trial with 40 cells along the radius and 5 across the front (front/R = 0.125), against the thin flame from a point | 3 percent; 5 percent; 10 percent |
+| B5 | the same two times | the same with 160 cells (front/R = 0.031) | 1 percent; 2 percent |
+| B3, added | time from 10 to 90 percent | the sphere of tetrahedra | 5 percent |
+
+The page of the case file gets a table of the front's thickness over the size of the vessel against the error, measured with the repaired solver.
+
+**Time of a calculation.** The flame carries one equation for the composition, not one for each species: `c` is solved, the fresh gas is the rest, and the species are formed for output. So there is nothing to win there. What a user can choose is written on the page: the trial needs 12.4 inner iterations for each step at `fluid.inner_tolerance = 1e-7`, 8.0 at 1e-5 and 6.1 at 1e-4, with 10 to 90 percent times that differ by 0.1 percent; the end pressure is off by 2e-4 at 1e-5 and by 1.4e-3 at 1e-4. Later item, not begun: a mesh that is fine only where the front is (F-1682 on an adaptive mesh), which would make the front thin without a fine mesh everywhere.
