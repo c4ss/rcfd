@@ -175,4 +175,6 @@ Merged afterwards: the results of F-1643, F-1656 and F-1658 (documents), the rep
 
 - **T9.** A run that its memory limit ends keeps the last state that `--checkpoint` saved, and its message says so. The exit code 9 stands beside 7 of the stop file.
 
-A shorter run on both systems covers these: the files of F-1632, F-1661, F-1668 and F-1671, the joint tests, the other tests of `cg` for solids, and the tests that scan the source.
+A shorter run on both systems covers these: the files of F-1632, F-1661, F-1668 and F-1671, the joint tests, the other tests of `cg` for solids, and some of the tests that scan the source.
+
+**Results of the shorter run** (commit d7f97f768, 57 test files): Windows 52900266923, 0 failed; Linux 52900269820, 0 failed. The ten joint tests and `no_window_scan` are among them. D1 of `solid_nl_transient_f1144` was left out, since its failure is the one above. The whole test list has not run on the merged work; it runs in the pull request.

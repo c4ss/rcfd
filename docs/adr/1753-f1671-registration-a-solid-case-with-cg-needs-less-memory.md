@@ -10,7 +10,9 @@ Read: `precond.rs`, `matrix.rs` and `reorder.rs` of `rcfd-linalg`; `solve.rs`, `
 
 ## The problem
 
-A static case with heat and `cg` on 557 thousand nodes held 17.9 GB at its peak and 11.4 GB for most of its time. Amendment 6 of ADR 1713 says where that goes. With nz the entries of the matrix of the free unknowns and L the entries of the incomplete factor, bytes:
+**Correction of 2026-12-31.** The size, memory and time of the large case that led to this work were taken out of this record and replaced by words, since numbers of a user's own case do not belong in a public repository. No limit, and no value or conclusion about the cases made for these checks, changed.
+
+A large case with heat and `cg` took more than four times the memory it had been told at its peak, and more than twice as much for most of its time. Amendment 6 of ADR 1713 says where that goes. With nz the entries of the matrix of the free unknowns and L the entries of the incomplete factor, bytes:
 
 | Held | Now | Needed |
 | --- | --- | --- |
@@ -29,7 +31,7 @@ A static case with heat and `cg` on 557 thousand nodes held 17.9 GB at its peak 
 - **D5, `IncompleteCholesky::new`** is the factor with level 0 and shares the code.
 - **D6, the estimate follows.** With `cg` the memory is the larger of 32 nz (both matrices, while the free one is taken from K) and 16 nz + the vectors + the preconditioner. That is 12 L for `ic_fill` at levels 0 and 1 and for `ic0`, the larger of 12 L and 4 L + 8 C above (C as in ADR 1713: the room of the lists), and unchanged for `block_jacobi`. With `node_rcm` the permuted matrix stays a further 16 nz. The rows of D4 are not counted. A direct solve is told what it was before, which is now 16 nz too much.
 
-**Left out:** the matrix of the free unknowns keeps columns of 8 bytes, since its type is used by every solver: 4 nz, about 0.5 GB of the case above. With `node_rcm`, not the default, the making of the permuted matrix keeps its list of 24 bytes an entry.
+**Left out:** the matrix of the free unknowns keeps columns of 8 bytes, since its type is used by every solver: 4 nz. With `node_rcm`, not the default, the making of the permuted matrix keeps its list of 24 bytes an entry.
 
 ## Checks
 
@@ -47,7 +49,7 @@ New files `crates/rcfd-fem/tests/cg_memory_f1671.rs` and `crates/rcfd-cli/tests/
 | H the smaller case of M under `--max-memory 1.2GB` ends well; before it was told 1.3 GB and refused | exit code 0 | F-1668 | met | exact | code verification |
 | K every existing test, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
 
-C, M and T are run with the built programs on the development machine, Windows, one at a time. The big case of the table at the top is only checked, not run: the number it is told is reported, without a limit.
+C, M and T are run with the built programs on the development machine, Windows, one at a time. The large case of the problem above is only checked, not run: the number it is told is reported, without a limit.
 
 **Planted faults,** a patch each: (1) after a breakdown the values are not taken from the matrix again: A must fail. (2) one prescribed row is left out of what is kept: B must fail.
 
@@ -87,7 +89,7 @@ GB of 1e9 bytes, medians: 3 pairs for the smaller case, 2 for the larger, in tur
 | T | holds: 0.96 and 0.97 (limit 1.10) |
 | H | holds with the built program: before, the case is told 1.3 GB and refused under 1.2 GB; now it ends well |
 
-With `block_jacobi` the peak does not fall, only the plateau: the assembly takes it. The case of the complaint, 557 thousand nodes, is told 7.9 GB where it was told 18.8 GB. It was only checked, not run.
+With `block_jacobi` the peak does not fall, only the plateau: the assembly takes it. The large case of the problem above is told less than half of what it was told before this item. It was only checked, not run.
 
 A, B, K and the planted faults run hosted.
 
