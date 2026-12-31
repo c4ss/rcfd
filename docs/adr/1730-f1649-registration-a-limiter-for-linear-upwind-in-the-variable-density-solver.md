@@ -138,3 +138,30 @@ So the check can hold and the scheme is at fault. A tetrahedron has four neighbo
 **Planted fault M5:** the variable-density solver takes the range across faces; L3t must fail.
 
 **Decision rule.** As registered. If a flat drum ends early with the wider range, D1a is taken back, L3t stays a recorded miss, and the item is partial.
+
+## Amendment 3, 2026-12-31: what the repair gives, and L3t for the speed cannot be met; before the hosted run
+
+Made with the program after D1a stood, as trials to find the cause; the hosted run judges.
+
+**Flat drums.** The sweep of addendum 1 again, the same 57 meshes in two modes: none of 114 limited runs ends early, and the unlimited scheme ends early in the same 16. Inner iterations of the limited runs, mean: 18.2 below 72 degrees and 34.2 from there on (21.9 and 32.4 with the range across faces); worst run 179.
+
+**Bent triangles**, L2 error of speed and temperature:
+
+| Scheme | 40 cells a side | 80 cells a side | against `upwind` at 80 |
+|---|---|---|---|
+| `linear_upwind`, no limiter | 1.234e-3, 1.68e-4 | 6.153e-4, 6.1e-5 | 0.546, 0.071 |
+| limiter over the points (D1a) | 1.232e-3, 1.76e-4 | 6.181e-4, 6.8e-5 | 0.549, 0.079 |
+| limiter across faces (before) | 2.121e-3, 7.48e-4 | 1.072e-3, 3.6e-4 | 0.952, 0.420 |
+| `upwind` | 2.252e-3, 1.71e-3 | 1.126e-3, 8.6e-4 | 1 |
+
+The limiter now costs nothing on this flow. **The limit of L3t, one half, is still missed for the speed, by the scheme without a limiter too.** No limiter can be better than that, so the check cannot hold as registered. It is not moved: it stays as an ignored record, and the item is **partial**.
+
+**Where the rest comes from.** The speed is of first order on these triangles with every scheme. The solver takes the velocity to a face by the distance-weighted mean of the two cells. On triangles the line between the centres does not pass through the middle of the face, and the mean is then off by the gradient times that distance, which is of first order. The run with the central density supports this: density and speed have their errors on opposite sides there, and the error of the speed falls to 2.3e-4. That the skewness is the whole of it is inferred, not shown. It concerns the mass flux and not the convection scheme, it was there before, and a repair changes results of the default. It is a matter for an item of its own.
+
+**Added row**, for what the limiter itself answers for. Its numbers are known from the table above, so it guards the repair and proves nothing new.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L3v | bent triangles, 80 cells a side: error of speed and temperature with the limiter against that without | at most 1.25 | the brief ("not first order everywhere"); the number is mine | 1.005; 1.10 | 1.1 | solution verification |
+
+L3t is judged for speed and temperature together as registered. M5 must fail L3v (1.7 and 5.9 with the range across faces).
