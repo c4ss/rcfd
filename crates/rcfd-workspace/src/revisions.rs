@@ -103,7 +103,7 @@ pub fn check(root: &Path, path: &Path, bytes: &[u8], text: &str, is_json: bool) 
     let confine = |key: &str, file: &str| {
         crate::meshes::resolve_mesh_file(root, base, file)
             .map(|_| ())
-            .map_err(|m| format!("{key}: {m}"))
+            .map_err(|m| crate::meshes::at_key(key, &m))
     };
     validate(&Input {
         text,

@@ -178,6 +178,8 @@ mod layout;
 pub use layout::{layout_schema, LayoutRun, LayoutSetup};
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
+mod by_material;
+pub use by_material::{cell_labels, with_labels};
 mod progress;
 pub use progress::{watching, write_last_state, SolveLine};
 mod place_gaps;
@@ -762,6 +764,8 @@ pub struct SolidSetup {
     pub layout: Option<LayoutSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
+    /// The names of the materials and bodies (ADR 1771).
+    names: by_material::Names,
     /// What the mesh leaves out of its file, at the key that decides it (F-1651, ADR 1732); empty where nothing is left out.
     pub mesh_warnings: Vec<Diagnostic>,
     /// The element set and the name of every material table (ADR 1747 D6).
@@ -2312,6 +2316,7 @@ impl SolidCase {
             growth_cases,
             layout,
             ply_request: self.ply_request(),
+            names: self.result_names(),
             mesh_warnings: Vec::new(),
             material_names: self.material_names(),
             text: self.text.clone(),
@@ -2624,6 +2629,7 @@ fn super_report_json(setup: &SolidSetup, model: &SuperelementModel, outcome: &Su
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    by_material::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);
     let parts: Vec<Value> = setup
         .superelements
@@ -2801,6 +2807,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    by_material::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     temperature::add_to_report(&mut r, setup);
@@ -2854,6 +2861,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
                     json!({"von_mises_max": vm, "von_mises_max_node": vm_node,
                            "element_von_mises_max": evm, "element_von_mises_max_element": evm_el}),
                 );
+                by_material::static_stress(&mut r, setup, result)?;
                 stress_error::add_to_report(&mut r, setup.stress_error.as_ref());
             }
             let mut reactions = Map::new();
@@ -3130,6 +3138,7 @@ fn run_plain(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<So
             SolidOutcome::Static { result, .. } => static_vtu_string(&run.setup, result),
             SolidOutcome::Modal(m) => modal_vtu_string(&run.setup.model, m),
         }
+        .and_then(|text| with_labels(&run.setup, text))
         .map_err(|e| vec![diag(t, "output.vtu", e.to_string())])?;
         out.write(&p, &text, t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
@@ -3309,7 +3318,9 @@ fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<Ca
         let mut outputs = Map::new();
         if !run.setup.vtu.is_empty() {
             let p = out.path(&run.setup.vtu);
-            let text = super_vtu_string(&run).map_err(|e| vec![diag(t, "output.vtu", e.to_string())])?;
+            let text = super_vtu_string(&run)
+                .and_then(|text| with_labels(&run.setup, text))
+                .map_err(|e| vec![diag(t, "output.vtu", e.to_string())])?;
             out.write(&p, &text, t, "output.vtu")?;
             outputs.insert("vtu".into(), json!(p.to_string_lossy()));
             run.written.push(p);
@@ -3817,6 +3828,7 @@ fn intermediate_report(setup: &SolidSetup, analysis: &IntermediateAnalysis, outc
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    by_material::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);
@@ -3892,7 +3904,7 @@ fn write_intermediate(mut run: IntermediateRun, out: &mut Output) -> Result<Inte
                 "vtu",
                 "output.vtu",
                 run.setup.vtu.clone(),
-                buckling_vtu_string(&run.setup.model, b),
+                buckling_vtu_string(&run.setup.model, b).and_then(|text| with_labels(&run.setup, text)),
             )
         }),
         (IntermediateOutcome::PrestressedModal(m), _) => (!run.setup.vtu.is_empty()).then(|| {
@@ -3900,7 +3912,7 @@ fn write_intermediate(mut run: IntermediateRun, out: &mut Output) -> Result<Inte
                 "vtu",
                 "output.vtu",
                 run.setup.vtu.clone(),
-                modal_vtu_string(&run.setup.model, m),
+                modal_vtu_string(&run.setup.model, m).and_then(|text| with_labels(&run.setup, text)),
             )
         }),
         _ => None,
@@ -4422,6 +4434,7 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
     r.insert("title".into(), json!(setup.title));
     r.insert("mesh".into(), json!({"nodes": n, "elements": mesh.n_elements()}));
     surface_force::add_to_report(&mut r, setup);
+    by_material::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!("nonlinear_static"));
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -4473,6 +4486,7 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
                "nodes": stress.nodes, "nodes_von_mises": nodes_vm,
                "elements": stress.elements, "elements_von_mises": elements_vm}),
     );
+    by_material::cauchy_stress(&mut r, setup, &nodes_vm, &elements_vm);
     let o = &nl.options;
     r.insert(
         "solver".into(),
@@ -4556,6 +4570,7 @@ fn write_nonlinear(mut run: NonlinearRun, out: &mut Output) -> Result<NonlinearR
     if !run.setup.vtu.is_empty() {
         let p = out.path(&run.setup.vtu);
         let text = nonlinear_vtu_string(&run.setup.model, &run.result)
+            .and_then(|text| with_labels(&run.setup, text))
             .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
         out.write(&p, &text, &t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
@@ -5799,6 +5814,7 @@ fn dynamic_report(setup: &SolidSetup, analysis: &DynamicAnalysis, outcome: &Dyna
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    by_material::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
@@ -5900,7 +5916,9 @@ fn write_dynamic(mut run: DynamicRun, out: &mut Output) -> Result<DynamicRun, Ve
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
         if let Some(text) = dynamic_vtu_string(&run) {
-            let text = text.map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
+            let text = text
+                .and_then(|text| with_labels(&run.setup, text))
+                .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
             let p = out.path(&run.setup.vtu);
             out.write(&p, &text, &t, "output.vtu")?;
             outputs.insert("vtu".into(), json!(p.to_string_lossy()));
@@ -6383,6 +6401,7 @@ fn advanced_report(setup: &SolidSetup, analysis: &AdvancedAnalysis, outcome: &Ad
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    by_material::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
@@ -6447,7 +6466,9 @@ fn write_advanced(mut run: AdvancedRun, out: &mut Output) -> Result<AdvancedRun,
     let t = run.setup.text.clone();
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
-        let text = advanced_vtu_string(&run).map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
+        let text = advanced_vtu_string(&run)
+            .and_then(|text| with_labels(&run.setup, text))
+            .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
         let p = out.path(&run.setup.vtu);
         out.write(&p, &text, &t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
@@ -7571,6 +7592,7 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
     let table = analysis.table();
     let err = |e: FemError| vec![diag(t, table, e.to_string())];
     let model = &setup.model;
+    let mut harmonic_stress = None;
     let outcome = match &analysis {
         Part2Analysis::TimeStepping { times, options } => {
             Part2Outcome::TimeStepping(solve_in_time(model, &[], times, options).map_err(err)?)
@@ -7597,6 +7619,7 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             let mut fatigue = FatigueField::harmonic(spec, Some(&nm), &nr, &ni, hz)
                 .map_err(|e| refused(places.error(mean, &setup.material_names, e.to_string())))?;
             let deciding = places.to_nodes(&mut fatigue);
+            harmonic_stress = Some((field, stress));
             Part2Outcome::Fatigue {
                 mean: result,
                 response,
@@ -7713,6 +7736,27 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             spectral_fatigue = Some(points);
         }
     }
+    if let Value::Object(r) = &mut report {
+        // ADR 1771
+        match (&analysis, &outcome) {
+            (Part2Analysis::Fatigue { mean, spec, .. }, Part2Outcome::Fatigue { field: found, .. }) => {
+                if let Some((field, s)) = &harmonic_stress {
+                    let values = [field.stress(), &s.re, &s.im];
+                    by_material::harmonic_fatigue(r, &setup, mean, field, values, (spec, found.frequency_hz))
+                        .map_err(err)?;
+                }
+            }
+            (_, Part2Outcome::FatigueStates { states: solved, .. }) => {
+                by_material::states_fatigue(r, &setup, &analysis, solved).map_err(err)?;
+            }
+            (_, Part2Outcome::Random { response, .. }) => {
+                if let Some(s) = &response.stress {
+                    by_material::random_stress(r, &setup, s, spectral_fatigue.as_deref()).map_err(err)?;
+                }
+            }
+            _ => {}
+        }
+    }
     if own.is_some() {
         setup.stress_error = own;
     }
@@ -7763,6 +7807,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    by_material::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
@@ -7990,7 +8035,9 @@ fn write_part2(mut run: Part2Run, out: &mut Output) -> Result<Part2Run, Vec<Diag
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
         if let Some(text) = part2_vtu_string(&run) {
-            let text = text.map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
+            let text = text
+                .and_then(|text| with_labels(&run.setup, text))
+                .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
             let p = out.path(&run.setup.vtu);
             out.write(&p, &text, &t, "output.vtu")?;
             outputs.insert("vtu".into(), json!(p.to_string_lossy()));

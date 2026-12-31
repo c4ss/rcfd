@@ -57,6 +57,15 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  const shownOf = (run: string) => Object.values(shown?.draw ?? {}).find((d) => d.run === run)?.snapshot;
+  /** The reading that something is faint for; only at the time it was read at (ADR 1790 D3). */
+  const freed = useRef<Reading | null>(null);
+  const isNow = (r: Reading) => (shownOf(r.run) ?? r.snapshot) === r.snapshot;
+  const free = (r: Reading, names: readonly string[]) => {
+    freed.current = r;
+    picture.fade(isNow(r) ? names : []);
+  };
+
   /** Whether the view has to move for `r`; what lies before it is made faint. */
   const goTo = (r: Reading, may: boolean): boolean => {
     const { places, normal } = aimOf(r);
@@ -64,12 +73,13 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
     const c = picture.camera;
     const seen = labelled(r).map((i) => r.samples[i]!.point!);
     const now = picture.before(c.eye, seen);
-    if (!may || (!picture.gliding && now.length === 0 && wellSeen(c, places, normal))) {
-      picture.fade(now);
+    // a hidden place in the middle needs no move: the same direction would not free it (ADR 1790 D2)
+    if (!may || (!picture.gliding && wellSeen(c, places, normal))) {
+      free(r, now);
       return false;
     }
     const view = viewTo(c, places, normal);
-    picture.fade(picture.before(view.eye, seen));
+    free(r, picture.before(view.eye, seen));
     goal.current = { of: engine.current, view };
     picture.go(view, prefersReducedMotion() ? 0 : GLIDE_MS);
     return true;
@@ -79,6 +89,10 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
     engine.current = view;
     setHeld(held);
     if (!ready) return;
+    if (freed.current && !isNow(freed.current)) {
+      freed.current = null;
+      picture.fade([]);
+    }
     const now = Date.now();
     const step = rule.next(all, { on, held, now });
     clearTimeout(timer.current);
@@ -113,7 +127,7 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
     on,
     paused: rule.paused(all, { on, held }),
     refused,
-    shownOf: (run) => Object.values(shown?.draw ?? {}).find((d) => d.run === run)?.snapshot,
+    shownOf,
     aim: (view) => (goal.current?.of === view ? goal.current.view : null),
     settle,
     look: (r) => {

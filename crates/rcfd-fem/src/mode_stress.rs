@@ -370,8 +370,22 @@ impl ModeStress {
         }
     }
 
-    /// The values at every node (D7); `None` at a node of no element.
+    /// The values at every node (D7), of the material with the largest alternating von Mises stress where several meet;
+    /// `None` at a node of no element.
     pub fn nodal(&self, model: &SolidModel) -> Result<Vec<Option<NodalModeStress>>> {
+        let larger = |a: NodalModeStress, b: NodalModeStress| {
+            if b.alternating_von_mises > a.alternating_von_mises {
+                b
+            } else {
+                a
+            }
+        };
+        let all = self.nodal_per_material(model)?;
+        Ok(all.into_iter().map(|at| at.into_iter().reduce(larger)).collect())
+    }
+
+    /// The values of each material at every node, in the order of [`nodal_average_per_material`] (F-1687, ADR 1771).
+    pub fn nodal_per_material(&self, model: &SolidModel) -> Result<Vec<Vec<NodalModeStress>>> {
         let average = |v: &[[f64; 6]]| nodal_average_per_material(model, &self.field_re, v);
         let stress_re = average(self.field_re.stress())?;
         let strain_re = average(self.field_re.strain())?;
@@ -395,15 +409,7 @@ impl ModeStress {
             }
         };
         Ok((0..stress_re.len())
-            .map(|node| {
-                (0..stress_re[node].len()).map(|k| at(node, k)).reduce(|a, b| {
-                    if b.alternating_von_mises > a.alternating_von_mises {
-                        b
-                    } else {
-                        a
-                    }
-                })
-            })
+            .map(|node| (0..stress_re[node].len()).map(|k| at(node, k)).collect())
             .collect())
     }
 }

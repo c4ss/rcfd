@@ -68,6 +68,22 @@ impl Places {
         Ok(Places { nodes, at, entries })
     }
 
+    /// The nodes of the material `entry` of `model` alone, ascending, each a place that decides for itself (ADR 1771 D5).
+    pub(super) fn alone(model: &SolidModel, entry: usize) -> Places {
+        let (mesh, set) = (model.mesh(), &model.materials()[entry].0);
+        let mut nodes: Vec<usize> = (mesh.element_set(set).unwrap_or_default().iter())
+            .flat_map(|&e| mesh.element_nodes(e))
+            .copied()
+            .collect();
+        nodes.sort_unstable();
+        nodes.dedup();
+        Places {
+            nodes: nodes.len(),
+            entries: vec![vec![entry]; nodes.len()],
+            at: nodes.into_iter().map(|n| (n, Some(entry))).collect(),
+        }
+    }
+
     /// The number of places.
     pub(super) fn len(&self) -> usize {
         self.at.len()
