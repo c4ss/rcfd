@@ -49,6 +49,16 @@ pub enum SmoothingMethod {
     InverseVolume(f64),
 }
 
+impl SmoothingMethod {
+    /// Whether every face has the diffusivity 1: exponent 0 is the laplacian, bit for bit (V3 of ADR 0203).
+    fn is_laplacian(self) -> bool {
+        match self {
+            SmoothingMethod::Laplacian => true,
+            SmoothingMethod::InverseDistance(k) | SmoothingMethod::InverseVolume(k) => k == 0.0,
+        }
+    }
+}
+
 /// Result of a smoothing call.
 #[derive(Debug, Clone)]
 pub struct SmoothingResult {
@@ -65,7 +75,7 @@ impl SmoothingResult {
     /// The result, or for the methods other than `Laplacian` an error when the solve did not reach its aim: for callers that have
     /// no other way to say so.
     pub fn settled(self, method: SmoothingMethod) -> Result<SmoothingResult, String> {
-        if method == SmoothingMethod::Laplacian || self.unsettled == 0.0 {
+        if method.is_laplacian() || self.unsettled == 0.0 {
             return Ok(self);
         }
         Err(format!(
@@ -316,7 +326,7 @@ fn settle(m: &FvMatrix, x: &mut [f64], method: SmoothingMethod, control: &SolveC
     let stats = m.solve(x, control);
     let mut iterations = stats.iterations;
     let aim = control.tol_rel.max(FINEST) * scale;
-    if method == SmoothingMethod::Laplacian {
+    if method.is_laplacian() {
         // the default keeps its solve, and says when that has ended at its limit of iterations
         let missing = if stats.converged { 0.0 } else { largest_move(m, x) };
         return (iterations, if missing <= aim { 0.0 } else { missing / scale });

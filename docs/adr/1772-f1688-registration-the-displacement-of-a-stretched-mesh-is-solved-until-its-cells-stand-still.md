@@ -55,6 +55,16 @@ A program of the agent, not one of the checks: a port of 24 mm, below it the hea
 
 Planted faults: the solve does not go on (caught by P3); the compressible run does not watch its cells (caught by E1).
 
+## Amendment 1 (2026-12-31), after a red run
+
+Run 52986924180 (Windows, commit d8448bfb3) was red. The existing test `v3_exponent_zero_is_the_laplacian_bit_for_bit` of `crates/rcfd-api/tests/inverse_volume_f290.rs` (line 399) states a rule of the program: with exponent 0 every stiffness is 1, and the result is that of `laplacian`, bit for bit. The repair broke it (0 points with other bits before, 4009 after), because it asked for the name of the method and solved on for exponent 0. The code was wrong, not the test.
+
+**D2 now reads:** `laplacian`, and either other method with exponent 0, keeps its old solve and every bit. The fault of cause 1 comes from stiffnesses that differ, so it cannot occur there. No limit is changed and no test is edited.
+
+A second test of that file was red, `d0_hashes_of_cases_without_the_value_are_unchanged` (line 189). That was not this repair: two keys of batch 43 (F-1623, F-1624) entered the settings hash, and they are repaired there.
+
+The Linux run 52986944057 was cancelled in the queue. The library step of the red run passed, P1 to P5 with it, and so did E1 and E2; E3, the planted faults and clippy did not run. All of them run again on the amended code.
+
 ## Questions for the maintainer
 
 1. **`solves = "once"` with `inverse_distance`.** The fault that made ADR 1685 refuse it is gone (P4). To lift the refusal at the key, the row "inverse distance" of the existing test `crates/rcfd-api/tests/one_solve_key_f1600.rs` (line 189) must go. Recommended: yes.
