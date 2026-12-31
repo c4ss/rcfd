@@ -38,7 +38,9 @@ use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForc
 use crate::mass::consistent_with;
 use crate::modal::{ModalOptions, ModalResult};
 use crate::model::{Constraint, ElasticSupport, SolidModel, SolidResult, SolverStats};
-use crate::solve::{DirectFactor, SolveReport, StaticOptions, StaticSolver, PIVOT_TOLERANCE, SUPERNODAL_NAME};
+use crate::solve::{
+    DirectFactor, KeptFactor, SolveReport, StaticOptions, StaticSolver, PIVOT_TOLERANCE, SUPERNODAL_NAME,
+};
 // ADR 0509 (F-594): the supernodal L D L^T on the transformation path.
 use rcfd_core::vec3::{cross, norm, Vec3};
 use rcfd_linalg::eigen::{lowest_eigenpairs, Shift, SubspaceOptions};
@@ -1429,6 +1431,18 @@ pub fn solve_static_mpc(
     reference_loads: &[ReferenceLoad],
     options: &StaticOptions,
 ) -> Result<MpcSolution> {
+    static_mpc(model, prescribed, forces, reference_loads, options, None)
+}
+
+/// [`solve_static_mpc`] with the factor of the direct solve kept in `kept` (ADR 1709 D13).
+pub(crate) fn static_mpc(
+    model: &SolidModel,
+    prescribed: &[Prescribed],
+    forces: &[NodalForceAt],
+    reference_loads: &[ReferenceLoad],
+    options: &StaticOptions,
+    kept: Option<&mut KeptFactor>,
+) -> Result<MpcSolution> {
     model.validate()?;
     check_transformation_model(model)?;
     // ADR 0447 D5: the sparse L D L^T is not taken on the transformation path (it would otherwise fall to the envelope).
@@ -1490,7 +1504,10 @@ pub fn solve_static_mpc(
                 ("cg-jacobi", q, it)
             }
             StaticSolver::SupernodalDirect => (SUPERNODAL_NAME, supernodal(&kr, &fr, &tr, model)?, 0),
-            _ => ("skyline-ldlt", direct(&kr, &fr, &tr, model)?, 0),
+            _ => {
+                let q = KeptFactor::solve(kept, &kr, &fr, || direct_factor(&kr, &tr, model))?;
+                ("skyline-ldlt", q, 0)
+            }
         }
     };
     let relative_residual = residual_norm(&kr, &fr, &q);
@@ -1595,7 +1612,7 @@ fn singular(tr: &Transformation, model: &SolidModel, reduced: usize, pivot: f64,
     }
 }
 
-fn direct(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel) -> Result<Vec<f64>> {
+fn direct_factor(a: &CsrMatrix, tr: &Transformation, model: &SolidModel) -> Result<SkylineLdlt> {
     let diag = a.diag();
     let ldlt = SkylineLdlt::factor(a).map_err(|e| match e {
         SkylineError::Pivot { row, pivot, .. } => singular(tr, model, row, pivot, diag[row]),
@@ -1609,10 +1626,10 @@ fn direct(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel) -> 
             return Err(singular(tr, model, row, d, diag[row]));
         }
     }
-    Ok(ldlt.solve(b))
+    Ok(ldlt)
 }
 
-/// The supernodal `L D L^T` of `K_r` after nested dissection by level structures, with the pivot checks of [`direct`]
+/// The supernodal `L D L^T` of `K_r` after nested dissection by level structures, with the pivot checks of [`direct_factor`]
 /// (ADR 0509 D5).
 fn supernodal(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel) -> Result<Vec<f64>> {
     let diag = a.diag();

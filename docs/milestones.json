@@ -175,6 +175,21 @@
         "F-971"
       ],
       "page": "docs/structural-solver.md"
+    },
+    {
+      "id": "moving-parts",
+      "title": "Moving parts in a free mesh",
+      "result": "Walls from a CAD file move by their own laws, open and close a gap, in a turbulent gas of changing density. Mass is kept to rounding, compression agrees with the closed form, and a run with mesh swaps agrees with one without.",
+      "cases": [
+        "crates/rcfd-fv/tests/remesh_f247.rs",
+        "crates/rcfd-api/tests/region_motion_f1070.rs"
+      ],
+      "reference": "no published measurement is chosen; the comparisons are the closed form p V^gamma = constant of a gas compressed without heat loss (limit 2 percent, as in F-230, ADR 0090) and a run without mesh swaps beside the same run with them, as set out in docs/adr/1661-f1524-plan-the-engine-as-an-example-project-and-what-the-core-lacks.md, sections 2 and 5; the two test files are the starting points that exist today, not the milestone's own cases, which come with F-1504 and F-1509",
+      "headline": [
+        "F-1504",
+        "F-1509"
+      ],
+      "page": "docs/dynamic-mesh.md"
     }
   ]
 }

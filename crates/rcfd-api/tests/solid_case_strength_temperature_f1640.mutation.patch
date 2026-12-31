@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_strength_temperature_f1640 a_the_weakest_place_is_not_that_of_the_largest_stress
+diff --git a/crates/rcfd-api/src/solid_case/strength.rs b/crates/rcfd-api/src/solid_case/strength.rs
+index 29e3db042..443a86e33 100644
+--- a/crates/rcfd-api/src/solid_case/strength.rs
++++ b/crates/rcfd-api/src/solid_case/strength.rs
+@@ -193,7 +193,7 @@ impl<'a> Hot<'a> {
+     /// The temperature of a node in a state.
+     fn temperature(&self, node: usize, state: usize) -> f64 {
+         if self.heated[state] {
+-            self.field[node]
++            self.field[node].min(self.reference)
+         } else {
+             self.reference
+         }

@@ -100,6 +100,22 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
 * Not done: sliver exudation or optimisation with guarantees (the quality pass is heuristic), boundary layers on the
   tetrahedral mesh, size fields inside the volume beyond a uniform `size`. Polyhedral dual conversion is in `polydual` (F-102).
 
+## Prism layers around any closed surface (`rcfd_mesh::boundary_layers`, F-1523, ADR 1627, part 1)
+
+`tetrahedralize_with_layers` meshes the inside of a closed surface with prism layers of a given first height, growth and count
+on the regions you name, and tetrahedra elsewhere, joined face to face. It is library only so far. All regions of one connected
+shell get layers or none: a body in a box can have them while the box has none, but not one side of the box alone.
+
+- The wall keeps its shape, area and region names.
+- Where there is no room (a narrow gap, a concave corner) the growth gives way first, down to 1; then all heights shrink
+  together, the first one too. The count stays.
+- At an edge sharper than about 40 degrees the layers stop, because each point has one direction. Over the row of wall triangles
+  beside such a point one cell is as high as all layers; thin cells there would break the limit of 85 degrees at the wall.
+- The report gives for every region the area with the full layers, the smallest and largest heights, and for each reason the
+  number of points and the place with the lowest layers.
+
+[ADR 1627](adr/1627-f1523-registration-prism-layers-around-any-closed-surface.md) has the method, its sources and the limits.
+
 ## Sweep, thin-volume and multizone hex meshing (F-235, ADR 0047)
 
 `rcfd_mesh::sweep` sweeps a quad base mesh with named boundary edge groups along `Path::Line`, `Path::Revolve` (closed when
@@ -615,6 +631,35 @@ each cell the flow mesh leaves out, on the same nodes. Build both files from the
 A solid case takes the file with `mesh.source = "file"`. With two elements over the thickness, set `formulation = "incompatible"` in `[properties.<name>]`; the plain
 `Hex8` is too stiff in bending. In a modal case of so thin a blade `residual_test = "backward"` converges where the default may not. More cells in the solid mean more
 in the flow mesh too, or two meshes that no longer share their nodes. The refusals are those of the head, except the limit on the flow mesh's angles.
+
+## A volume mesh from any closed surface (F-1497, ADR 1623)
+
+`build_mesh` with the family `surface` fills a closed surface of the project with tetrahedra. The surface is an STL, OBJ or glTF file (`.stl`, `.obj`, `.gltf`,
+`.glb`); each named region, an STL `solid` or an OBJ or glTF object, becomes the patch of its name. No shape is built in. The same call from the command line:
+
+```
+rcfd project build-mesh <dir> duct --family surface --param file=duct.stl --param unit=mm --param size=0.01
+```
+
+| Parameter | Meaning | Default |
+| --- | --- | --- |
+| `file` | the surface, a path in the project | required |
+| `unit` | the length unit of the file (`m`, `mm`, `cm`, `in`, `ft`); surface files do not state it safely | required |
+| `size` | the longest edge wanted, in metres | required |
+| `size_min` | the shortest edge a curved part may ask for, in metres | `size / 10` |
+| `curvature_angle` | the angle one edge may span on a curved part, in rad | 0.5 |
+| `feature_angle` | edges sharper than this are kept, in degrees | 40 |
+
+The surface must bound the fluid: for the flow around a body it holds the outer box and the body. Shells are turned by their place, outward or inward, and the
+reply's `surface.turned` names those that were. A surface that is open, or not one sheet everywhere, is refused with the place, the extent and the region of each
+fault; nothing is repaired without a word. Vertices are joined only where their coordinates are equal. Check `surface.bounds` in the reply: it shows a wrong unit.
+
+The reply's `quality` has the largest angle between face normal and line of centres (a mesh above 85 degrees is refused), the share of the inner faces above 70 degrees,
+the largest skewness and the smallest cell. Every patch is of kind wall in the file; the case gives the condition, such as `inlet` or `symmetry`. A region of
+several faces can be split afterwards with `define_region`. With `verify` the mesh is built again from the surface, which must be the same file.
+
+There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted, and no sizes inside the volume. The time grows with the square of
+the number of triangles; the checked meshes have a few thousand cells.
 
 ## Where to go next
 

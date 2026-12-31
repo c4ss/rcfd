@@ -67,6 +67,56 @@ pub fn total_inlet(gas: Gas, bc: &TotalInlet, interior: &Prim, n: Vec3) -> Prim 
     }
 }
 
+/// Inlet with a given mass flux (F-1588, ADR 1671 D3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MassFlowInlet {
+    /// Mass flux into the domain [kg/(m^2 s)], `>= 0`.
+    pub flux: f64,
+    /// Total temperature.
+    pub t0: f64,
+    /// Specific gas constant.
+    pub r_gas: f64,
+}
+
+/// Face state of a [`MassFlowInlet`]: the flow enters along `-n` with `rho v = flux` and the total temperature `t0`, and the
+/// wave that leaves the domain keeps `p + rho a u_n` of the interior (linear, about the interior state; it holds across a
+/// change of temperature at the face). An outflow at or above the speed of sound takes the interior state.
+pub fn mass_flow_inlet(gas: Gas, bc: &MassFlowInlet, interior: &Prim, n: Vec3) -> Prim {
+    let g = gas.gamma;
+    let a_i = interior.sound_speed(gas);
+    let un = vec3::dot(interior.u, n);
+    if un >= a_i {
+        return *interior;
+    }
+    let z = interior.rho * a_i;
+    let c = interior.p + z * un;
+    let cp = g * bc.r_gas / (g - 1.0);
+    let sonic = 2.0 * bc.t0 / (g + 1.0);
+    let at = |t: f64| {
+        let s = bc.flux * bc.r_gas * t;
+        let p = 0.5 * (c + (c * c + 4.0 * z * s).sqrt());
+        (p, s / p)
+    };
+    let mut t = bc.t0;
+    // the map shrinks a change of t by (gamma - 1) M^2 at least, so the end is reached to rounding long before the limit
+    for _ in 0..100 {
+        let v = at(t).1;
+        let next = (bc.t0 - 0.5 * v * v / cp).max(sonic);
+        let done = (next - t).abs() <= 1e-15 * bc.t0;
+        t = next;
+        if done {
+            break;
+        }
+    }
+    let (p, _) = at(t);
+    let rho = p / (bc.r_gas * t);
+    Prim {
+        rho,
+        u: vec3::scale(n, -bc.flux / rho),
+        p,
+    }
+}
+
 /// Subsonic outlet. The incoming acoustic characteristic is changed so that the face
 /// pressure becomes `p_i + sigma (p_target - p_i)`; entropy, tangential velocity and the
 /// outgoing invariant `u_n + 2a/(gamma-1)` are kept (an exact simple-wave relation).
@@ -711,5 +761,29 @@ mod tests {
         }
         println!("W5 largest |1 + dt lambda| at the unscaled limit: {worst_eig:.15}");
         assert!(worst_eig <= 1.0 + 1e-12, "{worst_eig}");
+    }
+
+    /// F-1588, ADR 1671 D3: the face state of the mass flow inlet carries the flux, the total temperature and the outgoing wave.
+    #[test]
+    fn f1588_mass_flow_inlet_holds_its_three_conditions() {
+        let (r_gas, g) = (287.0, 1.4);
+        let cp = g * r_gas / (g - 1.0);
+        let n = [0.6, -0.8, 0.0];
+        for (flux, un, t_i) in [
+            (0.0, 0.0, 300.0),
+            (40.0, -30.0, 300.0),
+            (120.0, -90.0, 450.0),
+            (5.0, 60.0, 260.0),
+        ] {
+            let int = prim(1e5 / (r_gas * t_i), vec3::scale(n, un), 1e5);
+            let bc = MassFlowInlet { flux, t0: 320.0, r_gas };
+            let f = mass_flow_inlet(AIR, &bc, &int, n);
+            let v = -vec3::dot(f.u, n);
+            let t = f.p / (f.rho * r_gas);
+            let z = int.rho * int.sound_speed(AIR);
+            assert!((f.rho * v - flux).abs() <= 1e-12 * flux, "flux {}", f.rho * v);
+            assert!(close(t + 0.5 * v * v / cp, 320.0, 1e-12), "total temperature");
+            assert!(close(f.p - z * v, int.p + z * un, 1e-12), "outgoing wave");
+        }
     }
 }

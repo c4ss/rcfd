@@ -209,6 +209,9 @@ COMMANDS:
     project empty-trash <dir> [--token <token>]... [--older-than-days <n>] [--reason <text>]
                                remove trashed items for good
     project hash <path>        the fnv64 hash of a mesh file or OpenFOAM mesh folder, as run.json mesh_hash (JSON)
+    project build-mesh <dir> <name> (--family <family> [--param <key=value>]... | --verify) [--reason <text>]
+                               build meshes/<name>.rcfdmesh by a family of build_mesh, or check it against its recipe;
+                               family surface: a closed STL, OBJ or glTF file (--param file=, unit=, size= in m) (JSON)
     project migrate-case <dir> <case> [--name <name>] [--reason <text>]
                                a new case on a built mesh file from a case with a mesh generator, comments kept (JSON)
     project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]
@@ -871,6 +874,10 @@ fn cmd_run(args: &[String]) -> u8 {
     // F-1315, ADR 1387: the last line of a run whose residuals have grown
     if let Some(g) = sim.residual_growth().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", g.message(true));
+    }
+    // F-1652, ADR 1733: the last line of a run whose last values are outside every sensible range
+    if let Some(r) = sim.value_out_of_range().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", r.message());
     }
     // F-1340, ADR 1415: and of a run whose turbulence quantities ran away
     if let Some(r) = sim.turbulence_runaway().filter(|_| outcome.state != "diverged") {

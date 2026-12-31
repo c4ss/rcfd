@@ -63,8 +63,16 @@
 //! `constraints.<name>.rotations` holds the rotations of shell nodes ([`shell_sections_schema`]). F-1041 (ADR 1293): the
 //! ply stresses and failure indices of a layup, `strengths` of a ply material and `loads.<name>.torque_free`.
 //!
+//! F-1619 (ADR 1700): `[loads.<name>] kind = "surface_force"` is a total force on a surface set, a uniform traction over its
+//! area.
+//!
 //! F-1054 (ADR 1581): `[mode_stress]` writes the stress and strain of one mode at a stated amplitude, beside the mean state
 //! ([`mode_stress_schema`]).
+//!
+//! F-1575 (ADR 1669): `[temperature]` is a temperature field as a load of the static analysis, given or from the case's own
+//! steady heat solution, with tables of the materials over temperature ([`temperature_schema`]).
+//!
+//! F-1640 (ADR 1721): a state of `[fatigue.states]` takes that field, with strengths over temperature ([`Strengths`]).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::cancel::point;
@@ -76,7 +84,9 @@ use rcfd_fem::builders::{computer_fan_blade_tet10, hex_box, tet_box, upgrade_to_
 use rcfd_fem::cms::superelement::{SuperModes, SuperStatic, SuperelementModel};
 use rcfd_fem::cms::{reduce, CmsOptions, ReducedPart, MATCH_TOLERANCE};
 use rcfd_fem::cyclic::{modal_analysis_harmonic, HarmonicModes};
-use rcfd_fem::fatigue::{Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve};
+use rcfd_fem::fatigue::{
+    Equivalent, FatigueField, FatigueSpec, MeanStress, MeanStressCorrection, SnCurve, StatesFatigue,
+};
 use rcfd_fem::geometric::{prestressed_modes, Prestress};
 use rcfd_fem::gyro::{SectorSplitCampbell, SplitCampbell, SplitModes};
 use rcfd_fem::harmonic::{HarmonicLoad, HarmonicOptions, HarmonicResponse, HarmonicSolver, ModalBasis, ModalDamping};
@@ -93,16 +103,16 @@ use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, Rand
 use rcfd_fem::recover::{nodal_average, von_mises, IntegrationPointField};
 use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart, RotatingSector};
 use rcfd_fem::solve::{
-    solve_static, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, SolveReport, StaticOptions,
-    StaticSolver,
+    solve_static, solve_static_kept, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, KeptFactor,
+    SolveReport, StaticOptions, StaticSolver,
 };
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, TransientOptions};
 use rcfd_fem::{
     BlockProperty, Constraint, ElasticSupport, ElementKind, FemError, LinearTerm, Load, Material, SolidFormulation,
-    SolidMesh, SolidModel, SolidResult,
+    SolidMesh, SolidModel, SolidResult, SolverStats,
 };
 use rcfd_linalg::amg_elastic::ElasticAmgSettings;
-use rcfd_linalg::eigen::ResidualTest;
+use rcfd_linalg::eigen::{taking_at_floor, ResidualTest};
 use rcfd_linalg::precond::IcOptions;
 use rcfd_linalg::CsrMatrix;
 use rcfd_mesh::fan_design::ComputerFan;
@@ -115,10 +125,13 @@ mod nl_transient;
 pub use nl_transient::{nl_transient_vtu_string, run_nl_transient, NlTransientRun, NlTransientSetup};
 mod motion_reference;
 mod speed_history;
+mod stages;
 pub(crate) use motion_reference::CP007;
 pub use speed_history::{speed_history_loads, SpeedHistory};
 mod excluded_sets;
 mod fatigue_fields;
+mod fatigue_states;
+pub use fatigue_states::{FatigueState, SolvedState};
 mod mass_props;
 mod mode_stress;
 pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
@@ -134,7 +147,19 @@ mod random_keys;
 pub use load_only::load_only_schema;
 mod rigid_region;
 mod shell_sections;
+mod surface_force;
 pub use shell_sections::shell_sections_schema;
+mod mean_measure;
+mod strength;
+pub use strength::Strengths;
+mod temperature;
+pub use temperature::{temperature_schema, TemperatureSetup};
+mod bodies;
+pub use bodies::{bodies_schema, BodiesSetup};
+mod progress;
+pub use progress::{watching, write_last_state, SolveLine};
+mod preloads;
+pub use preloads::PreloadSetup;
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -406,13 +431,13 @@ pub fn schema() -> Schema {
             "kind",
             Schema::enumeration(
                 "traction",
-                &["traction", "pressure", "nodal_force", "gravity", "centrifugal"],
+                &["traction", "pressure", "nodal_force", "gravity", "centrifugal", "surface_force"],
             )
             .doc("The kind of load"),
         )
         .field(
             "set",
-            Schema::string("").doc("A surface set (traction, pressure) or a node set (nodal_force); none for gravity"),
+            Schema::string("").doc("A surface set (traction, pressure, surface_force) or a node set (nodal_force); none for gravity"),
         )
         .field(
             "traction",
@@ -428,7 +453,7 @@ pub fn schema() -> Schema {
         .field(
             "force",
             Schema::list(Schema::float(0.0).dim(Dimension::FORCE))
-                .doc("kind = nodal_force: the force on each node (3 forces)"),
+                .doc("kind = nodal_force: the force on each node (3 forces); kind = surface_force: the total force on the surface set, spread evenly over its area (3 forces)"),
         )
         .field(
             "acceleration",
@@ -615,6 +640,10 @@ pub struct SolidCase {
     ply_strengths: Value,
     /// F-1054 (ADR 1581): `[mode_stress]` with its defaults and units read; `None` without it.
     mode_stress: Option<Value>,
+    /// F-1575 (ADR 1669): `[temperature]` with its defaults and units read; `None` without it.
+    temperature: Option<Value>,
+    /// F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]`; `None` without one of them.
+    bodies: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -663,10 +692,16 @@ pub struct SolidSetup {
     pub speed_history_source: Option<Value>,
     /// What the report says of `[load_only]` (ADR 1282); `None` without the table.
     pub load_only: Option<Value>,
+    /// What the report says of the loads `kind = "surface_force"` (ADR 1700); `None` without one.
+    pub surface_forces: Option<Value>,
     /// What the report says of `[shell_sections]` (ADR 1288); `None` without the table.
     pub shell_sections: Option<Value>,
     /// The stress of a mode asked by `[mode_stress]` (ADR 1581); `None` without the table.
     pub mode_stress: Option<ModeStressSetup>,
+    /// The temperature of `[temperature]` (ADR 1669); `None` without the table.
+    pub temperature: Option<TemperatureSetup>,
+    /// The ties and contacts of `[bodies]`, `[ties]` and `[contacts]` (ADR 1677); `None` without one of the tables.
+    pub bodies: Option<BodiesSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     text: String,
@@ -880,8 +915,14 @@ impl SolidCase {
         // F-1122 (ADR 1282 D1): `[load_only]` likewise, before all.
         // F-1040 (ADR 1288 D1, D5): `[shell_sections]` and `constraints.<name>.rotations` likewise.
         // F-1054 (ADR 1581): `[mode_stress]` likewise, first.
-        let (without_ms, ms) = mode_stress::split(&raw);
-        let rest = without_ms.as_ref().unwrap_or(&raw);
+        // F-1575 (ADR 1669): `[temperature]` before it.
+        // F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]` before that.
+        let (without_bo, bo) = bodies::split(&raw);
+        let rest = without_bo.as_ref().unwrap_or(&raw);
+        let (without_te, te) = temperature::split(rest);
+        let rest = without_te.as_ref().unwrap_or(rest);
+        let (without_ms, ms) = mode_stress::split(rest);
+        let rest = without_ms.as_ref().unwrap_or(rest);
         let (without_ss, ss) = shell_sections::split(rest);
         let rest = without_ss.as_ref().unwrap_or(rest);
         let (without_lo, lo) = load_only::split(rest);
@@ -912,6 +953,7 @@ impl SolidCase {
         collect_errors(&schema(), main, "", &mut errs);
         if let Some(ext) = &ext {
             collect_errors(&intermediate_schema(), ext, "", &mut errs);
+            fatigue_states::name_errors(ext, &mut errs);
         }
         if let Some(nl) = &nl {
             collect_errors(&nonlinear_schema(), nl, "", &mut errs);
@@ -924,6 +966,12 @@ impl SolidCase {
         }
         if let Some(ms) = &ms {
             collect_errors(&mode_stress_schema(), ms, "", &mut errs);
+        }
+        if let Some(te) = &te {
+            collect_errors(&temperature_schema(), te, "", &mut errs);
+        }
+        if let Some(bo) = &bo {
+            collect_errors(&bodies_schema(), bo, "", &mut errs);
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
@@ -964,6 +1012,22 @@ impl SolidCase {
             }
             None => None,
         };
+        let temperature = match &te {
+            Some(v) => {
+                let v = SettingsTree::from_json(temperature_schema(), v)
+                    .map_err(|e| vec![diag(text, "temperature", e.to_string())])?;
+                Some(v.to_json()["temperature"].take())
+            }
+            None => None,
+        };
+        let bodies = match &bo {
+            Some(v) => Some(
+                SettingsTree::from_json(bodies_schema(), v)
+                    .map_err(|e| vec![diag(text, "bodies", e.to_string())])?
+                    .to_json(),
+            ),
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -975,12 +1039,17 @@ impl SolidCase {
             shell_sections,
             ply_strengths,
             mode_stress,
+            temperature,
+            bodies,
         };
         let mut errs = case.semantic_errors();
+        errs.extend(case.surface_force_errors());
         errs.extend(case.excluded_sets_errors());
         errs.extend(case.load_only_errors());
         errs.extend(case.shell_section_errors());
         errs.extend(case.mode_stress_errors());
+        errs.extend(case.temperature_errors());
+        errs.extend(case.bodies_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -1062,7 +1131,9 @@ impl SolidCase {
             }
         };
         let mesh = &d["mesh"];
-        if str_at(mesh, "source") == "generator" && str_at(mesh, "generator") == "fan_blade" {
+        if self.given("bodies") {
+            // F-1576 (ADR 1677): the bodies in the place of the mesh, judged by `bodies_errors`.
+        } else if str_at(mesh, "source") == "generator" && str_at(mesh, "generator") == "fan_blade" {
             // ADR 0852 D1: the blade of a fan design.
             for k in ["element", "origin", "lengths"] {
                 if self.given(&format!("mesh.{k}")) {
@@ -1210,7 +1281,7 @@ impl SolidCase {
             let own = match kind {
                 "traction" => "traction",
                 "pressure" => "pressure",
-                "nodal_force" => "force",
+                "nodal_force" | surface_force::KIND => "force",
                 "centrifugal" => "axis",
                 _ => "acceleration",
             };
@@ -1222,6 +1293,9 @@ impl SolidCase {
                 if k != own && self.given(&p(k)) {
                     out.push(diag(t, &p(k), format!("does not apply to kind = {kind}")));
                 }
+            }
+            if kind == surface_force::KIND && floats(v, "force").iter().any(|c| !c.is_finite()) {
+                out.push(diag(t, &p("force"), "not finite"));
             }
             // ADR 0852 D1: the centrifugal load and its keys.
             if kind == "centrifugal" {
@@ -1433,6 +1507,11 @@ impl SolidCase {
     }
 
     fn mesh(&self, d: &Value) -> Result<SolidMesh, Diagnostic> {
+        self.body_mesh(d).unwrap_or_else(|| self.one_mesh(d))
+    }
+
+    /// The mesh of `d["mesh"]`.
+    fn one_mesh(&self, d: &Value) -> Result<SolidMesh, Diagnostic> {
         let t = &self.text;
         let m = &d["mesh"];
         if str_at(m, "source") == "file" {
@@ -1502,7 +1581,18 @@ impl SolidCase {
                     rcfd_io::gmsh::read_file(&path)
                 }
                 .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
-                rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?
+                let mut mesh = rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
+                if self.given("preloads") {
+                    // F-1614 (ADR 1697): the named surfaces between elements, which no other table reads
+                    let inside = rcfd_fem::convert::interior_surfaces(&fv, &mesh);
+                    for (name, faces) in inside.map_err(|e| diag(t, "mesh.file", e.to_string()))? {
+                        if mesh.surface_set(&name).is_none() {
+                            mesh.add_surface_set(&name, faces)
+                                .map_err(|e| diag(t, "mesh.file", e.to_string()))?;
+                        }
+                    }
+                }
+                mesh
             };
             if m["quadratic"].as_bool().unwrap_or(false) {
                 return upgrade_to_tet10(&mesh)
@@ -1668,6 +1758,15 @@ impl SolidCase {
             } else {
                 isotropic_material(v)
             };
+            // F-1575 (ADR 1669): the tables of `[temperature.materials.<name>]`.
+            let mat = match mat.map(|m| self.with_tables(&name, m)) {
+                Ok(Err(e)) => {
+                    errs.push(e);
+                    continue;
+                }
+                Ok(Ok(m)) => Ok(m),
+                Err(e) => Err(e),
+            };
             match mat.and_then(|m| model.add_material(set, m)) {
                 Ok(()) => {}
                 // ADR 0864 D1: a refusal of the energy at the key the library names.
@@ -1724,6 +1823,7 @@ impl SolidCase {
         let by_name = self.given("fatigue") || self.given("random_vibration.patterns");
         let unloaded = (!patterns.is_empty() || by_name).then(|| model.clone());
         let mut named_loads: Vec<(String, Load)> = Vec::new();
+        let mut surface_forces = Map::new();
         let before_loads = errs.len();
         for name in sorted_names(&d["loads"]) {
             let v = &d["loads"][&name];
@@ -1732,7 +1832,7 @@ impl SolidCase {
             let kind = str_at(v, "kind");
             let mesh = load_only::load_mesh(load_only.as_ref(), &model);
             let missing = match kind {
-                "traction" | "pressure" => mesh.surface_set(set).is_none().then(|| {
+                "traction" | "pressure" | surface_force::KIND => mesh.surface_set(set).is_none().then(|| {
                     let known = list(mesh.surface_set_names().collect());
                     format!("surface set '{set}' does not exist (surface sets: {known})")
                 }),
@@ -1750,6 +1850,16 @@ impl SolidCase {
                 "traction" => Load::traction(set, vec3_of(&floats(v, "traction"))),
                 "pressure" => Load::pressure(set, f64_at(v, "pressure")),
                 "nodal_force" => Load::nodal_force(set, vec3_of(&floats(v, "force"))),
+                surface_force::KIND => match surface_force::traction(mesh, set, vec3_of(&floats(v, "force"))) {
+                    Ok((load, entry)) => {
+                        surface_forces.insert(name.clone(), entry);
+                        load
+                    }
+                    Err(m) => {
+                        errs.push(diag(t, &format!("{path}.set"), m));
+                        continue;
+                    }
+                },
                 "centrifugal" => {
                     let origin = floats(v, "origin");
                     let origin = if origin.is_empty() { [0.0; 3] } else { vec3_of(&origin) };
@@ -1933,10 +2043,12 @@ impl SolidCase {
         }
         let shell_sections = self.shell_sections_report(model.mesh());
         let mode_stress = self.mode_stress_setup(&model)?;
+        let temperature = self.temperature_setup(&mut model)?;
+        let bodies = self.bodies_setup(&mut model)?;
         let o = &d["output"];
         Ok(SolidSetup {
             model,
-            analysis: self.analysis(),
+            analysis: bodies::analysis(self.analysis(), bodies.as_ref()),
             constraint_sets,
             title: str_at(&d, "title").to_string(),
             vtu: str_at(o, "vtu").to_string(),
@@ -1952,8 +2064,11 @@ impl SolidCase {
             speed_history,
             speed_history_source,
             load_only: load_only.map(|l| l.report),
+            surface_forces: (!surface_forces.is_empty()).then_some(Value::Object(surface_forces)),
             shell_sections,
             mode_stress,
+            temperature,
+            bodies,
             ply_request: self.ply_request(),
             text: self.text.clone(),
         })
@@ -2200,6 +2315,10 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
 /// Runs a built case with superelements (no file written): the parts attached in their order, then the static solve or
 /// the modal analysis of the combined model (ADR 0785 D4).
 pub fn run_superelements(setup: SolidSetup) -> Result<SuperRun, Vec<Diagnostic>> {
+    telling_floor(|| solve_superelements(setup), |r| &mut r.report)
+}
+
+fn solve_superelements(setup: SolidSetup) -> Result<SuperRun, Vec<Diagnostic>> {
     let mut model =
         SuperelementModel::new(setup.model.clone()).map_err(|e| vec![superelements_diag(&setup, e.to_string())])?;
     for entry in &setup.superelements {
@@ -2243,6 +2362,7 @@ fn super_report_json(setup: &SolidSetup, model: &SuperelementModel, outcome: &Su
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     let parts: Vec<Value> = setup
         .superelements
         .iter()
@@ -2327,6 +2447,29 @@ fn isotropic_material(v: &Value) -> rcfd_fem::Result<Material> {
     )
 }
 
+/// How the warning of a result taken at the rounding floor begins (ADR 1607 D4).
+pub const AT_FLOOR: &str = "the modes were taken at the rounding floor of the model";
+
+/// Runs `solve`, which may take modes at the rounding floor of the model, and says it in the `warnings` of the report where
+/// it did (ADR 1607 D4).
+fn telling_floor<R>(
+    solve: impl FnOnce() -> Result<R, Vec<Diagnostic>>,
+    report: impl FnOnce(&mut R) -> &mut Value,
+) -> Result<R, Vec<Diagnostic>> {
+    let (run, taken) = taking_at_floor(solve);
+    let mut run = run?;
+    let worst = taken.iter().max_by(|a, b| a.residual.total_cmp(&b.residual));
+    if let (Some(w), Value::Object(r)) = (worst, report(&mut run)) {
+        let m = format!(
+            "{AT_FLOOR}: after {} iterations their largest relative residual is \
+             {:e}, above the tolerance {:e} asked; residual_test = \"backward\" measures it against the size of the matrices",
+            w.iterations, w.residual, w.tolerance
+        );
+        shell_sections::warn(r, m);
+    }
+    Ok(run)
+}
+
 /// Runs a built case (no file written). A case with a table of ADR 0785 is refused: [`run_solid_case_any`] runs it.
 /// So is one with `[mode_stress]`, whose fields are written with the files.
 pub fn run(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
@@ -2341,13 +2484,22 @@ pub fn run(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
 }
 
 fn run_setup(setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
+    telling_floor(|| solve_setup(setup), |r| &mut r.report)
+}
+
+fn solve_setup(mut setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
     if let Some(d) = other_entry(&setup) {
         return Err(vec![d]);
     }
+    temperature::solve_heat(&mut setup)?;
+    let contact = bodies::solve_contacts(&mut setup)?;
     let outcome = match &setup.analysis {
         SolidAnalysis::Static(o) => {
-            let (result, report) = solve_static_report(&setup.model, &[], &[], o)
-                .map_err(|e| vec![diag(&setup.text, "solver", e.to_string())])?;
+            let (result, report) = match contact {
+                Some(solved) => solved,
+                None => solve_static_report(&setup.model, &[], &[], o)
+                    .map_err(|e| vec![diag(&setup.text, temperature::key_of(&setup, &e), e.to_string())])?,
+            };
             SolidOutcome::Static { result, report }
         }
         SolidAnalysis::Modal(o) => SolidOutcome::Modal(
@@ -2384,8 +2536,11 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
+    temperature::add_to_report(&mut r, setup);
+    bodies::add_to_report(&mut r, setup);
     match outcome {
         SolidOutcome::Static { result, report } => {
             r.insert("analysis".into(), json!("static"));
@@ -2469,9 +2624,10 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     Ok(Value::Object(r))
 }
 
-/// The `.vtu` text of a static result, as [`run_solid_case_file`] writes it (with shell sections: ADR 1288 D7).
+/// The `.vtu` text of a static result, as [`run_solid_case_file`] writes it (with shell sections: ADR 1288 D7; with a
+/// temperature: ADR 1669).
 pub fn static_vtu_string(setup: &SolidSetup, result: &SolidResult) -> rcfd_core::Result<String> {
-    shell_sections::static_vtu(setup, result)
+    temperature::static_vtu(setup, result).unwrap_or_else(|| shell_sections::static_vtu(setup, result))
 }
 
 /// The `.vtu` text of a modal result: the mesh with one point array `mode_<k>` (3 per node) per mode (ADR 0438 D6).
@@ -2670,9 +2826,18 @@ fn run_file(path: &Path, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> 
 }
 
 fn run_plain(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> {
-    let mut run = run_setup(setup)?;
     out.or_in(&case.base_dir);
     let t = case.text.as_str();
+    let vtu = setup.vtu.clone();
+    let mut run = run_setup(setup).map_err(|mut failed| {
+        // ADR 1720 D4
+        progress::keep_last_state(&mut failed, &vtu, |name, text| {
+            let p = out.path(name);
+            out.write(&p, text, t, "output.vtu")?;
+            Ok(p.display().to_string())
+        });
+        failed
+    })?;
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
         let p = out.path(&run.setup.vtu);
@@ -2777,7 +2942,7 @@ pub fn run_solid_case_late(
 
 /// [`run_solid_case_any`] for a case that is read and built, as a project run has it (F-1472, ADR 1605 D1): `before` is
 /// called once, before the first file. Each file is written whole or not at all, and one whose name leads out of `out_dir`
-/// is refused. A run that fails writes nothing.
+/// is refused. A run that fails writes nothing but the last state of a contact solve, marked as no solution (ADR 1720 D4).
 pub fn run_solid_case_read(
     case: &SolidCase,
     setup: SolidSetup,
@@ -2821,6 +2986,9 @@ fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<Ca
         let part =
             reduce(&setup.model, &reduction.interface, &reduction.options).map_err(|e| vec![reduction_diag(t, &e)])?;
         let mut report = reduction_report_json(&setup, &reduction, &part);
+        if let Some(r) = report.as_object_mut() {
+            surface_force::add_to_report(r, &setup);
+        }
         let mut written = Vec::new();
         let mut outputs = Map::new();
         let p = out.path(&reduction.file);
@@ -3288,6 +3456,10 @@ impl SolidCase {
 
 /// Runs a built case with a table of ADR 0863 (no file written).
 pub fn run_intermediate(setup: SolidSetup) -> Result<IntermediateRun, Vec<Diagnostic>> {
+    telling_floor(|| solve_intermediate(setup), |r| &mut r.report)
+}
+
+fn solve_intermediate(setup: SolidSetup) -> Result<IntermediateRun, Vec<Diagnostic>> {
     let Some(analysis) = setup.intermediate.clone() else {
         return Err(vec![diag(
             &setup.text,
@@ -3344,6 +3516,7 @@ fn intermediate_report(setup: &SolidSetup, analysis: &IntermediateAnalysis, outc
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     match outcome {
@@ -3947,6 +4120,7 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
     r.insert("format".into(), json!(REPORT_FORMAT));
     r.insert("title".into(), json!(setup.title));
     r.insert("mesh".into(), json!({"nodes": n, "elements": mesh.n_elements()}));
+    surface_force::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!("nonlinear_static"));
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -5038,6 +5212,10 @@ impl SolidCase {
 
 /// Runs a built case with a table of ADR 0866 (no file written).
 pub fn run_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
+    telling_floor(|| solve_dynamic(setup), |r| &mut r.report)
+}
+
+fn solve_dynamic(setup: SolidSetup) -> Result<DynamicRun, Vec<Diagnostic>> {
     let Some(analysis) = setup.dynamic.clone() else {
         return Err(vec![diag(
             &setup.text,
@@ -5318,6 +5496,7 @@ fn dynamic_report(setup: &SolidSetup, analysis: &DynamicAnalysis, outcome: &Dyna
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
     r.insert("unknowns".into(), json!(dofs.n_equations()));
@@ -5900,6 +6079,7 @@ fn advanced_report(setup: &SolidSetup, analysis: &AdvancedAnalysis, outcome: &Ad
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
     r.insert("unknowns".into(), json!(dofs.n_equations()));
@@ -6078,15 +6258,25 @@ fn part2_fields(s: Schema) -> Schema {
     let names = |doc: &str| Schema::list(Schema::string("")).doc(doc);
     let pressure = |doc: &str| Schema::float(0.0).dim(Dimension::PRESSURE).doc(doc);
     let fatigue = Schema::object()
-        .doc("High-cycle fatigue of a mean and an alternating load case (ADR 0449, ADR 0872 D3)")
-        .field("mean_loads", names("The loads of the mean (static) case (required)"))
-        .field(
-            "alternating_loads",
-            names("The loads of the alternating (harmonic) case (required)"),
+        .doc(
+            "High-cycle fatigue of a mean and an alternating load case (ADR 0449, ADR 0872 D3), or of two or more load \
+             states in turn (ADR 1709)",
         )
         .field(
+            "mean_loads",
+            names("The loads of the mean (static) case (required without states)"),
+        )
+        .field(
+            "alternating_loads",
+            names("The loads of the alternating (harmonic) case (required without states)"),
+        )
+        .field("states", fatigue_states::key())
+        .field(
             "frequency",
-            Schema::float(0.0).doc("The angular frequency of the alternating case, rad/s (required)"),
+            Schema::float(0.0).doc(
+                "The angular frequency of the alternating case, or how often the part goes through all states, rad/s \
+                 (required)",
+            ),
         )
         .field("fatigue_strength", pressure("sigma_f of the Basquin curve (required)"))
         .field(
@@ -6103,7 +6293,10 @@ fn part2_fields(s: Schema) -> Schema {
         .field("yield_strength", pressure("soderberg: the yield strength"))
         .field(
             "equivalent",
-            Schema::enumeration("von_mises", &["von_mises", "max_principal"]).doc("The equivalent stress"),
+            Schema::enumeration("von_mises", &["von_mises", "max_principal", "sines"]).doc(
+                "The equivalent stress; sines: the von Mises amplitude with the sum of the normal stresses as the mean \
+                 (ADR 1726)",
+            ),
         )
         .field(
             "design_life",
@@ -6215,6 +6408,21 @@ pub enum Part2Analysis {
         /// `fatigue.fields`: the life, damage rate and safety factor at the nodes in the `.vtu` (F-533, ADR 1271 D1).
         fields: bool,
     },
+    /// `[fatigue.states]`: two or more load states in turn (F-1628, ADR 1709).
+    FatigueStates {
+        /// The states, in the order of their names.
+        states: Vec<FatigueState>,
+        /// The options of the static solves (`[solver]`).
+        solver: StaticOptions,
+        /// The angular frequency of one pass through the states, rad/s.
+        frequency: f64,
+        /// The curve, correction and equivalent stress.
+        spec: FatigueSpec,
+        /// `fatigue.fields`, as above, with the worst pair of states at each node.
+        fields: bool,
+        /// The strengths over temperature; `None` without `[temperature]` (F-1640, ADR 1721).
+        strengths: Option<Strengths>,
+    },
     /// `[rotating]` with `coriolis = true`.
     Coriolis {
         /// The axis.
@@ -6257,9 +6465,21 @@ impl Part2Analysis {
     pub fn table(&self) -> &'static str {
         match self {
             Part2Analysis::TimeStepping { .. } => "time_stepping",
-            Part2Analysis::Fatigue { .. } => "fatigue",
+            Part2Analysis::Fatigue { .. } | Part2Analysis::FatigueStates { .. } => "fatigue",
             Part2Analysis::Coriolis { .. } => "rotating",
             Part2Analysis::Random { .. } => "random_vibration",
+        }
+    }
+
+    /// The strengths at the nodes of `model`, whose loads hold the temperature field of the case.
+    fn hot<'a>(&'a self, model: &'a SolidModel) -> Result<Option<strength::Hot<'a>>, FemError> {
+        match self {
+            Part2Analysis::FatigueStates {
+                states,
+                strengths: Some(s),
+                ..
+            } => strength::Hot::of(model, s, states),
+            _ => Ok(None),
         }
     }
 }
@@ -6278,6 +6498,16 @@ pub enum Part2Outcome {
         response: HarmonicResponse,
         /// The fatigue result at every node.
         field: FatigueField,
+    },
+    /// The solved states and the fatigue result of the worst pair at the nodes (F-1628, ADR 1709).
+    FatigueStates {
+        /// The states, in the order of their names.
+        states: Vec<SolvedState>,
+        /// The result at every node.
+        result: StatesFatigue,
+        /// The smallest safety against yield at every node and its state; empty without `[temperature]` and a yield
+        /// strength (F-1640, ADR 1721 D8).
+        yield_safety: Vec<(f64, usize)>,
     },
     /// The split modes at each speed and the split Campbell table (`None` without `rotating.table`).
     Coriolis {
@@ -6604,6 +6834,11 @@ impl SolidCase {
                     ));
                 }
             }
+            "fatigue" if self.fatigue_states() => {
+                out.extend(self.fatigue_states_errors());
+                out.extend(self.fatigue_curve_errors());
+                out.extend(self.strength_errors());
+            }
             "fatigue" => {
                 let v = &x["fatigue"];
                 let mut seen: Vec<String> = Vec::new();
@@ -6630,26 +6865,16 @@ impl SolidCase {
                         seen.push(n);
                     }
                 }
-                required(
-                    &mut out,
-                    "fatigue.frequency",
-                    "the angular frequency of the alternating case",
-                );
-                positive(&mut out, "fatigue.frequency", f64_at(v, "frequency"));
-                required(&mut out, "fatigue.fatigue_strength", "sigma_f of the Basquin curve");
-                required(&mut out, "fatigue.fatigue_exponent", "b of the Basquin curve");
-                let kind = str_at(v, "mean_stress");
-                for (k, applies) in [
-                    ("ultimate_strength", kind == "goodman" || kind == "gerber"),
-                    ("yield_strength", kind == "soderberg"),
-                ] {
-                    let key = format!("fatigue.{k}");
-                    if applies {
-                        required(&mut out, &key, "the strength of the mean-stress correction");
-                    } else if self.given(&key) {
-                        out.push(diag(t, &key, format!("does not apply to mean_stress = {kind}")));
-                    }
+                // F-1633 (ADR 1714 D5): both cases are solved with a factor
+                if str_at(&main["solver"], "method") == "cg" {
+                    out.push(diag(
+                        t,
+                        "solver.method",
+                        "cg does not apply to mean_loads and alternating_loads, which are solved with a factor: use \
+                         direct, or [fatigue.states], whose states read [solver]",
+                    ));
                 }
+                out.extend(self.fatigue_curve_errors());
             }
             "random_vibration" => {
                 let v = &x["random_vibration"];
@@ -6720,6 +6945,49 @@ impl SolidCase {
                 }
             }
             _ => {}
+        }
+        out
+    }
+
+    /// The refusals of the frequency, the curve and the correction of `[fatigue]`.
+    fn fatigue_curve_errors(&self) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let v = &self.ext()["fatigue"];
+        let mut out = Vec::new();
+        let states = self.fatigue_states();
+        let of = if states {
+            "one pass through the states"
+        } else {
+            "the alternating case"
+        };
+        let frequency = format!("the angular frequency of {of}");
+        let required = |out: &mut Vec<Diagnostic>, key: &str, what: &str| {
+            if !self.given(key) {
+                out.push(diag(t, key, format!("required: {what}")));
+            }
+        };
+        required(&mut out, "fatigue.frequency", &frequency);
+        let w = f64_at(v, "frequency");
+        if self.given("fatigue.frequency") && !(w.is_finite() && w > 0.0) {
+            out.push(diag(t, "fatigue.frequency", format!("{w} must be positive and finite")));
+        }
+        if self.strength_number_needed("fatigue_strength") {
+            required(&mut out, "fatigue.fatigue_strength", "sigma_f of the Basquin curve");
+        }
+        required(&mut out, "fatigue.fatigue_exponent", "b of the Basquin curve");
+        let kind = str_at(v, "mean_stress");
+        for (k, applies) in [
+            ("ultimate_strength", kind == "goodman" || kind == "gerber"),
+            ("yield_strength", kind == "soderberg"),
+        ] {
+            let key = format!("fatigue.{k}");
+            if applies {
+                if self.strength_number_needed(k) {
+                    required(&mut out, &key, "the strength of the mean-stress correction");
+                }
+            } else if self.given(&key) {
+                out.push(diag(t, &key, format!("does not apply to mean_stress = {kind}")));
+            }
         }
         out
     }
@@ -6809,26 +7077,28 @@ impl SolidCase {
         let kind = match str_at(v, "mean_stress") {
             "none" => MeanStress::None,
             "gerber" => MeanStress::Gerber {
-                ultimate: f64_at(v, "ultimate_strength"),
+                ultimate: self.any_strength("ultimate_strength"),
             },
             "soderberg" => MeanStress::Soderberg {
-                yield_strength: f64_at(v, "yield_strength"),
+                yield_strength: self.any_strength("yield_strength"),
             },
             _ => MeanStress::Goodman {
-                ultimate: f64_at(v, "ultimate_strength"),
+                ultimate: self.any_strength("ultimate_strength"),
             },
         };
-        let curve = SnCurve::basquin(f64_at(v, "fatigue_strength"), f64_at(v, "fatigue_exponent")).and_then(|c| {
-            if self.given("fatigue.endurance") {
-                c.with_endurance(f64_at(v, "endurance"))
-            } else {
-                Ok(c)
-            }
-        });
-        let equivalent = if str_at(v, "equivalent") == "max_principal" {
-            Equivalent::MaxPrincipal
-        } else {
-            Equivalent::VonMises
+        let curve =
+            SnCurve::basquin(self.any_strength("fatigue_strength"), f64_at(v, "fatigue_exponent")).and_then(|c| {
+                let limit = self.any_strength("endurance");
+                if self.given("fatigue.endurance") || limit > 0.0 {
+                    c.with_endurance(limit)
+                } else {
+                    Ok(c)
+                }
+            });
+        let equivalent = match str_at(v, "equivalent") {
+            "max_principal" => Equivalent::MaxPrincipal,
+            "sines" => Equivalent::Sines,
+            _ => Equivalent::VonMises,
         };
         let spec = match curve {
             Ok(c) => {
@@ -6844,6 +7114,9 @@ impl SolidCase {
                 return None;
             }
         };
+        if self.fatigue_states() {
+            return self.fatigue_states_setup(unloaded, named_loads, spec, errs);
+        }
         match (case("mean_loads"), case("alternating_loads")) {
             (Ok(mean), Ok(alternating)) => Some(Part2Analysis::Fatigue {
                 mean: Box::new(mean),
@@ -6959,6 +7232,11 @@ impl SolidCase {
 
 /// Runs a built case with an analysis of ADR 0872 (no file written).
 pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
+    telling_floor(|| solve_part2(setup), |r| &mut r.report)
+}
+
+fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
+    temperature::solve_heat(&mut setup)?;
     let Some(analysis) = setup.time_random.clone() else {
         return Err(vec![diag(
             &setup.text,
@@ -6983,7 +7261,8 @@ pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
         } => {
             let result = solve_static(mean, &StaticOptions::default()).map_err(err)?;
             let field = IntegrationPointField::from_result(mean, &result).map_err(err)?;
-            let solver = DirectHarmonic::new(alternating, &DirectHarmonicOptions::new()).map_err(err)?;
+            let solver =
+                DirectHarmonic::new(alternating, &DirectHarmonicOptions::new().real_undamped(true)).map_err(err)?;
             let load = HarmonicLoad::from_model(alternating).map_err(err)?;
             let response = solver.response(&load, *frequency).map_err(err)?;
             let stress = solver.stress(alternating, &response).map_err(err)?;
@@ -7003,6 +7282,17 @@ pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
                 response,
                 field: fatigue,
             }
+        }
+        Part2Analysis::FatigueStates {
+            states,
+            solver,
+            frequency,
+            spec,
+            ..
+        } => {
+            let hot = analysis.hot(model).map_err(err)?;
+            fatigue_states::solve(states, solver, *frequency, spec, hot.as_ref(), model)
+                .map_err(|(key, m)| vec![diag(t, &key, m)])?
         }
         Part2Analysis::Coriolis {
             speeds,
@@ -7055,6 +7345,7 @@ pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
         }
     };
     let mut report = part2_report(&setup, &analysis, &outcome);
+    mean_measure::add_to_report(&mut report, &analysis, &outcome).map_err(err)?;
     let mut spectral_fatigue = None;
     if let (Part2Outcome::Random { response, .. }, Part2Analysis::Random { fatigue: Some(f), .. }) =
         (&outcome, &analysis)
@@ -7087,6 +7378,20 @@ fn largest_displacement(model: &SolidModel, u: &[f64]) -> Value {
     json!({"magnitude": best, "node": node})
 }
 
+/// `largest_damage` of the report of `[fatigue]`: the result at node `p`.
+fn damage_entry(mesh: &SolidMesh, field: &FatigueField, p: usize) -> Value {
+    let x = &field.points[p];
+    let life = if x.life.is_finite() {
+        json!(x.life)
+    } else {
+        json!("infinite")
+    };
+    json!({"node": p, "position": mesh.nodes()[p], "amplitude": x.amplitude, "mean": x.mean,
+           "equivalent_amplitude": x.equivalent_amplitude, "life": life,
+           "damage_per_cycle": x.damage_per_cycle, "damage_rate": field.damage_rate(p),
+           "safety_factor": x.safety_factor})
+}
+
 fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Outcome) -> Value {
     let model = &setup.model;
     let mesh = model.mesh();
@@ -7097,6 +7402,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    surface_force::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
     match outcome {
@@ -7117,20 +7423,21 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
             r.insert("analysis".into(), json!("fatigue"));
             r.insert("frequency_hz".into(), json!(field.frequency_hz));
             if let Some(p) = field.largest_damage() {
-                let x = &field.points[p];
-                let life = if x.life.is_finite() {
-                    json!(x.life)
-                } else {
-                    json!("infinite")
-                };
-                r.insert(
-                    "largest_damage".into(),
-                    json!({"node": p, "position": mesh.nodes()[p], "amplitude": x.amplitude, "mean": x.mean,
-                           "equivalent_amplitude": x.equivalent_amplitude, "life": life,
-                           "damage_per_cycle": x.damage_per_cycle, "damage_rate": field.damage_rate(p),
-                           "safety_factor": x.safety_factor}),
-                );
+                r.insert("largest_damage".into(), damage_entry(mesh, field, p));
             }
+        }
+        Part2Outcome::FatigueStates {
+            states,
+            result,
+            yield_safety,
+        } => {
+            temperature::add_to_report(&mut r, setup);
+            let hot = analysis.hot(model).ok().flatten();
+            let hot = match (&hot, analysis) {
+                (Some(h), Part2Analysis::FatigueStates { spec, .. }) => Some((h, spec)),
+                _ => None,
+            };
+            fatigue_states::report(&mut r, model, states, result, hot, yield_safety)
         }
         Part2Outcome::Coriolis { speeds, .. } => {
             r.insert("analysis".into(), json!("rotating_split"));
@@ -7219,7 +7526,8 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
 }
 
 /// The `.vtu` text of a run of ADR 0872: `displacement` of the last step end (time stepping); `mean_displacement`, `re_1`,
-/// `im_1` (fatigue; with `fatigue.fields` then `life`, `damage_rate`, `safety_factor`); `None` for the other analyses.
+/// `im_1` (fatigue; with `fatigue.fields` then `life`, `damage_rate`, `safety_factor`), or with `[fatigue.states]`
+/// `displacement_<state>` (with the fields then also `state_1`, `state_2`); `None` for the other analyses.
 pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
     let model = &run.setup.model;
     match &run.outcome {
@@ -7246,6 +7554,18 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
                 ],
                 &scalars,
             ))
+        }
+        Part2Outcome::FatigueStates {
+            states,
+            result,
+            yield_safety,
+        } => {
+            let fields = matches!(
+                run.setup.time_random,
+                Some(Part2Analysis::FatigueStates { fields: true, .. })
+            );
+            let field = rcfd_fem::thermal::temperature_field(model).ok().flatten().map(|f| f.0);
+            Some(fatigue_states::vtu(model, states, result, fields, yield_safety, field))
         }
         _ => None,
     }

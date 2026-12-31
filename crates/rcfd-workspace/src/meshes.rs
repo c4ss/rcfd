@@ -429,6 +429,15 @@ impl Workspace {
             }
             Err(e) => return Err(err(INTERNAL, format!("import_mesh: {src_rel}: {e}"))),
         };
+        // ADR 1623 D10: a surface has no cells; say which call makes them
+        if crate::build::surface::file_type(&src_rel).is_some() && meta.is_file() {
+            return Err(err(
+                VALIDATION,
+                format!(
+                    "import_mesh: {src_rel} is a surface, not a mesh; make a mesh from it with build_mesh {{name, family: \"surface\", params: {{file: \"{src_rel}\", unit: \"mm\" or the file's unit, size: the longest edge in metres}}}}: each named region becomes a patch"
+                ),
+            ));
+        }
         // read first: nothing is written for a source no reader reads
         let mut dropped = Vec::new(); // ADR 1339: what the Fluent, CGNS and Exodus II readers leave out, by kind
         let (mesh, notes, format, files, folder, tags) = if meta.is_dir() {

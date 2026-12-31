@@ -35,22 +35,32 @@
 //! * ADR 0607 (F-608): with `NewtonOptions::line_search` (opt-in, the total Lagrangian body only) each Newton correction is
 //!   damped by a line search on the energy; the contact set's trial forces ([`Contribution::add_trial_force`]) record
 //!   nothing. With `curvature_fallback` it converges the punch whose contactor starts lifted (ADR 0607 diagnosis).
+//! * F-1615 (ADR 1698): Coulomb friction ([`ContactPair::friction`]) and loads in stages, [`friction`].
 
-use crate::assemble::stiffness;
+use crate::assemble::{stiffness, stiffness_with_materials};
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
 use crate::element::ElementState;
 use crate::error::{FemError, Result, SetKind};
 use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
 use crate::mesh::{ElementKind, FaceRef};
-use crate::model::{Constraint, DofMap, SolidModel, SolidResult, SolverStats};
+use crate::model::{Constraint, DofMap, Material, SolidModel, SolidResult, SolverStats};
+use crate::mpc::{transformation, uses_transformation, Transformation};
 use crate::nonlinear::{add_triplets, initial_states, solve_from_reusing, Contribution, FactorReuse, NewtonOptions};
 use crate::solve::DirectFactor;
 use rcfd_core::vec3::{add, cross, dot, norm, sub, Vec3};
 use rcfd_linalg::skyline::SkylineError;
-use rcfd_linalg::sparse_chol::{SparseLdlt, SupernodalLdlt};
+use rcfd_linalg::skyline_lu::EnvelopeLu;
+use rcfd_linalg::sparse_chol::{SparseLdlt, SupernodalAnalysis, SupernodalLdlt};
 use rcfd_linalg::CsrMatrix;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
+
+pub mod fields;
+pub mod friction;
+pub mod watch;
+
+use friction::{ContactState, FrictionNode, Slide, Stage, Track, Updates};
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -121,6 +131,12 @@ pub struct ContactPair {
     pub penalty: f64,
     /// Initial-gap offsets `(node, g0)` added to the gap of contactor nodes (default 0).
     pub initial_gaps: Vec<(usize, f64)>,
+    /// Added to every gap of the pair, on every kind of face (F-1576, ADR 1677; default 0): below 0 an interference.
+    pub offset: f64,
+    /// The coefficient of Coulomb friction (F-1615, ADR 1698; default 0: none). Needs a deformable target and the linear body.
+    pub friction: f64,
+    /// The tangential penalty per unit area, N/m^3 (`None`: [`ContactPair::penalty`]); read with friction only.
+    pub tangential_penalty: Option<f64>,
 }
 
 impl ContactPair {
@@ -131,7 +147,25 @@ impl ContactPair {
             target,
             penalty,
             initial_gaps: Vec::new(),
+            offset: 0.0,
+            friction: 0.0,
+            tangential_penalty: None,
         }
+    }
+    /// The same pair with the coefficient of friction `friction`.
+    pub fn friction(mut self, friction: f64) -> ContactPair {
+        self.friction = friction;
+        self
+    }
+    /// The same pair with another tangential penalty than the normal one.
+    pub fn tangential_penalty(mut self, penalty: f64) -> ContactPair {
+        self.tangential_penalty = Some(penalty);
+        self
+    }
+    /// The same pair with `offset` added to all its gaps: an interference `d` is the offset `-d` (ADR 1677).
+    pub fn offset(mut self, offset: f64) -> ContactPair {
+        self.offset = offset;
+        self
     }
     /// The same pair with the initial-gap offset `g0` at the contactor node `node`.
     pub fn initial_gap(mut self, node: usize, g0: f64) -> ContactPair {
@@ -186,6 +220,10 @@ pub struct ContactOptions {
     /// matrix without its curvature part, `eps G G^T` (ADR 0570 D3; `false`, the default, keeps the refusal). The linear
     /// body always does this (ADR 0507 amendment 2) and does not read the option.
     pub curvature_fallback: bool,
+    /// With friction: the bound of the tangential force follows the normal force inside a Newton solve (F-1615, ADR 1698;
+    /// `false`, the default, holds it during the solve and moves it between solves). The tangent is then not symmetric and
+    /// is factored by [`EnvelopeLu`] whatever [`ContactOptions::factor`] says: for a check on small meshes.
+    pub coupled_friction: bool,
 }
 
 impl ContactOptions {
@@ -204,7 +242,13 @@ impl ContactOptions {
             search_method: SearchMethod::Buckets,
             quadratic_contactor: QuadraticContactor::GaussPoints,
             curvature_fallback: false,
+            coupled_friction: false,
         }
+    }
+    /// The same options with the bound of friction coupled to the normal force inside a Newton solve, or not.
+    pub fn coupled_friction(mut self, on: bool) -> ContactOptions {
+        self.coupled_friction = on;
+        self
     }
     /// The same options with the curvature-free fallback of the total Lagrangian body on or off (ADR 0570 D3).
     pub fn curvature_fallback(mut self, on: bool) -> ContactOptions {
@@ -362,6 +406,9 @@ pub struct NewtonSolve {
     /// The step lengths of the line search of the total Lagrangian body with `NewtonOptions::line_search` (ADR 0607 D1),
     /// one per correction; empty otherwise.
     pub step_lengths: Vec<f64>,
+    /// Of a solve accepted at the rounding of its forces (linear body, ADR 1677 amendment 3): the bound of that rounding
+    /// over the reference of the residual. `None` for a solve that met both tolerances.
+    pub rounding: Option<f64>,
 }
 
 /// One load step of the driver.
@@ -379,6 +426,10 @@ pub struct ContactStep {
     pub reactions: Vec<f64>,
     /// The contactor nodes at the end of the step, with the forces of the accepted solve.
     pub nodes: Vec<ContactNode>,
+    /// The stage of the step (1-based; F-1615).
+    pub stage: usize,
+    /// The friction of the points of the pairs that have it, at the end of the step (F-1615).
+    pub friction: Vec<FrictionNode>,
 }
 
 /// The result of [`solve`].
@@ -392,6 +443,11 @@ pub struct ContactResult {
     pub nodes: Vec<ContactNode>,
     /// The committed element states (total Lagrangian; empty states for the linear body).
     pub states: Vec<ElementState>,
+    /// The end of the path, from which [`friction::solve_stages`] can go on (F-1615).
+    pub end: ContactState,
+    /// The force of each pair on its contactor surface at load factor 1, N ([`ContactSet::resultants`] with the faces of the
+    /// solve, ADR 1720).
+    pub forces: Vec<Vec3>,
 }
 
 /// ADR 0571 (F-638): the traction of a mortar pair recovered at one load-rule point of a contactor face.
@@ -476,6 +532,9 @@ struct PairData {
     areas: Vec<f64>,
     offsets: Vec<f64>,
     eps: Vec<f64>,
+    /// The coefficient of friction and the tangential penalty per unit area (F-1615).
+    friction: f64,
+    tangential_penalty: f64,
     /// The Gauss points (one per entry of `nodes`, whose entries are then their ids); `None` for node contactors. For a
     /// mortar pair every point of the contactor faces (`nodes` are then mesh nodes).
     points: Option<Vec<GaussPoint>>,
@@ -501,6 +560,8 @@ struct Kin {
     /// The second derivative (row-major, `3 nodes` square); `None` for a plane.
     hess: Option<Vec<f64>>,
     face: Option<FaceRef>,
+    /// The index of `face` in the target's faces.
+    index: Option<usize>,
     local: [f64; 2],
 }
 
@@ -509,6 +570,8 @@ struct Eval {
     gap: f64,
     force: f64,
     active: bool,
+    /// The tangential state, with friction (F-1615).
+    slide: Option<Slide>,
 }
 
 #[derive(Default)]
@@ -519,7 +582,20 @@ struct History {
     failure: Option<FemError>,
     /// Calls of the fallback tangent since `begin` (ADR 0570 D3).
     fallbacks: usize,
+    /// The target faces of the contactor points at every evaluation since `begin`, as one number each (ADR 1720 D1).
+    faces: Vec<u64>,
+    /// The faces and the closed points of the last evaluation, and what changed in it (ADR 1720 D4).
+    last: Option<(Choice, Vec<bool>)>,
+    changes: Vec<watch::Change>,
 }
+
+/// The target face of every contactor point of every pair, by its index in the target; `None` without one.
+type Choice = Vec<Vec<Option<usize>>>;
+
+/// How far beyond its edges a face is taken, in its own coordinates: when it is searched (ADR 0507 amendment 2) and while it
+/// is held (ADR 1720 D2).
+const SEARCHED: f64 = 1e-2;
+const HELD: f64 = 2.0 * SEARCHED;
 
 /// The contact contribution (ADR 0507 D5): the pairs, their node areas and multipliers, the search and the cycle record.
 pub struct ContactSet {
@@ -531,8 +607,12 @@ pub struct ContactSet {
     max_cycles: usize,
     multipliers: RefCell<Vec<Vec<f64>>>,
     history: RefCell<History>,
+    /// ADR 1720 D2: the faces held, from the first Newton solve whose points went round in a circle on; empty before.
+    held: RefCell<Choice>,
     /// ADR 0570 D3: whether the set offers the driver its tangent without the curvature part.
     fallback: bool,
+    /// The tangential state of the pairs with friction (F-1615); `None` without one.
+    friction: Option<RefCell<Track>>,
 }
 
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
@@ -610,6 +690,7 @@ fn mortar_kin(pk: &[Option<Kin>], coeffs: &[(usize, f64)]) -> Option<Kin> {
         grad,
         hess,
         face: None,
+        index: None,
         local: [0.0; 2],
     })
 }
@@ -958,9 +1039,9 @@ fn expand(p: &GaussPoint, grad: &[f64], hess: Option<&[f64]>) -> (Vec<f64>, Opti
 }
 
 /// The closest point of `xs` on a face of any shape (ADR 0540 D3): `(xi, gap, normal, gradient, second derivative)` over
-/// the coordinates `xs, x_1 .. x_k`, or `None` when the projection does not converge inside the face.
+/// the coordinates `xs, x_1 .. x_k`, or `None` when the projection does not converge inside the face grown by `tol`.
 #[allow(clippy::type_complexity)]
-fn project_general(xs: Vec3, x: &[Vec3], shape: Shape) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
+fn project_general(xs: Vec3, x: &[Vec3], shape: Shape, tol: f64) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
     let k = x.len();
     let tri = shape.corners() == 3;
     let mut xi = if tri { [1.0 / 3.0, 1.0 / 3.0] } else { [0.0; 2] };
@@ -1015,8 +1096,6 @@ fn project_general(xs: Vec3, x: &[Vec3], shape: Shape) -> Option<([f64; 2], f64,
     if !converged {
         return None;
     }
-    // ADR 0507 amendment 2, ADR 0540 D3: one percent beyond the face.
-    let tol = 1e-2;
     let inside = if tri {
         xi[0] >= -tol && xi[1] >= -tol && xi[0] + xi[1] <= 1.0 + tol
     } else {
@@ -1122,9 +1201,9 @@ fn mul2(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
 }
 
 /// The closest point of `xs` on the bilinear face `x` (ADR 0507 D1): `(xi, gap, normal, gradient, second derivative)` over
-/// the 15 coordinates `xs, x_0 .. x_3`, or `None` when the projection does not converge inside the face.
+/// the 15 coordinates `xs, x_0 .. x_3`, or `None` when the projection does not converge inside the face grown by `tol`.
 #[allow(clippy::type_complexity)]
-fn project(xs: Vec3, x: &[Vec3; 4]) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
+fn project(xs: Vec3, x: &[Vec3; 4], tol: f64) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
     let twist = [0.25, -0.25, 0.25, -0.25];
     let x12 = comb(&twist, x);
     let mut xi = [0.0f64; 2];
@@ -1163,8 +1242,8 @@ fn project(xs: Vec3, x: &[Vec3; 4]) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Ve
     if !converged {
         return None;
     }
-    // ADR 0507 amendment 2: the bilinear face extended by one percent of its half-width beyond its edges.
-    let tol = 1.0 + 1e-2;
+    // ADR 0507 amendment 2: the bilinear face extended beyond its edges by `tol` of its half-width.
+    let tol = 1.0 + tol;
     if xi[0].abs() > tol || xi[1].abs() > tol {
         return None;
     }
@@ -1248,6 +1327,7 @@ impl ContactSet {
                     reason: format!("pair {k}: {:e}: must be positive and finite", p.penalty),
                 });
             }
+            friction::check_pair(k, p, options)?;
             let contactor = surface_faces(model, &p.contactor)?;
             let by_points = contactor.first().is_some_and(|f| f.shape.by_points());
             if contactor.iter().any(|f| f.shape.by_points() != by_points) {
@@ -1375,7 +1455,13 @@ impl ContactSet {
             };
             let nodes: Vec<usize> = nodes;
             let areas: Vec<f64> = areas;
-            let mut offsets = vec![0.0; nodes.len()];
+            if !p.offset.is_finite() {
+                return Err(FemError::InvalidValue {
+                    key: "offset",
+                    reason: format!("pair {k}: {:e} is not finite", p.offset),
+                });
+            }
+            let mut offsets = vec![p.offset; nodes.len()];
             if points.is_some() && !p.initial_gaps.is_empty() {
                 return Err(FemError::InvalidValue {
                     key: "initial gap",
@@ -1400,7 +1486,7 @@ impl ContactSet {
                         reason: format!("pair {k}: {g0:e} at node {node} is not finite"),
                     });
                 }
-                offsets[i] = g0;
+                offsets[i] = p.offset + g0;
             }
             let target = match &p.target {
                 Target::RigidPlane { point, normal } => {
@@ -1479,13 +1565,17 @@ impl ContactSet {
                 areas,
                 offsets,
                 eps,
+                friction: p.friction,
+                tangential_penalty: p.tangential_penalty.unwrap_or(p.penalty),
                 points,
                 mortar,
             });
         }
         let multipliers = out.iter().map(|p| vec![0.0; p.nodes.len()]).collect();
+        let friction = Track::new(&out, dofs.n_equations(), options.coupled_friction).map(RefCell::new);
         Ok(ContactSet {
             pairs: out,
+            friction,
             dofs,
             reference,
             search: options.search_distance,
@@ -1493,6 +1583,7 @@ impl ContactSet {
             max_cycles: options.max_cycles,
             multipliers: RefCell::new(multipliers),
             history: RefCell::new(History::default()),
+            held: RefCell::new(Vec::new()),
             fallback: options.curvature_fallback,
         })
     }
@@ -1532,11 +1623,17 @@ impl ContactSet {
         &self.pairs[pair].nodes
     }
 
+    /// The number of nodes of the mesh of this set.
+    pub fn n_nodes(&self) -> usize {
+        self.reference.len()
+    }
+
     /// Starts a Newton solve: clears the record of active sets (D6); `label` locates its errors.
     pub fn begin(&self, label: &str) {
         let mut h = self.history.borrow_mut();
         *h = History::default();
         h.label = label.to_string();
+        self.forget_sliding();
     }
 
     /// The active sets recorded since [`ContactSet::begin`] (active contactor nodes, ascending, all pairs).
@@ -1659,7 +1756,16 @@ impl ContactSet {
     /// The per-face tests of the search (ADR 0507 D1): the box, the projection, the gap within the reach and the smallest
     /// `|g|` (ties to the face visited first).
     #[allow(clippy::too_many_arguments)]
-    fn try_face(&self, u: &[f64], at: At, xs: Vec3, tf: &TargetFace, geo: &FaceGeo, best: &mut Option<Kin>) {
+    fn try_face(
+        &self,
+        u: &[f64],
+        at: At,
+        xs: Vec3,
+        (index, tf): (usize, &TargetFace),
+        geo: &FaceGeo,
+        tol: f64,
+        best: &mut Option<Kin>,
+    ) {
         let inside = (0..3).all(|i| xs[i] >= geo.lo[i] && xs[i] <= geo.hi[i]);
         if !inside {
             return;
@@ -1667,7 +1773,7 @@ impl ContactSet {
         let reach = geo.reach;
         let projected = if tf.shape == Shape::Quad4 {
             let x = [geo.x[0], geo.x[1], geo.x[2], geo.x[3]];
-            project(xs, &x).map(|(xi, _, n, grad, hess)| {
+            project(xs, &x, tol).map(|(xi, _, n, grad, hess)| {
                 let g = match at {
                     At::Node(node) => {
                         self.face_gap(u, node, &[tf.nodes[0], tf.nodes[1], tf.nodes[2], tf.nodes[3]], xi, n)
@@ -1677,7 +1783,7 @@ impl ContactSet {
                 (xi, g, n, grad, hess)
             })
         } else {
-            project_general(xs, &geo.x, tf.shape).map(|(xi, _, n, grad, hess)| {
+            project_general(xs, &geo.x, tf.shape, tol).map(|(xi, _, n, grad, hess)| {
                 let g = self.general_face_gap(u, at, tf, xi, n);
                 (xi, g, n, grad, hess)
             })
@@ -1709,6 +1815,7 @@ impl ContactSet {
                 grad,
                 hess: Some(hess),
                 face: Some(tf.face),
+                index: Some(index),
                 local: xi,
             });
         }
@@ -1724,7 +1831,7 @@ impl ContactSet {
         }
     }
 
-    fn kin(&self, pair: &PairData, u: &[f64], at: At, grid: Option<&Grid>) -> Option<Kin> {
+    fn kin(&self, pair: &PairData, u: &[f64], at: At, grid: Option<&Grid>, held: Option<usize>) -> Option<Kin> {
         match (&pair.target, at) {
             (TargetData::Plane { point, normal }, At::Node(node)) => Some(Kin {
                 nodes: vec![node],
@@ -1734,6 +1841,7 @@ impl ContactSet {
                 grad: normal.to_vec(),
                 hess: None,
                 face: None,
+                index: None,
                 local: [0.0; 2],
             }),
             (TargetData::Plane { point, normal }, At::Point(p)) => {
@@ -1749,6 +1857,7 @@ impl ContactSet {
                     grad,
                     hess: None,
                     face: None,
+                    index: None,
                     local: [0.0; 2],
                 })
             }
@@ -1769,12 +1878,21 @@ impl ContactSet {
                     grad,
                     hess: Some(hess),
                     face: None,
+                    index: None,
                     local: [0.0; 2],
                 })
             }
             (TargetData::Faces(faces), _) => {
                 let xs = self.at_position(u, at);
                 let mut best: Option<Kin> = None;
+                // ADR 1720 D2: the face held, while the point stays on it.
+                if let Some(f) = held {
+                    let geo = self.face_geo(u, &faces[f]);
+                    self.try_face(u, at, xs, (f, &faces[f]), &geo, HELD, &mut best);
+                    if best.is_some() {
+                        return best;
+                    }
+                }
                 match grid {
                     Some(gr) => {
                         for &f in gr.candidates(xs) {
@@ -1782,16 +1900,16 @@ impl ContactSet {
                             if Self::excluded(at, &tf.nodes) {
                                 continue;
                             }
-                            self.try_face(u, at, xs, tf, &gr.geo[f], &mut best);
+                            self.try_face(u, at, xs, (f, tf), &gr.geo[f], SEARCHED, &mut best);
                         }
                     }
                     None => {
-                        for tf in faces {
+                        for (f, tf) in faces.iter().enumerate() {
                             if Self::excluded(at, &tf.nodes) {
                                 continue;
                             }
                             let geo = self.face_geo(u, tf);
-                            self.try_face(u, at, xs, tf, &geo, &mut best);
+                            self.try_face(u, at, xs, (f, tf), &geo, SEARCHED, &mut best);
                         }
                     }
                 }
@@ -1801,6 +1919,11 @@ impl ContactSet {
     }
 
     fn evaluate_all(&self, u: &[f64]) -> Result<Vec<Vec<Eval>>> {
+        self.evaluate_faces(u).map(|(all, _)| all)
+    }
+
+    /// [`ContactSet::evaluate_all`] and the target face of every contactor point.
+    fn evaluate_faces(&self, u: &[f64]) -> Result<(Vec<Vec<Eval>>, Choice)> {
         if u.len() != self.dofs.n_equations() {
             return Err(FemError::FieldLength {
                 key: "displacement",
@@ -1809,6 +1932,9 @@ impl ContactSet {
             });
         }
         let lam = self.multipliers.borrow();
+        let held = self.held.borrow();
+        let hold = |k: usize, i: usize| held.get(k).and_then(|h: &Vec<Option<usize>>| h[i]);
+        let mut choice = Vec::with_capacity(self.pairs.len());
         let mut out = Vec::with_capacity(self.pairs.len());
         for (k, p) in self.pairs.iter().enumerate() {
             let grid = self.grid(p, u);
@@ -1816,7 +1942,8 @@ impl ContactSet {
             let point_kin: Option<Vec<Option<Kin>>> = match (&p.mortar, &p.points) {
                 (Some(_), Some(pts)) => Some(
                     pts.iter()
-                        .map(|g| self.kin(p, u, At::Point(g), grid.as_ref()))
+                        .enumerate()
+                        .map(|(i, g)| self.kin(p, u, At::Point(g), grid.as_ref(), hold(k, i)))
                         .collect(),
                 ),
                 _ => None,
@@ -1830,7 +1957,7 @@ impl ContactSet {
                             Some(pts) => At::Point(&pts[i]),
                             None => At::Node(node),
                         };
-                        self.kin(p, u, at, grid.as_ref())
+                        self.kin(p, u, at, grid.as_ref(), hold(k, i))
                     }
                 };
                 let (gap, force, active) = match &kin {
@@ -1847,14 +1974,119 @@ impl ContactSet {
                         (g, trial.max(0.0), trial >= 0.0)
                     }
                 };
+                let slide = self.slide(k, i, u, active, force);
                 v.push(Eval {
                     kin,
                     gap,
                     force,
                     active,
+                    slide,
                 });
             }
+            let face = |kn: &Option<Kin>| kn.as_ref().and_then(|kn| kn.index);
+            choice.push(match &point_kin {
+                Some(pk) => pk.iter().map(face).collect(),
+                None => v.iter().map(|e| face(&e.kin)).collect(),
+            });
             out.push(v);
+        }
+        Ok((out, choice))
+    }
+
+    /// Notes which contactor points have another face, opened or closed since the last evaluation of the solve.
+    fn changed(&self, all: &[Vec<Eval>], choice: &Choice) {
+        use watch::{Change, Changed};
+        let closed: Vec<bool> = all.iter().flatten().map(|e| e.active).collect();
+        let mut h = self.history.borrow_mut();
+        let mut changes = Vec::new();
+        if let Some((faces, before)) = &h.last {
+            let mut entry = 0;
+            for (pair, p) in self.pairs.iter().enumerate() {
+                let point = |i: usize| match &p.points {
+                    Some(points) => {
+                        let g = &points[i];
+                        let mut x = [0.0; 3];
+                        for (&v, w) in g.nodes.iter().zip(&g.weights) {
+                            for k in 0..3 {
+                                x[k] += w * self.reference[v][k];
+                            }
+                        }
+                        (x, g.nodes.clone())
+                    }
+                    None => (self.reference[p.nodes[i]], vec![p.nodes[i]]),
+                };
+                for i in (0..choice[pair].len()).filter(|&i| choice[pair][i] != faces[pair][i]) {
+                    let ((place, nodes), what) = (point(i), Changed::Face);
+                    changes.push(Change {
+                        pair,
+                        place,
+                        nodes,
+                        what,
+                    });
+                }
+                for i in (0..p.nodes.len()).filter(|&i| closed[entry + i] != before[entry + i]) {
+                    let what = if closed[entry + i] {
+                        Changed::Closed
+                    } else {
+                        Changed::Opened
+                    };
+                    // the entries of a mortar pair are nodes
+                    let (place, nodes) = match &p.mortar {
+                        Some(_) => (self.reference[p.nodes[i]], vec![p.nodes[i]]),
+                        None => point(i),
+                    };
+                    changes.push(Change {
+                        pair,
+                        place,
+                        nodes,
+                        what,
+                    });
+                }
+                entry += p.nodes.len();
+            }
+        }
+        h.changes = changes;
+        h.last = Some((choice.clone(), closed));
+    }
+
+    /// ADR 1720: holds the faces of `choice` from here on when this solve had them before and left them, and goes on with the
+    /// faces of the points that left the one held.
+    fn hold(&self, choice: Choice) {
+        let mut held = self.held.borrow_mut();
+        if held.is_empty() {
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            choice.hash(&mut hash);
+            let now = hash.finish();
+            let faces = &mut self.history.borrow_mut().faces;
+            let back = faces.last().is_some_and(|&last| last != now) && faces.contains(&now);
+            faces.push(now);
+            if !back {
+                return;
+            }
+        }
+        *held = choice;
+    }
+
+    /// The force that a gap of the size of the faces it is measured over would give at point `i` of `p`: `eps` times this is
+    /// what rounding does to the force of the point.
+    fn gap_force(&self, p: &PairData, i: usize, kin: &Kin) -> f64 {
+        let from = self.reference[kin.nodes[0]];
+        let size = kin.nodes.iter().map(|&v| norm(sub(self.reference[v], from)));
+        p.eps[i] * size.fold(0.0, f64::max)
+    }
+
+    /// The forces of [`ContactSet::gap_force`] of the active points at `u` on every unknown, without sign.
+    fn gap_rounding(&self, u: &[f64]) -> Result<Vec<f64>> {
+        let mut out = vec![0.0; u.len()];
+        for (p, states) in self.pairs.iter().zip(self.evaluate_all(u)?) {
+            for (i, e) in states.iter().enumerate().filter(|(_, e)| e.active) {
+                let Some(kin) = &e.kin else { continue };
+                let force = self.gap_force(p, i, kin);
+                for (a, g) in kin.grad.iter().enumerate() {
+                    let first = self.dofs.equation(kin.nodes[a / 3], 0).expect("checked node");
+                    out[first + a % 3] += force * g.abs();
+                }
+            }
         }
         Ok(out)
     }
@@ -1961,6 +2193,7 @@ impl ContactSet {
         pattern: bool,
     ) {
         let mut trip = tangent;
+        self.friction_force(all, force, trip.as_deref_mut());
         for (p, ev) in self.pairs.iter().zip(all) {
             for (i, e) in ev.iter().enumerate() {
                 if !e.active {
@@ -2001,6 +2234,7 @@ impl ContactSet {
 
     /// Records the active set of an evaluation and returns the cycle error when the events exceed the count (D6).
     fn record(&self, all: &[Vec<Eval>]) -> Result<()> {
+        self.note_sliding(all);
         let flags: Vec<bool> = all.iter().flat_map(|v| v.iter().map(|e| e.active)).collect();
         let mut h = self.history.borrow_mut();
         let k = h.sets.len();
@@ -2035,6 +2269,7 @@ impl ContactSet {
                 m[k][i] = if e.active { e.force } else { 0.0 };
             }
         }
+        self.update_friction(all);
     }
 }
 
@@ -2049,8 +2284,10 @@ impl Contribution for ContactSet {
         force: &mut [f64],
         tangent: &mut Vec<(usize, usize, f64)>,
     ) -> Result<()> {
-        let all = self.evaluate_all(u)?;
+        let (all, choice) = self.evaluate_faces(u)?;
         self.record(&all)?;
+        self.changed(&all, &choice);
+        self.hold(choice);
         self.force_and_tangent(&all, force, Some(tangent), true, false);
         Ok(())
     }
@@ -2079,6 +2316,7 @@ fn norm2(v: impl Iterator<Item = f64>) -> f64 {
 
 struct Solved {
     reference: f64,
+    rounding: Option<f64>,
     convex: usize,
     step_lengths: Vec<f64>,
     u: Vec<f64>,
@@ -2088,10 +2326,49 @@ struct Solved {
     internal: Vec<f64>,
 }
 
+/// What rounding can leave of the residual at `u`: `eps |(|K| |u|)|` as the free unknowns see it, `K` the stiffness `k` with
+/// the entries `more` (the bound of ADR 0604 D1), and `gaps` what the gaps add to it ([`ContactSet::gap_rounding`]). With
+/// `ties` the rows go to the independent unknowns with `|T|`.
+fn rounding_bound(
+    k: &CsrMatrix,
+    more: [&[(usize, usize, f64)]; 2],
+    gaps: &[f64],
+    u: &[f64],
+    free: &[usize],
+    ties: Option<&Transformation>,
+) -> f64 {
+    let mut rows: Vec<f64> = (0..k.n)
+        .map(|i| {
+            let row = k.row_ptr[i]..k.row_ptr[i + 1];
+            row.map(|p| (k.val[p] * u[k.col[p]]).abs()).sum()
+        })
+        .collect();
+    for &(i, j, v) in more.into_iter().flatten() {
+        rows[i] += (v * u[j]).abs();
+    }
+    rows.iter_mut().zip(gaps).for_each(|(r, g)| *r += g);
+    let size = match ties {
+        None => norm2(free.iter().map(|&i| rows[i])),
+        Some(tr) => {
+            let t = tr.t();
+            let mut seen = vec![0.0; tr.independent().len()];
+            for (i, r) in rows.iter().enumerate() {
+                for p in t.row_ptr[i]..t.row_ptr[i + 1] {
+                    seen[t.col[p]] += t.val[p].abs() * r;
+                }
+            }
+            norm2(seen.into_iter())
+        }
+    };
+    f64::EPSILON * size
+}
+
 /// The factor of the linear body's reduced tangent (ADR 0533 D2).
 enum Factored {
     Sparse(SparseLdlt),
     Supernodal(SupernodalLdlt),
+    /// The unsymmetric tangent of [`ContactOptions::coupled_friction`] (F-1615).
+    Envelope(EnvelopeLu),
 }
 
 impl Factored {
@@ -2099,44 +2376,65 @@ impl Factored {
         match self {
             Factored::Sparse(l) => l.solve(b),
             Factored::Supernodal(l) => l.solve(b),
+            Factored::Envelope(l) => l.solve(b),
         }
     }
+}
+
+/// The last factor with its matrix, and the analysis of the last pattern (ADR 1720 D5).
+#[derive(Default)]
+struct FactorCache {
+    last: Option<(CsrMatrix, Factored)>,
+    analysis: Option<SupernodalAnalysis>,
 }
 
 /// Factors `a` into `cache` by `factor` unless the cached matrix has the same bits.
 fn factor_cached(
     a: &CsrMatrix,
     factor: DirectFactor,
-    cache: &mut Option<(CsrMatrix, Factored)>,
+    cache: &mut FactorCache,
 ) -> std::result::Result<(), SkylineError> {
-    let same = cache.as_ref().is_some_and(|(c, _)| {
+    let same = cache.last.as_ref().is_some_and(|(c, _)| {
         c.row_ptr == a.row_ptr && c.col == a.col && c.val.iter().zip(&a.val).all(|(x, y)| x.to_bits() == y.to_bits())
     });
     if !same {
-        let l = if factor == DirectFactor::SupernodalNestedDissection {
-            Factored::Supernodal(SupernodalLdlt::factor(a)?)
+        let l = if factor == DirectFactor::Envelope {
+            Factored::Envelope(EnvelopeLu::factor(a)?)
+        } else if factor == DirectFactor::SupernodalNestedDissection {
+            // ADR 1720 D5: the order and the symbolic phase are those of the last pattern while it stays.
+            if !cache.analysis.as_ref().is_some_and(|s| s.matches(a)) {
+                cache.analysis = Some(SupernodalAnalysis::nested_dissection(a)?);
+            }
+            Factored::Supernodal(SupernodalLdlt::factor_analysed(
+                a,
+                cache.analysis.as_ref().expect("made above"),
+            )?)
         } else {
             Factored::Sparse(SparseLdlt::factor(a)?)
         };
-        *cache = Some((a.clone(), l));
+        cache.last = Some((a.clone(), l));
     }
     Ok(())
 }
 
 /// Newton for the linear body (ADR 0507 D3): `K u + f_c(u) + f_extra(u) = f` on the free equations, the criteria of ADR
-/// 0404 D5, the reduced tangent by a sparse `L D L^T` (`factor`, ADR 0533), reused while its bits do not change.
+/// 0404 D5, the reduced tangent by a sparse `L D L^T` (`factor`, ADR 0533), reused while its bits do not change. With
+/// `ties` (ADR 1677) `u = T q + g` holds at `start` and the corrections are `T dq`: the tangent is `T^T K T` and the
+/// residual `T^T r`.
 #[allow(clippy::too_many_arguments)]
 fn linear_solve(
     k: &CsrMatrix,
     f: &[f64],
     fixed: &[(usize, f64)],
+    ties: Option<&Transformation>,
     start: &[f64],
     set: &ContactSet,
     extra: &[&dyn Contribution],
     o: &NewtonOptions,
     factor: DirectFactor,
-    cache: &mut Option<(CsrMatrix, Factored)>,
+    cache: &mut FactorCache,
     floor: f64,
+    (step, augmentation): ((usize, usize), usize),
 ) -> Result<Solved> {
     let n = k.n;
     let mut is_fixed = vec![false; n];
@@ -2153,6 +2451,8 @@ fn linear_solve(
     let (mut residuals, mut energies) = (Vec::new(), Vec::new());
     let (mut e_first, mut e_last) = (0.0, 0.0);
     let mut convex = 0;
+    // What rounding may leave of the residual, once it is known.
+    let mut left = 0.0;
     for it in 0..=o.max_iterations {
         let mut fint = vec![0.0; n];
         k.matvec(&u, &mut fint);
@@ -2175,10 +2475,15 @@ fn linear_solve(
             }
         }
         let rfull: Vec<f64> = f.iter().zip(&fint).map(|(a, b)| a - b).collect();
-        let rn = norm2(free.iter().map(|&i| rfull[i]));
+        // What the free unknowns see of a force: with ties the independent ones, and the ties' share of the others.
+        let seen = |v: &[f64]| match ties {
+            None => norm2(free.iter().map(|&i| v[i])),
+            Some(tr) => norm2(tr.transpose_times(v).into_iter()),
+        };
+        let rn = seen(&rfull);
         // ADR 0507 amendment 2: the reference is at least the largest of the run's earlier converged solves.
         // ADR 0507 amendment 3: and at least |K u| and |f_c| over every equation (the pattern of ADR 0479 D2).
-        let reference = norm2(free.iter().map(|&i| f[i]))
+        let reference = seen(f)
             .max(norm2(fint.iter().copied()))
             .max(elastic_norm)
             .max(contact_norm)
@@ -2188,9 +2493,18 @@ fn linear_solve(
             return Err(fail(format!("non-finite residual at Newton iteration {it}")));
         }
         residuals.push(r);
+        watch::say(&watch::Iteration {
+            step,
+            augmentation,
+            iteration: it,
+            residual: r,
+            changes: &set.history.borrow().changes,
+            displacement: &u,
+        });
         if it >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * e_first {
             return Ok(Solved {
                 reference,
+                rounding: None,
                 convex,
                 step_lengths: Vec::new(),
                 u,
@@ -2200,24 +2514,94 @@ fn linear_solve(
                 internal,
             });
         }
+        // ADR 1677 amendment 3: a solve that starts close to its answer, as those after the first augmentation do, has a first
+        // correction so small that rounding keeps the energies above its share. At the last iterate, where the solve would
+        // fail, it is accepted if the last three residuals meet the tolerance and are no more than rounding, and the last
+        // correction is small against the strain energy. With friction there are many such solves, so two residuals do, at
+        // any iterate (ADR 1698 amendment 4).
+        if (it == o.max_iterations && it >= 3) || (set.friction.is_some() && it >= 1) {
+            let gaps = if set.friction.is_some() {
+                set.gap_rounding(&u)?
+            } else {
+                Vec::new()
+            };
+            let mut bound = rounding_bound(k, [&trip, &trip_x], &gaps, &u, &free, ties);
+            let strain: f64 = u.iter().zip(&internal).map(|(a, b)| a * b).sum();
+            let last = if set.friction.is_some() { it - 1 } else { it - 2 };
+            let settled = |most: f64, bound: f64| {
+                let small = |r: &f64| *r <= most && r * reference <= bound;
+                residuals[last..].iter().all(small) && e_last <= o.energy_tolerance * strain
+            };
+            // A thin body that moves far, or a contact with almost no load, has more rounding than the tolerance allows: a
+            // residual that falls no more will do up to `ROUNDED`.
+            let more = if residuals[it] > 0.1 * residuals[it - 1] {
+                o.residual_tolerance.max(friction::ROUNDED)
+            } else {
+                o.residual_tolerance
+            };
+            let ended = if set.friction.is_some() {
+                settled(more, bound)
+            } else {
+                // ADR 1734: the rule of ADR 1677 first, then the rounding of the gaps too.
+                settled(o.residual_tolerance, bound) || {
+                    bound = rounding_bound(k, [&trip, &trip_x], &set.gap_rounding(&u)?, &u, &free, ties);
+                    settled(more, bound)
+                }
+            };
+            left = bound / reference;
+            if ended {
+                return Ok(Solved {
+                    reference,
+                    rounding: Some(left),
+                    convex,
+                    step_lengths: Vec::new(),
+                    u,
+                    residuals,
+                    energies,
+                    states: None,
+                    internal,
+                });
+            }
+        }
         if it == o.max_iterations {
+            let ratio = if e_first > 0.0 { e_last / e_first } else { e_last };
+            let mut missed = Vec::new();
+            if r > o.residual_tolerance {
+                missed.push(format!("the residual is above its limit of {:e}", o.residual_tolerance));
+            }
+            if e_last > o.energy_tolerance * e_first {
+                missed.push(format!(
+                    "the energy ratio is above its limit of {:e}",
+                    o.energy_tolerance
+                ));
+            }
+            if left > 0.0 {
+                missed.push(format!("rounding may leave a residual of {left:.1e}"));
+            }
+            if r > o.residual_tolerance && r <= left {
+                missed.push("a smaller contact penalty leaves less".to_string());
+            }
             return Err(fail(format!(
-                "not converged in {} iterations (relative residual {r:e}, energy ratio {:e})",
+                "not converged in {} iterations (relative residual {r:e}, energy ratio {ratio:e}): {}{}",
                 o.max_iterations,
-                if e_first > 0.0 { e_last / e_first } else { e_last }
+                missed.join(", "),
+                watch::told(&set.history.borrow().changes)
             )));
         }
         let build = |contact: &[(usize, usize, f64)]| {
             let mut kt = k.clone();
             add_triplets(&mut kt, contact);
             add_triplets(&mut kt, &trip_x);
-            reduce(&kt, &rfull, &zero)
+            match ties {
+                None => reduce(&kt, &rfull, &zero).map(|s| (s.matrix, s.rhs)),
+                Some(tr) => Ok((tr.reduce(&kt, &rfull)?.0, tr.transpose_times(&rfull))),
+            }
         };
-        let sys = build(&trip)?;
-        let du = if sys.free().is_empty() {
+        let (matrix, rhs) = build(&trip)?;
+        let mut du = if rhs.is_empty() {
             Vec::new()
         } else {
-            match factor_cached(&sys.matrix, factor, cache) {
+            match factor_cached(&matrix, factor, cache) {
                 Ok(()) => {}
                 Err(SkylineError::Pivot { .. }) => {
                     // ADR 0507 amendment 2: the exact tangent is indefinite; this iteration takes eps G G^T.
@@ -2225,8 +2609,8 @@ fn linear_solve(
                     let mut scratch = vec![0.0; n];
                     let mut tc = Vec::new();
                     set.force_and_tangent(&all, &mut scratch, Some(&mut tc), false, false);
-                    let convex_sys = build(&tc)?;
-                    factor_cached(&convex_sys.matrix, factor, cache).map_err(|e| {
+                    let (convex_matrix, _) = build(&tc)?;
+                    factor_cached(&convex_matrix, factor, cache).map_err(|e| {
                         fail(format!(
                             "tangent factorisation at Newton iteration {it} (without the curvature part): {e}"
                         ))
@@ -2235,22 +2619,84 @@ fn linear_solve(
                 }
                 Err(e) => return Err(fail(format!("tangent factorisation at Newton iteration {it}: {e}"))),
             }
-            cache.as_ref().expect("factored").1.solve(&sys.rhs)
+            cache.last.as_ref().expect("factored").1.solve(&rhs)
         };
         if du.iter().any(|v| !v.is_finite()) {
             return Err(fail(format!("non-finite correction at Newton iteration {it}")));
         }
-        let e = du.iter().zip(&sys.rhs).map(|(a, b)| a * b).sum::<f64>().abs();
+        let e = du.iter().zip(&rhs).map(|(a, b)| a * b).sum::<f64>().abs();
         if it == 0 {
             e_first = e;
         }
         e_last = e;
         energies.push(e);
-        for (&q, d) in sys.free().iter().zip(&du) {
-            u[q] += d;
+        if set.friction.is_some() && r > o.residual_tolerance {
+            let mut step = vec![0.0; n];
+            match ties {
+                None => free.iter().zip(&du).for_each(|(&q, d)| step[q] = *d),
+                Some(tr) => tr.t().matvec(&du, &mut step),
+            }
+            let residual = |s: f64| -> Result<Vec<f64>> {
+                let x: Vec<f64> = u.iter().zip(&step).map(|(a, d)| a + s * d).collect();
+                let mut inner = vec![0.0; n];
+                k.matvec(&x, &mut inner);
+                set.add_trial_force(&x, 1.0, &mut inner)?;
+                for c in extra {
+                    let mut fx = vec![0.0; n];
+                    c.add(&x, 1.0, &mut fx, &mut Vec::new())?;
+                    inner.iter_mut().zip(&fx).for_each(|(a, b)| *a += b);
+                }
+                Ok(f.iter().zip(&inner).map(|(a, b)| a - b).collect())
+            };
+            let share = if set.searches() {
+                // F-1615: the energy of the state is convex while the bound of friction is held; no step beyond its lowest point.
+                let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
+                friction::step_share(along(&rfull), |s| Ok(along(&residual(s)?)))?
+            } else {
+                // The full tangent has no energy: the residual must fall.
+                friction::falling_share(rn, |s| Ok(seen(&residual(s)?)))?
+            };
+            du.iter_mut().for_each(|d| *d *= share);
+        }
+        match ties {
+            None => {
+                for (&q, d) in free.iter().zip(&du) {
+                    u[q] += d;
+                }
+            }
+            Some(tr) => {
+                let mut step = vec![0.0; n];
+                tr.t().matvec(&du, &mut step);
+                for (a, d) in u.iter_mut().zip(&step) {
+                    *a += d;
+                }
+            }
+        }
+        if set.runs_away(&u) {
+            return Err(fail(format!(
+                "a displacement larger than the model at Newton iteration {it}: a body moves freely"
+            )));
         }
     }
     unreachable!("the loop returns at max_iterations")
+}
+
+/// The transformation of the model's linear constraints for the linear body (ADR 1677); `None` without one. A rigid set, a
+/// cyclic constraint and an elastic support are refused.
+fn ties_of(model: &SolidModel, prescribed: &[Prescribed]) -> Result<Option<Transformation>> {
+    if !uses_transformation(model) {
+        return Ok(None);
+    }
+    let taken = |c: &Constraint| matches!(c, Constraint::Displacement { .. } | Constraint::Linear { .. });
+    if !model.supports().is_empty() || !model.constraints().iter().all(taken) {
+        return Err(FemError::InvalidValue {
+            key: "constraint",
+            reason: "the contact solve takes prescribed displacements and linear constraints (ties); not rigid sets, cyclic \
+                     constraints or elastic supports (ADR 1677)"
+                .to_string(),
+        });
+    }
+    transformation(model, prescribed).map(Some)
 }
 
 /// The contact solve (ADR 0507 D3) without extra contributions: see [`solve_with`].
@@ -2280,12 +2726,32 @@ pub fn solve_with(
     extra: &[&dyn Contribution],
 ) -> Result<ContactResult> {
     model.validate()?;
+    let stage = Stage::new(model, options.steps)
+        .prescribed(prescribed.to_vec())
+        .forces(forces.to_vec());
+    drive(&[stage], pairs, options, None, extra)
+}
+
+/// The loads and prescribed values at the end of a stage.
+struct StageEnd {
+    f: Vec<f64>,
+    fixed: Vec<(usize, f64)>,
+    ties: Option<Transformation>,
+}
+
+/// The driver of [`solve_with`] and [`friction::solve_stages`]: at least one stage, on one mesh.
+fn drive(
+    stages: &[Stage],
+    pairs: &[ContactPair],
+    options: &ContactOptions,
+    start: Option<&ContactState>,
+    extra: &[&dyn Contribution],
+) -> Result<ContactResult> {
+    let model = stages[0].model;
     options.check()?;
     let set = ContactSet::new(model, pairs, options)?;
     let dofs = model.dof_map();
     let n = dofs.n_equations();
-    let f = nodal_load_vector(model, forces)?;
-    let fixed = prescribed_equations(model, prescribed)?;
     let tl = options.kinematics == Kinematics::TotalLagrangian;
     if tl {
         for (i, c) in model.constraints().iter().enumerate() {
@@ -2305,7 +2771,42 @@ pub fn solve_with(
             }
         }
     }
-    let k_lin = if tl { None } else { Some(stiffness(model)?) };
+    let mut ends = Vec::with_capacity(stages.len());
+    for s in stages {
+        ends.push(StageEnd {
+            f: nodal_load_vector(s.model, &s.forces)?,
+            fixed: prescribed_equations(s.model, &s.prescribed)?,
+            // ADR 1677: the linear body takes ties; the other constraints of the transformation path were passed over before.
+            ties: if tl { None } else { ties_of(s.model, &s.prescribed)? },
+        });
+    }
+    for (i, end) in ends.iter().enumerate().skip(1) {
+        let equations = |e: &StageEnd| e.fixed.iter().map(|&(eq, _)| eq).collect::<Vec<_>>();
+        let same = equations(end) == equations(&ends[0])
+            && match (&end.ties, &ends[0].ties) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.t() == b.t() && a.independent() == b.independent(),
+                _ => false,
+            };
+        if !same {
+            return Err(FemError::InvalidValue {
+                key: "stages",
+                reason: format!("stage {}: other constrained unknowns than stage 1", i + 1),
+            });
+        }
+    }
+    set.prescribe(ends.iter().map(|e| &e.fixed));
+    let k_lin = if tl {
+        None
+    } else if model
+        .materials()
+        .iter()
+        .any(|(_, m)| !matches!(m, Material::IsotropicElastic { .. }))
+    {
+        Some(stiffness_with_materials(model, None)?)
+    } else {
+        Some(stiffness(model)?)
+    };
     let mut states = if tl {
         initial_states(model)?
     } else {
@@ -2318,35 +2819,110 @@ pub fn solve_with(
     }
     // ADR 0566 D2: one analysis of the supernodal factor shared over the steps and augmentations.
     let reuse = FactorReuse::new();
-    let mut cache = None;
+    let mut cache = FactorCache::default();
     let mut run_reference = 0.0f64;
+    // F-1615: the unsymmetric tangent takes the envelope.
+    let factor = if options.coupled_friction && set.friction.is_some() {
+        DirectFactor::Envelope
+    } else {
+        options.factor
+    };
     let mut u = vec![0.0; n];
-    let ns = options.steps;
-    let mut steps = Vec::with_capacity(ns);
+    // What a stage starts from; `None` for the body without load.
+    let mut from: Option<(Vec<f64>, Vec<f64>)> = None;
+    if let Some(s) = start {
+        set.resume(s)?;
+        u.clone_from(&s.displacement);
+        from = Some((s.load.clone(), Vec::new()));
+    }
+    let plan: Vec<(usize, usize)> = stages
+        .iter()
+        .enumerate()
+        .flat_map(|(i, s)| (1..=s.steps).map(move |k| (i, k)))
+        .collect();
+    let mut steps = Vec::with_capacity(plan.len());
     let mut nodes = Vec::new();
+    let mut friction;
     let mut reactions = vec![0.0; n];
     let mut iterations = 0;
     let mut last_residual = 0.0;
-    for step in 1..=ns {
+    let planned = plan.len();
+    for (at, step) in plan {
+        let (stage, StageEnd { f, fixed, ties }) = (&stages[at], &ends[at]);
+        let prescribed = &stage.prescribed;
+        let ns = stage.steps;
         let lf = step as f64 / ns as f64;
-        let fstep: Vec<f64> = f.iter().map(|v| lf * v).collect();
-        let fixed_step: Vec<(usize, f64)> = fixed.iter().map(|&(eq, v)| (eq, lf * v)).collect();
+        if let (Some((_, values)), 1) = (from.as_mut(), step) {
+            // The prescribed values, or with ties `g`, as the displacement at the start of the stage has them.
+            *values = match ties {
+                None => fixed.iter().map(|&(eq, _)| u[eq]).collect(),
+                Some(tr) => {
+                    let q: Vec<f64> = tr.independent().iter().map(|&i| u[i]).collect();
+                    let mut tq = vec![0.0; n];
+                    tr.t().matvec(&q, &mut tq);
+                    u.iter().zip(&tq).map(|(a, b)| a - b).collect()
+                }
+            };
+        }
+        // A value on the way from the one at the start of the stage to its end.
+        let between = |a: f64, b: f64| if step == ns { b } else { a + lf * (b - a) };
+        let fstep: Vec<f64> = match &from {
+            None => f.iter().map(|v| lf * v).collect(),
+            Some((loads, _)) => loads.iter().zip(f).map(|(&a, &b)| between(a, b)).collect(),
+        };
+        let fixed_step: Vec<(usize, f64)> = match &from {
+            None => fixed.iter().map(|&(eq, v)| (eq, lf * v)).collect(),
+            Some((_, values)) if ties.is_none() => {
+                let pairs = fixed.iter().zip(values);
+                pairs.map(|(&(eq, b), &a)| (eq, between(a, b))).collect()
+            }
+            Some(_) => fixed.clone(),
+        };
+        set.begin_step(&u);
         let pres_step: Vec<Prescribed> = prescribed
             .iter()
             .map(|p| Prescribed::new(p.node, p.component, lf * p.value))
             .collect();
-        for &(eq, v) in &fixed_step {
-            u[eq] = v;
+        match ties {
+            None => {
+                for &(eq, v) in &fixed_step {
+                    u[eq] = v;
+                }
+            }
+            Some(tr) => {
+                let q: Vec<f64> = tr.independent().iter().map(|&i| u[i]).collect();
+                tr.t().matvec(&q, &mut u);
+                match &from {
+                    None => {
+                        for (a, g) in u.iter_mut().zip(tr.g()) {
+                            *a += lf * g;
+                        }
+                    }
+                    Some((_, values)) => {
+                        for ((a, &g), &g0) in u.iter_mut().zip(tr.g()).zip(values) {
+                            *a += between(g0, g);
+                        }
+                    }
+                }
+            }
         }
         let mut solves = Vec::new();
-        for aug in 0..=options.max_augmentations {
-            let label = format!("load step {step} of {ns}, augmentation {aug}");
+        let mut updates = Updates::default();
+        let (before, start_of_step) = (set.before_step(), u.clone());
+        let mut aug = 0;
+        loop {
+            let label = if stages.len() == 1 {
+                format!("load step {step} of {ns}, augmentation {aug}")
+            } else {
+                format!("stage {}, load step {step} of {ns}, augmentation {aug}", at + 1)
+            };
             set.begin(&label);
             let out = if tl {
                 let mut list: Vec<&dyn Contribution> = vec![&set];
                 list.extend_from_slice(extra);
                 solve_from_reusing(model, &pres_step, &fstep, &u, &states, &newton_tl, &list, &reuse).map(|e| Solved {
                     reference: 0.0,
+                    rounding: None,
                     // ADR 0570 D3: the iterations taken without the curvature part (0 without the option).
                     convex: set.history.borrow().fallbacks,
                     step_lengths: e.step_lengths,
@@ -2361,25 +2937,47 @@ pub fn solve_with(
                     k_lin.as_ref().expect("linear"),
                     &fstep,
                     &fixed_step,
+                    ties.as_ref(),
                     &u,
                     &set,
                     extra,
                     &options.newton,
-                    options.factor,
+                    factor,
                     &mut cache,
                     run_reference,
+                    ((steps.len() + 1, planned), aug),
                 )
             };
             let out = match out {
                 Ok(o) => o,
+                Err(_) if set.try_again(&mut updates, &before) => {
+                    set.take_failure();
+                    u.clone_from(&start_of_step);
+                    solves.clear();
+                    aug = 0;
+                    continue;
+                }
                 Err(e) => {
+                    let sliding = set.sliding_pairs();
+                    let sliding = if sliding.is_empty() {
+                        sliding
+                    } else {
+                        let done = (step - 1) as f64 / ns as f64;
+                        format!("{sliding}; the load share {done} of the stage was reached")
+                    };
                     if let Some(cycle) = set.take_failure() {
-                        return Err(cycle);
+                        return Err(match cycle {
+                            FemError::Solver { solver, reason } => FemError::Solver {
+                                solver,
+                                reason: format!("{reason}{sliding}"),
+                            },
+                            other => other,
+                        });
                     }
                     return Err(match e {
                         FemError::Solver { solver, reason } if solver == SOLVER_NAME => FemError::Solver {
                             solver,
-                            reason: format!("{label}: {reason}"),
+                            reason: format!("{label}: {reason}{sliding}"),
                         },
                         other => FemError::Solver {
                             solver: SOLVER_NAME,
@@ -2391,6 +2989,7 @@ pub fn solve_with(
             run_reference = run_reference.max(out.reference);
             iterations += out.residuals.len() - 1;
             last_residual = *out.residuals.last().expect("one residual at least");
+            let unbalanced = last_residual * out.reference;
             u = out.u;
             let all = set.evaluate_all(&u)?;
             let mut penetration = 0.0f64;
@@ -2414,8 +3013,10 @@ pub fn solve_with(
                 penetration,
                 convex_iterations: out.convex,
                 step_lengths: out.step_lengths,
+                rounding: out.rounding,
             });
-            let accepted = options.max_augmentations == 0 || over.is_empty();
+            let unsettled = set.unsettled(&all, options.penetration_tolerance, unbalanced);
+            let accepted = options.max_augmentations == 0 || (over.is_empty() && unsettled.is_empty());
             if accepted {
                 if let Some(s) = out.states {
                     states = s;
@@ -2436,15 +3037,43 @@ pub fn solve_with(
                         }
                     }
                     reactions = vec![0.0; n];
-                    for &(eq, _) in &fixed {
-                        reactions[eq] = total[eq] - fstep[eq];
+                    match ties {
+                        None => {
+                            for &(eq, _) in fixed {
+                                reactions[eq] = total[eq] - fstep[eq];
+                            }
+                        }
+                        // As the static solve: the force of the constraints at every unknown that has one.
+                        Some(tr) => {
+                            for eq in (0..n).filter(|&eq| tr.is_constrained(eq)) {
+                                reactions[eq] = total[eq] - fstep[eq];
+                            }
+                        }
                     }
                     nodes = set.evaluate(&u)?;
                 }
+                friction = set.commit_friction(&all);
                 set.update(&all);
                 break;
             }
+            if aug == options.max_augmentations && set.try_again(&mut updates, &before) {
+                u.clone_from(&start_of_step);
+                solves.clear();
+                aug = 0;
+                continue;
+            }
             if aug == options.max_augmentations {
+                if over.is_empty() {
+                    return Err(FemError::Solver {
+                        solver: SOLVER_NAME,
+                        reason: format!(
+                            "{label}: friction not settled after {} augmentations; points and what they miss by (the slip \
+                             of a point that sticks, m, or its bound against the normal force, N): {unsettled:?}{}",
+                            options.max_augmentations,
+                            set.sliding_pairs()
+                        ),
+                    });
+                }
                 over.sort_by_key(|a| a.0);
                 return Err(FemError::Solver {
                     solver: SOLVER_NAME,
@@ -2455,7 +3084,8 @@ pub fn solve_with(
                     ),
                 });
             }
-            set.update(&all);
+            set.update_faster(&all, &mut updates);
+            aug += 1;
         }
         steps.push(ContactStep {
             step,
@@ -2464,16 +3094,26 @@ pub fn solve_with(
             displacement: u.clone(),
             reactions: reactions.clone(),
             nodes: nodes.clone(),
+            stage: at + 1,
+            friction,
         });
+        if step == ns {
+            from = Some((f.clone(), Vec::new()));
+        }
     }
-    let nf = n - fixed.len();
+    let StageEnd { f, fixed, ties } = ends.pop().expect("one stage at least");
+    let end = set.state(u.clone(), f);
+    let nf = ties.as_ref().map_or(n - fixed.len(), |tr| tr.independent().len());
     let result = SolidResult::new(dofs, u)?
         .with_reactions(reactions)?
         .with_stats(SolverStats::new(SOLVER_NAME, nf, iterations, last_residual));
+    let forces = set.resultants(result.displacement_values(), &nodes)?;
     Ok(ContactResult {
+        forces,
         result,
         steps,
         nodes,
         states,
+        end,
     })
 }

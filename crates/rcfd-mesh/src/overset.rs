@@ -224,7 +224,7 @@ fn triangle_distance(x: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
 
 /// Signed solid angle of the triangle `(a, b, c)` seen from `x` (ADR 0253 G2), in `(-2 pi, 2 pi]`; zero when `x` is one
 /// of its points.
-fn triangle_solid_angle(x: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
+pub(crate) fn triangle_solid_angle(x: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
     let (a, b, c) = (vec3::sub(a, x), vec3::sub(b, x), vec3::sub(c, x));
     let (la, lb, lc) = (vec3::norm(a), vec3::norm(b), vec3::norm(c));
     let num = vec3::dot(a, vec3::cross(b, c));

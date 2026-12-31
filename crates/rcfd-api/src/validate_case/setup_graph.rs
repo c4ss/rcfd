@@ -310,6 +310,13 @@ fn techniques_and_pairs(g: &mut Graph, settings: &Value, mesh: Option<&Mesh>) {
         for p in &moving {
             g.edge(&id, "moves", &format!("patch:{p}"), at);
         }
+        // F-1554, ADR 1662: the walls with motions of their own
+        for (n, m) in entries(settings, "dynamic_mesh.wall_motions") {
+            for p in walk(m, "patches").map(strings).unwrap_or_default() {
+                let at = format!("dynamic_mesh.wall_motions.{n}.patches");
+                g.edge(&id, "moves", &format!("patch:{p}"), &at);
+            }
+        }
         if text(settings, "dynamic_mesh.motion") == "six_dof" {
             let given = list(body);
             let (force, at) = if given.is_empty() { (moving, at) } else { (given, body) };

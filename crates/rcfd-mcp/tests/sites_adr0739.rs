@@ -129,6 +129,15 @@ fn list_sites_and_start_run_on_a_site_are_gated_by_assistant() {
     assert!(!work.exists(), "a refused start_run reached the site");
 
     // the open site: queued there, run.json names it, finished with its results copied back
+    // F-1458 (ADR 1596): nothing leaves the machine before the person has released it
+    let r = m.call("start_run", json!({"case": "cases/cavity.toml", "site": "open"}));
+    assert_eq!(err_code(&r), 1210, "{r}");
+    assert!(
+        !work.join("projects").exists(),
+        "an unreleased start_run reached the site"
+    );
+    let n = r["structuredContent"]["error"]["data"]["request"]["number"].as_u64();
+    rcfd_workspace::person::release(&dir, n.unwrap(), &Default::default()).unwrap();
     let r = m.call("start_run", json!({"case": "cases/cavity.toml", "site": "open"}));
     let st = r["structuredContent"].clone();
     assert_eq!(st["site"], "open", "{r}");

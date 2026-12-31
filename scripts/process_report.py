@@ -7,7 +7,7 @@ Usage (from the repository root, Python 3.9 standard library):
     python scripts/process_report.py              print every section that needs no git history
     python scripts/process_report.py --weekly     print the weekly list for the maintainer (sections j and m)
     python scripts/process_report.py --write      regenerate docs/adr/index.md and the generated blocks of the pages
-    python scripts/process_report.py --check      exit 1 if a generated file differs or a lint of sections a, b, e, k, l, n, r, s, u fails;
+    python scripts/process_report.py --check      exit 1 if a generated file differs or a lint of sections a, b, e, k, l, n, r, s, u, v fails;
                                                   an ADR index that is only behind the records is a NOTE (ADR 1550)
     python scripts/process_report.py --history    also run section c and the sizes of section u, which read git history (the daily gate runs it)
     python scripts/process_report.py --sections a,d   only these sections
@@ -21,7 +21,8 @@ r registrations written under docs/process/agent-rules.md (brief, size, the kind
 --history t, the tests without a primary ADR. From ADR 0777 (F-861): n the note entries of the roadmap dated 2026-11-24 or
 later (one line in the form of agent rules, rule 9), s the places of the citations in ADRs registered from that date
 (rule 4), u the reading list of each brief (its sum, its stated total, the reading limit and, with --history, the size of
-each file in the commit that added the brief).
+each file in the commit that added the brief). From ADR 1638 (F-1533): v new uses of the shape builders and of mesh.generator
+against the merge base with origin/main.
 
 Exceptions files (docs/process/exceptions/*.txt, one entry per line, `#` comments) hold the findings that existed when a rule
 started. They may only shrink: an entry that no longer applies is reported so that it can be removed. The lists named
@@ -87,7 +88,7 @@ CITE_IN_BRACKETS = re.compile(rf"\(({_NAME}){_MORE},? ({_YEAR})(?=[),;])")  # (S
 CITE_ARXIV = re.compile(r"\barXiv:\s?(\d{4}\.\d{4,5})")
 NOT_SURNAMES = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
                 "December", "Lead", "Maintainer", "Version", "Addendum", "Amendment", "Table", "Figure", "Section", "Equation",
-                "Chapter", "Appendix", "Rule", "Wave", "Phase"}
+                "Chapter", "Appendix", "Rule", "Wave", "Phase", "ADR", "ADRs"}
 PLACE = re.compile(r"(?:(?i:\b(?:equations?|eqs?\.|eqns?\.|tables?|tab\.|pages?|pp?\.|figures?|figs?\.|sections?|sec\.|chapters?|appendix))|\u00a7)"
                    r"\s*\(?\s*(?:\d|[A-Z](?![a-z]))|(?i:\bdoi\b)|\b10\.\d{4,9}/")
 NOT_READ = re.compile(r"from memory|not read|not obtained|not fetched|could not be (?:read|obtained|fetched)", re.I)
@@ -1036,6 +1037,93 @@ def sec_u(root, history=False):
     return rep, fail
 
 
+BUILDER_LIST = "new-builder-uses"
+# the meshes of a fixed shape that are to go (ADR 1626): as a case key or recipe, a library function, or a module
+BUILDER = re.compile(r"\b(?:axial_fan_sector|axial_fan_cgrid|fan_blade(?:_tet4|_tet10)?(?=\")|(?:computer_)?fan_blade_tet(?:4|10)|bladed_rotor_(?:head|blade)"
+                     r"|pipe_sweep|pipe_mesh|circular_duct_ogrid|mesh\.fan|impeller_passage|stacked_blade_tables|valve_axisym|add_rear_duct"
+                     r"|build_(?:sector|cgrid)_mesh(?:_with)?|build_\w*offset_seam_mesh"
+                     r"|(?:fan_mesh|fan_cgrid|fan_offset|fan_gap|rear_duct|radial_impeller|stacked_blade|rotor_head)(?=::))\b")
+BUILDER_TESTS = re.compile(r"crates/[^/]+/(?:tests|benches|examples)/(?!golden/)|(?:bench|python|apps/studio-web/tests)/")
+BUILDER_SHIPPED = re.compile(r"(?:cases|example-projects|example-projects-linux)/(?!.*\bruns/).*\.(?:toml|json)$|crates/rcfd-workspace/src/templates\.rs$")
+BUILDER_SUFFIX = (".rs", ".toml", ".json", ".py", ".ts", ".tsx", ".js", ".mjs")
+CARGO_SRC = re.compile(r"crates/[^/]+/src/.*\.rs$")
+
+
+def builder_uses(rel, text):
+    """Counter of the builders that the file `rel` names (ADR 1638); empty for a file that is not read."""
+    shipped = BUILDER_SHIPPED.match(rel)
+    if not rel.endswith(BUILDER_SUFFIX):
+        return Counter()
+    if CARGO_SRC.match(rel) and not shipped:
+        m = re.search(r"^#\[cfg\(test\)\]\s*\n(?:#.*\n)*(?:pub(?:\([a-z]+\))? )?mod \w+ \{", text, re.M)
+        text = text[m.start():] if m else ""
+    elif not shipped and not BUILDER_TESTS.match(rel):
+        return Counter()
+    mark = "#" if rel.endswith((".toml", ".py")) else "//"
+    text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(mark))
+    uses = Counter(BUILDER.findall(text))
+    if shipped:
+        n = len(re.findall(r"^\s*(?:mesh\.)?generator\s*=|\"generator\"\s*:", text, re.M))
+        table = re.search(r"^\[mesh\]|\"mesh\"\s*:\s*\{", text, re.M)
+        if not n and table and not re.search(r"^\s*(?:mesh\.)?file\s*=|\"file\"\s*:", text, re.M):
+            n = 1  # mesh.generator is cavity_2d by default
+        if n:
+            uses["mesh.generator"] = n
+    return uses
+
+
+def builder_base(root):
+    """The merge base of HEAD and origin/main, or None when `root` is not a repository of its own or has no origin/main."""
+    try:
+        if not os.path.exists(os.path.join(root, ".git")):
+            return None
+        return git(root, "merge-base", "HEAD", "origin/main").strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def sec_v(root):
+    """New uses of the shape builders and of mesh.generator in the files changed since the merge base (ADR 1638)."""
+    rep, fail, allowed = [], [], {}
+    for ln in sorted(exceptions(root, BUILDER_LIST) or ()):
+        parts = [p.strip() for p in ln.split("|")]
+        if len(parts) != 3 or not re.fullmatch(r"F-\d{3,}", parts[1]) or not parts[2] or ": " not in parts[0]:
+            fail.append(f"v: line of {BUILDER_LIST}.txt is not \"<file>: <builder> | F-NNN | <reason>\", {ln[:120]}")
+        else:
+            allowed[parts[0]] = parts[1]
+    base = builder_base(root)
+    if base is None:
+        return ["not compared: no merge base with origin/main here"], fail
+    changed = []  # (path at the base or None, path now)
+    fields = iter(git(root, "diff", "--name-status", "-M", "-z", base, "--").split("\0"))
+    for status in fields:
+        if status:
+            old = next(fields)
+            new = next(fields) if status[0] in "RC" else old
+            if status[0] != "D":
+                changed.append((None if status[0] in "AC" else old, new))
+    changed += [(None, p) for p in git(root, "ls-files", "-z", "--others", "--exclude-standard").split("\0") if p]
+    for old, new in changed:
+        if not exists(root, new) or not new.endswith(BUILDER_SUFFIX):
+            continue
+        now = builder_uses(new, read(root, new))
+        was = builder_uses(old, git(root, "show", f"{base}:{old}")) if now and old else Counter()
+        for name, n in sorted(now.items()):
+            if n > was[name]:
+                key = f"{new}: {name}"
+                if key in allowed:
+                    rep.append(f"new use that the list allows ({allowed.pop(key)}): {key}")
+                else:
+                    fail.append(f"v: new use of a mesh builder, {key} ({was[name]} at the merge base, {n} now). The builders are being removed: "
+                                f"use a mesh file or, in a test, a plain box; or add a line to {EXC_DIR}/{BUILDER_LIST}.txt (ADR 1638)")
+    rep.insert(0, f"files changed since the merge base {base[:9]}: {len(changed)}; new uses of a mesh builder: {sum(f.startswith('v: new use') for f in fail)}")
+    for key in allowed:
+        rel, _, name = key.rpartition(": ")
+        if exists(root, rel) and builder_uses(rel, read(root, rel))[name]:
+            rep.append(f"line of {BUILDER_LIST}.txt that is no longer needed (the use is on main): {key}")
+    return rep, fail
+
+
 def since_green(root):
     """(merges on main's first-parent line since the newest green full run, that run's commit)."""
     green = [r for r in load_ledger(root) if r.get("kind") == "gate" and r.get("result") == "green"]
@@ -1266,6 +1354,7 @@ def main(argv=None):
     rep, f = sec_n(items); fails += f; show("n", "note entries of the roadmap (ADR 0777)", rep)
     rep, f = sec_s(adrs); fails += f; show("s", "places of citations (ADR 0777)", rep)
     rep, f = sec_u(root, a.history); fails += f; show("u", "the reading of the briefs (ADR 0777)", rep)
+    rep, f = sec_v(root); fails += f; show("v", "new uses of the mesh builders (ADR 1638)", rep)
     if a.history:
         r = subprocess.run([sys.executable, os.path.join(root, "scripts", "adr_test_index.py"), "--root", root, "--report"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
