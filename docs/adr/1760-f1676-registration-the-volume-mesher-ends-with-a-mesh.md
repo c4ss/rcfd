@@ -95,3 +95,31 @@ Written after the first form of the code had run the series and most of the held
 - **D6, one half only.** The second half stays: the recovery is not repeated for the spaced refinement. The first half would have changed lines that the planted fault of ADR 1468 names, and that file is not to be edited. With the bounds of D5 the repeat costs little.
 - **The held-out cases are no longer held out,** since 297 of the 300 were seen: all had a mesh, one of them with a face above 85 degrees; the other 3 were among those that did not end. They now count with the series. **New held-out cases,** run once on the final code, 60 of each and from a generator that starts at 0x2676, with the same ranges of size and angle: a pipe with radii 5 and 14 and length 60; a bent pipe with radii 9 and 12 and half a turn of radius 25; two balls of radius 4 and 11 in a box 60 x 30 x 30, 3 mm apart; a plate 50 x 50 x 2 with a round hole of radius 12; a cylinder of radius 4 and length 50.
 - **B1 against a base that does not end.** Each case of the base gets 60 s in total. A base that is still running then counts as one without a mesh, and the number of these is told.
+
+## Addendum 1 (2026-12-31): results
+
+Code: c5f3c0c79; no product code changed after it. By hand on Windows with four cases at a time, and hosted on c9793f32e: **98 passed, 11 ignored** on Windows (52948772515) and on Linux (52948789212), each at the first run. The ignored tests are earlier known misses and long sweeps.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| S1 | 0 without a mesh | 0 of 1368 | yes |
+| S2 | 0 with neither | 0 of 228; every one has a mesh | yes |
+| H1 | 0 with neither | 0 of 300 new held-out cases; every one has a mesh | yes |
+| T1 | 30 s | series 2.8 s; held out 17.6 s (12496 triangles, two tries) | yes |
+| V1 | 0; 1e-10; reported | 0 cells not positive; 9.2e-15; two meshes with faces above 85 degrees, below | yes |
+| B1 | 0 changed | 0: 1450 cases of the series and 274 held-out ones have the bytes of the base | yes |
+| B2 | 0 failed | the named ones pass, those of the mesher among them; the whole list is the pull request's | open |
+| G1 | 0 to 10 % low | 323 cells; passed on both systems | yes |
+| G2 | 0 to 10 % low | from the STEP file with Gmsh 4.15.2, angle 0.5: 838 cells, 3.0 %; 1.0: 272, 7.8 %; 1.05: 323, 5.9 %; `verify` equal | yes |
+| X1, X2, X3, R1 | as stated | as stated, both systems | yes |
+| D6 | equal text | equal; the time falls from 16.8 to 8.6 s | yes |
+
+**How often the base gave no mesh:** 134 of the 1596 cases of the series, 5 of them because it was still running after 60 s: thin pipe 87, pipe 36, pipe of F-1534 8, bent pipe 3. Of the new held-out cases 20, 3 of them still running. The first held-out cases, which now only count as seen: 20 of 300 before, 0 now.
+
+**Meshes that changed although the base gave one:** 12 of the series and 6 new held-out ones. Each had 1 to 39 faces above 85 degrees at the base and has none now. This is the second exception of the design.
+
+**Two cases still have such faces:** a plate with a hole, one new held-out case (15 faces) and one of the first ones (7 faces). No later try was better, so they keep the mesh of the base, and `build_mesh` refuses it as it did before. **So for these two the family gives no mesh, although the mesher does.**
+
+**Not run yet:** the three planted faults, and the whole test list.
+
+By the decision rule: **partial** until the pull request has run both; no registered limit is missed.
