@@ -2084,9 +2084,14 @@ remainder = true
   lies between those of its two cells, also beside a cold wall or a jump of composition.
 * Outside the temperature range of the data the heat capacity of a species is held at the value of the end. The run then gives the
   warning `species_data_range` once, with species, cell and temperature.
-* Mass and energy are kept only when the inner iterations of a step end. A step that uses up `fluid.inner_iterations` with a change of
-  more than 1e-4 left gives the warning `species_step_open` once. Hot gas beside a cold wall together with a jump of molar mass is such
-  a case: `solver.alpha_u = 0.7` in place of 0.9 then needs a third of the iterations.
+* Mass and energy are kept only when the inner iterations of a step end. The monitors `mass_error` (largest error of the mass of a species
+  over the whole mass, so far) and `energy_error` (over the thermal energy of the start, with the heat through the walls; `time_scheme =
+  "euler"` only) say how well, and so does `gas_balance` in the status. Above 1e-4 the reason for the end of the run and the report say that the
+  result is not sound. A step that uses up `fluid.inner_iterations` with a change of more than 1e-4 left gives the warning
+  `species_step_open` once.
+* When that happens, set `solver.alpha_u = 0.7` in place of 0.9 first, then a smaller `solver.dt`. It is needed where hot gas lies beside a
+  much colder wall and beside a gas of another molar mass (3000 K, walls of 400 K, 4 and 44 kg/kmol: 0.9 does not end in 300 iterations, 0.7
+  ends in 27), because the gas then flows fast toward the wall.
 * Fields `<name>` (unit `-`), monitors `res_<name>`, reports `scalar_average`.
 * For now the gas stays in a closed vessel: walls and symmetry planes, no inlet and no outlet, on a mesh at rest. Refused with
   the key: steady algorithms, `fluid.mode = "low_mach"`, `real_gas`, `chemistry.model`, particles, `scalars`, `restart.from`,

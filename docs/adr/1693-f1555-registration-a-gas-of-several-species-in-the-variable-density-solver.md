@@ -256,3 +256,9 @@ The inner iterations of G20 do not end: 300 in most steps, with a change of 0.12
 - A user would have seen nothing of this: an error of 6 percent of the mass, and no word. New warning `species_step_open`, once in a run, when a step of a gas of several species ends with a change of more than 1e-4 left. New row **G21**: a run with one inner iteration per step gives it once, the box of G11 with 300 does not.
 
 A gas without species has the same silent end of a step; a warning there is a question for the lead, because it adds a line to runs of today.
+
+## Amendment 6, 2026-12-31, before the run of amendment 5 was read: the result carries its error
+
+A warning can be overlooked, and the result would still read as sound. So a gas of several species in a closed vessel gives, after every step, the monitors `mass_error` and `energy_error`, and the entry `gas_balance` of the status (`sound`, `mass_error`, `species`, `energy_error`, `open_steps`). Above 1e-4 the reason for the end of the run and the report say that the result is not sound. The energy is balanced with the heat through the walls, for implicit Euler without a heat source or gravity; otherwise it is left out. The limit of 1e-4 is a choice of mine.
+
+G21 becomes: with one inner iteration for each step the warning comes once, the status, the reason and the report say "not sound"; with 300 none of this, and both errors are below 1e-6.

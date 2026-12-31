@@ -34,6 +34,7 @@ pub mod flat_cells;
 pub mod fmi;
 mod frame_change;
 mod frame_motion;
+mod gas_balance;
 mod gas_species;
 pub mod inertia_from;
 pub mod inflate;

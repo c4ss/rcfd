@@ -3,6 +3,7 @@
 
 use crate::bc_time::{replaces, VdValues};
 use crate::case::{Case, Diagnostic};
+use crate::gas_balance::GasBalance;
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
 use rcfd_core::eos_data::critical_data;
 use rcfd_core::fluids::{CubicEos, CubicKind, R_UNIVERSAL};
@@ -391,6 +392,8 @@ pub(crate) struct VdState {
     told_range: bool,
     /// The warning of a step whose inner iterations did not end has been given.
     told_open: bool,
+    /// What the gas of several species has kept of its mass and energy.
+    pub balance: Option<GasBalance>,
 }
 
 /// Convection scheme of a `solver.convection` name, upwind if unknown.
@@ -568,6 +571,7 @@ impl VdState {
         if get_b(case, "fluid.hydrostatic_init") {
             solver.initialise_hydrostatic(30);
         }
+        let balance = GasBalance::new(&solver);
         Ok(VdState {
             solver,
             last: None,
@@ -576,6 +580,7 @@ impl VdState {
             values,
             told_range: false,
             told_open: false,
+            balance,
         })
     }
 
@@ -615,12 +620,11 @@ impl VdState {
     /// Once in a run: the warning that a step of a gas of several species ended with the inner iterations far from their end. Mass
     /// and energy are then not kept (ADR 1693, amendment 5).
     pub fn open_step_warning(&mut self, step: &StepInfo) -> Option<serde_json::Value> {
-        const FAR: f64 = 1e-4;
         if self.told_open
             || self.solver.y.is_empty()
             || step.converged
             || !step.change.is_finite()
-            || step.change <= FAR
+            || step.change <= crate::gas_balance::OPEN
         {
             return None;
         }
