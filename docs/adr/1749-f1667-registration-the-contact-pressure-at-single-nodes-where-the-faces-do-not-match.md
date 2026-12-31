@@ -24,7 +24,7 @@ Four rules on each triangle of the first surface:
 | Rule | Points |
 |---|---|
 | today | the nine points of the load rule |
-| alike | 12 points of degree 6 that treat the corners alike (Dunavant 1985, from memory; the program checks that it integrates every monomial up to degree 6) |
+| alike | 12 points that treat the corners alike, exact to degree 6: two sets of three and one of six, their places and weights solved from the integrals of the monomials |
 | many | the triangle in 8 x 8 equal ones, the nine points in each: 576 |
 | cut | today's nine points where the whole triangle lies opposite one face; else the triangle in four equal ones, and so on, four times at most |
 
