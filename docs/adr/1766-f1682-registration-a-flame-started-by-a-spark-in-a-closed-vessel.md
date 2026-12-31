@@ -298,3 +298,20 @@ E1 grows with the number of steps, so amendment 6 is wrong where it says that on
 **Cause.** A step also leaves an error of continuity `e` in each cell (kg/s; its sum over the vessel is zero, since the mass of the vessel is held). The energy equation takes it out with the enthalpy `h` of the cell. The energy that the vessel gains by it is `sum h e`. The remainder of amendment 4 had `H e` in each cell instead, `H` the mean of `h`. That is wrong twice: its sum is zero, so `sum (h - H) e` was lost in every step; and in a uniform gas, where nothing is left over, it moves heat between the cells.
 
 **Repair.** The remainder of a cell is that of its equation, plus its share by mass of `sum (h - H) e`. In a uniform gas both are zero. No limit changes. Planted fault: without the second part E1 fails.
+
+## Amendment 8, 2026-12-31: amendment 7 in the program, before the next hosted run
+
+Eighth of a sphere, 5 mm, largest energy error of the run:
+
+| Walls | tolerance 1e-5, 144 / 288 steps | 1e-6, 144 / 288 steps |
+|---|---|---|
+| no heat flow, slip | 3.1e-5 / 4.3e-5 | 3.7e-6 / 4.2e-6 |
+| no heat flow, no slip (288 steps to twice the time) | 3.1e-5 | 3.7e-6 |
+| 300 K (the same) | 2.4e-5 | 3.8e-6 |
+| 450 K (the same) | 2.7e-5 | 3.7e-6 |
+
+The error stops growing when the gas is burnt. Without a spark the uniform gas now keeps its pressure to 2e-15 at both tolerances tried, 1e-6 and 1e-10; before it was 5e-13 at 1e-6. The limit of 1e-4 is held at 1e-5 on this sphere, by a factor of 2 to 4; the trial of amendment 6 had 1.1e-4. The advice stays 1e-6: it costs a third more inner iterations than 1e-5.
+
+At 1e-5 the smaller step has the larger error. E1 asks for 2e-5 with two step sizes, and these numbers make a miss likely. If so it is recorded as missed.
+
+**E4 is met** (3.8e-6). It says that the wall heat is counted. How large it is depends on the mesh: 2.84 J on 5 mm and 3.72 J on 3.3 mm in the same 30 ms.
