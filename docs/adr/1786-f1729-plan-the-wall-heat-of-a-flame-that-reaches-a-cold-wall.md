@@ -97,3 +97,28 @@ The law is laminar. With a moving charge the flow sets the wall heat, and that b
 ## Not shown
 
 The published heat after the peak (only as a curve in the report); any pressure but 1 bar; walls that warm up; Lewis numbers other than 1; the runs with the program use a gas of invented heat capacities, so only the ratios count.
+
+## Step 1, registration 2026-12-31, before its code and its runs: a conductivity that follows the temperature
+
+The branch now stands on F-1682 (ADR 1766).
+
+A gas without species has it already, through `fluid.viscosity_model = "sutherland"` and `fluid.prandtl`. A gas of several species must be given `fluid.conductivity`, and that is one number for every temperature.
+
+**D1.** Two keys: `fluid.conductivity_exponent` (0) and `fluid.conductivity_t_ref` (300 K). `k = conductivity (T / conductivity_t_ref)^conductivity_exponent`. With 0 the conductivity is the constant of today, in the same bits.
+
+**D2.** The law holds for a gas with species and without. An exponent without `fluid.conductivity` is refused at the key, since the conductivity then comes from the viscosity; so are `real_gas` and a gas of constant density.
+
+**D3.** The exponent is the user's. For air the page names 0.7, with which the scope above was measured; Sutherland's law for the viscosity of air at a constant Prandtl number rises between 300 and 2250 K as `T^0.65` on average (ln of 3.70 over ln of 7.5). Viscosity and the diffusion of species do not follow it: they have keys of their own.
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+|---|---|---|---|---|---|
+| K1 | gas at rest between walls of 300 and 900 K, exponent 0.7, steady heat flow against `k0 (T2^1.7 - T1^1.7) / (1.7 T0^0.7 L)`, 40 cells | 1e-3 | closed form; second order on 40 cells | 1e-4 | code verification |
+| K2 | the order of that error over 10, 20 and 40 cells | at least 1.8 | the scheme | 2.0 | code verification |
+| K3 | exponent 0 with any `conductivity_t_ref`: fields of a run against those without the keys; earlier hash tables | same bits | D1 | same | no regression |
+| K4 | a closed box of a gas of two species at 900 K with walls of 300 K, exponent 0.7, 20 steps: `energy_error` | 1e-6 | ADR 1693 has 1e-9 to 1e-6 for such boxes | 1e-8 | code verification |
+| K5 | the tube of the scope, front of 5 cells: heat in 10 `t_c` with 0.7 over that with 0, cells of 0.1 and of 0.05 mm, against the script in one direction (1.22 and 1.34) | 0.08 each | the script has constant pressure, the tube 9 % more | 0.04 | by hand, two programs against each other |
+| K6 | D2: each refusal at its key | all | D2 | met | code verification |
+
+**Planted fault:** the exponent taken from the temperature of the owner cell alone in place of the face. K1 or K2 must fail.
+
+**Not claimed:** that the wall heat of a flame becomes right with it. Point 2 of "What follows" stands: a real vessel cannot be meshed for it.
