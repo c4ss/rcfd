@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1625",
   "item": "F-1521",
-  "base": "22f532716969c38748f24b0ae49ceea02a6a23e7",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "done",
   "note": "ADR 1625, 2026-12-27, done if the hosted checks of its pull request pass: rcfd-studio --screens <PROJECT_DIR> shows the project's open windows and no main window, and ends by itself 10 s after the last one is closed or when there is none. With no Studio open, open_window and place_probe start it so and wait for it at most 30 s: the Studio that the engine is installed in, or the one named by rcfd-mcp --studio, never a program of the project folder or of PATH, and one Studio for calls at the same time. Without such a program the answer stays 1002 and says what to do. The start without the switch is as before and no existing test was edited. A window of its own for the residuals and monitors of a run is a follow-up. The ADR proposes, page by page with the tests, how screens become the only start.",
   "follow_ups": [
