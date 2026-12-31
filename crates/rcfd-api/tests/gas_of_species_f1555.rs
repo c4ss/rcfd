@@ -749,6 +749,10 @@ fn g12_what_a_gas_of_several_species_does_not_take_is_refused_at_its_key() {
             "turbulence.model",
             changed(&[], "[turbulence]\nmodel = \"k_epsilon\"\n"),
         ),
+        (
+            "turbulence.model",
+            changed(&[], "[turbulence]\nmodel = \"k_omega_sst\"\n"),
+        ),
         ("scalars", changed(&[], "[scalars.dye]\ndiffusivity = 1e-5\n")),
         (
             "chemistry.model",
@@ -854,7 +858,9 @@ fn g12_what_a_gas_of_several_species_does_not_take_is_refused_at_its_key() {
     let mut missed = Vec::new();
     for (key, text) in &rows {
         let e = refused(text);
-        let hit = e.iter().find(|d| d.path == *key);
+        // turbulence beside species by name: the solver alone may come to take it (amendment 7)
+        let named = |d: &&Diagnostic| *key != "turbulence.model" || d.message.contains("several species");
+        let hit = e.iter().filter(|d| d.path == *key).find(named);
         println!("G12 {key}: {}", hit.map_or("NOT REFUSED", |d| d.message.as_str()));
         if hit.is_none_or(|d| d.message.len() < 20) {
             missed.push(format!("{key}: {}", said(&e)));

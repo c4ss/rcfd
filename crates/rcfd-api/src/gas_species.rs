@@ -126,6 +126,13 @@ fn refusals(case: &Case, names: &[String]) -> Vec<Diagnostic> {
         "scalars",
         "does not carry passive scalars",
     );
+    // by name here, and not only in the list of this solver: F-1503 takes that row away, and the heat and the species that eddies
+    // carry are in neither equation of a mixture
+    no(
+        crate::turb::enabled(case),
+        "turbulence.model",
+        "takes no turbulence model yet: its energy and species equations have no eddy transport",
+    );
     no(
         crate::chemistry::enabled(case),
         "chemistry.model",

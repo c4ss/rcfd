@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1693",
   "item": "F-1555",
-  "base": "b4ba7a6e567f3a6e1a7e7fd2856639cea50aadc0",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
   "status": "partial",
   "note": "ADR 1693, 2026-12-31, partial: a gas of several species in the variable-density solver, compressible mode, transient, on a fixed mesh in a closed vessel. The gas constant, heat capacity and enthalpy come from the species polynomials of rcfd-reactor, and the energy equation carries the enthalpy that diffuses with the species.",
   "gap": "Inlets and outlets with a composition, steady runs, and a viscosity and conductivity of the mixture (second pull request, checks G13 to G18).",

@@ -262,3 +262,7 @@ A gas without species has the same silent end of a step; a warning there is a qu
 A warning can be overlooked, and the result would still read as sound. So a gas of several species in a closed vessel gives, after every step, the monitors `mass_error` and `energy_error`, and the entry `gas_balance` of the status (`sound`, `mass_error`, `species`, `energy_error`, `open_steps`). Above 1e-4 the reason for the end of the run and the report say that the result is not sound. The energy is balanced with the heat through the walls, for implicit Euler without a heat source or gravity; otherwise it is left out. The limit of 1e-4 is a choice of mine.
 
 G21 becomes: with one inner iteration for each step the warning comes once, the status, the reason and the report say "not sound"; with 300 none of this, and both errors are below 1e-6.
+
+## Amendment 7, 2026-12-31: turbulence beside species is refused by name
+
+Until now only the list of the solver refused a turbulence model here. F-1503 takes that row away for `k_omega_sst` (read at 07d81c2b5), and whichever of the two landed second would have let species and turbulence through together without a word: the energy and the species equations of a mixture have no eddy transport. So `turbulence.model` beside species is now refused by the rules of the species themselves, and G12 has a row for `k_omega_sst` that asks for a text naming the species. A trial merge of the two branches clashes in five files, everywhere because both add lines at one place; both sides stay.
