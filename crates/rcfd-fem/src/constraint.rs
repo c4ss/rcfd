@@ -271,7 +271,7 @@ pub fn rigid_gram_ratios(model: &SolidModel, prescribed: &[(usize, f64)]) -> Res
     Ok(out)
 }
 
-fn centre_and_radius(nodes: &[[f64; 3]], members: &[usize]) -> ([f64; 3], f64) {
+pub(crate) fn centre_and_radius(nodes: &[[f64; 3]], members: &[usize]) -> ([f64; 3], f64) {
     let m = members.len() as f64;
     let mut c = [0.0; 3];
     for &a in members {

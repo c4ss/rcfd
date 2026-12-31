@@ -49,6 +49,8 @@ use rcfd_linalg::sparse_chol::SupernodalLdlt;
 use rcfd_linalg::{cg, CsrMatrix, Jacobi, SolveControl};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod wide;
+
 /// The work package that adds linear constraints, rigid sets and elastic supports; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
 
@@ -306,13 +308,13 @@ impl Transformation {
                 found: f.len(),
             });
         }
-        // A = K T, row by row over the mesh rows (the reference rows of K are zero).
-        let mut acc = vec![0.0f64; nq];
-        let mut mark = vec![usize::MAX; nq];
-        let mut a_ptr = vec![0usize];
-        let (mut a_col, mut a_val) = (Vec::new(), Vec::new());
-        for i in 0..n {
-            let mut cols = Vec::new();
+        // Row i of A = K T (the reference rows of K are zero): its columns go to `cols`, their values to `acc`.
+        let mut row_acc = vec![0.0f64; nq];
+        let mut row_mark = vec![usize::MAX; nq];
+        let mut row_of = |i: usize, cols: &mut Vec<usize>, vals: &mut Vec<f64>| {
+            let (acc, mark) = (&mut row_acc, &mut row_mark);
+            cols.clear();
+            vals.clear();
             for p in k.row_ptr[i]..k.row_ptr[i + 1] {
                 let (j, kij) = (k.col[p], k.val[p]);
                 for s in self.t.row_ptr[j]..self.t.row_ptr[j + 1] {
@@ -325,12 +327,16 @@ impl Transformation {
                     acc[alpha] += kij * self.t.val[s];
                 }
             }
-            cols.sort_unstable();
-            for alpha in cols {
-                a_col.push(alpha);
-                a_val.push(acc[alpha]);
-            }
-            a_ptr.push(a_col.len());
+            vals.extend(cols.iter().map(|&alpha| acc[alpha]));
+            // the next row may be this one again
+            cols.iter().for_each(|&alpha| mark[alpha] = usize::MAX);
+        };
+        // ADR 1756 D5: only the rows that several columns of T take are kept, the others are made when they are needed.
+        let mut shared: BTreeMap<usize, (Vec<usize>, Vec<f64>)> = BTreeMap::new();
+        for i in (0..n).filter(|&i| self.t.row_ptr[i + 1] > self.t.row_ptr[i] + 1) {
+            let (mut cols, mut vals) = (Vec::new(), Vec::new());
+            row_of(i, &mut cols, &mut vals);
+            shared.insert(i, (cols, vals));
         }
         // The transpose of T (columns of T as rows), ascending rows.
         let mut tt: Vec<Vec<(usize, f64)>> = vec![Vec::new(); nq];
@@ -340,23 +346,31 @@ impl Transformation {
             }
         }
         // K_r row alpha = sum_p T(p, alpha) A(p, :).
+        let mut acc = vec![0.0f64; nq];
         let mut mark = vec![usize::MAX; nq];
         let mut row_ptr = vec![0usize];
         let (mut col, mut val) = (Vec::new(), Vec::new());
+        let (mut own_cols, mut own_vals) = (Vec::new(), Vec::new());
         for (alpha, column) in tt.iter().enumerate() {
             let mut cols = Vec::new();
             for &(p, tp) in column {
                 if p >= n {
                     continue;
                 }
-                for s in a_ptr[p]..a_ptr[p + 1] {
-                    let beta = a_col[s];
+                let (a_cols, a_vals) = match shared.get(&p) {
+                    Some((cols, vals)) => (cols, vals),
+                    None => {
+                        row_of(p, &mut own_cols, &mut own_vals);
+                        (&own_cols, &own_vals)
+                    }
+                };
+                for (&beta, &a) in a_cols.iter().zip(a_vals) {
                     if mark[beta] != alpha {
                         mark[beta] = alpha;
                         acc[beta] = 0.0;
                         cols.push(beta);
                     }
-                    acc[beta] += tp * a_val[s];
+                    acc[beta] += tp * a;
                 }
             }
             cols.sort_unstable();
@@ -1444,26 +1458,8 @@ pub(crate) fn static_mpc(
     kept: Option<&mut KeptFactor>,
 ) -> Result<MpcSolution> {
     model.validate()?;
-    check_transformation_model(model)?;
-    // ADR 0447 D5: the sparse L D L^T is not taken on the transformation path (it would otherwise fall to the envelope).
-    if let StaticSolver::SparseDirect = options.solver {
-        return Err(FemError::InvalidValue {
-            key: "solver",
-            reason:
-                "the sparse L D L^T (ADR 0447) is not available on the transformation path (ADR 0296): use Direct or \
-                     ConjugateGradient"
-                    .into(),
-        });
-    }
-    // ADR 0509 D5: the supernodal L D L^T is taken (ADR 0503 D5 refused it).
-    if let StaticSolver::PreconditionedCg { .. } = options.solver {
-        return Err(FemError::InvalidValue {
-            key: "solver",
-            reason: "the preconditioned CG is not available on the transformation path (ADR 0296): use Direct or \
-                     ConjugateGradient"
-                .into(),
-        });
-    }
+    // the preconditioned CG has a solve of its own ([`wide`])
+    check_transformation_solver(model, options, false)?;
     let dofs = model.dof_map();
     let tr = transformation(model, prescribed)?;
     let n = tr.n_mesh();
@@ -1572,6 +1568,32 @@ pub(crate) fn static_mpc(
         support_forces,
         dropped,
     })
+}
+
+/// What the solve on the transformation refuses of a model and a solver, before anything is assembled; `cg`: whether it takes
+/// the preconditioned CG.
+pub(crate) fn check_transformation_solver(model: &SolidModel, options: &StaticOptions, cg: bool) -> Result<()> {
+    check_transformation_model(model)?;
+    // ADR 0447 D5: the sparse L D L^T is not taken on the transformation path (it would otherwise fall to the envelope).
+    if let StaticSolver::SparseDirect = options.solver {
+        return Err(FemError::InvalidValue {
+            key: "solver",
+            reason:
+                "the sparse L D L^T (ADR 0447) is not available on the transformation path (ADR 0296): use Direct or \
+                     ConjugateGradient"
+                    .into(),
+        });
+    }
+    // ADR 0509 D5: the supernodal L D L^T is taken (ADR 0503 D5 refused it); ADR 1756 D7: the preconditioned CG where asked.
+    if matches!(options.solver, StaticSolver::PreconditionedCg { .. }) && !cg {
+        return Err(FemError::InvalidValue {
+            key: "solver",
+            reason: "the preconditioned CG is not available on the transformation path (ADR 0296): use Direct or \
+                     ConjugateGradient, or solve_static with StaticOptions::linear_equations"
+                .into(),
+        });
+    }
+    Ok(())
 }
 
 fn solver_name(s: &StaticSolver) -> &'static str {

@@ -182,6 +182,7 @@ pub use stress_error::{stress_error_schema, StressErrorSetup};
 mod checkpoint;
 pub use checkpoint::{takes_checkpoint, with_checkpoint, Checkpoint};
 mod flat_faces;
+mod solver;
 pub use flat_faces::{flat_faces_schema, FlatFace};
 
 /// Format name written into the report.
@@ -2192,7 +2193,7 @@ impl SolidCase {
             .and_then(|()| flat_faces::prepare(&mut time_random, &flat_faces))
             .map_err(|e| vec![diag(t, "fatigue.states", e.to_string())])?;
         let o = &d["output"];
-        Ok(SolidSetup {
+        let mut setup = SolidSetup {
             model,
             analysis: flat_faces::analysis(bodies::analysis(self.analysis(), bodies.as_ref()), &flat_faces),
             constraint_sets,
@@ -2222,7 +2223,13 @@ impl SolidCase {
             mesh_warnings: Vec::new(),
             material_names: self.material_names(),
             text: self.text.clone(),
-        })
+        };
+        let refused = solver::settle(&mut setup);
+        if refused.is_empty() {
+            Ok(setup)
+        } else {
+            Err(refused)
+        }
     }
 }
 

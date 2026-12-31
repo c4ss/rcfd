@@ -770,7 +770,7 @@ impl BodiesSetup {
 }
 
 /// The analysis of a case with ties or preloads takes the supernodal factor in the place of the envelope: only that one goes with the
-/// size of a real part, and the sparse and the preconditioned solvers do not go with ties.
+/// size of a real part, and the sparse solver does not go with ties.
 pub(super) fn analysis(analysis: SolidAnalysis, setup: Option<&BodiesSetup>) -> SolidAnalysis {
     match analysis {
         SolidAnalysis::Static(mut o) if setup.is_some_and(|s| !s.ties.is_empty() || !s.preloads.is_empty()) => {
