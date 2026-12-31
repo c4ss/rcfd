@@ -137,7 +137,7 @@ impl Watcher {
                     let before = |b: Option<SystemTime>| matches!((mtime, b), (Some(m), Some(b)) if m <= b);
                     let hash = if let Some(o) = same.filter(|_| before(reuse_before)) {
                         o.hash
-                    } else if before(old_before) && same.is_none_or(|o| o.hash.is_none()) {
+                    } else if before(old_before) && !same.is_some_and(|o| o.hash.is_some()) {
                         // ADR 1773 D1: a later write moves the time of a file this old, so its hash would tell nothing
                         None
                     } else if len <= self.hash_limit {
