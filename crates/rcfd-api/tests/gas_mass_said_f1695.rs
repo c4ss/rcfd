@@ -26,6 +26,8 @@ fn run(name: &str, s: &Setting) -> Told {
     };
     let start = report(&sim, "mass");
     let (mut out, mut came, mut worst, mut warned) = (0.0, 0.0, 0.0_f64, Vec::new());
+    // the mass before and at the start of the step, and the change that the weights of the time scheme give
+    let (mut older, mut old, mut changed) = (start, start, 0.0);
     for n in 1..=s.steps.min(100) {
         sim.run(1);
         assert_eq!(sim.failure(), None, "{name}: step {n}");
@@ -33,7 +35,13 @@ fn run(name: &str, s: &Setting) -> Told {
             out += w;
             came -= w.min(0.0);
         }
-        worst = worst.max(((report(&sim, "mass") - start + out) / (start + came)).abs());
+        let now = report(&sim, "mass");
+        changed += match (s.scheme, n) {
+            ("bdf2", 2..) => 1.5 * (now - old) - 0.5 * (old - older),
+            _ => now - old,
+        };
+        (older, old) = (old, now);
+        worst = worst.max(((changed + out) / (start + came)).abs());
         warned.extend(sim.take_runtime_warnings());
     }
     warned.retain(|w| w["kind"].as_str().is_some_and(|k| k.starts_with("gas_")));
@@ -98,15 +106,25 @@ fn m3_m8_a_sound_run_is_not_blamed() {
 
 #[test]
 fn m4_the_energy_of_a_closed_box_with_a_moving_wall_and_warm_walls() {
+    warm_box("M4", "convection = \"upwind\"\n");
+}
+
+#[test]
+fn m9_the_slant_of_the_cells_at_warm_walls_is_in_the_balance() {
+    warm_box("M9", "convection = \"linear_upwind\"\n");
+}
+
+fn warm_box(name: &str, convection: &str) {
     let warm = "velocity = \"fixed\"\ntemperature = \"fixed\"\ntemperature_value = 400.0\n";
     let s = Setting {
         open: warm.into(),
         piston: warm,
+        convection,
         ..Setting::trial(300.0, FIXED)
     };
-    let told = run("M4", &s);
-    assert!(told.energy.unwrap() <= 1e-5 && told.mass <= 1e-5, "M4");
-    assert!(told.kinds.is_empty(), "M4");
+    let told = run(name, &s);
+    assert!(told.energy.unwrap() <= 1e-5 && told.mass <= 1e-5, "{name}");
+    assert!(told.kinds.is_empty(), "{name}");
 }
 
 #[test]
@@ -130,6 +148,7 @@ fn m5_bdf2_a_real_gas_and_low_mach() {
         };
         let told = run(name, &s);
         assert!(told.mass <= 1e-6, "{name}: {:.3e}", told.mass);
+        assert!((told.mass - told.by_hand).abs() <= 1e-10, "{name}");
         assert_eq!(told.energy, None, "{name}");
     }
 }
