@@ -269,3 +269,5 @@ Run 52987441481 (the repairs of amendment 3, before amendment 4). Met: A1, A2, V
 B1, B2, B4 and B5 therefore get a cone 0.05 of the radius wide. The limits stay.
 
 **P2.** The place of the front is the integral of the mass share of burnt gas over the length. Through the front that share is not the share of the volume, which gives 1 percent on boxes too (P1). On the 50 bricks it comes on top of the 1.1 percent of the speed. The row stays missed there; the test holds that value to 2.5 percent so that it cannot grow unseen. The speed keeps its 2 percent on both meshes, and so does the way on 100 bricks.
+
+**Amendment 4 on the eighth of a sphere** (program, same cases as its table): the energy error at the end is 3.1e-5 with 144 steps and 3.5e-5 with 288 at a tolerance of 1e-5 (before: 7.3e-4 and 2.0e-3), 4.2e-6 and 5.9e-6 at 1e-6, 2.2e-4 and 3.7e-4 at 1e-4. The inner iterations are as many as before.

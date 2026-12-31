@@ -2149,8 +2149,9 @@ time = 0.0
   The end pressure is right to 0.02 percent in all of them. Two flames that meet inside the gas have no such correction: there the last gas
   burns too slowly, by about the thickness of the front over the speed.
 * **Time of a calculation.** It goes about equally into velocity, pressure and energy; the flame carries one composition, however many
-  species are listed. `fluid.inner_tolerance = 1e-5` in place of 1e-8 saves half of the inner iterations and more and moves the end pressure
-  by 0.02 percent; watch `mass_error` and `energy_error`. `solver.momentum_rel_tol` and `solver.pressure_rel_tol` of 1e-2 save another
+  species are listed. `fluid.inner_tolerance = 1e-5` in place of 1e-8 saves a third of the inner iterations and more and moves the end pressure
+  by 0.02 percent. What a step leaves of the energy goes into the next one, so the error does not grow with the number of steps: on the
+  5 mm tetrahedra above `energy_error` ends at 3e-5 with 144 steps and with 288. If a run says "not sound", its message names the setting. `solver.momentum_rel_tol` and `solver.pressure_rel_tol` of 1e-2 save another
   fifth. The step may let the front pass 0.3 of a cell.
 * A wall of given temperature takes heat from the gas. The flame does not go out near it: there is no quenching.
 * The time step should let the front pass less than one cell; it travels at about `speed` times the ratio of the densities. The warning
