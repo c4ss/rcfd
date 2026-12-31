@@ -73,9 +73,9 @@ Runs 53016007735 (Ubuntu 24.04) and 53016039911 (Windows), both on an AMD EPYC 9
 S1 is met: 0.956 to 1.071 (Linux) and 0.981 to 1.029 (Windows). S2 is met: equal digests at every size.
 
 - **The loss at 4 threads is the sweeps in tiles**: 2.4 and 2.5 times the time of one thread at 105,456 cells, 1.8 and 1.9 at 235,824. Everything else gains.
-- **At 48,000 cells the loss is another**: product and sweeps stay on one thread there, the short vector loops use the pool, and all three take longer, 7 to 16 percent of the solve in all.
-- **Step 2 is dropped.** Assembly, factor and lists take 4.8 percent of the solve at most (Windows, 48,000 cells, one thread), and 1.6 to 4.0 percent elsewhere.
-- **One solve per motion** costs what one step costs and nothing after it: five steps take 0.19 to 0.21 of their time with `laplacian`, `inverse_volume` 1 and `inverse_distance` 2, at each number of threads. That is T4 of [ADR 1685](1685-f1600-registration-one-smoothing-solve-per-direction-of-motion.md) for a mesh whose motion has one direction.
+- **At 48,000 cells the loss is another**: product and sweeps stay on one thread there, the short vector loops use the pool, and all three take longer, 7 to 17 percent more for the whole solve.
+- **Step 2 is dropped.** Assembly, factor and lists take 4.8 percent of the solve at most (Windows, 48,000 cells, one thread), and 1.4 to 4.0 percent elsewhere.
+- **One solve per motion** costs what one step costs and nothing after it: five steps take 0.19 to 0.21 of their time with `laplacian`, `inverse_volume` 1 and `inverse_distance` 2, at each number of threads. This is the displacement alone, for a motion in one direction. T4 of [ADR 1685](1685-f1600-registration-one-smoothing-solve-per-direction-of-motion.md) asks for a whole run with the flow at 105,456 cells and stays open.
 
 ## Amendment 1 (2026-12-31): step 3 in two parts, and one more measurement before its limits
 
