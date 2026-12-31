@@ -116,7 +116,7 @@ Valve about 40,000 cells. Opening: 1100 steps, held still: 450 steps each; at an
 
 **A correction of mine first.** Question 1 and row G2 say that the energy equation has no friction power. **That is wrong.** It has one: `energy.viscous_heating` ([ADR 0009](0009-transient-variable-density.md)), off by default. The lead's first answer was given on the wrong statement. The table above stays as written; this holds instead:
 
-- With the key off, the wall temperature of a fast flow misses the friction heat, about `0.18 M^2` of the gas temperature in air ([ADR 1778](1778-f1693-scope-friction-heat-with-turbulence-and-moving-walls.md)): 0.2 percent at Mach 0.1, 1.6 at Mach 0.3, 18 at Mach 1.
+- With the key off, the wall temperature of a fast flow misses the friction heat, about `0.18 M^2` of the gas temperature in air ([ADR 1778](1778-f1693-proposal-friction-heat-with-turbulence-and-moving-walls.md)): 0.2 percent at Mach 0.1, 1.6 at Mach 0.3, 18 at Mach 1.
 - With the key on, three things are open: a wall function on a moving wall takes the stress of the cell and not the friction of the wall, the thermal wall law leaves the friction heat out, and no check runs the key with turbulence. That is scoped as F-1693 (ADR 1778).
 
 **Answers of the lead:**

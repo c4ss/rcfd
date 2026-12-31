@@ -1,4 +1,4 @@
-# ADR 1778: F-1693 scope: friction heat of a fast gas with turbulence and with moving walls
+# ADR 1778: F-1693 proposal: friction heat of a fast gas with turbulence and with moving walls
 
 Status: **SCOPE ONLY, 2026-12-31.** No code, no run, nothing registered. Limits marked "proposed" become binding only in a registration of their own.
 
