@@ -281,3 +281,20 @@ B1, B2, B4 and B5 therefore get a cone 0.05 of the radius wide. The limits stay.
 | Id | Quantity | Setting | Metric | Threshold |
 |---|---|---|---|---|
 | E4 | energy error of the run | the eighth of a sphere, walls of 300 K, tolerance 1e-6, from the program, not in a hosted test | largest `energy_error` | 1e-4 |
+
+## Amendment 7, 2026-12-31: the third hosted run; the remainder of the energy had a wrong part
+
+Run 52994476460 (amendments 4 and 5; numbers only). **Met now:** B1 (time -0.57 % and -0.42 %, pressure 1.2 % and 0.8 %), B2 (-0.65 % and -0.46 %, 1.9 % and 1.3 %), B4 and B5 (to 10 percent +0.002 % and -0.10 %), V1 to V3, C1, P1, P3, W1 (3.6e-11). **Missed:**
+
+| Check | Result | Limit |
+|---|---|---|
+| E1 energy error with 200 and 400 steps | 3.66e-5 and 6.04e-5 | 2e-5 |
+| N1 no spark: T, p | 1.1e-10, 3.6e-11 | 1e-12 |
+| G5, G6 of F-1555, met without amendment 4 | 9e-12; 2.5e-8 | see ADR 1693 |
+| P2, 50 bricks, way (known, amendment 5) | +2.36 % | 2 % |
+
+E1 grows with the number of steps, so amendment 6 is wrong where it says that only the rest of a single step is left.
+
+**Cause.** A step also leaves an error of continuity `e` in each cell (kg/s; its sum over the vessel is zero, since the mass of the vessel is held). The energy equation takes it out with the enthalpy `h` of the cell. The energy that the vessel gains by it is `sum h e`. The remainder of amendment 4 had `H e` in each cell instead, `H` the mean of `h`. That is wrong twice: its sum is zero, so `sum (h - H) e` was lost in every step; and in a uniform gas, where nothing is left over, it moves heat between the cells.
+
+**Repair.** The remainder of a cell is that of its equation, plus its share by mass of `sum (h - H) e`. In a uniform gas both are zero. No limit changes. Planted fault: without the second part E1 fails.
