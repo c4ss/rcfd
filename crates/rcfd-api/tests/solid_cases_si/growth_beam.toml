@@ -1,0 +1,29 @@
+# F-1662: the top of a short beam grows where bending stresses it, within a largest move.
+title = "growth beam"
+
+[mesh]
+element = "hex8"
+lengths = [4.0, 1.0, 1.0]
+divisions = [16, 4, 4]
+
+[materials.steel]
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+
+[constraints.wall]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[loads.tip]
+kind = "surface_force"
+set = "xmax"
+force = [0.0, 0.0, -1.0e6]
+
+[growth]
+surface = "zmax"
+largest_move = 0.1
+rounds = 3
+
+[output]
+vtu = "beam.vtu"
+report = "beam.json"
