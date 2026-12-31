@@ -25,7 +25,7 @@ const ON_ELEMENTS: [&str; 5] = [
 /// The named tables with a key `set`, and whether an entry of this kind names a surface set (D4).
 const NAMED: [(&str, &[&str]); 5] = [
     ("constraints", &[]),
-    ("loads", &["traction", "pressure"]),
+    ("loads", &["traction", "pressure", "surface_force"]),
     ("linear_constraints", &[]),
     ("rigid_sets", &[]),
     ("supports", &["foundation"]),

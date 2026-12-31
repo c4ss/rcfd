@@ -288,6 +288,13 @@ impl SkylineLdlt {
     /// Factorise `a` with the given options. The matrix is validated first (square, finite, symmetric within the
     /// tolerance); the lower triangle is used.
     pub fn factor_with(a: &CsrMatrix, opts: &SkylineOptions) -> Result<SkylineLdlt, SkylineError> {
+        Self::factor_relative(a, opts, 0.0)
+    }
+
+    /// [`SkylineLdlt::factor_with`] that also refuses a pivot at or below `tau s_i`, with the scale
+    /// `s_i = |a_ii| + sum_j |u_ij l_ij|` of the pivot test (F-1633, ADR 1714 D3; the test of
+    /// [`crate::cskyline::ComplexSkylineOptions::min_relative_pivot`]). `tau = 0` adds nothing.
+    pub fn factor_relative(a: &CsrMatrix, opts: &SkylineOptions, tau: f64) -> Result<SkylineLdlt, SkylineError> {
         validate(a, opts.symmetry_tolerance)?;
         let n = a.n;
         let order = match &opts.ordering {
@@ -373,7 +380,11 @@ impl SkylineLdlt {
             let di = a_ii - ((t[0] + t[1]) + (t[2] + t[3]));
             // step 3: the pivot test (D4)
             let w = (i - fi) as f64;
-            let theta = (w + 1.0) * f64::EPSILON * (a_ii.abs() + sabs);
+            let scale = a_ii.abs() + sabs;
+            let mut theta = (w + 1.0) * f64::EPSILON * scale;
+            if tau > 0.0 {
+                theta = theta.max(tau * scale);
+            }
             let refused = match opts.pivots {
                 PivotRule::Positive => di <= theta,
                 PivotRule::NonZero => di.abs() <= theta,

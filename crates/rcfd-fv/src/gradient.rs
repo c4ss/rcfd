@@ -111,6 +111,19 @@ fn gg_pass(geom: &FvGeometry, cells: &[f64], bvals: &[f64], corr: Option<&[f64]>
     g
 }
 
+/// The gradient that [`linear_upwind`](crate::convection::ConvScheme::LinearUpwind) extrapolates with where the geometry asks for the fit over
+/// the point neighbours (ADR 1670 amendment 3); `None`: the scheme takes the gradient of [`least_squares_partner`].
+pub fn point_neighbour_gradient(
+    geom: &FvGeometry,
+    scheme: crate::convection::ConvScheme,
+    cells: &[f64],
+    bvals: &[f64],
+    partner: &[(usize, Vec3, f64)],
+) -> Option<Vec<Vec3>> {
+    let fit = geom.point_fit.as_ref()?;
+    (scheme == crate::convection::ConvScheme::LinearUpwind).then(|| fit.gradient(geom, cells, bvals, partner))
+}
+
 fn solve3(m: [[f64; 3]; 3], b: Vec3) -> Vec3 {
     let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
@@ -463,11 +476,39 @@ pub fn node_green_gauss(geom: &FvGeometry, stencil: &NodeStencil, cells: &[f64],
 pub enum Limiter {
     /// Barth-Jespersen (strictly monotone, non-differentiable).
     BarthJespersen,
+    /// Barth-Jespersen with the range over every cell and given boundary value that touches a point of the cell (ADR 1730). On
+    /// triangles and tetrahedra the range across faces cuts a linear field; this one does not.
+    BarthJespersenPoints,
     /// Venkatakrishnan with the smoothing constant `k`.
     Venkatakrishnan(f64),
     /// Venkatakrishnan with `eps = k R`, R = max - min of the limited field over the cells (ADR 0115): eps has the field's units and is
     /// the same on every member of a mesh family. A library diagnostic without a case key: it did not converge the FAN-01 empty passage.
     VenkatakrishnanRange(f64),
+}
+
+/// Widen `lo` and `hi` of each cell to the values around its points: the cells that touch them and the boundary faces there.
+fn range_around_points(geom: &FvGeometry, cells: &[f64], bvals: &[f64], lo: &mut [f64], hi: &mut [f64]) {
+    let mesh = &geom.mesh;
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    let mut around = vec![(f64::INFINITY, f64::NEG_INFINITY); mesh.n_points()];
+    let faces = || (0..mesh.n_faces()).filter(|&f| !geom.empty[f]);
+    for f in faces() {
+        let (a, b) = match f.checked_sub(geom.n_internal) {
+            Some(i) => (cells[own[f]], bvals[i]),
+            None => (cells[own[f]], cells[nei[f]]),
+        };
+        for &p in mesh.face_points(f) {
+            around[p] = (around[p].0.min(a).min(b), around[p].1.max(a).max(b));
+        }
+    }
+    for f in faces() {
+        for c in std::iter::once(own[f]).chain((f < geom.n_internal).then(|| nei[f])) {
+            for &p in mesh.face_points(f) {
+                lo[c] = lo[c].min(around[p].0);
+                hi[c] = hi[c].max(around[p].1);
+            }
+        }
+    }
 }
 
 /// Compute per-cell limiter values in `[0, 1]` for gradient `grad`.
@@ -505,6 +546,9 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
             hi[o] = hi[o].max(v);
         }
     }
+    if kind == Limiter::BarthJespersenPoints {
+        range_around_points(geom, cells, bvals, &mut lo, &mut hi);
+    }
     let cc = mesh.cell_centres();
     let cf = mesh.face_centres();
     let eps2_range = match kind {
@@ -520,7 +564,7 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
         let d = vec3::dot(grad[c], vec3::sub(cf[f], cc[c]));
         let (dmax, dmin) = (hi[c] - cells[c], lo[c] - cells[c]);
         let r = match kind {
-            Limiter::BarthJespersen => {
+            Limiter::BarthJespersen | Limiter::BarthJespersenPoints => {
                 if d > 1e-300 {
                     (dmax / d).min(1.0)
                 } else if d < -1e-300 {

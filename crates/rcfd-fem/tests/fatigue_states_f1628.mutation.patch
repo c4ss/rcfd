@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test fatigue_states_f1628 c_the_worst_pair
+--- a/crates/rcfd-fem/src/fatigue.rs
++++ b/crates/rcfd-fem/src/fatigue.rs
+@@ -912,7 +912,7 @@ impl StatesFatigue {
+                             safety = Some((f, [i, j]));
+                         }
+                     }
+-                    if !worst.is_some_and(|(w, _)| r.equivalent_amplitude <= w.equivalent_amplitude) {
++                    if !worst.is_some_and(|(w, _)| r.amplitude <= w.amplitude) {
+                         worst = Some((r, [i, j]));
+                     }
+                 }

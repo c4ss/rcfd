@@ -43,9 +43,9 @@ use rcfd_core::Result;
 use rcfd_fv::convection::{convection, ConvScheme};
 use rcfd_fv::ddt::{add_ddt, History, TimeScheme};
 use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
-use rcfd_fv::gradient::{green_gauss, least_squares};
+use rcfd_fv::gradient::{green_gauss, least_squares, point_neighbour_gradient};
 use rcfd_fv::pressure::CoupledNonOrth;
-use rcfd_fv::{FvGeometry, PeriodicPair, ScalarField, VectorField};
+use rcfd_fv::{FvGeometry, FvMatrix, PeriodicPair, ScalarField, VectorField};
 use rcfd_linalg::vecops::{map_costly, map_indexed};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
@@ -194,6 +194,11 @@ pub struct KOmegaSst {
     /// of the wall there. `false` (default): the production of the law is divided by the eddy viscosity of the cell, which has no
     /// bound when that vanishes. The published production `gamma P / nu_t` with `P = nu_t S^2` keeps the bound by itself.
     pub bounded_wall_production: bool,
+    /// Whether a cell whose old levels sum below zero in a BDF2 step takes the implicit Euler step (F-1490, ADR 1619), for k and
+    /// for omega each by its own levels. `false` (default): BDF2 in every cell, clipped when the solve gives a value below zero.
+    pub time_fallback: bool,
+    /// Cells of the last solve of k and of omega that took that step.
+    fallbacks: [usize; 2],
     /// Gradient options of the explicit non-orthogonal flux of the transport equations' diffusion term (ADR 0204, case value
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
@@ -274,6 +279,8 @@ impl KOmegaSst {
             wall_mode: SstWallMode::Automatic,
             roughness: Roughness::SMOOTH,
             bounded_wall_production: false,
+            time_fallback: false,
+            fallbacks: [0; 2],
             gradient: None,
             wall_names: walls.iter().map(|w| w.to_string()).collect(),
             wall_dist,
@@ -395,6 +402,42 @@ impl KOmegaSst {
         Ok(())
     }
 
+    /// How many cells of the last solve of k and of omega took the Euler step of [`KOmegaSst::time_fallback`]. Every sweep of a
+    /// step has the same ones, as they depend on the old levels alone.
+    pub fn time_fallbacks(&self) -> [usize; 2] {
+        self.fallbacks
+    }
+
+    /// Add the time derivative of the quantity with the levels `q`; also the number of cells that took the Euler step.
+    fn time_term(&self, m: FvMatrix, vol: &[f64], t: &SstTime, q: &History) -> (FvMatrix, usize) {
+        let plain = self.time_fallback.then(|| (m.a.diag.clone(), m.b.clone()));
+        let mut m = add_ddt(t.scheme, m, vol, t.dt, q);
+        if let Some(mv) = &self.moving {
+            mv.old_volumes(&mut m, vol, t, q);
+        }
+        let (Some((diag, b)), TimeScheme::Bdf2, Some(older), Some(dt_old)) = (plain, t.scheme, &q.older, q.dt_old)
+        else {
+            return (m, 0);
+        };
+        let r = t.dt / dt_old;
+        let (c0, c1, c2) = ((1.0 + 2.0 * r) / (1.0 + r), 1.0 + r, r * r / (1.0 + r));
+        let mut cells = 0;
+        for c in 0..vol.len() {
+            let (v0, v00) = self.moving.as_ref().map_or((vol[c], vol[c]), |mv| mv.levels(c));
+            let (q0, q00) = (q.old[c], older[c]);
+            // what BDF2 puts on the right side, with the curvature term of `old_volumes`
+            let sum = c1 * v0 * q0 - c2 * v00 * q00 + r * (v0 - v00) * (c1 * q0 - r * q00);
+            if sum < 0.0 {
+                // BDF2 with the older level on the line through the other two: Euler where the volumes agree, and a uniform
+                // value stays uniform where they do not
+                m.a.diag[c] = diag[c] + (c0 * vol[c] - (c0 - 1.0) * v00) / t.dt;
+                m.b[c] = b[c] + (c1 * v0 - r * v00) / t.dt * q0;
+                cells += 1;
+            }
+        }
+        (m, cells)
+    }
+
     /// Has a transient step been started ([`KOmegaSst::begin_step`])?
     pub fn is_transient(&self) -> bool {
         self.time.is_some()
@@ -487,7 +530,15 @@ impl KOmegaSst {
         } else {
             None
         };
-        let mut m = convection(g, phi, &cells, &bc, self.convection, grad.as_deref());
+        let wide = point_neighbour_gradient(g, self.convection, &cells, &bvals, &[]);
+        let mut m = convection(
+            g,
+            phi,
+            &cells,
+            &bc,
+            self.convection,
+            wide.as_deref().or(grad.as_deref()),
+        );
         m.add(&laplacian_opt(
             g,
             gamma_f,
@@ -606,10 +657,9 @@ impl KOmegaSst {
         match &self.time {
             // ADR 0199 D1: the time derivative takes the place of the relaxation
             Some(t) => {
-                mk = add_ddt(t.scheme, mk, &vol, t.dt, &t.k);
-                if let Some(mv) = &self.moving {
-                    mv.old_volumes(&mut mk, &vol, t, &t.k);
-                }
+                let cells;
+                (mk, cells) = self.time_term(mk, &vol, t, &t.k);
+                self.fallbacks[0] = cells;
             }
             None => mk.relax(self.relax_turb, &kv),
         }
@@ -641,10 +691,9 @@ impl KOmegaSst {
         }
         match &self.time {
             Some(t) => {
-                mw = add_ddt(t.scheme, mw, &vol, t.dt, &t.w);
-                if let Some(mv) = &self.moving {
-                    mv.old_volumes(&mut mw, &vol, t, &t.w);
-                }
+                let cells;
+                (mw, cells) = self.time_term(mw, &vol, t, &t.w);
+                self.fallbacks[1] = cells;
             }
             None => mw.relax(self.relax_turb, &wv),
         }

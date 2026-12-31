@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test steady_start_in_time_f1620 a1_a_steady_laminar_flow_with_heat_stays_put
+diff --git a/crates/rcfd-api/src/sim/restart.rs b/crates/rcfd-api/src/sim/restart.rs
+index f145fbc9a..c8b48c3f9 100644
+--- a/crates/rcfd-api/src/sim/restart.rs
++++ b/crates/rcfd-api/src/sim/restart.rs
+@@ -1310,8 +1310,6 @@ impl Simulation {
+             }));
+         }
+         if let (Some(en), Some(t)) = (&mut self.energy, t) {
+-            // ADR 1701 D1: the first step in time reads the old level from here
+-            en.solver.history = History::new(t.clone());
+             en.solver.t.values = t;
+         }
+         if let Some(d) = rounding {

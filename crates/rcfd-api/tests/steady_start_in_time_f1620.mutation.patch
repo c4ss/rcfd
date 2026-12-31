@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test steady_start_in_time_f1620 a2_a_steady_sst_flow_stays_put
+diff --git a/crates/rcfd-api/src/sim/restart.rs b/crates/rcfd-api/src/sim/restart.rs
+index f145fbc9a..403cd69c3 100644
+--- a/crates/rcfd-api/src/sim/restart.rs
++++ b/crates/rcfd-api/src/sim/restart.rs
+@@ -1253,7 +1253,7 @@ impl Simulation {
+         if let (true, Some(t)) = (turbulent, &mut self.turb) {
+             // a steady file starts a transient run: the fields and the wall state, without old levels
+             let (state, change) = turbulence_sections(&c)?;
+-            t.model.restore_state(&state).map_err(Error::Other)?;
++            let _ = state;
+             t.change = change;
+         }
+         match &mut self.engine {

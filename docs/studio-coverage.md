@@ -351,6 +351,7 @@ The sections:
 - `expressions`
 - `fluid`
 - `initial`
+- `iteration_means`
 - `limits`
 - `linear_solver`
 - `mesh`

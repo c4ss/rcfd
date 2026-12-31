@@ -187,6 +187,52 @@ pub fn solve_static(model: &SolidModel, options: &StaticOptions) -> Result<Solid
     solve_static_with(model, &[], &[], options)
 }
 
+/// The envelope factor of a direct static solve, kept with its matrix for the next model of [`solve_static_kept`] (F-1628,
+/// ADR 1709 D13).
+#[derive(Debug, Default)]
+pub struct KeptFactor {
+    kept: Option<(CsrMatrix, SkylineLdlt)>,
+    made: usize,
+}
+
+impl KeptFactor {
+    /// How many factors were made.
+    pub fn made(&self) -> usize {
+        self.made
+    }
+
+    /// The factor of `a`: the kept one when its matrix has the same entries, else a new one by `make`.
+    fn of(&mut self, a: &CsrMatrix, make: impl FnOnce() -> Result<SkylineLdlt>) -> Result<&SkylineLdlt> {
+        if !matches!(&self.kept, Some((m, _)) if m == a) {
+            // the old factor goes before the new one is made
+            self.kept = None;
+            let factor = make()?;
+            self.made += 1;
+            self.kept = Some((a.clone(), factor));
+        }
+        Ok(&self.kept.as_ref().expect("made above").1)
+    }
+
+    /// `A x = b` by `make`'s factor, kept in `kept` when there is one.
+    pub(crate) fn solve(
+        kept: Option<&mut KeptFactor>,
+        a: &CsrMatrix,
+        b: &[f64],
+        make: impl FnOnce() -> Result<SkylineLdlt>,
+    ) -> Result<Vec<f64>> {
+        Ok(match kept {
+            Some(k) => k.of(a, make)?.solve(b),
+            None => make()?.solve(b),
+        })
+    }
+}
+
+/// As [`solve_static`], for models that differ in their loads: with [`StaticSolver::Direct`] and no refinement the factor
+/// is kept in `kept` and used again for a model with the same matrix. The result has the bits of [`solve_static`].
+pub fn solve_static_kept(model: &SolidModel, options: &StaticOptions, kept: &mut KeptFactor) -> Result<SolidResult> {
+    static_report(model, &[], &[], options, Some(kept)).map(|(r, _)| r)
+}
+
 /// The static solve of a model with, in addition to its own constraints and loads, per-node prescribed values and forces.
 pub fn solve_static_with(
     model: &SolidModel,
@@ -204,6 +250,16 @@ pub fn solve_static_report(
     forces: &[NodalForceAt],
     options: &StaticOptions,
 ) -> Result<(SolidResult, SolveReport)> {
+    static_report(model, prescribed, forces, options, None)
+}
+
+fn static_report(
+    model: &SolidModel,
+    prescribed: &[Prescribed],
+    forces: &[NodalForceAt],
+    options: &StaticOptions,
+    kept: Option<&mut KeptFactor>,
+) -> Result<(SolidResult, SolveReport)> {
     model.validate()?;
     // ADR 0417 D4, ADR 0432 D3, ADR 0435 D1: the elimination path and the transformation path take beams and shells (the
     // transformation has its own check). ADR 0452 D6: the elimination path also takes the per-point materials.
@@ -213,7 +269,7 @@ pub fn solve_static_report(
     }
     // ADR 0296 D6: a linear constraint, a rigid set or an elastic support takes the transformation u = T q + g.
     if crate::mpc::uses_transformation(model) {
-        return crate::mpc::solve_static_mpc(model, prescribed, forces, &[], options).map(|s| (s.result, s.report));
+        return crate::mpc::static_mpc(model, prescribed, forces, &[], options, kept).map(|s| (s.result, s.report));
     }
     let dofs = model.dof_map();
     if let StaticSolver::PreconditionedCg {
@@ -270,7 +326,7 @@ pub fn solve_static_report(
                 (u, 0)
             }
             StaticSolver::Direct => {
-                let (u, built) = direct(&sys.matrix, &sys.rhs, sys.free(), &dofs)?;
+                let (u, built) = direct(&sys.matrix, &sys.rhs, sys.free(), &dofs, kept)?;
                 report.factor = Some(built);
                 (u, 0)
             }
@@ -666,8 +722,15 @@ fn direct_refined(
     Ok((x, DirectFactor::Envelope))
 }
 
-fn direct(a: &CsrMatrix, b: &[f64], free: &[usize], dofs: &crate::model::DofMap) -> Result<(Vec<f64>, DirectFactor)> {
-    Ok((direct_factor(a, free, dofs)?.solve(b), DirectFactor::Envelope))
+fn direct(
+    a: &CsrMatrix,
+    b: &[f64],
+    free: &[usize],
+    dofs: &DofMap,
+    kept: Option<&mut KeptFactor>,
+) -> Result<(Vec<f64>, DirectFactor)> {
+    let x = KeptFactor::solve(kept, a, b, || direct_factor(a, free, dofs))?;
+    Ok((x, DirectFactor::Envelope))
 }
 
 /// The `L D L^T` factor of the direct solve with its pivot checks (ADR 0275 arithmetic 4).

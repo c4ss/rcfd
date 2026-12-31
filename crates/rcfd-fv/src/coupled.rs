@@ -903,7 +903,15 @@ impl CoupledSolver {
             let bc = self.u.boundary_coeffs(&g, k);
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
-            let mut m = convection(&g, phi_conv, &cells, &bc, s.convection, grad.as_deref());
+            let wide = crate::gradient::point_neighbour_gradient(&g, s.convection, &cells, &bvals, &[]);
+            let mut m = convection(
+                &g,
+                phi_conv,
+                &cells,
+                &bc,
+                s.convection,
+                wide.as_deref().or(grad.as_deref()),
+            );
             if seg.is_some() {
                 lag_boundary_inflow(&g, phi_conv, &cells, &bc, &mut m);
                 m.add(&laplacian_opt(&g, &gamma, &bc, grad.as_deref(), &cells, &bvals, None));

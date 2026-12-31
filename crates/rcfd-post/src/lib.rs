@@ -19,6 +19,7 @@ pub mod monitors;
 pub mod noise_proxies;
 pub mod picture;
 pub mod port_flow;
+pub mod region;
 pub mod registers;
 pub mod remap;
 pub mod render;
