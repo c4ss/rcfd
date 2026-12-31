@@ -1449,6 +1449,10 @@ radius = "8 mm"
   look at stress, and its `weighted_compliance` is on the soft side (the part of a test beam is a fifth stiffer). `layout.surface` in the report has the volume, the areas of the regions, and the wall thickness and draft as
   [`rcfd shape`](shape-report.md) gives them. Pieces that carry nothing are left out and closed hollows are counted, each with a
   warning.
+- **If `build_mesh` gives up on that surface**, try another edge length. It turns badly shaped triangles by itself and says so in the
+  notes of the mesh, but it does not get through every surface.
+- **The largest stress** of the part is not looked at by the layout, so read it from the run on that mesh. `[growth]` can stop there
+  before its first move, with the end `cell`: the mesh of such a surface has small angles.
 - **A part that is cast** needs a mould that can leave it (F-1664,
   [ADR 1746](adr/1746-f1664-registration-a-part-cut-out-by-its-loads-can-be-cast.md)):
 

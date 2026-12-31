@@ -306,3 +306,29 @@ Run 52975610066 (Windows, on a71ae6f9e with the study not ignored). Meshes of Te
 - The layout of P3 is made by the library, not by a case file, and one with `w = 0` goes the same way. If its peak differs from that of P1 by more than the noise, the two ways differ and P3 is not compared with P1 but with it.
 - The slopes: central differences on a block of 8 x 6 x 6 cells with two load cases, for `J` and the stress together, limit 1e-5 as registered; planted fault MP: the part of the slope by the second solve is left out.
 - The code stands on a branch of its own, `layout-stress-study`. It comes into the program only if the rule for a key is met.
+
+## Addendum 5, 2026-12-31: P3, and the end of the study of a stress limit
+
+Run 52979543344 (Windows), branch `layout-stress-study`. The slopes agree with differences within 4.1e-8 (limit 1e-5). The planted fault MP was not run, since the code is not merged.
+
+| Over the layout without the term | Edges | On a bolt: peak, `J` | L-shaped: peak, `J` |
+| --- | --- | --- | --- |
+| `w` = 0.3 | 1 | 1.078, 1.021 | 1.269, 1.001 |
+| `w` = 0.3 | 0.7 | 1.028, 1.017 | 0.990, 1.002 |
+| `w` = 1 | 1 | 0.914, 0.983 | 1.410, 1.355 |
+| `w` = 1 | 0.7 | the mesher gave up | not reached in the hour of the test |
+| limit | | 0.85, 1.10 | 0.85, 1.10 |
+
+The layout with `w` = 0 from the library has the peaks of P1 within 1.5 % on the bolt and 1.3 % on the L, inside the noise.
+
+- **The rule for a key is not met by either weight.** With 0.3 no peak falls by more than 1 %. With 1 that of the bolt falls by 9 %, and that of the L grows by 41 % with a third less stiffness. The two numbers that are missing cannot change this: the rule asks for both parts, and the L misses it by its peak and by its `J`. So the second run is not made.
+- **The answer to the question of amendment 7 is no**, for this norm, these weights and this update. Another norm, smaller steps or a start from the finished layout were not tried.
+- **`[growth]` is not the better way as it is**, since it stops before its first move on these meshes (addendum 4). So there is no way today that lowers the largest stress of a layout by itself. The documentation says to compute the part and to look at its stress.
+
+**Decision:** no key and no code; the branch is not merged. The study is ended.
+
+Size (actual): study ended without a key; 1 further registration (amendment 8); 0 heavy runs on the shared machine; 0 questions; bytes read not measured. Hosted runs: two for P1 and P2, one for P3.
+
+**For the lead: roadmap entries**
+
+> F-1664: partial, ADR 1746. The mould and the heat are in `[layout]`. On the smooth surface a mould of one side leaves no undercut; its least draft is 2.1 degrees where 3 are asked (limit 2.7). A mould of two sides leaves undercuts on 2.3 % of the area. The study of a stress limit ended without a key. The proposal is `docs/roadmap/proposals/1746-F-1664.json`.

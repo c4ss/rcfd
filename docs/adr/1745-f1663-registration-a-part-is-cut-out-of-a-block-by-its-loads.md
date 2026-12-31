@@ -465,3 +465,22 @@ In the trial, without the refinement, both parts mesh with edges of 1.4, 1 and 0
 Planted fault MS2: the try with turned edges gets the surface as it is given. S9 must fail.
 
 If S9 is missed, the case is named and the documentation says so.
+
+## Addendum 6, 2026-12-31: results of the repair of the mesher
+
+S9: Windows 52975610066, Linux 52975614580. S10: Linux 52978175541, Windows 52982992383, on 06e911abb with the printed values.
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| S9 the part with a bore, edges of 1 and 0.7 cells | a mesh in both; volume off by 3.3e-3 and 1.7e-3; a patch for each region | a mesh, 1 %, all | yes |
+| S9 the L-shaped part, the same | a mesh in both; 6.6e-3 and 3.3e-3; a patch for each region | the same | yes |
+| S10 the beam | equal meshes, no edge turned | equal | yes |
+
+- **MS2** is caught by both tests of S9 (run 52978502966).
+- **S10 failed at first through its test**: that had another beam than the one of S1, and the mesher gives up on it without the new option, in both runs of S9. The test now has the beam that is registered; the limit is as it was.
+- The tests of the mesher, of ADR 1468 and of `build_mesh` that are on `main` pass in both runs of S9.
+- **It does not repair every surface.** The study of ADR 1746 wanted twelve more meshes of parts of its own. On one the mesher gave up, and on another the test reached its limit of an hour, most likely in the mesher as well. Another edge length can help; the documentation says so.
+
+The decision of addendum 5 stands: partial, for its five misses. S9 and S10 add none.
+
+Size (actual): partial; 1 further registration (amendment 8); 0 heavy runs on the shared machine; 0 questions; bytes read not measured.
