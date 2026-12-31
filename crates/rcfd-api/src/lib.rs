@@ -35,6 +35,8 @@ mod flow_tol_opt;
 pub mod fmi;
 mod frame_change;
 mod frame_motion;
+mod gas_balance;
+mod gas_species;
 pub mod held_back;
 pub mod inertia_from;
 pub mod inflate;

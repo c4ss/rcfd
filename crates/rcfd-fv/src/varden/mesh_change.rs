@@ -29,6 +29,9 @@ impl VarDensitySolver {
         if self.settings.real.is_some() {
             return refuse("the variable-density solver changes its mesh with an ideal gas only");
         }
+        if self.settings.mixture.is_some() {
+            return refuse("the variable-density solver does not carry a gas of several species to another mesh");
+        }
         if self.sources.is_some() {
             return refuse("the variable-density solver does not carry given sources to another mesh");
         }
@@ -92,16 +95,19 @@ impl VarDensitySolver {
 
         settings.p_ref.0 = change.overlap.heir(settings.p_ref.0).unwrap_or(0);
         let faces = change.faces();
+        let (given_t, given_p) = self.given_conditions();
         // `new` refuses a pressure or temperature that is not positive and gives the flux of the carried velocity
         let mut next = VarDensitySolver::with_levels(
             new.clone(),
             self.u.on_mesh(u, faces),
-            self.p.on_mesh(p, faces),
-            self.t.on_mesh(t, faces),
+            given_p.on_mesh(p, faces),
+            given_t.on_mesh(t, faces),
             settings,
             levels,
+            Vec::new(),
         )?;
         next.rho = rho;
+        next.take_inflow(self)?;
         next.mass = next.total_mass();
         let pbc = next.effective_pbc();
         let left = balance_flux(new, &pbc, &mut next.phi, rate)?;

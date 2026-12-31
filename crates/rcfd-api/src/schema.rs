@@ -388,6 +388,10 @@ pub fn case_schema() -> Schema {
                 .doc("Initial temperature (energy equation)"),
         )
         .field(
+            "temperature_expression",
+            Schema::string("").doc("Variable-density solver only (fluid.density): expression [K] of x, y, z for the initial temperature (cell centres); overrides initial.temperature (F-1555, ADR 1693)").hash_omit_default().write_omit_default(),
+        )
+        .field(
             "method",
             Schema::enumeration("uniform", &["uniform", "potential", "coarse"]).doc("How the initial velocity and pressure are built (steady simple/simplec): uniform (the values above), potential (potential-flow solve, div(grad psi) = 0, u = grad psi, Bernoulli pressure; ADR 0019), coarse (a pre-solve on a mesh coarsened by coarse_factor, interpolated to the fine mesh)"),
         )
@@ -612,6 +616,10 @@ pub fn case_schema() -> Schema {
                 .at_least(0.0)
                 .dim(Dimension::TEMPERATURE)
                 .doc("Temperature for a fixed condition"),
+        )
+        .field(
+            "temperature_inflow_only",
+            Schema::boolean(false).doc("Variable-density solver (fluid.density) with temperature = fixed, on an opening through which gas flows both ways: the given temperature holds only on the faces through which gas comes in, and the gradient is zero where gas leaves. Not on a patch of fixed velocity or with inlet, whose direction is known (F-1696, ADR 1781)").hash_omit_default().write_omit_default(),
         )
         .field(
             "heat_flux_value",
@@ -917,7 +925,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "backflow_pressure",
-            Schema::enumeration("static", &["static", "total"]).doc("pressure_outlet: pressure on faces where fluid enters: the set static value, or the value reduced by the dynamic head (total pressure specified)"),
+            Schema::enumeration("static", &["static", "total"]).doc("pressure_outlet: pressure on faces where fluid enters: the set static value, or the value reduced by the dynamic head (total pressure specified). total also works on a patch with velocity = zero_gradient and a fixed pressure of an ideal gas in the compressible mode: gas that comes in there has pressure_value as its total pressure and enters along the normal (F-1697, ADR 1782)"),
         )
         .field(
             "prevent_reverse_flow",
@@ -2328,6 +2336,18 @@ pub fn case_schema() -> Schema {
             Schema::float(1e-8)
                 .range(1e-14, 1.0)
                 .doc("ideal_gas, solver.algorithm = pimple only: inner stopping tolerance, the largest of |dP|/max P, |dT|/max T and |du|/max(sound speed) between two inner iterations"),
+        )
+        .field(
+            "thermo",
+            Schema::string("").doc("ideal_gas with species.<name> only: CHEMKIN thermodynamic file (relative to the case) with a record for every species, from which the molar mass, heat capacity and enthalpy are taken; give this or thermo_text (F-1555, ADR 1693)").hash_omit_default().write_omit_default(),
+        )
+        .field(
+            "thermo_text",
+            Schema::string("").doc("ideal_gas with species.<name> only: the thermodynamic data as inline text").hash_omit_default().write_omit_default(),
+        )
+        .field(
+            "species_convection",
+            Schema::enumeration("tvd_van_leer", CONVECTION_SCHEMES).doc("ideal_gas with species.<name> only: convection scheme of the mass fractions; the default keeps them between 0 and 1").hash_omit_default().write_omit_default(),
         );
 
     let band = |what: &str| {
@@ -2741,7 +2761,7 @@ pub fn case_schema() -> Schema {
         .field(
             "species",
             Schema::named(scalar_schema(true)).doc(
-                "Multicomponent mass fractions (steady or transient incompressible runs): all but the balance species are transported, the balance species is 1 - sum of the others; every transported species is conserved separately",
+                "Multicomponent mass fractions (steady or transient incompressible runs): all but the balance species are transported, the balance species is 1 - sum of the others; every transported species is conserved separately. With fluid.density = ideal_gas and pimple the species make up the gas itself (F-1555, ADR 1693)",
             ),
         )
         .field("reports", Schema::named(report).doc("Scalar reports by name"))
@@ -2818,11 +2838,16 @@ fn scalar_schema(species: bool) -> Schema {
             );
     }
     if species {
-        s = s.field(
-            "remainder",
-            Schema::boolean(false)
-                .doc("This species is the balance species, closed by difference (default: the last one by name)"),
-        );
+        s = s
+            .field(
+                "remainder",
+                Schema::boolean(false)
+                    .doc("This species is the balance species, closed by difference (default: the last one by name)"),
+            )
+            .field(
+                "initial_expression",
+                Schema::string("").doc("Variable-density solver only (fluid.density = ideal_gas): dimensionless initial mass fraction as an expression of x, y, z; replaces initial (F-1555, ADR 1693)").hash_omit_default().write_omit_default(),
+            );
     }
     s.field(
         "boundaries",

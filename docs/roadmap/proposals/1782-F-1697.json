@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1782",
+  "item": "F-1697",
+  "base": "a9b17776204728b07909ad8484a257855c63b528",
+  "status": "partial",
+  "gap": "No steady solve of a port, only runs in time that settle; the key is for an ideal gas and an opening at rest.",
+  "note": "ADR 1782, 2026-12-31, partial: two causes. The momentum taken to the faces without a limiter in cells at a boundary, which solver.linear_upwind_limiter of F-1649 cures, and gas that comes in at a fixed static pressure, whose speed nothing bounds. For the second, boundaries.<name>.backflow_pressure = \"total\" (static) now works at an opening of an ideal gas in the compressible mode; no default changes.",
+  "follow_ups": []
+}

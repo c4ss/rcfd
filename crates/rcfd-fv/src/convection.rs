@@ -113,7 +113,7 @@ impl ConvScheme {
 /// Face value of the higher-order scheme between owner `o` and neighbour `n`
 /// of internal face `f` for flux direction `forward` (flux from owner to neighbour).
 #[allow(clippy::too_many_arguments)]
-fn face_value(
+pub(crate) fn face_value(
     geom: &FvGeometry,
     f: usize,
     forward: bool,

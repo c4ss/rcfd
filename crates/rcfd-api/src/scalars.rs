@@ -102,6 +102,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let transient = matches!(alg.as_str(), "piso" | "pimple");
     let mut extra: Vec<Diagnostic> = Vec::new();
     let nu = gf(case, "physics.nu");
+    // F-1555, ADR 1693: the species of a variable-density case make up its gas; `gas_species` checks what is special to them
+    let gas = crate::gas_species::enabled(case);
     let mut seen: Vec<String> = Vec::new();
     for section in SECTIONS {
         let names = section_names(case, section);
@@ -145,7 +147,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                         p("diffusivity"),
                         "needs a positive diffusivity [m^2/s] or a positive schmidt number".into(),
                     );
-                } else if sc > 0.0 && nu <= 0.0 {
+                } else if sc > 0.0 && nu <= 0.0 && !gas {
                     bad(p("schmidt"), "a Schmidt number needs a positive physics.nu".into());
                 }
                 if d < 0.0 {
@@ -181,7 +183,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     // species closure
     let names = section_names(case, "species");
     if !names.is_empty() {
-        if names.len() < 2 {
+        if names.len() < 2 && !gas {
             bad(
                 format!("species.{}", names[0]),
                 "a multicomponent set needs at least two species (the last one is closed by difference)".into(),
@@ -213,7 +215,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             );
         }
         let init: f64 = names.iter().map(|n| gf(case, &format!("species.{n}.initial"))).sum();
-        if (init - 1.0).abs() > 1e-9 {
+        let from_expression = names
+            .iter()
+            .any(|n| !gs(case, &format!("species.{n}.initial_expression")).trim().is_empty());
+        if (init - 1.0).abs() > 1e-9 && !from_expression {
             bad(
                 format!("species.{balance}.initial"),
                 format!("the initial mass fractions sum to {init}, not 1"),

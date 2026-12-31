@@ -1459,6 +1459,28 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   `time_fallback = "euler"`, `solver.time_scheme = "bdf2_bounded"`, laminar regions. Settings of a running simulation cannot be
   changed. It also runs on a moving mesh (`deformation = "smoothing"`, implicit Euler) and through `[dynamic_mesh.meshes]` (F-1585,
   ADR 1774; its checks have not run yet): the wall distance is computed afresh in every step. Other models are refused there. The heat transfer has not been compared with measurements yet.
+* **Is the mass kept?** Runs in time have the monitors `mass_error` and `energy_error`: the mass and the energy that the steps have made or
+  lost so far, over what was there at the start and what came in, with the flows through the openings and the work of moving walls.
+  `energy_error` is there for an ideal gas in the compressible mode with `time_scheme = "euler"`, without gravity, heat source and viscous
+  heating. Above 1e-4 the run warns once (`gas_not_kept`), and the status (`gas_balance`), the reason for the end and the report say that
+  the result is not sound. `gas_steps_open` comes when a quarter of the steps used up `fluid.inner_iterations` with a change of more than
+  1e-4 left.
+* **An opening through which gas leaves takes `temperature = "zero_gradient"`.** With `temperature = "fixed"` the density of that temperature
+  stands on a face that gas of another temperature goes through. The inner iterations then do not end: a duct with gas of 900 K, a moving
+  end and 300 K fixed at the opening lost 1.4 percent of its mass in one cycle, with `zero_gradient` 1e-9. With `zero_gradient`, gas that
+  comes back in has the temperature of the cell at the opening.
+* **An opening through which gas flows both ways** takes `temperature = "fixed"` with the temperature of the gas outside and
+  `temperature_inflow_only = true` (false). The temperature then holds only on the faces through which gas comes in; where gas leaves, the
+  gradient is zero. Each face decides for itself, at every inner iteration, and one without flow keeps its state. Values over place and time
+  work as usual. The patch needs `velocity = "zero_gradient"` and no `inlet`. The duct above then has a mass error of 2e-8 after a cycle in
+  which hot gas went out and cold gas came in. `k` and `omega` have no such switch: with a turbulence model, gas that comes in through such
+  an opening carries the values of the cell behind it or the fixed ones, as the patch says, whichever way it flows.
+* **Gas that comes back in at an opening** needs `backflow_pressure = "total"` (`static`) on the patch, with `velocity = "zero_gradient"`, a
+  fixed pressure and no `inlet` (ideal gas, compressible mode). `pressure_value` is then the total pressure of the gas that comes in, which
+  enters along the normal; where gas leaves it stays the static pressure. With `static` nothing bounds the speed of gas that comes in: a jet
+  feeds itself, and the flow through a bent port swung by 40 percent where it was steady to 0.4 percent with `total` (ADR 1782). On
+  tetrahedra, and in narrow gaps, take `solver.linear_upwind_limiter = "barth_jespersen"` as well with `linear_upwind`: the one does not
+  replace the other.
 * `energy.viscous_heating` (false): viscous heating in the energy equation, the viscous work `div(tau . u)` of the
   total enthalpy in the compressible mode, the dissipation `tau : grad u` in the low_mach mode; `energy.heat_source`
   (W/m3, 0): a uniform volumetric heat source. Both need `fluid.density = "ideal_gas"` (errors otherwise) and work
@@ -1474,8 +1496,10 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
   (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
   compressible transient solver diverges from a start that contradicts an imposed end profile (ADR 0009 results).
+* `initial.temperature_expression` (K, an expression of x, y, z evaluated at the cell centres) replaces
+  `initial.temperature` at the start; with this solver only (F-1555, ADR 1693).
 * Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models other than k-omega SST,
-  `rheology`, `properties`, `scalars`/`species`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
+  `rheology`, `properties`, `scalars`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
   `physics.body_force` (use `physics.gravity`), pseudo-transient modes, periodic meshes, `statistics`,
   `energy.enabled = false`, heat-flux temperature boundaries, stagnation inlets in low_mach mode, `solver.max_courant`
   with pimple, `fluid.inner_*` with a steady algorithm, `energy.viscous_heating` / `energy.heat_source` and any
@@ -2078,6 +2102,59 @@ Known limits:
   (use `central`/`upwind` for verification)
 * next to a prescribed-flux inlet the pressure shows a decaying odd-even mode (ADR 0029 addendum, A3)
 
+## A gas of several species (F-1555, ADR 1693)
+
+With `fluid.density = "ideal_gas"` and `solver.algorithm = "pimple"`, the `species.<name>` of the case make up the gas: density,
+heat capacity, enthalpy and speed of sound of every cell follow from its mass fractions and temperature. The mass fractions are
+transported with the mass flux inside the inner iterations of the time step.
+
+```toml
+[fluid]
+density = "ideal_gas"
+conductivity = 0.05
+thermo = "gases.dat"
+
+[initial]
+temperature_expression = "if(x < 0.05 [m], 300 [K], 600 [K])"
+
+[species.HE]
+initial_expression = "if(x < 0.05 [m], 1, 0)"
+diffusivity = 2e-4
+
+[species.CO2]
+remainder = true
+```
+
+* `fluid.thermo` is a file in CHEMKIN layout with a thermodynamic record for every species; `fluid.thermo_text` is the same as text
+  in the case. The molar mass follows from the elements of the record (H, D, HE, C, N, O, F, NE, S, CL, AR, BR). The file must lie
+  inside the project like every other input file, and a run records it with its inputs. `fluid.gas_constant` and `fluid.gamma` are
+  refused beside species when they differ from their defaults (287.058 and 1.4); written at the default they are not noticed, and
+  not used.
+* `species.<name>`: `initial` or `initial_expression` (dimensionless, over x, y, z), `diffusivity` [m^2/s] or `schmidt`
+  (`D = mu/(rho Sc)`), `relax` and `remainder` as in the next section. One species alone is allowed. The balance species closes the
+  sum; with three or more species it should be the most abundant one, because it also balances the diffusive fluxes.
+* `fluid.species_convection` (`tvd_van_leer`): the scheme of the mass fractions, one of those of `solver.convection`. The limited
+  default keeps them between 0 and 1; nothing is clipped.
+* The energy equation carries the enthalpy of every species, with its enthalpy of formation, also the part that diffusion carries.
+  `fluid.viscosity` and `fluid.conductivity` are the same for every composition; the conductivity must be given.
+* With two species or more the default `fluid.density_scheme = "linear_upwind"` is limited (van Leer), so that the density at a face
+  lies between those of its two cells, also beside a cold wall or a jump of composition.
+* Outside the temperature range of the data the heat capacity of a species is held at the value of the end. The run then gives the
+  warning `species_data_range` once, with species, cell and temperature.
+* Mass and energy are kept only when the inner iterations of a step end. The monitors `mass_error` (largest error of the mass of a species
+  over the whole mass, so far) and `energy_error` (over the thermal energy of the start, with the heat through the walls; `time_scheme =
+  "euler"` only) say how well, and so does `gas_balance` in the status. Above 1e-4 the reason for the end of the run and the report say that the
+  result is not sound. A step that uses up `fluid.inner_iterations` with a change of more than 1e-4 left gives the warning
+  `species_step_open` once.
+* When that happens, set `solver.alpha_u = 0.7` in place of 0.9 first, then a smaller `solver.dt`. It is needed where hot gas lies beside a
+  much colder wall and beside a gas of another molar mass (3000 K, walls of 400 K, 4 and 44 kg/kmol: 0.9 does not end in 300 iterations, 0.7
+  ends in 27), because the gas then flows fast toward the wall.
+* Fields `<name>` (unit `-`), monitors `res_<name>`, reports `scalar_average`.
+* For now the gas stays in a closed vessel: walls and symmetry planes, no inlet and no outlet, on a mesh at rest. Refused with
+  the key: steady algorithms, `fluid.mode = "low_mach"`, `real_gas`, `chemistry.model`, particles, `scalars`, `restart.from`,
+  a `source` of a species, fixed values or gradients of a species on a patch, moving and sliding meshes, mixing planes, periodic
+  boundaries, `limits.scalar`.
+
 ## `scalars`, `species` and `properties` (F-053)
 
 `scalars.<name>` and `species.<name>` transport extra variables on the flow flux of a steady run (`simple`, `simplec`,
@@ -2109,7 +2186,7 @@ Every transported species is conserved separately: the net boundary outflow (con
 coefficients as the matrix) vanishes to round-off. The balance species inherits the flow solver's mass imbalance, which
 `solver.pressure_abs_tol` (default tolerance-limited at about 1e-11 of the volume flow) can drive to 1e-16.
 
-Not covered: variable density, mixture-averaged or multicomponent diffusion (a constant diffusivity per species) and reactions
+Not covered here: a gas whose density follows its species (the section above), mixture-averaged or multicomponent diffusion (a constant diffusivity per species) and reactions
 (a first-order sink can be given as a zone source, see "Wave 15A" below).
 
 `properties.viscosity` (dynamic, Pa s), `properties.conductivity` and `properties.specific_heat` each take a `law`:

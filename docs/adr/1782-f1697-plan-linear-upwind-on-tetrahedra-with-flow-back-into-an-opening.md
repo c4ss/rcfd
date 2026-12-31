@@ -1,0 +1,83 @@
+# ADR 1782: F-1697 scope: `linear_upwind` diverges on tetrahedra when gas flows back in at an opening
+
+Status: **REGISTERED 2026-12-31, before the code** (scope first, then the cause in addendum 1).
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead.
+
+## What was seen
+
+The duct of ADR 1780 (0.1 x 0.015 x 0.015 m), `ideal_gas`, `pimple`, one end moving in and out by 30 mm in 0.1 s, gas of 300 K everywhere, the other end with `velocity = "zero_gradient"`, a fixed pressure and `temperature = "zero_gradient"`. All settings but the convection scheme are the same.
+
+| `solver.convection` | Mesh (bricks of six tetrahedra) | Steps | Result |
+|---|---|---|---|
+| `linear_upwind` | 20 x 3 x 3 | 400 | **diverges at 0.0945 s**, while gas comes in and the end slows down |
+| `linear_upwind` | 20 x 3 x 3 | 800 | **diverges at 0.0928 s** |
+| `linear_upwind` | 10 x 1 x 1, 10 x 2 x 2, 20 x 1 x 1 | 400 | mass error below 1e-8 |
+| `linear_upwind` with `linear_upwind_limiter = "barth_jespersen"` | 20 x 3 x 3 | 400 | 1e-9 |
+| `tvd_van_leer` | 20 x 3 x 3 | 400 | 4e-10 |
+| `upwind` | 20 x 3 x 3 | 400 | 1e-9 |
+
+A smaller step does not help. The smallest case that shows it is the first row. **Until this is solved, a user with tetrahedra and flow both ways takes `linear_upwind_limiter = "barth_jespersen"` or `tvd_van_leer`.**
+
+A former note named `tvd_van_leer` as the scheme that diverges. That was with a fixed temperature at the opening, whose own fault (ADR 1780) was in the run as well.
+
+## What the item asks
+
+1. Find where it starts: the cells at the opening, or the inside. Two suspects: the velocity of gas that comes in is that of the cell behind the face (`zero_gradient`), so nothing holds a disturbance that is carried in; and the unlimited gradient of a cell with boundary faces. ADR 1730 found the second kind on flat tetrahedra; these are not flat.
+2. If it is the opening: a condition for gas that comes in, such as a total pressure with the direction along the normal, as `pressure_outlet` has with `backflow_direction` and `backflow_pressure` in the solver of constant density. The states of the faces from F-1696 fit.
+3. If it is the gradient: whether the check can name the danger before the run, as SV323 does for flat cells.
+4. A steady port on tetrahedra with `linear_upwind`, since port flow is where it will be used.
+
+Size: not known before step 1.
+
+## Addendum 1, 2026-12-31: the cause
+
+Trial builds with a switch for each suspect; none of that code stays. Limited means `linear_upwind_limiter = "barth_jespersen"`.
+
+**First cause: the momentum taken to the faces without a limiter in cells at a boundary.** In the duct above the growth sits in the cells at the opening and starts when gas comes in (sideways speed 0.5, 3.1 and 9.8 m/s at 0.07, 0.09 and 0.0925 s, 0.1 to 0.3 m/s inside).
+
+| Change in the duct, all else `linear_upwind` | 400 steps |
+|---|---|
+| none; `density_scheme = "upwind"` | diverges at 0.0945 s; no change in the growth |
+| gas that comes in has a velocity along the normal in place of that of the cell | runs |
+| no slope, or a limited one, in the cells at faces with inflow only | runs |
+| a limited slope in the cells at walls only | diverges at 0.0903 s |
+| the limiter in all cells | runs |
+
+A gap between a closing plate and its seat (2D, 800 to 880 cells, by the agent of F-1585) diverges by the same scheme without any gas coming in at an opening: there a limited slope for the momentum in the cells at walls is enough, a change at the opening is not, nor is `upwind` for energy or density. Before it ends the speed in the gap is 104 m/s, where the pressure across it can give 66. **The limiter of F-1649 cures both cases, and nothing needs to be built for this cause.**
+
+**Second cause: gas that comes in at a fixed static pressure.** A bent port of tetrahedra, 500 Pa of total pressure across it, the opening two diameters behind the bend, so that the eddy lies in the opening:
+
+| 2116 cells, 300 steps | static pressure for gas that comes in | total pressure |
+|---|---|---|
+| `linear_upwind` | diverges at 5.5 ms | diverges at 5.6 ms |
+| limited | diverges at 5.2 ms | **runs** |
+
+In the limited run a jet comes in at the opening and grows to 57 m/s, while the pressure across the port can give 29. With a fixed static pressure the gas gets its speed for nothing, and the faster it comes the more follows. With the total pressure fixed its static pressure falls as it speeds up. No limiter can see this. `tvd_van_leer` and `upwind` had no gas coming in on this mesh. On 5573 cells the limited run holds both ways.
+
+On a port of bricks of six tetrahedra (1632 cells, 600 steps) nothing diverges, but the flow through the port swings by 40 percent over the last 100 steps with the static pressure and by 0.4 percent with the total. **So the second cause also gives wrong flows without any sign.**
+
+A `stagnation` inlet at the opening is no way out: it takes the total pressure where gas leaves as well, and all five runs with it diverged.
+
+## Registration, 2026-12-31, before the code and before its runs
+
+**D1.** `boundaries.<name>.backflow_pressure = "total"`, a key that exists for `pressure_outlet`, works in the variable-density solver on a patch with `velocity = "zero_gradient"`, a fixed pressure and no `inlet`, compressible mode, `ideal_gas`. Where gas comes in, the given pressure is its total pressure: `p = p0 (T / (T + v^2 / 2 cp))^(cp / R)` with the temperature `T` of the face and `v` the mass flux over density and area, and it comes in along the normal. Where gas leaves, all is as before. At rest the two meet, so a face that turns has no jump in the pressure.
+
+**D2.** Default `static`, as today, no bit moves. `backflow_direction` stays `normal`; `zero_gradient` together with `total` is refused, and so are `real_gas`, `low_mach` and every other condition on the patch, at the key.
+
+**D3.** The text of a divergence in which gas came in through such an opening names the key and the limiter.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| I1 | duct of 20 boxes, no friction, gas drawn in at 50 m/s, `T` 300 K at the opening, steady state of a run in time: `p` and `u` in the cells against the isentropic formula | 1e-6 | closed form | 1e-8 | 100 | code verification |
+| I2 | the same with gas leaving: fields with and without the key | same bits | D1 | same | | code verification |
+| I3 | the port of bricks, 1632 tetrahedra, limited, 600 steps of 0.04 ms, `total`: spread of the inflow over the last 100 steps | 2 percent | trial | 0.4 percent | 5 | solution verification |
+| I3c | control: the same with `static` | at least 10 percent | trial | 40 percent | 4 | solution verification |
+| I4 | I3: steps that use up their inner iterations | at most 5 percent | trial of the round port, 0 of 600 | 0 | | what a user gets |
+| I5 | the duct above with the end that moves, limited, `total`, 400 steps: `mass_error`, `energy_error` | 1e-6 | ADR 1781 | 1e-8 | 100 | code verification |
+| I6 | D2: each refusal at the key | all | D2 | met | | code verification |
+| I7 | earlier tests, `baseline_hashes`, case hashes unedited | pass | D2 | pass | | no regression |
+
+**Planted fault:** the total pressure taken where gas leaves in place of where it comes in. I1 must fail.
+
+**Not claimed:** a measured port flow, turbulence, a real gas, an opening that moves, whether two diameters behind a bend is a good place for an opening (it is not).
