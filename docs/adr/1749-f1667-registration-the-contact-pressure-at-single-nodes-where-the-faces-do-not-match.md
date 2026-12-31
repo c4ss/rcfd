@@ -67,7 +67,7 @@ If both hold, the way is the cheapest of "alike" and "cut" that brings every nod
 | 1 on 1, 40 on 32 | 3.7, 7.4 | 2.4, 2.4 | 0.9, 0.9 |
 | 2 on 2, 32 on 27 | 7.5, 8.8 | 3.9, 3.9 | 1.5, 1.5 |
 
-So 12 points are good to about 3 % on all of these, where today's nine miss by up to 18 %. More points would bring it to 1 %, at 5 to 20 times the time.
+So 12 points are good to about 4 % on all of these, where the nine of today miss by up to 18 %. The 144 points bring it to 1.7 % at 4 to 7 times the time.
 
 ## Amendment 1 (2026-12-31, after the trial, before any code that is committed): the way
 

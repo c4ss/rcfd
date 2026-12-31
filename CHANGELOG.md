@@ -51,6 +51,8 @@ the Python functions, output formats or default numerical results; a patch versi
 * `gap` and `interference` of a contact in the solid case file take an expression of the place, also about an axis, and `table` reads them
   from a CSV file. `[contact_solver] open_start = true` lets the load bring a body to touch that touches nothing at the start, such as a
   pin with clearance. See [docs/solid-case-file.md](docs/solid-case-file.md).
+* `[contact_solver] symmetric_points = true` in the solid case file steadies the contact pressure at single nodes where the faces of two
+  bodies of 10-node tetrahedra do not match: on a press fit the worst node was 0.65 % off in place of 8 %. The default stays as it is.
 * `[stress_error]` in the solid case file says how far the stress can be trusted: the likely error at every node, and a warning when the
   largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.
   With `[fatigue]` also for the smallest safety factor. See "How far the stress can be trusted" in

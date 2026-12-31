@@ -195,6 +195,13 @@ pub fn bodies_schema() -> Schema {
             Schema::boolean(false).doc("A body that touches nothing at the start is brought to touch by its load"),
         )
         .field(
+            "symmetric_points",
+            Schema::boolean(false).doc(
+                "On faces of 10-node tetrahedra the contact is summed at 12 points that treat the corners alike, which steadies \
+                 the pressure where the faces of the two bodies do not match",
+            ),
+        )
+        .field(
             "condense",
             Schema::enumeration("off", &["off", "on", "auto"]).doc(
                 "on factors the bodies once and iterates on their contact nodes only; auto does so where that is \
@@ -636,6 +643,7 @@ impl SolidCase {
             // ADR 1698: the limit of friction settles in the updates, and the points that slide change with it
             options = options.max_augmentations(400).max_cycles(200);
         }
+        options = options.symmetric_points(solver["symmetric_points"] == true);
         options = options.condense(match solver["condense"].as_str() {
             Some("on") => Condense::On,
             Some("auto") => Condense::Auto,
