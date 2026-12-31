@@ -86,3 +86,14 @@ Cause, read from the code and not reproduced: a Studio's entry in the registry w
 | R12 | 40 Studios register one after the other while four threads look without a pause | 40 of 40 are counted | each Studio counts (ADR 0805 D3) | 40 | exact | code verification |
 
 R12 and the correction were written before R12 has run. **Done** now needs R12 too.
+
+## Addendum 2 (2026-12-31): the first hosted results
+
+| Run | Commit | Where | Result |
+|---|---|---|---|
+| 52977925091 | 0d91db25e | Linux | R1 to R5 met; `k8` of `screens_f1521` failed (addendum 1) |
+| 52977929001 | 0d91db25e | Windows | the ten binaries passed, R1 to R5 among them |
+| 52980428058 | 4364e1f1e | Linux | R1 to R5 and R12 met (40 of 40); `screens_f1521`, `canvas_view_f976` and `watch_wfix` passed, `k8` included |
+| 52980494421 | gate branch with two faults | Linux | M1 caught: R1 read 819 316 bytes. The entry written as before F-1689: R12 lost 20 of 40 Studios |
+
+The last line shows the cause that addendum 1 only inferred. That fault is committed too, as M3 beside the test of R12. Open: R6 to R11, M2, and R12 on Windows; they run in the pull request.

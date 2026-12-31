@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test slow_engine_f1689 r12_a_studio_that_registers_while_others_look_counts
+diff --git a/crates/rcfd-workspace/src/view.rs b/crates/rcfd-workspace/src/view.rs
+index 6a3df0985..b3014fb49 100644
+--- a/crates/rcfd-workspace/src/view.rs
++++ b/crates/rcfd-workspace/src/view.rs
+@@ -1402,7 +1402,7 @@ fn register(root: &Path, screens: bool) -> std::io::Result<Canvas> {
+     if screens {
+         body["screens"] = json!(true);
+     }
+-    write_entry(&dir, &file, &body)?;
++    std::fs::write(&file, body.to_string())?;
+     Ok(Canvas { file })
+ }
+ 
