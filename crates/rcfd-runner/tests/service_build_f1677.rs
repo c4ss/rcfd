@@ -11,7 +11,7 @@ use rcfd_runner::records::{RunSettings, RunState};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const RUNNER: &str = env!("CARGO_BIN_EXE_rcfd-runner");
@@ -61,6 +61,14 @@ fn hash(bin: &Path) -> Value {
     ))
 }
 
+/// What a command of `rcfd-runner` gave.
+#[derive(Debug)]
+struct Said {
+    code: Option<i32>,
+    out: String,
+    err: String,
+}
+
 struct Proj {
     dir: PathBuf,
     bins: Vec<PathBuf>,
@@ -71,13 +79,24 @@ impl Proj {
         Client::new(&self.dir, exe(&self.bins[bin], "rcfd-runner"))
     }
 
-    fn cli(&self, bin: usize, args: &[&str]) -> Output {
-        Command::new(exe(&self.bins[bin], "rcfd-runner"))
+    /// The output goes to files: on Windows a service that `ensure` starts holds the pipes of its caller (ADR 0146), so a
+    /// reader would wait for the end of the service.
+    fn cli(&self, bin: usize, args: &[&str]) -> Said {
+        let file = |name: &str| self.dir.with_file_name(name);
+        let status = Command::new(exe(&self.bins[bin], "rcfd-runner"))
             .args(args)
             .arg("--project")
             .arg(&self.dir)
-            .output()
-            .unwrap()
+            .stdin(Stdio::null())
+            .stdout(std::fs::File::create(file("out.txt")).unwrap())
+            .stderr(std::fs::File::create(file("err.txt")).unwrap())
+            .status()
+            .unwrap();
+        Said {
+            code: status.code(),
+            out: std::fs::read_to_string(file("out.txt")).unwrap(),
+            err: std::fs::read_to_string(file("err.txt")).unwrap(),
+        }
     }
 
     fn json(&self, rel: &str) -> Value {
@@ -115,7 +134,7 @@ impl Proj {
 
     /// A run at work that ends only by a cancel.
     fn at_work(&self, bin: usize) -> String {
-        let id = self.submit(bin, 100_000_000);
+        let id = self.submit(bin, 10_000_000);
         self.until("a run at work", || {
             let s = self.client(bin).status(&id).unwrap();
             s.state == RunState::Running && s.step >= 5
@@ -235,11 +254,11 @@ fn a2_a3_a_run_at_work_keeps_the_service(p: &Proj, hash_a: &Value, hash_b: &Valu
     }
     // A3: one run is left
     let o = p.cli(B, &["ensure"]);
-    let warned = String::from_utf8_lossy(&o.stderr).to_string();
-    assert!(o.status.success(), "{warned}");
+    let warned = o.err;
+    assert_eq!(o.code, Some(0), "{warned}");
     assert_eq!(p.serving(), old);
     let s = c.service();
-    let config: Value = serde_json::from_slice(&p.cli(B, &["config"]).stdout).unwrap();
+    let config: Value = serde_json::from_str(&p.cli(B, &["config"]).out).unwrap();
     eprintln!("A3: {warned}\n    {s}");
     assert_eq!(config["service"], s);
     assert_eq!(s["running"], true);
@@ -252,7 +271,7 @@ fn a2_a3_a_run_at_work_keeps_the_service(p: &Proj, hash_a: &Value, hash_b: &Valu
     assert_eq!(warned.trim(), format!("rcfd-runner: warning: {w}"));
     p.end(&first);
     let o = p.cli(B, &["ensure"]);
-    assert!(o.status.success() && o.stderr.is_empty(), "{o:?}");
+    assert!(o.code == Some(0) && o.err.is_empty(), "{o:?}");
     assert_eq!(p.serving().1, B);
 }
 
@@ -273,12 +292,11 @@ fn a4_a5_one_direction_and_the_users_word(p: &Proj) {
     // A5: refused while a run is open, done when none is, and then it stays
     let id = p.at_work(B);
     let o = p.cli(A, &["ensure", "--take-over"]);
-    let e = String::from_utf8_lossy(&o.stderr).to_string();
-    assert!(o.status.code() == Some(1) && e.contains("1 run(s)"), "{e}");
+    assert!(o.code == Some(1) && o.err.contains("1 run(s)"), "{o:?}");
     assert_eq!(p.serving(), held);
     p.end(&id);
     let o = p.cli(A, &["ensure", "--take-over"]);
-    assert!(o.status.success(), "{o:?}");
+    assert_eq!(o.code, Some(0), "{o:?}");
     let back = p.serving();
     assert_eq!(back.1, A);
     p.client(B).ensure_runner().unwrap();
@@ -310,7 +328,7 @@ fn a7_the_same_bytes_elsewhere(p: &Proj) {
 
 fn a8_a_run_at_work_is_adopted(p: &Proj, hash_a: &Value) {
     p.fresh(A);
-    let steps = if cfg!(debug_assertions) { 10_000 } else { 100_000 };
+    let steps = if cfg!(debug_assertions) { 10_000 } else { 50_000 };
     let id = p.submit(A, steps);
     let c = p.client(B);
     p.until("a run at work", || {

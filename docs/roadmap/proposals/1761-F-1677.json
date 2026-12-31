@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1761",
+  "item": "F-1677",
+  "base": "b4ba7a6e567f3a6e1a7e7fd2856639cea50aadc0",
+  "status": "partial",
+  "note": "ADR 1761, 2026-12-31, partial: after an update the run service of the old version is named with its solver in start_run, its dry run, runner_config, rcfd-runner config, ensure and start and in the Studio, with one sentence of warning; it hands over by its clean shutdown when no run is queued, running or paused. Two versions used on purpose have one direction, and rcfd-runner ensure --take-over turns it round. run.json names the version of the service that is alive, or unknown. Runs 52949934929 and 52949938203.",
+  "gap": "Checks A2 to A8 and B1 of ADR 1761 (a run at work keeps the old service, no going back and forth, an older service, adoption by the new one, the texts of the tools) had a wrong set-up in the first pair of hosted runs; the corrected tests have not run yet.",
+  "follow_ups": []
+}

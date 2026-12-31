@@ -83,3 +83,38 @@ Two changes of D6, found while the code was written.
 - A service without `service-solver.json`, so of a version before this item, can always be replaced when idle, also by a listed build. Its own tools take over from nobody, so this cannot go back and forth.
 
 The checks stay as they are; the table of A9 gets the second point.
+
+## Addendum 1: results of the first pair of hosted runs (2026-12-31, commit b49f18c69)
+
+Run 52949934929 on Windows and run 52949938203 on Linux, with the same results on both.
+
+| Check | Result |
+| --- | --- |
+| A1 | met: the service went from A to B, and the launch record of the run has the hash of B's solver |
+| A2 to A8 | **not reached**: the test stopped at its set-up of A2, see amendment 3 |
+| A9 | met |
+| B1 | **failed at its set-up**, see amendment 3. The dry run named the other solver and its hash; `runner_config` and `start_run` were not reached |
+| B2 | met |
+| C1 | met: 78 Studio unit tests on Windows, 79 on Linux, 0 failed. The third test of the new file needs a shell script and does not run on Windows |
+| C2 | in part: every existing test of the runner crate and of seven test files of the project tools passed, unedited. The rest is for the pull request |
+| planted fault | caught in A1 on both |
+
+## Amendment 3 (2026-12-31, after the first pair and before any corrected run)
+
+The set-up of two checks was wrong. Limits and program are unchanged.
+
+- The "run at work" asked for 100 000 000 iterations. `solver.max_iterations` allows 10 000 000 at most, so the run failed at once. It now asks for 10 000 000.
+- B1 ran after B2, so the tools' build was already in the list, and the warning rightly was the one that names `--take-over`, not the one with the number of runs. The list is now removed before the other service starts, which is the state after an update.
+- Found by reading, before it could show: `ensure` was run with its output read through pipes. On Windows the service it starts holds them (ADR 146), so A3 and A5 would have waited for ever. The output now goes to files.
+
+**Open:** A2 to A8 and B1 need one more pair of runs. The lead allowed one pair, so it was not started.
+
+**Decision by the rule:** partial, until A2 to A8 and B1 have run. Size (actual): partial; 0; 0; 0; about 400000.
+
+## For the lead: roadmap entries
+
+> Status of F-1677: partial.
+
+> ADR 1761, 2026-12-31, partial: after an update the run service of the old version is named with its solver in start_run, its dry run, runner_config, rcfd-runner config, ensure and start and in the Studio, with one sentence of warning; it hands over by its clean shutdown when no run is queued, running or paused. Two versions used on purpose have one direction, and rcfd-runner ensure --take-over turns it round. run.json names the version of the service that is alive, or unknown. Runs 52949934929 and 52949938203.
+
+> Gap: Checks A2 to A8 and B1 of ADR 1761 (a run at work keeps the old service, no going back and forth, an older service, adoption by the new one, the texts of the tools) had a wrong set-up in the first pair of hosted runs; the corrected tests have not run yet.

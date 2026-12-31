@@ -99,11 +99,13 @@ fn the_tools_name_the_solver_of_the_service() {
     }
 
     // B1: the service of the other build, with a run at work
+    // (as after an update: the tools' build has not served this project yet)
     c.shutdown(LIMIT).unwrap();
+    std::fs::remove_file(dir.join(".rcfd/service-order.json")).unwrap();
     let o = Client::new(&dir, exe(&other, "rcfd-runner"));
     let settings = RunSettings {
         mem_mb: Some(10),
-        set: vec!["solver.max_iterations=100000000".into()],
+        set: vec!["solver.max_iterations=10000000".into()],
         ..RunSettings::default()
     };
     let long = o.start(&dir.join("cases/cavity.toml"), &settings).unwrap();
