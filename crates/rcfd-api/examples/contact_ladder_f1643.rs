@@ -1,7 +1,8 @@
 //! F-1643 (ADR 1724): one contact case of the ladder with the bodies condensed or not, for its time, its peak memory (taken
 //! from outside) and its answer.
 //!
-//! `contact_ladder_f1643 <J|F|T|B|P|G><thousand nodes: 1, 5, 20, 60> <off|on|auto> <folder>`, or two case
+//! `contact_ladder_f1643 <J|F|T|B|P|G><thousand nodes: 1, 5, 20, 60> <off|on|auto> <folder>`; a case
+//! file in place of the case is solved as it is, whatever the way says. Or two case
 //! files with contacts, without preloads and stages, the second with another load: `contact_ladder_f1643 <a.toml> <way> <folder>
 //! <b.toml>`. Both are solved in one process, the second with the condensed bodies of the first.
 
@@ -82,19 +83,18 @@ fn main() {
     let dir = Path::new(folder);
     std::fs::create_dir_all(dir).unwrap();
     let file = dir.join("case.toml");
-    std::fs::write(
-        &file,
-        cases::case(
-            &name[..1],
-            cases::cells(&name[1..]),
-            &format!("condense = \"{condense}\""),
-        ),
-    )
-    .unwrap();
+    let text = if name.ends_with(".toml") {
+        std::fs::read_to_string(name).unwrap()
+    } else {
+        let way = format!("condense = \"{condense}\"");
+        cases::case(&name[..1], cases::cells(&name[1..]), &way)
+    };
+    std::fs::write(&file, text).unwrap();
     let begun = Instant::now();
     let say = move |l: &SolveLine| println!("{:9.2} {}", begun.elapsed().as_secs_f64(), l.text);
     let run = match watching(say, || run_solid_case_any(&file, None)) {
         Ok(CaseRun::Solid(r)) => r,
+        Ok(CaseRun::Part2(r)) => return println!("{:#}\n{:?}", r.report, take_work()),
         Ok(_) => panic!("not a plain run"),
         Err(d) => {
             d.iter().for_each(|d| println!("{}: {}", d.path, d.message));
@@ -108,6 +108,7 @@ fn main() {
         run.setup.model.mesh().nodes().len()
     );
     println!("{:?}", take_work());
+    println!("{}", run.report["contact_condensation"]);
     let SolidOutcome::Static { result, .. } = &run.outcome else {
         panic!("not static")
     };

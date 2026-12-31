@@ -66,3 +66,14 @@ N8 to N11 by hand on the machine of the project, 4 threads, old and new in turn,
 - The 14 ms of L9 of ADR 1751, unless they fall out of the work.
 
 **Runs.** Linux and Windows, one job each. N8 to N11 by hand.
+
+## Amendment 1, 2026-12-31, before any run of the checks
+
+Found while the tests were written; no limit changes.
+
+- **N7, `open_start`:** `J1` has an interference, so no body of it starts open and there are no springs. The case takes a gap of 1 micrometre in place of the interference.
+- **A1:** the states name whole loads, so the lift is written as two loads of half the size.
+
+## Amendment 2, 2026-12-31, before the check it concerns gave a number
+
+- **N7, `open_start`:** `J1` with a gap is refused before any solve, since the bolt and the head tied to the open cover have no contact of their own. That is a limit of `open_start` ([ADR 1742](1742-f1660-registration-a-gap-by-the-place-and-a-body-that-starts-open.md)) and not of this item. The case becomes `A2` of that record: a block that starts 30 micrometres from a held one, and beside them a post with a preload.
