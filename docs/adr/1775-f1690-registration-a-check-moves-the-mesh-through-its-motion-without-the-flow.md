@@ -21,6 +21,8 @@ Which smoothing keeps the cells of a stretched mesh sound depends on the mesh; A
 - **D5.** A cell turned over does not end the check. The exit code is 0, or 4 (a bad mesh) when the case's own smoothing leaves 0.01 or less.
 - **D6.** Refused with a reason: no moving mesh, `rigid`, `layering`, `remeshing`, bodies and solved motions (their way needs the flow), `[mesh.sliding]`.
 
+**Amendment 1 (2026-12-31, before any run of the checks): over MCP.** Design work is done through the tools, so the tool `check_case_mesh` gives the same as a field `motion` of its answer whenever the case has such a motion: the lists of `--json`, and a sentence that says what they mean. It needs no argument, so the tool list and its golden stay as they are. A mesh of more than 300,000 cells is not moved there; the field says so and names the command. A case without such a motion has no field. That the description of the tool does not name it is question 1.
+
 The times are samples: a motion that goes back and forth between two of them needs more `--poses`.
 
 Not here: a smoothing that measures the distance from the still walls with sharp edges too. In the trials of ADR 1772 it was sound on all five meshes, with 0.13 to 0.49 left, and not better than `inverse_volume` 1. If this check shows meshes on which both methods fail, it is the next one to try.
@@ -36,7 +38,12 @@ A duct of 8 x 2 x 2 even cells whose end wall comes in.
 | M3 | a change of mesh | another mesh at 0.55 s: the share is that of the mesh in use, the time of the change is among the times | 1e-9 | closed form | 1e-12 | 1000 | code verification |
 | M4 | refused | a mesh at rest, a rigid motion: one error at the table; no times | exact | D6 | exact | exact | code verification |
 | M5 | the command | table, JSON, exit codes 0, 2, 3 and 4, 20 times without `--poses` | exact | D1, D5 | exact | exact | code verification |
+| M6 | over MCP | `check_case_mesh` for the piston and for the same case with `enabled = false`: `motion` with 20 times, three methods and the best; no field | exact | amendment 1 | exact | exact | code verification |
 | R1 | unchanged | unedited: the tests of the pull request's check; `rcfd check` without the switch | pass | rule 3 | pass | exact | unchanged default output |
 | Q | rules | rustfmt, clippy, `process_report.py --check`, links, all mutation patches apply | clean | rules 7, 9 | clean | exact | code verification |
 
 Planted fault: after a change of mesh the check goes on from the first one (caught by M3).
+
+## Questions for the maintainer
+
+1. **The description of `check_case_mesh`** should end with: "For a case with a prescribed stretched mesh, motion says how far its cells are squeezed on the way with each smoothing method." It changes one entry of the golden `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` and adds about 130 bytes to the tool list, whose limit is that of [ADR 1599](1599-f1463-registration-the-tool-list-stays-small.md). Recommended: yes.
