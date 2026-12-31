@@ -378,7 +378,10 @@ impl SolidCase {
             Constraint::Displacement { value, .. } | Constraint::Linear { value, .. } => *value != 0.0,
             _ => false,
         };
-        let stressed = self.given("preloads") || unloaded.constraints().iter().any(moved);
+        // the given force of a flat face acts in every state and is no load of a block (ADR 1748)
+        let faces = self.flat_faces.as_ref();
+        let forced = faces.is_some_and(|v| sorted_names(v).iter().any(|n| f64_at(&v[n], "force") != 0.0));
+        let stressed = forced || self.given("preloads") || unloaded.constraints().iter().any(moved);
         let mut kinds: Vec<(bool, Option<usize>)> = Vec::new();
         for (k, w) in wanted.iter().enumerate() {
             let kind = (w.loads.iter().any(|l| l == FIELD), w.own);
@@ -640,7 +643,7 @@ pub(super) fn judge(
         let sum = |f: f64| judge.sum(&pairs, place, f);
         if stressed && sum(0.0)? > setup.allowed_sum {
             note = Some(
-                "the allowed sum is passed without any load, by temperature, preload or given displacements alone"
+                "the allowed sum is passed without any load, by temperature, preload, the force of a flat face or given displacements alone"
                     .into(),
             );
             continue;

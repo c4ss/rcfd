@@ -1,7 +1,8 @@
 //! ADR 1742, addendum 2: features of solid cases that came from branches of their own, together. A1, A2: an open start with
 //! condensed bodies; B1 to B3: states and blocks of damage with them; C1 to C3: a stopped run with a gap by the place and an
 //! open start; D1, D2: the likely error of the stress beside curved cells and a cut-out; E1 to E3: states with an open start;
-//! F1, F2: the likely error of the smallest safety; G1: the estimate; X1: a refusal. Every value is printed.
+//! F1, F2: the likely error of the smallest safety; G1: the estimate; H1, H2: damage with the force of a flat face; X1, X2:
+//! refusals. Every value is printed.
 
 #[path = "f1643/cases.rs"]
 mod cases;
@@ -11,7 +12,8 @@ use curved_ring::{rings, Ring};
 use rcfd_api::cancel::{self, Token};
 use rcfd_api::solid_case::cost::{Cost, Time};
 use rcfd_api::solid_case::{
-    run_solid_case_any, watching, with_checkpoint, CaseRun, Checkpoint, SolidCase, SolidOutcome, SolveLine,
+    run_solid_case_any, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint, SolidCase, SolidOutcome,
+    SolveLine,
 };
 use rcfd_fem::builders::hex_box;
 use rcfd_io::native_mesh::{write_file, NativeMesh};
@@ -308,7 +310,7 @@ fn joint(solver: &str, friction: &str) -> String {
 #[test]
 fn b1_b2_b3_states_and_damage_with_condensed_bodies() {
     let mut c = Checks(Vec::new());
-    let cycle = "state_path = \"cycle\"\ncycle = [\"loaded\", \"rest\"]\n";
+    let cycle = "state_path = \"cycle\"\ncycle = [\"loaded\", \"rest\"]\nrepeat_tolerance = 0.05\n";
     let blocks = "[damage.blocks.hard]\nstates = [\"loaded\", \"rest\"]\ncycles = 1.0e3\nfactors = { push = 1.5 }\n\n\
                   [damage.blocks.soft]\nstates = [\"loaded\", \"rest\"]\ncycles = 1.0e6\n\n";
     for (name, solver, friction, more, limit) in [
@@ -415,7 +417,9 @@ fn c1_c2_c3_a_stopped_run_with_a_gap_by_the_place_and_an_open_start() {
         let said = refused(&dir, "other", &case(&other, "off"), &from(file));
         c.holds(&format!("C2 {name}"), said.contains("another contact"), &said);
     }
-    let said = refused(&dir, "states", &joint("", ""), &saves(&dir.join("states")));
+    let states = SolidCase::parse_toml_in(&joint("", ""), &dir).and_then(|c| c.build());
+    let said = takes_checkpoint(&states.unwrap(), "--checkpoint").err();
+    let said = said.map_or("not refused".into(), |d| format!("{}: {}", d.path, d.message));
     c.holds("C3", said.contains("static case with [contacts]"), &said);
     c.finish();
 }
@@ -425,7 +429,7 @@ fn d1_the_likely_error_of_the_stress_on_curved_cells() {
     let mut c = Checks(Vec::new());
     let (a, b, p, nu) = (0.02, 0.04, 1.0e8, 0.3);
     let mut likely = Vec::new();
-    for (name, cells) in [("coarse", [2, 6, 1]), ("fine", [4, 12, 2])] {
+    for (name, cells) in [("coarse", [2, 6, 2]), ("fine", [4, 12, 4])] {
         let dir = scratch(&format!("d1-{name}"));
         let ring = Ring {
             name: "ring",
@@ -509,6 +513,10 @@ fn d2_x1_the_likely_error_beside_a_cut_out() {
     let said = refused(&dir, "x1", &text, &Checkpoint::default());
     let ok = said.contains("contact_solver.open_start: does not apply with [cut_out]");
     c.holds("X1", ok, &said);
+    let flat = "[flat_faces.cut]\nset = \"xmax\"\ndirection = [1.0, 0.0, 0.0]\n\n";
+    let text = ring(2) + flat + "[cut_out]\nresult = \"whole.vtu\"\nsurfaces = [\"xmax\"]\n";
+    let said = refused(&dir, "x2", &text, &Checkpoint::default());
+    c.holds("X2", said.contains("cut_out: does not apply with [flat_faces]"), &said);
     c.finish();
 }
 
@@ -626,10 +634,37 @@ fn f2_two_materials_that_share_nodes() {
 }
 
 #[test]
+fn h1_h2_the_force_of_a_flat_face_is_no_load_of_a_block() {
+    let mut c = Checks(Vec::new());
+    let (p, q, ultimate, cycles) = (1.0e8, 2.0e8, 1.2e9, 1.0e5f64);
+    let text = "[mesh]\nelement = \"hex8\"\nlengths = [1.0, 0.1, 0.1]\ndivisions = [4, 1, 1]\n\n".to_string()
+        + &format!("[materials.metal]\nyoungs_modulus = {STIFF:?}\npoisson_ratio = 0.0\n\n")
+        + &held(&[("xmin", "x"), ("ymin", "y"), ("zmin", "z")])
+        + &load("pull", "xmax", q)
+        + &format!(
+            "[flat_faces.end]\nset = \"xmax\"\ndirection = [1.0, 0.0, 0.0]\nforce = {:?}\n",
+            p * SIDE * SIDE
+        )
+        + &fatigue("loaded = [\"pull\"]\nrest = []").replace(
+            "mean_stress = \"none\"",
+            &format!("mean_stress = \"goodman\"\nultimate_strength = {ultimate:?}"),
+        )
+        + &format!("[damage.blocks.one]\nstates = [\"loaded\", \"rest\"]\ncycles = {cycles:?}\n");
+    let r = run("h1", &text);
+    println!("H1 {:#}", r.report["damage"]);
+    let s = STRENGTH * (2.0 * cycles).powf(B);
+    let want = s * (1.0 - p / ultimate) / (0.5 * q * (1.0 + s / ultimate));
+    c.at_most("H1", off(r.number("damage.factor_on_loads"), want), 1e-6);
+    let all = s / (0.5 * q + s * (p + 0.5 * q) / ultimate);
+    c.holds("H2", off(all, want) > 0.05, &format!("{all:.4} for {want:.4}"));
+    c.finish();
+}
+
+#[test]
 fn g1_the_estimate_knows_the_new_ways() {
     let mut c = Checks(Vec::new());
     let cost = |solver: &str| {
-        let text = between("") + &load("push", "block.xmin", PRESS) + solver;
+        let text = between("") + &held(&[("block.xmin", "x")]) + &load("push", "block.xmax", PRESS) + solver;
         let setup = SolidCase::parse_toml_in(&text, Path::new(".")).and_then(|c| c.build());
         let setup = setup.unwrap_or_else(|d| panic!("{d:?}\n{text}"));
         let mesh = setup.model.mesh();

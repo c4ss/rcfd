@@ -137,3 +137,25 @@ New test file `solid_case_together_f1660.rs`:
 | X1 `[cut_out]` with `open_start` | refused at the key | yes | refusal |
 
 All tests of solid cases of the merged branches run with it, unedited beyond the stored checksums of the settings, on Windows and on Linux.
+
+## Addendum 3, 2026-12-31: first local run, four repairs of the checks, and two more
+
+A small program with these checks ran once on Windows, before F-1666 and the estimate for `cg` were merged. A1, A2, B1, C1, C2, D2, E1 to E3, F1, F2 and X1 met their limits: A 4e-15, B1 8e-12, C1 0, D2 3e-14. Four checks could not say anything, each by a mistake in the check. No limit changes:
+
+- **B2** ended without `condense` too: with this load the joint does not repeat within 20 passes, the last change is 1.5e-2 of the largest difference (`repeat_tolerance` 1e-3). The case now has `repeat_tolerance = 0.05`. The check compares both ways after equal passes, not the cycle with a true answer; that is ADR 1737's.
+- **C3** asked the library to solve, which takes any case under a checkpoint. The refusal is `takes_checkpoint`, which `rcfd solid` and a project run ask first. The check now asks it.
+- **D1** had one layer of cells along the axis, for which no likely error can be given (ADR 1739, `not_judged`). The rings now have 2 x 6 x 2 and 4 x 12 x 4 cells.
+- **G1** without `open_start` has a block that nothing holds, which is refused. The block is now held at one end in all three cases.
+
+Two more decisions where F-1666 (ADR 1748) meets the others:
+
+- **T7.** The `force` of a flat face acts in every state and is no load of `[loads]`. `[damage]` leaves it out of `factors` and `factor_on_loads` (ADR 1740 D13), as it does a preload.
+- **T8.** `[cut_out]` refuses `[flat_faces]`, as it refuses `[linear_constraints]`: a node could be held twice.
+
+| Check | Limit | Estimate | Kind |
+| --- | --- | --- | --- |
+| H1 a bar with a force `p` on its flat end in every state and a load `q` in one: `factor_on_loads` at which one block of `N` cycles reaches the sum 1, with Goodman by hand | 1e-6 | 1e-10 | closed form |
+| H2 the same with the force also multiplied, by hand, against the value of H1 | > 0.05 | 0.3 | control |
+| X2 `[cut_out]` with `[flat_faces]` | refused at the table | yes | refusal |
+
+By hand: with `s = sigma_f (2N)^b`, the amplitude `a = f q / 2` and the mean `m = p + f q / 2`, `a / (1 - m / R) = s` gives `f = s (1 - p / R) / (q / 2 (1 + s / R))`.

@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) const TABLE: &str = "cut_out";
 
 /// The tables a cut-out does not go with, beside the analyses and those `[temperature]` does not go with.
-const REFUSED: [&str; 3] = ["linear_constraints", "preloads", "rigid_sets"];
+const REFUSED: [&str; 4] = ["linear_constraints", "flat_faces", "preloads", "rigid_sets"];
 
 /// How far a node of a cut face may lie outside the finished mesh, as a share of the longest edge of the cell there: the
 /// height of an arc over its chord for 16 cells round a circle (ADR 1741 D3).

@@ -33,6 +33,8 @@ pub struct SolvedState {
     pub loads: Vec<String>,
     /// The displacement, one value per unknown.
     pub displacement: Vec<f64>,
+    /// The forces of the constraints, one value per unknown.
+    pub reactions: Option<Vec<f64>>,
     /// The stress at each place of [`Places`]: at the nodes, then that of the further materials of shared nodes.
     pub stress: Vec<[f64; 6]>,
     /// What the solver did.
@@ -204,6 +206,7 @@ pub(super) fn solved(
         name: state.name.clone(),
         loads: state.loads.clone(),
         displacement: result.displacement_values().to_vec(),
+        reactions: result.reactions().map(<[f64]>::to_vec),
         stress,
         stats: result.stats().cloned(),
         field: match (&state.field, rcfd_fem::thermal::temperature_field(model)?) {
@@ -309,7 +312,7 @@ pub(super) fn judge(
 /// The entries of the report (D7); `deciding`: the places of the result at the nodes; `hot`: the strengths and the specification (ADR 1721 D10).
 pub(super) fn report(
     r: &mut Map<String, Value>,
-    model: &SolidModel,
+    (model, faces): (&SolidModel, &[FlatFace]),
     states: &[SolvedState],
     (result, deciding): (&StatesFatigue, &Deciding),
     hot: Option<(&Hot, &FatigueSpec)>,
@@ -320,6 +323,7 @@ pub(super) fn report(
     let names = |pair: [usize; 2]| pair.map(|i| states[i].name.as_str());
     r.insert("analysis".into(), json!("fatigue"));
     r.insert("frequency_hz".into(), json!(field.frequency_hz));
+    let dofs = model.dof_map();
     let entry = |s: &SolvedState| {
         let largest = largest_displacement(model, &s.displacement);
         let mut v = json!({"name": s.name, "loads": s.loads, "displacement": largest});
@@ -327,6 +331,10 @@ pub(super) fn report(
             v["solver"] = json!(st.solver());
             v["iterations"] = json!(st.iterations());
             v["relative_residual"] = json!(st.relative_residual());
+        }
+        let solved = (&dofs, &s.displacement[..], s.reactions.as_deref());
+        if let Some(f) = flat_faces::report(faces, Some(solved)) {
+            v["flat_faces"] = f;
         }
         v
     };

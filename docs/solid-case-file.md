@@ -49,6 +49,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `indefinite_retry` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
+| `[flat_faces.<name>]` | `set` (node set, required), `direction` (3 numbers, required), `force` (total, N, default 0 = free): the nodes share one displacement along the direction ([below](#a-face-that-stays-flat-and-moves-freely)) |
 | `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths); or `element_set` (an element set made rigid) in the place of `set`, with `reference` optional ([below](#a-rigid-element-set)) |
 | `[supports.<name>]` | `kind` = `spring` (default; `set` a node set, `component`, `stiffness` N/m per node) / `foundation` (`set` a surface set, `stiffness` Pa/m) |
 | `[cyclic]` | `low`, `high` (surface sets, default `ymin`, `ymax`), `axis` (default z), `origin`, `sectors` (required); only with `[cyclic_modal]`, or with `[rotating]` `campbell = "split"` |
@@ -1182,7 +1183,7 @@ cycles = 1.0e6
   material if you have them.
 - **The report** has `damage` at the worst node: `per_pass`, `passes` (the life), for each of the `blocks` its `share`, `life`,
   `amplitude`, `mean` and `states`, the cycle `between` the blocks or `null`, and `factor_on_loads`. All `[loads]` of all blocks
-  times that factor give the allowed sum in one pass; temperature, preload and given displacements stay as they are. With `[contacts]` there is
+  times that factor give the allowed sum in one pass; temperature, preload, the `force` of a flat face and given displacements stay as they are. With `[contacts]` there is
   no such factor, and `factor_note` says why. With `fields = true` the `.vtu` gets `damage_per_pass`, `passes` and `damage_<block>`.
 - **The states to solve.** A state with a factor or a field of its own is one more state, named `<block>.<state>`. With contacts each
   has its own contact solve. The other entries of the report, such as `largest_damage` and `smallest_safety_factor`, are over all of
@@ -1330,7 +1331,7 @@ cut_out = true
 - **The report** has `cut_out`: the nodes on the cut faces, how many lay outside and how far, and for each surface its `force` (N; with
   that of a constraint at the nodes they share), `stress_difference`, and the largest difference in Pa with its place.
 - **Refused:** every analysis but `[analysis] type = "static"`, the tables `[temperature]` refuses, `[preloads]`, `friction` and
-  `stages` in the cut-out (the finished run may have them), `[rigid_sets]`, `[linear_constraints]` and `mesh.excluded_sets`.
+  `stages` in the cut-out (the finished run may have them), `[rigid_sets]`, `[linear_constraints]`, `[flat_faces]` and `mesh.excluded_sets`.
 
 Not covered: finished runs with prisms, shells or large rotations, and several load states in one case. The table has a schema of its
 own (`cut_out_schema`).
@@ -1592,6 +1593,36 @@ A static case with `[contacts]` can save the state of its solve and go on from i
 The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases
 refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with
 contacts saves its state as `output/restart.rcfd`, also when it is cancelled, and `start_run` with `continue_from` goes on from it.
+
+## A face that stays flat and moves freely
+
+**`[flat_faces.<name>]`** (F-1666, [ADR 1748](adr/1748-f1666-registration-a-face-that-stays-flat-and-moves-freely.md)) is for the end of
+a slice out of a long part or a row. By symmetry the cut stays flat, but the slice may grow, by heat for example. The nodes of the set
+share one unknown displacement along the direction and move freely across it.
+
+```text
+[flat_faces.cut]
+set = "xmax"                    # a node set
+direction = [1.0, 0.0, 0.0]     # of any length
+force = 0.0                     # N, the total force along the direction; 0 = free
+```
+
+- **Hold the other end** with a constraint across the cut, as on a symmetry plane. The flat face holds the part against no motion along
+  the direction.
+- **The force** acts in every state of `[fatigue.states]` and in every stage of a contact, not while a preload is tightened. For a
+  different force in each state put a load of `[loads]`, a `surface_force` for example, on the same face: it adds to `force`.
+- **With `[damage]`** `force` stays as it is: `factors` and `factor_on_loads` are for `[loads]` alone.
+- **On half or a quarter of a part** `force` is that of the part in the model.
+- **The report** has `flat_faces`, in the entry of each state with `[fatigue.states]`: per name `displacement` (m, along the direction),
+  `given_force` and `force` (N). `force` is measured from the solution and equals `given_force` to rounding. It is `null` where a
+  tie does not let it be told from the force of the tie, as with `method = "mortar"` between meshes that do not match at the face.
+- **It goes with** static cases, `[fatigue.states]` and, without a `force`, `[analysis] type = "modal"`; with `[temperature]`, `[bodies]`,
+  `[ties]`, `[contacts]`, `[preloads]`, `[linear_constraints]` and `[supports]` where these are taken.
+- **Refused:** every other analysis, the tables `[temperature]` refuses, `[rigid_sets]`, a face that a constraint or another flat face
+  already holds along its direction, and a section of a preload through its nodes.
+
+Not covered: a face that may also turn, two cuts that move against each other, and large displacements. The slice is kept straight; the
+bending moment that takes is not in the report.
 
 ## Mass, centre of mass and inertia of element sets
 
