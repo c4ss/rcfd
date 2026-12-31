@@ -2167,10 +2167,13 @@ time = 0.0
 * **Time of a calculation.** It goes about equally into velocity, pressure and energy; the flame carries one composition, however many
   species are listed. **Take `fluid.inner_tolerance = 1e-6`** in place of 1e-8: it saves inner iterations and moves the end pressure by less
   than 0.02 percent. What a step leaves of the energy goes into the next one, so `energy_error` does not grow with the number of steps. It is
-  a few times the tolerance: on the 5 mm tetrahedra above 6e-6 at 1e-6 and 3.5e-5 at 1e-5. On other vessels 1e-5 can pass the limit
+  a few times the tolerance: on the 5 mm tetrahedra above 4e-6 at 1e-6 and up to 4e-5 at 1e-5, with walls of 300 K as without. On other vessels 1e-5 can pass the limit
   of 1e-4, and the run then says "not sound"; its message names the setting. `solver.momentum_rel_tol` and `solver.pressure_rel_tol` of 1e-2
   save another fifth. The step may let the front pass 0.3 of a cell.
-* A wall of given temperature takes heat from the gas. The flame does not go out near it: there is no quenching.
+* A wall of given temperature takes heat from the gas. The flame does not go out near it: there is no quenching. The hot
+  gas is cooled in a layer much thinner than a cell of a usual mesh, and there is no wall function: **the wall heat depends on the mesh.** On the
+  eighth of a sphere above with walls of 300 K it rose by 31 percent from cells of 5 mm to 3.3 mm. Layers of flat cells at the wall are
+  needed for it. `energy_error` does not show this: it says that the heat is counted, not that it is right.
 * The time step should let the front pass less than one cell; it travels at about `speed` times the ratio of the densities. The warning
   `flame_step` says when it does not.
 * Fields `burnt` (mass share of burnt gas) and every species; monitors `flame_pressure` [Pa] (mean over the vessel),
