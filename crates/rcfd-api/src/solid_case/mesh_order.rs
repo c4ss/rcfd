@@ -166,10 +166,12 @@ impl SolidCase {
 }
 
 impl SolidSetup {
-    /// [`SolidSetup::mesh_warnings`] as texts, each with its key first, as the `warnings` of a report have them.
+    /// [`SolidSetup::mesh_warnings`] as texts, each with its key first, as the `warnings` of a report have them; behind them
+    /// the hints of [`SolidSetup::flat_face_hints`].
     pub fn mesh_warning_texts(&self) -> Vec<String> {
         let text = |w: &Diagnostic| format!("{}: {}", w.path, w.message);
-        self.mesh_warnings.iter().map(text).collect()
+        let own = self.mesh_warnings.iter().map(text);
+        own.chain(self.flat_face_hints()).collect()
     }
 }
 

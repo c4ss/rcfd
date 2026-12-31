@@ -54,6 +54,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `body` in `[node_sets.<name>]` of a solid case takes only the nodes of one body or of a list of bodies, with every selector.
+* A solid case with `[flat_faces]` says when two faces on one plane hold nodes of the same body, which can then get a step between them,
+  before the run and with the distance after it. It also says when one face forces several bodies to the same movement. See "A face
+  that stays flat and moves freely" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
