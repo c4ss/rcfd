@@ -44,3 +44,46 @@ If S1 fails, the parts are not read as those of the solve.
 ## Not covered
 
 More than 4 threads, other meshes than this box, another numbering of the cells or another preconditioner. The last two would change bits.
+
+## Results of step 1 (2026-12-31)
+
+Runs 53016007735 (Ubuntu 24.04) and 53016039911 (Windows), both on an AMD EPYC 9V45 with 2 cores and 4 logical processors, so only one kind of processor was seen. Two earlier runs (53014666426, 53014699843) measured nothing: the script of the first stopped before the program started, and the second was cancelled for the same fault. Milliseconds a step, medians of three rounds:
+
+| Cells | Threads | Assembly | `Ic0` | Lists | Product | Sweeps | Other vectors | Gradient | All |
+|---|---|---|---|---|---|---|---|---|---|
+| **Linux** 48,000 | 1 | 6.6 | 2.6 | 0 | 97.7 | 107.8 | 72.8 | 15.0 | 304 |
+| | 2 | 4.7 | 2.7 | 0 | 114.3 | 125.8 | 95.0 | 7.4 | 352 |
+| | 4 | 3.9 | 2.6 | 0 | 113.6 | 124.7 | 75.2 | 5.5 | 325 |
+| 105,456 | 1 | 15.4 | 6.1 | 0 | 287.6 | 319.8 | 209.7 | 33.8 | 877 |
+| | 2 | 9.2 | 6.0 | 1.6 | 147.6 | 312.4 | 168.3 | 15.1 | 662 |
+| | 4 | 8.5 | 7.3 | 1.6 | 141.0 | **812.3** | 108.6 | 13.5 | 1097 |
+| 235,824 | 1 | 58.7 | 21.1 | 0 | 1149 | 1182 | 671 | 123 | 3249 |
+| | 2 | 21.6 | 14.3 | 4.2 | 628 | 1135 | 450 | 34.0 | 2296 |
+| | 4 | 21.4 | 17.9 | 3.8 | 472 | **2184** | 300 | 34.2 | 3047 |
+| **Windows** 48,000 | 1 | 12.4 | 5.2 | 0 | 111.5 | 121.1 | 84.2 | 25.8 | 367 |
+| | 2 | 11.6 | 5.2 | 0 | 120.1 | 132.4 | 138.7 | 9.2 | 428 |
+| | 4 | 10.3 | 5.4 | 0 | 121.6 | 132.5 | 121.6 | 7.7 | 410 |
+| 105,456 | 1 | 28.2 | 12.4 | 0 | 320.5 | 350.3 | 239.3 | 55.5 | 1016 |
+| | 2 | 23.2 | 12.1 | 3.4 | 283.5 | 353.3 | 269.6 | 20.4 | 979 |
+| | 4 | 20.5 | 12.1 | 3.1 | 185.8 | **853.3** | 193.0 | 17.0 | 1289 |
+| 235,824 | 1 | 62.3 | 27.7 | 0 | 1190 | 1306 | 749 | 124 | 3480 |
+| | 2 | 47.1 | 28.6 | 6.7 | 781 | 1330 | 632 | 47.2 | 2896 |
+| | 4 | 41.0 | 24.8 | 5.5 | 518 | **2499** | 423 | 39.3 | 3582 |
+
+S1 is met: 0.956 to 1.071 (Linux) and 0.981 to 1.029 (Windows). S2 is met: equal digests at every size.
+
+- **The loss at 4 threads is the sweeps in tiles**: 2.4 and 2.5 times the time of one thread at 105,456 cells, 1.8 and 1.9 at 235,824. Everything else gains.
+- **At 48,000 cells the loss is another**: product and sweeps stay on one thread there, the short vector loops use the pool, and all three take longer, 7 to 16 percent of the solve in all.
+- **Step 2 is dropped.** Assembly, factor and lists take 4.8 percent of the solve at most (Windows, 48,000 cells, one thread), and 1.6 to 4.0 percent elsewhere.
+- **One solve per motion** costs what one step costs and nothing after it: five steps take 0.19 to 0.21 of their time with `laplacian`, `inverse_volume` 1 and `inverse_distance` 2, at each number of threads. That is T4 of [ADR 1685](1685-f1600-registration-one-smoothing-solve-per-direction-of-motion.md) for a mesh whose motion has one direction.
+
+## Amendment 1 (2026-12-31): step 3 in two parts, and one more measurement before its limits
+
+One choice for a whole solve would give away what the product and the vector loops gain at 105,456 cells. So step 3 becomes:
+
+- **3a. The sweeps run in tiles only where that pays.** The rule in `wave.rs` takes tiles from an expected gain of 1.5. For these tetrahedra it expects 1.79 with bands of one level; for the grids on which [ADR 1473](1473-f1185-registration-parallel-kernels-with-the-bits-of-one-thread.md) measured a profit the same calculation gives 2.0 and more with bands of 4 levels and more. Which of the two decides is not known.
+- **3b. Where the product of a displacement solve runs on one thread, its vector loops do too.** Other solves stay as they are.
+
+**Measurement 1b**, with the part `sweeps` of the same program: 100 iterations with all on one thread, with only the sweeps on one thread, and as the solver does today, on a sheet of 316², boxes of 46³ and 60³ and the tetrahedra of 105,456 and 235,824 cells, each with its cells as made, in Cuthill-McKee order and scattered, at 2 and 4 threads. Two jobs on each system, so that other processors may be seen.
+
+**How the limit of 3a will be chosen, fixed now.** "Tiles pay" means: today's solve takes at most 0.95 of the one with the sweeps on one thread, in the median of the jobs; "tiles lose" means at least 1.05. First a limit on the expected gain is sought, then one on the width of the bands, that keeps tiles wherever they pay and refuses them wherever they lose, midway between the nearest two patterns. If neither does, no fixed rule is used: the solver then times both ways at the start of a solve and keeps the faster one, which the equal bits allow. The limits of the checks of 3a and 3b are registered after 1b and before their run.
