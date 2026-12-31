@@ -19,7 +19,7 @@ fn duct(u_end: f64, total: bool, steps: usize) -> VarDensitySolver {
     let mesh = box_mesh([20, 1, 1], [0.1, 0.01, 0.01], [Grading::Uniform; 3]).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let none = Property::Constant(0.0);
-    let mut s = VdSettings::new(IdealGas { r: R, cp: CP }, none.clone(), none, Coupling::Simplec);
+    let mut s = VdSettings::new(IdealGas { r: R, cp: CP }, none, none, Coupling::Simplec);
     s.reference_pressure = P;
     s.alpha_h = 1.0;
     s.transient = Some(TransientSettings {
