@@ -217,3 +217,32 @@ The page of the case file gets a table of the front's thickness over the size of
 **Time of a calculation.** The flame carries one equation for the composition, not one for each species: `c` is solved, the fresh gas is the rest, and the species are formed for output. So there is nothing to win there. What a user can choose is written on the page: the trial needs 12.4 inner iterations for each step at `fluid.inner_tolerance = 1e-7`, 8.0 at 1e-5 and 6.1 at 1e-4, with 10 to 90 percent times that differ by 0.1 percent; the end pressure is off by 2e-4 at 1e-5 and by 1.4e-3 at 1e-4. Later item, not begun: a mesh that is fine only where the front is (F-1682 on an adaptive mesh), which would make the front thin without a fine mesh everywhere.
 
 **The error of mass and energy** of ADR 1693, amendment 6, goes with a flame too: monitors `mass_error` and `energy_error`, the entry `gas_balance` of the status, and "not sound" in the reason and the report above 1e-4. With a flame the mass is the sum of both gases.
+
+## Amendment 4, 2026-12-31: what the inner iterations leave of the energy goes into the next step
+
+**Finding.** The page advised `fluid.inner_tolerance = 1e-5`. In a user's large case the run was then marked "not sound", with a burning time that was right all the same. Our own eighth of a sphere (tetrahedra of 5 mm, radius 50 mm, 5 cells across the front) shows why:
+
+| `inner_tolerance` | steps | energy error at 1/2 of the run | at the end | per step over the tolerance |
+|---|---|---|---|---|
+| 1e-4 | 144 | 5.5e-4 | 6.4e-3 | 0.45 |
+| 1e-5 | 144 | 1.1e-4 | 7.3e-4 | 0.50 |
+| 1e-5 | 288 | 1.8e-4 | 2.0e-3 | 0.70 |
+| 1e-6 | 144 | 4.4e-6 | 6.7e-5 | 0.47 |
+| 1e-6 | 288 | 1.8e-5 | 2.1e-4 | 0.71 |
+| 1e-7 | 144 | 6.6e-7 | 6.9e-6 | 0.48 |
+
+A flame raises the pressure in every step, and the inner iterations come up to it from below. What they leave has the same sign in every step, so it adds up: about half the tolerance times the number of steps. A smaller step makes it worse, although the message advised one. Also 1e-6 is not enough for 288 steps.
+
+**D1, the remainder is handed on.** At the end of a step whose inner iterations ended by the tolerance, the energy equation is formed once more at the final values. What is left of it in a cell, `R_c`, is energy that the step has given to the cell too much. The next step takes `R_c dt_old/dt` off its right-hand side. The sum over the steps then holds the remainder of the last step only. The equations are solved with the error of continuity `C_c` taken out (`h_c C_c`), so `R_c` holds `h_m C_c` in its place, with `h_m` the mean enthalpy: in a closed vessel the sum of `C_c` is zero and the sum over the cells is then the whole error, while a uniform gas stays uniform. A step that ends at the largest number of inner iterations hands on nothing: its remainder can be large, and the run says so. Only a gas with a mixture has this term; the gas without species keeps every bit.
+
+**D2, the message** gives the error, the limit and the likely cause. The growth of the error is summed apart for steps that ended by the tolerance and for steps that ended at `fluid.inner_iterations`. If the first is larger, the advice is a smaller `fluid.inner_tolerance`; otherwise a smaller `solver.dt`, `solver.alpha_u = 0.7` or more inner iterations.
+
+**New rows**, registered before the code:
+
+| Check | Quantity | Setting | Limit |
+|---|---|---|---|
+| E1 | largest energy error of the run | a spark in a closed box, `inner_tolerance` 1e-5, two step sizes with a ratio of 2 | 2e-5 for both |
+| E2 | end pressure against the same run with 1e-9 | the coarser of the two | 1e-4 |
+| E3 | the advice of the message | errors of steps ended by the tolerance; of steps ended at the largest number; both, each in turn larger | names `fluid.inner_tolerance`; `solver.dt`; the larger one. The text holds the error and 1.0e-4 |
+
+Planted fault: without the term, E1 fails. All rows of F-1555 and F-1682 stay as registered.
