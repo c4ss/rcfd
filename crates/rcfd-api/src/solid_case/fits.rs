@@ -116,8 +116,17 @@ impl JointFit {
 }
 
 impl SolidCase {
-    /// Looks at the surfaces of the contacts and the ties of a built case; the warnings go to `said`.
-    pub(super) fn joint_fits(&self, setup: &mut SolidSetup, said: &mut Vec<Diagnostic>) {
+    /// The case whose [`SolidCase::build`] leaves out [`SolidCase::joint_fits`], for a program that first asks whether the
+    /// memory of the run is within a limit and looks at the joints itself after that (ADR 1779, amendment 1).
+    pub fn fits_later(mut self) -> SolidCase {
+        self.fits_later = true;
+        self
+    }
+
+    /// Looks at the surfaces of the contacts and the ties of a built case; what is wrong with them goes to
+    /// [`SolidSetup::mesh_warnings`].
+    pub fn joint_fits(&self, setup: &mut SolidSetup) {
+        let said = &mut setup.mesh_warnings;
         let (Some(v), Some(bodies)) = (&self.bodies, &mut setup.bodies) else {
             return;
         };

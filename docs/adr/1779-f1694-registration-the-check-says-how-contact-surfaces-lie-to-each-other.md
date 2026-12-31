@@ -72,3 +72,24 @@ By hand, with the built program on Windows. The numbers of the checks come from 
 - `validate_case` has the warning as `MG009`, with the rule `surface_fit`.
 - An angle below 0.0005 degrees is printed as "parallel"; `--json` has the number.
 - In `--json` and `solid_check` the keys of a joint are `mesh_gap`, `angle_from_parallel`, `first_over_second` and `second_over_first`.
+
+## Amendment 1 (2026-12-31, after hosted run 53014341492, before the next one)
+
+**The run on Linux** (be4aa868a, 37 names): 186 tests passed, F1 to F9 and the existing tests among them, 3 failed, all in `solid_cost_joint_f1680` of F-1680:
+
+- `a_the_peak_of_a_joint_against_the_estimate`: known, repaired by F-1680 with a commit that this branch does not have. Not of this item.
+- `c_small_cases` counted two lines in the answer of `--check`. The third is the line of D5. The test is not in main yet, so it follows: it now wants exactly one line "contacts.c: gap of the meshes" where the case has the contact and none where it has only a preload, and still two others.
+- `e_the_limit_beside_the_estimate` found a flaw. With `--check` and a limit of 40 MB under a need of more, the answer was that the run "has ended itself" and not that it does not start. The program watches its memory from its first moment and keeps a third of a small limit as reserve; here it came that near while it was still reading and counting. **A run has the same flaw:** up to the refusal it takes the same way, and in this test it only happened to get through.
+
+**What changes:**
+
+- **The refusal by the estimate comes before the look at the joints**, in `rcfd solid`, its `--check` and both ways of a project run. `SolidCase::build` still does both; for a case with `fits_later` it leaves the look to `joint_fits`.
+- **Where reading and counting alone come near the limit** the answer is that the run does not start, with what was held. Moving the look cannot rule this case out, since a count takes memory too. From the refusal on, a run ends itself with the same words as before. The exit code is 9 in every case.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| F11 a small case with a contact under limits of 8, 20 and 30 MB, ten times each, the check and the run | exit code 9, "does not start", never "ended itself" | this amendment | met | exact | regression |
+
+`e_the_limit_beside_the_estimate` stays as it is and must pass.
+
+**Planted fault,** a second patch: the answer while the program counts is the old one. F11 must fail, under 8 MB on every system.

@@ -697,6 +697,8 @@ pub struct SolidCase {
     layout: Option<Value>,
     /// F-1573 (ADR 1757): `[mesh.reshape]` with its defaults and units read; `None` without it.
     reshape: Option<Value>,
+    /// [`SolidCase::fits_later`].
+    fits_later: bool,
 }
 
 /// The analysis of a built case.
@@ -1224,6 +1226,7 @@ impl SolidCase {
             growth,
             layout,
             reshape,
+            fits_later: false,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1932,8 +1935,10 @@ impl SolidCase {
         if let Some(first) = first {
             setup.growth = self.growth_setup(first, &setup)?;
         }
-        self.joint_fits(&mut setup, &mut said);
         setup.mesh_warnings = said;
+        if !self.fits_later {
+            self.joint_fits(&mut setup);
+        }
         Ok(setup)
     }
 

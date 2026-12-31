@@ -240,7 +240,8 @@ The default preconditioner `ic_fill` is most of the memory of `cg`: on a large m
 
 **A limit for the memory** (F-1668, [ADR 1750](adr/1750-f1668-registration-a-memory-limit-for-a-solid-run.md)):
 `rcfd solid <case> --max-memory 12GB` (or `MB`, `GiB`, `MiB`). The run does not start when its estimate is above the limit, and the
-message has both numbers; `--check` says the same. With a
+message has both numbers; `--check` says the same. When reading the case and counting come near the limit already, it does not start
+either. With a
 `memory_range_bytes` it is refused only when the low end is above the limit too; otherwise it starts with a warning. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
 it holds more than the limit. Give it 0.6 GB more than the run needs, since a run that grows fast is ended that much earlier. Both give exit code 9. A run that ended itself keeps nothing of its solve
 but the last state that `--checkpoint` saved, from which `--continue-from` goes on.
