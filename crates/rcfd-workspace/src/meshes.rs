@@ -374,6 +374,11 @@ impl Workspace {
         let (mesh, source) = self.build_limited_mesh(&rel, &case)?;
         let q = check_mesh(&mesh);
         let mut v = json!({"case": rel, "mesh": source});
+        let nearly = import_report::nearly_plane(&mesh);
+        if !nearly.is_empty() {
+            v["nearly_plane"] = json!(nearly);
+            cut_to(&mut v, "nearly_plane", TEXT_BUDGET / 4);
+        }
         let budget = TEXT_BUDGET.saturating_sub(text_len(&v) + 16);
         if let (Some(o), Value::Object(c)) = (v.as_object_mut(), check_object(&mesh, &q, budget)) {
             o.extend(c);

@@ -107,3 +107,21 @@ If the 85 degrees of L3 cannot be held at the rim, that is reported before anyth
 - The inside of a mesh that is brought is made anew (D1).
 - Meshes with hexahedra, polyhedra or prisms, and layers on both sides of an inner wall.
 - More than one direction at a sharp edge (F-1523, part 3), and a plate that begins within a plane (its part 2 with the Blasius friction). The item F-1523 stays partial; its part 4 is met by D8 for surfaces.
+
+## Amendment 1 (2026-12-31, before any code and any run)
+
+**A. The answers of the lead to the open questions of the registration.**
+
+1. The inside is made anew (D1), and **the size wanted at a place is the local edge length of the mesh that was brought**. The filling can take it: its test for a cell that is too large (`is_bad` in `tetmesh.rs`) gets one more bound, the size at the centroid of the cell, with the factor `1 / sqrt(2)` that F-1527 (ADR 1631 D2, a pull request that is open) has for its boxes. The size at a place is the mean edge length of the brought cell that holds it, or of the nearest one by centroid. The cells themselves do not survive; a refinement inside does, roughly. A new row, L12: a box with edges of 0.1 whose middle third in each direction has edges of 0.05: in the new mesh the mean edge in the middle is at most 0.75 of the mean edge outside it, and each of the two is within a factor of 1.5 of that of the brought mesh. Without the size field (planted fault M5) L12 must fail.
+2. Layers stop at the rim of a group that is not plane, and the report names that group.
+3. The pressure loss of the half pipe (W1) is reported, not judged: another item looks at that value on tetrahedra.
+4. No description of a tool changes. A wall group without layers is not pointed out by `import_mesh`: a file does not say with certainty which group is a wall.
+
+**B. D9 has two weak places, found by reading it again before the code.**
+
+- *The candidates.* A face with a point that is off its plane is a little larger than its neighbours in an even mesh. The 64 largest faces are then all tilted as soon as about a dozen points are off, and nothing is named. Now: the 32 largest faces, and 32 more spread evenly over the list of faces.
+- *Rounded coordinates.* The plane of one small face of a mesh with rounded coordinates is tilted by more than `t` over the size of the group. Now: the best candidate is fitted by least squares to the points within `t` of it, and again while the number of such points grows, eight times at most. And rounding goes with the size of the coordinates, not of the group: `t` is 1e-6 of the larger of `D` and the largest coordinate.
+
+A further condition: at least ten points lie on the plane. A strip of two or three faces that bends has half of its points on one plane as well.
+
+Rows: P1 gets a case with 40 of the 441 points off, each by 1e-4 of the size; P2 gets the plane with seven digits also turned in space and moved by three times its size, and a strip of two quadrilaterals bent by five degrees. It also gets a floor that is plane over 8 of its 21 columns and then rises as a circle of radius 30 times its size: the sphere's cap is silent already by the ten points, so M3 needs this row.
