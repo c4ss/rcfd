@@ -66,3 +66,27 @@ Checks A and B are in `crates/rcfd-api/tests/cg_memory_f1671.rs`, where a case f
 For the lead: roadmap entries
 
 - F-1671: the proposal is `docs/roadmap/proposals/1753-F-1671.json`, written with the code.
+
+## Results 1 (2026-12-31, development machine, Windows, the built programs before and after)
+
+GB of 1e9 bytes, medians: 3 pairs for the smaller case, 2 for the larger, in turn. Other programs were being compiled during a part of both series. Told: the estimate of the new program.
+
+| Case | Peak | Plateau | Time | Told | Peak / told |
+| --- | --- | --- | --- | --- | --- |
+| 37 845 nodes, `ic_fill` | 1.32 to 0.57 (0.43) | 0.92 to 0.57 (0.61) | 0.96 | 0.6 | 0.9 to 1.0 |
+| 123 525 nodes, `ic_fill` | 4.55 to 1.87 (0.41) | 3.16 to 1.87 (0.59) | 0.97 | 1.9 | 1.0 |
+| 37 845 nodes, `block_jacobi` | 0.40 to 0.40 | 0.34 to 0.20 (0.59) | 0.89, 1 pair | 0.35, scaled | 1.1 |
+| 123 525 nodes, `block_jacobi` | 1.12 to 1.11 | 1.12 to 0.64 (0.57) | 1.00, 1 pair | 1.0 | 1.1 |
+
+| Check | Result |
+| --- | --- |
+| C | holds: the report and the field file are byte for byte equal in every pair above, and with `ic0`, `node_rcm`, level 2, `amg` and `block_jacobi` on 9 thousand nodes |
+| M1 | holds: 0.43 and 0.41 (limit 0.60) |
+| M2 | holds: 0.61 and 0.59 (limit 0.80) |
+| M3 | holds: 0.9 to 1.1 (limits 0.5 and 1.5). The smaller cases are not told a number, since it is below 1 GB. That of `ic_fill` comes from the refusals under limits of 0.550 and 0.575 GB and none under 0.600; that of `block_jacobi` is scaled from the larger case |
+| T | holds: 0.96 and 0.97 (limit 1.10) |
+| H | holds with the built program: before, the case is told 1.3 GB and refused under 1.2 GB; now it ends well |
+
+With `block_jacobi` the peak does not fall, only the plateau: the assembly takes it. The case of the complaint, 557 thousand nodes, is told 7.9 GB where it was told 18.8 GB. It was only checked, not run.
+
+A, B, K and the planted faults run hosted.
