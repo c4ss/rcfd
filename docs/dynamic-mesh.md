@@ -317,9 +317,10 @@ example:
 
 A run in which a cell is pressed flat ends with a message, see above; with the compressible solver this holds for one motion too.
 
-The displacement is solved until no cell would still move by more than `smoothing.tolerance` of the largest displacement of a wall. Until
+With `inverse_volume` and `inverse_distance` the displacement is solved until no cell would still move by more than `smoothing.tolerance` of the largest displacement of a wall. Until
 ADR 1772 `inverse_distance` with exponent 2 or more ended after an iteration or two, with cells still percents of the way off their
-places. If the solve cannot reach its aim, the run says so once (`displacement_unsettled`).
+places. `laplacian`, and the other two with exponent 0, which are the same, keep their old stop: the residual of the solve is down to
+`smoothing.tolerance` of the first one. If a solve cannot reach its aim, the run says so once (`displacement_unsettled`).
 
 ## Walls that points slide along (F-1593, ADR 1678)
 
