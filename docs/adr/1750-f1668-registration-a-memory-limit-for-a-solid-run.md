@@ -121,3 +121,5 @@ The three planted faults were caught on both systems. This time each one failed 
 - **`no_window_scan`** found the question for the free memory of F-1632, which this branch stands on. It goes through the helper now, by amendment 7 of ADR 1713.
 
 Both files run again. **Decision:** partial until then.
+
+**Correction of results 2 (the same day):** on Windows the fault of the watch was not caught at its own assertion. It stopped at the same 32-bit line of the measurement as C, so it proves nothing there. On Linux it failed as it should (exit code 0 where 9 is asked), and the other two did on both systems. The run that repeats C on Windows repeats the three faults too.
