@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1616",
   "item": "F-1488",
-  "base": "deb1d5a430a559eb0f7d24f158936566843d7845",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "partial",
   "note": "ADR 1616, 2026-12-27, partial. turbulence.wall_omega_production = bounded keeps the production of omega in the wall cells of k-omega SST below y+ 5 at or below gamma S^2, as the published production does by itself; opt-in, the default keeps every bit. It keeps omega in range on the four cases of ADR 1614, three of which ran away. It does not cure every finer mesh: of sixteen refined bdf2 runs seven still run away and one is only reduced, because omega falls below zero away from the wall first. The friction coefficient moves by 0.1 % at y+ 1, 1.1 % (plate) and 2.2 % (channel) at 3, 0.3 and 0.7 % near 5, and by nothing at 30. On a passage of the 120 mm fan with 98 % of the wall cells below y+ 5 the torque moves by 0.015 % and the static rise by 0.02 Pa, while the mean omega of the wall cells falls by 18 to 29 %.",
   "gap": "Refined bdf2 meshes can still run away with the key: omega falls below zero from the old time levels, which F-1490 takes up. K5 (every kind of run reads the key) had a refused set-up in its first run and is shown by the checks of the pull request. Whether bounded becomes the default is for the maintainer.",
