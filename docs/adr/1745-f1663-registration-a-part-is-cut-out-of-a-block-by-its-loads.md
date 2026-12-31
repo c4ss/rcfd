@@ -203,3 +203,62 @@ The limits stand. B3, W1 and N2 become ignored `known_miss` tests, and the item 
 **W1b, new, registered here before its run:** the block of W1 with cells of 0.5 mm, so that the wall of 4 mm has 8 cells: share of the part's cells that no ball with half of the wall as its diameter, inside the part, covers. Limit 3 %. Estimate 1 %, margin 3. It does not replace W1.
 
 The report also says why the rounds ended (`ended`: `rounds` or `stopped`), a name agreed on with F-1662.
+
+## Addendum 1, 2026-12-31: results of the first part
+
+Library of amendment 3. Runs 52890814171 (Linux, with T0 and T1) and 52890817209 (Windows); again after the change of the tests in amendment 4: 52894633854 (Windows) and 52894636403 (Linux). One value stands for both systems where they agree to the digits shown; else Linux first.
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| G1 slope of the compliance | 2.1e-7, 1.9e-7 | 1e-5 | yes |
+| G2 slope of the volume | 1.9e-10, 1.4e-10 | 1e-5 | yes |
+| B1 two bars | 46.65 and -46.65 degrees | 45 +- 3 | yes |
+| B2 `J`, fine over coarse beam | 1.0197 | 3 % | yes |
+| B3 cells that differ | 0.111 | 0.10 | **no** |
+| B4 holes | 2 and 2 | equal | yes |
+| B5 chequers, B1 and B2 | 0 | 0 | yes |
+| N1 chequers without filter | 124 | at least 10 | yes |
+| L1 common part over the part for the sideways force; for the force down | 0.974; 0.259 | below 1 | yes |
+| L1b (amendment 2) the same | 0.924; 0.453 | below 1 | yes |
+| V1 volume, worst run | 9.5e-7 | 1e-3 | yes |
+| W1 thin places, wall of 4 cells | 0.080 | 0.03 | **no** |
+| W1b (amendment 4), wall of 8 cells | 0.033 | 0.03 | **no** |
+| N2 without the skin rule | 1.07 times W1 | above 2 times | **no** |
+| W2 plate at walls of 8.39 and 12.12 cells: thickness; one cell thinner | 9 and 13 cells; nothing left | one cell; all | yes |
+| P1 full and empty places; a surface file as place | equal | equal | yes |
+| F1 | 6.7e-16 | 1e-12 | yes |
+| F2 force; moment | 2.1e-15; 2.5e-15 | 1e-12 | yes |
+| K1 product; `J` | 1.5e-14; 2.1e-11 | 1e-12; 1e-7 | yes |
+| K2 | 1.9e-16 | 1e-10 | yes |
+| K3 iterations, fine over coarse | 71 over 71 | 1.5 | yes |
+| T0 | one step of the multigrid of D10, amendment 2; the same order in the second run (10.1 s; next in library `amg` 38.6 s with 5.4 GB) | - | chosen |
+| T1 221 184 cells, 3 cases, 60 rounds | 9.0 min (7.0 min with the library before amendment 2) | 60 min | yes |
+| T2 counted; process | 0.27 GB; 0.24 GB | 1.5 GB; 4 GB | yes |
+| T3 time over the one said before | 1.07 | 0.5 to 2 | yes |
+| R1 stopped and continued, library and state file | equal bits | equal | yes |
+| R2 1 and 4 threads | equal bits | equal | yes |
+| R3 stopped project run | files whole, reason names the round, a second run goes on | as said | yes |
+| C1 case file against library | equal bits; lines, report, sentence there | equal; all | yes |
+| X1 refusals | 29 cases at their keys, 3 for the state file, 6 in the library | all | yes |
+| K9 existing tests | 8 test files of the solid case, its projects and its sandbox: 0 failed. All others run in the pull request | 0 failed | so far |
+
+What the numbers say beyond the limits:
+
+- **The first design was wrong, and only B2 showed it.** All other checks passed while the load of the beam hung on nothing (amendments 2 and 3). `carried` and its warning are there so that a user does not have to notice it.
+- **The smallest wall is shown for a plate and not for a whole part.** W1 counts edges (amendment 4), N2 shows no gain of the skin rule in this measure, and W1b misses by a tenth. Whoever needs a wall must measure it in the result.
+- **The part does not use all of the block.** In both beams the upper chord stays up to 3 mm below the edge of a block 30 mm high. More rounds do not change it. A block a little larger than the space, with the rest as an empty place, was not tried.
+- **B1** is 1.65 degrees off, more than the estimate. Before amendments 2 and 3 it was 0.23 degrees. The cause was not looked into.
+- The part of T1 has 5.7 to 6.6 times the compliance of the full block with 20 percent of its volume.
+- The time said beforehand is rough for small cases: C1 was told 2 to 26 s and took 1 to 9 s.
+
+Planted faults, each alone in a hosted build (Linux): MU1 failed G1 with 3.4e-1 (run 52879022942). MU2 failed W2, where a plate one cell below the wall at the edge kept its middle (run 52880450581). Both ran once more against the library of amendment 3: MU1 gave 4.2e-1 (run 52897036108), MU2 failed W2 the same way, and F1 with it (run 52897061923).
+
+By the decision above: B3 and W1 missed, N2 missed, S1 to S3 open, so the item is **partial**. Nothing that the decision holds back from merging was missed.
+
+Size (actual): partial; 4; 4; 1; 700000
+
+**For the lead: roadmap entries**
+
+> F-1663: partial, ADR 1745. `[layout]` in the solid case file cuts a part out of a block by its loads. Missed: B3 0.111 (0.10), W1 0.080 (0.03), W1b 0.033 (0.03), N2 1.07 (2). Open: the smooth surface as a file with the report of F-1571 and the static run on it (S1 to S3), after PR 1531. The proposal is `docs/roadmap/proposals/1745-F-1663.json`.
+
+> F-1663 is not in the roadmap yet; the proposal can be checked only after the items of ADR 1738 are entered.

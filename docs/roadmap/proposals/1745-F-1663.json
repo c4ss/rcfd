@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1745",
+  "item": "F-1663",
+  "base": "b8f7e9b2904e9797e65ce7d8bdd85c9060acf820",
+  "status": "partial",
+  "note": "ADR 1745, 2026-12-31, first part: [layout] of the solid case file cuts a part out of a block by its loads: weighted load cases, share of the volume, smallest wall, places that stay full or empty, a line for each round, a stop that can go on. 221 000 cells, 3 cases and 60 rounds took 7 to 9 minutes and 0.24 GB on a hosted machine. Two bars at 46.7 degrees (45 is exact); two meshes agree to 2 % in stiffness.",
+  "gap": "The smooth surface as a file with the report of F-1571 and the static run on it (S1 to S3) are the second part and wait for PR 1531. Four registered limits are missed: cells that differ between two meshes 0.111 (limit 0.10), thin places 0.080 (0.03) and on a finer grid 0.033 (0.03), and the control without the skin rule 1.07 times (2). So the smallest wall is shown for a plate and not for a whole part.",
+  "follow_ups": []
+}
