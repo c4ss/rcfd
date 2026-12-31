@@ -42,6 +42,9 @@ the Python functions, output formats or default numerical results; a patch versi
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
   [docs/meshing.md](docs/meshing.md).
+* `build_mesh` with the family `surface` makes a coarse surface finer where it crosses itself, in place of an error about Steiner points
+  after a minute. The reply says so in `surface.refined`; if there is still no mesh, the message names the place. An input that
+  crosses itself is refused with the place. Surfaces that gave a mesh before give the same one.
 * A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
   `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
   and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in

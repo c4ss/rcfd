@@ -24,6 +24,37 @@ fn merr<T>(m: impl Into<String>) -> Result<T> {
     Err(Error::Mesh(m.into()))
 }
 
+/// Why there is no mesh, for a caller that can change the surface and try again (ADR 1760).
+#[derive(Debug)]
+pub(crate) struct NoMesh {
+    pub(crate) error: Error,
+    /// The last point added when the recovery of the surface stopped.
+    pub(crate) at: Option<Vec3>,
+    /// `recover` stopped at an edge that got too short, not at its budget (ADR 1468 D2).
+    endless: bool,
+}
+
+impl From<Error> for NoMesh {
+    fn from(error: Error) -> Self {
+        NoMesh {
+            error,
+            at: None,
+            endless: false,
+        }
+    }
+}
+
+type Made<T> = std::result::Result<T, NoMesh>;
+
+/// Points that the recovery of a surface of `n` points may add where the caller tries again (ADR 1760 D5).
+fn recovery_bound(n: usize) -> usize {
+    10 * n + 2000
+}
+
+fn no_mesh<T>(m: impl Into<String>) -> Made<T> {
+    Err(Error::Mesh(m.into()).into())
+}
+
 /// Options for [`tetrahedralize`].
 #[derive(Debug, Clone)]
 pub struct TetOptions {
@@ -720,6 +751,8 @@ struct Ctx {
     spaced: bool,
     /// `recover` halves no edge shorter than this: a sign of halving without end (ADR 1468 D2).
     shortest: f64,
+    /// `recover` stopped because of `shortest`.
+    endless: bool,
     rep: TetReport,
 }
 
@@ -761,6 +794,7 @@ impl Ctx {
                 for (a, b) in missing {
                     if self.s.edges.contains_key(&(a, b)) && !self.d.has_edge(a, b) {
                         if norm(sub(self.d.pts[a], self.d.pts[b])) < self.shortest {
+                            self.endless = true;
                             return merr("boundary recovery halves an edge without end");
                         }
                         self.split_surface_edge(a, b)?;
@@ -1086,46 +1120,51 @@ fn morton(p: Vec3, lo: Vec3, hi: Vec3) -> u64 {
 /// Tetrahedralise the region bounded by a closed, outward-oriented surface (several shells allowed; inner shells
 /// oriented into the hole). The surface must pass [`diagnose`] as a closed consistently oriented manifold.
 pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh> {
+    tetrahedralize_within(surface, opt, false).map_err(|n| n.error)
+}
+
+/// [`tetrahedralize`]; `bounded`: the recovery of the surface ends at [`recovery_bound`] (ADR 1760 D5).
+pub(crate) fn tetrahedralize_within(surface: &TriSurface, opt: &TetOptions, bounded: bool) -> Made<TetMesh> {
     let dg = diagnose(surface, &DiagOptions::default());
     if surface.tris.is_empty() {
-        return merr("empty surface");
+        return no_mesh("empty surface");
     }
     if dg.free_edges > 0 {
-        return merr(format!(
+        return no_mesh(format!(
             "surface is not closed: {} free edge(s) in {} open loop(s)",
             dg.free_edges,
             dg.open_loops.len()
         ));
     }
     if dg.nonmanifold_edges > 0 {
-        return merr(format!("surface has {} non-manifold edge(s)", dg.nonmanifold_edges));
+        return no_mesh(format!("surface has {} non-manifold edge(s)", dg.nonmanifold_edges));
     }
     if dg.misoriented_edges > 0 {
-        return merr(format!("surface has {} misoriented edge(s)", dg.misoriented_edges));
+        return no_mesh(format!("surface has {} misoriented edge(s)", dg.misoriented_edges));
     }
     if dg.degenerate_tris > 0 || dg.duplicate_faces > 0 {
         if opt.limit_face_angle && dg.duplicate_faces == 0 {
             // ADR 1468 D3: three points in a line on a flat face
             let flat = flat_delaunay(surface);
             if let Some(s) = flat.filter(|s| diagnose(s, &DiagOptions::default()).degenerate_tris == 0) {
-                return tetrahedralize(&s, opt);
+                return tetrahedralize_within(&s, opt, bounded);
             }
         }
-        return merr(format!(
+        return no_mesh(format!(
             "surface has {} degenerate and {} duplicate triangle(s)",
             dg.degenerate_tris, dg.duplicate_faces
         ));
     }
     if dg.multi_connected_vertices > 0 {
-        return merr(format!(
+        return no_mesh(format!(
             "surface has {} non-manifold vertex(es)",
             dg.multi_connected_vertices
         ));
     }
     if dg.enclosed_volume <= 0.0 {
-        return merr("surface encloses non-positive volume (inside-out orientation)");
+        return no_mesh("surface encloses non-positive volume (inside-out orientation)");
     }
-    let ctx = build(surface, opt, false)?;
+    let ctx = build(surface, opt, false, bounded)?;
     let mut m = finish(&ctx)?;
     if !opt.limit_face_angle || !opt.refine || m.faces_above_limit() == 0 {
         return Ok(m);
@@ -1135,7 +1174,7 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
     let mut left = Vec::new();
     for spaced in [true, false] {
         let tried = if spaced {
-            build(surface, opt, true)
+            build(surface, opt, true, bounded)
         } else {
             Ok(ctx.clone())
         };
@@ -1157,22 +1196,24 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
     }
     if ctx.spaced && m.to_mesh(&BTreeMap::new()).is_err() {
         // neither refinement gives a usable mesh: the error of the first
-        return finish(&build_once(surface, opt, false)?);
+        return Ok(finish(&build_once(surface, opt, false, bounded)?)?);
     }
     m.report.angle_left = m.faces_above_limit();
     Ok(m)
 }
 
-/// [`build_once`]; if that gives no mesh and the repair is on, the refinement with spaced points instead (ADR 1444 D1).
-fn build(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
-    let made = build_once(surface, opt, spaced);
+/// [`build_once`]; if that gives no mesh and the repair is on, the refinement with spaced points instead (ADR 1444 D1). A
+/// surface that was not recovered is not tried again, since the recovery would be the same (ADR 1760 D6).
+fn build(surface: &TriSurface, opt: &TetOptions, spaced: bool, bounded: bool) -> Made<Ctx> {
+    let made = build_once(surface, opt, spaced, bounded);
     if spaced || !opt.limit_face_angle || !opt.refine {
         return made;
     }
-    match made.and_then(|c| finish(&c).map(|_| c)) {
+    match made.and_then(|c| Ok(finish(&c).map(|_| c)?)) {
         Ok(c) => Ok(c),
-        Err(e) => build_once(surface, opt, true)
-            .and_then(|c| finish(&c).map(|_| c))
+        Err(e) if e.at.is_some() => Err(e),
+        Err(e) => build_once(surface, opt, true, bounded)
+            .and_then(|c| Ok(finish(&c).map(|_| c)?))
             .map_err(|_| e),
     }
 }
@@ -1242,25 +1283,27 @@ fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
 /// The points inserted and the surface recovered. With the repair on, a surface that is not recovered, or only with ever
 /// shorter edges, is tried again with the Delaunay diagonals of its flat faces (ADR 1468 D2): halving a diagonal that is not
 /// Delaunay makes thinner triangles, whose edges are missing in turn.
-fn recovered(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
+fn recovered(surface: &TriSurface, opt: &TetOptions, spaced: bool, bounded: bool) -> Made<Ctx> {
     if !opt.limit_face_angle {
-        return recover_as_given(surface, opt, spaced, 0.0);
+        return recover_as_given(surface, opt, spaced, 0.0, bounded);
     }
     let edges = edge_groups(&surface.tris);
     let length = |&(a, b): &(usize, usize)| norm(sub(surface.points[a], surface.points[b]));
     let shortest = RUNAWAY * edges.keys().map(length).fold(f64::INFINITY, f64::min);
-    let made = recover_as_given(surface, opt, spaced, shortest);
-    if made.is_ok() {
-        return made;
-    }
-    match flat_delaunay(surface).map(|s| recover_as_given(&s, opt, spaced, 0.0)) {
+    let first = match recover_as_given(surface, opt, spaced, shortest, bounded) {
+        Ok(c) => return Ok(c),
+        Err(e) => e,
+    };
+    match flat_delaunay(surface).map(|s| recover_as_given(&s, opt, spaced, 0.0, bounded)) {
         Some(Ok(c)) => Ok(c),
-        _ => recover_as_given(surface, opt, spaced, 0.0),
+        // the same steps to the same end, unless the first one stopped early (ADR 1760 D6)
+        _ if !first.endless => Err(first),
+        _ => recover_as_given(surface, opt, spaced, 0.0, bounded),
     }
 }
 
 /// One attempt of [`recovered`]; `spaced` and `shortest` as in [`Ctx`].
-fn recover_as_given(surface: &TriSurface, opt: &TetOptions, spaced: bool, shortest: f64) -> Result<Ctx> {
+fn recover_as_given(surface: &TriSurface, opt: &TetOptions, spaced: bool, shortest: f64, bounded: bool) -> Made<Ctx> {
     let mut used: Vec<usize> = surface.tris.iter().flatten().copied().collect();
     used.sort_unstable();
     used.dedup();
@@ -1283,6 +1326,7 @@ fn recover_as_given(surface: &TriSurface, opt: &TetOptions, spaced: bool, shorte
         budget: opt.max_steiner_factor * used.len() + 10000,
         spaced,
         shortest,
+        endless: false,
         rep: TetReport {
             input_points: used.len(),
             ..Default::default()
@@ -1294,13 +1338,24 @@ fn recover_as_given(surface: &TriSurface, opt: &TetOptions, spaced: bool, shorte
     for (i, t) in surface.tris.iter().enumerate() {
         ctx.s.add([map[t[0]], map[t[1]], map[t[2]]], surface.tags[i]);
     }
-    ctx.recover()?;
+    let budget = ctx.budget;
+    if bounded {
+        ctx.budget = budget.min(recovery_bound(used.len()));
+    }
+    if let Err(error) = ctx.recover() {
+        return Err(NoMesh {
+            error,
+            at: ctx.d.pts.last().copied(),
+            endless: ctx.endless,
+        });
+    }
+    ctx.budget = budget;
     Ok(ctx)
 }
 
 /// The mesher up to the optional quality pass; `spaced` as in [`Ctx`].
-fn build_once(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
-    let mut ctx = recovered(surface, opt, spaced)?;
+fn build_once(surface: &TriSurface, opt: &TetOptions, spaced: bool, bounded: bool) -> Made<Ctx> {
+    let mut ctx = recovered(surface, opt, spaced, bounded)?;
     ctx.classify()?;
     ctx.rep.flips += ctx.improve(opt.sliver_q);
     if opt.refine {

@@ -2,13 +2,14 @@
 //! their places, the orientation of its shells, remeshing ([`crate::surface_remesh`]), tetrahedra ([`crate::tetmesh`])
 //! and the solver mesh with one patch per region.
 
+use crate::crossings::crossings;
 use crate::overset::triangle_solid_angle;
 use crate::surface::{diagnose, edge_groups, DiagOptions, EdgeUse, TriSurface};
 use crate::surface_remesh::{remesh, RemeshOptions, RemeshReport, SizeField};
-use crate::tetmesh::{tetrahedralize, TetOptions, TetReport};
+use crate::tetmesh::{tetrahedralize_within, TetOptions, TetReport};
 use crate::Mesh;
-use rcfd_core::vec3::{scale, Vec3};
-use rcfd_core::Result;
+use rcfd_core::vec3::{norm, scale, sub, Vec3};
+use rcfd_core::{Error, Result};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The options of [`volume_mesh`]. Make them with [`VolumeOptions::new`]: later options are added as fields.
@@ -20,6 +21,8 @@ pub struct VolumeOptions {
     pub remesh: RemeshOptions,
     /// The tetrahedral mesher's options.
     pub tet: TetOptions,
+    /// Tries with smaller edges where the first surface gives no mesh (ADR 1760); [`VolumeOptions::new`] allows 8.
+    pub more_tries: usize,
 }
 
 impl VolumeOptions {
@@ -32,6 +35,7 @@ impl VolumeOptions {
                 ..RemeshOptions::default()
             },
             tet: TetOptions::default(),
+            more_tries: 8,
         }
     }
 }
@@ -47,6 +51,10 @@ pub struct Volume {
     pub remesh: RemeshReport,
     /// The tetrahedral mesher's counters.
     pub tet: TetReport,
+    /// Surfaces that were made; more than 1 if the first gave no mesh (ADR 1760).
+    pub tries: usize,
+    /// The least edge length that the later tries asked for, where they did; `None` after one try.
+    pub finest: Option<f64>,
 }
 
 /// What is wrong with a surface.
@@ -319,17 +327,141 @@ pub fn fewest_cells(area: f64, size: f64) -> u64 {
     (area / (0.25 * 3.0f64.sqrt() * edge * edge) / 4.0) as u64
 }
 
+/// More places than this and the whole surface gets finer (ADR 1760 D2).
+const MAX_PLACES: usize = 100;
+
+/// What stopped a try, and where.
+struct Stop {
+    why: String,
+    at: Option<Vec3>,
+}
+
+fn longest_edge([a, b, c]: [Vec3; 3]) -> f64 {
+    norm(sub(b, a)).max(norm(sub(c, b))).max(norm(sub(a, c)))
+}
+
 /// The volume mesh of the closed, rightly oriented surface `s` ([`surface_faults`], [`orient_shells`]); tag `k` becomes the
 /// patch `names[k]`.
+///
+/// Where the remeshed surface crosses itself or cannot be filled, it is made again with smaller edges: at the crossing, or
+/// everywhere if there is none (ADR 1760). A surface that gives a mesh at the first try is not touched by this.
 pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOptions) -> Result<Volume> {
-    let (surface, remesh) = remesh(s, &opt.size, &opt.remesh)?;
-    // prism layers that shrink the surface belong here
-    let tm = tetrahedralize(&surface, &opt.tet)?;
-    let mesh = tm.to_mesh(names)?;
-    Ok(Volume {
-        mesh,
-        surface,
-        remesh,
-        tet: tm.report,
-    })
+    let mut size = opt.size.clone();
+    let mut finest: Option<f64> = None;
+    let mut most = usize::MAX;
+    let mut poor: Option<Volume> = None;
+    let mut failed = None;
+    let mut tries = 0;
+    loop {
+        let (surface, report) = remesh(s, &size, &opt.remesh)?;
+        if let Some(e) = failed.filter(|_| surface.n_tris() > most) {
+            return poor.ok_or(e);
+        }
+        tries += 1;
+        if tries == 1 {
+            most = 8 * surface.n_tris() + 2000;
+        }
+        let longest = |i: &usize| longest_edge(surface.tri_points(*i));
+        let crossed: BTreeSet<usize> = crossings(&surface).into_iter().flat_map(|(a, b)| [a, b]).collect();
+        let stop = if let Some(&i) = crossed.first() {
+            if tries == 1 {
+                refuse_crossed_input(s)?;
+            }
+            Stop {
+                why: "the surface made of these edges crosses itself".into(),
+                at: Some(mean(&surface.tri_points(i))),
+            }
+        } else {
+            match tetrahedralize_within(&surface, &opt.tet, true) {
+                // prism layers that shrink the surface belong before this
+                Ok(tm) => match tm.to_mesh(names) {
+                    Ok(mesh) => {
+                        let good = tm.report.angle_left == 0;
+                        let v = Volume {
+                            mesh,
+                            surface: surface.clone(),
+                            remesh: report,
+                            tet: tm.report,
+                            tries,
+                            finest,
+                        };
+                        if good {
+                            return Ok(v);
+                        }
+                        poor.get_or_insert(v);
+                        Stop {
+                            why: String::new(),
+                            at: None,
+                        }
+                    }
+                    Err(e) => Stop {
+                        why: e.to_string(),
+                        at: None,
+                    },
+                },
+                Err(e) => Stop {
+                    why: e.error.to_string(),
+                    at: e.at,
+                },
+            }
+        };
+        let all = (0..surface.n_tris()).map(|i| longest(&i)).fold(0.0, f64::max);
+        let error = no_volume(&stop, &surface, all, tries);
+        if tries > opt.more_tries {
+            // a mesh with steep faces is better than none
+            return poor.ok_or(error);
+        }
+        failed = Some(error);
+        let finer: Vec<SizeField> = if (1..=MAX_PLACES).contains(&crossed.len()) {
+            let near = |i: &usize| {
+                let (lo, hi) = extent(&surface.tri_points(*i));
+                let h = 0.5 * longest(i);
+                SizeField::Box { lo, hi, h }
+            };
+            crossed.iter().map(near).collect()
+        } else {
+            vec![SizeField::Uniform(0.5 * all)]
+        };
+        for f in &finer {
+            if let SizeField::Box { h, .. } | SizeField::Uniform(h) = f {
+                finest = Some(finest.map_or(*h, |x| x.min(*h)));
+            }
+        }
+        size = SizeField::Min(std::iter::once(size).chain(finer).collect());
+    }
+}
+
+/// An input that crosses itself has no inside, however fine it is (ADR 1760 D7).
+fn refuse_crossed_input(s: &TriSurface) -> Result<()> {
+    let found = crossings(s);
+    let Some(&(i, _)) = found.first() else { return Ok(()) };
+    let at = mean(&s.tri_points(i));
+    Err(Error::Mesh(format!(
+        "the surface crosses itself: {} pairs of its triangles cut through each other, the first near ({:.5e}, {:.5e}, {:.5e}) \
+         m; repair the shape there",
+        found.len(),
+        at[0],
+        at[1],
+        at[2]
+    )))
+}
+
+/// The message after the last try (ADR 1760 D8).
+fn no_volume(stop: &Stop, surface: &TriSurface, longest: f64, tries: usize) -> Error {
+    let place = stop.at.map_or(String::new(), |p| {
+        let (at, i, _) = crate::surface_remesh::SurfaceQuery::new(surface).closest(p);
+        format!(
+            " near ({:.5e}, {:.5e}, {:.5e}) m, where an edge is {:.3e} m long",
+            at[0],
+            at[1],
+            at[2],
+            longest_edge(surface.tri_points(i))
+        )
+    });
+    Error::Mesh(format!(
+        "no mesh after {tries} {}, the last with edges of up to {longest:.3e} m: {}{place}; give a smaller size, or look for a \
+         very thin wall or a sharp corner there",
+        if tries == 1 { "try" } else { "tries" },
+        stop.why.trim_start_matches("mesh error: ")
+    ))
 }
