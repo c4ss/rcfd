@@ -1,0 +1,67 @@
+# ADR 1750: F-1668 registration: a memory limit for a solid run
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1668 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1668-memory-limit](briefs/f1668-memory-limit.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: 0e10aec20, the branch of F-1632 with amendment 6 of ADR 1713. Scope: ADR 1738.
+
+Size (agent): done; 0; 0; 0; 150000
+
+Read: ADR 1713 and 1720; `sys.rs`, `records.rs`, `store.rs`, `client.rs` and `runner.rs` of `rcfd-runner`; `cmd_solid.rs`; `solid_run.rs` of `rcfd-workspace`; `runctl.rs`.
+
+## The problem
+
+Two solid runs side by side brought a computer critically low on memory. Nothing in rcfd stops a run that takes more than the user can spare. The estimate of ADR 1713 warns and goes on, and it can be too low: the levels of `amg` are not in it.
+
+**What `mem_mb` of a project run does today:** it is a booking. The runner adds up the bookings of its active runs and starts the next one when the sum stays within `mem_budget_mb`. A run may take any amount above its booking, and nothing looks at that. So there is no limit yet.
+
+## Design
+
+- **D1, `rcfd solid <case> --max-memory <size>`.** A size is a number above 0 with `GB`, `MB`, `GiB` or `MiB`, with or without a space. A number alone is refused, since it does not say its unit. Decimal units are those of the estimate.
+- **D2, before the solve.** If the estimate of ADR 1713 is above the limit, the run does not start: one message with both numbers and what needs less, exit code 9, no file written. The same with `--check`. An estimate that cannot be made, or that leaves a part out, refuses nothing by itself.
+- **D3, during the run.** The process looks at its own memory every 50 ms on a thread of its own and ends itself before the limit is passed: when what it holds, plus three times what it grew since the last look, reaches the limit. The message names what it held, the limit and what needs less. Exit code 9. Nothing of the solve is kept, and the message says so. A file is only ever under its name when it is whole; a `.part` beside it can be left over.
+- **D4, what is measured.** The memory in use by the process: `VmRSS` and `VmSwap` of `/proc/self/status` on Linux; the working set on Windows, the number that ADR 1713 was compared with. There the standard library cannot ask for it, and an unsafe call is not allowed in this crate, so one hidden PowerShell process is asked for the whole run. It takes about 0.1 GB of its own, which is not counted, and it ends with the run.
+- **D5, no watch, no run.** If the first look gives no number within 20 s, or the system is neither Windows nor Linux, a run with a limit is refused with exit code 1. If the numbers stop later, the watch is started again; if that fails too, the run says that it is no longer watched, and goes on.
+- **D6, exit code 9** joins the list in `runctl::exit` as `MEMORY_LIMIT`. 0 to 8 are taken.
+- **D7, in a project.** `settings.max_mem_mb` of `run.json`, written only when it is set, in units of 2^20 bytes as `mem_mb`. `rcfd-runner start` and `rerun` take `--max-mem-mb <n>`; a rerun keeps the limit of its run unless it is given a new one. The runner hands it to the solid driver, both for the check before the launch and for the run. The run ends with state `failed`, exit code 9 and the message as its reason. A flow case with this setting fails before it is launched, with a message that names the setting.
+- **D8, the tool `start_run`** would need one more property in its schema. That changes a stored list of the tools which only the maintainer may let change. It is left out and named as a question.
+- **D9, without a limit** nothing changes: no thread, no process, no key.
+
+`rcfd run` for flows is other code: its own options, its own loop, and no estimate of its own. It is not part of this item.
+
+F-1661 will save the state of a run when it is stopped. When both are in, the end by D3 can ask for that first, if the room left allows it. Nothing here builds on it.
+
+## Checks
+
+New files `crates/rcfd-cli/tests/solid_max_memory_f1668.rs` and `crates/rcfd-runner/tests/max_mem_f1668.rs`; the reading of sizes beside its code.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A sizes: each unit with and without a space, a fraction; refused: no unit, 0, below 0, not finite, another unit | exact | D1 | exact | exact | code verification |
+| B an estimate above the limit, `rcfd solid` with and without `--check` and `--json`: exit code, both numbers, no file | 9; both; none | D2 | met | exact | code verification |
+| B2 the same case with a limit above the estimate: exit code and the bytes of the result files against a run without a limit | 0; equal | D9 | equal | exact | unchanged default output |
+| C a case with `amg`, whose estimate is below the limit and whose need is above it, on Windows and on Linux: exit code, the message, no result file | 9; both numbers; none | D3 | met | exact | code verification |
+| C2 the highest memory of that process as the system recorded it, over the limit | at most 1 | acceptance criterion | 0.9 | 1.1 | code verification |
+| C3 the same case without a limit, its highest memory over the limit of C | above 1.2 | negative control | 1.5 | 1.25 | negative control |
+| D a project run with the setting: the arguments of the check and the launch; an estimate above it; a rerun with and without a new limit; a flow case | the limit in both; failed with 9 and the reason; kept and replaced; failed with the name of the setting | D7 | met | exact | code verification |
+| D2 `run.json` of a run without the setting | no key `max_mem_mb` | D9 | met | exact | unchanged default output |
+| E every existing test, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+**Planted faults,** a patch each: (1) the refusal before the solve is left out: B must fail. (2) the watch only prints and does not end the run: C must fail.
+
+**Decision rule.** Done when A to E hold on every system the pull request runs on and both faults are caught; partial otherwise.
+
+## Not covered
+
+- A jump of more than the room left within 50 ms: the limit can then be passed for a moment.
+- Memory that the system has set aside for the process and that it has not used yet; on Windows it is higher than the working set. A computer that moves parts of the process to the disk makes the working set smaller than what the run needs.
+- The PowerShell process of the watch, and the runner.
+- Flow runs, and the tool `start_run` (D8).
+- Stopping with the state saved (F-1661).
+
+## Open question for the maintainer
+
+`start_run` gets `max_mem_mb`, "the run ends itself before it takes more", and the stored list of the tools (`tools_list_project_f270.json`) this one entry. Recommendation: yes; without it a design session can only set the limit through `rcfd solid` or `rcfd-runner`.
+
+For the lead: roadmap entries
+
+- F-1668: the proposal is `docs/roadmap/proposals/1750-F-1668.json`, written with the code.
