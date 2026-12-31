@@ -1,0 +1,46 @@
+# F-1503 (ADR 1646, amendment 6): heated plate and channel, rows A2 and C1 to C5, and the fourth fault of F2. On this gate branch only.
+name: F-1503 heat
+on:
+  push:
+    branches: [gate-f1503-heat]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        row: [a2_a, c1_heat, c2_heat, c3_a, c4_c5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: cargo test --release -p rcfd-turb --test varden_sst_heat_f1503 ${{ matrix.row }} -- --nocapture --test-threads 1
+
+  fault:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cell properties in place of those of the wall face
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          cat > plant.py <<'P'
+          p = "crates/rcfd-turb/src/sst/variable_density.rs"
+          s = open(p, encoding="utf-8").read()
+          for a, b in (
+              ("let nu = gas.mu_face[f] / gas.rho_face[f];", "let own = g.mesh.owner()[f]; let nu = gas.mu[own] / gas.rho[own];"),
+              ("(gas.rho_face[f], gas.mu_face[f], g.dn[f - g.n_internal])", "(gas.rho[g.mesh.owner()[f]], gas.mu[g.mesh.owner()[f]], g.dn[f - g.n_internal])"),
+              ("(gas.mu_face[f] / gas.rho_face[f], g.dn[f - g.n_internal])", "(gas.mu[c] / gas.rho[c], g.dn[f - g.n_internal])"),
+          ):
+              assert s.count(a) == 1, (s.count(a), a)
+              s = s.replace(a, b)
+          open(p, "w", encoding="utf-8").write(s)
+          P
+          python3 plant.py
+          cargo test --release -p rcfd-turb --test varden_sst_heat_f1503 --no-run || exit 1
+          if cargo test --release -p rcfd-turb --test varden_sst_heat_f1503 c4_c5 -- --nocapture; then echo "FAULT: NOT caught"; else echo "FAULT: C4 fails"; fi
