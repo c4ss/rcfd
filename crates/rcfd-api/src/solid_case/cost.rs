@@ -9,6 +9,7 @@ use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed
 use rcfd_fem::contact::condense::{most_kept, Condense};
 use rcfd_fem::contact::fields::closed_entries;
 use rcfd_fem::contact::{ContactOptions, ContactPair};
+use rcfd_fem::mesh::ElementKind;
 use rcfd_fem::mpc::wide::{row_blocks, wide_unknowns, Border};
 use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_fem::nonlinear::add_triplets;
@@ -140,7 +141,7 @@ pub struct Cost {
     pub condensations: Option<[usize; 2]>,
     /// The case has states that follow each other.
     states: bool,
-    /// [`MEASURED`] or [`MEASURED_CONDENSED`], for a solve with contacts whose memory is that of its bodies.
+    /// The range of [`measured_range`], for a solve with contacts whose memory is that of its bodies.
     measured: Option<[f64; 2]>,
 }
 
@@ -383,8 +384,19 @@ const EQUATIONS: &str = "the equations";
 /// without and with `condense` (ADR 1764, addendum 1).
 const MEASURED: [f64; 2] = [1.0, 1.5];
 const MEASURED_CONDENSED: [f64; 2] = [0.6, 1.0];
+/// With `condense` and cells with nodes on their edges (ADR 1764, amendment 1).
+const MEASURED_CONDENSED_EDGES: [f64; 2] = [0.5, 1.0];
 /// The unknowns of the largest of these runs.
 const MEASURED_TO: usize = 78_000;
+/// What the system library of Linux keeps of the memory that an iteration of a contact gives back, over the bytes of a
+/// factor: measured in one case (ADR 1764, addendum 2). Windows takes it back.
+const KEPT: f64 = if cfg!(target_os = "linux") { 0.4 } else { 0.0 };
+/// Where the runs of the range were measured.
+const WHERE: &str = if cfg!(target_os = "linux") {
+    "on Windows, and two small ones on Linux"
+} else {
+    "on Windows"
+};
 /// ADR 1764 D4.
 const TWICE: &str =
     "the temperature changes the stiffness, and the sections are tightened at the reference temperature";
@@ -413,6 +425,17 @@ fn states_of(setup: &SolidSetup) -> Option<(usize, &BodiesSetup)> {
     };
     let b = setup.bodies.as_ref()?;
     (!(b.contacts.is_empty() && b.preloads.is_empty())).then_some((states.len(), b))
+}
+
+/// The least and the most memory over the estimate in the measured runs of the kind of `setup` (ADR 1764 D5, D9); `None` with
+/// bodies that start open, of which none was measured.
+fn measured_range(setup: &SolidSetup, b: &BodiesSetup) -> Option<[f64; 2]> {
+    let on_edges = |k: ElementKind| k.is_solid() && k.nodes_per_element() > k.corners();
+    (!b.open_start).then(|| match b.options.condense {
+        Condense::On if setup.model.mesh().blocks().iter().any(|b| on_edges(b.kind())) => MEASURED_CONDENSED_EDGES,
+        Condense::On => MEASURED_CONDENSED,
+        _ => MEASURED,
+    })
 }
 
 /// The most bytes of the dense matrices of condensed bodies (ADR 1724): the bodies seen from their contact nodes, that with
@@ -539,7 +562,12 @@ impl Cost {
                 // the states have one factor, unless their temperatures change the stiffness
                 c.cut_sections(&mut m, first + if setup.temperature.is_some() { n } else { 1 });
             } else {
-                c.contact(&mut m, passes.map(|p| (first + p * n) * b.options.steps), b);
+                c.contact(
+                    &mut m,
+                    passes.map(|p| (first + p * n) * b.options.steps),
+                    b,
+                    measured_range(setup, b),
+                );
                 dense = condensed_bytes(setup, b);
             }
         } else if let Some(a) = &setup.time_random {
@@ -572,7 +600,7 @@ impl Cost {
         } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
             // a preload is tightened first and then loaded
             let stages = if b.preloads.is_empty() { 1 } else { 2 };
-            c.contact(&mut m, [stages * b.options.steps; 2], b);
+            c.contact(&mut m, [stages * b.options.steps; 2], b, measured_range(setup, b));
             dense = condensed_bytes(setup, b);
         } else if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
             // tightened, then under load, each on its own cut model
@@ -587,6 +615,9 @@ impl Cost {
                 }
                 SolidAnalysis::Modal(_) => c.push(m.eigen("the modes")),
             }
+        }
+        if setup.bodies.as_ref().is_some_and(|b| !b.contacts.is_empty()) {
+            dense += (KEPT * c.largest().map_or(0, |f| f.bytes) as f64) as u64;
         }
         let largest = c.factorisations.iter().map(|f| f.held as u64 * f.bytes + f.matrices);
         let matrices = 16 * 2 * m.a.col.len() as u64;
@@ -646,14 +677,11 @@ impl Cost {
     }
 
     /// The Newton iterations of a contact, each with a factor of the whole stiffness; `steps`: the load steps of the run,
-    /// least and most.
-    fn contact(&mut self, m: &mut Matrix, steps: [usize; 2], b: &BodiesSetup) {
+    /// least and most; `range`: that of [`measured_range`].
+    fn contact(&mut self, m: &mut Matrix, steps: [usize; 2], b: &BodiesSetup, range: Option<[f64; 2]>) {
         // a contact that stays open has fewer entries than the pattern
         self.approximate = true;
-        self.measured = (!b.open_start).then_some(match b.options.condense {
-            Condense::On => MEASURED_CONDENSED,
-            _ => MEASURED,
-        });
+        self.measured = range;
         let mut f = m.factor(
             "the stiffness of one contact iteration",
             Kind::Supernodal,
@@ -831,6 +859,15 @@ impl Cost {
             )
         })
         .filter(|_| !self.may_fit(limit))
+        .map(|m| match self.memory_range() {
+            // the limit rounded up, so that the number in the message is enough
+            Some([least, most]) => format!(
+                "{m}; {}; a memory limit of {:.1} GB or more lets it start, and it still ends itself before it passes that limit",
+                measured(least, most),
+                (least as f64 / 1e8).ceil() / 10.0
+            ),
+            None => m,
+        })
     }
 
     /// Whether a run with this estimate can keep to `limit` by the measured ones, though the estimate is above it.
@@ -1034,7 +1071,7 @@ pub fn ended(held: u64, limit: u64) -> String {
 /// The range of [`Cost::memory_range`] in words.
 fn measured(least: u64, most: u64) -> String {
     format!(
-        "measured runs of this kind on Windows, up to {MEASURED_TO} unknowns, took {} to {} for such an estimate",
+        "measured runs of this kind, {WHERE}, up to {MEASURED_TO} unknowns, took {} to {} for such an estimate",
         gb(least),
         gb(most)
     )

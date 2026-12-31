@@ -238,3 +238,27 @@ fn e_the_limit_beside_the_estimate() {
     assert_eq!(o.status.code(), Some(0), "{}{}", said(&o.stdout), said(&o.stderr));
     assert!(!said(&o.stderr).contains("it may fit"));
 }
+
+/// Check J of ADR 1764: the told range over the estimate, by the cells and `condense`.
+#[test]
+fn j_the_range_by_the_kind_of_cell() {
+    let mut missed = Vec::new();
+    for (cells, condense, want) in [
+        ("tet4", "", [1.0, 1.5]),
+        ("tet4", CONDENSE, [0.6, 1.0]),
+        ("hex8", CONDENSE, [0.6, 1.0]),
+        ("tet10", "", [1.0, 1.5]),
+        ("tet10", CONDENSE, [0.5, 1.0]),
+    ] {
+        let file = file("j", &(boxes(cells, [4, 2, 3]) + CONTACT + PUSH + condense));
+        let told = check(&file)["estimate"].clone();
+        let estimate = told["memory_bytes"].as_u64().unwrap() as f64;
+        let range = [0, 1].map(|k| told["memory_range_bytes"][k].as_u64().unwrap() as f64 / estimate);
+        println!("J {cells} {condense:?}: {range:?}, {want:?} expected");
+        // whole bytes
+        if (0..2).any(|k| (range[k] - want[k]).abs() > 1e-5) {
+            missed.push((cells, condense));
+        }
+    }
+    assert!(missed.is_empty(), "{missed:?}");
+}

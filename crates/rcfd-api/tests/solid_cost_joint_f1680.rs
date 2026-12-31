@@ -1,4 +1,5 @@
-//! F-1680 (ADR 1764), check D: a memory that cannot be counted gives its reason in the reply of a check, never silence.
+//! F-1680 (ADR 1764), check D: a memory that cannot be counted gives its reason in the reply of a check, never silence. Check I:
+//! the refusal under a memory limit names the measured range and a limit that is enough.
 
 use rcfd_api::solid_case::cost::{checked, say, Cost};
 use rcfd_api::solid_case::SolidCase;
@@ -31,4 +32,36 @@ fn d_a_count_that_fails_says_why() {
     );
     let line = say(&reply);
     assert!(line.contains("not known") && line.contains(&why), "{line}");
+}
+
+/// Asked of the library: `rcfd solid` watches its own memory too, and a small case can pass a limit so low while it counts.
+#[test]
+fn i_the_refusal_names_a_limit_that_is_enough() {
+    let body = |name: &str, y: f64, divisions: &str| {
+        format!(
+            "[bodies.{name}]\nelement = \"tet10\"\norigin = [0.0, {y:?}, 0.0]\nlengths = [0.4, 0.05, 0.1]\ndivisions = \
+             {divisions}\n\n[constraints.{name}]\nset = \"{name}.xmin\"\ncomponents = [\"x\", \"y\", \"z\"]\n\n"
+        )
+    };
+    let text = body("low", 0.0, "[8, 4, 5]")
+        + &body("up", 0.05, "[7, 4, 4]")
+        + "[materials.metal]\nyoungs_modulus = 2.0e11\npoisson_ratio = 0.3\n\n\
+           [contacts.c]\nsurfaces = [\"low.ymax\", \"up.ymin\"]\ninterference = 1.0e-6\n\n\
+           [contact_solver]\ncondense = \"on\"\n\n";
+    let setup = SolidCase::parse_toml_in(&text, Path::new(".")).and_then(|c| c.build());
+    let cost = Cost::counted(&setup.unwrap()).unwrap();
+    let [least, most] = cost.memory_range().unwrap();
+    let said = cost.refusal(least - 1).unwrap();
+    println!("I {least} to {most}: {said}");
+    assert!(
+        said.contains("does not start") && said.contains("measured runs of this kind"),
+        "{said}"
+    );
+    let (_, after) = said.split_once("a memory limit of ").unwrap();
+    let limit: f64 = after.split(" GB or more").next().unwrap().parse().unwrap();
+    assert!(
+        (1e9 * limit) as u64 >= least && 1e9 * limit < least as f64 + 1.1e8,
+        "{limit}"
+    );
+    assert_eq!(cost.refusal((1e9 * limit) as u64), None);
 }
