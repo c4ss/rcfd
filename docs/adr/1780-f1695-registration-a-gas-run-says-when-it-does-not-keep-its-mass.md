@@ -59,3 +59,7 @@ The duct of the trial had `temperature = "fixed"` with 300 K at its open end, an
 So hot gas beside cold is not the cause. It is the density of the given temperature on a face through which gas of another temperature leaves.
 
 **Changes.** The text of D3 and D4 names first an opening with a fixed temperature through which gas leaves, with `temperature = "zero_gradient"` as the way out, and then the density scheme. M2 asks for `zero_gradient` in the text as well. New row M8: the case M1 with `zero_gradient` at the open end has a `mass_error` below 1e-6 and no warning. M5 uses `zero_gradient` where gas leaves.
+
+## Amendment 2, 2026-12-31, before any run of the code: the text names a cause only if the run has it
+
+The solver looks in every step for an opening of fixed temperature through which gas leaves that is more than 5 percent warmer or colder. If there was one, the text names the patch and `temperature = "zero_gradient"`. Otherwise it does not guess: it asks for more inner iterations if steps used them up, else for a smaller `fluid.inner_tolerance`. The density scheme is no longer named, because it treats the symptom. M2 asks for the name of the patch and `zero_gradient`; it no longer asks for `density_scheme`.
