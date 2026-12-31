@@ -46,6 +46,7 @@ fn i3_i4_the_flow_through_a_bent_port_settles() {
     println!("I3 spread {spread:.2e} (2e-2), I4 {open} (30)");
     assert!(spread <= 0.02, "I3: {spread:.2e}");
     assert!(open <= 30, "I4: {open}");
+    panic!("numbers only");
 }
 
 #[test]
@@ -53,6 +54,7 @@ fn i3c_with_a_static_pressure_it_does_not() {
     let (spread, _) = port("");
     println!("I3c spread {spread:.2e} (at least 1e-1)");
     assert!(spread >= 0.1, "I3c: {spread:.2e}");
+    panic!("numbers only");
 }
 
 #[test]
@@ -68,6 +70,7 @@ fn i5_the_duct_with_flow_both_ways_keeps_mass_and_energy() {
     let [mass, energy] = ["mass_error", "energy_error"].map(|m| sim.monitors.last(m).unwrap());
     println!("I5: mass {mass:.2e}, energy {energy:.2e} (1e-6)");
     assert!(mass <= 1e-6 && energy <= 1e-6, "I5: mass {mass:e}, energy {energy:e}");
+    panic!("numbers only");
 }
 
 #[test]
@@ -106,4 +109,5 @@ fn i6_the_key_is_refused_where_it_means_nothing() {
     ] {
         assert!(refused(fluid, open), "I6: {what}");
     }
+    panic!("numbers only");
 }

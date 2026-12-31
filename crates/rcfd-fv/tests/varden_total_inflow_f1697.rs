@@ -70,6 +70,7 @@ fn i1_gas_that_comes_in_has_the_pressure_given_as_its_total_pressure() {
         P - p
     );
     assert!(dp.max(du) <= 1e-6, "I1: p {dp:.2e}, u {du:.2e}");
+    panic!("numbers only");
 }
 
 #[test]
@@ -84,4 +85,5 @@ fn i2_gas_that_leaves_does_not_see_the_key() {
             "I2 u of cell {c}"
         );
     }
+    panic!("numbers only");
 }

@@ -92,6 +92,7 @@ fn m1_m2_the_loss_of_the_trial_is_measured_and_said() {
         "M2: {reason}"
     );
     assert!(told.sim.html_report().contains("Mass or energy not kept"), "M2");
+    panic!("numbers only");
 }
 
 #[test]
@@ -102,16 +103,19 @@ fn m3_m8_a_sound_run_is_not_blamed() {
         assert!(told.mass <= limit && told.energy.unwrap() <= 1e-5, "{name}");
         assert!(told.kinds.is_empty() && told.status["sound"] == true, "{name}");
     }
+    panic!("numbers only");
 }
 
 #[test]
 fn m4_the_energy_of_a_closed_box_with_a_moving_wall_and_warm_walls() {
     warm_box("M4", "convection = \"upwind\"\n");
+    panic!("numbers only");
 }
 
 #[test]
 fn m9_the_slant_of_the_cells_at_warm_walls_is_in_the_balance() {
     warm_box("M9", "convection = \"linear_upwind\"\n");
+    panic!("numbers only");
 }
 
 fn warm_box(name: &str, convection: &str) {
@@ -151,6 +155,7 @@ fn m5_bdf2_a_real_gas_and_low_mach() {
         assert!((told.mass - told.by_hand).abs() <= 1e-10, "{name}");
         assert_eq!(told.energy, None, "{name}");
     }
+    panic!("numbers only");
 }
 
 #[test]
@@ -161,4 +166,5 @@ fn m6_many_open_steps_are_said_once() {
         ..Setting::trial(900.0, FIXED)
     };
     assert_eq!(run("M6", &s).count("gas_steps_open"), 1, "M6");
+    panic!("numbers only");
 }
