@@ -86,3 +86,12 @@ A miss of S, H, T, V, B1, G1 or X: not merged as it is, or the ADR says by an am
 - The remesher itself, which makes the crossings. A repair there would change meshes that are good today.
 - Other callers of `tetrahedralize`, which get only D6.
 - Shapes whose input crosses itself: they are refused, not repaired.
+
+## Amendment 1 (2026-12-31): what the first code showed
+
+Written after the first form of the code had run the series and most of the held-out cases by hand, and before the final code. No limit above changes.
+
+- **D5, a second bound.** Some cases of the thin pipe and of the held-out pipe did not end in minutes, before this change and after it. The recovery had closed in on a corner with edges of 1e-9 to 1e-11 m, and there each further point takes long. [ADR 1468](1468-f1377-registration-the-stl-surface-that-gives-no-mesh-on-linux.md) stops the first recovery at an edge of 1e-6 of the shortest one, but not the later ones. Inside `volume_mesh` this rule now holds for every recovery. B1 measures whether a mesh changes by it.
+- **D6, one half only.** The second half stays: the recovery is not repeated for the spaced refinement. The first half would have changed lines that the planted fault of ADR 1468 names, and that file is not to be edited. With the bounds of D5 the repeat costs little.
+- **The held-out cases are no longer held out,** since 297 of the 300 were seen: all had a mesh, one of them with a face above 85 degrees; the other 3 were among those that did not end. They now count with the series. **New held-out cases,** run once on the final code, 60 of each and from a generator that starts at 0x2676, with the same ranges of size and angle: a pipe with radii 5 and 14 and length 60; a bent pipe with radii 9 and 12 and half a turn of radius 25; two balls of radius 4 and 11 in a box 60 x 30 x 30, 3 mm apart; a plate 50 x 50 x 2 with a round hole of radius 12; a cylinder of radius 4 and length 50.
+- **B1 against a base that does not end.** Each case of the base gets 60 s in total. A base that is still running then counts as one without a mesh, and the number of these is told.
