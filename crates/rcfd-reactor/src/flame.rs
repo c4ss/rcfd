@@ -796,12 +796,12 @@ pub fn solve_on(mech: &Mechanism, model: &Model, guess: &Flame, opts: &FlameOpti
     )))
 }
 
-/// First profile: from the fresh gas to its equilibrium over the thickness that belongs to `opts.speed_guess`.
-pub fn first_guess(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions) -> Result<Flame, FlameError> {
-    if !(fresh.p > 0.0 && fresh.t > 0.0 && opts.speed_guess > 0.0) || fresh.y.len() != mech.species.len() {
+/// Temperature and mass fractions of the burnt gas, density of the fresh gas, and conductivity over heat capacity half way in
+/// temperature.
+fn ends(mech: &Mechanism, model: &Model, fresh: &Fresh) -> Result<(f64, Vec<f64>, f64, f64), FlameError> {
+    if !(fresh.p > 0.0 && fresh.t > 0.0) || fresh.y.len() != mech.species.len() {
         return Err(FlameError(
-            "flame: pressure, temperature and speed guess must be positive, with one mass fraction for each species"
-                .into(),
+            "flame: pressure and temperature must be positive, with one mass fraction for each species".into(),
         ));
     }
     let eq = equilibrium(mech, &mech.y_to_x(&fresh.y), fresh.t, fresh.p, Constraint::HP)
@@ -813,7 +813,6 @@ pub fn first_guess(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameO
         )));
     }
     let rho_u = fresh.p * mech.mean_w(&fresh.y) / (R_GAS * fresh.t);
-    let m = rho_u * opts.speed_guess;
     let tm = 0.5 * (fresh.t + eq.t);
     let alpha = match model {
         Model::Constant(g) => *g,
@@ -821,6 +820,47 @@ pub fn first_guess(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameO
             tr.mixture(tm, fresh.p, &mech.y_to_x(&fresh.y), &mut vec![0.0; fresh.y.len()]) / mech.cp_mass(tm, &fresh.y)
         }
     };
+    Ok((eq.t, eq.y, rho_u, alpha))
+}
+
+/// Rough speed of the flame from the heat release and the conductivity of the mixture, m/s (ADR 1776): the mass flux
+/// `sqrt(2 (lambda/cp) * integral of w dc)` of a thin reaction zone (Zeldovich and Frank-Kamenetskii), where `w(c)` is the rate of heat
+/// release over the heat of the whole reaction in a mixture of fresh gas and the share `c` of burnt gas at the same enthalpy.
+pub fn rough_speed(mech: &Mechanism, model: &Model, fresh: &Fresh) -> Result<f64, FlameError> {
+    const N: usize = 100;
+    let (t_b, y_b, rho_u, alpha) = ends(mech, model, fresh)?;
+    let h = mech.h_mass(fresh.t, &fresh.y);
+    let heat = mech.h_mass(t_b, &y_b) - mech.h_mass(fresh.t, &y_b);
+    let mut wdot = vec![0.0; fresh.y.len()];
+    let mut sum = 0.0;
+    for i in 0..N {
+        let c = (i as f64 + 0.5) / N as f64;
+        let y: Vec<f64> = fresh.y.iter().zip(&y_b).map(|(a, b)| a + c * (b - a)).collect();
+        let mut t = fresh.t + c * (t_b - fresh.t);
+        for _ in 0..20 {
+            t += (h - mech.h_mass(t, &y)) / mech.cp_mass(t, &y);
+        }
+        let rho = fresh.p * mech.mean_w(&y) / (R_GAS * t);
+        let conc: Vec<f64> = y.iter().zip(&mech.species).map(|(y, s)| rho * y / s.w).collect();
+        mech.production_rates(t, &conc, &mut wdot);
+        let q: f64 = wdot
+            .iter()
+            .zip(&mech.species)
+            .map(|(w, s)| -w * R_GAS * t * s.h_rt(t))
+            .sum();
+        sum += q.max(0.0) / heat / N as f64;
+    }
+    Ok((2.0 * alpha * sum).sqrt() / rho_u)
+}
+
+/// First profile: from the fresh gas to its equilibrium over the thickness that belongs to `opts.speed_guess`.
+pub fn first_guess(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions) -> Result<Flame, FlameError> {
+    if !(opts.speed_guess > 0.0) {
+        return Err(FlameError("flame: the speed guess must be positive".into()));
+    }
+    let (t_b, y_b, rho_u, alpha) = ends(mech, model, fresh)?;
+    let rise = t_b - fresh.t;
+    let m = rho_u * opts.speed_guess;
     let width = 4.0 * alpha / m;
     // finest in the middle, stretched outwards to -5 and +20 widths
     let mut x: Vec<f64> = (-16..=24).map(|i| i as f64 / 8.0).collect();
@@ -841,7 +881,7 @@ pub fn first_guess(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameO
         anchor: x.iter().position(|x| *x == 0.0).unwrap_or(1),
         t: s.iter().map(|s| fresh.t + s * rise).collect(),
         y: s.iter()
-            .map(|s| fresh.y.iter().zip(&eq.y).map(|(a, b)| a + s * (b - a)).collect())
+            .map(|s| fresh.y.iter().zip(&y_b).map(|(a, b)| a + s * (b - a)).collect())
             .collect(),
         m: vec![m; x.len()],
         x: x.iter().map(|x| x * width).collect(),
@@ -851,17 +891,19 @@ pub fn first_guess(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameO
     })
 }
 
-/// The flame of the fresh gas, on a grid refined until it meets the options. If no flame is found from `opts.speed_guess`, 4, 16,
-/// 1/4 and 1/16 times that speed are tried (ADR 1689, addendum 4); if all fail, the error is that of the first.
+/// The flame of the fresh gas, on a grid refined until it meets the options. If no flame is found from `opts.speed_guess`,
+/// [`rough_speed`] (ADR 1776) and then 4, 16, 1/4 and 1/16 times the guess are tried (ADR 1689, addendum 4); if all fail, the error is
+/// that of the first.
 pub fn solve(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions) -> Result<Flame, FlameError> {
     let start = first_guess(mech, model, fresh, opts)?;
     refined(mech, model, &start, opts).or_else(|e| {
-        let again = |k: f64| {
-            let mut o = *opts;
-            o.speed_guess *= k;
+        let again = |speed_guess: f64| {
+            let o = FlameOptions { speed_guess, ..*opts };
             refined(mech, model, &first_guess(mech, model, fresh, &o).ok()?, opts).ok()
         };
-        [4.0, 16.0, 0.25, 0.0625].into_iter().find_map(again).ok_or(e)
+        let others = [4.0, 16.0, 0.25, 0.0625].map(|k| k * opts.speed_guess);
+        let rough = rough_speed(mech, model, fresh).ok().filter(|v| v.is_finite());
+        rough.into_iter().chain(others).find_map(again).ok_or(e)
     })
 }
 

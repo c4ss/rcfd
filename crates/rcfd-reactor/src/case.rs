@@ -110,6 +110,7 @@ const REACTOR_KEYS: &[&str] = &[
     "blowout",
     "output_points",
     "inlet_temperature",
+    "first_speed",
 ];
 
 /// Run a reactor case. `base` is the directory that relative mechanism paths are resolved against.
@@ -256,6 +257,10 @@ pub fn run_case(doc: &Value, base: &Path) -> Result<CaseResult, Vec<String>> {
     let velocity = rd.num("reactor", ro, "velocity", true, rtype.as_deref() == Some("plug_flow"));
     let constraint = rd.string("reactor", ro, "constraint", &["TP", "HP", "UV"], Some("HP"));
     let t_in = rd.num("reactor", ro, "inlet_temperature", true, false);
+    let first_speed = rd.num("reactor", ro, "first_speed", true, false);
+    if first_speed.is_some() && rtype.as_deref().is_some_and(|t| t != "flame") {
+        rd.errs.push("reactor.first_speed: only for type 'flame'".into());
+    }
     let npts = ro.get("output_points").and_then(Value::as_u64).unwrap_or(200).max(2) as usize;
     if !rd.errs.is_empty() {
         return Err(rd.errs);
@@ -393,8 +398,9 @@ pub fn run_case(doc: &Value, base: &Path) -> Result<CaseResult, Vec<String>> {
                 t: temp,
                 y: y0,
             };
-            let f = flame::solve(&mech, &Model::Mixture(model), &fresh, &FlameOptions::default())
-                .map_err(|e| fail(e.to_string()))?;
+            let mut opts = FlameOptions::default();
+            opts.speed_guess = first_speed.unwrap_or(opts.speed_guess);
+            let f = flame::solve(&mech, &Model::Mixture(model), &fresh, &opts).map_err(|e| fail(e.to_string()))?;
             let summary = json!({"type": rtype, "flame_speed": f.speed(), "flame_thickness": f.thickness(),
                 "burnt_temperature": f.t_burnt(), "burnt_mole_fractions_top": top_species(&f.y[f.y.len() - 1]),
                 "nodes": f.x.len(), "residual": f.residual});
