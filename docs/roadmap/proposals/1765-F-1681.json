@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1765",
+  "item": "F-1681",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "done",
+  "note": "ADR 1765, 2026-12-31, a contact solve without friction that goes round in a circle names the contacts and places, and begins again with steps that end at the lowest energy. sliding = \"small\" keeps the places opposite of the undeformed model: one answer, whatever the number of load steps. The default is as before; the report warns of points at the edge that bear nothing. An older checkpoint goes on with the default.",
+  "follow_ups": []
+}
