@@ -281,3 +281,59 @@ fn j_the_range_by_the_kind_of_cell() {
     }
     assert!(missed.is_empty(), "{missed:?}");
 }
+
+/// Diagnosis only, not for main: checks H and H2 of ADR 1764, five shapes not looked at before.
+#[test]
+fn h_new_shapes_of_ten_node_cells() {
+    let mut out = Vec::new();
+    for (lengths, size) in [
+        ([0.2, 0.12, 0.2], [9, 6, 9]),
+        ([0.8, 0.04, 0.06], [30, 3, 5]),
+        ([0.3, 0.03, 0.3], [12, 2, 12]),
+        ([0.3, 0.15, 0.25], [12, 7, 10]),
+        ([0.3, 0.15, 0.25], [16, 9, 13]),
+    ] {
+        let [l, h, _] = lengths;
+        let body = boxes("tet10", size)
+            .replace("lengths = [0.4, 0.05, 0.1]", &format!("lengths = {lengths:?}"))
+            .replace("origin = [0.0, 0.05, 0.0]", &format!("origin = [0.0, {h:?}, 0.0]"))
+            .replace(
+                &format!(
+                    "box_min = [-9.0, {:?}, -9.0]\nbox_max = [9.0, {:?}, 9.0]",
+                    0.1 - 1e-5,
+                    0.1 + 1e-5
+                ),
+                &format!(
+                    "box_min = [-9.0, {:?}, -9.0]\nbox_max = [9.0, {:?}, 9.0]",
+                    2.0 * h - 1e-5,
+                    2.0 * h + 1e-5
+                ),
+            );
+        let screw = SCREW.replace("origin = [0.2,", &format!("origin = [{:?},", l / 2.0));
+        assert!(body.contains(&format!("{:?}", 2.0 * h + 1e-5)) && screw.contains(&format!("[{:?},", l / 2.0)));
+        let mut kinds = vec![("contact", String::new()), ("all", screw + &heat(STIFFNESS))];
+        kinds.push(("states", heat(STIFFNESS) + STATES));
+        for (kind, more) in kinds {
+            let name = format!("{size:?} {kind}");
+            let file = file("h", &(body.clone() + CONTACT + PUSH + &more + CONDENSE));
+            let v = check(&file);
+            let told = &v["estimate"];
+            let Some(estimate) = told["memory_bytes"].as_u64() else {
+                println!("H {name}: no estimate, {v}");
+                out.push((name, 0.0));
+                continue;
+            };
+            let most = std::panic::catch_unwind(|| peak(&file).0).unwrap_or(0);
+            let ratio = most as f64 / estimate as f64;
+            println!(
+                "H {name}: {} unknowns, estimate {} MB, peak {} MB, {ratio:.3}, told {}",
+                told["factorisations"][0]["unknowns"],
+                estimate / 1_000_000,
+                most / 1_000_000,
+                told["memory_range_bytes"]
+            );
+            out.push((name, ratio));
+        }
+    }
+    panic!("only the output is wanted: {out:.3?}");
+}
