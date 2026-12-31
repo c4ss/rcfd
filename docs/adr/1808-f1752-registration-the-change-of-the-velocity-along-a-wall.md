@@ -113,3 +113,12 @@ P1 and P2 stay as they are and are run as registered. Added, before their runs a
 - **P3, P4:** P1 and P2 with `turbulence.convection = "linear_upwind"`, same limits: the distance at 24 cells at most half of that at 8, and smaller than as today.
 
 If P1 or P2 is missed and P3 and P4 hold, the third error is F-1746 and not open. The item stays partial until F-1746 has its cure, as the rule above says.
+
+## Amendment 3, 2026-12-31: the free mesh and a second Reynolds number, before their runs
+
+Same channel, same keys as P3, with the real keys. Reference: bricks at the same mean y+, between two brick meshes by a straight line in the logarithm of y+. "All" means `face_velocity = "face_centre"`, `change_along_wall = "wall"` and `turbulence.convection = "linear_upwind"`.
+
+- **P5**, free mesh, 16 and 24 cells, half-height Reynolds number 1000: with all, within 3 percent of the bricks, and nearer than with `change_along_wall = "cell"`.
+- **P6**, half-height Reynolds number 5000, split bricks and free mesh, 16 cells: the same.
+
+The limit is twice what split bricks showed at 8 cells (-1.4 percent), rounded up, since the free mesh is less regular. A miss is written down as such and makes the item partial.
