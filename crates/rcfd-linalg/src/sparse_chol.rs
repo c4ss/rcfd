@@ -1148,6 +1148,95 @@ fn partial_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     Ok(split)
 }
 
+/// The largest front of the trial of [`FrontWork::seconds`], 256 MB.
+const TRIAL_FRONT: usize = 8000;
+
+/// Multiply-adds of the first `ns` columns of a front of order `m`, `c^2/2` for a column of `c` entries below the diagonal.
+fn panel_work(m: usize, ns: usize) -> f64 {
+    (0..ns).map(|q| 0.5 * ((m - 1 - q) as f64).powi(2)).sum()
+}
+
+/// What the numeric phase of [`SupernodalLdlt`] has to do (F-1632, ADR 1713 amendment 4). A front is set up from its children
+/// once, and each panel of it changes every later entry, whether the panel has one column or [`NB`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FrontWork {
+    /// The orders of the fronts in which 1/6, 1/2 and 5/6 of the multiply-adds are reached, from small to large.
+    pub orders: [usize; 3],
+    /// Entries of all fronts.
+    pub entries: f64,
+    /// Entries changed by all panels.
+    pub updates: f64,
+    /// The same, each times the columns of its panel.
+    pub products: f64,
+}
+
+impl FrontWork {
+    /// The time of the numeric phase on this machine now, s, about, from a trial of about `trial` seconds: the set-up of the
+    /// middle one of `orders`, and panels of two columns and full panels in each.
+    pub fn seconds(&self, trial: f64) -> f64 {
+        let orders = self.orders.map(|m| m.clamp(1, TRIAL_FRONT));
+        let each = trial / 7.0;
+        let m = orders[1];
+        let (child, local): (Vec<f64>, Vec<usize>) = (vec![1.0; off(m - 1, m - 1)], (1..m).collect());
+        let set_up = repeated(each, || {
+            let t0 = std::time::Instant::now();
+            let mut front = vec![0.0; off(m, m)];
+            extend_add(&mut front, m, &child, &local);
+            let rest = front.split_off(off(1, m));
+            front.shrink_to_fit();
+            let took = t0.elapsed().as_secs_f64();
+            std::hint::black_box((front, rest));
+            took
+        });
+        let kernel = orders.map(|m| {
+            let (thin, full) = (panel_seconds(m, 2, each), panel_seconds(m, NB, each));
+            let column = (full - thin).max(0.0) / (NB - 2) as f64;
+            self.updates * (thin - 2.0 * column).max(0.0) + self.products * column
+        });
+        self.entries * set_up / off(m, m) as f64 + kernel.iter().sum::<f64>() / 3.0
+    }
+}
+
+/// The time of a panel of `nb` columns in a front of order `m`, s for each entry that it changes.
+fn panel_seconds(m: usize, nb: usize, trial: f64) -> f64 {
+    let (nb, big) = (nb.min(m), 1e3 * m as f64);
+    let (diag, width, mut d) = (vec![big; nb], vec![0; nb], vec![0.0; nb]);
+    let mut front = vec![1.0; off(m, m)];
+    (0..m).for_each(|c| front[off(c, m)] = big);
+    let took = repeated(trial, || {
+        front[..off(nb, m)].fill(1.0);
+        (0..nb).for_each(|c| front[off(c, m)] = big);
+        let t0 = std::time::Instant::now();
+        let made = partial_factor(&mut front, m, nb, 0, &diag, &width, &|_, _, _| None, &mut d);
+        debug_assert!(made.is_ok());
+        t0.elapsed().as_secs_f64()
+    });
+    took / (off(m, m) - off(nb, m)).max(1) as f64
+}
+
+/// The middle one of the times that `run` gives, called at least three times and until they fill `seconds`.
+fn repeated(seconds: f64, mut run: impl FnMut() -> f64) -> f64 {
+    let mut took = Vec::new();
+    while took.len() < 3 || took.iter().sum::<f64>() < seconds {
+        took.push(run().max(1e-9));
+    }
+    took.sort_unstable_by(f64::total_cmp);
+    took[took.len() / 2]
+}
+
+/// Adds the packed lower triangle `child` to that of `front`, of order `m`: its row `t` is the row `local[t]` there.
+fn extend_add<T: FrontScalar>(front: &mut [T], m: usize, child: &[T], local: &[usize]) {
+    let mc = local.len();
+    for tc in 0..mc {
+        let oc = off(tc, mc);
+        let lt = local[tc];
+        let ol = off(lt, m);
+        for u in tc..mc {
+            front[ol + (local[u] - lt)] += child[oc + (u - tc)];
+        }
+    }
+}
+
 /// The symbolic phase of the supernodal factor (ADR 0503 D2), from the pattern of the permuted matrix only (ADR 0566 D1):
 /// the row counts, the column structure of the strict lower triangle, the fundamental supernodes, their children and the
 /// rows of each front.
@@ -1162,6 +1251,17 @@ struct Symbolic {
     rows: Vec<Vec<usize>>,
 }
 
+impl Symbolic {
+    /// Half the squares of the fronts' orders at each eliminated column.
+    fn multiply_adds(&self) -> f64 {
+        let of = |(s, r): (usize, &Vec<usize>)| -> f64 {
+            let ns = (self.sn_ptr[s + 1] - self.sn_ptr[s]).min(r.len());
+            (0..ns).map(|k| 0.5 * ((r.len() - k) as f64).powi(2)).sum()
+        };
+        self.rows.iter().enumerate().map(of).sum()
+    }
+}
+
 /// The supernodal factorisation of the permuted matrix `c` (ADR 0503 D2, D3) with the pivot test `test`; a refusal carries
 /// the elimination position of the refused pivot. The symbolic phase ([`analyse`]) then the numeric phase ([`numeric`]).
 fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
@@ -1169,8 +1269,8 @@ fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     test: &P,
 ) -> Result<Supernodal<T>, Refusal<T>> {
     let cols = columns_of(&c, T::ZERO);
-    let sym = analyse(&c, cols.ptr, cols.idx);
-    let (values, d, max_front, split_fronts, peak) = numeric(&sym, &c.diag, &cols.val, test)?;
+    let sym = analyse(&c, cols.ptr, cols.idx, c.diag.len());
+    let (values, d, max_front, split_fronts, peak) = numeric(&sym, &c.diag, &cols.val, test, None)?;
     let Symbolic {
         sn_ptr, col_sn, rows, ..
     } = sym;
@@ -1187,8 +1287,9 @@ fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
 }
 
 /// The symbolic phase of ADR 0503 D2 on the permuted matrix `c` whose strict lower triangle has the column structure
-/// `cols_ptr`, `cols_idx` ([`columns_of`]).
-fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Symbolic {
+/// `cols_ptr`, `cols_idx` ([`columns_of`]). No supernode goes over the column `stop`, and those from it on get no rows
+/// (ADR 1724 D1); with `stop` = `n` that is the whole factor.
+fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>, stop: usize) -> Symbolic {
     let n = c.diag.len();
     let (parent, counts, wrow) = symbolic_rows(c);
     // fundamental supernodes (D2)
@@ -1201,7 +1302,7 @@ fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Sy
     let mut sn_ptr = vec![0usize];
     for j in 0..n.saturating_sub(1) {
         let joins = parent[j] == j + 1 && counts[j] == counts[j + 1] + 1 && nchild[j + 1] == 1;
-        if !joins {
+        if !joins || j + 1 == stop {
             sn_ptr.push(j + 1);
         }
     }
@@ -1225,6 +1326,10 @@ fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Sy
     let mut mark = vec![NONE; n];
     for s in 0..nsn {
         let (f, l) = (sn_ptr[s], sn_ptr[s + 1]);
+        if f >= stop {
+            rows.push(Vec::new());
+            continue;
+        }
         let mut below = Vec::new();
         for j in f..l {
             for &i in &cols_idx[cols_ptr[j]..cols_ptr[j + 1]] {
@@ -1264,14 +1369,17 @@ fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Sy
 type Numeric<T> = (Vec<Vec<T>>, Vec<T>, usize, usize, usize);
 
 /// The numeric phase of ADR 0503 D3 on the symbolic phase `sym`, with the diagonal `diag` of the permuted matrix and the
-/// values `colval` of its strict lower triangle in the column structure of `sym`.
+/// values `colval` of its strict lower triangle in the column structure of `sym`. With `rest` (ADR 1724 D1) it stops before
+/// the column `rest.0`, and what is left of the matrix there goes to the packed lower triangle `rest.1`.
 fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     sym: &Symbolic,
     diag: &[T],
     colval: &[T],
     test: &P,
+    mut rest: Option<(usize, &mut [T])>,
 ) -> Result<Numeric<T>, Refusal<T>> {
     let n = diag.len();
+    let stop = rest.as_ref().map_or(n, |r| r.0);
     let Symbolic {
         wrow,
         cols_ptr,
@@ -1281,10 +1389,10 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         rows,
         ..
     } = sym;
-    let nsn = sn_ptr.len() - 1;
+    let nsn = sn_ptr.partition_point(|&f| f < stop).min(sn_ptr.len() - 1);
     // numeric (D3)
     let bytes = std::mem::size_of::<T>();
-    let mut d = vec![T::ZERO; n];
+    let mut d = vec![T::ZERO; stop];
     let mut values: Vec<Vec<T>> = Vec::with_capacity(nsn);
     let mut pending: Vec<Option<Vec<T>>> = vec![None; nsn];
     let (mut live, mut peak, mut max_front, mut split_fronts) = (0usize, 0usize, 0usize, 0usize);
@@ -1317,7 +1425,6 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         for &ch in &children[s] {
             let upd = pending[ch].take().expect("a child's update");
             let rc = &rows[ch][sn_ptr[ch + 1] - sn_ptr[ch]..];
-            let mc = rc.len();
             local.clear();
             let mut t = ns;
             for &g in rc {
@@ -1330,14 +1437,7 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
                     local.push(t);
                 }
             }
-            for tc in 0..mc {
-                let oc = off(tc, mc);
-                let lt = local[tc];
-                let ol = off(lt, m);
-                for u in tc..mc {
-                    front[ol + (local[u] - lt)] += upd[oc + (u - tc)];
-                }
-            }
+            extend_add(&mut front, m, &upd, &local);
             live -= bytes * upd.len();
         }
         // 2. partial factorisation
@@ -1350,8 +1450,22 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         let at = off(ns, m);
         if m > ns {
             let upd = front.split_off(at);
-            live += bytes * upd.len();
-            pending[s] = Some(upd);
+            match rest.as_mut().filter(|_| r[ns] >= stop) {
+                Some((_, left)) => {
+                    // the parent is not eliminated: every row of the update is one of the rest
+                    let rc = &r[ns..];
+                    for (tc, &c) in rc.iter().enumerate() {
+                        let (oc, ol) = (off(tc, m - ns), off(c - stop, n - stop));
+                        for (u, &g) in rc.iter().enumerate().skip(tc) {
+                            left[ol + (g - c)] += upd[oc + (u - tc)];
+                        }
+                    }
+                }
+                None => {
+                    live += bytes * upd.len();
+                    pending[s] = Some(upd);
+                }
+            }
         }
         front.shrink_to_fit();
         values.push(front);
@@ -1382,9 +1496,17 @@ impl<T: FrontScalar> Supernodal<T> {
         assert_eq!(b.len(), n, "right-hand side length");
         assert_eq!(x.len(), n, "solution length");
         let mut z: Vec<T> = order.iter().map(|&o| b[o]).collect();
+        self.forward(&mut z);
+        self.backward(&mut z);
+        for (i, &o) in order.iter().enumerate() {
+            x[o] = z[i];
+        }
+    }
+
+    /// `z <- L^-1 z`, `z` in elimination order.
+    fn forward(&self, z: &mut [T]) {
         point();
-        let nsn = self.supernodes();
-        for s in 0..nsn {
+        for s in 0..self.supernodes() {
             let (rows, vals) = (&self.rows[s], &self.values[s]);
             let m = rows.len();
             for q in 0..self.sn_ptr[s + 1] - self.sn_ptr[s] {
@@ -1395,10 +1517,14 @@ impl<T: FrontScalar> Supernodal<T> {
                 }
             }
         }
+    }
+
+    /// `z <- L^-T D^-1 z`, `z` in elimination order.
+    fn backward(&self, z: &mut [T]) {
         for (zj, dj) in z.iter_mut().zip(&self.d) {
             *zj /= *dj;
         }
-        for s in (0..nsn).rev() {
+        for s in (0..self.supernodes()).rev() {
             let (rows, vals) = (&self.rows[s], &self.values[s]);
             let m = rows.len();
             for q in (0..self.sn_ptr[s + 1] - self.sn_ptr[s]).rev() {
@@ -1409,9 +1535,6 @@ impl<T: FrontScalar> Supernodal<T> {
                 }
                 z[rows[q]] = acc;
             }
-        }
-        for (i, &o) in order.iter().enumerate() {
-            x[o] = z[i];
         }
     }
 }
@@ -1444,12 +1567,28 @@ impl SupernodalAnalysis {
                 cols: a.ncols,
             });
         }
-        let order = nested_dissection_order(a);
+        Ok(SupernodalAnalysis::ordered(a, nested_dissection_order(a)))
+    }
+
+    /// The analysis of the pattern of `a` with the elimination order `order`: that of [`SupernodalLdlt::factor_with`] with
+    /// this order given. Refuses a matrix that is not square and an order that is no permutation.
+    pub fn with_order(a: &CsrMatrix, order: Vec<usize>) -> Result<SupernodalAnalysis, SkylineError> {
+        if a.ncols != a.n {
+            return Err(SkylineError::NotSquare {
+                rows: a.n,
+                cols: a.ncols,
+            });
+        }
+        let order = order_of(a, &SparseOrdering::Given(order))?;
+        Ok(SupernodalAnalysis::ordered(a, order))
+    }
+
+    fn ordered(a: &CsrMatrix, order: Vec<usize>) -> SupernodalAnalysis {
         let index: Vec<usize> = (0..a.col.len()).collect();
         let c = permuted_lower_parts(a.n, &a.row_ptr, &a.col, &index, &order, NONE);
         let cols = columns_of(&c, NONE);
-        let sym = analyse(&c, cols.ptr, cols.idx);
-        Ok(SupernodalAnalysis {
+        let sym = analyse(&c, cols.ptr, cols.idx, a.n);
+        SupernodalAnalysis {
             n: a.n,
             ncols: a.ncols,
             row_ptr: a.row_ptr.clone(),
@@ -1458,7 +1597,7 @@ impl SupernodalAnalysis {
             sym,
             diag_src: c.diag,
             col_src: cols.val,
-        })
+        }
     }
 
     /// Dimension.
@@ -1471,9 +1610,88 @@ impl SupernodalAnalysis {
         &self.order
     }
 
+    /// The order and the count of eliminated columns of every front.
+    fn fronts(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let sizes = self.sym.sn_ptr.windows(2).map(|w| w[1] - w[0]);
+        self.sym.rows.iter().map(Vec::len).zip(sizes)
+    }
+
+    /// Entries of the strict lower factor, before it is made ([`SupernodalLdlt::factor_entries`]).
+    pub fn factor_entries(&self) -> usize {
+        self.fronts().map(|(m, ns)| off(ns, m) - ns).sum()
+    }
+
+    /// Bytes of the factor's arrays ([`SupernodalLdlt::storage_bytes`]).
+    pub fn storage_bytes(&self) -> usize {
+        let arrays: usize = self.fronts().map(|(m, ns)| off(ns, m) + m).sum();
+        8 * (arrays + self.sym.sn_ptr.len() + 2 * self.n)
+    }
+
+    /// The largest front order ([`SupernodalLdlt::max_front`]).
+    pub fn max_front(&self) -> usize {
+        self.fronts().map(|(m, _)| m).max().unwrap_or(0)
+    }
+
+    /// The most bytes of fronts and pending updates at once ([`SupernodalLdlt::peak_front_bytes`]), `bytes` a value.
+    pub fn peak_front_bytes(&self, bytes: usize) -> usize {
+        let update = |m: usize, ns: usize| off(m, m) - off(ns, m);
+        let sizes: Vec<(usize, usize)> = self.fronts().collect();
+        let (mut live, mut peak) = (0, 0);
+        for (s, &(m, ns)) in sizes.iter().enumerate() {
+            live += off(m, m);
+            peak = peak.max(live);
+            for &c in &self.sym.children[s] {
+                live -= update(sizes[c].0, sizes[c].1);
+            }
+            live -= off(ns, m);
+        }
+        bytes * peak
+    }
+
+    /// Multiply-adds of the factorisation, `c^2/2` for a column of `c` entries below the diagonal.
+    pub fn operations(&self) -> f64 {
+        self.fronts().map(|(m, ns)| panel_work(m, ns)).sum()
+    }
+
+    /// What the numeric phase has to do, for a guess of its time.
+    pub fn front_work(&self) -> FrontWork {
+        let mut fronts: Vec<(usize, usize)> = self.fronts().collect();
+        fronts.sort_unstable();
+        let operations = self.operations();
+        let order = |sixths: f64| {
+            let mut left = sixths / 6.0 * operations;
+            let at = fronts.iter().find(|&&(m, ns)| {
+                left -= panel_work(m, ns);
+                left <= 0.0
+            });
+            at.or(fronts.last()).map_or(1, |f| f.0)
+        };
+        let mut w = FrontWork {
+            orders: [order(1.0), order(3.0), order(5.0)],
+            entries: 0.0,
+            updates: 0.0,
+            products: 0.0,
+        };
+        for (m, ns) in fronts {
+            w.entries += off(m, m) as f64;
+            for p0 in (0..ns).step_by(NB) {
+                let nb = (ns - p0).min(NB);
+                let update = (off(m, m) - off(p0 + nb, m)) as f64;
+                w.updates += update;
+                w.products += update * nb as f64;
+            }
+        }
+        w
+    }
+
     /// Whether `a` has the analysed pattern: the same dimensions, row pointers and column indices.
     pub fn matches(&self, a: &CsrMatrix) -> bool {
         a.n == self.n && a.ncols == self.ncols && a.row_ptr == self.row_ptr && a.col == self.col
+    }
+
+    /// The multiply-adds of one numeric factorisation, about (ADR 1724 D4).
+    pub fn multiply_adds(&self) -> f64 {
+        self.sym.multiply_adds()
     }
 }
 
@@ -1547,7 +1765,7 @@ impl SupernodalLdlt {
             (dk <= theta || !dk.is_finite()).then_some((theta, 0.0))
         };
         let order = &analysis.order;
-        match numeric(&analysis.sym, &diag, &colval, &test) {
+        match numeric(&analysis.sym, &diag, &colval, &test, None) {
             Ok((values, d, max_front, split_fronts, peak)) => Ok(SupernodalLdlt {
                 n: a.n,
                 order: order.clone(),
@@ -1646,6 +1864,667 @@ impl SupernodalLdlt {
         self.f.solve_into(&self.order, b, x);
     }
 }
+
+// ------------------------------------------------------------------------------- condensed (ADR 1724 D1, D3)
+
+/// The order and the symbolic phase of [`CondensedLdlt`]: nested dissection of the eliminated unknowns, then the kept ones.
+#[derive(Debug, Clone)]
+pub struct CondensedAnalysis {
+    order: Vec<usize>,
+    /// The number of eliminated unknowns.
+    stop: usize,
+    sym: Symbolic,
+    diag: Vec<f64>,
+    colval: Vec<f64>,
+}
+
+impl CondensedAnalysis {
+    /// The analysis of `a` (symmetric within 1e-12) that keeps the unknowns `kept` (ascending, each once).
+    ///
+    /// # Panics
+    /// If `kept` is not ascending or goes beyond `a`.
+    pub fn new(a: &CsrMatrix, kept: &[usize]) -> Result<CondensedAnalysis, SkylineError> {
+        validate(a, 1e-12)?;
+        assert!(kept.windows(2).all(|w| w[0] < w[1]), "ascending unknowns");
+        assert!(kept.iter().all(|&k| k < a.n), "unknowns of the matrix");
+        let mut place = vec![0; a.n];
+        kept.iter().for_each(|&k| place[k] = NONE);
+        let inside: Vec<usize> = (0..a.n).filter(|&i| place[i] != NONE).collect();
+        inside.iter().enumerate().for_each(|(q, &i)| place[i] = q);
+        let mut entries = Vec::new();
+        for (q, &i) in inside.iter().enumerate() {
+            let row = &a.col[a.row_ptr[i]..a.row_ptr[i + 1]];
+            entries.extend(row.iter().filter(|&&j| place[j] != NONE).map(|&j| (q, place[j], 1.0)));
+        }
+        let own = nested_dissection_order(&CsrMatrix::from_triplets(inside.len(), entries));
+        let mut order: Vec<usize> = own.into_iter().map(|q| inside[q]).collect();
+        order.extend_from_slice(kept);
+        let c = permuted_lower(a, &order);
+        let cols = columns_of(&c, 0.0);
+        let stop = inside.len();
+        let sym = analyse(&c, cols.ptr, cols.idx, stop);
+        Ok(CondensedAnalysis {
+            order,
+            stop,
+            sym,
+            diag: c.diag,
+            colval: cols.val,
+        })
+    }
+
+    /// The multiply-adds of the elimination, about.
+    pub fn multiply_adds(&self) -> f64 {
+        self.sym.multiply_adds()
+    }
+}
+
+/// The supernodal `L D L^T` of a symmetric matrix stopped before the kept unknowns `c`: the factor of `K_ii` and the Schur
+/// complement `S = K_cc - K_ci K_ii^-1 K_ic` (ADR 1724 D1).
+#[derive(Debug, Clone)]
+pub struct CondensedLdlt {
+    order: Vec<usize>,
+    stop: usize,
+    f: Supernodal<f64>,
+    tree: Tree,
+    schur: Vec<f64>,
+}
+
+/// The supernodes of a factor by levels: none depends on another of its level (ADR 1751 D7).
+#[derive(Debug, Clone)]
+struct Tree {
+    children: Vec<Vec<usize>>,
+    /// From the leaves up, each supernode above its children.
+    up: Vec<Vec<usize>>,
+    /// From the roots down, each supernode below its parent.
+    down: Vec<Vec<usize>>,
+}
+
+impl Tree {
+    fn of(f: &Supernodal<f64>, stop: usize) -> Tree {
+        let n = f.supernodes();
+        let parent: Vec<Option<usize>> = (0..n)
+            .map(|s| {
+                let next = f.rows[s].get(f.sn_ptr[s + 1] - f.sn_ptr[s]);
+                next.filter(|&&r| r < stop).map(|&r| f.col_sn[r])
+            })
+            .collect();
+        let mut children = vec![Vec::new(); n];
+        let (mut height, mut depth) = (vec![0; n], vec![0; n]);
+        for s in 0..n {
+            if let Some(p) = parent[s] {
+                children[p].push(s);
+                height[p] = height[p].max(height[s] + 1);
+            }
+        }
+        for s in (0..n).rev() {
+            depth[s] = parent[s].map_or(0, |p| depth[p] + 1);
+        }
+        let levels = |of: &[usize]| {
+            let mut out = vec![Vec::new(); of.iter().max().map_or(0, |m| m + 1)];
+            of.iter().enumerate().for_each(|(s, &l)| out[l].push(s));
+            out
+        };
+        Tree {
+            up: levels(&height),
+            down: levels(&depth),
+            children,
+        }
+    }
+}
+
+impl CondensedLdlt {
+    /// Eliminates the unknowns that `analysis` does not keep; the pivots must be positive.
+    pub fn factor(analysis: CondensedAnalysis) -> Result<CondensedLdlt, SkylineError> {
+        let CondensedAnalysis {
+            order,
+            stop,
+            sym,
+            diag,
+            colval,
+        } = analysis;
+        let m = order.len() - stop;
+        let mut schur = vec![0.0; off(m, m)];
+        for c in 0..m {
+            let (o, j) = (off(c, m), stop + c);
+            schur[o] = diag[j];
+            for p in sym.cols_ptr[j]..sym.cols_ptr[j + 1] {
+                schur[o + (sym.cols_idx[p] - j)] = colval[p];
+            }
+        }
+        let refused = |(k, pivot, threshold, _): Refusal<f64>| SkylineError::Pivot {
+            row: order[k],
+            position: k,
+            pivot,
+            threshold,
+        };
+        let rest = Some((stop, &mut schur[..]));
+        let (values, d, max_front, split_fronts, peak) =
+            numeric(&sym, &diag, &colval, &positive_pivot, rest).map_err(refused)?;
+        let ns = values.len();
+        let Symbolic {
+            mut sn_ptr,
+            col_sn,
+            mut rows,
+            ..
+        } = sym;
+        sn_ptr.truncate(ns + 1);
+        rows.truncate(ns);
+        let f = Supernodal {
+            sn_ptr,
+            col_sn,
+            rows,
+            values,
+            d,
+            max_front,
+            split_fronts,
+            peak_front_bytes: peak,
+        };
+        let tree = Tree::of(&f, stop);
+        Ok(CondensedLdlt {
+            order,
+            stop,
+            f,
+            tree,
+            schur,
+        })
+    }
+
+    /// The number of kept unknowns.
+    pub fn kept(&self) -> usize {
+        self.order.len() - self.stop
+    }
+
+    /// The Schur complement: its lower triangle, packed by columns, in the order of the kept unknowns.
+    pub fn schur(&self) -> &[f64] {
+        &self.schur
+    }
+
+    /// The right-hand side `b` taken to the kept unknowns, `b_c - K_ci K_ii^-1 b_i`, and what
+    /// [`CondensedLdlt::expand`] needs of it.
+    pub fn condense(&self, b: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        assert_eq!(b.len(), self.order.len(), "right-hand side length");
+        let mut z: Vec<f64> = self.order.iter().map(|&o| b[o]).collect();
+        self.forward(&mut z);
+        let of_kept = z.split_off(self.stop);
+        (of_kept, z)
+    }
+
+    /// `z <- L^-1 z`: each supernode takes what its children leave for its rows, and leaves the rest to its parent.
+    fn forward(&self, z: &mut [f64]) {
+        use rayon::prelude::*;
+        let f = &self.f;
+        let mut left: Vec<Vec<f64>> = vec![Vec::new(); f.supernodes()];
+        for level in &self.tree.up {
+            point();
+            let (seen, known) = (&*z, &left);
+            let done: Vec<Vec<f64>> = level
+                .par_iter()
+                .map(|&s| {
+                    let (rows, ns) = (&f.rows[s], f.sn_ptr[s + 1] - f.sn_ptr[s]);
+                    let mut y = vec![0.0; rows.len()];
+                    y[..ns].copy_from_slice(&seen[f.sn_ptr[s]..][..ns]);
+                    for &c in &self.tree.children[s] {
+                        let below = &f.rows[c][f.sn_ptr[c + 1] - f.sn_ptr[c]..];
+                        let mut t = 0;
+                        for (r, v) in below.iter().zip(&known[c]) {
+                            while rows[t] != *r {
+                                t += 1;
+                            }
+                            y[t] += v;
+                        }
+                    }
+                    pass_down(&f.values[s], ns, &mut y);
+                    y
+                })
+                .collect();
+            for (&s, mut y) in level.iter().zip(done) {
+                let ns = f.sn_ptr[s + 1] - f.sn_ptr[s];
+                let rest = y.split_off(ns);
+                z[f.sn_ptr[s]..][..ns].copy_from_slice(&y);
+                // a root leaves its rest to the kept unknowns
+                if f.rows[s].get(ns).is_some_and(|&r| r >= self.stop) {
+                    f.rows[s][ns..].iter().zip(&rest).for_each(|(&r, v)| z[r] += v);
+                } else {
+                    left[s] = rest;
+                }
+                self.tree.children[s].iter().for_each(|&c| left[c] = Vec::new());
+            }
+        }
+    }
+
+    /// `z <- L^-T D^-1 z`, `D` of the eliminated unknowns.
+    fn backward(&self, z: &mut [f64]) {
+        use rayon::prelude::*;
+        let f = &self.f;
+        z.iter_mut().zip(&f.d).for_each(|(v, d)| *v /= d);
+        for level in &self.tree.down {
+            let seen = &*z;
+            let done: Vec<Vec<f64>> = level
+                .par_iter()
+                .map(|&s| {
+                    let ns = f.sn_ptr[s + 1] - f.sn_ptr[s];
+                    let mut y: Vec<f64> = f.rows[s].iter().map(|&r| seen[r]).collect();
+                    pass_up(&f.values[s], ns, &mut y);
+                    y.truncate(ns);
+                    y
+                })
+                .collect();
+            for (&s, y) in level.iter().zip(done) {
+                z[f.sn_ptr[s]..][..y.len()].copy_from_slice(&y);
+            }
+        }
+    }
+
+    /// The solution at every unknown from that at the kept ones, `z` as [`CondensedLdlt::condense`] gave it.
+    pub fn expand(&self, mut z: Vec<f64>, kept: &[f64]) -> Vec<f64> {
+        assert_eq!(z.len() + kept.len(), self.order.len(), "solution length");
+        z.extend_from_slice(kept);
+        // D acts on the eliminated ones only
+        self.backward(&mut z);
+        let mut x = vec![0.0; z.len()];
+        self.order.iter().zip(&z).for_each(|(&o, v)| x[o] = *v);
+        x
+    }
+
+    /// Bytes of the factor and of the Schur complement.
+    pub fn storage_bytes(&self) -> usize {
+        let v: usize = self.f.values.iter().map(Vec::len).sum();
+        let r: usize = self.f.rows.iter().map(Vec::len).sum();
+        8 * (v + r + self.schur.len() + 2 * self.order.len())
+    }
+}
+
+/// The pivot test of ADR 0503 D3 for positive pivots.
+fn positive_pivot(akk: f64, dk: f64, w: usize) -> Option<(f64, f64)> {
+    let theta = (w as f64 + 1.0) * f64::EPSILON * (akk.abs() + (akk - dk).abs());
+    (dk <= theta || !dk.is_finite()).then_some((theta, 0.0))
+}
+
+/// The place of entry `(r, c)`, `r >= c`, of a symmetric matrix of order `m` whose lower triangle is packed by columns.
+pub fn packed_place(r: usize, c: usize, m: usize) -> usize {
+    off(c, m) + (r - c)
+}
+
+/// The columns of a packed product that one task takes: about equal shares of the triangle.
+const PACKED_TASKS: usize = 16;
+
+/// `A x` for the packed symmetric `a` (ADR 1724 D3). The parts and the order of their sum do not depend on the threads.
+pub fn packed_times(a: &[f64], x: &[f64]) -> Vec<f64> {
+    use rayon::prelude::*;
+    let m = x.len();
+    assert_eq!(a.len(), off(m, m), "packed length");
+    let edge = |t: usize| m - (m as f64 * (1.0 - t as f64 / PACKED_TASKS as f64).sqrt()).round() as usize;
+    let parts: Vec<(usize, Vec<f64>)> = (0..PACKED_TASKS)
+        .into_par_iter()
+        .map(|t| {
+            let (from, to) = (edge(t), edge(t + 1));
+            let mut y = vec![0.0; m - from];
+            for c in from..to {
+                let col = &a[off(c, m)..off(c + 1, m)];
+                let (xc, below) = (x[c], &x[c + 1..]);
+                let at = &mut y[c - from..];
+                for (v, l) in at[1..].iter_mut().zip(&col[1..]) {
+                    *v += l * xc;
+                }
+                at[0] += col[0] * xc + dot4(&col[1..], below);
+            }
+            (from, y)
+        })
+        .collect();
+    let mut y = vec![0.0; m];
+    for (from, part) in parts {
+        y[from..].iter_mut().zip(&part).for_each(|(a, b)| *a += b);
+    }
+    y
+}
+
+/// The dense `L D L^T` of a packed symmetric positive definite matrix, by the kernel of [`SupernodalLdlt`].
+#[derive(Debug, Clone)]
+pub struct PackedLdlt {
+    m: usize,
+    l: Vec<f64>,
+    d: Vec<f64>,
+}
+
+impl PackedLdlt {
+    /// Factors the matrix of order `m` whose lower triangle is packed by columns in `a`.
+    pub fn factor(m: usize, mut a: Vec<f64>) -> Result<PackedLdlt, SkylineError> {
+        assert_eq!(a.len(), off(m, m), "packed length");
+        let diag: Vec<f64> = (0..m).map(|c| a[off(c, m)]).collect();
+        let width: Vec<usize> = (0..m).collect();
+        let mut d = vec![0.0; m];
+        match partial_factor(&mut a, m, m, 0, &diag, &width, &positive_pivot, &mut d) {
+            Ok(_) => Ok(PackedLdlt { m, l: a, d }),
+            Err((k, pivot, threshold, _)) => Err(SkylineError::Pivot {
+                row: k,
+                position: k,
+                pivot,
+                threshold,
+            }),
+        }
+    }
+
+    /// Solve `A x = b`.
+    pub fn solve(&self, b: &[f64]) -> Vec<f64> {
+        let mut x = self.forward(b);
+        self.backward(&mut x);
+        x
+    }
+
+    /// The entries of column `c` below its diagonal.
+    fn below(&self, c: usize) -> &[f64] {
+        &self.l[off(c, self.m) + 1..off(c + 1, self.m)]
+    }
+
+    /// `L^-1 b`.
+    fn forward(&self, b: &[f64]) -> Vec<f64> {
+        assert_eq!(b.len(), self.m, "right-hand side length");
+        let mut x = b.to_vec();
+        pass_down(&self.l, self.m, &mut x);
+        x
+    }
+
+    /// `x <- L^-T D^-1 x`.
+    fn backward(&self, x: &mut [f64]) {
+        x.iter_mut().zip(&self.d).for_each(|(v, d)| *v /= d);
+        pass_up(&self.l, self.m, x);
+    }
+
+    /// `L^-1 E` with a column of the unit matrix for each of the increasing `rows`: one of its columns after the other, each
+    /// from its first entry that is not zero.
+    fn forward_units(&self, rows: &[usize]) -> Vec<Vec<f64>> {
+        use rayon::prelude::*;
+        let (m, d) = (self.m, rows.len());
+        if d == 0 {
+            return Vec::new();
+        }
+        // by rows, so that a row of `L` meets all right-hand sides at once
+        let mut w = vec![0.0; m * d];
+        rows.iter().enumerate().for_each(|(k, &r)| w[r * d + k] = 1.0);
+        let first = rows.first().map_or(0, |r| r / BLOCK * BLOCK);
+        for p0 in (first..m).step_by(BLOCK) {
+            point();
+            let p1 = (p0 + BLOCK).min(m);
+            let own = rows.partition_point(|&r| r < p1);
+            let (head, tail) = w.split_at_mut(p1 * d);
+            let head = &mut head[p0 * d..];
+            for c in p0..p1 {
+                let (done, rest) = head.split_at_mut((c + 1 - p0) * d);
+                let y = &done[(c - p0) * d..][..own];
+                for (row, l) in rest.chunks_exact_mut(d).zip(self.below(c)) {
+                    row[..own].iter_mut().zip(y).for_each(|(v, y)| *v -= l * y);
+                }
+            }
+            let y: Vec<&[f64]> = head.chunks_exact(d).map(|r| &r[..own]).collect();
+            tail.par_chunks_mut(16 * d).enumerate().for_each(|(t, some)| {
+                for (i, row) in some.chunks_exact_mut(d).enumerate() {
+                    let (row, r) = (&mut row[..own], p1 + 16 * t + i);
+                    let l = |c: usize| self.below(p0 + c)[r - p0 - c - 1];
+                    let mut c = 0;
+                    while c + 4 <= y.len() {
+                        let l = [l(c), l(c + 1), l(c + 2), l(c + 3)];
+                        let y = [&y[c][..own], &y[c + 1][..own], &y[c + 2][..own], &y[c + 3][..own]];
+                        for (k, v) in row.iter_mut().enumerate() {
+                            *v -= (l[0] * y[0][k] + l[1] * y[1][k]) + (l[2] * y[2][k] + l[3] * y[3][k]);
+                        }
+                        c += 4;
+                    }
+                    for (c, y) in y.iter().enumerate().skip(c) {
+                        let l = l(c);
+                        row.iter_mut().zip(*y).for_each(|(v, y)| *v -= l * y);
+                    }
+                }
+            });
+        }
+        let column = |k: usize| (rows[k]..m).map(|r| w[r * d + k]).collect();
+        (0..d).into_par_iter().map(column).collect()
+    }
+}
+
+/// Columns in a block of the dense passes, rows of a block that one task takes, and the fewest columns for a task.
+const BLOCK: usize = 64;
+const ROWS: usize = 512;
+const COLUMNS: usize = 8;
+
+/// The entries below the diagonal of column `c` of a front of order `m` whose columns are packed in `l`.
+fn below(l: &[f64], m: usize, c: usize) -> &[f64] {
+    &l[off(c, m) + 1..off(c + 1, m)]
+}
+
+/// `x <- L^-1 x` for the first `ns` columns of a front, packed in `l`, by blocks of columns (ADR 1751 D3): the threads share
+/// the rows below a block, and no bit depends on them.
+fn pass_down(l: &[f64], ns: usize, x: &mut [f64]) {
+    use rayon::prelude::*;
+    let m = x.len();
+    for p0 in (0..ns).step_by(BLOCK) {
+        let p1 = (p0 + BLOCK).min(ns);
+        let (head, tail) = x.split_at_mut(p1);
+        for c in p0..p1 {
+            let xc = head[c];
+            for (v, l) in head[c + 1..].iter_mut().zip(below(l, m, c)) {
+                *v -= l * xc;
+            }
+        }
+        let head = &head[p0..];
+        let update = |(t, rows): (usize, &mut [f64])| {
+            let from = p1 + t * ROWS;
+            let n = rows.len();
+            let column = |c: usize| &below(l, m, c)[from - c - 1..][..n];
+            let mut c = p0;
+            while c + 4 <= p1 {
+                let l = [column(c), column(c + 1), column(c + 2), column(c + 3)];
+                let y = &head[c - p0..c - p0 + 4];
+                for (i, v) in rows.iter_mut().enumerate() {
+                    *v -= (l[0][i] * y[0] + l[1][i] * y[1]) + (l[2][i] * y[2] + l[3][i] * y[3]);
+                }
+                c += 4;
+            }
+            for c in c..p1 {
+                let y = head[c - p0];
+                rows.iter_mut().zip(column(c)).for_each(|(v, l)| *v -= l * y);
+            }
+        };
+        if tail.len() > ROWS && p1 - p0 >= COLUMNS {
+            tail.par_chunks_mut(ROWS).enumerate().for_each(update);
+        } else {
+            tail.chunks_mut(ROWS).enumerate().for_each(update);
+        }
+    }
+}
+
+/// `x <- L^-T x` for the first `ns` columns of a front, packed in `l`; the threads share the columns of a block.
+fn pass_up(l: &[f64], ns: usize, x: &mut [f64]) {
+    use rayon::prelude::*;
+    let m = x.len();
+    for p0 in (0..ns).step_by(BLOCK).rev() {
+        let p1 = (p0 + BLOCK).min(ns);
+        let (head, tail) = x.split_at_mut(p1);
+        let tail = &*tail;
+        let sum = |c: usize| dot4(&below(l, m, c)[p1 - c - 1..], tail);
+        let sums: Vec<f64> = if tail.len() > ROWS && p1 - p0 >= COLUMNS {
+            (p0..p1).into_par_iter().with_min_len(COLUMNS).map(sum).collect()
+        } else {
+            (p0..p1).map(sum).collect()
+        };
+        for c in (p0..p1).rev() {
+            head[c] -= sums[c - p0] + dot4(&below(l, m, c)[..p1 - c - 1], &head[c + 1..]);
+        }
+    }
+}
+
+/// The columns `W = L^-1 E` of a [`PackedLdlt`] for some rows and their products `G = W^T D0^-1 W`, kept from one change of
+/// the matrix to the next (ADR 1751 D6).
+#[derive(Debug, Default)]
+pub struct UnitColumns {
+    /// In the order in which they came.
+    rows: Vec<usize>,
+    /// Each from its row on.
+    w: Vec<Vec<f64>>,
+    /// Row `i` of `G` up to its diagonal.
+    g: Vec<Vec<f64>>,
+}
+
+impl UnitColumns {
+    /// The places of the increasing `rows`, after the columns that were not there are made with `of`.
+    fn at(&mut self, of: &PackedLdlt, rows: &[usize]) -> Vec<usize> {
+        use rayon::prelude::*;
+        let mut place = vec![NONE; of.m];
+        self.rows.iter().enumerate().for_each(|(k, &r)| place[r] = k);
+        let mut new: Vec<usize> = rows.iter().copied().filter(|&r| place[r] == NONE).collect();
+        if self.rows.len() + new.len() > of.m / 2 {
+            *self = UnitColumns::default();
+            new = rows.to_vec();
+        }
+        let known = self.rows.len();
+        new.iter().enumerate().for_each(|(k, &r)| place[r] = known + k);
+        self.w.extend(of.forward_units(&new));
+        self.rows.extend(new);
+        let (rows_of, w) = (&self.rows, &self.w);
+        let products = |i: usize| -> Vec<f64> {
+            let from = rows_of[i];
+            let scaled: Vec<f64> = w[i].iter().zip(&of.d[from..]).map(|(v, d)| v / d).collect();
+            let with = |j: usize| {
+                let first = from.max(rows_of[j]);
+                dot4(&scaled[first - from..], &w[j][first - rows_of[j]..])
+            };
+            (0..=i).map(with).collect()
+        };
+        let g: Vec<Vec<f64>> = (known..rows_of.len()).into_par_iter().map(products).collect();
+        self.g.extend(g);
+        rows.iter().map(|&r| place[r]).collect()
+    }
+}
+
+/// The inverse of `A + E D E^T` by a factor of `A` (ADR 1751 D2), with `E` the columns of the unit matrix of some rows:
+/// a dense system with `I + D G`, by the formula of Woodbury.
+#[derive(Debug)]
+pub struct UpdatedLdlt<'a> {
+    of: &'a PackedLdlt,
+    units: &'a UnitColumns,
+    /// The places of the changed rows in `units`.
+    at: Vec<usize>,
+    /// `D`, by rows.
+    change: Vec<f64>,
+    system: DenseLu,
+}
+
+impl<'a> UpdatedLdlt<'a> {
+    /// `change` holds `D` by rows for the increasing `rows`; `units` are columns of the same `of` alone. `None` when the
+    /// changed matrix has no inverse.
+    pub fn new(
+        of: &'a PackedLdlt,
+        units: &'a mut UnitColumns,
+        rows: &[usize],
+        change: Vec<f64>,
+    ) -> Option<UpdatedLdlt<'a>> {
+        use rayon::prelude::*;
+        let d = rows.len();
+        assert_eq!(change.len(), d * d, "size of the change");
+        let at = units.at(of, rows);
+        let units = &*units;
+        let g = |i: usize, j: usize| units.g[i.max(j)][i.min(j)];
+        let whole: Vec<f64> = (0..d * d).into_par_iter().map(|k| g(at[k / d], at[k % d])).collect();
+        let mut system = vec![0.0; d * d];
+        system.par_chunks_mut(d.max(1)).enumerate().for_each(|(i, row)| {
+            for (k, &c) in change[i * d..][..d].iter().enumerate().filter(|(_, c)| **c != 0.0) {
+                row.iter_mut().zip(&whole[k * d..][..d]).for_each(|(v, g)| *v += c * g);
+            }
+            row[i] += 1.0;
+        });
+        let system = DenseLu::factor(d, system)?;
+        Some(UpdatedLdlt {
+            of,
+            units,
+            at,
+            change,
+            system,
+        })
+    }
+
+    /// Solve `(A + E D E^T) x = b`.
+    pub fn solve(&self, b: &[f64]) -> Vec<f64> {
+        use rayon::prelude::*;
+        let d = self.at.len();
+        let column = |k: usize| (self.units.rows[self.at[k]], self.units.w[self.at[k]].as_slice());
+        let mut y = self.of.forward(b);
+        let scaled: Vec<f64> = y.iter().zip(&self.of.d).map(|(v, d)| v / d).collect();
+        let seen = |k: usize| dot4(column(k).1, &scaled[column(k).0..]);
+        let seen: Vec<f64> = (0..d).into_par_iter().with_min_len(COLUMNS).map(seen).collect();
+        let mut s: Vec<f64> = (0..d).map(|i| dot4(&self.change[i * d..][..d], &seen)).collect();
+        self.system.solve(&mut s);
+        y.par_chunks_mut(ROWS).enumerate().for_each(|(t, part)| {
+            let from = t * ROWS;
+            for (k, s) in s.iter().enumerate() {
+                let (r, w) = column(k);
+                let skip = r.saturating_sub(from);
+                if skip < part.len() {
+                    let w = &w[from + skip - r..];
+                    part[skip..].iter_mut().zip(w).for_each(|(v, w)| *v -= w * s);
+                }
+            }
+        });
+        self.of.backward(&mut y);
+        y
+    }
+}
+
+/// `P A = L U` of a dense matrix, by rows.
+#[derive(Debug)]
+struct DenseLu {
+    n: usize,
+    a: Vec<f64>,
+    swaps: Vec<usize>,
+}
+
+impl DenseLu {
+    /// `None` without a pivot other than zero.
+    fn factor(n: usize, mut a: Vec<f64>) -> Option<DenseLu> {
+        use rayon::prelude::*;
+        let mut swaps = Vec::with_capacity(n);
+        for k in 0..n {
+            let size = |r: &usize| a[r * n + k].abs();
+            let p = (k..n).max_by(|x, y| size(x).total_cmp(&size(y)).then(y.cmp(x)))?;
+            let pivot = a[p * n + k];
+            if !(pivot.is_finite() && pivot != 0.0) {
+                return None;
+            }
+            swaps.push(p);
+            if p != k {
+                let (upper, lower) = a.split_at_mut(p * n);
+                upper[k * n..][..n].swap_with_slice(&mut lower[..n]);
+            }
+            let (upper, lower) = a.split_at_mut((k + 1) * n);
+            let from = &upper[k * n + k + 1..];
+            let clear = |row: &mut [f64]| {
+                let l = row[k] / pivot;
+                row[k] = l;
+                row[k + 1..].iter_mut().zip(from).for_each(|(v, u)| *v -= l * u);
+            };
+            if (n - k) * (n - k) >= SPLIT_LU {
+                lower
+                    .par_chunks_mut(8 * n)
+                    .for_each(|some| some.chunks_exact_mut(n).for_each(clear));
+            } else {
+                lower.chunks_exact_mut(n).for_each(clear);
+            }
+        }
+        Some(DenseLu { n, a, swaps })
+    }
+
+    fn solve(&self, b: &mut [f64]) {
+        let n = self.n;
+        self.swaps.iter().enumerate().for_each(|(k, &p)| b.swap(k, p));
+        for i in 0..n {
+            b[i] -= dot4(&self.a[i * n..][..i], &b[..i]);
+        }
+        for i in (0..n).rev() {
+            b[i] = (b[i] - dot4(&self.a[i * n + i + 1..(i + 1) * n], &b[i + 1..])) / self.a[i * n + i];
+        }
+    }
+}
+
+/// The entries below which one thread clears a column of [`DenseLu`].
+const SPLIT_LU: usize = 1 << 15;
 
 // ------------------------------------------------------------------------- complex supernodal (ADR 0509 D2)
 

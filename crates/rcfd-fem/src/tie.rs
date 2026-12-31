@@ -345,9 +345,54 @@ pub(crate) struct FacingPoint {
     pub(crate) weight: f64,
 }
 
-/// The points of the face rule on `first`, each with the nearest point of `second`. Refuses surfaces that share a node and
-/// a point farther from `second` than [`GAP_FACTOR`] times its mean face size.
-pub(crate) fn facing_points(mesh: &SolidMesh, first: &str, second: &str) -> Result<Vec<FacingPoint>> {
+/// A surface with points farther from another than a tolerance (F-1679, ADR 1763).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Apart {
+    /// The surface whose points are looked at, and the other.
+    pub surfaces: [String; 2],
+    /// The number of points, and of those that are too far.
+    pub points: [usize; 2],
+    /// The farthest point and its distance to the other surface, m.
+    pub worst: (Vec3, f64),
+    /// The tolerance, m.
+    pub tolerance: f64,
+    /// The mean face size of the other surface, m, when the tolerance is [`GAP_FACTOR`] times that; `None` for a given one.
+    pub face_size: Option<f64>,
+}
+
+impl std::fmt::Display for Apart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let ([first, second], [points, far], (at, distance)) = (&self.surfaces, self.points, self.worst);
+        let tolerance = self.tolerance;
+        write!(
+            f,
+            "{far} of the {points} points of surface '{first}' lie too far from surface '{second}'; the worst is {at:?}: it \
+             is farther than {tolerance:e} m from it, at {distance:e} m. "
+        )?;
+        match self.face_size {
+            Some(size) => write!(
+                f,
+                "That tolerance is {GAP_FACTOR} of the mean face size of '{second}', {size:e} m; the key `tolerance` gives \
+                 another"
+            )?,
+            None => write!(f, "That is the key `tolerance`")?,
+        }
+        write!(
+            f,
+            ". Points beyond the edge of the second surface are not left out: give the smaller surface first"
+        )
+    }
+}
+
+/// The points of the face rule on `first`, each with the nearest point of `second`, or how far the two are apart when a
+/// point is farther than `tolerance` (absent: [`GAP_FACTOR`] times the mean face size of `second`). Refuses surfaces that
+/// share a node.
+pub(crate) fn facing_points(
+    mesh: &SolidMesh,
+    first: &str,
+    second: &str,
+    tolerance: Option<f64>,
+) -> Result<std::result::Result<Vec<FacingPoint>, Apart>> {
     let faces = faces_of(mesh, first, &|x| x)?;
     let others = faces_of(mesh, second, &|x| x)?;
     let nodes: BTreeSet<usize> = others.iter().flat_map(|f| f.nodes.iter().copied()).collect();
@@ -356,15 +401,19 @@ pub(crate) fn facing_points(mesh: &SolidMesh, first: &str, second: &str) -> Resu
             "node {p} is on both surfaces '{first}' and '{second}'"
         )));
     }
+    if let Some(t) = tolerance.filter(|t| !(*t > 0.0 && t.is_finite())) {
+        return Err(tie_error(format!("tolerance {t:e}: must be above 0 and finite")));
+    }
     let mut size = 0.0;
     for f in &others {
         size += norm(f.area_vector()?).sqrt();
     }
     let size = size / others.len() as f64;
-    let tolerance = GAP_FACTOR * size;
-    let buckets = Buckets::new(&others, size, tolerance);
+    let within = tolerance.unwrap_or(GAP_FACTOR * size);
+    let buckets = Buckets::new(&others, size.max(within), within);
     let terms = |f: &Face, n: Vec<f64>| f.nodes.iter().copied().zip(n).collect();
     let mut out = Vec::new();
+    let mut far: Vec<Vec3> = Vec::new();
     for f in &faces {
         for (uv, w) in crate::loads::face_rule(f.n())? {
             let (x, xu, xv, n) = f.eval(uv)?;
@@ -375,10 +424,9 @@ pub(crate) fn facing_points(mesh: &SolidMesh, first: &str, second: &str) -> Resu
                     best = Some((d, k, at));
                 }
             }
-            let Some((_, k, at)) = best.filter(|b| b.0 <= tolerance) else {
-                return Err(tie_error(format!(
-                    "the point {x:?} of surface '{first}' is farther than {tolerance:e} m from surface '{second}'"
-                )));
+            let Some((_, k, at)) = best.filter(|b| b.0 <= within) else {
+                far.push(x);
+                continue;
             };
             out.push(FacingPoint {
                 first: terms(f, n),
@@ -387,7 +435,37 @@ pub(crate) fn facing_points(mesh: &SolidMesh, first: &str, second: &str) -> Resu
             });
         }
     }
-    Ok(out)
+    if far.is_empty() {
+        return Ok(Ok(out));
+    }
+    let mut worst = (far[0], 0.0);
+    for &x in &far {
+        let d = distance_to(&others, x)?;
+        if d > worst.1 {
+            worst = (x, d);
+        }
+    }
+    Ok(Err(Apart {
+        surfaces: [first.to_string(), second.to_string()],
+        points: [out.len() + far.len(), far.len()],
+        worst,
+        tolerance: within,
+        face_size: tolerance.is_none().then_some(size),
+    }))
+}
+
+/// The distance of `x` to the nearest of `faces`.
+fn distance_to(faces: &[Face], x: Vec3) -> Result<f64> {
+    let mut best = f64::INFINITY;
+    for f in faces {
+        let (lo, hi) = f.bbox();
+        let out = [0, 1, 2].map(|i| (lo[i] - x[i]).max(x[i] - hi[i]).max(0.0));
+        // a curved face goes a little beyond the box of its nodes
+        if norm(out) - 0.25 * distance(lo, hi) < best {
+            best = best.min(f.project(x)?.1);
+        }
+    }
+    Ok(best)
 }
 
 // ------------------------------------------------------------------------------------------------------------ weights

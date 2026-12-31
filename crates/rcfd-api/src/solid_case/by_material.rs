@@ -2,12 +2,13 @@
 //! the report, and the largest stress and the smallest safeties of each material and body alone. A case with one material
 //! and without `[bodies]`, and one with `[shell_sections]`, is left as it was (D1).
 
+use super::places::Places;
 use super::strength::Hot;
 use super::*;
 use rcfd_fem::fatigue::PointFatigue;
 use rcfd_fem::mode_stress::ModeStress;
 use rcfd_fem::random::RandomStress;
-use rcfd_fem::recover::nodal_average_per_material;
+use rcfd_fem::recover::{nodal_average, nodal_average_per_material};
 use rcfd_io::vtk::{with_cell_labels, CellLabels};
 
 /// The tables that give an element its material, in the order in which the model has them.
@@ -489,6 +490,11 @@ pub(super) fn random_stress(
 /// What `[fatigue]` finds at a place: the result, the states of its life and those of its safety factor.
 type Judged = (PointFatigue, [usize; 2], [usize; 2]);
 
+/// Adds to an entry the strengths at a place for a pair of states.
+type AddStrengths<'a> = dyn Fn(&mut Value, usize, [usize; 2], bool) + 'a;
+/// The yield strength at a place in a state and the temperature it holds at.
+type YieldStrength<'a> = dyn Fn(usize, usize) -> Option<(f64, f64)> + 'a;
+
 /// The materials of a `[fatigue]` run, each judged alone.
 struct Fatigue<'a> {
     numbers: Numbers,
@@ -510,8 +516,8 @@ impl Fatigue<'_> {
         r: &mut Map<String, Value>,
         mesh: &SolidMesh,
         named_pairs: bool,
-        strengths: &dyn Fn(&mut Value, usize, usize, [usize; 2]),
-        yield_strength: &dyn Fn(usize, usize, usize) -> Option<(f64, f64)>,
+        strengths: &AddStrengths,
+        yield_strength: &YieldStrength,
     ) {
         let place = |p: usize| (self.at[p].node, mesh.nodes()[self.at[p].node]);
         let names = |pair: [usize; 2]| pair.map(|k| self.states[k].0);
@@ -545,7 +551,7 @@ impl Fatigue<'_> {
                 if named_pairs {
                     v["states"] = json!(names(j.1));
                 }
-                strengths(&mut v, self.at[p].material, node, j.1);
+                strengths(&mut v, p, j.1, false);
                 v
             });
             let factor = |p: usize| of(p).and_then(|j| j.0.safety_factor).map_or(f64::NAN, |f| -f);
@@ -556,14 +562,14 @@ impl Fatigue<'_> {
                 if named_pairs {
                     v["states"] = json!(names(j.2));
                 }
-                strengths(&mut v, self.at[p].material, node, j.2);
+                strengths(&mut v, p, j.2, true);
                 v
             });
             let yields = |p: usize| self.yielding[p].map_or(f64::NAN, |y| -y.0);
             let yielding = largest(self.at.len(), take, yields).and_then(|(p, _)| {
                 let (f, k) = self.yielding[p]?;
                 let (node, position) = place(p);
-                let (strength, temperature) = yield_strength(self.at[p].material, node, k)?;
+                let (strength, temperature) = yield_strength(p, k)?;
                 Some(
                     json!({"node": node, "position": position, "safety_factor": f, "state": self.states[k].0,
                             "temperature": temperature, "yield_strength": strength,
@@ -583,7 +589,8 @@ impl Fatigue<'_> {
             "smallest_yield_safety_factor",
         ] {
             let Some(entry) = r.get_mut(key) else { continue };
-            if let Some(node) = entry["node"].as_u64() {
+            // where different materials meet the place that decides has named its own (ADR 1747 D6)
+            if let (Some(node), true) = (entry["node"].as_u64(), entry["material"].is_null()) {
                 entry["material"] = json!(self.numbers.name_at(mesh, node as usize));
             }
         }
@@ -628,7 +635,7 @@ pub(super) fn harmonic_fatigue(
         refused,
         frequency_hz,
     };
-    found.add_to_report(r, model.mesh(), false, &|_, _, _, _| {}, &|_, _, _| None);
+    found.add_to_report(r, model.mesh(), false, &|_, _, _, _| {}, &|_, _| None);
     Ok(())
 }
 
@@ -641,75 +648,78 @@ fn drop_refused(at: &[Place], judged: &mut [Option<Judged>], refused: &[Option<S
     }
 }
 
-/// Adds the results of each material of `[fatigue.states]`, from the displacements of the solved states.
+/// Adds the results of each material of `[fatigue.states]`, from the displacements of the solved states: each material is
+/// judged as a part of its own.
 pub(super) fn states_fatigue(
     r: &mut Map<String, Value>,
     setup: &SolidSetup,
-    (asked, solved): (&[FatigueState], &[SolvedState]),
-    (spec, frequency_hz): (&FatigueSpec, f64),
-    hot: Option<&Hot>,
+    analysis: &Part2Analysis,
+    solved: &[SolvedState],
 ) -> Result<(), FemError> {
-    let Some(numbers) = Numbers::of(setup) else {
+    let (Some(numbers), Part2Analysis::FatigueStates { spec, frequency, .. }) = (Numbers::of(setup), analysis) else {
         return Ok(());
     };
-    let mesh = setup.model.mesh();
+    let (model, mesh) = (&setup.model, setup.model.mesh());
+    let heats = damage::heats(solved.iter().map(|s| (&s.loads[..], s.field.as_ref())));
+    let own: Vec<Places> = (0..numbers.materials.len()).map(|m| Places::alone(model, m)).collect();
+    let hots = own.iter().map(|p| analysis.hot(model, p, heats.clone()));
+    let hots: Vec<Option<Hot>> = hots.collect::<Result<_, _>>()?;
     let mut at = Vec::new();
     let mut states: Vec<(&str, Vec<[f64; 6]>)> = Vec::with_capacity(solved.len());
-    for (k, (state, done)) in asked.iter().zip(solved).enumerate() {
-        let mut heated = None;
-        if let Some(h) = hot {
-            let mut m = state.model.clone();
-            m.add_load(h.load(k))?;
-            heated = Some(m);
+    for (k, state) in solved.iter().enumerate() {
+        // a stress needs the displacement and the heat of the state, not its other loads
+        let mut heated = model.without_loads();
+        if let Some(Some(h)) = hots.first() {
+            heated.add_load(h.load(k))?;
         }
-        let model = heated.as_ref().unwrap_or(&state.model);
-        let field = IntegrationPointField::compute(model, &done.displacement)?;
-        let found = averages(model, &field, field.stress())?;
+        let field = IntegrationPointField::compute(&heated, &state.displacement)?;
+        let found = averages(&heated, &field, field.stress())?;
         if k == 0 {
             at = places(&numbers, mesh, &found);
         }
-        states.push((&done.name, found.into_iter().map(|x| x.2).collect()));
+        states.push((&state.name, found.into_iter().map(|x| x.2).collect()));
     }
-    let sets = setup.model.materials();
-    let hots: Option<Vec<Hot>> = hot.map(|h| sets.iter().map(|(set, _)| h.of_material(set)).collect());
-    let mut refused = vec![None; numbers.materials.len()];
+    let mut refused = vec![None; own.len()];
     let mut judged = vec![None; at.len()];
     let mut yielding = vec![None; at.len()];
+    let mut parts: Vec<(usize, Vec<SolvedState>)> = Vec::with_capacity(own.len());
     let mut from = 0;
-    for (m, refusal) in refused.iter_mut().enumerate() {
-        let to = from + at[from..].iter().take_while(|p| p.material == m).count();
-        let stresses: Vec<(&str, &[[f64; 6]])> = states.iter().map(|(n, s)| (*n, &s[from..to])).collect();
-        let found = match &hots {
-            Some(h) => {
-                let of = |p: usize, pair| h[m].spec(spec, at[from + p].node, pair);
-                StatesFatigue::evaluate_with(of, &stresses, frequency_hz)
-            }
-            None => StatesFatigue::evaluate(spec, &stresses, frequency_hz),
+    for (m, (alone, hot)) in own.iter().zip(&hots).enumerate() {
+        let to = from + alone.len();
+        let of = |(s, (_, stress)): (&SolvedState, &(&str, Vec<[f64; 6]>))| SolvedState {
+            name: s.name.clone(),
+            loads: s.loads.clone(),
+            displacement: Vec::new(),
+            reactions: None,
+            stress: stress[from..to].to_vec(),
+            stats: None,
+            field: None,
         };
-        match found {
-            Ok(x) => {
-                for (p, point) in x.field.points.iter().enumerate() {
-                    let safety = x.safety_pairs.get(p).copied().unwrap_or([0, 0]);
-                    judged[from + p] = Some((*point, x.pairs[p], safety));
+        let part: Vec<SolvedState> = solved.iter().zip(&states).map(of).collect();
+        let found = fatigue_states::judge((part, Vec::new()), None, *frequency, spec, hot.as_ref(), alone);
+        parts.push(match found {
+            Ok(Part2Outcome::FatigueStates {
+                states: part,
+                result,
+                yield_safety,
+                ..
+            }) => {
+                for (p, point) in result.field.points.iter().enumerate() {
+                    let safety = result.safety_pairs.get(p).copied().unwrap_or([0, 0]);
+                    judged[from + p] = Some((*point, result.pairs[p], safety));
+                    yielding[from + p] = yield_safety.get(p).copied();
                 }
+                (from, part)
             }
-            Err(e) => *refusal = Some(format!("{e} (points: the nodes of this material in turn)")),
-        }
-        if let Some(h) = &hots {
-            for p in from..to {
-                for (k, (_, s)) in states.iter().enumerate() {
-                    let Some((strength, _)) = h[m].yield_strength(at[p].node, k)? else {
-                        continue;
-                    };
-                    let safety = strength / von_mises(&s[p]);
-                    if !yielding[p].is_some_and(|(least, _)| safety >= least) {
-                        yielding[p] = Some((safety, k));
-                    }
-                }
+            Ok(_) => (from, Vec::new()),
+            Err((_, why)) => {
+                refused[m] = Some(format!("{why} (points: the nodes of this material in turn)"));
+                (from, Vec::new())
             }
-        }
+        });
         from = to;
     }
+    let of_place: Vec<usize> = at.iter().map(|p| p.material).collect();
     let found = Fatigue {
         numbers,
         at,
@@ -717,14 +727,18 @@ pub(super) fn states_fatigue(
         judged,
         yielding,
         refused,
-        frequency_hz,
+        frequency_hz: frequency / (2.0 * std::f64::consts::PI),
     };
-    let strengths = |v: &mut Value, m: usize, node: usize, pair: [usize; 2]| {
-        if let Some(h) = &hots {
-            h[m].add_strengths(v, spec, node, pair);
+    let strengths = |v: &mut Value, p: usize, pair: [usize; 2], safety: bool| {
+        let (from, part) = &parts[of_place[p]];
+        if let Some(h) = &hots[of_place[p]] {
+            h.add_strengths(v, spec, part, (p - from, pair), safety);
         }
     };
-    let yields = |m: usize, node: usize, k: usize| hots.as_ref()?[m].yield_strength(node, k).ok()?;
+    let yields = |p: usize, k: usize| {
+        let h = hots[of_place[p]].as_ref()?;
+        h.yield_strength(p - parts[of_place[p]].0, k).ok()?
+    };
     found.add_to_report(r, mesh, true, &strengths, &yields);
     Ok(())
 }

@@ -41,7 +41,7 @@ use crate::assemble::{stiffness, stiffness_with_materials};
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
 use crate::element::ElementState;
 use crate::error::{FemError, Result, SetKind};
-use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
+use crate::loads::{face_shape_functions, nodal_load_vector, NodalForceAt};
 use crate::mesh::{ElementKind, FaceRef};
 use crate::model::{Constraint, DofMap, Material, SolidModel, SolidResult, SolverStats};
 use crate::mpc::{transformation, uses_transformation, Transformation};
@@ -56,8 +56,15 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
+#[macro_use]
+pub mod keep;
+
+pub mod approach;
+pub mod condense;
 pub mod fields;
 pub mod friction;
+pub mod place;
+pub mod points;
 pub mod watch;
 
 use friction::{ContactState, FrictionNode, Slide, Stage, Track, Updates};
@@ -133,6 +140,8 @@ pub struct ContactPair {
     pub initial_gaps: Vec<(usize, f64)>,
     /// Added to every gap of the pair, on every kind of face (F-1576, ADR 1677; default 0): below 0 an interference.
     pub offset: f64,
+    /// Added to the gap by the place of the point in the undeformed body (F-1660, ADR 1742); none by default.
+    pub place_gap: Option<place::PlaceGap>,
     /// The coefficient of Coulomb friction (F-1615, ADR 1698; default 0: none). Needs a deformable target and the linear body.
     pub friction: f64,
     /// The tangential penalty per unit area, N/m^3 (`None`: [`ContactPair::penalty`]); read with friction only.
@@ -148,6 +157,7 @@ impl ContactPair {
             penalty,
             initial_gaps: Vec::new(),
             offset: 0.0,
+            place_gap: None,
             friction: 0.0,
             tangential_penalty: None,
         }
@@ -165,6 +175,11 @@ impl ContactPair {
     /// The same pair with `offset` added to all its gaps: an interference `d` is the offset `-d` (ADR 1677).
     pub fn offset(mut self, offset: f64) -> ContactPair {
         self.offset = offset;
+        self
+    }
+    /// The same pair with a gap that depends on the place (F-1660, ADR 1742).
+    pub fn place_gap(mut self, gap: place::PlaceGap) -> ContactPair {
+        self.place_gap = Some(gap);
         self
     }
     /// The same pair with the initial-gap offset `g0` at the contactor node `node`.
@@ -216,6 +231,9 @@ pub struct ContactOptions {
     /// The contactor of Hex20 and Tet10 faces (ADR 0551 D4): [`QuadraticContactor::GaussPoints`] (the default) or
     /// [`QuadraticContactor::Mortar`]; Hex8 and Tet4 contactor faces keep their node contactors either way.
     pub quadratic_contactor: QuadraticContactor,
+    /// Whether the contactor of Tet10 faces is summed at points that treat the three corners alike ([`points::rule`], F-1667);
+    /// `false`, the default, takes the load rule.
+    pub symmetric_points: bool,
     /// With [`Kinematics::TotalLagrangian`]: an iteration whose exact tangent fails the pivot test is taken with the contact
     /// matrix without its curvature part, `eps G G^T` (ADR 0570 D3; `false`, the default, keeps the refusal). The linear
     /// body always does this (ADR 0507 amendment 2) and does not read the option.
@@ -224,6 +242,12 @@ pub struct ContactOptions {
     /// `false`, the default, holds it during the solve and moves it between solves). The tangent is then not symmetric and
     /// is factored by [`EnvelopeLu`] whatever [`ContactOptions::factor`] says: for a check on small meshes.
     pub coupled_friction: bool,
+    /// Whether the linear bodies are condensed to their contact nodes (F-1643, ADR 1724); off by default.
+    pub condense: condense::Condense,
+    /// The condensed bodies of the last solve with these options or a clone of them.
+    pub kept_bodies: condense::KeptBodies,
+    /// The states of the solves with these options or a clone of them, to go on from (F-1661, ADR 1743); off by default.
+    pub keep: keep::Keep,
 }
 
 impl ContactOptions {
@@ -241,9 +265,28 @@ impl ContactOptions {
             factor: DirectFactor::SparseMinimumDegree,
             search_method: SearchMethod::Buckets,
             quadratic_contactor: QuadraticContactor::GaussPoints,
+            symmetric_points: false,
             curvature_fallback: false,
             coupled_friction: false,
+            condense: condense::Condense::Off,
+            kept_bodies: condense::KeptBodies::default(),
+            keep: keep::Keep::default(),
         }
+    }
+    /// The same options with the linear bodies condensed or not (F-1643, ADR 1724 D4).
+    pub fn condense(mut self, c: condense::Condense) -> ContactOptions {
+        self.condense = c;
+        self
+    }
+    /// The same options with the points of triangular faces that treat the corners alike, or not (F-1667, ADR 1749).
+    pub fn symmetric_points(mut self, on: bool) -> ContactOptions {
+        self.symmetric_points = on;
+        self
+    }
+    /// The same options with a handle for the states of the solves (F-1661, ADR 1743 D9).
+    pub fn keep(mut self, k: keep::Keep) -> ContactOptions {
+        self.keep = k;
+        self
     }
     /// The same options with the bound of friction coupled to the normal force inside a Newton solve, or not.
     pub fn coupled_friction(mut self, on: bool) -> ContactOptions {
@@ -448,6 +491,8 @@ pub struct ContactResult {
     /// The force of each pair on its contactor surface at load factor 1, N ([`ContactSet::resultants`] with the faces of the
     /// solve, ADR 1720).
     pub forces: Vec<Vec3>,
+    /// What became of [`ContactOptions::condense`]; `None` when it is off.
+    pub condensation: Option<condense::Condensation>,
 }
 
 /// ADR 0571 (F-638): the traction of a mortar pair recovered at one load-rule point of a contactor face.
@@ -523,6 +568,8 @@ struct GaussPoint {
     local: [f64; 2],
     nodes: Vec<usize>,
     weights: Vec<f64>,
+    /// The weight of the point in the rule on the reference face.
+    share: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -728,10 +775,6 @@ impl ContactSet {
                     pressure += l * ph;
                 }
                 let (_, d) = face_shape_functions(g.nodes.len(), g.local)?;
-                let wq = face_rule(g.nodes.len())?
-                    .into_iter()
-                    .find(|(uv, _)| *uv == g.local)
-                    .map_or(f64::NAN, |(_, w)| w);
                 let mut a1 = [0.0; 3];
                 let mut a2 = [0.0; 3];
                 let mut position = [0.0; 3];
@@ -748,7 +791,7 @@ impl ContactSet {
                     face: g.face,
                     local: g.local,
                     position,
-                    weight: wq * norm(cross(a1, a2)),
+                    weight: g.share * norm(cross(a1, a2)),
                     pressure,
                 });
             }
@@ -1347,7 +1390,7 @@ impl ContactSet {
                 let mut acc: BTreeMap<usize, (f64, Vec<(usize, f64)>)> = BTreeMap::new();
                 for f in &contactor {
                     let x: Vec<Vec3> = f.nodes.iter().map(|&v| reference[v]).collect();
-                    for (uv, wq) in face_rule(f.nodes.len())? {
+                    for (uv, wq) in points::rule(f.nodes.len(), options.symmetric_points)? {
                         let (n, d) = face_shape_functions(f.nodes.len(), uv)?;
                         let mut a1 = [0.0; 3];
                         let mut a2 = [0.0; 3];
@@ -1370,6 +1413,7 @@ impl ContactSet {
                             local: uv,
                             nodes: f.nodes.clone(),
                             weights: n,
+                            share: wq,
                         });
                     }
                 }
@@ -1399,7 +1443,7 @@ impl ContactSet {
                 let mut pts = Vec::new();
                 for f in &contactor {
                     let x: Vec<Vec3> = f.nodes.iter().map(|&v| reference[v]).collect();
-                    for (uv, wq) in face_rule(f.nodes.len())? {
+                    for (uv, wq) in points::rule(f.nodes.len(), options.symmetric_points)? {
                         let (n, d) = face_shape_functions(f.nodes.len(), uv)?;
                         let mut a1 = [0.0; 3];
                         let mut a2 = [0.0; 3];
@@ -1417,6 +1461,7 @@ impl ContactSet {
                             local: uv,
                             nodes: f.nodes.clone(),
                             weights: n,
+                            share: wq,
                         });
                     }
                 }
@@ -1487,6 +1532,10 @@ impl ContactSet {
                     });
                 }
                 offsets[i] = p.offset + g0;
+            }
+            if let Some(gap) = &p.place_gap {
+                let of = gap.at_entries(k, &reference, &nodes, points.as_deref(), mortar.as_deref())?;
+                offsets.iter_mut().zip(of).for_each(|(a, b)| *a += b);
             }
             let target = match &p.target {
                 Target::RigidPlane { point, normal } => {
@@ -2287,6 +2336,7 @@ impl Contribution for ContactSet {
         let (all, choice) = self.evaluate_faces(u)?;
         self.record(&all)?;
         self.changed(&all, &choice);
+        self.follow(&all);
         self.hold(choice);
         self.force_and_tangent(&all, force, Some(tangent), true, false);
         Ok(())
@@ -2386,6 +2436,8 @@ impl Factored {
 struct FactorCache {
     last: Option<(CsrMatrix, Factored)>,
     analysis: Option<SupernodalAnalysis>,
+    /// The bodies condensed to their contact nodes (ADR 1724).
+    condensed: Option<condense::Condensed>,
 }
 
 /// Factors `a` into `cache` by `factor` unless the cached matrix has the same bits.
@@ -2398,6 +2450,9 @@ fn factor_cached(
         c.row_ptr == a.row_ptr && c.col == a.col && c.val.iter().zip(&a.val).all(|(x, y)| x.to_bits() == y.to_bits())
     });
     if !same {
+        // F-1680 (ADR 1764): never two factors at a time
+        cache.last = None;
+        condense::count(|w| w.sparse_factors += 1);
         let l = if factor == DirectFactor::Envelope {
             Factored::Envelope(EnvelopeLu::factor(a)?)
         } else if factor == DirectFactor::SupernodalNestedDissection {
@@ -2435,6 +2490,7 @@ fn linear_solve(
     cache: &mut FactorCache,
     floor: f64,
     (step, augmentation): ((usize, usize), usize),
+    hook: keep::Hook,
 ) -> Result<Solved> {
     let n = k.n;
     let mut is_fixed = vec![false; n];
@@ -2453,7 +2509,38 @@ fn linear_solve(
     let mut convex = 0;
     // What rounding may leave of the residual, once it is known.
     let mut left = 0.0;
-    for it in 0..=o.max_iterations {
+    if let Some(s) = hook.from {
+        // ADR 1743 D1: at the top of the iteration in which the state was taken
+        set.carry(&s.set);
+        let mut h = set.history.borrow_mut();
+        (h.sets, h.events, h.faces, h.last) = (s.sets, s.events, s.faces, s.last);
+        (u, residuals, energies, convex) = (s.u, s.residuals, s.energies, s.convex);
+        [e_first, e_last, left] = s.numbers;
+        if residuals.len() > o.max_iterations {
+            return Err(fail(format!(
+                "the checkpoint is at Newton iteration {}, beyond the {} iterations allowed",
+                residuals.len(),
+                o.max_iterations
+            )));
+        }
+    }
+    for it in residuals.len()..=o.max_iterations {
+        if let Some(say) = hook.say {
+            let h = set.history.borrow();
+            say(keep::InNewton {
+                set: set.carried(),
+                u: u.clone(),
+                residuals: residuals.clone(),
+                energies: energies.clone(),
+                numbers: [e_first, e_last, left],
+                convex,
+                sets: h.sets.clone(),
+                events: h.events,
+                faces: h.faces.clone(),
+                last: h.last.clone(),
+            });
+        }
+        rcfd_core::cancel::point();
         let mut fint = vec![0.0; n];
         k.matvec(&u, &mut fint);
         let internal = fint.clone();
@@ -2597,30 +2684,63 @@ fn linear_solve(
                 Some(tr) => Ok((tr.reduce(&kt, &rfull)?.0, tr.transpose_times(&rfull))),
             }
         };
-        let (matrix, rhs) = build(&trip)?;
-        let mut du = if rhs.is_empty() {
-            Vec::new()
-        } else {
-            match factor_cached(&matrix, factor, cache) {
-                Ok(()) => {}
-                Err(SkylineError::Pivot { .. }) => {
-                    // ADR 0507 amendment 2: the exact tangent is indefinite; this iteration takes eps G G^T.
-                    let all = set.evaluate_all(&u)?;
-                    let mut scratch = vec![0.0; n];
-                    let mut tc = Vec::new();
-                    set.force_and_tangent(&all, &mut scratch, Some(&mut tc), false, false);
-                    let (convex_matrix, _) = build(&tc)?;
-                    factor_cached(&convex_matrix, factor, cache).map_err(|e| {
-                        fail(format!(
-                            "tangent factorisation at Newton iteration {it} (without the curvature part): {e}"
-                        ))
-                    })?;
-                    convex += 1;
-                }
-                Err(e) => return Err(fail(format!("tangent factorisation at Newton iteration {it}: {e}"))),
+        let begun = std::time::Instant::now();
+        let (rhs, mut du) = match &mut cache.condensed {
+            // ADR 1724 D2: the same system, solved at the contact nodes first.
+            Some(bodies) => {
+                let rhs: Vec<f64> = match ties {
+                    None => free.iter().map(|&i| rfull[i]).collect(),
+                    Some(tr) => tr.transpose_times(&rfull),
+                };
+                let du = match bodies.solve(&trip, &rhs) {
+                    Err(SkylineError::Pivot { .. }) => {
+                        let all = set.evaluate_all(&u)?;
+                        let mut tc = Vec::new();
+                        set.force_and_tangent(&all, &mut vec![0.0; n], Some(&mut tc), false, false);
+                        convex += 1;
+                        bodies.solve(&tc, &rhs)
+                    }
+                    other => other,
+                };
+                let du = du.map_err(|e| {
+                    fail(format!(
+                        "tangent factorisation at Newton iteration {it} (condensed bodies): {e}"
+                    ))
+                })?;
+                (rhs, du)
             }
-            cache.last.as_ref().expect("factored").1.solve(&rhs)
+            None => {
+                let (matrix, rhs) = build(&trip)?;
+                let du = if rhs.is_empty() {
+                    Vec::new()
+                } else {
+                    match factor_cached(&matrix, factor, cache) {
+                        Ok(()) => {}
+                        Err(SkylineError::Pivot { .. }) => {
+                            // ADR 0507 amendment 2: the exact tangent is indefinite; this iteration takes eps G G^T.
+                            let all = set.evaluate_all(&u)?;
+                            let mut scratch = vec![0.0; n];
+                            let mut tc = Vec::new();
+                            set.force_and_tangent(&all, &mut scratch, Some(&mut tc), false, false);
+                            let (convex_matrix, _) = build(&tc)?;
+                            factor_cached(&convex_matrix, factor, cache).map_err(|e| {
+                                fail(format!(
+                                    "tangent factorisation at Newton iteration {it} (without the curvature part): {e}"
+                                ))
+                            })?;
+                            convex += 1;
+                        }
+                        Err(e) => return Err(fail(format!("tangent factorisation at Newton iteration {it}: {e}"))),
+                    }
+                    cache.last.as_ref().expect("factored").1.solve(&rhs)
+                };
+                (rhs, du)
+            }
         };
+        condense::count(|w| {
+            w.solves += 1;
+            w.seconds += begun.elapsed().as_secs_f64();
+        });
         if du.iter().any(|v| !v.is_finite()) {
             return Err(fail(format!("non-finite correction at Newton iteration {it}")));
         }
@@ -2774,7 +2894,7 @@ fn drive(
     let mut ends = Vec::with_capacity(stages.len());
     for s in stages {
         ends.push(StageEnd {
-            f: nodal_load_vector(s.model, &s.forces)?,
+            f: s.held_loads(nodal_load_vector(s.model, &s.forces)?),
             fixed: prescribed_equations(s.model, &s.prescribed)?,
             // ADR 1677: the linear body takes ties; the other constraints of the transformation path were passed over before.
             ties: if tl { None } else { ties_of(s.model, &s.prescribed)? },
@@ -2796,7 +2916,7 @@ fn drive(
         }
     }
     set.prescribe(ends.iter().map(|e| &e.fixed));
-    let k_lin = if tl {
+    let mut k_lin = if tl {
         None
     } else if model
         .materials()
@@ -2807,6 +2927,9 @@ fn drive(
     } else {
         Some(stiffness(model)?)
     };
+    if let (Some(k), Some(hold)) = (&mut k_lin, &stages[0].hold) {
+        add_triplets(k, &hold.stiffness());
+    }
     let mut states = if tl {
         initial_states(model)?
     } else {
@@ -2820,6 +2943,38 @@ fn drive(
     // ADR 0566 D2: one analysis of the supernodal factor shared over the steps and augmentations.
     let reuse = FactorReuse::new();
     let mut cache = FactorCache::default();
+    let mut condensation = None;
+    let planned: usize = stages.iter().map(|s| s.steps).sum();
+    // ADR 1743: where the solve begins, by the state of an earlier run.
+    let mut prints = None;
+    let mut begin = keep::Begin::Anew;
+    if options.keep.is_on() {
+        if tl || !extra.is_empty() {
+            return Err(FemError::InvalidValue {
+                key: "keep",
+                reason: "the state is kept for the linear body without other contributions alone".to_string(),
+            });
+        }
+        let p = keep::Prints::of(stages, &ends, pairs, options, start);
+        begin = options.keep.begin(&p)?;
+        prints = Some(p);
+    }
+    let ended = matches!(&begin, keep::Begin::Within(s) if s.steps.len() == planned);
+    if options.condense != condense::Condense::Off && !ended {
+        condensation = match &k_lin {
+            Some(k) => {
+                let first = (ends[0].fixed.as_slice(), ends[0].ties.as_ref());
+                match condense::condensed(k, first, &set, !extra.is_empty(), options)? {
+                    Ok(c) => {
+                        cache.condensed = Some(c);
+                        None
+                    }
+                    Err(told) => Some(told),
+                }
+            }
+            None => Some(condense::Condensation::not_linear(n)),
+        };
+    }
     let mut run_reference = 0.0f64;
     // F-1615: the unsymmetric tangent takes the envelope.
     let factor = if options.coupled_friction && set.friction.is_some() {
@@ -2830,24 +2985,43 @@ fn drive(
     let mut u = vec![0.0; n];
     // What a stage starts from; `None` for the body without load.
     let mut from: Option<(Vec<f64>, Vec<f64>)> = None;
+    // What the steps kept for a later run bear, and the loads that `u` balances.
+    let mut kept_steps: Vec<std::sync::Arc<ContactStep>> = Vec::new();
+    let mut load = None;
+    let mut within = None;
     if let Some(s) = start {
         set.resume(s)?;
         u.clone_from(&s.displacement);
         from = Some((s.load.clone(), Vec::new()));
+        load = Some(s.load.clone());
     }
     let plan: Vec<(usize, usize)> = stages
         .iter()
         .enumerate()
         .flat_map(|(i, s)| (1..=s.steps).map(move |k| (i, k)))
         .collect();
-    let mut steps = Vec::with_capacity(plan.len());
+    let mut steps: Vec<ContactStep> = Vec::with_capacity(plan.len());
     let mut nodes = Vec::new();
     let mut friction;
     let mut reactions = vec![0.0; n];
     let mut iterations = 0;
     let mut last_residual = 0.0;
-    let planned = plan.len();
-    for (at, step) in plan {
+    if let keep::Begin::Within(s) = begin {
+        if ended {
+            options.keep.finished((*s).clone());
+        }
+        let s = *s;
+        set.carry(&s.set);
+        steps.extend(s.steps.iter().map(|x| (**x).clone()));
+        if let Some(last) = steps.last() {
+            nodes.clone_from(&last.nodes);
+            reactions.clone_from(&last.reactions);
+        }
+        (kept_steps, u, load, from) = (s.steps, s.u, s.load, s.from);
+        (iterations, last_residual, run_reference) = (s.iterations, s.last_residual, s.reference);
+        (within, condensation) = (s.inside, s.told);
+    }
+    for (at, step) in plan.into_iter().skip(steps.len()) {
         let (stage, StageEnd { f, fixed, ties }) = (&stages[at], &ends[at]);
         let prescribed = &stage.prescribed;
         let ns = stage.steps;
@@ -2878,6 +3052,19 @@ fn drive(
             }
             Some(_) => fixed.clone(),
         };
+        let kept = prints.as_ref().map(|p| keep::KeptSolve {
+            prints: p.clone(),
+            steps: kept_steps.clone(),
+            u: u.clone(),
+            load: load.clone(),
+            from: from.clone(),
+            set: set.carried(),
+            iterations,
+            last_residual,
+            reference: run_reference,
+            inside: None,
+            told: None,
+        });
         set.begin_step(&u);
         let pres_step: Vec<Prescribed> = prescribed
             .iter()
@@ -2910,6 +3097,10 @@ fn drive(
         let mut updates = Updates::default();
         let (before, start_of_step) = (set.before_step(), u.clone());
         let mut aug = 0;
+        let mut newton = None;
+        if let Some(s) = within.take() {
+            (solves, updates, aug, newton) = (s.solves, s.updates, s.augmentation, Some(s.newton));
+        }
         loop {
             let label = if stages.len() == 1 {
                 format!("load step {step} of {ns}, augmentation {aug}")
@@ -2933,6 +3124,23 @@ fn drive(
                     internal: e.internal_force,
                 })
             } else {
+                let state = |newton: keep::InNewton| {
+                    let Some(kept) = &kept else { return };
+                    let inside = keep::InStep {
+                        solves: solves.clone(),
+                        updates: updates.clone(),
+                        augmentation: aug,
+                        newton,
+                    };
+                    let now = keep::KeptSolve {
+                        iterations,
+                        last_residual,
+                        reference: run_reference,
+                        inside: Some(inside),
+                        ..kept.clone()
+                    };
+                    options.keep.state(now, false);
+                };
                 linear_solve(
                     k_lin.as_ref().expect("linear"),
                     &fstep,
@@ -2946,6 +3154,10 @@ fn drive(
                     &mut cache,
                     run_reference,
                     ((steps.len() + 1, planned), aug),
+                    keep::Hook {
+                        from: newton.take(),
+                        say: kept.is_some().then_some(&state),
+                    },
                 )
             };
             let out = match out {
@@ -3097,9 +3309,30 @@ fn drive(
             stage: at + 1,
             friction,
         });
+        if prints.is_some() {
+            kept_steps.extend(steps.last().cloned().map(std::sync::Arc::new));
+            load = Some(fstep);
+        }
         if step == ns {
             from = Some((f.clone(), Vec::new()));
         }
+    }
+    let condensation = cache.condensed.map(condense::Condensed::leave).or(condensation);
+    if let (Some(prints), false) = (prints, ended) {
+        let state = keep::KeptSolve {
+            prints,
+            steps: kept_steps,
+            u: u.clone(),
+            load,
+            from,
+            set: set.carried(),
+            iterations,
+            last_residual,
+            reference: run_reference,
+            inside: None,
+            told: condensation.clone(),
+        };
+        options.keep.state(state, true);
     }
     let StageEnd { f, fixed, ties } = ends.pop().expect("one stage at least");
     let end = set.state(u.clone(), f);
@@ -3115,5 +3348,6 @@ fn drive(
         nodes,
         states,
         end,
+        condensation,
     })
 }

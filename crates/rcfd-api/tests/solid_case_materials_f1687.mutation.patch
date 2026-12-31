@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_materials_f1687 d_f_two_bodies_with_strengths_of_their_own
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_materials_f1687 f_each_material_has_its_own_strengths
 diff --git a/crates/rcfd-api/src/solid_case/by_material.rs b/crates/rcfd-api/src/solid_case/by_material.rs
 index 09f44547d..008c0672a 100644
 --- a/crates/rcfd-api/src/solid_case/by_material.rs

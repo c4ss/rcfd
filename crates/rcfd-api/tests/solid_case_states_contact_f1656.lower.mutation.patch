@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_states_contact_f1656 l_both_measures_from_one_run
+diff --git a/crates/rcfd-api/src/solid_case/mean_measure.rs b/crates/rcfd-api/src/solid_case/mean_measure.rs
+index c26c4e8e2..fbb9f12a7 100644
+--- a/crates/rcfd-api/src/solid_case/mean_measure.rs
++++ b/crates/rcfd-api/src/solid_case/mean_measure.rs
+@@ -86,7 +86,7 @@ pub(super) fn both(
+     let of_both = |s: &Lower| {
+         let own = sines.field.points[s.place].safety_factor;
+         match own {
+-            Some(factor) if factor <= s.factor => Lower {
++            Some(factor) if factor >= s.factor => Lower {
+                 factor,
+                 pair: sines.safety_pairs[s.place],
+                 signed: false,

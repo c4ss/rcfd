@@ -50,6 +50,12 @@ impl RunSettings {
     }
 }
 
+/// `settings.max_mem_mb` of a run record (F-1668, ADR 1750 D7): the most memory, in units of 2^20 bytes, that a solid run may
+/// hold; it ends itself before it passes that. `mem_mb` is only what the runner books for the run.
+pub fn max_mem_mb(rec: &RunRecord) -> Option<u64> {
+    rec.settings.get("max_mem_mb")?.as_u64()
+}
+
 /// The settings of a run that start it from another run's result or cap its steps (ADR 0200 S1): `continue_from` and
 /// `max_steps` of `run.json` `settings`, each written only when set and read beside [`RunSettings`] from the same object,
 /// so a run without them keeps the bytes of its `run.json`.

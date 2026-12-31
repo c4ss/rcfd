@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1724",
+  "item": "F-1643",
+  "base": "4f52ac82e6feab8ddbf79ae45e8e14f6f628af4e",
+  "status": "done",
+  "note": "ADR 1724, 2026-12-31, done: contact_solver.condense = on (or auto) factors the linear bodies once and iterates on their contact nodes. Same answers within 2e-13, also with friction, ties, preload, press fit. 60 thousand nodes: pressed pair 248 s and 5.1 GB against 4076 s and 12.4 GB; bolted joint 1548 s and 9.7 GB, the old way not done after 7200 s. A second load in the same process condenses nothing. Not with coupled friction. The default keeps its bits.",
+  "follow_ups": [
+    {
+      "title": "The condensed bodies of a contact solve are kept between runs of the program",
+      "deps": [
+        "F-1643"
+      ],
+      "acceptance": "A run may write the condensed bodies of a contact case to a file and a later run of the same mesh, material, constraints and contact surfaces reads them; any other is refused by name. The answers equal those of a fresh run within 1e-8. The size of the file and the time saved are reported at 20 and 60 thousand nodes, and the item is dropped if reading takes longer than condensing."
+    }
+  ]
+}

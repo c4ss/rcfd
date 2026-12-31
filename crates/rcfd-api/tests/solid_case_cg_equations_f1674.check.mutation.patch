@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cg_equations_f1674 f_the_check_refuses_what_the_run_refuses
+diff --git a/crates/rcfd-api/src/solid_case/solver.rs b/crates/rcfd-api/src/solid_case/solver.rs
+index 317e29802..f1878e2b2 100644
+--- a/crates/rcfd-api/src/solid_case/solver.rs
++++ b/crates/rcfd-api/src/solid_case/solver.rs
+@@ -53,7 +53,7 @@ pub(super) fn settle(setup: &mut SolidSetup) -> Vec<Diagnostic> {
+     for (model, options) in solves(setup) {
+         let cg = matches!(options.solver, StaticSolver::PreconditionedCg { .. });
+         options.linear_equations = cg && uses_transformation(model);
+-        if let Err(e) = check_solver(model, options) {
++        if let Err(e) = check_solver(model, &StaticOptions::default()) {
+             out.push(bodies::at_table(&text, "solver", e.to_string()));
+         }
+     }

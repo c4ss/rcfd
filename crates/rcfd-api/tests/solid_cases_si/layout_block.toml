@@ -1,0 +1,25 @@
+# F-1663 (ADR 1745): a small part cut out of a block that is held at one end and loaded at the other.
+title = "a bracket from a block"
+
+[mesh]
+lengths = ["16 mm", "8 mm", "8 mm"]
+divisions = [16, 8, 8]
+
+[materials.steel]
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.wall]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[loads.push]
+kind = "surface_force"
+set = "xmax"
+force = [0.0, 0.0, "-100 N"]
+
+[layout]
+volume_share = 0.5
+smallest_wall = "3 mm"
+rounds = 10

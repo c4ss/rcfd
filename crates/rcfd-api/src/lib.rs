@@ -47,6 +47,7 @@ pub mod lumped;
 pub mod mesh_exclude;
 pub mod mesh_interfaces;
 pub mod mesh_preview;
+pub mod mesh_reshape;
 pub mod mesh_transform;
 pub mod mixing_run;
 pub mod mode_wall;

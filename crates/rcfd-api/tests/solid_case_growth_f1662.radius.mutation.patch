@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_growth_f1662 l_every_limit_is_held
+diff --git a/crates/rcfd-api/src/solid_case/growth/shape.rs b/crates/rcfd-api/src/solid_case/growth/shape.rs
+index f0e47f85e..f2c32e6a2 100644
+--- a/crates/rcfd-api/src/solid_case/growth/shape.rs
++++ b/crates/rcfd-api/src/solid_case/growth/shape.rs
+@@ -349,7 +349,7 @@ impl Shape {
+             let (moved, d) = surface(target)?;
+             let all = self.with_surface(&moved)?;
+             bad = self.broken(&all);
+-            if bad.contains(&true) {
++            if false && bad.contains(&true) {
+                 if k < TRIES {
+                     self.halve_near(nodes, &bad, &mut weights);
+                 } else {

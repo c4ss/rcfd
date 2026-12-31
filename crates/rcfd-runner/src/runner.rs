@@ -609,6 +609,11 @@ impl<S: RunStore> Runner<S> {
                 st.reason = Some(why.into());
                 self.set_state(&p.id, &st, why);
             }
+            if records::max_mem_mb(&p.rec).is_some() && self.program(&p.rec, &self.dir(&p.id)) == self.solver {
+                let why = "settings.max_mem_mb in run.json: only a solid case takes a memory limit";
+                self.fail_pending(&p.id, why.into());
+                continue;
+            }
             if p.mem_mb.is_none() {
                 match self.estimate(&mut p, &mut checking) {
                     Ok(m) => p.mem_mb = m,
@@ -663,6 +668,23 @@ impl<S: RunStore> Runner<S> {
             .unwrap_or(Value::Null);
         if code.success() && ev["ok"] == true {
             let cells = ev["cells"].as_u64().unwrap_or(0);
+            // ADR 1713 D7: a solid run with a large factor says its memory; it books at most the whole budget, so it waits
+            // until it is alone and is not refused
+            if let Some(need) = ev["mem_mb"].as_u64() {
+                let booked = need.min(self.cfg.mem_budget_mb);
+                note(
+                    "event",
+                    self.store.append_event(
+                        &p.id,
+                        event_line(
+                            "estimate",
+                            json!({"cells": cells, "mem_mb": need, "booked_mb": booked,
+                                   "rule": "the factors of the solid case, at most the whole budget"}),
+                        ),
+                    ),
+                );
+                return Ok(Some(booked));
+            }
             let mb = self.cfg.mem_base_mb + cells as f64 * self.cfg.mem_kb_per_cell / 1024.0;
             note(
                 "event",
@@ -758,6 +780,9 @@ impl<S: RunStore> Runner<S> {
             .arg(self.case_dir(rec));
         for s in &settings.set {
             cmd.arg("--set").arg(s);
+        }
+        if let Some(mb) = records::max_mem_mb(rec) {
+            cmd.arg("--max-memory").arg(format!("{mb}MiB"));
         }
         let log = OpenOptions::new().create(true).append(true).open(dir.join("log.txt"));
         cmd.stdin(Stdio::null())
@@ -858,6 +883,11 @@ impl<S: RunStore> Runner<S> {
             .arg("--store-dir")
             .arg(dir.join(extra::FIELDS))
             .arg("--status-monitors");
+        // ADR 1743 D8: `rcfd run` writes this file without being told
+        if self.program(&rec, &dir) != self.solver {
+            cmd.arg("--checkpoint")
+                .arg(dir.join(extra::OUTPUT).join("restart.rcfd"));
+        }
         if let Some(f) = &continue_file {
             cmd.arg("--continue-from").arg(f);
         }

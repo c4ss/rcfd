@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1740",
+  "item": "F-1658",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "partial",
+  "note": "ADR 1740, 2026-12-30, partial: [damage] beside [fatigue.states] names blocks of states with factors on single loads, cycles and a temperature field of their own. The report gives the damage of a pass, the share of each block, the largest cycle between blocks, the life in passes and the factor on all loads that reaches the allowed sum. The slope of the strength line may change with temperature. Blocks with contacts and preloads have their own solves.",
+  "gap": "A to K hold on Windows (35 test files by name) and the three planted faults were caught; Linux and the whole list have not run. Not covered: smaller cycles inside a block (F-1579), more than one cycle between blocks for each pass, the order of the blocks, a second slope below the endurance limit, a heat solution for each block, friction in a cycle of blocks, and a factor on the loads with contact.",
+  "follow_ups": []
+}

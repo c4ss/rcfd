@@ -1,0 +1,32 @@
+{
+  "form": 1,
+  "adr": "1743",
+  "item": "F-1661",
+  "base": "4f52ac82e6feab8ddbf79ae45e8e14f6f628af4e",
+  "status": "partial",
+  "note": "ADR 1743, 2026-12-30, partial: rcfd solid, the runner and start_run save the state of a static contact solve every 120 s, at the end of a solve and on a stop, and go on from it. Stopped in 11 phases or killed, a joint with preload, friction and two stages gives the bits of the run without a stop; with condensed bodies within 1e-10, after condensing once more (17.7 s at 20 thousand nodes). Saving took 0.03 % of a run. Files that are damaged or of another case are refused.",
+  "follow_ups": [
+    {
+      "title": "A contact solve starts from the end of a solve with other loads",
+      "deps": [
+        "F-1661"
+      ],
+      "acceptance": "Without friction a run may start from the state of a run with other loads on the same mesh, and the report says so. At an overlap tolerance of 1e-12 m the contact force of a preloaded joint is within 1e-6 of a fresh solve; at the default tolerance within 10 times the difference of two fresh solves with different load steps. The iterations saved are reported. With friction it is refused. A planted fault is caught."
+    },
+    {
+      "title": "The solve of a [nonlinear] solid case is saved and continued",
+      "deps": [
+        "F-1661"
+      ],
+      "acceptance": "A static nonlinear solid case takes --checkpoint and --continue-from as a contact case does. A run stopped within a load step and continued gives the result of the run without a stop within 1e-10, with plastic and with hyperelastic material. A file of another case is refused by name. A planted fault is caught."
+    },
+    {
+      "title": "The MCP tool solid_run saves and continues a contact solve",
+      "deps": [
+        "F-1661"
+      ],
+      "acceptance": "solid_run takes the file to save the state in and the file to go on from, with the rules of rcfd solid. The list of tools changes by these arguments alone. A run cancelled through the tool and continued gives the result of the run without a stop within 1e-10."
+    }
+  ],
+  "gap": "K7 of ADR 1743 missed: from another load the contact force of a preloaded joint was 9.3e-5 off a fresh solve (limit 1e-8), as the overlap tolerance leaves it open. So other loads are refused."
+}

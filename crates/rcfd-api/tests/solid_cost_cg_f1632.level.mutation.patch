@@ -1,0 +1,10 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_cost_cg_f1632 q1_q2_the_factor_and_its_lists
+diff --git a/crates/rcfd-api/src/solid_case/cost.rs b/crates/rcfd-api/src/solid_case/cost.rs
+--- a/crates/rcfd-api/src/solid_case/cost.rs
++++ b/crates/rcfd-api/src/solid_case/cost.rs
+@@ -254,4 +254,5 @@
+             }
+             CgPreconditioner::IncompleteCholeskyFill { level, ordering, .. } => {
++                let level = &(level * 0);
+                 let rcm = *ordering == IcOrdering::NodeReverseCuthillMcKee;
+                 let c = count(*level, rcm);

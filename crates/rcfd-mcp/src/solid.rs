@@ -6,6 +6,7 @@ use crate::policy::Access;
 use crate::{obj, Tool};
 use rcfd_api::case::Diagnostic;
 use rcfd_api::service::{code, RpcError, Service};
+use rcfd_api::solid_case::cost::{checked, Cost};
 use rcfd_api::solid_case::{
     run_solid_case_late, CaseRun, IntermediateAnalysis, Part2Analysis, SolidAnalysis, SolidCase, SolidSetup,
 };
@@ -45,6 +46,12 @@ pub(crate) fn tools() -> [Tool; 2] {
 
 /// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_late` takes them.
 fn analysis_name(setup: &SolidSetup) -> &'static str {
+    if setup.growth.is_some() {
+        return "growth";
+    }
+    if setup.layout.is_some() {
+        return "layout";
+    }
     if setup.reduction.is_some() {
         return "reduction";
     }
@@ -166,8 +173,17 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
     Ok(match load(svc, args)?.setup {
         Ok(s) => {
             let mesh = s.model.mesh();
-            json!({"ok": true, "exit_code": 0, "analysis": analysis_name(&s),
-                   "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}, "diagnostics": []})
+            let mut v = json!({"ok": true, "exit_code": 0, "analysis": analysis_name(&s),
+                   "mesh": {"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}, "diagnostics": []});
+            // F-1651 (ADR 1732 D4)
+            if !s.mesh_warnings.is_empty() {
+                v["warnings"] = json!(s.mesh_warning_texts());
+            }
+            // ADR 1713 D5
+            if let Some(e) = checked(&Cost::counted(&s)) {
+                v["estimate"] = e;
+            }
+            v
         }
         Err(d) => json!({"ok": false, "exit_code": 3, "diagnostics": d}),
     })
@@ -175,6 +191,8 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
 
 fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
     match run {
+        CaseRun::Growth(r) => (&r.report, &r.written),
+        CaseRun::Layout(r) => (&r.report, &r.written),
         CaseRun::Solid(r) => (&r.report, &r.written),
         CaseRun::Superelements(r) => (&r.report, &r.written),
         CaseRun::Reduction(r) => (&r.report, &r.written),

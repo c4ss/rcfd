@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_friction_iterations_f1673 a_the_iterations_hardly_grow_with_the_mesh
+diff --git a/crates/rcfd-fem/src/contact/friction.rs b/crates/rcfd-fem/src/contact/friction.rs
+index 7e70baf19..25ce58d3b 100644
+--- a/crates/rcfd-fem/src/contact/friction.rs
++++ b/crates/rcfd-fem/src/contact/friction.rs
+@@ -589,7 +589,7 @@ impl ContactSet {
+                 let stiffness = p.tangential_penalty * p.areas[i] * slide.share;
+                 // `l/b`, which is `s` at the end of the solve; `s` where the bound follows the normal force
+                 let l = match &track.dual[k][i] {
+-                    Some(d) if slide.sliding => d.force.map(|f| f / slide.bound),
++                    Some(d) if slide.sliding && d.force[0].is_nan() => d.force.map(|f| f / slide.bound),
+                     _ => s,
+                 };
+                 let block: [[f64; 3]; 3] = std::array::from_fn(|a| {

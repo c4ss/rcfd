@@ -33,7 +33,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema), `element_order` = `linear` (default) or `file`, the cells of a `.msh` as the file has them ([below](#a-mesh-file-with-second-order-cells)). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
@@ -49,6 +49,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `indefinite_retry` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
+| `[flat_faces.<name>]` | `set` (node set, required), `direction` (3 numbers, required), `force` (total, N, default 0 = free): the nodes share one displacement along the direction ([below](#a-face-that-stays-flat-and-moves-freely)) |
 | `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths); or `element_set` (an element set made rigid) in the place of `set`, with `reference` optional ([below](#a-rigid-element-set)) |
 | `[supports.<name>]` | `kind` = `spring` (default; `set` a node set, `component`, `stiffness` N/m per node) / `foundation` (`set` a surface set, `stiffness` Pa/m) |
 | `[cyclic]` | `low`, `high` (surface sets, default `ymin`, `ymax`), `axis` (default z), `origin`, `sectors` (required); only with `[cyclic_modal]`, or with `[rotating]` `campbell = "split"` |
@@ -68,16 +69,53 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
-| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
-| `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
+| `[damage]` | with `[fatigue.states]`: `blocks.<name>` (`states`, `cycles`, `factors`, `uniform_temperature` or `temperature_file`), `below_endurance` = `same_slope` / `no_damage` (required with an endurance limit), `allowed_sum` (default 1) ([below](#damage-summed-over-blocks-of-different-loads)) |
+| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `fatigue_exponent`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
+| `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out) ([below](#a-cut-out-of-a-finished-run)) |
+| `[layout]` | `volume_share` (required), `smallest_wall` (length, at least 3 cells, required), `rounds` (default 80, 10 to 1000), `continue_from` (the `layout.state` of a stopped run), `heat_weight` (with `[temperature]`); `cases.<name>` (`loads` = names of `[loads]` and `layout.forces`, `weight`, default 1), `forces.<name>` (`set` = a node set, `force`, `at`, `moment`), `full.<name>` and `empty.<name>` (`by` = `box`, `cylinder`, `radius_band` or `surface_file` with their keys, `outside`), `mould` (`direction`, required; `sides` 1 or 2, default 2; `draft` in degrees, default 2, 0 to 30) ([below](#a-part-cut-out-of-a-block-by-its-loads)) |
+| `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
-| `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
-| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200) |
+| `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
+| `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
+| `[growth]` | `surface` (a surface set, required), `by` = `von_mises` (default) / `fatigue`, `target` (stress) or `target_safety`, `keep_volume`, `rounds` (30), `even_within` (0.02), `stay` (surface sets), `smallest_radius`, `smallest_wall`, `largest_move`, `smoothing` (lengths), `continue_from`, `[growth.cases.<name>]` with `loads`: the surface moves until its stress is even ([below](#a-surface-that-grows-where-its-stress-is-high)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
 
+`cg` also takes `[linear_constraints]`, `[rigid_sets]`, `[supports]`, `[flat_faces]` and `[ties]`, with each of these
+preconditioners (F-1674, [ADR 1756](adr/1756-f1674-registration-flat-faces-with-the-preconditioned-conjugate-gradients.md)). An unknown
+that more than 100 others follow, as the displacement of a flat face, stays out of the preconditioner: it costs a few iterations and no
+memory. `[contacts]` and `[preloads]` have a factor of their own and do not take `[solver]`. What the solver refuses of a case, `rcfd solid --check`
+refuses too.
+
 `validate_case` warns (SD103, ADR 1597) of a material whose `sqrt(youngs_modulus / density)` is above 3e4 m/s, faster than sound in any solid: a density of 7.85 for steel is g/cm^3, not kg/m^3.
+
+## A mesh file with second-order cells
+
+A Gmsh file may have cells with nodes on their edges: 10-node tetrahedra, 20-node hexahedra. By default a case uses the nodes
+at the corners alone and calculates with linear cells, which are stiffer and have flat faces. The case then says so
+(F-1651, [ADR 1732](adr/1732-f1651-registration-a-solid-case-says-when-it-leaves-out-nodes-of-its-mesh-file.md)), with the
+number of nodes in the file and the number used: `rcfd solid` and `rcfd solid --check` on the error stream and in `warnings`
+of `--json`, every report in `warnings`, `solid_check` in `warnings`, `validate_case` as the warning `MG008`, a project run
+in the reason of its end.
+
+| Key in `[mesh]` | Cells calculated with |
+| --- | --- |
+| none | linear, from the corners |
+| `quadratic = true` | 10-node tetrahedra with nodes in the middle of straight edges; a warning if those of the file lie elsewhere |
+| `element_order = "file"` | the cells of the file as they are, with its own nodes, curved edges included; linear ones stay linear |
+
+`element_order = "file"` reads tetrahedra, hexahedra and prisms and takes neither `quadratic` nor `prisms` beside it. The older
+`prisms = true` reads the same cells. Files with 27-node hexahedra, or with linear and second-order cells together, are read
+by their corners by default, and the warning says which file would work; `"file"` refuses them. `[bodies.<name>]` has the same
+key for its file, and the surfaces inside a body that `[preloads.<name>] surface` names are read with it too.
+
+Cells with curved edges are checked at the points where the calculation evaluates them (amendment 1 of the same record). A cell
+folded there or at a node is refused at `mesh.file` with its number, its sets and the position. So is one that keeps less than
+10 percent of its shape compared with the same cell with straight edges (with `prisms = true` a warning); below 50 percent the
+case warns. A tetrahedron with an edge on a quarter of a circle keeps more than 56 percent, so a mesh with four cells or more
+round a circle seldom gets there.
 
 ## Example
 
@@ -118,7 +156,7 @@ traction = [0.0, 0.0, "-100 kPa"]
 - Where elements of two materials share a node, the nodal stress is averaged over each material alone, weighted by the element volumes, and
   the arrays and the report show the material whose average has the largest von Mises stress there (the first in the order of the tables if
   equal; [ADR 1333](adr/1333-f1256-registration-nodal-stress-per-material-in-a-static-solid-case.md)). The stress jumps across such an interface;
-  the element stress shows both sides. `[fatigue]` still refuses such a mesh.
+  the element stress shows both sides. For `[fatigue]` see [below](#fatigue-where-two-materials-meet).
 - The report (`format` = `rcfd-solid-report/1`): `mesh` counts, `unknowns`; static: `displacement` (largest magnitude and its
   node, componentwise minimum and maximum), `stress` (largest nodal and element von Mises), `reactions` (per constraint the sum
   of the reaction vectors over its set's nodes, and `total`), `solver` (name, iterations, restarts, relative residual, shift,
@@ -150,6 +188,68 @@ mesh, and a case with `[shell_sections]`, has none of this.
 
 `rcfd solid` prints a line for each material and body. The stored fields of a project run have the same cell fields, so a surface or a
 cut can be coloured by them; the legend shows the numbers.
+## Memory and time
+
+A direct solve keeps a factor of the matrix in memory, and for a large part that factor is what the run needs. Its size follows from the
+mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR 1713](adr/1713-f1632-registration-a-solid-run-says-its-memory-and-time-before-the-start.md)).
+
+- `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
+  when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
+  `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- A case with `[contacts]` or `[preloads]` gets it at every size, a small one without a time (F-1680,
+  [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
+- Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
+  warning, and the limit still ends it.
+- With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the
+  stiffness from one solve to the next. With `[preloads]` and a table of `youngs_modulus` or `poisson_ratio` that is twice, since the
+  sections are tightened at the reference temperature. It costs time and no memory: the first is dropped before the second is made.
+- `start_run` asks for the free memory only once the run service is up. In a project with a budget it does not ask; the estimate then says so
+  in `free_memory_why` and names what tells it: `solid_check` or `rcfd project estimate`.
+- A run that needs more memory than is free says so on its error stream before the solve, and goes on. In a project the line is in the
+  run's `log.txt`.
+- In a project the runner books this memory. A run that needs more than the whole budget books the whole budget: it starts when no other
+  run is active, and it is never refused for its size. A `mem_mb` given with the run is booked instead.
+- `rcfd project estimate` and a budget of time use the same numbers.
+
+As an example, a bar of Tet10 with 93 x 23 x 23 nodes has about 147 thousand equations. A real factor of it takes about 1.8 GB, a complex
+one about 3.5 GB.
+
+What the numbers do not hold:
+
+- The time is `null` where the number of factorisations is not known before: eigenvalues, `[nonlinear]`, creep. `why` says so, and the
+  range of one factorisation is given. The steps of a linear transient run are not counted either.
+- The time of a factorisation comes from a trial of the solver's own loops for 0.3 s, with what else the machine does at that moment.
+  Building the matrix and ordering it are not in it.
+- With `cg` the time is not known. The memory holds the matrices, the preconditioner while it is made, and the vectors; the entry
+  `preconditioner` names it. Only the levels of `amg` are not counted, and `iterative` then says so.
+- `approximate` is `true` for the harmonic indices of a sector and for superelements.
+- What is free is asked once. Other programs can take memory later.
+
+A conduction (`[temperature.boundaries]`) is solved before the loads. Its memory is counted too, in the entry `conduction`. The estimate is
+the most that the run needs at any moment, not the sum of its parts.
+
+While it runs, a case with a conduction writes a line for each step of it, and `cg` one when it starts, one when its preconditioner is made,
+one for the first iteration, one every 10 s and one at the end. They are on the error stream of `rcfd solid` and in the `log.txt` of a run in
+a project.
+
+The default preconditioner `ic_fill` is most of the memory of `cg`: on a large mesh of Tet10 it takes up to three times what the matrix takes. With
+`fill_level = 0` it needs less, with `preconditioner = "block_jacobi"` next to nothing, both for more iterations.
+
+**A limit for the memory** (F-1668, [ADR 1750](adr/1750-f1668-registration-a-memory-limit-for-a-solid-run.md)):
+`rcfd solid <case> --max-memory 12GB` (or `MB`, `GiB`, `MiB`). The run does not start when its estimate is above the limit, and the
+message has both numbers; `--check` says the same. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
+it holds more than the limit. Give it 0.6 GB more than the run needs, since a run that grows fast is ended that much earlier. Both give exit code 9. A run that ended itself keeps nothing of its solve
+but the last state that `--checkpoint` saved, from which `--continue-from` goes on.
+
+- In a project: `rcfd-runner start <case> --max-mem-mb 12000`, also with `rerun`. It is `max_mem_mb` in the settings of `run.json`, in units
+  of 2^20 bytes, and only for solid cases. The run ends as `failed` with that message. `mem_mb` is another thing: it is what the runner
+  books for a run, so that runs side by side fit, and no run is ended for it.
+- The limit is for the memory in use by the run. On Windows the system sets aside more than that, up to half as much again.
+- On Windows a small PowerShell process reads the number; it ends with the run. Where the number cannot be read, a run with a limit does
+  not start.
+
+To need less: `[solver] method = "cg"` for a static case, `[fatigue.states]` with `cg` for fatigue, `[nonlinear] factor = "supernodal"`,
+or a coarser mesh.
 
 ## The hyperelastic material
 
@@ -1001,6 +1101,11 @@ With `sines` the report has `mean_measure`, in `largest_damage` and `smallest_sa
 (`mean_sum_of_normal_stresses`, `mean_signed_von_mises`), and `nodes_with_larger_signed_mean`: the number of nodes where pull and
 push are mixed, so that the mean of `von_mises` is larger in size than the sum. There the two choices give different answers.
 
+**Both measures in one run.** With `[fatigue.states]`, `equivalent = "sines"` and `design_life` the safety is also taken with the signed
+von Mises mean, and the lower of both decides. The report has it as `smallest_safety_factor_of_both`, whose `mean_measure` says
+which one it was; with `fields = true` the `.vtu` has `safety_factor_von_mises` and `safety_factor_lower` beside `safety_factor`, which
+stays that of `sines`. A von Mises mean above the strength gives a factor below 1 and no error.
+
 ### Fatigue and yield of a hot part
 
 A state can name `temperature`: it then has the field of [`[temperature]`](#temperature-and-steady-heat-conduction) and its heat
@@ -1042,7 +1147,11 @@ yield_strength = ["370 MPa", "340 MPa", "210 MPa"]
   every entry with the `fatigue_exponent` of the case. The number counts full cycles, not reversals: one cycle has two reversals,
   which is the 2 in the formula. By hand, with `b` = -0.09: `(2 x 1e7)^-0.09` = 0.2202, so `sigma_f` = 100 / 0.2202 = 454 MPa.
   The number in `[fatigue]` is always `sigma_f`.
-- **An `endurance` number** beside a table of `fatigue_strength` is refused, because it would hide the fall of the strength. Give it
+- **The slope** `fatigue_exponent` can be a column too (F-1658, [ADR 1740](adr/1740-f1658-registration-damage-summed-over-blocks-of-different-loads.md)),
+  and `fatigue_strength_cycles` then uses the exponent of the row. A pair of states with different temperatures is judged at both and
+  at every row between them, each with its own line, and the shortest life and the lowest safety count. The report names that
+  temperature and its `fatigue_exponent`.
+- **An `endurance` number** beside a table of `fatigue_strength` or `fatigue_exponent` is refused, because it would hide the fall of the strength. Give it
   as a table too.
 - **Two states with different temperatures** pass a node through all temperatures between them. Each strength is the smallest value
   of its table on that way. When the strength falls with temperature, this is the value of the hotter state.
@@ -1056,8 +1165,108 @@ The `.vtu` gains `temperature` and, with `fields = true`, `yield_safety_factor` 
 other strengths used and, with `design_life`, `strength_at_design_life`: the amplitude the curve allows there without a mean stress. `smallest_yield_safety_factor` has `node`, `position`, `safety_factor`, `state`,
 `temperature`, `yield_strength` and `von_mises`.
 
-Not covered: contact and bolt preload together with fatigue, since the states are linear solves; creep, relaxation and the phase
-between temperature and stress. Use strengths measured after the time at temperature that the part sees.
+With contacts and preloads see [the next section](#fatigue-with-contacts-friction-and-preloads). Not covered: creep, relaxation and the phase
+between temperature and stress. Use strengths measured after the time at temperature that the part sees. The estimate of memory and
+time does not count the heat solution of the case.
+
+### Fatigue with contacts, friction and preloads
+
+`[fatigue.states]` works in a case with `[bodies]`, `[ties]`, `[contacts]` and `[preloads]`, also with `[temperature]` (F-1656,
+[ADR 1737](adr/1737-f1656-registration-fatigue-states-with-contacts-friction-and-preloads.md)). All bodies are judged in one run,
+each with the strengths of its material. The bolts are tightened once, then each state is solved with its loads and the
+sections locked. With contact the stress is no sum of the stresses of single loads, so `mean_loads` and `alternating_loads` stay
+refused there.
+
+Without friction a state depends on its loads only. **With friction the way to it counts**, so the file has to say what is meant:
+
+```text
+[contact_solver]
+steps = 10
+state_path = "cycle"            # or "separate"
+cycle = ["fired", "idle"]       # all states, in the order of one pass
+```
+
+- **`"separate"`**: each state is reached on its own from the tightened bodies, or from the bodies without load. This is a part
+  that is loaded once.
+- **`"cycle"`**: the states follow one another in the order of `cycle`, again and again, until they repeat. This is a part in
+  service. The two can differ much: in a bar pulled over a rough floor the amplitude is a third smaller at one place, and zero
+  instead of an eighth of the pull at another.
+- **It repeats** when the stress of no state changes from one pass to the next by more than `repeat_tolerance` (default 1e-3) of the
+  largest difference between two states. Without that after `max_passes` (default 20) the run ends with an error: friction can carry a
+  part a little further in every pass, and there is no cycle then.
+- **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
+  refused, since the states are the stages.
+- **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
+  the `number` and the last `change`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
+- **Time.** Each state is a contact solve, and `"cycle"` goes through all of them two times or more.
+
+Not covered: `[nonlinear]` beside the states, tightening in an order, the stress on the way between two states, a coefficient of
+friction that changes, wear.
+
+### Damage summed over blocks of different loads
+
+`[fatigue.states]` counts one cycle of the worst pair. A part that sees few hard cycles and many soft ones needs a sum over both
+(F-1658, [ADR 1740](adr/1740-f1658-registration-damage-summed-over-blocks-of-different-loads.md)):
+
+```text
+[fatigue.states]
+loaded = ["press", "temperature"]
+rest = ["temperature"]
+
+[damage]
+below_endurance = "same_slope"      # required with an endurance limit
+allowed_sum = 1.0                   # the default
+
+[damage.blocks.hard]
+states = ["loaded", "rest"]
+cycles = 2.0e3
+factors = { press = 1.5 }
+uniform_temperature = 450.0         # or temperature_file = "hard.csv"
+
+[damage.blocks.soft]
+states = ["loaded", "rest"]
+cycles = 1.0e6
+```
+
+- **A block** has two states or more, its `cycles` in one pass through all blocks, `factors` on single loads, and if needed a
+  temperature field of its own in place of that of `[temperature]`, for its states that name `temperature`. Every state has to be in
+  a block.
+- **The sum.** At every node the worst pair of each block gives `cycles / N`, with the strengths at its temperature, and these are
+  added. A larger cycle from a state of one block to a state of another is counted once more for each pass, the largest only.
+- **`below_endurance`** says whether cycles below the endurance limit count. `"same_slope"` counts them along the same line: after
+  larger cycles a metal has no safe limit any more. `"no_damage"` leaves them out, which fits only where no larger cycles come.
+- **`allowed_sum`** is the sum at which the life ends. Tests with mixed loads often end below 1, so take it from tests of your
+  material if you have them.
+- **The report** has `damage` at the worst node: `per_pass`, `passes` (the life), for each of the `blocks` its `share`, `life`,
+  `amplitude`, `mean` and `states`, the cycle `between` the blocks or `null`, and `factor_on_loads`. All `[loads]` of all blocks
+  times that factor give the allowed sum in one pass; temperature, preload, the `force` of a flat face and given displacements stay as they are. With `[contacts]` there is
+  no such factor, and `factor_note` says why. With `fields = true` the `.vtu` gets `damage_per_pass`, `passes` and `damage_<block>`.
+- **The states to solve.** A state with a factor or a field of its own is one more state, named `<block>.<state>`. With contacts each
+  has its own contact solve. The other entries of the report, such as `largest_damage` and `smallest_safety_factor`, are over all of
+  these states: the largest cycle of the whole pass, and no sum.
+
+Not covered: smaller cycles inside a block, more than one cycle between the blocks for each pass, the order of the blocks, and
+friction with `state_path = "cycle"`, which is refused.
+
+### Fatigue where two materials meet
+
+A node that joins cells of two materials, at an insert or a liner for example, is judged once for each material (F-1665,
+[ADR 1747](adr/1747-f1665-registration-fatigue-at-a-node-where-two-materials-meet.md)), with `[fatigue.states]` and with `mean_loads` and
+`alternating_loads`:
+
+- **The stress** is averaged over the cells of that material alone, since the stress jumps across the joint.
+- **The strengths** are those of its table in `[temperature.materials]`, at the temperature of the node. The numbers in `[fatigue]`
+  hold for every material without a table of its own. Two different materials seldom have the same strength, so give each its
+  table; without a temperature field write `uniform` equal to `reference`.
+- **The node** shows the shorter life, the higher damage and the lower safety. Fatigue and yield can come from different
+  materials at the same node.
+
+If materials share nodes, the entries of the report for the worst places have `material`, and `material_interface` has the number of
+shared `nodes`, a `note`, and `same_strengths`: the materials there that use the numbers of `[fatigue]`, if there are two or more.
+At the edge where a joint of two materials meets a free surface the stress grows with every finer mesh. A worst node there says
+more of the mesh than of the part. Whether the joint itself holds is not judged.
+
+Two material tables with equal elastic data count as one material; where their strengths differ, the smaller one counts.
 
 ### Damage rate and life of a random stress
 
@@ -1095,8 +1304,8 @@ worst one.
 
 `[temperature]` (F-1575, [ADR 1669](adr/1669-f1575-registration-temperature-and-steady-conduction-in-the-solid-case-file.md))
 puts a temperature field on a static analysis: the body expands with `expansion`, and the stress is that of the strain without
-the free expansion. The field is the same everywhere (`uniform`), read from a file, or solved by the case itself from its
-boundaries.
+the free expansion. The field is the same everywhere (`uniform`), read from a file, solved by the case itself from its
+boundaries, or taken from a finished run ([`[cut_out]`](#a-cut-out-of-a-finished-run)).
 
 ```toml
 [temperature]
@@ -1122,7 +1331,8 @@ temperature = 350.0
   the `.vtu`, in K. With `quadratic = true` the mid-edge nodes are nodes too.
 - **Tables:** linear between the entries. A column that is not given keeps the value of `[materials.<name>]`. `expansion` is the
   local (tangent) coefficient: the strain is its integral from `reference`, which is not the mean coefficient most data sheets
-  list. A temperature outside a table is refused. `conductivity = [45.0]` or `expansion = [1.2e-5]` without `temperatures` is
+  list. A temperature outside a table is refused; `--check` finds this for `reference` and `uniform`, and the run for every
+  other field. `conductivity = [45.0]` or `expansion = [1.2e-5]` without `temperatures` is
   constant; the second stands for `expansion` of `[materials.<name>]`, so give one of the two.
 - **The heat solution** is steady. A boundary has a `temperature`, a `flux` (W/m^2 into the body) or a film. A surface without a
   boundary passes no heat. Every material needs a `conductivity`, and every separate part a given temperature, a film, or a
@@ -1130,6 +1340,12 @@ temperature = 350.0
 - **`[temperature.contacts.<name>]`** with `surfaces = ["a", "b"]` and `resistance` (m^2 K/W) passes heat between two surfaces that
   lie on each other and share no node. Their nodes need not meet; name the finer surface first. It joins the heat alone: the
   parts are not joined mechanically and need their own constraints.
+  - `tolerance` (m) says how far apart the surfaces may be, for a joint drawn with a gap. Without it, that is 0.05 of the mean face
+    size of the second surface. The gap has no thermal resistance of its own; put it into `resistance`.
+  - Every point of the first surface takes the nearest point of the second. The second may be larger: what the first does not
+    cover passes no heat. A first surface that goes beyond the second is refused, so give the smaller surface first, or a
+    surface set of the part that lies opposite. A larger `tolerance` is no way around that: heat would pass at the edge.
+  - A message names how many points are too far apart, the largest distance and its place, for all contacts at once.
 - **The report** has `temperature`: `reference`, the smallest and the largest value with their nodes, and for a heat solution
   `heat`: the heat into the body in W per boundary, across each contact from the first surface to the second, `heat_in`, `heat_out`,
   their `relative_difference`, and the number of solves. The `.vtu` has the point array `temperature`.
@@ -1138,6 +1354,163 @@ temperature = 350.0
 
 Not covered: heat in time, radiation, heat sources in the volume, a film that varies over a surface, a resistance that depends on
 the contact pressure. The table has a schema of its own (`temperature_schema`), outside the schema of the file.
+
+## A cut-out of a finished run
+
+For the stress in a small detail, mesh a piece of the body around it finely and take the rest from a run that is finished (F-1659,
+[ADR 1741](adr/1741-f1659-registration-a-cut-out-of-a-solid-takes-the-displacements-of-a-finished-run.md)). The cut faces of the
+piece get the displacements of that run, and every node its temperature if you ask for it.
+
+```text
+[mesh]
+source = "file"
+file = "fillet.msh"
+quadratic = true
+
+[cut_out]
+result = "../whole/result.vtu"   # relative to this file
+surfaces = ["cut"]
+case = "../whole/case.toml"
+
+[temperature]
+reference = 293.15
+cut_out = true
+```
+
+- **What the finished run needs:** its `.vtu`, from a static run on tetrahedra or hexahedra, with or without contact. Any run that
+  wrote one will do.
+- **What you repeat:** the materials, the loads that act on the piece, and the constraints and contacts in it. The cut-out knows
+  nothing of them. With `case` the report lists under `left_out` the loads, contacts, ties and preloads of the finished case that are
+  not in this one, and which of their sets this mesh has; other values of a material or another `reference` are a warning.
+- **Where to cut.** Far enough from the detail that the coarse run is right there, two or three times its size. The report compares
+  the stress of both runs in the cells at each cut face, `stress_difference`; above 10 % there is a warning. It is a sign and no
+  proof: the detail can also change the stiffness of the whole part, and that is not seen here. Move the cut out and compare.
+- **Nodes beside the finished mesh.** The flat faces of a coarse mesh do not follow a round surface. A node of a cut face may lie
+  outside by up to `distance`; farther away it is refused with its place. Nodes away from the cut may lie anywhere, such as in a
+  fillet that the finished mesh does not have: they take the temperature of the closest place.
+- **Bodies.** Each body of the cut-out is looked up in one body of the finished run. Two bodies that a tie joins, or the two sides of
+  a preloaded section, share no node: cut them out as two bodies. A contact inside the cut-out is given again, with its table.
+- **A node that is also in `[constraints]`**, as on a plane of symmetry, keeps the value there if the finished run agrees.
+- **The report** has `cut_out`: the nodes on the cut faces, how many lay outside and how far, and for each surface its `force` (N; with
+  that of a constraint at the nodes they share), `stress_difference`, and the largest difference in Pa with its place.
+- **Refused:** every analysis but `[analysis] type = "static"`, the tables `[temperature]` refuses, `[preloads]`, `friction` and
+  `stages` in the cut-out (the finished run may have them), `[rigid_sets]`, `[linear_constraints]`, `[flat_faces]` and `mesh.excluded_sets`.
+
+Not covered: finished runs with prisms, shells or large rotations, and several load states in one case. The table has a schema of its
+own (`cut_out_schema`).
+
+## A part cut out of a block by its loads
+
+Give a block, where it is held, the loads and how much material may stay. `[layout]` finds where the material carries most, so that
+the part is as stiff as it can be for its volume (F-1663,
+[ADR 1745](adr/1745-f1663-registration-a-part-is-cut-out-of-a-block-by-its-loads.md)). The result is the start of a design and not a
+finished part: stress, buckling, fatigue and contact are not looked at.
+
+```toml
+[mesh]                              # a box of hex8, the default
+lengths = ["96 mm", "48 mm", "48 mm"]
+divisions = [48, 24, 24]
+
+[node_sets.seat]                    # the nodes on the inside of a bearing seat
+by = "radius_band"
+origin = [0.08, 0.0, 0.024]
+axis = [0, 1, 0]
+r_min = "8 mm"
+r_max = "10 mm"
+
+[materials.steel]
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.wall]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[layout]
+volume_share = 0.3
+smallest_wall = "7 mm"
+
+[layout.forces.pull]
+set = "seat"
+force = ["2 kN", 0.0, 0.0]
+
+[layout.forces.press]
+set = "seat"
+force = [0.0, 0.0, "-5 kN"]
+
+[layout.cases.one]                  # loads that act together
+loads = ["pull"]
+
+[layout.cases.two]
+loads = ["press"]
+weight = 2.0
+
+[layout.full.ring]
+by = "cylinder"
+origin = [0.08, 0.0, 0.024]
+axis = [0, 1, 0]
+radius = "13 mm"
+
+[layout.empty.shaft]
+by = "cylinder"
+origin = [0.08, 0.0, 0.024]
+axis = [0, 1, 0]
+radius = "8 mm"
+```
+
+- **The block** may be larger than the part. Where the part must not be, give `[layout.empty.<name>]`; where it must be, such as a
+  seat or a flange, `[layout.full.<name>]`. A cell belongs to a place if its centre is in it, and empty wins over full. A place can be
+  a closed surface: `by = "surface_file"` with `file` (`.stl` or `.obj`) and `unit`; `outside = true` takes the cells that are not in
+  the shape. The cells within half of
+  the smallest wall of a loaded node always stay full, and so do those at the nodes of a bolt hole that are held in all directions.
+- **`volume_share`** is the volume of the part over that of the block without its empty places. The full places count.
+- **Loads** are those of `[loads]`, or total forces on a node set, which act through `at` (default: the middle of the nodes) with a
+  `moment` if you give one. Loads that never act at the same time belong in cases of their own. Without `[layout.cases]` all loads
+  act together. What is made small is the sum over the cases of `weight` times compliance, the work of the loads in J. A case with
+  small forces has a small compliance: raise its `weight` if it matters.
+- **`smallest_wall`** also keeps the result from depending on the mesh. It needs 3 cells or more, so it sets the size of the cells.
+  The longest edge of a cell may be twice the shortest.
+- **Time.** The first line of the run says how many cells and unknowns there are, about how long it takes and how much memory. A line
+  for each round has the compliance, the volume, the largest change of a cell and the time left.
+- **Stopping.** `layout.state` holds the last round. A run that is stopped, in a project or by `--stop-file`, ends after its round and writes all files; the
+  report says so. `continue_from` goes on from the state, with the same numbers as a run that was not stopped. The mesh, places,
+  loads, material and `rounds` must be the same.
+- **Files.** The `.vtu` has the `density` of each cell, 1 for material and 0 for none, and `density_without_skin`, the same with
+  every surface moved inwards. Show the cells above `half_density` of the report to see the part.
+- **The report** has `layout`: for each case the compliance of the part and that of the full block, the volume and its share, the
+  mass if the material has a `density`, the history of the rounds, and `ended`: `rounds` if all were done, or `stopped`.
+- **A part that is cast** needs a mould that can leave it (F-1664,
+  [ADR 1746](adr/1746-f1664-registration-a-part-cut-out-by-its-loads-can-be-cast.md)):
+
+  ```toml
+  [layout.mould]
+  direction = [0, 0, 1]   # along an axis of the block
+  sides = 2               # a half leaves each way; 1: one tool leaves along direction, and the back is flat
+  draft = 2.0             # the smallest slope of the walls, degrees
+  ```
+
+  No line along `direction` then meets the part in more than one piece. With `sides = 1` the part is solid down to the far side of
+  the block. The report has `mould.undercut_cells`, the cells of `[layout.empty]` that the mould cannot leave, such as a hole across
+  it: they need a pin, a slide or a drill. It also has `mould.area_without_draft`, the walls on the sides of the block, which are cut
+  off there: make the block larger to get rid of them. A layer may move a wall by half a cell at most, so a large draft needs cells
+  that are flatter along `direction`. Such a part is less stiff than one without a mould.
+- **A hot part** (F-1664, the same record): with `[temperature]`, `reference` and `uniform` or `file`, and the `expansion` of the
+  material, the stress that the heat makes counts too. What is made small is then the compliance plus `heat_weight` times twice the
+  elastic energy of the heat; not given, `heat_weight` is the sum of the weights of the cases. The forces ask for more material and
+  the heat for less, so the part can become lighter than `volume_share`: the report warns of it. `layout.heat` has the energy of the
+  heat for the part and for the full block. The temperature is given and does not change with the part, so `boundaries` and
+  `cut_out` are refused, and so are material values over temperature. A small energy does not say that the largest stress is small.
+- **`carried`** in the report says for each case whether the part reaches from its loads to its supports. If it does not, there is a
+  warning, and the compliance means nothing. A small `volume_share` with a large `smallest_wall` can cause it.
+- **Near a load, a bolt hole or a support that covers a part of a side**, a wall along the edge of the block can be thinner than
+  `smallest_wall`, down to half of it.
+- **Refused:** other meshes than a box of `hex8`, more than one material or one that is not elastic, prescribed displacements other
+  than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]`,
+  `[temperature]` and `[output]`.
+
+Not covered yet: the smooth surface of the part as a file, limits on stress, and a mould of more than two parts. The table
+has a schema of its own (`layout_schema`).
 
 ## Several bodies, ties and contact
 
@@ -1171,15 +1544,21 @@ interference = 2.0e-5          # m
 - **Bodies.** The meshes stand side by side in the order of their names, and each keeps its nodes. The element set `all` holds
   every body. One file with several bodies is given as `[mesh]`; ties and contacts work with it too, with the names of its sets.
 - **Ties.** `mortar` carries a uniform stress across flat meshes that do not match; `node_to_surface` does not. Name the finer
-  surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one: their facets are flat, so two meshes of
+  surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one unless
+  `element_order = "file"` gives them curved edges: their facets are flat, so two meshes of
   one cylinder of radius `r` lie up to `h^2/(8 r)` apart, `h` the larger facet around the axis (radius 5 mm, facets of 2 mm: 0.1 mm).
   Give a little more than that.
 - **Contacts** carry pressure, and along the surface what [`friction`](#friction-and-the-stages-of-a-loading) allows: nothing
   without the key. The gap is that of the meshes, with `gap` added or `interference` taken off. The displacements are small ones. Name the finer surface first; results
   stand on it. `penalty` changes the number of solves, not the answer: the solve goes on until the overlap is below `tolerance`.
+- **Round surfaces with a small gap or interference** need `element_order = "file"` with second-order cells in the mesh file. The
+  contact then follows the curved faces. With flat facets, `h` long on a radius `r`, the surface is up to `h^2/(8 r)` off the arc,
+  and two meshes that do not match overlap or gape by that much: 0.19 mm for 8 cells on a quarter of radius 40 mm. The faces
+  must be those of tetrahedra or hexahedra; those of prisms are refused.
 - **A fit by heat** needs no interference: give `[temperature]` and the `expansion` of the materials.
 - **A body that nothing holds** is refused by its name. Ties and contacts that are closed at the start hold it; a contact that is
-  open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. Without
+  open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. With
+  `open_start` its load brings it to touch ([below](#a-body-that-starts-without-touching)). Without
   friction a ring on a shaft still turns and slides, so it needs constraints for both.
 - **The report** has `ties` (rows, largest distance) and `contacts`: per contact the `force` on its first surface (N, a vector), the
   `normal_force`, the largest pressure with its node, the smallest and the largest gap, the number of `closed_nodes` and the penalty;
@@ -1191,7 +1570,15 @@ interference = 2.0e-5          # m
   so the pressure is too high at their edges and too low in their middle. In a ring on a shaft with 32 facets on the quarter, the mean
   pressure (`normal_force` over the area) was 0.03 % off the closed form and the worst node 7.4 %. Take `normal_force` and the mean
   for a design value, and `contact_pressure` for where the load sits. Read a single node or `largest_pressure` as good to about
-  10 % on such a mesh, and compare two meshes before you rely on a peak.
+  10 % on such a mesh, and compare two meshes before you rely on a peak. Curved edges (`element_order = "file"`) alone do not
+  cure it: on that fit the worst node was still 7.9 % off, or 1.6 %, by nothing but the order in which the file lists the nodes
+  of a cell. It was 0.6 % once the two surfaces had the same number of cells along the axis as well as round it.
+  **`symmetric_points = true` in `[contact_solver]` cures it** for 10-node tetrahedra with curved edges: 0.65 % on that fit in any
+  order of the nodes, and at most 4 % on eight other pairs of meshes that do not match, where the default was up to 18 % off. It
+  takes about the same time (F-1667, [ADR 1749](adr/1749-f1667-registration-the-contact-pressure-at-single-nodes-where-the-faces-do-not-match.md)).
+  In a contact with friction a solve may not converge with this key though it does without it, as seen on two pressed cylinders: then
+  leave the key out.
+  With 8 and 10 coarse cells round the quarter the largest pressure was 17 % high, the mean 0.2 % off.
 - **While it runs** (F-1639, [ADR 1720](adr/1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) the solve says a
   line for each iteration, in the log of a run and on standard error of `rcfd solid`: load step, augmentation, iteration, relative
   residual, and per contact how many points got another face opposite, closed or opened. A run also has it as the event `solve` in
@@ -1204,12 +1591,60 @@ interference = 2.0e-5          # m
   A gap is known to about 1e-16 of the size of a face, and the penalty makes a force of that. Under some hundredths of a newton this
   can be more than 1e-10 of the load. A solve then takes all its iterations and ends if the residual falls no more and is at most
   1e-8. Above that it is refused: use a smaller `penalty`, or a larger load.
-- **Refused:** every analysis but `[analysis] type = "static"`, and the tables `[temperature]` refuses; with contacts also `[solver]`
+- **Refused:** every analysis but `[analysis] type = "static"` and [`[fatigue.states]`](#fatigue-with-contacts-friction-and-preloads), and the tables `[temperature]` refuses; with contacts also `[solver]`
   (the contact has a direct solve of its own), `[rigid_sets]`, `[supports]`, `[linear_constraints]`, `[cyclic]`, `[mesh_map]` and
   `[properties]`.
 
 Not covered: large rotations in contact, rigid targets, ties in modes. On curved faces with 6 or 8 nodes the edge of a
 small contact spot is less exact than the pressure (ADR 0551). The tables have a schema of their own (`bodies_schema`).
+
+## A gap that depends on the place
+
+A crowned pin, a tapered fit or a bore out of round by micrometres needs no mesh of its own (F-1660,
+[ADR 1742](adr/1742-f1660-registration-a-gap-that-depends-on-the-place-and-a-body-that-starts-open.md)):
+
+```text
+[contacts.fit]
+surfaces = ["shaft.outside", "ring.bore"]
+interference = "20 [um] * (1 - (s / 10 [mm])^2)"   # or gap
+axis = [0.0, 0.0, 1.0]                             # only for r, theta and s
+axis_point = [0.0, 0.0, 0.005]                     # default: the origin
+```
+
+- **The expression** knows `x`, `y`, `z`, and with `axis` also `r` (distance from the axis), `theta` (angle about it in radians, from -pi
+  to pi, 0 towards `x`, or towards `y` for an axis along `x`) and `s` (length along it from `axis_point`). Numbers carry units in square
+  brackets, and the result must be a length. A plain length works as before.
+- **A table** takes its place: `table = "crown.csv"` with one or two of these coordinates as columns and a column `gap` or
+  `interference`, units in the header (`s [mm], gap [um]`). It is linear between the rows and has no value outside them.
+- The value is taken at the points of the **first** surface, in the undeformed place, and added to what the meshes have.
+- **The report** has `given_gap` or `given_interference` with the smallest and the largest value. More than 5 % of the face size is a
+  warning: the contact still searches along the surface of the mesh, so such a shape belongs into the mesh.
+- A point without a finite value is refused with its place.
+
+## A body that starts without touching
+
+A pin with clearance touches nothing until its load presses it to one side. With
+
+```text
+[contact_solver]
+open_start = true
+```
+
+its load brings it there, and one mesh serves loads in opposite directions. Weak springs hold the body where it is, the case is
+solved, the springs are fixed anew to the place reached, and so on. When they carry less than 1e-6 of the load they are taken away and
+the case is solved once more. That last solve is the result, so nothing but contacts, ties and constraints holds the body in it.
+
+- **The report** has `open_start`, one entry per solve that needed it: how far each body `moved` (m), the number of `solves`,
+  `share_held` (what the springs last carried of the load) and `share_held_in_result`, which is 0. With a preload the first entry is that
+  of the tightening, in which the load does not act yet: there the springs stay.
+- **Constraints are still needed** for the motions that no contact stops. A pin without friction still turns and slides along its axis.
+  It is refused by name, as are a body whose load moves it away from every contact and one that no load moves.
+- **With `[fatigue.states]`** each state is brought to touch by its own loads, so two states can lie on opposite sides. The entry of each
+  state in the report has its own `open_start`; that of the report itself is the tightening of the preloads.
+- **Refused:** `friction` and `stages`, since the result would depend on a path that is not known, `[cut_out]`, and a body on no contact
+  surface.
+- **It takes time:** the approach is a row of contact solves, each with the whole load, so `steps` does not count, and the estimate of
+  memory and time says that it does not know how many. When only one direction matters, moving the mesh into touch is quicker.
 
 ## Friction and the stages of a loading
 
@@ -1285,6 +1720,181 @@ force = 1.0e4                   # N
   along the normal.
 
 Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, creep and settling.
+
+## How far the stress can be trusted
+
+The largest stress of a run is a number whether the mesh can give it or not. `[stress_error]` says which
+(F-1657, [ADR 1739](adr/1739-f1657-registration-a-solid-result-says-how-far-its-stress-can-be-trusted.md)):
+
+```text
+[stress_error]
+limit = 0.1     # default: above this share of the stress the cells are too coarse
+```
+
+It applies to a static case, also with heat, several bodies, contact and preload, and to `[fatigue]`. Every other analysis refuses it.
+Without the table a run gives the same files as before.
+
+- **The likely error** is the difference between the stress of each cell and a smooth stress fitted through its neighbours. The `.vtu`
+  has it as `stress_error` (Pa) and `stress_error_relative`, a share of the von Mises stress there. It is large where the mesh should
+  be finer.
+- **The report** has the entry `stress_error`: `relative_error_of_model` (energy), and for `largest_stress` its node, `likely_error`,
+  `relative`, by which share the stress falls within one cell, and `findings`. Each finding also stands in `warnings`:
+
+| Finding | Meaning | What to do |
+| --- | --- | --- |
+| `inner_edge` | the surface turns inwards by 30 degrees or more without a radius. The stress grows with every finer mesh | model the radius; until then do not use the value |
+| `material_edge` | two materials meet at the surface. The stress grows here too | judge the stress a little away from the edge |
+| `coarse` | the likely error is above `limit`, or the stress falls by more than 1/3 within a quadratic cell or 1/4 within a linear one | a finer mesh here |
+
+- **With `[fatigue]`** the report judges the largest stress of each state, and `smallest_safety_factor` has the likely error of the
+  amplitude and of the mean there and `safety_factor_with_error`, the safety factor with both added to the bad side. It is `null` when
+  the mean stress then reaches the strength. It needs `design_life`.
+- **It is an estimate and no bound.** On a plate with a hole the true error was 8 to 20 times smaller than the likely one, so it says
+  more about whether to trust a value than about how far it is off.
+- **Not named:** the edge of a held or a loaded face, the edge of a contact, and a single force. The stress can grow with every finer
+  mesh there too; `coarse` is often a sign of it.
+- `not_judged` counts nodes for which no error can be given, for example in a plate with one layer of cells. It needs cells whose
+  corners lie inside the part.
+
+## A surface that grows where its stress is high
+
+A fillet or the edge of a hole mostly has one highly stressed place, and the material beside it does little. With `[growth]` the
+program moves a named surface outwards where its stress is above a target and inwards where it is below, solves again, and goes on
+until the stress on it is even (F-1662,
+[ADR 1744](adr/1744-f1662-registration-a-surface-grows-where-the-stress-is-high.md)):
+
+```text
+[growth]
+surface = "fillet"          # a surface set of the mesh (required)
+by = "von_mises"            # or "fatigue": the safety factor of [fatigue], which needs design_life
+target = "300 MPa"          # with fatigue: target_safety = 1.5. Without it: the mean over the surface
+keep_volume = false         # true: the volume of the part stays, in place of a target
+rounds = 30
+even_within = 0.02          # ends when every place is this near to the target
+stay = ["flange"]           # surface sets whose nodes do not move
+smallest_radius = "2 mm"    # no limit without the key, as for the two below
+smallest_wall = "4 mm"
+largest_move = "5 mm"       # from the first mesh
+smoothing = "3 mm"          # default: 3 times the mean edge on the surface
+
+[growth.cases.up]           # several cases: the largest stress of each node counts. Without them all loads act together
+loads = ["pull"]
+[growth.cases.down]
+loads = ["push"]
+```
+
+A round hole of radius 1 in a wide plate under tension of 2 to 1 so becomes the ellipse of 2 to 1, and the largest stress falls from
+5 to 3 times the smaller tension.
+
+- **Where the surface ends** a node slides in the flat face beside it. At a curved face, and at the sets of `stay`, it does not move.
+  The nodes inside the part follow smoothly.
+- **The limits hold after every round.** Near a place that would break one the surface moves less or not at all, and the rest goes on.
+  The radius is that of the sharpest bend, hollow or bulging. The wall is measured square to the face on the other side; a plane of
+  symmetry counts as one, so give half the wall there. A first mesh that breaks a limit is refused with the place.
+- **How it ends** is `ended` in the report: `even`; `rounds` (all were made); `limits` (they let nothing move); `no_better` (no gain in the
+  last 10 rounds); `cell` (a cell would be spoilt: the last good shape is written, and the message names cell and place; mesh the part
+  again in that shape to go on); `stopped`. With limits an earlier round can have a lower highest stress than the last one. Then a
+  warning says how many `rounds` give that shape.
+- **`smoothing`** decides how the surface gets there and hardly where it ends. A larger value is calmer. About the thickness of a thin part
+  is a good value.
+
+**The files.** After every round `growth.state` is written, so that a stop loses at most the round at work. `continue_from =
+"growth.state"` goes on from it, to the same bits as without the stop; only `rounds` and `even_within` may change then. It tells when the
+mesh or a table of the case is another one, but not when the content of a file with temperatures changed. `--stop-file`, and a stop of a
+project run, end the run after its round with all files written and exit code 7.
+
+At the end there are also:
+
+- `growth.rcfdmesh`, the mesh in its new shape. A case reads it with `[mesh] source = "file"`. It holds the sets of the case, so leave out
+  its `[node_sets]` tables there.
+- the `.vtu` on the new shape with `move` (from the first mesh), `over_target` (the value over the target, on the surface), the
+  displacement of each case, and `von_mises` or `safety_factor`;
+- the report with `growth`: the rounds, the largest and the mean value of each, the smallest radius and wall with their places, the
+  largest move and the volume.
+
+**It is not a proof of strength.** The surface is evened out for the loads of this case only, and an even stress is not always the lightest
+part. Check the new shape with all loads.
+
+It works on a static case with one mesh of solid cells, with weight, pressure, forces and temperature. It is refused with contacts, ties,
+bodies, a cut-out, flat faces, shells, superelements and every other analysis.
+
+## A surface shaped by a few numbers
+
+`[mesh.reshape]` moves named surfaces of the mesh to a new shape and lets the nodes inside follow (F-1573,
+[ADR 1757](adr/1757-f1573-registration-a-named-surface-is-reshaped-by-a-few-numbers.md)). The keys are those of the
+[flow case](case-schema.md#a-surface-shaped-by-a-few-numbers-meshreshape-f-1573):
+
+```text
+[mesh.reshape]
+surfaces = ["end"]             # surface sets that take the new shape
+slide = ["sides"]              # flat ones whose nodes may move within their plane
+counts = [1, 1, 1]             # one control point, which moves the whole surface
+
+[mesh.reshape.numbers.length]
+value = "5 mm"
+at = [[0, 0, 0]]
+move = [[1, 0, 0]]
+```
+
+Every other outer face, and the border of two materials, keeps its nodes to the last bit. A
+cell counts as spoiled when its Jacobian falls below a tenth of what it was; then the move is spread over more cells, and if that does
+not help the case is refused with the cell, its place and the largest share of the move that still works. Node sets chosen by a box
+are those of the mesh before the move. It takes volume elements only, and not `[bodies]`, `[ties]` or `[contacts]`.
+
+## Stopping and continuing a contact solve
+
+A static case with `[contacts]` can save the state of its solve and go on from it later (F-1661,
+[ADR 1743](adr/1743-f1661-registration-a-solid-run-can-be-stopped-and-continued.md)):
+
+    rcfd solid case.toml --out run1 --checkpoint run1/state --stop-file run1/stop
+    rcfd solid case.toml --out run2 --checkpoint run2/state --continue-from run1/state
+
+- `--checkpoint <file>` saves every 120 s, at the end of each solve, and when the run is stopped. `--checkpoint-every <n>`
+  saves at every `n`-th iteration instead. The file is replaced in one piece, so a run that is killed leaves the last whole one.
+- `--stop-file <file>` ends any solid run when that file appears: exit 7, no result, the state saved. A run in rounds, `[layout]` or
+  `[growth]`, ends after its round instead, with its files and exit 7.
+- `--continue-from <file>` goes on at the iteration where the state was taken. A finished tightening is not solved again. The
+  answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
+  iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.
+- A file of another mesh, material, constraint, tie or contact, of other loads or another `steps` is refused and says which.
+  Other loads are refused without friction too: a solve that starts from the answer to another load can end in another state of
+  equilibrium ([ADR 1752](adr/1752-f1670-registration-a-contact-solve-that-starts-from-a-neighbouring-load.md)). Loads of one part
+  that belong together go into one case as `[fatigue.states]`: with `condense` they share the condensed bodies.
+
+The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases
+refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with
+contacts saves its state as `output/restart.rcfd`, also when it is cancelled, and `start_run` with `continue_from` goes on from it.
+
+## A face that stays flat and moves freely
+
+**`[flat_faces.<name>]`** (F-1666, [ADR 1748](adr/1748-f1666-registration-a-face-that-stays-flat-and-moves-freely.md)) is for the end of
+a slice out of a long part or a row. By symmetry the cut stays flat, but the slice may grow, by heat for example. The nodes of the set
+share one unknown displacement along the direction and move freely across it.
+
+```text
+[flat_faces.cut]
+set = "xmax"                    # a node set
+direction = [1.0, 0.0, 0.0]     # of any length
+force = 0.0                     # N, the total force along the direction; 0 = free
+```
+
+- **Hold the other end** with a constraint across the cut, as on a symmetry plane. The flat face holds the part against no motion along
+  the direction.
+- **The force** acts in every state of `[fatigue.states]` and in every stage of a contact, not while a preload is tightened. For a
+  different force in each state put a load of `[loads]`, a `surface_force` for example, on the same face: it adds to `force`.
+- **With `[damage]`** `force` stays as it is: `factors` and `factor_on_loads` are for `[loads]` alone.
+- **On half or a quarter of a part** `force` is that of the part in the model.
+- **The report** has `flat_faces`, in the entry of each state with `[fatigue.states]`: per name `displacement` (m, along the direction),
+  `given_force` and `force` (N). `force` is measured from the solution and equals `given_force` to rounding. It is `null` where a
+  tie does not let it be told from the force of the tie, as with `method = "mortar"` between meshes that do not match at the face.
+- **It goes with** static cases, `[fatigue.states]` and, without a `force`, `[analysis] type = "modal"`; with `[temperature]`, `[bodies]`,
+  `[ties]`, `[contacts]`, `[preloads]`, `[linear_constraints]` and `[supports]` where these are taken.
+- **The solver** may be `direct` or `cg` with any preconditioner. With `cg` the case takes hardly more memory than with the face held.
+- **Refused:** every other analysis, the tables `[temperature]` refuses, `[rigid_sets]`, a face that a constraint or another flat face
+  already holds along its direction, and a section of a preload through its nodes.
+
+Not covered: a face that may also turn, two cuts that move against each other, and large displacements. The slice is kept straight; the
+bending moment that takes is not in the report.
 
 ## Mass, centre of mass and inertia of element sets
 

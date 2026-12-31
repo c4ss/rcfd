@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test stress_error_f1657 u3_two_bodies_without_a_common_node_are_two_parts
+diff --git a/crates/rcfd-fem/src/stress_error.rs b/crates/rcfd-fem/src/stress_error.rs
+index cf710e477..a748d92ee 100644
+--- a/crates/rcfd-fem/src/stress_error.rs
++++ b/crates/rcfd-fem/src/stress_error.rs
+@@ -241,7 +241,7 @@ pub fn stress_error(
+     let faces = mesh.face_incidence();
+     let mut recovered = Vec::with_capacity(n_parts);
+     for k in 0..n_parts {
+-        recovered.push(recover_samples(model, &materials, &samples, &faces, &|e| parts[e] == k, options)?.0);
++        recovered.push(recover_samples(model, &materials, &samples, &faces, &|_| true, options)?.0);
+     }
+     drop(samples);
+ 

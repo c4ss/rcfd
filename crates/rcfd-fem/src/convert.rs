@@ -357,6 +357,16 @@ pub fn interior_surfaces(mesh: &Mesh, solid: &SolidMesh) -> Result<Vec<(String, 
     zones.iter().map(one).collect()
 }
 
+/// Adds [`interior_surfaces`] to `solid` as surface sets, except a name that a surface set has already.
+pub fn add_interior_surfaces(mesh: &Mesh, solid: &mut SolidMesh) -> Result<()> {
+    for (name, faces) in interior_surfaces(mesh, solid)? {
+        if solid.surface_set(&name).is_none() {
+            solid.add_surface_set(&name, faces)?;
+        }
+    }
+    Ok(())
+}
+
 /// A [`SolidMesh`] of Tet4 from the tetrahedral mesher's output (ADR 0413 D3): nodes `tm.points`, element `i` the cell `i`
 /// (positively oriented as `TetMesh` stores it, the Tet4 convention). The boundary triangles give a surface set and a node set
 /// per tag, named `names[tag]` or, as [`TetMesh::to_mesh`] names its patches, `wall` for tag 0 and `wall<k>` for tag `k`; plus

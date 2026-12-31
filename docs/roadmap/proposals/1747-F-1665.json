@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1747",
+  "item": "F-1665",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "partial",
+  "note": "ADR 1747, 2026-12-30, partial: [fatigue] and [fatigue.states] judge a node that joins cells of different materials once for each material, with the stress averaged over its own cells and its own strengths at the temperature there. The node shows the shorter life and the lower safety against fatigue and yield; the report names the material, counts the shared nodes, says that the stress at the edge of a joint grows with every finer mesh, and names materials that share one strength. A part without such a node keeps every byte.",
+  "gap": "Checks A to I hold on Windows (runs 52859981171, 52863181332) and the planted fault was caught. J, the whole test list, runs in the pull request. Not judged: whether the stress at the edge of a joint can be trusted (F-1657), and the strength of the joint itself. Contacts and preloads with fatigue are F-1656. With mean_loads and alternating_loads one strength holds for all materials, since tables need [fatigue.states].",
+  "follow_ups": []
+}

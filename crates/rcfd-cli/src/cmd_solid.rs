@@ -1,16 +1,32 @@
-//! `rcfd solid <case.toml> [--out <dir>] [--check] [--json]` (F-405, ADR 0873 D1 to D3): a solid case file
-//! (docs/solid-case-file.md) run through the library entry `run_solid_case_any`, which writes its files; `--check` loads
+//! `rcfd solid <case.toml> [--out <dir>] [--check] [--json] [--max-memory <size>]` (F-405, ADR 0873 D1 to D3): a solid
+//! case file (docs/solid-case-file.md) run through the library entry `run_solid_case_any`, which writes its files; `--check` loads
 //! and builds the case without solving. Exit 3 for a case the reader or the build refuses, 1 for a run or a file that
-//! failed, 2 for a usage error.
+//! failed, 2 for a usage error, 7 for a run that `--stop-file` ended, 9 for a run that needs more than `--max-memory`
+//! (F-1668, ADR 1750). F-1661 (ADR 1743 D8): `--checkpoint`, `--checkpoint-every` and `--continue-from` for a static case with
+//! contacts.
 
 use crate::{usage_error, FAIL, INVALID, OK};
+use rcfd_api::cancel;
 use rcfd_api::case::Diagnostic;
-use rcfd_api::solid_case::{run_solid_case_any, watching, CaseRun, SolidAnalysis, SolidCase, SolidSetup, SolveLine};
+use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
+use rcfd_api::solid_case::cost::{checked, ended, say, Cost};
+use rcfd_api::solid_case::memory::{size, watch};
+use rcfd_api::solid_case::{
+    run_solid_case_any, run_solid_case_late, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint,
+    SolidAnalysis, SolidCase, SolidSetup, SolveLine,
+};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
 pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
+    if setup.growth.is_some() {
+        return "growth";
+    }
+    if setup.layout.is_some() {
+        return "layout";
+    }
     if setup.reduction.is_some() {
         return "reduction";
     }
@@ -117,6 +133,8 @@ fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
         CaseRun::NlTransient(r) => (&r.report, &r.written),
         CaseRun::Advanced(r) => (&r.report, &r.written),
         CaseRun::Part2(r) => (&r.report, &r.written),
+        CaseRun::Growth(r) => (&r.report, &r.written),
+        CaseRun::Layout(r) => (&r.report, &r.written),
         _ => (&NO_REPORT, &[]),
     }
 }
@@ -195,10 +213,66 @@ fn print_diagnostics(path: &str, diags: &[Diagnostic]) {
     }
 }
 
+/// The run of `path` until it ends or the file `stop` appears; `None` for one that was stopped without a result (ADR 1743
+/// D8). A run in rounds ends after its round with a result (ADR 1744 D9).
+fn run_until(path: &str, out: Option<&str>, stop: Option<&Path>) -> Option<Result<CaseRun, Vec<Diagnostic>>> {
+    let Some(stop) = stop.map(Path::to_path_buf) else {
+        return Some(run_solid_case_any(path, out.map(Path::new)));
+    };
+    let token = cancel::Token::new();
+    let own = token.clone();
+    std::thread::spawn(move || {
+        while !stop.exists() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        own.cancel();
+    });
+    let base = Path::new(path).parent().unwrap_or(Path::new(""));
+    let mut before = || {
+        cancel::begin_write();
+        Ok(())
+    };
+    // work by steps that was asked to end has a result, which `run` does not hand on
+    let mut result = None;
+    cancel::run(&token, || {
+        result = Some(run_solid_case_late(path, out.map_or(base, Path::new), &mut before));
+    });
+    result
+}
+
+/// Says that the run does not go on for its memory limit; the exit code.
+fn over_limit(path: &str, as_json: bool, message: String) -> u8 {
+    let diags = [Diagnostic {
+        path: String::new(),
+        line: None,
+        message,
+    }];
+    if as_json {
+        println!(
+            "{}",
+            json!({"ok": false, "exit_code": MEMORY_LIMIT, "diagnostics": diagnostics_json(&diags)})
+        );
+    } else {
+        print_diagnostics(path, &diags);
+    }
+    MEMORY_LIMIT
+}
+
+/// Ends this process before it holds more than `limit` bytes (ADR 1750 D3, D5).
+fn hold_limit(path: &str, as_json: bool, limit: u64) -> Result<(), String> {
+    let path = path.to_string();
+    let end = move |held| std::process::exit(over_limit(&path, as_json, ended(held, limit)).into());
+    let lost = || eprintln!("warning: the memory of this run is no longer watched; it goes on without its limit");
+    watch(limit, end, lost)
+}
+
 pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     let mut pos: Vec<&str> = Vec::new();
     let mut out: Option<&str> = None;
     let (mut check, mut as_json) = (false, false);
+    let mut keep = Checkpoint::default();
+    let mut stop: Option<PathBuf> = None;
+    let mut limit: Option<u64> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -207,6 +281,35 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
                     return usage_error("solid: --out needs a folder");
                 };
                 out = Some(v.as_str());
+                i += 1;
+            }
+            "--checkpoint" | "--continue-from" | "--stop-file" => {
+                let Some(v) = args.get(i + 1) else {
+                    return usage_error(&format!("solid: {} needs a file", args[i]));
+                };
+                let place = match args[i].as_str() {
+                    "--checkpoint" => &mut keep.file,
+                    "--continue-from" => &mut keep.from,
+                    _ => &mut stop,
+                };
+                *place = Some(v.into());
+                i += 1;
+            }
+            "--checkpoint-every" => {
+                let Some(n) = args.get(i + 1).and_then(|v| v.parse().ok()).filter(|n| *n > 0) else {
+                    return usage_error("solid: --checkpoint-every needs a number of iterations, at least 1");
+                };
+                keep.every = Some(n);
+                i += 1;
+            }
+            "--max-memory" => {
+                let Some(v) = args.get(i + 1) else {
+                    return usage_error("solid: --max-memory needs a size, like 12GB");
+                };
+                match size(v) {
+                    Ok(n) => limit = Some(n),
+                    Err(m) => return usage_error(&format!("solid: --max-memory: {m}")),
+                }
                 i += 1;
             }
             "--check" => check = true,
@@ -219,6 +322,14 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     let [path] = pos[..] else {
         return usage_error("solid takes exactly one solid case file");
     };
+    if keep.every.is_some() && keep.file.is_none() {
+        return usage_error("solid: --checkpoint-every goes with --checkpoint");
+    }
+    // ADR 1750 D3: from here on, since the count of a large case takes memory too
+    if let Some(Err(m)) = limit.map(|n| hold_limit(path, as_json, n)) {
+        eprintln!("error: --max-memory: {m}");
+        return FAIL;
+    }
     // D1 step 1: an invalid case is exit 3
     let built = SolidCase::load(path).and_then(|case| case.build());
     let setup = match built {
@@ -236,22 +347,64 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         }
     };
     let analysis = analysis_name(&setup);
+    let options = [
+        ("--checkpoint", keep.file.is_some()),
+        ("--continue-from", keep.from.is_some()),
+    ];
+    if let Some(Err(d)) = options.iter().find(|o| o.1).map(|o| takes_checkpoint(&setup, o.0)) {
+        eprintln!("error: {}: {}", d.path, d.message);
+        return crate::USAGE_ERR;
+    }
     let mesh = setup.model.mesh();
     let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
+    // F-1651 (ADR 1732 D4)
+    let left_out = setup.mesh_warning_texts();
     // D1 step 2: --check solves nothing and writes nothing
+    let cost = Cost::counted(&setup);
+    drop(setup);
+    if let Some(m) = limit.and_then(|n| cost.as_ref().ok()?.refusal(n)) {
+        return over_limit(path, as_json, m);
+    }
     if check {
+        let mut v = json!({"ok": true, "exit_code": OK, "analysis": analysis,
+                           "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []});
+        let estimate = checked(&cost);
         if as_json {
-            println!(
-                "{}",
-                json!({"ok": true, "exit_code": OK, "analysis": analysis,
-                       "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []})
-            );
+            if let Some(e) = estimate {
+                v["estimate"] = e;
+            }
+            if !left_out.is_empty() {
+                v["warnings"] = json!(left_out);
+            }
+            println!("{v}");
         } else {
             println!("{path}: ok ({analysis}, {nodes} nodes, {elements} elements)");
+            for w in &left_out {
+                eprintln!("warning: {w}");
+            }
+            if let Some(e) = estimate {
+                println!("{}", say(&e));
+                if let Some(w) = e["warning"].as_str() {
+                    eprintln!("warning: {w}");
+                }
+            }
         }
         return OK;
     }
-    drop(setup);
+    // ADR 1713 D5: before the solve
+    match (&cost, limit) {
+        (Ok(c), _) => {
+            if let Some(w) = c.warning(c.free_memory()) {
+                eprintln!("warning: {w}");
+            }
+        }
+        // ADR 1764 D1
+        (Err(why), Some(_)) => eprintln!(
+            "warning: --max-memory: the memory of this run is not known before it: {why}; it starts and ends itself before it \
+             passes its limit"
+        ),
+        (Err(_), None) => {}
+    }
     // D1 step 3: the library entry writes the files; a failure of the run or of a file is exit 1
     if let Some(dir) = out {
         if let Err(e) = std::fs::create_dir_all(dir) {
@@ -261,9 +414,18 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     }
     // ADR 1720 D4: a contact solve says every iteration
     let say = |l: &SolveLine| eprintln!("{}", l.text);
-    let run = match watching(say, || run_solid_case_any(path, out.map(Path::new))) {
-        Ok(r) => r,
-        Err(diags) => {
+    let work = || run_until(path, out, stop.as_deref());
+    let run = match watching(say, || with_checkpoint(&keep, work)) {
+        Ok(None) => {
+            let m = "stopped by the stop file; no result was written";
+            if as_json {
+                println!("{}", json!({"ok": false, "exit_code": INTERRUPTED, "stopped": true}));
+            }
+            eprintln!("{path}: {m}");
+            return INTERRUPTED;
+        }
+        Ok(Some(Ok(r))) => r,
+        Ok(Some(Err(diags))) | Err(diags) => {
             if as_json {
                 println!(
                     "{}",
@@ -277,7 +439,11 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     };
     let (report, written) = report_of(&run);
     let (lines, warns) = match increments_of(&run) {
-        Some((incs, opt_in)) => (increment_lines(&incs, opt_in), warnings(&incs, opt_in)),
+        Some((incs, opt_in)) => {
+            let mut all = warnings(&incs, opt_in);
+            all.extend(left_out);
+            (increment_lines(&incs, opt_in), all)
+        }
         // F-1040 (ADR 1288 addendum 2): the warnings of a report with shell sections
         None => {
             let list = report["warnings"].as_array().into_iter().flatten();
@@ -286,12 +452,19 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         }
     };
     let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let stopped = match &run {
+        CaseRun::Growth(r) => r.stopped,
+        CaseRun::Layout(r) => r.stopped,
+        _ => false,
+    };
+    let code = if stopped { INTERRUPTED } else { OK };
     if as_json {
-        println!(
-            "{}",
-            json!({"ok": true, "exit_code": OK, "analysis": analysis, "report": report,
-                   "written": written, "warnings": warns})
-        );
+        let mut v = json!({"ok": !stopped, "exit_code": code, "analysis": analysis, "report": report,
+                           "written": written, "warnings": warns});
+        if stopped {
+            v["stopped"] = json!(true);
+        }
+        println!("{v}");
     } else {
         println!("{path}: {analysis} ({nodes} nodes, {elements} elements)");
         for l in &lines {
@@ -307,7 +480,7 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             eprintln!("warning: {w}");
         }
     }
-    OK
+    code
 }
 
 #[cfg(test)]

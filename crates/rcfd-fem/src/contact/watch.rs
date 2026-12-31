@@ -73,6 +73,34 @@ pub(super) fn say(iteration: &Iteration) {
     }
 }
 
+type Notes = Rc<RefCell<dyn FnMut(&str)>>;
+
+thread_local! {
+    static NOTES: RefCell<Option<Notes>> = const { RefCell::new(None) };
+}
+
+/// Puts the sink of the notes before back, also when the work unwinds.
+struct NotesBefore(Option<Notes>);
+
+impl Drop for NotesBefore {
+    fn drop(&mut self) {
+        NOTES.with(|s| *s.borrow_mut() = self.0.take());
+    }
+}
+
+/// Does `work` and gives `sink` what the contact solves in it say between their iterations (F-1643, ADR 1724 D7).
+pub fn noting<T>(sink: impl FnMut(&str) + 'static, work: impl FnOnce() -> T) -> T {
+    let sink: Notes = Rc::new(RefCell::new(sink));
+    let _before = NotesBefore(NOTES.with(|s| s.replace(Some(sink))));
+    work()
+}
+
+pub(super) fn note(text: &str) {
+    if let Some(sink) = NOTES.with(|s| s.borrow().clone()) {
+        (sink.borrow_mut())(text);
+    }
+}
+
 /// The changes by pair, for a message: the number of points and up to 5 of their places.
 pub(super) fn told(changes: &[Change]) -> String {
     if changes.is_empty() {

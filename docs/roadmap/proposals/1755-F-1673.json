@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1755",
+  "item": "F-1673",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "partial",
+  "note": "ADR 1755, 2026-12-31, partial: the Newton solve of a contact with friction keeps a friction force of its own for each point (primal-dual tangent), so that the iterations of a load step hardly grow with the mesh; force, tolerances and updates are unchanged.",
+  "gap": "The checks of the ADR are met on Windows and Linux; the pull request has not yet run the whole list. The finest mesh and the comparison with the coupled tangent are long and ignored tests that no run starts by itself. The coupled tangent and the number of updates are as before.",
+  "follow_ups": []
+}

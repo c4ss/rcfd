@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_contact_gap_f1660 o1_o4_a_block_between_two_walls_pushed_both_ways
+diff --git a/crates/rcfd-fem/src/contact/approach.rs b/crates/rcfd-fem/src/contact/approach.rs
+--- a/crates/rcfd-fem/src/contact/approach.rs
++++ b/crates/rcfd-fem/src/contact/approach.rs
+@@ -235,7 +235,7 @@
+     let mut out = Approach::default();
+     loop {
+         let place = match &state {
+-            Some(s) => s.displacement.clone(),
++            Some(_) => vec![0.0; dofs.n_equations()],
+             None => vec![0.0; dofs.n_equations()],
+         };
+         let mut springs = Vec::new();

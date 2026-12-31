@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1742",
+  "item": "F-1660",
+  "base": "b8f7e9b2904e9797e65ce7d8bdd85c9060acf820",
+  "status": "partial",
+  "note": "ADR 1742, 2026-12-31, partial: gap and interference of a contact take an expression of the place, also about an axis, or a CSV table; with [contact_solver] open_start a body that touches nothing at the start is brought to touch by its load, and what held it is not in the result.",
+  "gap": "All registered checks hold on Linux and Windows (runs 52872650059, 52872653742), both planted faults are caught (run 52877583337). With a condensed solve (F-1643) it is tested too (addenda 2 to 4). Open: the whole test list runs in the pull request. Not covered: friction and stages with open_start; a loose body with a far smaller load than another loose one may be refused.",
+  "follow_ups": []
+}

@@ -36,20 +36,71 @@ the Python functions, output formats or default numerical results; a patch versi
   * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
     `[solver]`.
 
+* **Large solid runs in a project wait for each other.** The runner now books the memory that the factorisation of a solid case needs,
+  counted before the run; it was 4 KB per element, far too little for a large part. A run that needs more than the memory budget books
+  all of it, so it starts alone and is not refused. Two such runs that started side by side until now run one after the other. To book
+  another number, give the run a `mem_mb`.
+* **A small solid case can start within a time budget without a question.** In a project with a budget of time, an assistant's
+  `start_run` of a solid case always asked you first, because its time was not known. For a static case with a direct solve, for
+  fatigue and for the direct harmonic response the time is now estimated before the run. When the upper end of that estimate fits
+  your budget, the run starts at once; otherwise it asks as before. Eigenvalue, nonlinear and `cg` runs still ask, since their time
+  is not known. To be asked for every run, set a smaller budget.
+
+* **`rcfd solid --check` refuses a temperature outside a table** of `[temperature.materials.<name>]` where the file says it: `uniform`,
+  and `reference` for a table with `expansion`. Until now only the run did. The error names `[temperature]` and its line.
+
 ### Added
 
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
   [docs/meshing.md](docs/meshing.md).
+* `tolerance` in `[temperature.contacts.<name>]` of a solid case says how far apart the two surfaces may be, for a joint drawn with a
+  gap. The message for surfaces that are too far apart says how many points, how far and where.
+* `rcfd solid --check` and `solid_check` now find what a run with `[ties]`, `[contacts]`, `[preloads]` or `[temperature]` was only
+  refused for after its start: a heat contact with a gap or a shared node, a node with two given temperatures, a part without any, an
+  element with two materials or none, and ties that depend on each other. All of them are said at once.
+* `rcfd solid --check` and `solid_check` say the memory of every case with contacts or preloads, also of a small one, and how often
+  `condense` condenses the bodies. Where the memory cannot be known they say why.
+* `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows
+  without being made again. A study can vary the numbers. Where a move would spoil a cell it is spread over more cells first; if that
+  does not help, the message names the cell, its place and the largest share of the move that still works. See "A surface shaped by a
+  few numbers" in [docs/case-schema.md](docs/case-schema.md).
+* `gap` and `interference` of a contact in the solid case file take an expression of the place, also about an axis, and `table` reads them
+  from a CSV file. `[contact_solver] open_start = true` lets the load bring a body to touch that touches nothing at the start, such as a
+  pin with clearance. See [docs/solid-case-file.md](docs/solid-case-file.md).
+* `[growth]` in the solid case file changes the shape of a part: a named surface moves outwards where its stress is high and inwards where
+  it is low, until the stress or the safety against fatigue is even, within limits for the smallest radius, the smallest wall and the
+  largest move, and for several load cases together. Every round is saved, and a stopped run goes on from there. See "A surface that grows
+  where its stress is high" in [docs/solid-case-file.md](docs/solid-case-file.md).
+* `[contact_solver] symmetric_points = true` in the solid case file steadies the contact pressure at single nodes where the faces of two
+  bodies of 10-node tetrahedra do not match: on a press fit the worst node was 0.65 % off in place of 8 %. The default stays as it is.
+* `[stress_error]` in the solid case file says how far the stress can be trusted: the likely error at every node, and a warning when the
+  largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.
+  With `[fatigue]` also for the smallest safety factor. See "How far the stress can be trusted" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
 * A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
   `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
   and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
 * Friction in these contacts: `friction` is one coefficient of Coulomb friction, and `[contact_solver] stages` gives the order of the
   loads. The report names the friction force, the share that slides and the largest slip.
+* A load step with friction needs hardly more iterations on a fine mesh than on a coarse one. The answers and the tolerances stay.
+  A state saved by `--checkpoint` before this change is refused by `--continue-from`.
 * `rcfd solid` writes every iteration of a contact solve to its error stream. A solve that finds no solution says which test failed
   and where, and writes its last state.
+* `[cut_out]` in the solid case file: a small piece of a part on a fine mesh takes the displacements of a finished run on its cut faces,
+  and with `[temperature] cut_out = true` its temperature. The report compares the stress of both runs at the cut and lists what the
+  cut-out leaves out. See "A cut-out of a finished run" in [docs/solid-case-file.md](docs/solid-case-file.md).
+* `[layout.mould]` in the solid case file: the part that `[layout]` finds can leave a mould. Give the direction in which it opens,
+  one or two sides and the smallest draft (F-1664, ADR 1746).
+* `[layout]` takes `[temperature]`, uniform or from a file: the stress of the heat then counts beside the stiffness, and the part can
+  become lighter than the volume asked for (F-1664, ADR 1746).
+* `[layout]` in the solid case file: a part is cut out of a block by its loads. Give the block, where it is held, the load cases with
+  their weights, the share of the volume, the smallest wall, and places that stay full or empty; the run leaves the material where it
+  makes the part stiffest. It says the expected time and memory first and a line for each round, and a stopped run can go on. The
+  result is the start of a design: stress is not looked at. See "A part cut out of a block by its loads" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
 * Fatigue of a hot part: a state of `[fatigue.states]` can name `temperature`, and `[temperature.materials.<name>]` takes the
   fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
   with the smallest values in the report. See "Fatigue and yield of a hot part" in
@@ -57,9 +108,34 @@ the Python functions, output formats or default numerical results; a patch versi
 * The result of a solid case with several materials or bodies says which material, body and element set each cell has: whole numbers in
   the `.vtu` with their names in the same file, and the same numbers in the report. The report has the largest stress and the smallest
   safeties of each material and body, and the values of the whole part name their material. A case with one material keeps every byte.
+* A face that stays flat and moves freely: `[flat_faces.<name>]` in the solid case file gives a node set one shared displacement along a
+  direction, free or under a total force, while its nodes move freely across it. It is the end of a slice out of a long part or a row,
+  which until now took two runs and an interpolation. It works in static cases, in the states of `[fatigue.states]` and in modes, with
+  heat, ties, contacts and preloads. The report gives the displacement and the force.
+* `[solver] method = "cg"` in the solid case file now also takes flat faces, ties, linear constraints, rigid sets and supports,
+  with every preconditioner. Until now such a case passed `--check` and stopped at the solve. A flat face or a rigid set
+  takes hardly more memory than the same nodes held. `--check` now refuses whatever the run refuses for its solver.
 * `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
   It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
   place and counts the nodes where they differ. The default is as before.
+* Damage over blocks of different loads: `[damage]` beside `[fatigue.states]` names blocks of states, each with factors on single loads,
+  a number of cycles and, if needed, a temperature field of its own. The report gives the damage of one pass, the share of each
+  block, the life in passes and the factor on all loads that uses the life up. It works with preloads and contacts too; with contacts there is no such factor.
+  `[temperature.materials.<name>]` takes the slope `fatigue_exponent` over temperature.
+* Fatigue with contacts, friction and bolt preloads: `[fatigue.states]` now works beside `[bodies]`, `[ties]`, `[contacts]` and
+  `[preloads]`, for all bodies in one run. With friction `[contact_solver] state_path` says whether each state is reached on its own or
+  the states repeat as in service. With `equivalent = "sines"` a run also gives the safety by the von Mises mean and the lower of both.
+* Fatigue where two materials meet: `[fatigue]` and `[fatigue.states]` refused a node that joins cells of different materials, so a part
+  with an insert got no result. Each material at such a node now has its own stress and its own strengths, the node shows the lower
+  safety, and the report names the material.
+* A memory limit for solid runs: `rcfd solid <case> --max-memory 12GB`, and `--max-mem-mb` for `rcfd-runner start` and `rerun`. A run
+  that is estimated to need more does not start, and a running one ends itself before it holds more. Both end with exit code 9 and a
+  message with both numbers.
+* A static solid case with `cg` and its default preconditioner needs less than half the memory at its peak, with the same results.
+* `rcfd solid --check`, `solid_check` and `start_run` say how much memory and time a large solid case needs, and a run that needs more
+  memory than is free warns before it solves. With `cg` the preconditioner is counted, and a heat conduction before the solve too.
+  A conduction and a solve with `cg` now write lines while they run. See "Memory and time" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
 
 ## 0.1.0 - not yet released
 

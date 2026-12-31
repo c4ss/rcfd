@@ -4,7 +4,8 @@
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidOutcome};
 use rcfd_fem::builders::hex_box;
-use rcfd_fem::SolidMesh;
+use rcfd_fem::mesh::FaceRef;
+use rcfd_fem::{ElementKind, SolidMesh};
 use rcfd_io::native_mesh::{write_file, NativeMesh};
 use rcfd_post::solid_output::solid_vtu_string;
 use serde_json::{json, Value};
@@ -204,7 +205,7 @@ fn c_sets_that_overlap() {
     assert_eq!(report["element_sets"], want);
 }
 
-/// Two bars apart, `one` of the strong and `two` of the weak material, held for a pull along x.
+/// Two bodies apart, `one` of the strong and `two` of the weak material, held for a pull along x.
 fn two_bars() -> String {
     let mut s = String::from(
         "[bodies.one]\nlengths = [1.0, 0.2, 0.2]\ndivisions = [4, 1, 1]\n\n\
@@ -220,6 +221,28 @@ fn two_bars() -> String {
     s
 }
 
+/// The same as one mesh: a box without its middle layer, so the bars `one` and `two` share no node; held at x = 0.
+fn bars() -> (SolidMesh, String) {
+    let whole = hex_box([0.0; 3], [1.0, 3.0, 1.0], [4, 3, 1]).unwrap();
+    let mut m = SolidMesh::new(whole.nodes().to_vec()).unwrap();
+    // elements 0 to 3 lie at y < 1, 8 to 11 at y > 2
+    let kept = (0..4).chain(8..12).flat_map(|e| whole.element_nodes(e)).copied();
+    m.add_block(ElementKind::Hex8, kept.collect()).unwrap();
+    m.add_node_set("xmin", whole.node_set("xmin").unwrap().to_vec())
+        .unwrap();
+    let ends = whole.surface_set("xmax").unwrap();
+    for (name, first) in [("one", 0), ("two", 4)] {
+        m.add_element_set(name, (first..first + 4).collect()).unwrap();
+        let end = FaceRef {
+            element: first + 3,
+            face: ends[0].face,
+        };
+        m.add_surface_set(&format!("{name}.xmax"), vec![end]).unwrap();
+    }
+    let hold = "[constraints.root]\nset = \"xmin\"\ncomponents = [\"x\", \"y\", \"z\"]\n\n";
+    (m, material("strong", "one", E1) + &material("weak", "two", E2) + hold)
+}
+
 fn pulled(name: &str, body: &str, stress: f64) -> String {
     format!("[loads.{name}]\nkind = \"traction\"\nset = \"{body}.xmax\"\ntraction = [{stress:?}, 0.0, 0.0]\n\n")
 }
@@ -232,8 +255,8 @@ fn goodman(a: f64, m: f64, [sigma_f, ultimate, _]: [f64; 3]) -> f64 {
 
 fn strengths(name: &str, [sigma_f, ultimate, yielding]: [f64; 3]) -> String {
     format!(
-        "[temperature.materials.{name}]\nfatigue_strength = {sigma_f:?}\nultimate_strength = {ultimate:?}\n\
-         yield_strength = {yielding:?}\n\n"
+        "[temperature.materials.{name}]\ntemperatures = [200.0, 400.0]\nfatigue_strength = [{sigma_f:?}, {sigma_f:?}]\n\
+         ultimate_strength = [{ultimate:?}, {ultimate:?}]\nyield_strength = [{yielding:?}, {yielding:?}]\n\n"
     )
 }
 
@@ -245,17 +268,11 @@ fn states(list: &str) -> String {
 }
 
 #[test]
-fn d_f_two_bodies_with_strengths_of_their_own() {
+fn d_two_bodies() {
     let (s1, s2) = (100e6, 35e6);
-    let text = two_bars()
-        + &pulled("first", "one", s1)
-        + &pulled("second", "two", s2)
-        + &states("loaded = [\"first\", \"second\"]\nrest = [\"temperature\"]")
-        + &strengths("strong", STRONG)
-        + &strengths("weak", WEAK);
-    let (_, report, vtu) = run("f", None, &text);
-    println!("{report:#}");
-    // D: the bodies lie in the order of the elements, 4 and 3 cells
+    let text = two_bars() + &pulled("first", "one", s1) + &pulled("second", "two", s2);
+    let (_, report, vtu) = run("d", None, &text);
+    // the bodies lie in the order of the elements, 4 and 3 cells
     assert_eq!(cells(&vtu, "body"), [1, 1, 1, 1, 2, 2, 2]);
     assert_eq!(cells(&vtu, "material"), [1, 1, 1, 1, 2, 2, 2]);
     assert_eq!(names(&vtu, "body"), pairs(&[("one", 1), ("two", 2)]));
@@ -263,27 +280,45 @@ fn d_f_two_bodies_with_strengths_of_their_own() {
         !vtu.contains("element_set"),
         "the set of a whole body is no set of its own"
     );
-    assert_eq!(report["bodies"][1]["materials"], json!(["weak"]));
-
-    for (k, (stress, strength)) in [(s1, STRONG), (s2, WEAK)].into_iter().enumerate() {
-        for list in ["materials", "bodies"] {
-            let m = &report[list][k];
+    for (k, (name, of, stress)) in [("one", "strong", s1), ("two", "weak", s2)].into_iter().enumerate() {
+        let b = &report["bodies"][k];
+        assert_eq!((&b["name"], &b["materials"]), (&json!(name), &json!([of])));
+        for m in [b, &report["materials"][k]] {
             close("largest stress", &m["von_mises_max"]["value"], stress);
-            assert_eq!(m["von_mises_max"]["state"], "loaded");
-            // each bar lies on its own side of y = 0.5
             assert_eq!(number(&m["von_mises_max"]["position"][1]) > 0.5, k == 1);
-            let least = &m["smallest_safety_factor"];
-            close(
-                "fatigue",
-                &least["safety_factor"],
-                goodman(0.5 * stress, 0.5 * stress, strength),
-            );
-            close("sigma_f", &least["sigma_f"], strength[0]);
-            assert_eq!(least["states"], json!(["loaded", "rest"]));
-            let yielding = &m["smallest_yield_safety_factor"];
-            close("yield", &yielding["safety_factor"], strength[2] / stress);
-            assert_eq!(yielding["state"], "loaded");
         }
+    }
+}
+
+#[test]
+fn f_each_material_has_its_own_strengths() {
+    let (s1, s2) = (100e6, 35e6);
+    let (mesh, tables) = bars();
+    let text = tables
+        + &pulled("first", "one", s1)
+        + &pulled("second", "two", s2)
+        + &states("loaded = [\"first\", \"second\"]\nrest = [\"temperature\"]")
+        + &strengths("strong", STRONG)
+        + &strengths("weak", WEAK);
+    let (_, report, _) = run("f", Some(mesh), &text);
+    println!("{report:#}");
+    for (k, (stress, strength)) in [(s1, STRONG), (s2, WEAK)].into_iter().enumerate() {
+        let m = &report["materials"][k];
+        close("largest stress", &m["von_mises_max"]["value"], stress);
+        assert_eq!(m["von_mises_max"]["state"], "loaded");
+        // each bar lies on its own side of y = 1.5
+        assert_eq!(number(&m["von_mises_max"]["position"][1]) > 1.5, k == 1);
+        let least = &m["smallest_safety_factor"];
+        close(
+            "fatigue",
+            &least["safety_factor"],
+            goodman(0.5 * stress, 0.5 * stress, strength),
+        );
+        close("sigma_f", &least["sigma_f"], strength[0]);
+        assert_eq!(least["states"], json!(["loaded", "rest"]));
+        let yielding = &m["smallest_yield_safety_factor"];
+        close("yield", &yielding["safety_factor"], strength[2] / stress);
+        assert_eq!(yielding["state"], "loaded");
     }
     // fatigue is decided in the material with the smaller stress, yield in the other one
     let weak = &report["smallest_safety_factor"];
@@ -323,7 +358,7 @@ fn e_the_largest_stress_of_each_material() {
 #[test]
 fn g_mean_and_alternating_loads() {
     let given = [("strong", 60e6, 40e6), ("weak", 20e6, 15e6)];
-    let mut text = two_bars();
+    let (mesh, mut text) = bars();
     for (body, (_, mean, swing)) in ["one", "two"].iter().zip(given) {
         text += &pulled(&format!("mean_{body}"), body, mean);
         text += &pulled(&format!("swing_{body}"), body, swing);
@@ -334,7 +369,7 @@ fn g_mean_and_alternating_loads() {
          design_life = {DESIGN:?}\n",
         STRONG[0], STRONG[1]
     );
-    let (_, report, _) = run("g", None, &text);
+    let (_, report, _) = run("g", Some(mesh), &text);
     for (m, (name, mean, swing)) in report["materials"].as_array().unwrap().iter().zip(given) {
         assert_eq!(m["name"], name);
         close(

@@ -71,11 +71,44 @@ impl ContactSet {
     }
 }
 
+/// Entries on the pattern that the contacts of `pairs` add to the stiffness when every point with a target face within the
+/// search distance is closed: the most that a solve from the undeformed mesh meets (ADR 1713, amendment 5).
+pub fn closed_entries(
+    model: &SolidModel,
+    pairs: &[ContactPair],
+    options: &ContactOptions,
+) -> Result<Vec<(usize, usize, f64)>> {
+    let nodes = model.mesh().nodes();
+    let size = |c: usize| {
+        let of = nodes.iter().map(|x| x[c]);
+        of.clone().fold(f64::MIN, f64::max) - of.fold(f64::MAX, f64::min)
+    };
+    // more overlap than any gap between two points of the mesh
+    let overlap = 2.0 * (0..3).map(size).sum::<f64>();
+    let closed: Vec<ContactPair> = pairs.iter().map(|p| p.clone().offset(-overlap)).collect();
+    let set = ContactSet::new(model, &closed, options)?;
+    let n = model.dof_map().n_equations();
+    let all = set.evaluate_all(&vec![0.0; n])?;
+    let mut entries = Vec::new();
+    set.force_and_tangent(&all, &mut vec![0.0; n], Some(&mut entries), false, true);
+    Ok(entries)
+}
+
 /// The bodies (the parts of the mesh that elements join, each by its smallest node) that keep a rigid motion under the
 /// prescribed displacements, the linear constraints (ties) and the contacts closed at the start (ADR 1677), which with
 /// friction hold along the surface too (ADR 1698). A model with a
 /// rigid set, a cyclic constraint, an elastic support or nodes that turn gives none: the solve judges it.
 pub fn loose_bodies(model: &SolidModel, pairs: &[ContactPair], options: &ContactOptions) -> Result<Vec<usize>> {
+    loose_at(model, pairs, options, None)
+}
+
+/// [`loose_bodies`] with the contacts that are closed in `state` in the place of those closed at the start.
+pub(super) fn loose_at(
+    model: &SolidModel,
+    pairs: &[ContactPair],
+    options: &ContactOptions,
+    state: Option<&friction::ContactState>,
+) -> Result<Vec<usize>> {
     let nodes = model.mesh().nodes();
     let dofs = model.dof_map();
     let judged = |c: &Constraint| matches!(c, Constraint::Displacement { .. } | Constraint::Linear { .. });
@@ -143,7 +176,13 @@ pub fn loose_bodies(model: &SolidModel, pairs: &[ContactPair], options: &Contact
     }
     if !pairs.is_empty() {
         let set = ContactSet::new(model, pairs, options)?;
-        let states = set.evaluate_all(&vec![0.0; dofs.n_equations()])?;
+        let states = match state {
+            None => set.evaluate_all(&vec![0.0; dofs.n_equations()])?,
+            Some(s) => {
+                set.resume(s)?;
+                set.evaluate_all(&s.displacement)?
+            }
+        };
         let of_pairs = states
             .iter()
             .zip(pairs)

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1746",
+  "item": "F-1664",
+  "base": "d88a3c4f689d7dcfdfdfcaacd2788036047e4f2e",
+  "status": "partial",
+  "note": "ADR 1746, 2026-12-31, the mould and the heat: [layout.mould] of the solid case file lets a mould of one or two sides leave the part along an axis of the block with a smallest draft; no line along the pull has an undercut, and 3 degrees asked give 3.1 to 3.2. [layout] takes a given temperature: the energy of the heat falls by 21 % on a hot beam held at both ends, with 0.3 % less stiffness. Both slopes agree with differences within 1e-5.",
+  "gap": "The undercut report of F-1571 on the smooth surface waits for the second part of F-1663. The stress limit is a study that needs a static run on the same surface; it is not registered yet. Missed limits: the cost of the mould step, up to 1.06 of the filter (1.0); the last 4 rounds of the hot beam still move by 1.09 % (1 %), without heat by 1.36 %.",
+  "follow_ups": []
+}
