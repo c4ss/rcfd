@@ -1593,6 +1593,9 @@ A static case with `[contacts]` can save the state of its solve and go on from i
   answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
   iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.
 - A file of another mesh, material, constraint, tie or contact, of other loads or another `steps` is refused and says which.
+  Other loads are refused without friction too: a solve that starts from the answer to another load can end in another state of
+  equilibrium ([ADR 1752](adr/1752-f1670-registration-a-contact-solve-that-starts-from-a-neighbouring-load.md)). Loads of one part
+  that belong together go into one case as `[fatigue.states]`: with `condense` they share the condensed bodies.
 
 The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases
 refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with
