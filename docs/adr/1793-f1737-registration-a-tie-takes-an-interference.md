@@ -83,3 +83,11 @@ of all on round surfaces with heat, and with `node_to_surface`; there `mean_pres
 joint does open in the closed form and the mean pressure is a pull, so that warning was right and only its share (0.873 for 1) was
 wrong. The same scatter between nodes could give a false warning in a joint that stays closed; none of the runs of such joints gave one. C1
 also asks for these words.
+
+## Addendum 1, 2026-12-31: the hosted runs
+
+- Code of 8efc58f08, the tests that this item can touch: Windows 53029200204 green; Linux 53029203277 with 9 failures, all of them recorded output bytes on the list of tests skipped on Linux.
+- With the words of amendment 2, b372d9d5b, the tests of this item alone: Windows 53039497224 and Linux 53039500638 green, 10 passed and B3 ignored in each.
+- Both planted faults are caught, Windows 53038242034: the jump with the other sign by `a_two_blocks`, the share without the sign of the pressure by `c1_a_joint_that_would_open_is_told`.
+
+**Decision:** partial. A to E and M hold on both systems but for B3, the known miss of amendment 1. The whole test list has not run.
