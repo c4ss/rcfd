@@ -75,3 +75,11 @@ No limit is changed. Four checks missed; what follows was written after their nu
 
 What a user should take from B3 and C1: the mean pressure and the stress away from the joint are good to better than 1 % on every mesh tried; the pressure at a single node is good only on curved cells or a finer mesh. With `node_to_surface` on non-matching cells it is of no use (up to 72 % off, the mean 2e-4).
 - **M, an added check of the shared module:** rings of curved ten-node cells with irregular faces, 60 K warmer, matching and not: the mean pressure, and the radial displacement at every node of the two free cylinders, each within 1e-2 of the closed form.
+
+## Amendment 2 (2026-12-31, before a hosted run has ended)
+
+No limit is changed. The warning now says itself where its share can be wrong: where the cells of the two surfaces do not match, most
+of all on round surfaces with heat, and with `node_to_surface`; there `mean_pressure` is to be judged. In C1 on 16 against 12 cells the
+joint does open in the closed form and the mean pressure is a pull, so that warning was right and only its share (0.873 for 1) was
+wrong. The same scatter between nodes could give a false warning in a joint that stays closed; none of the runs of such joints gave one. C1
+also asks for these words.

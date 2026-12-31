@@ -400,7 +400,9 @@ fn c1_a_joint_that_would_open_is_told() {
         let warned = r.report.get("warnings").map_or(String::new(), Value::to_string);
         c.holds(
             &format!("{name} warning"),
-            warned.contains("ties.fit") == open && warned.contains("tension") == open,
+            ["ties.fit", "tension", "judge mean_pressure"]
+                .iter()
+                .all(|w| warned.contains(w) == open),
             &format!("{warned:?}"),
         );
     }

@@ -1153,7 +1153,7 @@ interference = 2.0e-5          # m
   distance of the drawn surfaces does not count. Along the surface nothing slides: with heat the joint holds a shear that a real fit
   would let go. The report of the tie then has `normal_force`, `mean_pressure`, `largest_pressure`, `smallest_pressure` and
   `tension_share`, the share of the area where the surfaces are pulled and not pressed; the `.vtu` has the point array
-  `tie_pressure`. Above a share of 0.02 a warning says so: the joint would open there, and a contact is needed. The first surface
+  `tie_pressure`. Above a share of 0.02 a warning says so: the joint would open there, and a contact is needed; it also says where the share can be wrong. The first surface
   must not go round an edge. In a ring in a ring the mean pressure and the hoop stress were less than 1 % off the closed form on
   every mesh tried. `tie_pressure` at a single node was 2 % off on curved cells, 14 % on flat facets, and more on facets that do not
   match, most of all with heat or with `node_to_surface`: use `mortar`, and take the mean for a design value.
