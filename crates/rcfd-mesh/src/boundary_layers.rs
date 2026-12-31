@@ -5,14 +5,19 @@
 //! direction, the meeting point of its displaced triangles; its height gives way where there is no room. A split that the
 //! mesher made on the envelope is carried back to the wall, whose shape and area stay. Only `+ - * / sqrt` and exact
 //! predicates are used, so equal input gives equal bits.
+//!
+//! [`layers_on_groups`] (F-1749, ADR 1805) puts layers on some groups of a shell, each with its own stack. Where such a
+//! wall ends on a plane group, the layers slide in that plane, whose own points make room.
 
 use crate::mesh::{Mesh, PatchKind};
+use crate::near_size::NearSize;
 use crate::predicates::orient3d;
 use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
 use crate::tetmesh::{tetrahedralize, TetMesh, TetOptions, TetReport};
-use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
+use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, unit, Vec3};
 use rcfd_core::{cancel, Error, Result};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 /// cos 70 degrees: the largest angle between the direction of a column and the normal of a triangle of its point.
 const COS_LEAN: f64 = 0.342_020_143_325_668_7;
@@ -27,6 +32,11 @@ const LEAST: f64 = 1.0 / 64.0;
 /// Halvings of all heights when the inside of the envelope cannot be meshed.
 const RETRIES: usize = 4;
 const MAX_LAYERS: usize = 1000;
+/// The points of a plane group lie within this part of its extent from its plane.
+const PLANE: f64 = 1e-9;
+/// Sweeps over the points of a plane, and the change over the largest displacement at which they end.
+const SWEEPS: usize = 10_000;
+const STILL: f64 = 1e-7;
 const NO: u32 = u32::MAX;
 
 fn merr<T>(m: impl Into<String>) -> Result<T> {
@@ -71,6 +81,41 @@ impl WallLayers {
     /// Height of all layers together.
     pub fn total(&self) -> f64 {
         *heights(self.first, self.growth, self.count).last().unwrap_or(&0.0)
+    }
+
+    /// The stack at a point of walls with the stacks `all`: the smallest first height, the smallest total and the largest
+    /// count (ADR 1805 D6).
+    fn common(all: &[WallLayers]) -> WallLayers {
+        let least = |f: fn(&WallLayers) -> f64| all.iter().map(f).fold(f64::INFINITY, f64::min);
+        let (first, total) = (least(|w| w.first), least(WallLayers::total));
+        let count = all.iter().map(|w| w.count).max().unwrap_or(0);
+        if all.iter().all(|w| *w == all[0]) {
+            return all[0];
+        }
+        if count as f64 * first >= total {
+            return WallLayers {
+                first: total / count as f64,
+                growth: 1.0,
+                count,
+            };
+        }
+        let (mut lo, mut hi) = (1.0, all.iter().map(|w| w.growth).fold(1.0, f64::max));
+        while *heights(first, hi, count).last().unwrap_or(&0.0) < total {
+            hi *= 2.0;
+        }
+        for _ in 0..80 {
+            let growth = 0.5 * (lo + hi);
+            if (WallLayers { first, growth, count }).total() > total {
+                hi = growth;
+            } else {
+                lo = growth;
+            }
+        }
+        WallLayers {
+            first,
+            growth: lo,
+            count,
+        }
     }
 
     /// Distance of every level from the wall where the layers may be `height` high in all: the growth gives way first, down
@@ -123,6 +168,12 @@ pub enum LayerLimit {
     Crossing,
     /// The tetrahedral mesher found no mesh inside higher layers.
     Inside,
+    /// The point is on the rim of a group without layers that is not plane: no layers at the point.
+    BesideCurved,
+    /// A triangle of the plane beside the layers would turn over.
+    PlaneRoom,
+    /// The point has the common stack of two groups with layers.
+    Shared,
 }
 
 impl LayerLimit {
@@ -136,6 +187,9 @@ impl LayerLimit {
             LayerLimit::InvalidCell => "a cell would not be positive",
             LayerLimit::Crossing => "layers would cross",
             LayerLimit::Inside => "the inside of higher layers could not be meshed",
+            LayerLimit::BesideCurved => "beside a group without layers that is not plane",
+            LayerLimit::PlaneRoom => "no room in the plane beside the wall",
+            LayerLimit::Shared => "shares its points with the layers of another group",
         }
     }
 }
@@ -153,6 +207,8 @@ pub struct LimitedPoints {
     pub least: f64,
     /// Where that is.
     pub place: Vec3,
+    /// [`LayerLimit::BesideCurved`]: the tags of the groups that are not plane.
+    pub beside: Vec<u32>,
 }
 
 /// The layers of one region.
@@ -195,6 +251,22 @@ pub struct LayeredMesh {
     pub mesh: Mesh,
     /// The report.
     pub report: LayerReport,
+}
+
+/// What [`layers_on_groups`] made.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupReport {
+    /// One entry for each group with layers, by tag, and what was asked for it. A point of two such groups is full with
+    /// their common stack.
+    pub walls: Vec<(WallLayers, RegionLayers)>,
+    /// For each plane group beside a wall with layers its tag and the largest distance of its points from its plane.
+    pub planes: Vec<(u32, f64)>,
+    /// Tetrahedra.
+    pub tets: usize,
+    /// Cells of the layers.
+    pub layer_cells: usize,
+    /// Counters of the tetrahedral mesher.
+    pub tet: TetReport,
 }
 
 /// A bounding volume tree over triangles.
@@ -359,7 +431,17 @@ fn cell_positive(ids: [usize; 3], lo: [Vec3; 3], up: [Vec3; 3], closed: [bool; 3
 /// The columns over the points of the surface.
 struct Columns<'a> {
     s: &'a TriSurface,
-    asked: WallLayers,
+    /// The stack asked for over each triangle, none without layers.
+    wanted: &'a [Option<WallLayers>],
+    /// The stack at each point, of no layers off the walls.
+    asked: Vec<WallLayers>,
+    /// The plane groups beside the walls, and those at each point of a wall.
+    planes: Vec<Plane>,
+    on: Vec<Vec<usize>>,
+    /// The groups at each point of a wall that have no layers and are not plane.
+    curved: Vec<Vec<u32>>,
+    /// Displacement of the points of the planes.
+    moved: Vec<Vec3>,
     /// Offset at height 1, zero where there are no layers.
     dir: Vec<Vec3>,
     /// Height of all layers together.
@@ -367,15 +449,21 @@ struct Columns<'a> {
     limit: Vec<Option<LayerLimit>>,
     levels: Vec<Vec<f64>>,
     edges: Vec<(usize, usize, f64)>,
+    /// Edges between two points of the walls that lie in a plane.
+    chords: Vec<(usize, usize, f64)>,
 }
 
 impl<'a> Columns<'a> {
-    fn new(s: &'a TriSurface, chosen: &[bool], asked: WallLayers) -> Self {
+    fn new(s: &'a TriSurface, wanted: &'a [Option<WallLayers>]) -> Self {
         let n = s.points.len();
         let mut normals: Vec<Vec<(Vec3, f64)>> = vec![Vec::new(); n];
+        let mut stacks: Vec<Vec<WallLayers>> = vec![Vec::new(); n];
         for (i, t) in s.tris.iter().enumerate() {
-            if !chosen[i] {
-                continue;
+            let Some(w) = wanted[i] else { continue };
+            for &v in t {
+                if !stacks[v].contains(&w) {
+                    stacks[v].push(w);
+                }
             }
             let a = s.tri_area_vector(i);
             let u = scale(a, 1.0 / norm(a));
@@ -385,16 +473,46 @@ impl<'a> Columns<'a> {
                 normals[t[k]].push((u, 1.0 - dot(e, f) / (norm(e) * norm(f))));
             }
         }
+        let none = WallLayers {
+            first: 0.0,
+            growth: 1.0,
+            count: 0,
+        };
+        let common = |w: &Vec<WallLayers>| if w.is_empty() { none } else { WallLayers::common(w) };
         let mut c = Columns {
             s,
-            asked,
+            wanted,
+            asked: stacks.iter().map(common).collect(),
+            planes: Vec::new(),
+            on: vec![Vec::new(); n],
+            curved: vec![Vec::new(); n],
+            moved: vec![[0.0; 3]; n],
             dir: vec![[0.0; 3]; n],
             height: vec![0.0; n],
             limit: vec![None; n],
             levels: vec![Vec::new(); n],
             edges: Vec::new(),
+            chords: Vec::new(),
         };
+        c.find_planes();
         for (v, ns) in normals.iter().enumerate() {
+            let asked = c.asked[v];
+            if !c.curved[v].is_empty() {
+                c.limit[v] = Some(LayerLimit::BesideCurved);
+                continue;
+            }
+            if !c.on[v].is_empty() {
+                let planes: Vec<Vec3> = c.on[v].iter().map(|&p| c.planes[p].normal).collect();
+                let d = offset_in_planes(ns, &planes);
+                let l = norm(d);
+                if l > 0.0 && ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) {
+                    c.dir[v] = d;
+                    c.height[v] = asked.total();
+                } else {
+                    c.limit[v] = Some(LayerLimit::SharpEdge);
+                }
+                continue;
+            }
             if ns.is_empty() {
                 continue;
             }
@@ -407,12 +525,58 @@ impl<'a> Columns<'a> {
                 c.limit[v] = Some(LayerLimit::SharpEdge);
             }
         }
-        for &(a, b) in edge_groups(&s.tris).keys() {
-            if !normals[a].is_empty() {
-                c.edges.push((a, b, norm(sub(s.points[b], s.points[a]))));
+        for (&(a, b), of) in &edge_groups(&s.tris) {
+            if !normals[a].is_empty() && !normals[b].is_empty() {
+                let e = (a, b, norm(sub(s.points[b], s.points[a])));
+                if of.iter().any(|&(i, _)| wanted[i].is_some()) {
+                    c.edges.push(e);
+                } else {
+                    c.chords.push(e);
+                }
             }
         }
         c
+    }
+
+    /// The groups without layers that touch a wall with layers: the plane ones, and the others.
+    fn find_planes(&mut self) {
+        let s = self.s;
+        let mut groups: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        for (i, t) in s.tris.iter().enumerate() {
+            if self.wanted[i].is_none() && t.iter().any(|&v| self.asked[v].count > 0) {
+                groups.entry(s.tags[i]).or_default();
+            }
+        }
+        if groups.is_empty() {
+            return;
+        }
+        for (i, tag) in s.tags.iter().enumerate() {
+            if self.wanted[i].is_none() {
+                if let Some(g) = groups.get_mut(tag) {
+                    g.push(i);
+                }
+            }
+        }
+        for (tag, tris) in groups {
+            let rim: BTreeSet<usize> = tris
+                .iter()
+                .flat_map(|&i| s.tris[i])
+                .filter(|&v| self.asked[v].count > 0)
+                .collect();
+            if let Some(p) = Plane::of(s, tag, tris) {
+                rim.iter().for_each(|&v| self.on[v].push(self.planes.len()));
+                self.planes.push(p);
+            } else {
+                rim.iter().for_each(|&v| self.curved[v].push(tag));
+            }
+        }
+        let mut tags: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); s.points.len()];
+        for (t, &tag) in s.tris.iter().zip(&s.tags) {
+            t.iter().for_each(|&v| _ = tags[v].insert(tag));
+        }
+        for p in &mut self.planes {
+            p.sort_points(s, |v| self.asked[v].count > 0, &tags);
+        }
     }
 
     fn lower(&mut self, v: usize, h: f64, why: LayerLimit) {
@@ -433,6 +597,15 @@ impl<'a> Columns<'a> {
                 self.lower(b, h, LayerLimit::ConcaveCorner);
             }
         }
+        for (a, b, l) in self.chords.clone() {
+            let e = sub(self.s.points[b], self.s.points[a]);
+            let shrink = dot(sub(self.dir[b], self.dir[a]), e);
+            if shrink > 0.0 {
+                let h = (1.0 - KEEP) * l * l / shrink;
+                self.lower(a, h, LayerLimit::PlaneRoom);
+                self.lower(b, h, LayerLimit::PlaneRoom);
+            }
+        }
         let tree = Tree::new(&self.s.points, &self.s.tris);
         for v in 0..self.height.len() {
             if self.height[v] <= 0.0 {
@@ -445,7 +618,9 @@ impl<'a> Columns<'a> {
             tree.visit(
                 |lo, hi| ray_box(o, r, far, lo, hi),
                 |i| {
-                    if !self.s.tris[i].contains(&v) {
+                    let own =
+                        self.wanted[i].is_none() && self.on[v].iter().any(|&p| self.planes[p].tag == self.s.tags[i]);
+                    if !own && !self.s.tris[i].contains(&v) {
                         if let Some(x) = ray_triangle(o, r, self.s.tri_points(i)) {
                             t = t.min(x);
                         }
@@ -458,11 +633,11 @@ impl<'a> Columns<'a> {
 
     /// Stops what is too thin, lets the heights follow each other and sets the levels.
     fn settle(&mut self) {
-        let least = LEAST * self.asked.first * self.asked.count as f64;
+        let least = |w: &WallLayers| LEAST * w.first * w.count as f64;
         loop {
             let mut changed = false;
             for v in 0..self.height.len() {
-                if self.height[v] > 0.0 && self.height[v] < least {
+                if self.height[v] > 0.0 && self.height[v] < least(&self.asked[v]) {
                     self.height[v] = 0.0;
                     changed = true;
                 }
@@ -485,15 +660,67 @@ impl<'a> Columns<'a> {
         }
         for v in 0..self.height.len() {
             self.levels[v] = if self.height[v] > 0.0 {
-                self.asked.levels(self.height[v])
+                self.asked[v].levels(self.height[v])
             } else {
-                vec![0.0; self.asked.count + 1]
+                vec![0.0; self.asked[v].count + 1]
             };
         }
     }
 
     fn point(&self, v: usize, level: usize) -> Vec3 {
         sub(self.s.points[v], scale(self.dir[v], self.levels[v][level]))
+    }
+
+    /// The point of the envelope.
+    fn top(&self, v: usize) -> Vec3 {
+        self.point(v, self.asked[v].count)
+    }
+
+    /// Moves the points of the planes after the envelope of the walls (ADR 1805 D4) and returns the points of the walls
+    /// beside a triangle that has turned over.
+    fn spread(&mut self, env: &mut [Vec3]) -> Result<BTreeSet<usize>> {
+        let mut bad = BTreeSet::new();
+        let s = self.s;
+        for p in &self.planes {
+            for &v in &p.rim {
+                self.moved[v] = sub(env[v], s.points[v]);
+            }
+        }
+        for p in &self.planes {
+            for (from, to, between) in &p.sides {
+                for &(v, x) in between {
+                    self.moved[v] = add(scale(self.moved[*from], 1.0 - x), scale(self.moved[*to], x));
+                }
+            }
+        }
+        for p in &self.planes {
+            cancel::point();
+            p.relax(&mut self.moved);
+            for &v in &p.points {
+                if self.asked[v].count == 0 {
+                    env[v] = add(s.points[v], self.moved[v]);
+                }
+            }
+            let apex = add(p.at, scale(p.normal, p.extent));
+            for &i in &p.tris {
+                let side = |pts: &[Vec3]| {
+                    let [a, b, c] = s.tris[i].map(|v| pts[v]);
+                    orient3d(a, b, c, apex)
+                };
+                if side(env) == side(&s.points) {
+                    continue;
+                }
+                let centre = scale(s.tri_points(i).iter().fold([0.0; 3], |m, &x| add(m, x)), 1.0 / 3.0);
+                let far = |v: usize| norm(sub(s.points[v], centre));
+                let high = || p.rim.iter().copied().filter(|&v| self.height[v] > 0.0);
+                let near = high().map(far).fold(f64::INFINITY, f64::min);
+                if near == f64::INFINITY {
+                    return merr(format!("layers: a plane has no room near {}", at(centre)));
+                }
+                bad.extend(high().filter(|&v| far(v) <= 1.5 * near));
+            }
+        }
+        Ok(bad)
     }
 
     fn halve(&mut self, points: &BTreeSet<usize>, why: LayerLimit) {
@@ -503,18 +730,20 @@ impl<'a> Columns<'a> {
     }
 
     /// Lowers the layers until every cell is positive and the envelope does not cross itself. Returns the envelope.
-    fn make_valid(&mut self) -> Vec<Vec3> {
+    fn make_valid(&mut self) -> Result<Vec<Vec3>> {
         loop {
             cancel::point();
             self.settle();
             let mut bad = BTreeSet::new();
-            for t in &self.s.tris {
+            for (t, w) in self.s.tris.iter().zip(self.wanted) {
+                let Some(w) = w else { continue };
                 let closed = t.map(|v| self.height[v] <= 0.0);
                 if closed == [true; 3] {
                     continue;
                 }
-                let wrong = (0..self.asked.count)
-                    .any(|k| !cell_positive(*t, t.map(|v| self.point(v, k)), t.map(|v| self.point(v, k + 1)), closed));
+                let above = |v: usize, k: usize| if k == w.count { self.top(v) } else { self.point(v, k) };
+                let wrong = (0..w.count)
+                    .any(|k| !cell_positive(*t, t.map(|v| self.point(v, k)), t.map(|v| above(v, k + 1)), closed));
                 if wrong {
                     bad.extend(t.iter().copied().filter(|&v| self.height[v] > 0.0));
                 }
@@ -523,16 +752,19 @@ impl<'a> Columns<'a> {
                 self.halve(&bad, LayerLimit::InvalidCell);
                 continue;
             }
-            let env: Vec<Vec3> = (0..self.height.len())
-                .map(|v| self.point(v, self.asked.count))
-                .collect();
+            let mut env: Vec<Vec3> = (0..self.height.len()).map(|v| self.top(v)).collect();
+            let turned = self.spread(&mut env)?;
+            if !turned.is_empty() {
+                self.halve(&turned, LayerLimit::PlaneRoom);
+                continue;
+            }
             let high = |i: usize| self.s.tris[i].iter().any(|&v| self.height[v] > 0.0);
             for (i, j) in crossings(&env, &self.s.tris, high) {
                 let both = self.s.tris[i].iter().chain(&self.s.tris[j]);
                 bad.extend(both.copied().filter(|&v| self.height[v] > 0.0));
             }
             if bad.is_empty() {
-                return env;
+                return Ok(env);
             }
             self.halve(&bad, LayerLimit::Crossing);
         }
@@ -563,6 +795,184 @@ fn offset(normals: &[(Vec3, f64)]) -> Vec3 {
         d
     } else {
         [0.0; 3]
+    }
+}
+
+/// As [`offset`], among the vectors that lie in all of `planes`, given by their unit normals; zero where there is none.
+fn offset_in_planes(normals: &[(Vec3, f64)], planes: &[Vec3]) -> Vec3 {
+    let m = planes[0];
+    let other = planes.iter().map(|&q| cross(m, q)).find(|l| norm(*l) > 1e-6);
+    let sum: f64 = normals.iter().map(|n| n.1).sum();
+    let (u, v) = match other {
+        Some(l) => {
+            let l = unit(l);
+            if planes.iter().any(|&q| dot(q, l).abs() > 1e-6) {
+                return [0.0; 3];
+            }
+            (l, [0.0; 3])
+        }
+        None => {
+            let least = (0..3).fold(0, |a, k| if m[k].abs() < m[a].abs() { k } else { a });
+            let mut axis = [0.0; 3];
+            axis[least] = 1.0;
+            let u = unit(cross(m, axis));
+            (u, cross(m, u))
+        }
+    };
+    let (mut uu, mut uv, mut vv, mut bu, mut bv) = (1e-5 * sum, 0.0, 1e-5 * sum, 0.0, 0.0);
+    for &(n, w) in normals {
+        let (a, b) = (dot(n, u), dot(n, v));
+        uu += w * a * a;
+        uv += w * a * b;
+        vv += w * b * b;
+        bu += w * a;
+        bv += w * b;
+    }
+    let det = uu * vv - uv * uv;
+    let d = add(scale(u, (bu * vv - bv * uv) / det), scale(v, (bv * uu - bu * uv) / det));
+    if d.iter().all(|x| x.is_finite()) {
+        d
+    } else {
+        [0.0; 3]
+    }
+}
+
+/// Points, each with its share or weight.
+type Shares = Vec<(usize, f64)>;
+
+/// A plane group beside a wall with layers.
+struct Plane {
+    tag: u32,
+    /// A point of it and its unit normal, which is exactly an axis where the plane is square to one.
+    at: Vec3,
+    normal: Vec3,
+    extent: f64,
+    tris: Vec<usize>,
+    points: Vec<usize>,
+    /// Its points on a wall with layers.
+    rim: Vec<usize>,
+    /// Its edges to other groups without layers: the two ends, and the points between with their share of the length.
+    sides: Vec<(usize, usize, Shares)>,
+    /// Every other point, with the weights of its neighbours, which sum to 1.
+    inner: Vec<(usize, Shares)>,
+}
+
+impl Plane {
+    /// The group `tag` of the triangles `tris`, without its rim and sides, if it is plane.
+    fn of(s: &TriSurface, tag: u32, tris: Vec<usize>) -> Option<Plane> {
+        let points: BTreeSet<usize> = tris.iter().flat_map(|&i| s.tris[i]).collect();
+        let points: Vec<usize> = points.into_iter().collect();
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for &v in &points {
+            for d in 0..3 {
+                lo[d] = lo[d].min(s.points[v][d]);
+                hi[d] = hi[d].max(s.points[v][d]);
+            }
+        }
+        let extent = norm(sub(hi, lo));
+        let area = tris.iter().fold([0.0; 3], |a, &i| add(a, s.tri_area_vector(i)));
+        let mut normal = unit(area);
+        if let Some(k) = (0..3).find(|&d| lo[d] == hi[d]) {
+            normal = [0.0; 3];
+            normal[k] = if area[k] < 0.0 { -1.0 } else { 1.0 };
+        }
+        let centre = scale(
+            points.iter().fold([0.0; 3], |c, &v| add(c, s.points[v])),
+            1.0 / points.len() as f64,
+        );
+        let flat = norm(area) > 0.0
+            && points
+                .iter()
+                .all(|&v| dot(sub(s.points[v], centre), normal).abs() <= PLANE * extent);
+        flat.then_some(Plane {
+            tag,
+            at: centre,
+            normal,
+            extent,
+            tris,
+            points,
+            rim: Vec::new(),
+            sides: Vec::new(),
+            inner: Vec::new(),
+        })
+    }
+
+    /// Sorts the points: those of the rim (`wall`), those of the sides, and the inner ones with their weights.
+    fn sort_points(&mut self, s: &TriSurface, wall: impl Fn(usize) -> bool, tags: &[BTreeSet<u32>]) {
+        self.rim = self.points.iter().copied().filter(|&v| wall(v)).collect();
+        // the edges to other groups without layers; a chain of them ends where a third group comes in
+        let mut next: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        let own: Vec<[usize; 3]> = self.tris.iter().map(|&i| s.tris[i]).collect();
+        let open: Vec<(usize, usize)> = edge_groups(&own)
+            .into_iter()
+            .filter(|(_, of)| of.len() == 1)
+            .map(|(e, _)| e)
+            .collect();
+        for &(a, b) in &open {
+            // the edge of a wall is no side, but an edge that only joins two points of walls is
+            next.entry(a).or_default().push(b);
+            next.entry(b).or_default().push(a);
+        }
+        let end = |v: usize| wall(v) || tags[v].len() > 2 || next[&v].len() != 2;
+        let mut on_side: BTreeSet<usize> = next.keys().copied().collect();
+        for (&a, list) in next.iter().filter(|(&v, _)| end(v)) {
+            for &b in list {
+                let (mut last, mut v) = (a, b);
+                let mut length = norm(sub(s.points[v], s.points[last]));
+                let mut between = Vec::new();
+                while !end(v) {
+                    between.push((v, length));
+                    let step = next[&v].iter().copied().find(|&w| w != last).unwrap_or(last);
+                    length += norm(sub(s.points[step], s.points[v]));
+                    (last, v) = (v, step);
+                }
+                // each chain is met from both ends
+                if !between.is_empty() && (a, b) <= (v, last) {
+                    between.iter_mut().for_each(|x| x.1 /= length);
+                    self.sides.push((a, v, between));
+                }
+            }
+        }
+        on_side.extend(&self.rim);
+        let mut weights: BTreeMap<usize, BTreeMap<usize, f64>> = BTreeMap::new();
+        for t in &own {
+            for k in 0..3 {
+                let (v, a, b) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+                if on_side.contains(&v) {
+                    continue;
+                }
+                let (e, f) = (sub(s.points[a], s.points[v]), sub(s.points[b], s.points[v]));
+                let (p, q) = (norm(e), norm(f));
+                // the tangent of half the angle at the point (Floater, Mean value coordinates, 2003)
+                let half = (p * q - dot(e, f)) / norm(cross(e, f));
+                let w = weights.entry(v).or_default();
+                *w.entry(a).or_insert(0.0) += half / p;
+                *w.entry(b).or_insert(0.0) += half / q;
+            }
+        }
+        for (v, w) in weights {
+            let sum: f64 = w.values().sum();
+            self.inner.push((v, w.into_iter().map(|(a, x)| (a, x / sum)).collect()));
+        }
+    }
+
+    /// Every inner point's displacement becomes the weighted mean of those of its neighbours.
+    fn relax(&self, moved: &mut [Vec3]) {
+        let size = |u: Vec3| u.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        for _ in 0..SWEEPS {
+            let (mut change, mut most) = (0.0f64, 0.0f64);
+            for (v, w) in &self.inner {
+                let u = w.iter().fold([0.0; 3], |u, &(a, x)| add(u, scale(moved[a], x)));
+                change = change.max(size(sub(u, moved[*v])));
+                moved[*v] = u;
+            }
+            for &v in &self.points {
+                most = most.max(size(moved[v]));
+            }
+            if change <= STILL * most {
+                break;
+            }
+        }
     }
 }
 
@@ -629,7 +1039,7 @@ struct Faces(Vec<([u32; 4], u32, [u32; 4])>);
 
 impl Faces {
     /// Adds a face without its repeated points; one that has fewer than three left is none.
-    fn add(&mut self, cell: usize, ids: &[usize]) {
+    fn add(&mut self, cell: usize, ids: &[usize]) -> [u32; 4] {
         let (mut l, mut n) = ([NO; 4], 0);
         for &v in ids {
             if !l[..n].contains(&(v as u32)) {
@@ -637,63 +1047,74 @@ impl Faces {
                 n += 1;
             }
         }
+        let mut key = l;
+        key.sort_unstable();
         if n >= 3 {
-            let mut key = l;
-            key.sort_unstable();
             self.0.push((key, cell as u32, l));
         }
+        key
     }
 }
 
-/// The columns of points between wall and envelope: the numbers from `start` on, `n` for each of `tops` from the wall up,
-/// and then the point of the envelope in `tops`.
+/// The columns of points between wall and envelope: the numbers from `start` on, each column from the wall up, and then the
+/// point of the envelope.
 struct Stacks {
     start: usize,
-    n: usize,
-    tops: Vec<usize>,
+    /// The column of each point from `start` on.
+    of: Vec<u32>,
+    /// First point, number of points and point of the envelope of each column.
+    columns: Vec<(usize, usize, usize)>,
 }
 
 impl Stacks {
-    /// The points of a loop, with those of a column between where it goes along the whole of one.
+    /// The points of a loop, with those of a column between where it goes along one.
     fn list(&self, l: [u32; 4]) -> Vec<usize> {
         let ids: Vec<usize> = l.iter().filter(|&&v| v != NO).map(|&v| v as usize).collect();
-        // whether `top` lies over the point `p` of the wall
-        let whole = |p: usize, top: usize| {
-            p >= self.start && (p - self.start) % self.n == 0 && self.tops[(p - self.start) / self.n] == top
+        let column = |p: usize| p.checked_sub(self.start).map(|i| self.columns[self.of[i] as usize]);
+        // the numbers in the column of `p` between `p` and `q`, from the wall up
+        let between = |p: usize, q: usize| match column(p) {
+            Some((base, n, top)) if q == top => p + 1..base + n,
+            Some((base, n, _)) if (base..base + n).contains(&q) && q > p => p + 1..q,
+            _ => 0..0,
         };
         let mut out = Vec::with_capacity(ids.len());
         for (i, &p) in ids.iter().enumerate() {
             let q = ids[(i + 1) % ids.len()];
             out.push(p);
-            if whole(p, q) {
-                out.extend(p + 1..p + self.n);
-            } else if whole(q, p) {
-                out.extend((q + 1..q + self.n).rev());
-            }
+            out.extend(between(p, q));
+            out.extend(between(q, p).rev());
         }
         out
     }
 }
 
 fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) -> Result<Joined> {
-    let n = c.asked.count;
     let from = weights(tm, env, &c.s.tris)?;
+    let wanted = |g: u32| c.wanted[g as usize];
+    // the levels at each point of a wall: as many as the highest count around it
+    let mut count = vec![0; tm.points.len()];
+    for (t, &g) in tm.surface.tris.iter().zip(&tm.surface.tags) {
+        if let Some(w) = wanted(g) {
+            t.iter().for_each(|&v| count[v] = w.count.max(count[v]));
+        }
+    }
     // the points of every column; its last level is the point of the envelope itself
     let mut points = tm.points.clone();
     let mut base = vec![None; tm.points.len()];
     let mut stacks = Stacks {
         start: points.len(),
-        n,
-        tops: Vec::new(),
+        of: Vec::new(),
+        columns: Vec::new(),
     };
     for (v, w) in from.iter().enumerate() {
         let Some(w) = w else { continue };
-        if !w.iter().any(|&(p, x)| x != 0.0 && c.height[p] > 0.0) {
+        if count[v] == 0 || !w.iter().any(|&(p, x)| x != 0.0 && c.height[p] > 0.0) {
             continue;
         }
         base[v] = Some(points.len());
-        stacks.tops.push(v);
-        for k in 0..n {
+        stacks.of.extend(vec![stacks.columns.len() as u32; count[v]]);
+        stacks.columns.push((points.len(), count[v], v));
+        for k in 0..count[v] {
             points.push(if w[0].1 == 1.0 {
                 c.point(w[0].0, k)
             } else {
@@ -701,21 +1122,40 @@ fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) 
             });
         }
     }
+    // level `TOP` is the point of the envelope
+    const TOP: usize = usize::MAX;
     let id = |v: usize, k: usize| match base[v] {
-        Some(b) if k < n => b + k,
+        Some(b) if k < count[v] => b + k,
         _ => v,
     };
-    let layered = |t: &[usize; 3]| t.iter().any(|&v| base[v].is_some());
-    let wall_cells = tm.surface.tris.iter().filter(|t| layered(t)).count();
-    if points.len().max(tm.cells.len() + n * wall_cells) >= NO as usize {
+    let walls = || {
+        let tris = tm.surface.tris.iter().zip(&tm.surface.tags);
+        let with = tris.filter_map(|(t, &g)| wanted(g).map(|w| (t, g, w.count)));
+        with.filter(|(t, _, _)| t.iter().any(|&v| base[v].is_some()))
+    };
+    if points.len().max(tm.cells.len() + walls().map(|w| w.2).sum::<usize>()) >= NO as usize {
         return merr("layers: more points or cells than fit into 32 bits");
     }
-    // the edges of the triangles whose layers are cells of their own
-    let mut apart: HashSet<(usize, usize)> = HashSet::new();
+    // beside a point without layers one cell takes all levels, or its centre would lie far to the side of its wall face
+    let cells_over = |t: &[usize; 3], n: usize| if t.iter().any(|&v| base[v].is_none()) { 1 } else { n };
     let edge = |t: &[usize; 3], a: usize| (t[a].min(t[(a + 1) % 3]), t[a].max(t[(a + 1) % 3]));
-    for t in tm.surface.tris.iter().filter(|t| t.iter().all(|&v| base[v].is_some())) {
-        apart.extend((0..3).map(|a| edge(t, a)));
+    // over each edge the faces of the side that has more cells, and the group of a triangle beside the walls
+    let mut faces_over: HashMap<(usize, usize), usize> = HashMap::new();
+    for (t, _, n) in walls() {
+        for a in 0..3 {
+            let m = faces_over.entry(edge(t, a)).or_insert(1);
+            *m = cells_over(t, n).max(*m);
+        }
     }
+    let mut rim: HashMap<(usize, usize), u32> = HashMap::new();
+    for (t, &g) in tm.surface.tris.iter().zip(&tm.surface.tags) {
+        if wanted(g).is_none() {
+            let of = |a| edge(t, a);
+            let on = (0..3).map(of).filter(|e| faces_over.contains_key(e));
+            rim.extend(on.map(|e| (e, c.s.tags[g as usize])));
+        }
+    }
+    let mut side_of: HashMap<[u32; 4], u32> = HashMap::new();
     let mut faces = Faces::default();
     for (i, t) in tm.cells.iter().enumerate() {
         for f in [[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]] {
@@ -724,33 +1164,34 @@ fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) 
     }
     let mut bad = BTreeSet::new();
     let mut cells = tm.cells.len();
-    for (t, &g) in tm.surface.tris.iter().zip(&tm.surface.tags) {
-        if !layered(t) {
-            continue;
-        }
+    for (t, g, n) in walls() {
         let closed = t.map(|v| base[v].is_none());
-        // beside a point without layers one cell takes all levels, or its centre would lie far to the side of its wall face
-        let one = closed.contains(&true);
+        let level = |k: usize, of: usize| t.map(|v| id(v, if k == of { TOP } else { k }));
         for k in 0..n {
-            let (lo, up) = (t.map(|v| id(v, k)), t.map(|v| id(v, k + 1)));
+            let (lo, up) = (level(k, n), level(k + 1, n));
             if !cell_positive(*t, lo.map(|v| points[v]), up.map(|v| points[v]), closed) {
                 bad.extend(c.s.tris[g as usize].iter().copied().filter(|&v| c.height[v] > 0.0));
             }
-            if !one || k == 0 {
-                faces.add(cells, &lo);
-            }
-            if !one || k == n - 1 {
-                faces.add(cells, &[up[0], up[2], up[1]]);
-            }
+        }
+        // the last cell takes all levels from its own on, and has the faces of a neighbour with more of them
+        let over = cells_over(t, n);
+        for k in 0..over {
+            let (lo, up) = (level(k, over), level(k + 1, over));
+            faces.add(cells, &lo);
+            faces.add(cells, &[up[0], up[2], up[1]]);
             for a in 0..3 {
                 let b = (a + 1) % 3;
-                if !one || apart.contains(&edge(t, a)) {
-                    faces.add(cells, &[lo[b], lo[a], up[a], up[b]]);
-                } else if k == 0 {
-                    faces.add(cells, &[lo[b], lo[a], t[a], t[b]]);
+                let e = edge(t, a);
+                let all = faces_over[&e];
+                for j in k..if k + 1 == over { all } else { k + 1 } {
+                    let (lo, up) = (level(j, all), level(j + 1, all));
+                    let key = faces.add(cells, &[lo[b], lo[a], up[a], up[b]]);
+                    if let Some(&tag) = rim.get(&e) {
+                        side_of.insert(key, tag);
+                    }
                 }
             }
-            cells += (!one || k == n - 1) as usize;
+            cells += 1;
         }
     }
     if !bad.is_empty() {
@@ -785,7 +1226,14 @@ fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) 
         by_tag
             .entry(c.s.tags[g as usize])
             .or_default()
-            .push(t.map(|v| id(v, 0)));
+            .push(if wanted(g).is_some() { t.map(|v| id(v, 0)) } else { *t });
+    }
+    // the side faces of the layers on the rim of a group without them
+    let mut sides: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    for (k, f) in free.iter().enumerate() {
+        if let Some(&tag) = side_of.get(&f.0) {
+            sides.entry(tag).or_default().push(k);
+        }
     }
     let mut patches = Vec::new();
     for (tag, tris) in by_tag {
@@ -798,11 +1246,16 @@ fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) 
             lists.push(stacks.list(free[k].2));
             owner.push(free[k].1 as usize);
         }
+        let more = sides.get(&tag).map_or(&[][..], Vec::as_slice);
+        for &k in more {
+            lists.push(stacks.list(free[k].2));
+            owner.push(free[k].1 as usize);
+        }
         let name = names.get(&tag).cloned().unwrap_or_else(|| match tag {
             0 => "wall".to_string(),
             _ => format!("wall{tag}"),
         });
-        patches.push((name, PatchKind::Wall, tris.len()));
+        patches.push((name, PatchKind::Wall, tris.len() + more.len()));
     }
     if patches.iter().map(|p| p.2).sum::<usize>() != free.len() {
         return merr("layers: the cells leave a face open that is not on the wall");
@@ -850,7 +1303,7 @@ fn chosen_shells(s: &TriSurface, regions: &BTreeSet<u32>, names: &BTreeMap<u32, 
 }
 
 fn report(c: &Columns, regions: &BTreeSet<u32>) -> Vec<RegionLayers> {
-    let full = |v: usize| c.height[v] >= c.asked.total() * (1.0 - 1e-12);
+    let full = |v: usize| c.height[v] > 0.0 && c.height[v] >= c.asked[v].total() * (1.0 - 1e-12);
     let of = |&tag: &u32| {
         let mut r = RegionLayers {
             tag,
@@ -861,6 +1314,7 @@ fn report(c: &Columns, regions: &BTreeSet<u32>) -> Vec<RegionLayers> {
             limits: Vec::new(),
         };
         let mut points: BTreeSet<usize> = BTreeSet::new();
+        let mut own = None;
         for (i, t) in c.s.tris.iter().enumerate().filter(|(i, _)| c.s.tags[*i] == tag) {
             let a = norm(c.s.tri_area_vector(i));
             r.area += a;
@@ -868,16 +1322,18 @@ fn report(c: &Columns, regions: &BTreeSet<u32>) -> Vec<RegionLayers> {
                 r.area_full += a;
             }
             points.extend(t);
+            own = c.wanted[i];
         }
         let mut limits: BTreeMap<LayerLimit, LimitedPoints> = BTreeMap::new();
         for &v in &points {
             let h = c.height[v];
             if h > 0.0 {
-                let (first, all) = (c.levels[v][1], c.levels[v][c.asked.count]);
+                let (first, all) = (c.levels[v][1], c.levels[v][c.asked[v].count]);
                 r.first = [r.first[0].min(first), r.first[1].max(first)];
                 r.total = [r.total[0].min(all), r.total[1].max(all)];
             }
-            let Some(reason) = c.limit[v].filter(|_| !full(v)) else {
+            let shared = own.is_some_and(|w| w != c.asked[v]).then_some(LayerLimit::Shared);
+            let Some(reason) = c.limit[v].filter(|_| !full(v)).or(shared) else {
                 continue;
             };
             let e = limits.entry(reason).or_insert(LimitedPoints {
@@ -886,7 +1342,13 @@ fn report(c: &Columns, regions: &BTreeSet<u32>) -> Vec<RegionLayers> {
                 stopped: 0,
                 least: f64::INFINITY,
                 place: c.s.points[v],
+                beside: Vec::new(),
             });
+            for g in &c.curved[v] {
+                if !e.beside.contains(g) {
+                    e.beside.push(*g);
+                }
+            }
             e.points += 1;
             e.stopped += (h <= 0.0) as usize;
             if h < e.least {
@@ -931,6 +1393,16 @@ pub fn tetrahedralize_with_layers(
         let tm = tetrahedralize(surface, opt)?;
         return Ok(done(tm.to_mesh(names)?, Vec::new(), tm.cells.len(), 0, tm.report));
     }
+    check_surface(surface)?;
+    let chosen = chosen_shells(surface, regions, names)?;
+    check_crossings(surface)?;
+    let wanted: Vec<Option<WallLayers>> = chosen.iter().map(|&with| with.then_some(layers)).collect();
+    let mut c = Columns::new(surface, &wanted);
+    let (mesh, layer_cells, tm) = fill(&mut c, opt, names)?;
+    Ok(done(mesh, report(&c, regions), tm.cells.len(), layer_cells, tm.report))
+}
+
+fn check_surface(surface: &TriSurface) -> Result<()> {
     let dg = diagnose(surface, &DiagOptions::default());
     if surface.tris.is_empty() || !dg.is_closed_manifold() || dg.degenerate_tris > 0 || dg.duplicate_faces > 0 {
         return merr(format!(
@@ -945,19 +1417,27 @@ pub fn tetrahedralize_with_layers(
             dg.duplicate_faces
         ));
     }
-    let chosen = chosen_shells(surface, regions, names)?;
+    Ok(())
+}
+
+fn check_crossings(surface: &TriSurface) -> Result<()> {
     if let Some(&(i, j)) = crossings(&surface.points, &surface.tris, |_| true).first() {
         return merr(format!(
             "layers: the surface crosses itself: triangles {i} and {j} meet near {}",
             at(surface.tri_points(i)[0])
         ));
     }
-    let mut c = Columns::new(surface, &chosen, layers);
+    Ok(())
+}
+
+/// The mesh of the envelope with the cells of the layers, their number, and the mesh of the inside alone.
+fn fill(c: &mut Columns, opt: &TetOptions, names: &BTreeMap<u32, String>) -> Result<(Mesh, usize, TetMesh)> {
+    let surface = c.s;
     c.limit_by_room();
     let all: BTreeSet<usize> = surface.tris.iter().flatten().copied().collect();
     let mut retries = 0;
     loop {
-        let env = c.make_valid();
+        let env = c.make_valid()?;
         let envelope = TriSurface {
             points: env.clone(),
             tris: surface.tris.clone(),
@@ -977,9 +1457,135 @@ pub fn tetrahedralize_with_layers(
                 continue;
             }
         };
-        match join(&tm, &c, &env, names)? {
-            Joined::Mesh(mesh, n) => return Ok(done(*mesh, report(&c, regions), tm.cells.len(), n, tm.report)),
+        match join(&tm, c, &env, names)? {
+            Joined::Mesh(mesh, n) => return Ok((*mesh, n, tm)),
             Joined::Bad(points) => c.halve(&points, LayerLimit::InvalidCell),
         }
     }
+}
+
+/// The boundary of a finished mesh as a surface, its patches the regions, with their names (ADR 1805 D1). Refused are faces
+/// that are not triangles, more than one cell zone, inner faces with a name and periodic patches.
+pub fn boundary_surface(mesh: &Mesh) -> Result<(TriSurface, BTreeMap<u32, String>)> {
+    if mesh.cell_zones().len() > 1 {
+        let names: Vec<&str> = mesh.cell_zones().iter().map(|z| z.name.as_str()).collect();
+        return merr(format!(
+            "layers: the mesh has {} cell zones ('{}'); layers are made in a mesh of one",
+            names.len(),
+            names.join("', '")
+        ));
+    }
+    let inner = |z: &&crate::mesh::Zone| z.ids.iter().any(|&f| f < mesh.n_internal_faces());
+    if let Some(z) = mesh.face_zones().iter().find(inner) {
+        return merr(format!(
+            "layers: the group '{}' has faces inside the mesh, which would be lost: the inside is made anew",
+            z.name
+        ));
+    }
+    let mut number = vec![usize::MAX; mesh.n_points()];
+    let mut s = TriSurface::new(Vec::new(), Vec::new());
+    let mut names = BTreeMap::new();
+    for (tag, p) in (0u32..).zip(mesh.patches()) {
+        if p.periodic_with.is_some() {
+            return merr(format!(
+                "layers: the group '{}' is one side of a periodic pair, and the two would no longer match",
+                p.name
+            ));
+        }
+        names.insert(tag, p.name.clone());
+        for f in p.faces() {
+            let &[a, b, c] = mesh.face_points(f) else {
+                return merr(format!(
+                    "layers: the group '{}' has a face of {} corners; layers are made on triangles only",
+                    p.name,
+                    mesh.face_points(f).len()
+                ));
+            };
+            s.tris.push([a, b, c].map(|v| {
+                if number[v] == usize::MAX {
+                    number[v] = s.points.len();
+                    s.points.push(mesh.points()[v]);
+                }
+                number[v]
+            }));
+            s.tags.push(tag);
+        }
+    }
+    Ok((s, names))
+}
+
+/// Mesh the inside of a closed surface with prism layers on the groups whose tags `wanted` names, each with its own stack,
+/// and tetrahedra elsewhere (F-1749, ADR 1805). `names` gives the patch names as in [`TetMesh::to_mesh`].
+///
+/// A group without layers that is plane keeps its plane: the layers of a wall beside it slide in it, their sides belong to
+/// it, and its points make room. Beside one that is not plane the layers stop at the rim. Where walls of different counts
+/// meet, the shared points have the larger count, the smaller first height and the smaller total, and the last cell on the
+/// side with fewer layers takes the rest. All else is as in [`tetrahedralize_with_layers`].
+pub fn layers_on_groups(
+    surface: &TriSurface,
+    wanted: &BTreeMap<u32, WallLayers>,
+    opt: &TetOptions,
+    names: &BTreeMap<u32, String>,
+) -> Result<(Mesh, GroupReport)> {
+    let name = |t: u32| names.get(&t).cloned().unwrap_or_else(|| format!("tag {t}"));
+    if wanted.is_empty() {
+        return merr("layers: no group is named");
+    }
+    for (&t, w) in wanted {
+        if !surface.tags.contains(&t) {
+            return merr(format!("layers: the surface has no group '{}'", name(t)));
+        }
+        w.check()
+            .map_err(|e| Error::Mesh(format!("group '{}': {e}", name(t))))?;
+    }
+    check_surface(surface)?;
+    check_crossings(surface)?;
+    let over: Vec<Option<WallLayers>> = surface.tags.iter().map(|t| wanted.get(t).copied()).collect();
+    let mut c = Columns::new(surface, &over);
+    let (mesh, layer_cells, tm) = fill(&mut c, opt, names)?;
+    let mut planes = Vec::new();
+    // the patches of the mesh are the tags in order
+    let tags: BTreeSet<u32> = surface.tags.iter().copied().collect();
+    for (p, tag) in mesh.patches().iter().zip(tags) {
+        if let Some(plane) = c.planes.iter().find(|q| q.tag == tag) {
+            let points = p.faces().flat_map(|f| mesh.face_points(f));
+            let far = points.map(|&v| dot(sub(mesh.points()[v], plane.at), plane.normal).abs());
+            planes.push((tag, far.fold(0.0, f64::max)));
+        }
+    }
+    let regions = report(&c, &wanted.keys().copied().collect());
+    let report = GroupReport {
+        walls: wanted.values().copied().zip(regions).collect(),
+        planes,
+        tets: tm.cells.len(),
+        layer_cells,
+        tet: tm.report,
+    };
+    Ok((mesh, report))
+}
+
+/// [`layers_on_groups`] for a finished mesh of tetrahedra: its boundary stays, its inside is made anew with the local edge
+/// length of the old one as the size wanted at each place. `wanted` names patches of the mesh.
+pub fn layers_on_mesh(
+    mesh: &Mesh,
+    wanted: &BTreeMap<String, WallLayers>,
+    opt: &TetOptions,
+) -> Result<(Mesh, GroupReport)> {
+    let (surface, names) = boundary_surface(mesh)?;
+    let mut by_tag = BTreeMap::new();
+    for (name, &w) in wanted {
+        let Some((&tag, _)) = names.iter().find(|(_, n)| *n == name) else {
+            let have: Vec<&str> = names.values().map(String::as_str).collect();
+            return merr(format!(
+                "layers: the mesh has no group '{name}'; it has '{}'",
+                have.join("', '")
+            ));
+        };
+        by_tag.insert(tag, w);
+    }
+    let opt = TetOptions {
+        near: Some(Arc::new(NearSize::of(mesh))),
+        ..opt.clone()
+    };
+    layers_on_groups(&surface, &by_tag, &opt, &names)
 }

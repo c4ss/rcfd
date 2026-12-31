@@ -8,11 +8,13 @@
 //! 85 degree limit of `check_mesh` is repaired round that face (`TetOptions::limit_face_angle`, ADR 1405). Deterministic.
 
 use crate::mesh::{Mesh, PatchKind};
+use crate::near_size::NearSize;
 use crate::predicates::{insphere, orient3d};
 use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 mod face_angle;
 
@@ -31,6 +33,8 @@ pub struct TetOptions {
     pub max_radius_edge: f64,
     /// Split tetrahedra with a circumradius above this size (`None` disables the size test).
     pub size: Option<f64>,
+    /// Split tetrahedra with a circumradius above `1 / sqrt(2)` of the size at their centroid (F-1749, ADR 1805 D1).
+    pub near: Option<Arc<NearSize>>,
     /// Run the refinement stage at all.
     pub refine: bool,
     /// Allow refinement to split encroached surface edges (otherwise the surface is fixed after recovery and
@@ -56,6 +60,7 @@ impl Default for TetOptions {
         TetOptions {
             max_radius_edge: 2.0,
             size: None,
+            near: None,
             refine: true,
             split_boundary: false,
             sliver_q: 0.03,
@@ -1569,6 +1574,11 @@ fn is_bad(p: &[Vec3; 4], opt: &TetOptions) -> bool {
         if r > h {
             return true;
         }
+    }
+    if let Some(near) = &opt.near {
+        let most = |h: f64| h * std::f64::consts::FRAC_1_SQRT_2;
+        let centre = || scale(add(add(p[0], p[1]), add(p[2], p[3])), 0.25);
+        return r > most(near.least()) && r > most(near.at(centre()));
     }
     false
 }
