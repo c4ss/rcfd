@@ -100,3 +100,9 @@ The cases of the test were run as a program on Windows. **What addendum 1 suppos
 | D3, greatest of all | 2.8e-14 (1e-9) |
 
 E to H hold too. C has a margin of 2 where 1000 was expected: the two meshes are mirrored, but the contact is only converged to its tolerance. That is a supposition; the limit is met. The hosted runs decide.
+
+## Addendum 3 (2026-12-31): the hosted runs
+
+Runs 53004560315 (Windows) and 53004564330 (Linux), commit caa19319e, 13 test files: 98 tests passed on each, none failed, 3 are ignored as before. All eight tests of `solid_case_section_on_flat_face_f1692.rs` hold on both, with the limits as registered. The hosted log prints no values of a test that holds, so the numbers of addendum 2, from the same code on Windows, stand for them.
+
+Still open: check K, every existing test, which the pull request runs, and the two planted faults, which it applies. Until then the item is partial.
