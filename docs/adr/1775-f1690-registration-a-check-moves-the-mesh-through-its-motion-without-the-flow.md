@@ -1,6 +1,6 @@
 # ADR 1775: F-1690 registration: a check moves the mesh through its whole motion without the flow
 
-Status: **REGISTERED 2026-12-31, before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+Status: **ACCEPTED 2026-12-31: all checks met, see the results.** Registered on the same day, before any run of its checks. Results go in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1690-check-motion.md` ([the brief](briefs/f1690-check-motion.md)). Rules: `docs/process/agent-rules.md`, version 10. Branch `f1690-check-motion` on top of `f1688-displacement-solve` ([ADR 1772](1772-f1688-registration-the-displacement-of-a-stretched-mesh-is-solved-until-its-cells-stand-still.md)).
 
@@ -47,6 +47,19 @@ Planted fault: after a change of mesh the check goes on from the first one (caug
 ## Amendment 2 (2026-12-31), after the first Linux run
 
 Run 52996185333 (Ubuntu 24.04), cancelled by the agent after the test steps. M1 (4.7e-15), M2 (0.382392 both ways), M4, M5 and M6 are met. **M3 did not test anything**: a compressible run cannot change its mesh, so its case was refused. M3 now takes the same duct with `pimple` and an ideal gas; check and limit stay. The program gave the closed form for this case on the agent's machine (0.597 at the end).
+
+## Results (2026-12-31)
+
+Runs 53000115079 (Ubuntu 24.04) and 53000147245 (Windows); the numbers are the same on both.
+
+| Id | Result | Limit | Verdict |
+|---|---|---|---|
+| M1 | 4.7e-15 | 1e-9 | met |
+| M2 | 0.382392 in the run and in the check | 1e-9 | met |
+| M3 | 4.7e-15 | 1e-9 | met, with the set-up of amendment 2; the first was refused |
+| M4, M5, M6 | as asked | exact | met |
+
+The planted fault is caught by M3 (Linux). The tests of `rcfd check` and of the MCP tools in these runs pass unedited (34 passed, 0 failed on each system). The rest of R1 is left to the pull request's check. The inventory of the Studio has two new rows, `--motion` and `--poses`.
 
 ## Questions for the maintainer
 

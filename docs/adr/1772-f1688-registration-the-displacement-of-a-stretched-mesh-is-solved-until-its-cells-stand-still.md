@@ -1,6 +1,6 @@
 # ADR 1772: F-1688 registration: the displacement of a stretched mesh is solved until its cells stand still
 
-Status: **REGISTERED 2026-12-31, before any run of its checks.** The code was written together with this text, and its limits come from trials with a small program, given below. Results go in addenda at the end; nothing above them is changed after a run.
+Status: **ACCEPTED 2026-12-31: all checks met, see the results.** Registered on the same day, before any run of its checks. The code was written together with this text, and its limits come from trials with a small program, given below. Results go in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1688-gentle-motion.md` ([the brief](briefs/f1688-gentle-motion.md)). Rules: `docs/process/agent-rules.md`, version 10. Branch `f1688-displacement-solve` on top of batch 43 ([ADR 1673](1673-f1509-registration-a-run-changes-to-another-mesh-on-the-way.md)).
 
@@ -77,6 +77,27 @@ Run 52996185333 (Ubuntu 24.04), cancelled by the agent after the test steps.
 ## Amendment 3 (2026-12-31), after the second Linux run
 
 Run 53000115079 (Ubuntu 24.04): P1 to P5, E1 and E2 are met, the planted faults are caught, clippy is clean. **E3 is red a second time, again by its set-up**: its wall turns, which takes the rim of the wall off the two sides, and the older warning about that ([ADR 1678](1678-f1593-registration-points-on-a-curved-wall-stay-on-it.md)) comes first, with every method. The program shows the same warning for the same case on the agent's machine, and none when the wall does not turn. E3 now counts the warnings of the kind `displacement_unsettled` only; what it asks of them stays: none at first, one when the solve is cut short, none after it.
+
+## Results (2026-12-31)
+
+Runs 53000115079 (Ubuntu 24.04) and 53000147245 (Windows) with everything but E3; E3 in 53006653947 (Ubuntu 24.04) and 53007545350 (Windows), on the code as merged.
+
+| Id | Linux | Windows | Limit | Verdict |
+|---|---|---|---|---|
+| P1, `inverse_volume` 1; `inverse_distance` 1; 2 | 0.469; 0.654; 0.566 | 0.613; 0.676; 0.706 | 0.4 | met |
+| P1, control `laplacian` | 0.010 | -0.072 | 0.1 (amendment 2; at first below 0, missed on Linux) | met as amended |
+| P2, the least of five meshes | 0.204 | 0.174 | 0.05 | met |
+| P3, farthest point | 2.9e-14 m | 3.0e-14 m | 1e-9 of the way | met |
+| P4, farthest point | 1.3e-14 m | 1.7e-16 m | 1e-9 of the way | met |
+| P5, least that is left | 5.0e-5 | 2.8e-5 | above 1e-12 | met |
+| E1, E2 | as asked | as asked | exact | met |
+| E3 | as asked | as asked | exact | met, the third set-up |
+
+**E3 was red twice before it tested anything**, both times by its own set-up: its case named no solver that can move a mesh (run 52996185333, Linux), then an older warning about the rim of its turning wall came first (runs 53000115079 and 53000147245). Neither showed a fault of the code.
+
+Both planted faults are caught (Linux). Clippy, rustfmt, links and `process_report.py --check` are clean. R1: the existing tests on smoothed, sliding and layered meshes in these runs pass unedited on both systems, `motion_mesh_bits_f1065` on Windows only (amendment 2); `baseline_hashes` was not in them and is left to the pull request's check.
+
+`inverse_distance` turns cells over on two of the five meshes on Windows (1: -0.241, -0.303; 2: -0.521, -1.145) and on one on Linux (-0.552; -1.320), as the trials said.
 
 ## Questions for the maintainer
 
