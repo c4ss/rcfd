@@ -1,0 +1,11 @@
+--- a/crates/rcfd-api/tests/vd_moving_mesh_f1504.rs
++++ b/crates/rcfd-api/tests/vd_moving_mesh_f1504.rs
+@@ -193,7 +193,7 @@
+         ),
+         (
+             "[reports.mass]",
+-            "[turbulence]\nmodel = \"k_omega_sst\"\n[reports.mass]",
++            "[turbulence]\nmodel = \"k_epsilon\"\n[reports.mass]",
+             "turbulence.model",
+             "turbulence model",
+             false,

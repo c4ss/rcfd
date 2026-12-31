@@ -1,0 +1,12 @@
+diff --git a/crates/rcfd-api/tests/mesh_list_f1509.rs b/crates/rcfd-api/tests/mesh_list_f1509.rs
+--- a/crates/rcfd-api/tests/mesh_list_f1509.rs
++++ b/crates/rcfd-api/tests/mesh_list_f1509.rs
+@@ -483,7 +483,7 @@
+         ),
+         (
+             "turbulence",
+-            swap("[solver]", "[turbulence]\nmodel = \"k_omega_sst\"\n[solver]"),
++            swap("[solver]", "[turbulence]\nmodel = \"k_epsilon\"\n[solver]"),
+             meshes,
+         ),
+     ];

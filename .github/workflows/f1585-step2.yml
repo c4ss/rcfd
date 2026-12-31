@@ -1,0 +1,119 @@
+# F-1585 (ADR 1774, amendment 4) and row F3 of F-1503 (ADR 1646, amendment 8): every row by name, the planted faults, and the three
+# existing test files with the edits that wait for the maintainer. On this gate branch only.
+name: F-1585 step 2
+on:
+  push:
+    branches: [gate-f1585-step2]
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { crate: rcfd-turb, test: varden_sst_moving_f1585, row: "q1_ q2_ g1_ w1_ z1_" }
+          - { crate: rcfd-turb, test: varden_sst_moving_f1585, row: "t1_" }
+          - { crate: rcfd-turb, test: varden_sst_wall_face_f1503, row: "f3_" }
+          - { crate: rcfd-api, test: vd_sst_valve_f1585, row: "v0_ r1_ o1_" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: cargo test --release -p ${{ matrix.crate }} --test ${{ matrix.test }} -- --nocapture --test-threads 1 ${{ matrix.row }}
+
+  long:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        runs:
+          - opening_limited
+          - opening_upwind
+          - held_4_limited,held_6_limited,held_8_limited
+          - held_4_upwind,held_6_upwind,held_8_upwind
+          - mesh_4_1,mesh_6_1,mesh_8_1
+          - mesh_4_1.5
+          - mesh_6_1.5
+          - mesh_8_1.5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: mkdir results && cargo test --release -p rcfd-api --test vd_sst_valve_f1585 -- --ignored --nocapture runs_by_name
+        env:
+          F1585_RESULTS: ${{ github.workspace }}/results
+          F1585_RUNS: ${{ matrix.runs }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: valve-${{ strategy.job-index }}
+          path: results
+
+  judge:
+    needs: long
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      F1585_RESULTS: ${{ github.workspace }}/results
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: V1 to V4 from the stored runs
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          mkdir results raw && gh run download ${{ github.run_id }} --dir raw --pattern 'valve-*'
+          find raw -name '*.txt' -exec cp {} results/ \; ; ls -l results
+          t="cargo test --release -p rcfd-api --test vd_sst_valve_f1585"
+          $t --no-run || exit 1
+          bad=0
+          judge() { for n in $2; do [ -f "results/$n.txt" ] || { echo "MISS $1: the run $n did not end"; bad=1; return; }; done; $t -- --ignored --nocapture "$1" || bad=1; }
+          for s in limited upwind; do
+            [ $s = limited ] && row=v1_a_ || row=v1_the_
+            judge $row "opening_$s held_4_$s held_6_$s held_8_$s"
+          done
+          for l in 4 6 8; do judge at_${l}_mm "mesh_${l}_1 mesh_${l}_1.5"; done
+          exit $bad
+
+  faults:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Every planted fault makes its row fail
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          bad=0
+          for p in crates/rcfd-turb/tests/varden_sst_moving_f1585.*.mutation.patch crates/rcfd-turb/tests/varden_sst_wall_face_f1503.mutation.patch; do
+            line=$(sed -n '1s/^# expect-fail: //p' "$p")
+            git apply "$p" || exit 1
+            ${line% *} --no-run || exit 1
+            if $line -- --nocapture > out.txt 2>&1; then echo "FAULT $p: NOT caught"; bad=1; else echo "FAULT $p: caught"; fi
+            grep -aE "limit|panicked|test result" out.txt || true
+            # caught means that the row ran and failed
+            grep -q "test result: FAILED. 0 passed; 1 failed" out.txt || bad=1
+            git apply -R "$p" || exit 1
+          done
+          exit $bad
+
+  edits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The existing tests, first as they are, then with the edits
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          t="cargo test --release -p rcfd-api --no-fail-fast --test vd_moving_mesh_f1504 --test vd_sst_case_f1503 --test mesh_list_f1509"
+          $t --no-run || exit 1
+          echo "== as they are"; $t || true
+          for p in .github/f1585-*.patch; do git apply "$p" || exit 1; done
+          echo "== with the edits"; $t
