@@ -170,6 +170,8 @@ mod temperature;
 pub use temperature::{temperature_schema, TemperatureSetup};
 mod cut_out;
 pub use cut_out::{cut_out_schema, CutOutSetup};
+mod growth;
+pub use growth::{growth_schema, GrowthRun, GrowthSetup};
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
 mod progress;
@@ -677,6 +679,8 @@ pub struct SolidCase {
     damage: Option<Value>,
     /// F-1666 (ADR 1748): the entries of `[flat_faces]` with units read; `None` without it.
     flat_faces: Option<Value>,
+    /// F-1662 (ADR 1744): `[growth]` with its defaults and units read; `None` without it.
+    growth: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -741,6 +745,10 @@ pub struct SolidSetup {
     pub cut_out: Option<CutOutSetup>,
     /// The faces of `[flat_faces]` (ADR 1748); empty without the table.
     pub flat_faces: Vec<FlatFace>,
+    /// The surface that grows (ADR 1744); `None` without `[growth]`.
+    pub growth: Option<GrowthSetup>,
+    /// The models of `[growth.cases]`; empty without them.
+    growth_cases: Vec<(String, SolidModel)>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     /// What the mesh leaves out of its file, at the key that decides it (F-1651, ADR 1732); empty where nothing is left out.
@@ -837,6 +845,8 @@ pub enum CaseRun {
     Advanced(Box<AdvancedRun>),
     /// A case with an analysis of ADR 0872.
     Part2(Box<Part2Run>),
+    /// A case with `[growth]` (ADR 1744).
+    Growth(Box<GrowthRun>),
 }
 
 impl CaseRun {
@@ -853,6 +863,7 @@ impl CaseRun {
             CaseRun::NlTransient(r) => ("nonlinear_transient", &r.report),
             CaseRun::Advanced(r) => ("direct_harmonic", &r.report),
             CaseRun::Part2(r) => ("time_or_random", &r.report),
+            CaseRun::Growth(r) => ("growth", &r.report),
         };
         let name = report["analysis"].as_str().unwrap_or(name).replace('_', " ");
         (name, report)
@@ -960,8 +971,11 @@ impl SolidCase {
         // F-1054 (ADR 1581): `[mode_stress]` likewise, first.
         // F-1575 (ADR 1669): `[temperature]` before it.
         // F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]` before that.
-        let (without_ff, ff) = flat_faces::split(&raw);
-        let rest = without_ff.as_ref().unwrap_or(&raw);
+        // F-1662 (ADR 1744): `[growth]` first of all.
+        let (without_gr, gr) = growth::split(&raw);
+        let rest = without_gr.as_ref().unwrap_or(&raw);
+        let (without_ff, ff) = flat_faces::split(rest);
+        let rest = without_ff.as_ref().unwrap_or(rest);
         // F-1658 (ADR 1740): `[damage]` after `[flat_faces]` (F-1666, ADR 1748), then F-1657 (ADR 1739): `[stress_error]` and F-1659 (ADR 1741): `[cut_out]`.
         let (without_da, da) = damage::split(rest);
         let rest = without_da.as_ref().unwrap_or(rest);
@@ -1039,6 +1053,9 @@ impl SolidCase {
         }
         if let Some(ff) = &ff {
             collect_errors(&flat_faces_schema(), ff, "", &mut errs);
+        }
+        if let Some(gr) = &gr {
+            collect_errors(&growth_schema(), gr, "", &mut errs);
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
@@ -1127,6 +1144,14 @@ impl SolidCase {
             }
             None => None,
         };
+        let growth = match &gr {
+            Some(v) => {
+                let v = SettingsTree::from_json(growth_schema(), v)
+                    .map_err(|e| vec![diag(text, growth::TABLE, e.to_string())])?;
+                Some(v.to_json()[growth::TABLE].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -1145,6 +1170,7 @@ impl SolidCase {
             cut_out,
             damage,
             flat_faces,
+            growth,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1158,6 +1184,7 @@ impl SolidCase {
         errs.extend(case.cut_out_errors());
         errs.extend(case.damage_errors());
         errs.extend(case.flat_faces_errors());
+        errs.extend(case.growth_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -1844,7 +1871,11 @@ impl SolidCase {
     pub fn build(&self) -> Result<SolidSetup, Vec<Diagnostic>> {
         let mut said = Vec::new();
         let mesh = self.mesh_saying(&mut said)?;
+        let first = self.growth.is_some().then(|| mesh.clone());
         let mut setup = self.build_excluding(&mesh).unwrap_or_else(|| self.build_on(mesh))?;
+        if let Some(first) = first {
+            setup.growth = self.growth_setup(first, &setup)?;
+        }
         setup.mesh_warnings = said;
         Ok(setup)
     }
@@ -1957,7 +1988,7 @@ impl SolidCase {
         errs.extend(self.advanced_sets(&model));
         // ADR 0797 D2: the model without its loads and the loads by name, for the load patterns of a reduction.
         let patterns = strings(&d["reduction"], "load_patterns");
-        let by_name = self.given("fatigue") || self.given("random_vibration.patterns");
+        let by_name = self.given("fatigue") || self.given("random_vibration.patterns") || self.growth.is_some();
         let unloaded = (!patterns.is_empty() || by_name).then(|| model.clone());
         let mut named_loads: Vec<(String, Load)> = Vec::new();
         let mut surface_forces = Map::new();
@@ -2191,6 +2222,7 @@ impl SolidCase {
         states_contact::prepare(&mut time_random, &model.constraints()[own..], bodies.as_ref())
             .and_then(|()| flat_faces::prepare(&mut time_random, &flat_faces))
             .map_err(|e| vec![diag(t, "fatigue.states", e.to_string())])?;
+        let growth_cases = self.growth_cases(unloaded.as_ref(), &named_loads)?;
         let o = &d["output"];
         Ok(SolidSetup {
             model,
@@ -2218,6 +2250,8 @@ impl SolidCase {
             stress_error: self.stress_error_setup(),
             cut_out,
             flat_faces,
+            growth: None,
+            growth_cases,
             ply_request: self.ply_request(),
             mesh_warnings: Vec::new(),
             material_names: self.material_names(),
@@ -2440,6 +2474,9 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
     let message =
         "this case is run by run_solid_case_any (the result of this entry holds a static or a modal outcome of \
                    the model alone)";
+    if setup.growth.is_some() {
+        return Some(diag(&setup.text, growth::TABLE, message));
+    }
     if let Some(a) = &setup.time_random {
         return Some(diag(&setup.text, a.table(), message));
     }
@@ -2970,9 +3007,14 @@ impl Output<'_> {
 /// Writes `text` as `<path>.part` and gives it its name when it is complete (F-1472, ADR 1605 D5): under `path` there is a
 /// whole file or what was there before.
 pub fn write_whole(path: &Path, text: &str) -> std::io::Result<()> {
+    write_whole_bytes(path, text.as_bytes())
+}
+
+/// [`write_whole`] for bytes.
+fn write_whole_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut part = path.as_os_str().to_owned();
     part.push(".part");
-    let done = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, path));
+    let done = std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, path));
     if done.is_err() {
         // the error is the answer; a part that cannot be removed either stays under its own name
         let _ = std::fs::remove_file(&part);
@@ -3155,6 +3197,9 @@ fn run_any(path: &Path, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
 fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
     out.or_in(&case.base_dir);
     let t = case.text.as_str();
+    if setup.growth.is_some() {
+        return growth::run(case, setup, out).map(|r| CaseRun::Growth(Box::new(r)));
+    }
     mass_props::write(case, &setup, out)?;
     if let Some(reduction) = setup.reduction.clone() {
         let part =

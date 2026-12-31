@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_growth_f1662 e_a_round_hole_becomes_the_ellipse_of_even_stress
+diff --git a/crates/rcfd-api/src/solid_case/growth/shape.rs b/crates/rcfd-api/src/solid_case/growth/shape.rs
+index f0e47f85e..397803ede 100644
+--- a/crates/rcfd-api/src/solid_case/growth/shape.rs
++++ b/crates/rcfd-api/src/solid_case/growth/shape.rs
+@@ -334,7 +334,7 @@ impl Shape {
+                 let place = |((&n, way), d): ((&usize, &Option<Vec3>), &f64)| {
+                     let mut p = nodes[n];
+                     if let Some(way) = way {
+-                        axpy(&mut p, whole * d, *way);
++                        axpy(&mut p, -whole * d, *way);
+                     }
+                     p
+                 };

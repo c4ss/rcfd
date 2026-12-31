@@ -34,6 +34,7 @@ pub mod predicates;
 pub mod quality;
 pub mod rear_duct;
 pub mod remesh;
+pub mod reshape;
 pub mod rotor_head;
 pub mod shape_report;
 pub mod sliding;

@@ -46,6 +46,9 @@ pub(crate) fn tools() -> [Tool; 2] {
 
 /// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_late` takes them.
 fn analysis_name(setup: &SolidSetup) -> &'static str {
+    if setup.growth.is_some() {
+        return "growth";
+    }
     if setup.reduction.is_some() {
         return "reduction";
     }
@@ -185,6 +188,7 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
 
 fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
     match run {
+        CaseRun::Growth(r) => (&r.report, &r.written),
         CaseRun::Solid(r) => (&r.report, &r.written),
         CaseRun::Superelements(r) => (&r.report, &r.written),
         CaseRun::Reduction(r) => (&r.report, &r.written),

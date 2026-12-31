@@ -273,7 +273,15 @@ pub fn main_args(args: &[String]) -> i32 {
         eprintln!("{}", l.text);
         lock(&stream).put("solve", l.value.clone());
     };
-    let done = cancel::run(&token, || watching(say, || solve(&a)));
+    // F-1662 (ADR 1744 D9): a run in rounds that was stopped has its files, and `run` gives no answer then
+    let ended = RefCell::new(None);
+    let done = cancel::run(&token, || {
+        let d = watching(say, || solve(&a));
+        if cancel::asked() {
+            *ended.borrow_mut() = Some(d.as_ref().map(|d| d.reason.clone()).map_err(Clone::clone));
+        }
+        d
+    });
     let mut s = lock(&s);
     // a cancel after the first write: every file is whole, and the run still ends as cancelled
     let stopped = a.stop_file.as_ref().is_some_and(|f| f.exists());
@@ -295,15 +303,17 @@ pub fn main_args(args: &[String]) -> i32 {
             INTERRUPTED.into(),
             "stop requested while the files were written; they are whole",
         ),
-        None => match a.keep.file.as_ref().filter(|f| f.exists()) {
-            Some(f) => {
+        None => match (ended.take(), a.keep.file.as_ref().filter(|f| f.exists())) {
+            (Some(Ok(reason)), _) => s.finish(INTERRUPTED.into(), &reason),
+            (Some(Err((code, m))), _) => s.finish(code, &m),
+            (None, Some(f)) => {
                 let state = format!("the state to continue from is in {}", f.display());
                 s.finish(
                     INTERRUPTED.into(),
                     &format!("stop requested; no result was written, {state}"),
                 )
             }
-            None => s.finish(INTERRUPTED.into(), "stop requested; nothing was written"),
+            (None, None) => s.finish(INTERRUPTED.into(), "stop requested; nothing was written"),
         },
     }
 }
@@ -357,6 +367,14 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
     let mut reason = format!("{what} analysis of the solid case done");
+    // a run in rounds says in its own block how it ended
+    let rounds = report["analysis"].as_str().map_or(&Value::Null, |a| &report[a]);
+    if rounds["ended"] == "stopped" {
+        reason = format!(
+            "stop requested; the files of round {} of {} are written",
+            rounds["rounds"], rounds["rounds_asked"]
+        );
+    }
     for w in &left_out {
         reason += &format!("; warning: {w}");
     }

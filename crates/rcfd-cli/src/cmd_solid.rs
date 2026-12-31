@@ -21,6 +21,9 @@ use std::time::Duration;
 
 /// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
 pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
+    if setup.growth.is_some() {
+        return "growth";
+    }
     if setup.reduction.is_some() {
         return "reduction";
     }
@@ -127,6 +130,7 @@ fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
         CaseRun::NlTransient(r) => (&r.report, &r.written),
         CaseRun::Advanced(r) => (&r.report, &r.written),
         CaseRun::Part2(r) => (&r.report, &r.written),
+        CaseRun::Growth(r) => (&r.report, &r.written),
         _ => (&NO_REPORT, &[]),
     }
 }
@@ -166,7 +170,8 @@ fn print_diagnostics(path: &str, diags: &[Diagnostic]) {
     }
 }
 
-/// The run of `path` until it ends or the file `stop` appears; `None` for one that was stopped (ADR 1743 D8).
+/// The run of `path` until it ends or the file `stop` appears; `None` for one that was stopped without a result (ADR 1743
+/// D8). A run in rounds ends after its round with a result (ADR 1744 D9).
 fn run_until(path: &str, out: Option<&str>, stop: Option<&Path>) -> Option<Result<CaseRun, Vec<Diagnostic>>> {
     let Some(stop) = stop.map(Path::to_path_buf) else {
         return Some(run_solid_case_any(path, out.map(Path::new)));
@@ -184,9 +189,12 @@ fn run_until(path: &str, out: Option<&str>, stop: Option<&Path>) -> Option<Resul
         cancel::begin_write();
         Ok(())
     };
+    // work by steps that was asked to end has a result, which `run` does not hand on
+    let mut result = None;
     cancel::run(&token, || {
-        run_solid_case_late(path, out.map_or(base, Path::new), &mut before)
-    })
+        result = Some(run_solid_case_late(path, out.map_or(base, Path::new), &mut before));
+    });
+    result
 }
 
 /// Says that the run does not go on for its memory limit; the exit code.
@@ -391,12 +399,15 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         }
     };
     let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let stopped = matches!(&run, CaseRun::Growth(r) if r.stopped);
+    let code = if stopped { INTERRUPTED } else { OK };
     if as_json {
-        println!(
-            "{}",
-            json!({"ok": true, "exit_code": OK, "analysis": analysis, "report": report,
-                   "written": written, "warnings": warns})
-        );
+        let mut v = json!({"ok": !stopped, "exit_code": code, "analysis": analysis, "report": report,
+                           "written": written, "warnings": warns});
+        if stopped {
+            v["stopped"] = json!(true);
+        }
+        println!("{v}");
     } else {
         println!("{path}: {analysis} ({nodes} nodes, {elements} elements)");
         for l in &lines {
@@ -409,7 +420,7 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             eprintln!("warning: {w}");
         }
     }
-    OK
+    code
 }
 
 #[cfg(test)]
