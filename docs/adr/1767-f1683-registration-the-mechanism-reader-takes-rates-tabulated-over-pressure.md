@@ -179,3 +179,5 @@ Local, Windows, release build, four tests at a time with one thread each, at low
 **M4, time.** One flame took 2 to 10 minutes on one thread, one ignition delay 19 seconds on average. A table of 5 pressures, 4 temperatures and 7 mixtures is 140 flames: about 1 to 6 hours on four threads. This is derived from the single flames, no table was run.
 
 The missed rows are ignored tests named `known_miss`, with their limits. Proposed: `partial`. The planted fault and N1 wait for the hosted run.
+
+Note to the sources: the paper on ignition delays of propane with a CC BY licence (Farhan 2023, not read) carries nothing here.
