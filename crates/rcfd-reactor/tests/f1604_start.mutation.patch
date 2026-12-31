@@ -1,14 +1,14 @@
 # expect-fail: cargo test -p rcfd-reactor --release --target-dir target/mutation --test f1604_start k16_the_flame_is_found_from_a_first_speed_that_is_far_off
 diff --git a/crates/rcfd-reactor/src/flame.rs b/crates/rcfd-reactor/src/flame.rs
-index cda8901b9..5ecbb8ef1 100644
+index 4ce765293..a30591945 100644
 --- a/crates/rcfd-reactor/src/flame.rs
 +++ b/crates/rcfd-reactor/src/flame.rs
 @@ -861,7 +861,7 @@ pub fn solve(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions
              o.speed_guess *= k;
-             solve_on(mech, model, &first_guess(mech, model, fresh, &o).ok()?, opts).ok()
+             refined(mech, model, &first_guess(mech, model, fresh, &o).ok()?, opts).ok()
          };
--        [4.0, 16.0, 0.25].into_iter().find_map(again).ok_or(e)
-+        [1.0, 1.0, 1.0].into_iter().find_map(again).ok_or(e)
-     })?;
-     loop {
-         // the domain reaches 3 thicknesses into the fresh and 12 into the burnt gas, else it is stretched about the anchor
+-        [4.0, 16.0, 0.25, 0.0625].into_iter().find_map(again).ok_or(e)
++        [1.0, 1.0, 1.0, 1.0].into_iter().find_map(again).ok_or(e)
+     })
+ }
+ 

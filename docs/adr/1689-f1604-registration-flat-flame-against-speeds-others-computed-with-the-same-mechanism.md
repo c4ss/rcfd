@@ -218,3 +218,10 @@ To judge the measurement, speeds from a burner with a flat flame would help, bec
 | K17 | methane at 0.8 and 1.2, 1.0 bar, default start | the bits of the second run: 27.310 and 33.504 cm/s as printed there |
 
 Planted fault, `f1604_start.mutation.patch`: the other starts repeat the first. K16 must fail.
+
+## Addendum 4 (2026-12-31): K16 missed at first, and why
+
+Hosted run 52982940723: K16 was **missed** at 1/16 and 16 times the exact speed; the other four starts met it (at most 3.1e-5). The run stopped there, so K15 and K17 did not run.
+
+**Cause.** Addendum 3 tried other speeds only when the first grid had no solution. The flame at 1/16 failed on 93 nodes, hydrogen on 91: these are refined grids, so the first grid was solved and the search failed later. At 16 times the speed the list held no small enough factor.
+**Repair.** The whole search is repeated from the other speeds, and 1/16 joins the list: 4, 16, 1/4, 1/16. In the worst case the error now comes after five searches. The checks and limits stay.

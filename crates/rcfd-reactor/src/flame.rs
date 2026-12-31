@@ -851,18 +851,23 @@ pub fn first_guess(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameO
     })
 }
 
-/// The flame of the fresh gas, on a grid refined until it meets the options. If no flame is found from `opts.speed_guess`, 4, 16
-/// and 1/4 times that speed are tried (ADR 1689, addendum 3); if all fail, the error is that of the first.
+/// The flame of the fresh gas, on a grid refined until it meets the options. If no flame is found from `opts.speed_guess`, 4, 16,
+/// 1/4 and 1/16 times that speed are tried (ADR 1689, addendum 4); if all fail, the error is that of the first.
 pub fn solve(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions) -> Result<Flame, FlameError> {
     let start = first_guess(mech, model, fresh, opts)?;
-    let mut f = solve_on(mech, model, &start, opts).or_else(|e| {
+    refined(mech, model, &start, opts).or_else(|e| {
         let again = |k: f64| {
             let mut o = *opts;
             o.speed_guess *= k;
-            solve_on(mech, model, &first_guess(mech, model, fresh, &o).ok()?, opts).ok()
+            refined(mech, model, &first_guess(mech, model, fresh, &o).ok()?, opts).ok()
         };
-        [4.0, 16.0, 0.25].into_iter().find_map(again).ok_or(e)
-    })?;
+        [4.0, 16.0, 0.25, 0.0625].into_iter().find_map(again).ok_or(e)
+    })
+}
+
+/// Solve from the profile `start` and refine the grid until it meets the options.
+fn refined(mech: &Mechanism, model: &Model, start: &Flame, opts: &FlameOptions) -> Result<Flame, FlameError> {
+    let mut f = solve_on(mech, model, start, opts)?;
     loop {
         // the domain reaches 3 thicknesses into the fresh and 12 into the burnt gas, else it is stretched about the anchor
         let d = f.thickness();
