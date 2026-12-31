@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1763",
+  "item": "F-1679",
+  "base": "d0a3b2073e3c97a569b247a358d0b672932ae1a1",
+  "status": "partial",
+  "note": "ADR 1763, 2026-12-31, partial: a heat contact takes the key tolerance and its message says how many points are too far apart, how far and where; --check refuses, all at once, what a run with ties, contacts, preloads or a temperature refused only after its start.",
+  "gap": "The pull request has not yet run the whole list. A temperature of the heat solution outside a table is found by the run. No key leaves out points of the first surface that lie beyond the second.",
+  "follow_ups": []
+}

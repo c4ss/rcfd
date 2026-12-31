@@ -7,7 +7,7 @@
 //! its field becomes the load then. A case without the table takes every path it took before.
 
 use super::*;
-use rcfd_fem::conduction::{Boundary, Conduction, Conductivity, HeatContact};
+use rcfd_fem::conduction::{Boundary, Conduction, Conductivity, Fault, HeatContact};
 use rcfd_fem::thermal::temperature_field;
 use rcfd_io::vtk::FeArray;
 
@@ -37,10 +37,30 @@ pub struct TemperatureSetup {
     /// The heat problem still to be solved, its boundaries and contacts in ascending order of their names; `None` for a
     /// given field, and after the run.
     pub heat: Option<Conduction>,
+    /// How far the surfaces of each contact may lie apart, m, where the case says it (ADR 1763).
+    pub tolerances: Vec<Option<f64>>,
     boundaries: Vec<String>,
     contacts: Vec<String>,
     /// What the report says of the heat solution.
     solved: Option<Value>,
+}
+
+impl TemperatureSetup {
+    /// What the heat solution on `mesh` refuses before it begins.
+    pub(super) fn faults(&self, mesh: &SolidMesh) -> Vec<Fault> {
+        let heat = self.heat.as_ref();
+        heat.map_or_else(Vec::new, |h| h.faults(mesh, &self.tolerances))
+    }
+
+    /// The table of contact `k` of the heat problem.
+    pub(super) fn contact(&self, k: usize) -> String {
+        format!("temperature.contacts.{}", self.contacts[k])
+    }
+
+    /// The table of boundary `k` of the heat problem.
+    pub(super) fn boundary(&self, k: usize) -> String {
+        format!("temperature.boundaries.{}", self.boundaries[k])
+    }
 }
 
 /// The schema of `[temperature]`, as the table `temperature` of an object.
@@ -138,6 +158,13 @@ pub fn temperature_schema() -> Schema {
             Schema::float(0.0)
                 .dim(Dimension([0, -1, 3, 1, 0, 0, 0]))
                 .doc("The resistance (required)"),
+        )
+        .field(
+            "tolerance",
+            Schema::float(0.0).dim(Dimension::LENGTH).doc(
+                "The largest distance of a point of the first surface from the second; absent = 0.05 of the mean face size \
+                 of the second",
+            ),
         );
     let table = Schema::object()
         .doc("A temperature field as a load, and properties over temperature (F-1575, ADR 1669)")
@@ -330,6 +357,10 @@ impl SolidCase {
             if !(r > 0.0 && r.is_finite()) {
                 out.push(diag(t, &at("resistance"), format!("required: above 0, got {r}")));
             }
+            let d = f64_at(c, "tolerance");
+            if self.given(&at("tolerance")) && !(d > 0.0 && d.is_finite()) {
+                out.push(diag(t, &at("tolerance"), format!("{d}: must be above 0")));
+            }
         }
         out
     }
@@ -452,6 +483,7 @@ impl SolidCase {
         let mut setup = TemperatureSetup {
             reference: f64_at(v, "reference"),
             heat: None,
+            tolerances: Vec::new(),
             boundaries: sorted_names(&v["boundaries"]),
             contacts: sorted_names(&v["contacts"]),
             solved: None,
@@ -469,6 +501,9 @@ impl SolidCase {
                 .map_err(|m| one(&key, format!("{}: {m}", path.display())))?
         } else {
             setup.heat = Some(self.heat_problem(v, model.mesh(), &setup)?);
+            let given = |name: &String| self.given(&format!("temperature.contacts.{name}.tolerance"));
+            let of = |name: &String| given(name).then(|| f64_at(&v["contacts"][name], "tolerance"));
+            setup.tolerances = setup.contacts.iter().map(of).collect();
             return Ok(Some(setup));
         };
         model
@@ -558,7 +593,9 @@ pub(super) fn solve_heat(setup: &mut SolidSetup) -> Result<(), Vec<Diagnostic>> 
         return Ok(());
     };
     let failed = |e: FemError| vec![diag(&setup.text, "temperature", e.to_string())];
-    let r = heat.solve(setup.model.mesh()).map_err(failed)?;
+    let r = heat
+        .solve_within(setup.model.mesh(), &temperature.tolerances)
+        .map_err(failed)?;
     let named = |names: &[String], heats: &[f64]| -> Map<String, Value> {
         names.iter().cloned().zip(heats.iter().map(|q| json!(q))).collect()
     };

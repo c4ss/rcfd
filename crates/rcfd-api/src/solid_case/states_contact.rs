@@ -411,6 +411,10 @@ pub(super) fn solve(
         tightened: None,
         opened: Vec::new(),
     };
+    // ADR 1764 D4
+    if let Some(why) = cost::condensed_again(setup) {
+        progress::note(&format!("contact: {why}"));
+    }
     shared.tighten(&setup.model).map_err(|e| failed("the tightening", e))?;
     let (whole, _) = (shared.locked(setup.model.clone())).map_err(|e| failed("the locked sections", e))?;
     shared.places = Places::of(&whole).map_err(|e| failed("the materials", e))?;

@@ -189,6 +189,8 @@ mod checkpoint;
 pub use checkpoint::{takes_checkpoint, with_checkpoint, Checkpoint};
 mod flat_faces;
 mod solver;
+// F-1679 (ADR 1763)
+mod before;
 pub use flat_faces::{flat_faces_schema, FlatFace};
 
 /// Format name written into the report.
@@ -2313,7 +2315,11 @@ impl SolidCase {
             material_names: self.material_names(),
             text: self.text.clone(),
         };
-        let refused = solver::settle(&mut setup);
+        let mut refused = before::refused(&setup);
+        refused.extend(solver::settle(&mut setup));
+        if refused.is_empty() {
+            refused.extend(before::strengths(&setup));
+        }
         if refused.is_empty() {
             Ok(setup)
         } else {

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test solid_cost_joint_f1680 b_the_condensations_are_those_of_the_run
+diff --git a/crates/rcfd-api/src/solid_case/cost.rs b/crates/rcfd-api/src/solid_case/cost.rs
+index e7adce752..36fb84f0a 100644
+--- a/crates/rcfd-api/src/solid_case/cost.rs
++++ b/crates/rcfd-api/src/solid_case/cost.rs
+@@ -443,7 +443,7 @@ fn condensations(setup: &SolidSetup) -> Option<[usize; 2]> {
+         (Some(_), _) => 1,
+         (None, _) => REFERENCE,
+     };
+-    let first = (!b.preloads.is_empty()).then_some(REFERENCE);
++    let first = None;
+     let made = |solves: &[usize]| 1 + solves.windows(2).filter(|w| w[0] != w[1]).count();
+     let Some(Part2Analysis::FatigueStates { states, .. }) = &setup.time_random else {
+         let n = made(&first.into_iter().chain([common]).collect::<Vec<_>>());

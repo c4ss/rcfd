@@ -51,6 +51,13 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `tolerance` in `[temperature.contacts.<name>]` of a solid case says how far apart the two surfaces may be, for a joint drawn with a
+  gap. The message for surfaces that are too far apart says how many points, how far and where.
+* `rcfd solid --check` and `solid_check` now find what a run with `[ties]`, `[contacts]`, `[preloads]` or `[temperature]` was only
+  refused for after its start: a heat contact with a gap or a shared node, a node with two given temperatures, a part without any, an
+  element with two materials or none, and ties that depend on each other. All of them are said at once.
+* `rcfd solid --check` and `solid_check` say the memory of every case with contacts or preloads, also of a small one, and how often
+  `condense` condenses the bodies. Where the memory cannot be known they say why.
 * `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows
   without being made again. A study can vary the numbers. Where a move would spoil a cell it is spread over more cells first; if that
   does not help, the message names the cell, its place and the largest share of the move that still works. See "A surface shaped by a
