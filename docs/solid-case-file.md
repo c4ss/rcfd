@@ -241,7 +241,8 @@ The default preconditioner `ic_fill` is most of the memory of `cg`: on a large m
 
 **A limit for the memory** (F-1668, [ADR 1750](adr/1750-f1668-registration-a-memory-limit-for-a-solid-run.md)):
 `rcfd solid <case> --max-memory 12GB` (or `MB`, `GiB`, `MiB`). The run does not start when its estimate is above the limit, and the
-message has both numbers; `--check` says the same. With a
+message has both numbers; `--check` says the same. When reading the case and counting come near the limit already, it does not start
+either. With a
 `memory_range_bytes` it is refused only when the low end is above the limit too; otherwise it starts with a warning. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
 it holds more than the limit. Give it 0.6 GB more than the run needs, since a run that grows fast is ended that much earlier. Both give exit code 9. A run that ended itself keeps nothing of its solve
 but the last state that `--checkpoint` saved, from which `--continue-from` goes on.
@@ -1565,6 +1566,18 @@ interference = 2.0e-5          # m
   open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. With
   `open_start` its load brings it to touch ([below](#a-body-that-starts-without-touching)). Without
   friction a ring on a shaft still turns and slides, so it needs constraints for both.
+- **How the surfaces lie to each other** (F-1694, [ADR 1779](adr/1779-f1694-registration-the-check-says-how-contact-surfaces-lie-to-each-other.md)).
+  `rcfd solid <case> --check` prints a line for each contact and each tie: the smallest and the largest gap of the meshes with their
+  places (below 0 an overlap; `gap` and `interference` are not in it), the largest and the mean angle from parallel, and how many
+  points of each surface lie beyond the outline of the other, with the largest overhang in metres and in mean edges of the faces
+  there. `--json` and the tool `solid_check` have it as `contacts` and `ties`, each by name.
+  - A point of the **first** surface beyond the outline of the second has nothing opposite and bears nothing; the points beside
+    it bear too much. `outlines do not match` in the `warnings` of the check, the run and its report says it. The surface that ends inside
+    the other goes first; surfaces that should end at the same line need the same outline in both meshes.
+  - A second surface that is larger is no fault: its number is in the line, without a warning.
+  - This is the undeformed mesh. Points that slide beyond the edge under load are told after the run, with another number.
+    The two can differ: this one counts every point beyond the outline before anything moves, the one after the run only
+    points that would bear at the solved state and lie a little beyond the edge.
 - **The report** has `ties` (rows, largest distance) and `contacts`: per contact the `force` on its first surface (N, a vector), the
   `normal_force`, the largest pressure with its node, the smallest and the largest gap, the number of `closed_nodes` and the penalty;
   `contact_steps` has the solves of each load step. `reactions` of a constraint that shares nodes with a tie hold the force of the
