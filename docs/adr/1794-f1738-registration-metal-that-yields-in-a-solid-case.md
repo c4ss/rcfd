@@ -197,3 +197,19 @@ F-1736 (ADR 1792, on a branch of its own) has the key `drawn_distance = "ignore"
 | R6 C4 with the key: hot and cold again, twice; verdict | 1 %; settled | as C4 |
 
 A miss of R1 to R3 or R6 is a fault of the two together. A miss of R4 or R5 alone may be the cells that do not match, and is then looked at without yielding first.
+
+## Amendment 5 (2026-12-31, the first hosted run)
+
+- **Hosted run 53032627929** (Windows, 9f1ba81b8, 89 test files by name): green, all 431 tests that ran passed. That includes A1, E, F1 and every check of the two new files but F2, which is ignored as a known miss, and the existing tests of contact, ties, preload, heat, cut-outs, checkpoints and the default bits. The run keeps no printed values of tests that pass, so for A1, E, F1, B2 and B3 only "within the limit" is known. The other test files, Linux and the planted faults in the tests are not in this run.
+- **F2, what is ruled out.** F1 holds: the tangent with contact, heat and yielding is the slope of the force to 1e-6. A program with a counter in it, which is not kept, gave the points that yield in each iteration. In the last load step of F2:
+
+  | Iteration | Residual | Points that yield, of 8640 | Changed since the iteration before |
+  | --- | --- | --- | --- |
+  | 0 | 1.0 | 3309 | 5331 |
+  | 1 | 0.246 | 8640 | 5331 |
+  | 2 | 1.07e-2 | 8640 | 0 |
+  | 3 | 4.9e-5 | 8640 | 0 |
+  | 4 | 4.5e-9 | 8640 | 0 |
+  | 5 | 2.3e-12 | 8640 | 0 |
+
+  So all points change at the start of the step and none after iteration 1, while the order over iterations 1 to 4 is 1.72 twice. The five other cases that were counted are alike. The miss does not come from points that change between elastic and plastic, nor from contact points, nor from a wrong tangent. What is left is a smooth iteration whose constant still grows (0.18, 0.43, 1.9) when it meets the rounding. That is the likely reading and not a proof. F2 as registered stays missed.
