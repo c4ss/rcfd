@@ -3,11 +3,12 @@
 //! this engine ([`beside`]) or the one the server was given at its start ([`Workspace::with_studio`]), and never one that
 //! lies in the project folder or is found on `PATH`.
 
-use crate::view::live_canvases;
+use crate::view::{live_canvases, studios, tell_reading};
 use crate::{err, project_error, RpcError, Workspace, BAD_STATE, INTERNAL};
 use rcfd_runner::sys;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 /// Longest wait for a started Studio to register as a canvas.
@@ -81,6 +82,37 @@ fn under_way(note: &Path) -> bool {
 }
 
 impl Workspace {
+    /// `read_feed`, which also tells when this server's Studio is reading the project for the first time (ADR 1773 D8): it
+    /// asks without a number at first, and with one only after the project is open.
+    pub(crate) fn read_feed_told(&self, args: &Value) -> Result<Value, RpcError> {
+        let first = args.get("since").is_none() && args.get("from_seq").is_none();
+        if self.opening.swap(first, Ordering::Relaxed) != first {
+            tell_reading(self.root(), first.then_some(None));
+        }
+        let r = self.read_feed(args);
+        if let (true, Err(e)) = (first, &r) {
+            tell_reading(self.root(), Some(Some(&e.message)));
+        }
+        r
+    }
+
+    /// Says in `answer` that no Studio of this project is ready yet, if that is so.
+    pub(crate) fn add_studio_note(&self, answer: &mut Value) {
+        let s = studios(self.root());
+        if s.reading > 0 && s.reading == s.views + s.screens {
+            answer["studio_note"] =
+                json!("a Studio is up but still reading the project; its windows come when it has read it");
+        }
+    }
+
+    /// Why the last Studio is not there, if it could not read the project.
+    fn read_failure(&self) -> String {
+        match studios(self.root()).failed {
+            Some(why) => format!(" (the last Studio could not read the project: {why})"),
+            None => String::new(),
+        }
+    }
+
     /// Start the Studio program `program` when a window is asked for and no Studio has the project open, before the one
     /// around the engine. The reason when it is not a program that may be started (ADR 1625 D5).
     pub fn with_studio(mut self, program: PathBuf) -> Result<Self, String> {
@@ -109,14 +141,15 @@ impl Workspace {
             err(
                 BAD_STATE,
                 format!(
-                    "no Studio has this project open, so there is nowhere to show a window, and none can be started here{why}: open the project folder in the Studio, or have rcfd-mcp started with --studio <absolute path of the Studio's program>, then make the call again (nothing was written)"
+                    "no Studio has this project open{}, so there is nowhere to show a window, and none can be started here{why}: open the project folder in the Studio, or have rcfd-mcp started with --studio <absolute path of the Studio's program>, then make the call again (nothing was written)",
+                    self.read_failure()
                 ),
             )
         })?;
         let failed = |why: String| {
             err(
                 BAD_STATE,
-                format!("no Studio has this project open, and {} {why}: open the project folder in the Studio, then make the call again (nothing was written)", program.display()),
+                format!("no Studio has this project open{}, and {} {why}: open the project folder in the Studio, then make the call again (nothing was written)", self.read_failure(), program.display()),
             )
         };
         let path = self.root().join(START_NOTE);
@@ -151,11 +184,13 @@ impl Workspace {
                 continue;
             }
             if begun.elapsed() >= START_WAIT {
+                let mut still = "";
                 if let Some((child, _note)) = mine {
                     sys::keep_started(child);
+                    still = "; it still runs, and may be slow at its first start";
                 }
                 return Err(failed(format!(
-                    "was started and did not open the project within {} s",
+                    "was started and did not open the project within {} s{still}",
                     START_WAIT.as_secs()
                 )));
             }

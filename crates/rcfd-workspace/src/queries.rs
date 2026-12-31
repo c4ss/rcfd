@@ -597,11 +597,15 @@ impl Workspace {
             return Err(err(PARAMS, "read_feed: give since or from_seq, not both"));
         }
         let mut g = self.feed.lock().unwrap_or_else(|e| e.into_inner());
-        if g.is_none() {
+        let fresh = g.is_none();
+        if fresh {
             *g = Some(crate::feed::Feed::open(self.project.root()).map_err(perr)?);
         }
         let f = g.as_mut().expect("made above");
-        f.poll().map_err(perr)?;
+        // ADR 1773 D2: nothing can be new to a feed that was opened just now, and a scan of a large project takes long
+        if !fresh || from_seq.is_some() || args.get("since").is_some() {
+            f.poll().map_err(perr)?;
+        }
         let cursor = f.cursor();
         let limit = u64_arg(args, "limit").unwrap_or(50).clamp(1, 200) as usize;
         if let Some(from) = from_seq {

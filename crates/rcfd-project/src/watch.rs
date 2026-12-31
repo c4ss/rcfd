@@ -5,7 +5,8 @@
 //! length, modification time and, up to [`DEFAULT_HASH_LIMIT`] bytes, an FNV-1a hash of its content,
 //! so a same-length rewrite inside one timestamp tick is still seen for small files. The hash is reused, not
 //! re-read, for a file whose length and time are unchanged and were already [`REUSE_AGE`] old when it was
-//! hashed; a rewrite that restores an old time on purpose is not seen. Larger files are
+//! hashed; a rewrite that restores an old time on purpose is not seen. A file whose time is that old when it is first
+//! seen is not read at all (ADR 1773 D1), so the first scan of a large project reads no old file. Larger files are
 //! compared by length and modification time only. `.rcfd/` and atomic-write temp files are ignored.
 
 use crate::atomic::is_temp_name;
@@ -104,7 +105,9 @@ impl Watcher {
         // A hash taken when the file's time was already REUSE_AGE older than that scan's start stays valid while
         // length and time are unchanged: a later write would have moved the time (granularity <= 2 s).
         let reuse_before = self.scanned_at.and_then(|t| t.checked_sub(REUSE_AGE));
-        self.scanned_at = Some(SystemTime::now());
+        let started = SystemTime::now();
+        let old_before = started.checked_sub(REUSE_AGE);
+        self.scanned_at = Some(started);
         let mut out = BTreeMap::new();
         let mut stack = vec![self.root.clone()];
         while let Some(dir) = stack.pop() {
@@ -130,13 +133,13 @@ impl Watcher {
                 let mut hashed = 0;
                 let sig = std::fs::metadata(&path).ok().and_then(|md| {
                     let (len, mtime) = (md.len(), md.modified().ok());
-                    let old = self.snapshot.get(&rel).filter(|o| {
-                        o.hash.is_some()
-                            && (o.len, o.mtime) == (len, mtime)
-                            && matches!((mtime, reuse_before), (Some(m), Some(b)) if m <= b)
-                    });
-                    let hash = if let Some(o) = old {
+                    let same = self.snapshot.get(&rel).filter(|o| (o.len, o.mtime) == (len, mtime));
+                    let before = |b: Option<SystemTime>| matches!((mtime, b), (Some(m), Some(b)) if m <= b);
+                    let hash = if let Some(o) = same.filter(|_| before(reuse_before)) {
                         o.hash
+                    } else if before(old_before) && same.is_none_or(|o| o.hash.is_none()) {
+                        // ADR 1773 D1: a later write moves the time of a file this old, so its hash would tell nothing
+                        None
                     } else if len <= self.hash_limit {
                         let data = crate::atomic::read(&path).ok()?;
                         hashed = data.len() as u64;

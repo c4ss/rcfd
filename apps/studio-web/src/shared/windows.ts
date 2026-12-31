@@ -260,5 +260,8 @@ export const isWindowName = (v: unknown): v is string => typeof v === 'string' &
 /** The page of the small window (F-1546, ADR 1625 addendum 3); after a `/` the name of the open project. */
 export const SMALL_HASH = '#/small';
 
+/** The page of the small window while the engine reads the project (F-1689, ADR 1773 D6); after the `/` the folder's name. */
+export const READING_HASH = '#/reading';
+
 /** The page of a window. */
 export const WINDOW_HASH = '#/window/';

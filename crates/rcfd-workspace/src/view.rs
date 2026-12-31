@@ -1325,7 +1325,43 @@ pub struct Canvas {
 
 impl Drop for Canvas {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.file);
+        // ADR 1773 D8: why the project could not be read stays for the next tool that asks for a window
+        if !entry(&self.file)["failed"].is_string() {
+            let _ = std::fs::remove_file(&self.file);
+        }
+    }
+}
+
+/// One entry of the registry; null when it cannot be read.
+fn entry(file: &Path) -> Value {
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// How long the entry of a Studio that could not read the project is kept (ADR 1773 D8).
+pub const FAILED_KEEP: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The canvas of this process, if it is one, is reading the project for the first time (`Some(None)`), could not
+/// (`Some(Some(why))`), or has read it (`None`) (ADR 1773 D8).
+pub(crate) fn tell_reading(root: &Path, reading: Option<Option<&str>>) {
+    let dir = registry_dir(root);
+    let pid = std::process::id();
+    let file = dir.join(format!("{pid}.json"));
+    let Value::Object(mut body) = entry(&file) else { return };
+    body.remove("reading");
+    body.remove("failed");
+    match reading {
+        Some(None) => drop(body.insert("reading".into(), json!(true))),
+        Some(Some(why)) => drop(body.insert("failed".into(), json!(why))),
+        None => {}
+    }
+    // whole or not at all: an entry that cannot be read is taken away by whoever looks. Not made in the folder itself,
+    // where every file is an entry
+    let made = dir.with_extension(format!("{pid}.tmp"));
+    if std::fs::write(&made, Value::Object(body).to_string()).is_err() || std::fs::rename(&made, &file).is_err() {
+        let _ = std::fs::remove_file(&made);
     }
 }
 
@@ -1349,6 +1385,12 @@ fn register(root: &Path, screens: bool) -> std::io::Result<Canvas> {
     let dir = registry_dir(root);
     std::fs::create_dir_all(&dir)?;
     let pid = std::process::id();
+    // ADR 1773 D8: this one reads the project anew, so what kept the one before from it is over
+    for f in std::fs::read_dir(&dir)?.flatten() {
+        if !lives(&entry(&f.path())) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
     let file = dir.join(format!("{pid}.json"));
     let mut body = json!({"pid": pid, "root": root.display().to_string(), "started": rcfd_project::time::now()});
     if screens {
@@ -1366,27 +1408,60 @@ pub fn live_canvases(root: &Path) -> usize {
 
 /// [`live_canvases`], those with a place for a view and those that show windows only (ADR 1625 D7).
 fn canvases(root: &Path) -> (usize, usize) {
+    let s = studios(root);
+    (s.views, s.screens)
+}
+
+/// Whether the process of a registry entry still runs.
+fn lives(body: &Value) -> bool {
+    body["pid"]
+        .as_u64()
+        .is_some_and(|pid| rcfd_runner::sys::pid_alive(pid as u32, CANVAS_EXE))
+}
+
+/// The Studios of a project, as the registry has them.
+#[derive(Debug, Default)]
+pub(crate) struct Studios {
+    /// Those with a place for a view.
+    pub views: usize,
+    /// Those that show windows only.
+    pub screens: usize,
+    /// How many of both are still reading the project (ADR 1773 D8).
+    pub reading: usize,
+    /// Why one that is gone could not read it.
+    pub failed: Option<String>,
+}
+
+pub(crate) fn studios(root: &Path) -> Studios {
+    let mut s = Studios::default();
     let Ok(rd) = std::fs::read_dir(registry_dir(root)) else {
-        return (0, 0);
+        return s;
     };
-    let mut n = (0, 0);
     for f in rd.flatten() {
         let p = f.path();
-        let body = std::fs::read_to_string(&p)
-            .ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .unwrap_or_default();
-        match body["pid"].as_u64() {
-            Some(pid) if rcfd_runner::sys::pid_alive(pid as u32, CANVAS_EXE) => match body["screens"] == true {
-                true => n.1 += 1,
-                false => n.0 += 1,
-            },
-            _ => {
-                let _ = std::fs::remove_file(&p);
+        let body = entry(&p);
+        let reading = body["reading"] == true;
+        if lives(&body) {
+            match body["screens"] == true {
+                true => s.screens += 1,
+                false => s.views += 1,
             }
+            s.reading += usize::from(reading);
+            continue;
+        }
+        let why = match body["failed"].as_str() {
+            Some(why) => Some(why.to_string()),
+            None if reading => Some("its engine ended while it was still reading".into()),
+            None => None,
+        };
+        let kept = f.metadata().and_then(|m| m.modified());
+        if why.is_some() && kept.is_ok_and(|t| t.elapsed().map_or(true, |age| age <= FAILED_KEEP)) {
+            s.failed = why;
+        } else {
+            let _ = std::fs::remove_file(&p);
         }
     }
-    n
+    s
 }
 
 // ---- ADR 0823 (F-980): a view exported as one self-contained styled HTML page ----

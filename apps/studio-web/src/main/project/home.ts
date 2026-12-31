@@ -37,6 +37,8 @@ export interface HomeDeps {
   /** F-835: the engine makes the project (default: `rcfd project init <folder>` with the rcfd beside the engine). */
   initProject?(folder: string): Promise<InitResult>;
   startServer?(exe: string, folder: string): Promise<ProjectServerLike>;
+  /** F-1689: only the project's windows are shown, so a project is open once they are read too. */
+  readonly screens?: boolean;
   listFiles?(root: string, top: string): Promise<Names>;
   isDirectory?(p: string): Promise<boolean>;
   now?(): string;
@@ -321,7 +323,8 @@ export class ProjectHome {
     await testDelay('projectOpen');
     if (seq !== this.openSeq) return;
     // F-976 (ADR 0805 D3): the session's reading server is this Studio's canvas of the project, which show_view counts
-    const start = this.deps.startServer ?? ((exe: string, f: string) => ProjectServer.start(exe, f, undefined, { canvas: true }));
+    // F-1689 (ADR 1773 D3): without a limit, since the engine's first start and first reading can be slow; Cancel is there
+    const start = this.deps.startServer ?? ((exe: string, f: string) => ProjectServer.start(exe, f, Infinity, { canvas: true }));
     let session: ProjectSession | null = null;
     try {
       session = await ProjectSession.open(
@@ -332,6 +335,7 @@ export class ProjectHome {
           listFiles: this.deps.listFiles ?? filesUnder,
           now: this.now,
           ...(this.deps.pollMs ? { pollMs: this.deps.pollMs } : {}),
+          ...(this.deps.screens ? { windowsToo: true } : {}),
           control: this.controlDeps(engine.path),
           // F-848: the remote runs' link state. run.json's site is read once per run whether or not the sites file is
           // there, so a run whose site was removed keeps its badge (ADR 0739 P7); a local run adds nothing to the view

@@ -73,7 +73,7 @@ interface Pending {
   readonly method: string;
   readonly resolve: (v: unknown) => void;
   readonly reject: (e: RpcError) => void;
-  readonly timer: NodeJS.Timeout;
+  readonly timer: NodeJS.Timeout | undefined;
 }
 
 export interface RpcConnectionOptions {
@@ -149,7 +149,10 @@ export class RpcConnection {
     return this.pending.size;
   }
 
-  /** Sends one request and resolves with its `result`; rejects with an RpcError (service error, timeout, closed). */
+  /**
+   * Sends one request and resolves with its `result`; rejects with an RpcError (service error, timeout, closed). With
+   * `timeoutMs` Infinity it waits until the connection ends (F-1689).
+   */
   request(method: string, params: unknown = {}, timeoutMs = this.defaultTimeoutMs): Promise<unknown> {
     if (this.closedReason !== null) return Promise.reject(new RpcError('disconnected', this.closedReason));
     const id = this.nextId++;
@@ -160,9 +163,10 @@ export class RpcConnection {
       return Promise.reject(new RpcError('bad_request', `${method}: parameters are not JSON: ${String(e)}`));
     }
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const late = (): void => {
         if (this.pending.delete(id)) reject(new RpcError('timeout', `${method}: no reply within ${timeoutMs} ms`));
-      }, timeoutMs);
+      };
+      const timer = timeoutMs === Infinity ? undefined : setTimeout(late, timeoutMs);
       this.pending.set(id, { method, resolve, reject, timer });
       this.output.write(text);
     });

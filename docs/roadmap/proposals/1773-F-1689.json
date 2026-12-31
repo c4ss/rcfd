@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1773",
+  "item": "F-1689",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "partial",
+  "note": "ADR 1773, 2026-12-31, partial: built, checks not run yet. The first reading of a project no longer reads old files from end to end; while a project is opened the Studio waits as long as the engine runs, says so in a small window after 5 s and starts an engine that ended once more; after a final failure the project is closed before the reason is shown, with Try again and End; window tools say that a Studio is still reading, or why the last one could not read the project.",
+  "gap": "No check has run: the hosted checks of the pull request decide R1 to R11, and the two planted faults need a gate branch.",
+  "follow_ups": []
+}

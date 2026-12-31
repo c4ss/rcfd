@@ -551,6 +551,7 @@ impl Workspace {
             answer["hash"] = json!(files.get(name).map(|b| hash_bytes(b)));
             answer["open"] = json!(open_ones(&files).into_iter().map(|(n, _)| n).collect::<Vec<_>>());
             answer["studios"] = json!(live_canvases(self.root()));
+            self.add_studio_note(&mut answer);
             return Ok(answer);
         }
         Err(err(
@@ -1005,10 +1006,10 @@ impl Workspace {
             }
         }
         let list: Vec<Value> = list.into_values().collect();
-        Ok(
-            json!({"windows": list, "open": open_ones(&files).len(), "limit": MAX_OPEN,
-            "studios": live_canvases(self.root()), "stage": self.stage_report(&moment)?}),
-        )
+        let mut answer = json!({"windows": list, "open": open_ones(&files).len(), "limit": MAX_OPEN,
+            "studios": live_canvases(self.root()), "stage": self.stage_report(&moment)?});
+        self.add_studio_note(&mut answer);
+        Ok(answer)
     }
 
     // ---- the check of a scene

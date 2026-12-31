@@ -72,6 +72,8 @@ export interface SessionDeps {
   listFiles(root: string, top: string): Promise<Names>;
   now(): string;
   pollMs?: number;
+  /** F-1689 (ADR 1773 D4): the first reading of the windows belongs to the opening. */
+  readonly windowsToo?: boolean;
   /** F-806: the progress read of active runs (default RUN_POLL_MS). */
   runPollMs?: number;
   /** F-807: run control (the not-read-only server and the runner's CLI); without it every run-control action is refused. */
@@ -359,9 +361,22 @@ export class ProjectSession {
     };
   }
 
-  /** Starts the folder's project server, reads the feed's cursor and then the lists, and starts following the feed. */
+  /**
+   * Starts the folder's project server, reads the feed's cursor and then the lists, and starts following the feed. An
+   * engine that ends without an answer meanwhile is started once more (F-1689, ADR 1773 D5).
+   */
   static async open(folder: string, enginePath: string, deps: SessionDeps, onChange: (view: ProjectView) => void): Promise<ProjectSession> {
+    try {
+      return await ProjectSession.openOnce(folder, enginePath, deps, onChange);
+    } catch (e) {
+      if (!(e instanceof RpcError && e.code === 'disconnected')) throw e;
+      return ProjectSession.openOnce(folder, enginePath, deps, onChange);
+    }
+  }
+
+  private static async openOnce(folder: string, enginePath: string, deps: SessionDeps, onChange: (view: ProjectView) => void): Promise<ProjectSession> {
     const server = await deps.startServer(folder);
+    server.patient = true;
     try {
       // the cursor first: whatever changes after it is in the feed, so no change between the two reads is missed
       const feed = (await server.call('read_feed')) as { cursor?: unknown };
@@ -374,7 +389,9 @@ export class ProjectSession {
       // F-976 (ADR 0805): the view shown last, if any (a failure here leaves the view without a canvas)
       void s.readCanvas(true);
       // F-1421 (ADR 1533 D8): the named windows, when the project has any (else nothing is asked)
-      if (existsSync(join(folder, '.rcfd', 'windows'))) void s.readWindows();
+      const windows = existsSync(join(folder, '.rcfd', 'windows')) ? s.readWindows() : null;
+      if (deps.windowsToo) await windows;
+      server.patient = false;
       return s;
     } catch (e) {
       await server.close();
@@ -867,6 +884,7 @@ export class ProjectSession {
   async reconnect(): Promise<void> {
     if (this.closed || !this.server.exited) return this.refresh();
     const server = await this.deps.startServer(this.folder);
+    server.patient = true;
     if (this.closed) {
       await server.close();
       return;
@@ -874,6 +892,7 @@ export class ProjectSession {
     try {
       const feed = (await server.call('read_feed')) as { cursor?: unknown };
       const lists = await readLists(server, this.folder, this.deps.listFiles);
+      server.patient = false;
       this.server = server;
       this.cursor = num(feed.cursor);
       this.watch(server);
