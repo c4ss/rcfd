@@ -1,0 +1,8 @@
+# Brief: F-1739, one end for every run whose moving mesh is pressed flat
+
+Given by the lead on 2026-12-31. A mesh that is pressed flat ends every solver the same way: state `failed`, exit code 1, `end_kind = "mesh_squeezed"` in `status.json`, with the place, the step and the time in the message.
+
+- Register first, with a table of what each solver does today.
+- List every existing test, golden and documented sentence that expects `diverged` or exit code 6 in this case, with the old and the new lines. No existing test is edited: the maintainer is asked with the list before the change goes in.
+- New tests for each solver on general cases, and one planted fault.
+- The build may follow on a local branch over the joint request of F-1685, F-1686, F-1688 and F-1690.
