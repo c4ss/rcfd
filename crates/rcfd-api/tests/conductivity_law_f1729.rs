@@ -17,7 +17,7 @@ fn error_of_the_heat(n: usize) -> f64 {
         "[mesh]\ngenerator = \"box_2d\"\nnx = {n}\nny = 2\nlx = 0.1\nly = 0.02\n\
          [fluid]\ndensity = \"ideal_gas\"\nmode = \"low_mach\"\nreference_pressure = 1e5\n{LAW}\
          [energy]\nenabled = true\nrelax = 1.0\n[initial]\ntemperature = 600.0\n\
-         [solver]\nalgorithm = \"simplec\"\nmax_iterations = 400\ntolerance_u = 1e-30\ntolerance_p = 1e-30\n\
+         [solver]\nalgorithm = \"simplec\"\nmax_iterations = 400\ntolerance_u = 1e-14\ntolerance_p = 1e-14\n\
          [boundaries.xmin]\nvelocity = \"fixed\"\ntemperature = \"fixed\"\ntemperature_value = 300.0\n\
          [boundaries.xmax]\nvelocity = \"fixed\"\ntemperature = \"fixed\"\ntemperature_value = 900.0\n\
          [boundaries.ymin]\nvelocity = \"symmetry\"\n[boundaries.ymax]\nvelocity = \"symmetry\"\n\

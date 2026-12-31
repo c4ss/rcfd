@@ -122,7 +122,7 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
 }
 
 /// `fluid.*` keys and their defaults (a different value with `density = constant` is an error).
-const FLUID_DEFAULT_FLOATS: [(&str, f64); 10] = [
+const FLUID_DEFAULT_FLOATS: [(&str, f64); 12] = [
     ("fluid.gas_constant", 287.058),
     ("fluid.gamma", 1.4),
     ("fluid.viscosity", 1.8e-5),
