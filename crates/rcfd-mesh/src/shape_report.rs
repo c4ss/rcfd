@@ -200,7 +200,7 @@ fn volume(s: &TriSurface, tris: &[usize], about: Vec3) -> f64 {
 }
 
 /// The `t > t_min` at which the ray `o + t d` meets a triangle.
-fn ray_triangle(o: Vec3, d: Vec3, [a, b, c]: [Vec3; 3], t_min: f64) -> Option<f64> {
+pub(crate) fn ray_triangle(o: Vec3, d: Vec3, [a, b, c]: [Vec3; 3], t_min: f64) -> Option<f64> {
     let (e1, e2) = (sub(b, a), sub(c, a));
     let p = cross(d, e2);
     let det = dot(e1, p);
