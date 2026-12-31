@@ -165,3 +165,28 @@ The limiter now costs nothing on this flow. **The limit of L3t, one half, is sti
 | L3v | bent triangles, 80 cells a side: error of speed and temperature with the limiter against that without | at most 1.25 | the brief ("not first order everywhere"); the number is mine | 1.005; 1.10 | 1.1 | solution verification |
 
 L3t is judged for speed and temperature together as registered. M5 must fail L3v (1.7 and 5.9 with the range across faces).
+
+## Amendment 4, 2026-12-31: two checks showed less than registered; before the code of the change and before its run
+
+**Run 52899196094** (Linux and Windows, code of D1a): L1 to L6, L8, L3v, the tests of the solver, `clippy` and `baseline_hashes` pass, and four of five planted faults are caught. Two things are red. The solver code is not the cause of either and does not change.
+
+1. **L10c is missed on the tetrahedra.** The range over the points cuts no cell on either mesh, as registered. The control, the range across faces, cuts 130 of 648 cells on the triangles and **0 of 1296** on the tetrahedra. The field rises along (0.2, 1, 0), and these tetrahedra have neighbours on both sides in that direction. A script with the same mesh gives 111 of 1296 along (1, -1, 0.3), and none over the points for thirty pairs of direction and movement. So amendment 2 said too much: whether tetrahedra are cut depends on the direction and on how far the points move.
+2. **M1 is not caught.** With the range over the points the six drums run 40 steps although the energy is not limited. L1 therefore does not show that the energy is limited, and no other row does.
+
+**Changed set-up of L10c:** the field on the tetrahedra rises along (1, -1, 0.3). Mesh and limit stay. The number is known, so this row guards and proves nothing new.
+
+**Added row.** The flow along x of amendment 1 at one speed, 20 m/s, with a step of the temperature from 300 to 600 K at y = 0.503. Trials with the program, largest overshoot as a share of the jump:
+
+| Mesh, 40 cells a side | no limiter | limiter | limiter, energy not limited (M1) | `upwind` |
+|---|---|---|---|---|
+| bent squares | 0.103 | 0.000 | 0.103 | 0.000 |
+| bent triangles | 0.452 | 0.142 | 0.429 | 0.000 |
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L11 | temperature step on bent squares, 40 cells a side: overshoot and undershoot with the limiter | at most 0.01 of the jump | D1: the limiter bounds the energy; the number is mine | 0.000 | | code verification |
+| L11c | control: the same without a limiter, the larger of the two | at least 0.05 | the trial | 0.10 | 2 | code verification |
+
+**M1 must now fail L11** instead of L1.
+
+**A limit for the user:** on triangles the limiter lowers the overshoot of a step to a third and does not remove it (0.18 at 20 cells a side, 0.14 at 40). Barth and Jespersen bound the values at the faces, which does not bound the solution. Where no overshoot is allowed, `upwind` had none here.
