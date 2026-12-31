@@ -123,3 +123,11 @@ The three planted faults were caught on both systems. This time each one failed 
 Both files run again. **Decision:** partial until then.
 
 **Correction of results 2 (the same day):** on Windows the fault of the watch was not caught at its own assertion. It stopped at the same 32-bit line of the measurement as C, so it proves nothing there. On Linux it failed as it should (exit code 0 where 9 is asked), and the other two did on both systems. The run that repeats C on Windows repeats the three faults too.
+
+## Results 3 (2026-12-31, commit 3f9face7e, hosted run 52889937469 on Windows)
+
+- **B, B2, C, C2 and C3 hold on Windows**, with the memory counted in 64 bits. No limit was changed.
+- **`no_window_scan` passes on Windows.** On Linux it runs with the branch of F-1671, which has these commits in it.
+- **The three planted faults were caught, each at the assertion it was made for**, the one of the watch now too.
+
+**Decision:** partial until `no_window_scan` has passed on Linux and the whole test list has run in the pull request.
