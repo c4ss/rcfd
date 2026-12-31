@@ -676,6 +676,7 @@ rcfd project build-mesh <dir> duct --family surface --param file=duct.step --par
 - The recipe holds the hash of the CAD file and Gmsh's version. `verify` converts again and says in `converter` whether the version is the same.
 - On Windows, Gmsh from the zip file of gmsh.info has a `gmsh.exe`; the one from `pip` has none and is refused.
 - Prefer STEP. The faces of an IGES file often do not join, above all curved ones, and such a file is refused as open.
+- A coarse mesh of a curved part can end after a minute with "Steiner point budget exhausted". That comes from the mesher of the volume, not from the file: try another `size` or `curvature_angle`.
 - A conversion ends after 600 s; `RCFD_GMSH_TIMEOUT_S` sets another limit. The memory that Gmsh takes is not limited.
 - A file that is no STEP or IGES file by its content, or that refers to other files, is refused before Gmsh starts. That is no protection from a file made to break Gmsh's reader: use files whose origin you trust.
 
