@@ -86,3 +86,44 @@ The two runs of the test of A on Linux missed the limit without `condense`: 1.89
 - **D7, fewer pieces.** The values of a supernodal factor lie in one block of memory, and its fronts, one after the other, in a second. The arithmetic and its order are the same, so every bit stays; the recorded bits of `sa_supernodal_f624_bits` on Windows are the check. Hosted run 52996492937: 763 MB in the test and 705 MB in a second run of the same case; 617 MB with that setting.
 - **D8, the rest is in the estimate.** What is still kept, 88 to 146 MB beside a factor of about 0.33 GB, is 0.27 to 0.44 of a factor. On Linux an estimate with contacts has 0.4 of a factor more, with and without `condense`. By the runs above the ratios become about 1.2 to 1.35 and, with `condense`, about 0.7. **This rests on one case of one size,** and the text says that two small runs were on Linux. On Windows nothing changes.
 - A setting from outside was not taken: it would have to be given to every run by hand. A change of the library's settings from inside needs `unsafe` code.
+
+## Addendum 3, 2026-12-31: twenty more runs on Linux, five outside the told range
+
+Hosted run 53010663439 (Linux, code of 47a6ab0f9), other sizes than A, made to test D5 and D8. The peak over the estimate:
+
+| Cells and divisions | contact alone | the same with `condense` | contact, heat, preload and a table | the same with `condense` |
+| --- | --- | --- | --- | --- |
+| four nodes, 20 x 8 x 12 | 1.066 | 0.627 | 1.067 | 0.724 |
+| four nodes, 36 x 12 x 20 | 1.120 | 0.689 | 1.092 | 0.732 |
+| ten nodes, 8 x 4 x 5 | 1.169 | 0.659 | 1.127 | 0.673 |
+| ten nodes, 10 x 8 x 9 | 1.022 | **0.570** | 1.318 | **0.600** |
+| ten nodes, 18 x 5 x 9 | **0.986** | **0.516** | 1.027 | **0.579** |
+
+Bold: outside the told range (1.0 to 1.5 without `condense`, 0.6 to 1.0 with it; 0.600 is just below 0.6). **These five are misses of D5.** All 20 lie
+within 0.5 to 1.5, the limit of A. In each miss the run needed less than it was told, never more. The harm is a wrong refusal: with
+`condense` on ten-node cells a memory limit between 0.52 and 0.6 of the estimate is refused though the run fits.
+
+## Amendment 1, 2026-12-31: the range for ten-node cells with condense, and a refusal that names the way round it
+
+Written before its code and before any run of the new shapes; only their estimates were looked at, to choose the sizes. No limit above
+is moved, and the five misses stay misses.
+
+- **D9.** With `condense` and cells with nodes on their edges the told range is 0.5 to 1.0 times the estimate; with cells of four or
+  eight nodes it stays 0.6 to 1.0, and without `condense` 1.0 to 1.5. Only ten-node cells were measured; the other cells with such
+  nodes take the wider range because it refuses less.
+- **D10.** Where there is a range, the refusal of `--max-memory` also says the range and the smallest limit that lets the case start.
+
+| Check | Limit | Estimate | Kind |
+| --- | --- | --- | --- |
+| H the peak of each run with `condense` on ten-node cells lies in the told range; four new shapes with contact alone, with heat, preload and a table, and with two states; Windows and Linux | 0.5 to 1.0 of the estimate | 0.5 to 0.8 | validation |
+| H2 the same for a fifth shape, larger than every measured run | none, printed | 0.45 to 0.75 | measured only |
+| I the refusal just below the low end names the range and a limit; with that limit the case is not refused | said; exit 0 of the check | met | code verification |
+| J the range of four-node cells, and that without `condense`, as before | equal | equal | unchanged |
+
+The shapes of H are pairs of boxes as in A, each box with these lengths (m) and divisions: 0.2 x 0.12 x 0.2 in 9 x 6 x 9 (near a cube);
+0.8 x 0.04 x 0.06 in 30 x 3 x 5 (a bar); 0.3 x 0.03 x 0.3 in 12 x 2 x 12 (a plate, mostly contact); 0.3 x 0.15 x 0.25 in 12 x 7 x 10.
+H2: the last one in 16 x 9 x 13, 91,092 unknowns. The section of the preload is at half the length.
+
+The case nearest to the low end is known to be 0.516, so the margin of H is small. A miss is recorded; the range is not changed after it.
+H is a measurement on a throwaway branch, as the twenty runs above were: 15 runs of up to 3.4 GB are too much for every pull request.
+I and J are tests. **Planted fault:** the ten-node range is that of four-node cells; J's test must fail.
