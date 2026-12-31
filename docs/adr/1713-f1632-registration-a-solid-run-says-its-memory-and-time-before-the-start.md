@@ -381,3 +381,21 @@ Q4 and Q5 are run with the built program on the development machine, Windows, on
 Q1 to Q8 are conditions of the merge. The branch stands on F-1656, whose contacts share the function that counts.
 
 **What could make the solver itself smaller,** seen while reading, not part of this: the indices of the matrices and the factor are 8 bytes wide, where 4 are enough below 4e9 unknowns; that is 4 of 16 bytes per entry, about 2.8 GB of the 11.4 GB above. The list with the levels, 16 bytes per entry plus the room it grows into, could hold 4 bytes at level 1, or none with the count of this amendment made twice; the peak would then be that of the numbers, 14.7 GB instead of 17.9 GB. The values before the factorisation are held beside those after it, 8 bytes per entry, 3.4 GB. K itself is needed again only for the reactions, 2.1 GB. For the lead: a follow-up without a number.
+
+## Results 7 (2026-12-31, development machine, Windows): the memory of whole runs with `cg`, Q4 and Q5
+
+Built program, one run at a time, conduction with a table (14 steps) before the solve. Peak working set of the process over the memory that `--check` told.
+
+| Block of Tet10 | Preconditioner | Told, GB | Peak, GB | Ratio | 0.5 to 1.5 | Run, s |
+| --- | --- | --- | --- | --- | --- | --- |
+| 37 845 nodes | `ic_fill` | 1.297 | 1.316 | 1.015 | yes | 40 |
+| 123 525 nodes | `ic_fill` | 4.348 | 4.555 | 1.048 | yes | 211 |
+| 37 845 nodes | `block_jacobi` | 0.362 | 0.399 | 1.103 | yes | 17 |
+| 123 525 nodes | `block_jacobi` | 1.065 | 1.123 | 1.055 | yes | 87 |
+
+- **The case of the complaint** is told 18.8 GB now, 4.2 GB before. Its recorded peak is 17.9 GB, a ratio of 0.95. It was checked and not run. The check of it takes about 16 s, 8 s before; a run makes the same count once more before it starts.
+- In three of the four the peak is above the number told, by 10 % at most. Whoever sets a limit from it should leave that room.
+- The memory that Windows has set aside for the process (commit) is higher than its working set, by 13 % to 49 % here, since lists reserve room before they fill it.
+- The ten-second lines of D10 came as designed in both long runs.
+
+Q1 to Q3 and Q6 to Q8 with the two planted faults need the hosted run.
