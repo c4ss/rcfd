@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-31, before any run of its checks.** The code was written together with this text, and its limits come from trials with a small program, given below. Results go in addenda at the end; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1688-gentle-motion](briefs/f1688-gentle-motion.md). Rules: `docs/process/agent-rules.md`, version 10. Branch `f1688-displacement-solve` on top of batch 43 ([ADR 1673](1673-f1509-registration-a-run-changes-to-another-mesh-on-the-way.md)).
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1688-gentle-motion.md` ([the brief](briefs/f1688-gentle-motion.md)). Rules: `docs/process/agent-rules.md`, version 10. Branch `f1688-displacement-solve` on top of batch 43 ([ADR 1673](1673-f1509-registration-a-run-changes-to-another-mesh-on-the-way.md)).
 
 Size (agent): done; 0; 0; 1; 60000
 
