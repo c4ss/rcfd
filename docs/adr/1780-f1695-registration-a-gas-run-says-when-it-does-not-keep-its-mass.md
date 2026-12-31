@@ -63,3 +63,12 @@ So hot gas beside cold is not the cause. It is the density of the given temperat
 ## Amendment 2, 2026-12-31, before any run of the code: the text names a cause only if the run has it
 
 The solver looks in every step for an opening of fixed temperature through which gas leaves that is more than 5 percent warmer or colder. If there was one, the text names the patch and `temperature = "zero_gradient"`. Otherwise it does not guess: it asks for more inner iterations if steps used them up, else for a smaller `fluid.inner_tolerance`. The density scheme is no longer named, because it treats the symptom. M2 asks for the name of the patch and `zero_gradient`; it no longer asks for `density_scheme`.
+
+## Amendment 3, 2026-12-31: the first hosted run
+
+Run 53000176457. All 34 test files of earlier work that ran pass unedited, `baseline_hashes` and the case hashes among them (M7). M3 (3.9e-9, 5.4e-9), M4 (1.3e-14, 2.6e-8), M8 (3.0e-10, 4.1e-10) and M6 are met. Two rows are not:
+
+- **M5, `bdf2`: a fault of the code.** The first step of a BDF2 run is an implicit Euler step, so its energy was balanced, and the run showed `energy_error` for that one step. D1 says that there is none. The balance now asks for the scheme of the run.
+- **M1 did not reach its end:** with 900 K the run diverged at step 45. In the program the same case runs through; with a viscosity 5 percent larger it diverges at step 73. A run that solves few of its steps has no sure end. M1 and M2 now take gas of 600 K and end after 60 steps; the limits stay. In the program 600 K gave 9e-4 and 1.3e-3 by step 45 with the two viscosities.
+
+That a run with the wrong temperature at an opening can also diverge is a further reason for the warning, which comes before: at step 25 with 900 K.

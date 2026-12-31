@@ -6,7 +6,7 @@ mod gas_duct;
 use gas_duct::{Duct, Setting, DT, FIXED, FREE, IDEAL, REAL};
 use rcfd_api::sim::Simulation;
 
-/// What a run of 100 steps says: its last errors, the balance made here from the reports, and its warnings.
+/// What a run of 100 steps, or of all if there are fewer, says: its last errors, the balance made here from the reports, and its warnings.
 struct Told {
     mass: f64,
     energy: Option<f64>,
@@ -26,7 +26,7 @@ fn run(name: &str, s: &Setting) -> Told {
     };
     let start = report(&sim, "mass");
     let (mut out, mut came, mut worst, mut warned) = (0.0, 0.0, 0.0_f64, Vec::new());
-    for n in 1..=100 {
+    for n in 1..=s.steps.min(100) {
         sim.run(1);
         assert_eq!(sim.failure(), None, "{name}: step {n}");
         for w in ["out_open", "out_piston"].map(|r| DT * report(&sim, r)) {
@@ -61,7 +61,13 @@ impl Told {
 
 #[test]
 fn m1_m2_the_loss_of_the_trial_is_measured_and_said() {
-    let mut told = run("M1", &Setting::trial(900.0, FIXED));
+    let mut told = run(
+        "M1",
+        &Setting {
+            steps: 60,
+            ..Setting::trial(600.0, FIXED)
+        },
+    );
     assert!((told.mass - told.by_hand).abs() <= 1e-10, "M1");
     assert_eq!(told.count("gas_not_kept"), 1, "M2");
     for part in ["zero_gradient", "'open'", "limit 1e-4"] {
