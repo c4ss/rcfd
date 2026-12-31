@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_inflow_f1696 o3_o4_o5_a_cycle_brings_cold_gas_and_keeps_mass_and_energy
+diff --git a/crates/rcfd-fv/src/varden/inflow.rs b/crates/rcfd-fv/src/varden/inflow.rs
+index c4a457829..10afe6f18 100644
+--- a/crates/rcfd-fv/src/varden/inflow.rs
++++ b/crates/rcfd-fv/src/varden/inflow.rs
+@@ -84,7 +84,7 @@ impl VarDensitySolver {
+                 let sound = self.sound_speed_eos(At::Cell(c), self.p.values[c], self.t.values[c]);
+                 let hold = HOLD * self.rho[c] * sound * vec3::norm(sf[f]);
+                 let out = self.phi.get(f).copied().unwrap_or(0.0);
+-                let against = if q.comes_in[i] { out } else { -out };
++                let against = if q.comes_in[i] { -out } else { out };
+                 if against > hold && q.in_step[i] < MOST {
+                     q.comes_in[i] = !q.comes_in[i];
+                     q.changes[i] += 1;

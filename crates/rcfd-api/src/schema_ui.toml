@@ -213,6 +213,11 @@ help = "Heat at this edge: none (adiabatic), a fixed temperature, a heat flux, o
 [keys."boundaries.*.temperature_expression"]
 advanced = "A varying value from a formula, a user function or a table; a constant value is the usual start."
 
+[keys."boundaries.*.temperature_inflow_only"]
+label = "Only where gas comes in"
+help = "The fixed temperature holds only on the faces through which gas comes in. Use it on an opening with flow both ways."
+advanced = "A gas of changing density only."
+
 [keys."boundaries.*.temperature_udf"]
 advanced = "A varying value from a formula, a user function or a table; a constant value is the usual start."
 

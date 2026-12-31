@@ -507,6 +507,7 @@ impl VdValues {
     pub fn set(&self, solver: &mut VarDensitySolver, t: f64) -> Result<(), String> {
         let geom = solver.geom.clone();
         self.set_fields(&geom, (&mut solver.u, &mut solver.p, &mut solver.t), t, false)?;
+        solver.switch_inflow();
         self.set_inlets(solver, t)
     }
 }

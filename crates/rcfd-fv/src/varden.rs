@@ -14,7 +14,7 @@
 //! flux (`div(m u) - Sp(div m) u - div(mu grad u) = -grad p + f`), pressure equation for the mass flux
 //! (Rhie-Chow `HbyA` interpolation, density-weighted), velocity and flux correction, energy.
 
-use crate::bc::{FaceCoeffs, FixedGradient, FixedValue, Profile};
+use crate::bc::{Bc, FaceCoeffs, FixedGradient, FixedValue, Profile, Switched};
 use crate::convection::{convection, face_flux, face_value, ConvScheme, TvdLimiter};
 use crate::ddt::TimeScheme;
 use crate::diffusion::laplacian;
@@ -31,6 +31,7 @@ use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
 mod flame;
+mod inflow;
 mod moving;
 mod species;
 
@@ -170,6 +171,17 @@ pub struct StepInfo {
     pub converged: bool,
     /// Diagnostics of the last inner iteration.
     pub last: VdInfo,
+}
+
+/// What the last step has made or lost of the gas without species, and what has come in through the boundary (F-1695, ADR 1780).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StepRest {
+    /// Mass that the step holds beyond its equation (kg per unit depth of the mesh).
+    pub mass: f64,
+    /// Mass that came in through the boundary in the step.
+    pub mass_in: f64,
+    /// Energy `sum V (rho h0 - p)` beyond the first law (J), and what came in with the gas; `None` where it is not balanced.
+    pub energy: Option<[f64; 2]>,
 }
 
 /// A converged time level.
@@ -376,6 +388,10 @@ pub struct VarDensitySolver {
     inlet_values: Vec<(String, InletValues)>,
     /// Simulation time of the transient run (s).
     pub time: f64,
+    /// Openings whose temperature holds only for gas that comes in ([`Self::set_inflow_temperature`]).
+    inflow: inflow::Inflow,
+    /// The balance of the last step ([`Self::advance`]); zero with species, which have their own.
+    pub rest: StepRest,
     /// Converged time levels, newest first (at most two).
     levels: Vec<Level>,
     /// Step size of the last completed step (BDF2).
@@ -517,6 +533,8 @@ impl VarDensitySolver {
             rec_inv: Vec::new(),
             inlet_values: Vec::new(),
             time: 0.0,
+            inflow: Default::default(),
+            rest: StepRest::default(),
             levels: Vec::new(),
             dt_old: None,
             coef: None,
@@ -882,6 +900,7 @@ impl VarDensitySolver {
     /// Update the boundary conditions of stagnation inlets and mass flow inlets from the current owner-cell state.
     fn update_inlets(&mut self) {
         let g = self.geom.clone();
+        self.switch_inflow();
         let (cp, gamma) = (self.settings.gas.cp, self.settings.gas.gamma());
         let own = g.mesh.owner();
         for inl in self.settings.inlets.clone() {
@@ -1045,48 +1064,52 @@ impl VarDensitySolver {
             let first = patch.faces().next();
             let Some(f0) = first else { continue };
             let stagnation = self.settings.inlets.iter().find(|i| i.patch == patch.name);
-            if tc[f0 - g.n_internal].a == 0.0 {
-                let vals = patch
-                    .faces()
-                    .enumerate()
-                    .map(|(local, f)| {
-                        let i = f - g.n_internal;
-                        let kin = 0.5 * vec3::dot(ub[i], ub[i]);
-                        let v = match stagnation {
-                            Some(s) => {
-                                let [p0, t0] = self.total_values(s, local);
-                                self.h_static(At::Edge(i), p0, t0)
-                            }
-                            None => self.h_static(At::Edge(i), pbv[i], tc[i].value(self.t.values[own[f]])) + kin,
-                        };
-                        [v, 0.0, 0.0]
-                    })
-                    .collect();
-                let _ = self
-                    .h
-                    .set_bc(&g, &patch.name, Box::new(FixedValue(Profile::PerFace(vals))));
+            // total enthalpy of a face of given temperature
+            let value = |local: usize, f: usize| {
+                let i = f - g.n_internal;
+                let kin = 0.5 * vec3::dot(ub[i], ub[i]);
+                let v = match stagnation {
+                    Some(s) => {
+                        let [p0, t0] = self.total_values(s, local);
+                        self.h_static(At::Edge(i), p0, t0)
+                    }
+                    None => self.h_static(At::Edge(i), pbv[i], tc[i].value(self.t.values[own[f]])) + kin,
+                };
+                [v, 0.0, 0.0]
+            };
+            // ADR 0009 section 5: the kinetic-energy diffusion is subtracted on every boundary face, so a
+            // zero-conduction wall needs dh0/dn = cp dT/dn + (K_b - K_c)/dn. Transient / viscous-heating runs only.
+            let k_fix = self.settings.transient.is_some() || self.settings.viscous_heating;
+            let gradient = |f: usize| {
+                let i = f - g.n_internal;
+                let t_c = self.t.values[own[f]];
+                let cp = self.gas_at(At::Edge(i), tc[i].value(t_c)).cp;
+                let mut grad = cp * tc[i].gradient(t_c);
+                if k_fix {
+                    let uc = self.u.values[own[f]];
+                    grad += (0.5 * vec3::dot(ub[i], ub[i]) - 0.5 * vec3::dot(uc, uc)) / g.dn[i];
+                }
+                [grad, 0.0, 0.0]
+            };
+            let values = || -> Box<dyn Bc> {
+                let all = patch.faces().enumerate().map(|(local, f)| value(local, f)).collect();
+                Box::new(FixedValue(Profile::PerFace(all)))
+            };
+            let gradients =
+                || -> Box<dyn Bc> { Box::new(FixedGradient(Profile::PerFace(patch.faces().map(gradient).collect()))) };
+            let bc: Box<dyn Bc> = if self.inflow.has(&patch.name) {
+                // F-1696, ADR 1781: the given temperature holds where gas comes in
+                Box::new(Switched {
+                    mask: patch.faces().map(|f| tc[f - g.n_internal].a == 0.0).collect(),
+                    on: values(),
+                    off: gradients(),
+                })
+            } else if tc[f0 - g.n_internal].a == 0.0 {
+                values()
             } else {
-                // ADR 0009 section 5: the kinetic-energy diffusion is subtracted on every boundary face, so a
-                // zero-conduction wall needs dh0/dn = cp dT/dn + (K_b - K_c)/dn. Transient / viscous-heating runs only.
-                let k_fix = self.settings.transient.is_some() || self.settings.viscous_heating;
-                let vals = patch
-                    .faces()
-                    .map(|f| {
-                        let i = f - g.n_internal;
-                        let t_c = self.t.values[own[f]];
-                        let cp = self.gas_at(At::Edge(i), tc[i].value(t_c)).cp;
-                        let mut grad = cp * tc[i].gradient(t_c);
-                        if k_fix {
-                            let uc = self.u.values[own[f]];
-                            grad += (0.5 * vec3::dot(ub[i], ub[i]) - 0.5 * vec3::dot(uc, uc)) / g.dn[i];
-                        }
-                        [grad, 0.0, 0.0]
-                    })
-                    .collect();
-                let _ = self
-                    .h
-                    .set_bc(&g, &patch.name, Box::new(FixedGradient(Profile::PerFace(vals))));
-            }
+                gradients()
+            };
+            let _ = self.h.set_bc(&g, &patch.name, bc);
         }
     }
 
@@ -1267,6 +1290,7 @@ impl VarDensitySolver {
         if let Some(f) = &mut self.flame {
             f.begin_step(self.time, self.time + dt, &self.y[BURNT].values);
         }
+        self.inflow.new_step();
         let max_of = |v: &[f64]| v.iter().cloned().fold(0.0, f64::max);
         let mut inner = 0;
         let mut change = f64::INFINITY;
@@ -1312,6 +1336,7 @@ impl VarDensitySolver {
             }
         }
         self.keep_energy_rest(dt, change < tr.tol);
+        self.rest = self.step_rest(dt);
         let snap = self.snapshot();
         self.levels.insert(0, snap);
         self.levels.truncate(2);
@@ -1325,6 +1350,45 @@ impl VarDensitySolver {
             converged: change < tr.tol,
             last: last.expect("max_inner >= 1"),
         })
+    }
+
+    /// The balance of the step in progress at its final values; it only reads.
+    fn step_rest(&self, dt: f64) -> StepRest {
+        let (Some((c0, _, c2)), None) = (self.coef, &self.settings.mixture) else {
+            return StepRest::default();
+        };
+        let g = &self.geom;
+        let edge = (g.n_internal..g.mesh.n_faces()).filter(|&f| !g.empty[f]);
+        let mass = c0 * dt * (self.total_mass() - self.mass_target());
+        let mass_in = -dt * edge.clone().map(|f| self.phi[f].min(0.0)).sum::<f64>();
+        let s = &self.settings;
+        let plain = s.mode == DensityMode::Compressible
+            && s.real.is_none()
+            && c2 == 0.0
+            && s.heat_source == 0.0
+            && !s.viscous_heating
+            && vec3::norm(s.gravity) == 0.0;
+        let energy = plain.then(|| {
+            let own = g.mesh.owner();
+            let coeffs = self.h.boundary_coeffs(g);
+            let h0 = |f: usize| coeffs[f - g.n_internal].value(self.h.values[own[f]]);
+            let flow: f64 = edge.clone().map(|f| self.phi[f] * h0(f)).sum();
+            let came: f64 = edge.map(|f| (self.phi[f] * h0(f)).min(0.0)).sum();
+            let heat = |p: &rcfd_mesh::Patch| self.heat_flow_out(&p.name).unwrap_or(0.0);
+            let heat: f64 = g.mesh.patches().iter().map(heat).sum();
+            // the old density of a moving cell holds its old volume already (`advance_moving`), the pressure does not
+            let vol = g.mesh.cell_volumes();
+            let vol_old = self.moving.as_ref().map_or(vol, |m| &m.vol_old);
+            let l = &self.levels[0];
+            let change: f64 = (0..vol.len())
+                .map(|c| {
+                    vol[c] * (self.rho[c] * self.h.values[c] - self.p.values[c]) - vol[c] * l.rho[c] * l.e[c]
+                        + vol_old[c] * l.p[c]
+                })
+                .sum();
+            [change + dt * (flow + heat + self.wall_power()), -dt * came]
+        });
+        StepRest { mass, mass_in, energy }
     }
 
     /// One energy sweep (total enthalpy or temperature); returns the normalised residual.

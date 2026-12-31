@@ -282,7 +282,7 @@ impl VarDensitySolver {
     }
 
     /// Power that the gas gives to the moving boundary, `sum_b p_b m_b` (W per unit depth of the mesh).
-    fn wall_power(&self) -> f64 {
+    pub(super) fn wall_power(&self) -> f64 {
         let Some(mv) = &self.moving else { return 0.0 };
         let g = &self.geom;
         let pb: Vec<f64> = match self.settings.mode {

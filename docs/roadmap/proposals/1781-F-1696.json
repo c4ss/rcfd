@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1781",
+  "item": "F-1696",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
+  "status": "done",
+  "note": "ADR 1781, 2026-12-31, done: boundaries.<name>.temperature_inflow_only (false): the given temperature of an opening holds only on the faces through which gas comes in, with zero gradient where gas leaves, for ideal_gas and real_gas; each face keeps its state without flow and within a step after two changes. Turbulence quantities and mass fractions have no such switch yet; the solver gives the state of the faces.",
+  "follow_ups": []
+}

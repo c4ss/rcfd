@@ -1,0 +1,65 @@
+# ADR 1780: F-1695 registration: a gas run says when it does not keep its mass
+
+Status: **REGISTERED 2026-12-31, before any code.**
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Branch `f1695-mass-said`, on top of F-1555 (ADR 1693).
+
+Size (agent): small, one pull request
+
+## Why
+
+A trial of our own: a duct of 1080 tetrahedra, 0.1 x 0.015 x 0.015 m, `fluid.density = "ideal_gas"` with `pimple`. One end moves in and out by 30 mm, the other end is open to gas of 300 K. One cycle in 400 steps, up to 100 inner iterations, `convection = "upwind"`, everything else as by default.
+
+| Gas inside at the start | mass error at the end | sum of the errors of the steps |
+|---|---|---|
+| 300 K | 1e-9 | 1e-8 |
+| 400 K | +0.04 % | 0.4 % |
+| 600 K | -0.2 % | 2.7 % |
+| 900 K | -1.4 % | 4.5 % |
+| 900 K, mesh at rest, small steady overpressure | 4e-9 | 4e-9 |
+
+The run ends as finished and says nothing, although more than half of the steps used up their inner iterations. F-1555 has a balance for a gas of several species in a closed vessel. This item gives one to the gas without species. The repair of the flux is F-1696 (ADR 1781).
+
+## Decision
+
+- **D1, mass.** For runs in time of `ideal_gas` and `real_gas` without species, in both modes, with openings and on a moving mesh. In each step the solver takes the mass it holds less the mass that the equation of the step asks for, with the flows through the boundary. The errors of the steps are added with their signs. `mass_error` is the largest size of that sum so far, over the mass at the start plus the mass that has come in.
+- **D2, energy.** The same for `sum V (rho h0 - p)` with the enthalpy that flows through the openings, the heat through the walls and the work of moving walls: `ideal_gas` in the compressible mode, implicit Euler, without gravity, heat source and viscous heating. Over the thermal energy of the start plus what has come in. In other runs there is no `energy_error`, and the text says nothing about energy.
+- **D3, what is said.** Above 1e-4, the limit of ADR 1693, one of the two makes the run "not sound": in the reason for the end, in the report and in `gas_balance` of the status. A warning `gas_not_kept` comes once, in the step in which the limit is passed. It names the error, the limit and what helps: `fluid.density_scheme = "central"` with `solver.convection = "upwind"`.
+- **D4, open steps.** When at least a quarter of the steps so far, and at least 20, used up their inner iterations with a change of more than 1e-4 left, the warning `gas_steps_open` comes once.
+- **D5, no result moves.** The balance only reads. Monitors `mass_error` and `energy_error` are new; if an existing test or golden moves by them, they are left out and the rest stays (lead, 2026-12-31).
+
+## Registered checks
+
+| Id | Quantity | Setting | Metric | Threshold | Source | Mesh | Expected | Rationale |
+|---|---|---|---|---|---|---|---|---|
+| M1 | `mass_error` | the duct of the trial, 900 K, 100 steps of the cycle | against the balance made from the fields and `mass_flow` in the test, both at the end | 1e-10 of the start mass | sum by hand | 1080 tetrahedra | equal | the number is right |
+| M2 | what is said | M1 | warning `gas_not_kept` once; "not sound" in reason, status and report; the text names `density_scheme` | all | D3 | same | met | a user sees it |
+| M3 | what is said | M1 with 300 K | `mass_error`, `energy_error`; no warning, sound | below 1e-5 | trial | same | met | no false alarm |
+| M4 | `energy_error` | M3, and a closed box with a moving wall, gas of 300 K, walls of 400 K | the balance of energy | below 1e-5 | first law | 1080 tetrahedra | met | work, heat and enthalpy flow are right |
+| M5 | BDF2 and `real_gas` and `low_mach` | hot gas of 600 K beside cold in a duct at rest with a small flow through it | `mass_error` | below 1e-6 | trial of `ideal_gas` | 1080 tetrahedra | met | D1 covers them |
+| M6 | open steps | M1 with `inner_iterations = 2` | warning `gas_steps_open` once | once | D4 | same | met | |
+| M7 | every result | the existing tests of this solver, `baseline_hashes`, `case_hashes` | unedited | pass | D5 | theirs | pass | unchanged default output |
+
+**Planted fault,** committed as a patch: the flow through the openings is left out of the balance; M3 must fail.
+
+## Not covered
+
+Steady runs: there the imbalance of the openings is a report of its own. The first step after a restart. The loss itself (F-1696).
+
+## Amendment 1, 2026-12-31, before any run of the code: where the loss of the trial comes from
+
+The duct of the trial had `temperature = "fixed"` with 300 K at its open end, and the hot gas was pushed out through it. More runs of the program, same duct and steps:
+
+| Case | mass error at the end |
+|---|---|
+| as in the trial, 900 K | -1.4 % |
+| 900 K, `temperature = "zero_gradient"` at the open end | -9e-10 |
+| gas of 300 to 900 K side by side inside, `zero_gradient` at the open end | 2e-8 |
+
+So hot gas beside cold is not the cause. It is the density of the given temperature on a face through which gas of another temperature leaves.
+
+**Changes.** The text of D3 and D4 names first an opening with a fixed temperature through which gas leaves, with `temperature = "zero_gradient"` as the way out, and then the density scheme. M2 asks for `zero_gradient` in the text as well. New row M8: the case M1 with `zero_gradient` at the open end has a `mass_error` below 1e-6 and no warning. M5 uses `zero_gradient` where gas leaves.
+
+## Amendment 2, 2026-12-31, before any run of the code: the text names a cause only if the run has it
+
+The solver looks in every step for an opening of fixed temperature through which gas leaves that is more than 5 percent warmer or colder. If there was one, the text names the patch and `temperature = "zero_gradient"`. Otherwise it does not guess: it asks for more inner iterations if steps used them up, else for a smaller `fluid.inner_tolerance`. The density scheme is no longer named, because it treats the symptom. M2 asks for the name of the patch and `zero_gradient`; it no longer asks for `density_scheme`.
