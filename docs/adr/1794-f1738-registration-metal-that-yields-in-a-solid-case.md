@@ -181,3 +181,69 @@ The cases of the test files were run with the release program from files that a 
   - Both together: 1.55 to 1.91, as without contact, and `r_(n+1) / r_n^2` up to 3.3.
   - So the contact is not the cause, no point opens or closes in these steps, and a wrong tangent is unlikely; F1 has the last word on that. What remains is that the constant of the second order is not the same from one iteration to the next, while the residual has only three or four iterations between the start and the rounding at 2e-12 to 1e-11. Whether points still change between elastic and plastic within these iterations is not reported by the solve, so it is not known whether such kinks take part.
   - The limit stays missed.
+- **The cause of the miss of F2 is not proven.** A count of the points that change between elastic and plastic in each iteration would settle whether kinks take part; it is not made yet.
+
+## Amendment 4 (2026-12-31, before any program that holds both F-1736 and F-1738 exists)
+
+F-1736 (ADR 1792, on a branch of its own) has the key `drawn_distance = "ignore"`: the distance of the two undeformed meshes is left out of the gap. D6 here puts the overlap of the undeformed state on in steps, and reads it from that same gap, so the two should agree. Nobody has run them together. These checks are for the first program that has both. The rings and the material are those of C1 and C2, outer ring yielding, quarter, 20-node cells, 16 cells round the quarter on both sides unless said otherwise.
+
+| Check | Limit | Source |
+| --- | --- | --- |
+| R1 interference 1.1e-4, without the key, with `"count"` and with `"ignore"`: mean pressure against the program of F-1738 alone, 0.55448506 of the yield strength | 1e-8 | one discrete problem; the meshes match, so the drawn distance is 0 |
+| R2 the same runs, the report of F-1736: `mean_pressure` is `normal_force` over `area`; it is 110.9 MPa; `closed_area_share` is 1 | 1e-12; 0.5 %; 1e-9 | definition; the area of the cells against that of the arc |
+| R3 interference 3e-4, without and with the key: `p_m` | 1 % | as C2 |
+| R4 the same with 11 cells round the outer ring and 16 round the inner, `"ignore"`: `p_m` | 2 % | C2, doubled for cells that do not match; an estimate |
+| R5 as R4 with 1.1e-4: pressure of R1 | 2 % | as R4 |
+| R6 C4 with the key: hot and cold again, twice; verdict | 1 %; settled | as C4 |
+
+A miss of R1 to R3 or R6 is a fault of the two together. A miss of R4 or R5 alone may be the cells that do not match, and is then looked at without yielding first.
+
+## Amendment 5 (2026-12-31, the first hosted run)
+
+- **Hosted run 53032627929** (Windows, 9f1ba81b8, 89 test files by name): green, all 431 tests that ran passed. That includes A1, E, F1 and every check of the two new files but F2, which is ignored as a known miss, and the existing tests of contact, ties, preload, heat, cut-outs, checkpoints and the default bits. The run keeps no printed values of tests that pass, so for A1, E, F1, B2 and B3 only "within the limit" is known. The other test files, Linux and the planted faults in the tests are not in this run.
+- **F2, what is ruled out.** F1 holds: the tangent with contact, heat and yielding is the slope of the force to 1e-6. A program with a counter in it, which is not kept, gave the points that yield in each iteration. In the last load step of F2:
+
+  | Iteration | Residual | Points that yield, of 8640 | Changed since the iteration before |
+  | --- | --- | --- | --- |
+  | 0 | 1.0 | 3309 | 5331 |
+  | 1 | 0.246 | 8640 | 5331 |
+  | 2 | 1.07e-2 | 8640 | 0 |
+  | 3 | 4.9e-5 | 8640 | 0 |
+  | 4 | 4.5e-9 | 8640 | 0 |
+  | 5 | 2.3e-12 | 8640 | 0 |
+
+  So all points change at the start of the step and none after iteration 1, while the order over iterations 1 to 4 is 1.72 twice. The five other cases that were counted are alike. The miss does not come from points that change between elastic and plastic, nor from contact points, nor from a wrong tangent. What is left is a smooth iteration whose constant still grows (0.18, 0.43, 1.9) when it meets the rounding. That is the likely reading and not a proof. F2 as registered stays missed.
+
+## Amendment 6 (2026-12-31, before the runs it speaks of)
+
+F-1699 (ADR 1784, on a branch on top of F-1736) cuts the faces of the first surface at the outline of the other surface, with small sliding and faces without nodes on their edges. It also keeps the undeformed gaps from the first evaluation on. By reading, D6 is not touched by that: the share of the overlap that is left out is added to the kept gap at each evaluation. The rings of R1 to R6 have 20-node cells and no outline of one surface inside the other, so F-1699 must not change them, but they do not show the cut either. For the cut, the same rings of 4-node tetrahedra, without `drawn_distance`:
+
+| Check | Limit | Source |
+| --- | --- | --- |
+| R7 inner ring 0.4 mm high in 5 layers, outer ring 0.48 mm in 6, both on the plane z = 0, interference 3e-4: the contact force against that of the pair of equal height 0.4 mm in the same program | 1.2 to 2 % | the plastic outer ring bears p_m over its own height, whatever part of its bore is in contact |
+| R8 the pair of equal height, 1.1e-4: contact force against the program of F-1738 alone | 2 % | the same body and overlap, another way to take the areas; an estimate |
+
+Pressures are judged as force over area. `contact_pressure` at a point is a mean over the faces round it and is not used in any of these checks.
+
+## Amendment 7 (2026-12-31, results on Linux and together with F-1736 and F-1699)
+
+- **Hosted run 53044376884** (Linux, tree of 511e09be9, only the tests of this item, values printed): all checks met but F2. Both planted faults are caught, 2 of 2.
+
+  | Check | Worst value | Limit |
+  | --- | --- | --- |
+  | F1 tangent against differences | 1.9e-9 | 1e-6 |
+  | A1 uniform block over a load cycle | 2.2e-10 | 1e-8 |
+  | A2 held bar | 6.9e-12 | 1e-8 |
+  | E patch test: stress; friction over normal force | 7.4e-11; 3.4e-10 | 1e-6 |
+  | B1 growth of the bore | 0.011 % | 1 % |
+  | B2 hoop stress | 0.21 % | 1 % |
+  | B3 rest stress | 0.17 % | 2 % |
+  | C1, C2 pressure of the fit | 0.011 %, 0.0002 % | 1 % |
+  | C4 cycles; C5 change by heat | 2e-6; 2.7e-5 | 1e-2 |
+  | D, N, O | 9.6e-12 | 1e-8 |
+  | G displacement; pressure | 2.0e-10; 7.4e-14 | 1e-8 |
+  | F2 order of the iteration | 1.28, **missed** | at least 1.8 |
+
+- **F2 differs between the machines**: 1.28 here and 0.82 on Windows, for one case. That speaks for the reading of amendment 5, that the last residual is rounding. The limit stays, and stays missed.
+- **R1 to R8 are met**, with a local program of this branch merged with F-1736 and F-1699 (90e8ce915): R1 7e-13; R2 0, 1e-7 and 0; R3 1.7e-6; R4 8.9e-7; R5 1.3e-4; R6 1.9e-6 and settled; R7 1.1987 against 1.2 (0.11 %); R8 0.06 %. F-1737 was not in that program.
+- **Seen with R7, not judged by a limit**: with 4-node cells and an outer ring plastic through, only 61 % of the contact area is closed at the end, and single points show 3.5 times the strength, while the force is within 0.9 % of p_m. These cells are too stiff where metal flows; the program warns of that. The pressure at a point is of no use there, the force is.
