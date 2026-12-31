@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1612",
   "item": "F-1484",
-  "base": "deb1d5a430a559eb0f7d24f158936566843d7845",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "partial",
   "note": "ADR 1612, 2026-12-28, partial: a rotating_frame zone that ends inside the mesh ran silently wrong (36.6 % of Omega r in air at rest) and is now refused. With sources.<n>.frame_change = true the plane changes the frame, for laminar flow with simple and simplec: vortices, air at rest and backflow pass within 0.4 % at second order, mass and angular momentum in equals out to rounding. Every turbulence model is refused. No passage with blades was solved: both controls without the plane failed.",
   "gap": "No turbulence model has been checked beside frame_change, so all are refused. A rotating frame anywhere triples the error of a vortex along a curved wall in the room, 0.07 to 0.19 % of Omega r in E2 (F-1635). No passage with blades has been solved; the two controls in one frame failed: one swings, one blows up. The first form of X1, the restart with SST, gave the same bits but missed its bound on the speed with simple, 2.08 against 2 Omega r.",

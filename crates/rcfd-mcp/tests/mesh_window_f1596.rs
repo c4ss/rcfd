@@ -600,15 +600,12 @@ fn m8_one_window_goes_from_waiting_to_the_mesh_and_on_to_the_run() {
         .c
         .call("seek", json!({"window": "flow", "to": {"at": [0.05, 0.05, 0.05]}})));
     assert!(a["place"]["cell"].is_u64(), "{a}");
-    let e = error(&p.c.call(
+    // ADR 1682 D8: the window shows a run, so it takes a probe
+    let a = ok(&p.c.call(
         "place_probe",
         json!({"window": "flow", "probe": "a", "field": "p", "at": [0.05, 0.05, 0.05]}),
     ));
-    let m = e["message"].as_str().unwrap();
-    assert!(
-        m.contains("shows the mesh") && m.contains("open a window with run"),
-        "{m}"
-    );
+    assert!(a["value"].is_number(), "{a}");
 
     // a run without the patch the scene asks for leaves the mesh
     let patch = json!({"body": {"show": "surface", "patch": "xmin"}});

@@ -10,7 +10,7 @@ use super::*;
 use crate::queries::state_name;
 use crate::series::decimate_minmax;
 use crate::view::fmt_glance;
-use rcfd_api::sim::ReportDef;
+use rcfd_api::sim::{ReportDef, ReportKind};
 use rcfd_project::records::{RunState, RunStatus};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -360,6 +360,43 @@ impl Workspace {
                 .map(|r| (r.name.clone(), r.unit()))
                 .collect(),
         }
+    }
+
+    /// What run `id` itself recorded at `step` of the flow through `patch`, and of the mean of `field` weighted with it: the
+    /// first report of each kind of its case, `{name, value, unit}` (F-1597, ADR 1682 D5).
+    pub(super) fn patch_reports(
+        &self,
+        id: &str,
+        patch: &str,
+        field: &str,
+        step: u64,
+    ) -> (Option<Value>, Option<Value>) {
+        let Ok(dir) = self.project().run_dir(id) else {
+            return (None, None);
+        };
+        let Some(case) = self.settings_of(id, &dir) else {
+            return (None, None);
+        };
+        let all = ReportDef::from_case(&case);
+        let on = |r: &&ReportDef| r.patch == patch;
+        let flow = all.iter().filter(on).find(|r| r.kind == ReportKind::MassFlow);
+        let mean = all
+            .iter()
+            .filter(on)
+            .find(|r| r.kind == ReportKind::MassWeightedAverage && r.field == field);
+        if flow.is_none() && mean.is_none() {
+            return (None, None);
+        }
+        let read = |r: Option<&ReportDef>| {
+            let r = r?;
+            let v = self.with_lines(id, &dir, |lines, _| {
+                let of = lines.monitors.get(&r.name)?;
+                let at = of.iter().rev().find(|(row, _)| lines.rows[*row].0 == step)?;
+                Some(at.1).filter(|v| v.is_finite())
+            });
+            Some(json!({"name": r.name, "value": v.ok()??, "unit": r.unit()}))
+        };
+        (read(flow), read(mean))
     }
 
     /// What the chart `c` of a window's scene shows now (D2, D3); with `most`, the points of each series, at most so many.

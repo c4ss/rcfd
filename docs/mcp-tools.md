@@ -249,6 +249,14 @@ folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leav
 Without `--project` the tool list is unchanged. The server
 refuses to start (exit 2, a message naming the folder) when `<dir>` holds no `rcfd-project.json`. The Claude Code plugin in
 `clients/claude-plugin` starts `rcfd-mcp --project ${CLAUDE_PROJECT_DIR} --root ${CLAUDE_PROJECT_DIR}` from PATH (PATH only).
+
+With `RCFD_MCP_WAIT=1` in its environment, as the plugin sets it, the server does not refuse a folder that is no project: it
+waits ([ADR 1680](adr/1680-f1595-registration-a-running-session-attaches-to-a-project.md) D1). It then offers `open_project {path}` and nothing else, and its
+instructions name up to 20 projects at most two folders below. The client asks the person for each call. Only a project folder
+inside `--root` can be opened, links resolved; without `--root` none can. After that the server is that of `--project <path>`
+with the project as its root, for the rest of the session, and it sends `notifications/tools/list_changed`. A folder that does
+not exist and a project that cannot be read are refused as without the variable.
+
 A relative `<dir>` is read once, from the working folder at the start, and is then the same as its absolute path (F-1306).
 Write `--root <dir>` with a space: `--root=<dir>`, or `--root` without a folder, stops the server with exit code 2 (before F-1294 it was dropped
 without a word, which left the file access open unless `--project` was given).
@@ -363,9 +371,9 @@ cfd\sites.toml` or `~/.config/rcfd/sites.toml`): `file`, `sites` [{`name`, `kind
 | `open_window` | write_files | [ADR 1533](adr/1533-f1421-registration-named-windows-each-with-one-scene.md): opens a named window of the Studio with one scene, brings a closed one back or reuses an open one: `did` (`opened`, `reopened`, `reused`), `window`, `path`, `hash`, `place`, `objects`, `view` (the camera worked out), `open` (the open windows), `studios`; arguments `window`, `scene` (below), `place`, `reason`. At most four are open: a fifth is 1004 with their names in `data.possible`. With no Studio open, 1002 |
 | `change_scene` | write_files | changes one named part of a window: `object` with `set` (merged; null takes a key away) or `remove`, or `camera`, or `place`: `changed` (the keys), `view`, `shown`. Nothing else changes; the camera stays unless it is given |
 | `close_window` | write_files | closes a window and keeps its scene: `closed`, `was_open`; 1004 for a window that the person has pinned, or whose frame or camera they hold |
-| `list_windows` | read | every window, open and closed: `name`, `open`, `pinned`, `place`, `scene`, `view`, `draw`, `changed`, `hash`; `limit`, `studios`. The same four from the command line: `rcfd project window-open`, `window-change`, `window-close`, `window-list`; the pin is the person's (`rcfd project window-pin`, no tool) |
+| `list_windows` | read | every window, open and closed: `name`, `open`, `pinned`, `place`, `scene`, `view`, `draw`, `changed`, `hash`; `limit`, `studios`. With `readings: true`, which only the Studio needs and the tool list leaves out, each open window of a scene has `readings`: what was read at places of its runs, oldest first, as kept in `.rcfd/readings` ([ADR 1682](adr/1682-f1597-registration-the-person-sees-and-follows-what-claude-reads.md)). The same four from the command line: `rcfd project window-open`, `window-change`, `window-close`, `window-list`; the pin is the person's (`rcfd project window-pin`, no tool) |
 | `place_probe` | write_files | [ADR 1543](adr/1543-f1422-registration-probes-that-live-in-the-scene.md): puts a named probe into the scene of a window: `did` (`placed`, `changed`, `unchanged`, `removed`), `point`, `cell`, `run`, `field`, `unit`, `value`, `snapshot`, `step`, `time`, `state` (of the run), `monitor`?, `curve`?; arguments `window`, `probe`, a place (`at`, or `patch` with `side` or `near`), `field`, `run`, `monitor`, `curve`, `remove`, `reason`. Outside the mesh is 1003 with `possible` {`nearest`, `distance`}. `rcfd project window-probe` |
-| `sample_field` | read | the stored values of a field at `points` or along a `line`, or of the probes of a `window`: `samples` [{`point`, `cell`, `value`, `s`?, `nearest`?, `history`?}] (or `probes` by name), `unit`, `snapshot`, `step`, `time`, `state`, `outside`. `history: true` adds {`x` (`time` or `step`), `step`, `time`, `value`, `of`} up to that snapshot. `rcfd project sample` |
+| `sample_field` | read | the stored values of a field at `points` or along a `line`, or of the probes of a `window`: `samples` [{`point`, `cell`, `value`, `s`?, `nearest`?, `history`?}] (or `probes` by name), `unit`, `snapshot`, `step`, `time`, `state`, `outside`. `history: true` adds {`x` (`time` or `step`), `step`, `time`, `value`, `of`} up to that snapshot. `rcfd project sample` `line` `{from, to, n: 2 to 50, mean: "plane"}` gives for each place the section square to the line, its connected part nearest to the place: `parts`, `area`, `mean`, `mean_mass`, `rms`, `min`, `max`, `flow` and `mass_flow` {`out`, `back`}, from the velocity of the cells; `line` `{patch}` a whole patch, with the run's own `mass_flow` and `mass_weighted_average` reports of it (`report`, `report_mean`) at that step. A reading of a run is kept for the windows (`.rcfd/readings`, the last 50, no results): `windows` names the open ones of the run, `followed` whether one goes to it, `kept: false` that it could not be kept, as in a read-only server; `reason` says why it is read, in a few plain words, for the person who sees it (F-1597). `rcfd project window-follow <dir> --on` or `--off` is the person's switch whether the windows go to what is read |
 | `seek` | write_files | [ADR 1552](adr/1552-f1423-registration-one-clock-and-the-person-can-take-over.md): moves the one clock of the windows to a moment: `moved`, `run`, `snapshot`, `snapshots`, `step`, `time`, `stored`, `asked`? and `between`? (the time asked for lies between two stored ones), `event`? {`monitor`, `extreme`, `value`, `step`}; or a window to a place: `place` {`point`, `cell`?, `field`?, `value`?, `unit`?}, `view`. `held`: what the person holds and stayed. Arguments `to`, `window`, `run`, `request`, `reason`. `rcfd project window-seek` |
 | `play` | write_files | `do` `play`, `pause` or `live`: `did`, `run`, `snapshot`, `from`, `to`, `rate` (snapshots a second), `seconds`, `loop`; arguments `do`, `from`, `to`, `seconds` or `speed`, `loop`, `window`, `run`, `request`, `reason`. `rcfd project window-play` |
 | `take_control` | write_files | a control that the person holds comes back to the client for a new request of the person: `control`, `window`, `was_held`; arguments `control` (`camera`, `clock`, `selection`, `window`), `window`, `request` (their words; the same ones count once), `reason`. While the person holds a control every tool that would move it answers 1004 with `data` {`held_by`: `person`, `control`, `window`, `since`} and writes nothing. `list_windows` has `stage` {`clock`, `held`, `selection`?}, and `sample_field` with `window` reads at the clock's snapshot, its `history` over all of them. `rcfd project window-control` (there also the person's `--take` and `--give`). A request that gives a held control back is said in every open window, and by `list_windows` in `stage.taken` [{`id`, `controls`, `window`, `request`, `says`}], until the person answers (`rcfd project window-answer <dir> <id> --seen` or `--back`); the journal line has `gave_back` and `says` |
@@ -378,10 +386,18 @@ high] and `opacity`? (above 0 to 1), with by `show`: `surface` {`patch`?}, `cut`
 error is 1003 with `data.errors` [{`key`, `reason`, `possible`?}]: `possible` is the list, or the interval {`above`,
 `below`}, of what would be taken.
 
+The surfaces of a solid run have the names of the surface sets of its mesh
+([ADR 1699](adr/1699-f1616-registration-the-surfaces-of-a-solid-run-have-their-names.md), F-1616), in `patch` of an object, of
+a probe and of a mean. A name always means all outer faces of its set, also when sets overlap. Outer faces in no set, or only
+in a set that overlaps a smaller one, are `defaultFaces`. A run made before F-1616 gets the names from its case and its mesh
+file, if that file lies in the project and still has the hash of `run.json`; its `defaultFaces` is the whole outer surface.
+Without the names the refusal of one says why.
+
 A scene with `mesh` in place of `run` ([ADR 1681](adr/1681-f1596-registration-a-window-shows-a-mesh-and-its-making.md),
 F-1596) shows a mesh file `meshes/<name>` or the mesh of a case, also one that is not there yet. Its objects are `surface`
 and `cut` (whole cells), coloured by `patch` (surface only), `non_orthogonality`, `skewness` or `aspect_ratio`; `iso`,
-`streamlines` and probes are refused. `edges` (true for a mesh, false for a run when it is not given; also on the surface
+`streamlines` are refused, and probes until the window shows a run; a probe placed then stays at its place and goes with
+the window to a newer run ([ADR 1682](adr/1682-f1597-registration-the-person-sees-and-follows-what-claude-reads.md) D8). `edges` (true for a mesh, false for a run when it is not given; also on the surface
 and the cut of a run) draws the sides of the cells. `list_windows` then has `mesh` {`of`, `showing` (`waiting`, `surface`,
 `mesh` or `run`), `says`, `stages`?, `making`?, `run`?}, and `view` is `{}` until the first picture. The window goes on with
 the first stored snapshot of a later run on that mesh; `follow: false` keeps the mesh. How a script outside rcfd reports its
@@ -391,7 +407,7 @@ A probe is kept beside the scene, in `probes` of the window's file, without its 
 `curve: {of}` and shows the values over time of all probes of that window. `list_windows` gives `draw` and the values of
 the newest snapshot of each run, so they go on while a run computes; an object that cannot be made from it keeps the last
 one it could be made from, with `behind` {`snapshot`, `reason`}. `read_feed` has `grown`, the runs whose field store
-changed since the last answer, when there are any.
+changed since the last answer, and `readings`, the number of the newest reading, when there is a new one (F-1597).
 
 The view specification of `show_view` (`rcfd-view`, version 1; checked by `crates/rcfd-workspace/src/view.rs`) is
 `{version: 1, title?, layout?: {columns}, panels}`: `title` 1 to 200 characters, `columns` 1 to 4 (default the smaller of
@@ -613,8 +629,9 @@ The plugin's `hooks/hooks.json` runs `rcfd-mcp --edit-hook ${CLAUDE_PROJECT_DIR}
 P6, ADR 0173 D5). In an rcfd project (a folder with `rcfd-project.json`) a call that writes a file under `cases/`, `runs/` or
 `designs/` is refused (exit 2) with a message that names `edit_case` and `new_case`; Claude sees it as the tool's error.
 `meshes/`, `notes/` and every other file stay writable, so Claude can still place a mesh file for `import_mesh`. Paths are
-compared by whole components, with `..` applied, and again with links resolved (on Windows without letter case). Outside an
-rcfd project the hook allows everything. It fails open: a missing `rcfd-mcp`, unreadable input (exit 1) or a timeout lets the
+compared by whole components, with `..` applied, and again with links resolved (on Windows without letter case). The project
+is the folder of the session or the nearest one above the file and below that folder, since `open_project` may have opened it
+([ADR 1680](adr/1680-f1595-registration-a-running-session-attaches-to-a-project.md) D6). Outside an rcfd project the hook allows everything. It fails open: a missing `rcfd-mcp`, unreadable input (exit 1) or a timeout lets the
 call go ahead, by Claude Code's rule. Shell commands and `.rcfd/` are not covered. Checked on Claude Code 2.1.319 with the
 plugin loaded by `--plugin-dir`; its behaviour under `bypassPermissions` is not verified. To turn it off, disable the plugin
 (which also removes its tools) or turn hooks off with Claude Code's `disableAllHooks` setting.

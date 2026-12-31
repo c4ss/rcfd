@@ -235,8 +235,10 @@ COMMANDS:
     project window-probe <dir> <window> <probe> (--set <json|file> | --remove) [--reason <text>]
                                put a named probe into a window's scene: {field, at: [x, y, z]} or
                                {field, patch, side | near}, with monitor and curve (JSON)
-    project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]
-                               the stored values of a field at places, along a line or of a window's probes (JSON)
+    project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>] [--reason <text>]
+                               the stored values of a field at places, along a line or of a window's probes, or its
+                               means over sections (--line {from, to, n, mean: plane}) or a patch (--line {patch});
+                               the project's windows show where it was read, with the reason (JSON)
     project run-state <dir> <run>
                                what a value of the run is worth so far: running, stopped early, its own rule met or
                                not, ran away; residual, drift, whether a finer mesh was run (JSON)
@@ -250,6 +252,8 @@ COMMANDS:
     project window-answer <dir> <id> (--seen | --back) [--reason <text>]
                                the person's answer to an entry of window-list that a request gave a control back: read,
                                or the control is theirs again, as they had it (JSON)
+    project window-follow <dir> (--on | --off) [--reason <text>]
+                               whether the windows go to what is read at a place; on until the person switches it off (JSON)
     project budget <dir> [--run <time>] [--day <time>] [--off]
                                show the project's budget of computing time, for one run and for the last 24
                                hours, or set it in a terminal (90s, 30min, 1h, 2d); a client's run above it
