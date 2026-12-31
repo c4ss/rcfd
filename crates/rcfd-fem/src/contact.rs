@@ -2452,7 +2452,6 @@ fn linear_solve(
     cache: &mut FactorCache,
     floor: f64,
     (step, augmentation): ((usize, usize), usize),
-    taken_over: bool,
 ) -> Result<Solved> {
     let n = k.n;
     let mut is_fixed = vec![false; n];
@@ -2467,7 +2466,7 @@ fn linear_solve(
     };
     let mut u = start.to_vec();
     let (mut residuals, mut energies) = (Vec::new(), Vec::new());
-    let (mut e_first, mut e_last) = (0.0f64, 0.0);
+    let (mut e_first, mut e_last) = (0.0, 0.0);
     let mut convex = 0;
     // What rounding may leave of the residual, once it is known.
     let mut left = 0.0;
@@ -2519,13 +2518,7 @@ fn linear_solve(
             changes: &set.history.borrow().changes,
             displacement: &u,
         });
-        // ADR 1751 D4: from a displacement near the answer the first correction is no measure; the strain energy is.
-        let measure = if taken_over {
-            e_first.max(u.iter().zip(&internal).map(|(a, b)| a * b).sum())
-        } else {
-            e_first
-        };
-        if it >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * measure {
+        if it >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * e_first {
             return Ok(Solved {
                 reference,
                 rounding: None,
@@ -2933,8 +2926,7 @@ fn drive(
             .iter()
             .map(|p| Prescribed::new(p.node, p.component, lf * p.value))
             .collect();
-        // Gives `u` the prescribed values of this step.
-        let prescribe = |u: &mut Vec<f64>| match ties {
+        match ties {
             None => {
                 for &(eq, v) in &fixed_step {
                     u[eq] = v;
@@ -2942,7 +2934,7 @@ fn drive(
             }
             Some(tr) => {
                 let q: Vec<f64> = tr.independent().iter().map(|&i| u[i]).collect();
-                tr.t().matvec(&q, u);
+                tr.t().matvec(&q, &mut u);
                 match &from {
                     None => {
                         for (a, g) in u.iter_mut().zip(tr.g()) {
@@ -2956,19 +2948,11 @@ fn drive(
                     }
                 }
             }
-        };
-        prescribe(&mut u);
+        }
         let mut solves = Vec::new();
         let mut updates = Updates::default();
         let (before, start_of_step) = (set.before_step(), u.clone());
         let mut aug = 0;
-        // ADR 1751 D4: the first Newton solve begins where that of the solve before ended.
-        let near = cache.condensed.as_ref().and_then(|c| c.start(steps.len()));
-        let mut taken_over = near.is_some();
-        if let Some(near) = near {
-            u.copy_from_slice(near);
-            prescribe(&mut u);
-        }
         loop {
             let label = if stages.len() == 1 {
                 format!("load step {step} of {ns}, augmentation {aug}")
@@ -3005,17 +2989,10 @@ fn drive(
                     &mut cache,
                     run_reference,
                     ((steps.len() + 1, planned), aug),
-                    taken_over,
                 )
             };
             let out = match out {
                 Ok(o) => o,
-                Err(_) if taken_over => {
-                    set.take_failure();
-                    u.clone_from(&start_of_step);
-                    taken_over = false;
-                    continue;
-                }
                 Err(_) if set.try_again(&mut updates, &before) => {
                     set.take_failure();
                     u.clone_from(&start_of_step);
@@ -3057,10 +3034,6 @@ fn drive(
             last_residual = *out.residuals.last().expect("one residual at least");
             let unbalanced = last_residual * out.reference;
             u = out.u;
-            if let (0, None, Some(c)) = (aug, &set.friction, &mut cache.condensed) {
-                c.ended(steps.len(), &u);
-            }
-            taken_over = false;
             let all = set.evaluate_all(&u)?;
             let mut penetration = 0.0f64;
             let mut over = Vec::new();

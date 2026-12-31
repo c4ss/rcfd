@@ -72,8 +72,6 @@ impl PartialEq for KeptBodies {
 struct Kept {
     bodies: Arc<Bodies>,
     factor: Option<Factored>,
-    /// Without friction: the displacement at the end of the first Newton solve of each load step.
-    starts: Vec<Vec<f64>>,
 }
 
 /// The contact entries at the contact unknowns, row at least column, in order, each place once.
@@ -146,6 +144,9 @@ const STEPS: usize = 60;
 const CHANGED: f64 = 1e-4;
 /// Up to so many changed rows the steps alone do.
 const FEW: usize = 60;
+/// With more than a quarter of the rows changed: the most steps, and after how many it shows whether they will do.
+const TRIED: usize = 30;
+const JUDGED: usize = 8;
 
 /// The place of a full unknown among the contact unknowns, with its share: through the ties, or itself.
 type Places = Vec<Vec<(usize, f64)>>;
@@ -156,9 +157,6 @@ pub(super) struct Condensed {
     places: Places,
     /// The factor of `S + C` of an earlier iteration, or of the solve before.
     earlier: Option<Factored>,
-    /// Where the solve before stood in each load step, and where this one does.
-    before: Vec<Vec<f64>>,
-    starts: Vec<Vec<f64>>,
     home: KeptBodies,
     pub(super) told: Condensation,
 }
@@ -307,7 +305,6 @@ pub(super) fn condensed(
             Kept {
                 bodies: Arc::new(Bodies { matrix, kept, factor }),
                 factor: None,
-                starts: Vec::new(),
             }
         }
     };
@@ -316,7 +313,6 @@ pub(super) fn condensed(
     *kept_bodies.lock().unwrap_or_else(PoisonError::into_inner) = Some(Kept {
         bodies: bodies.clone(),
         factor: None,
-        starts: Vec::new(),
     });
     let mut places = of;
     places.iter_mut().flatten().for_each(|e| {
@@ -327,35 +323,17 @@ pub(super) fn condensed(
         bodies,
         places,
         earlier: last.factor,
-        before: if set.friction.is_none() {
-            last.starts
-        } else {
-            Vec::new()
-        },
-        starts: Vec::new(),
         home: options.kept_bodies.clone(),
         told,
     }))
 }
 
 impl Condensed {
-    /// The displacement at which the solve before ended its first Newton solve of load step `step`, counted from 0.
-    pub(super) fn start(&self, step: usize) -> Option<&[f64]> {
-        self.before.get(step).map(Vec::as_slice)
-    }
-
-    /// Keeps where the first Newton solve of load step `step` ended.
-    pub(super) fn ended(&mut self, step: usize, u: &[f64]) {
-        self.starts.truncate(step);
-        self.starts.push(u.to_vec());
-    }
-
-    /// Leaves the factor and the displacements to the next solve with these bodies.
+    /// Leaves the factor to the next solve with these bodies.
     pub(super) fn leave(self) -> Condensation {
         *self.home.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Kept {
             bodies: self.bodies,
             factor: self.earlier,
-            starts: self.starts,
         });
         self.told
     }
@@ -417,15 +395,15 @@ impl Condensed {
         if let Some(l) = &mut self.earlier {
             let (rows, change) = changed(&l.of, &c, m);
             let (steps, found) = if rows.len() <= FEW {
-                gradients(times, |r| l.factor.solve(r), &g)
+                gradients(times, |r| l.factor.solve(r), &g, STEPS)
             } else if rows.len() <= m / 4 {
                 count(|w| w.updates += 1);
                 match UpdatedLdlt::new(&l.factor, &mut l.units, &rows, change) {
-                    Some(near) => gradients(times, |r| near.solve(r), &g),
+                    Some(near) => gradients(times, |r| near.solve(r), &g, STEPS),
                     None => (0, None),
                 }
             } else {
-                (0, None)
+                gradients(times, |r| l.factor.solve(r), &g, TRIED)
             };
             self.told.steps += steps;
             count(|w| w.steps += steps);
@@ -491,25 +469,30 @@ fn changed(then: &Entries, now: &Entries, m: usize) -> (Vec<usize>, Vec<f64>) {
 }
 
 /// Conjugate gradients on the matrix of `times` with the inverse `near` of a matrix near it: the steps taken, and the
-/// solution unless it takes more than [`STEPS`] or a direction has no positive curvature.
+/// solution unless it takes more than `most` or a direction has no positive curvature. With few steps
+/// allowed they end at once when the first [`JUDGED`] show that they will not do (ADR 1751, amendment 2).
 fn gradients(
     times: impl Fn(&[f64]) -> Vec<f64>,
     near: impl Fn(&[f64]) -> Vec<f64>,
     b: &[f64],
+    most: usize,
 ) -> (usize, Option<Vec<f64>>) {
     let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f64>();
-    let goal = SETTLED * dot(b, b).sqrt();
+    let first = dot(b, b).sqrt();
+    let goal = SETTLED * first;
     let mut x = vec![0.0; b.len()];
     let mut r = b.to_vec();
     let mut z = near(&r);
     let mut p = z.clone();
     let mut rz = dot(&r, &z);
-    for step in 0..=STEPS {
-        if dot(&r, &r).sqrt() <= goal {
+    for step in 0..=most {
+        let left = dot(&r, &r).sqrt();
+        if left <= goal {
             return (step, Some(x));
         }
-        if step == STEPS {
-            break;
+        let fallen = (left / first).ln() * most as f64 / JUDGED as f64;
+        if step == most || (most == TRIED && step == JUDGED && fallen > SETTLED.ln()) {
+            return (step, None);
         }
         let q = times(&p);
         let curvature = dot(&p, &q);
@@ -525,5 +508,5 @@ fn gradients(
         rz = next;
         p.iter_mut().zip(&z).for_each(|(p, z)| *p = z + beta * *p);
     }
-    (STEPS, None)
+    (most, None)
 }

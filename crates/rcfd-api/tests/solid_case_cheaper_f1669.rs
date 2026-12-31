@@ -1,6 +1,6 @@
 //! F-1669 (ADR 1751): cheaper iterations and further loads of a contact solve with condensed bodies. L2 and L3: against the
-//! solve that factors the bodies in every iteration; L4: the bits with one and with four threads; L5 and L6: a further load
-//! through one handle against a fresh solve; L7: the same with friction. Every value is printed.
+//! solve that factors the bodies in every iteration; L4: the bits with one and with four threads; L5: a further load
+//! through one handle against a fresh solve; L6, a known miss: its iterations; L7: the same with friction. Every value is printed.
 
 #[path = "f1643/cases.rs"]
 mod cases;
@@ -178,7 +178,7 @@ fn l4_the_bits_do_not_depend_on_the_threads() {
 }
 
 #[test]
-fn l5_l6_a_further_load_through_one_handle() {
+fn l5_a_further_load_through_one_handle() {
     let mut c = Checks(Vec::new());
     for name in ["W1", "W5", "B5"] {
         let text = |load: f64| loaded(name, load);
@@ -193,14 +193,7 @@ fn l5_l6_a_further_load_through_one_handle() {
             c.holds(&format!("L5 {name} at {load}"), w.condensations == 0, "no condensation");
             compare(&mut c, &format!("L5 {name} at {load}"), &alone, &further, SAME);
             let (a, b) = (iterations(&alone), iterations(&further));
-            println!("L6 {name} at {load}: {b} iterations, {a} alone; {w:?}");
-            if name == "W5" {
-                c.holds(
-                    &format!("L6 {name} at {load}"),
-                    b < a,
-                    &format!("{b} iterations in place of {a}"),
-                );
-            }
+            println!("{name} at {load}: {b} iterations, {a} alone; {w:?}");
         }
         // the same load again
         let again = solved(&text(0.5), Condense::On, &kept);
@@ -210,6 +203,29 @@ fn l5_l6_a_further_load_through_one_handle() {
             &fresh(&text(0.5)),
             &again,
             SAME,
+        );
+    }
+    c.finish();
+}
+
+/// The start from the displacement of the load before is withdrawn (ADR 1751, addendum 1), so a further load takes as many
+/// iterations as a fresh one.
+#[test]
+#[ignore = "known miss of ADR 1751, L6"]
+fn l6_a_further_load_takes_fewer_iterations_known_miss() {
+    let mut c = Checks(Vec::new());
+    let kept = KeptBodies::default();
+    solved(&loaded("W5", 1.0), Condense::On, &kept);
+    for load in [0.75, 1.25, 0.5] {
+        let text = loaded("W5", load);
+        let (a, b) = (
+            iterations(&fresh(&text)),
+            iterations(&solved(&text, Condense::On, &kept)),
+        );
+        c.holds(
+            &format!("L6 W5 at {load}"),
+            b < a,
+            &format!("{b} iterations in place of {a}"),
         );
     }
     c.finish();

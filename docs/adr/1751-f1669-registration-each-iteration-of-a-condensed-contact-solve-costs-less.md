@@ -98,3 +98,19 @@ The code of D1 to D4 was tried on J5, F5, J20 and B20. The displacements were wi
 - **D7, the sparse passes of the condensed bodies** go through the tree of the factor level by level: the parts of a level do not depend on each other, so the threads share them. Within a part they use the dense passes of D3. The order of every sum is fixed, so L4 holds for them too. `SupernodalLdlt`, which today's way uses, is not touched. This was listed under "not covered".
 
 L1 now covers the change of low rank with columns kept from another set of rows, and the solve of the condensed bodies stays under S1 of ADR 1724, limit 1e-12, unedited.
+
+## Addendum 1 (2026-12-31): the first run of L1 to L7, L5 misses and the start is withdrawn
+
+Linux, run 52885074527. L1, L2, L3, L4, L7 and the four tests of F-1643 pass. **L5 misses:** W1 at 1.25 through the handle ends 4.3e-5 away in the displacement and 5.2e-7 in the contact force; the limit is 1e-8. The other eleven comparisons lie below 4e-14 in the displacement and 1.4e-13 in the force. L6 misses too: W5 at 0.5 took 14 iterations in place of 12, the two other loads 8 and 9 in place of 13 and 14.
+
+**Cause of L5.** The same pair was run by hand. Both first Newton solves of W1 at 1.25 end at a residual of 7e-15, so both are states of equilibrium, and they are different ones. The claim of D4 that the first Newton solve has one answer is therefore false on this mesh. D4 itself named the likely reason, the search of the face opposite a point; it has not been proved which point it is.
+
+By the decision rule the displacement is no longer taken over. **D4 keeps the dense factor alone, and the item is partial.** The code of the start is gone, and with it the change of the energy measure. L6 is kept as an ignored test. The committed fault is the same, planted at another line.
+
+`f624_b_g1_g2_supernodal_bits` failed in the same run. Its hash was recorded on Windows, and it stands on the list of tests skipped on Linux (docs/investigations/f1311-linux-gate/skip-list.tsv, line 119). It runs in the Windows job only.
+
+## Amendment 2 (2026-12-31, after one round of L8 to L11 by hand, before the rounds that count): a try before a new factor
+
+One round with the code of amendment 1 gave, matrix work without condensations, old and new: J20 42.5 and 9.2 s; J5 1.41 and 1.05 s; B5 0.09 and 0.17 s; B20 1.36 and 1.70 s. B5 and B20 would miss L9: more than `m/4` rows change once, and D2 then makes a second factor at once, where F-1643 needs 14 and 27 steps in all with the old one.
+
+So with more than `m/4` rows changed the old factor is tried first, for at most 30 steps. After 8 steps the try ends at once when the fall of the residual so far, carried on at the same rate, would not reach 1e-12 within the 30. It still looks at counts and residuals only, never at a clock. No limit changes. L8 to L12 are run anew with this code, three rounds each.
