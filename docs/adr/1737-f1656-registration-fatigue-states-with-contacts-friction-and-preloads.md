@@ -118,3 +118,7 @@ Two runs of the built program show that this is the cause: the case of the test 
 ## Results 2 (2026-12-31, Windows, hosted run 52871302202, the test file of check F)
 
 All tests of `solid_case_states_contact_f1656.rs` passed, F with the corrected hand value and the unchanged limit of 1e-6. With results 1, A to I, K and L hold and the three planted faults were caught. J holds for the 31 test files that ran by name; the whole list and Linux run in the pull request.
+
+## Results 3 (2026-12-31, Windows, hosted run 52881986931, on the branch of F-1658)
+
+All seven tests of `solid_case_states_contact_f1656.rs` passed again together with the change of F-1658, F with the corrected hand value and the unchanged limit. The decision stays partial, for the reasons in results 2.
