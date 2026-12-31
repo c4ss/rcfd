@@ -3100,19 +3100,20 @@ mod tests {
             let text = format!(
                 "[dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\nmoving_patches = [\"xmax\"]\n\
                  displacement_expression_x = \"0.1 [m/s] * t\"\nfixed_patches = [\"xmin\"]\n\
-                 rotation_angle_expression = \"0.2 [1/s] * t\"\n[dynamic_mesh.smoothing]\nmethod = \"{method}\"\n"
+                 rotation_angle_expression = \"0.2 [1/s] * t\"\n[dynamic_mesh.smoothing]\nmethod = \"{method}\"\n\
+                 [solver]\nalgorithm = \"piso\"\n[boundaries.xmin]\nvelocity = \"fixed\"\n[boundaries.xmax]\nvelocity = \"fixed\"\n"
             );
             let case = Case::parse_toml(&text).unwrap();
             let mut dm = DynMesh::from_case(&case, &geom).unwrap().unwrap();
-            dm.new_points(0.5).unwrap();
+            dm.new_points(0.1).unwrap();
             assert!(dm.take_wall_warnings().is_empty(), "{method}");
             dm.tech.control.max_iter = 2;
-            dm.new_points(1.0).unwrap();
+            dm.new_points(0.2).unwrap();
             let said = dm.take_wall_warnings();
             assert_eq!(said.len(), 1, "{method}: {said:?}");
             assert_eq!(said[0]["kind"], "displacement_unsettled");
             assert!(said[0]["left"].as_f64().unwrap() > 0.0);
-            dm.new_points(1.5).unwrap();
+            dm.new_points(0.3).unwrap();
             assert!(dm.take_wall_warnings().is_empty(), "{method}: said once");
         }
     }
