@@ -73,3 +73,5 @@ This takes the place of "until the next reading" in D7 of ADR 1682 where the tim
 ## Addendum 2 (2026-12-31): the results with amendment 1
 
 Run 53026549953 (Windows, the pull request's commit 860b26773): **H2 met,** W7 0 of 40 red, and the wall is found where it was before F-1734 (226, 229 and 234 px). **H1 and H4 met,** 10 of 10.
+
+**H3 met** (runs 53026514355 and 53026514404, the same commit): the Studio's tests 1257 passed on Linux and 1249 on Windows, none failed and none edited; the planted faults M1, M2 and M3 are caught. All rows are met, so F-1734 is **done** by its decision rule as amended.
