@@ -60,6 +60,7 @@ pub mod runs;
 pub mod save;
 pub mod series;
 pub mod set_feature;
+pub mod shape;
 pub mod solid_run;
 pub mod studio;
 pub mod surfaces;

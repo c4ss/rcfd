@@ -38,6 +38,7 @@ pub mod remesh;
 pub mod reshape;
 pub mod rotor_head;
 pub mod shape_report;
+pub mod shape_round;
 pub mod sliding;
 pub mod sliding_overlap;
 pub mod sliding_periodic;

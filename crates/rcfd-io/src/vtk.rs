@@ -580,6 +580,38 @@ pub fn write_fe_vtu(
     std::fs::write(path, fe_vtu_string(points, blocks, point_data, cell_data)?).map_err(|e| Error::Io(e.to_string()))
 }
 
+/// The point array `name` of a `.vtu` text that [`fe_vtu_string`] or [`vtu_string`] wrote (ASCII): its components and its
+/// values, row by row. Refused: no such array, another encoding, a value that is not a finite number.
+pub fn read_point_array(text: &str, name: &str) -> Result<(usize, Vec<f64>)> {
+    let no = |why: String| Error::Io(format!("vtu: point array '{name}': {why}"));
+    let missing = || no("the file does not have it".into());
+    let (_, points) = text.split_once("<PointData").ok_or_else(missing)?;
+    let (points, _) = points.split_once("</PointData>").ok_or_else(missing)?;
+    let key = format!("Name=\"{name}\"");
+    let mut arrays = points.split("<DataArray ").skip(1).filter_map(|a| a.split_once('>'));
+    let (head, body) = arrays.find(|(head, _)| head.contains(&key)).ok_or_else(missing)?;
+    if !head.contains("format=\"ascii\"") {
+        return Err(no("only ASCII values are read".into()));
+    }
+    let components = match head.split_once("NumberOfComponents=\"") {
+        Some((_, rest)) => rest.split('"').next().and_then(|n| n.parse().ok()).filter(|&n| n > 0),
+        None => Some(1),
+    };
+    let components: usize = components.ok_or_else(|| no("its number of components cannot be read".into()))?;
+    let (body, _) = body
+        .split_once("</DataArray>")
+        .ok_or_else(|| no("it does not end".into()))?;
+    let values: Vec<f64> = body
+        .split_ascii_whitespace()
+        .map(|v| v.parse().ok().filter(|v: &f64| v.is_finite()))
+        .collect::<Option<_>>()
+        .ok_or_else(|| no("a value is not a finite number".into()))?;
+    if values.len() % components != 0 {
+        return Err(no(format!("{} values are no whole rows of {components}", values.len())));
+    }
+    Ok((components, values))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

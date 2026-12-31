@@ -87,3 +87,169 @@ The lead's message is now kept as `docs/adr/briefs/f1571-shape-report.md`, writt
 V11 reads "a case's box mesh": the case is the square cavity generator, whose volume is the area of its lid times its side of 1. V10 also turns a whole cube inside out and asks for its volume and one note (D2). V3 also asks for the area that one tool cannot leave, the foot, within 1 percent.
 
 D10, the text for the entry of `inspect_mesh`: `,"shape":{"description":"walls, draft, volume of a closed surface instead (docs/mcp-tools.md)","type":"object"}`, 111 bytes of compact JSON by count. The list has about 176 bytes left by the lead's figure, which was not measured again here. So it fits; what stops it is the changed entry in the project golden.
+
+## Amendment 3, 2026-12-27, before any code of it and any run: inner radius, roundness, the argument of the tool
+
+This registers part two, on branch `shape-report-round`, stacked on `shape-report`. Rules version 10. The lead allowed the entry of `inspect_mesh` in the project golden as an additive golden edit.
+
+Size (agent): done; 0; 0; 0; 120000
+
+### Design
+
+**D11, inner radius.** Two facets that turn against each other by up to 30 degrees belong to one round face; by more, they meet in a sharp edge. The corner of a facet gets a normal from the facets of the same round face about that point, each with the weight (e1 x e2) / (|e1|^2 |e2|^2), e1 and e2 the two edges at the point. This is exact for points on a sphere: with P = e / |e|^2 the points P lie in the plane P.c = 1/2, c the way to the centre, and the sum of P_i x P_(i+1) is twice the area vector of a polygon in that plane. It is exact for strips along a cylinder too, however uneven they are: facets of width 2 R sin a and 2 R sin b have weights 1/sin a and 1/sin b and tangential parts -sin a and sin b, which cancel. An edge whose end normals turn by t about r = n1 x n2 then has the radius |x2 - x1 without its part along r| / (2 sin(t/2)), exact on both. It is an inner one where (x2 - x1).(n2 - n1) < 0, n outward. Turns below 0.1 degrees are flat.
+
+**What facets it needs.** An edge between two points that both lie inside the round face, so at least three facets across it, and a turn of at most 30 degrees from each to the next: three facets for a quarter circle. With them the radius is exact when their corners lie on the circle, and it does not get better with more. A point at the end of the round face has a normal between it and the wall, which gives a larger radius, never a smaller one, so it does not count against the least. Triangles that do not lie in rows give an estimate, not a bound.
+
+**A sharp inner edge has the radius 0, with its place.** One sharp edge would hide every fillet, so the report has three things: the least inner radius (0 if there is a sharp inner edge), the length of the sharp inner edges, and the least radius that is not 0, with its place. A quarter circle of one or two facets counts as sharp.
+
+**D12, roundness**, `--round <region>`, with `--sections n` (5). The start of the axis is the direction in which the normals of the region vary least about their mean, by area: for a cylinder and for a cone they do not vary along it at all. Then least squares, in the distance from the axis, of a cone with free place, direction, radius and taper, over the points of the region, each with a third of the areas beside it; Gauss-Newton. Harmonics of second and higher order do not shift it. The length along the axis is cut into n equal bands. In each the least squares circle is fitted to its points, with a taper if they lie at different heights, and the roundness is the largest minus the smallest distance left, peak to valley. A band gives the centre, diameter, roundness with both places, the number of points and the largest gap in angle. A band with fewer than 8 points is left out with a note. Only the corners of the triangles are used: between them a facet is off by its chord, which is not the part's. The corners must sample the harmonics: with m points in a turn the peak of order k is missed by at most (k pi/m)^2 / 2 of itself.
+
+**D13, a solid case and its result.** The file may be a solid case: the outer faces of its elements, a region for each surface set; a face in several sets goes to the smallest, a face in none to `rest`; faces with mid-edge nodes are cut at them. `--result <file.vtu>` adds the point array `displacement` of a run of that case. A count of points other than the nodes of the mesh is refused.
+
+**D14, the tool.** `inspect_mesh` with `shape` {`unit` (required), `within`, `pull`, `between` [[a, b]], `spacing`, `weld`, `round` [names], `sections`, `result`} answers with the report of the command, the regions paged by `offset` and `limit` under the size budget. `case` and `path` as before, exactly one; with `shape`, `path` is any mesh or surface file in the project. Every file named is resolved by the project: `path`, `result`, the mesh file of a case, and the files that a glTF names beside it. An unknown key is refused. Without `shape` the answer is what it was.
+
+### The size of the list
+
+By the calculation of ADR 1599, addendum 2, whose 97 796 bytes the goldens of main still give, since neither the tool list nor the golden has changed there since: pull request 1505 adds 217 bytes, 1511 adds 295, the argument here 111. Together 98 419 of 99 200. If the 22 sentences of ADR 1599 (1 228 bytes) land too, it would be 99 647: that is their question, not this one's.
+
+### Checks
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| V13 | an angle with an inner radius of 3, of 3, 12 and 12 uneven facets: the radius; its place 3 from the centre of the arc; no sharp edge | 2 percent | acceptance | 1e-9 | 1e7 | code verification |
+| V14 | the shell of V1: the least inner radius, that of the hollow, 40 | 2 percent | acceptance | 1e-9 | 1e7 | code verification |
+| V15 | the angle with a sharp corner, and with two facets for the radius: 0, its place on a sharp edge; the length 40 and 120; no other radius | 0 exact; place and length 1e-9 | D11 | exact | exact | code verification |
+| V16 | a bore of 20 in a block, 180 points in a turn, r = 20 + 0.05 cos 2a + 0.03 cos 3a at 5 heights: roundness of each band against the closed form; diameter 40; axis | 1 percent; 1 percent; axis within 0.01 degrees and 0.01 mm | acceptance | 0.14 percent; 1e-6; 1e-9 | 7 | code verification |
+| V17 | V16 moved and turned | as V16, and equal to V16 within 1 percent | acceptance | 1e-9 | 1e7 | code verification |
+| V18 | a round bore of a solid mesh whose result displaces it by the harmonics of V16, through the `.vtu` writer: roundness | 1 percent | acceptance | 0.2 percent | 5 | code verification |
+| V19 | `rcfd solid` runs a ring under pressure in its bore; `rcfd shape` with the result: the growth of each diameter against the mean radial displacement of the bore's nodes in the `.vtu` | 1 percent | acceptance | 1e-4 | 100 | code verification |
+| V20 | the tool's answer for a surface, a case and a solid result is the command's `--json`, but for the paging and the file's name | equal | D14 | equal | exact | code verification |
+| V21 | the tool refuses: `path`, `result` and a file beside a glTF that lead out of the project, by `..` and on Linux by a symbolic link; no unit; an unknown key; an unknown region | error 1004 for what leads out; an error that names the key else; nothing of the outer file in the text | D14 | exact | exact | code verification |
+| V22 | without `shape` the existing tests of `inspect_mesh`, and `project_list_f270`, `golden_every_tool_f1001`, `tool_list_size_f1463`, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+**Planted fault, committed as a patch**: the weights of D11 are left out. V13 with uneven facets must fail.
+
+**Decision rule.** V1 to V22 met: F-1571 is done. A miss is recorded as before.
+
+## Amendment 4, 2026-12-27, before any code of part two and any run: three corrections of amendment 3
+
+- **V15.** Of a quarter circle of two facets only the middle edge turns by more than 30 degrees (45; the ends turn by 22.5), so the sharp length is 40, not 120, and the ends give another radius, which must be 3 or more. A chamfer, one facet, has two edges of 45 degrees: length 80 and no other radius. All three are tested.
+- **V13.** The place of a round inner radius is a corner of a facet, which lies on the circle.
+- **D14 and V21.** With `shape`, `path` is a surface file anywhere in the project, or a mesh under `meshes/` as before. A glTF that names a file by `..` or an absolute path is refused by its reader before anything is resolved, with error 1003; a symbolic link there is refused by the project, 1004. Everything else that leads out is 1004.
+
+## Addendum 1: results of part one (2026-12-27)
+
+Selected hosted runs of the tests of part one at 96efaf02b: 52147706059 (Linux) and 52147703140 (Windows). Both ended with success; in each, 14 tests passed, none failed, none was ignored. Part two (V13 to V22) has not been run.
+
+**No measured number was kept.** The tests print them, but the gate drops the output of a test that passes; the artifacts of both runs hold names, outcomes and times only. A test fails if a value is above its limit, so "met" means that the assertion held, and no more. The estimates and margins of the table are not confirmed.
+
+| Id | Limit | Measured | Linux | Windows |
+| --- | --- | --- | --- | --- |
+| V1 shell: least, greatest; places | 1 percent; 6 mm (amendment 1) | not kept | met | met |
+| V2 gap of two spheres | 1 percent | not kept | met | met |
+| V3 frustum: draft; undercut; foot for one tool (amendment 2) | 0.01 degrees; 0; 1 percent | not kept; 0; not kept | met | met |
+| V4 stepped plate: ratio, least, greatest | 1 percent | not kept | met | met |
+| V5 area and volume, moved | 1e-9 | not kept | met | met |
+| V6 ball where two walls meet | 1 percent | not kept | met | met |
+| V7 least way in the frustum | 1 percent | not kept | met | met |
+| V8 undercut of a channel, two halves; one tool | 1 percent | not kept | met | met |
+| V9 moved and turned | 1 percent; 0.01 degrees | not kept | met | met |
+| V10 open or turned triangle; cube inside out | exact: 3 edges and the place; volume 1e-9, one note | exact; not kept | met | met |
+| V11 formats; case; table against JSON | 1e-6; names exact, volume 1e-9; 1e-6 | not kept | met | met |
+| V12 refusals of the command | exit codes 2, 2, 2, 3, 2 and the words | exact | met | met |
+| Controls of V4 and V7 | V4: way at the end 120, more than 10; V7: below 1 | not kept | met | met |
+| Q the other tests that the check of the pull request selects | 0 failed | | not run | not run |
+| Planted fault | V4 fails | | not run | not run |
+
+Q and the planted fault are in the list of the check of pull request 1534. Both runs also had the 8 tests of `cli.rs`, all passed.
+
+**Deviation: V2 takes 441 s** on the Linux runner and 519 s on Windows, all other tests of the file 36 s and 52 s together. Rule 7 asks for `#[ignore]` above about two minutes, with a fast test of the same path. The cause has not been measured. A likely one: from near the centre of a sphere every facet is about equally far, so the search for the nearest one cannot leave any out. If so, the command is slow for round solid parts and not only this test.
+
+## Amendment 5, 2026-12-27, before any code of it and any run of it: a faster search for the nearest facet
+
+A follow-up of addendum 1, whose V2 took 441 s, on branch `shape-report-round`. The definitions of D1 to D14 and all limits stay.
+
+### The cause, by reading and counting
+
+V2 is two spheres of 20 480 facets each. By the rule of D3 they get 153 600 and 20 480 surface points. At each point `ball` (D5) starts with the centre half way to the opposite wall, which in a sphere is close to its centre, and asks for the nearest facet about ten times. `BoxTree::nearest` leaves a branch out only if its box is farther than the best facet so far. Seen from there all facets are equally far to about 0.02 percent, while the box of a tilted facet or group reaches inwards by up to its own size, some percent. So hardly any branch can be left out.
+
+A model of the same tree and the same loop, in a script on ten points per row, counted the facets measured per query ("other" is a point away from the middle of its facet, as most of the 153 600 are):
+
+| Sphere, facets | Point | Queries per point | Facets per query, today | with the fix below |
+| --- | --- | --- | --- | --- |
+| 1 280 | middle; other | 7.2; 9.4 | 1 020; 576 | 323; 110 |
+| 5 120 | middle; other | 8.6; 10.3 | 3 611; 2 112 | 669; 251 |
+| 20 480 | middle; other | 9.4; 11.5 | 12 382; 7 264 | 1 317; 455 |
+
+Today the count grows by 3.4 to 3.5 for four times the facets, nearly in proportion; with the fix by 1.8 to 2, like the square root. For a round bar of 1 248, 4 800 and 18 816 facets it is 81, 236, 508 today and 35, 84, 139 with the fix.
+
+For V2 that makes 153 600 x 11.5 x 7 264 + 20 480 x 9.4 x 12 382 = 1.5e10 facets measured, 29 ns each if they take all of the 441 s, a plausible price. A thickness ray, one per point, meets only the boxes along a line. The balls moved uphill, at most 96 of them, ask at least 260 times each, 1 to 2 percent of the queries by that lowest count. **So the nearest search in `ball` is the slow part. This is a calculation, unproven until a run shows it.** V1 has twice the facets of one sphere and took 5 s because its balls lie between two walls, away from the centre.
+
+### D15, the fix
+
+The trees that exist: `box_tree.rs` (this item's); `tri_tree.rs` (F-1527, not on main yet) has boxes only, so the same weakness, and takes the lowest number among equal distances, which would move results here; `sliding_overlap.rs` searches nothing, and `octree.rs` is a mesh. So `BoxTree` stays and gets one more bound; no new tree.
+
+Each node also keeps the mean direction u of its facets by area, and the least and greatest x.u of their corners. No point of the node is nearer to p than the distance from p.u to that range. Around a sphere it falls short by the square of the group's angle, where the box falls short by the angle itself. The range is widened by what rounding can move a computed nearest point: 1e-9 of the part's size, as the boxes are, and for a thin facet of length l and height h by l (l/h)^2 1e-13.
+
+**The result is the same, ties included.** The order of the walk stays that of the boxes. A node is left out in addition only if this bound is not below the best distance so far. An item there could not have replaced the best, because only a strictly smaller distance does. So the best goes through the same values and ends at the same facet.
+
+### Checks
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| V23 | the search with the new bound against the old one, which is kept in the test only: on the two spheres of V2, a round bar, and a plate whose facets tie, turned and not turned; from the centres that D5 visits and from points inside and outside; with and without a limit | the same facet, the bits of the distance and of the point | the lead's task; D15 | equal | exact | unchanged result |
+| V24 | facets measured per query on a sphere of 5 120 and of 20 480 facets, both searches | the new count grows by less than 3, and is at most a quarter of the old at 20 480 | the lead's task ("so that the growth is visible"); the count above | 2; a ninth | 1.5; 2.3 | cost |
+| V25 | V2 unedited, on hosted runners with Windows and Linux; the time per facet of a report of a sphere at both sizes is printed | 120 s for V2; the time per facet is a record | rule 7 | 35 to 60 s | 2 | cost |
+
+V1 to V12 keep their limits, unedited. **Planted fault, a second patch**: a node is left out already when the new bound is above half of the best distance. V23 must fail.
+
+### How the numbers become readable
+
+`gate_test.py --skip-pattern <regex>` runs each test with its output shown and writes the matching lines of passing tests into the last column of `times.tsv`, which is in the artifact. `gate.yml` has no input for it. After 1534 is in main: a branch made for the run only, never merged, whose `gate.yml` passes `--skip-pattern "^(V|C|S|J|T|B|F|L|N|X)[0-9]"`, and one selected run on it for each system with the tests of F-1571 and F-1575. V11 prints no number; its test is not edited here.
+
+## Addendum 2, 2026-12-31: results of both parts, with their numbers
+
+Runs with the printed values shown, on a branch made for the run only (3a2efcc99: this branch at f6aaf005a together with another item, F-1663): 52931279697 (Windows) and 52932368858 (Linux). 68 tests of this item and of its neighbours: 61 passed, none failed, 7 were ignored before and still are. The numbers of the two systems are equal to 1.2e-8 or better, but for the times.
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| V1 shell | 4.99867 of 5; 14.99675 of 15; places 0.58 and 1.25 mm from the line of centres | 1 percent; 6 mm | yes |
+| V2 gap of two spheres | 2.00351 of 2 | 1 percent | yes |
+| V3 frustum | draft 1.49920 of 1.5 degrees; one way 1255.74 of 1255.74 | 0.01 degrees; 1 percent | yes |
+| V4 stepped plate | 4 of 4; 10.000000009 of 10; ratio 2.500000002 | 1 percent | yes |
+| V5 area and volume, moved | 2.7e-14 and 1.9e-15 of the value | 1e-9 | yes |
+| V6 ball where two walls meet | 11.71560 of 11.71573 | 1 percent | yes |
+| V7 least way in the frustum | 37.40068 of 37.39985; without the rule 0.25 | 1 percent; below 1 | yes |
+| V8 undercut of a channel | 3120 of 3120; one tool 5120 of 5120 | 1 percent | yes |
+| V9 moved and turned | the same to 2e-14 | 1 percent | yes |
+| V10 to V12 formats, refusals | as registered; volume of the cube 1000 to 7e-16 | | yes |
+| V13 inner radius of 3: 3, 12, 12 uneven facets | 3; 3 - 7e-14; 3 - 6e-14; place on the arc | 2 percent | yes |
+| V14 inner radius of the hollow of 40 | 40 - 1e-11 | 2 percent | yes |
+| V15 sharp corner, two facets, chamfer | radius 0; lengths 40, 40, 80 | 0; 1e-9 | yes |
+| V16 bore with harmonics | roundness 0.144670 of 0.144767 (0.07 percent) in all five bands; diameter 40.00017; axis 3.2e-7 degrees and 7.5e-5 mm off | 1 percent; 1 percent; 0.01 degrees and mm | yes |
+| V17 the same moved and turned | equal to V16 within 1e-9 | 1 percent | yes |
+| V18 roundness of a deformed solid | 0.144670 of 0.144767 | 1 percent | yes |
+| V19 growth of a ring under pressure | at most 3.1e-5 of the growth off the displacement of the nodes | 1 percent | yes |
+| V20, V21 the tool | equal to the command; everything that leads out is refused, on Linux the symbolic link too | equal; 1004 or a named key | yes |
+| V22 neighbours | 0 failed; the tool list has 98 124 bytes (main has 581 more since, so 98 705 by calculation) | 0; 99 200 | yes |
+| V23 the search | 74 251 queries equal to the bit | equal | yes |
+| V24 facets per query at 5 120 and 20 480 facets | new 1 021 and 1 062, old 3 819 and 12 798: growth 1.04, a twelfth of the old | below 3; a quarter | yes |
+| V25 time of V2 | 71 s on Windows, 54 s on Linux (519 and 441 before) | 120 s | yes |
+
+- **V15 with two facets** also gives another radius, 74.9, at the ends of the arc. It is above 3, as amendment 4 asks, and it says little about the part: the report shows a radius there only because two facets are not enough for one.
+- **V25:** the time per facet is 0.45 ms at 5 120 facets and 0.72 ms at 20 480 on Linux, 0.65 and 1.21 ms on Windows. So it still grows, by 1.6 to 1.8 for four times the facets, though the facets measured in a query hardly do. The rest was not looked at.
+- **Q of part one** was answered by pull request 1534, which is in main.
+- **Planted faults, each caught by the test it names** (Linux):
+  - the weights of D11 left out: V13, 2.689 of 3; V14 fails too (run 52937801771). The first form of this patch did not compile, because a number had no type (run 52937270557), and it was corrected before this run.
+  - half of the best distance as the bound: V23, a facet is not found; V24 fails too (run 52937801771).
+  - part one, no step of the ball: V4, 120 of 10; V6 fails too (run 52940676115). **Clippy refuses the patch as it stands in main** (`0..0` is an empty range), so the run used the same fault written as `(0..100).take(0)`. The patch in main is not edited here; the change waits for the maintainer.
+
+By the registered rule, V1 to V22 are met, and V23 to V25 with them: F-1571 is **done**.
+
+Not measured, as said in the design: a radius on triangles that do not lie in rows is an estimate and no bound.
+
+Size (actual): done; 4 further registrations; 0 heavy runs on the shared machine; 1 question (the patch in main); bytes read not measured.
+
+**For the lead: roadmap entries**
+
+> F-1571: done, ADR 1675. `rcfd shape` and the argument `shape` of `inspect_mesh` report the walls, gaps, draft, undercut, inner radii, roundness, area and volume of a closed surface, of a mesh, and of a deformed solid result, with the place of each extreme. All registered limits are met. The proposal is `docs/roadmap/proposals/1675-F-1571.json`.

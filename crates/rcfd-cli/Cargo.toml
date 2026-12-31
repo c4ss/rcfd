@@ -31,6 +31,8 @@ rcfd-workspace.workspace = true
 # site through rcfd-runner's site layer (both workspace crates, already below rcfd-api).
 rcfd-project.workspace = true
 rcfd-runner = { path = "../rcfd-runner" }
+# F-1571 (ADR 1675): `rcfd shape` takes the solid mesh of a case (a workspace crate, already below rcfd-api).
+rcfd-fem.workspace = true
 serde_json.workspace = true
 
 [[bin]]
@@ -40,6 +42,5 @@ path = "src/main.rs"
 [dev-dependencies]
 serde_json.workspace = true
 # F-565 (ADR 1278): the test makes the library call in its own binary (workspace crates).
-rcfd-fem.workspace = true
 rcfd-linalg.workspace = true
 wat = "1"
