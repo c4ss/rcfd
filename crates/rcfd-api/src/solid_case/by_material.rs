@@ -7,7 +7,7 @@ use super::*;
 use rcfd_fem::fatigue::PointFatigue;
 use rcfd_fem::mode_stress::ModeStress;
 use rcfd_fem::random::RandomStress;
-use rcfd_fem::recover::nodal_average_per_material;
+use rcfd_fem::recover::{nodal_average, nodal_average_per_material};
 use rcfd_io::vtk::{with_cell_labels, CellLabels};
 
 /// The tables that give an element its material, in the order in which the model has them.
@@ -489,6 +489,11 @@ pub(super) fn random_stress(
 /// What `[fatigue]` finds at a place: the result, the states of its life and those of its safety factor.
 type Judged = (PointFatigue, [usize; 2], [usize; 2]);
 
+/// Adds to an entry the strengths at a place for a pair of states.
+type AddStrengths<'a> = dyn Fn(&mut Value, usize, usize, [usize; 2]) + 'a;
+/// The yield strength at a place in a state and the temperature it holds at.
+type YieldStrength<'a> = dyn Fn(usize, usize, usize) -> Option<(f64, f64)> + 'a;
+
 /// The materials of a `[fatigue]` run, each judged alone.
 struct Fatigue<'a> {
     numbers: Numbers,
@@ -510,8 +515,8 @@ impl Fatigue<'_> {
         r: &mut Map<String, Value>,
         mesh: &SolidMesh,
         named_pairs: bool,
-        strengths: &dyn Fn(&mut Value, usize, usize, [usize; 2]),
-        yield_strength: &dyn Fn(usize, usize, usize) -> Option<(f64, f64)>,
+        strengths: &AddStrengths,
+        yield_strength: &YieldStrength,
     ) {
         let place = |p: usize| (self.at[p].node, mesh.nodes()[self.at[p].node]);
         let names = |pair: [usize; 2]| pair.map(|k| self.states[k].0);
