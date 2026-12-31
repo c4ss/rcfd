@@ -330,6 +330,13 @@ impl Client {
         )
     }
 
+    /// This client, whose new runs of solid cases end themselves before they hold more than `mb`
+    /// ([`FsStore::with_max_mem_mb`]).
+    pub fn with_max_mem_mb(mut self, mb: Option<u64>) -> Self {
+        self.store = self.store.with_max_mem_mb(mb);
+        self
+    }
+
     /// The checks of a run's launch settings (ADR 0200 S2): `continue_from` the id of a run folder of this project,
     /// `max_steps` at least 1.
     fn check_launch(&self, launch: &LaunchSettings) -> Result<(), String> {

@@ -37,6 +37,8 @@ pub mod exit {
     pub const INTERRUPTED: u8 = 7;
     /// The `--max-elapsed` wall-clock limit was reached.
     pub const TIME_LIMIT: u8 = 8;
+    /// A solid run needs more than its memory limit, or ended itself before it passed it (F-1668, ADR 1750).
+    pub const MEMORY_LIMIT: u8 = 9;
 }
 
 /// Options of one headless launch.

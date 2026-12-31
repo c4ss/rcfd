@@ -609,6 +609,11 @@ impl<S: RunStore> Runner<S> {
                 st.reason = Some(why.into());
                 self.set_state(&p.id, &st, why);
             }
+            if records::max_mem_mb(&p.rec).is_some() && self.program(&p.rec, &self.dir(&p.id)) == self.solver {
+                let why = "settings.max_mem_mb in run.json: only a solid case takes a memory limit";
+                self.fail_pending(&p.id, why.into());
+                continue;
+            }
             if p.mem_mb.is_none() {
                 match self.estimate(&mut p, &mut checking) {
                     Ok(m) => p.mem_mb = m,
@@ -775,6 +780,9 @@ impl<S: RunStore> Runner<S> {
             .arg(self.case_dir(rec));
         for s in &settings.set {
             cmd.arg("--set").arg(s);
+        }
+        if let Some(mb) = records::max_mem_mb(rec) {
+            cmd.arg("--max-memory").arg(format!("{mb}MiB"));
         }
         let log = OpenOptions::new().create(true).append(true).open(dir.join("log.txt"));
         cmd.stdin(Stdio::null())

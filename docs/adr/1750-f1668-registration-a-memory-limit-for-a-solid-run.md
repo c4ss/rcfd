@@ -62,6 +62,24 @@ New files `crates/rcfd-cli/tests/solid_max_memory_f1668.rs` and `crates/rcfd-run
 
 `start_run` gets `max_mem_mb`, "the run ends itself before it takes more", and the stored list of the tools (`tools_list_project_f270.json`) this one entry. Recommendation: yes; without it a design session can only set the limit through `rcfd solid` or `rcfd-runner`.
 
+## Amendment 1 (2026-12-31, while the code was written, before any run of a check)
+
+- **A refusal before the launch in a project** has no exit code in the status, as every refusal there: the reason holds the message and "exit 9". The exit code is in the status when the run itself refuses (a run with `mem_mb` has no check before it) or ends itself. Check D asks for that.
+- **The watch starts before the case is read,** since counting a large case takes memory too.
+- **The list `EXIT CODES` of `rcfd --help` stays as it is.** An existing test holds it to 0 to 8. The new code is in the text of `solid`, in the catalogue of errors and in `run-control.md`. For the maintainer: add `9 over the memory limit of a solid run` there and let `errors_catalogue_adr0730.rs` say `0..=9`.
+- Check D is in `crates/rcfd-mcp/tests/solid_max_mem_f1668.rs`, where the tests with the runner and the solid driver are.
+
+## Amendment 2 (2026-12-31, after trials of the built program, before any run of a check)
+
+**The pause and the reserve of D3.** A look every 50 ms with a reserve of three times the growth ended a general case of 39 thousand nodes, whose peak is 0.79 GB, under a limit of 1.2 GB. A process can fill 0.14 GB between two looks and then stop. Now:
+
+- 50 ms while more than 1 GB is left, 10 ms from there on (about 16 ms on Windows, whose timer is coarser);
+- the reserve is twice the growth since the last look, and at least 0.2 GB or a tenth of the limit, whichever is smaller. The second part is for a growth that begins between two looks.
+
+The PowerShell process then takes about a fifth of one processor core close to the limit, and about a twentieth before.
+
+**What follows:** a run whose need is within about 0.4 GB below its limit can be ended although it would have fitted. The text for users says so. B2 uses a limit well above the need. No limit of a check changed.
+
 For the lead: roadmap entries
 
 - F-1668: the proposal is `docs/roadmap/proposals/1750-F-1668.json`, written with the code.
