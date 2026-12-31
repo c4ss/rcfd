@@ -3,7 +3,7 @@
 
 mod tetrahedra_box;
 
-use rcfd_core::vec3;
+use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
@@ -18,7 +18,7 @@ const P: f64 = 1e5;
 const SIDES: [&str; 6] = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
 
 /// Gas at rest in the unit cube with the temperature `start` in the cells and `wall` on every face of the boundary.
-fn cube(scheme: ConvScheme, k: f64, start: fn(f64) -> f64, wall: fn(f64) -> f64) -> VarDensitySolver {
+fn cube(scheme: ConvScheme, k: f64, start: fn(Vec3) -> f64, wall: fn(Vec3) -> f64) -> VarDensitySolver {
     let geom = Arc::new(FvGeometry::new(Arc::new(tetrahedra_box::tetrahedra(4))).unwrap());
     let mu = Property::Constant(k * 0.71 / CP);
     let mut s = VdSettings::new(IdealGas { r: R, cp: CP }, mu, Property::Constant(k), Coupling::Simplec);
@@ -42,11 +42,11 @@ fn cube(scheme: ConvScheme, k: f64, start: fn(f64) -> f64, wall: fn(f64) -> f64)
     let p = ScalarField::uniform("p", &geom, P);
     let mut t = ScalarField::uniform("T", &geom, 0.0);
     for (t, x) in t.values.iter_mut().zip(mesh.cell_centres()) {
-        *t = start(x[0]);
+        *t = start(*x);
     }
     for side in SIDES {
         let faces = mesh.patch(side).unwrap().faces();
-        let given = faces.map(|f| [wall(mesh.face_centres()[f][0]), 0.0, 0.0]).collect();
+        let given = faces.map(|f| [wall(mesh.face_centres()[f]), 0.0, 0.0]).collect();
         t.set_bc(&geom, side, Box::new(FixedValue(Profile::PerFace(given))))
             .unwrap();
         u.set_bc(&geom, side, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
@@ -54,9 +54,9 @@ fn cube(scheme: ConvScheme, k: f64, start: fn(f64) -> f64, wall: fn(f64) -> f64)
     VarDensitySolver::new(geom, u, p, t, s).unwrap()
 }
 
-/// Largest relative error of the heat through the two ends of the cube with a temperature linear in x.
+/// Largest relative error of the heat through the two ends of the cube with a temperature linear in x and along the ends.
 fn error_of_a_linear_field(scheme: ConvScheme) -> f64 {
-    let line = |x: f64| 300.0 + 100.0 * x;
+    let line = |x: Vec3| 300.0 + 100.0 * x[0] + 50.0 * x[1];
     let sol = cube(scheme, 0.03, line, line);
     let [cold, hot] = ["xmin", "xmax"].map(|side| sol.heat_flow_out(side).unwrap());
     let off = [cold / 3.0 - 1.0, hot / -3.0 - 1.0].map(f64::abs);
