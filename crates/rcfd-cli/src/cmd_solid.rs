@@ -9,7 +9,7 @@ use crate::{usage_error, FAIL, INVALID, OK};
 use rcfd_api::cancel;
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
-use rcfd_api::solid_case::cost::{checked, ended, say, Cost};
+use rcfd_api::solid_case::cost::{checked, counting, ended, say, Cost};
 use rcfd_api::solid_case::memory::{size, watch};
 use rcfd_api::solid_case::{
     run_solid_case_any, run_solid_case_late, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint,
@@ -326,13 +326,16 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         return usage_error("solid: --checkpoint-every goes with --checkpoint");
     }
     // ADR 1750 D3: from here on, since the count of a large case takes memory too
+    counting(true);
     if let Some(Err(m)) = limit.map(|n| hold_limit(path, as_json, n)) {
         eprintln!("error: --max-memory: {m}");
         return FAIL;
     }
     // D1 step 1: an invalid case is exit 3
-    let built = SolidCase::load(path).and_then(|case| case.build());
-    let setup = match built {
+    let built = SolidCase::load(path)
+        .map(SolidCase::fits_later)
+        .and_then(|case| case.build().map(|s| (case, s)));
+    let (case, mut setup) = match built {
         Ok(s) => s,
         Err(diags) => {
             if as_json {
@@ -357,15 +360,17 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     }
     let mesh = setup.model.mesh();
     let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
-    // F-1651 (ADR 1732 D4)
-    let left_out = setup.mesh_warning_texts();
-    let joints = setup.joints().to_vec();
     // D1 step 2: --check solves nothing and writes nothing
     let cost = Cost::counted(&setup);
-    drop(setup);
     if let Some(m) = limit.and_then(|n| cost.as_ref().ok()?.refusal(n)) {
         return over_limit(path, as_json, m);
     }
+    counting(false);
+    case.joint_fits(&mut setup);
+    // F-1651 (ADR 1732 D4)
+    let left_out = setup.mesh_warning_texts();
+    let joints = setup.joints().to_vec();
+    drop(setup);
     // ADR 1764 D6
     let close = limit.and_then(|n| cost.as_ref().ok()?.close(n));
     if let Some(m) = &close {

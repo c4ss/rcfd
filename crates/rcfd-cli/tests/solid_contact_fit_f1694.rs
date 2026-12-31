@@ -1,5 +1,6 @@
 //! F-1694 (ADR 1779): `rcfd solid --check` says how the surfaces of contacts and ties lie to each other. F8: two boxes shifted
-//! by one cell, in the check, in its JSON and in the run; F9: equal outlines, and a case without a joint.
+//! by one cell, in the check, in its JSON and in the run; F9: equal outlines, and a case without a joint;
+//! F11: a memory limit below the need is refused before the look at the joints.
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -40,7 +41,7 @@ fn file(tag: &str, text: &str) -> PathBuf {
     file
 }
 
-fn solid(file: &Path, more: &[&str]) -> Output {
+fn answer(file: &Path, more: &[&str]) -> Output {
     let mut c = Command::new(env!("CARGO_BIN_EXE_rcfd"));
     let out = c
         .arg("solid")
@@ -56,6 +57,11 @@ fn solid(file: &Path, more: &[&str]) -> Output {
         text(&out.stdout),
         text(&out.stderr)
     );
+    out
+}
+
+fn solid(file: &Path, more: &[&str]) -> Output {
+    let out = answer(file, more);
     assert_eq!(out.status.code(), Some(0));
     out
 }
@@ -126,4 +132,26 @@ fn f9_equal_outlines_and_no_joint() {
     let alone = body("low", 0.0, 0.0) + &held("bottom", 0.0);
     let v = json(&file("alone", &alone), &["--check", "--json"]);
     assert!(v.get("contacts").is_none() && v.get("ties").is_none(), "{v}");
+}
+
+/// Amendment 1: far below the need the check and the run say that it does not start, each time. The estimate comes before the
+/// look at the joints, and where reading and counting already come near the limit the answer is the same.
+#[test]
+fn f11_the_refusal_comes_first() {
+    let file = file("limit", &(boxes(0.1) + CONTACT));
+    let need = json(&file, &["--check", "--json"])["estimate"]["memory_bytes"].clone();
+    assert!(need.as_u64().unwrap() > 60_000_000, "{need}");
+    for limit in ["8MB", "20MB", "30MB"] {
+        for args in [vec!["--max-memory", limit], vec!["--check", "--max-memory", limit]] {
+            for turn in 0..10 {
+                let o = answer(&file, &args);
+                let said = String::from_utf8_lossy(&o.stderr);
+                assert_eq!(o.status.code(), Some(9), "{args:?}, {turn}: {said}");
+                assert!(
+                    said.contains("does not start") && !said.contains("ended itself"),
+                    "{args:?}, {turn}: {said}"
+                );
+            }
+        }
+    }
 }
