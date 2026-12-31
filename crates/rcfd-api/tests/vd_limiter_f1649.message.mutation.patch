@@ -1,0 +1,23 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test vd_limiter_f1649 l8_the_message_names_the_scheme_where_it_is_the_cause
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index 3ce0faa21..ca215e892 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -5058,7 +5058,7 @@ impl Simulation {
+                         let finite =
+                             si.change.is_finite() && l.res_u.is_finite() && l.res_p.is_finite() && l.res_h.is_finite();
+                         if !finite {
+-                            let flat = crate::flat_cells::Steepest::at_risk(&self.case, &v.solver.geom.mesh);
++                            let flat = None::<crate::flat_cells::Steepest>;
+                             reason_override = Some(format!(
+                                 "variable-density solver diverged at time {} (non-finite inner iteration); {}",
+                                 si.time,
+@@ -5106,7 +5106,7 @@ impl Simulation {
+                 v.last = Some(i);
+                 let finite = i.max_du.is_finite() && i.res_u.is_finite() && i.res_p.is_finite() && i.res_h.is_finite();
+                 if !finite {
+-                    let flat = crate::flat_cells::Steepest::at_risk(&self.case, &v.solver.geom.mesh);
++                    let flat = None::<crate::flat_cells::Steepest>;
+                     reason_override = Some(format!(
+                         "variable-density solver diverged at iteration {} (non-finite residuals); {}",
+                         i.iteration,

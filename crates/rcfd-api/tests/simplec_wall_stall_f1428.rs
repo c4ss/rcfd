@@ -8,6 +8,7 @@ use rcfd_api::sim::Simulation;
 use std::sync::OnceLock;
 
 const KEY: &str = "simplec_wall_compensation = true\n";
+const REFERENCE: &str = "residual_norm = \"reference\"\n";
 const SCALED: &str = "residual_norm = \"scaled\"\n";
 const STEPS: usize = 3000;
 const R_OUT: f64 = 0.25;
@@ -67,7 +68,7 @@ fn run(mut sim: Simulation) -> Run {
 
 fn reference() -> &'static Run {
     static R: OnceLock<Run> = OnceLock::new();
-    R.get_or_init(|| run(sector("simplec", 1.0, KEY)))
+    R.get_or_init(|| run(sector("simplec", 1.0, &format!("{KEY}{REFERENCE}"))))
 }
 
 fn scaled() -> &'static Run {
@@ -130,7 +131,7 @@ fn t5_the_norm_changes_the_reported_number_only() {
 #[test]
 fn t6_the_false_flow_without_the_key_is_what_the_default_divides_by() {
     let largest = |r: &Run| r.u.iter().map(|v| v[2].abs()).fold(0.0, f64::max);
-    let off = run(sector("simplec", 1.0, ""));
+    let off = run(sector("simplec", 1.0, "simplec_wall_compensation = false\n"));
     assert!(off.first.is_some());
     let (a, b) = (largest(&off), largest(reference()));
     println!("T6 largest axial speed: {a:.2e} without the key, {b:.2e} with it");

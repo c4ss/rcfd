@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-reactor --test f1591_hp_uv_equilibrium c7_c8_fixed_enthalpy
+diff --git a/crates/rcfd-reactor/src/equil.rs b/crates/rcfd-reactor/src/equil.rs
+index 93875b6b1..880e14a1d 100644
+--- a/crates/rcfd-reactor/src/equil.rs
++++ b/crates/rcfd-reactor/src/equil.rs
+@@ -264,7 +264,7 @@ pub(crate) fn equilibrium_hp(
+     fallback: bool,
+ ) -> Result<Equilibrium, EquilError> {
+     let at = |t: f64, guess: Option<&[f64]>| match equilibrium_tp_guess(mech, x0, t, p0, guess) {
+-        Err(e) if fallback => equilibrium_tp(mech, x0, t, p0).map_err(|_| e),
++        Err(e) if fallback && t < 0.0 => equilibrium_tp(mech, x0, t, p0).map_err(|_| e),
+         r => r,
+     };
+     let h0 = enthalpy_molar(mech, x0, t0);

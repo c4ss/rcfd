@@ -14,7 +14,7 @@ use rcfd_fv::adaptive::{
     target_schedule, velocity_edge_length_indicator, velocity_gradient_indicator, AdaptiveRun, AdaptiveSettings,
     CycleRecord, Register,
 };
-use rcfd_fv::simple::{SimpleSettings, SimpleSolver};
+use rcfd_fv::simple::{ResidualNorm, SimpleSettings, SimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_io::native_mesh::Lattice;
 use rcfd_mesh::adapt::{AmrMesh, RefineTransfer};
@@ -247,7 +247,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if !case.tree.names("udf").unwrap_or_default().is_empty() {
         out.push(refused("udf", "a user function"));
     }
-    let options: [(bool, &str, &str); 10] = [
+    let options: [(bool, &str, &str); 11] = [
         (
             vec3::norm(get_v(case, "physics.body_force", [0.0; 3])) > 0.0,
             "physics.body_force",
@@ -262,6 +262,11 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             get_s(case, "solver.linear_upwind_limiter") != "none",
             "solver.linear_upwind_limiter",
             "a linear-upwind limiter",
+        ),
+        (
+            crate::upwind_gradient_opt::on(case),
+            crate::upwind_gradient_opt::KEY,
+            "the point-neighbour gradient of linear_upwind",
         ),
         (
             get_s(case, "solver.periodic_gradient") == "partner_cell",
@@ -294,7 +299,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             "the pseudo-time-step controller",
         ),
         (
-            get_s(case, "solver.residual_norm") != "reference",
+            !matches!(get_s(case, "solver.residual_norm").as_str(), "auto" | "reference"),
             "solver.residual_norm",
             "a residual norm other than reference",
         ),
@@ -514,7 +519,7 @@ fn not_plain(sim: &Simulation) -> Option<&'static str> {
             "gradient options of the momentum or pressure equation",
         ),
         (
-            s.residual_norm != fresh.residual_norm,
+            !matches!(s.residual_norm, ResidualNorm::Auto | ResidualNorm::Reference),
             "a residual norm other than reference",
         ),
         (
@@ -744,6 +749,7 @@ impl Simulation {
         }
         self.done = true;
         self.converged = summary.converged;
+        self.watch_finite(&mut summary);
         self.last = Some(summary);
         summary
     }

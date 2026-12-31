@@ -568,6 +568,12 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0).doc("Kinematic pressure for fixed / freestream conditions"),
         )
         .field(
+            "pressure_expression",
+            Schema::string("").doc("Expression [Pa] of x, y, z and t for the static pressure of a patch, in place of pressure_value: compressible solver with compressible_bc = fixed, pressure_outlet, nonreflecting or farfield, variable-density solver with pressure = fixed. A table over time is called in it, for example \"ramp(t)\" (ADR 1671)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "velocity_expression_x",
             Schema::string("").doc("Expression [m/s] for the x velocity component of a fixed condition (overrides velocity_value; may use x, y, z, t)"),
         )
@@ -725,10 +731,11 @@ pub fn case_schema() -> Schema {
                     "nonreflecting",
                     "impedance",
                     "mass_spring_damper",
+                    "mass_flow",
                 ],
             )
             .doc(
-                "Compressible solver condition: slip = wall / symmetry, extrapolate = supersonic outflow, fixed = free-stream or inflow state from velocity_value, pressure_value (static, Pa) and density_value (or temperature_value through the ideal gas law). Characteristic conditions (ADR 0006): total_inlet = subsonic inflow from total_pressure_value, temperature_value (total) and flow_direction; pressure_outlet = static pressure_value, switches to extrapolation when the outflow is supersonic; farfield = Riemann-invariant free stream from mach_value, flow_angle, pressure_value and temperature_value; nonreflecting = pressure outlet relaxed with reflection_value. Acoustic walls about the ambient pressure pressure_value: impedance = locally reacting wall p - pressure_value = impedance_value * u_n (ADR 0233); mass_spring_damper = the same with a mass, a spring and a damper per area, wall_mass, wall_stiffness, wall_damping (ADR 0243). auto: extrapolate on outlet patches, slip elsewhere",
+                "Compressible solver condition: slip = wall / symmetry, extrapolate = supersonic outflow, fixed = free-stream or inflow state from velocity_value, pressure_value (static, Pa) and density_value (or temperature_value through the ideal gas law). Characteristic conditions (ADR 0006): total_inlet = subsonic inflow from total_pressure_value, temperature_value (total) and flow_direction; pressure_outlet = static pressure_value, switches to extrapolation when the outflow is supersonic; farfield = Riemann-invariant free stream from mach_value, flow_angle, pressure_value and temperature_value; nonreflecting = pressure outlet relaxed with reflection_value; mass_flow = inflow of mass_flow_value or mass_flow_expression along the patch normal, evenly over the patch, at the total temperature temperature_value (ADR 1671). Acoustic walls about the ambient pressure pressure_value: impedance = locally reacting wall p - pressure_value = impedance_value * u_n (ADR 0233); mass_spring_damper = the same with a mass, a spring and a damper per area, wall_mass, wall_stiffness, wall_damping (ADR 0243). auto: extrapolate on outlet patches, slip elsewhere",
             ),
         )
         .field(
@@ -824,8 +831,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "inlet",
-            Schema::enumeration("none", &["none", "stagnation"]).doc(
-                "Variable-density solver (fluid.density = ideal_gas) inlet type: stagnation = total pressure total_pressure_value and total temperature temperature_value, flow direction from the interior (the velocity, pressure and temperature settings of the patch are replaced)",
+            Schema::enumeration("none", &["none", "stagnation", "mass_flow"]).doc(
+                "Variable-density solver (fluid.density = ideal_gas) inlet type: stagnation = total pressure total_pressure_value and total temperature temperature_value, flow direction from the interior (the velocity, pressure and temperature settings of the patch are replaced); mass_flow = inflow of mass_flow_value or mass_flow_expression along the patch normal, evenly over the patch, at the static temperature of temperature = fixed (the velocity and pressure settings are replaced, ADR 1671)",
             ),
         )
         .field(
@@ -834,6 +841,12 @@ pub fn case_schema() -> Schema {
                 .at_least(0.0)
                 .dim(Dimension::PRESSURE)
                 .doc("Total (stagnation) pressure of a stagnation inlet [Pa]"),
+        )
+        .field(
+            "total_pressure_expression",
+            Schema::string("").doc("Expression [Pa] of x, y, z and t for the total pressure, in place of total_pressure_value: compressible_bc = total_inlet, or inlet = stagnation in the variable-density solver (ADR 1671)")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "density_value",
@@ -863,6 +876,12 @@ pub fn case_schema() -> Schema {
         .field(
             "mass_flow_value",
             Schema::float(0.0).doc("mass_flow: mass flow rate [kg/s], positive INTO the domain (negative = a prescribed outflow)"),
+        )
+        .field(
+            "mass_flow_expression",
+            Schema::string("").doc("Expression [kg/s] of t for the mass flow into the domain, in place of mass_flow_value, not negative: compressible_bc = mass_flow, or inlet = mass_flow in the variable-density solver (ADR 1671)")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "mass_flow_shape_expression",
@@ -977,8 +996,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "simplec_wall_compensation",
-            Schema::boolean(false)
-                .doc("Steady simplec with a body force (F-1419, ADR 1539): the pressure at walls, inlets and other faces of prescribed velocity balances the whole force, as with simple. false (default) keeps every earlier result bit for bit: the cells beside a face that the force pushes against then keep a false flow of about 0.5 f h^2 / (4 nu), and a fluid at rest never comes to rest (warning SV313). With true the converged flow is that of simple with the same alpha_u. No effect without a body force, with simple, or with rotating_frame, acceleration, actuator_disk and lorentz sources, whose wall pressure the solver sets itself; any non-steady algorithm is an error")
+            Schema::enumeration("auto", &["auto", "true", "false"])
+                .doc("Steady simplec with a body force (F-1419, ADR 1539): the pressure at walls, inlets and other faces of prescribed velocity balances the whole force, as with simple. true (also written without quotes) = always; the converged flow is that of simple with the same alpha_u. auto (default) = true, except in a case with a face of fixed pressure and without simplec_boundary_compensation: there simplec keeps another false flow, and the run could end converged with it. false gives the results of versions before this default bit for bit: the cells beside a face that the force pushes against then keep a false flow of about 0.5 f h^2 / (4 nu), and a fluid at rest never comes to rest (warning SV313). No effect without a body force, with simple, or with rotating_frame, acceleration, actuator_disk and lorentz sources, whose wall pressure the solver sets itself; true with a non-steady algorithm is an error")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -1021,12 +1040,25 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("on", &["on", "off", "residual_growth"]).doc("Divergence guard of the steady simple/simplec/coupled solvers (ADR 0077): on stops the run with a located error (state diverged, exit 6) when the continuity grows by 1e6 over 50 iterations above 1e-6 of the reference speed, the largest cell speed exceeds 1e6 times, or the pressure range 1e12 times, their references taken after the first iteration; off keeps only the always-active check of non-finite residuals, velocity, pressure and flux; residual_growth does what on does and also ends the run (state diverged, exit 6) when a flow residual has been above 10 times its lowest level for 50 iterations (ADR 1387), which every other value only reports. The checks only read the state"),
         )
         .field(
+            "value_range_guard",
+            Schema::enumeration("warn", &["warn", "stop", "off"]).doc("Watch of the variable-density, free-surface and compressible solvers for values that explode but stay finite (F-1652, ADR 1733): speed, temperature, density and mass error above 1000 times what the start, the boundary values and the physics of the case explain. warn (default) gives one warning and says so at the end; stop ends the run (state diverged, exit 6); off does not look. The watch only reads the state. The other solvers have guards of their own")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "periodic_gradient",
             Schema::enumeration("face_value", &["face_value", "partner_cell"]).doc("Least-squares velocity gradient of the steady simple/simplec momentum equation on periodic (cyclic) faces (ADR 0077): face_value uses the interpolated face value at the face centre (historical; not exact for linear fields where the cells are not aligned across the seam), partner_cell uses the partner cell mapped into the owner's frame (exact for linear fields). Only used with a gradient-based convection scheme or non-orthogonal correctors"),
         )
         .field(
             "linear_upwind_limiter",
-            Schema::enumeration("none", &["none", "barth_jespersen"]).doc("Slope limiter of the linear_upwind face extrapolation of the momentum equation of simple/simplec (ADR 0081) and of piso/pimple, the moving-mesh step included (ADR 0183 P-A; not with time_advance = fractional_step): none (default) extrapolates with the unlimited least-squares cell gradient; barth_jespersen multiplies each velocity component's gradient by its Barth-Jespersen factor (the face values stay within the cell's own and neighbour values) in the convection term only. Measured stable on the FAN-01 sector mesh (laminar and SST, steady) where the unlimited scheme diverges, and second order on the Kovasznay flow (ADR 0081). Any other algorithm or scheme is an error"),
+            Schema::enumeration("none", &["none", "barth_jespersen"]).doc("Slope limiter of the linear_upwind face extrapolation of the momentum equation of simple/simplec (ADR 0081) and of piso/pimple, the moving-mesh step included (ADR 0183 P-A; not with time_advance = fractional_step), and of momentum, energy and face density with a gas of variable density (ADR 1730): none (default) extrapolates with the unlimited least-squares cell gradient; barth_jespersen multiplies the gradient of each velocity component (of variable density: also of enthalpy or temperature and density) by its Barth-Jespersen factor (the face values stay within the cell's own and neighbour values) in the convection term only. Measured stable on the FAN-01 sector mesh (laminar and SST, steady) where the unlimited scheme diverges, and second order on the Kovasznay flow (ADR 0081). Any other algorithm or scheme is an error"),
+        )
+        .field(
+            "linear_upwind_gradient",
+            Schema::enumeration("face_neighbours", &["face_neighbours", "point_neighbours"])
+                .doc("Cells that the gradient of linear_upwind is fitted to, incompressible solvers with constant density (F-1570, ADR 1670): face_neighbours (default) = the cells across the faces of a cell, only four on a tetrahedron, with which a steady run on tetrahedra can run away or stand at residuals near 1e-3; point_neighbours = every cell that shares a point with it, for the momentum and for each quantity whose own convection scheme is linear_upwind. It changes the convection only, not the diffusion, the pressure gradient or the sources of the turbulence model. It is not available with compressible, variable density, VOF, overset meshes, solids and periodic_scheme = internal. It takes one cause away and does not promise that a run reaches its tolerance. It costs memory for the list of neighbours and some time per iteration")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "gradient_face_correction",
@@ -1234,6 +1266,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "oblique_symmetry",
+            Schema::enumeration("open", &["open", "closed"])
+                .doc("Symmetry and slip planes (velocity = symmetry, shear, partial_slip, marangoni) that do not lie along an axis (F-1333, ADR 1406): open = the pressure equation treats them as open, so fluid can leave or enter through them (default, kept so that earlier results do not change; the warning SV308 names such planes); closed = no fluid passes at any angle, face by face, as for a plane along an axis. Use closed wherever such a plane is tilted, a curved patch included. Nothing changes for planes along the axes. Not available with the coupled solver when a plane is oblique")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "consistent_correctors",
             Schema::object()
                 .optional()
@@ -1415,9 +1454,10 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "residual_norm",
-            Schema::enumeration("reference", &["reference", "backward", "scaled", "balance"]).doc(
-                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: reference = sum|b-Ax| over the variation of the iterate (default), backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565)",
-            ),
+            Schema::enumeration("auto", &["auto", "reference", "backward", "scaled", "balance", "speed"]).doc(
+                "Normalisation of the momentum residual of SIMPLE/SIMPLEC: auto (default) = balance where simplec_wall_compensation acts, which is where a body force pushes on a wall, an inlet or another face of prescribed velocity in steady simplec, and reference everywhere else; reference = sum|b-Ax| over the variation of the iterate, backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565); speed = only with algorithm = coupled, on which the values before it have no effect: res_p is divided by at least 1e-4 of what the largest speed would carry through the faces, so that a closed box of one row of cells, through whose faces nothing flows, converges (ADR 1615)",
+            )
+            .hash_default_as("reference".into()),
         )
         .field(
             "p_ref_cell",
@@ -1523,10 +1563,14 @@ pub fn case_schema() -> Schema {
                     "area_min",
                     "area_max",
                     "vector_flux",
+                    "discharge_coefficient",
+                    "flow_coefficient",
+                    "angular_momentum",
+                    "mass_average",
                     "swirl_max",
                 ],
             )
-            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203)"),
+            .doc("What to compute (y_plus: wall y+ minimum / maximum / average over a wall patch, k-epsilon runs; swirl_max: the largest |u . e_theta| over the cells of [reports.<n>.swirl] zone about the axis direction through origin, F-1203; discharge_coefficient, flow_coefficient: of the mass flow through the patch, with the reference values of [reports.<n>.opening], F-1499; angular_momentum: moment of momentum of the gas about the axis of [reports.<n>.angular_momentum], or its ratio to a body turning at a reference speed, F-1499; mass_average: mean of the field over the volume, weighted by the mass of the cells; volume_average, mass_average and angular_momentum take a part of the volume with [reports.<n>.region], F-1605)"),
         )
         .field(
             "scalar",
@@ -1609,7 +1653,11 @@ pub fn case_schema() -> Schema {
                     "zone",
                     Schema::string("").doc("Cell zone of the swirl_max report (such as rotor of [mesh.sliding]); empty = every cell"),
                 ),
-        );
+        )
+        // F-1499, ADR 1624 and F-1605, ADR 1690: optional too
+        .field("opening", crate::opening::schema())
+        .field("angular_momentum", crate::region_report::angular_momentum_schema())
+        .field("region", crate::region_report::region_schema());
 
     let convergence = Schema::object()
         .doc("A convergence or interrupt condition on a monitored quantity (report or residual)")
@@ -1880,6 +1928,20 @@ pub fn case_schema() -> Schema {
             ),
         )
         .field(
+            "wall_omega_production",
+            Schema::enumeration("limited", &["limited", "bounded"])
+                .doc("Production of omega in the wall cells of k_omega_sst with wall_omega automatic and y+ up to 5 (F-1488, ADR 1616): limited (default, every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell, and omega can run away when k vanishes there; bounded keeps it at or below gamma S^2, S being the gradient of that law, as the published production does by itself; on finer meshes with bdf2 omega can still run away from cells off the wall")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "time_fallback",
+            Schema::enumeration("none", &["none", "euler"])
+                .doc("Time step of k and omega of k_omega_sst with solver.time_scheme bdf2 (F-1490, ADR 1619): none (default, every earlier result) takes bdf2 in every cell, and a value that fell to less than about a quarter in one step can then come out below zero, is cut to a tiny one and can start a runaway; euler takes the implicit Euler step in such a cell, for k and for omega each by its own two old values, and bdf2 in every other cell")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "sst_variant",
             Schema::enumeration("sst", &["sst", "bsl"]).doc(
                 "k_omega_sst variant: sst (Menter 2003) or bsl (baseline, no shear-stress limiter; Menter 1994)",
@@ -1918,8 +1980,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "stop_on_runaway",
-            Schema::boolean(false)
-                .doc("End the run at the first iteration or step at which k, omega, epsilon or nuTilda is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (F-1349, ADR 1425). false (default) = the run goes on and says so")
+            Schema::boolean(true)
+                .doc("End the run at the first iteration or step at which k, omega, epsilon, nuTilda or a Reynolds stress is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (default, ADR 1534). false = the run goes on and says so; its numbers are then not a solution")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -2330,7 +2392,7 @@ pub fn case_schema() -> Schema {
                     )
                     .field(
                         "extrapolation",
-                        Schema::enumeration("error", &["error", "clamp"]).doc("Behaviour outside the data range: error (default) or the nearest edge value"),
+                        Schema::enumeration("error", &["error", "clamp", "periodic"]).doc("Behaviour outside the data range: error (default), the nearest edge value, or periodic = the table repeats along its input t (a grid whose first and last values along t are equal, ADR 1671)"),
                     ),
             )
             .doc("Lookup tables and profiles; callable from expressions as <name>(args) (first output) or <name>_<column>(args)"),
@@ -2436,6 +2498,12 @@ pub fn case_schema() -> Schema {
                     .field(
                         "transient_coupled",
                         Schema::boolean(false).doc("mrf: also run the zone with piso, pimple (iterative time advance) and coupled (F-126, ADR 1109); no effect on simple and simplec")
+                            .hash_omit_default()
+                            .write_omit_default(),
+                    )
+                    .field(
+                        "frame_change",
+                        Schema::boolean(false).doc("rotating_frame with simple or simplec, laminar: the zone (box or cell_zone) ends inside the mesh at planes across the axis, and the velocity changes its frame there: relative in the zone, absolute outside (frozen rotor, F-1484, ADR 1612). The cut faces become the patches <name>_frame and <name>_room, which need no boundaries entry. Without it such a zone is refused")
                             .hash_omit_default()
                             .write_omit_default(),
                     )
@@ -2658,6 +2726,8 @@ pub fn case_schema() -> Schema {
             Schema::named(convergence).doc("Convergence and interrupt conditions that stop the run automatically"),
         )
         .field("statistics", statistics)
+        // F-1622, ADR 1703: an optional table
+        .field("iteration_means", crate::iteration_means::schema())
         .field("output", output)
         .field("decomposition", crate::decomp::schema())
         .field("linear_solver", crate::linsolver::schema())

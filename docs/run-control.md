@@ -42,7 +42,7 @@ rcfd check <case> [--json] [--set path=json]...
 | `--status-json` | write the status stream (below) to stdout, one JSON object per line; all human text goes to stderr |
 | `--status-file f` | additionally write the stream to a file (for another process to tail) |
 | `--status-every n` | iteration event every n steps (default 10); iterations 1-5 and the last one are always reported |
-| `--continue-from f` | restore a checkpoint and continue; the iteration counter and the iteration cap continue from the checkpoint |
+| `--continue-from f` | restore a checkpoint and continue; the iteration counter and the iteration cap continue from the checkpoint. Not from a steady run into a run in time: that is `--restart-from`, [below](#a-run-in-time-from-a-steady-one) |
 | `--interpolate-case c --interpolate-checkpoint f [--interpolate-mode conservative\|nonconservative]` | initialise from a solution of another mesh: `c` is the source case, `f` a checkpoint written for it (F-115). Each cell takes the nearest source cell value plus the least-squares gradient times the offset, clipped to the neighbour range; `conservative` adds one uniform shift so the volume average equals the source's. Velocity, pressure and temperature only; steady laminar SIMPLE/SIMPLEC; not combinable with `--continue-from` (exit 2); a checkpoint of another mesh is exit 1 |
 | `--checkpoint f` | where to write the checkpoint (default `<out>/restart.rcfd`); written when the run is interrupted, hits the time limit or the step cap, and at the end |
 | `--checkpoint-every n` | also write it every n steps |
@@ -80,7 +80,7 @@ also after an interrupted or failed run.
 | 3 | invalid case or settings | |
 | 4 | the mesh failed its quality check | |
 | 5 | steady run stopped at its iteration cap without meeting the tolerances | `not_converged` |
-| 6 | residuals became non-finite, or a divergence guard stopped the run (PISO/PIMPLE, ADR 0067; steady, ADR 0077) | `diverged` |
+| 6 | a residual or a field became non-finite, the solver gave up a step that diverged (every solver, F-1650), a divergence guard stopped the run (PISO/PIMPLE, ADR 0067; steady, ADR 0077), or its turbulence quantities ran away (below) | `diverged` |
 | 7 | interrupted through the stop file | `interrupted` |
 | 8 | `--max-elapsed` reached | `time_limit` |
 
@@ -129,7 +129,11 @@ within one launch) and `wall_s`. Events:
   both: `turbulence_range`, below),
   `quantity`, `iteration` (steady) or `step`, `outer`, `stage` (transient), `cell`, `position`, `value`, `limit`, `last_good`
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
-  passes it on as `divergence`. With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
+  passes it on as `divergence`. A run that ended because a step broke down has `kind` `non_finite`; `quantity` and `cell` are
+  `null` where the solver names none, and `value` and `limit` are always `null`. A run that diverged ends so also when a step
+  limit, a time limit or a stop falls on the same step. A run ended by `solver.value_range_guard = "stop"` has `kind`
+  `value_range`; with the default `warn` the event has `value_range` instead, if the last values were outside every sensible
+  range ([the key](case-schema.md#values-that-explode-but-stay-finite-solvervalue_range_guard)). With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
   `mode`, `steps`, `mean`, `max`, `last`, `estimates`, `cap_bound`, `triggered` and `log` (one
   `[step, correctors, rho, cap_bound, triggered]` per estimate). With `solver.outer_tolerance` above 0 it also has
   `outer_iterations` (ADR 1388): `steps`, `mean`, `max` and `at_cap` (steps that ended at the cap).
@@ -165,10 +169,23 @@ wall cell from its wall, `L` the diagonal of the mesh, each the largest limit se
 stress model is a covariance and cannot be larger than `2 k`, so its size may be 1000 times twice the reference of k, with the speed before the step (ADR 1534). For
 the quantities of a plugin only a value that is not finite counts.
 
+**The run ends there** (since 2026-12-26, ADR 1534): at the first iteration or step outside, with state `diverged`, exit code 6 and
+a sentence as its `reason` that names the quantity, its value, the limit, the step and the cell, such as "omega has run away: ...".
+The results up to there are written, but they are not a solution. A session of the service and a project run end as `failed` with the
+sentence, a study point is `failed`, a map point `diverged`, a candidate of a design study is rejected, and a chain stops at that stage.
+A run in range gives the same results as before. What to do: when the sentence names `turbulence.convection`, the case uses a scheme
+without a limiter there (rule [SV309](case-schema.md)); set `"tvd_van_leer"` or `"upwind"`.
+
+**To switch it off**, write `stop_on_runaway = false` under `[turbulence]`, or start with `--set turbulence.stop_on_runaway=false`.
+The run then goes on to its end, as it did before:
+
 * During the run: one `warning` event, `kind = "turbulence_range"`, at the first step outside.
-* At the end: `reason` of the `finish` event ends with the same sentence, unless the run ended `diverged` or `failed`, whose
-  own message stays as it is. The event has `turbulence_runaway`: `quantity`, `value`, `limit`, `cell`, `position`, `step` and
-  `message`. The report page, `rcfd run` and `status_json` have it too.
+* At the end: state and exit code are those of any other run, so **a script that looks only at the exit code does not see it**; nor do
+  `ok`, the status words of a study and a map, and a design study, which uses the numbers of such a candidate. `reason` of the
+  `finish` event ends with the sentence, unless the run ended `diverged` or `failed`, whose own message stays as it is.
+
+Either way the `finish` event has `turbulence_runaway`: `quantity`, `value`, `limit`, `cell`, `position`, `step` and `message`. The
+report page, `rcfd run` and `status_json` have it too.
 
 **`turbulence_runaway` is the one member to look for** (ADR 1534). It is there if and only if a quantity left its range, and the
 numbers of the run are then not a solution, whatever state and exit code say. It is also in the `outcome` of `run_headless`, the
@@ -176,15 +193,11 @@ answer of `read_status_stream`, `stage_finish` and `chain_finish`, a session tha
 `session.list`, `run_status`, `wait_run`, `list_runs` and `compare_runs`, and `RunResult.turbulence_runaway` in Python. The tables of
 `rcfd study`, `rcfd map` and a design study have its sentence in `message`.
 
-The run is not stopped, and its state and exit code are what they were: **a script that looks only at the exit code does not
-see it**. The same holds for `ok`, for the status words of a study and a map, and for a design study, which uses the numbers of
-such a candidate. Set the key below wherever a program decides by them. With `turbulence.stop_on_runaway = true` (off by default; F-1349, ADR 1425) the run ends at that step instead, with state
-`diverged`, exit code 6 and the sentence as its `reason`; there is no `warning` event then, and `divergence` has
-`kind = "turbulence_range"` with `quantity`, `iteration` or `step`, `cell`, `position`, `value`, `limit` and `last_good`. If the
-same step ends with a message of its own, such as that of a divergence guard, that message stays. A session of the service ends as
-`failed` with the sentence. The coarse pre-solve of `initial.method` ignores the key. A run in range gives the same results with
-and without it. The message names `turbulence.convection` when the case uses a scheme without a limiter there
-(rule [SV309](case-schema.md)). Low values are not reported: a cell at the model's floor is no runaway.
+When the run is ended, there is no `warning` event, and `divergence` has `kind = "turbulence_range"` with `quantity`, `iteration` or
+`step`, `cell`, `position`, `value`, `limit` and `last_good`. If the same step ends with a message of its own, such as that of a
+divergence guard, that message stays. The coarse pre-solve of `initial.method` is not ended. A case without the key and one that
+says `true` have the same hash; one that says `false` has its own.
+Low values are not reported: a cell at the model's floor is no runaway.
 A run that is continued or restarted from the file of a run that ran away takes the large values for its start and says nothing.
 
 ### A steady run whose pressure swings (ADR 1421)
@@ -350,6 +363,32 @@ the time, so its expression must not have moved the wall by the time of the file
 `"0.05 [m/s^2] * max(t - 0.24 [s], 0 [s])^2"` for a file at 0.24 s; otherwise the whole way would fall into the first step, and the
 error says how long it is. With `bc_kind` boundaries only a steady file starts such a run on the same mesh.
 
+### A run in time from a steady one
+
+(F-1620, [ADR 1701](adr/1701-f1620-registration-a-run-in-time-that-starts-from-a-steady-run.md).) To see whether a flow that does not
+settle moves by itself, or to skip the long start of a run in time, let the steady run write its restart file and start the run in
+time from it:
+
+```
+rcfd run steady.toml --out steady
+rcfd run in-time.toml --out in-time --restart-from steady/restart.rcfd
+```
+
+The second case has `solver.algorithm = "piso"` or `"pimple"` and the same mesh. `restart.from` in the case and a `chain` do the same;
+`--continue-from` refuses such a file, because it only continues a run of the same kind.
+
+- The run starts at time 0 and its first step is Euler, also with `bdf2`, which has no older level yet.
+- Taken over: velocity, pressure, face fluxes, the temperature (also in solids), and the state of `k_epsilon`, `k_omega_sst` and
+  `k_omega_wilcox`. The model has to be the same, and with a model the mesh too.
+- Scalars, species, and a temperature that the steady run did not solve for start from their initial values. The report has them in
+  `missing`, and one `warning` of `kind = "restart_state_missing"` names them.
+- The viscosity, the density, the schemes and the boundary values are those of the new case. The restart file does not record the fluid, so
+  a start with another one gives no message: check that both cases have the same.
+- A steady flow is not exactly at rest in time: the face velocities depend a little on the relaxation in one run and on the time step in
+  the other. Leave out the first part of the run before you judge whether the flow moves.
+- Until F-1620 the first step took the old time level of the temperature from the initial field of the case, not from the file, so the
+  temperature fell back towards the initial field.
+
 ### A run on a sliding mesh
 
 (F-1452, [ADR 1591](adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md).) The options and the file are those of every other run: `--checkpoint`, `--checkpoint-every`,
@@ -435,9 +474,45 @@ Settings of the case, honoured by `rcfd run` and by `run.headless` with an `out_
 Not covered:
 
 - Statistics are not part of a restart file (a transient run with statistics.enabled cannot be restarted).
-- No statistics for the compressible solver or steady runs.
+- No statistics for the compressible solver or steady runs. A steady run has means over its iterations instead (next section).
 - No cumulative time-averaging restarts.
 - No time-based (rather than step-based) write interval.
+
+### Means over the iterations of a steady run (F-1622, ADR 1703)
+
+Some steady runs never settle: the residuals stop falling and every report circles about a value. The last state is then one
+arbitrary point of the cycle. The table `[iteration_means]` of the case ([keys](case-schema.md#iteration_means-f-1622-adr-1703))
+averages reports and fields over the iterations from `from` on, or the reports over the `last` N.
+
+`<out>/iteration_means.json` holds the window and, for each report, `mean`, `min`, `max` and, where the values repeat, `period` (in
+iterations), `cycles` (whole cycles in the window), `mean_whole_cycles` (over the last whole cycles only: the number to read) and
+`repeat_error`. The mean fields are in `solution.vtu` and in the snapshots beside the last state, as `ux_iteration_mean` and so on, and
+can be shown like any other field.
+
+**What the mean is not.** An iteration is a step of the solver with under-relaxation and has no length in time. The mean is a mean
+over the states that the solver passed through, each with the same weight:
+
+- It is no time average, and the period is no frequency.
+- `min` and `max` show how far the solver wanders, and say nothing about the unsteadiness of the real flow.
+- The mean fields do not satisfy the flow equations exactly, because these are not linear. Read integrals such as a mass flow or a
+  force from the mean of the report, not from the mean fields.
+
+If the flow itself is unsteady, compute it in time and use `[statistics]`.
+
+**The period** is given only if the window holds at least two whole cycles and the values one period apart differ little:
+`repeat_error` is 0 for an exact repeat, about 1 for values without relation, and at most 0.1 where a period is given. Otherwise
+`period` is `null` and `no_period` says why. Periods above 5000 iterations are not looked for. A value that still drifts slowly while
+it cycles can show a period; its `repeat_error` is then well above 0.
+
+**Whole cycles for the fields.** The mean fields cover the whole window. Read `period` from a first run, then choose `from` and
+`solver.max_iterations` so that the window is a multiple of it: 166 iterations for a period of 83.
+
+**Restart.** The sums are not in a restart file. A run that continues from iteration M is refused if `from` is M or less, because the
+part of the window up to M is lost; give `from` = M + 1 or later. With `last` it runs, and `window.complete` is `false` if fewer than
+N iterations were made since. Runs in time and `[mesh.adapt]` are refused.
+
+**A run that ends too early.** A run that converges or is stopped by a condition before iteration `from` has no means. It ends with a
+`warning` event of `kind = "iteration_means_empty"` (`from`, `iteration`), and the window in the file is empty.
 
 ### Field store (ADR 0124)
 

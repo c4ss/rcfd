@@ -21,6 +21,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   (F-1473, ADR 1606; see [run-control.md](run-control.md#a-run-whose-mesh-or-frame-moves)); k-omega SST runs on the sliding
   annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and
   on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
+* Gas whose density changes with pressure and temperature (`fluid.density = "ideal_gas"` or `"real_gas"` with
+  `solver.algorithm = "pimple"`) runs on a moving mesh too (F-1504, ADR 1663; see "Variable density on a stretching mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`, and `resting_walls` for walls at rest in the turning block, F-1049, ADR 1571) on
@@ -239,6 +241,34 @@ solver's own moment at fixed angles, to `2e-6`. Below the stiffness `dM/dtheta` 
 it returns. This checks the coupling, not the moment, which on the finest of the three meshes is still several percent from converged. The run writes this history and its outcomes itself, `motions/<name>.csv` and
 `motions/summary.json` (F-1298, ADR 1363), for a solved motion; a flap that comes to rest gets no outcome.
 
+## Several walls, each with its own motion (F-1554, ADR 1662)
+
+`[dynamic_mesh.wall_motions.<name>]` gives some patches a prescribed motion of their own. The smoothing stretches the one mesh between
+all of them, with PISO/PIMPLE, with the variable-density solver and with the compressible solver, on any mesh, tetrahedra from a file included:
+
+```toml
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+
+[dynamic_mesh.wall_motions.left]
+patches = ["sphere_a"]
+displacement_expression_x = "0.1 [m/s] * t"
+
+[dynamic_mesh.wall_motions.right]
+patches = ["sphere_b"]
+rotation_angle_expression = "2 [1/s] * t"
+rotation_origin = [1.0, 0.0, 0.0]
+rotation_axis = [0.0, 0.0, 1.0]
+```
+
+One motion may be written in either form. The run records `worst_cell_ratio`, the smallest share of its first size that a cell has left,
+and `worst_cell`, its number. The size of a cell is that of its smallest pyramid over a face, so a cell turns over at 0. At 0.01 the run
+ends with a message that names step, time, cell, place and the nearest moving wall, and keeps the mesh of the step before. An even squeeze
+of a gap may thus go to a hundredth. The measure says that the cells are sound, not that the mesh is fine enough for the flow.
+
+Not covered: a solved motion or a body beside such walls, layering, remeshing, `[mesh.sliding]`, a gap that closes.
+
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 
 `rcfd_fv::pimple::closure` lets a turbulence model travel with the solver through a sliding step: `SlidingClosure::install`
@@ -421,6 +451,12 @@ With the treatment before F-1322 it was `1.92e-3` and `4.45e-4`: 7 % and 4 % mor
 **Do not use `linear_upwind` for k and omega** (`turbulence.convection`) without watching omega. It has no limiter, and omega can run away on the full annulus too, so this has nothing to do with the sector. In one run of ADR 1394 omega fell to its floor within 4 steps, jumped from 171 to 2.6e10 at step 23
 and reached 1e80 by step 32. Such a run now says so (F-1340, ADR 1415), and the check of a case warns of the scheme (`SV309`). The cause: the extrapolated face value of omega falls below zero beside the steep fall off the wall, the cell drops to the floor of 1e-10,
 and the cross-diffusion source, which is divided by omega, becomes 1e10 there. Until step 23 the sector and the annulus agreed; after it they did not. Use `upwind`, the default there, or `tvd_van_leer`, which stayed bounded for all 60 steps of the same run.
+
+**`upwind` is no guarantee** (F-1486, ADR 1614). On a coarse sliding ring and a 60 degree sector, with 4 cells across each side, `time_scheme = "bdf2"` and `wall_omega = "automatic"`, omega ran away with `upwind` too, to 7e7 and more within 5 to 11 steps, with `pimple`
+on both and with `piso` on the sector. It starts in a cell at the outer wall: k falls to its lower limit there, and the production of omega, which divides the production of the law of the wall by the eddy viscosity of that cell, then multiplies omega by up to 6 in every sweep.
+On that mesh implicit Euler, a quarter of the time step, or `wall_omega = "low_re"` kept omega in its range. `low_re` needs `y+` near 1. **A finer mesh did not help**: with 2 and 4 times the cells it ran away at the same time step, and at a time step made smaller in step with the cells.
+The run says so at the first step outside; look for `turbulence_runaway`.
+Two opt-in keys take out the two causes found: `turbulence.wall_omega_production = "bounded"` (ADR 1616) and `turbulence.time_fallback = "euler"` (ADR 1619). With both, omega stayed in range on these cases and on every finer mesh tried.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
@@ -686,6 +722,25 @@ the wall-cell value (low by `1/(2N)` on a column of `N` cells accelerated by its
 `[dynamic_mesh.force_reports] wall_pressure = "boundary_value"`, the default before ADR 0346; layered and compressible
 runs keep it. The body force of a six-DOF body takes the same corrected wall pressure by default
 (`[dynamic_mesh.six_dof.coupling] wall_pressure`, ADR 0269, 0346); `"extrapolated"` is the old one.
+
+## Variable density on a stretching mesh (F-1504, ADR 1663)
+
+The pressure-based solver of `fluid.density = "ideal_gas"` or `"real_gas"` takes `[dynamic_mesh]` with
+`deformation = "smoothing"` and a prescribed motion, on a mesh from any source. Name every patch that moves in
+`moving_patches`; walls that keep their place go into `fixed_patches`. All other patches slide in their plane, which suits
+a `velocity = "symmetry"` side beside a moving end.
+
+- The flow is laminar and the time scheme is `euler`. Gravity, a body or motion driven by the flow, rigid, layered and
+  remeshed meshes, `[dynamic_mesh.force_reports]`, turbulence, species, particles, statistics, sources and restart are refused.
+- In a closed volume the pressure level follows from the mass, which a moving wall does not change. The gas gets the work of the
+  wall: `VarDensitySolver::wall_work` holds the work it gives to the walls in a step.
+- If the mesh pushes through a wall that the case does not name as moving, the run stops and names the patch.
+- On meshes with very flat tetrahedra set `solver.linear_upwind_limiter = "barth_jespersen"`, or `solver.convection = "tvd_minmod"`,
+  or `"upwind"` (first order). The default `linear_upwind` without a limiter can end the run there as diverged, also with a mesh
+  at rest. The warning SV323 names such a mesh at the start
+  ([ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)). It looks at the start mesh only; one that becomes
+  flat on the way is named by the message of the divergence.
+- In the library: `VarDensitySolver::advance_moving` with a step of `rcfd_fv::ale::move_mesh`.
 
 ## Layering and compressible ALE (F-230, ADR 0090; case tree F-259, ADR 0191)
 

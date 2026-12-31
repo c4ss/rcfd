@@ -100,6 +100,22 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
 * Not done: sliver exudation or optimisation with guarantees (the quality pass is heuristic), boundary layers on the
   tetrahedral mesh, size fields inside the volume beyond a uniform `size`. Polyhedral dual conversion is in `polydual` (F-102).
 
+## Prism layers around any closed surface (`rcfd_mesh::boundary_layers`, F-1523, ADR 1627, part 1)
+
+`tetrahedralize_with_layers` meshes the inside of a closed surface with prism layers of a given first height, growth and count
+on the regions you name, and tetrahedra elsewhere, joined face to face. It is library only so far. All regions of one connected
+shell get layers or none: a body in a box can have them while the box has none, but not one side of the box alone.
+
+- The wall keeps its shape, area and region names.
+- Where there is no room (a narrow gap, a concave corner) the growth gives way first, down to 1; then all heights shrink
+  together, the first one too. The count stays.
+- At an edge sharper than about 40 degrees the layers stop, because each point has one direction. Over the row of wall triangles
+  beside such a point one cell is as high as all layers; thin cells there would break the limit of 85 degrees at the wall.
+- The report gives for every region the area with the full layers, the smallest and largest heights, and for each reason the
+  number of points and the place with the lowest layers.
+
+[ADR 1627](adr/1627-f1523-registration-prism-layers-around-any-closed-surface.md) has the method, its sources and the limits.
+
 ## Sweep, thin-volume and multizone hex meshing (F-235, ADR 0047)
 
 `rcfd_mesh::sweep` sweeps a quad base mesh with named boundary edge groups along `Path::Line`, `Path::Revolve` (closed when

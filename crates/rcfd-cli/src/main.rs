@@ -12,6 +12,7 @@ mod cmd_fwh;
 mod cmd_gapc;
 mod cmd_map;
 mod cmd_project;
+mod cmd_shape;
 mod cmd_solid;
 mod cmd_study;
 mod cmd_w19c;
@@ -186,6 +187,13 @@ COMMANDS:
                                a summary on stdout, with each nonlinear increment's inertia and retry flag;
                                --check validates and builds without solving; --json prints the result as JSON;
                                exit 3 for an invalid case, 1 for a failed run or file
+    shape <file> --unit <length> [--within <l>] [--pull x,y,z] [--between a,b]... [--spacing <l>] [--weld <l>]
+        [--json] [--out <file.json>]
+                               the shape of a closed surface (.stl, .obj, .gltf, .glb, or the boundary patches of a
+                               mesh or case), in total and for each region, with the place of each extreme: least
+                               and greatest wall thickness, their ratio within a distance, draft and undercut
+                               against a direction, the distance of two regions, area and volume; all lengths in
+                               the given unit (docs/shape-report.md); exit 3 for a surface that is not closed
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every
@@ -231,6 +239,17 @@ COMMANDS:
     project window-answer <dir> <id> (--seen | --back) [--reason <text>]
                                the person's answer to an entry of window-list that a request gave a control back: read,
                                or the control is theirs again, as they had it (JSON)
+    project budget <dir> [--run <time>] [--day <time>] [--off]
+                               show the project's budget of computing time, for one run and for the last 24
+                               hours, or set it in a terminal (90s, 30min, 1h, 2d); a client's run above it
+                               waits for a release
+    project requests <dir>     what waits for your release, each with its number
+    project release <dir> <n>  let request n through, once, within a day; asks for the number again. It holds for
+                               the tools of the project, not for a shell. A client with a shell or file tools can
+                               edit .rcfd or imitate a terminal.
+    project refuse <dir> <n>   say no to request n
+    project estimate <dir> <case> [--set path=value]... [--threads <n>]
+                               cells, steps, time and disk of a run, from an earlier run or a short trial (JSON)
     version [--json]           the version; --json: {name, version, git_rev, profile, target}
 
 OPTIONS:
@@ -332,6 +351,7 @@ fn dispatch(args: &[String]) -> u8 {
         "fwh" => cmd_fwh::cmd_fwh(rest),
         "duct-modes" => cmd_duct_modes::cmd_duct_modes(rest),
         "solid" => cmd_solid::cmd_solid(rest),
+        "shape" => cmd_shape::cmd_shape(rest),
         "site" => cmd_site(rest),
         other => usage_error(&format!("unknown command '{other}'")),
     }
@@ -852,6 +872,10 @@ fn cmd_run(args: &[String]) -> u8 {
     // F-1315, ADR 1387: the last line of a run whose residuals have grown
     if let Some(g) = sim.residual_growth().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", g.message(true));
+    }
+    // F-1652, ADR 1733: the last line of a run whose last values are outside every sensible range
+    if let Some(r) = sim.value_out_of_range().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", r.message());
     }
     // F-1340, ADR 1415: and of a run whose turbulence quantities ran away
     if let Some(r) = sim.turbulence_runaway().filter(|_| outcome.state != "diverged") {

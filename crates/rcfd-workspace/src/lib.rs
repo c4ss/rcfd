@@ -33,11 +33,14 @@
 
 /// Moved to `rcfd-api` (ADR 0737 P4: `case.save` of the service writes the same lines); re-exported here unchanged.
 pub use rcfd_api::case_text;
+mod admit;
 pub mod build;
 pub mod cases;
 mod create;
 pub mod derive;
 pub mod design;
+pub mod estimate;
+mod evaluation_runs;
 pub mod examples;
 mod facts;
 pub mod feed;
@@ -46,6 +49,7 @@ mod init;
 pub mod inventory;
 pub mod journal;
 pub mod meshes;
+pub mod person;
 pub mod plan;
 mod queries;
 pub mod recipes;
@@ -58,6 +62,7 @@ pub mod set_feature;
 pub mod solid_run;
 pub mod templates;
 pub mod trash;
+mod unread;
 pub mod value_state;
 pub mod view;
 pub mod windows;
@@ -198,6 +203,8 @@ pub struct Workspace {
     /// F-1456: what is known of a run's case and series.
     known: Mutex<value_state::Known>,
     actor: Option<journal::Actor>,
+    /// F-1458: what this server's client has read and written.
+    seen: Mutex<unread::Known>,
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); `usize::MAX` = no limit.
     max_cells: usize,
 }
@@ -223,6 +230,7 @@ impl Workspace {
             live: Mutex::default(),
             known: Mutex::default(),
             actor: None,
+            seen: Mutex::default(),
             max_cells: usize::MAX,
         })
     }

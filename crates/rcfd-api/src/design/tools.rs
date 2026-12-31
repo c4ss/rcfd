@@ -692,7 +692,7 @@ fn load_study(svc: &Service, p: &Value) -> Rpc<Loaded> {
     let now = crate::study::fingerprint(&base);
     if now != fp {
         return Err(bad(format!(
-            "base case {} changed since the study was created (fingerprint {now}, study {fp}); create a new study",
+            "base case {} or a default of the solver changed since the study was created (fingerprint {now}, study {fp}); create a new study",
             base_path.display()
         )));
     }
@@ -798,6 +798,8 @@ pub struct StudyRun<'a> {
     pub meshes: Option<CandidateMeshes>,
     /// Takes the set-up diagnostics of each case the evaluator runs (ADR 1407 D1).
     pub rules: Arc<CaseRules>,
+    /// The study's signature, as its store has it (ADR 1610 D1).
+    pub signature: &'a str,
 }
 
 /// An operating map about to run, as an [`EvaluatorSource`] sees it (ADR 0200 S8).
@@ -861,6 +863,7 @@ impl Loaded {
             limits: self.limits(svc),
             meshes,
             rules: rules.clone(),
+            signature: &self.sig,
         }
     }
 }
@@ -1037,6 +1040,18 @@ fn create_study(svc: &Service, p: &Value) -> Rpc {
     }))
 }
 
+/// F-1603 (ADR 1688): the refusal of the files outside the sandbox that `after` names and `before` did not.
+fn inside(before: &Case, after: &Case) -> Rpc<()> {
+    let out = crate::inputs::brought_in(before, after);
+    match out.first() {
+        Some(d) => Err(RpcError {
+            data: Some(json!({ "diagnostics": out })),
+            ..limit(d.to_string())
+        }),
+        None => Ok(()),
+    }
+}
+
 fn json_to_pairs(v: &Value, what: &str) -> Rpc<Vec<(String, Value)>> {
     match v {
         Value::Null => Ok(vec![]),
@@ -1095,10 +1110,12 @@ fn create_variant_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSo
         let base = svc.sandbox_path(str_arg(p, "base")?)?;
         case = load_case(svc, &base)?;
     }
+    let before = case.clone();
     for (path, v) in &overrides {
         crate::study::apply_value(&mut case, path, v).map_err(|e| bad(format!("overrides: {path}: {e}")))?;
         applied += 1;
     }
+    inside(&before, &case)?;
     let sem = case.semantic_errors();
     if !sem.is_empty() {
         return Err(RpcError::validation(sem));
@@ -1296,9 +1313,21 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
         (load_case(svc, &b)?, b.display().to_string(), b)
     };
     if let Some(ov) = p.get("overrides") {
+        let before = base.clone();
         for (path, v) in json_to_pairs(ov, "overrides")? {
             crate::study::apply_value(&mut base, &path, &v).map_err(|e| bad(format!("overrides: {path}: {e}")))?;
             prefix.push((path, v));
+        }
+        inside(&before, &base)?;
+    }
+    for q in points.iter().filter(|_| base.sandbox.is_some()) {
+        // a value that the case refuses fails its own point later
+        let mut c = base.clone();
+        if q.set
+            .iter()
+            .all(|(path, v)| crate::study::apply_value(&mut c, path, v).is_ok())
+        {
+            inside(&base, &c)?;
         }
     }
     let cfg = svc.config();

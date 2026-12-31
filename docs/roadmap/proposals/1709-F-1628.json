@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1709",
+  "item": "F-1628",
+  "base": "7bb910426dcbb7adbebc8fb9b9f9fd3076cfd1ba",
+  "status": "partial",
+  "note": "ADR 1709, 2026-12-28, partial: [fatigue.states] takes two or more named load states in the place of mean_loads and alternating_loads; each is a static solve, mean and amplitude come from the stress tensors of two states, and the worst pair at every node gives life and damage, with the pair in the report and the .vtu.",
+  "gap": "Checks A to I and K to N hold on Windows and the mutation is caught (runs 52203365466, 52206634234, 52230854189). J is open: in 72 older test files only the six tests failed that hold a digest of the schema, with the values computed before; the maintainer approved the new constants on 2026-12-28. The other existing tests, and Linux, have not run.",
+  "follow_ups": []
+}

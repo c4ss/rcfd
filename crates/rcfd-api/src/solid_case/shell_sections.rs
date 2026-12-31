@@ -655,7 +655,7 @@ fn bare_shells(text: &str, mesh: &SolidMesh) -> Option<Diagnostic> {
 }
 
 /// Adds `message` to the `warnings` of a report, where the nonlinear analysis puts its own (ADR 1270 D3).
-fn warn(report: &mut Map<String, Value>, message: String) {
+pub(super) fn warn(report: &mut Map<String, Value>, message: String) {
     let list = report.entry("warnings").or_insert_with(|| json!([]));
     if let Some(l) = list.as_array_mut() {
         l.push(json!(message));

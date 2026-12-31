@@ -25,10 +25,6 @@ fn residual(op: &DistOperator, b: &[f64], x: &[f64], r: &mut [f64]) -> Result<()
     Ok(())
 }
 
-fn done(res: f64, res0: f64, c: &SolveControl) -> bool {
-    res <= c.tol_abs || res <= c.tol_rel * res0
-}
-
 /// Preconditioned conjugate gradients on a distributed SPD system. `b` and `x` are owned-length.
 pub fn cg(
     op: &DistOperator,
@@ -43,12 +39,12 @@ pub fn cg(
     residual(op, b, x, &mut r)?;
     let res0 = gnorm2(comm, &r)?;
     let mut res = res0;
-    if done(res, res0, c) {
+    if c.met(res, res0) || res.is_infinite() {
         return Ok(SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         });
     }
     m.apply(&r, &mut z);
@@ -66,7 +62,7 @@ pub fn cg(
         axpy(-alpha, &q, &mut r);
         it += 1;
         res = gnorm2(comm, &r)?;
-        if done(res, res0, c) {
+        if c.met(res, res0) {
             return Ok(SolveStats {
                 iterations: it,
                 initial_residual: res0,
@@ -102,12 +98,12 @@ pub fn bicgstab(
     residual(op, b, x, &mut r)?;
     let res0 = gnorm2(comm, &r)?;
     let mut res = res0;
-    if done(res, res0, c) {
+    if c.met(res, res0) || res.is_infinite() {
         return Ok(SolveStats {
             iterations: 0,
             initial_residual: res0,
             final_residual: res,
-            converged: true,
+            converged: c.met(res, res0),
         });
     }
     let r0 = r.clone();
@@ -137,7 +133,7 @@ pub fn bicgstab(
         }
         it += 1;
         let sn = gnorm2(comm, &s)?;
-        if done(sn, res0, c) {
+        if c.met(sn, res0) {
             axpy(alpha, &ph, x);
             return Ok(SolveStats {
                 iterations: it,
@@ -159,7 +155,7 @@ pub fn bicgstab(
             r[i] = s[i] - omega * t[i];
         }
         res = gnorm2(comm, &r)?;
-        if done(res, res0, c) {
+        if c.met(res, res0) {
             return Ok(SolveStats {
                 iterations: it,
                 initial_residual: res0,

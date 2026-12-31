@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test person_release_f1458 b3_a_run_above_the_budget_starts_once_after_the_release
+diff --git a/crates/rcfd-workspace/src/person.rs b/crates/rcfd-workspace/src/person.rs
+index 0d870e5f8..c2c9d2c07 100644
+--- a/crates/rcfd-workspace/src/person.rs
++++ b/crates/rcfd-workspace/src/person.rs
+@@ -251,7 +251,7 @@ pub(crate) fn standing(root: &Path, binds: &str) -> Standing {
+     for r in requests(root).into_iter().filter(|r| r.binds == binds) {
+         match r.state.as_str() {
+             "released" if r.fresh() => return Standing::Released(r),
+-            "open" => found = Standing::Waits(r),
++            "open" => return Standing::Released(r),
+             "refused" if r.fresh() => found = Standing::Waits(r),
+             _ => {}
+         }

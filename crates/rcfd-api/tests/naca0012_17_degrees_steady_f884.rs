@@ -407,6 +407,11 @@ fn fast_case(id: &str) -> Case {
             "min_iterations = 8000 ".to_string(),
             format!("min_iterations = {FT_STEPS} "),
         ),
+        // nuTilda of KS-a17 leaves its range at iteration 362 (ADR 1534, amendment 3); these runs go on
+        (
+            "[turbulence]\n".to_string(),
+            "[turbulence]\nstop_on_runaway = false\n".to_string(),
+        ),
     ] {
         assert_eq!(text.matches(&from).count(), 1, "{from:?}");
         text = text.replace(&from, &to);

@@ -7,10 +7,14 @@
 //! and the command and reason of [`RunService::by`] (ADR 0188 J3, J5); the run of a design evaluation names its study,
 //! variant and condition in its line (ADR 0794). `start_run` can make its case first (`new_case`,
 //! ADR 0186 G5) and apply the start plan of [`crate::plan`] (ADR 0173 D7). It keeps and validates the case revision it
-//! starts and refuses one with an error-level diagnostic ([`crate::revisions`], ADR 1250).
+//! starts and refuses one with an error-level diagnostic ([`crate::revisions`], ADR 1250). In a project with a budget it
+//! starts what the budget holds and asks the person for the rest ([`crate::admit`], F-1458, ADR 1596).
 
-use crate::create::invalid;
+use crate::admit::{add_cost, budget_json, Admission};
+use crate::create::{invalid, refuse_files, Read};
+use crate::estimate::Planned;
 use crate::journal::{append, put_list, reason_arg, Actor, Origin};
+use crate::person;
 use crate::plan::{Plan, PLAN_FOR_PROJECT_CASES};
 use crate::queries::state_name;
 use crate::{
@@ -20,6 +24,7 @@ use rcfd_api::cancel::{self, begin_write};
 use rcfd_api::case::Case;
 use rcfd_api::facts::{InText, RunTime};
 use rcfd_runner::client::Client;
+use rcfd_runner::files::set_files;
 use rcfd_runner::records::{LaunchSettings, RunSettings, RunState, RunStatus};
 use rcfd_runner::started_by::StartedBy;
 use rcfd_runner::store::RunTags;
@@ -35,6 +40,8 @@ pub struct RunService {
     actor: Option<Actor>,
     who: Option<String>,
     reason: Option<String>,
+    /// The upper end of the run's estimated time, s, for its journal line (F-1458, ADR 1596 D4).
+    estimate_s: Option<f64>,
 }
 
 impl RunService {
@@ -45,6 +52,7 @@ impl RunService {
             actor: None,
             who: None,
             reason: None,
+            estimate_s: None,
         }
     }
 
@@ -55,6 +63,7 @@ impl RunService {
             actor: None,
             who: None,
             reason: None,
+            estimate_s: None,
         }
     }
 
@@ -75,6 +84,17 @@ impl RunService {
             reason,
             ..self.clone()
         }
+    }
+
+    /// This service for one run whose journal line holds the upper end of its estimated time (F-1458).
+    pub(crate) fn estimated(mut self, upper_s: Option<f64>) -> RunService {
+        self.estimate_s = upper_s;
+        self
+    }
+
+    /// The solver the runs use.
+    pub fn solver(&self) -> PathBuf {
+        self.client.solver()
     }
 
     fn journal(&self, kind: &str, method: &str, fields: Map<String, Value>) {
@@ -228,6 +248,9 @@ impl RunService {
         if let Some(s) = site {
             m.insert("site".into(), json!(s));
         }
+        if let Some(e) = self.estimate_s {
+            m.insert("estimate_s".into(), json!(e));
+        }
         self.journal("run_submitted", "submit", m);
     }
 
@@ -306,6 +329,20 @@ impl RunService {
     }
 }
 
+/// The scheduling settings of a `start_run` call, with the run's `--set` entries.
+fn run_settings(args: &Value, set: Vec<String>) -> RunSettings {
+    RunSettings {
+        priority: args
+            .get("priority")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .clamp(i32::MIN as i64, i32::MAX as i64) as i32,
+        threads: u64_arg(args, "threads").unwrap_or(1) as usize,
+        mem_mb: u64_arg(args, "mem_mb"),
+        set,
+    }
+}
+
 /// `site` of `start_run` (ADR 0739): a site name or absent.
 fn site_arg(args: &Value) -> Result<Option<String>, RpcError> {
     match args.get("site") {
@@ -313,6 +350,28 @@ fn site_arg(args: &Value) -> Result<Option<String>, RpcError> {
         Some(Value::String(s)) => Ok(Some(s.clone())),
         Some(_) => Err(err(PARAMS, "site: a site name from list_sites")),
     }
+}
+
+/// Refuses (-32602) what a run of the solid case `rel` does not take (ADR 0840 D4).
+fn solid_takes(args: &Value, rel: &str) -> Result<(), RpcError> {
+    let given = |k: &str| args.get(k).is_some_and(|v| !v.is_null());
+    let mut with: Vec<&str> = ["set", "run_time", "dry_run", "continue_from", "max_steps", "site"]
+        .into_iter()
+        .filter(|k| given(k))
+        .collect();
+    if args.get("store").and_then(Value::as_str) == Some("plan") {
+        with.insert(1, "store");
+    }
+    if !with.is_empty() {
+        return Err(err(
+            PARAMS,
+            format!(
+                "start_run: {rel} is a solid case file (docs/solid-case-file.md); it takes no {}",
+                with.join(", ")
+            ),
+        ));
+    }
+    Ok(())
 }
 
 impl Workspace {
@@ -397,6 +456,18 @@ impl Workspace {
         };
         // F-1034 (ADR 1250): the case file's check, for the reply when `validation` is true
         let validation;
+        // F-1458 (ADR 1596): what lets this run through in a project with a budget
+        let mut admitted: Option<Admission> = None;
+        // the run-time entries first, then the store plan's, the run's own after them (the Studio's order: the last entry
+        // of a key applies)
+        let all_set = |timing: &Timing, plan: Option<&Plan>, set: &[String]| -> Vec<String> {
+            timing
+                .iter()
+                .flat_map(|t| t.0.clone())
+                .chain(plan.iter().flat_map(|p| p.entries()))
+                .chain(set.iter().cloned())
+                .collect()
+        };
         // the run-time entries of `case` (`raw`: its text's document, when there is one) with the call's own entries
         // applied, and the plan's JSON
         let timed = |case: &Case, raw: Option<&Value>, set: &[String], name: &str| -> Result<Timing, RpcError> {
@@ -421,16 +492,32 @@ impl Workspace {
             Some(n) => {
                 // made and checked, the entries applied and the plan made, all before anything is written
                 let nc = self.prepare_case(n)?;
+                let case = match &nc.read {
+                    Read::Flow(case) => case.as_ref(),
+                    // ADR 1695 D3: written and checked once the run is admitted
+                    Read::Solid(checked) => {
+                        solid_takes(args, &nc.rel)?;
+                        let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
+                        return self.queue_solid(args, &reason, show_validation, &path, &nc.bytes, || {
+                            let created = self.write_case(&nc, "start_run", reason.clone())?;
+                            Ok((self.pass(checked, Some(&created))?, Some(created)))
+                        });
+                    }
+                };
                 let set = set_of()?;
-                let timing = timed(&nc.case, None, &set, &nc.rel)?;
+                let root = self.project.root();
+                let to = root.join(&nc.rel);
+                let dir = to.parent().unwrap_or(root);
+                refuse_files("start_run", set_files(root, dir, &nc.bytes, &to, &set))?;
+                let timing = timed(case, None, &set, &nc.rel)?;
                 let plan = planned
-                    .then(|| Plan::with_set(nc.case.clone(), &timed_set(&timing, &set)))
+                    .then(|| Plan::with_set(case.clone(), &timed_set(&timing, &set)))
                     .transpose()
                     .map_err(|m| err(VALIDATION, m))?;
                 if dry_run {
                     validation = None;
                     let path = self.project.root().join(&nc.rel);
-                    (path, set, plan, None, timing, Some((nc.case.clone(), nc.rel.clone())))
+                    (path, set, plan, None, timing, Some((case.clone(), nc.rel.clone())))
                 } else {
                     // ADR 1370 D6: checked before it is written, so that a cancel of the long check leaves nothing;
                     // except where the check reads a data file that this call has yet to write
@@ -438,6 +525,29 @@ impl Workspace {
                         .checkable(&nc)
                         .map(|path| self.check_revision(&path, nc.bytes.clone()))
                         .transpose()?;
+                    if self.asks_run(site.as_deref()) && !checked.as_ref().is_some_and(|c| c.refuses()) {
+                        admitted = Some(
+                            self.admit(
+                                &Planned {
+                                    rel: nc.rel.clone(),
+                                    bytes: &nc.bytes,
+                                    dir: self
+                                        .project
+                                        .root()
+                                        .join(&nc.rel)
+                                        .parent()
+                                        .unwrap_or(self.project.root())
+                                        .into(),
+                                    companions: &nc.companions,
+                                    settings: &run_settings(args, all_set(&timing, plan.as_ref(), &set)),
+                                    launch: &launch,
+                                    site: site.as_deref(),
+                                    disk: plan.as_ref().and_then(Plan::estimated_bytes),
+                                },
+                                reason.clone(),
+                            )?,
+                        );
+                    }
                     let created = self.write_case(&nc, "start_run", reason.clone())?;
                     let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
                     validation = Some(match checked {
@@ -454,11 +564,13 @@ impl Workspace {
                     return Err(err(NOT_FOUND, format!("{rel}: no such case file")));
                 }
                 let set = set_of()?;
+                let bytes = rcfd_project::atomic::read(&path).map_err(crate::project_error)?;
+                let root = self.project.root();
+                let dir = path.parent().unwrap_or(root);
+                refuse_files("start_run", set_files(root, dir, &bytes, &path, &set))?;
                 let checked = match dry_run {
                     true => None,
-                    false => Some(
-                        self.check_revision(&path, rcfd_project::atomic::read(&path).map_err(crate::project_error)?)?,
-                    ),
+                    false => Some(self.check_revision(&path, bytes)?),
                 };
                 let plans = || -> Result<_, RpcError> {
                     let (timing, read) = if run_time.is_some() || dry_run {
@@ -499,40 +611,53 @@ impl Workspace {
                 (path, set, plan, None, timing, dry)
             }
         };
-        // the run-time entries first, then the store plan's, the run's own after them (the Studio's order: the last entry
-        // of a key applies)
-        let set: Vec<String> = timing
-            .iter()
-            .flat_map(|t| t.0.clone())
-            .chain(plan.iter().flat_map(Plan::entries))
-            .chain(set)
-            .collect();
+        let set = all_set(&timing, plan.as_ref(), &set);
         if let Some((case, rel)) = dry {
             let timing = timing.map(|t| t.1);
-            return Ok(self.dry_start(&case, &rel, &set, plan.as_ref(), timing, u64_arg(args, "mem_mb")));
+            let mut out = self.dry_start(&case, &rel, &set, plan.as_ref(), timing, u64_arg(args, "mem_mb"));
+            // ADR 1596 D9: in a project with a budget also what it would cost
+            if let (Some(b), true) = (person::budget(self.project.root()), path.is_file()) {
+                let bytes = rcfd_project::atomic::read(&path).map_err(crate::project_error)?;
+                let e = self.estimate_of(&Planned {
+                    rel,
+                    bytes: &bytes,
+                    dir: path.parent().unwrap_or(self.project.root()).into(),
+                    companions: &[],
+                    settings: &run_settings(args, set),
+                    launch: &launch,
+                    site: site.as_deref(),
+                    disk: plan.as_ref().and_then(Plan::estimated_bytes),
+                });
+                out["estimate"] = e.to_json();
+                out["budget"] = budget_json(self.project.root(), b);
+            }
+            return Ok(out);
         }
-        let settings = RunSettings {
-            priority: args
-                .get("priority")
-                .and_then(Value::as_i64)
-                .unwrap_or(0)
-                .clamp(i32::MIN as i64, i32::MAX as i64) as i32,
-            threads: u64_arg(args, "threads").unwrap_or(1) as usize,
-            mem_mb: u64_arg(args, "mem_mb"),
-            set,
-        };
-        let id = match &site {
-            Some(s) => self
-                .runs
-                .by("start_run", reason)
+        let settings = run_settings(args, set);
+        if self.asks_run(site.as_deref()) && admitted.is_none() {
+            let bytes = rcfd_project::atomic::read(&path).map_err(crate::project_error)?;
+            admitted = Some(self.admit(
+                &Planned {
+                    rel: self.rel(&path),
+                    bytes: &bytes,
+                    dir: path.parent().unwrap_or(self.project.root()).into(),
+                    companions: &[],
+                    settings: &settings,
+                    launch: &launch,
+                    site: site.as_deref(),
+                    disk: plan.as_ref().and_then(Plan::estimated_bytes),
+                },
+                reason.clone(),
+            )?);
+        }
+        let (id, cost) = self.submit_admitted(admitted, Some(&path), reason, |runs| match &site {
+            Some(s) => runs
                 .submit_launch_on_site(&path, &settings, &launch, s)
-                .map_err(|e| err(BAD_STATE, format!("site: {e}")))?,
-            None => self
-                .runs
-                .by("start_run", reason)
+                .map_err(|e| err(BAD_STATE, format!("site: {e}"))),
+            None => runs
                 .submit_launch(&path, &settings, &launch)
-                .map_err(|e| err(INTERNAL, e))?,
-        };
+                .map_err(|e| err(INTERNAL, e)),
+        })?;
         if let Err(e) = self.runs.ensure_runner() {
             return Err(RpcError {
                 code: INTERNAL,
@@ -557,6 +682,7 @@ impl Workspace {
         if let Some(v) = validation.filter(|_| show_validation) {
             out["validation"] = v;
         }
+        add_cost(&mut out, cost);
         Ok(out)
     }
 
@@ -585,23 +711,7 @@ impl Workspace {
         if !path.is_file() || !rcfd_runner::mesh::solid_case(&bytes, &path) {
             return Ok(None);
         }
-        let given = |k: &str| args.get(k).is_some_and(|v| !v.is_null());
-        let mut with: Vec<&str> = ["set", "run_time", "dry_run", "continue_from", "max_steps", "site"]
-            .into_iter()
-            .filter(|k| given(k))
-            .collect();
-        if args.get("store").and_then(Value::as_str) == Some("plan") {
-            with.insert(1, "store");
-        }
-        if !with.is_empty() {
-            return Err(err(
-                PARAMS,
-                format!(
-                    "start_run: {rel} is a solid case file (docs/solid-case-file.md); it takes no {}",
-                    with.join(", ")
-                ),
-            ));
-        }
+        solid_takes(args, rel)?;
         let validation = self.gate(&path, None)?;
         let rel = self.rel(&path);
         let text =
@@ -609,21 +719,46 @@ impl Workspace {
         let dir = path.parent().unwrap_or(self.project.root());
         rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir)
             .map_err(|d| invalid(&format!("{rel}: not a valid solid case file"), d))?;
-        let settings = RunSettings {
-            priority: args
-                .get("priority")
-                .and_then(Value::as_i64)
-                .unwrap_or(0)
-                .clamp(i32::MIN as i64, i32::MAX as i64) as i32,
-            threads: u64_arg(args, "threads").unwrap_or(1) as usize,
-            mem_mb: u64_arg(args, "mem_mb"),
-            set: Vec::new(),
+        self.queue_solid(args, reason, show_validation, &path, &bytes, || Ok((validation, None)))
+            .map(Some)
+    }
+
+    /// Queue a run of the solid case `path` with the content `bytes`; `ready`, called once the run is admitted, gives the
+    /// reply's `validation` and, for a case that this call makes, its `created`.
+    fn queue_solid(
+        &self,
+        args: &Value,
+        reason: &Option<String>,
+        show_validation: bool,
+        path: &Path,
+        bytes: &[u8],
+        ready: impl FnOnce() -> Result<(Value, Option<Value>), RpcError>,
+    ) -> Result<Value, RpcError> {
+        let rel = self.rel(path);
+        let dir = path.parent().unwrap_or(self.project.root());
+        let settings = run_settings(args, Vec::new());
+        let launch = LaunchSettings::default();
+        let admitted = match self.asks() {
+            true => Some(self.admit(
+                &Planned {
+                    rel: rel.clone(),
+                    bytes,
+                    dir: dir.into(),
+                    companions: &[],
+                    settings: &settings,
+                    launch: &launch,
+                    site: None,
+                    disk: None,
+                },
+                reason.clone(),
+            )?),
+            false => None,
         };
-        let id = self
-            .runs
-            .by("start_run", reason.clone())
-            .submit_launch(&path, &settings, &LaunchSettings::default())
-            .map_err(|e| err(INTERNAL, e))?;
+        let (validation, created) = ready()?;
+        let (id, cost) = self.submit_admitted(admitted, Some(path), reason.clone(), |runs| {
+            runs.submit_launch(path, &settings, &launch)
+                .map_err(|e| err(INTERNAL, e))
+        })?;
         if let Err(e) = self.runs.ensure_runner() {
             return Err(RpcError {
                 code: INTERNAL,
@@ -633,10 +768,14 @@ impl Workspace {
         }
         let st = self.runs.status(&id).map_err(|e| err(INTERNAL, e))?;
         let mut out = json!({"run": id, "case": rel, "state": state_name(st.state)});
+        if let Some(c) = created {
+            out["created"] = c;
+        }
         if show_validation {
             out["validation"] = validation;
         }
-        Ok(Some(out))
+        add_cost(&mut out, cost);
+        Ok(out)
     }
 
     /// What `start_run` would do (ADR 0737 P2 `dry_run`), written nowhere: the case, the `--set` entries, the store and
@@ -738,8 +877,8 @@ impl Workspace {
         let (src, dir) = self.run_arg(args, "from_run")?;
         let rec: rcfd_project::RunRecord =
             rcfd_project::atomic::read_json(&dir.join("run.json")).map_err(crate::project_error)?;
-        RunSettings::of(&rec)
-            .and_then(|_| LaunchSettings::of(&rec))
+        let (mut settings, launch) = RunSettings::of(&rec)
+            .and_then(|s| Ok((s, LaunchSettings::of(&rec)?)))
             .map_err(|e| err(VALIDATION, format!("run {src}: {e}")))?;
         let over = rcfd_runner::client::RerunOptions {
             priority: args
@@ -749,11 +888,44 @@ impl Workspace {
             threads: u64_arg(args, "threads").map(|t| t as usize),
             mem_mb: u64_arg(args, "mem_mb"),
         };
-        let id = self
-            .runs
-            .by("start_run", reason)
-            .rerun_at(&src, &over, site)
-            .map_err(|e| err(if site.is_some() { BAD_STATE } else { INTERNAL }, e))?;
+        let root = self.project.root();
+        let case_dir = match &rec.case_dir {
+            Some(d) => PathBuf::from(d),
+            None => root
+                .join(&rec.case)
+                .parent()
+                .map_or_else(|| root.into(), Path::to_path_buf),
+        };
+        if !settings.set.is_empty() {
+            let bytes = rcfd_project::atomic::read(&dir.join("case.snapshot")).map_err(crate::project_error)?;
+            let refused = set_files(root, &case_dir, &bytes, Path::new(&rec.case), &settings.set);
+            refuse_files(&format!("run {src}"), refused)?;
+        }
+        let admitted = if self.asks_run(site) {
+            settings.priority = over.priority.unwrap_or(settings.priority);
+            settings.threads = over.threads.unwrap_or(settings.threads);
+            settings.mem_mb = over.mem_mb.or(settings.mem_mb);
+            let bytes = rcfd_project::atomic::read(&dir.join("case.snapshot")).map_err(crate::project_error)?;
+            Some(self.admit(
+                &Planned {
+                    rel: rec.case.clone(),
+                    bytes: &bytes,
+                    dir: case_dir,
+                    companions: &[],
+                    settings: &settings,
+                    launch: &launch,
+                    site,
+                    disk: None,
+                },
+                reason.clone(),
+            )?)
+        } else {
+            None
+        };
+        let (id, cost) = self.submit_admitted(admitted, None, reason, |runs| {
+            runs.rerun_at(&src, &over, site)
+                .map_err(|e| err(if site.is_some() { BAD_STATE } else { INTERNAL }, e))
+        })?;
         if let Err(e) = self.runs.ensure_runner() {
             return Err(RpcError {
                 code: INTERNAL,
@@ -766,6 +938,7 @@ impl Workspace {
         if let Some(s) = site {
             out["site"] = json!(s);
         }
+        add_cost(&mut out, cost);
         Ok(out)
     }
 

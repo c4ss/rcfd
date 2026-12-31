@@ -82,6 +82,8 @@ fn modal_in_scope(s: &SolidSetup) -> Option<bool> {
         || s.nl_transient.is_some()
         || s.advanced.is_some()
         || s.time_random.is_some()
+        // F-1576: its build judges every body with the ties and contacts
+        || s.bodies.is_some()
         || rcfd_fem::mpc::uses_transformation(&s.model);
     if other {
         return None;

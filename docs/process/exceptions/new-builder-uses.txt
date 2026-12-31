@@ -1,0 +1,5 @@
+# New uses of a mesh builder that are allowed although the builders are being removed (ADR 1638, section v of
+# scripts/process_report.py). One line for each file and builder: <file>: <builder> | F-NNN | <reason>
+# Take a line out once its use is on main or gone; the report names the first kind.
+crates/rcfd-mcp/tests/person_release_f1458.rs: axial_fan_sector | F-1458 | written before the check; it reads the shipped fan case, which goes at stage B of ADR 1626
+crates/rcfd-api/tests/small_fan_start_up_f1454.rs: axial_fan_sector | F-1454 | written before the check; the start of the small fan, which goes at stage B of ADR 1626

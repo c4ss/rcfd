@@ -276,6 +276,12 @@ Every answer that carries a value of a run says what became of that run ([ADR 15
 row of `list_runs` and `compare_runs`; `value_states` by run id in `read_metrics`, `list_windows`, `sample_field` with `window`, `place_probe` and `seek`.
 The same record from the command line: `rcfd project run-state <dir> <run>`.
 
+The answers of the design tools that carry values of runs say it too ([ADR 1610](adr/1610-f1479-registration-evaluations-and-pages-say-what-became-of-their-runs.md)): `design_run_study`, `design_evaluate`,
+`design_get_metrics`, `design_compare_variants`, `design_list_study`, `design_run_operating_map`, `design_ledger_query` and `design_ledger_rerun_check`. `value_runs` has
+one row for each evaluation at a condition whose values the answer has: `index` or `point`, `condition`, `run`, `state`. `value_states` has the records by run id, for at most 5 runs. An
+evaluation that no run of the project is known for (made before 2026-12-27, in the server, or given to `design_record`) has `run` null and `not_known`. A page of
+`export_view` has a line under each panel for a run that did not meet its own rule, and the record in the panel's provenance.
+
 - `state`: `running`; `stopped_early` (cancelled, failed, a time or step limit); `own_rule_not_met` (at its iteration limit or by an interrupt
   condition); `own_rule_met` (its residual targets, a stop condition of the case, its end time, or a solid case solved); `ran_away`; `not_known`.
   **`own_rule_met` does not say that the value is right**: a run can stand still and be wrong.
@@ -295,6 +301,9 @@ Errors added by these tools:
 - 1200: the file changed since its hash was read (`data.current_hash`, null when the file is absent).
 - 1201: another cooperating writer held the file's edit lock for 2 s.
 - 1202: no such run, file, field or snapshot.
+- 1210: only the person can let this through, and nothing was started, removed, written or sent (`data.request`: `number`, `kind`, `sentence`,
+  `state`, `estimate`; `data.budget`). See [the budget](#the-budget-and-the-persons-release) and
+  [deleting, overwriting and sending](#deleting-overwriting-and-sending).
 
 The tools that change the project (`edit_case`, `set_feature`, `migrate_case`, `write_note`, `new_case`, `import_mesh`, `set_runner_config`, `refine_case_mesh`, `start_run`, `pause_run`,
 `resume_run`, `cancel_run`, and the trash tools `trash_run`, `trash_results`, `trash_case`, `restore_trash`, `empty_trash`) take an optional `reason`: a string of at most 500 characters (longer, or not a string: -32602, nothing done),
@@ -321,7 +330,7 @@ the client asks for every call.
 | `hash_project_file` | read | `path`, `kind` (`file` or `folder`), `hash`, `bytes`, `files`: a file is `fnv64:` of its bytes, a folder (an OpenFOAM mesh) `fnv64:` over the sorted lines `<relative path>\0<file hash>\n` of every file below it, the rule of `run.json` `mesh_hash` (the runner fills `mesh` and `mesh_hash` at submit for a case with `mesh.source = "file"`); symbolic links refused; at most 4 GiB and 100 000 files (1003 names the limit); 1004 outside the project, 1202 missing; the same from the command line: `rcfd project hash <path>` ([ADR 0734](adr/0734-f828-proposal-run-records-launch-argv-build-id-time-unit-rerun-and-mesh-hash.md)) |
 | `edit_case` | write_files | `path`, `written`, `valid`, `form` (`minimal`: the changed lines edited in place, comments kept; an edit that cannot be placed in the file's own lines, such as a value written over several lines, is refused with 1003 and nothing is written), `old_hash`, `new_hash`, `values` {setting: stored value}; arguments `path` (.toml or .json), `base_hash`, `set` {setting: value}, `dry_run`; when `set` holds a `mesh.*` setting the edited mesh is built and checked before anything is written (a refused mesh file 1004, a mesh that cannot be built 1003 with located `data.diagnostics`) and the result has `mesh` {`ok`, `report`, `patches`, `patches_total`} as `check_case_mesh`; a mesh that builds but fails the check is written with `mesh.ok` false ([ADR 0187](adr/0187-adr-0173-amendment-3-f272-registration-mesh-set-up-from-the-mcp-server.md) M7, Q2) |
 | `write_note` | write_files | `path`, `created`, `old_hash`, `new_hash`; under `notes/` only; no `base_hash` means "create, the file must not exist" |
-| `new_case` | write_files | `path`, `hash` (the `base_hash` for `edit_case`), `bytes`, `from` (`example <source>`, `template <name>`, `toml`, `settings` or `copy <path>`), `data_files` [{`path`, `written`}]; arguments `name` (letters, digits, `-`, `_`; not taken in `cases/` in any letter case, else 1004) and exactly one of `example` (a shipped example of the repository's `cases/`, written byte for byte with the data files it reads), `template`, `toml`, `settings` (written as `cases/<name>.json`) or `copy` (a project case, byte for byte); the case is validated before anything is written (1003 with located `data.diagnostics`) and no file is ever replaced ([ADR 0186](adr/0186-adr-0173-amendment-2-f271-registration-new-simulations-from-the-mcp-server.md) G3) |
+| `new_case` | write_files | `path`, `hash` (the `base_hash` for `edit_case`), `bytes`, `from` (`example <source>`, `template <name>`, `toml`, `settings` or `copy <path>`), `data_files` [{`path`, `written`}]; arguments `name` (letters, digits, `-`, `_`; not taken in `cases/` in any letter case, else 1004) and exactly one of `example` (a shipped example of the repository's `cases/`, written byte for byte with the data files it reads), `template`, `toml`, `settings` (written as `cases/<name>.json`) or `copy` (a project case, byte for byte); a `toml` text or a copy with `materials` is a solid case ([ADR 1695](adr/1695-f1608-registration-new-case-makes-a-solid-case.md)), checked as `validate_case` does, and the answer then has `kind` `solid`; the case is validated before anything is written (1003 with located `data.diagnostics`) and no file is ever replaced ([ADR 0186](adr/0186-adr-0173-amendment-2-f271-registration-new-simulations-from-the-mcp-server.md) G3) |
 | `check_case_mesh` | read | `case`, `mesh` {`source` `generator` with `generator`, or `file` with `file`}, `ok`, `report` (the quality report `rcfd check-mesh --json` prints), `patches` [{`name`, `faces`, `kind`}] (the names `boundaries.*` must use), `patches_total`; argument `case` (.toml or .json). The case's `mesh.file` must resolve inside the project (else 1004, located at `mesh.file`); a mesh that cannot be built is 1003 with located `data.diagnostics`. Over the size budget patches are dropped from the end, then the report's `poor_list` (`poor_list_omitted`) |
 | `preview_mesh` | read | an image block (PNG) and the text {`case`, `measure`, `min`, `max`, `non_finite`, `range`, `cells`, `cells_drawn`, `axis`, `slice`, `width`, `height`, `png_bytes`, `reduced_from`?}; arguments `case`, `measure` (`non_orthogonality`, the default: the largest of the cell's faces, degrees; `skewness`, the largest of its faces; `aspect_ratio`), `width` (64-4096, default 640), `axis` (`x`, `y`, `z`) and `slice` (default: the middle of the thinnest direction, the plane `render_field` draws); colours run from the measure's ideal value (0, or 1 for the aspect ratio) to its largest value (ideal + 1 when the mesh is within 1e-9 of ideal); an image over the budget is drawn again at half the width, down to 64 pixels ([ADR 0187](adr/0187-adr-0173-amendment-3-f272-registration-mesh-set-up-from-the-mcp-server.md) M4, Q4, Q5) |
 | `import_mesh` | write_files | `source`, `path` (`meshes/<name>`), `copied`, `format` (`gmsh`, `fluent` or `openfoam`), `files` [{`path`, `bytes`, `hash`, `written`}], `cells`, `faces`, `internal_faces`, `points`, `patches`, `patches_total`, `zones` [{`name`, `kind`, `size`}], `zones_total`, `bounds` {`min`, `max`}, `notes`, `mesh_file` (the `mesh.file` of a case directly in `cases/`); arguments `path` (a Gmsh or Fluent `.msh`/`.cas` file, or an OpenFOAM folder: its `polyMesh` subfolder or itself) and `name` (default the source's name; letters, digits, `-`, `_`, `.`; a file keeps its extension). Read with the readers a case's mesh build uses before anything is written (1003 when none reads it); never replaces a file (the same bytes already there: `copied` false; other bytes or a name differing only in letter case: 1004); one `mesh_imported` journal line when it wrote a file. Optional `length_unit` (`m`, `cm`, `mm`, `in` or `unknown`, default `unknown`; F-1024, ADR 0990): with the mesh it writes `meshes/<name>.import.json` holding the unit, the source's hash, the region inventory of `inspect_mesh` and the import warnings, and the result gains `length_unit`, `sidecar`, `sidecar_written`, `warnings_total` and `warnings` (codes `no_physical_groups`, `msh2_untagged_elements`, `dropped_elements` (Gmsh by type number; Fluent, CGNS and Exodus II by a word for the kind, ADR 1339), `name_in_two_dimensions`, `fallback_name`); `mesh.scale` is not set from the unit and nothing reads the sidecar |
@@ -426,6 +435,12 @@ family `axial_fan_sector`, or a cell zone with the word `rotor` in its name toge
 which the file holds or the case makes with `mesh.periodic_pairs`; the reason names the zone, the pair and where the pair is from.
 With a free stream such a case had the category external aerodynamics before F-1100, and has internal flow and turbomachinery now.
 
+A file that an entry of `set` names (a mesh, a restart, a table, a mechanism, a user function, a solid case, an output folder, also in a
+stage of a chain) must lie inside the project; otherwise the call is refused with 1004 at that setting before anything is read, written
+or queued. The same holds for `edit_case`, for the conditions, overrides and map points of the design tools, for a rerun, and for
+`rcfd-runner start --set`. `..` and absolute paths are fine when they stay inside; links count where they lead. `rcfd run --set` by hand is
+free ([ADR 1688](adr/1688-f1603-registration-files-named-by-set-stay-inside-the-project.md)).
+
 On Windows the runner that `start_run` starts (and the solvers it starts) also inherit `rcfd-mcp`'s standard input and output
 pipes, because std starts processes with handle inheritance on and the workspace allows no unsafe code. Measured: after the
 server has exited, its standard output reaches EOF only when that runner exits ([ADR 0146](adr/0146-job48l-runner-output-early-exit-windows-inherited-handles.md)
@@ -468,6 +483,47 @@ Each line has `t`, `kind`, `who` (the command), `seq` (one more than the last, g
 
 Which Claude Code session an `mcp` actor belongs to is not recorded: no way to link the server's process to a session has been
 checked (ADR 0188 Q4).
+
+### The budget and the person's release
+
+A project can have a budget of computing time for one run and for the last 24 hours, set by the person in a terminal with
+`rcfd project budget <dir> --run 1h --day 8h` ([ADR 1596](adr/1596-f1458-registration-the-engine-asks-the-person.md)). Without
+one, runs start as before.
+
+With a budget `start_run` first finds cells, steps, time and disk, from an earlier run of the same case or from a trial of a
+few seconds. If the upper end of the time fits, the run starts, and the reply has `estimate` and `budget`. If not, the answer
+is error 1210 with a numbered request, and nothing starts. The person reads it with `rcfd project requests <dir>` and answers
+with `rcfd project release <dir> <n>` or `refuse`. Then the same call goes through once, within a day, as long as the case,
+its mesh, the entries and the options are the same. No argument and no second call does this. The runs of all clients and of
+the Studio count for the day. `start_run {dry_run: true}` shows the estimate without asking.
+
+`design_run_study`, `design_evaluate`, `design_run_operating_map`, `design_uq`, `design_sobol` and `solid_run` have no
+estimate, so in a project with a budget each call is a request.
+
+This holds for the tools of the project, not for a shell: a client with a shell or file tools can edit `.rcfd` or imitate a
+terminal. Start the client without them if the budget must hold, as [the trial of the windows](windows-trial.md) does.
+
+### Deleting, overwriting and sending
+
+Three more calls of a client are requests to the person, in every project, with or without a budget, and answered in the same
+way ([ADR 1596](adr/1596-f1458-registration-the-engine-asks-the-person.md), amendment 3). The Studio and the command line are
+not asked.
+
+- `empty_trash`, when it would remove something. The release is for these items; what comes into the trash later stays.
+- A write that replaces what the person changed in a file and this client has not read: `edit_case`, `set_feature`,
+  `refine_case_mesh` and `set_runner_config` when a setting that they change is the person's, `write_note`,
+  `design_create_variant`, `design_ledger_export` and `solid_run` when anything in the file is. Reading means the whole text
+  with `read_project_file` (every page), or `runner_config`; a hash is not a text. After reading, the same call goes through
+  without the person. A server that has just started goes by the project journal.
+- `start_run` with a `site`. The request names the files that leave the machine, and a budget does not answer it.
+
+The question is also a line of the feed, so the Studio shows it with the command that releases it. The server knows a change
+made with another program only when the journal or this client knew the file before, or when it gave the client the file's hash
+and not its text.
+
+**A client with a shell or file tools can go around all of these requests**, the budget's included: it can empty the trash
+folder, write a file, copy it to another machine or start `rcfd run` itself, without these tools. The requests stop a client
+that has only the tools of this server. Who needs them to hold starts the client without a shell and without file tools.
 
 ### Project mode: the session tools that are not offered
 

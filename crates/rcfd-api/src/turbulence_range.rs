@@ -50,6 +50,8 @@ pub struct Runaway {
     pub step: usize,
     /// The scheme without a limiter that the case uses for the turbulence equations.
     pub scheme: Option<String>,
+    /// Omega of a transient k_omega_sst run with `wall_omega = "automatic"` (F-1486, ADR 1614).
+    pub wall_omega: bool,
 }
 
 impl Runaway {
@@ -64,11 +66,17 @@ impl Runaway {
         } else {
             String::new()
         };
-        let advice = self.scheme.as_ref().map_or(String::new(), |s| {
-            format!(
-                "; turbulence.convection = \"{s}\" has no limiter: use \"tvd_van_leer\", or \"upwind\", the default (ADR 1415)"
-            )
-        });
+        let advice = match &self.scheme {
+            Some(s) => format!(
+                "; turbulence.convection = \"{s}\" has no limiter: use \"tvd_van_leer\", or \"upwind\", the default (ADR 1415); \
+                 ADR 1614: \"upwind\" is no guarantee, omega of k_omega_sst ran away with it too"
+            ),
+            None if self.wall_omega => "; ADR 1614: k_omega_sst with turbulence.wall_omega = \"automatic\" can do this with \
+                 any turbulence.convection, from the cells at the wall; in a sliding ring with 4 cells across each side a quarter \
+                 of the time step, or wall_omega = \"low_re\", kept omega in its range"
+                .to_string(),
+            None => String::new(),
+        };
         format!(
             "{}{RAN_AWAY}{:.3e} at step {}, in cell {} at ({:.4e}, {:.4e}, {:.4e}){above}; the numbers of this run from \
              there on are not a solution{advice}",
@@ -218,16 +226,22 @@ impl RangeWatch {
                 position: geom.mesh.cell_centres()[worst.0],
                 step,
                 scheme: None,
+                wall_omega: false,
             });
             return true;
         }
         false
     }
 
-    /// Adds the scheme without a limiter to the runaway just found.
-    pub fn advise(&mut self, scheme: Option<String>) {
+    /// Adds what the advice needs from the case to the runaway just found: the scheme without a limiter, and whether omega can
+    /// come from the wall cells of k_omega_sst.
+    pub fn advise(&mut self, case: &Case) {
         if let Some(r) = &mut self.found {
-            r.scheme = scheme;
+            r.scheme = unlimited_scheme(case);
+            r.wall_omega = r.quantity == "omega"
+                && get_s(case, "turbulence.model") == "k_omega_sst"
+                && get_s(case, "turbulence.wall_omega") == "automatic"
+                && matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple");
         }
     }
 }

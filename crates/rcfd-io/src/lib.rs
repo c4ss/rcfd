@@ -37,6 +37,7 @@ pub mod gmsh;
 pub mod gmsh_solid;
 pub mod guard;
 pub mod hdf5;
+pub mod named_surface;
 pub mod nastran;
 pub mod native_mesh;
 pub mod obj;

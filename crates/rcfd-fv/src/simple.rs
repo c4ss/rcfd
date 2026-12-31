@@ -22,7 +22,7 @@ use crate::diffusion::{
 use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::gradient::{green_gauss, least_squares, least_squares_partner};
+use crate::gradient::{green_gauss, least_squares, least_squares_partner, point_neighbour_gradient};
 use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, corrected_flux, face_interpolate, pressure_bc, solve_pressure_parts_src,
     PressureBc, PressureControls,
@@ -209,6 +209,10 @@ pub struct SimpleSettings {
     /// whole wall pressure and the fixed point is that of `simple`. `false` (default) takes `rAU/rAtU` of the force, lagged, and keeps
     /// a false flow beside the walls. No effect with `simple` or with `wall_pressure_trapezoid`.
     pub simplec_wall_compensation: bool,
+    /// `simplec_wall_compensation` only in a case in which SIMPLEC leaves no flux correction out: without a face of fixed pressure,
+    /// or with [`SimpleSolver::simplec_boundary_compensation`]. With such a face the repaired walls can bring a run that never
+    /// settled to a false steady flow (F-1428). Default `false`: everywhere.
+    pub wall_compensation_if_closed: bool,
     /// Faces of prescribed velocity hold the pressure slope `-K u_n` of a momentum sink in their cell (F-1444, ADR 1582). Default
     /// `false`: slope zero, and the cell beside an inlet into a porous zone is too slow.
     pub resistance_at_inlets: bool,
@@ -248,6 +252,7 @@ impl SimpleSettings {
             component_diagonal: false,
             per_component_rau: false,
             simplec_wall_compensation: false,
+            wall_compensation_if_closed: false,
             resistance_at_inlets: false,
             resistance_at_edges: crate::porous_edge::EdgeRepair::Off,
         }
@@ -269,6 +274,9 @@ pub struct IterationInfo {
     pub res_u: f64,
     /// Normalised initial pressure-equation residual.
     pub res_p: f64,
+    /// A momentum solve began with an infinite residual, the numbers being too large for its norm, and left the state as it was
+    /// (F-1489, ADR 1618).
+    pub overflow: bool,
 }
 
 /// `a.max(b)` that keeps NaN (`f64::max` drops it, so a NaN state read as 0 in the reported maxima; ADR 0081 part N).
@@ -325,6 +333,9 @@ pub enum ResidualNorm {
     /// [`ROUNDING_SHARE`] of the terms that balance. These are, for the momentum, `max_k (S_k + sum_c V_c (|grad p|_k + |f_k|))`,
     /// one threshold for all components, and for the pressure `norm_ref + T`.
     Balance,
+    /// `Balance` in an iteration in which `SimpleSettings::simplec_wall_compensation` acts, that is where a body force pushes on a
+    /// face of prescribed normal velocity, `Reference` in every other.
+    Auto,
 }
 
 /// The share of the balancing terms below which [`ResidualNorm::Balance`] takes an imbalance for rounding: the pressure of a
@@ -907,6 +918,16 @@ impl SimpleSolver {
         Some(dt.into_iter().map(|d| d * ps.factor * scale).collect())
     }
 
+    /// Whether `simplec_wall_compensation` acts under the pressure conditions `pbc`.
+    pub fn wall_compensation_acts(&self, pbc: &crate::pressure::PressureBc) -> bool {
+        let s = &self.settings;
+        let gap = !self.simplec_boundary_compensation && pbc.has_dirichlet();
+        s.simplec_wall_compensation
+            && s.coupling == Coupling::Simplec
+            && !self.wall_pressure_trapezoid
+            && !(s.wall_compensation_if_closed && gap)
+    }
+
     /// Run one SIMPLE/SIMPLEC iteration.
     pub fn iterate(&mut self) -> IterationInfo {
         let g = self.geom.clone();
@@ -935,9 +956,20 @@ impl SimpleSolver {
                 Some(tot)
             }
         };
-        let wall_compensation =
-            s.simplec_wall_compensation && s.coupling == Coupling::Simplec && !self.wall_pressure_trapezoid;
         let mut pbc = pressure_bc(&g, &self.u, &self.p);
+        let wall_compensation = self.wall_compensation_acts(&pbc);
+        let pushed = |bf: &BodyForce| {
+            (0..pbc.coeffs.len()).any(|i| {
+                let f = n_int + i;
+                let all = vec3::norm(bf.cell[mesh.owner()[f]]) * vec3::norm(sf[f]);
+                pbc.fixed_u[i] && pbc.coupled[i].is_none() && !g.empty[f] && bf.face[f].abs() > ROUNDING_SHARE * all
+            })
+        };
+        let norm = match self.residual_norm {
+            ResidualNorm::Auto if wall_compensation && body.as_ref().is_some_and(pushed) => ResidualNorm::Balance,
+            ResidualNorm::Auto => ResidualNorm::Reference,
+            written => written,
+        };
         let mut wall_prev = self.wall_grad.clone();
         if let Some(bf) = &body {
             // Where the normal velocity is prescribed the flux is zero, so the pressure
@@ -1037,6 +1069,7 @@ impl SimpleSolver {
         let mut h1 = vec![0.0; n];
         let mut n_active = 0.0;
         let mut res_u: f64 = 0.0;
+        let mut overflow = false;
         let mut parts_now: Vec<ResidualParts> = Vec::new();
         let mut scaled_parts: Vec<ResidualParts> = Vec::new();
         let mut balancing: f64 = 0.0;
@@ -1077,13 +1110,15 @@ impl SimpleSolver {
                 crate::bc::round_fixed_values(&mut bc);
             }
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
+            let pk: Vec<(usize, Vec3, f64)> = partners.iter().map(|&(i, d, v)| (i, d, v[k])).collect();
+            // ADR 1670 amendment 3 (opt-in): the convection's gradient over the point neighbours
+            let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &pk);
             let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
-                let pk: Vec<(usize, Vec3, f64)> = partners.iter().map(|&(i, d, v)| (i, d, v[k])).collect();
                 Some(least_squares_partner(&g, &cells, &bvals, &pk))
             } else {
                 None
             };
-            let mut limited = match (self.linear_upwind_limiter, &grad) {
+            let mut limited = match (self.linear_upwind_limiter, wide.as_ref().or(grad.as_ref())) {
                 (Some(kind), Some(gr)) if s.convection == ConvScheme::LinearUpwind => {
                     let psi = match &self.frozen_limiter {
                         Some(f) => f[k].clone(),
@@ -1098,6 +1133,7 @@ impl SimpleSolver {
                 }
                 _ => None,
             };
+            limited = limited.or(wide);
             if let (Some(hook), Some(gr)) = (&self.conv_gradient_hook, &grad) {
                 let mut v = limited.take().unwrap_or_else(|| gr.clone());
                 hook(k, &cells, &bvals, &mut v);
@@ -1225,14 +1261,14 @@ impl SimpleSolver {
                     *b += vol[c] * bf.cell[c][k];
                 }
             });
-            let r_k = if self.record_parts || self.residual_norm != ResidualNorm::Reference {
+            let r_k = if self.record_parts || norm != ResidualNorm::Reference {
                 let parts = residual_parts(&sys, &cells);
                 if self.record_parts {
                     parts_now.push(parts);
                 }
                 scaled_parts.push(parts);
-                match self.residual_norm {
-                    ResidualNorm::Reference => normalised_residual(&sys, &cells),
+                match norm {
+                    ResidualNorm::Reference | ResidualNorm::Auto => normalised_residual(&sys, &cells),
                     ResidualNorm::Backward => parts.res_bwd(),
                     ResidualNorm::Scaled => 0.0,
                     ResidualNorm::Balance => {
@@ -1248,7 +1284,7 @@ impl SimpleSolver {
             res_u = nan_max(res_u, r_k);
             let mut x = cells;
             let a = if sys.a.is_symmetric() {
-                sys.solve(&mut x, &s.momentum_solver);
+                overflow |= sys.solve(&mut x, &s.momentum_solver).initial_residual.is_infinite();
                 &sys.a
             } else {
                 // F-1376 (ADR 1467 D4): one CSR and ILU(0) for the components whose matrices have the same bits
@@ -1261,7 +1297,8 @@ impl SimpleSolver {
                         factored.insert((sys.a, csr, ilu))
                     }
                 };
-                bicgstab(csr, &sys.b, &mut x, ilu, &s.momentum_solver);
+                let stats = bicgstab(csr, &sys.b, &mut x, ilu, &s.momentum_solver);
+                overflow |= stats.initial_residual.is_infinite();
                 &factored.as_ref().expect("kept above").0
             };
             if s.h_from_solution && self.driver.is_none() {
@@ -1278,12 +1315,12 @@ impl SimpleSolver {
             each_entry(&mut h, |c, h| h[k] = hk[c]);
             each_entry(&mut self.u.values, |c, u| u[k] = x[c]);
         }
-        if self.residual_norm == ResidualNorm::Balance {
+        if norm == ResidualNorm::Balance {
             res_u = (scaled_parts.iter())
                 .map(|p| p.res_balance(balancing))
                 .fold(0.0, nan_max);
         }
-        if self.residual_norm == ResidualNorm::Scaled {
+        if norm == ResidualNorm::Scaled {
             let s_max = scaled_parts.iter().map(|p| p.scale).fold(0.0, nan_max);
             let n_max = scaled_parts.iter().map(|p| p.num).fold(0.0, nan_max);
             res_u = n_max / (s_max + 1e-30);
@@ -1488,8 +1525,7 @@ impl SimpleSolver {
             amg: self.amg_pressure,
             linear: s.linear,
         };
-        let want_parts =
-            self.record_parts || matches!(self.residual_norm, ResidualNorm::Scaled | ResidualNorm::Balance);
+        let want_parts = self.record_parts || matches!(norm, ResidualNorm::Scaled | ResidualNorm::Balance);
         let implicit = self.implicit_non_orth_pressure && s.non_orth_correctors > 0;
         // ADR 0204 K3: the gradient options of the pressure equation (`None`: the equation as before)
         let gp = self.gradient_pressure;
@@ -1568,7 +1604,7 @@ impl SimpleSolver {
             let through = (0..mesh.n_faces()).filter(|&f| !g.empty[f]);
             through.map(|f| phi_hby_a[f].abs()).sum::<f64>() * 0.5
         };
-        let res_p = match (self.residual_norm, p_parts) {
+        let res_p = match (norm, p_parts) {
             (ResidualNorm::Scaled, Some(pp)) => pp.num / (pp.scale.max(throughput()) + 1e-30),
             (ResidualNorm::Balance, Some(pp)) => pp.res_balance(pp.norm_ref + throughput()),
             _ => res_p,
@@ -1711,6 +1747,7 @@ impl SimpleSolver {
             p_iters,
             res_u,
             res_p,
+            overflow,
         };
         if self.record_parts {
             self.parts_history.push(parts_now);
@@ -1923,6 +1960,7 @@ impl SimpleSolver {
             p_iters: 0,
             res_u: f64::INFINITY,
             res_p: f64::INFINITY,
+            overflow: false,
         };
         for _ in 0..c.max_iter {
             last = self.iterate();
@@ -1951,6 +1989,7 @@ impl SimpleSolver {
             p_iters: 0,
             res_u: f64::INFINITY,
             res_p: f64::INFINITY,
+            overflow: false,
         };
         for _ in 0..max_iter {
             last = self.iterate();
@@ -1988,7 +2027,7 @@ pub struct SteadyDivergence {
     pub iteration: usize,
     /// `non_finite`, `continuity_growth`, `velocity_runaway` or `pressure_runaway`.
     pub kind: &'static str,
-    /// `res_u`, `res_p`, `continuity`, `velocity`, `pressure` or `flux`.
+    /// `res_u`, `res_p`, `continuity`, `velocity`, `pressure`, `flux` or `linear residual`.
     pub quantity: &'static str,
     /// Cell holding the offending value (owner cell of a face), if any.
     pub cell: Option<usize>,
@@ -2048,7 +2087,8 @@ impl SteadyDivergence {
 /// the second iteration on, with `runaway` set: K2 the continuity exceeds [`STEADY_GROWTH_FACTOR`] times the larger of its smallest
 /// value over the last [`STEADY_GROWTH_WINDOW`] iterations and [`STEADY_GROWTH_FLOOR`] `U_ref`; K3 the largest cell speed exceeds
 /// [`STEADY_SPEED_FACTOR`] `U_ref`; K4 the pressure range exceeds [`STEADY_PRESSURE_FACTOR`] `P_ref`. A zero reference switches its
-/// criteria off.
+/// criteria off. Also with `runaway` set, from the first iteration: a momentum solve whose residual was infinite
+/// ([`IterationInfo::overflow`]).
 #[derive(Debug, Clone)]
 pub struct SteadyGuard {
     /// K2 to K4 active.
@@ -2200,6 +2240,10 @@ impl SteadyGuard {
                 }
             }
             Some(_) => {}
+        }
+        // last, so that a run that trips on its state keeps that record (F-1489, ADR 1618)
+        if self.runaway && info.overflow {
+            return trip("non_finite", "linear residual", None, f64::INFINITY, f64::NAN);
         }
         self.recent.push_back(cont);
         if self.recent.len() > STEADY_GROWTH_WINDOW {

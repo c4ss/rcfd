@@ -207,6 +207,13 @@ pub const CATALOGUE: &[ErrorEntry] = &[
         "no such run, file, field or snapshot",
         "Check the name: list_runs, list_meshes and project_info show what the project holds.",
     ),
+    e(
+        Workspace,
+        1210,
+        "ASK_PERSON",
+        "only the person can let this through; nothing was started",
+        "The person answers in a terminal: rcfd project requests <dir>, then rcfd project release <dir> <n>; after that the same call goes through once.",
+    ),
     // ---- the MCP server (crates/rcfd-mcp/src/policy.rs, docs/mcp-tools.md)
     e(
         Mcp,

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --lib the_limited_density_stays_between_its_neighbours
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 57949af69..a80391eba 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -908,7 +908,7 @@ impl VarDensitySolver {
+         let mesh = &g.mesh;
+         let mut grad =
+             (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| least_squares(g, &self.rho, rho_b));
+-        if let Some(limited) = self.limited(true, &self.rho, rho_b, grad.as_deref()) {
++        if let Some(limited) = self.limited(false, &self.rho, rho_b, grad.as_deref()) {
+             grad = Some(limited);
+         }
+         (0..mesh.n_faces())

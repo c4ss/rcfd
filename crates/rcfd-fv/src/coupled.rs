@@ -35,7 +35,7 @@ use crate::diffusion::{laplacian, laplacian_opt, uniform_gamma};
 use crate::field::{ScalarField, VectorField};
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
-use crate::pressure::pressure_bc;
+use crate::pressure::{oblique_open, pressure_bc};
 use crate::simple::{normalised_residual_csr, BodyForce, Coupling, IterationInfo, RunSummary};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
@@ -101,6 +101,10 @@ pub const BAD_SOLVES: usize = 3;
 pub const BAD_SHARE: f64 = 0.1;
 /// A continuity residual below this share of the terms of its row is rounding, not an unsolved equation (ADR 1608, amendment 1).
 const ROUNDING_SHARE: f64 = 1e-8;
+
+/// With [`CoupledSolver::speed_scale`], the least flux `res_p` is divided by, as a share of the largest speed times half the
+/// area of all faces (ADR 1615).
+pub const FLUX_SHARE: f64 = 1e-4;
 
 /// Watches for linear solves that leave the mass balance unsolved (F-1482, ADR 1608 D1).
 #[derive(Default)]
@@ -513,6 +517,9 @@ pub struct CoupledSolver {
     /// equation where its diffusion operator has no gradient and so leaves the term out at faces with a fixed velocity
     /// ([`wall_offset`](crate::wall_offset)). Default off.
     pub wall_cell_offset: bool,
+    /// `res_p` is divided by at least [`FLUX_SHARE`] of what the largest speed would carry through the faces (F-1487,
+    /// ADR 1615): in a closed box of one row of cells no face has a flux, and the flux alone is no scale. Default off.
+    pub speed_scale: bool,
     /// With `segregated` set (F-1192, ADR 1528 D2): the preconditioner of the coupled linear solve is kept from an
     /// earlier outer iteration until a GMRES solve needs more than this factor times the iterations of the first solve
     /// after its build, or does not converge; `None` builds it every outer iteration, as ADR 1097 did. Default `Some(2.0)`.
@@ -594,6 +601,23 @@ impl CoupledSolver {
             }
         }
         let is_solid = |c: usize| solid.as_ref().is_some_and(|m| m[c]);
+        if u.oblique_closed {
+            // ADR 1406 D3: not tried with the coupled block system, so refused by name
+            u.oblique_closed = false;
+            if let Some(o) = oblique_open(&geom, &u, &p).first() {
+                let patch = &geom.mesh.patches()[o.patch].name;
+                return Err(Error::InvalidValue {
+                    path: format!("boundaries.{patch}.velocity"),
+                    reason: format!(
+                        "solver.oblique_symmetry = \"closed\" is not available with the coupled solver, and this symmetry or slip \
+                         plane lies oblique to the axes (up to {:.3} degrees): turn the mesh so that it lies along an axis, or use \
+                         solver.algorithm = \"simplec\"",
+                        o.tilt
+                    ),
+                });
+            }
+            u.oblique_closed = true;
+        }
         let pbc = pressure_bc(&geom, &u, &p);
         let mesh = &geom.mesh;
         let (own, nei, sf) = (mesh.owner(), mesh.neighbour(), mesh.face_area_vectors());
@@ -765,6 +789,7 @@ impl CoupledSolver {
             body_force: None,
             conv_flux_offset: None,
             segregated: None,
+            speed_scale: false,
             preconditioner_growth: Some(2.0),
             acceleration_depth: 4,
             compact_schur: true,
@@ -878,7 +903,15 @@ impl CoupledSolver {
             let bc = self.u.boundary_coeffs(&g, k);
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
-            let mut m = convection(&g, phi_conv, &cells, &bc, s.convection, grad.as_deref());
+            let wide = crate::gradient::point_neighbour_gradient(&g, s.convection, &cells, &bvals, &[]);
+            let mut m = convection(
+                &g,
+                phi_conv,
+                &cells,
+                &bc,
+                s.convection,
+                wide.as_deref().or(grad.as_deref()),
+            );
             if seg.is_some() {
                 lag_boundary_inflow(&g, phi_conv, &cells, &bc, &mut m);
                 m.add(&laplacian_opt(&g, &gamma, &bc, grad.as_deref(), &cells, &bvals, None));
@@ -1095,7 +1128,18 @@ impl CoupledSolver {
         blocks.apply(&x, &mut r0);
         let res_p = {
             let num: f64 = (0..n).map(|c| (rhs[nk * n + c] - r0[nk * n + c]).abs()).sum();
-            let den: f64 = 0.5 * self.phi.iter().map(|v| v.abs()).sum::<f64>();
+            let mut den: f64 = 0.5 * self.phi.iter().map(|v| v.abs()).sum::<f64>();
+            if self.speed_scale && den > 0.0 {
+                let speeds = self.u.values.iter().chain(&ub).map(|v| vec3::norm(*v));
+                let area: f64 = (0..mesh.n_faces())
+                    .filter(|&f| !g.empty[f])
+                    .map(|f| vec3::norm(sf[f]))
+                    .sum();
+                let least = FLUX_SHARE * speeds.fold(0.0, f64::max) * 0.5 * area;
+                if den < least && least.is_finite() {
+                    den = least;
+                }
+            }
             num / (den + 1e-300)
         };
         // ADR 1528 D2: with `segregated` set, keep the preconditioner while a solve needs at most `growth` times the
@@ -1243,6 +1287,7 @@ impl CoupledSolver {
             p_iters: stats.iterations,
             res_u,
             res_p,
+            overflow: stats.initial_residual.is_infinite(),
         };
         self.history.push(info);
         if seg.is_some() && self.acceleration_depth > 0 {
@@ -1286,6 +1331,7 @@ impl CoupledSolver {
             p_iters: 0,
             res_u: f64::INFINITY,
             res_p: f64::INFINITY,
+            overflow: false,
         };
         for _ in 0..max_iter {
             last = self.iterate();

@@ -25,7 +25,7 @@ async function launch(): Promise<void> {
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('RCFD_STUDIO_')) env[k] = v;
   app = await electron.launch({
     executablePath: executable,
-    ...launchArgs(),
+    ...launchArgs(['--pages']),
     env: { ...env, RCFD_STUDIO_PREFERENCES: prefs, RCFD_STUDIO_RECENT: path.join(dir, 'recent.json') },
   });
   page = await app.firstWindow();

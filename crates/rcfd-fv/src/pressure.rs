@@ -181,8 +181,10 @@ pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Press
 
 /// [`pressure_bc`] with an opt-in (ADR 1194, F-127): `oblique_symmetry` makes every face of a symmetry or slip-wall patch
 /// fixed-flux with a homogeneous Neumann pressure condition whatever its normal (`u . n = 0` on the plane, so the face flux
-/// is prescribed), as the axis-aligned branch does. `false` gives the bytes of [`pressure_bc`].
+/// is prescribed), as the axis-aligned branch does. `false` gives the bytes of [`pressure_bc`]. The flag
+/// [`VectorField::oblique_closed`] of the velocity asks for the same (ADR 1406).
 pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, oblique_symmetry: bool) -> PressureBc {
+    let oblique_symmetry = oblique_symmetry || u.oblique_closed;
     let ucoef: Vec<Vec<FaceCoeffs>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
     let pcoef = p.boundary_coeffs(geom);
     let mut fixed_u: Vec<bool> = map_indexed(pcoef.len(), |i| {
@@ -236,6 +238,60 @@ pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, obl
         fixed_u,
         coupled,
     }
+}
+
+/// The conditions whose face velocity has no component along the normal: `Symmetry` and `SlipWall`.
+fn impermeable(type_name: &str) -> bool {
+    matches!(type_name, "symmetry" | "shear" | "partialSlip")
+}
+
+/// Faces of a symmetry or slip patch that the pressure equation treats as open, because they lie oblique to the axes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ObliqueOpen {
+    /// Patch index.
+    pub patch: usize,
+    /// Number of open faces.
+    pub open: usize,
+    /// Number of faces of the patch.
+    pub faces: usize,
+    /// Largest angle between the normal of an open face and the nearest axis, degrees.
+    pub tilt: f64,
+}
+
+/// The symmetry and slip patches with open faces under [`pressure_bc`] (ADR 1406).
+pub fn oblique_open(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Vec<ObliqueOpen> {
+    let patches = geom.mesh.patches();
+    if !(0..patches.len()).any(|i| impermeable(u.bc(i).type_name())) {
+        return Vec::new();
+    }
+    let pbc = pressure_bc(geom, u, p);
+    let mut out = Vec::new();
+    for (patch, q) in patches.iter().enumerate() {
+        if p.bc(patch).is_coupled() || !impermeable(u.bc(patch).type_name()) {
+            continue;
+        }
+        let open: Vec<usize> = q
+            .faces()
+            .filter(|&f| !geom.empty[f] && !pbc.fixed_u[f - geom.n_internal])
+            .collect();
+        if open.is_empty() {
+            continue;
+        }
+        let tilt = open.iter().fold(0.0_f64, |m, &f| {
+            let n = geom.normal(f);
+            // the part across the nearest axis, exact for small angles too
+            let k = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).unwrap_or(0);
+            let across = (0..3).filter(|&j| j != k).map(|j| n[j] * n[j]).sum::<f64>().sqrt();
+            m.max(across.atan2(n[k].abs()).to_degrees())
+        });
+        out.push(ObliqueOpen {
+            patch,
+            open: open.len(),
+            faces: q.faces().len(),
+            tilt,
+        });
+    }
+    out
 }
 
 /// Fixed-flux pressure condition under a body acceleration: where the normal velocity is prescribed (and the face is not
@@ -1236,6 +1292,10 @@ impl CoupledNonOrth {
             };
             m.b[e.r] -= flux[e.f] * (ho - up);
         }
+        assert!(
+            geom.point_fit.is_none(),
+            "the scheme on coupled faces: not supported with the gradient over the point neighbours (ADR 1670)"
+        );
         m
     }
 

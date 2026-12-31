@@ -95,22 +95,17 @@ fn unbalanced(case: &Case, geom: &FvGeometry, u: &VectorField, p: &ScalarField) 
 /// SV316: the default coupling of a symmetry plane that lies along no axis is one iterate behind (ADR 1573).
 fn oblique_plane(case: &Case, geom: &FvGeometry, u: &VectorField) -> Option<RuleDiagnostic> {
     const KEY: &str = "solver.symmetry_coupling";
-    if crate::symmetry_opt::implicit(case) || crate::symmetry_opt::refused_by(case).is_some() {
-        return None;
-    }
-    let oblique = |f: usize| {
-        let n: Vec3 = geom.normal(f);
-        n.iter().filter(|c| c.abs() > OBLIQUE).count() > 1
-    };
     let patches = geom.mesh.patches();
-    let names: Vec<String> = (0..patches.len())
-        .filter(|&i| {
-            !matches!(patches[i].kind, PatchKind::Empty | PatchKind::Cyclic)
-                && matches!(u.bc(i).type_name(), "symmetry" | "shear" | "partialSlip")
-                && patches[i].faces().any(|f| !geom.empty[f] && oblique(f))
-        })
+    let names: Vec<String> = lagging_planes(case, geom, u)
+        .into_iter()
         .map(|i| format!("'{}'", patches[i].name))
         .collect();
+    // ADR 1406: the pressure equation leaves the plane open as well; the same remedy closes it
+    let open = if u.oblique_closed {
+        ""
+    } else {
+        ", and fluid can pass it"
+    };
     (!names.is_empty()).then(|| RuleDiagnostic {
         fix: Some(json!({"path": KEY, "value": "implicit"})),
         ..warning(
@@ -119,12 +114,32 @@ fn oblique_plane(case: &Case, geom: &FvGeometry, u: &VectorField) -> Option<Rule
             KEY.into(),
             format!(
                 "the symmetry plane or slip wall {} lies along no axis, and with {KEY} = \"lagged\" a part of its force on the \
-                 flow is one iterate behind: the same case gives other results than on a mesh along the axes, 0.7 % to 4 % of the \
+                 flow is one iterate behind{open}: the same case gives other results than on a mesh along the axes, 0.7 % to 4 % of the \
                  velocity in the cases measured (ADR 1573, ADR 1597). Set {KEY} = \"implicit\"",
                 names.join(", ")
             ),
         )
     })
+}
+
+/// The patches that SV316 names: oblique symmetry planes and slip walls of a case that could take `symmetry_coupling = "implicit"`
+/// and does not.
+pub(crate) fn lagging_planes(case: &Case, geom: &FvGeometry, u: &VectorField) -> Vec<usize> {
+    if crate::symmetry_opt::implicit(case) || crate::symmetry_opt::refused_by(case).is_some() {
+        return Vec::new();
+    }
+    let oblique = |f: usize| {
+        let n: Vec3 = geom.normal(f);
+        n.iter().filter(|c| c.abs() > OBLIQUE).count() > 1
+    };
+    let patches = geom.mesh.patches();
+    (0..patches.len())
+        .filter(|&i| {
+            !matches!(patches[i].kind, PatchKind::Empty | PatchKind::Cyclic)
+                && matches!(u.bc(i).type_name(), "symmetry" | "shear" | "partialSlip")
+                && patches[i].faces().any(|f| !geom.empty[f] && oblique(f))
+        })
+        .collect()
 }
 
 /// SV317: the generator sets the blades' trailing edge toward `-theta` for a positive stagger (`rcfd_mesh::fan`), so they turn

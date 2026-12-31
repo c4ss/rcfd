@@ -9,6 +9,8 @@
 //!   with the normal pointing out of the domain.
 
 pub mod adapt;
+pub mod boundary_layers;
+pub mod box_tree;
 pub mod edit;
 pub mod fan;
 pub mod fan_cgrid;
@@ -30,14 +32,13 @@ pub mod partition;
 pub mod polydual;
 pub mod predicates;
 pub mod quality;
-pub mod radial_impeller;
 pub mod rear_duct;
 pub mod remesh;
 pub mod rotor_head;
+pub mod shape_report;
 pub mod sliding;
 pub mod sliding_overlap;
 pub mod sliding_periodic;
-pub mod stacked_blade;
 pub mod subset;
 pub mod surface;
 pub mod surface_remesh;
@@ -45,6 +46,5 @@ pub mod surface_volume;
 pub mod sweep;
 pub mod tetmesh;
 pub mod transform;
-pub mod valve_axisym;
 
 pub use mesh::{BoundarySpec, Mesh, Patch, PatchKind, PeriodicRotation, Zone};

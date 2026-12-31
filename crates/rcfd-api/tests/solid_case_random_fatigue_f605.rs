@@ -459,8 +459,8 @@ fn s1_the_schema_gains_only_the_four_keys() {
     }
     c.holds("S1 keys", n == 4, &format!("{n} of 4"));
     let rest = fnv(&v);
-    let detail = format!("{rest:#018x} (limit 0x0bb60c9a093c4d8c); whole schema {whole:#018x}");
-    c.holds("S1 the rest", rest == 0x0bb6_0c9a_093c_4d8c, &detail);
+    let detail = format!("{rest:#018x} (limit 0x149f98e6bd18a5b6); whole schema {whole:#018x}");
+    c.holds("S1 the rest", rest == 0x149f_98e6_bd18_a5b6, &detail);
     c.finish();
 }
 

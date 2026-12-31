@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-io --target-dir target/mutation --test layers_any_surface_f1523 r1_the_report_names_the_sharp_edge
+diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+index 8257772ec..a1d5ea908 100644
+--- a/crates/rcfd-mesh/src/boundary_layers.rs
++++ b/crates/rcfd-mesh/src/boundary_layers.rs
+@@ -399,7 +399,7 @@ impl<'a> Columns<'a> {
+             }
+             let d = offset(ns);
+             let l = norm(d);
+-            if ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) && l > 0.0 {
++            if ns.iter().all(|&(u, _)| dot(u, d) >= 0.0 * COS_LEAN * l) && l > 0.0 {
+                 c.dir[v] = d;
+                 c.height[v] = asked.total();
+             } else {

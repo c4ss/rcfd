@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test diverged_end_f1650 a_a_gas_in_time_that_diverged_ends_as_diverged
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index be4b1680f..84b1e7c1a 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -5591,7 +5591,7 @@ impl Simulation {
+                 self.stop_reason = Some(r);
+             } else {
+                 // F-1650, ADR 1731 D1: a solver's own reason that is no steady state is a step that failed
+-                self.break_down(&mut summary, r, None, None);
++                self.stop_reason = Some(r);
+             }
+         } else if summary.converged {
+             self.stop_reason = Some(format!(

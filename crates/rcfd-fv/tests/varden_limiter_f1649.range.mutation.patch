@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_limiter_f1649 l3v_on_triangles_the_limiter_costs_little
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index cea508cc1..8caa71967 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -898,7 +898,8 @@ impl VarDensitySolver {
+     fn limited(&self, linear_upwind: bool, cells: &[f64], bvals: &[f64], grad: Option<&[Vec3]>) -> Option<Vec<Vec3>> {
+         let kind = self.settings.linear_upwind_limiter.filter(|_| linear_upwind)?;
+         let grad = grad?;
+-        let psi = limiter(&self.geom, cells, bvals, grad, kind);
++        let _ = kind;
++        let psi = limiter(&self.geom, cells, bvals, grad, Limiter::BarthJespersen);
+         Some(grad.iter().zip(psi).map(|(g, k)| vec3::scale(*g, k)).collect())
+     }
+ 

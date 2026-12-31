@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1618",
+  "item": "F-1489",
+  "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
+  "status": "done",
+  "note": "ADR 1618, 2026-12-27, done: a linear solve whose initial residual is infinite, as at speeds near 1e77 m/s, was reported as converged, and the run stood still as if it had settled. Such a solve now returns at once, marked not converged, with the state as before, and the steady guard ends the run as diverged. With the guard off a run goes on as before. Finite solves are unchanged. Not covered: the pressure solve of SIMPLE, transient runs; the CUDA change was compiled but not run.",
+  "follow_ups": [
+    {
+      "title": "An infinite linear residual reaches the guard from every solver",
+      "deps": [
+        "F-1489"
+      ],
+      "acceptance": "Every limit is registered before the run. The pressure solve of the SIMPLE solver and the momentum and pressure solves of the transient solvers pass on that they began with an infinite residual. A run in which that happens ends as diverged by its existing guard and not as standing still, shown by one planted case for each solver. With the guard off, and in every finite run, no bit changes. The CUDA solvers run the tests L1 to L4 of ADR 1618 on a machine with a device; without one that part stays open and is said to be."
+    }
+  ]
+}
