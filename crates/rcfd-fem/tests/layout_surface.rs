@@ -14,6 +14,7 @@ use rcfd_fem::solve::{solve_static, StaticOptions, StaticSolver};
 use rcfd_mesh::shape_report::{shape_report, ShapeOptions, ShapeReport};
 use rcfd_mesh::surface::{diagnose, DiagOptions};
 use rcfd_mesh::surface_remesh::{remesh, RemeshOptions, SizeField};
+use rcfd_mesh::surface_volume::{volume_mesh, VolumeOptions};
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
@@ -358,4 +359,26 @@ fn m1_the_least_draft_of_the_surface_known_miss() {
     for (two_sided, _, least) in moulded() {
         assert!(*least >= 0.9 * 3.0, "two sided {two_sided}: {least} degrees");
     }
+}
+
+/// S10 (amendment 8): the beam meshed before, and with the option for nearly flat faces it has the same mesh.
+#[test]
+fn s10_what_meshed_before_stays() {
+    let p = beam(&[[32, 8, 0]]);
+    let (layout, end) = run(p.clone(), None);
+    let s = layout.surface(&end.densities, &sets(&p), None).unwrap();
+    let names: BTreeMap<u32, String> = (0u32..).zip(s.regions.iter().cloned()).collect();
+    let with = VolumeOptions::new(SizeField::Uniform(MM));
+    let mut without = with.clone();
+    without.tet.nearly_flat = 0.0;
+    let [with, without] = [with, without].map(|o| volume_mesh(&s.surface, &names, &o).unwrap());
+    println!(
+        "S10 {} cells, {} edges turned",
+        with.mesh.n_cells(),
+        with.tet.edges_turned
+    );
+    assert_eq!(with.tet, without.tet, "S10 the counters");
+    assert_eq!(with.tet.edges_turned, 0, "S10 edges turned");
+    assert!(with.mesh.points() == without.mesh.points(), "S10 the points");
+    assert!(with.mesh.cell_volumes() == without.mesh.cell_volumes(), "S10 the cells");
 }

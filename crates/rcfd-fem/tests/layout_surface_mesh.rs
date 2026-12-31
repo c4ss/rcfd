@@ -1,5 +1,5 @@
 //! F-1663 (ADR 1745, amendment 8): the smooth surface of a layout can be meshed as it is. S9: a part with a round bore and
-//! an L-shaped one, with two edge lengths; S10: a surface that meshed before keeps its mesh.
+//! an L-shaped one, with two edge lengths. S10 is in `layout_surface.rs`, beside its beam.
 
 use rcfd_core::vec3::{scale, Vec3};
 use rcfd_fem::layout::surface::PartSurface;
@@ -33,13 +33,6 @@ const L_SHAPED: Part = Part {
     empty: |p| p[0] >= 20.0 && p[1] >= 20.0,
     held: |p| p[1] > 47.9 && p[0] < 20.1,
     loaded: |p| p[0] > 47.9 && (11.9..16.1).contains(&p[1]),
-};
-
-const BEAM: Part = Part {
-    n: [24, 12, 12],
-    empty: |_| false,
-    held: |p| p[0] < 0.1,
-    loaded: |p| p[0] > 23.9 && p[1] < 0.1,
 };
 
 fn surface(part: &Part) -> PartSurface {
@@ -86,17 +79,16 @@ fn surface(part: &Part) -> PartSurface {
     layout.surface(&end.densities, &sets, Some(&rule)).unwrap()
 }
 
-fn mesh(s: &PartSurface, edge: f64, nearly_flat: Option<f64>) -> rcfd_core::Result<Volume> {
+fn mesh(s: &PartSurface, edge: f64) -> rcfd_core::Result<Volume> {
     let names = (0..).zip(s.regions.iter().cloned()).collect();
-    let mut opt = VolumeOptions::new(SizeField::Uniform(edge * MM));
-    opt.tet.nearly_flat = nearly_flat.unwrap_or(opt.tet.nearly_flat);
+    let opt = VolumeOptions::new(SizeField::Uniform(edge * MM));
     volume_mesh(&s.surface, &names, &opt)
 }
 
 fn meshes(part: &Part) {
     let s = surface(part);
     for edge in [1.0, 0.7] {
-        let v = mesh(&s, edge, None).unwrap_or_else(|e| panic!("S9 edges of {edge}: {e}"));
+        let v = mesh(&s, edge).unwrap_or_else(|e| panic!("S9 edges of {edge}: {e}"));
         let volume = v.mesh.cell_volumes().iter().sum::<f64>();
         println!(
             "S9 edges of {edge}: {} cells, {} edges turned, {} points added on the surface, volume off by {:.2e}",
@@ -119,19 +111,4 @@ fn s9_a_part_with_a_bore() {
 #[test]
 fn s9_an_l_shaped_part() {
     meshes(&L_SHAPED);
-}
-
-#[test]
-fn s10_what_meshed_before_stays() {
-    let s = surface(&BEAM);
-    let [with, without] = [None, Some(0.0)].map(|a| mesh(&s, 1.0, a).unwrap());
-    println!(
-        "S10 {} cells, {} edges turned",
-        with.mesh.n_cells(),
-        with.tet.edges_turned
-    );
-    assert_eq!(with.tet, without.tet, "S10 the counters");
-    assert_eq!(with.tet.edges_turned, 0, "S10 edges turned");
-    assert!(with.mesh.points() == without.mesh.points(), "S10 the points");
-    assert_eq!(with.mesh.n_cells(), without.mesh.n_cells(), "S10 the cells");
 }
