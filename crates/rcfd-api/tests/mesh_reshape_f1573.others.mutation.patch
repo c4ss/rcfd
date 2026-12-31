@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_reshape_f1573 e_a_ball_becomes_an_ellipsoid
+diff --git a/crates/rcfd-api/src/mesh_reshape.rs b/crates/rcfd-api/src/mesh_reshape.rs
+index 2c2bab53c..9cffa61c6 100644
+--- a/crates/rcfd-api/src/mesh_reshape.rs
++++ b/crates/rcfd-api/src/mesh_reshape.rs
+@@ -487,7 +487,7 @@ fn holds(
+     let mut stays = BTreeMap::new();
+     let mut stay = |f: usize, what: &dyn Fn() -> String| {
+         for &p in mesh.face_points(f).iter().filter(|_| !named.contains(&f)) {
+-            hold[p] = Hold::Fixed;
++            let _ = &mut hold[p];
+             stays.entry(p).or_insert_with(what);
+         }
+     };

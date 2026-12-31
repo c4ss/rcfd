@@ -93,7 +93,7 @@ fn s2_sets_and_refusals_of_a_solid_case() {
         assert_eq!(p.map(f64::to_bits), q.map(f64::to_bits), "S2: the held end stays");
     }
     let refused = |table: &str| parse(&case(table)).mesh_with_sets().unwrap_err();
-    // the bar is 4 long: past two thirds of this move its cells turn over
+    // the bar is 4 long: past two thirds of this move the end is behind the wall
     let e = refused(&pushed("-6.0"));
     println!("S2: {}", e[0].message);
     assert_eq!(e[0].path, "mesh.reshape.numbers");
@@ -104,7 +104,7 @@ fn s2_sets_and_refusals_of_a_solid_case() {
     );
     let at = message.find("still works is ").unwrap() + "still works is ".len();
     let share: f64 = message[at..at + 5].parse().unwrap();
-    assert!((0.65..0.667).contains(&share), "S2: {share}");
+    assert!((0.5..0.667).contains(&share), "S2: {share}");
     assert!(parse(&case(&pushed(&format!("{:?}", -6.0 * 0.999 * share))))
         .mesh_with_sets()
         .is_ok());

@@ -91,3 +91,7 @@ Reading the code the design is laid on changed five details; no limit changes.
 - D7 and D8: the largest share is found by halving, so it is the first border met from below on those steps, not a proof that every smaller share works.
 - D4: for a solid mesh "between two materials" is between elements that the element sets of `[materials]` and `[orthotropic_materials]` tell apart.
 - D4: a point of a moving surface and of a `slide` one takes the part of the displacement in the plane.
+
+## Amendment 2 (2026-12-31, before any test was run)
+
+Tried with a small program on the ball in a box (two boxes, with and without layers, three moves) and a bar: the search of D7 finds larger shares when it is gentler. With the factor 4, cells spoiled at 1.25 times the share and an end after three idle turns, the ball in the narrow box can be stretched by 0.49 of its radius and grown by 0.44; with the factor 1.5, 1.05 times the share and ten idle turns by 0.55 and 0.53. So D7 takes 1.5, 1.05 and ten. No limit changes. The moves of T1 and T3 were chosen with this program too, so that T1 is one that no spreading saves and T3 one where the first try fails.

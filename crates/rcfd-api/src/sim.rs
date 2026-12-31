@@ -713,8 +713,6 @@ pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     cancel::point();
     let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
     cancel::point();
-    let mesh = crate::mesh_reshape::apply(case, mesh)?;
-    cancel::point();
     crate::mesh_transform::apply(case, mesh)
 }
 

@@ -136,6 +136,11 @@ fn e_a_ball_becomes_an_ellipsoid() {
     let most = on_ball.iter().map(off).fold(0.0, f64::max);
     println!("E5: the points of the ball are off by {most:e} of the radius");
     assert!(most <= 1e-12, "E5");
+    // E4
+    for i in points_of(&mesh, "room") {
+        let bits = |m: &Mesh| m.points()[i].map(f64::to_bits);
+        assert_eq!(bits(&mesh), bits(&new), "E4: point {i} of the room");
+    }
     // E1, E2
     let moved: Vec<Vec3> = mesh.points().iter().map(|p| to(*p)).collect();
     let left_out = inside(&mesh, "ball", &moved);
@@ -148,11 +153,6 @@ fn e_a_ball_becomes_an_ellipsoid() {
     let q = check_mesh(&new);
     println!("E3: {} cells, largest angle {:.1}", q.n_cells, q.max_non_orthogonality);
     assert!(q.errors.is_empty(), "E3: {:?}", q.errors);
-    // E4
-    for i in points_of(&mesh, "room") {
-        let bits = |m: &Mesh| m.points()[i].map(f64::to_bits);
-        assert_eq!(bits(&mesh), bits(&new), "E4: point {i} of the room");
-    }
     // B1
     assert_eq!(built(&case).content_hash(), new.content_hash(), "B1");
     std::fs::remove_dir_all(d).unwrap();

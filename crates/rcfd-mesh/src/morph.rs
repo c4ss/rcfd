@@ -18,13 +18,13 @@ use std::collections::BTreeSet;
 /// Turns in which the move is spread further (D7).
 const TURNS: usize = 30;
 /// Turns without a larger share after which it is given up.
-const IDLE: usize = 3;
+const IDLE: usize = 10;
 /// A cell is made stiffer by this in a turn,
-const STIFFER: f64 = 4.0;
+const STIFFER: f64 = 1.5;
 /// and at most by this in all.
 const STIFFEST: f64 = 65536.0;
 /// Cells spoiled at this times the share that works are made stiffer.
-const BEYOND: f64 = 1.25;
+const BEYOND: f64 = 1.05;
 /// The share is found within this part of itself.
 const RESOLUTION: f64 = 1.0 / 2048.0;
 /// A place this far outside the box, by its size, still counts as in it.
