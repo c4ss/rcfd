@@ -108,7 +108,7 @@ impl ContactSet {
         let p = &self.pairs[pair];
         let unmoved = self.unmoved.as_deref().filter(|_| p.ignore_drawn)?;
         let grid = self.grid(p, unmoved);
-        let gap = |at: At| self.kin_at(p, unmoved, at, grid.as_ref(), None).map(|k| k.gap);
+        let gap = |at: At| self.kin_at(p, unmoved, at, grid.as_ref(), None, false).map(|k| k.gap);
         let gaps: Vec<Option<f64>> = match &p.points {
             Some(points) => points.iter().map(|g| gap(At::Point(g))).collect(),
             None => p.nodes.iter().map(|&n| gap(At::Node(n))).collect(),
